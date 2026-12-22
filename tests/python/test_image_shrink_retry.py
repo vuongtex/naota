@@ -9,7 +9,7 @@ model takes no images.
 
 Pinned here:
   1. `is_size_error` tells a size rejection from a model that refuses images.
-  2. `parse_payload_limit_bytes` reads the declared cap (the smaller of two sizes).
+  2. `stated_request_cap` reads the declared cap (the smaller of two sizes).
   3. `shrink_images` makes big photos materially smaller as JPEG, leaves small ones and the caller's list untouched, and
      says False when shrinking cannot help.
   4. The owner's API turn and both customer bot paths try one smaller copy before dropping or borrowing eyes.
@@ -70,13 +70,13 @@ for err in (
 # ============================================================
 check(
     'smaller of two sizes is the cap',
-    vision_input.parse_payload_limit_bytes('18.5 MB exceeds 10 MB') == 10 * 1024**2,
+    vision_input.stated_request_cap('sent 7.5 MB, limit 4 MB') == 4 * 1024**2,
 )
 check(
-    'bytes read', vision_input.parse_payload_limit_bytes('6291456 bytes > 5242880 bytes') == 5242880
+    'bytes read', vision_input.stated_request_cap('6291456 bytes > 5242880 bytes') == 5242880
 )
-check('no size, no cap', vision_input.parse_payload_limit_bytes('Request Entity Too Large') is None)
-check('tiny numbers are not caps', vision_input.parse_payload_limit_bytes('max 5 bytes') is None)
+check('no size, no cap', vision_input.stated_request_cap('Request Entity Too Large') is None)
+check('tiny numbers are not caps', vision_input.stated_request_cap('max 5 bytes') is None)
 
 # ============================================================
 # 3. Shrinking

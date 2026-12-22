@@ -151,7 +151,7 @@ class ComposeRoleContractTests(unittest.TestCase):
         with self.assertRaises((ValueError, PermissionError)):
             area.validate({**receipt, 'purpose': 'improve_propose'})
 
-    def test_actual_profile_renders_unchanged_upstream_method_and_preserves_exact_authorized_projection(
+    def test_actual_profile_renders_unchanged_round_brief_and_preserves_exact_authorized_projection(
         self,
     ):
         source = compose.ComposeProtocolTests()
@@ -159,18 +159,17 @@ class ComposeRoleContractTests(unittest.TestCase):
         self.addCleanup(source.doCleanups)
         data = copy.deepcopy(source.data)
         manifest = {'version': 2, 'request': self.request(data), 'data': data}
-        import improvement_harness2_compose as upstream
+        import improvement_round_brief as brief_module
 
-        with patch.object(upstream, 'compose_round', wraps=upstream.compose_round) as round_spy:
+        with patch.object(brief_module, 'merge_brief', wraps=brief_module.merge_brief) as brief_spy:
             prompt = json.loads(profile.operation_user_prompt(manifest))
-        round_spy.assert_called_once()
-        self.assertEqual(round_spy.call_args.kwargs, {'t': 1, 'k': 1})
+        brief_spy.assert_called_once()
 
         task = prompt['compose_task']
         self.assertEqual(prompt['request'], manifest['request'])
         self.assertEqual(task['evidence_projection'], data)
         self.assertEqual(task['output_contract']['candidate_limit'], 1)
-        self.assertIn('checkpoint 1 of 1', task['upstream_method'])
+        self.assertIn('# Settle one skill\n', task['round_brief'])
         self.assertEqual(manifest['data'], data)
 
     def test_actual_legacy_worker_refuses_composer_before_verifier_engine_or_receipt(self):

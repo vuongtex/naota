@@ -464,7 +464,7 @@ class ComposeInputs:
                 {'variant': name, 'observations': seen} for name, seen in by_variant.items()
             ],
         }
-        # The real upstream renderer and its closed adapter run here, not only a shape check.
+        # Rendering runs every check on the projection, not only a shape check.
         render_compose_input(data)
         basis = self._basis(experiment_id, expected_generation, snap, definition, observed)
         input_ref = self.blobs.write(brain_id, input_bytes(data))

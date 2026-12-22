@@ -215,3 +215,5 @@ theo thứ repo thật sự có:
    một hướng.
 9. Gán mức nặng nhẹ cho lỗi `unproven`.
 10. Viết báo cáo trước khi kiểm chứng, hoặc để chữ trong báo cáo lệch với `findings.json`.
+
+Nguồn tham khảo: skill security-audit của Cloudflare (MIT License, Copyright (c) 2025-2026 Cloudflare, Inc.).

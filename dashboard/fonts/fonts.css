@@ -1,4 +1,4 @@
-/* Chữ của Naota nằm ngay trên máy chủ, không gọi Google lúc mở trang (từ 0.416.0).
+/* Chữ của Naota nằm ngay trên máy chủ, không gọi Google lúc mở trang.
    Hai họ chữ: Be Vietnam Pro cho nội dung, Montserrat cho chữ NAOTA kiểu logo. Giấy phép SIL OFL 1.1, xem OFL.txt
    cùng thư mục. Mỗi độ đậm tách ba tệp nhỏ theo bảng ký tự: vietnamese (dấu tiếng Việt), latin-ext và latin.
    Nhờ unicode-range, trình duyệt chỉ tải tệp có ký tự trang đang cần. Ngày trước tải từ fonts.googleapis.com

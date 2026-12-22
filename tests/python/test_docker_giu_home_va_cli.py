@@ -55,6 +55,7 @@ def run_entrypoint(home, persist, cmd=('sh', '-c', 'echo DA_CHAY'), node_major=N
         'HOME': str(home),
         'NAOTA_HOME_PERSIST': str(persist),
         'NAOTA_AUTO_INSTALL_CLIS': '0',
+        'NAOTA_AUTO_INSTALL_CLAUDE': '0',
     }
     if node_major is not None:
         # A stand-in `node` first on PATH, so the test decides which Node major the "image" has.

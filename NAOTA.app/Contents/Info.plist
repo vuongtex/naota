@@ -13,5 +13,6 @@
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>© 2026 Hoàng Ngọc Vương</string>
 </dict>
 </plist>

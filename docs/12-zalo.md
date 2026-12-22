@@ -22,7 +22,7 @@ Naota nối với Zalo cá nhân qua MCP của [`naota-zalo`](https://github.com
 - Một điện thoại đang đăng nhập tài khoản Zalo muốn nối.
 - Naota đã chạy và bạn vào được dashboard.
 
-Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.2.0`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
+Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.13.2`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
 
 ## Nối bằng mã QR
 
@@ -39,7 +39,8 @@ Nút **Xem hướng dẫn ở GitHub** trên thẻ Zalo luôn mở đúng trang 
 Vừa đăng nhập Zalo vào Naota thì Hộp thư chỉ có tin từ lúc bật **Lưu cuộc chat** trở đi. Muốn có cả tin cũ, vào trang Chatbot, thẻ Các bot, mục Kênh chưa có bot, bấm **Lấy tin cũ vào** trên thẻ tài khoản Zalo. Zalo đã gắn bot thì bấm vào ô Zalo trên thẻ bot đó.
 
 - Naota lấy những tin naota-zalo tự kéo về mỗi lần kết nối: chừng **2 tuần** gần nhất, vì Zalo không cho lấy xa hơn. Mỗi lần tối đa 5.000 tin.
-- Cuộc chat **chưa có tin** nào thì nhập hết. Cuộc chat **đã có tin** thì chỉ thêm những tin **cũ hơn tin đầu tiên** của nó, xếp lên trên cùng theo đúng thứ tự thời gian (trước bản này, cuộc chat đã có tin bị bỏ qua hẳn).
+- **Với nhóm, chỉ có tin từ lúc Zalo được nối ở đây.** Tin nhóm trước đó Zalo không cho lấy.
+- Cuộc chat **chưa có tin** nào thì nhập hết phần lấy được. Cuộc chat **đã có tin** thì chỉ thêm những tin **cũ hơn tin đầu tiên** của nó, xếp lên trên cùng theo đúng thứ tự thời gian (trước bản này, cuộc chat đã có tin bị bỏ qua hẳn).
 - Bot **không trả lời** các tin này, chúng **không bị tính là chưa đọc**, và nhóm vẫn chỉ giữ 1.000 tin gần nhất như mọi khi.
 - Mới quét QR xong thì chờ vài phút cho Zalo tải hết tin cũ rồi mới bấm. Bấm lại nhiều lần cũng không bị trùng.
 
@@ -48,8 +49,8 @@ Vừa đăng nhập Zalo vào Naota thì Hộp thư chỉ có tin từ lúc bậ
 Nhóm chỉ đọc:
 
 - `zalo_get_messages`: đọc tin mới trong bộ đệm, đọc tiếp bằng `since` (số thứ tự).
-- `zalo_get_history`: lấy lịch sử một cuộc chat (cả nhóm), có chia trang, kèm `replyTo` và `mentions`.
-- `zalo_search_history`: tìm trong lịch sử mọi cuộc chat theo người gửi hoặc theo khoảng ngày.
+- `zalo_get_history`: đọc lại tin cũ của một cuộc chat, có chia trang, kèm `replyTo` và `mentions`. Tin nhóm chỉ đọc được từ lúc Zalo được nối ở đây.
+- `zalo_search_history`: tìm trong các tin đã lưu của mọi cuộc chat theo người gửi hoặc theo khoảng ngày.
 - `zalo_get_group_joins`: ai đã vào nhóm và vào lúc nào, lọc được theo nhóm, theo người hay theo khoảng ngày.
 - `zalo_list_join_requests`: ai đang xin vào một nhóm có bật duyệt.
 - `zalo_list_threads`: liệt kê các cuộc chat đang có trong bộ đệm.
@@ -64,7 +65,7 @@ Nhóm ghi và nhóm nguy hiểm:
 - `zalo_send_message` (nguy hiểm): gửi tin cho một người hoặc một nhóm.
 - `zalo_send_file` (nguy hiểm): gửi file (Excel, PDF, Word...) kèm lời nhắn, chỉ với file nằm trong hộp gửi của phiên (xem "Gửi ảnh và file").
 
-Danh sách này theo mã nguồn `naota-zalo` 1.5.0, tên tham số cũng lấy từ đó. Kiểu cuộc chat của `zalo_send_message` là `threadType` (0 là chat riêng, 1 là nhóm), còn `zalo_get_messages` đọc bằng `since` chứ không có `cursor`. Lịch sử chỉ có từ lúc MCP kết nối, cộng phần Zalo gửi lại khi vừa kết nối (chừng hai tuần gần nhất). Tin cũ hơn thì không API nào lấy được.
+Danh sách này theo mã nguồn `naota-zalo` 1.5.0, tên tham số cũng lấy từ đó. Kiểu cuộc chat của `zalo_send_message` là `threadType` (0 là chat riêng, 1 là nhóm), còn `zalo_get_messages` đọc bằng `since` chứ không có `cursor`. Lịch sử chỉ có từ lúc MCP kết nối, cộng phần Zalo gửi lại khi vừa kết nối (chừng hai tuần gần nhất). Tin cũ hơn thì không API nào lấy được. Riêng nhóm thì chỉ có tin từ lúc Zalo được nối ở đây; đọc lại tin nhóm còn thiếu thì kết quả ghi `complete: false` kèm lý do.
 
 ### Lúc nào có thể thiếu tin (naota-zalo 1.5.0)
 

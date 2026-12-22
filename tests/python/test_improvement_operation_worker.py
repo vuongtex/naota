@@ -75,7 +75,7 @@ PROFILE_FAMILIES = {
     'case': 'schema',
 }
 PROFILE_SINGLE_MODULES = (
-    'claude sandbox worker harness2_compose compositions telemetry improver_inputs '
+    'claude sandbox worker round_brief compositions telemetry improver_inputs '
     'generation_protocol proposals role_workflow dependency_evidence execution_limits trials '
     'experiments views store blobs cases tuning_history activation_schema canary_schema '
     'routing_schema agent_schema bundle_schema team_schema library_schema'

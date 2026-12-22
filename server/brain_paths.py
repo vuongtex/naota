@@ -529,7 +529,7 @@ def split_lessons(output):
 
     Every NAOTA_LESSON line leaves the text, because the text goes on into the next step's
     {{prev}} and onto the screen. Only lessons stating situation, action and evidence come back
-    (lesson_format; the idea is referenced from Harness2): a lesson with nothing observed behind it is a guess, and a
+    (lesson_format): a lesson with nothing observed behind it is a guess, and a
     stored guess misleads every later run."""
     if not output or 'NAOTA_LESSON' not in output:
         return [], output

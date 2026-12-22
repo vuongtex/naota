@@ -179,16 +179,13 @@ def _json_or(text, fallback):
     return _attempt(lambda: json.loads(text), fallback, json.JSONDecodeError)
 
 
-# Adapted from Hermes Agent (MIT, Nous Research): tools/mcp/errors.py (the recorded HTTP rejection
-# body is redacted at record time, and before it is truncated).
 def _shown_error(text, limit=300, keep_end=False) -> str:
-    """Error text with credentials masked, then cut to `limit` characters.
+    """Error text from an outside connection, made safe to show: secrets masked, length capped.
 
-    MCP failures quote what the server or the child process said: a 401 body that echoes the key,
-    a stack trace printing `GITHUB_TOKEN=...`, a URL carrying `?api_key=`. That text reaches the
-    model, the Connections page and the log. Masking comes before the cut: a cut through the
-    middle of a key leaves a stub too short for any pattern, which would then go out unmasked.
-    `keep_end` keeps the tail instead (a traceback names its cause on the last line)."""
+    Whatever the model, the Connections page and the log show of such an error passes through here.
+    Masking comes first because it recognises a key only when it sees all of it; half a key left by
+    a cut would get past. `keep_end` keeps the last `limit` characters instead of the first, since a
+    Python traceback names the error on its last line."""
     clean = secret_redact.redact_secrets(str(text or ''))
     if len(clean) <= limit:
         return clean
@@ -580,8 +577,8 @@ class McpStdioSession:
             await _run_cleanup(mcp_orphans.reap_same_home, home)
 
     def _child_environment(self):
-        # Third-party servers get none of the server's own credentials (child_env; idea
-        # referenced from Harness2 fix #37); a key this connection needs sits in its own env and goes back in here.
+        # Third-party servers get none of the server's own credentials (child_env);
+        # a key this connection needs sits in its own env and goes back in here.
         env = {**child_env.for_mcp(), **_owner_tz_env(self.env), **self.env}
         held_back = child_env.withheld_from_mcp(given=self.env)
         if held_back:

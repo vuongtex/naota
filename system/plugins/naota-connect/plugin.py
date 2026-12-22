@@ -257,7 +257,7 @@ async def _sign_in_reply(cid, label, url, perm, error, ctx, has_key=False) -> st
     if not link:
         return ""
     if started.get("paste"):
-        # #2289: the provider only returns to 127.0.0.1, which loads on this machine alone. A
+        # The provider only returns to 127.0.0.1, which loads on this machine alone. A
         # link in chat would end on a dead page with nowhere to paste it, so the card handles it:
         # it opens a box for the address of that page.
         return (

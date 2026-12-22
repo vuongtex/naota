@@ -28,9 +28,9 @@ import threading
 import time
 from pathlib import Path
 
-# After this many days without a recorded use, a skill may carry the "not seen in use" flag. The
-# number is generous because a fresh skill may just not have met its trigger yet (borrowed from
-# Hermes).
+# A skill this many days old with no recorded use gets a flag asking the owner to take a look. The
+# flag switches nothing off and deletes nothing. The wait is long because some skills are needed
+# once a month or once a selling season, and a use through Claude Code may go uncounted.
 SKILL_STALE_AFTER_DAYS = 30
 _SECONDS_PER_DAY = 86400
 

@@ -137,7 +137,7 @@ check(
     channel_context.strip_control_blocks(block + '\nKết quả') == 'Kết quả',
 )
 check('no job, no block', card_block(None) == '' and card_block({}) == '')
-# #1737: the chat card shows a warning instead of a green "done" when the automatic check could not run.
+# The chat card shows a warning instead of a green "done" when the automatic check could not run.
 block = card_block(
     {'kind': 'task', 'status': 'done', 'title': 'x', 'id': 't2', 'acceptance_check': 'unverified'}
 )

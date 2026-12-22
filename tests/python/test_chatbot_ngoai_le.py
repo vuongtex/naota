@@ -17,7 +17,7 @@ private chat and gives just that chat its own level and wait time. Covered:
      exception names, and only on a copy; a group with the same id, the same id on another
      account and every other chat keep the bot's level. A raised chat counts as a chosen person
      and its prompt says so; a lowered one gains nothing.
-  4. End to end (review of #653): the live turn through `_make_answer_fn` and the inbox "Reply for
+  4. End to end: the live turn through `_make_answer_fn` and the inbox "Reply for
      me" / "Suggest a reply" (`manual_answer`) both hand `_deps["answer"]` the excepted level for
      that chat and the bot's level for everyone else.
   5. The known-chats list tags each private chat with its account, so the form offers a pick

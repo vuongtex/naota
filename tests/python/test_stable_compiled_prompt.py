@@ -1,8 +1,8 @@
-"""The compiled (token-saving) prompt of the Claude Code lane is identical from one new chat to the next (#1329).
+"""The compiled (token-saving) prompt of the Claude Code lane is identical from one new chat to the next.
 
     python tests/run.py stable_compiled_prompt      (no network)
 
-From a 0.526.1 field report (issue #1329, regressing #975): at a token-saving level the Claude Code
+From a field report (the stable-prompt clock fix had come undone): at a token-saving level the Claude Code
 lane does not ship `build_system_prompt` directly but runs it through `context_compiler._compile`.
 That put a minute-precision clock roughly 1,200 characters into the system prompt, glued the whole
 regular prompt BEHIND it, and then added blocks that differ per message (conversation state,

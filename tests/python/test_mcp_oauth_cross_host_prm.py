@@ -1,4 +1,4 @@
-"""Cross-host `resource_metadata` hints in OAuth discovery (#1343, found on impact.com).
+"""Cross-host `resource_metadata` hints in OAuth discovery (found on impact.com).
 
 Run with `python tests/run.py mcp_oauth_cross_host_prm`; nothing here touches the network.
 

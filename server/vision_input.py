@@ -21,7 +21,9 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import re
+from fractions import Fraction
 from pathlib import Path
 
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
@@ -63,6 +65,17 @@ _DATA_URL = re.compile(r'^data:(image/[\w.+-]+);base64,(.+)$', re.S)
 _PASS_THROUGH_EXTS = ('.jpg', '.jpeg', '.png')
 _TRANSPARENT_MODES = ('RGBA', 'LA', 'P')
 _TEXT_PART_TYPES = ('text', 'input_text', 'output_text')
+_EXIF_ORIENTATION = 0x0112
+# Pillow's name of the move that puts a stored picture upright. Orientation 1 is upright already.
+_UPRIGHT_MOVES = {
+    2: 'FLIP_LEFT_RIGHT',
+    3: 'ROTATE_180',
+    4: 'FLIP_TOP_BOTTOM',
+    5: 'TRANSPOSE',
+    6: 'ROTATE_270',
+    7: 'TRANSVERSE',
+    8: 'ROTATE_90',
+}
 
 
 def _b64(data: bytes) -> str:
@@ -104,13 +117,30 @@ def _flatten_to_rgb(picture, image_module):
     return picture
 
 
+def _upright_move(picture):
+    """Name of the move a phone's EXIF orientation asks for, or None for an upright picture."""
+    try:
+        return _UPRIGHT_MOVES.get(picture.getexif().get(_EXIF_ORIENTATION))
+    except Exception:  # noqa: BLE001 - damaged EXIF says nothing, the pixels are still good
+        return None
+
+
 def _open_first_frame(data: bytes, image_module):
+    """(first frame of the picture the way it was taken, whether it had to be turned for that).
+
+    Phones save the sensor picture as it is and note the turn in EXIF. A model reads only the pixels,
+    so the turn is made here; a JPEG written from the result carries no orientation.
+    """
     picture = image_module.open(io.BytesIO(data))
     picture.load()
     if getattr(picture, 'is_animated', False):
         # For a GIF the first frame is what a person would describe.
         picture.seek(0)
-    return picture
+    move = _upright_move(picture)
+    if move is None:
+        return picture, False
+    upright = _flatten_to_rgb(picture, image_module)
+    return upright.transpose(image_module.Transpose[move]), True
 
 
 def _scaled(picture, longest: int, image_module):
@@ -147,9 +177,10 @@ def load(path):
             return None
         return _MIME_BY_EXT.get(ext, 'image/jpeg'), _b64(raw)
     try:
-        picture = _open_first_frame(raw, Image)
+        picture, turned = _open_first_frame(raw, Image)
         longest = max(picture.size)
-        if longest <= MAX_SIDE and size <= MAX_RAW_BYTES and ext in _PASS_THROUGH_EXTS:
+        light = longest <= MAX_SIDE and size <= MAX_RAW_BYTES
+        if light and not turned and ext in _PASS_THROUGH_EXTS:
             return _MIME_BY_EXT[ext], _b64(raw)
         if longest > MAX_SIDE:
             picture = _scaled(picture, MAX_SIDE, Image)
@@ -405,220 +436,627 @@ def drop_upload_images(messages) -> list:
     return cleaned
 
 
-# An image too large for the provider: shrink it and resend the same turn
-# The approach follows Hermes Agent (MIT, Nous Research), agent/conversation_compression_image_shrink.py
-# (`parse_payload_limit_bytes`, `_water_fill_per_image_budget`, `compute_payload_image_target_bytes`).
-# A provider that rejects a request for its SIZE (HTTP 413, "image too large", "payload exceeds 10 MB")
-# can see images; the photo was just too heavy. That error used to be treated like a model without
-# eyes: the owner's chat told the model to say it cannot see, and a customer bot paid another brain to
-# look. Now one smaller copy goes to the same model first.
-_SIZE_ERROR = re.compile(
-    r'\b413\b|too[ _]large|too big|request_too_large|image_too_large|payload|'
-    r'exceed\w*[^.\n]{0,60}?(?:\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb)\b|\bsize\b)',
-    re.I,
+# Size errors: telling "your photo is too heavy" apart from every other refusal
+# The text of a provider error is outside data of any length and any wording, so it is read the way a
+# person reads it: cut once into words, amounts and punctuation, then walked from left to right,
+# keeping track of what each complaint is about. Every step looks at a fixed number of tokens around
+# it, so the work grows with the length of the text and nothing else.
+_ERROR_TOKEN = re.compile(
+    r'(?P<number>\d+(?:[.,]+\d+)*)'
+    r'|(?P<word>[^\W\d_]+)'
+    r'|(?P<mark>(?P<sign>[;!?\n,:=()/<>])(?P=sign)*|\.(?=\s|$))'
 )
-_BYTE_SIZE = re.compile(r'\b(\d+(?:\.\d+)?)\s*(bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
-_BYTES_PER_UNIT = {
-    'byte': 1,
-    'bytes': 1,
-    'kb': 1024,
-    'kib': 1024,
-    'mb': 1024**2,
-    'mib': 1024**2,
-    'gb': 1024**3,
-    'gib': 1024**3,
+_CAMEL_HUMP = re.compile(r'(?<=[a-z])(?=[A-Z])')
+_HTTP_STATUS = re.compile(r'[1-5][0-9]{2}')
+_WORD, _NUMBER, _MARK, _AMOUNT = 'word', 'number', 'mark', 'amount'
+
+# K, M and G are powers of 1024 here. Providers that mean powers of 1000 are covered where the cap
+# is used (see `_room_under`).
+_UNIT_BYTES = {
+    unit: 1024**power
+    for power, units in enumerate(
+        (
+            'byte bytes',
+            'kb kib kilobyte kilobytes',
+            'mb mib megabyte megabytes',
+            'gb gib gigabyte gigabytes',
+        )
+    )
+    for unit in units.split()
 }
-_SMALLEST_CAP = 64 * 1024
-_LARGEST_CAP = 512 * 1024**2
-# Base64 characters; any smaller and a photo stops being legible.
-SHRINK_MIN_PER_IMAGE = 96 * 1024
-# When the error names no cap, aim for images under half their current size.
-SHRINK_DEFAULT_RATIO = 0.45
-_RETRY_SIDES = (1280, 1024, 768, 512)
-_RETRY_QUALITIES = (80, 65, 50)
+# A dense picture at the smallest side and quality we go down to was measured at 54 KB of base64.
+# A figure under 48 KiB leaves no room for one, so it is a header or field size; over 1 GiB it is a
+# disk or memory figure. Neither can be the cap a photo ran into.
+_SMALLEST_CAP = 48 * 1024
+_LARGEST_CAP = 1024**3
+# No believable amount needs more characters. It also keeps a run of 100,000 digits away from int().
+_LONGEST_NUMBER = 24
 
-# Classification follows Hermes Agent (MIT, Nous Research), agent/error_classifier.py (`_TOKEN_COUNT`,
-# `_BYTE_QUANTITY`, the 413 handler). A 413 or "too large" names A limit, not which one. Groq answers a
-# request over its tokens-per-minute budget with "413 Request too large ... on tokens per minute (TPM)"
-# and a context overflow says "exceeds the available context size"; a smaller photo fixes neither and
-# the shrink retry only burned another request against the same per-minute wall. A byte quantity or a
-# body-too-large phrase still marks a byte cap even with token or throttle words around it
-# ("Max body size is 20MB (about 1,000,000 tokens)").
-_BYTE_QUANTITY = re.compile(r'\b\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
-_BODY_TOO_LARGE = re.compile(
-    r'request entity too large|payload too large|request_too_large|image_too_large|request exceeds the maximum size|'
-    r'(?:image|media|request body|body size|payload size|request size)(?: is)? (?:too large|too big)|'
-    r'image (?:size |dimensions )?exceed|make sure your payload is below',
-    re.I,
+# What a complaint can be about. The request in general is the vaguest: "request too large" is also
+# how providers say "too many tokens".
+_REQUEST, _CARRIER, _REPLY = 'request', 'carrier', 'reply'
+_REQUEST_WORDS = frozenset('request message input content'.split())
+# Things that only travel towards the provider.
+_SENT_THINGS = frozenset(
+    'image images img picture pictures photo photos upload uploads file files attachment'.split()
 )
-_TOKEN_CAP = re.compile(
-    r'\(tpm\)|\b(?:\d[\d,]*[km]?\s*tokens?|tokens?\s*(?:per minute|/min|limit)|too many tokens|prompt is too long|'
-    r'(?:maximum )?context (?:length|size|window)|maximum context)\b',
-    re.I,
+# Both directions have one of these: "response body" belongs to the reply, "body" alone to us.
+_BODY_WORDS = frozenset('body bodies payload payloads entity'.split())
+_REPLY_WORDS = frozenset('response responses reply replies output completion'.split())
+# "tool response", "function output": results that we send back to the model.
+_REPLY_WE_SEND = frozenset('tool tools function functions'.split())
+
+_TOO_LARGE, _TOO_LONG, _EXCEEDS, _MENTIONS = 'too large', 'too long', 'exceeds', 'mentions'
+_HEAVY_WORDS = frozenset('large big heavy huge'.split())
+_EXCEED_WORDS = frozenset(
+    'exceed exceeds exceeded exceeding surpass surpasses surpassed oversize oversized'.split()
 )
-_THROTTLE = re.compile(
-    r'rate[ _]limit|too many requests|requests per minute|\(rpm\)|try again in', re.I
+_COMPARING_WORDS = frozenset('over above beyond past larger bigger heavier greater'.split())
+_LIMIT_NOUNS = frozenset(
+    'limit limits max maximum cap quota ceiling allowed permitted allowance threshold'.split()
+)
+# Limits a lighter photo does not cure.
+_TOKEN_OR_RATE_WORDS = frozenset(
+    'token tokens tpm tpd rpm rpd context rate minute throttled throttling'.split()
+)
+# "The number of images exceeds ...", "request deadline exceeded": a limit, but not one of bytes.
+_OTHER_MEASURES = frozenset(
+    'number count time timeout deadline duration seconds retries'.split()
+)
+# With one of these, a byte limit that nobody says was passed is only advice or a server matter.
+_OTHER_TROUBLE = frozenset('unsupported format formats mime memory disk storage'.split())
+
+# Whether an amount is the limit or what was sent, judged by the words around it.
+_LIMIT, _SENT = 'limit', 'sent'
+_LIMIT_BEFORE = (
+    _LIMIT_NOUNS
+    | _EXCEED_WORDS
+    | _COMPARING_WORDS
+    | frozenset('than most below under within only > <'.split())
+    | frozenset('limited capped allows accepts permits'.split())
+)
+_LIMIT_AFTER = _LIMIT_NOUNS | {'most', 'less', 'smaller'}
+_SENT_WORDS = frozenset(
+    'sent got received uploaded requested actual used weighs least min minimum'.split()
 )
 
-# Adapted from Hermes Agent (MIT, Nous Research): agent/error_classifier.py (_RESPONSE_SIZE: a
-# response-size complaint never asks for a smaller request).
-# A cap on the REPLY: "response payload too large", "response body exceeds 50331648 bytes" from a
-# gateway or proxy. Smaller photos in the request cannot cure it, so retrying with them only spends
-# one more call. "tool response" and "function response" are request history, and
-# "request/response" names a cap both share; those stay request-side.
-_RESPONSE_SUBJECT = re.compile(
-    r'(?<!tool )(?<!function )(?<!request/)(?<!request and )(?<!request or )'
-    r'\bresponse(?:\s+|:\s*)(?:decoded\s+)?(?:size|body|payload|content[- ]length)\b',
-    re.I,
+_LINKING_WORDS = frozenset('is are was were'.split())
+_JOINING_WORDS = frozenset('and but while whereas'.split())
+_SENTENCE_ENDS = frozenset(';!?\n.')
+_TIME_UNITS = frozenset('s sec second min minute h hour day'.split())
+# Words that may stand between a subject named earlier and the complaint about it: "the photo, which
+# is far too large". Any other word there is a subject of its own, as in "request: temperature too
+# large".
+_FILLER_WORDS = (
+    _LINKING_WORDS
+    | _LIMIT_BEFORE
+    | _SENT_WORDS
+    | _HEAVY_WORDS
+    | frozenset(
+        'it its this that which the a an your our of in at to by be has have too far much way '
+        'please keep size sizes weight dimensions total http'.split()
+    )
 )
 
 
-def is_size_error(text) -> bool:
-    """Whether a provider error says the request, or an image in it, was too BIG in bytes.
-
-    Not the same as refusing images altogether, nor as a token or rate limit that a smaller photo
-    would not cure.
-    """
-    message = str(text or '')
-    trimmed = _RESPONSE_SUBJECT.sub(' ', message)
-    if trimmed != message:
-        # The reply was too large. Only an explicit request-side cap in the same error still
-        # counts ("response payload too large; request body too large").
-        return _BODY_TOO_LARGE.search(trimmed) is not None
-    if _SIZE_ERROR.search(message) is None:
-        return False
-    if _BYTE_QUANTITY.search(message) or _BODY_TOO_LARGE.search(message):
-        return True
-    return not (_TOKEN_CAP.search(message) or _THROTTLE.search(message))
-
-
-def parse_payload_limit_bytes(text):
-    """The byte cap a size error states, or None.
-
-    With two sizes ("18.5 MB exceeds 10 MB") the smaller one is the cap, because the error only fires
-    when what was sent exceeds it.
-    """
-    sizes = []
-    for amount, unit in _BYTE_SIZE.findall(str(text or '')):
-        size = int(float(amount) * _BYTES_PER_UNIT.get(unit.lower(), 0))
-        if _SMALLEST_CAP <= size <= _LARGEST_CAP:
-            sizes.append(size)
-    return min(sizes) if sizes else None
-
-
-def _per_image_ceiling(lengths: list[int], total_budget: int):
-    """A single per-image ceiling that fits `lengths` under `total_budget`, sparing the small ones.
-
-    None when no image is above it.
-    """
-    left = total_budget
-    ordered = sorted(lengths)
-    count = len(ordered)
-    for position, size in enumerate(ordered):
-        fair_share = left // (count - position)
-        if size > fair_share:
-            ceiling = max(SHRINK_MIN_PER_IMAGE, fair_share)
-            return ceiling if ordered[-1] > ceiling else None
-        left -= size
+def _grouped(text: str, separator: str) -> str | None:
+    """Digits of `text` when `separator` cuts it into proper thousands groups, else None."""
+    first, *rest = text.split(separator)
+    if 1 <= len(first) <= 3 and rest and all(len(group) == 3 for group in rest):
+        digits = first + ''.join(rest)
+        return digits if digits.isdecimal() else None
     return None
 
 
+def _amount_bytes(number: str, unit: int) -> int:
+    """Bytes of a written amount; 0 when it is malformed or cannot be a request cap."""
+    if not number or len(number) > _LONGEST_NUMBER or not number.isascii():
+        return 0
+    last_dot, last_comma = number.rfind('.'), number.rfind(',')
+    decimal_mark = '.' if last_dot > last_comma else ','
+    whole, _, fraction = number.rpartition(decimal_mark)
+    thousands = _grouped(number, decimal_mark)
+    if last_dot < 0 and last_comma < 0:
+        readings = [number]
+    elif last_dot >= 0 and last_comma >= 0:
+        # Two kinds of separator: the last one is the decimal mark.
+        digits = _grouped(whole, ',' if decimal_mark == '.' else '.')
+        readings = [f'{digits}.{fraction}'] if digits else []
+    elif decimal_mark in whole:
+        readings = [thousands]
+    elif thousands is None or whole.startswith('0'):
+        readings = [f'{whole}.{fraction}']
+    elif decimal_mark == ',' or unit == 1:
+        readings = [thousands]
+    else:
+        # "30.000MB" is how programs print 30 MB, but "20.100 KB" cannot be 20.1 KB.
+        readings = [f'{whole}.{fraction}', thousands]
+    for reading in readings:
+        size = int(Fraction(reading) * unit) if reading else 0
+        if _SMALLEST_CAP <= size <= _LARGEST_CAP:
+            return size
+    return 0
+
+
+def _error_tokens(text: str) -> list[tuple]:
+    """`text` as (kind, value) pairs: lower-case words, numbers, punctuation, amounts in bytes."""
+    # Errors often arrive as escaped JSON, where "\nLimit" would otherwise read as "nlimit".
+    text = text.replace('\\n', '\n').replace('\\r', ' ').replace('\\t', ' ')
+    tokens: list[tuple] = []
+    last_end = 0
+    for match in _ERROR_TOKEN.finditer(text):
+        kind, value, start = match.lastgroup, match.group(), match.start()
+        last_kind = tokens[-1][0] if tokens else None
+        if kind == _NUMBER:
+            # The tail of something longer ("5e10", ".5") is not a number of its own.
+            glued = start == last_end and last_kind == _WORD
+            tokens.append((_NUMBER, '' if glued or text[start - 1 : start] == '.' else value))
+        elif kind == _MARK:
+            tokens.append((_MARK, value[0]))
+        else:
+            word = value.lower()
+            unit = _UNIT_BYTES.get(word)
+            if unit and last_kind == _NUMBER and not text[last_end:start].strip():
+                tokens[-1] = (_AMOUNT, _amount_bytes(tokens[-1][1], unit))
+            elif word == value or value.isupper():
+                tokens.append((_WORD, word))
+            else:
+                # "PayloadTooLarge" carries three words.
+                tokens += [(_WORD, hump.lower()) for hump in _CAMEL_HUMP.split(value)]
+            if (
+                word in _TIME_UNITS
+                and _value_at(tokens, len(tokens) - 2) in ('/', 'per')
+                and _kind_at(tokens, len(tokens) - 3) == _AMOUNT
+            ):
+                tokens[-3] = (_NUMBER, '')  # "10 MB per minute" is a speed, not a size
+        last_end = match.end()
+    return tokens
+
+
+def _kind_at(tokens, index: int):
+    return tokens[index][0] if 0 <= index < len(tokens) else None
+
+
+def _value_at(tokens, index: int):
+    return tokens[index][1] if 0 <= index < len(tokens) else ''
+
+
+def _ends_phrase(value) -> bool:
+    return value == ',' or value in _SENTENCE_ENDS or value in _JOINING_WORDS
+
+
+def _role_from_word_after(tokens, index: int):
+    """What the word at `index` says about an amount standing before it."""
+    word, following = _value_at(tokens, index), index + 1
+    if word == 'exceeded':
+        # "7 MB exceeded the limit", but "limit of 5 MB exceeded".
+        if _value_at(tokens, following) in ('the', 'limit', 'max', 'maximum'):
+            return _SENT
+        return _SENT if _kind_at(tokens, following) == _AMOUNT else None
+    if word in _EXCEED_WORDS or word in _COMPARING_WORDS:
+        return _SENT
+    role = _LIMIT if word in _LIMIT_AFTER else _SENT if word in _SENT_WORDS else None
+    if role and _value_at(tokens, following) in (':', '=', 'is', 'of'):
+        following += 1
+    # In "sent 7 MB limit 4 MB" the word "limit" introduces the NEXT amount.
+    return None if _kind_at(tokens, following) == _AMOUNT else role
+
+
+def _amount_role(tokens, index: int, cue_before):
+    """Limit, sent, or None when the wording around the amount at `index` does not tell."""
+    before = _value_at(tokens, index - 1)
+    if before == 'by':  # "over the limit by 2 MB"
+        return _SENT
+    if before == 'to':  # "up to", "limited to"
+        return _LIMIT
+    if _value_at(tokens, index + 1) == '>' and (
+        _value_at(tokens, index + 2) == '=' or _kind_at(tokens, index + 2) == _AMOUNT
+    ):
+        return _SENT
+    nearest = index + 1
+    if _value_at(tokens, nearest) in _LINKING_WORDS:
+        nearest += 1
+    # Stops at the next amount, so no token is looked at for two amounts.
+    for position in range(index + 1, len(tokens)):
+        kind, value = tokens[position]
+        if kind == _AMOUNT or value == '(' or _ends_phrase(value):
+            break
+        role = _role_from_word_after(tokens, position)
+        if role:
+            # Right behind the amount it wins ("quota: 7 MB sent"), further away it fills a gap.
+            return role if position <= nearest or not cue_before else cue_before
+    return cue_before
+
+
+def _subject_at(tokens, index: int, current):
+    """The subject named by the word at `index`, or None when it names none."""
+    word = tokens[index][1]
+    before = _value_at(tokens, index - 1)
+    if before == 'per' and word not in _REPLY_WORDS:
+        return None  # "4 MB per picture" says what the limit is counted by
+    if word in _SENT_THINGS:
+        return _CARRIER
+    if word in _BODY_WORDS or (word == 'content' and _value_at(tokens, index + 1) == 'length'):
+        return _REPLY if current == _REPLY else _CARRIER
+    if word in _REPLY_WORDS:
+        if before in _REPLY_WE_SEND:
+            return _CARRIER
+        if before in ('/', 'or', 'and') and _value_at(tokens, index - 2) in _REQUEST_WORDS:
+            return _REQUEST  # a limit shared by both directions
+        if before == 'error' or _value_at(tokens, index + 1) in ('status', 'code'):
+            return None  # "error response", "response code": how the error came, not its topic
+        return None if _kind_at(tokens, index + 1) == _NUMBER else _REPLY
+    if word in _REQUEST_WORDS:
+        of_the_reply = current == _REPLY and any(
+            _value_at(tokens, index - back) in ('to', 'for', 'of') for back in (1, 2, 3)
+        )
+        return _REPLY if of_the_reply else _REQUEST
+    return None
+
+
+def _complaint_at(tokens, index: int):
+    """The complaint that starts at the word at `index`, or None."""
+    word, following = tokens[index][1], _value_at(tokens, index + 1)
+    if word == 'too':
+        if following in _HEAVY_WORDS:
+            return _TOO_LARGE
+        return _TOO_LONG if following == 'long' else None
+    if word in _EXCEED_WORDS:
+        return _EXCEEDS
+    if word in _COMPARING_WORDS:
+        # "over your limit", "larger than": on its own such a word says nothing ("sent over HTTP").
+        for ahead in (1, 2, 3):
+            value = _value_at(tokens, index + ahead)
+            if value == 'than' or value in _LIMIT_NOUNS:
+                return _EXCEEDS
+    return None
+
+
+def _counts_things(tokens, index: int) -> bool:
+    """Whether the word at `index` is about how MANY things there are: "maximum of 20 images"."""
+    if tokens[index][1] in _OTHER_MEASURES:
+        return True
+    if tokens[index][1] == 'many':
+        return _value_at(tokens, index - 1) == 'too'
+    if tokens[index][1] not in _SENT_THINGS or _kind_at(tokens, index - 1) != _NUMBER:
+        return False
+    before = _value_at(tokens, index - 2)
+    if before == 'of':
+        before = _value_at(tokens, index - 3)
+    return before == 'most' or before in _LIMIT_NOUNS
+
+
+class _ErrorReading:
+    """What an error text says, collected in one walk over its tokens.
+
+    The text is read phrase by phrase (cut at commas, colons, "and" and sentence ends). A complaint
+    is about the last subject named before it in its phrase, else the first one named after it, else
+    the subject of the phrase before, as long as the sentence goes on.
+    """
+
+    def __init__(self, text: str):
+        self.outright = False  # a body or a picture is called too large
+        self.vague = False  # the request passed a limit that may or may not be bytes
+        self.reply_too_large = False
+        self.amounts: list[tuple] = []  # (bytes, role, subject)
+        tokens = _error_tokens(text)
+        words = {value for kind, value in tokens if kind == _WORD}
+        self.tokens_or_rate = not words.isdisjoint(_TOKEN_OR_RATE_WORDS) or any(
+            value == 'requests'
+            and (_value_at(tokens, at - 1) == 'many' or _value_at(tokens, at + 1) == 'per')
+            for at, (_, value) in enumerate(tokens)
+        )
+        self.other_trouble = not words.isdisjoint(_OTHER_TROUBLE)
+        # The first number that looks like an HTTP status is the status.
+        numbers = (value for kind, value in tokens if kind == _NUMBER)
+        self.status = next(filter(_HTTP_STATUS.fullmatch, numbers), '')
+        self._walk(tokens)
+
+    def _walk(self, tokens) -> None:
+        inherited = None  # subject of the phrase before
+        after_reply = False  # that phrase ended in "response:", so a bare "body" is the reply's
+        cue = None  # what the last limit or sent word promised about the next amount
+        subject = first_subject = None
+        foreign = False  # the phrase named something that is none of our subjects
+        other_measure = False
+        findings: list[tuple] = []  # (complaint, subject so far, foreign so far, bytes, role)
+        for index, (kind, value) in enumerate(tokens):
+            if kind == _NUMBER:
+                continue
+            if kind == _AMOUNT:
+                if value:
+                    role = _amount_role(tokens, index, cue)
+                    findings.append((_MENTIONS, subject, foreign, value, role))
+                cue = None
+                continue
+            if value == ':' or _ends_phrase(value):
+                self._settle(findings, first_subject, inherited, other_measure)
+                sentence_goes_on = value not in _SENTENCE_ENDS and not other_measure
+                inherited = (subject or inherited) if sentence_goes_on else None
+                after_reply = (
+                    value == ':'
+                    and subject == _REPLY
+                    and _value_at(tokens, index - 1) in _REPLY_WORDS
+                )
+                if value != ':':  # "the limit: 5 MB" is still one statement
+                    cue = None
+                subject = first_subject = None
+                foreign = other_measure = False
+                findings = []
+                continue
+            if value in _LIMIT_BEFORE:
+                cue = _LIMIT
+            elif value in _SENT_WORDS:
+                cue = _SENT
+            if kind == _MARK:
+                continue
+            named = _subject_at(tokens, index, subject or (_REPLY if after_reply else None))
+            complaint = None if named else _complaint_at(tokens, index)
+            if _counts_things(tokens, index):
+                other_measure = True
+            if named:
+                subject = named
+                first_subject = first_subject or named
+            elif complaint:
+                blamed = subject
+                if complaint == _TOO_LARGE:
+                    if not blamed and index + 2 < len(tokens):  # "a too large body"
+                        blamed = _subject_at(tokens, index + 2, None)
+                    cue = _SENT  # "photo too large: 7 MB"
+                findings.append((complaint, blamed, foreign, 0, None))
+            elif value not in _FILLER_WORDS and value not in _OTHER_MEASURES:
+                foreign = True
+        self._settle(findings, first_subject, inherited, other_measure)
+
+    def _settle(self, findings, first_subject, inherited, other_measure) -> None:
+        """Give each finding of a finished phrase its subject and note what follows from it."""
+        for complaint, subject, foreign, size, role in findings:
+            if not subject and not foreign:
+                subject = first_subject or inherited
+            if complaint == _MENTIONS:
+                self.amounts.append((size, role, subject or first_subject))
+            elif not subject or (complaint == _EXCEEDS and other_measure):
+                continue
+            elif complaint == _TOO_LONG and subject == _REQUEST:
+                continue  # an input that is too LONG has too many tokens
+            elif subject == _REPLY:
+                self.reply_too_large = True
+            elif complaint == _TOO_LARGE and subject == _CARRIER:
+                self.outright = True
+            else:
+                self.vague = True
+
+    def blames_request_size(self) -> bool:
+        if self.outright:
+            return True
+        limited = {subject for _, role, subject in self.amounts if role == _LIMIT}
+        reply_blamed = self.reply_too_large or _REPLY in limited
+        # A byte limit counts when it is ours, or nobody's while the reply is not in question.
+        ours_limited = bool(limited & {_REQUEST, _CARRIER})
+        bytes_limited = ours_limited or (None in limited and not reply_blamed)
+        if bytes_limited and (self.vague or not self.other_trouble):
+            return True
+        refused = self.vague or (self.status == '413' and not reply_blamed)
+        return refused and not self.tokens_or_rate
+
+
+def _error_reading(text) -> _ErrorReading:
+    return _ErrorReading('' if text is None else str(text))
+
+
+def is_size_error(text) -> bool:
+    """Whether a provider error blames the weight (or pixel size) of the request or a photo in it.
+
+    Such a model can see and only needs a lighter upload. Token, context and rate limits are not
+    cured by that, and neither is a reply of the provider that grew too large.
+    """
+    return _error_reading(text).blames_request_size()
+
+
+def stated_request_cap(text):
+    """How many bytes a resend may weigh according to the provider's error; None when it is silent.
+
+    `shrink_images` aims under this figure. An amount worded as a limit is trusted first, the lowest
+    if there are several. Failing that, the lowest amount whose role is unclear is the safe guess;
+    what was sent, and anything about the provider's reply, never counts.
+    """
+    ours = [(size, role) for size, role, who in _error_reading(text).amounts if who != _REPLY]
+    limits = [size for size, role in ours if role == _LIMIT]
+    return min(limits or [size for size, role in ours if role is None], default=None)
+
+
+# Shrinking: the same turn with lighter photos
+# Everything is measured, nothing guessed: the messages are serialized once to learn what all but
+# the pictures costs, the rest of the cap is the budget, and each photo gets the most readable JPEG
+# that fits its part of it.
+_JPEG_URL_PREFIX = 'data:image/jpeg;base64,'
+# Below this many base64 characters a picture is an icon: nothing to gain, much to lose.
+_ICON_CHARS = 16 * 1024
+# Under 384 px on the long side a receipt cannot be read any more.
+_MIN_SIDE = 384
+# The provider's body also carries the model name, settings and tool definitions, tens of KB that
+# are not seen here. Under a very small cap that would eat everything, and a server with such a cap
+# is not one that gets long tool lists, so a share of the cap bounds the reserve.
+_UNSEEN_BODY_BYTES = 80 * 1024
+_UNSEEN_BODY_SHARE = 0.2
+# Pictures that lose less than a tenth would most likely meet the same refusal.
+_LEAST_SAVING = 0.1
+# No usable cap: the figures providers use lie a factor of two to two and a half apart (4 or 5, 10,
+# 20 MB), so a third of the weight gets under the next lower one with something to spare.
+_BLIND_TARGET = 1 / 3
+
+# Quality 85 is what `load` uses. Under 60 letters start to blur, so size gives way first; 30 is the
+# last resort at the smallest size.
+_BEST_QUALITY, _CLEAR_QUALITY, _LOWEST_QUALITY = 85, 60, 30
+_QUALITY_STEP = 5
+# One step takes 6% off each side, about 12% off the bytes: fine enough to use a budget well.
+_SIDE_STEP = 0.94
+
+
 def _image_parts(messages):
-    """Yield (message index, part index, mime, base64) for every inline image."""
+    """(message index, part index, mime, base64 text) of every inline picture, in order."""
     for message_index, message in enumerate(messages or []):
         content = message.get('content') if isinstance(message, dict) else None
         if not isinstance(content, list):
             continue
         for part_index, part in enumerate(content):
-            if not _is_image_part(part):
+            if not _is_image_part(part) or not isinstance(part.get('image_url'), dict):
                 continue
             match = _data_url_match(part)
             if match:
                 yield message_index, part_index, match.group(1), match.group(2)
 
 
-def _serialized_len(messages) -> int:
-    try:
-        return len(json.dumps(messages, ensure_ascii=False))
-    except (TypeError, ValueError):
-        return 0
+def _json_bytes(messages) -> int:
+    """Weight of the messages on the wire, in the heavier of the two forms JSON has.
 
-
-def shrink_target(messages, error_text: str = ''):
-    """Per-image base64 ceiling for the retry, or None when smaller images cannot help.
-
-    That is the case with no images, or when the text alone already exceeds the stated cap.
+    The pinned httpx escapes every letter outside ASCII, so a Vietnamese one takes 6 bytes.
     """
-    lengths = [len(data) for _, _, _, data in _image_parts(messages)]
-    if not lengths:
-        return None
-    image_total = sum(lengths)
-    cap = parse_payload_limit_bytes(error_text)
-    if cap is None:
-        return _per_image_ceiling(lengths, int(image_total * SHRINK_DEFAULT_RATIO))
-    other_bytes = max(0, _serialized_len(messages) - image_total)
-    if other_bytes >= cap:
-        return None
-    # Keep 30% of the cap for the system prompt, tool schemas and JSON framing.
-    room = int(cap * 0.70) - other_bytes
-    if room <= 0:
-        room = int((cap - other_bytes) * 0.85)
-    budget = min(max(room, SHRINK_MIN_PER_IMAGE * len(lengths)), int(image_total * 0.65))
-    return _per_image_ceiling(lengths, budget)
+    return len(json.dumps(messages, default=str))
 
 
-def _smaller_jpeg(data: str, target: int):
-    """A smaller JPEG of one base64 image: within `target` characters when possible, else the smallest
-    attempt. None without Pillow, or for bytes Pillow cannot open."""
+def _room_under(cap: int) -> int:
+    """How heavy the messages may be under a stated cap."""
+    # Read the cap as if "MB" meant 1,000,000: some providers do, and it costs under 5% elsewhere.
+    decimal_cap = cap * 1000**2 // 1024**2
+    return decimal_cap - min(_UNSEEN_BODY_BYTES, int(decimal_cap * _UNSEEN_BODY_SHARE))
+
+
+def _decoded_photo(data: str, image_module):
+    """Upright RGB picture, at most `MAX_SIDE` long, of base64 `data`; None when unreadable."""
     try:
-        from PIL import Image
-
-        picture = _flatten_to_rgb(_open_first_frame(base64.b64decode(data), Image), Image)
-    except Exception:  # noqa: BLE001 - no Pillow, or not an image: nothing to shrink
+        picture, _ = _open_first_frame(base64.b64decode(data), image_module)
+        picture = _flatten_to_rgb(picture, image_module)
+        if max(picture.size) > MAX_SIDE:
+            picture = _scaled(picture, MAX_SIDE, image_module)
+        # Pillow would copy a comment found here into every JPEG it writes.
+        picture.info = {}
+        return picture
+    except Exception:  # noqa: BLE001 - not a picture we can read, so it is not one we can shrink
         return None
-    smallest = None
-    longest = max(picture.size)
-    for side in _RETRY_SIDES:
-        resized = _scaled(picture, side, Image) if side < longest else picture
-        for quality in _RETRY_QUALITIES:
-            attempt = _jpeg_b64(resized, quality)
-            if smallest is None or len(attempt) < len(smallest):
-                smallest = attempt
-            if len(attempt) <= target:
-                return attempt
-    return smallest
 
 
-def _with_image(messages: list, message_index: int, part_index: int, data: str) -> None:
-    """Swap one image part for a JPEG copy, copying the message and its content list first."""
-    content = list(messages[message_index]['content'])
-    part = content[part_index]
-    image_url = dict(part.get('image_url') or {}, url=f'data:image/jpeg;base64,{data}')
-    content[part_index] = dict(part, image_url=image_url)
-    messages[message_index] = dict(messages[message_index], content=content)
+def _jpeg_steps() -> list[tuple[int, int]]:
+    """(longest side allowed, quality) from most to least readable, each lighter than the last.
+
+    Quality drops first while letters stay clear, then the size, and quality again at the very end.
+    """
+    clear = range(_BEST_QUALITY, _CLEAR_QUALITY - 1, -_QUALITY_STEP)
+    steps = [(MAX_SIDE, quality) for quality in clear]
+    side = MAX_SIDE * _SIDE_STEP
+    while side > _MIN_SIDE:
+        steps.append((round(side), _CLEAR_QUALITY))
+        side *= _SIDE_STEP
+    blurred = range(_CLEAR_QUALITY, _LOWEST_QUALITY - 1, -_QUALITY_STEP)
+    return steps + [(_MIN_SIDE, quality) for quality in blurred]
+
+
+def _photos_at_step(photos: dict, originals: dict, step, image_module) -> dict:
+    """Every photo as the lighter of its original and its JPEG at one (side, quality) step."""
+    side, quality = step
+    versions = {}
+    for key, photo in photos.items():
+        fitted = _scaled(photo, side, image_module) if max(photo.size) > side else photo
+        encoded = _jpeg_b64(fitted, quality)
+        versions[key] = min(originals[key], encoded, key=len)
+    return versions
+
+
+def _fitted_photos(photos: dict, originals: dict, budget: int, image_module) -> dict | None:
+    """The photos in their most readable versions that fit `budget` characters together, or None.
+
+    One step for the whole turn, so no photo is blurred to spare another. The steps are ordered, so
+    halving the list finds the first one that fits in at most 6 tries of one encoding per photo.
+    """
+    steps = _jpeg_steps()
+    best = None
+    low, high = 0, len(steps)
+    probe = 0  # a photo saved as a heavy PNG often fits as soon as it is a JPEG
+    while low < high:
+        versions = _photos_at_step(photos, originals, steps[probe], image_module)
+        if sum(map(len, versions.values())) <= budget:
+            best, high = versions, probe
+        else:
+            low = probe + 1
+        probe = (low + high) // 2
+    if best is None:
+        return None
+    # A photo that was lighter from the start than the heaviest one is now gets its original back
+    # when the budget allows it: re-encoding it would cost detail and win nothing.
+    heaviest = max(map(len, best.values()))
+    spare = budget - sum(map(len, best.values()))
+    for key in sorted(best, key=lambda key: len(originals[key])):
+        extra = len(originals[key]) - len(best[key])
+        if len(originals[key]) <= heaviest and extra <= spare:
+            best[key] = originals[key]
+            spare -= extra
+    return best
+
+
+def _with_urls(messages: list, urls: dict[tuple[int, int], str]) -> list:
+    """A copy of `messages` with the image URLs at (message index, part index) replaced."""
+    changed = list(messages)
+    for (message_index, part_index), url in urls.items():
+        message = changed[message_index]
+        parts = list(message['content'])
+        part = parts[part_index]
+        parts[part_index] = dict(part, image_url=dict(part['image_url'], url=url))
+        changed[message_index] = dict(message, content=parts)
+    return changed
+
+
+def _shrunk(messages: list, cap, image_module) -> list | None:
+    """`messages` with lighter photos, or None when that would not be worth sending."""
+    pictures = {(at, part): data for at, part, _, data in _image_parts(messages)}
+    # Icons and pictures nobody can read travel as they are.
+    decoded = {
+        key: _decoded_photo(data, image_module)
+        for key, data in pictures.items()
+        if len(data) >= _ICON_CHARS
+    }
+    photos = {key: photo for key, photo in decoded.items() if photo is not None}
+    if not photos:
+        return None
+    all_pictures = sum(map(len, pictures.values()))
+    photo_weight = sum(len(pictures[key]) for key in photos)
+    most_allowed = photo_weight - math.ceil(all_pictures * _LEAST_SAVING)
+    total = _json_bytes(messages)
+    room = _room_under(cap) if cap else None
+    if room is not None and total > room:
+        # A picture that becomes a JPEG may get a longer URL prefix than it had.
+        everything_else = total - photo_weight + len(photos) * len(_JPEG_URL_PREFIX)
+        budget = min(room - everything_else, most_allowed)
+    else:
+        # No cap, or one that was not passed, so the figure is about something else.
+        budget = min(int(photo_weight * _BLIND_TARGET), most_allowed)
+    if budget <= 0:
+        return None
+    fitted = _fitted_photos(photos, pictures, budget, image_module)
+    if fitted is None:
+        return None
+    result = _with_urls(
+        messages,
+        {
+            key: _JPEG_URL_PREFIX + data
+            for key, data in fitted.items()
+            if data is not pictures[key]
+        },
+    )
+    # The promise is about the finished document, so that is what gets weighed.
+    return None if room is not None and _json_bytes(result) > room else result
 
 
 def shrink_images(messages, error_text: str = '') -> tuple[list, bool]:
-    """(messages, whether the images became materially smaller), never changing the list passed in.
+    """(messages with lighter photos, True), or (the messages as they were, False).
 
-    False means a retry would just meet the same error, so the caller carries on as before (drop the
-    images, or borrow another brain's eyes).
+    False means a resend would be refused again: no photo worth shrinking, no Pillow, or no readable
+    version under the cap stated in `error_text`. The caller's list is never modified.
     """
-    target = shrink_target(messages, error_text)
-    if target is None:
-        return list(messages or []), False
-    updated = list(messages or [])
-    size_before = 0
-    size_after = 0
-    for message_index, part_index, _mime, data in list(_image_parts(updated)):
-        size_before += len(data)
-        smaller = _smaller_jpeg(data, target) if len(data) > target else None
-        if not smaller or len(smaller) >= len(data):
-            size_after += len(data)
-            continue
-        size_after += len(smaller)
-        _with_image(updated, message_index, part_index, smaller)
-    # Less than 5% smaller is the same request again, and the same error.
-    if not size_before or size_after > size_before * 0.95:
-        return list(messages or []), False
-    return updated, True
+    original = list(messages or [])
+    try:
+        from PIL import Image
+
+        result = _shrunk(original, stated_request_cap(error_text), Image)
+    except Exception:  # noqa: BLE001 - the customer's turn goes on with the older fallbacks
+        result = None
+    return (original, False) if result is None else (result, True)

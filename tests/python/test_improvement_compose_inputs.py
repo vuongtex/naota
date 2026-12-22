@@ -1,6 +1,6 @@
 """Host composition inputs, over real SQL/Fernet storage and labelled storage controls.
 
-The existing selection fixture provides synthetic availability during upstream historical
+The existing selection fixture provides synthetic availability during the earlier historical
 admission, and synthetic_storage_fixture provides completed result cells. Those are explicit
 storage and lineage controls, never real native, account or business proof. Both A patches are
 really staged; domain_process is set before arm 2 is staged. No compose operation, third
@@ -211,7 +211,7 @@ class ComposeInputTests(unittest.TestCase):
         with self.store._Tx(self.store) as db:
             db.execute(CLEAR_FIRST_RESULT)
 
-    def test_exact_current_projection_encrypted_basis_idempotence_and_actual_upstream_consumer(
+    def test_exact_current_projection_encrypted_basis_idempotence_and_actual_round_consumer(
         self,
     ):
         # The historical A patches cite no evidence. Their immutable manifests are left alone
@@ -257,7 +257,7 @@ class ComposeInputTests(unittest.TestCase):
 
         rendered = json.loads(compose_protocol.render_compose_input(projection))
         self.assertEqual(rendered['evidence_projection'], projection)
-        self.assertIn('checkpoint 1 of 1', rendered['upstream_method'])
+        self.assertIn('# Settle one skill\n', rendered['round_brief'])
         self.assertEqual(built['input_hash'], IM._hash(projection))
         self.assertEqual(built['input_blob_hash'], built['input_hash'])
         stored_projection = json.loads(genuine_read(brain_id, built['input_blob_hash']))

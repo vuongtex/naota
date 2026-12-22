@@ -51,7 +51,7 @@ import winproc
 
 CONNECTOR_ID = 'zalo'
 # The exact build the Zalo connector runs; the module docstring lists the other two pins.
-CLI_PACKAGE = 'https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.11.0'
+CLI_PACKAGE = 'https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.13.2'
 # The `name` of that package.json, which is also its folder under node_modules.
 CLI_NAME = 'naota-zalo'
 # An upload to Zalo may be slow, within reason.

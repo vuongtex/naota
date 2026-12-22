@@ -6,7 +6,43 @@ Phần mềm NAOTA thuộc quyền sở hữu của Hoàng Ngọc Vương. Thàn
 được tải về, cài đặt và sử dụng miễn phí theo điều khoản do Hoàng Ngọc Vương công bố
 tại https://vuong.ai/terms.
 
-Các thư viện bên thứ ba đi kèm (trong thư mục third_party và các gói cài qua
-requirements.txt) giữ giấy phép riêng của chúng.
+Các thành phần của bên thứ ba giữ giấy phép riêng của chúng. Danh sách kèm giấy
+phép từng thứ nằm ở docs/giay-phep-ben-thu-ba.md (bản tiếng Anh:
+docs/en/third-party-licenses.md).
+
+Điều khoản của NAOTA không hạn chế quyền mà giấy phép của một thành phần bên thứ ba trao
+cho bạn. Riêng các thư viện theo giấy phép LGPL (ví dụ edge-tts): bạn được thay hoặc sửa
+thư viện đó, và được dịch ngược phần cần thiết để gỡ lỗi khi chạy bản đã sửa.
+
+Giấy phép của phần bên thứ ba nằm ở các file sau:
+
+- dashboard/vendor/LICENSES.md: thư viện, bộ icon và cờ trong docs/assets/flags, kèm toàn văn
+  giấy phép; logo dịch vụ, kèm ghi chú nguồn.
+- dashboard/fonts/OFL.txt: phông chữ (SIL Open Font License 1.1).
+- server/data_phien_am/LICENSE-cmudict: từ điển phát âm CMU.
+- tests/js/vendor/acorn-LICENSE: acorn, chỉ dùng khi chạy test.
+- third_party/hermes-agent (MIT), third_party/harness2 (Apache-2.0), third_party/openmuse (MIT):
+  các dự án mà một số phần mã của NAOTA được chuyển thể từ đó. NOTICE.md nói phần nào, LICENSE là
+  toàn văn giấy phép.
+- third_party/openai-codex, third_party/debian: phần mềm có trong ảnh Docker, giấy phép và cách
+  lấy mã nguồn.
+- requirements.txt: mỗi gói Python tự mang giấy phép của nó.
 
 Copyright (c) 2026 Hoang Ngoc Vuong (vuong.ai). All rights reserved.
+
+Third-party components keep their own licences. The list with each licence is in
+docs/en/third-party-licenses.md (Vietnamese: docs/giay-phep-ben-thu-ba.md).
+
+Nothing in the NAOTA terms restricts the rights a third-party component's licence gives you.
+For libraries under the LGPL (for example edge-tts) you may replace or modify that library,
+and reverse-engineer as needed to debug such modifications.
+
+Some parts of NAOTA's code are adapted from other open-source projects: Hermes Agent (MIT),
+Harness2 (Apache-2.0) and OpenMuse (MIT). third_party/hermes-agent, third_party/harness2 and
+third_party/openmuse each hold a NOTICE.md naming those parts and the full LICENSE.
+
+Other third-party licence files: dashboard/vendor/LICENSES.md (libraries, icons and flags with
+their full texts; service logos with source notes), dashboard/fonts/OFL.txt
+(fonts), server/data_phien_am/LICENSE-cmudict (CMU dictionary), tests/js/vendor/acorn-LICENSE
+(acorn, tests only), third_party/openai-codex and third_party/debian (software in the Docker image:
+licences and how to get the sources), and each package listed in requirements.txt.

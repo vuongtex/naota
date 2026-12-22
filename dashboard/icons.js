@@ -302,7 +302,7 @@
 	// learnChannels(list): take in channels this file does not draw (Store pack channels). The
 	// server sends `logo_svg` already reduced to plain drawing elements. A known id is never
 	// replaced, so no pack can repaint a core channel.
-	// A channel may also carry `network_logos` (#1633: Shopee, Lazada, TikTok Shop... through a
+	// A channel may also carry `network_logos` (Shopee, Lazada, TikTok Shop... through a
 	// Store pack); those are learnt the same way, and an entry without a logo only gives its network
 	// a display name for kenhNhan.
 	function learnPackChannels(list, networks) {

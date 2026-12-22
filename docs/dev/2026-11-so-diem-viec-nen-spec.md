@@ -1,11 +1,11 @@
 # Sổ điểm cho việc nền: việc nào cũng tự tìm model vừa sức nó
 
-Spec ngày 10/11/2026, viết tiếp `2026-11-naota-nhe-token-spec.md`. Chủ repo chốt hướng đi bằng ba câu:
+Ghi chép thiết kế này viết tiếp `2026-11-naota-nhe-token-spec.md`. Hướng đi gồm ba ý:
 
-- "Naota là hệ thống tự học, tự cải tiến cả cách nó tự học nữa."
-- "Nó phải tự điều chỉnh các model nền cho được việc hoặc tiết kiệm token theo ý định của người dùng, chứ không thể
-  cố định theo khung anh nghĩ được."
-- "Nhớ tối ưu performance, và tối giản nhất cho người dùng, không cần phải cài đặt nhiều."
+- Naota tự học, và tự cải tiến cả cách nó tự học.
+- Naota tự chỉnh model nền theo ý người dùng: cần làm được việc thì chọn model đủ sức, cần tiết kiệm token thì chọn
+  model rẻ. Không cố định theo một khung có sẵn.
+- Chạy nhanh, và tối giản cho người dùng: không bắt cài đặt nhiều.
 
 Từ đó, không còn ai gán model cho việc nền, mã cũng không. Mã chỉ trao cho Naota ba thứ: ý định của chủ, một cái
 thang model, và một cuốn sổ điểm.

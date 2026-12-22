@@ -719,7 +719,10 @@ _LIMIT_WORDS = re.compile(r'usage limit|limit reached|hết lượt|rate limit',
 async def _first_result(client, result_type):
     """Connect, send the one-word ping and wait for its closing result (None if none comes)."""
     await client.connect()
-    await client.query('Reply with the single word: warm')
+    await client.query(
+        'Automatic keep-alive from Naota, not a message from the user. Leave any unfinished work in '
+        'this chat alone, call no tool and ask nothing. Your whole answer is one word: ready'
+    )
     async for reply in client.receive_response():
         if isinstance(reply, result_type):
             return reply
@@ -1235,12 +1238,15 @@ class ClaudeSDK:
         return {}
 
     async def warm_ping(self, timeout_s: float = 120.0) -> dict:
-        """One tool-less request forked from this chat's Claude session, so the provider re-reads the
-        cached prefix and keeps it alive (cache_keepwarm.py).
+        """Read this chat's cached prefix once so the provider keeps it alive. Never raises.
 
-        Same options as the chat turn, so the prefix is byte-identical; a fork that is not saved
-        leaves the conversation untouched; every tool is refused and only one turn is allowed.
-        Never raises. Returns {ok, cache_read, cache_write, output} or {ok: False, reason, limit?}."""
+        Needs a chat that already has a Claude session. The options are the ones a real turn gets
+        from _options, because any difference in prompt or tools would miss the cache. The request
+        runs on a fork that is not saved, for one turn at most and with every tool refused, so the
+        chat itself stays as it was. `timeout_s` caps the wait. cache_keepwarm is the caller.
+
+        Returns {ok: True, cache_read, cache_write, output} in tokens, or {ok: False, reason}.
+        When Claude itself answered with an error, `limit` says whether it was a usage limit."""
         if not self.session_id:
             return {'ok': False, 'reason': 'no Claude session yet'}
         if not self.is_available():
@@ -1257,7 +1263,7 @@ class ClaudeSDK:
             return {'ok': False, 'reason': f'{type(exc).__name__}: {exc}'}
 
         async def refuse_tools(tool_name, input_data, context):
-            return PermissionResultDeny(message='Naota keep-warm ping: no tools')
+            return PermissionResultDeny(message='Cache refresh only, tools are off')
 
         client = None
         try:

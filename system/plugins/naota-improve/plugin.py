@@ -16,9 +16,10 @@ Operations:
 - report title body: a link that opens a prefilled issue on Naota's repo, for installs that cannot
   push. Nothing is sent: the person reads it and presses Submit (owner, 20/11/2026: keep users'
   fixes coming, minus the failed push).
-- update: once the release carrying the change is out, update this install after the turn ends.
+- update: whether a newer release is out, and which button the owner presses to install it. The
+  tool never installs anything: only a person pressing Update brings new code to a machine.
 
-Saving, undoing, attaching the source and updating need a turn the owner started
+Saving, undoing and attaching the source need a turn the owner started
 (`self_upgrade.owner_turn`): the owner's own chat, or a Kanban job or reminder they set up. Auto's
 wake-ups and customer bots are refused and may only suggest. Only the owner gets the tool at all
 (`mcp_hub.OWNER_ONLY_TOOLS`), so customer bots never see it.
@@ -41,8 +42,8 @@ _WEB = "web:"
 _STAMP = "%d/%m %H:%M"
 
 # Permission each op needs. Looking around works anywhere; brain files are the brain's own, so
-# changing them needs `safe`; attaching the source repo and updating the install reach beyond the
-# brain, so they need Full access. A report only builds a link the person submits themselves.
+# changing them needs `safe`; attaching the source repo reaches beyond the brain, so it needs Full
+# access. `update` only reads version numbers. A report only builds a link the person submits themselves.
 _OP_MODES = {
     "status": "readonly",
     "history": "readonly",
@@ -50,7 +51,7 @@ _OP_MODES = {
     "save": "safe",
     "undo": "safe",
     "source": "full",
-    "update": "full",
+    "update": "readonly",
 }
 
 
@@ -256,7 +257,7 @@ _SOURCE_RULES = (
 _SOURCE_AFTER = (
     "Hết lượt có sửa code, Naota TỰ kiểm tra ở máy, đẩy, mở PR, theo dõi CI và merge khi xanh "
     "(xem naota_github op=status). Workflow Release ra số phiên bản mới sau merge. Khi đó gọi "
-    "naota_improve op=update để máy này cập nhật. Đừng hứa tự báo lại."
+    "naota_improve op=update để biết đã có bản chưa rồi mời chủ bấm nút. Đừng hứa tự báo lại."
 )
 
 
@@ -278,21 +279,25 @@ async def _source(args, ctx, turn) -> str:
 
 
 async def _update(args, ctx, turn) -> str:
-    sid = _sid(args, ctx, turn)
-    plan = await SU.schedule_update(_WEB + sid if sid else "")
-    if not plan.get("ok"):
-        return "ERROR: " + str(plan.get("error") or "không bắt đầu được cập nhật.")
-    if plan.get("already"):
-        return f"Đã hẹn cập nhật lên v{plan['latest']} rồi, đang chờ lượt này kết thúc."
+    """Say which release is out and where the button is. It never starts the update: new code
+    reaches a machine only when a person presses the button on it."""
+    current, latest = await SU.versions()
+    if not latest:
+        return "ERROR: chưa đọc được bản mới nhất trên GitHub, thử lại sau ít phút."
+    if not SU._newer(latest, current):
+        return (
+            f"Máy đang ở bản mới nhất v{current}. Thay đổi vừa merge chưa thành bản phát hành thì "
+            "chờ thêm ít phút."
+        )
     return (
-        f"Sẽ cập nhật từ v{plan['current']} lên v{plan['latest']} ngay sau khi lượt này kết thúc "
-        "(giống nút Cập nhật). Máy khởi động lại khoảng 1 phút; bản mới không lên được thì tự lùi "
-        "về bản cũ. Nói với chủ đúng như vậy."
+        f"Đã có bản v{latest}, máy đang chạy v{current}. Chỉ CHỦ mới cập nhật được: mở trang "
+        "Có gì mới (Releases), bấm Cập nhật luôn (Update). Không tự chạy cập nhật bằng cách khác, "
+        "kể cả dòng lệnh."
     )
 
 
 # Ops that change something: only a turn the owner started may run them.
-_OWNER_OPS = {"save": _save, "undo": _undo, "source": _source, "update": _update}
+_OWNER_OPS = {"save": _save, "undo": _undo, "source": _source}
 
 
 async def _run(args, ctx) -> str:
@@ -308,6 +313,8 @@ async def _run(args, ctx) -> str:
         return await _status(given, ctx, current)
     if op == "report":
         return await _report(given)
+    if op == "update":
+        return await _update(given, ctx, current)
     if not SU.owner_turn(current):
         return _REFUSE
     handler = _OWNER_OPS.get(op)
@@ -330,8 +337,8 @@ _ABOUT = (
     "it; after the turn Naota checks it, opens a PR and merges once CI is green. Only an install "
     "that can push to Naota's repo gets this; anywhere else use op=report. op=report {title, "
     "body}: a link to a prefilled issue for Naota's developer (a bug or a proposed fix); nothing "
-    "is sent until the person presses Submit. op=update: once the release with the change is "
-    "out, update this install after the turn ends. Change things only on the owner's word; "
+    "is sent until the person presses Submit. op=update: tells whether a newer "
+    "release is out; only the owner can install it, by pressing Update. Change things only on the owner's word; "
     "Auto's wake-ups and customer bots only suggest. After a change, tell the owner what "
     "changed and the undo id."
 )

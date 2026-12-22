@@ -352,57 +352,16 @@ check(
 )
 check('thiếu tiêu đề: từ chối', bool(refusal(SU.report_url, '  ', 'nội dung')))
 
-# Part 6: updating Naota itself
-updates = {'start': 0, 'busy': [True, True, False]}
-
-
-async def fake_start():
-    updates['start'] += 1
-    return {'ok': True, 'mode': 'native'}
-
-
-def turn_still_running(chat_id):
-    return updates['busy'].pop(0) if updates['busy'] else False
-
-
-async def instant_sleep(_seconds):
-    await asyncio.sleep(0)
-
-
+# Part 6: a new release is announced, never installed from here
 async def version_pair(current, latest):
     return current, latest
 
 
-async def update_story():
-    SU.wire(
-        start=fake_start,
-        versions=lambda: version_pair('0.562.0', '0.562.0'),
-        turn_busy=turn_still_running,
-    )
-    no_release = await SU.schedule_update('web:s1', sleep=instant_sleep)
-    SU.wire(versions=lambda: version_pair('0.562.0', '0.563.0'))
-    booked = await SU.schedule_update('web:s1', sleep=instant_sleep, poll_s=0.01)
-    twice = await SU.schedule_update('web:s1', sleep=instant_sleep)
-    await SU._UPDATE['task']
-    return no_release, booked, twice
-
-
-no_release, booked, twice = asyncio.run(update_story())
 check(
-    'chưa có bản mới hơn: không cập nhật, nói rõ chờ Release',
-    not no_release['ok'] and 'Release' in no_release['error'] and updates['start'] in (0, 1),
-    no_release,
-)
-check(
-    'có bản mới: hẹn cập nhật, trả bản hiện tại và bản mới',
-    booked['ok'] and booked['latest'] == '0.563.0',
-    booked,
-)
-check('hẹn hai lần: không chạy đôi', twice.get('already') or twice.get('ok'), twice)
-check(
-    'cập nhật chạy SAU khi lượt chat kết thúc, đúng một lần',
-    updates['start'] == 1 and updates['busy'] == [],
-    updates,
+    'không còn đường nào trong self_upgrade bắt đầu cập nhật',
+    not any(hasattr(SU, name) for name in ('schedule_update', 'last_update'))
+    and set(SU._UPDATE) == {'versions'},
+    sorted(SU._UPDATE),
 )
 check(
     'so phiên bản theo số',
@@ -427,9 +386,9 @@ def needs(op):
 
 
 check(
-    'đọc trạng thái chạy ở mọi mức; sửa brain cần safe; mã nguồn và cập nhật chỉ Full',
+    'đọc trạng thái chạy ở mọi mức; hỏi bản mới cũng vậy; sửa brain cần safe; mã nguồn chỉ Full',
     [needs(op) for op in ('status', 'save', 'source', 'update', 'report')]
-    == ['readonly', 'safe', 'full', 'full', 'readonly']
+    == ['readonly', 'safe', 'full', 'readonly', 'readonly']
     and not plugins_host._min_mode_ok(needs('save'), 'suggest'),
 )
 check('chỉ phiên của chủ thấy tool (bot khách không)', 'naota_improve' in mcp_hub.OWNER_ONLY_TOOLS)
@@ -483,17 +442,6 @@ check(
 )
 reply = call({'op': 'history'}, turn_context.make('pulse'))
 check('tool: xem lịch sử không cần quyền chủ', reply.startswith('#'), reply)
-reply = call({'op': 'update'}, turn_context.make('pulse'))
-check(
-    'tool: cập nhật từ lượt tự thức bị từ chối', reply.startswith('ERROR') and 'CHỦ' in reply, reply
-)
-reply = call({'op': 'update'}, owner)
-check(
-    'tool: chủ bảo cập nhật mà chưa có bản mới thì nói rõ',
-    reply.startswith('ERROR') and 'Release' in reply,
-    reply,
-)
-
 reply = call(
     {'op': 'report', 'title': 'Lỗi gửi ảnh Zalo', 'body': 'Ảnh 12 MB không gửi được.'},
     turn_context.make('pulse'),
@@ -520,17 +468,30 @@ check(
     reply,
 )
 
+for label, turn in (
+    ('chủ đang chat', owner),
+    ('việc Kanban chủ giao', turn_context.make('kanban', chat_id='web:s1')),
+    ('lịch nhắc', turn_context.make('reminder', chat_id='web:s1')),
+    ('Auto', turn_context.make('pulse', chat_id='web:s1')),
+):
+    SU.wire(versions=lambda: version_pair('0.562.0', '0.563.0'))
+    reply = call({'op': 'update'}, turn)
+    check(
+        f'tool: op=update từ {label} chỉ báo có bản mới và chỉ nút bấm',
+        'v0.563.0' in reply and 'Cập nhật luôn' in reply and 'Sẽ cập nhật' not in reply,
+        reply,
+    )
+SU.wire(versions=lambda: version_pair('0.563.0', '0.563.0'))
+reply = call({'op': 'update'}, owner)
+check('tool: op=update khi đã mới nhất', 'mới nhất v0.563.0' in reply, reply)
+
 # Part 8: the wiring in main.py, the prompts, and no long dashes in the new files
 main_text = main_family_source()
-WIRE = (
-    r'self_upgrade\.wire\(\s*start=_self_upgrade_start,\s*versions=_self_upgrade_versions,'
-    r'\s*turn_busy=luot_dang_chay\.has_turn,?\s*\)'
-)
+WIRE = r'self_upgrade\.wire\(versions=_self_upgrade_versions\)'
 check(
-    'main: nối đường cập nhật của nút Cập nhật, phiên bản và lượt đang chạy',
+    'main: chỉ nút Cập nhật (POST /update) bắt đầu cập nhật',
     re.search(WIRE, main_text)
-    and 'outcome = await _update_core()' in main_text
-    and 'return await _update_core()' in main_text,
+    and main_text.count('await _update_core()') == 1,
 )
 check(
     'prompt trợ lý: chủ bảo cải tiến thì dùng naota_improve, không ai bảo thì chỉ đề xuất',

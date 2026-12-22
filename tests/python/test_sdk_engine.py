@@ -480,7 +480,7 @@ finally:
 # found with session ID" rồi thoát mã 1, nên SDK ném lỗi trước khi có ResultMessage. Hay gặp khi
 # một chat chuyển sang tài khoản Claude thứ hai, vì luồng cũ nằm trong thư mục của tài khoản
 # đầu. claude_warm phải gắn cờ `resume_failed` (để bên gọi mở luồng mới) thay vì trả nguyên
-# "ProcessError"; claude_sdk_engine.py thì giữ y nguyên bản nguồn đã kiểm.
+# "ProcessError". Việc này nằm ở claude_warm, nên claude_sdk_engine.py không cần đổi.
 import claude_warm  # noqa: E402
 
 LOST_ID = '3f1c2a9e-0000-4000-8000-123456789abc'

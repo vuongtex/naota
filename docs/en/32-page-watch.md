@@ -10,9 +10,9 @@ You choose one of three triggers:
 
 | Trigger | What fires it |
 |---|---|
-| **The page changes** | A line is added, removed, or has a different number in it (a price, a stock count) |
-| **Some text appears** | A phrase such as "In stock" shows up. You hear about it once, not on every check while it stays |
-| **A price drops below** | The page shows a price lower than your threshold, for example "$20" |
+| **Page content changes** | A line is added, removed, or has a different number in it (a price, a stock count) |
+| **Certain words show up** | A phrase such as "In stock" shows up. You hear about it once, not on every check while it stays |
+| **Price falls under a limit** | The page shows a price lower than your threshold, for example "$20" |
 
 ## Setting one up from chat
 
@@ -37,7 +37,7 @@ A watch whose checks keep failing also shows in the **Failed runs** view, with t
 - Relative times that change by themselves are ignored: "3 minutes ago", "posted 2 hours ago", "yesterday", and the same phrases in Vietnamese.
 - When only the number inside a line moved, the line is reported under "Updated". New lines go under "New" and missing lines under "Removed", so a price change is easy to spot.
 - Each alert carries its own key, so restarting the server cannot send the same alert a second time.
-- With "The page changes", the very first check just saves a starting copy. Alerts begin from the second check.
+- With "Page content changes", the very first check just saves a starting copy. Alerts begin from the second check.
 
 ## When the page cannot be loaded
 
@@ -50,7 +50,7 @@ If you tick **Have the AI explain each change briefly**, Naota asks the backgrou
 ## What it cannot do
 
 - It sees the page as the server first receives it, before any JavaScript runs. Text that a script draws in later (some marketplaces) or text behind a login stays invisible. For those pages, use a loop with browser tools.
-- Pages full of clocks, anti-bot tokens or rotating ads can look "changed" almost every time. Pick **Some text appears** or **A price drops below** for them.
+- Pages full of clocks, anti-bot tokens or rotating ads can look "changed" almost every time. Pick **Certain words show up** or **Price falls under a limit** for them.
 - Only public pages on port 80 or 443 are allowed. Any address that leads into a private network (your own server, the router, cloud metadata) is refused, and that holds even when a public page redirects there.
 - Alerts go to the web chat and the inbox. If you want them on your phone, connect Telegram or Zalo: see [Telegram](11-telegram.md).
 

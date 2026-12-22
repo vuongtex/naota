@@ -7,8 +7,8 @@ who run Naota never write code, so they never need it. Shipping it inside the Do
 make everyone pay disk and bandwidth for a minority feature on every update; leaving it out
 entirely would leave the people who do need it with no way to get it.
 
-So there is a third way, the one Hermes Agent uses (`--skip-browser`, `--ensure browser`): a
-NAMED list of optional tools that can be skipped at first and added later with one button.
+So Naota takes a third way: a NAMED list of optional tools that can be skipped at first and
+added later with one button.
 
 The boundary that cannot be bent
 --------------------------------

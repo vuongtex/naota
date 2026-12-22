@@ -356,8 +356,7 @@ def parse(text: str) -> tuple[list[str], int, list[Unit]]:
 
     The preamble is everything up to the first level-2 heading, frontmatter and title included. A
     level-2 section with level-3 children turns into its own intro plus one unit per child.
-    Headings inside code fences are ordinary text, as in Graphify's Markdown extractor and in
-    Naota's notes.
+    Headings inside code fences are ordinary text, as Markdown itself treats them.
     """
     lines = str(text or '').splitlines()
     headings = _headings(lines, _content_start(lines))

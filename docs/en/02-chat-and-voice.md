@@ -407,7 +407,7 @@ When Naota had to fall back to a lower way, the "Using" line says why and what t
 
 Which voices you can choose depends on how calls are made:
 
-- **ChatGPT Live**: 9 voices, juniper (the default), maple, spruce, ember, vale, breeze, arbor, sol, cove. **▶ Hear it** plays a recorded sample.
+- **ChatGPT Live**: 9 voices, juniper (the default), maple, spruce, ember, vale, breeze, arbor, sol, cove. **▶ Hear it** has ChatGPT read one short sentence on your own ChatGPT plan. The first time for each voice takes a few seconds and counts as a very short call on the plan. The browser keeps the sentence, so hearing it again uses nothing. If ChatGPT is not connected, Naota tells you where to connect it.
 - **Live using an API key**: that provider's voices, with no preview button.
 - **Simple**: 7 free Edge voices, Emma (the default), Hoài My, Nam Minh, Ava, Andrew, Brian, William. With an OpenAI API key on the **Models** page you also get the 11 OpenAI voices (alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). At the end of the list is **Your ElevenLabs voice**. **▶ Hear it** reads a sample sentence.
 

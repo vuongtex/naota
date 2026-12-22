@@ -461,7 +461,7 @@ class ReadonlyPathCanary:
             hard_max_input_tokens=quota.hard_max_input_tokens,
             reserved_output_tokens=quota.reserved_output_tokens,
             execution_mode='canary',
-            # #1349: the owner profile is part of the answer round, not the arguments round;
+            # The owner profile is part of the answer round, not the arguments round;
             # the placeholder compile below is what reserves room for it.
             profile=context_compiler.owner_profile(),
         )

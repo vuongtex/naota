@@ -87,10 +87,19 @@ async def fake_graph(method, path, token, params=None, client=None):
     return {'success': True}
 
 
+# What `conv delete` prints (naota-zalo 1.13.1) for a chat it holds no message of.
+NO_MESSAGE_KNOWN = (
+    'Conversation not deleted: Zalo needs its last message and none is known on this machine. '
+    'Delete it in the Zalo app, or try again after a new message arrives.'
+)
+
+
 async def fake_cli(conn, command, positionals=None, options=None, timeout=0):
     cli_calls.append((list(command), list(positionals or []), list(options or [])))
     if platform_answers['cli'] == 'fail':
         return False, None, 'Zalo từ chối'
+    if platform_answers['cli'] == 'no_message':
+        return False, None, NO_MESSAGE_KNOWN
     if command == ['friend', 'info']:
         return True, {'changed_profiles': {positionals[0]: dict(ZALO_FRIEND_PROFILE)}}, ''
     return True, {}, ''
@@ -368,6 +377,42 @@ check(
     'when Zalo refuses, Naota keeps the chat too',
     response.status_code == 400 and conversations.chi_tiet(kept_zalo) is not None,
     response.json(),
+)
+check(
+    '... and says so plainly, with what Zalo answered',
+    'Zalo chưa xoá được' in response.json()['error'] and 'Zalo từ chối' in response.json()['error'],
+    response.json(),
+)
+platform_answers['cli'] = 'no_message'
+response = act(kept_zalo, 'delete')
+check(
+    'no known message: the reason is in plain words, not the English of the CLI',
+    response.status_code == 400
+    and 'app Zalo' in response.json()['error']
+    and 'Conversation not deleted' not in response.json()['error']
+    and conversations.chi_tiet(kept_zalo) is not None,
+    response.json(),
+)
+
+# Deleting on Zalo cannot be undone: only the inbox's Delete button may reach it, after its question.
+callers = [
+    path.relative_to(ROOT).as_posix()
+    for folder in ('server', 'system')
+    for path in sorted((ROOT / folder).rglob('*.py'))
+    if 'delete_remote' in path.read_text(encoding='utf-8')
+]
+check(
+    'nothing but the Delete route calls the platform delete (no loop, bot or clean-up)',
+    callers == ['server/conversation_actions.py', 'server/routes/conversations.py'],
+    callers,
+)
+inbox_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
+menu_delete = inbox_js.split('async function menuDelete(')[1].split('async function ')[0]
+check(
+    'the inbox asks before it deletes, and names Zalo in the question',
+    inbox_js.count("convId + '/delete'") == 1
+    and 0 < menu_delete.find('if (!confirm(') < menu_delete.find("'/delete'")
+    and "'ht.del_q_zalo'" in menu_delete,
 )
 platform_answers['cli'] = 'ok'
 reply = act(telegram_dm, 'delete').json()

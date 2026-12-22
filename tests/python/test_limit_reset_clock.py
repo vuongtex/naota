@@ -98,7 +98,7 @@ OTHER_WORDINGS = (
 
 
 def dates_with_a_year():
-    # Issue 1334: the ChatGPT plan adds the year when the reset is days off. The year was not
+    # The ChatGPT plan adds the year when the reset is days off. The year was not
     # accepted, the sentence matched nothing, and the reset showed as unknown (reset_epoch 0).
     notice = "You've hit your usage limit. try again at Nov 13th, 2026 3:32 PM."
     expect_reset('a year after the day is read', notice, local(2026, 11, 13, 15, 32))

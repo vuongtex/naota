@@ -220,7 +220,7 @@ def is_auto(auxiliary):
 
 check('no background model set means Automatic', is_auto({'model': ''}))
 check(
-    "the 0.350.0 starter config (MAIN's own provider and model) counts as never chosen",
+    "the old starter config (MAIN's own provider and model) counts as never chosen",
     is_auto({'provider': 'openai-oauth', 'model': 'gpt-9-terra'}),
 )
 check(

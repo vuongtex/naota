@@ -521,7 +521,7 @@ class FastPathCanary:
             hard_max_input_tokens=quota.hard_max_input_tokens,
             reserved_output_tokens=quota.reserved_output_tokens,
             execution_mode='canary',
-            # #1349: the capsule replaces the whole regular prompt, so the owner's profile rides
+            # The capsule replaces the whole regular prompt, so the owner's profile rides
             # along. Only owner lanes get here; a customer-facing bot never reaches the fast path.
             profile=context_compiler.owner_profile(),
         )

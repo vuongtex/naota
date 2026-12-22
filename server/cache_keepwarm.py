@@ -1,8 +1,5 @@
 """Optional pings that keep a Claude Code chat's prompt cache alive through a short break.
 
-Where the idea comes from: OpenMausBot, which took it from Cache Tax (MIT, Karan Bansal,
-github.com/karanb192/claude-code-mods).
-
 The problem it solves. On a Pro or Max plan, Claude Code holds a chat's prompt cache for one hour.
 Someone who comes back after 70 minutes pays for the whole prefix again on their next message:
 system prompt, tool list and every earlier turn, which on a long chat is tens of thousands of plan
@@ -13,16 +10,17 @@ How a ping works. claude_sdk_engine.ClaudeSDK.warm_ping uses the chat's own engi
 Claude session with `fork_session` plus `--no-session-persistence`, so the conversation gains
 nothing. All tool calls are refused and the prompt asks for a single word.
 
-Limits that stop this from becoming background use of the plan:
-  - It is inert until the person switches `cache_keepwarm.enabled` on, and only chats running on
-    the Claude Code subscription engine take part. An API key's cache lasts five minutes, so a
-    ping there would cost more than it saves.
-  - A chat is pinged only inside WINDOW_MIN minutes after its latest real message, no more than
-    once per PING_AFTER_S, and never while a turn is in progress.
-  - A cold ping (one that wrote the prefix rather than reading it) closes that chat's window: the
-    cache was already lost and further pings would only burn tokens.
-  - A usage-limit reply halts every window until a real message arrives.
-Everything is held in memory; after a restart the next message misses the cache anyway.
+Keeping a chat warm must never become a way to burn the plan by itself, so:
+  - it is off until the owner sets `cache_keepwarm.enabled`;
+  - only chats running on a Claude plan are kept warm. With an API key the cache lasts minutes, not
+    an hour, and pinging that often would cost more than it saves;
+  - a chat is pinged only for a while after the owner's last real message (`window_min`), and never
+    while one of its turns is running;
+  - a ping that fails, or that finds the cache already gone, ends it for that chat;
+  - a usage-limit answer pauses every chat until a real message gets through.
+
+Nothing is written to disk, so a server restart forgets all windows; the next real message opens a
+new one.
 """
 
 from __future__ import annotations
@@ -32,10 +30,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-PING_AFTER_S = 50 * 60  # ten minutes before the one hour plan cache runs out
+# The plan cache lasts one hour from its last use. Pinging ten minutes early keeps what the user
+# guide promises (a ping about 50 minutes after the last message) and leaves time for the server's
+# next scheduler round and for the ping itself, also when several chats fall due together.
+CACHE_LIFETIME_S = 60 * 60
+SAFETY_MARGIN_S = 10 * 60
+PING_AFTER_S = CACHE_LIFETIME_S - SAFETY_MARGIN_S
 # How long a chat stays kept warm after its last real turn: the default and the ceiling, in minutes.
 DEFAULT_WINDOW_MIN, MAX_WINDOW_MIN = 2 * 60, 8 * 60
-MAX_WRITE_RATIO = 0.1
+# A chat whose cached prefix is smaller than this many tokens is left to go cold.
 MIN_PREFIX_TOKENS = 20_000
 
 # Fields copied from a ping's result into the status log, after "key" and "at".
@@ -44,9 +47,15 @@ _LOG_KEEP = 50
 _RECENT_SHOWN = 10
 
 
-def ping_was_warm(cache_read: int, cache_write: int) -> bool:
-    """True when the ping read the cached prefix and wrote no more than its own few tokens."""
-    return cache_read > 0 and cache_write < cache_read * MAX_WRITE_RATIO
+# Largest share of a warm ping's prompt that may be newly written. Even a warm ping writes a little
+# (its own text, a changed clock line), so zero would be too strict. When only the shared system
+# part is still cached and the chat has to be written again, the share is far above one fifth.
+MAX_FRESH_SHARE = 0.2
+
+
+def cache_survived(read: int, written: int) -> bool:
+    """Did this ping find the chat's prefix still cached? Both arguments are token counts."""
+    return read > 0 and written <= MAX_FRESH_SHARE * (read + written)
 
 
 @dataclass
@@ -81,7 +90,7 @@ class _Window:
             return bool(outcome.get('limit'))
         read = int(outcome.get('cache_read') or 0)
         written = int(outcome.get('cache_write') or 0)
-        if ping_was_warm(read, written):
+        if cache_survived(read, written):
             self.last_warm_at = self.last_ping_at
         else:
             self.stopped = 'cold'

@@ -47,7 +47,7 @@ PROFILE_SOURCES = (
     'improvement_recipe_schema.py',
     'improvement_recipe_view_schema.py',
     'improvement_compose_protocol.py',
-    'improvement_harness2_compose.py',
+    'improvement_round_brief.py',
     'improvement_recipe_sources.py',
     'improvement_compose_permissions.py',
     'improvement_compose_inputs.py',

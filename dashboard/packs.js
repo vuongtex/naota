@@ -430,6 +430,32 @@
 		);
 	}
 
+	// Files this pack may not ship (its licence forbids passing them on): Naota downloads them on this
+	// machine from the official source when Install is pressed. Said up front, with the address.
+	function fetchNotice(fetch) {
+		const where = `<code>${escapeHtml(fetch.url || '')}</code>`;
+		const key = fetch.kind === 'claude-plugin' ? 'store.inspect.fetch.plugin_body' : 'store.inspect.fetch.body';
+		return warnBox('vang', 'download', tw('store.inspect.fetch.title'), tw(key, { url: where }));
+	}
+
+	// Licence terms the owner must accept (manifest `license_terms`): the plain-words summary, a link to
+	// the full text, and a box that has to be ticked before Install does anything.
+	function licenseBox(terms) {
+		const link = terms.url
+			? ` <a href="${escapeHtml(terms.url)}" target="_blank" rel="noopener noreferrer">${tw('store.inspect.license.read')}</a>`
+			: '';
+		const tick =
+			`<label class="goim-dongy" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">` +
+			`<input type="checkbox" id="pkLic"><span>${tw('store.inspect.license.ack')}</span></label>`;
+		return warnBox(
+			'do',
+			'triangle-alert',
+			tw('store.inspect.license.title', { ten: escapeHtml(terms.name || '') }),
+			escapeHtml(localized(terms)) + link,
+			tick,
+		);
+	}
+
 	// The reading order is fixed, because this is the one screen where the owner lets foreign code
 	// into their server: which pack, which file and fingerprint, what it touches, the warnings, and
 	// only then the buttons.
@@ -514,6 +540,8 @@
 		}
 		if (channelNames.length) notices.push(channelBox(channelNames));
 		if (runsCode) notices.push(codeWarning(pyFiles));
+		if (d.fetch) notices.push(fetchNotice(d.fetch));
+		if (d.license_terms) notices.push(licenseBox(d.license_terms));
 
 		const title =
 			escapeHtml(localized(d.name, d.id)) +
@@ -551,32 +579,55 @@
 		const enableSwitch = document.getElementById('pkBat');
 		enableSwitch.onclick = () => flipPressed(enableSwitch);
 		const note = document.getElementById('pkNote');
+		const licenseTick = document.getElementById('pkLic');
 		document.getElementById('pkCai').onclick = async () => {
-			note.textContent = tw('store.installing');
+			if (licenseTick && !licenseTick.checked) {
+				note.textContent = tw('store.inspect.license.need');
+				licenseTick.focus();
+				return;
+			}
+			// A fetch takes as long as the network does: the button is off and turns until it is over.
+			const install = document.getElementById('pkCai');
+			if (install.disabled) return;
+			const label = install.innerHTML;
+			install.disabled = true;
+			install.setAttribute('aria-busy', 'true');
+			install.innerHTML = `${icon('loader', { cls: 'ic-spin' })} ${tw('store.inspect.install_busy')}`;
+			note.textContent = tw(d.fetch ? 'store.inspect.fetch.working' : 'store.installing');
 			const result = await postJson('/packs/install', {
 				staging_id: d.staging_id,
 				consent_sha256: d.sha256,
+				license_ack: !!(licenseTick && licenseTick.checked),
 				enable: isPressed(enableSwitch),
 				source: d.source || { kind: 'zip' },
 				brain: openBrain(),
 			});
 			if (!result || !result.ok) {
+				install.disabled = false;
+				install.removeAttribute('aria-busy');
+				install.innerHTML = label;
 				note.textContent = (result && result.error) || tw('store.install_failed');
 				return;
 			}
 			closeDialog();
 			if (typeof opts.sauKhiCai === 'function') opts.sauKhiCai(result);
 			else redrawPage(el);
-			announceRenames(d, result);
+			announceResult(d, result);
 		};
 	}
 
-	// The brain already held an item of the same name (the owner edited the pack's copy, removed the
-	// pack and installed it again), so the pack's copy went in under a new name. Say which, or the
-	// owner looks for the old name on the Partners page and concludes the install did nothing.
-	function announceRenames(d, result) {
+	// Installed, but not exactly as the consent screen promised: files of the source were left out
+	// (`warning`, a ready sentence from the server), or items went in under a new name. The second
+	// happens when the brain already held an item of that name (the owner edited the pack's copy,
+	// removed the pack and installed it again): say which, or the owner looks for the old name on the
+	// Partners page and concludes the install did nothing.
+	function announceResult(d, result) {
 		const renamed = ((result && result.vault) || {}).doi_ten || [];
-		if (!renamed.length) return;
+		const warning = (result && result.warning) || '';
+		if (!renamed.length && !warning) return;
+		const leftOut = warning
+			? warnBox('vang', 'info', tw('store.inspect.skipped.title'), escapeHtml(warning))
+			: '';
 		const rows = renamed
 			.map((item) => {
 				const names = {
@@ -586,16 +637,37 @@
 				return `<li>${tw('store.installed_renamed.row', names)}</li>`;
 			})
 			.join('');
+		const renamedList = renamed.length
+			? `<p class="goim-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul>`
+			: '';
 		openDialog(
 			dialogHeader(
 				d,
-				escapeHtml(tw('store.installed_renamed.title')),
+				escapeHtml(tw(renamed.length ? 'store.installed_renamed.title' : 'store.installed_note.title')),
 				escapeHtml(localized(d.name, d.id)),
 			) +
-				`<div class="goim-than"><p class="goim-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul></div>` +
+				`<div class="goim-than">${leftOut}${renamedList}</div>` +
 				`<div class="goim-chan2"><button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
 			true,
 		);
+	}
+
+	// The Store replaces a pack's zip when it publishes a new version, so a catalog read earlier can
+	// name a file that is gone (404) or one whose fingerprint has changed.
+	const looksReplaced = (d) =>
+		!!d && !d.ok && ((d.stage === 'download' && d.status === 404) || d.stage === 'verify');
+
+	// The pack as a freshly read catalog lists it, or null when its link and fingerprint are the ones
+	// just tried. An entry without a fingerprint is no use when the old one had it: nothing could be
+	// checked any more.
+	async function freshEntry(id, triedUrl, triedSha) {
+		const catalog = await fetchJson('/packs/store?refresh=1' + brainQuery('&'));
+		const listed = (catalog && catalog.packs) || [];
+		const pack = listed.find((p) => p && p.id === id && p.nguon !== 'app');
+		const download = (pack && pack.download) || {};
+		if (!download.url || (triedSha && !download.sha256)) return null;
+		const same = download.url === triedUrl && (download.sha256 || '') === (triedSha || '');
+		return same ? null : pack;
 	}
 
 	// From the Store or from a link, the download stops at the INSPECT step and opens the very same
@@ -603,9 +675,20 @@
 	// the Store must never be shorter than the road from a file.
 	async function installFromUrl(el, url, expectSha, catalogEntry, opts) {
 		showBusy(tw('store.downloading.title'), tw('store.downloading.body'));
-		const d = await postJson('/packs/install-url', { url, expect_sha256: expectSha || '' });
+		const inspect = (link, sha) => postJson('/packs/install-url', { url: link, expect_sha256: sha || '' });
+		let entry = catalogEntry || null;
+		let d = await inspect(url, expectSha);
+		if (entry && looksReplaced(d)) {
+			// One retry at most, and only with what a fresh catalog now publishes. The file is
+			// checked against that entry's own fingerprint, so a mismatch is never waved through.
+			const fresh = await freshEntry(entry.id, url, expectSha);
+			if (fresh) {
+				entry = fresh;
+				d = await inspect(fresh.download.url, fresh.download.sha256);
+			}
+		}
 		if (reportRefusal(d, tw('store.install_from_store'), tw('store.download_failed'))) return;
-		d._tin = catalogEntry || null;
+		d._tin = entry;
 		showConsent(d, el, null, opts);
 	}
 
@@ -1735,6 +1818,11 @@
 		if ((plan.connectors || []).length) {
 			losses.push(`<li>${tw('store.rm.services', { count: plan.connectors.length })}</li>`);
 		}
+		if (plan.claude_plugin) {
+			losses.push(
+				`<li>${tw('store.rm.claude_plugin', { name: `<code>${escapeHtml(plan.claude_plugin)}</code>` })}</li>`,
+			);
+		}
 		// Connections of the pack go WITH it, and that is said plainly rather than hidden behind a
 		// tick box: a dead connection left behind still leaves its credentials on disk.
 		if (live.length) {
@@ -1803,6 +1891,8 @@
 			}
 			closeDialog();
 			redrawPage(el);
+			// Something could not be taken away (a Claude Code plugin, say): the reply says what and how.
+			if ((reply.errors || []).length) showError(tw('store.rm.title'), reply.errors.join(' '));
 		};
 	}
 

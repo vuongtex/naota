@@ -355,6 +355,27 @@ async def _delete_comment(conv: dict, chat: str) -> dict:
     return _failure(_explain_graph(answer, 'delete failed'))
 
 
+def _explain_zalo_delete(problem: str) -> str:
+    """Why Zalo did not delete the chat, in the reader's language (the CLI answers in English)."""
+    if 'needs its last message' in problem:
+        return localefmt.chu(
+            'Chưa xoá được bên Zalo. Muốn xoá, Zalo cần biết tin mới nhất của cuộc chat, mà công cụ '
+            'Zalo trên máy này chỉ nhớ tin trong khoảng 30 ngày gần đây. Cuộc chat trong Naota vẫn '
+            'còn nguyên. Bạn xoá trong app Zalo rồi bấm Ẩn cuộc chat ở đây, hoặc đợi có tin mới rồi '
+            'xoá lại.',
+            'Not deleted on Zalo. To delete a chat Zalo needs its newest message, and the Zalo tool on '
+            'this machine only remembers about the last 30 days. The chat in Naota is untouched. Delete '
+            'it in the Zalo app and hide the chat here, or try again after a new message arrives.',
+        )
+    detail = problem.strip()[:200]
+    return localefmt.chu(
+        'Zalo chưa xoá được cuộc chat này, nên Naota cũng giữ nguyên. Thử lại sau ít phút, hoặc xoá '
+        'trong app Zalo.' + (f' (Zalo báo: {detail})' if detail else ''),
+        'Zalo did not delete this chat, so Naota kept it too. Try again in a few minutes, or delete it '
+        'in the Zalo app.' + (f' (Zalo said: {detail})' if detail else ''),
+    )
+
+
 async def delete_remote(conv: dict) -> dict:
     """Delete the conversation (or comment) on the platform where possible: {"ok", "remote": bool}."""
     if not _allowed(conv, DELETE_REMOTE):
@@ -366,4 +387,9 @@ async def delete_remote(conv: dict) -> dict:
     if chat_kind in ('fb_comment', 'ig_comment'):
         return await _delete_comment(conv, chat)
     group_flag = '1' if chat_kind == 'zalo_group' else '0'
-    return await _zalo_action(conv, ['conv', 'delete'], [chat], _REMOTE_DONE, ['-t', group_flag])
+    # naota-zalo 1.13.1 and later really erase the chat on Zalo. The only caller is the inbox's
+    # Delete button, after its question; nothing that runs by itself may call this.
+    ok, _data, problem = await _zalo(conv, ['conv', 'delete'], [chat], ['-t', group_flag])
+    if ok is None:
+        return problem
+    return dict(_REMOTE_DONE) if ok else _failure(_explain_zalo_delete(str(problem or '')))

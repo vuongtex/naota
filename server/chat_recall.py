@@ -1,16 +1,17 @@
 """Recall: a few lines from the owner's earlier chats, placed in front of a turn when they look relevant.
 
-The idea comes from OpenMausBot's recall. NAOTA already keeps lasting facts in `memory/` and every
-chat in SQLite with full-text search, yet a turn only sees its own conversation, so "làm tiếp cái
-landing page hôm trước" typed in a NEW chat started from nothing. Now the words of the message are
-looked up in the brain's other chats before the turn, and at most MAX_HITS short excerpts (one per
-chat) travel in front of the message.
+The owner often picks up a subject that was discussed in another chat. Before the turn starts,
+`recall` searches the brain's stored messages for the telling words of the new one, and `block`
+turns the hits into a short list: one excerpt per chat, MAX_HITS chats at most. chat_socket.py puts
+that list in front of the message, and `strip_block` takes it off again for titles and logs.
 
 Limits:
   - Only the owner's own chats. Team chats, chatbot and customer conversations never feed recall,
     and a customer-facing turn never gets it (the caller decides when to call; `allowed_channel`).
-  - The block travels in the user message, never in the system prompt (the prompt cache stays
-    stable), and its fence marks are defused inside the excerpts so an old message cannot close it.
+  - The excerpts go in front of the owner's words for that turn. The system prompt is then the same
+    from turn to turn, so the provider's prompt cache keeps working and the turn costs less.
+  - An excerpt is old text and may hold the very brackets that open and close the block. Those are
+    changed, so old text cannot end the block early and pass for a new message from the owner.
   - Short or generic messages get nothing: fewer than MIN_TERMS distinctive words is no query.
   - The setting `recall.enabled = false` turns it off."""
 

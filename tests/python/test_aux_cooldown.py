@@ -152,7 +152,7 @@ class GrokCLI(CodexCLI):
 USAGE_LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 8:42 AM."
 
 
-# Issue 1334: when a background job is refused for plan quota the usage ring must go red, exactly
+# When a background job is refused for plan quota the usage ring must go red, exactly
 # as for a refused chat turn. Only the chat path used to record it, so background work could empty
 # a plan while the ring still showed green.
 class PlanLimitTests(FreshCooldowns):

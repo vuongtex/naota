@@ -249,7 +249,7 @@ check(
     not sign_in_started and '401' in reply,
 )
 
-# #2289: a server that only redirects back to 127.0.0.1 needs the paste box on the card; a link
+# A server that only redirects back to 127.0.0.1 needs the paste box on the card; a link
 # in chat would end on a dead page.
 oauth_mcp.begin_custom_sign_in = fake_sign_in(
     'https://auth.example/authorize?state=loop', paste=True

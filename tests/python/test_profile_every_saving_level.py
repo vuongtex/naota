@@ -1,8 +1,8 @@
-"""The owner's profile reaches the model on every route and at every token-saving level (#1349).
+"""The owner's profile reaches the model on every route and at every token-saving level.
 
 Run with: python tests/run.py profile_every_saving_level   (offline)
 
-Reported against 0.541.0 (issue #1349): a rule typed on the Profile page (`user_profile.md`, one
+From a field report: a rule typed on the Profile page (`user_profile.md`, one
 file for every brain, 4,000 characters at most) never got to the model at the token-saving levels,
 the default level among them. The profile is a standing instruction in the same sense as CLAUDE.md,
 not a memory that has to be looked up, so no saving level is allowed to drop it.
@@ -271,7 +271,7 @@ def simple_question_shortcut(level, engine, tally):
 
 def every_level_with_profile(levels):
     memory_control.write_profile(MARKER)
-    # lean_builds: bases a lane really built WITHOUT the memory index, which is the #1349 case.
+    # lean_builds: bases a lane really built WITHOUT the memory index, which is the case that was reported.
     tally = {'lean_builds': 0, 'compiled_levels': set(), 'fast_questions': 0}
     for level in levels:
         set_level(level)

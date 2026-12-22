@@ -1,7 +1,5 @@
 """What a turn says when a photo or file a person sent cannot be downloaded.
 
-# Adapted from Hermes Agent (MIT, Nous Research): gateway/relay/media.py, gateway/relay/adapter_inbound_media.py
-
 A channel adapter that fails to fetch an inbound attachment used to put the raw exception in the turn text
 (`[image: HTTPStatusError: ... for url 'https://...']`). Two problems with that:
 
@@ -9,8 +7,9 @@ A channel adapter that fails to fetch an inbound attachment used to put the raw 
 - The exception text can carry the download URL, and a Telegram file URL holds the bot token. That text lands in
   the model's turn, the stored conversation and the inbox.
 
-`failed_note` is one fixed line per attachment, with no URL, file name, MIME type or error in it. The detail goes
-to the server log only (`log_failure`), with secrets masked.
+So the turn gets the fixed sentence of `failed_note`, where only the kind of file and the channel name change, with
+the caption the person typed under it. Neither the model nor the inbox sees anything technical about the download.
+`log_failure` writes the reason to the server log, after masking secrets.
 """
 
 from __future__ import annotations

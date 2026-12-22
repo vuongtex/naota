@@ -1,4 +1,4 @@
-"""Three rough edges found together in issue 1950.
+"""Three rough edges found together in one report.
 
 A gated team step was halted over files no member had written; a blocked job showed up under
 "Needs you" once for every member; and the message for a failed acceptance check named only the

@@ -372,7 +372,7 @@ def _chat_type(raw, chat_id: str = '', sender_id: str = '') -> str:
     """Map Zalo's PRIVATE/GROUP onto the private/group the rest of Naota uses
     (`chatbot_runtime._ly_do_im`), once, at the door.
 
-    No type at all is not trusted as private (review of #653): a private Zalo Bot chat has the
+    No type at all is not trusted as private: a private Zalo Bot chat has the
     sender's id as its chat id, so a different chat id means a group. Otherwise a group listed as
     a per-chat exception could match a group message that came without its type.
     """
@@ -643,7 +643,7 @@ class ZaloBot(HangLuot):
         Known limit: two bots sharing a name prefix in one group both answer. No one has hit it,
         since basic Zalo bots cannot join groups.
 
-        #885: getMe only gives the handle (`account_name`, e.g. "bot.VDKyGxQvc"), yet people tag
+        getMe only gives the handle (`account_name`, e.g. "bot.VDKyGxQvc"), yet people tag
         the display name ("@Bot Lila ABC Piano"), which no Zalo API returns. So "@" followed by a
         name the owner gave the bot in Naota counts too. Those names need the "@": a bare "Nori"
         in a group is often a person, and the reply policy treats bare names by its own rules.

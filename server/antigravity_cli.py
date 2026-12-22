@@ -1474,8 +1474,7 @@ class AntigravityCLI:
         return found is not None
 
     def engine_env(self):
-        """agy's environment: the server's own minus Naota's secrets (child_env; idea
-        referenced from Harness2 fix #37), so `env` in agy's shell never shows the admin password
+        """agy's environment: the server's own minus Naota's secrets (child_env), so `env` in agy's shell never shows the admin password
         or a Naota token."""
         base = child_env.for_engine()
         result_env = base

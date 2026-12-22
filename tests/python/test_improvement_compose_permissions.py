@@ -2,7 +2,7 @@
 
 Nothing runs and no model is asked. The two-arm fixture drives the real SQL, Fernet, source,
 candidate and report code. Its result cells come from synthetic_storage_fixture and its admission
-availability is the upstream synthetic one, so neither shows native, account or business
+availability is the shared synthetic one, so neither shows native, account or business
 readiness. Only a genuine host owner call may write the permission records looked at here.
 
 Other test files reuse ``ComposePermissionTests`` and ``DENIED`` along with the helpers

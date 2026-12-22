@@ -14,12 +14,10 @@ One hub tool, `naota_wiki`, with three operations:
     op=read    one passage (`id`), one section of a page (`page` + `section`), or a whole page; a page too big
                for the budget comes back as an outline so the model can open only the part it wants.
 
-Some ideas were borrowed from Graphify (Apache-2.0, https://github.com/Graphify-Labs/graphify), none of its code:
-- [[wikilinks]] are treated as a graph, which is how neighbours of a hit get suggested;
-- on a budget cut the top hit is still shown in full, and a notice lists what was left out and the budget that
-  would have fitted it;
-- a section is cut out of the file at read time (until the next heading of equal or higher rank), so there are no
-  stored boundaries to go stale.
+Small answers stay useful. `search` also names the pages tied to a hit by a `[[link]]`, whether the hit links to them
+or they link to the hit. When space runs out the best passage is still printed whole, and the answer names what was
+left out and the `max_chars` that would fit all of it. `read` with a `section` returns that heading together with its
+subsections.
 
 `STATE_DIR/wiki_recall.db` holds nothing but derived data: the Markdown files are the source of truth and a
 deleted database is simply rebuilt. Passages are kept in agent_recall.RecallIndex (FTS5, refreshed per file

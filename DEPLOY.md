@@ -262,7 +262,7 @@ Repo và image GHCR đều **Public**, nên `git clone`, `pull` và `docker pull
 
 ## Bước bắt buộc duy nhất: đăng nhập Claude
 
-Bộ não của Naota là Claude Code CLI. Token đăng nhập nằm trong `~/.claude` (Docker: volume `claude-auth`). Đăng nhập một lần là dùng qua mọi lần khởi động lại và cập nhật. Đã đăng nhập ở máy khác thì có thể chép thư mục `~/.claude` sang.
+Bộ não của Naota là Claude Code CLI. Bản Docker không chứa sẵn Claude Code (đây là phần mềm của Anthropic, không được phát tán lại): lần khởi động đầu, container tự cài nó từ gói npm chính thức của Anthropic vào volume `/data`, mất chừng một tới vài phút, thẻ Claude Code trên trang Chọn Models báo đang cài. Token đăng nhập nằm trong `~/.claude` (Docker: volume `claude-auth`). Đăng nhập một lần là dùng qua mọi lần khởi động lại và cập nhật. Đã đăng nhập ở máy khác thì có thể chép thư mục `~/.claude` sang.
 
 ## Tuỳ chọn: chat bằng ChatGPT (gói Plus)
 

@@ -318,7 +318,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         self.assertIsNone(refunded['engine_at'])
         self.assertIsNone(aborted['attempts'][-1]['workspace_json'])
 
-    def test_declared_native2_storage_prepared_grammar_and_upstream_prompt_revoke_blocks_engine_marker(
+    def test_declared_native2_storage_prepared_grammar_and_round_prompt_revoke_blocks_engine_marker(
         self,
     ):
         pending = self.create()
@@ -341,7 +341,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         self.assertEqual(prepared_dir.validate(receipt), manifest)
         task = json.loads(operation_profile.operation_user_prompt(manifest))['compose_task']
         self.assertEqual(task['evidence_projection'], manifest['data'])
-        self.assertIn('checkpoint 1 of 1', task['upstream_method'])
+        self.assertIn('# Settle one skill\n', task['round_brief'])
         self.assertEqual(
             native_wire._identity('operation', receipt),
             {key: receipt[key] for key in IDENTITY_KEYS},

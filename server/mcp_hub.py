@@ -1633,12 +1633,12 @@ class _BuiltinKit:
             blocked = coding_files.chan_ghi_de(self.coding_sid, path)
             if blocked:
                 return blocked
-            notice = self.checkpoint(path, f"ghi {params.get('path')}")
+            notice = await asyncio.to_thread(self.checkpoint, path, f"ghi {params.get('path')}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding='utf-8')
         if self.tracked(path):
             coding_files.ghi_nhan_ghi(self.coding_sid, path)
-            self.touched(path)
+            await asyncio.to_thread(self.touched, path)
         reply = f'Đã ghi {path.name} ({len(body)} ký tự)'
         return f'{reply}\n{notice}' if notice else reply
 
@@ -1654,7 +1654,7 @@ class _BuiltinKit:
             )
         notice = ''
         if self.tracked(path):
-            notice = self.checkpoint(path, f"sửa {params.get('path')}")
+            notice = await asyncio.to_thread(self.checkpoint, path, f"sửa {params.get('path')}")
         owner_sid = self.coding_sid if self.in_workspace(path) else ''
         report = await asyncio.to_thread(
             coding_files.sua_file,
@@ -1666,7 +1666,7 @@ class _BuiltinKit:
             str(params.get('path') or path.name),
         )
         if self.tracked(path) and not report.startswith('ERROR'):
-            self.touched(path)
+            await asyncio.to_thread(self.touched, path)
         return f'{report}\n{notice}' if notice else report
 
     async def search_files(self, args):
@@ -1877,11 +1877,13 @@ class _BuiltinKit:
 
         params = args or {}
         command = str(params.get('command') or '')
-        risky = term.la_nguy_hiem(command)
+        # Reading a long command and taking a restore point both take time. In a thread they hold up
+        # this turn only, not every other chat on the server.
+        risky = await asyncio.to_thread(term.la_nguy_hiem, command)
         notice = ''
-        if risky or not term.la_chi_doc(command):
+        if risky or not await asyncio.to_thread(term.la_chi_doc, command):
             label = 'NGUY HIỂM: ' if risky else 'lệnh: '
-            notice = self.checkpoint(None, label + command[:80])
+            notice = await asyncio.to_thread(self.checkpoint, None, label + command[:80])
         workdir = str(params.get('workdir') or '')
         brain = str(self.vault_root or '')
         if params.get('background'):
@@ -1907,7 +1909,7 @@ class _BuiltinKit:
             )
         self.log_terminal(command, output, risky)
         if not output.startswith('ERROR'):
-            self.touched()
+            await asyncio.to_thread(self.touched)
         return f'{output}\n{notice}' if notice else output
 
     async def process(self, args):

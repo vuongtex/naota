@@ -146,18 +146,35 @@ _INTERNAL_MARKERS = re.compile(
     re.I,
 )
 _CONTROL_CHARS = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
-# Characters that render as nothing. A model reads them while the owner looking at the inbox sees
-# nothing, which makes them a hiding place for instructions (idea from ECC's security guide). The
-# set: zero-width characters, direction marks and overrides (they reorder what the owner sees), BOM,
-# soft hyphen, Hangul fillers, interlinear annotation, the U+E0000 tag block (hides a whole ASCII
-# sentence) and variation selectors used to tuck bytes behind an emoji. A single U+FE0E/U+FE0F is
-# kept because emoji need it (heart), only runs of them go. They are deleted, not turned into
-# spaces: a marker split by a zero-width character joins back up and is then caught by
-# `_INTERNAL_MARKERS` instead of slipping through as two halves.
+# Characters a customer can use to hide orders to the bot: they reach the model but show nothing on
+# screen. The list is Unicode's Default_Ignorable_Code_Point property (DerivedCoreProperties.txt),
+# which Python does not offer, plus the interlinear annotation marks U+FFF9 to U+FFFB.
+# U+200D, U+FE0E and U+FE0F are in the property too, but emoji need them, so they have rules below.
+_HIDDEN = (
+    '\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u202a-\u202e'
+    '\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3'
+    '\U0001d173-\U0001d17a\U000e0000-\U000e0fff'
+)
+# Symbols and pictographs, skin tones included.
+_EMOJI = '\u2190-\u2bff\U0001f000-\U0001faff'
+# What a text or emoji style mark may follow: an emoji, a keycap base (1, #, *) or a sign that has
+# an emoji form.
+_STYLED = _EMOJI + '0-9#*\u00a9\u00ae\u203c\u2049\u2122\u2139\u3030\u303d\u3297\u3299'
+# Matches are deleted, not turned into spaces, so an internal marker cut in two joins up again and
+# the marker filter that runs next catches it.
 _INVISIBLE = re.compile(
-    '[\xad\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164'
-    '\ufe00-\ufe0d\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]'
-    '|[\ufe0e\ufe0f]{2,}'
+    '|'.join(
+        (
+            f'[{_HIDDEN}]',
+            # A style mark stays only when it is alone and right after something it can style. Two
+            # or more with nothing visible between them can spell out hidden data.
+            f'(?<![{_STYLED}])[\ufe0e\ufe0f]',
+            f'[\ufe0e\ufe0f](?=[{_HIDDEN}\u200d]*[\ufe0e\ufe0f])',
+            # The joiner stays only between two emoji (families, professions).
+            f'(?<![{_EMOJI}\ufe0f])\u200d',
+            f'\u200d(?![{_EMOJI}])',
+        )
+    )
 )
 _LINK = re.compile(r'(?:https?://|www\.)\S+', re.I)
 
@@ -215,7 +232,7 @@ def _contains_phrase(normalized: str, phrases: List[str]) -> bool:
     return any(f' {phrase} ' in haystack for phrase in phrases if phrase)
 
 
-# A re-ask phrase must read as a re-ask, not as an everyday word (#1286): "up" in "up ảnh giúp em"
+# A re-ask phrase must read as a re-ask, not as an everyday word: "up" in "up ảnh giúp em"
 # (post the photos) and "hỏi lại" inside a long instruction were taken for "nobody answered me", and
 # the bot's earlier silence got labelled missed. So a one-word phrase counts only when it is the whole
 # message ("up", "up up"), a two-word phrase only in a short message, and anything longer ("sao khong
@@ -1353,7 +1370,7 @@ def assign_label(
     overlap = jaccard(msg_words, set(tokens_of_text(decision.get('text'))))
 
     if decision.get('verdict') == 'silent':
-        # A reaction says nothing about an earlier silence (#1286). Its line quotes the message it sits
+        # A reaction says nothing about an earlier silence. Its line quotes the message it sits
         # on, so the owner's heart on a customer question looked like "the owner answered the same
         # topic", and two hearts in a row from one person looked like a re-ask (same template). 21 of
         # 23 `missed` labels of one group bot came from this, each one lowering that chat's threshold.
@@ -1531,8 +1548,8 @@ def observe(
 
         # `owner` is reserved for what the owner SAID to the bot (an explicit "stop" in the chat, a
         # thumb in the log). An owner case weighs 100 times an automatic one and is never purged
-        # (store), so a `missed` or `correct` label merely inferred from an owner message stays `auto`
-        # (#1286); it used to reach self-review as "the owner marked this missed" with nobody pressing
+        # (store), so a `missed` or `correct` label merely inferred from an owner message stays `auto`.
+        # It used to reach self-review as "the owner marked this missed" with nobody pressing
         # anything.
         source = 'owner' if label == 'intruded' and ev.sender_role == 'owner' else 'auto'
         if apply_label(

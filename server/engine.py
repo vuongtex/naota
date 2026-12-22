@@ -3257,10 +3257,8 @@ CAT_RONG = frozenset(
         'naota_wiki',  # cuts its own answer to max_chars and says what it left out (wiki_recall)
     }
 )
-# Adapted from Hermes Agent (MIT, Nous Research): tools/results.py, where skill_view is never
-# spilled to a preview. A loaded skill reaches the model whole, because the middle of a long
-# skill holds its templates and rules. The hub already caps a skill at 60,000 characters plus
-# its base line; WHOLE_RESULT_MAX is only a net for a section load, which the hub does not cap.
+# Tools whose result goes to the model whole, up to WHOLE_RESULT_MAX. Any other long result loses its
+# middle (_clip_tool_result); a skill cut that way would lose the templates and rules it is made of.
 WHOLE_RESULT = frozenset({'naota_use_skill'})
 WHOLE_RESULT_MAX = 100_000
 # With this many rounds left the model is told to wrap up, so the turn ends with a summary.

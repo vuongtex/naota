@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio, contextlib, hashlib, json, os, sys, time  # noqa: E401
 from typing import AsyncIterator, Optional
 
-import turn_lane, warm_pool  # noqa: E401
+import claude_install_wait, turn_lane, warm_pool  # noqa: E401
 
 
 def _log(line: str) -> None:
@@ -547,7 +547,10 @@ def _cold_reason_for(cli, key: str) -> str:
     why = ineligible_reason(cli)
     if why:
         return why
-    return '' if cli.is_available() else 'engine_unavailable'
+    if not cli.is_available():
+        return 'engine_unavailable'
+    # Claude Code is still being installed: only the plain query knows how to wait for it.
+    return 'cli_installing' if claude_install_wait.waiting(cli) else ''
 
 
 async def query(cli, prompt, key: str) -> AsyncIterator[dict]:

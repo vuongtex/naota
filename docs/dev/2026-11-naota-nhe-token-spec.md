@@ -1,17 +1,17 @@
 # Naota Nhẹ: vì sao tốn token và thiết kế cắt giảm trên gói thuê bao
 
-Tài liệu này ra đời ngày 10/11/2026, ở bản 0.526.1. Lý do: nhiều người dùng phàn nàn Naota "ngày càng đốt token".
+Đây là ghi chép thiết kế của NAOTA về token. Lý do có nó: nhiều người dùng phàn nàn Naota "ngày càng đốt token".
 Có người mở hạn mức mới 40 phút, gần như chưa làm gì, đã mất 30%. Mục 1 tới mục 4 là phần điều tra. Từ mục 5 là
 phần thiết kế.
 
 Con số nào cũng được dán nhãn. **Đo** nghĩa là có nguồn. **Ước** nghĩa là suy ra từ số đo, chưa chạy thật.
 
-**Trạng thái (10/11/2026):** đọc xong bản đầu, chủ repo đã chọn hướng. Mục 0 ghi lại các lựa chọn đó cùng phần việc
+**Trạng thái:** đọc xong bản đầu, chủ đã chọn hướng. Mục 0 ghi lại các lựa chọn đó cùng phần việc
 đã làm ngay trong PR này. Từ mục 5 trở đi vẫn là bản thiết kế ban đầu. Nếu hai bên vênh nhau thì theo mục 0.
 
 ## 0. Những gì đã quyết và đã xong
 
-Chủ repo đặt hai nguyên tắc. Một: **giữ nguyên chữ trong prompt của lượt chat**, vì cắt đi có thể làm câu trả lời
+Chủ đặt hai nguyên tắc. Một: **giữ nguyên chữ trong prompt của lượt chat**, vì cắt đi có thể làm câu trả lời
 kém hơn. Hai: **không bày thêm cài đặt nào cho người dùng**. Do đó "làn nhẹ L1" (mục 5.3) và "prompt ăn kiêng"
 (mục 5.6) đã rời lộ trình chính. Tiền được tiết kiệm ở ba chỗ khác: bản thân việc nền, model chạy việc nền, và
 những lượt chỉ cần trả chữ.
@@ -25,11 +25,11 @@ Phần đã làm trong PR này:
 | Chỉ chọn lại khi danh sách model của nhà cung cấp thay đổi. Chữ ký danh sách được so mỗi ngày và mỗi lần khởi động. Model do chủ tự chọn thì không bao giờ bị thay | `auto_background.signature`, `model_routing.background_auto` | mới |
 | Mặc định tự học chỉ học ký ức và wiki. Trên máy đã cài sẵn, học skill được tắt đúng một lần | `server/learn.py` (`DEFAULT`, `_MIGRATIONS`) | 5.4.3 (một phần) |
 | Mẻ tự học chỉ khởi từ một lượt chat của chủ, không bao giờ từ đồng hồ. Lượt đó phải tới sau lượt trước của chủ ít nhất **15 phút**; chủ chat liền không nghỉ thì cứ 120 phút có một mẻ. Một mẻ gom cả cuộc trò chuyện. Luật cũ "sau mỗi 3 lượt" đã bỏ. Mẻ chỉ đọc các lượt mới từ mẻ trước; phần không đủ chỗ thì để dành cho mẻ sau. Chat của khách với chatbot không bao giờ vào hàng | `learn.LearnFeature._should_fire`, `_enqueue_turn`, `_build_digest`, `run_once` | 5.4.3 |
-| **Không còn trần ngày** cho tự học (từng là 40 mẻ và 15 triệu token). Chủ repo chốt: người dùng nhiều, người dùng ít, không thể chung một con số | `learn.LearnFeature._rate_check` | thay P0.2 |
+| **Không còn trần ngày** cho tự học (từng là 40 mẻ và 15 triệu token). Lý do: người dùng nhiều, người dùng ít, không thể chung một con số | `learn.LearnFeature._rate_check` | thay P0.2 |
 | Lượt chỉ cần chữ chạy trần: prompt riêng, `disallowed_tools` chứa `"*"` | `resonance_glue._reply_policy_sandbox_engine(bare=True)` (main giữ cùng tên; `bare` mặc định là True) | P0.1, 5.4.1 |
 | Khi cửa sổ 5 giờ của gói đã dùng từ 80%, hoặc gói vừa từ chối một lượt, việc Naota tự khởi tạm nghỉ cho tới lúc cửa sổ reset | `plan_limits.side_pause`, `provider_cards._side_work_paused` | thay ngân sách nền 5.4.4 |
 
-Vì sao không khớp theo tên dòng model nữa? Bản nháp đầu định tìm chữ `mini` hay `haiku` trong tên. Chủ repo chỉ ra
+Vì sao không khớp theo tên dòng model nữa? Bản nháp đầu định tìm chữ `mini` hay `haiku` trong tên. Cách đó hỏng
 ngay: dòng model của gói ChatGPT đã mang tên khác rồi. Vậy luật theo tên sai ngay từ đầu, và hãng đổi tên lần nào
 thì sai lần đó. Chỉ có một tín hiệu không cũ đi: danh sách và mô tả mà nhà cung cấp trả về cho chính tài khoản ấy.
 
@@ -85,9 +85,9 @@ có đường lui: lỗi, hoặc trả lời không dùng được, thì việc 
 |---|---|---|---|
 | D1 | Gửi "chào em" qua `claude` với prompt trần, không tool | 183 token đầu vào | `server/main.py:3756-3760` |
 | D2 | Gửi "chào em" qua `claude` với preset `claude_code`, đủ schema tool và danh sách skill | 27.665 token đầu vào | cùng nguồn D1 |
-| D3 | Lượt mở đầu một khung chat mới của Naota trên Claude Code | đọc cache 8.907, ghi cache 47.834 đến 57.320; gộp lại 57.000 đến 66.000 | issue #975, đo trong `~/.claude/projects` |
+| D3 | Lượt mở đầu một khung chat mới của Naota trên Claude Code | đọc cache 8.907, ghi cache 47.834 đến 57.320; gộp lại 57.000 đến 66.000 | đo trong `~/.claude/projects` |
 | D4 | Câu chào trên Claude Code, con số hiện ở khung chat | "60k token" | `server/main.py:22810` |
-| D5 | Một người dùng mở phiên Claude Code bao nhiêu lần trong ngày | 74 lần; ghi lại cache chiếm cỡ 30% mức dùng | issue #975 |
+| D5 | Một người dùng mở phiên Claude Code bao nhiêu lần trong ngày | 74 lần; ghi lại cache chiếm cỡ 30% mức dùng | số liệu một người dùng gửi kèm báo lỗi |
 | D6 | System prompt của Naota trên brain mới tinh | 41.666 ký tự (CLAUDE.md 29.013, khối kênh 8.195) | `tests/python/test_prompt_budget.py`, chạy lại ngày 10/11 |
 | D7 | System prompt của Naota trên brain giả lập có 140 skill, 15 agent, 150 ghi nhớ | 61.455 ký tự (bộ nhớ 16.730, skill 4.502) | script đo viết trong lúc điều tra |
 | D8 | Số ký tự cho mỗi token của CLAUDE.md theo tokenizer Claude | cỡ 2,7 (28.599 ký tự thành cỡ 10.500 token) | `tests/python/test_prompt_budget.py:80-81` |
@@ -95,7 +95,7 @@ có đường lui: lỗi, hoặc trả lời không dùng được, thì việc 
 | D10 | Tự học trong một ngày thật | 12,5 triệu token (bản ước cũ chỉ ghi 395 nghìn) | `server/learn.py:439-442`, `docs/22-tu-hoc.md:176` |
 | D11 | Mỗi vòng Curator (mặc định tắt) | từ 2,46 triệu lên 5,22 triệu sau ba tuần | `server/learn.py:886-888` |
 | D12 | Một đợt auto-learning chạy hết bằng Opus | 176 lần gọi, quy ra 3,02 USD; dùng Haiku làm model nền thì còn 0,24 đến 1,10 USD | `docs/superpowers/evidence/2026-10-27-auto-learning-cost.json` |
-| D13 | Gọi `naota_search_tools` một lần trên brain thật của chủ repo | trả về cỡ 9.000 đến 10.000 ký tự; mô tả `naota_use_skill` một mình đã nhúng 20 mô tả skill | gọi thử trong lúc điều tra |
+| D13 | Gọi `naota_search_tools` một lần trên một brain thật | trả về cỡ 9.000 đến 10.000 ký tự; mô tả `naota_use_skill` một mình đã nhúng 20 mô tả skill | gọi thử trong lúc điều tra |
 
 Ghép D6, D7 với D8: mỗi vòng gọi, Naota nối thêm cỡ 15.000 token ở brain mới, và trên 22.000 token ở brain dùng
 lâu. Cộng phần này với D2 thì rơi đúng vào khoảng của D3. Ba nguồn đo ăn khớp với nhau.
@@ -152,7 +152,7 @@ nằm ở chỗ Naota tốn hơn. Cái sai là câu "doanh thu hôm nay bao nhi�
 **N2. Mỗi vòng gọi trên Claude Code gánh hai bộ luật chồng nhau.** Lớp thứ nhất là preset `claude_code` với tool
 native (D2). Lớp thứ hai là prompt Naota nối vào (`server/claude_sdk_engine.py:797-804`). Chưa hết: còn
 `setting_sources` user, project, local và các MCP có sẵn trên máy khi ở mức Toàn quyền
-(`server/claude_sdk_engine.py:887`, `server/main.py:5245`). Máy của chủ repo từng đo ra 85 MCP
+(`server/claude_sdk_engine.py:887`, `server/main.py:5245`). Một máy thật từng đo ra 85 MCP
 (`docs/dev/2026-10-toc-do-luot-chat-spec.md`). Skill cũng bị kê hai lần: một bản mirror `.claude/skills` để Claude
 Code tự đọc, và một khối router trong prompt.
 
@@ -166,9 +166,9 @@ Code tự đọc, và một khối router trong prompt.
 **N4. Việc nền nào cũng là phiên nguội.** Cả nhắc hẹn, việc Kanban, loop lẫn bước workflow đều gọi
 `build_system_prompt(brain)` ở bản kèm đồng hồ và mức dùng (`server/reminders.py:1144-1153`,
 `server/tasks.py:759-768`, `server/self_improve.py:845-892`). Thế nên mỗi lần chạy phải ghi lại cache cho cả khoảng 60.000 token trước khi vòng
-tool kịp bắt đầu. Bản vá lỗi #975 mới chỉ phủ làn chat.
+tool kịp bắt đầu. Bản vá cache trước đó (chuyển dòng giờ vào tin nhắn) mới chỉ phủ làn chat.
 
-**N5. Lệnh gọi chỉ-cần-chữ vẫn mang nguyên bộ đồ nghề.** Nhóm này gồm gợi ý câu tiếp theo (bật sẵn từ 07/11/2026,
+**N5. Lệnh gọi chỉ-cần-chữ vẫn mang nguyên bộ đồ nghề.** Nhóm này gồm gợi ý câu tiếp theo (bật sẵn,
 `server/next_prompt.py:43`), người phán xử, phân loại sự cố, huấn luyện thói quen, nhịp trợ lý. Tất cả đi qua
 `_reply_policy_sandbox_engine` (`server/main.py:2405-2418`). Ở đó vẫn có preset `claude_code`, kèm một danh sách cấm
 chừng 19 tool theo tên. Nó không dùng `["*"]`, dù đường tắt đã cho thấy cách đó hạ được từ 27.665 xuống 183 token.
@@ -182,7 +182,7 @@ kế phải ghi lại cache cho cả mạch.
 (không hứa suông, luật lịch, luật trình bày). Chỉ mục nhớ được nạp tới 20.000 ký tự ở mỗi lượt
 (`server/main.py:816`). Ở mức mặc định Siêu tiết kiệm, prompt biên dịch cho engine thuê bao đặt dòng giờ tính theo
 phút ngay sau Core Contract (`server/context_compiler.py:523-526`), tức nằm TRƯỚC CLAUDE.md. Nếu đa số lượt đi qua
-nhánh này thì bản vá #975 mất tác dụng đúng ở mức mặc định. Điểm này còn cần một phép đo để xác nhận (mục 9).
+nhánh này thì bản vá cache của làn chat mất tác dụng đúng ở mức mặc định. Điểm này còn cần một phép đo để xác nhận (mục 9).
 
 ## 5. Thiết kế "Naota Nhẹ"
 
@@ -301,7 +301,7 @@ Rủi ro lớn nhất: L1 mất 29.000 ký tự luật của CLAUDE.md, nên hà
   `naota_use_skill`, với mô tả không nhúng danh sách skill.
 - **`naota_search_tools`:** kết quả chỉ gồm tên, một dòng mô tả và các tham số bắt buộc. Schema đầy đủ chỉ dành cho
   2 tool xếp đầu. Mô tả của chính tool này thôi kể từng plugin nội bộ, chỉ đếm theo nhóm (D13).
-- **Dòng giờ theo phút** ra khỏi đầu prompt biên dịch (N7) và chuyển vào tin nhắn, giống bản vá #975.
+- **Dòng giờ theo phút** ra khỏi đầu prompt biên dịch (N7) và chuyển vào tin nhắn, giống bản vá cache của làn chat.
 
 ### 5.7 Cho chủ thấy được
 
@@ -338,7 +338,7 @@ PR.
 - P0.5 Ghi tên việc nền vào usage event để các pha sau đo được.
 
 **Pha 1: việc nền có ngân sách.** Gồm điểm hạn mức (5.2), model nền mặc định rẻ (5.4.2), tự học một lượt chữ với nhịp
-mới (5.4.3), ngân sách nền theo ngày và thẻ trên trang Mức dùng (5.4.4). Chủ repo cần chốt ba mặc định ở mục 8.
+mới (5.4.3), ngân sách nền theo ngày và thẻ trên trang Mức dùng (5.4.4). Chủ cần chốt ba mặc định ở mục 8.
 
 **Pha 2: làn L1 cho gói Claude Code.** Chạy canary theo `allocation_basis_points`, mở đầu bằng hội thoại mới trên
 dashboard. Chất lượng đo bằng Quality Gate và bằng tỉ lệ leo thang. Rồi mới tới Telegram, Zalo, sau cùng là việc nền.
@@ -350,7 +350,7 @@ dashboard. Chất lượng đo bằng Quality Gate và bằng tỉ lệ leo than
 Thứ tự này cho phần chắc ăn, ít rủi ro đi trước. Chỉ riêng Pha 0 và Pha 1 đã xử lý các nguyên nhân khớp nhất với lời
 phàn nàn (N1, N4, N5), mà chưa chạm tới chất lượng câu trả lời.
 
-## 8. Việc cần chủ repo quyết (đã trả lời 10/11/2026, xem mục 0)
+## 8. Việc cần chủ quyết (đã trả lời, xem mục 0)
 
 1. Model việc nền mặc định: **đã chốt** chế độ Tự động, hai bậc, chọn theo danh sách của nhà cung cấp.
 2. Nhịp tự học: **đã chốt** không có trần ngày. Mẻ chỉ khởi từ lượt chat của chủ tới sau ít nhất 15 phút yên lặng
@@ -366,7 +366,7 @@ phàn nàn (N1, N4, N5), mà chưa chạm tới chất lượng câu trả lời
   sạch schema. Vẫn cần đo lại một lượt L1 thật (kỳ vọng vòng đầu dưới 6.000 token vào) rồi mới mở canary.
 - **Có thật là đa số lượt Claude Code dùng prompt biên dịch không (N7):** đếm sự kiện `context_sources.*` trong
   `runtime.db` trên một máy thật. Đồng thời so `cache_creation_input_tokens` của dòng assistant đầu tiên giữa hai
-  phiên liền nhau, như issue #975 đã làm.
+  phiên liền nhau, như lần đo ở D3.
 - **Chất lượng ở L1:** đã có bộ câu hỏi vàng tổng hợp cho Phase 5 tới 8. Thêm 30 câu việc kinh doanh thật (POS,
   lịch, Zalo, nhắc hẹn), rồi chấm tỉ lệ leo thang và tỉ lệ trả lời sai làn.
 - **Codex CLI:** phần cố định của riêng nó chưa được đo; D9 chỉ cho con số tổng. Cần một phép đo kiểu D1 và D2 cho

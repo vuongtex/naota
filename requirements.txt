@@ -81,7 +81,8 @@ tzdata>=2026.1
 # ==== 4. Gói của từng tính năng =============================================================
 # Thiếu gói nào trong nhóm này thì app vẫn chạy; tính năng đó tự lùi về cách khác hoặc báo thiếu.
 
-# Đọc thành tiếng (giọng Edge).
+# Đọc thành tiếng (giọng Edge). Giấy phép LGPL-3.0: chỉ dùng qua `import` như một gói pip riêng,
+# không chép hay sửa mã của nó vào Naota (docs/giay-phep-ben-thu-ba.md nói vì sao).
 edge-tts>=7.0.0
 
 # Vẽ mã QR khi bật xác thực hai lớp (2FA). Thuần Python, không kéo gói nào. Không dùng `qrcode`
@@ -107,6 +108,8 @@ gpsoauth>=1.0
 # Mức sàn có ý nghĩa: bản 2025.x không biết client `visionos` (lựa chọn đầu tiên mặc định năm
 # 2026) mà vẫn ghim `tv_embedded`, một tên đã bị xoá, cài vào là coi như không có dự phòng. Máy
 # đã cài từ trước thì chạy: pip install -U yt-dlp
+# Giấy phép: yt-dlp là Unlicense. Giữ đúng tên trần `yt-dlp`, KHÔNG viết `yt-dlp[default]`: nhóm
+# phụ đó kéo thêm mutagen (GPL-2.0), xem docs/giay-phep-ben-thu-ba.md.
 yt-dlp>=2026.8.19
 
 # Bóc chữ trong PDF cho tool naota_read_file (server/doc_text.py), để engine API và Ollama tại

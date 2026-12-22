@@ -638,7 +638,9 @@ ChatGPT ở trang **Models**, cài Codex CLI, hoặc nâng Codex CLI lên bản 
 Danh sách giọng tuỳ theo đường gọi:
 
 - **ChatGPT Live**: 9 giọng gồm juniper (mặc định), maple, spruce, ember, vale, breeze, arbor, sol,
-  cove. **▶ Nghe thử giọng** phát một đoạn mẫu đã thu sẵn.
+  cove. **▶ Nghe thử giọng** nhờ ChatGPT đọc một câu ngắn bằng gói ChatGPT của bạn. Lần đầu của mỗi
+  giọng chờ vài giây và tính vào lượt gọi của gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu
+  đó, nên nghe lại không tốn nữa. Chưa nối ChatGPT thì Naota nói cần nối ở đâu.
 - **Live bằng API key**: dùng giọng của hãng đang chọn, không có nút nghe thử.
 - **Đơn giản** (đường Cơ bản): 7 giọng Edge miễn phí là Emma (mặc định), Hoài My, Nam Minh, Ava, Andrew, Brian, William.
   Có OpenAI API key ở trang **Models** thì có thêm 11 giọng OpenAI (alloy, ash, ballad, coral, echo,

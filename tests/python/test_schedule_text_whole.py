@@ -2,7 +2,7 @@
 
 Run alone: python tests/run.py schedule_text_whole
 
-Issues 2058 and 2060. reminders.py used to chop a schedule's text at 2,000 characters, both when
+reminders.py used to chop a schedule's text at 2,000 characters, both when
 it was created and when it was edited, and said nothing, so the tail steps of a long job vanished
 (one result card reported that steps 3 and 4 never ran). Now anything up to TEXT_MAX is saved as
 written, and anything longer makes create and edit fail with a message giving the length, so the

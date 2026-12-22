@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import child_env
+import cli_autoinstall
+import deploy_info
 
 # Imported for strip_provider_markers only; engine never imports this module back.
 import engine
@@ -418,12 +420,22 @@ def native_claude_exe(cli: str | None) -> str | None:
     return str(chosen) if chosen is not None else cli
 
 
+def _own_claude_bin() -> str:
+    """The binary the owner names in NAOTA_CLAUDE_BIN, or '' when unset or gone."""
+    named = (os.environ.get('NAOTA_CLAUDE_BIN') or '').strip()
+    return named if named and _first_existing([Path(named)]) else ''
+
+
 def claude_cli_for_sdk() -> str | None:
     """The `cli_path` for claude-agent-sdk, or '' to let the SDK use its own bundled binary.
 
     Never a .cmd/.bat on Windows (the SDK refuses those, and its Windows wheel bundles a working
     claude.exe), and never the SDK's own `_bundled` binary (see claude_sdk_engine)."""
-    picked = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (tim_binary('claude') or '')
+    picked = (
+        (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
+        or _own_claude_bin()
+        or (tim_binary('claude') or '')
+    )
     if not picked or '_bundled' in picked.replace('\\', '/'):
         return ''
     picked = native_claude_exe(picked) or ''
@@ -436,7 +448,8 @@ _SDK_CLI_ENV = {'set': ''}
 
 
 def use_native_claude_for_sdk() -> None:  # idempotent
-    """Windows: point NAOTA_CLAUDE_CLI at a native claude.exe when PATH finds npm's shim.
+    """Point NAOTA_CLAUDE_CLI at the binary NAOTA_CLAUDE_BIN names; on Windows also at a native
+    claude.exe when PATH finds npm's shim.
 
     Why an environment variable: claude_sdk_engine.py and `tim_binary` are both pinned (the native
     qualification evidence hashes the first, improvement_trial_selection the second), and the one
@@ -444,11 +457,21 @@ def use_native_claude_for_sdk() -> None:  # idempotent
     trial resolver on one executable. When only the shim exists it is set to the SDK's bundled
     claude.exe: the engine drops a "_bundled" path and the SDK takes that file. A user's own value
     is respected unless it names a batch script the SDK would refuse."""
-    if not _is_windows():
-        return
     current = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
     mine = _SDK_CLI_ENV['set']
     user_owned = bool(current) and current != mine
+    if not user_owned:
+        # NAOTA_CLAUDE_BIN is what the Models card reports (find_claude_cli); the engine has to run
+        # that same file, on every system.
+        named = native_claude_exe(_own_claude_bin()) or ''
+        if named and not (_is_windows() and is_batch_script(named)):
+            os.environ['NAOTA_CLAUDE_CLI'] = _SDK_CLI_ENV['set'] = named
+            return
+    if not _is_windows():
+        if mine and not user_owned:  # NAOTA_CLAUDE_BIN was taken away again
+            os.environ.pop('NAOTA_CLAUDE_CLI', None)
+            _SDK_CLI_ENV['set'] = ''
+        return
     base = current if user_owned else (tim_binary('claude') or '')
     if not is_batch_script(base):
         if current and not user_owned:
@@ -573,6 +596,20 @@ _LENH_CAI_CLI = {
 def cau_thieu_cli(ten: str, nhan: str = '') -> str:
     """The missing-CLI message, complete enough for the user to carry on alone."""
     command, override = _LENH_CAI_CLI.get(ten, ('', ''))
+    if ten == 'claude' and deploy_info.deploy_mode() == 'docker':
+        # The container installs Claude Code itself at start (docker/entrypoint.sh), as a user who
+        # may not write npm's global folder.
+        if cli_autoinstall.state('claude') == 'installing':
+            return localefmt.chu(
+                'Naota đang tải Claude Code từ nguồn chính thức, thường mất vài phút. '
+                'Chờ một chút rồi thử lại, không cần làm gì thêm.',
+                'Naota is downloading Claude Code from the official source, usually a few minutes. '
+                'Wait a moment and try again, there is nothing else to do.',
+            )
+        if cli_autoinstall.reason('claude') not in ('', 'other'):
+            # Typing the npm command would run into the same wall.
+            return cli_autoinstall.not_yet_text()
+        command = command.replace('install -g', 'install -g --prefix ~/.local')
     label = nhan or ten
     vi = [f'{label} CLI chưa cài']
     en = [f'{label} CLI is not installed']
@@ -1686,6 +1723,11 @@ def claude_engine(system_prompt=None, cwd=None, tag='chat', allowed_tools=None, 
         import claude_secret_hook
 
         claude_secret_hook.install()
+    with _reported('[claude] install wait wrapper not installed'):
+        # A turn due while the container is still installing Claude Code waits for it.
+        import claude_install_wait
+
+        claude_install_wait.install()
     with _reported('[claude] exit reason wrapper not installed'):
         # 2026-11-12 (customer report): a `claude` that exits before answering names the reason it
         # printed, instead of the SDK's "Check stderr output for details".
@@ -1825,7 +1867,9 @@ def _cai_dem_cache() -> bool:  # True once in place
 
 # ------------------------------------------------------------
 # Codex CLI: `codex exec --json` for the ChatGPT OAuth provider (a subscription plan).
-# Hermes drives codex the same way (through app-server); `exec` is leaner here. codex handles the
+# `exec` is the plain path: one process per turn, JSON events on stdout, nothing left running between
+# turns. Only a chat turn that takes the owner's messages midway starts `codex app-server` instead
+# (codex_steer.py), and it falls back to `exec` when app-server will not start. codex handles the
 # subscription sign-in (~/.codex/auth.json), MCP (~/.codex/config.toml) and its NATIVE tools, which is
 # how a ChatGPT plan gets MCP at all (the raw HTTP endpoint cannot).
 # ------------------------------------------------------------
@@ -2293,8 +2337,8 @@ def codex_env(codex_home: str | None = None) -> dict:
     """Environment for EVERY Codex process Naota starts.
 
     `codex_home`: the folder of an extra ChatGPT account (plan_accounts); None = account 1, as before.
-    It is the server's environment minus Naota's own secrets (child_env; idea referenced from
-    Harness2 fix #37): Codex runs commands the model chooses, and an `env` it prints ends up in the transcript.
+    It is the server's environment minus Naota's own secrets (child_env):
+    Codex runs commands the model chooses, and an `env` it prints ends up in the transcript.
 
     Why CODEX_HOME is set: on Windows every ChatGPT turn died with "Codex lỗi (exit 1): WARNING:
     proceeding, even though we could not create PATH aliases: Could not find home directory". Codex

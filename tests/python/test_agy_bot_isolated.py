@@ -222,7 +222,7 @@ def test_bot_servers_cover_every_home_server_and_never_the_workspace(tmp_path):
 
 def test_home_servers_are_masked_even_when_naota_does_not_write_home(tmp_path, monkeypatch):
     """With NAOTA_AGY_MCP_HOME=0 Naota stops writing agy's HOME files, yet agy keeps loading
-    them (review of #2431)."""
+    them."""
     owner_home = tmp_path / 'owner_home'
     config_dir = owner_home / '.gemini' / 'config'
     config_dir.mkdir(parents=True)
@@ -396,8 +396,7 @@ def test_main_tells_the_owner_after_two_trips(tmp_path, main_mod):
 
 
 def test_no_retry_once_a_hub_tool_ran(tmp_path, main_mod):
-    """A second attempt after a hub tool already ran would run that tool twice (review of
-    #2431)."""
+    """A second attempt after a hub tool already ran would run that tool twice."""
     events = bot_stream(main_mod, 'MCPCALL NATIVEONCE note the order', muc_quyen=None)
     assert len(received(tmp_path)) == 1, 'no second try'
     assert len(contents(events, 'tool_call')) == 1
@@ -408,7 +407,7 @@ def test_no_retry_once_a_hub_tool_ran(tmp_path, main_mod):
 
 def test_a_tripped_tool_turn_is_not_rerun_without_tools(main_mod, monkeypatch):
     """`_bot_tra_loi_co_tool` has a tool-free fallback. After a trip it would just trip again,
-    and its warning would point the owner at a different model (review of #2431)."""
+    and its warning would point the owner at a different model."""
     main = main_mod
     order = []
 

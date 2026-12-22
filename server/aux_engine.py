@@ -39,6 +39,8 @@ import sys
 import time
 from collections.abc import AsyncIterator
 
+import claude_install_wait
+import cli_autoinstall
 import config as cfgmod
 import model_routing
 import plan_ban
@@ -1076,6 +1078,33 @@ def _cooldown_note(link, provider: str) -> str:
     return f'{provider} in cooldown ({int(wakes - clock)}s)' if wakes > clock else ''
 
 
+# Links that failed while the job was only waiting for Claude Code: key -> (until, times, their error).
+# The job comes back every few minutes; asking a brain with a wrong key each time costs calls and
+# helps nobody. The key holds the API key's hash, so a corrected key is tried at once.
+_SIDELINED: dict[tuple, tuple[float, int, str]] = {}
+_SIDELINE_FIRST_S = 30 * 60
+_SIDELINE_MAX_S = 6 * 3600
+
+
+def _sideline_key(link) -> tuple:
+    secret = _text_attr(link, 'api_key') or api_key_for(_text_attr(link, 'provider'))
+    return _cool_key(link), hash(secret)
+
+
+def _sidelined(link) -> str:
+    """The error of a link that is not asked again yet, or ''."""
+    until, _times, error = _SIDELINED.get(_sideline_key(link), (0.0, 0, ''))
+    return error if time.monotonic() < until else ''
+
+
+def _sideline(link, error: str) -> None:
+    key = _sideline_key(link)
+    if key[0]:
+        times = _SIDELINED.get(key, (0.0, 0, ''))[1]
+        rest = min(_SIDELINE_MAX_S, _SIDELINE_FIRST_S * 2**times)
+        _SIDELINED[key] = (time.monotonic() + rest, times + 1, error)
+
+
 class _FallbackChain:
     """The background router: engines tried in turn. When one dies WHILE RUNNING (quota spent, CLI
     error, a silent stream with no final, not ready) the same prompt runs again on the next.
@@ -1139,8 +1168,12 @@ class _FallbackChain:
         """Links in chain order, resting ones moved to the back (the soonest awake first)."""
         now = time.monotonic()
         awake, resting = [], []
+        installing = []  # Claude Code is still on its way: any other link that can run goes first
         for link in self._all():
-            (resting if _resting(link, now) else awake).append(link)
+            if claude_install_wait.waiting(link):
+                installing.append(link)
+            else:
+                (resting if _resting(link, now) else awake).append(link)
         resting.sort(key=lambda link: _resting(link, now))
         for link in resting:
             left = int(_resting(link, now) - now)
@@ -1148,7 +1181,7 @@ class _FallbackChain:
                 f'[aux router] {_link_label(link)} rests {left} more s after its last error: tried last.',
                 file=sys.stderr,
             )
-        return awake + resting
+        return awake + installing + resting
 
     @staticmethod
     def _rest(link, error) -> None:
@@ -1212,6 +1245,7 @@ class _FallbackChain:
 
     async def query(self, prompt: str) -> AsyncIterator[dict]:
         fail = 'chuỗi engine việc nền rỗng'
+        not_yet = ''
         # The error of the FIRST link that really ran: usually the one that explains the most.
         first_error = ''
         links = self._all()
@@ -1221,9 +1255,14 @@ class _FallbackChain:
         last_ran = None
         primary_error = ''
         self._remember({})
+        waits_for_claude = any(claude_install_wait.waiting(link) for link in links)
         for link in self._ordered_links():
             name = _link_label(link)
             is_primary = primary is not None and link is primary
+            earlier = _sidelined(link) if waits_for_claude else ''
+            if earlier:
+                first_error = first_error or earlier
+                continue
             try:
                 not_run = self._why_skipped(link, name)
                 if not_run:
@@ -1239,6 +1278,9 @@ class _FallbackChain:
                     if kind == 'tool_call':
                         used_tool = True
                     elif kind == 'error':
+                        if event.get('stopped'):
+                            yield event  # Stop was pressed: no other link takes over
+                            return
                         error = event.get('content') or f'{name} trả error'
                         lock_text = str(error)
                         hub_down = _required_hub_failed(error)
@@ -1284,6 +1326,7 @@ class _FallbackChain:
                     return
                 if answered:
                     _COOLDOWN.pop(_cool_key(link), None)  # answered, so any earlier rest is over
+                    _SIDELINED.pop(_sideline_key(link), None)
                     _score_link(link)
                     provider, model = self._provider_model(link)
                     outcome = {'provider': provider, 'model': model}
@@ -1294,6 +1337,12 @@ class _FallbackChain:
                         )[:240]
                     self._remember(outcome)
                     return
+                if cli_autoinstall.is_not_yet_text(error):
+                    # Claude Code is not installed yet: this link never ran, so it is neither rested
+                    # nor blamed. The sentence is kept apart from the other errors: the caller reads
+                    # it as "nothing ran, come back later", which is wrong once another link did run.
+                    not_yet = str(error)
+                    continue
                 fail = error or f'{name} kết thúc mà không có final'
                 if is_primary and not primary_error:
                     primary_error = str(fail)
@@ -1324,6 +1373,8 @@ class _FallbackChain:
                 if is_primary and not primary_error:
                     primary_error = str(fail)
                 self._note_failure(link, fail, fail)
+            if waits_for_claude:
+                _sideline(link, str(fail))
             print(
                 f'[aux router] {name} failed, trying the next link. Cause: {str(fail)[:300]}',
                 file=sys.stderr,
@@ -1334,6 +1385,9 @@ class _FallbackChain:
         # postpone to when the plan reopens (tasks._het_luot reads that sentence).
         last = str(fail)
         summary = last if (not first_error or first_error == last) else f'{first_error} | {fail}'
+        if not_yet:
+            # The brain that did run and broke comes first: its error is the one the owner can fix.
+            summary = f'{first_error} | {not_yet}' if first_error else not_yet
         self._remember(
             self._failure_record(
                 last_ran,

@@ -6,21 +6,23 @@ Watching a page for the owner (a rival's prices, a new offer, a policy page) use
 loop, and every loop round is a model call: checking every 15 minutes costs close to a hundred
 calls a day, almost all of them only to learn that nothing happened.
 
-Here a round only DOWNLOADS the page and COMPARES its text; no model is involved (the same idea
-as OpenMuse's page diff). Three conditions are supported: the page changed, a phrase appeared,
+Here a round only DOWNLOADS the page and COMPARES its text; no model is involved.
+Three conditions are supported: the page changed, a phrase appeared,
 or a price fell under a threshold. Only something new triggers an alert, and optionally (off by
 default) the model is asked exactly ONCE to explain what the change means.
 
-What keeps the alerts useful instead of noisy:
-- Relative times that tick by themselves ("3 phút trước", "posted 2 hours ago", "hôm qua") are
-  ignored.
-- A line where only a number changed (a price, the stock) is an "Updated" line, not a removal
-  plus an addition.
-- Each alert carries its own key, so a restart never repeats one.
-- Failures back off (2, 4, 8... up to 60 minutes); after 5 failures in a row the watch pauses
-  and says so exactly once.
-- Vietnamese prices are understood: 1.250.000đ, 1,25 triệu, 1tr2, 250k, ₫, VND, as well as $
-  and USD.
+An owner who gets three pointless alerts switches the feature off, so silence is the default:
+- "3 minutes ago" turning into "5 minutes ago" is not news, and neither is a line that moved.
+- A line where only a number changed (price, stock) is listed apart from new and missing lines,
+  and a bare price is shown together with the product name above it.
+- A phrase or a low price is reported when it shows up, not on every round while it stays.
+- A page that does not load is retried after growing waits. After five failures in a row the watch
+  pauses and says so once, with the last reason. An expired sign-in pauses it at once.
+- The row is saved before the alert goes out. A crash in between loses that one alert; it never
+  sends it twice.
+
+Prices are read the way Vietnamese shops write them (1.250.000đ, 1,25 triệu, 1tr2, 250k) and in
+US dollars ($12.99, 1,299.00 USD). The two currencies are never compared with each other.
 
 Safety: the address comes from a model or a user, so before EVERY hop (redirects included) the
 resolved address is checked not to point into a private network (`packs_fetch._dia_chi_cam`).
@@ -30,16 +32,17 @@ prompt.
 
 from __future__ import annotations
 
-import asyncio, hashlib, ipaddress, json, re, secrets, socket, sqlite3, sys, threading, time
-from collections import Counter
+import asyncio, difflib, hashlib, ipaddress, json, re, secrets, socket, sqlite3, sys, threading, time
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from os.path import commonprefix
 from pathlib import Path
 
 import work_log  # every alert counts as finished work in the Tasks page statistics
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body
@@ -50,12 +53,15 @@ import localefmt  # alert text in the owner's language
 CONDITIONS = ('change', 'contains', 'price_below')
 MIN_INTERVAL = 5  # minutes; checking more often annoys the site owner and invites a block
 MAX_INTERVAL = 10080  # one week
-DEFAULT_INTERVAL = MAX_BACKOFF_MIN = 60  # minutes: normal cadence, and the longest wait after errors
-MAX_FAILURES = 5  # consecutive errors before a watch pauses itself
+DEFAULT_INTERVAL = 60  # minutes
+# Minutes to wait after the 1st, 2nd... failure in a row. The failure that finds no wait left
+# pauses the watch. The user guide promises these numbers (docs/32-theo-doi-trang.md).
+RETRY_WAITS = (2, 4, 8, 16)
 # Download limits per fetch: body size, extracted text lines, hops followed.
 MAX_BYTES, MAX_LINES, MAX_REDIRECTS = 2 << 20, 1500, 4
 TICK_S, PARALLEL = 30, 3  # scheduler wake-up in seconds, fetches allowed at once
-LIST_NEW, LIST_UPD, LIST_DEL = 8, 4, 4
+# An alert is read on a phone and the inbox keeps its first 1000 characters, headline included.
+ALERT_ROWS, ALERT_ROW_CHARS = 10, 74
 USER_AGENT = 'Mozilla/5.0 (compatible; NaotaWatch/1.0; +https://github.com/vuongtex/naota)'
 # With the owner's own sign-in (from the login vault) many sites drop the session or serve a bare
 # page to a bot user agent, so those requests present themselves as the desktop browser the
@@ -134,115 +140,424 @@ def html_to_text(html: str) -> tuple[str, str]:
     return collector.title, ''.join(collector.pieces)
 
 
-def page_lines(text: str, limit: int = MAX_LINES) -> list[str]:
-    """The page's distinct lines, whitespace collapsed, each cut at 300 characters."""
-    distinct: dict[str, None] = {}
-    for raw in str(text or '').splitlines():
-        line = ' '.join(raw.split())[:300]
-        if line:
-            distinct[line] = None
-        if len(distinct) >= limit:
-            break
-    return list(distinct)
+# ---------------------------------------------------------------- comparing two copies of a page
 
+LINE_CHARS = 300  # lines are stored cut to this length, so changing it would disturb old rows
+_TIME = '<t>'
 
-# ---------------------------------------------------------------- relative times move on their own
-
-_RELATIVE = re.compile(
-    '|'.join(
-        (
-            r'\b(?:\d+|an?|one)\s+(?:sec(?:ond)?|min(?:ute)?|hour|hr|day|week|month|year)s?\s+ago\b',
-            r'\bjust now\b',
-            r'\byesterday\b',
-            r'(?:\d+|vài|mấy)\s*(?:giây|phút|giờ|tiếng|ngày|tuần|tháng|năm)\s*trước',
-            'vừa xong',
-            'vừa mới',
-            'mới đây',
-            'hôm qua',
-            'hôm kia',
-        )
-    ),
-    re.IGNORECASE | re.UNICODE,
+_VI_UNITS = ('giây', 'phút', 'giờ', 'tiếng', 'ngày', 'tuần', 'tháng', 'năm')
+_EN_UNITS = ('sec', 'second', 'min', 'minute', 'hour', 'hr', 'day', 'week', 'month', 'year')
+_VI_UNIT = f'(?:{"|".join(_VI_UNITS)})'
+_EN_UNIT = f'(?:{"|".join(_EN_UNITS)})s?'
+# The hash of the page with these phrases masked is stored on every customer's machine. Changing
+# this pattern changes the hash of pages that did not change, so new phrases go into _MOVING_TIME.
+_HASHED_TIME = re.compile(
+    rf'(?:(?<!\d)\d+|vài|mấy)\s*{_VI_UNIT}\s*trước'
+    r'|vừa xong|vừa mới|mới đây|hôm qua|hôm kia'
+    rf'|\b(?:\d+|an?|one)\s+{_EN_UNIT}\s+ago\b'
+    r'|\b(?:just now|yesterday)\b',
+    re.IGNORECASE,
 )
+# What the line comparison ignores: all of the above plus spellings seen on real pages. It is used
+# on the lines of a whole page, and lets the number sit on the line above its unit. Short units
+# count only next to "trước" or "ago": a lone "5m" or "2d" may be a size or a product code.
+_MOVING_TIME = re.compile(
+    r'(?:cách đây )?(?:(?:khoảng|hơn|gần) )?'
+    rf'(?:(?<!\d)\d+|vài|mấy|(?<!\w)một)\s?(?:{_VI_UNIT}|h|ph?) ?trước'
+    rf'|cách đây (?:(?:khoảng|hơn|gần) )?(?:\d+|vài|mấy|một)\s?{_VI_UNIT}(?!\w)'
+    r'|vừa xong|vừa mới|mới đây|hôm qua|hôm kia|(?<!\w)(?:hôm|tuần|tháng|năm) trước(?!\w)'
+    r'|\b(?:(?:about|around|over|almost) )?'
+    rf'(?:(?:\d+|an?|one|a few|few|several)\s{_EN_UNIT}|\d+\s?(?:mo|[smhdwy])) ago\b'
+    r'|\b(?:just now|yesterday|last (?:night|week|month|year))\b',
+    re.IGNORECASE,
+)
+
+
+def _time_beginnings() -> frozenset[str]:
+    """Every way a moving time can start before LINE_CHARS cuts it off, with "#" for a number.
+
+    Three characters at least: a shorter ending could be anything, such as a size."""
+    vi = [f'{n} {unit} trước' for n in ('#', 'vài', 'mấy', 'một') for unit in (*_VI_UNITS, 'h')]
+    vi += [f'#{unit} trước' for unit in (*_VI_UNITS, 'h', 'p', 'ph')]
+    en_units = [form for unit in _EN_UNITS for form in (unit, f'{unit}s')]
+    counts = ('#', 'a', 'an', 'one', 'few', 'a few', 'several')
+    en = [f'{n} {unit} ago' for n in counts for unit in en_units]
+    en += [f'#{gap}{unit} ago' for gap in ('', ' ') for unit in ('s', 'm', 'h', 'd', 'w', 'mo', 'y')]
+    fixed = ['vừa xong', 'vừa mới', 'mới đây', 'hôm qua', 'hôm kia', 'just now', 'yesterday']
+    fixed += [f'{unit} trước' for unit in ('hôm', 'tuần', 'tháng', 'năm')]
+    fixed += [f'last {unit}' for unit in ('night', 'week', 'month', 'year')]
+    return frozenset(
+        phrase[:size] for phrase in vi + en + fixed for size in range(3, len(phrase))
+    )
+
+
+_TIME_BEGINNINGS = _time_beginnings()
+# Words that lead up to a time are dropped with it. After "about" even a lone count is a time.
+_BEFORE_TIME = re.compile(
+    r'(?:(?<!\w)(?:cách đây|khoảng|hơn|gần|about|around|over|almost) ?)+$'
+    r'|(?<!\w)(?:cách đây|about|around) (?:\d{1,2}|an?|one|một)$',
+    re.IGNORECASE,
+)
+
 _NUMBER = re.compile(r'\d+(?:[.,]\d+)*')
-_PLURAL_S = re.compile(r'(\w)s\b')
+# A number for the shape of a line, together with the English word it counts: "1 item" and
+# "2 items" differ only in the number. The word is kept without its plural "s".
+_COUNTED = re.compile(rf'{_NUMBER.pattern}(?:( ?[a-z]{{2,}}?)s?(?!\w))?')
+_ANY_NUMBER = r'<n>\1'
+
+
+def page_lines(text: str, limit: int = MAX_LINES) -> list[str]:
+    """The distinct lines of a page in page order, tidied the way they are stored."""
+    tidy = (' '.join(raw.split())[:LINE_CHARS] for raw in str(text or '').splitlines())
+    return list(dict.fromkeys(line for line in tidy if line))[:limit]
 
 
 def without_relative_times(text: str) -> str:
-    """The text with every ticking relative time replaced by one placeholder."""
-    return _RELATIVE.sub('<t>', str(text or ''))
+    """The text with "3 phút trước", "2 hours ago"... masked, as used for the stored hash."""
+    return _HASHED_TIME.sub(_TIME, str(text or ''))
 
 
-def _shape_of(line: str) -> str:
-    """The line with times and numbers blanked out, so "3 items 990đ" matches "1 item 890đ"."""
-    blanked = _NUMBER.sub('#', without_relative_times(line))
-    return _PLURAL_S.sub(r'\1', blanked).lower()
+def _mask_moving_times(lines: list[str]) -> list[str]:
+    """The same lines with moving times masked; a phrase over two lines is kept on the first."""
+
+    def mask(hit):
+        return _TIME + '\n' * hit.group().count('\n')
+
+    page = '\n'.join(str(line).replace('\n', ' ') for line in lines)
+    return _MOVING_TIME.sub(mask, page).split('\n') if lines else []
 
 
-def _match_lines(older: list, newer: list, key: Callable[[str], str]) -> tuple:
-    """Pair every newer line with ONE not yet used older line that has the same key.
-
-    Returns (newer lines that found a partner, newer lines that did not, older lines left over).
-    """
-    waiting: dict = {}
-    for line in older:
-        waiting.setdefault(key(line), []).append(line)
-    matched, unmatched = [], []
-    taken: Counter = Counter()
-    for line in newer:
-        candidates = waiting.get(key(line))
-        if not candidates:
-            unmatched.append(line)
-            continue
-        taken[candidates.pop(0)] += 1
-        matched.append(line)
-    leftover = []
-    for line in older:
-        if taken[line]:
-            taken[line] -= 1
-        else:
-            leftover.append(line)
-    return matched, unmatched, leftover
+def _without_cut_time(text: str) -> str:
+    """Drop a time phrase that was cut off at the end of a line."""
+    # A word can start after anything but a letter, a digit or the separator inside a number.
+    for word in re.finditer(r'(?<![\w.,])\w', text[-40:]):
+        ending = text[-40:][word.start() :]
+        if re.sub(r'\d+', '#', ending).lower() in _TIME_BEGINNINGS:
+            text = text[: -len(ending)]
+            break
+    return _BEFORE_TIME.sub('', text)
 
 
-def diff_page(previous: list[str], current: list[str]) -> dict[str, list[str]]:
-    """{added, updated, removed}. Lines whose only change is a relative time are dropped; lines
-    whose only change is a number are "updated"."""
-    fresh, gone = current, previous
-    # Exact matches first, then lines where only a clock moved; whatever pairs up after that
-    # by shape alone is a line whose numbers changed.
-    for key in (str, without_relative_times):
-        _paired, fresh, gone = _match_lines(gone, fresh, key)
-    updated, added, removed = _match_lines(gone, fresh, _shape_of)
-    return {'added': added, 'updated': updated, 'removed': removed}
+def _is_bare_number(text: str) -> bool:
+    """A number with at most a currency or a short word: it means nothing without its label."""
+    first = next((c for c in text if c.isalnum()), '')
+    return first.isdigit() and sum(c.isalpha() for c in text) <= 4
 
 
-def _diff_section(heading: str, lines: list, shown: int) -> list:
-    if not lines:
-        return []
-    section = [heading + ':']
-    section.extend(f'• {line[:160]}' for line in lines[:shown])
-    hidden = len(lines) - shown
-    if hidden > 0:
-        section.append(localefmt.chu(f'+{hidden} dòng nữa', f'+{hidden} more'))
-    return section
+class _Line(NamedTuple):
+    at: int  # position on the page
+    text: str
+    still: str  # with moving times masked
+    shape: str  # and with numbers masked and letter case ignored
+    under: str  # the label above it, usually a product name
+    cut: bool  # it filled LINE_CHARS, so its end is unknown
 
 
-def describe_diff(diff: dict) -> str:
-    """The diff as the bulleted text of an alert, each section capped at its own length."""
-    sections = (
-        (localefmt.chu('Mới', 'New'), 'added', LIST_NEW),
-        (localefmt.chu('Cập nhật', 'Updated'), 'updated', LIST_UPD),
-        (localefmt.chu('Đã xoá', 'Removed'), 'removed', LIST_DEL),
+def _read(lines: list[str]) -> list[_Line]:
+    read, label = [], ''
+    for at, (text, still) in enumerate(zip(lines, _mask_moving_times(lines))):
+        cut = len(text) >= LINE_CHARS
+        if cut:
+            still = _without_cut_time(still)
+        shape = _COUNTED.sub(_ANY_NUMBER, still.casefold())
+        read.append(_Line(at, text, still, shape, label, cut))
+        if not _is_bare_number(text):
+            label = still
+    return read
+
+
+def _only_time(line: _Line) -> bool:
+    """Nothing is left of the line once its time phrase is gone."""
+    return (_TIME in line.still or not line.still) and not line.still.replace(_TIME, '').strip(
+        ' .,:;|·•()-'
     )
-    out: list = []
-    for heading, key, shown in sections:
-        out += _diff_section(heading, diff.get(key) or [], shown)
-    return '\n'.join(out)
+
+
+def _same_start(a: str, a_cut: bool, b: str, b_cut: bool) -> bool:
+    """Two texts agree as far as both can be seen. A longer time ("9" to "10 phút trước") pushes
+    the end of a cut line out of sight, so such a line only has to match up to its cut."""
+    return (a_cut and b.startswith(a)) or (b_cut and a.startswith(b))
+
+
+def _missing_from(lines: list[_Line], others: list[_Line]) -> list[_Line]:
+    """The lines that the other copy of the page does not have."""
+    available = Counter(other.still for other in others)
+    by_start, cut_by_start = defaultdict(list), defaultdict(list)
+    for other in others:
+        by_start[other.still[:20]].append(other)
+        if other.cut:
+            cut_by_start[other.still[:20]].append(other)
+    missing = []
+    for line in lines:
+        if _only_time(line):
+            continue
+        if available[line.still] > 0:
+            # Lines that differ only in their time collapse into one when the times meet, so how
+            # many there are says nothing. For every other line the count matters.
+            if _TIME not in line.still:
+                available[line.still] -= 1
+        elif not any(
+            _same_start(line.still, line.cut, other.still, other.cut)
+            for other in (by_start if line.cut else cut_by_start)[line.still[:20]]
+        ):
+            missing.append(line)
+    return missing
+
+
+def _pair_up(gone: list[_Line], fresh: list[_Line], key) -> list[tuple]:
+    """(old, new) pairs of lines with the same key, matched in page order inside each group."""
+    groups = defaultdict(lambda: ([], []))
+    for side, lines in enumerate((gone, fresh)):
+        for line in lines:
+            groups[key(line)][side].append(line)
+    return [pair for olds, news in groups.values() for pair in zip(olds, news)]
+
+
+def _pair_cut_lines(gone: list[_Line], fresh: list[_Line]) -> list[tuple]:
+    """Number changes in lines whose end was cut, where the shapes agree only up to the cut."""
+    # A longer number can also push a line that fitted before over the limit.
+    olds, news = (
+        [line for line in lines if len(line.text) >= LINE_CHARS - 20] for lines in (gone, fresh)
+    )
+    pairs, taken = [], set()
+    for new in news:
+        for old in olds:
+            if old.at not in taken and _same_start(old.shape, old.cut, new.shape, new.cut):
+                pairs.append((old, new))
+                taken.add(old.at)
+                break
+    return pairs
+
+
+class _Focused(str):
+    """A line of the diff that also knows which parts of it the owner must get to see."""
+
+    focus: tuple = ()  # (start, end) positions
+
+    @classmethod
+    def at(cls, text: str, focus) -> _Focused:
+        line = cls(text)
+        line.focus = tuple(focus)
+        return line
+
+
+def _numbers_in(text: str) -> list[re.Match]:
+    """The numbers of a line, without those that belong to a moving time."""
+    times = [hit.span() for hit in _MOVING_TIME.finditer(text)]
+    return [
+        number
+        for number in _NUMBER.finditer(text)
+        if not any(start <= number.start() < end for start, end in times)
+    ]
+
+
+def _changed_numbers(old: str, new: str) -> _Focused:
+    """The new line, remembering which of its numbers are not what they were."""
+    pairs = zip(_numbers_in(old), _numbers_in(new))
+    return _Focused.at(new, (now.span() for was, now in pairs if was.group() != now.group()))
+
+
+def _drop_paired(lines: list[_Line], used: list[_Line]) -> list[_Line]:
+    positions = {line.at for line in used}
+    return [line for line in lines if line.at not in positions]
+
+
+def _end_of_shared(lines: list[_Line], unshared: list[_Line]) -> int:
+    """Position just after the last line that the other copy has as well."""
+    alone = {line.at for line in unshared}
+    return next((line.at + 1 for line in reversed(lines) if line.at not in alone), 0)
+
+
+def diff_page(previous: list[str], current: list[str]) -> dict:
+    """What a reader would call different between two copies: new, renumbered and missing lines.
+
+    Order on the page is ignored. `updated` holds the new text of a line whose numbers changed."""
+    before, after = _read(list(previous or [])), _read(list(current or []))
+    gone, fresh = _missing_from(before, after), _missing_from(after, before)
+
+    # In a price list many lines are just a price. The one under the same product name is the best
+    # partner; what remains is matched in page order.
+    updated = []
+    for match in (
+        lambda olds, news: _pair_up(olds, news, lambda line: (line.under, line.shape)),
+        lambda olds, news: _pair_up(olds, news, lambda line: line.shape),
+        _pair_cut_lines,
+    ):
+        pairs = match(gone, fresh)
+        gone = _drop_paired(gone, [old for old, _new in pairs])
+        fresh = _drop_paired(fresh, [new for _old, new in pairs])
+        updated += pairs
+    updated.sort(key=lambda pair: pair[1].at)
+
+    # Only MAX_LINES lines are stored. When a long page grows or shrinks near the top, lines at
+    # the bottom slide out of or into view, which is not a change of the page.
+    slid = _end_of_shared(before, gone) - _end_of_shared(after, fresh)
+    if slid > 0 and len(before) >= MAX_LINES:
+        entered = [line for line in fresh if line.at >= _end_of_shared(after, fresh)][:slid]
+        fresh = _drop_paired(fresh, entered)
+    elif slid < 0 and len(after) >= MAX_LINES:
+        left = [line for line in gone if line.at >= _end_of_shared(before, gone)][slid:]
+        gone = _drop_paired(gone, left)
+
+    return {
+        'added': [line.text for line in fresh],
+        'updated': [_changed_numbers(old.text, new.text) for old, new in updated],
+        'removed': [line.text for line in gone],
+    }
 
 
 def count_diff(diff: dict) -> int:
-    return sum(len(diff.get(part) or []) for part in ('added', 'updated', 'removed'))
+    """How many lines differ. 0 means there is nothing to report."""
+    return sum(len(lines or ()) for lines in (diff or {}).values())
+
+
+def _label_bare_numbers(diff: dict, previous: list[str], current: list[str]) -> dict:
+    """The diff worded for a person: a line that is only "250.000đ" gets the name above it."""
+
+    def labelled(texts, page):
+        names, name = {}, ''
+        for line in page:
+            if _is_bare_number(line):
+                names[line] = name
+            else:
+                name = line.rstrip(' :')
+        return [
+            _Focused.at(f'{names[text]}: {text}', [(len(names[text]) + 2, len(names[text] + text) + 2)])
+            if names.get(text)
+            else text
+            for text in texts
+        ]
+
+    return {
+        part: labelled(texts, previous if part == 'removed' else current)
+        for part, texts in diff.items()
+    }
+
+
+def _prices_in(line: str) -> list[tuple[int, int]]:
+    """Where the prices of a line are."""
+    patterns = (_VND_PLAIN, _VND_MILLION, _VND_THOUSAND, _USD_BEFORE, _USD_AFTER)
+    return sorted(hit.span() for pattern in patterns for hit in pattern.finditer(line))
+
+
+def _windows(line: str, spans, before: int) -> list[list[int]]:
+    """The spans widened by up to `before` characters of whole words, touching ones merged."""
+    windows = []
+    for start, end in spans:
+        opening = max(0, start - before)
+        if opening:
+            space = line.find(' ', opening, start)
+            opening = start if space < 0 else space + 1
+        closing = min(len(line), end + 4)
+        space = line.find(' ', closing, closing + 8)  # finish a short word
+        closing = space if space >= 0 else closing
+        if windows and opening <= windows[-1][1] + 5:
+            windows[-1][1] = max(windows[-1][1], closing)
+        else:
+            windows.append([opening, closing])
+    return windows
+
+
+def _shorten(line: str) -> str:
+    """A long line cut to its beginning, which names the product, and the words around the
+    numbers that matter: those that changed, else the prices, else simply its end."""
+    if len(line) <= ALERT_ROW_CHARS:
+        return line
+    spans = list(getattr(line, 'focus', ())) or _prices_in(line) or [(len(line) - 24, len(line))]
+    text = str(line)
+    # Spans come with the most important first. Give up words around them, then the last spans,
+    # until a beginning fits too.
+    for count in range(min(len(spans), 4), 0, -1):
+        for before in (24, 12, 0):
+            windows = _windows(text, sorted(spans[:count]), before)
+            room = ALERT_ROW_CHARS - sum(end - start + 5 for start, end in windows) - 4
+            if room >= 14:
+                break
+        else:
+            continue
+        break
+    else:  # one enormous number
+        return f'{text[: ALERT_ROW_CHARS - 4]} ...'
+    if windows[0][0] <= room + 5:
+        windows[0][0] = 0
+    else:
+        windows.insert(0, [0, room])
+    shown = ' ... '.join(text[start:end].strip() for start, end in windows)
+    return shown if windows[-1][1] >= len(text) else f'{shown} ...'
+
+
+def _closest(line: str, others: list[str]) -> str:
+    """The line on the other side that this one was probably edited from or into, or ''."""
+
+    def shared(other):
+        start = len(commonprefix((line, other)))
+        end = len(commonprefix((line[start:][::-1], other[start:][::-1])))
+        return start + end
+
+    best = max(others, key=shared, default='')
+    return best if best and shared(best) * 2 >= min(len(line), len(best)) else ''
+
+
+def _show_difference(line: str, others: list[str]) -> str:
+    """Make a long line keep the words that set it apart from its counterpart. Without this the
+    old and the new line could be shortened to the same text, and the owner sees no change."""
+    if len(line) <= ALERT_ROW_CHARS or getattr(line, 'focus', ()):
+        return line
+    other = _closest(line, others)
+    if not other:
+        return line
+    words = list(re.finditer(r'\S+', line))
+    matcher = difflib.SequenceMatcher(
+        None, [word.group() for word in words], other.split(), autojunk=False
+    )
+    times = [hit.span() for hit in _MOVING_TIME.finditer(line)]
+    spans = []
+    for change, first, last, _, _ in matcher.get_opcodes():
+        if change == 'equal':
+            continue
+        # Words that only the other line has leave a gap here: show the place where they were.
+        start = words[first].start() if first < len(words) else len(line)
+        end = words[last - 1].end() if last > first else start
+        if not any(begin < end and start < finish for begin, finish in times):
+            spans.append((start, min(end, start + 30)))
+    return _Focused.at(line, spans[:3] + _prices_in(line)) if spans else line
+
+
+def _cut_noise_last(lines: list[str], others: list[str]) -> list[str]:
+    """Lines that differ from the other side only at their cut end go to the bottom: that is
+    mostly a time phrase of which too little was left to recognise it."""
+    visible = LINE_CHARS - 12
+    starts = {other[:visible] for other in others if len(other) >= LINE_CHARS}
+    return sorted(lines, key=lambda line: len(line) >= LINE_CHARS and line[:visible] in starts)
+
+
+def describe_diff(diff: dict) -> str:
+    """The body of the alert. Changed numbers come first, since a price is the usual reason to
+    watch a page. The sections share ALERT_ROWS rows, so a long one cannot hide the others."""
+    updated, added, removed = (
+        list((diff or {}).get(part) or ()) for part in ('updated', 'added', 'removed')
+    )
+    parts = [
+        (localefmt.chu('Cập nhật', 'Updated'), updated, []),
+        (localefmt.chu('Mới', 'New'), _cut_noise_last(added, removed), removed),
+        (localefmt.chu('Đã xoá', 'Removed'), _cut_noise_last(removed, added), added),
+    ]
+    parts = [part for part in parts if part[1]]
+    shown = [0] * len(parts)
+    for _ in range(ALERT_ROWS):  # hand out one row per section, round after round
+        for at, (_heading, lines, _others) in enumerate(parts):
+            if shown[at] < len(lines) and sum(shown) < ALERT_ROWS:
+                shown[at] += 1
+    blocks = []
+    for (heading, lines, others), count in zip(parts, shown):
+        # The counterpart is looked up only for the few rows that are shown.
+        rows = [f'{heading}:']
+        rows += [f'- {_shorten(_show_difference(line, others))}' for line in lines[:count]]
+        hidden = len(lines) - count
+        if hidden:
+            rows.append(localefmt.chu(f'(còn {hidden} dòng nữa)', f'({hidden} more)'))
+        blocks.append('\n'.join(rows))
+    return '\n'.join(blocks)
 
 
 # ---------------------------------------------------------------- prices, Vietnamese style and USD
@@ -644,8 +959,7 @@ class Store:
 
     def find_same(self, brain: str, url: str, cond: str, value: str) -> dict | None:
         return self._first(
-            'SELECT * FROM watches WHERE brain=? AND url=? AND cond=? AND value=? '
-            "AND status<>'stopped'",
+            'SELECT * FROM watches WHERE brain=? AND url=? AND cond=? AND value=?',
             (brain, url, cond, value),
         )
 
@@ -653,25 +967,46 @@ class Store:
 # ---------------------------------------------------------------- one round, pure (no network) so it can be tested
 
 
-def _judge_change(watch: dict, lines: list, current_hash: str, timeless: str) -> tuple:
-    """(matched, notify, detail) for the "page changed" condition."""
-    previous_hash = watch.get('last_hash') or ''
-    matched = bool(previous_hash) and previous_hash != current_hash
-    # Only relative times moved: the text without them is the same as last time.
-    only_clock = matched and (watch.get('timeless_hash') or '') == timeless
-    if not matched or only_clock:
-        return matched, False, ''
-    diff = diff_page(json.loads(watch.get('lines_json') or '[]'), lines)
-    return matched, count_diff(diff) > 0, describe_diff(diff)
+class _Verdict(NamedTuple):
+    holds: bool  # the condition is true on this page
+    tell: bool  # and the owner has not heard about it yet
+    detail: str = ''
+    price: tuple | None = None
 
 
-def _judge_contains(watch: dict, flat: str) -> tuple:
-    needle = str(watch.get('value') or '').strip().lower()
-    position = flat.lower().find(needle) if needle else -1
-    if position < 0:
-        return False, False, ''
-    excerpt = flat[max(0, position - 80) : position + len(needle) + 120]
-    return True, not watch.get('matched'), excerpt
+_NOTHING = _Verdict(False, False)
+
+
+def _judge_change(watch: dict, flat_hash: str, timeless: str, lines: list[str]) -> _Verdict:
+    seen = watch.get('last_hash') or ''
+    # The first round has nothing to compare with: it only records the page.
+    if not seen or seen == flat_hash or watch.get('timeless_hash') == timeless:
+        return _NOTHING
+    try:
+        previous = json.loads(watch.get('lines_json') or '[]')
+    except ValueError:
+        return _NOTHING  # the saved copy is unreadable, so this page becomes the new one
+    diff = diff_page(previous, lines)
+    if not count_diff(diff):
+        return _NOTHING
+    return _Verdict(True, True, describe_diff(_label_bare_numbers(diff, previous, lines)))
+
+
+def _judge_contains(watch: dict, flat: str) -> _Verdict:
+    phrase = ' '.join(str(watch.get('value') or '').split()).lower()
+    at = flat.lower().find(phrase) if phrase else -1
+    if at < 0:
+        return _NOTHING
+    around = flat[max(0, at - 80) : at + len(phrase) + 120]
+    return _Verdict(True, not watch.get('matched'), around)
+
+
+def _judge_price(watch: dict, flat: str) -> _Verdict:
+    limit = parse_threshold(watch.get('value') or '')
+    price = cheapest_below(flat, limit) if limit else None
+    if not price:
+        return _NOTHING
+    return _Verdict(True, not watch.get('matched'), price=price)
 
 
 def _count(w: dict, column: str) -> int:
@@ -701,102 +1036,111 @@ def _alert_wording(w: dict, condition: str, detail: str, flat: str, best) -> tup
     return headline, ''
 
 
-def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, dict | None]:
-    """Compare a freshly downloaded page with the previous round.
+def _alert_key(w: dict, kind: str, number: int, content: str = '') -> str:
+    """The key that stops one alert from being delivered twice. The inbox remembers keys for a
+    long time and swallows a repeat, so `number` must be a counter that only grows. `content`
+    keeps alerts apart even after an older copy of the database was restored."""
+    ending = f'-{content[:12]}' if content else ''
+    return f'page-watch/{w["id"]}/{kind}-{number}{ending}'
 
-    Returns (columns to save, alert to send or None)."""
-    page_url = url or w['url']
+
+def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, dict | None]:
+    """Judge a page that loaded: (columns to save, the alert to send or None)."""
     flat = ' '.join(str(text or '').split())
-    current_hash = _hash(flat)
-    timeless = _hash(without_relative_times(flat))
-    page = page_lines(text)
-    condition = w['cond']
-    best = None
+    flat_hash, timeless = _hash(flat), _hash(without_relative_times(flat))
+    condition = w.get('cond') or 'change'
+    lines = page_lines(text) if condition == 'change' else []
     if condition == 'change':
-        matched, notify, detail = _judge_change(w, page, current_hash, timeless)
+        verdict = _judge_change(w, flat_hash, timeless, lines)
     elif condition == 'contains':
-        matched, notify, detail = _judge_contains(w, flat)
+        verdict = _judge_contains(w, flat)
     else:
-        threshold = parse_threshold(w.get('value') or '')
-        best = cheapest_below(flat, threshold) if threshold else None
-        matched = best is not None
-        notify = matched and not w.get('matched')
-        detail = ''
-    checked_at = time.time()
-    sequence = _count(w, 'alert_seq') + (1 if notify else 0)
+        verdict = _judge_price(w, flat)
+
+    now = time.time()
     cols = {
-        'last_at': checked_at,
-        'next_at': checked_at + int(w['interval_min']) * 60,
-        'last_hash': current_hash,
+        'last_at': now,
+        'next_at': now + 60 * (_count(w, 'interval_min') or DEFAULT_INTERVAL),
+        'last_hash': flat_hash,
         'timeless_hash': timeless,
-        'lines_json': json.dumps(page, ensure_ascii=False) if condition == 'change' else '[]',
-        'matched': int(bool(matched)),
-        'alert_seq': sequence,
+        'lines_json': json.dumps(lines, ensure_ascii=False),
+        'matched': int(verdict.holds),
+        'checks': _count(w, 'checks') + 1,
         'failures': 0,
         'last_error': '',
-        'checks': _count(w, 'checks') + 1,
     }
-    if not notify:
+    if not verdict.tell:
         return cols, None
-    headline, body = _alert_wording(w, condition, detail, flat, best)
-    cols['last_alert'] = '\n'.join(filter(None, (headline, body)))[:1000]
-    cols['last_alert_at'] = checked_at
+
+    headline, body = _alert_wording(w, condition, verdict.detail, flat, verdict.price)
+    number = _count(w, 'alert_seq') + 1
+    cols |= {
+        'alert_seq': number,
+        'last_alert': '\n'.join(part for part in (headline, body) if part)[:1000],
+        'last_alert_at': now,
+    }
     return cols, {
         'title': headline,
         'body': body,
-        'url': page_url,
-        'page_title': title,
-        'key': f"watch:{w['id']}:{sequence}:{current_hash}",
+        'url': url or w.get('url') or '',
+        'page_title': title or '',
+        'key': _alert_key(w, 'alert', number, flat_hash),
+    }
+
+
+# Page, view and button as named on screen: nv.title, nv.tab.ai, nv.l.rep and nv.a.resume in
+# dashboard/i18n. A test compares them, because these words get renamed there.
+_HOW_TO_RESUME = (
+    'mở trang Việc cần làm, tab Việc của Naota, mục Việc lặp, rồi bấm Cho chạy tiếp ở dòng này.',
+    "open Tasks, tab Naota's tasks, view Repeating, and press Continue on this row.",
+)
+
+
+def _failure_columns(w: dict, error: str, now: float) -> dict:
+    return {
+        'last_at': now,
+        'failures': _count(w, 'failures') + 1,
+        'last_error': str(error or '')[:300],
     }
 
 
 def after_failure(w: dict, error: str) -> tuple[dict, dict | None]:
-    """A failed download: retry after 2, 4, 8... minutes (at most 60); after 5 failures in a row
-    pause the watch and alert once.
-
-    `fail_streak` only ever grows. It numbers the run of failures and is part of the alert key,
-    so pausing again after a resume is reported instead of being taken for a repeat."""
-    failures = _count(w, 'failures') + 1
-    # The first failure of a run opens a new run of failures.
-    streak = _count(w, 'fail_streak') + (failures == 1)
-    failed_at = time.time()
-    cols = {
-        'failures': failures,
-        'fail_streak': streak,
-        'last_error': str(error)[:300],
-        'last_at': failed_at,
-        'next_at': failed_at + min(MAX_BACKOFF_MIN, 2**failures) * 60,
-    }
-    if failures < MAX_FAILURES:
+    """The page did not load: wait longer each time, then pause and say so once."""
+    now = time.time()
+    cols = _failure_columns(w, error, now)
+    failures = cols['failures']
+    if failures <= len(RETRY_WAITS):
+        cols['next_at'] = now + 60 * RETRY_WAITS[failures - 1]
         return cols, None
-    cols['status'] = 'paused'
-    name = w['title']
+
+    # Every pause gets a number of its own, and with it a new key for its alert.
+    pause = _count(w, 'fail_streak') + 1
+    cols |= {'status': 'paused', 'fail_streak': pause}
+    name, reason = w['title'], cols['last_error']
     return cols, {
         'title': localefmt.chu(
-            f'⚠ {name}: tạm dừng theo dõi sau {failures} lần lỗi liền',
-            f'⚠ {name}: watch paused after {failures} failures in a row',
+            f'⚠ {name}: không tải được trang {failures} lần liền, tạm dừng theo dõi',
+            f'⚠ {name}: the page failed to load {failures} times in a row, watch paused',
         ),
         'body': localefmt.chu(
-            f'Lỗi gần nhất: {error}\nMở lại ở trang Việc định kỳ khi trang đã chạy lại.',
-            f'Last error: {error}\nResume it on the Recurring work page once the page works.',
+            f'Lỗi gần nhất: {reason}\nKhi trang chạy lại, {_HOW_TO_RESUME[0]}',
+            f'Last error: {reason}\nOnce the page works again, {_HOW_TO_RESUME[1]}',
         ),
-        'url': w['url'],
+        'url': w.get('url') or '',
         'page_title': '',
-        'key': f"watch-paused:{w['id']}:{streak}",
+        'key': _alert_key(w, 'paused', pause),
         'failed': True,
     }
 
 
 def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, dict | None]:
-    """The saved sign-in stopped working. Retrying cannot fix that, so pause straight away and
-    say once what to do, instead of backing off five times first."""
+    """The saved sign-in stopped working. Trying again cannot fix that, so pause straight away
+    and say once what to do."""
     streak = _count(w, 'fail_streak') + 1
     name = w['title']
     cols = {
-        'failures': _count(w, 'failures') + 1,
+        **_failure_columns(w, error, time.time()),
         'fail_streak': streak,
-        'last_error': str(error)[:300],
-        'last_at': time.time(),
         'status': 'paused',
     }
     return cols, {
@@ -805,14 +1149,16 @@ def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, dict |
             f"⚠ {name}: the sign-in '{login_name}' expired, watch paused",
         ),
         'body': localefmt.chu(
-            'Đăng nhập lại trên trình duyệt của bạn, xuất cookie rồi bấm Cập nhật ở trang '
-            'Cookies. Sau đó mở lại mục theo dõi ở trang Việc định kỳ.',
-            'Sign in again in your browser, export the cookies and press Update on the '
-            'Cookies page. Then resume the watch on the Recurring work page.',
+            'Cookies đã lưu không còn dùng được. Đăng nhập lại trên trình duyệt của bạn, xuất '
+            'cookie, rồi mở trang Phiên đăng nhập và bấm Làm mới ở thẻ này. Xong thì '
+            f'{_HOW_TO_RESUME[0]}',
+            'Cookies saved earlier no longer work. Sign in again in your browser, export the '
+            'cookies, then open Saved logins and press Refresh on this card. After that, '
+            f'{_HOW_TO_RESUME[1]}',
         ),
         'url': w['url'],
         'page_title': '',
-        'key': f"watch-signed-out:{w['id']}:{streak}",
+        'key': _alert_key(w, 'signed-out', streak),
         'failed': True,
     }
 

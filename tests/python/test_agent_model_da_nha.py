@@ -234,13 +234,15 @@ record(
 )
 record(
     'mọi chỗ bóc tuple đều lấy cả provider',
+    # Four runs, plus the look ahead that asks whether a scheduled workflow needs Claude Code
+    # while the container is still installing it.
     main_src.count('system_text, model, provider = ')
     + main_src.count('checker_model, checker_provider = ')
-    == 4,
+    == 5,
 )
 record(
     'mọi chỗ dựng engine đều truyền provider xuống',
-    # The step engine also gets the step's own `tools:` as a 4th argument, and (#1302) each call
+    # The step engine also gets the step's own `tools:` as a 4th argument, and each call
     # goes on with the assistant's own reasoning level, so the argument list does not close
     # right after the provider.
     main_src.count('(system_text, model, provider, extra_tools,')

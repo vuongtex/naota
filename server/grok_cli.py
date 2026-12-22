@@ -62,6 +62,10 @@ FALLBACK_MODELS = ['grok-4.6', 'grok-4.5']
 INSTALL_COMMAND_UNIX = 'curl -fsSL https://x.ai/cli/install.sh | bash'
 INSTALL_COMMAND_WINDOWS = 'irm https://x.ai/cli/install.ps1 | iex'
 
+# Carries the running turn's hub key into one `grok` process (see `hub_entry`). The name avoids the
+# endings _KEY and _TOKEN, which one build was reported to leave unexpanded.
+TURN_VARIABLE = 'NAOTA_TURN'
+
 # Naota permission level -> Grok `--deny` rules (see `permission_cho_mode`).
 #
 # These must be GROK tool names. A copy of Claude Code's list once carried `NotebookEdit(*)`, which
@@ -342,11 +346,18 @@ def _read_toml_for_write(path: Path) -> tuple:
 
 # ---- MCP: point the brain's own .grok/config.toml at Naota's hub -----------------------------
 def hub_entry(url: str, headers: Optional[dict] = None) -> dict:
-    """One HTTP MCP entry in the shape Grok reads (`url`, optional `headers`)."""
+    """One HTTP MCP entry in the shape Grok reads (`url`, optional `headers`).
+
+    Entries with headers also say whose turn is calling (turn_context). The file is shared by every
+    `grok` running in the brain, a customer bot's included, so it only names a variable: Grok fills
+    in `${VAR:-default}` from its OWN environment, where `_pump` puts the key of its own turn."""
     # Made here beside the engine, not by hand in main.py: each CLI names the key differently (agy
     # `serverUrl`, Gemini `httpUrl`) and a wrong key is ignored silently, leaving no Naota tools.
-    extra = {'headers': dict(headers)} if headers else {}
-    return {'url': url, **extra}
+    if not headers:
+        return {'url': url}
+    import turn_context
+
+    return {'url': url, 'headers': {**headers, turn_context.HEADER: f'${{{TURN_VARIABLE}:-}}'}}
 
 
 def mcp_config_path(vault_root) -> Path:
@@ -1201,6 +1212,11 @@ class GrokCLI:
         exit code and stderr: what `_loi_trong` needs to tell the truth.
         """
         chan['args'] = _flags_for_display(args)
+        # Asked for here, inside the turn: the worker thread below has no turn of its own.
+        import turn_context
+
+        # A text-only run (a customer's words) has no tools, so it gets no name to call them with.
+        turn_key = '' if self.locked else turn_context.issue_key() or ''
         loop = asyncio.get_running_loop()
         inbox: asyncio.Queue = asyncio.Queue()
         finished = object()
@@ -1210,7 +1226,7 @@ class GrokCLI:
 
         threading.Thread(
             target=self._pump,
-            args=(args, chan, post, finished, xoa_tep),
+            args=(args, chan, post, finished, xoa_tep, turn_key),
             name=f'naota-grok-{self.tag}',
             daemon=True,
         ).start()
@@ -1257,7 +1273,7 @@ class GrokCLI:
         with contextlib.suppress(asyncio.TimeoutError):
             await asyncio.wait_for(drain(), 10)
 
-    def _pump(self, argv, diag, post, finished, prompt_path) -> None:
+    def _pump(self, argv, diag, post, finished, prompt_path, turn_key='') -> None:
         """Worker thread: run the process, push each stdout line, then one closing marker."""
         proc = None
         watchdog = None
@@ -1265,6 +1281,8 @@ class GrokCLI:
         try:
             env = _mark_env(_grok_env(self.grok_home), self.tag)
             env.update(self.environment or {})
+            # Always set, empty outside a turn: an inherited value must not speak for anyone.
+            env[TURN_VARIABLE] = turn_key
             proc = subprocess.Popen(
                 argv,
                 stdin=subprocess.DEVNULL,

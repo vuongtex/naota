@@ -54,7 +54,7 @@ _SUCCESS_EVENTS = frozenset(
 # A QR flow that breaks reports {"event": "login_error", "message": ...}.
 _ERROR_EVENTS = frozenset({'error', 'failed', 'login_error'})
 # Must equal zalo_cli.CLI_PACKAGE and the pin in the catalog.
-_CLI_PACKAGE = 'https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.11.0'
+_CLI_PACKAGE = 'https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.13.2'
 
 _CLI_FOLDER = '.zalo-agent-cli'
 _OPEN_STATES = ('starting', 'qr')

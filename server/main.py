@@ -54,6 +54,7 @@ from claude_cli import (  # noqa: F401,E402  (read as main.<name>)
 import claude_cli, codex_models   # noqa: F401,E401,E402  (read as main.<name>)
 import config as cfgmod  # noqa: E402
 import chat_jobs  # noqa: F401,E402
+import cli_autoinstall  # noqa: E402
 import grok_text_only  # noqa: E402
 from update_state import (  # noqa: E402,F401
     ver_tuple as _ver_tuple, ver_newer as _ver_newer, read_state as _read_update_state,
@@ -102,7 +103,7 @@ import voice_privacy  # noqa: E402
 voice_privacy.install()
 import oauth_mcp  # noqa: F401,E402  (the OAuth routes are in routes/connect.py; tests patch main.oauth_mcp)
 # The SYSTEM layer of default skills and loops, an assistant's owner rules with their guard, the shape a
-# NAOTA_LESSON is stored in, and the six criteria of an independent check.
+# NAOTA_LESSON is stored in, and the checklist of an independent check.
 import system_sync, agent_rules   # noqa: F401,E401,E402  (read as main.<name>)
 # Skills: one discovery source (<brain>/skills) for every engine, the ones that fit a turn by their whole text, and
 # a count of the ones really used through naota_use_skill; agent/skill/workflow bundles move as .zip files.
@@ -515,8 +516,8 @@ def build_system_prompt(
     # whose descriptions are matched against what was just typed and route best in it.
     decided, lang_code = _turn_language(lang)
     memory = _memory_index_text(brain)
-    # 0.188.0: the person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
-    # on a conflict. #1349: whatever `include_memory` says. Token-saving levels build without the memory
+    # The person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
+    # on a conflict, and it is there whatever `include_memory` says. Token-saving levels build without the memory
     # index to recall memories selectively, and the profile used to vanish with it, so a rule saved on
     # the Profile page reached the model only with saving off. It is a contract on behaviour (4,000
     # characters at most), like project instructions.
@@ -2497,8 +2498,7 @@ login_vault.register(app, login_vault.LoginVaultDeps(
 ))
 
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
-# read-only health scan of every store (sentinel.py). After the team incidents and Sentinel ideas
-# of OpenMausBot.
+# read-only health scan of every store (sentinel.py).
 incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
     state_dir=lambda: cfgmod.STATE_DIR, atomic_write_text=_atomic_write_text,
     enabled=scheduler_glue.incidents_enabled, ask=scheduler_glue.incident_ask, post=_incident_post,
@@ -3104,6 +3104,16 @@ def _draft_order_bell(text, cid):
                            label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
 
 
+def _claude_install_notice(text):
+    """The notices about jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
+    asyncio.get_running_loop().create_task(_notify_owner(
+        "", text, kind="system", source="reminder", level="act",
+        label=localefmt.chu("Đang đợi Claude Code", "Waiting for Claude Code")))
+
+
+cli_autoinstall.tell_owner = _claude_install_notice
+
+
 def _morning_report_notice(text, day):
     return _notify_owner("", text, kind="system", source="reminder",
                          label=localefmt.chu("Báo cáo sáng", "Morning report"))
@@ -3259,7 +3269,6 @@ from routes.app_update import host_platform as _host_platform  # noqa: E402,F401
 from routes.app_update import is_git_checkout as _is_git_checkout  # noqa: E402,F401
 from routes.app_update import latest_remote_version as _latest_remote_version  # noqa: E402,F401
 from routes.app_update import read_version as _read_version  # noqa: E402,F401
-from routes.app_update import self_upgrade_start as _self_upgrade_start  # noqa: E402,F401
 from routes.app_update import self_upgrade_versions as _self_upgrade_versions  # noqa: E402,F401
 from routes.app_update import watchtower_no_update_reason as _watchtower_no_update_reason  # noqa: E402,F401
 from routes.app_update import watchtower_post as _watchtower_post  # noqa: E402,F401
@@ -3311,11 +3320,7 @@ def _update_git_checkout(mode, current, newest):
     return {"ok": True, "mode": mode, "message": started}
 
 
-self_upgrade.wire(
-    start=_self_upgrade_start,
-    versions=_self_upgrade_versions,
-    turn_busy=luot_dang_chay.has_turn,
-)
+self_upgrade.wire(versions=_self_upgrade_versions)
 
 
 # Start with Windows (autostart): an HKCU Run entry that runs start-naota.vbs through wscript

@@ -126,8 +126,8 @@ def dong_ho(now=None, lang: str = '') -> str:
 
 _SENT_AT_LABEL = {'vi': 'Giờ gửi tin này', 'en': 'This message was sent at'}
 
-# Stable prompt (0.445.0, #975): instead of holding the time, the clock line points at the header of each message.
-# Kept here since #1329 so the compiled (token-saving) lane and `build_system_prompt` share the same line.
+# Stable prompt: instead of holding the time, the clock line points at the header of each message.
+# Kept here so the compiled (token-saving) lane and `build_system_prompt` share the same line.
 STABLE_CLOCK_NOTE = (
     'Time: see the `[Giờ gửi tin này: ...]` / `[This message was sent at: ...]` line heading '
     'the latest user message; use it for "now", "today", "yesterday".'
@@ -151,7 +151,7 @@ def dong_ho_ngan(now=None, lang: str = '') -> str:
     return line.replace('  ', ' ')
 
 
-# #1349: the end of the person's profile inside a capsule. In the regular prompt the next `# ===` block closes it,
+# The end of the person's profile inside a capsule. In the regular prompt the next `# ===` block closes it,
 # but in a capsule the gateway's own lines (clock, output contract) follow right away and must not read as profile.
 PROFILE_END = '# === HẾT HỒ SƠ NGƯỜI DÙNG ==='
 
@@ -159,7 +159,7 @@ PROFILE_END = '# === HẾT HỒ SƠ NGƯỜI DÙNG ==='
 def owner_profile() -> str:
     """The person's profile block from the Profile page (one for every brain, 4,000 characters at most), or "".
 
-    #1349: feeds `CompileRequest.profile`. A capsule standing in for the regular prompt on an owner lane (fast path,
+    Feeds `CompileRequest.profile`. A capsule standing in for the regular prompt on an owner lane (fast path,
     read-only final rounds) passes it, so a rule written once on the Profile page holds at every saving level. The
     adaptive lane (Phase 8) does not need it: its base prompt already carries the block.
     """
@@ -264,14 +264,14 @@ class CompileRequest:
     # Only with it can the output contract of the token-saving lane name the language, since that lane never sees
     # the "# === NGÔN NGỮ ===" block of build_system_prompt.
     lang: str = ''
-    # #1329: a lane that appends the system prompt as ONE cached block (Claude Code) needs a system prompt that is
+    # A lane that appends the system prompt as ONE cached block (Claude Code) needs a system prompt that is
     # the same byte for byte across new chats of a brain. With `stable_system` the clock line points at the
     # per-message header, and each context item NOT listed in `stable_context_ids` comes back in
     # `ContextCapsule.turn_context` for the caller to put at the head of the user message. Budget and estimates
     # still count everything.
     stable_system: bool = False
     stable_context_ids: tuple[str, ...] = ()
-    # #1349: the person's profile block (`owner_profile()`), "" when there is none. It is a behaviour contract like
+    # The person's profile block (`owner_profile()`), "" when there is none. It is a behaviour contract like
     # the core contract, not a memory to look up, so every capsule whose round WRITES THE ANSWER renders it: required,
     # counted in the budget, and placed before the clock so the head of the prompt stays cacheable from minute to
     # minute. Rounds that only fill tool arguments or plan leave it out.
@@ -293,7 +293,7 @@ class ContextCapsule:
     budget: ContextBudget
     rendered_request: dict
     capsule_hash: str  # hash that identifies this capsule
-    # #1329, filled only when the request asked for `stable_system`: the part of the system prompt that stays the
+    # Filled only when the request asked for `stable_system`: the part of the system prompt that stays the
     # same from one new chat to the next, and the per-turn context blocks that travel with the user message.
     stable_system: str = ''
     turn_context: str = ''
@@ -762,10 +762,10 @@ class ContextCompiler:
         )
         planner_rules = _PLANNER_ROUND if fills_arguments else ''
         # The clock is a REQUIRED piece: the shortcut sends no tools, so without this line the model cannot know
-        # the time. #1329: a stable lane carries the time in the user message (`dong_ho_ngan`) instead; a clock
+        # the time. A stable lane carries the time in the user message (`dong_ho_ngan`) instead; a clock
         # changing by the minute about 1,200 characters in would make everything after it miss the cache.
         clock_text = STABLE_CLOCK_NOTE if request.stable_system else dong_ho(lang=request.lang)
-        # #1349: placed before the clock (see CompileRequest.profile). A round that only fills tool arguments
+        # Placed before the clock (see CompileRequest.profile). A round that only fills tool arguments
         # writes nothing for the person, so the profile would be paid for and never used there.
         profile_body = '' if planner_rules else str(request.profile or '').strip()
         pieces = [CORE_CONTRACT.rstrip(), '\n', identity_line, '\n', channel_rules]
@@ -1232,7 +1232,7 @@ class ContextCompiler:
     def _synthesis_system(
         self, request: CompileRequest, channel_text: str, rules: str, answer_rules: str
     ) -> str:
-        """System prompt of a final synthesis round. #1349: this round writes what the person reads, so the
+        """System prompt of a final synthesis round. This round writes what the person reads, so the
         profile goes in."""
         provider = _safe_label(request.provider, 120)
         model = _safe_label(request.model, 180)

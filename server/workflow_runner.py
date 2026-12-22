@@ -33,6 +33,8 @@ import agent_rules
 import agent_runtime
 import agent_tags
 import aux_engine
+import claude_install_wait
+import cli_autoinstall
 import config as cfgmod
 import engine
 import feedback_projector
@@ -272,7 +274,7 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
         checker_name, checker_body, checker_model, checker_provider = agent_sysprompt(
             node.verify_agent, 'workflow')
         await emit('step_verify', agent=checker_name, attempt=attempt)
-        # The six criteria are in verify_rubric.py.
+        # The shared checklist is in verify_rubric.py.
         check_system, check_prompt = verify_rubric.step_verifier(checker_body, prompt, output)
         checker = mk(check_system, checker_model, checker_provider,
                      **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
@@ -333,32 +335,27 @@ def _owner_rule_note() -> str:
     )
 
 
-# Learning while working (idea referenced from Harness2, github.com/google-research/harness2): a lesson names the
-# situation, the action and what THIS run showed. `lesson_format` drops a line with no evidence,
-# and the rule says so out loud: a model that knows guesses are thrown away stops guessing.
+# Goes into every assistant's prompt, so each sentence has to earn its place. The model only
+# proposes a lesson; Naota checks its three parts and does the writing. The example sits inside a
+# sentence, never at the start of a line, so it cannot be read back as a real lesson.
 _LESSON_RULE = (
-    '\n# Learning while you work\n'
-    'When this task taught you something REUSABLE for this role (a better way to work, a '
-    "mistake to avoid, a fact about the owner's setup you checked), end your answer with at "
-    'most 2 separate lines, each exactly:\n'
-    '`NAOTA_LESSON: when: <the kind of situation it applies to> | do: <what to do, concrete '
-    'enough to apply and check> | evidence: <what you saw in THIS run that shows it: a tool '
-    "result, an error, the owner's correction, a check that failed or passed>`\n"
-    '- A line without real evidence from this run is discarded, so never guess. A verified '
-    "fact beats a procedure for finding it again: `when: reading this shop's POS export | do: "
-    'use column Net, Gross is before discount | evidence: Gross minus Net equalled the '
-    'discount total`.\n'
-    '- Aim between too general (`do: be careful`) and too narrow (`do: the fee is 250 since '
-    'Jan 1`). Write the situation as a pattern that can come back on another task, not as this '
-    "task's facts.\n"
-    '- Naota stores the line in the `## Bài học (tự học)` section of the memory file above: '
-    'the same situation and action count as one lesson, and only the newest {cap} are kept. '
-    'Nothing reusable learned: write no NAOTA_LESSON, and '
-    'never repeat a lesson already in memory.\n'
-    "- Do NOT edit the memory file yourself: outside that section it is the owner's (when the "
-    'owner asks for an edit, use `naota_improve` op=save).\n'
+    '\n# A lesson for next time\n'
+    'When this turn taught you something that would help this role with a DIFFERENT job (a way of '
+    "working, or a checked fact about the owner's business), end your answer with one line of its "
+    'own: `NAOTA_LESSON: when: <how to recognise the situation> | do: <the step to take> | '
+    'evidence: <what you saw in this turn>`. Example of the three parts: "when: a Zalo customer '
+    'asks if an item is in stock | do: open the stock sheet before answering | evidence: the sheet '
+    'showed size M sold out while the post still offered it".\n'
+    '- Nothing worth keeping? Leave the line out; most turns need none.\n'
+    '- `evidence` is something you really saw: a tool result, a figure, a correction from the '
+    'owner. Naota drops a line that has none, so do not fill it with a guess.\n'
+    "- At most 2 lines per answer, each under 300 characters, in the owner's language. Skip a "
+    'lesson your memory already holds, unless you have new evidence; then keep its `when` and `do` '
+    'word for word.\n'
+    '- Naota stores the line itself (the owner does not see it in the answer) and keeps the latest '
+    '{cap} lessons. Leave the memory file alone; if the owner asks you to change it, use '
+    '`naota_improve` op=save.\n'
 )
-
 # Sent to EVERY agent, in chat and in workflow steps alike. It comes from a real chat: a
 # specialist refused to upload a file as "outside its role", told the owner to copy the command
 # to another agent, then made up a hand-over to a colleague who does not exist and promised to
@@ -393,7 +390,7 @@ _TOOLKIT_RULES = (
     # with an undo code.
     + '\n- CHỦ bảo cải tiến (chính bạn, trợ lý khác, skill, quy trình, cả Naota): làm luôn bằng '
     '`naota_improve` (op=save có sao lưu cho file của bạn agents/<slug>.md, skill, workflow, '
-    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để máy lên bản mới), rồi '
+    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để biết có bản mới mà mời chủ bấm Cập nhật), rồi '
     'báo đổi gì và mã hoàn tác. Không ai yêu cầu thì không tự sửa, chỉ đề xuất.\n'
 )
 # "Two ways" holds while Resonance is off for the assistant. Once it is on a third way exists
@@ -1162,6 +1159,9 @@ async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tool
         yield {'type': 'error', 'content': localefmt.chu('Không tìm thấy hoặc không resume được task này.',
                                                          'This task was not found or cannot be resumed.')}
         return
+    if await asyncio.to_thread(_waits_for_claude, brain, slug, tools, mode):
+        yield {'type': 'error', 'content': cli_autoinstall.not_yet_text()}
+        return
     canary = host._get_workflow_canary(brain)
     helpers = host._workflow_agent_helpers(brain, tools, mode)
     events = asyncio.Queue()
@@ -1548,6 +1548,28 @@ _HALFWAY_STOP = (
 )
 
 
+def _waits_for_claude(brain, slug, tools, mode) -> bool:
+    """True when a scheduled run would reach a step, or a check of a step, that only Claude Code can
+    do while the container is still installing it.
+
+    Asked before the first step: a workflow that stops halfway cannot be put off without doing its
+    first steps again."""
+    if not (claude_install_wait.comes_back() and cli_autoinstall.claude_pending()):
+        return False
+    make_engine, agent_prompt = host._workflow_agent_helpers(brain, tools, mode)[:2]
+    for step in _workflow_meta(host._workflows_dir(brain) / f'{slug}.md').get('steps') or []:
+        for agent in (step.get('agent'), (step.get('verify_agent') or '').strip()):
+            if not agent:
+                continue
+            try:
+                _name, system_text, model, provider = agent_prompt(agent, 'workflow')
+                if claude_install_wait.needs_claude(make_engine(system_text, model, provider)):
+                    return True
+            except Exception as err:  # noqa: BLE001 - the run itself reports a step it cannot build
+                print(f'[workflow] {slug}/{agent}: {type(err).__name__}: {err}', file=sys.stderr)
+    return False
+
+
 async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id='', mode=None):
     """Run a multi-agent workflow one step at a time, YIELDING plain event dicts (no SSE framing).
 
@@ -1559,6 +1581,9 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
     source_file = host._workflows_dir(brain) / f'{slug}.md'
     if not source_file.exists():
         yield {'type': 'error', 'content': 'workflow not found'}
+        return
+    if await asyncio.to_thread(_waits_for_claude, brain, slug, tools, mode):
+        yield {'type': 'error', 'content': cli_autoinstall.not_yet_text()}
         return
     # The Phase 10 canary has allocation 0 by default, so the linear loop is usually the only path.
     # A failure on the graph path must not sink the run: the linear runner takes over.

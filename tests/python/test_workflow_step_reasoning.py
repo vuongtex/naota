@@ -1,4 +1,4 @@
-"""Each workflow step runs at the reasoning level its own assistant chose (#1302).
+"""Each workflow step runs at the reasoning level its own assistant chose.
 
 Previously `reasoning:` in an assistant's frontmatter reached only its chat and team turns. A
 workflow step, and with it a Kanban job on route `wf:<slug>` (the only way background work runs
