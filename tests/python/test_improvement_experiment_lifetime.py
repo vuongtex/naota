@@ -7,18 +7,16 @@ arrives at a known moment.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import threading
-import unittest
+import asyncio, threading, unittest
 from contextlib import aclosing, closing
 from unittest.mock import patch
 
-import improvement_evaluation as evaluation
 from improvement_store import _hash
-from improvement_experiment_service import ExperimentService
-from improvement_trial_runner import TrialRunner
-from improvement_trial_service import OwnerTrialService
+import improvement_evaluation as evaluation
 import test_improvement_experiment_execution as execution_fixture
+from improvement_experiment_service import ExperimentService
+from improvement_trial_service import OwnerTrialService
+from improvement_trial_runner import TrialRunner
 
 EXPERIMENT_ID = 'association-experiment'
 CALL_OF_TRIAL = (

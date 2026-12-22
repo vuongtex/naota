@@ -11,19 +11,15 @@ Other test files reuse ``ComposePermissionTests`` and ``DENIED`` along with the 
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib
-import importlib.util
-import json
-import sqlite3
-import unittest
+import importlib, importlib.util, json, sqlite3, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-from cryptography.fernet import InvalidToken
-from improvement_store import ConflictError, _hash
 from improvement_blobs import AssetUnavailable, MAX_ASSET_BYTES
 from improvement_compose_inputs import ComposeInputs
+from improvement_store import ConflictError, _hash
 import test_improvement_compose_inputs as fixtures
+from cryptography.fernet import InvalidToken
 
 EXPERIMENT_ID = 'association-experiment'
 # Every key a saved or revoked authorization shows, and nothing else.

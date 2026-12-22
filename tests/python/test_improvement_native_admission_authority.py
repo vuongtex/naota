@@ -7,15 +7,15 @@ and must not probe the native side again.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import unittest
 from contextlib import closing
 from unittest.mock import patch
+import unittest
 
-import improvement_store
-from improvement_claude import ClaudeTrialAdapter
 from improvement_operation_adapter import ClaudeOperationAdapter
-import test_improvement_trial_admission as trial_fixture
+from improvement_claude import ClaudeTrialAdapter
+import improvement_store
 import test_improvement_operation_execution as operation_fixture
+import test_improvement_trial_admission as trial_fixture
 
 FAKE_CAPABILITY = {'supported': True, 'capability_hash': 'c' * 64}
 
@@ -155,10 +155,12 @@ class OperationAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
             self.assertEqual(rows_in(conn, 'agent_calls'), 0)
 
     def test_actual_operation_reservation_binds_fresh_authority_before_attempt_and_call(self):
-        self.assertEqual(len(self.check()), 1)
+        reserved = self.check()
+        self.assertEqual(len(reserved), 1)
 
     def test_policy_revocation_between_operation_preflight_images_cannot_reserve(self):
-        self.assertEqual(self.check(revoke=True), [])
+        reserved = self.check(revoke=True)
+        self.assertEqual(reserved, [])
 
     def test_stale_operation_generation_refuses_before_any_native_preflight(self):
         probe_guard = AssertionError('stale generation probed native')

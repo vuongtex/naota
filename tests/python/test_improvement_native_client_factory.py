@@ -5,8 +5,7 @@ A scripted client stands in for the SDK, so no native process or network request
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import unittest
+import asyncio, unittest
 from unittest.mock import AsyncMock, patch
 
 import test_improvement_claude as claude_fixture

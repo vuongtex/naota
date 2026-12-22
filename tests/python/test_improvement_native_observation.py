@@ -5,12 +5,7 @@ SDK or the database. Several other suites reuse the sample builders defined here
 image, packet, receipt, invocations, canonical), so their names and outputs are fixed.
 """
 
-import copy
-import hashlib
-import importlib
-import json
-import sys
-import unittest
+import copy, hashlib, importlib, json, sys, unittest
 from pathlib import Path
 
 # server/ alone is enough: the observation grammar has to import with no application setup.
@@ -156,7 +151,8 @@ class Integer(int):
 class ObservationTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(codec, 'pure native observation codec missing')
-        self.binding = codec.observation_binding(offer(), kind='trial', receipt=receipt())
+        sample_offer, sample_receipt = offer(), receipt()
+        self.binding = codec.observation_binding(sample_offer, kind='trial', receipt=sample_receipt)
 
     def validate(self, value, binding=None):
         chosen = self.binding if binding is None else binding

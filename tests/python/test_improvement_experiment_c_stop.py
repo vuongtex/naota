@@ -8,14 +8,12 @@ halted work left nothing behind.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import threading
-import unittest
+import asyncio, threading, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
 from improvement_experiment_service import ExperimentService
+import improvement_store as IM
 from improvement_trial_service import OwnerTrialService
 import test_improvement_proposals as proposal_fixture
 

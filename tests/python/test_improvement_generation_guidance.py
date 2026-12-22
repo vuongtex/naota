@@ -2,16 +2,14 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import json
-import unittest
+import hashlib, json, unittest
 from copy import deepcopy
-from pathlib import Path
 from unittest.mock import patch
+from pathlib import Path
 
-import improvement_generation_protocol as protocol
-from improvement_operation_profile import operation_user_prompt
 from improvement_skill_patch import body_layout
+from improvement_operation_profile import operation_user_prompt
+import improvement_generation_protocol as protocol
 
 SKILL_TEXT = (
     '---\r\nname: Reconcile\r\ndescription: Compare authorized rows\r\n---\r\n'

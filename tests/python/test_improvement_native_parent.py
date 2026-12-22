@@ -8,23 +8,14 @@ on other methods of this class.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import hashlib
-import importlib
-import importlib.util
-import json
-import subprocess
-import sys
-import time
-import unittest
+import asyncio, copy, hashlib, importlib, importlib.util, json, subprocess, sys, time, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import test_improvement_native_decision_store as fixture
-import test_improvement_native_sdk as sdk_fixture
-import improvement_store as IM
 from improvement_native_protocol import _canonical
+import test_improvement_native_decision_store as fixture
+import improvement_store as IM
+import test_improvement_native_sdk as sdk_fixture
 
 OBSERVED_RUNTIME = {'engineering': 'actual observation seam'}
 # Image packet fields that the observation hash leaves out.
@@ -235,10 +226,15 @@ def release_answer(pin, scratch):
     }
 
 
+def open_scratch_store(case):
+    """Give ``case`` the store fixture's scratch database with the improvement tables in it."""
+    fixture.fixture.ImprovementStoreTests.setUp(case)
+    IM.ensure(case.rs)
+
+
 class NativeParentTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        fixture.fixture.ImprovementStoreTests.setUp(self)
-        IM.ensure(self.rs)
+        open_scratch_store(self)
         parent_name = 'improvement_native_parent'
         self.assertIsNotNone(
             importlib.util.find_spec(parent_name), 'actual parent native boundary missing'
@@ -480,8 +476,7 @@ def build_native_request(receipt, request_keys, config_hash):
 
 class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        fixture.fixture.ImprovementStoreTests.setUp(self)
-        IM.ensure(self.rs)
+        open_scratch_store(self)
         self.pin = sdk_fixture.pin()
 
     async def test_reviewed_release_without_bound_authority_never_uses_legacy_observer(self):

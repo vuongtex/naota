@@ -7,18 +7,15 @@ from here, and borrow ``setUp``, ``current``, ``persist``, ``rows`` and ``record
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import importlib
-import json
-import unittest
+import hashlib, importlib, json, unittest
 from contextlib import closing
 from copy import deepcopy
 from unittest.mock import patch
 
-import improvement_store as IM
-import test_improvement_native_observation as grammar
-import test_improvement_store as fixture
 from improvement_blobs import AssetUnavailable
+import test_improvement_store as fixture
+import test_improvement_native_observation as grammar
+import improvement_store as IM
 
 DECISIONS_MODULE = 'improvement_native_decisions'
 BRAIN = 'brain-a'
@@ -94,9 +91,9 @@ def joined():
 
 class DecisionStoreTests(unittest.TestCase):
     def setUp(self):
+        self.assertIsNotNone(decisions, 'durable native decision store missing')
         fixture.ImprovementStoreTests.setUp(self)
         IM.ensure(self.rs)
-        self.assertIsNotNone(decisions, 'durable native decision store missing')
         store_class = decisions.NativeImageDecisionStore
         self.decisions = store_class(self.store)
         self.scope = SCOPE_HASH

@@ -7,19 +7,13 @@ No production native run is started. ``ExperimentServiceTests.asyncSetUp``, ``bl
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import contextlib
-import functools
-import importlib.util
-import subprocess
-import threading
-import unittest
-from pathlib import Path
+import asyncio, contextlib, functools, importlib.util, subprocess, threading, unittest
 from unittest.mock import patch
+from pathlib import Path
 
+import test_improvement_experiment_lineage as fixtures
 import improvement_store as IM
 from improvement_trial_service import OwnerTrialService
-import test_improvement_experiment_lineage as fixtures
 
 # Captured at import time, before any test patches them, so the ACL filter can still reach the
 # genuine functions.
@@ -107,9 +101,9 @@ async def opened_on_exit(gate, pending):
 
 class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.h = fixtures.LineageTests()
-        self.h.setUp()
-        self.addCleanup(self.h.doCleanups)
+        lineage = self.h = fixtures.LineageTests()
+        lineage.setUp()
+        self.addCleanup(lineage.doCleanups)
         for name, genuine in GENUINE_SUBPROCESS.items():
             filtered = functools.partial(_acl_only, genuine)
             self.enterContext(patch(f'subprocess.{name}', side_effect=filtered))

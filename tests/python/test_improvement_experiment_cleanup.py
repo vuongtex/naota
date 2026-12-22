@@ -6,11 +6,7 @@ workspace, which is checked against its journal.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import json
-import subprocess
-import sys
-import unittest
+import copy, json, subprocess, sys, unittest
 from pathlib import Path
 
 import winproc

@@ -2,23 +2,18 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import importlib.util
-import json
-import sqlite3
-import threading
-import unittest
-from concurrent.futures import ThreadPoolExecutor
+import hashlib, importlib.util, json, sqlite3, threading, unittest
 from contextlib import closing
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
 
+from improvement_candidate_records import CandidateRecords
 import improvement_candidate_schema as CANDIDATES
 import improvement_case_schema as CASES
-import improvement_store as IM
-import improvement_trial_schema as TRIALS
 import test_improvement_trial_admission as fixtures
-from improvement_candidate_records import CandidateRecords
+import improvement_store as IM
 from improvement_skill_candidates import SkillCandidates
+import improvement_trial_schema as TRIALS
 
 if importlib.util.find_spec('improvement_experiments'):
     import improvement_experiment_schema as EXPERIMENTS

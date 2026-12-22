@@ -8,14 +8,13 @@ Two paths are covered here:
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
+import asyncio, unittest
 from contextlib import closing
-import unittest
 from unittest.mock import patch
 
 from improvement_operation_adapter import ClaudeOperationAdapter
-import test_improvement_native_runner_evidence as runner_fixture
 import test_improvement_operation_execution as format1_fixture
+import test_improvement_native_runner_evidence as runner_fixture
 
 VERIFIED_ENGINE = {'supported': True, 'capability_hash': 'c' * 64}
 RETRY_KEY = 'native-v2-bounded-retry'

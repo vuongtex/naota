@@ -2,17 +2,14 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib.util
-import json
-import time
-import unittest
+import importlib.util, json, time, unittest
 from contextlib import closing
 from copy import deepcopy
 from unittest.mock import patch
 
-import improvement_experiment_protocol as P
-import improvement_store as IM
 import test_improvement_comparison_plans as fixtures
+import improvement_store as IM
+import improvement_experiment_protocol as P
 from improvement_trials import TrialStore, _request
 
 if importlib.util.find_spec('improvement_experiment_lineage'):

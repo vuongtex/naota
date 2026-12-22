@@ -9,8 +9,7 @@ composed_bounds borrows setUp, load, snapshot and connection from this class.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import sqlite3
-import unittest
+import sqlite3, unittest
 
 from improvement_store import ConflictError
 from improvement_execution_limits import (
@@ -28,17 +27,32 @@ REQUEST = 'a' * 64
 ATTEMPTS = (1, 2)
 
 # Just the columns the snapshot query reads.
-MINIMAL_SCHEMA = """
-    CREATE TABLE improvement_schema(id INTEGER PRIMARY KEY,version INTEGER);
-    INSERT INTO improvement_schema VALUES(1,6);
-    CREATE TABLE improvement_trials(id TEXT,brain_id TEXT,status TEXT,generation INTEGER,attempt INTEGER,request_hash TEXT);
-    CREATE TABLE improvement_experiment_trial_links(trial_id TEXT,brain_id TEXT,experiment_id TEXT,request_hash TEXT,cell_position INTEGER,comparison_id TEXT);
-    CREATE TABLE improvement_preparation_trial_links(trial_id TEXT,brain_id TEXT,experiment_id TEXT,request_hash TEXT,cell_position INTEGER,preparation_id TEXT);
-    CREATE TABLE improvement_trial_attempts(trial_id TEXT,brain_id TEXT,attempt INTEGER,status TEXT,call_id INTEGER,engine_at REAL);
-    CREATE TABLE agent_calls(id INTEGER,status TEXT,engine_at REAL,brain_id TEXT,purpose TEXT,reason_ref TEXT,mirror_ref TEXT,attempt INTEGER,context_ref TEXT);
-    CREATE TABLE improvement_operations(id TEXT,brain_id TEXT,experiment_id TEXT);
-    CREATE TABLE improvement_operation_attempts(operation_id TEXT,brain_id TEXT,attempt INTEGER);
-"""
+_COLUMNS = {
+    'improvement_schema': 'id INTEGER PRIMARY KEY, version INTEGER',
+    'improvement_trials': (
+        'id TEXT, brain_id TEXT, status TEXT, generation INTEGER, attempt INTEGER, request_hash TEXT'
+    ),
+    'improvement_trial_attempts': (
+        'trial_id TEXT, brain_id TEXT, attempt INTEGER, status TEXT, call_id INTEGER, engine_at REAL'
+    ),
+    'improvement_experiment_trial_links': (
+        'trial_id TEXT, brain_id TEXT, experiment_id TEXT, request_hash TEXT, '
+        'cell_position INTEGER, comparison_id TEXT'
+    ),
+    'improvement_preparation_trial_links': (
+        'trial_id TEXT, brain_id TEXT, experiment_id TEXT, request_hash TEXT, '
+        'cell_position INTEGER, preparation_id TEXT'
+    ),
+    'improvement_operations': 'id TEXT, brain_id TEXT, experiment_id TEXT',
+    'improvement_operation_attempts': 'operation_id TEXT, brain_id TEXT, attempt INTEGER',
+    'agent_calls': (
+        'id INTEGER, status TEXT, engine_at REAL, brain_id TEXT, purpose TEXT, reason_ref TEXT, '
+        'mirror_ref TEXT, attempt INTEGER, context_ref TEXT'
+    ),
+}
+MINIMAL_SCHEMA = ''.join(
+    f'CREATE TABLE {table} ({columns});\n' for table, columns in _COLUMNS.items()
+) + 'INSERT INTO improvement_schema VALUES (1, 6);\n'
 # A changed value per agent_calls column that must stop the call counting as this trial's.
 FOREIGN_CALL_VALUES = [
     ('purpose', 'interactive'),

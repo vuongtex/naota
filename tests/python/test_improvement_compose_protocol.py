@@ -5,18 +5,13 @@ No model is called and no authority is claimed by anything produced here.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib
-import importlib.util
-import json
+import copy, hashlib, importlib, importlib.util, json, unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
-from unittest.mock import patch
 
-from improvement_skill_patch import body_layout
 from improvement_store import _hash
+from improvement_skill_patch import body_layout
 
 REQUIRED_CHECKS = ['tuning', 'qualification', 'regression']
 FIRST_ADDITION = 'Count each authorized row once.\r\n'

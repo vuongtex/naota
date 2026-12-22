@@ -8,18 +8,9 @@ and ``pin`` as a ready-made package fixture, so those names and the fixture byte
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import base64
-import csv
-import hashlib
-import importlib
-import importlib.util
-import io
-import json
-import os
-from pathlib import Path
-import tempfile
-import unittest
+import base64, csv, hashlib, importlib, importlib.util, io, json, os, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 
 def pin() -> dict:
@@ -293,10 +284,13 @@ class NativeReleaseTests(unittest.TestCase):
 
         self.assertEqual(authority.REVIEWED_RELEASES, {})
         tripwire = AssertionError('unregistered installation observed')
-        with patch.object(self.m, 'observe_release', side_effect=tripwire):
-            with self.assertRaises((ValueError, PermissionError)):
-                self.m.qualified_launch(pin(), kind='trial', scratch=r'C:\private\scratch')
-        self.assertEqual(authority.REVIEWED_RELEASES, {})
+        with (
+            patch.object(self.m, 'observe_release', side_effect=tripwire),
+            self.assertRaises((ValueError, PermissionError)),
+        ):
+            self.m.qualified_launch(pin(), kind='trial', scratch=r'C:\private\scratch')
+        # Refusing must not have written anything into the reviewed registry either.
+        self.assertEqual({}, authority.REVIEWED_RELEASES)
 
     def test_reviewed_fingerprint_required_and_local_manifest_paths_are_not_authority(self):
         import improvement_native_qualifications as authority

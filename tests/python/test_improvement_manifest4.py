@@ -6,17 +6,15 @@ read-outcome proof. Emitters, profiles and native integration are out of scope h
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import unittest
+import copy, hashlib, unittest
 from unittest.mock import patch
 
+from improvement_skill_asset_proof import correlate_asset_reads
+from improvement_read_outcome_proof import correlate_read_outcomes
+import test_improvement_read_outcome_broker as fixtures
+from improvement_read_outcome_broker import PinnedReadOutcomeBroker
 import improvement_sandbox as sandbox
 from improvement_skill_asset_broker import SkillAssetBroker
-from improvement_read_outcome_broker import PinnedReadOutcomeBroker
-from improvement_read_outcome_proof import correlate_read_outcomes
-from improvement_skill_asset_proof import correlate_asset_reads
-import test_improvement_read_outcome_broker as fixtures
 
 SESSION = 'session-a'
 SKILL_MISS = {'status': 'skill_asset_miss', 'reason': 'skill_asset_miss'}
