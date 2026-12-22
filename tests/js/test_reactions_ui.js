@@ -2,9 +2,12 @@
 //
 //     python tests/run.py --js reactions_ui -v
 //
-// Hàm thuần của reactions.js chạy dưới node (bảng sáu emoji, chọn/đổi/bỏ, bộ chọn hai nhóm chip, trạng thái, chip agent,
-// nonce theo thao tác, nhấn giữ), chat-reactions.js với DOM giả tối thiểu (turn_saved gắn data-mid, chat_reaction vẽ lại,
-// thử lại sau lỗi mạng dùng đúng nonce cũ), cộng các chỗ nối trong app.js, index.html, style.css và i18n.
+// Phần chạy dưới node:
+// - reactions.js (hàm thuần): sáu emoji cố định, chọn rồi đổi hoặc bỏ, bộ chọn chia hai nhóm chip,
+//   trạng thái từng tin, chip của agent, mỗi thao tác một nonce, cử chỉ nhấn giữ;
+// - chat-reactions.js trên một DOM giả rất nhỏ: turn_saved gắn data-mid vào tin, chat_reaction vẽ lại hàng
+//   reaction, lỗi mạng thì gửi lại với chính nonce cũ;
+// - dây nối ở app.js, index.html, style.css và hai file i18n.
 'use strict';
 const fs = require('fs');
 const { napTruoc, coNap } = require('./_thu_tu_nap'); // load order that understands lazy groups

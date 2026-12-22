@@ -2,8 +2,8 @@
 //
 //     python tests/run.py --js team_job_reply -v
 //
-// The owner: "một số việc chờ như này không hỏi lại được cũng không tương tác được để làm rõ yêu cầu", "nó chỉ có nút thử
-// lại thôi mà thử lại không được thì chỉ có ấn X để tắt thôi, phải tương tác phản hồi và trao đổi lại được".
+// Why: a waiting job only offered Try again, and when that failed the sole way out was the X. The owner needs to
+// write back, clear up what the job asks and keep the conversation going.
 'use strict';
 const fs = require('fs');
 const path = require('path');

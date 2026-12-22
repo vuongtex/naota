@@ -20,23 +20,13 @@ Offline and engine-free: the model list and the main brain are both stand-ins.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402
-import asyncio
-import contextlib
-import json
-import os
-import tempfile
-import time
+import asyncio, contextlib, json, os, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-auto-bg-'))
 # Keep the real scheduler from running its own tick while the test drives it.
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
 
-import main  # noqa: E402
-import config  # noqa: E402
-import auto_background  # noqa: E402
-import aux_engine  # noqa: E402
-import model_routing  # noqa: E402
-import plan_limits  # noqa: E402
+import main, config, auto_background, aux_engine, model_routing, plan_limits  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -1043,10 +1033,8 @@ engine_kwargs = {}
 class RecordingCli:
     def __init__(self, **kwargs):
         engine_kwargs.update(kwargs)
-        self.disallowed_tools = None
-        self.mcp_config = None
-        self.mcp_strict = False
-        self.system_prompt_raw = False
+        self.disallowed_tools = self.mcp_config = None
+        self.mcp_strict = self.system_prompt_raw = False
 
 
 with patched(main, claude_engine=lambda **kwargs: RecordingCli(**kwargs)):

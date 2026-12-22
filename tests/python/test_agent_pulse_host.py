@@ -19,10 +19,7 @@ clock and a FAKE engine that only counts its calls, so no model is ever reached.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from contextlib import closing
 from pathlib import Path
 
@@ -30,9 +27,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pulse-host-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-pulse-host-w-'))
 
-import agent_ledger as AL  # noqa: E402
-import agent_pulse as AP  # noqa: E402
-import agent_pulse_host as H  # noqa: E402
+import agent_ledger as AL, agent_pulse as AP, agent_pulse_host as H  # noqa: E402
 import resonance_store as RS  # noqa: E402
 
 DAY = 86400.0
@@ -43,15 +38,15 @@ fails = []
 
 
 def check(name, cond, extra=''):
-    verdict = 'ok   ' if cond else 'FAIL '
-    detail = f'  {str(extra)[:400]}' if extra and not cond else ''
-    print(verdict + name + detail)
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    print('FAIL ' + name + (f'  {str(extra)[:400]}' if extra else ''))
+    fails.append(name)
 
 
-def run(coro):
-    return asyncio.run(coro)
+# Each case drives one coroutine to the end on a fresh event loop.
+run = asyncio.run
 
 
 def count_rows(store, sql):
@@ -638,10 +633,7 @@ class TeamEngine:
 def obligations_are_not_slowed_by_the_pulse():
     # Layer 3 must not delay obligations: the real team runner with a fake engine, while the
     # agent's pulse is paused, hibernating or switched off.
-    import sessions  # noqa: PLC0415
-    import task_store  # noqa: PLC0415
-    import team_runner as TR  # noqa: PLC0415
-    import team_store  # noqa: PLC0415
+    import sessions, task_store, team_runner as TR, team_store  # noqa: PLC0415
 
     for state in ('paused', 'hibernating', 'off'):
         brain = WORK_DIR / f'oblig-{state}'

@@ -1,8 +1,8 @@
-/* Hành vi mở phiên/chạy workflow, không gửi nhầm khi phản hồi mạng về sai thứ tự. */
-const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const path = require('path');
+/* Mở phiên và chạy workflow trên trang Cộng sự: phản hồi mạng có về lộn thứ tự thì cũng không được gửi nhầm chỗ. */
+const assert = require('assert'),
+  fs = require('fs'),
+  vm = require('vm'),
+  path = require('path');
 const WORKSPACE_JS = path.resolve(__dirname, '..', '..', 'dashboard', 'workspace.js');
 const source = fs.readFileSync(WORKSPACE_JS, 'utf8');
 const section = source.slice(

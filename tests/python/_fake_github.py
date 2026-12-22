@@ -11,13 +11,7 @@ per SHA with `set_checks`."""
 
 from __future__ import annotations
 
-import base64
-import json
-import os
-import re
-import subprocess
-import tempfile
-import threading
+import base64, json, os, re, subprocess, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -196,7 +190,8 @@ class FakeGitHub:
                 self.end_headers()
                 self.wfile.write(payload)
 
-            do_GET = do_POST = _serve
+            do_POST = _serve
+            do_GET = _serve
 
         return GitHandler
 

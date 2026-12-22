@@ -12,13 +12,10 @@ Pinned here:
   - a legacy skill that only lives in `.claude/skills` is still backed up"""
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import subprocess
-import sys
-import tempfile
+import subprocess, sys, tempfile
 from pathlib import Path
 
-import backup_alert  # noqa: E402
-import git_brain as git_brain_mod  # noqa: E402
+import backup_alert, git_brain as git_brain_mod  # noqa: E402
 
 _failures = []
 
@@ -116,7 +113,8 @@ git_brain_mod._sync_brains_locked = _orig_locked
 # Bell notice on repeated failures: one failure does not ring, the second in a row does.
 class FakeInbox:
     def __init__(self):
-        self.added, self.read = [], []
+        self.read = []
+        self.added = []
 
     def add(self, text, **kw):
         item = {'text': text, **kw}

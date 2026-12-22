@@ -16,11 +16,7 @@ the whole answer was written. This file covers:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402
-import asyncio
-import json
-import os
-import tempfile
-import threading
+import asyncio, json, os, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-asv-')

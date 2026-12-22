@@ -11,9 +11,9 @@ function check(name, cond) {
   if (!cond) fails++;
 }
 
-// A fixed "now": 2026-10-30 10:30 local time.
-const now = Math.floor(new Date(2026, 9, 30, 10, 30).getTime() / 1000);
+// Seconds since the epoch for a local time in October 2026; "now" is pinned to the 30th at 10:30.
 const at = (d, h, m) => Math.floor(new Date(2026, 9, d, h, m || 0).getTime() / 1000);
+const now = at(30, 10, 30);
 
 const src = {
   brain: '/b/main',

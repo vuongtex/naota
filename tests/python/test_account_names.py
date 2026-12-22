@@ -10,11 +10,7 @@ saves it through POST /settings section=model:
   included where this machine has no extra account (off Linux), so the card can still be named."""
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 _SCRATCH = Path(tempfile.mkdtemp(prefix='naota-acname-'))
@@ -28,10 +24,7 @@ try:
 except Exception:
     pass
 
-import config as cfg_mod  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
-import main  # noqa: E402
+import config as cfg_mod, model_routing, plan_accounts, main  # noqa: E402
 
 failed = []
 

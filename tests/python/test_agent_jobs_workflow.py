@@ -8,12 +8,10 @@ card per run, its bucket from the run's status, the step running now, a failed r
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import tempfile
-import time
+import tempfile, time
 from pathlib import Path
 
-import agent_jobs  # noqa: E402
-import workflow_runs  # noqa: E402
+import agent_jobs, workflow_runs  # noqa: E402
 
 
 def check(name, cond, extra=''):

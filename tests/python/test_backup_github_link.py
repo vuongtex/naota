@@ -17,9 +17,7 @@ token to paste. Covered here:
   6. Unlink forgets the repo and stops auto sync, and leaves a pasted token alone."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 _STATE_DIR = tempfile.mkdtemp(prefix='naota-bkgh-')
@@ -35,10 +33,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 gh_stub = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = gh_stub.url
 
-import backup_github  # noqa: E402
-import config  # noqa: E402
-import git_brain  # noqa: E402
-import github_repos  # noqa: E402
+import backup_github, config, git_brain, github_repos  # noqa: E402
 
 _failures = []
 

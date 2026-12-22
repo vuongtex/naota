@@ -2,33 +2,33 @@
 
        node tests/js/test_trang_coding.js
 
-   Bản cũ hỏng ba chỗ mà người dùng chỉ ra ngay khi dùng thử, nên file này canh đúng ba
-   chỗ ấy để chúng không quay lại:
+   Lần dùng thử đầu, người dùng chỉ ra ngay ba chỗ hỏng của bản cũ. File này giữ cho cả ba
+   không trở lại:
 
-   1. **KHÔNG có màn chặn "chưa có repo".** Trang này là trang CHAT; dựng một bước cài đặt
-      chắn trước nó là làm ngược chính spec của nó. Vào trang phải có phiên ngay, và phiên
-      chưa gắn thư mục vẫn nhắn được (cwd suy biến về brain).
+   1. **Không có màn hình chặn kiểu "chưa có repo".** Đây là một trang để CHAT, đặt một bước
+      cài đặt đứng chắn phía trước là đi ngược mục đích của trang. Mở trang là có phiên luôn, và
+      phiên chưa gắn thư mục vẫn gửi tin được (khi đó cwd lấy brain làm mặc định).
 
-   2. **THƯ MỤC chứ không phải REPO.** Không đòi `.git`. Ba chip phụ thuộc git (nhánh,
-      worktree, điểm hồi) chỉ hiện khi thư mục thật sự là repo - bày một chip bấm vào chỉ để
-      nhận lỗi là hứa suông.
+   2. **Gắn THƯ MỤC, không bắt buộc REPO.** Không cần có `.git`. Ba chip chỉ có nghĩa với git
+      (nhánh, worktree, điểm hồi) chỉ hiện khi thư mục đúng là một repo; hiện một chip mà bấm vào
+      chỉ ra lỗi thì chẳng khác gì hứa cho có.
 
-   3. **Icon nói đúng việc.** "git-branch" nói "git", mà trang này nhận mọi thư mục.
+   3. **Biểu tượng phải khớp việc.** "git-branch" gợi tới git, trong khi trang nhận bất kỳ thư mục nào.
 
-   Và hai chỗ sửa tiếp:
+   Hai chỗ sửa thêm sau đó:
 
-   4. **Cột trái phải là CHÍNH cột hội thoại của trang Trò chuyện** (mượn qua NaotaChatSide),
-      không phải một danh sách rút gọn tự vẽ. Đây là lần thứ hai cùng một lỗi "dựng bản thứ
-      hai" trong cùng một trang, nên canh hẳn bằng test.
+   4. **Cột bên trái chính là cột hội thoại của trang Trò chuyện** (lấy qua NaotaChatSide), không
+      phải một danh sách thu nhỏ tự vẽ riêng. Lỗi "làm thêm một bản thứ hai" đã lặp lại hai lần
+      trên cùng trang này, nên có test canh hẳn.
 
-   5. **Ba chế độ đọc là Plan / Tự động / Toàn quyền**, và Plan phải thật sự BẢO engine lập
-      kế hoạch rồi dừng, chứ không chỉ là chặn ghi file.
+   5. **Ba chế độ là Plan / Tự động / Toàn quyền**, và Plan phải thật sự dặn engine lập kế
+      hoạch xong thì dừng, không chỉ đơn giản là chặn ghi file.
 
-   Cộng hai luật cũ vẫn phải giữ: mượn khung chat chứ không dựng bản thứ hai, và trả node lại
-   khi rời trang.
+   Hai luật có từ trước vẫn giữ: dùng chung khung chat thay vì dựng khung thứ hai, và khi rời
+   trang thì trả các node về chỗ cũ.
 
-   Chữ hiện ra nằm ở i18n nên mọi khẳng định về LỜI soi đủ hai vế: giao diện gọi đúng khoá, VÀ
-   khoá đó mang đúng câu. */
+   Chữ người dùng thấy nằm trong i18n, nên mỗi lần kiểm LỜI đều soi cả hai phía: giao diện gọi
+   đúng khoá, và khoá đó chứa đúng câu. */
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');
@@ -291,10 +291,10 @@ check('dải chip nhét vào chính #modelBar đã mượn', /getElementById\(['
 // ---- 6. Hành động phá huỷ phải hỏi lại, và nói rõ cái gì mất ----
 check('rollback hỏi lại', /confirm\(t\(['"]coding\.ckpt_confirm['"]/.test(CD));
 check('câu hỏi rollback nói rõ không hoàn tác', tu('coding.ckpt_confirm', 'không hoàn tác'));
-// Chốt cũ ghim `var(--warn)`, mà bảng màu KHÔNG có token tên đó: trình duyệt bỏ cả dòng khai
-// báo nên chip Toàn quyền bấy lâu trông y hệt chip thường, còn test thì vẫn xanh vì nó chỉ soi
-// mã nguồn chứ không soi token có thật. Nay đòi màu CHỮ và màu NỀN riêng, và đòi chúng khác
-// hẳn chip Plan. Việc "token phải có thật" do test_theme_tokens.py canh.
+// Phép kiểm cũ đòi `var(--warn)`, nhưng bảng màu không hề có token nào tên như vậy. Trình duyệt
+// bỏ qua cả dòng khai báo, thế là chip Toàn quyền lâu nay trông như mọi chip khác, trong khi test
+// vẫn xanh vì chỉ đọc mã chứ không xem token có tồn tại. Giờ phải có màu chữ và màu nền của riêng
+// nó, khác hẳn chip Plan. Còn việc token có thật hay không thì test_theme_tokens.py kiểm.
 check(
   'mức Toàn quyền nhìn ra được',
   chipGit.includes('cd-mq-auto') &&

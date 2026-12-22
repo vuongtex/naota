@@ -1,6 +1,6 @@
-// 2026-11-15: a webhook can be edited after it is made (owner: "thêm nút sửa cho webhook đi. Cài xong ko sửa đc").
-// The configuration part has an Edit button; it opens the create form's fields, prefilled, inside the popup, and saves
-// through POST /webhooks/update with the revision edited.
+// 2026-11-15: once created, a webhook can still be changed (the owner asked for an edit button because a saved
+// webhook could not be touched). Its configuration section gains an Edit button that shows the creation fields,
+// already filled in, inside the popup; saving sends POST /webhooks/update carrying the revision being edited.
 //
 //     node tests/js/test_webhooks_edit.js
 'use strict';

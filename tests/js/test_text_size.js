@@ -2,17 +2,17 @@
 
        node tests/js/test_text_size.js
 
-   Zoom is locked on phones, so a reader who needs larger text had no way to get it. The setting scales the whole app
-   through the viewport tag, before the first paint. What this file keeps from breaking quietly:
+   Phones lock pinch zoom, so someone who wanted bigger letters could not get them. This setting rewrites the
+   viewport tag before anything is painted, which scales the whole app. The rules below would break without a sound:
 
-   1. "Medium" must leave the viewport tag EXACTLY as written: the default path of every user is untouched.
-   2. The scaled tag gives no width. With a width the layout would stay device-wide and the page would scroll sideways.
-   3. The zoom lock stays at every level (minimum = maximum = the chosen scale, user-scalable=no).
-   4. A small phone never gets a layout narrower than 300px: the large levels are capped there.
-   5. A desktop browser ignores the tag, so it is left alone and Settings shows the browser-zoom hint instead of buttons.
-   6. mobile-chat.js measures the chat height only at the resting scale; that scale is now the chosen one, not always 1.
+   1. At "Medium" the viewport tag stays byte for byte as the page ships it, so nobody on the default changes.
+   2. A scaled tag carries no width: with one, the layout keeps the device width and the page scrolls left and right.
+   3. Every level keeps zoom locked: minimum and maximum both equal the chosen scale, plus user-scalable=no.
+   4. On a small phone the bigger levels stop at a 300px layout, never narrower.
+   5. Desktop browsers do not read the tag, so it is not touched there and Settings shows the browser zoom tip, no buttons.
+   6. mobile-chat.js reads the chat height only at rest, and "at rest" now means the chosen scale instead of always 1.
 
-   The inline script and the box's HTML builder are run for real, taken from the source. */
+   Both the inline script and the function that builds the box's HTML are lifted from the source and executed. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');

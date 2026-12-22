@@ -1,10 +1,10 @@
-// Call focus in dashboard/app.js, driven through the real callbacks: the Basic path listens for
-// the whole call, Live drops the provider after 30 s of silence and reconnects on real speech,
-// and none of the late or stale events may send, store or switch voices. Microphone, network
-// and browser objects are all fakes.
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+// How dashboard/app.js keeps its attention on a call, exercised through its real callbacks. On the Basic path it
+// keeps listening until the call ends; on Live it lets go of the provider after 30 s of quiet and connects again
+// once someone really speaks; an event that arrives late or belongs to an old call never sends, saves or changes
+// the voice. The microphone, the network and every browser object here are stand-ins.
+const assert = require('node:assert/strict'),
+  fs = require('node:fs'),
+  vm = require('node:vm');
 const { Attention } = require('../../dashboard/voice-attention.js');
 
 const appSource = fs.readFileSync('dashboard/app.js', 'utf8');

@@ -9,9 +9,7 @@ finishes (or fails) pushes one message back to exactly that frame, with a link t
 conversation it ran in."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 _SCRATCH = tempfile.mkdtemp(prefix='naota-goc-')

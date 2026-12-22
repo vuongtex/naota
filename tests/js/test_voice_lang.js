@@ -2,9 +2,9 @@
 
        node tests/js/test_voice_lang.js
 
-   The voice follows the language of the text being read. Short chunks never switch it, and a new
-   language has to hold for two chunks unless the chunk is long, so "OK." in the middle of a
-   Vietnamese answer does not flip the speaker to English for one word. */
+   Which voice speaks depends on the language of the words being read. A short piece never changes
+   it, and a different language must last two pieces in a row (a single long piece is enough), so
+   one "OK." inside a Vietnamese reply does not switch to an English speaker for a single word. */
 const L = require('../../dashboard/voice-lang.js');
 const fs = require('fs');
 const path = require('path');

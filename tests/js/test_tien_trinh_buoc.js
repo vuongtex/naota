@@ -2,19 +2,19 @@
  *
  *     node tests/js/test_tien_trinh_buoc.js
  *
- * Vì sao có file này: lượt chat lâu
- * thì không biết Naota đang làm gì. Dashboard vốn CÓ nhận sự kiện tool_call, nhưng
- * showActivity() chỉ có một dòng duy nhất: bước mới ghi đè bước cũ, hết lượt thì xoá sạch.
+ * Lý do: trong một lượt chat dài, người dùng không thấy Naota đang làm gì. Dashboard đã nhận
+ * sự kiện tool_call từ trước, có điều showActivity() chỉ giữ một dòng: bước sau đè lên bước
+ * trước, và hết lượt là mất hết.
  *
- * Hai thứ đáng khoá bằng test, vì đó đúng là hai chỗ đã hỏng:
- *   1. ĐẾM và GIỮ đủ bước (kể cả khi lượt gọi hàng chục công cụ) chứ không phải chỉ bước cuối.
- *   2. Lượt không gọi công cụ nào thì KHÔNG mọc khối rỗng "Đã chạy 0 bước" giữa khung chat.
+ * Test này giữ chặt hai chỗ từng hỏng thật:
+ *   1. Mọi bước đều được đếm và giữ lại, kể cả lượt gọi cả chục công cụ, không chỉ bước sau cùng.
+ *   2. Lượt không dùng công cụ nào thì không được hiện một khối trống "Đã chạy 0 bước" trong chat.
  *
- * Không có jsdom trong repo nên DOM giả dưới đây chỉ ghi nhớ chuỗi gán vào innerHTML và trả
- * thẻ stub cho mỗi bộ chọn - đủ để kiểm phần đáng kiểm: vẽ ra bao nhiêu dòng, có escape
- * không, lúc nào thì gấp lại. Cùng kiểu với test_hop_chon_thu_muc.js. */
+ * Repo không có jsdom, nên DOM giả ở dưới chỉ nhớ chuỗi được gán vào innerHTML và đưa ra một
+ * thẻ giả cho mỗi bộ chọn. Vậy là đủ để kiểm số dòng được vẽ, chữ có được escape hay không, và
+ * khi nào khối gấp lại. Cách làm giống test_hop_chon_thu_muc.js. */
 
-// ---- DOM giả ----------------------------------------------------------------------------
+// ---- DOM giả (chỉ nhớ, không vẽ) --------------------------------------------------------
 function theMoi(ten) {
   const el = {
     tagName: ten,

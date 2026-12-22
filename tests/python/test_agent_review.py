@@ -19,12 +19,7 @@ and P's pulse host. The checks cover:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from contextlib import closing
 from pathlib import Path
 
@@ -32,18 +27,10 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-review-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_ROOT = Path(tempfile.mkdtemp(prefix='naota-review-w-'))
 
-import agent_budget as AB  # noqa: E402
-import agent_ledger as ALG  # noqa: E402
-import agent_lessons as ALS  # noqa: E402
-import agent_pulse as AP  # noqa: E402
-import agent_pulse_host as PH  # noqa: E402
-import agent_review as AR  # noqa: E402
-import feedback_projector as FP  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import agent_budget as AB, agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import agent_pulse as AP, agent_pulse_host as PH, agent_review as AR  # noqa: E402
+import feedback_projector as FP, resonance_store as RS, sessions, task_store  # noqa: E402
+import team_runner as TR, team_store  # noqa: E402
 
 failed_labels = []
 

@@ -2,27 +2,24 @@
 
     python tests/run.py agent_lessons -v
 
-Kho thật (resonance.sqlite3 tạm). Phần đi qua main.py dùng engine GIẢ: hàm dựng engine thật bị thay bằng hàm ném lỗi ngay,
-nên test không bao giờ gọi model thật.
-- phạm vi: lượt nhóm nạp `team:<id>` + `*`, chat riêng nạp `dm:<agent_key>` + `*`, không bao giờ phạm vi khác;
-- NAOTA_LESSON: lượt nhóm ghi `team:<id>` (nguồn self, gắn lượt/việc), chat riêng ghi `dm:<agent_key>` (không vào MEMORY.md);
-  NAOTA_RULE vẫn vào "Luật chủ dặn";
-- thu hồi giữ lịch sử; nâng lên `*` chỉ do chủ hay tự rà soát có bằng chứng ≥ 2 ngữ cảnh; khôi phục;
-- bài học cũ trong MEMORY.md đọc được để giao diện ghi "bài học cũ chưa có phạm vi".
+Kho là đồ thật (một resonance.sqlite3 tạm). Những ca đi qua main.py chạy engine GIẢ: chỗ dựng engine thật được thay
+bằng một hàm ném lỗi ngay khi bị gọi, nên không ca nào chạm được tới model thật. Những điều được kiểm:
+- phạm vi nạp: lượt nhóm lấy `team:<id>` cùng `*`, chat riêng lấy `dm:<agent_key>` cùng `*`, ngoài ra không lấy gì;
+- NAOTA_LESSON: ở lượt nhóm ghi vào `team:<id>` (nguồn self, có gắn lượt hay việc), ở chat riêng ghi vào
+  `dm:<agent_key>` và không đụng MEMORY.md; NAOTA_RULE thì vẫn vào "Luật chủ dặn";
+- thu hồi mà lịch sử còn nguyên; lên `*` chỉ khi chủ nâng, hoặc tự rà soát thấy bằng chứng từ ≥ 2 ngữ cảnh; khôi phục;
+- bài học kiểu cũ nằm trong MEMORY.md vẫn đọc ra được, để giao diện ghi "bài học cũ chưa có phạm vi".
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-lessons-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-lessons-w-'))
 
-import agent_lessons as AL  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_lessons as AL, resonance_store as RS  # noqa: E402
 
 fails = []
 
@@ -354,8 +351,7 @@ AL.mark_peer_delivered(st, [f1], 'turn:t9')
 check('đã giao thì lượt sau không hiện lại', AL.pending_peer_feedback(st, 'A', K, 0) == [])
 
 # ═════ qua main.py: chat riêng và lượt nhóm (engine GIẢ, dựng engine thật thì ném ngay) ═════
-import main  # noqa: E402
-import team_engine  # noqa: E402
+import main, team_engine  # noqa: E402
 
 
 def _no_real_engine(*a, **k):

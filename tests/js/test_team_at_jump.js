@@ -2,9 +2,9 @@
 //
 //     python tests/run.py --js team_at_jump -v
 //
-// Owner: "nếu có tin được tag vào thì phải có 1 nút popup nhỏ để ấn vào sẽ lướt lên tin được tag chủ nhóm khi đó sẽ dễ
-// đọc hơn rất nhiều", "kiểu có cái nút này, và nếu được tag thì sẽ có @ và ấn vào thì vào tin tag" (a round button with a
-// count under it). Pure functions of teams.js under node, plus the page wiring read from the source.
+// When someone tags the owner, a small round "@" button with a count appears; pressing it scrolls back to the
+// message that tagged them, which the owner asked for so tagged messages are easy to find. Checked here: the pure
+// functions of teams.js run under node, and the page wiring is read from the source.
 'use strict';
 const fs = require('fs');
 const path = require('path');

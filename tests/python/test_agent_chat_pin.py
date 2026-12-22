@@ -24,11 +24,7 @@ Scenarios, in order:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import tempfile
+import asyncio, json, os, re, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-chat-pin-')
@@ -60,10 +56,7 @@ for brain_dir in (BRAIN_DIR, OTHER_BRAIN_DIR):
     write_profile(brain_dir / 'agents' / 'lan.md', LAN_PROFILE)
 write_profile(BRAIN_DIR / 'agents' / 'minh.md', MINH_PROFILE)
 
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
-import naota_core  # noqa: E402
-import model_routing  # noqa: E402
+import main, config as cfgmod, naota_core, model_routing  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []

@@ -19,16 +19,11 @@ What is pinned:
      the sample workflows call."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import pathlib
-import sys
-import tempfile
-import unicodedata
+import os, pathlib, sys, tempfile, unicodedata
 from urllib.parse import quote
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agslug-')
-import main  # noqa: E402
-import skill_router  # noqa: E402
+import main, skill_router  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 try:
