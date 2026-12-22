@@ -362,46 +362,49 @@ services:
       - /bin/sh
       - -c
       - |
-        D="$${DOMAIN_NAME:-localhost}"
-        P="$${NAOTA_HOST_PORT:-7777}"
-        nghi() { while :; do sleep 3600; done; }
-        S="/status/gateway.txt"
-        ghi() { mkdir -p /status 2>/dev/null; printf 'state=%s\nnames=%s\n' "$$1" "$$2" > "$$S" 2>/dev/null || true; }
-        if [ "$$D" = "localhost" ] || [ -z "$$D" ]; then
-          M="$$( (hostname -f 2>/dev/null || hostname) | tr 'A-Z' 'a-z')"
-          case "$$M" in
+        say() { echo "[gateway] $$*"; }
+        mark() { mkdir -p /status 2>/dev/null; printf 'state=%s\nnames=%s\n' "$$1" "$$2" > /status/gateway.txt 2>/dev/null || true; }
+        park() { say "$$1"; mark idle ""; while :; do sleep 3600; done; }
+        port="$${NAOTA_HOST_PORT:-7777}"
+        sites="$${DOMAIN_NAME:-localhost}"
+        [ "$$sites" = localhost ] && sites=""
+        if [ -z "$$sites" ]; then
+          vps="$$( (hostname -f 2>/dev/null || hostname) | tr 'A-Z' 'a-z')"
+          case "$$vps" in
             *.hstgr.cloud) ;;
-            srv[0-9]*) case "$$M" in *.*) M="";; *) M="$$M.hstgr.cloud";; esac;;
-            *) M="";;
+            srv[0-9]*.*) vps="" ;;
+            srv[0-9]*) vps="$$vps.hstgr.cloud" ;;
+            *) vps="" ;;
           esac
-          N="$$(echo "$${NAOTA_NAME:-naota}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-\n' '-')"
-          if [ -n "$$M" ]; then
-            D="$$N.$$M"
-            [ "$$N" = "naota" ] && D="$$D $$M"
-            echo "[gateway] Chua dat DOMAIN_NAME: dung link cua VPS $$D"
+          if [ -n "$$vps" ]; then
+            me="$$(echo "$${NAOTA_NAME:-naota}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-\n' '-')"
+            sites="$$me.$$vps"
+            if [ "$$me" = naota ]; then sites="$$sites $$vps"; fi
+            say "Chua dat DOMAIN_NAME: dung link cua VPS $$sites"
           fi
         fi
-        case "$$D" in
-          ""|localhost) echo "[gateway] DOMAIN_NAME chua dat: khong cap HTTPS, vao bang http://<ip>:$$P"; ghi idle ""; nghi;;
-        esac
-        for x in $$D; do
-          case "$$x" in
-            *[!A-Za-z0-9.-]*|*.|.*) echo "[gateway] Ten mien khong hop le: $$x. Khong cap HTTPS."; ghi idle ""; nghi;;
+        [ -n "$$sites" ] || park "DOMAIN_NAME chua dat: khong cap HTTPS, vao bang http://<ip>:$$port"
+        for one in $$sites; do
+          case "$$one" in
+            .*|*.|*[!A-Za-z0-9.-]*) park "Ten mien khong hop le: $$one. Khong cap HTTPS." ;;
           esac
         done
-        ban() {
-          grep -qiE ':(0050|01BB) [0-9A-F]+:[0-9A-F]+ 0A' /proc/net/tcp /proc/net/tcp6 2>/dev/null && return 0
-          nc -z -w 2 127.0.0.1 443 2>/dev/null || nc -z -w 2 127.0.0.1 80 2>/dev/null
+        taken() {
+          grep -qiE ':(01BB|0050) [0-9A-F]+:[0-9A-F]+ 0A' /proc/net/tcp /proc/net/tcp6 2>/dev/null && return 0
+          for p in 443 80; do nc -z -w 2 127.0.0.1 $$p 2>/dev/null && return 0; done
+          return 1
         }
-        while ban; do
-          echo "[gateway] Cong 80/443 da co proxy khac (Traefik cua Hostinger): de no cap HTTPS cho $$D. Soi lai sau 10 phut."
-          ghi busy "$$D"
+        while taken; do
+          say "Cong 80/443 da co proxy khac (Traefik cua Hostinger): de no cap HTTPS cho $$sites. Soi lai sau 10 phut."
+          mark busy "$$sites"
           sleep 600
         done
-        echo "[gateway] Khong co Traefik: Caddy cap HTTPS cho $$D -> 127.0.0.1:$$P"
-        echo "[gateway] Chung chi khong len? Mo cong 80 va 443 o hPanel > VPS > Tuong lua."
-        ghi serving "$$D"
-        printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$$(echo $$D | sed 's/ /, /g')" "$$P" > /config/Caddyfile
+        say "Khong co Traefik: Caddy cap HTTPS cho $$sites -> 127.0.0.1:$$port"
+        say "Chung chi khong len? Mo cong 80 va 443 o hPanel > VPS > Tuong lua."
+        mark serving "$$sites"
+        list=""
+        for one in $$sites; do list="$${list:+$$list, }$$one"; done
+        printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$$list" "$$port" > /config/Caddyfile
         exec caddy run --config /config/Caddyfile --adapter caddyfile
     volumes:
       - gateway-data:/data

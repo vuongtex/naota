@@ -1,25 +1,25 @@
-# Extra file for the Google Workspace and Google Tasks connections when Naota runs in Docker ON A
-# DESKTOP (Docker Desktop on Windows or macOS, or Linux with a screen).
+# Add-on for the Google Workspace and Google Tasks connections, for Naota in Docker on a machine
+# with a screen: Docker Desktop on Windows or macOS, or a Linux desktop.
 #
-# Both connections sign in to Google as a "desktop app". After you press Allow, Google sends the
-# browser to http://localhost:8000/oauth2callback on YOUR machine. Naota is inside the container,
-# so that port has to lead from your machine into it. Naota already listens on every address
-# inside the container; this file opens the port on your side.
+# Why it is needed: both connections sign in to Google as a "desktop app". Once you press Allow,
+# Google sends your browser back to http://localhost:8000/oauth2callback on YOUR machine. Naota
+# lives in the container and already listens on all of its addresses, so all that is missing is
+# a door from port 8000 on your side into the container. This file adds that door, and only for
+# this machine (127.0.0.1): nothing on the LAN or the Internet can reach it.
 #
-# The port is open to this machine only (127.0.0.1), never to the LAN or the Internet.
-#
-# How to use it (once, in the folder that has docker-compose.yml):
+# Turn it on once, in the folder that holds docker-compose.yml:
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.google.yml
 #   docker compose -f docker-compose.yml -f docker-compose.google.yml up -d
 #
-# Later updates: update.sh keeps this file by itself while the container has port 8000 open. When
-# you run compose by hand, add `-f docker-compose.google.yml`, or that run closes the port again.
+# Keeping it on: update.sh carries this file along by itself as long as the container has port
+# 8000 open. If you run compose by hand, include `-f docker-compose.google.yml` every time, or
+# that run closes the port again.
 #
-# If another program already uses port 8000, close it while you sign in: Google only ever returns
-# to localhost:8000.
+# Port 8000 busy with another program? Close that program while you sign in. Google always comes
+# back to localhost:8000 and nowhere else.
 #
-# On a VPS reached through a domain, do NOT use this file. Use the separate Calendar and Gmail
-# cards instead; they sign in right in the dashboard.
+# Not for a VPS reached through a domain. There, use the separate Calendar and Gmail cards, which
+# sign in right in the dashboard.
 services:
   naota:
     ports:

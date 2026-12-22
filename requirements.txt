@@ -1,114 +1,127 @@
 # -*- coding: utf-8 -*-
-# ^ Giữ nguyên dòng trên, nó có việc thật. pip mở file này bằng auto_decode(). File không có
-# BOM, cũng không có dòng khai encoding kiểu PEP-263 trong hai dòng đầu, thì pip giải mã theo
-# locale.getpreferredencoding(). Trên Windows tiếng Việt đó là cp1252 hoặc cp1258, và chỉ một
-# chữ có dấu trong phần chú thích dưới đây cũng làm `pip install -r requirements.txt` dừng vì
-# UnicodeDecodeError ngay lúc cài (setup.bat bước [2/3]). Gõ chcp 65001 không giúp được: lệnh
-# đó đổi bảng mã của cửa sổ dòng lệnh, còn pip đọc bảng mã ANSI của cả hệ thống.
+# ^ Dòng khai bảng mã ở trên là để pip đọc được file này, đừng xoá. pip mở requirements bằng
+# auto_decode(): không có BOM và không có dòng khai encoding kiểu PEP-263 trong HAI dòng đầu
+# thì nó giải mã theo locale.getpreferredencoding(). Windows tiếng Việt trả về cp1252 hoặc
+# cp1258, nên chỉ cần một chữ có dấu trong phần ghi chú là `pip install -r requirements.txt`
+# chết vì UnicodeDecodeError (setup.bat dừng ở bước [2/3]). chcp 65001 không cứu được: lệnh đó
+# chỉ đổi bảng mã của cửa sổ dòng lệnh, còn pip nhìn bảng mã ANSI của cả máy.
 
-# ---- Máy chủ web ------------------------------------------------------------------------
-# fastapi và starlette giờ không còn phải đổi theo cặp. fastapi 0.141.1 chỉ đòi
-# `starlette>=0.46.0`, không có mức trần (fastapi 0.115.0 thì đòi starlette<0.39, nên hồi đó
-# nâng một gói là phải nâng cả gói kia). Không còn gói nào chặn trần nữa, nên chính file này
-# phải ghim starlette vào một bản cụ thể. Để hở thì mỗi lần cài mới lại ra một bản 1.x khác,
-# và sớm muộn sẽ dính một bản lỗi mà không ai lần ra nguyên nhân.
-#
-# claude-agent-sdk 0.2.116 không ràng buộc gì với starlette (nó chỉ cần anyio, mcp, sniffio).
-# mcp 1.30 chỉ cần starlette>=0.27. Lúc nâng đã chạy thử pip install --dry-run: cả hai đi cùng
-# starlette 1.6.0 mà không vướng nhau.
-#
-# Lý do nâng starlette: bản 0.38.6 có 7 cảnh báo bảo mật. Từng cái đã được soi xem có chạm tới
-# Naota không:
-#   - PYSEC-2026-1943 (vá ở 0.40.0), chạm thật: các field form không phải file được giữ trong bộ
-#     nhớ mà không có giới hạn, vài request gửi cùng lúc là hết RAM. Naota nhận Form(...) ở rất
-#     nhiều endpoint và không thể tự chặn ở phía mình. Đây là lý do chính để nâng.
-#   - PYSEC-2026-2281 (vá ở 1.1.0), chạm thật nhưng chỉ trên Windows: StaticFiles gặp đường dẫn
-#     UNC thì lộ thông tin NTLM. Naota có mount /static, nên máy Windows mở ra Internet bị ảnh hưởng.
-#   - PYSEC-2026-1941 (vá ở 0.47.2), chạm nhẹ: file tải lên lớn làm nghẽn vòng sự kiện. Chỉ chậm,
-#     không lộ gì.
-#   - PYSEC-2026-161 (vá ở 1.0.1), chạm thật và nặng: header Host bẻ được url.path, đủ để lách qua
-#     cổng đăng nhập. Naota đã tự vá chỗ này (duong_dan_router và host_hop_le), và bản vá vẫn giữ
-#     sau khi nâng, vì hàng rào đọc scope["path"] đúng ở mọi phiên bản.
-#   - PYSEC-2026-248, 2280, 249: không chạm. 248 bị uvicorn trả 400 trước khi tới app (đã thử
-#     bằng socket thô). Naota không dùng lớp HTTPEndpoint và không đặt max_fields hay max_part_size.
-#
-# Việc còn treo sau khi nâng: main.py còn 6 chỗ `@app.on_event("startup")` và 1 chỗ "shutdown",
-# là kiểu API đã bị bỏ. Starlette 1.x xoá on_startup/on_shutdown, nhưng fastapi 0.141 vẫn giữ một
-# danh sách riêng nên app vẫn chạy, chỉ hiện DeprecationWarning. Chuyển sang lifespan là một việc
-# riêng: nó gom 7 hàm về một chỗ, và thứ tự chạy giữa chúng là phần dễ làm sai nhất.
+# Cách đọc file này: `==` là ghim đúng một bản (đã kiểm, đổi phải có lý do), `>=` là mức sàn
+# (thấp hơn là dính lỗi đã biết), `>=x,<y` là sàn cộng trần (chỉ nhận trong một loạt bản).
+
+
+# ==== 1. Máy chủ web =======================================================================
+
+# fastapi 0.141.1 chỉ đòi `starlette>=0.46.0`, không có trần. Thời fastapi 0.115.0 còn đòi
+# starlette<0.39 thì nâng gói này là phải nâng gói kia; giờ không còn gói nào chặn trần
+# starlette nữa, nên chính file này phải ghim nó. Để hở thì mỗi lần cài mới ra một bản 1.x khác,
+# tới lúc dính bản lỗi sẽ không ai lần ra tại sao.
 fastapi==0.141.1
+starlette==1.6.0
 uvicorn[standard]==0.51.0
+sse-starlette>=1.6.1,<3
+websockets==13.1
 httpx==0.27.2
 
-# ---- Claude Agent SDK (đặt sàn và trần thay vì ghim đúng một bản, từ 2026-11-10) ----------
-# Sàn 0.2.121: bản vá CVE-2026-96620 (giá trị `resume` được chuyển thẳng cho CLI mà không kiểm).
-# Trần <0.3: chỉ nhận cùng loạt 0.2. server/sdk_update.py mỗi ngày tự nâng máy đang chạy lên bản
-# 0.2.x mới hơn (đợi bản mới ra đủ ba ngày, kiểm trong một tiến trình mới, kiểm hỏng thì quay về
-# bản cũ). Ghim đúng một bản ở đây thì mỗi lần cập nhật Naota (`pip install -r requirements.txt`)
-# lại kéo SDK về bản cũ. Loạt kế tiếp là lúc SDK đổi cách gọi, nên bước đó phải là một lần sửa
-# dòng này có chủ đích. Cài mới và ảnh Docker sẽ lấy bản 0.2.x mới nhất của ngày dựng.
-claude-agent-sdk>=0.2.121,<0.3
-# Danh sách phiên bản gốc (native release inventory) đọc thẳng metadata phụ thuộc của các wheel đã cài.
-packaging==26.2
-starlette==1.6.0
-sse-starlette>=1.6.1,<3
-# python-dotenv 1.0.1 dính PYSEC-2026-2270, bản vá là 1.2.2.
-python-dotenv==1.2.2
-websockets==13.1
-edge-tts>=7.0.0
-# python-multipart lo phần nhận file tải lên (form-data). Đây là cửa dữ liệu từ ngoài đi vào, nên
-# giữ mức sàn cao: 0.0.18 dính CVE-2026-24486 (path traversal, ghi được file ra thư mục bất kỳ),
-# 0.0.30 dính PYSEC-2026-3040. Bản vá là 0.0.31.
-python-multipart==0.0.31
-pyyaml>=6.0
-cryptography>=42.0
-jsonschema>=4.20,<5
+# Vì sao starlette lên 1.6.0 (từ 0.38.6, bản có 7 cảnh báo bảo mật). Đã soi từng cảnh báo với
+# cách Naota dùng:
+#   PYSEC-2026-1943, vá ở 0.40.0. Lý do chính để nâng: field form không phải file được giữ
+#     trong RAM không giới hạn, vài request cùng lúc là cạn bộ nhớ. Naota nhận Form(...) ở rất
+#     nhiều endpoint và không tự chặn được phía mình.
+#   PYSEC-2026-2281, vá ở 1.1.0. Chỉ trên Windows: StaticFiles gặp đường dẫn UNC thì để lộ
+#     thông tin NTLM. Naota có mount /static, nên máy Windows mở ra Internet bị ảnh hưởng.
+#   PYSEC-2026-1941, vá ở 0.47.2. File tải lên lớn làm nghẽn vòng sự kiện: chậm, không lộ gì.
+#   PYSEC-2026-161, vá ở 1.0.1. Nặng: header Host bẻ được url.path, đủ để lách cổng đăng nhập.
+#     Naota đã tự vá từ trước (duong_dan_router và host_hop_le) và vẫn giữ bản vá đó, vì hàng
+#     rào đọc scope["path"] đúng ở mọi phiên bản.
+#   PYSEC-2026-248, 2280, 249: không chạm tới Naota. 248 bị uvicorn trả 400 trước khi vào app
+#     (đã thử bằng socket thô); Naota không dùng HTTPEndpoint, không đặt max_fields hay
+#     max_part_size.
+# Kiểm chéo lúc nâng: claude-agent-sdk 0.2.116 không ràng buộc starlette (nó chỉ cần anyio, mcp,
+# sniffio), mcp 1.30 chỉ cần starlette>=0.27; `pip install --dry-run` cho thấy cả hai đi cùng
+# starlette 1.6.0 không vướng.
+# Còn nợ: main.py còn 6 chỗ `@app.on_event("startup")` và 1 chỗ "shutdown", kiểu API đã bị bỏ.
+# Starlette 1.x đã xoá on_startup/on_shutdown, nhưng fastapi 0.141 tự giữ danh sách riêng nên
+# app vẫn chạy, chỉ hiện DeprecationWarning. Chuyển sang lifespan là việc riêng: gom 7 hàm về
+# một chỗ, và thứ tự chạy giữa chúng là chỗ dễ sai nhất.
 
-# ---- Các gói cho từng tính năng ----------------------------------------------------------
-# segno vẽ mã QR khi bật xác thực hai lớp (2FA). Viết thuần Python, không kéo theo gói nào. Chọn
-# nó thay cho `qrcode` vì `qrcode` cần Pillow, một khối phải biên dịch nặng chỉ để vẽ ô vuông đen
-# trắng. Máy thiếu segno thì màn bật 2FA chuyển sang cho nhập secret bằng tay, không hỏng.
-segno>=1.6,<2
-# uv không phải thư viện app import. Nó là trình chạy cho các connector MCP khai `command: uvx`
-# trong system/mcp-catalog.json (google-keep, google-sheets, google-search-console, google-ads,
-# tiktok-ads). `pip install uv` tạo sẵn lệnh `uvx`, nên cài ở đây là đủ cho cả Docker lẫn máy
-# cá nhân. Bỏ dòng này thì mấy connector đó chết mà không báo gì.
-uv>=0.5
-# gpsoauth đổi App Password của Google thành master token ngay trên giao diện
-# (server/cred_exchange.py), nhờ vậy connector google-keep không bắt người dùng mở terminal gõ
-# lệnh. Nó kéo theo pycryptodomex, requests, urllib3. Đã thử `pip install --dry-run`: không đụng
-# tới bản ghim của fastapi và starlette ở trên.
-gpsoauth>=1.0
-# tzdata là bảng múi giờ IANA cho `zoneinfo` (server/localefmt.py). Linux đủ bộ thì đọc
-# /usr/share/zoneinfo, nhưng Windows không có bảng đó, và ảnh Docker bản gọn cũng có thể thiếu.
-# Khi thiếu, mọi múi giờ ngoài Việt Nam âm thầm thành UTC+7 (localefmt cố ý không báo lỗi trên
-# đường chạy nóng). Gói này chỉ có dữ liệu: không biên dịch, không phụ thuộc gì. Đặt mức sàn chứ
-# không ghim, vì luật giờ của các nước đổi vài lần mỗi năm.
+# Nhận file tải lên (form-data). Đây là cửa dữ liệu từ ngoài vào nên giữ bản đã vá: 0.0.18 dính
+# CVE-2026-24486 (path traversal, ghi được file ra thư mục bất kỳ), 0.0.30 dính PYSEC-2026-3040.
+python-multipart==0.0.31
+
+
+# ==== 2. Claude Agent SDK ==================================================================
+
+# Sàn và trần thay cho ghim cứng (từ 2026-11-10).
+# Sàn 0.2.121 là bản vá CVE-2026-96620: giá trị `resume` đi thẳng vào CLI mà không được kiểm.
+# Trần <0.3 giữ trong loạt 0.2. Mỗi ngày server/sdk_update.py tự nâng máy đang chạy lên bản 0.2.x
+# mới hơn (bản mới phải ra đủ ba ngày, được thử trong một tiến trình riêng, hỏng thì trả bản cũ).
+# Ghim đúng một bản ở đây thì mỗi lần cập nhật Naota (`pip install -r requirements.txt`) lại kéo
+# SDK lùi về. Sang loạt 0.3 là lúc SDK đổi cách gọi, nên phải là một lần sửa dòng này có chủ ý.
+# Cài mới và ảnh Docker lấy bản 0.2.x mới nhất của ngày dựng.
+claude-agent-sdk>=0.2.121,<0.3
+# Bảng phiên bản gốc (native release inventory) đọc thẳng metadata phụ thuộc của các wheel đã cài.
+packaging==26.2
+
+
+# ==== 3. Cấu hình, dữ liệu, mã hoá =========================================================
+
+# python-dotenv 1.0.1 có PYSEC-2026-2270; 1.2.2 là bản vá.
+python-dotenv==1.2.2
+pyyaml>=6.0
+jsonschema>=4.20,<5
+cryptography>=42.0
+# Bảng múi giờ IANA cho `zoneinfo` (server/localefmt.py). Linux có sẵn /usr/share/zoneinfo,
+# nhưng Windows không có, ảnh Docker bản gọn cũng có thể thiếu. Thiếu bảng thì mọi múi giờ ngoài
+# Việt Nam lặng lẽ thành UTC+7, vì localefmt cố ý không ném lỗi trên đường chạy nóng. Gói chỉ có
+# dữ liệu, không biên dịch. Đặt sàn chứ không ghim vì luật giờ các nước đổi vài lần mỗi năm.
 tzdata>=2026.1
-# yt-dlp là đường dự phòng khi đọc phụ đề YouTube (server/youtube_read.py). Phần lớn trường hợp
-# do sáu client InnerTube tự viết lo. Khi YouTube siết và chặn hết chúng thì yt-dlp gánh, vì
-# yt-dlp ra bản mới theo từng đợt siết, còn mã trong repo thì không. Thuần Python, không biên
-# dịch, không kéo gói nào đụng tới bản ghim fastapi và starlette ở trên (đã thử pip install).
-# Thiếu nó app vẫn chạy: nhánh yt-dlp tự tắt và chỉ ghi một dòng ghi chú.
-# Mức sàn ở đây quan trọng. yt-dlp giữ danh sách client InnerTube và phải theo kịp từng đợt
-# YouTube siết. Bản 2025.x không biết client `visionos` (lựa chọn số một mặc định năm 2026) mà
-# vẫn ghim `tv_embedded`, một cái tên đã bị xoá. Cài bản cũ thì coi như không có dự phòng. Máy
-# đã cài từ trước nên chạy luôn: pip install -U yt-dlp
+
+
+# ==== 4. Gói của từng tính năng =============================================================
+# Thiếu gói nào trong nhóm này thì app vẫn chạy; tính năng đó tự lùi về cách khác hoặc báo thiếu.
+
+# Đọc thành tiếng (giọng Edge).
+edge-tts>=7.0.0
+
+# Vẽ mã QR khi bật xác thực hai lớp (2FA). Thuần Python, không kéo gói nào. Không dùng `qrcode`
+# vì nó cần Pillow, một khối phải biên dịch nặng chỉ để vẽ ô đen trắng. Máy thiếu segno thì màn
+# bật 2FA cho nhập secret bằng tay.
+segno>=1.6,<2
+
+# uv không được app import: nó là trình chạy của các connector MCP khai `command: uvx` trong
+# system/mcp-catalog.json, gồm google-keep, google-sheets, google-search-console, google-ads và
+# tiktok-ads. `pip install uv` sinh sẵn lệnh `uvx` cho cả Docker lẫn máy cá nhân. Bỏ dòng này
+# là mấy connector đó chết lặng.
+uv>=0.5
+
+# Đổi App Password của Google thành master token ngay trên giao diện (server/cred_exchange.py),
+# nhờ vậy connector google-keep không bắt người dùng mở terminal. Kéo theo pycryptodomex,
+# requests, urllib3; đã thử `pip install --dry-run`, không đụng bản ghim fastapi, starlette.
+gpsoauth>=1.0
+
+# Đường dự phòng đọc phụ đề YouTube (server/youtube_read.py). Thường thì sáu client InnerTube tự
+# viết là đủ; khi YouTube siết chặn hết chúng thì yt-dlp gánh, vì yt-dlp ra bản mới theo từng đợt
+# siết còn mã trong kho thì không. Thuần Python, không đụng bản ghim ở trên (đã thử pip install).
+# Thiếu nó thì nhánh yt-dlp tự tắt và chỉ ghi một dòng ghi chú.
+# Mức sàn có ý nghĩa: bản 2025.x không biết client `visionos` (lựa chọn đầu tiên mặc định năm
+# 2026) mà vẫn ghim `tv_embedded`, một tên đã bị xoá, cài vào là coi như không có dự phòng. Máy
+# đã cài từ trước thì chạy: pip install -U yt-dlp
 yt-dlp>=2026.8.19
 
-# pypdf bóc chữ trong PDF cho tool naota_read_file (server/doc_text.py), để engine API và Ollama
-# chạy tại nhà đọc được PDF đính kèm, thay vì nhận về một đống dữ liệu nhị phân. Thuần Python,
-# giấy phép BSD, không kéo gói nào. Thiếu nó app vẫn chạy: đọc PDF sẽ trả một câu báo thiếu thư viện.
-# Bản 6.21.4 (2026-11-10): 6.18.1 có 21 cảnh báo, cùng một kiểu: một PDF dựng có chủ ý khiến bộ
-# đọc lặp mãi hoặc xin bộ nhớ không giới hạn. Naota đọc cả PDF do người lạ đưa (trang web, file
-# khách gửi), nên phải đi bản đã vá.
+# Bóc chữ trong PDF cho tool naota_read_file (server/doc_text.py), để engine API và Ollama tại
+# nhà đọc được PDF đính kèm chứ không nhận về một khối nhị phân. Thuần Python, giấy phép BSD.
+# Thiếu nó thì đọc PDF trả về một câu báo thiếu thư viện.
+# Ghim 6.21.4 (2026-11-10): bản 6.18.1 có 21 cảnh báo cùng một kiểu, PDF dựng có chủ ý làm bộ đọc
+# lặp mãi hoặc xin bộ nhớ không giới hạn. Naota đọc cả PDF của người lạ (trang web, file khách
+# gửi) nên phải đi bản đã vá.
 pypdf==6.21.4
 
-# File văn phòng (2026-12-09): các skill Word, Excel, PowerPoint của gói naota.hermes-office chạy
-# script bằng lệnh `python` trên PATH, tức là venv này (systemd, Docker và các trình mở trên máy
-# đều đặt .venv lên đầu). Thiếu ba gói dưới thì các skill đó hỏng ngay lần đầu, hoặc định chạy
-# pip install giữa lúc đang chat. Cả ba dùng giấy phép MIT, thuần Python, cộng thêm wheel của lxml
-# và Pillow. Đặt sàn và trần: chỉ nhận cùng một loạt phiên bản lớn.
+# File văn phòng (2026-12-09). Skill Word, Excel, PowerPoint của gói naota.hermes-office chạy
+# script bằng `python` trên PATH, tức là venv này (systemd, Docker và các trình mở trên máy đều
+# đặt .venv lên đầu). Thiếu ba gói này thì skill hỏng ngay lần đầu, hoặc tự chạy pip install giữa
+# lúc chat. Cả ba giấy phép MIT, thuần Python, cộng wheel của lxml và Pillow. Sàn và trần: chỉ
+# nhận trong một loạt bản lớn.
 python-docx>=1.1,<2
 openpyxl>=3.1,<4
 python-pptx>=1.0,<2

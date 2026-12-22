@@ -1,42 +1,50 @@
-# Thêm HTTPS cho Naota trên VPS chạy Docker, khi cổng 80 và 443 còn trống: Caddy đứng trước
-# Naota và xin chứng chỉ Let's Encrypt đúng lúc cần (on-demand).
+# HTTPS cho máy chạy MỘT BẢN NAOTA trên VPS chạy Docker, dùng khi cổng 80 và 443 của máy đang trống.
+# Caddy đứng trước Naota và chỉ xin chứng chỉ Let's Encrypt vào lúc có người mở tên miền
+# (on-demand TLS).
 #
-# Không phải khai tên miền khi khởi động. Tên miền gõ trong app (Cài đặt > Tên miền riêng). Lần
-# đầu có ai gọi tới một tên, Caddy hỏi /tls-check của Naota xem có đúng tên đó không rồi mới xin
-# chứng chỉ, nên người lạ trỏ tên miền bậy về IP này cũng không bắt được máy đi xin chứng chỉ.
-#
-# Các bước:
+# Cách bật:
 #   1) docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-#   2) Mở http://<ip-vps>:7777, vào Cài đặt > Tên miền riêng, nhập tên miền, bấm Lưu.
-#   3) Trỏ DNS theo hướng dẫn trong app (bản ghi A từ tên miền về <ip-vps>).
-#   4) Mở https://ten-mien-cua-ban. Chứng chỉ tự cấp, tự gia hạn.
+#   2) Vào http://<ip-vps>:7777, mở Cài đặt > Tên miền riêng, nhập tên miền và bấm Lưu.
+#   3) Tạo bản ghi DNS theo hướng dẫn trong app (bản ghi A từ tên miền về <ip-vps>).
+#   4) Mở https://ten-mien-cua-ban. Chứng chỉ tự cấp và tự gia hạn.
 #
-# Chỉ dùng cho máy chạy MỘT BẢN NAOTA. Caddy ở đây thuộc cùng project với Naota, mà một máy chỉ
-# có một cổng 443: bản Naota thứ hai bật file này sẽ kéo theo Caddy thứ hai, và con nào lên sau
-# thì hỏng. Nhiều bản, mỗi bản một tên miền, thì dùng docker-compose.proxy.yml cùng
-# docker-compose.multi.yml: một proxy chung cho cả VPS, đứng ngoài mọi bản, tự thấy bản mới qua
-# nhãn Docker.
+# Lúc khởi động không cần khai tên miền nào: tên miền nằm trong cài đặt của app. Mỗi lần gặp một
+# tên mới, Caddy hỏi /tls-check của Naota trước, Naota chỉ gật với đúng tên đã lưu. Vì vậy người lạ
+# trỏ tên miền bậy về IP này cũng không khiến máy đi xin chứng chỉ.
 #
-# Không dùng trên Docker Manager của Hostinger: proxy của Hostinger đã giữ 80 và 443, ở đó dùng
-# SSL Hostinger cấp (xem DEPLOY.md). Cần Docker Compose từ v2.23.1 cho configs.content; xem bản
-# đang có bằng `docker compose version`.
+# Không hợp với:
+#   - Máy chạy từ hai bản Naota trở lên. Caddy ở đây thuộc project của Naota, mà máy chỉ có một
+#     cổng 443; bản thứ hai bật file này là có Caddy thứ hai, con lên sau sẽ hỏng. Nhiều bản thì
+#     dùng docker-compose.proxy.yml (một proxy chung đứng ngoài mọi bản, tự thấy bản mới qua nhãn
+#     Docker) kèm docker-compose.multi.yml cho từng bản.
+#   - Docker Manager của Hostinger: proxy của Hostinger đã giữ 80 và 443, ở đó dùng SSL do
+#     Hostinger cấp (xem DEPLOY.md).
+#
+# configs.content cần Docker Compose v2.23.1 trở lên; kiểm bằng `docker compose version`.
 services:
-  # Service naota giữ nguyên. Server tự bật cookie Secure khi Host trùng tên miền đã lưu, nên
-  # không cần thêm biến môi trường nào.
+  # Service naota để nguyên như trong docker-compose.yml. Khi Host trùng tên miền đã lưu, server
+  # tự bật cookie Secure, nên không phải thêm biến môi trường nào.
   caddy:
     image: caddy:2-alpine
     container_name: naota-caddy
     restart: unless-stopped
     depends_on: [naota]
     ports: ["80:80", "443:443"]
+    volumes:
+      # Nơi giữ chứng chỉ đã cấp: khởi động lại không phải xin lần nữa.
+      - caddy-data:/data
+      - caddy-config:/config
     configs:
       - source: naota_caddyfile
         target: /etc/caddy/Caddyfile
-    volumes:
-      # Chứng chỉ đã cấp nằm ở đây, khởi động lại không phải xin lần nữa.
-      - caddy-data:/data
-      - caddy-config:/config
 
+volumes:
+  caddy-data:
+  caddy-config:
+
+# Caddyfile nhúng thẳng vào compose, khỏi phải tải thêm file. Khối đầu: hỏi Naota trước khi xin
+# chứng chỉ. Khối https: mọi tên đã được Naota gật đều chuyển về naota:7777. Khối http: đẩy sang
+# https.
 configs:
   naota_caddyfile:
     content: |
@@ -54,7 +62,3 @@ configs:
       http:// {
         redir https://{host}{uri}
       }
-
-volumes:
-  caddy-data:
-  caddy-config:

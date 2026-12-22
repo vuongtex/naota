@@ -1,54 +1,57 @@
-# Proxy dùng chung cho NHIỀU bản Naota trên cùng một VPS.
-# Mỗi máy chạy nó đúng MỘT lần, không phải mỗi bản một lần. Nó giữ cổng 80 và 443, xin và gia
-# hạn chứng chỉ Let's Encrypt, rồi chuyển từng tên miền về đúng bản Naota của tên miền đó.
+# Proxy HTTPS dùng chung khi một VPS chạy NHIỀU bản Naota, mỗi bản một tên miền.
 #
-# Vì sao tách thành file riêng: một máy chỉ có MỘT cổng 443. Caddy trong docker-compose.https.yml
-# nằm trong project của Naota, nên bản thứ hai sẽ dựng thêm một Caddy và một trong hai không
-# giành được cổng. Proxy phải đứng ngoài mọi bản.
+# Mỗi máy dựng nó đúng MỘT lần, không phải mỗi bản một lần. Proxy giữ cổng 80 và 443, xin và gia
+# hạn chứng chỉ Let's Encrypt, rồi đưa từng tên miền về đúng bản Naota mang tên miền đó.
+#
+# Tại sao là file riêng: máy chỉ có MỘT cổng 443. Caddy trong docker-compose.https.yml thuộc
+# project của Naota, nên bản thứ hai sẽ dựng thêm một Caddy và một trong hai không giành được
+# cổng. Proxy vì thế phải đứng ngoài mọi bản.
 #
 # Dựng một lần cho cả VPS:
 #   docker network create naota-web
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.proxy.yml
 #   docker compose -f docker-compose.proxy.yml -p naota-proxy up -d
 #
-# Sau đó mỗi bản chạy ở thư mục RIÊNG với .env riêng (cách làm trong docker-compose.multi.yml):
+# Xong thì mỗi bản Naota ở một thư mục riêng, có .env riêng (các bước trong
+# docker-compose.multi.yml), ví dụ:
 #   NAOTA_NAME=naota-shop     NAOTA_HOST_PORT=7777   DOMAIN_NAME=shop.tencuaban.com
 #   NAOTA_NAME=naota-ca-nhan  NAOTA_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
-# Proxy nhận ra các bản qua nhãn Docker, giống Traefik của Hostinger: thêm hay bỏ một bản không
-# phải sửa file này, cũng không phải khởi động lại proxy.
+# Proxy tìm các bản qua nhãn Docker (giống cách Traefik của Hostinger làm), nên thêm hay bớt một
+# bản không phải sửa file này, cũng không phải khởi động lại proxy.
 #
-# DNS: mỗi tên miền con một bản ghi A trỏ về IP của VPS. Chứng chỉ được cấp ở lần đầu mở tên miền.
+# DNS: mỗi tên miền con một bản ghi A về IP của VPS. Chứng chỉ được cấp ở lần đầu mở tên miền.
 #
-# Lưu ý: proxy đọc Docker socket (chỉ đọc) để xem nhãn của các container. Quyền này mạnh, cùng
-# loại với quyền Watchtower cần, nên chỉ chạy file này trên VPS của chính bạn.
+# Cần biết: proxy đọc Docker socket (chỉ đọc) để xem nhãn container. Đây là quyền mạnh, cùng loại
+# quyền Watchtower dùng, nên chỉ chạy file này trên VPS của chính bạn.
 services:
   proxy:
     image: lucaslorentz/caddy-docker-proxy:2.13-alpine
     container_name: naota-proxy
     restart: unless-stopped
     networks: [naota-web]
+    environment:
+      # Chỉ xét container nằm trên mạng naota-web, để không container nào khác của VPS bị đưa ra
+      # Internet nhầm.
+      CADDY_INGRESS_NETWORKS: naota-web
+      # Muốn Let's Encrypt gửi thư báo sắp hết hạn: bind-mount một Caddyfile chỉ có dòng
+      # `{ email ban@tencuaban.com }` và trỏ CADDY_DOCKER_CADDYFILE_PATH vào đó. Bỏ qua cũng được,
+      # chứng chỉ vẫn tự gia hạn.
     ports:
       - "80:80"
       - "443:443"
-      # HTTP/3 chạy trên UDP
-      - "443:443/udp"
-    environment:
-      # Chỉ xét container trên mạng này, để không container nào khác của VPS bị đưa ra Internet nhầm.
-      CADDY_INGRESS_NETWORKS: naota-web
-      # Muốn nhận thư báo hết hạn của Let's Encrypt: bind-mount một Caddyfile chỉ có dòng
-      # `{ email ban@tencuaban.com }` rồi trỏ CADDY_DOCKER_CADDYFILE_PATH vào đó. Không có thì
-      # mọi thứ vẫn chạy và vẫn tự gia hạn.
+      - "443:443/udp"   # cho HTTP/3
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Chứng chỉ đã cấp: giữ qua các lần khởi động lại, khỏi xin lại và khỏi chạm giới hạn số lần.
+      # Chứng chỉ đã cấp sống qua các lần khởi động lại: khỏi xin lại, khỏi chạm giới hạn số lần.
       - proxy-data:/data
       - proxy-config:/config
-
-networks:
-  naota-web:
-    name: naota-web
-    external: true
 
 volumes:
   proxy-data:
   proxy-config:
+
+# Mạng dựng sẵn bằng `docker network create naota-web`; các bản Naota cũng nối vào đây.
+networks:
+  naota-web:
+    name: naota-web
+    external: true
