@@ -60,7 +60,7 @@ Three things to know about 🗑:
 
 - For a real brain (🧠), it deletes the **whole** brain, not a single file. The confirmation explains that the brain goes into the **RECYCLE BIN (kept 30 days, then permanently deleted)** and that the deletion **SYNCS to every other machine**. You have to type the brain's name exactly.
 - For an external folder (📁), it only **takes it off the picker** and leaves the data on disk alone. The confirmation says this plainly.
-- The default brain cannot be deleted; Naota tells you the starting brain cannot be removed.
+- The brain that is the default cannot be deleted. To delete it, make another brain the default first.
 
 Do not mix this button up with the "Remove" button on each row inside the Documents page. More about brains and memory in [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
 

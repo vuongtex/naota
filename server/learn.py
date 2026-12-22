@@ -3365,8 +3365,8 @@ class LearnFeature:
                 )
             else:
                 note = localefmt.chu(
-                    '⚠ Chưa git được (thiếu git?) → auto sẽ tự hạ dry-run. ',
-                    '⚠ Could not set up git (git missing?) → auto falls back to dry-run. ',
+                    '⚠ Chưa git được (thiếu git?) → tự học vẫn ghi, nhưng không có nút hoàn tác. ',
+                    '⚠ Could not set up git (git missing?) → learning still writes, but without the undo button. ',
                 ) + str(outcome.get('error', ''))
             return {'ok': True, 'git': outcome, 'config': updated, 'note': note}
 

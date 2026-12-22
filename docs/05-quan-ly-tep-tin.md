@@ -56,7 +56,7 @@ Ba điều cần nhớ về nút 🗑:
 
 - Với brain thật (🧠), nút này xoá **cả brain**, không phải một file. Hộp xác nhận ghi rõ não sẽ được chuyển vào **THÙNG RÁC (giữ 30 ngày rồi tự xoá hẳn)**, và việc xoá sẽ **ĐỒNG BỘ sang mọi máy khác**. Phải gõ đúng tên brain mới xoá được.
 - Với mục thư mục ngoài (📁), nút này chỉ **gỡ khỏi danh sách chọn**, không đụng dữ liệu trên ổ đĩa. Hộp xác nhận ghi rõ "Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa."
-- Brain mặc định không xoá được. Naota báo "Không thể xoá Brain mặc định (não khởi đầu)."
+- Brain đang là mặc định thì không xoá được. Muốn xoá nó, đặt một brain khác làm mặc định trước.
 
 Đừng lẫn nút này với nút "Bỏ đi" ở từng dòng file trong trang Tài liệu. Về brain và bộ nhớ, xem [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
 

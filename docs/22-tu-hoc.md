@@ -36,7 +36,7 @@ Trang làm việc trên **brain đang chọn**. Đổi brain ở đầu màn hì
 
 Lần đầu bật, nút hiện "Đang tạo git..." một lát. Naota đang biến thư mục brain thành một kho git trên máy. Việc này chỉ làm một lần và **không đưa gì lên mạng**. Có git thì mỗi lần học là một commit, nên xem lại được và hoàn tác được bằng một nút.
 
-Xong thì dòng ghi chú dưới nút hiện kết quả thật, ví dụ "Đã git-init brain → auto-write an toàn/undo được.". Máy chưa cài git thì dòng đó bắt đầu bằng "⚠ Chưa git được (thiếu git?)". Câu này còn nói "auto sẽ tự hạ dry-run", nhưng đó là chữ cũ. Từ bản hiện tại, tự học **vẫn ghi file bình thường khi không có git**, chỉ mất nút hoàn tác một chạm và mất đường sao lưu. Xem mục "Máy chưa cài git thì sao" ở dưới.
+Xong thì dòng ghi chú dưới nút hiện kết quả thật, ví dụ "Đã git-init brain → auto-write an toàn/undo được.". Máy chưa cài git thì dòng đó bắt đầu bằng "⚠ Chưa git được (thiếu git?)". Khi đó tự học **vẫn ghi file bình thường**, chỉ mất nút hoàn tác một chạm và mất đường sao lưu. Xem mục "Máy chưa cài git thì sao" ở dưới.
 
 Bấm lần nữa để tắt. Trạng thái tắt được lưu ngay, không cần bấm Lưu cấu hình.
 
