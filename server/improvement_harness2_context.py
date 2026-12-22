@@ -7,8 +7,8 @@ name is checked, and so is the body of each file whose extension marks it as pla
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Mapping, Sequence
 
 # Fixed list: tests pin these exact strings and their order.
 GRADER_VERDICT_MARKERS: tuple[str, ...] = (

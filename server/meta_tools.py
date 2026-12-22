@@ -72,9 +72,9 @@ Rà `wiki/`: mâu thuẫn, thông tin cũ, trang mồ côi (không trang nào tr
 - `wiki/_open-questions.md` - câu hỏi wiki chưa trả lời đủ.
 - `wiki/_session-handoff.md` - trạng thái phiên đang làm, để ĐỔI MODEL HAY AI (Claude <-> Codex...) không đứt mạch. Ghi: mục tiêu, đã xong, đang làm, quyết định, chưa xác minh, bước tiếp, file liên quan. Xong thì đặt `status: clear`. AI nhận bàn giao đọc: file quy ước này -> handoff -> file được nhắc tới.
 
-## 6. Frontmatter
-Wiki: `type: wiki`, `status: active|draft|archived`, `tags: [wiki, <nhóm>]`, `created`, `updated`, `source: [[...]]`.
-Nguồn: `type: source`, `source_kind: article|book|podcast|video|own-note|screenshot|chat`, `status: unprocessed|processed`, `created`, `processed_at`, `wiki_links: [...]`, `url`.
+## 6. Khoá frontmatter
+Trang wiki: `type: wiki`, `status: active|draft|archived`, `tags: [wiki, <nhóm>]`, `created`, `updated`, `source: [[...]]`.
+Trang nguồn: `type: source`, `source_kind: article|book|podcast|video|own-note|screenshot|chat`, `status: unprocessed|processed`, `created`, `processed_at`, `wiki_links: [...]`, `url`.
 
 ## 7. Danh mục năng lực
 - `Naota/index.md` - danh mục MỌI năng lực (agents, skills, workflows, loops, lịch), tự sinh từ file (không sửa tay). Đọc để biết Naota đang có gì, và đọc TRƯỚC khi tạo năng lực mới để khỏi trùng. Đi song song với `wiki/index.md` (tri thức).
@@ -85,58 +85,39 @@ Nguồn: `type: source`, `source_kind: article|book|podcast|video|own-note|scree
 - Viết bằng ngôn ngữ ghi trong khối `# === NGÔN NGỮ ===` của prompt (mặc định tiếng Việt); code, tag và tên khoá frontmatter luôn bằng tiếng Anh. Giọng thực tế, ngắn gọn. KHÔNG dùng ký tự em dash.
 """
 
-_WIKI_INDEX = """# Wiki Index
+# The four wiki navigation pages. Their Vietnamese text lives in ONE place, the seed table of
+# brain_seed_i18n, because that module recognises an untouched page by comparing it character for
+# character; keeping a second copy here is exactly how the two used to drift apart. The module
+# constants (_WIKI_INDEX and friends) stay readable for callers and tests, resolved on first use.
+_WIKI_PAGES = (
+    ('index.md', 'wiki_index', '_WIKI_INDEX'),
+    ('log.md', 'wiki_log', '_WIKI_LOG'),
+    ('_open-questions.md', 'open_questions', '_OPEN_QUESTIONS'),
+    ('_session-handoff.md', 'session_handoff', '_SESSION_HANDOFF'),
+)
+_SEED_FOR_CONSTANT = {constant: seed for _file, seed, constant in _WIKI_PAGES}
 
-Catalog nội dung wiki (cập nhật mỗi lần INGEST). Đọc file này trước khi trả lời câu hỏi.
-
-_(Chưa có trang wiki nào. Thả source vào `sources/` rồi bảo Naota "tiêu hoá giúp tôi" để bắt đầu tích luỹ tri thức.)_
-"""
-
-_WIKI_LOG = """# Wiki Log
-
-Nhật ký thời gian (append-only). Mỗi entry: `## [YYYY-MM-DD] loại | tiêu đề` (loại: init/ingest/update/query/lint/migrate).
-"""
-
-_OPEN_QUESTIONS = """# Open Questions
-
-Câu hỏi wiki chưa trả lời đủ. Format mỗi dòng:
-- [ ] (YYYY-MM-DD) [[Chủ đề]]: câu hỏi/khoảng trống - status: open
-"""
-
-_SESSION_HANDOFF = """---
-type: session-handoff
-status: clear
-updated:
----
-
-# Session Handoff
-
-Trạng thái phiên hiện hành để chuyển giữa các AI/model mà không mất mạch. Cập nhật khi chuẩn bị đổi model hoặc dừng giữa việc dài.
-
-- **Mục tiêu:**
-- **Đã hoàn thành:**
-- **Đang làm:**
-- **Quyết định đã chốt:**
-- **Chưa xác minh:**
-- **Bước tiếp theo:**
-- **File liên quan:**
-"""
-
-
-# Where each starter file goes. The vault rules are planted twice at the brain root because Claude
-# Code looks for CLAUDE.md and Codex for AGENTS.md. The wiki pages are stored here in Vietnamese
-# and switched to the brain's language as they are written (brain_seed_i18n.chon).
+# The vault rules are planted twice at the brain root: Claude Code looks for CLAUDE.md, Codex for
+# AGENTS.md.
 _ROOT_RULE_FILES = ('CLAUDE.md', 'AGENTS.md')
-_WIKI_PAGES = {
-    'index.md': _WIKI_INDEX,
-    'log.md': _WIKI_LOG,
-    '_open-questions.md': _OPEN_QUESTIONS,
-    '_session-handoff.md': _SESSION_HANDOFF,
-}
+
+
+def _vietnamese_seed(seed: str) -> str:
+    # Imported at call time: importing brain_seed_i18n at module level closes an import cycle.
+    import brain_seed_i18n
+
+    return brain_seed_i18n.HAT_GIONG[seed]['vi']
+
+
+def __getattr__(name: str) -> str:
+    seed = _SEED_FOR_CONSTANT.get(name)
+    if seed is None:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    return _vietnamese_seed(seed)
 
 
 def _localised(content: str) -> str:
-    # Imported at call time: importing brain_seed_i18n at module level closes an import cycle.
+    """The Vietnamese page text switched to the brain's language."""
     import brain_seed_i18n
 
     return brain_seed_i18n.chon(content)
@@ -174,7 +155,10 @@ def ensure_brain_pattern(root: str, wiki_dir: str = '') -> dict:
     for name in _ROOT_RULE_FILES:
         if _write_if_missing(brain / name, lambda: _VAULT_SCHEMA):
             created.append(f'schema:{name}')
-    for name, text in _WIKI_PAGES.items():
-        if _write_if_missing(wiki / name, lambda text=text: _localised(text), make_folder=True):
+    for name, seed, _constant in _WIKI_PAGES:
+        def body(seed=seed):
+            return _localised(_vietnamese_seed(seed))
+
+        if _write_if_missing(wiki / name, body, make_folder=True):
             created.append(f'wiki:{name}')
     return {'created': created}
