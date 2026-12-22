@@ -11,6 +11,7 @@ from _paths import SERVER, main_family_source  # noqa: E402
 import asyncio
 import base64
 import itertools
+import contextlib
 import os
 import shutil
 import subprocess
@@ -20,10 +21,8 @@ import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ear-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channels  # noqa: E402,F401
 import conversations  # noqa: E402,F401

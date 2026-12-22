@@ -17,6 +17,7 @@ không đáp và nhật ký cũng không có dòng nào. Từ bản sửa này:
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
+import contextlib
 import os
 import sys
 import tempfile
@@ -24,10 +25,8 @@ import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-zalo-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channels  # noqa: E402,F401
 import chatbot_reply_policy as rp  # noqa: E402

@@ -12,7 +12,7 @@ import os
 import tempfile
 import time
 
-os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='zalo-file-state-')
+os.environ.update(NAOTA_STATE_DIR=tempfile.mkdtemp(prefix='naota-zalo-file-'))  # before zalo_* load
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch

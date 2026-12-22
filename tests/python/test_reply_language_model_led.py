@@ -41,10 +41,12 @@ ENV_LAYOUT = [
 for env_name, sub_path in ENV_LAYOUT:
     os.environ[env_name] = str(SCRATCH / sub_path)
 
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+_reconfigure_stdout = getattr(sys.stdout, 'reconfigure', None)
+if callable(_reconfigure_stdout):
+    try:
+        _reconfigure_stdout(encoding='utf-8')
+    except (OSError, ValueError):
+        pass
 
 import channel_context  # noqa: E402
 import context_compiler  # noqa: E402

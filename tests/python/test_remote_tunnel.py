@@ -32,10 +32,12 @@ os.environ['NAOTA_REQUIRE_LOGIN'] = '0'
 for leftover in ('NAOTA_ADMIN_PASSWORD', 'NAOTA_HOST', 'NAOTA_PORT'):
     os.environ.pop(leftover, None)
 
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+_reconfigure = getattr(sys.stdout, 'reconfigure', None)
+if _reconfigure is not None:
+    try:
+        _reconfigure(encoding='utf-8')
+    except (OSError, ValueError):
+        pass
 
 from fastapi.testclient import TestClient  # noqa: E402
 import config as c  # noqa: E402

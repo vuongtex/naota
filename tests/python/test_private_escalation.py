@@ -22,10 +22,11 @@ import tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-private-escalation-')
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+if hasattr(sys.stdout, 'reconfigure'):
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+    except (OSError, ValueError):
+        pass  # the console keeps its own encoding; labels may print as '?'
 
 import chatbot_log  # noqa: E402
 import chatbot_reply_policy as rp  # noqa: E402

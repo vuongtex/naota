@@ -15,7 +15,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+THIS_FILE = Path(__file__).resolve()
+ROOT = THIS_FILE.parent.parent.parent  # tests/python/<file> -> repo root
 sys.path.insert(0, str(ROOT / 'server'))
 import _paths  # noqa: E402,F401
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
