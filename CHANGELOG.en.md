@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.173.0] - 2026-12-22
+### Improved
+- **The last rewrite round: all of NAOTA's code is now NAOTA's own.** Server, dashboard, plugins, system skills, docs and tests. Everything works as before.
+- **Screen text rewritten to read more easily**, in both Vietnamese and English. Every button stays in the same place and does the same thing.
+- **Update copes with a future move of the code repository.** If the repository history is ever started over, your machine still gets new versions as usual, no reinstall needed.
+
 ## [1.172.0] - 2026-12-22
 ### Improved
 - **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.

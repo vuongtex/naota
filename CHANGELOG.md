@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.173.0] - 2026-12-22
+### Cải thiện
+- **Lượt viết lại cuối cùng: toàn bộ mã của NAOTA giờ là của riêng NAOTA.** Máy chủ, giao diện, plugin, kỹ năng hệ thống, tài liệu và bộ kiểm. Bạn dùng y như cũ.
+- **Chữ trên màn hình được viết lại cho dễ đọc hơn**, cả tiếng Việt lẫn tiếng Anh. Nút nào vẫn nằm đúng chỗ đó, làm đúng việc đó.
+- **Nút Cập nhật chịu được việc kho mã chuyển nhà sau này.** Nếu lịch sử kho mã được làm lại từ đầu, máy của bạn vẫn nhận bản mới như thường, không phải cài lại.
+
 ## [1.172.0] - 2026-12-22
 ### Cải thiện
 - **Mã của NAOTA được viết lại thêm một lượt nữa**: máy chủ, giao diện, plugin, bộ kiểm, tài liệu và công cụ. Bạn dùng y như cũ, không nút hay chữ nào đổi.
