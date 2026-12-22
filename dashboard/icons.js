@@ -137,9 +137,10 @@
 			title: el.getAttribute('data-ic-title') || '',
 		});
 		var svg = parsed.firstElementChild;
+		var holder = el.parentNode;
 		if (!svg) return;
-		if (el.id) svg.id = el.id;
-		if (el.parentNode) el.parentNode.replaceChild(svg, el);
+		if (el.id) svg.id = el.id; // the id stays findable for code that looked the placeholder up
+		if (holder) holder.replaceChild(svg, el);
 	}
 
 	// ---- Channel marks (Telegram, Zalo, Messenger...) -----------------------------------------
@@ -285,14 +286,17 @@
 		);
 	}
 
-	function kenhNhan(id) {
+	// The channel's display name: its own mark's label, else a name a Store pack gave it, else ''.
+	function channelName(id) {
 		var key = channelKey(id);
-		return CHANNELS[key] ? CHANNELS[key].nhan : NAMES[key] || '';
+		if (CHANNELS[key]) return CHANNELS[key].nhan;
+		return NAMES[key] || '';
 	}
 
-	function kenhMau(id) {
+	// The brand colour behind a channel's mark ('' for a channel without one).
+	function channelColour(id) {
 		var mark = CHANNELS[channelKey(id)];
-		return mark ? mark.mau : '';
+		return (mark && mark.mau) || '';
 	}
 
 	// learnChannels(list): take in channels this file does not draw (Store pack channels). The
@@ -301,13 +305,14 @@
 	// A channel may also carry `network_logos` (#1633: Shopee, Lazada, TikTok Shop... through a
 	// Store pack); those are learnt the same way, and an entry without a logo only gives its network
 	// a display name for kenhNhan.
-	function learnChannels(list, networks) {
-		var items = list || [];
-		for (var i = 0; i < items.length; i++) learnOne(items[i], networks);
+	function learnPackChannels(list, networks) {
+		Array.prototype.forEach.call(list || [], function (item) {
+			learnOne(item, networks);
+		});
 	}
 
 	function learnOne(item, isNetwork) {
-		if (item && Array.isArray(item.network_logos)) learnChannels(item.network_logos, true);
+		if (item && Array.isArray(item.network_logos)) learnPackChannels(item.network_logos, true);
 		var id = channelKey(item && (item.logo || item.id));
 		if (!id || CHANNELS[id]) return;
 		if (item.logo_svg) {
@@ -323,39 +328,34 @@
 	}
 
 	// ---- Public surface ------------------------------------------------------------------------
+	// The names other files call are part of the contract: kenh/kenhNhan/kenhMau/kenhDS are read
+	// all over the dashboard, ok is okMsg.
+	function keysOf(table) {
+		return Object.keys(table);
+	}
+
 	window.ic = ic;
 	window.Icons = {
-		ic: ic,
-		msg: msg,
-		warn: warn,
-		ok: okMsg,
-		esc: esc,
-		has: has,
-		render: render,
-		kenh: kenh,
-		kenhNhan: kenhNhan,
-		kenhMau: kenhMau,
-		learnChannels: learnChannels,
-		kenhDS: function () {
-			return Object.keys(CHANNELS);
-		},
-		missing: function () {
-			return Object.keys(reported);
-		},
-		count: function () {
-			return Object.keys(RAW).length;
-		},
-		// Every vendored icon name, sorted, for the places where the owner picks an icon (the chat
-		// and project icon picker), so they too go through this layer.
+		// function icons
+		ic: ic, msg: msg, warn: warn, ok: okMsg, esc: esc, has: has, render: render,
+		missing: function () { return keysOf(reported); },
+		count: function () { return keysOf(RAW).length; },
+		// Every vendored icon name, sorted: the chat and project icon pickers list them from here
+		// instead of reading the vendored set themselves.
 		names: function () {
 			return Object.keys(RAW).sort();
 		},
+		// channel marks
+		kenh: kenh, kenhNhan: channelName, kenhMau: channelColour, learnChannels: learnPackChannels,
+		kenhDS: function () { return keysOf(CHANNELS); },
 	};
 
-	// Static placeholders in the page are swapped once the document is parsed.
-	if (document.readyState !== 'loading') render();
-	else
-		document.addEventListener('DOMContentLoaded', function () {
-			render();
-		});
+	// <i data-ic> placeholders written straight into index.html are swapped as soon as the page has
+	// been parsed (at once if that already happened). The wrapper keeps the event object from being
+	// taken for a root element.
+	function renderPage() {
+		render();
+	}
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderPage);
+	else renderPage();
 })();
