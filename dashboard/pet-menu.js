@@ -43,31 +43,31 @@
 	}
 	// The ids must be the same as KNOWN_ACTIONS in server/pet_menu.py (tests/js/test_pet_menu.js checks).
 	var CATALOG = [
-		action('chat', 'pet.menu.chat', 'Chat', 'message-circle', 'page.chat.sub'),
-		action('agent', 'pet.menu.agent', 'Partners', 'bot', 'petmenu.sub.agent'),
-		action('workflow', 'pet.menu.workflow', 'Workflows', 'workflow', 'petmenu.sub.workflow'),
+		action('chat', 'pet.menu.chat', 'Talk', 'message-circle', 'page.chat.sub'),
+		action('agent', 'pet.menu.agent', 'Assistants', 'bot', 'petmenu.sub.agent'),
+		action('workflow', 'pet.menu.workflow', 'Job chains', 'workflow', 'petmenu.sub.workflow'),
 		action('mic', 'petmenu.mic_label', 'Mic on / off', 'mic', 'petmenu.sub.mic'),
 		action('pet', 'pet.menu.settings', 'Avatar settings', 'settings', 'page.pet.sub'),
-		action('teams', 'pet.menu.teams', 'Team chat', 'users', 'page.teams.sub'),
+		action('teams', 'pet.menu.teams', 'Group chat', 'users', 'page.teams.sub'),
 		page('home', 'page.home.label', 'Graph', 'page.home.sub'),
-		page('files', 'page.files.label', 'Files', 'page.files.sub'),
-		page('learn', 'page.learn.label', 'Self-learning', 'page.learn.sub'),
-		page('conversations', 'page.conversations.label', 'Chatbot', 'page.conversations.sub'),
-		page('skills', 'page.skills.label', 'Skills', 'page.skills.sub'),
+		page('files', 'page.files.label', 'Documents', 'page.files.sub'),
+		page('learn', 'page.learn.label', 'Memory', 'page.learn.sub'),
+		page('conversations', 'page.conversations.label', 'Chatbots', 'page.conversations.sub'),
+		page('skills', 'page.skills.label', 'Know-how', 'page.skills.sub'),
 		page('plugins', 'page.plugins.label', 'Plugins', 'page.plugins.sub'),
-		page('terminal', 'page.terminal.label', 'Terminal', 'page.terminal.sub'),
+		page('terminal', 'page.terminal.label', 'Command line', 'page.terminal.sub'),
 		page('tasks', 'page.tasks.label', 'Tasks', 'page.tasks.sub'),
 		page('webhooks', 'page.webhooks.label', 'Webhooks', 'page.webhooks.sub'),
 		page('mcp', 'page.mcp.label', 'Connections', 'page.mcp.sub'),
 		page('packs', 'page.packs.label', 'Naota Store', 'page.packs.sub'),
-		page('channels', 'page.channels.label', 'Admin channels', 'page.channels.sub'),
-		page('logins', 'page.logins.label', 'Cookies', 'page.logins.sub'),
+		page('channels', 'page.channels.label', 'My channels', 'page.channels.sub'),
+		page('logins', 'page.logins.label', 'Saved logins', 'page.logins.sub'),
 		page('models', 'page.models.label', 'Models', 'page.models.sub'),
-		page('settings', 'page.settings.label', 'Settings', ''),
-		page('share', 'page.share.label', 'Share links', 'page.share.sub'),
-		page('account', 'page.account.label', 'Account', 'page.account.sub'),
-		page('usage', 'page.usage.label', 'Usage', 'page.usage.sub'),
-		page('logs', 'page.logs.label', 'Updates', 'page.logs.sub'),
+		page('settings', 'page.settings.label', 'Preferences', ''),
+		page('share', 'page.share.label', 'Shared links', 'page.share.sub'),
+		page('account', 'page.account.label', 'My account', 'page.account.sub'),
+		page('usage', 'page.usage.label', 'Usage stats', 'page.usage.sub'),
+		page('logs', 'page.logs.label', 'What\'s new', 'page.logs.sub'),
 	];
 	var FEATURES = CATALOG.reduce(function (byId, feature) {
 		byId[feature.id] = feature;
@@ -225,8 +225,8 @@
 		if (feature.id !== 'mic' || !ctx || !ctx.forMenu) return named;
 		// In the pet's own menu the mic row says what pressing it will do.
 		return ctx.mic
-			? t('pet.menu.mic_off', null, 'Turn mic off')
-			: t('pet.menu.mic_on', null, 'Turn mic on');
+			? t('pet.menu.mic_off', null, 'Mic off')
+			: t('pet.menu.mic_on', null, 'Mic on');
 	}
 	// {id, gone, label, sub, icon (svg), why}. `ctx.mic` means the mic is on right now.
 	function describe(id, ctx) {
@@ -479,7 +479,7 @@
 						'gcard-btn ghost pm-reload',
 						'data-pm-reload',
 						false,
-						esc(t('petmenu.reload', null, 'Reload')),
+						esc(t('petmenu.reload', null, 'Refresh')),
 					)
 				: '';
 			return badge + ' ' + esc(notice.text) + again;
@@ -516,20 +516,20 @@
 		function actionsHtml(frozen) {
 			var unchanged = !edited();
 			var saveLabel = busy
-				? t('petmenu.saving', null, 'Saving...')
-				: t('petmenu.save', null, 'Save changes');
+				? t('petmenu.saving', null, 'Saving now...')
+				: t('petmenu.save', null, 'Save edits');
 			var parts = [
 				button(
 					'gcard-btn ghost',
 					'data-pm-add',
 					frozen || busy,
-					icon('plus') + ' ' + esc(t('petmenu.add', null, 'Add feature')),
+					icon('plus') + ' ' + esc(t('petmenu.add', null, 'Add a feature')),
 				),
 				button(
 					'gcard-btn ghost',
 					'data-pm-cancel',
 					unchanged || busy,
-					esc(t('petmenu.cancel', null, 'Discard changes')),
+					esc(t('petmenu.cancel', null, 'Revert changes')),
 				),
 				button('gcard-btn', 'data-pm-save', unchanged || busy || frozen, esc(saveLabel)),
 			];
@@ -539,7 +539,7 @@
 						'gcard-btn ghost',
 						'data-pm-reload',
 						false,
-						esc(t('petmenu.reload', null, 'Reload')),
+						esc(t('petmenu.reload', null, 'Refresh')),
 					),
 				);
 			return '<div class="nhap-lam pm-actions">' + parts.join('') + '</div>';
@@ -814,7 +814,7 @@
 			var item = describe(feature.id);
 			var added = draft.indexOf(feature.id) >= 0;
 			var off = added || !!item.why;
-			var tag = added ? t('petmenu.added', null, 'Added') : item.why;
+			var tag = added ? t('petmenu.added', null, 'Already in') : item.why;
 			var opening =
 				'<button type="button" class="chonnao-hang pm-opt' +
 				(off ? ' pm-off' : '') +
@@ -827,7 +827,7 @@
 			return opening + nameBlock(item.icon, item.label, 'pm-sub', item.sub) + badge + '</button>';
 		}
 		function pickerHtml(title) {
-			var search = esc(t('petmenu.search', null, 'Search by name'));
+			var search = esc(t('petmenu.search', null, 'Find by name'));
 			return [
 				'<div class="mdon-hop xepl-hop pm-pick" role="dialog" aria-modal="true" aria-label="' +
 					esc(title) +
@@ -853,7 +853,7 @@
 			var overlay = document.createElement('div');
 			overlay.id = 'petMenuPick';
 			overlay.className = 'mdon-phu2 open';
-			overlay.innerHTML = pickerHtml(t('petmenu.add', null, 'Add feature'));
+			overlay.innerHTML = pickerHtml(t('petmenu.add', null, 'Add a feature'));
 			document.body.appendChild(overlay);
 			var list = overlay.querySelector('.pm-pick-list');
 			var query = overlay.querySelector('[data-pm-q]');

@@ -7,6 +7,9 @@ const picker = require('../../dashboard/brain-picker.js');
 
 const DASHBOARD = path.resolve(__dirname, '../../dashboard');
 const dashboardFile = (name) => fs.readFileSync(path.join(DASHBOARD, name), 'utf8');
+// Fallback labels in the source must be the English dictionary's text for the same key.
+const enDict = JSON.parse(dashboardFile('i18n/en.json'));
+const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Every case runs on its own, so one failure still lets the rest report.
 function runCase(label, body) {
@@ -83,7 +86,11 @@ runCase('a star turns any other brain into the default; the default row shows it
   );
   assert.ok(
     pickerSource.includes("actBtn('delete', 'trash-2', deleteLabel, isDefault)") &&
-      /const deleteLabel = isDefault[\s\S]{0,200}: t\('bpick\.delete', null, 'Delete'\);/.test(pickerSource),
+      new RegExp(
+        "const deleteLabel = isDefault[\\s\\S]{0,200}: t\\('bpick\\.delete', null, '" +
+          reEsc(enDict['bpick.delete']) +
+          "'\\);",
+      ).test(pickerSource),
     'delete is disabled on the default row',
   );
 });

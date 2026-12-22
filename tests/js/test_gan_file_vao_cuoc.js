@@ -272,9 +272,11 @@ function checkLabelsAndRows() {
   const emptyText = VI['cts.files_empty'] || '';
   check(
     'ô rỗng chỉ luôn đường thêm vào chứ không chỉ báo trống',
-    /Thêm tài liệu/.test(emptyText) &&
+    !!VI['proj.add_doc'] &&
+      emptyText.includes(VI['proj.add_doc']) &&
       /link/.test(emptyText) &&
-      VI['proj.add_doc'] === 'Thêm tài liệu',
+      !!EN['proj.add_doc'] &&
+      (EN['cts.files_empty'] || '').includes(EN['proj.add_doc']),
   );
   // A detected link shows its clickable address on the NAME line; the line below only says who
   // sent it. Putting the address on both lines makes a 40px row say the same thing twice.

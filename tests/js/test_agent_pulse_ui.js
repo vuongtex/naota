@@ -14,6 +14,7 @@ const P = require(path.join(ROOT, 'dashboard', 'agent-pulse.js'));
 const SEEN = require(path.join(ROOT, 'dashboard', 'pulse-seen.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
+const { chuVi, coDauViet } = require('./_i18n_chu');
 const read = (f) => fs.readFileSync(path.join(ROOT, 'dashboard', f), 'utf8');
 
 let fails = 0;
@@ -142,7 +143,9 @@ check(
 );
 check(
   'bảng: đổi nhịp gần đây có trước/sau, lý do, nguồn; chỉ lần chưa quay lại có nút Quay lại',
-  h.includes(vi['pulse.tier_3'] + ' → ' + vi['pulse.tier_2']) &&
+  h.includes(
+    chuVi('pulse.change_line', { before: vi['pulse.tier_3'], after: vi['pulse.tier_2'] }),
+  ) &&
     h.includes(vi['pulse.reason.helpful']) &&
     h.includes(vi['pulse.by_schedule']) &&
     /data-pulse-act="revert" data-ev="7"/.test(h) &&
@@ -544,7 +547,7 @@ const fakeTimers = () => new ManualClock();
   check('mọi khoá i18n dùng tới có ở cả vi và en', miss.length === 0, miss.join(', '));
   check(
     'chữ tiếng Việt có dấu (không chữ không dấu)',
-    vi['pulse.btn.wake'] === 'Đánh thức' && vi['pulse.state.slowed'] === 'Giảm nhịp',
+    ['pulse.btn.wake', 'pulse.state.slowed'].every((k) => coDauViet(vi[k])),
   );
   const dashes = Object.entries(vi)
     .concat(Object.entries(en))

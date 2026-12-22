@@ -121,17 +121,26 @@
 	// ---------------------------------------------------------------------------------------
 
 	// A team whose name already starts with the word "Team" must not read "Team Team QA".
+	// The label may open with more than the word itself ("From team {name}"): the word is the
+	// last one before the name.
+	function lastWord(label) {
+		var words = label.trim().toLowerCase().split(/\s+/);
+		return words[words.length - 1] || '';
+	}
 	function teamWord() {
-		return say('ajobs.src.team', { name: '' }).trim().toLowerCase();
+		return lastWord(say('ajobs.src.team', { name: '' }));
 	}
 	function namedWithTeamWord(name, word) {
 		return !!word && name.toLowerCase().indexOf(word + ' ') === 0;
 	}
-	// "Team {name}" label.
-	function teamLabel(raw) {
+	// "Team {name}" label. A destination (where the result goes) reads with its own key,
+	// so "send the result to" never shows the "from team" wording of a job's source.
+	function teamLabel(raw, key) {
 		var name = String(raw || '');
-		if (namedWithTeamWord(name, teamWord())) return name;
-		return say('ajobs.src.team', { name: name });
+		var labelKey = key || 'ajobs.src.team';
+		var word = lastWord(say(labelKey, { name: '' }));
+		if (namedWithTeamWord(name, word)) name = name.slice(word.length + 1);
+		return say(labelKey, { name: name });
 	}
 	// The name without its leading "Team", for sentences that already say "team {team}".
 	function bareTeam(raw) {
@@ -143,9 +152,7 @@
 	function sourceText(job) {
 		if (job.source !== 'team') return say(SOURCE_LABEL[job.source] || 'ajobs.src.chat');
 		var name = String(job.source_label || '');
-		var word = teamWord();
-		if (word && name.toLowerCase().indexOf(word) === 0) return name;
-		return say('ajobs.src.team', { name: name });
+		return say('ajobs.src.team', { name: bareTeam(name) });
 	}
 
 	function secondsSince(ts, nowSec) {
@@ -1122,7 +1129,7 @@
 		var team = firstWhere(data && data.teams, function (each) {
 			return each.team_id === teamId;
 		});
-		return teamLabel(team ? team.name : teamId);
+		return teamLabel(team ? team.name : teamId, 'ajobs.dest_team');
 	}
 	function verifierName(ui) {
 		var agent = firstWhere(ui.agents, function (each) {
@@ -1218,7 +1225,7 @@
 					'"' +
 					selected +
 					'>' +
-					escapeHtml(teamLabel(team.name)) +
+					escapeHtml(teamLabel(team.name, 'ajobs.dest_team')) +
 					'</option>'
 				);
 			})

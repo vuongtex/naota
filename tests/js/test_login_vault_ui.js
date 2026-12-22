@@ -17,6 +17,7 @@ global.window = {
   ic: (n) => '<i:' + n + '>',
 };
 const LV = require('../../dashboard/login-vault.js');
+const T = (k, v) => window.t(k, v);
 
 const fails = [];
 function check(name, cond) {
@@ -43,12 +44,12 @@ let h = LV.cardHtml(base, NOW);
 check('card escapes the name', h.includes('Shopee &lt;b&gt;') && !h.includes('Shopee <b>'));
 check(
   'card shows the status in words',
-  h.includes('Còn đăng nhập') && h.includes('class="khoa-st ok"'),
+  h.includes(T('lv.st_ok')) && h.includes('class="khoa-st ok"'),
 );
 check('card shows the domains', h.includes('<span>shopee.vn</span>'));
 check(
   'card shows how many cookies, not their values',
-  h.includes('12 cookie') && !/value|SPC_/i.test(h),
+  h.includes(T('lv.count', { n: 12 })) && !/value|SPC_/i.test(h),
 );
 check('switch is on when Naota may use it', /data-act="toggle" checked/.test(h));
 check(
@@ -72,10 +73,10 @@ check(
   h.includes('class="khoa-st bad"') && h.includes('Trang chuyển về màn đăng nhập'),
 );
 
-check('expiry: plain date', LV.expiryText(base, NOW).startsWith('Hạn tới'));
+check('expiry: plain date', LV.expiryText(base, NOW).startsWith(T('lv.exp_date').split('{d}')[0]));
 check(
   'expiry: soon',
-  LV.expiryText(Object.assign({}, base, { expires_at: NOW + 3 * 86400 }), NOW) === 'Còn 3 ngày',
+  LV.expiryText(Object.assign({}, base, { expires_at: NOW + 3 * 86400 }), NOW) === T('lv.exp_soon', { n: 3 }),
 );
 check(
   'expiry: past',
@@ -216,8 +217,11 @@ check(
 );
 check('sidebar: logins has the cookie icon', /logins: ['"]cookie['"]/.test(cons));
 check(
-  'page is called Phiên đăng nhập / Cookies',
-  VI['page.logins.label'] === 'Phiên đăng nhập' && EN['page.logins.label'] === 'Cookies',
+  'page is called Phiên đăng nhập / an English name',
+  VI['page.logins.label'] === 'Phiên đăng nhập' &&
+    !!EN['page.logins.label'] &&
+    EN['page.logins.label'] !== VI['page.logins.label'] &&
+    /^[\x20-\x7e]+$/.test(EN['page.logins.label']),
 );
 check(
   'cookie and file-up icons are vendored',

@@ -70,6 +70,7 @@ const team = {
 };
 
 const html = TM.teamTabHtml(team, [], {});
+const head = (k) => html.indexOf('class="doi-qhead">' + T(k));
 const count = (h, re) => (h.match(re) || []).length;
 
 check(
@@ -87,9 +88,13 @@ check(
 );
 check(
   'the goal comes right after the members, before the other choices',
-  html.indexOf(T('teams.tab_members')) < html.indexOf(T('teams.md.title')) &&
-    html.indexOf(T('teams.md.title')) < html.indexOf(T('teams.level_title')) &&
-    html.indexOf(T('teams.level_title')) < html.indexOf(T('teams.tab_team')),
+  // Find each section by its heading (class doi-qhead), not by the bare words: a short title such as
+  // the team one can also turn up inside a member's role or an option label higher up.
+  head('teams.tab_members') !== -1 &&
+    head('teams.tab_members') < head('teams.md.title') &&
+    head('teams.md.title') < head('teams.level_title') &&
+    head('teams.level_title') < head('teams.tab_team'),
+  [head('teams.tab_members'), head('teams.md.title'), head('teams.level_title'), head('teams.tab_team')].join(','),
 );
 check(
   'no usage line, no limit numbers, no acceptance form, no detailed rights, no reply log',

@@ -12,6 +12,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const S = require('../../dashboard/chat-slash.js');
 const L = require('../../dashboard/chat-lenh.js');
+const { chuVi } = require('./_i18n_chu');
 
 let fails = [];
 function check(name, cond) {
@@ -336,7 +337,7 @@ check(
       h.includes('còn 8 đơn') &&
       h.includes('muctieu-vong-dung') &&
       !h.includes('disabled') &&
-      h.includes('Tắt mục tiêu')
+      h.includes('>' + chuVi('lenh.goal_stop_btn') + '</button>')
     );
   })(),
 );

@@ -59,11 +59,15 @@ check(
 );
 check(
   'nhãn tab: Hội thoại, Bot, Kênh, Thống kê (vi, en); khoá tab cũ đã bỏ',
-  VI['ib.tab_inbox'] === 'Hội thoại' &&
-    VI['ht.tab_bot'] === 'Bot' &&
-    EN['ht.tab_bot'] === 'Bots' &&
-    VI['ib.tab_kenh'] === 'Kênh' &&
-    VI['ib.tab_stats'] === 'Thống kê' &&
+  // Each tab reads its label from its own key, and that key has real text in both languages.
+  /inbox: \['ib\.tab_inbox',/.test(CV) &&
+    /bot: \['ht\.tab_bot',/.test(CV) &&
+    /kenh: \['ib\.tab_kenh',/.test(CV) &&
+    /thongke: \['ib\.tab_stats',/.test(CV) &&
+    ['ib.tab_inbox', 'ht.tab_bot', 'ib.tab_kenh', 'ib.tab_stats'].every(
+      (k) => String(VI[k] || '').trim() !== '' && String(EN[k] || '').trim() !== '',
+    ) &&
+    new Set(['ib.tab_inbox', 'ht.tab_bot', 'ib.tab_kenh', 'ib.tab_stats'].map((k) => VI[k])).size === 4 &&
     !('ht.tab_kenh' in VI) &&
     !('ht.tab_chatbot' in VI) &&
     !('ht.tab_kenh' in EN) &&

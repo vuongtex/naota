@@ -58,7 +58,18 @@ check(
     'UI đổi NamMinh thành Nam Minh nhưng giữ mã Edge',
     voice_kept('qs.voice_opt_namminh', 'Nam Minh', 'vi-VN-NamMinhNeural'),
 )
-check('card tên miền có hành động lưu và kiểm tra rõ ràng', 'Lưu &amp; kiểm tra' in INDEX)
+# Chữ của nút đã sang từ điển (khoá qs.domain_save). Nút #luuDomain phải gọi đúng khoá, chữ mặc định
+# trong HTML phải khớp vi.json (đã thoát &), và câu trong khoá phải nói cả hai việc: lưu VÀ kiểm.
+_save_label = VI.get('qs.domain_save', '')
+check(
+    'card tên miền có hành động lưu và kiểm tra rõ ràng',
+    bool(_save_label)
+    and 'id="luuDomain" data-i18n="qs.domain_save">'
+    + _save_label.replace('&', '&amp;')
+    + '</button>'
+    in INDEX
+    and all(word in _save_label.lower() for word in ('lưu', 'kiểm')),
+)
 check(
     'card có hai link tài liệu',
     all(link in INDEX for link in ('docs/15-thuong-hieu-ten-mien.md', 'DEPLOY.md')),
@@ -73,7 +84,7 @@ def step_shown(number, key, sentence):
 
 
 WIZARD_STEPS = (
-    (1, 'brand.step1_title', 'Lưu tên miền'),
+    (1, 'brand.step1_title', 'tên miền'),
     (2, 'brand.step2_title', 'DNS'),
     (3, 'brand.step3_title', 'HTTPS'),
 )

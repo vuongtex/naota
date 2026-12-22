@@ -520,10 +520,15 @@ check(
 # holds keys and window.t() resolves them when drawing. Both halves are checked: app.js points the
 # bot path at the right key, and the key carries the right words.
 vi_words = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
+en_words = json.loads((ROOT / 'dashboard' / 'i18n' / 'en.json').read_text(encoding='utf-8'))
 app_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
+# The key must say "bot" in Vietnamese words of its own (not the English label copied over).
+bot_label = vi_words.get('app.ctx_bot', '')
 check(
     'giao diện có nhãn tiếng Việt cho đường bot',
-    "bot: 'app.ctx_bot'" in app_js and vi_words.get('app.ctx_bot') == 'Bot chuyên trách',
+    "bot: 'app.ctx_bot'" in app_js
+    and 'bot' in bot_label.lower()
+    and bot_label != en_words.get('app.ctx_bot'),
 )
 
 # Measured, not claimed: a bot prompt must be clearly smaller than the extra-saving capsule. That

@@ -81,8 +81,8 @@
 		if (mark) button.innerHTML = mark;
 		button.classList.add(copied ? OK_CLASS : FAIL_CLASS);
 		button.title = copied
-			? label('common.copied', 'Copied')
-			: label('common.copy_fail', 'Could not copy');
+			? label('common.copied', 'Copied it')
+			: label('common.copy_fail', 'Copy didn\'t work');
 		clearTimeout(button._copyFlashTimer);
 		button._copyFlashTimer = setTimeout(function () {
 			button.innerHTML = original;

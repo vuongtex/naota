@@ -7,6 +7,8 @@ const vm = require('vm');
 
 const dashboardDir = path.resolve(__dirname, '..', '..', 'dashboard');
 const pickerSource = fs.readFileSync(path.join(dashboardDir, 'tz-picker.js'), 'utf8');
+// The module's own English fallback labels must match the English dictionary, key by key.
+const en = JSON.parse(fs.readFileSync(path.join(dashboardDir, 'i18n', 'en.json'), 'utf8'));
 
 let failureCount = 0;
 function check(label, passed) {
@@ -55,9 +57,13 @@ check(
 );
 check(
   'the list opens with a suggestions group',
-  tokyoHtml.indexOf('<optgroup label="Suggested">') === 0,
+  !!en['tz.group_suggested'] &&
+    tokyoHtml.indexOf('<optgroup label="' + en['tz.group_suggested'] + '">') === 0,
 );
-check('the complete list follows', tokyoHtml.includes('<optgroup label="All timezones">'));
+check(
+  'the complete list follows',
+  !!en['tz.group_all'] && tokyoHtml.includes('<optgroup label="' + en['tz.group_all'] + '">'),
+);
 
 const optionValues = tokyoHtml.match(/<option value="([^"]+)"/g) || [];
 check(

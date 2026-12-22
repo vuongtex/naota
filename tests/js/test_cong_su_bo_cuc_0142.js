@@ -51,7 +51,10 @@ function checkLastMessageTime() {
   const seconds = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi).getTime() / 1000;
   const today = shortTime(seconds(2026, 9, 14, 9, 5), now);
   check('today: hour:minute', today === '09:05', today);
-  check('yesterday: the word Hôm qua', shortTime(seconds(2026, 9, 13, 23, 59), now) === 'Hôm qua');
+  check(
+    'yesterday: the word Hôm qua (ws.yesterday)',
+    !!vi['ws.yesterday'] && shortTime(seconds(2026, 9, 13, 23, 59), now) === vi['ws.yesterday'],
+  );
   check(
     'older: day/month, with the year when it differs',
     shortTime(seconds(2026, 8, 30, 8, 0), now) === '30/09' &&

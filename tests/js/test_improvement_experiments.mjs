@@ -43,6 +43,10 @@ const source = fs.readFileSync(file, 'utf8');
 const EN_DICT = JSON.parse(
   fs.readFileSync(new URL('../../dashboard/i18n/en.json', import.meta.url)),
 );
+const VI_DICT = JSON.parse(
+  fs.readFileSync(new URL('../../dashboard/i18n/vi.json', import.meta.url)),
+);
+const DICTS = { vi: VI_DICT, en: EN_DICT };
 const malicious = '<img src=x onerror=attack()> [x](javascript:attack())';
 async function fixture(lang = 'en', options = {}) {
   const dict = JSON.parse(
@@ -305,7 +309,7 @@ for (const lang of ['vi', 'en']) {
   assert.equal(f.calls.at(-1).body, null);
   const revoke = f.calls.find((x) => x.path.endsWith('/compose-revoke'));
   assert.equal(revoke.body.expected_generation, 1);
-  assert.ok(f.text().includes(lang === 'vi' ? 'Đã thu hồi' : 'Revoked'));
+  assert.ok(f.text().includes(DICTS[lang]['improve.consent_revoked']));
   f.mounted.dispose();
   assert.equal(f.text(), '');
 }
@@ -446,7 +450,7 @@ const recoveryCases = [
         try {
           await f.find('compose-revoke-consent-one').onclick();
           assert.ok(
-            f.text().includes('Revoked'),
+            f.text().includes(EN_DICT['improve.consent_revoked']),
             'Newer revoke and its authoritative reload must finish first',
           );
         } finally {
@@ -454,7 +458,7 @@ const recoveryCases = [
           await older;
         }
         assert.ok(
-          f.text().includes('Revoked'),
+          f.text().includes(EN_DICT['improve.consent_revoked']),
           'An older active-consent snapshot must not overwrite revoked state',
         );
         assert.equal(f.calls.filter((x) => x.path.endsWith('/compose-revoke')).length, 1);

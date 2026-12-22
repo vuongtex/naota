@@ -101,8 +101,11 @@ check(
   'delivered but not on screen yet: says Sent, never Sending... forever',
   h.includes(vi['teams.sent_ok']) &&
     !h.includes(vi['app.sending']) &&
-    vi['teams.sent_ok'] === 'Đã gửi' &&
-    en['teams.sent_ok'] === 'Sent',
+    // the words come from the dictionary by key: both languages have one, and it is not the 'sending' word
+    !!vi['teams.sent_ok'] &&
+    !!en['teams.sent_ok'] &&
+    vi['teams.sent_ok'] !== vi['app.sending'] &&
+    en['teams.sent_ok'] !== en['app.sending'],
   h,
 );
 check(

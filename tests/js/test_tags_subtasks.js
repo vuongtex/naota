@@ -107,7 +107,13 @@ check(
   'the new keys exist in vi.json and en.json',
   keys.length > 10 && keys.every((k) => vi[k] && en[k]),
 );
-check('the side column says Tags', vi['nv.projects'] === 'Tags' && en['nv.projects'] === 'Tags');
+// The column is about tags, not projects: both languages name it with the word tag.
+check(
+  'the side column says Tags',
+  /\btags?\b/i.test(vi['nv.projects'] || '') &&
+    /\btags?\b/i.test(en['nv.projects'] || '') &&
+    !/dự án|project/i.test(vi['nv.projects'] + ' ' + en['nv.projects']),
+);
 
 console.log(fails ? '\n' + fails + ' failed' : '\nall ok');
 process.exit(fails ? 1 : 0);

@@ -167,11 +167,11 @@ const NOW_MS = 1_800_000_000_000;
 const startedSecondsAgo = (seconds) => NOW_MS / 1000 - seconds;
 check(
   'đã chạy dưới 1 phút: vừa bắt đầu',
-  ageLabel(startedSecondsAgo(20), NOW_MS) === 'vừa bắt đầu',
+  ageLabel(startedSecondsAgo(20), NOW_MS) === say('bgs.age_now'),
 );
 check('đã chạy 7 phút', ageLabel(startedSecondsAgo(420), NOW_MS) === say('bgs.age_min', { n: 7 }));
 check('đã chạy 1 giờ 7 phút', ageLabel(startedSecondsAgo(4020), NOW_MS) === say('bgs.age_hour', { h: 1, m: 7 }));
-check('không có mốc thời gian: không bịa số', ageLabel(0, NOW_MS) === 'vừa bắt đầu');
+check('không có mốc thời gian: không bịa số', ageLabel(0, NOW_MS) === say('bgs.age_now'));
 
 const stripSource = fs.readFileSync(STRIP_FILE, 'utf8');
 const sourceHas = (needle) => stripSource.indexOf(needle) !== -1;

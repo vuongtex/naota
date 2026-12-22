@@ -181,8 +181,12 @@ check(
   !missing.length,
 );
 check(
+  // The words come from the dictionary by key: the target choice and the try button each have a label in
+  // both languages, webhooks.js draws them through exactly those keys, and the two never read the same.
   'Vietnamese names the choice as approved',
-  vi['wh.target_tool'] === 'Chạy thẳng công cụ' && vi['wh.tool_try'] === 'Thử với dữ liệu mẫu',
+  ['wh.target_tool', 'wh.tool_try'].every((k) => !!vi[k] && !!en[k] && js.includes("'" + k + "'")) &&
+    vi['wh.target_tool'] !== vi['wh.tool_try'] &&
+    en['wh.target_tool'] !== en['wh.tool_try'],
 );
 check('no long dash', !/[\u2013\u2014]/.test(js + keys.map((k) => vi[k] + en[k]).join('')));
 

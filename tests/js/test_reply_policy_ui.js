@@ -150,8 +150,12 @@ check('panel có dòng hướng dẫn thay cho các ô đã bỏ', MOD.indexOf("
 // ---- 2b. nút Là chủ dễ hiểu hơn: tên rõ nghĩa, nhãn Chủ, bỏ được, Đúng/Sai có chú thích ----
 check(
   "nút đổi tên thành 'Đặt làm chủ bot' (không còn 'Là chủ' khó hiểu), có chú thích khi rê chuột",
-  VI['rp.is_owner'] === 'Đặt làm chủ bot' &&
-    /Make bot owner/.test(EN['rp.is_owner']) &&
+  !!VI['rp.is_owner'] &&
+    VI['rp.is_owner'] !== 'Là chủ' &&
+    /chủ bot/i.test(VI['rp.is_owner']) &&
+    /bot owner/i.test(EN['rp.is_owner']) &&
+    !!VI['rp.is_owner_tip'] &&
+    !!EN['rp.is_owner_tip'] &&
     /title="' \+ esc\(tt\('rp\.is_owner_tip'\)\) \+ '"';\s*return ' ' \+ linkButton\('rp-owner'/.test(MOD),
 );
 check(
@@ -164,8 +168,11 @@ check(
   "có khối 'Chủ bot' đầu panel: liệt kê người đã đặt kèm nút 'Bỏ chủ', và nói rõ khi chưa có ai thì bot chưa nghe lời dạy của ai",
   /ownersBlock\(\)/.test(MOD) &&
     /rp-unowner/.test(MOD) &&
-    VI['rp.owner_remove'] === 'Bỏ chủ' &&
-    /chưa nghe lời dạy của ai/.test(VI['rp.owner_none']),
+    !!VI['rp.owner_remove'] &&
+    !!EN['rp.owner_remove'] &&
+    /chưa nghe lời dạy của ai/.test(VI['rp.owner_none']) &&
+    VI['rp.owner_none'].includes('"' + VI['rp.is_owner'] + '"') &&
+    EN['rp.owner_none'].includes('"' + EN['rp.is_owner'] + '"'),
 );
 check(
   'bỏ chủ lọc đúng người đó ra khỏi danh sách rồi lưu qua CÙNG một hàm lưu (chỉ một chỗ gọi /update)',

@@ -587,16 +587,16 @@
 		const icon = (name) => (window.ic ? window.ic(name) : '');
 		// The mic row is a switch, so its label names what a tap will do.
 		const micLabel = micOn
-			? tr('pet.menu.mic_off', 'Turn mic off')
-			: tr('pet.menu.mic_on', 'Turn mic on');
+			? tr('pet.menu.mic_off', 'Mic off')
+			: tr('pet.menu.mic_on', 'Mic on');
 		return [
-			{ id: 'chat', icon: icon('message-circle'), text: tr('pet.menu.chat', 'Chat') },
-			{ id: 'agent', icon: icon('bot'), text: tr('pet.menu.agent', 'Partners') },
-			{ id: 'workflow', icon: icon('workflow'), text: tr('pet.menu.workflow', 'Workflows') },
+			{ id: 'chat', icon: icon('message-circle'), text: tr('pet.menu.chat', 'Talk') },
+			{ id: 'agent', icon: icon('bot'), text: tr('pet.menu.agent', 'Assistants') },
+			{ id: 'workflow', icon: icon('workflow'), text: tr('pet.menu.workflow', 'Job chains') },
 			{ id: 'mic', icon: icon('mic'), text: micLabel },
 			{ id: 'pet', icon: icon('settings'), text: tr('pet.menu.settings', 'Mascot settings') },
 			// "teams" is a page id, so the plain NaotaNav.go path of the click handler opens it.
-			{ id: 'teams', icon: icon('users'), text: tr('pet.menu.teams', 'Team chat') },
+			{ id: 'teams', icon: icon('users'), text: tr('pet.menu.teams', 'Group chat') },
 		];
 	}
 	function renderMenu() {
@@ -1517,11 +1517,11 @@
 	const eyeSizeLabel = (k) =>
 		tr(nearestStep(EYE_SIZES, 'k', k).key) + ' · ' + Math.round(k * 100) + '%';
 	function paletteLabel(look) {
-		if (look.palette === 'custom') return tr('pet.color.custom', 'Custom');
+		if (look.palette === 'custom') return tr('pet.color.custom', 'Pick your own');
 		return tr((PALETTES[look.palette] || PALETTES.amber).key);
 	}
 	function eyeLabel(look) {
-		if (look.eye === 'custom') return tr('pet.eye.custom', 'Custom');
+		if (look.eye === 'custom') return tr('pet.eye.custom', 'Pick your own');
 		return tr((EYE_COLORS[look.eye] || EYE_COLORS.den).key);
 	}
 	const normalizeLook = (look) => fixLook(Object.assign({}, look || {}));
@@ -1562,7 +1562,7 @@
 	}
 	function hexField(kind, value) {
 		return (
-			`<label class="pet-hex"><span>${esc(tr('settings.pet_hex', 'Color code'))}</span>` +
+			`<label class="pet-hex"><span>${esc(tr('settings.pet_hex', 'Hex code'))}</span>` +
 			`<input type="text" data-pet-${colorAttr(kind)}-hex value="${esc(value.toUpperCase())}" maxlength="7" ` +
 			'spellcheck="false" autocomplete="off" autocapitalize="off"></label>'
 		);
@@ -1587,15 +1587,15 @@
 	function editorHtml(look0, opts) {
 		const o = opts || {};
 		const look = normalizeLook(look0);
-		const customText = tr('pet.color.custom', 'Custom');
+		const customText = tr('pet.color.custom', 'Pick your own');
 		const parts = [];
 		if (o.image) parts.push(pictureHtml(look));
 		parts.push(
-			sectionHead(tr('settings.pet_shape', 'Shape')),
+			sectionHead(tr('settings.pet_shape', 'Form')),
 			`<div class="thucung-picker" role="group" data-pet-part="shapes">${shapePickerHtml(look, o)}</div>`,
 		);
 		if (o.size) {
-			const sizeText = tr('settings.pet_size', 'Size');
+			const sizeText = tr('settings.pet_size', 'Scale');
 			parts.push(
 				sectionHead(sizeText, 'size', sizeLabel(look.size)),
 				slider(
@@ -1604,8 +1604,8 @@
 					SIZE_MAX,
 					2,
 					look.size,
-					tr('pet.size.nho', 'Small'),
-					tr('pet.size.rat_lon', 'Extra large'),
+					tr('pet.size.nho', 'Little'),
+					tr('pet.size.rat_lon', 'Biggest'),
 					sizeText,
 				),
 			);
@@ -1616,7 +1616,7 @@
 		});
 		const paletteCustom = look.palette === 'custom';
 		parts.push(
-			sectionHead(tr('settings.pet_color', 'Palette'), 'palette', paletteLabel(look)),
+			sectionHead(tr('settings.pet_color', 'Colours'), 'palette', paletteLabel(look)),
 			'<div class="thucung-picker" role="group">' +
 				paletteSwatches.join('') +
 				customSwatch(
@@ -1634,7 +1634,7 @@
 			return swatchButton('data-pet-eye', name, name === look.eye, EYE_COLORS[name].mau, text);
 		});
 		parts.push(
-			sectionHead(tr('settings.pet_eye', 'Eye colour'), 'eye', eyeLabel(look)),
+			sectionHead(tr('settings.pet_eye', 'Eye shade'), 'eye', eyeLabel(look)),
 			'<div class="thucung-picker" role="group">' +
 				eyeSwatches.join('') +
 				customSwatch(
@@ -1642,12 +1642,12 @@
 					look.eye === 'custom',
 					look.eyeColor,
 					look.eyeColor,
-					tr('pet.eye.custom', 'Custom'),
+					tr('pet.eye.custom', 'Pick your own'),
 				) +
 				'</div>',
 			hexField('eye', eyeCode(look)),
 		);
-		const eyeSizeText = tr('settings.pet_eye_size', 'Eye size');
+		const eyeSizeText = tr('settings.pet_eye_size', 'Eye scale');
 		parts.push(
 			sectionHead(eyeSizeText, 'eyeSize', eyeSizeLabel(look.eyeSize)),
 			slider(
@@ -1656,8 +1656,8 @@
 				EYE_MAX,
 				0.05,
 				look.eyeSize,
-				tr('pet.eyesize.nho', 'Small'),
-				tr('pet.eyesize.rat_to', 'Extra large'),
+				tr('pet.eyesize.nho', 'Little'),
+				tr('pet.eyesize.rat_to', 'Biggest'),
 				eyeSizeText,
 			),
 		);
@@ -1672,13 +1672,13 @@
 		const icon = typeof window.ic === 'function' ? window.ic('image') : '';
 		const uploadText = tr(
 			inUse ? 'settings.pet_image_change' : 'settings.pet_image_upload',
-			'Upload a picture',
+			'Pick a picture',
 		);
 		let html =
 			'<div class="caidat-the3-dau thucung-ed-dau">' +
-			`<b>${esc(tr('settings.pet_image', 'Own picture'))}</b>` +
+			`<b>${esc(tr('settings.pet_image', 'Your picture'))}</b>` +
 			(inUse
-				? `<span class="theg-nhan">${esc(tr('settings.pet_image_on', 'In use'))}</span>`
+				? `<span class="theg-nhan">${esc(tr('settings.pet_image_on', 'Showing'))}</span>`
 				: '') +
 			'</div>' +
 			'<div class="anhdd-tailen thucung-tailen">' +

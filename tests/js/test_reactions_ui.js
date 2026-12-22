@@ -212,10 +212,12 @@ check(
   vi['react.agent_chip'] &&
     en['react.agent_chip'] &&
     h.includes(
-      '<span class="jr-react-sr">Lan &lt;b&gt;: ' +
-        vi['teams.react.wow'] +
-        '; Minh: ' +
-        vi['teams.reason.missing'] +
+      '<span class="jr-react-sr">' +
+        vi['react.agent_chip']
+          .replace('{name}', 'Lan &lt;b&gt;')
+          .replace('{what}', vi['teams.react.wow']) +
+        '; ' +
+        vi['react.agent_chip'].replace('{name}', 'Minh').replace('{what}', vi['teams.reason.missing']) +
         '</span>',
     ) &&
     /<span class="jr-react-pill" aria-hidden="true">/.test(h) &&

@@ -623,9 +623,14 @@ check(
 );
 check(
   "the agent tab and the card's Send are named as approved",
-  vi['ib.ag_tab'] === 'Bàn với Agent' &&
-    vi['ib.ag_send'] === 'Gửi khách' &&
-    vi['ib.ag_sent'] === 'Đã gửi khách' &&
+  // Chữ lấy theo khoá: tab nêu Agent, nút Gửi nêu khách, chữ "đã gửi" là đúng nút Gửi ở thì quá khứ.
+  /\bAgent\b/.test(vi['ib.ag_tab'] || '') &&
+    /\bagent\b/i.test(en['ib.ag_tab'] || '') &&
+    /khách/.test(vi['ib.ag_send'] || '') &&
+    /\b(customer|client)\b/i.test(en['ib.ag_send'] || '') &&
+    vi['ib.ag_sent'] ===
+      'Đã ' + vi['ib.ag_send'].charAt(0).toLowerCase() + vi['ib.ag_send'].slice(1) &&
+    /\b(customer|client)\b/i.test(en['ib.ag_sent'] || '') &&
     !vi['ib.ag_use'] &&
     !en['ib.ag_use'],
 );

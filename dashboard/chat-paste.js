@@ -21,8 +21,8 @@
 			'{chars} characters · {lines} lines. Paste it into the chat or attach it as a file. Nothing is cut.',
 		'paste.preview': 'Full pasted text',
 		'paste.cancel': 'Cancel',
-		'paste.attach': 'Attach .txt',
-		'paste.inline': 'Paste into chat',
+		'paste.attach': 'Send as .txt file',
+		'paste.inline': 'Paste right in',
 	};
 
 	const unixLines = (value) => String(value ?? '').replace(/\r\n?/g, '\n');

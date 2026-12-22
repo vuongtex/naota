@@ -308,7 +308,11 @@ check(
   h = host.innerHTML;
   check(
     'keyboard: Down arrow on the handle moves the row one place',
-    /data-i="0"[\s\S]*?Trò chuyện/.test(h.slice(0, h.indexOf('data-i="1"'))),
+    (() => {
+      const row0 = h.slice(0, h.indexOf('data-i="1"'));
+      const at = row0.indexOf('data-i="0"');
+      return at >= 0 && row0.indexOf(vi['pet.menu.chat'], at) > at;
+    })(),
   );
   check(
     'a change enables Save and Discard',
@@ -331,7 +335,7 @@ check(
   h = host.innerHTML;
   check(
     'the X removes a DEFAULT item too (row 1 is Chat)',
-    order() === 6 && h.indexOf('Trò chuyện') < 0 && h.indexOf(vi['page.workspace.label']) >= 0,
+    order() === 6 && !!vi['pet.menu.chat'] && h.indexOf(vi['pet.menu.chat']) < 0 && h.indexOf(vi['page.workspace.label']) >= 0,
   );
   check(
     'removing is a change to save',

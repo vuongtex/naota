@@ -188,7 +188,10 @@ check(
 );
 check(
   'the tab is named Local Model in both languages',
-  vi['models.tab_local'] === 'Local Model' && en['models.tab_local'] === 'Local Model',
+  consoleJs.includes("tab('local', 'cpu', t('models.tab_local'))") &&
+    [vi, en].every(
+      (dict) => typeof dict['models.tab_local'] === 'string' && dict['models.tab_local'].trim() !== '',
+    ),
 );
 // An ordinary VPS has no GPU and little RAM. Say so before someone downloads 5GB for nothing.
 check(

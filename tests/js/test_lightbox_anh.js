@@ -104,7 +104,12 @@ check(
   /data-lb="\$\{action\}"/.test(renderJs) &&
     /lightboxButton\('tai', 'crender\.lb_dl_title', 'download'\)/.test(renderJs) &&
     renderJs.includes('common.download') &&
-    viDictionary['common.download'].includes('Tải về'),
+    // Chữ lấy theo khoá: nút và chú thích của nút cùng một động từ, cùng nói "về" (lưu xuống máy).
+    !!viDictionary['common.download'] &&
+    !!viDictionary['crender.lb_dl_title'] &&
+    / về( |$)/.test(viDictionary['common.download']) &&
+    / về( |$)/.test(viDictionary['crender.lb_dl_title']) &&
+    viDictionary['crender.lb_dl_title'].split(' ')[0] === viDictionary['common.download'].split(' ')[0],
 );
 check('open-in-new-tab button present', /lightboxButton\('tab', /.test(renderJs));
 check('close button present', /lightboxButton\('dong', /.test(renderJs));
