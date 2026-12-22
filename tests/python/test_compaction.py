@@ -9,11 +9,7 @@ and doing no harm when the provider fails.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import asyncio
-import os
-import sqlite3
-import sys
-import tempfile
+import asyncio, os, sqlite3, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 
@@ -90,18 +86,12 @@ check('trim: the input is not mutated', len(long_history) == 22)
 scratch = Path(tempfile.mkdtemp(prefix='naota-compacttest-'))
 old_db = scratch / 'old.db'
 OLD_SCHEMA = """
-CREATE TABLE sessions (
-    id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
-    cli_session_id TEXT, engine TEXT, model TEXT,
-    created_at REAL NOT NULL, updated_at REAL NOT NULL,
-    msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT,
-    archived INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    role TEXT NOT NULL, content TEXT, ts REAL NOT NULL, tool_calls_json TEXT
-);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
+  cli_session_id TEXT, engine TEXT, model TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
+  msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT, archived INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  role TEXT NOT NULL, content TEXT, ts REAL NOT NULL, tool_calls_json TEXT);
 """
 connection = sqlite3.connect(str(old_db))
 connection.executescript(OLD_SCHEMA)

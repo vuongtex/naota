@@ -1,14 +1,10 @@
 """Closing the browser tab halfway through a chat turn must not stop it: the turn finishes in
 the background."""
 
-import _paths  # noqa: F401
-import asyncio
-import importlib.util
-import json
-import sys
+import _paths, asyncio, importlib.util, json, sys  # noqa: E401,E402
 from types import SimpleNamespace
 
-from fastapi import WebSocketDisconnect
+from starlette.websockets import WebSocketDisconnect
 
 import main
 from chat_runtime import ChatRuntime

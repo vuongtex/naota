@@ -8,23 +8,14 @@ default around.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (tests/python/_paths.py)
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='nt-defbrain-state-'))
 BRAINS = Path(tempfile.mkdtemp(prefix='nt-defbrain-brains-')).resolve()
 os.environ['BRAINS_DIR'] = str(BRAINS)
 
-import main  # noqa: E402
-import brain_ident  # noqa: E402
-import default_brain  # noqa: E402
-import git_brain as gb  # noqa: E402
-import mcp_hub  # noqa: E402
-import image_gen  # noqa: E402
+import main, brain_ident, default_brain, git_brain as gb, mcp_hub, image_gen  # noqa: E401,E402
 
 FALLBACK = 'Brain Default'
 failures = []

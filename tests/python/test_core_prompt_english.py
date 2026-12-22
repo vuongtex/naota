@@ -20,11 +20,7 @@ Data is not rules: memory, profiles, skill descriptions and tool output keep the
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import os
-import re
-import sys
-import tempfile
+import contextlib, os, re, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-core-english-'))
@@ -42,16 +38,7 @@ for env_name, sub_path in SANDBOX_ENV:
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_context  # noqa: E402
-import compaction  # noqa: E402
-import context_compiler as cc  # noqa: E402
-import context_runtime  # noqa: E402
-import naota_core  # noqa: E402
-import lang  # noqa: E402
-import main_attachment_rendering as A  # noqa: E402
-import main_prompt_rendering as R  # noqa: E402
-import memory_control  # noqa: E402
-import project_context  # noqa: E402
+import channel_context, compaction, context_compiler as cc, context_runtime, naota_core, lang, main_attachment_rendering as A, main_prompt_rendering as R, memory_control, project_context  # noqa: E401,E402
 
 failures = []
 

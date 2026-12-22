@@ -22,11 +22,7 @@ the customer phrased things differently.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-doctools-')
@@ -36,12 +32,7 @@ try:
 except Exception:
     pass
 
-import chatbot_doc_tools  # noqa: E402
-import chatbot_grounding  # noqa: E402
-import chatbot_reply_policy  # noqa: E402
-import chatbot_reply_policy_store  # noqa: E402
-import chatbot_store  # noqa: E402
-import mcp_hub  # noqa: E402
+import chatbot_doc_tools, chatbot_grounding, chatbot_reply_policy, chatbot_reply_policy_store, chatbot_store, mcp_hub  # noqa: E401,E402
 
 failures = []
 

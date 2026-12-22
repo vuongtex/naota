@@ -6,13 +6,9 @@ expired sign-in, so both the health check and the manual connection test reword 
 
 import _paths
 
-import asyncio
-import json
+import asyncio, json  # noqa: E401
 
-import connect_health
-import mcp_client
-import mcp_hub
-import mcp_store
+import connect_health, mcp_client, mcp_hub, mcp_store  # noqa: E401
 
 # The 401 body exactly as Composio sends it (compact JSON, no spaces after separators).
 COMPOSIO_401_BODY = {

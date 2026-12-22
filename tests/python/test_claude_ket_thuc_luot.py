@@ -6,10 +6,7 @@ only if nothing is still going on: a tool, a sub-agent, a hook, a task, or a str
 new message all mean the turn is not finished.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import os
-import tempfile
+import _paths, asyncio, os, tempfile  # noqa: E401,E402
 from types import SimpleNamespace
 from unittest.mock import patch
 

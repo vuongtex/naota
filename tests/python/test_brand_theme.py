@@ -7,17 +7,14 @@ bundled stylesheets with a content hash; the default-mode marker seeds localStor
 inline theme script; the route serves the file and is public (the login screen is themed too)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile  # noqa: E401
 
 
 # Always a fresh temp dir: this test deletes branding/theme.css, and with an inherited
 # NAOTA_STATE_DIR it would delete a real operator theme.
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-themetest-')
 
-import main  # noqa: E402
-import config as cfg_mod  # noqa: E402
+import main, config as cfg_mod  # noqa: E401,E402
 
 _failures = []
 

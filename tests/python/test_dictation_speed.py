@@ -18,20 +18,11 @@ thì nó lại thường bị sai". No network here, every model is a fake. What
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import random
-import tempfile
-import time
-import types
+import asyncio, contextlib, os, random, tempfile, time, types  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-speed-'))
 
-import main  # noqa: E402
-import nghe_sua  # noqa: E402
-import transcript_fix  # noqa: E402
-import voice_ear  # noqa: E402
+import main, nghe_sua, transcript_fix, voice_ear  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')

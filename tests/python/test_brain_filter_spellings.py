@@ -8,8 +8,7 @@ checks pin the fix: "brain", "path:<dir>", the absolute path and a trailing slas
 brain, while an unknown or different brain is never folded into Brain Default."""
 
 from _paths import ROOT, SERVER  # noqa: F401
-import os
-import tempfile
+import os, tempfile  # noqa: E401
 from pathlib import Path
 
 _STATE_DIR = tempfile.mkdtemp(prefix='naota-brain-filter-')
@@ -17,10 +16,7 @@ os.environ['NAOTA_STATE_DIR'] = _STATE_DIR
 os.environ['BRAINS_DIR'] = str(Path(_STATE_DIR) / 'brains')
 os.environ['NAOTA_SESSIONS_DB'] = str(Path(_STATE_DIR) / 'sessions.db')
 
-import main  # noqa: E402
-import brain_ident  # noqa: E402
-import channel_accounts  # noqa: E402
-import chatbot_store  # noqa: E402
+import main, brain_ident, channel_accounts, chatbot_store  # noqa: E401,E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

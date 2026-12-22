@@ -23,11 +23,7 @@ loads, then picks the level the way a user does.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 # The file MUST exist before config is imported: config reads NAOTA_STATE_DIR at import time.
@@ -53,8 +49,7 @@ OLD_SETTINGS = {
 }
 SETTINGS_FILE.write_text(json.dumps(OLD_SETTINGS, ensure_ascii=False), encoding='utf-8')
 
-import config as cfg  # noqa: E402
-import main  # noqa: E402
+import config as cfg, main  # noqa: E401,E402
 
 failed = []
 

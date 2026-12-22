@@ -16,12 +16,7 @@ Three things used to go wrong, and each has checks here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import types
+import asyncio, contextlib, os, sys, tempfile, types  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-matmuon-')
@@ -32,8 +27,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import borrowed_eyes as be  # noqa: E402
-import image_vision as iv  # noqa: E402
+import borrowed_eyes as be, image_vision as iv  # noqa: E401,E402
 
 failures = []
 

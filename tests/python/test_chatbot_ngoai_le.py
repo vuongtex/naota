@@ -25,11 +25,7 @@ private chat and gives just that chat its own level and wait time. Covered:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-ngoaile-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
@@ -37,9 +33,7 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import main  # noqa: E402
+import chatbot_runtime, chatbot_store, main  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []
@@ -485,8 +479,7 @@ check(
 check("inbox: every other chat runs at the bot's level", levels[3:4] == ['suggest'], engine_calls)
 
 # --- 6. the known-chats list tags each private chat with its account
-import chatbot_cuoc_chat  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_cuoc_chat, conversations  # noqa: E401,E402
 
 
 def fake_account_chats(kenh, aid, q, n, **kwargs):

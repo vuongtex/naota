@@ -6,17 +6,13 @@ Nothing here talks to ChatGPT or needs a Codex account: the CLI output is played
 short Python child process.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import json
-import sqlite3
-import sys
-import tempfile
+import _paths, asyncio, json, sqlite3, sys, tempfile  # noqa: E401,E402
 from pathlib import Path
 
-import compaction  # noqa: E402
-from claude_cli import CodexCLI, _looks_like_codex_resume_error  # noqa: E402
-from sessions import SessionStore  # noqa: E402
+import compaction, sessions  # noqa: E401,E402
+from claude_cli import _looks_like_codex_resume_error, CodexCLI  # noqa: E402
+
+SessionStore = sessions.SessionStore
 
 failures = []
 
@@ -26,25 +22,14 @@ JSONL_THREAD = 'thread-from-jsonl'
 # A sessions database as it looked before Codex threads got a column of their own.
 LEGACY_TABLES = """
 CREATE TABLE sessions (
-    id TEXT PRIMARY KEY,
-    title TEXT,
-    brain TEXT NOT NULL DEFAULT 'brain',
-    engine TEXT,
-    model TEXT,
-    cli_session_id TEXT,
-    created_at REAL NOT NULL,
-    updated_at REAL NOT NULL,
-    msg_count INTEGER NOT NULL DEFAULT 0,
-    parent_session_id TEXT,
-    archived INTEGER NOT NULL DEFAULT 0
+  id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
+  engine TEXT, model TEXT, cli_session_id TEXT,
+  created_at REAL NOT NULL, updated_at REAL NOT NULL, msg_count INTEGER NOT NULL DEFAULT 0,
+  parent_session_id TEXT, archived INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    role TEXT NOT NULL,
-    content TEXT,
-    ts REAL NOT NULL,
-    tool_calls_json TEXT
+CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, role TEXT NOT NULL,
+  content TEXT, ts REAL NOT NULL, tool_calls_json TEXT
 );
 """
 

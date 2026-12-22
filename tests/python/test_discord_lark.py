@@ -20,11 +20,7 @@ No network: a local WebSocket server plays both platforms. Covered, worst breaka
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dclark-'))
 
@@ -33,10 +29,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import websockets  # noqa: E402
 
-import channel_context  # noqa: E402
-import discord_bot  # noqa: E402
-import lark_bot  # noqa: E402
-import owner_channels  # noqa: E402
+import channel_context, discord_bot, lark_bot, owner_channels  # noqa: E401,E402
 
 failures = []
 
@@ -503,8 +496,7 @@ for source, own_rule in (('discord', '2000 characters'), ('lark', 'has NO tables
 
 
 # ---------------------------------------------------------------- part 5: settings and routing
-import config as cfgmod  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, main  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 for channel in owner_channels.ALL:

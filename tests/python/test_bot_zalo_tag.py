@@ -21,20 +21,13 @@ OWNER'S NAME, so every way this can go wrong is watched closely:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sys, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zptag-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channels, zalo_cli, zalo_personal_channel as zc  # noqa: E401,E402
 from channels import zalo_personal as zp  # noqa: E402
 
 fails = []

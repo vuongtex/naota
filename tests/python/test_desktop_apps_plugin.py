@@ -18,17 +18,12 @@ are swapped for fakes that record their calls. Pinned down here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import tempfile
+import asyncio, importlib.util, json, os, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-dapps-')
 
-import plugins_host  # noqa: E402
-import deploy_info  # noqa: E402
+import plugins_host, deploy_info  # noqa: E401,E402
 
 failures = []
 

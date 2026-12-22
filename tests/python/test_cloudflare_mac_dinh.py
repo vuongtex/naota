@@ -19,14 +19,10 @@ Runs without pytest or network and never touches the real `STATE_DIR/packs`.
 """
 
 from _paths import ROOT
-import json
-import os
-import sys
-import tempfile
+import json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
-import mcp_catalog
-import packs
+import mcp_catalog, packs  # noqa: E401
 
 failures = []
 

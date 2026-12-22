@@ -25,11 +25,7 @@ only the model engines faked:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, dataclasses, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -64,11 +60,10 @@ class ClaudeStub:
     def __init__(self, **kw):
         self.system_prompt = kw.get('system_prompt') or ''
         self.cwd = kw.get('cwd')
-        self.model = None
-        self.session_id = None
+        self.model = self.session_id = None
 
     def reset_session(self):
-        self.session_id = None
+        self.session_id = None  # a fresh conversation next time
 
     async def query(self, prompt):
         SEEN_PROMPTS.append(self.system_prompt)
@@ -92,14 +87,14 @@ async def api_stream_stub(prov, key, model, msgs, *a, **k):
     return events()
 
 
+@dataclasses.dataclass
 class CallCounter:
     """Stands in for the fast path and adaptive context: counts calls, never takes the turn."""
 
-    def __init__(self):
-        self.calls = 0
+    calls: int = 0
 
     def prepare(self, *a, **k):
-        self.calls += 1
+        self.calls = self.calls + 1
         return SimpleNamespace(action='skip', system_prompt='')
 
 
@@ -374,8 +369,7 @@ check(
 
 # 7. The CLI client: --project sends the field.
 sys.path.insert(0, str(ROOT / 'cli'))
-import naota_cli.__main__ as cli_main  # noqa: E402
-import naota_cli.commands as cli_cmd  # noqa: E402
+import naota_cli.__main__ as cli_main, naota_cli.commands as cli_cmd  # noqa: E401,E402
 
 parsed = {}
 real_hoi, real_chat = cli_main.cmd.hoi, cli_main.cmd.chat

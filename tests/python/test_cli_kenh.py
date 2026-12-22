@@ -21,18 +21,11 @@ Four things are guarded here, ordered by how much damage they could do.
 """
 
 from _paths import ROOT, SERVER, moi_duong_dan, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, dataclasses, json, os, sys, tempfile  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cli-')
 
-import config as cfg  # noqa: E402
-import channel_context  # noqa: E402
-import context_compiler  # noqa: E402
-import main  # noqa: E402
+import config as cfg, channel_context, context_compiler, main  # noqa: E401,E402
 
 failures = []
 
@@ -320,12 +313,14 @@ finally:
     cli_main.cmd.hoi, cli_main.cmd.chat = real_hoi, real_chat
 
 
+@dataclasses.dataclass
 class RecordingClient:
-    def __init__(self):
-        self.sent = []
+    """Keeps every (path, payload) the CLI would have posted to the server."""
+
+    sent: list = dataclasses.field(default_factory=list)
 
     def post(self, path, data):
-        self.sent.append((path, dict(data)))
+        self.sent.append((path, {**data}))
         return {'ok': True, 'text': '(fake answer)', 'files': []}
 
 

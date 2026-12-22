@@ -22,13 +22,7 @@ core) can turn that into context like "this account is a verified customer". Pin
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import os
-import shutil
-import sys
-import tempfile
-import time
+import asyncio, itertools, os, shutil, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-turnctx-')
@@ -40,9 +34,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import plugins_host  # noqa: E402
+import chatbot_runtime, chatbot_store, plugins_host  # noqa: E401,E402
 
 failed = []
 

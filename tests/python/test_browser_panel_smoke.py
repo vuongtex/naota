@@ -9,13 +9,7 @@ pipe, frames arrive, Vietnamese typing lands exactly as typed, cookies of the pr
 reach the on-disk profile, and nothing is left running after stop.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import http.server
-import json
-import os
-import struct
-import threading
+import _paths, asyncio, http.server, json, os, struct, threading  # noqa: E401,E402
 
 import pytest
 

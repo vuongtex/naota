@@ -17,18 +17,12 @@ Covered here, offline and with no model:
   4. no bound turn: nothing is added, so a job that nobody scheduled still cannot dispatch.
 """
 
-import _paths  # noqa: F401
-import contextlib
-import os
-import tempfile
+import _paths, contextlib, os, tempfile  # noqa: E401,E402
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-bg-turn-'))
 
-import aux_engine  # noqa: E402
-import config as cfgmod  # noqa: E402
-import team_dispatch  # noqa: E402
-import turn_context  # noqa: E402
+import aux_engine, config as cfgmod, team_dispatch, turn_context  # noqa: E401,E402
 
 failures = []
 

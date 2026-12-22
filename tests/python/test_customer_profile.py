@@ -21,11 +21,7 @@ Covered here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-customer-profile-')
 os.environ.pop('NAOTA_CUSTOMER_PROFILE', None)
@@ -34,9 +30,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import conversations  # noqa: E402
-import customer_profile as cp  # noqa: E402
+import chatbot_runtime, conversations, customer_profile as cp  # noqa: E401,E402
 
 failures = []
 

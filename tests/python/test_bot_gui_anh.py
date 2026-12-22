@@ -14,12 +14,7 @@ This file watches:
      channel teaches the Agent how to send them."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botanh-')
@@ -27,11 +22,7 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_images  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_personal_channel as zalo_mod  # noqa: E402
+import bot_images, chatbot_runtime, chatbot_store, zalo_cli, zalo_personal_channel as zalo_mod  # noqa: E401,E402
 
 _failures = []
 

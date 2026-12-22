@@ -21,14 +21,7 @@ or age, and the picture link those platforms hand over was being thrown away. Co
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import contextlib
-import io
-import os
-import sys
-import tempfile
-import time
+import asyncio, base64, contextlib, io, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-customer-avatar-'))
@@ -37,13 +30,7 @@ os.environ.pop('NAOTA_AVATAR_HINT', None)
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import borrowed_eyes  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import conversations  # noqa: E402
-import customer_avatar as ca  # noqa: E402
-import image_vision  # noqa: E402
-import messenger_bot  # noqa: E402
-import zalo_oa_bot  # noqa: E402
+import borrowed_eyes, chatbot_runtime, conversations, customer_avatar as ca, image_vision, messenger_bot, zalo_oa_bot  # noqa: E401,E402
 
 failures = []
 

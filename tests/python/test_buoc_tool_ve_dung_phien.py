@@ -18,18 +18,13 @@ yields tool events, the antigravity branch of `_do_turn` turns them into WebSock
 those frames hold enough for the dashboard to draw the step list. Break any link and it goes red.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import _paths, asyncio, json, os, sys, tempfile  # noqa: E401,E402
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-agy-'))
 
-from fastapi import WebSocketDisconnect  # noqa: E402
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 import main  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402

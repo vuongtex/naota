@@ -22,14 +22,9 @@ just as firmly.
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import sys
 
-import lang as lang_mod
-import lang_registry
-import lexicon
+import lang as lang_mod, lang_registry, lexicon  # noqa: E401
 from fast_path_runtime import FastIntentClassifier
-import readonly_path_runtime
-import readonly_orchestrator
-import chatbot_runtime
-import chatbot_store
+import readonly_path_runtime, readonly_orchestrator, chatbot_runtime, chatbot_store  # noqa: E401
 
 failures = []
 

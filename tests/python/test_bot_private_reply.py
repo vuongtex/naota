@@ -20,20 +20,14 @@ What is checked, worst breakage first:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-priv-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_private_reply as bpr  # noqa: E402
-import channel_accounts  # noqa: E402
-import conversations  # noqa: E402
-import messenger_bot as mb  # noqa: E402
+import bot_private_reply as bpr, channel_accounts, conversations, messenger_bot as mb  # noqa: E401,E402
 
 failures = []
 

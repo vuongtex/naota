@@ -12,13 +12,7 @@ pictures (a /tmp draft, a contract preview), they would have been delivered, and
 for everyone, delivered to customers as well."""
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, contextlib, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-noturnfiles-')
@@ -26,13 +20,7 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_images  # noqa: E402
-import channel_context  # noqa: E402
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_personal_channel as zalo_mod  # noqa: E402
+import bot_images, channel_context, chatbot_log, chatbot_runtime, chatbot_store, zalo_cli, zalo_personal_channel as zalo_mod  # noqa: E401,E402
 
 failed_labels = []
 

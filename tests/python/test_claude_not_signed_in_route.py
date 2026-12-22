@@ -24,21 +24,12 @@ Covered here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-claude-not-signed-in-'))
 
-import claude_cli  # noqa: E402
-import config as cfgmod  # noqa: E402
-import connect_health  # noqa: E402
-import main  # noqa: E402
-import model_routing  # noqa: E402
+import claude_cli, config as cfgmod, connect_health, main, model_routing  # noqa: E401,E402
 
 _fails: list[str] = []
 CLAUDE = 'anthropic-cli'

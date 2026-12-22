@@ -22,22 +22,14 @@ joins a turn's text consult it. Covered here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-split-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_split  # noqa: E402
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import bot_split, chatbot_log, chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E401,E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []
@@ -77,9 +69,7 @@ check('joined: untouched without marker', bot_split.joined('a\n\nb') == 'a\n\nb'
 check('joined never keeps a marker', MARK not in bot_split.joined(MARK.join('abcdefgh')))
 
 # 1b. The capability table.
-import messenger_bot  # noqa: E402
-import telegram_bot  # noqa: E402
-import zalo_oa_bot  # noqa: E402
+import messenger_bot, telegram_bot, zalo_oa_bot  # noqa: E401,E402
 
 splits = bot_split.splits
 check(

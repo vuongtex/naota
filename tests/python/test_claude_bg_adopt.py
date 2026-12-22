@@ -11,20 +11,14 @@ with real processes.
     python tests/run.py claude_bg_adopt
 """
 
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import os, subprocess, sys, tempfile, time  # noqa: E401
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cbga-')
 import asyncio  # noqa: E402
 
-import tien_trinh_nen as T  # noqa: E402
-import turn_done_notice as N  # noqa: E402
-import warm_pool  # noqa: E402
+import tien_trinh_nen as T, turn_done_notice as N, warm_pool  # noqa: E401,E402
 
 fails = []
 

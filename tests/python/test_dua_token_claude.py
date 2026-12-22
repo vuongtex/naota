@@ -17,11 +17,7 @@ Two things must hold, and they pull in OPPOSITE directions, so both are guarded:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time  # noqa: E401
 
 import claude_token_gate as gate  # noqa: E402
 
