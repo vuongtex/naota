@@ -42,23 +42,29 @@ def expect(name, cond):
 # Minimal stand-ins for the canary's collaborators: just enough surface for `prepare`.
 
 
+class _QuotaOk:
+    """The quota answer the canary expects when it may go ahead."""
+
+    allowed = True
+    reason = ''
+    reservation_id = 'r1'
+
+
 class RecordingRuntime:
+    """Keeps every runtime event as (name, data); pins whatever path it is asked to pin."""
+
     def __init__(self):
         self.events = []
-
-    def pin_execution_path(self, trace, path, bucket, ver, reason):
-        return path
 
     def record_runtime_event(self, trace, ten, data):
         self.events.append((ten, data))
 
-    def admit_quota(self, *a, **k):
-        class Admitted:
-            allowed = True
-            reason = ''
-            reservation_id = 'r1'
+    def pin_execution_path(self, trace, path, bucket, ver, reason):
+        del trace, bucket, ver, reason
+        return path
 
-        return Admitted()
+    def admit_quota(self, *a, **k):
+        return _QuotaOk()
 
 
 class FreshRegistry:

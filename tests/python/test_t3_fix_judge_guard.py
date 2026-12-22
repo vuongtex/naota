@@ -30,15 +30,18 @@ class CallCounter:
     """An unmarked stand-in for the model ask function; it only counts calls (0 if the latch holds)."""
 
     def __init__(self, reply):
-        self.calls = 0
-        self.reply = reply
+        # `reply` is either fixed text or a function of the prompt.
+        self._answer = reply if callable(reply) else (lambda _prompt: reply)
+        self.prompts = []
+
+    @property
+    def calls(self):
+        return len(self.prompts)
 
     async def __call__(self, prompt, purpose, started):
-        self.calls += 1
+        self.prompts.append(prompt)
         started()
-        if callable(self.reply):
-            return self.reply(prompt)
-        return self.reply
+        return self._answer(prompt)
 
 
 SPEAK_VERDICT = json.dumps({'verdict': 'speak', 'score': 0.95, 'reason': 'x'})

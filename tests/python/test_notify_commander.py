@@ -35,9 +35,6 @@ import mcp_hub  # noqa: E402
 import notify_policy as NP  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-fails = []
-
-
 def check(name, cond, extra=''):
     if cond:
         print('ok   ' + name)
@@ -45,6 +42,9 @@ def check(name, cond, extra=''):
     detail = f'  [{str(extra)[:300]}]' if extra else ''
     print('FAIL ' + name + detail)
     fails.append(name)
+
+
+fails = []  # labels of failed checks; a non-empty list makes the run exit 1
 
 
 if STATE not in str(NP.STORE):

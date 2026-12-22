@@ -82,28 +82,18 @@ class FakeSessionStore:
 
     def create_session(self, *, brain=None, engine=None, model=None, channel='web', **kw):
         sid = self._next_sid()
-        self.sessions[sid] = {
-            'id': sid,
-            'brain': brain,
-            'engine': engine,
-            'model': model,
-            'channel': channel,
-            'updated_at': time.time(),
-            'msg_count': 0,
-        }
         self.created_channels.append(channel)
+        row = dict(id=sid, channel=channel, brain=brain, engine=engine, model=model, msg_count=0)
+        row['updated_at'] = time.time()
+        self.sessions[sid] = row
         return sid
-
-    def archive_stale(self, channel, before_ts):
-        return 0
 
     def get_session(self, sid):
         return self.sessions.get(sid)
 
     def get_messages(self, sid):
-        return [
-            {'role': role, 'content': text} for owner, role, text in self.messages if owner == sid
-        ]
+        picked = filter(lambda m: m[0] == sid, self.messages)
+        return [dict(role=role, content=content) for _sid, role, content in picked]
 
     def append_message(self, sid, role, content, tool_calls=None):
         self.messages.append((sid, role, content))
@@ -111,6 +101,10 @@ class FakeSessionStore:
         row['msg_count'] = row.get('msg_count', 0) + 1
         row['updated_at'] = time.time()
         return len(self.messages)
+
+    def archive_stale(self, channel, before_ts):
+        # Nothing is ever old enough to archive in this short test.
+        return 0
 
     def auto_title(self, sid, first_user_message):
         self.titles.append((sid, first_user_message))

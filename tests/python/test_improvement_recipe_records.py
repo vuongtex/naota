@@ -21,14 +21,17 @@ class RecipeRecordTests(unittest.TestCase):
             importlib.util.find_spec('improvement_recipe_records'),
             'Actual cold RecipeRecords is absent',
         )
-        self.f = fixture_module.RecipeArchiveTests()
-        self.f.setUp()
-        self.addCleanup(self.f.doCleanups)
-        self.owner, self.assets = self.f.owner, self.f.assets
         from improvement_recipe_records import RecipeRecords
 
+        # Borrow the archive fixture (real encrypted records) and tear it down with this test.
+        archive = fixture_module.RecipeArchiveTests()
+        archive.setUp()
+        self.addCleanup(archive.doCleanups)
+        self.f = archive
+        self.owner = archive.owner
+        self.assets = archive.assets
         self.records = RecipeRecords(self.assets)
-        self.saved = self.f.capture()
+        self.saved = archive.capture()
 
     def test_read_present_metadata_off_without_migrate_host_body_or_native(self):
         self.assets.set_policy(self.owner, 'off', expected_version=0, event_key='cold-record-off')

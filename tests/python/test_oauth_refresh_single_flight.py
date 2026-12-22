@@ -137,20 +137,18 @@ oauth_mcp._refresh = original_refresh
 class FakeHttpSession(mcp_client.McpHttpSession):
     """Answers 401 to every bearer except 'good'. Never opens a socket."""
 
-    sent = []
-
-    def __init__(self, url, headers=None):
-        super().__init__(url, headers)
+    sent = []  # Authorization header of every tool call, across all instances
 
     async def ensure_init(self):
+        # Skip the MCP handshake: there is no server behind this session.
         return None
 
     async def call_tool(self, name, arguments):
-        authorization = self.base_headers.get('Authorization', '')
-        FakeHttpSession.sent.append(authorization)
-        if authorization != 'Bearer good':
-            raise mcp_client.McpHttpError('HTTP 401: invalid_token')
-        return 'design created'
+        bearer = self.base_headers.get('Authorization', '')
+        type(self).sent.append(bearer)
+        if bearer == 'Bearer good':
+            return 'design created'
+        raise mcp_client.McpHttpError('HTTP 401: invalid_token')
 
     async def close(self):
         return None

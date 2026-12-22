@@ -305,13 +305,11 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(options.allowed_tools, ['mcp__fixture__fixture_read'])
         self.assertTrue(options.strict_mcp_config)
         self.assertEqual(options.permission_mode, 'default')
-        self.assertFalse(options.continue_conversation)
-        self.assertIsNone(options.resume)
-        self.assertIsNone(options.session_id)
-        self.assertIsNone(options.fallback_model)
-        self.assertIsNone(options.max_budget_usd)
-        self.assertIsNone(options.max_turns)
-        self.assertEqual(options.max_buffer_size, 8 * 1024 * 1024)
+        self.assertIs(options.continue_conversation, False)
+        # No session reuse, no model fallback, no budget or turn cap handed to the SDK.
+        for unset in ('resume', 'session_id', 'fallback_model', 'max_budget_usd', 'max_turns'):
+            self.assertIsNone(getattr(options, unset), unset)
+        self.assertEqual(options.max_buffer_size, 8 << 20)
         self.assertIn('no-session-persistence', options.extra_args)
         self.assertTrue(json.loads(options.settings)['disableAllHooks'])
         decision = asyncio.run(options.can_use_tool('Bash', {'command': 'touch outside'}, None))

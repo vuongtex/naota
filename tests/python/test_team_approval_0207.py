@@ -10,6 +10,7 @@ are real SQLite files under a throwaway folder. Outside actions go through the g
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import collections
 import json
 import os
 import tempfile
@@ -90,20 +91,25 @@ class ScriptedEngines:
     """Answers per (agent, role) in the order they were queued; an answer may be a coroutine fn."""
 
     def __init__(self):
-        self.script = {}
-        self.calls = []
+        self.queues = collections.defaultdict(collections.deque)
+        self.calls = []  # a copy of every request, in call order
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        for answer in answers:
+            self.queues[(agent, role)].append(answer)
+
+    async def _answer(self, agent_key, role, req):
+        self.calls.append(dict(req))
+        queue = self.queues[(agent_key, role)]
+        if not queue:
+            return f'{agent_key} {role} xong'
+        nxt = queue.popleft()
+        return (await nxt(req)) if callable(nxt) else nxt
 
     def engine_for(self, team, agent_key, role):
         async def reply(req):
-            self.calls.append(dict(req))
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
-            if callable(answer):
-                answer = await answer(req)
-            return {'text': answer, 'tokens_in': 5, 'tokens_out': 3}
+            text = await self._answer(agent_key, role, req)
+            return dict(text=text, tokens_in=5, tokens_out=3)
 
         return 'fake', 'fake-model', reply
 
