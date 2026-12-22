@@ -531,10 +531,14 @@ verb="$1 $2"
 if [ "$verb" = "release view" ]; then
   test -e "$rel/exists" || exit 1
   if [[ "$*" == *"--json assets"* ]]; then
+    # Printed in ONE write: the script reads this through `grep -q` under pipefail, and a line
+    # per echo would hit a closed pipe (SIGPIPE) once grep has its match and quits.
+    names=()
     for asset in "$rel"/*; do
       name=$(basename "$asset")
-      [ "$name" = exists ] || [ "$name" = calls.log ] || echo "$name"
+      [ "$name" = exists ] || [ "$name" = calls.log ] || names+=("$name")
     done
+    [ "${#names[@]}" -eq 0 ] || printf '%s\n' "${names[@]}"
   fi
 elif [ "$verb" = "release download" ]; then
   cat "$rel/Naota-Setup.inputs" 2>/dev/null || exit 1
