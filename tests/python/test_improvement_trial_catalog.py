@@ -1,15 +1,11 @@
 """The trial catalog reads the real agent, skill, workflow and loop folders without
 writing anything, and never claims it saw the whole main context."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import datetime
-import importlib.util
-import os
-import tempfile
-import unittest
+import datetime, importlib.util, os
 from pathlib import Path
+import tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='trial-catalog-'))
 

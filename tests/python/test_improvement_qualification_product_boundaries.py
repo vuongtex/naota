@@ -7,21 +7,19 @@ Seeded immutable replay events and pending join tasks are control-flow fixtures;
 are neither eligible reports nor proof that a model ran.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
 from contextlib import closing
-import json
-import unittest
+import json, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from improvement_blobs import AssetUnavailable
 from improvement_comparison_results import ComparisonResults
+import test_improvement_qualification_operation_binding as fixture
+import improvement_store as improvement_store_mod
 from improvement_operation_runner import OperationRunner
 from improvement_operation_tasks import OperationTasks
 from improvement_role_workflow import RoleWorkflow
-import improvement_store as improvement_store_mod
-import test_improvement_qualification_operation_binding as fixture
 
 
 class QualificationProductBoundaryTests(unittest.TestCase):

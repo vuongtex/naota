@@ -5,24 +5,19 @@ encrypted attempt links and the agent_calls rows all real rather than mocked. No
 or provider process is ever launched.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import importlib
-import importlib.util
-import json
-import sqlite3
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import importlib, importlib.util, json, sqlite3, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+from improvement_blobs import AssetUnavailable
 import improvement_store
+from resonance_store import Principal
 import test_improvement_qualification_session as session_cases
 import test_improvement_trials as trial_cases
-from improvement_blobs import AssetUnavailable
 from improvement_trial_products import TrialProducts
 from improvement_trial_results import TrialResults
-from resonance_store import Principal
 
 CAPABILITY = 'c' * 64
 WRONG_CAPABILITY = 'd' * 64

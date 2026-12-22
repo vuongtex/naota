@@ -5,19 +5,11 @@ writes, what it hands back and what it refuses, including when the vendored Libr
 is made to misbehave on purpose.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import os
-import subprocess
-import tempfile
-import threading
-import unittest
+import copy, hashlib, importlib.util, json, os
 from pathlib import Path
+import subprocess, tempfile, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # Every state folder NAOTA could reach must live in a scratch tree before the module is imported.
 SANDBOX = Path(tempfile.mkdtemp(prefix='recipe-tests-'))
@@ -566,8 +558,8 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     # the Library itself, on a fixed sample (expected text was produced by the earlier code)
 
     def test_library_writes_the_same_files_for_the_sample_dataset(self):
-        import improvement_harness2_library as library
         import improvement_harness2_tree as harness_tree
+        import improvement_harness2_library as library
 
         dash = '\u2014'
         surface = harness_tree.SurfaceSpec(

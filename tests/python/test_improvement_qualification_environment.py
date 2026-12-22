@@ -3,13 +3,9 @@
 Nothing here does I/O, starts a runtime, reads an account or launches anything.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import importlib
-import importlib.util
-import unittest
+import copy, importlib, importlib.util, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from improvement_native_protocol import _ENV_FIXED, _ENV_PATHS
 

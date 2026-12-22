@@ -6,26 +6,24 @@ stream, so no model is ever asked anything. What this proves is the wiring and t
 could solve the task, business value, or a complete production dashboard setup.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import hashlib
-import json
-import subprocess
-import unittest
 from contextlib import closing
+import hashlib, json
 from pathlib import Path
+import subprocess, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import httpx
-import improvement_store as IM
-import test_improvement_trial_service as fixtures
-import usage_index as UI
-import usage_store as US
+
 from agent_ledger import CallLedger
 from improvement_claude import ClaudeTrialAdapter
-from improvement_trials import TrialStore
+import test_improvement_trial_service as fixtures
+import improvement_store as IM
 from resonance_store import Principal
+from improvement_trials import TrialStore
+import usage_index as UI
+import usage_store as US
 
 SPLITS = ('tuning', 'qualification', 'regression')
 EXPERIMENT = 'e2e-owner-experiment'

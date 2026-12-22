@@ -1,18 +1,15 @@
 """Real operation2 workspace and profile with an engineering binding seam; nothing native runs."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import copy
-import hashlib
-import unittest
+import asyncio, copy, hashlib
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_operation_protocol as protocol
-import improvement_operation_profile as op_mod
 from improvement_native_protocol import _ENV_FIXED, _ENV_PATHS
 from improvement_store import _hash, _json
+import improvement_operation_profile as op_mod
+import improvement_operation_protocol as protocol
 import test_improvement_operation_workspace as workspace_mod
 
 

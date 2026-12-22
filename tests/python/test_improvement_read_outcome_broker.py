@@ -6,17 +6,11 @@ and the constants ``SKILL``, ``FIXTURE``, ``SKILL_CONTENT``, ``FIXTURE_CONTENT``
 ``ENVELOPE_FIELDS`` and ``MISS``. Keep those names and their values exactly as they are.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import math
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import copy, hashlib, importlib.util, json, math, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_sandbox as sandbox
 import mcp_client  # noqa: F401  (must be importable so its attributes can be patched)

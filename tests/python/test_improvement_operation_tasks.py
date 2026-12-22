@@ -5,17 +5,14 @@ role worker is still running. In every case the supervisor has to complete, refu
 whatever it already committed.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
 from contextlib import asynccontextmanager
-import importlib.util
-import threading
-import unittest
+import importlib.util, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_operation_adapter
 import test_improvement_operation_execution as execution_tests
+import improvement_operation_adapter
 import test_improvement_operation_runner as runner_tests
 
 WAIT_SECONDS = 15

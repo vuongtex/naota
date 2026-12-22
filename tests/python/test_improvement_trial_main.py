@@ -5,18 +5,16 @@ gates, the app builds exactly one service and only when asked, and on shutdown t
 first, before the other long-lived resources go away.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import contextlib
-import threading
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import contextlib, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_trial_service as S
-import test_improvement_trial_service as fixtures
 from fastapi.testclient import TestClient
+
+import test_improvement_trial_service as fixtures
+import improvement_trial_service as S
 
 GUARDED_PREFIXES = (
     '/improvement-contexts',

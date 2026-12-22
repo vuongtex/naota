@@ -5,19 +5,16 @@ here is made up and no engine is started, so nothing counts as real business evi
 verdict log only grows; writing to it never alters the trial's run record or the call ledger.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import importlib.util
-import json
-import sqlite3
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util, json, sqlite3
 from types import SimpleNamespace
+import unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+from improvement_blobs import AssetUnavailable
 import test_improvement_trials as fixtures
 import improvement_evaluation as IE
 import improvement_store as IM
-from improvement_blobs import AssetUnavailable
 from resonance_store import Principal
 
 if importlib.util.find_spec('improvement_trial_decisions'):
@@ -307,8 +304,8 @@ class OwnerRulingTests(unittest.TestCase):
         self.assertEqual(self.stored_decisions(), 1)
 
     def test_store_without_schema_refuses_and_does_not_create_one(self):
-        from improvement_blobs import RevisionBlobs
         from resonance_store import GoalStore
+        from improvement_blobs import RevisionBlobs
 
         empty_goals = GoalStore(self.base.root / 'fresh.sqlite3')
         empty_assets = IM.ImprovementStore(

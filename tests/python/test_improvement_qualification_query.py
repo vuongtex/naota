@@ -6,36 +6,29 @@ admission, encrypted SQL store, ledger and workspace owners are wired together b
 hand so each test can watch exactly one boundary.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import copy
-import hashlib
-import json
-import os
-import shutil
-import sys
-import sysconfig
-import threading
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import copy
 from dataclasses import asdict
+import hashlib, json, os
 from pathlib import Path
+import shutil, sys, sysconfig, threading, unittest
 from unittest.mock import patch
+from _paths import SERVER
 
-import improvement_store as IM
+import test_improvement_trial_associations as associations
+from improvement_trial_file_sources import BrainFileFixtures
 from improvement_assets import capture_source
 from improvement_cases import CaseStore
-from improvement_trial_admission import TrialAdmission
-from improvement_trial_file_sources import BrainFileFixtures
 from improvement_trial_host import HostContextStore
+import improvement_store as IM
+import test_improvement_native_transport_v2 as kernel_fixture
+import test_improvement_qualification_native_preflight as preflight_fixture
 import improvement_qualification_session as QS
 import improvement_native_qualifications as registry
-import test_improvement_trial_associations as associations
 import test_improvement_qualification_session as session_fixtures
-import test_improvement_qualification_native_preflight as preflight_fixture
-import test_improvement_native_transport_v2 as kernel_fixture
+from improvement_trial_admission import TrialAdmission
 
 
 # Owner brain content the borrowed association fixture is rebuilt around.
@@ -284,7 +277,8 @@ class InertEngine:
             await transport.connect()
             await profile.before_query()
             await checkpoint('input')
-            await transport.write(_frame(prompt))
+            framed = _frame(prompt)
+            await transport.write(framed)
 
         try:
             await open_and_send()
@@ -832,8 +826,8 @@ class QualificationQueryTests(unittest.IsolatedAsyncioTestCase):
     # -- ordering around the engine start ACK -------------------------------------
 
     async def test_ledger_commit_then_ack_then_recorder_finish_ordering(self):
-        from improvement_telemetry import NativeUsageRecorder
         from improvement_native_transport import GuardianSessionV2
+        from improvement_telemetry import NativeUsageRecorder
 
         trials = self.admission.trials
         commit_gate, finish_gate = _Gate(), _Gate()
@@ -1312,8 +1306,8 @@ class QualificationQueryTests(unittest.IsolatedAsyncioTestCase):
         candidate registry is emptied. Either way the runner must refuse to hand
         the result over, while the stored result stays readable.
         """
-        import improvement_trial_runner as runner_module
         from improvement_qualification_results import QualificationQueryResult
+        import improvement_trial_runner as runner_module
 
         await self.session.verify_native()
         principal = self.session.principal
@@ -1724,10 +1718,10 @@ class QualificationQueryTests(unittest.IsolatedAsyncioTestCase):
 
 class QualificationQueryBoundaryTests(unittest.TestCase):
     def test_observed_source_closure_covers_result_consumers(self):
+        from test_improvement_native_release import NativeReleaseTests
+        from test_improvement_native_sdk import pin
         from improvement_claude import profile_hash, PROFILE_SOURCES
         import improvement_native_release as release
-        from test_improvement_native_sdk import pin
-        from test_improvement_native_release import NativeReleaseTests
 
         registries_before = (
             copy.deepcopy(registry.REVIEWED_QUALIFICATION_CANDIDATES),
@@ -1782,10 +1776,10 @@ class QualificationQueryBoundaryTests(unittest.TestCase):
         self.assertEqual(registries_after, registries_before)
 
     def test_startup2_and_default_profile_reject_qualification_packet(self):
+        from improvement_native_sdk import NativeInvocationSet
+        from improvement_native_profile import NativeProfileBinding
         from test_improvement_qualification_protocol import startup
         from improvement_native_protocol import validate_startup2
-        from improvement_native_profile import NativeProfileBinding
-        from improvement_native_sdk import NativeInvocationSet
 
         packet = startup('trial')
         with self.assertRaises(ValueError):
@@ -1818,9 +1812,9 @@ class QualificationQueryBoundaryTests(unittest.TestCase):
             )
 
     def test_startup3_rejects_v1_and_tampered_query_bindings(self):
+        from improvement_native_worker import NativeWorkerSessionV2
         from test_improvement_qualification_protocol import startup, digest
         from improvement_qualification_protocol import validate_startup3
-        from improvement_native_worker import NativeWorkerSessionV2
 
         packet = startup('trial')
         self.assertEqual(validate_startup3(packet), packet)

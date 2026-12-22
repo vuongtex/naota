@@ -6,27 +6,20 @@ never run on the same brain together. Several other test files reuse `OperationW
 and `materialization()` from here as a ready-made sandbox.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import hashlib
-import importlib.util
-import queue
-import subprocess
-import sys
-import tempfile
-import threading
-import unittest
 from contextlib import ExitStack
+import hashlib, importlib.util
 from pathlib import Path
+import queue, subprocess, sys, tempfile, threading, unittest
 from unittest.mock import patch
+from _paths import SERVER
 
-import improvement_operation_protocol as operation_protocol
-import improvement_store
-import winproc
-from improvement_sandbox import TrialWorkspace
+from test_improvement_experiment_execution import _acl_only
 from test_improvement_experiment_execution import _REAL_POPEN
 from test_improvement_experiment_execution import _REAL_RUN
-from test_improvement_experiment_execution import _acl_only
+import improvement_store
+import improvement_operation_protocol as operation_protocol
+from improvement_sandbox import TrialWorkspace
+import winproc
 
 OPERATION = 'operation-1'
 BRAIN = 'brain-1'

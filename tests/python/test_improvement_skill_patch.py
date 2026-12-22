@@ -5,12 +5,8 @@ every other byte (frontmatter, CRLF, BOM, non-ASCII text), report the result as 
 never claim the change is safe or better.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import unittest
+import copy, hashlib, importlib.util, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from improvement_blobs import MAX_ASSET_BYTES
 

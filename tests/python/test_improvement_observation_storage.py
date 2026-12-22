@@ -4,18 +4,13 @@ The same cases run once for trials and once for role operations. Nothing calls a
 worker or a provider.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import json
-import time
-import unittest
 from contextlib import closing
+import copy, hashlib, json, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store
 from improvement_blobs import AssetUnavailable
+import improvement_store
 import test_improvement_native_observation as observation_tests
 import test_improvement_operation_execution as operation_execution_tests
 import test_improvement_trials as trial_tests

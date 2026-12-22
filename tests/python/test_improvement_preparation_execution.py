@@ -4,27 +4,24 @@ The worker is the only fake part. It plays back a fixed series of protocol packe
 assertion here tests NAOTA's own lifetime, refund and result bookkeeping.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import hashlib
-import subprocess
-import threading
-import unittest
 from contextlib import ExitStack, closing
+import hashlib
 from pathlib import Path
+import subprocess, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import test_improvement_preparation as preparation_base
 from test_improvement_experiment_execution import _REAL_POPEN, _REAL_RUN, _acl_only
-import improvement_store as store_module
-import improvement_evaluation as evaluation
-import usage_store as US
-import usage_index as UI
 from agent_ledger import CallLedger
+import improvement_evaluation as evaluation
+import test_improvement_preparation as preparation_base
+from improvement_trial_views import read_trial
+import improvement_store as store_module
 from improvement_trial_runner import TrialRunner
 from improvement_trial_tasks import TrialTasks
-from improvement_trial_views import read_trial
+import usage_index as UI
+import usage_store as US
 
 PLAN_ID = 'association-experiment'
 CAPABILITY = 'c' * 64

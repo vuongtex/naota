@@ -1,41 +1,31 @@
 """Real SQL, Fernet and source owners; synthetic fixtures say nothing about native readiness."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import sqlite3
-import subprocess
-import threading
-import time
-import types
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import copy, hashlib, importlib.util, json, sqlite3, subprocess, threading, time, types
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_claude as native
-import improvement_store as improvement_store_mod
+from improvement_native_formats import input_version as actual_input_version
 from improvement_blobs import AssetUnavailable
+from improvement_trial_semantics import capture_semantics
 from improvement_comparison_results import ComparisonResults
 from improvement_comparison_schedule import ComparisonSchedule
-from improvement_native_formats import input_version as actual_input_version
+import test_improvement_composed_arms as composed
+from improvement_trial_context import ContextSource, capture_context
+from improvement_views import EffectiveViews
+import test_improvement_preparation as fixture_module
+import improvement_store as improvement_store_mod
+from improvement_view_lineage import load_view_lineage
+import improvement_claude as native
+import test_improvement_improver_inputs as prepared_module
 from improvement_recipe_archive import RecipeArchive
+import test_improvement_experiment_selection as selection_module
+from test_improvement_recipe_archive import semantic_capture, traced_selection_cells
+import test_improvement_host_snapshots as source_module
 from improvement_trial_runner import TrialRunner
 from improvement_view_admission import ViewExperimentAdmission
-from improvement_view_lineage import load_view_lineage
-from improvement_views import EffectiveViews
-from improvement_trial_context import ContextSource, capture_context
-from improvement_trial_semantics import capture_semantics
-import test_improvement_host_snapshots as source_module
-import test_improvement_preparation as fixture_module
-import test_improvement_experiment_selection as selection_module
-import test_improvement_improver_inputs as prepared_module
-from test_improvement_recipe_archive import semantic_capture, traced_selection_cells
-
-import test_improvement_composed_arms as composed
 
 
 def borrow_from_composed_arms(*names):
@@ -219,8 +209,8 @@ class RecipeComposedTests(unittest.IsolatedAsyncioTestCase):
     async def test_conflicting_required_parent_result_pins_decline_all_recipe_publication(self):
         # Without the check for conflicting pins, one of these two required
         # historical results would be chosen and a recipe published wrongly.
-        from improvement_recipe_archive import RecipeArchive
         from improvement_comparison_results import ComparisonResults
+        from improvement_recipe_archive import RecipeArchive
         from improvement_trial_results import TrialResults
 
         with (
@@ -441,8 +431,8 @@ class RecipeComposedTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(spec['source_basis']['candidate_evidence_refs'])
 
     async def test_changed_composed_basis_report_publication_and_tardy_parent_trace_decline(self):
-        from improvement_recipe_archive import RecipeArchive
         from improvement_trial_evidence import _packet
+        from improvement_recipe_archive import RecipeArchive
 
         with (
             patch.object(source_module.HostSnapshotTests, 'context_capture', semantic_capture),

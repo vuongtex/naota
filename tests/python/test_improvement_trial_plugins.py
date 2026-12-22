@@ -5,19 +5,11 @@ the scratch code), then captures the projection while every loader, describe and
 settings entry point is patched to fail loudly if touched.
 """
 
-from _paths import ROOT, SERVER, main_family_source  # noqa: F401
-
-import ast
-import contextlib
-import hashlib
-import importlib.util
-import json
-import os
-import sys
-import tempfile
-import unittest
+import ast, contextlib, hashlib, importlib.util, json, os
 from pathlib import Path
+import sys, tempfile, unittest
 from unittest.mock import patch
+from _paths import ROOT, SERVER, main_family_source
 
 # The host modules read these paths at import time, so point them at scratch first.
 SCRATCH = Path(tempfile.mkdtemp(prefix='trial-plugins-'))
@@ -33,8 +25,8 @@ for _variable, _folder in _SCRATCH_ENV:
 
 import plugins_host as H
 import packs
-import turn_context
 from evidence_store import redact
+import turn_context
 
 if importlib.util.find_spec('improvement_trial_plugins'):
     import improvement_trial_plugins as P

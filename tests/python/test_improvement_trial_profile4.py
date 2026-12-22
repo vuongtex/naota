@@ -5,21 +5,16 @@ which is tested elsewhere; here we only check how a profile passes its policy, e
 prompt into that binding, and what the receipt says once the session is over.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import copy
-import hashlib
-import json
-import unittest
+import asyncio, copy, hashlib, json, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-from improvement_claude import TrialProfile
 from improvement_native_protocol import _ENV_FIXED, _ENV_PATHS
-from improvement_read_outcome_proof import correlate_read_outcomes
 from improvement_store import _hash, _json
-import test_improvement_native_skill_reads as native_reads
+from improvement_read_outcome_proof import correlate_read_outcomes
 import test_improvement_read_outcome_broker as F
+import test_improvement_native_skill_reads as native_reads
+from improvement_claude import TrialProfile
 
 # Receipt fields every profile version carries; later versions only add to them.
 BASE = {

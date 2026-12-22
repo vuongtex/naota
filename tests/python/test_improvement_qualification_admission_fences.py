@@ -6,14 +6,12 @@ is used. The hooks this file relies on are engineering seams; passing here prove
 whether native execution is actually ready.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import subprocess
-import unittest
 from contextlib import closing, contextmanager
+import copy
 from pathlib import Path
+import subprocess, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # test_improvement_qualification_native_preflight reaches scratch() and the four fixture modules
 # below through this file, so those names are part of its surface.

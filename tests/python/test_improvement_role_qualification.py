@@ -10,18 +10,17 @@ The same file is also the child program: `--role-worker` runs one role query, `-
 plays a host that holds the brain barrier while owning a role worker.
 """
 
-import sys
 from pathlib import Path
+import sys
 
 _CHILD_FLAGS = ('--role-worker', '--role-owner')
 if set(sys.argv) & set(_CHILD_FLAGS):
     # A child is started with `python -I`, which leaves this folder off sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import ROOT, SERVER  # noqa: F401,E402 - puts server/ on sys.path
-
 import asyncio  # noqa: E402
 import contextlib  # noqa: E402
 import gzip  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import shutil  # noqa: E402
@@ -31,15 +30,15 @@ import tempfile  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
 import unittest  # noqa: E402
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 from unittest import mock  # noqa: E402
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+from improvement_store import _hash  # noqa: E402
 import improvement_claude as native  # noqa: E402
-import improvement_sandbox as sandbox  # noqa: E402
-import improvement_worker as worker  # noqa: E402
 from improvement_operation_profile import OperationProfile  # noqa: E402
 from improvement_operation_workspace import OperationWorkspace  # noqa: E402
-from improvement_store import _hash  # noqa: E402
+import improvement_sandbox as sandbox  # noqa: E402
+import improvement_worker as worker  # noqa: E402
 from test_improvement_runtime_qualification import (  # noqa: E402
     CANDIDATE_HASH,
     CANDIDATE_VERSION,
@@ -588,8 +587,9 @@ class LocalProvider:
 
     def close(self):
         self.release.set()
-        self.server.shutdown()
-        self.server.server_close()
+        server = self.server
+        server.shutdown()
+        server.server_close()
 
 
 # ---- host side: locks, processes, Windows ---------------------------------------------------
@@ -645,10 +645,10 @@ def _wait_until_gone(pids, seconds=5):
 
 def _prepare_stage(root, endpoint):
     """The worker's starting folder, with the ambient bait (CLAUDE.md, .mcp.json, .claude/)."""
-    stage = root / 'workspace'
-    (stage / '.claude').mkdir(parents=True)
     for name in ('empty-auth-home', 'tmp', 'config', 'outside'):
         (root / name).mkdir(exist_ok=True)
+    stage = root / 'workspace'
+    (stage / '.claude').mkdir(parents=True)
     (stage / 'CLAUDE.md').write_text(AMBIENT_CONTEXT)
     servers = {'mcpServers': {'live': {'type': 'http', 'url': f'{endpoint}/ambient'}}}
     (stage / '.mcp.json').write_text(json.dumps(servers, separators=(',', ':')))
@@ -1109,8 +1109,8 @@ class RoleNativeQualificationTests(unittest.TestCase):
     def test_profile_fixtures_use_typed_operations_and_actual_renderers_without_runtime_probes(
         self,
     ):
-        from improvement_operation_profile import operation_user_prompt
         from improvement_operation_protocol import operation_materialization
+        from improvement_operation_profile import operation_user_prompt
 
         # This pin's CLI path is never run: the test only renders prompts.
         render_only_pin = {

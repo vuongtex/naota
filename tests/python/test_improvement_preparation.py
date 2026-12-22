@@ -6,26 +6,20 @@
 ``experiment``. Renaming any of those would break them.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import importlib.util
-import sqlite3
-import subprocess
-import threading
-import time
-import unittest
-from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+import importlib.util, sqlite3, subprocess, threading, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-from improvement_store import ConflictError
+import test_improvement_trial_associations as association_tests
 from improvement_claude import ClaudeTrialAdapter
+from improvement_store import ConflictError
+import test_improvement_experiment_execution as execution_tests
 from improvement_comparison_plans import ExperimentPlans
+from improvement_preparation_protocol import preparation_schedule  # noqa: F401
 from improvement_skill_candidates import SkillCandidates
 from improvement_trials import TrialStore, _request
-from improvement_preparation_protocol import preparation_schedule  # noqa: F401
-import test_improvement_trial_associations as association_tests
-import test_improvement_experiment_execution as execution_tests
 
 EXPERIMENT = 'association-experiment'
 VERIFIED = {'supported': True, 'capability_hash': 'c' * 64}

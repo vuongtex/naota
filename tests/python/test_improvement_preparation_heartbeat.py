@@ -4,14 +4,9 @@ and trial runner.
 The adapter is a no-op, so the runs never reach a native worker or a model.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import contextlib
-import threading
-import time
-import unittest
+import asyncio, contextlib, threading, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_trial_runner as runner_module
 import test_improvement_trial_runner as trial_runner_tests
