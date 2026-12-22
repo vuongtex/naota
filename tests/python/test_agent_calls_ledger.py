@@ -807,16 +807,16 @@ class Boom(ledger_mod.CallLedger):
 
 
 Wb = ledger_mod.WakeReasons(core_store, ledger=Boom(core_store))
-rel = []
+released = []
+claim_error = None
 try:
-    Wb.claim(f, try_busy=lambda: True, release_busy=lambda: rel.append(1))
-    boom = False
-except RuntimeError:
-    boom = True
+    Wb.claim(f, try_busy=lambda: True, release_busy=lambda: released.append(1))
+except RuntimeError as exc:
+    claim_error = exc
 record(
     'lỗi kho bất ngờ lúc nhận: lỗi nổi lên, khoá bận vẫn được nhả, lý do giữ pending',
-    boom
-    and rel == [1]
+    str(claim_error) == 'kho khoá'
+    and released == [1]
     and wake_reasons.get(f)['status'] == 'pending'
     and wake_reasons.get(f)['attempt'] == 0,
 )

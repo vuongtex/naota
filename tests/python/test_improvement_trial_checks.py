@@ -502,21 +502,24 @@ class TrialChecksTests(unittest.TestCase):
         self.expect('completion', 'fail')
 
     def test_malformed_native_payloads_stay_unknown_without_crashing(self):
-        for payload in (
+        malformed = (
             {'type': ['tool_call']},
             {'type': 'native_system', 'subtype': 'init', 'data': []},
             {'type': 'tool_result', 'id': ['not-an-id'], 'is_error': False},
             {'type': 'observation', 'model': {}, 'session_id': []},
-        ):
-            self.events.append(payload)
-            self.rebuild_packets()
+        )
+        for payload in malformed:
             with self.subTest(payload=payload):
+                # One bad event at a time on top of the good stream, taken off again afterwards.
+                self.events.append(payload)
                 try:
-                    checks = self.check()
+                    self.rebuild_packets()
+                    coverage = self.check()['event_coverage']
                 except (TypeError, AttributeError, KeyError):
                     self.fail('Malformed native evidence must remain unknown, without crashing')
-                self.assertEqual(checks['event_coverage']['verdict'], 'unknown')
-            self.events.pop()
+                finally:
+                    self.events.pop()
+                self.assertEqual(coverage['verdict'], 'unknown')
 
     # installation: prompt, tools, assets, session
 

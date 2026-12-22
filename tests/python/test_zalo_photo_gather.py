@@ -39,12 +39,11 @@ class PhotoMemory:
 
     def __init__(self):
         self.kept = []
-
-    def nho_anh(self, meta):
-        self.kept.append(meta)
+        # The transport hands each gathered photo's metadata to `nho_anh`; here it is only stored.
+        self.nho_anh = self.kept.append
 
     def prepare(self, text, meta):
-        return None
+        return None  # this policy never answers on its own
 
 
 def photo_in_group(number, sender='u7', **changes):

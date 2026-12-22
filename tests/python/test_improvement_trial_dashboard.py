@@ -46,17 +46,16 @@ import main as H
 # folder can be deleted on Windows. If main was already imported by another test with
 # its own paths, those stores are not ours and are left alone.
 _BOOT_STATE = SCRATCH / 'boot-state'
+# (store, the attribute holding its file, where the file is when this test opened it)
 _boot_stores = (
-    (H.tasks_feature.store, 'kanban.sqlite3'),
-    (H.watch_feature.store, 'web_watch.sqlite3'),
-    (H.login_vault.current().store, 'login_vault.sqlite3'),
+    (H.tasks_feature.store, 'path', _BOOT_STATE / 'kanban.sqlite3'),
+    (H.watch_feature.store, 'path', _BOOT_STATE / 'web_watch.sqlite3'),
+    (H.login_vault.current().store, 'path', _BOOT_STATE / 'login_vault.sqlite3'),
+    (H.sessions._store, 'db_path', SCRATCH / 'boot-sessions.db'),
 )
-for _boot_store, _boot_file in _boot_stores:
-    if _boot_store.path == _BOOT_STATE / _boot_file:
+for _boot_store, _file_attr, _ours in _boot_stores:
+    if _boot_store is not None and getattr(_boot_store, _file_attr) == _ours:
         atexit.register(_boot_store.close)
-_boot_sessions = H.sessions._store
-if _boot_sessions is not None and _boot_sessions.db_path == SCRATCH / 'boot-sessions.db':
-    atexit.register(_boot_sessions.close)
 import packs
 import turn_context
 from evidence_store import redact

@@ -15,13 +15,16 @@ from pathlib import Path
 import agent_jobs  # noqa: E402
 import workflow_runs  # noqa: E402
 
-fails = []
-
 
 def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or not extra else f'  [{extra}]'))
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    fails.append(name)
+    print('FAIL ' + name + (f'  [{extra}]' if extra else ''))
+
+
+fails = []
 
 
 tmp = Path(tempfile.mkdtemp())

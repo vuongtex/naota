@@ -8,6 +8,7 @@ a scripted fake engine. No model call.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import collections
 import json
 import os
 import tempfile
@@ -41,19 +42,25 @@ def directive(**op):
 AGENTS = {'lan': 'Lan', 'minh': 'Minh'}
 
 
-class Fake:
+class ScriptedTeam:
+    """Engine giả cho cả nhóm: mỗi cặp (agent, vai) trả lời lần lượt từ hàng đợi riêng; hết hàng đợi
+    thì trả câu mặc định "<agent> <vai> xong". Mọi yêu cầu gửi tới được ghi vào `calls`."""
+
     def __init__(self):
-        self.script = {}
+        self.queues = collections.defaultdict(collections.deque)
         self.calls = []
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.queues[(agent, role)].extend(answers)
+
+    def next_answer(self, agent_key, role):
+        waiting = self.queues.get((agent_key, role))
+        return waiting.popleft() if waiting else f'{agent_key} {role} xong'
 
     def engine_for(self, team, agent_key, role):
         async def run_(req):
             self.calls.append(req)
-            q = self.script.get((agent_key, role)) or []
-            return {'text': q.pop(0) if q else f'{agent_key} {role} xong'}
+            return {'text': self.next_answer(agent_key, role)}
 
         return 'aux', 'fake-model', run_
 
@@ -68,7 +75,7 @@ def world(label):
     ss = sessions.SessionStore(db_path=d / 'chat.db')
     ts = task_store.TaskStore(d / 'kanban.sqlite3')
     tm = team_store.TeamStore(d / 'team.sqlite3')
-    fake = Fake()
+    fake = ScriptedTeam()
 
     def agent_info(root, key):
         slug = key[3:] if key.startswith('ag_') else ''

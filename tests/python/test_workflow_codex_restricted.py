@@ -9,13 +9,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
-os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-workflow-codex-')
+STATE_DIR = tempfile.mkdtemp(prefix='naota-workflow-codex-')
+os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 import main
 import mcp_hub
 import workflow_codex
 from starlette.requests import Request
 
-BRAIN_DIR = os.environ['NAOTA_STATE_DIR']
+BRAIN_DIR = STATE_DIR
 GPT_MODEL = 'gpt-6-astra'
 SCOPE_HEADER_PREFIX = 'mcp_servers.naota.http_headers.X-Naota-Tool-Allowlist='
 

@@ -18,6 +18,7 @@ goes through the real routes and the real login middleware; only `_cli_turn` is 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
+import contextlib
 import os
 import sys
 import tempfile
@@ -27,10 +28,8 @@ from pathlib import Path
 for env_name, prefix in (('NAOTA_STATE_DIR', 'chat-jobs'), ('BRAINS_DIR', 'chat-jobs-brains')):
     os.environ[env_name] = tempfile.mkdtemp(prefix=f'naota-{prefix}-')
 
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import main  # noqa: E402
 import chat_jobs  # noqa: E402

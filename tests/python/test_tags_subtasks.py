@@ -24,11 +24,13 @@ from fastapi.testclient import TestClient
 
 import my_tasks  # noqa: E402
 
-fails = []
 roots = {
     'brain': Path(tempfile.mkdtemp(prefix='naota-tag-a-')),
     'other': Path(tempfile.mkdtemp(prefix='naota-tag-b-')),
 }
+
+
+fails = []
 
 
 def check(name, cond):

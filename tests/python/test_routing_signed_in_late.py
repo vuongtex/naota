@@ -23,15 +23,15 @@ Checked below:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
+from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-route-late-'))
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import aux_engine  # noqa: E402
 import main  # noqa: E402
@@ -68,25 +68,27 @@ SIGNED_IN_NOW = [CLAUDE, CHATGPT, AGY]
 
 
 def check(name, cond, extra=''):
-    detail = f'  [{extra}]' if not cond and extra else ''
-    print(('ok   ' if cond else 'FAIL ') + name + detail)
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    _fails.append(name)
+    print('FAIL ' + name + (f'  [{extra}]' if extra else ''))
 
 
-class _Patch:
-    """Minimal stand-in for pytest's monkeypatch when the file runs as a script."""
+class _ScriptPatch:
+    """Script-mode monkeypatch: every setattr is a started mock.patch.object, stopped in undo()."""
 
     def __init__(self):
-        self._undo = []
+        self._started = []
 
-    def setattr(self, obj, name, value):
-        self._undo.append((obj, name, getattr(obj, name)))
-        setattr(obj, name, value)
+    def setattr(self, target, attr, replacement):
+        patcher = mock.patch.object(target, attr, replacement)
+        patcher.start()
+        self._started.append(patcher)
 
     def undo(self):
-        for obj, name, old in reversed(self._undo):
-            setattr(obj, name, old)
+        while self._started:
+            self._started.pop().stop()
 
 
 def forget_sign_in_state():
@@ -305,7 +307,7 @@ def test_routing_signed_in_late(monkeypatch):
 
 
 if __name__ == '__main__':
-    patcher = _Patch()
+    patcher = _ScriptPatch()
     try:
         main_test(patcher)
     finally:

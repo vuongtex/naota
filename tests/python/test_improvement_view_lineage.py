@@ -263,11 +263,13 @@ class ExplicitModeTests(unittest.TestCase):
 
 
 class OwnerHistoryTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    request = ViewLineageTests.request
-    load = ViewLineageTests.load
+    """The ViewLineageTests fixture, but with a semantic verdict that waits for the owner."""
+
+    request, load = ViewLineageTests.request, ViewLineageTests.load
+    service_verdict = 'owner_required'
 
     async def service(self):
-        return await sources.SourceFixture.service(self, verdict='owner_required')
+        return await super().service(verdict=self.service_verdict)
 
     async def test_owner_event_is_kept_in_history_while_live_verdict_stays_unknown(self):
         subject = self.semantic_subject

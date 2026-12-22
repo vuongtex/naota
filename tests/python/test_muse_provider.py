@@ -40,17 +40,16 @@ import engine  # noqa: E402
 import main  # noqa: E402
 import muse  # noqa: E402
 
-fails = []
-
 
 def check(name: str, condition: bool, more='') -> None:
-    print(
-        ('PASS: ' if condition else 'FAIL: ')
-        + name
-        + (f'  [{more}]' if more and not condition else '')
-    )
-    if not condition:
-        fails.append(name)
+    if condition:
+        print('PASS: ' + name)
+        return
+    fails.append(name)
+    print('FAIL: ' + name + (f'  [{more}]' if more else ''))
+
+
+fails = []
 
 
 CONSOLE_JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
@@ -364,16 +363,16 @@ STATE = {'accounts': [], 'n': 0, 'chat': []}
 
 
 class _Gw(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
     def _json(self, code, obj):
-        raw = json.dumps(obj).encode()
+        payload = json.dumps(obj).encode()
         self.send_response(code)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(raw)))
+        for header, value in (('Content-Type', 'application/json'), ('Content-Length', str(len(payload)))):
+            self.send_header(header, value)
         self.end_headers()
-        self.wfile.write(raw)
+        self.wfile.write(payload)
+
+    def log_message(self, *a):
+        pass  # keep the request log out of the test output
 
     def _auth(self):
         if self.headers.get('Authorization') != 'Bearer ' + KEY:

@@ -228,32 +228,44 @@ check(
 );
 
 // ═════ đã xem: đồng hồ giả ═════
-function fakeTimers() {
-  let now = 0,
-    id = 0;
-  const q = [];
-  return {
-    setTimeout: (fn, ms) => {
-      q.push({ id: ++id, at: now + ms, fn });
-      return id;
-    },
-    clearTimeout: (x) => {
-      const i = q.findIndex((t) => t.id === x);
-      if (i >= 0) q.splice(i, 1);
-    },
-    advance: (ms) => {
-      const end = now + ms;
-      for (;;) {
-        q.sort((a, b) => a.at - b.at);
-        if (!q.length || q[0].at > end) break;
-        const t = q.shift();
-        now = t.at;
-        t.fn();
-      }
-      now = end;
-    },
-  };
+// A hand-cranked clock: a timer fires only when the test calls advance(), in due order
+// (timers due at the same moment fire in the order they were set).
+class ManualClock {
+  constructor() {
+    this.now = 0;
+    this.lastId = 0;
+    this.pending = new Map(); // id -> { at, fn }
+    this.setTimeout = (fn, ms) => {
+      this.lastId += 1;
+      this.pending.set(this.lastId, { at: this.now + ms, fn });
+      return this.lastId;
+    };
+    this.clearTimeout = (id) => {
+      this.pending.delete(id);
+    };
+  }
+
+  earliestBy(limit) {
+    let found = null;
+    for (const [id, timer] of this.pending) {
+      if (timer.at > limit) continue;
+      if (!found || timer.at < found.timer.at) found = { id, timer };
+    }
+    return found;
+  }
+
+  advance(ms) {
+    const until = this.now + ms;
+    for (let due = this.earliestBy(until); due; due = this.earliestBy(until)) {
+      this.pending.delete(due.id);
+      this.now = due.timer.at;
+      due.timer.fn();
+    }
+    this.now = until;
+  }
 }
+
+const fakeTimers = () => new ManualClock();
 
 (async function () {
   let T = fakeTimers();

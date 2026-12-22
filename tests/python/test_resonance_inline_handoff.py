@@ -15,6 +15,7 @@ Thiết kế: resonance-inline-artifact-handoff. Không gọi model thật.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import dataclasses
 import hashlib
 import os
 import sqlite3
@@ -31,10 +32,10 @@ import resonance as R  # noqa: E402
 import resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402  - A1: Cộng hưởng bật theo từng trợ lý
 
-RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
 from claude_agent_sdk import AssistantMessage, ToolResultBlock, ToolUseBlock, UserMessage  # noqa: E402
 
 failures = []
+RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
 
 
 def check(name, cond):
@@ -55,28 +56,32 @@ BAD = '# Hướng dẫn\n\n1. Đếm kiện.\n'
 WORKER = A + '\nBản việc nền.\n'
 
 
+@dataclasses.dataclass
 class Clock:
-    def __init__(self, t=1_800_000_000.0):
-        self.t = t
+    """Đồng hồ giả: gọi thì trả `t`, test tự đẩy `t` lên."""
+
+    t: float = 1_800_000_000.0
 
     def __call__(self):
         return self.t
 
 
+@dataclasses.dataclass(eq=False)
 class FakeEngine:
     """Engine việc nền giả: mỗi lượt trả `text`, nhớ mọi prompt nhận được."""
 
-    def __init__(self, text=WORKER):
-        self.text = text
-        self.queries = 0
-        self.prompts = []
-        self.max_wall_s = None
+    text: str = WORKER
+    prompts: list = dataclasses.field(default_factory=list)
+    max_wall_s: float = None
+
+    @property
+    def queries(self):
+        return len(self.prompts)
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
-        self.queries += 1
         self.prompts.append(prompt)
         yield {'type': 'final', 'content': self.text, 'tokens_in': 10, 'tokens_out': 20}
 

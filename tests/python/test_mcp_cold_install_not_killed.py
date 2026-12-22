@@ -28,6 +28,7 @@ handshake is still thrown away, and a handshake that never answers still has a l
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 import asyncio
+import dataclasses
 import glob
 import os
 import sys
@@ -363,13 +364,13 @@ async def edit_during_download_waits_for_handshake():
     )
 
 
+@dataclasses.dataclass(eq=False)  # eq=False: compared and hashed by identity, like a real session
 class StubSession:
     """Stands in for a pooled session: the test sets `starting`, `close` just records itself."""
 
-    def __init__(self, name):
-        self.name = name
-        self.starting = False
-        self.closed = False
+    name: str
+    starting: bool = False
+    closed: bool = False
 
     def is_starting(self):
         return self.starting

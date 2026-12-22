@@ -20,6 +20,7 @@ import json
 import os
 import tempfile
 import time
+from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tool-results-'))
 
@@ -34,13 +35,16 @@ import tool_result_shaper as shaper  # noqa: E402
 import tool_result_store as store  # noqa: E402
 import tool_result_tools  # noqa: E402
 
-_fails = []
-
 
 def check(name, cond, extra=None):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or extra is None else f'  [{extra}]'))
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    _fails.append(name)
+    print('FAIL ' + name + ('' if extra is None else f'  [{extra}]'))
+
+
+_fails = []
 
 
 def order(i, big=False):
@@ -1182,32 +1186,33 @@ check('naota_query reaches a tool hidden behind the search tier', out['rows'] ==
 # ---- a plugin hook around the tool call keeps seeing what the tool really returned
 import plugins_host  # noqa: E402
 
-_hook_saw = []
+hook_log = []  # (tool fn, what the tool itself returned), as a post_tool_call hook gets it
 
 
-def _fake_wrap(fn, base_call, mode, vault_root):
-    async def _wrapped(args):
-        result = await base_call(args)
-        _hook_saw.append((fn, result))
-        return result
+def recording_hooks(fn, base_call, mode, vault_root):
+    """Stand-in for plugins_host.wrap_with_hooks: pass the call through and note its raw answer."""
 
-    return _wrapped
+    async def call_through(args):
+        answer = await base_call(args)
+        hook_log.append((fn, answer))
+        return answer
+
+    return call_through
 
 
-_real_has, _real_wrap = plugins_host.has_tool_hooks, plugins_host.wrap_with_hooks
-plugins_host.has_tool_hooks = lambda vault_root=None: True
-plugins_host.wrap_with_hooks = _fake_wrap
 _settings['mcp'] = {'lazy_tools': 'off'}
 mcp_hub._cache.clear()
-tools_h, route_h = run(
-    mcp_hub.discover_all('full', vault_root=BRAIN_A, include_plugins=False, force_refresh=True)
-)
-seen = run(as_model('shop__list_orders', {}, route_h))
-plugins_host.has_tool_hooks, plugins_host.wrap_with_hooks = _real_has, _real_wrap
+with mock.patch.object(plugins_host, 'has_tool_hooks', lambda vault_root=None: True), mock.patch.object(
+    plugins_host, 'wrap_with_hooks', recording_hooks
+):
+    _, hooked_route = run(
+        mcp_hub.discover_all('full', vault_root=BRAIN_A, include_plugins=False, force_refresh=True)
+    )
+    seen = run(as_model('shop__list_orders', {}, hooked_route))
 mcp_hub._cache.clear()
 check(
     "a post_tool_call hook sees the tool's own text while the model gets the view",
-    ('shop__list_orders', PAGES[1]) in _hook_saw and 'naota_stored_result' in seen,
+    ('shop__list_orders', PAGES[1]) in hook_log and 'naota_stored_result' in seen,
 )
 
 # ============================================================
