@@ -5,7 +5,7 @@ channels and the context-saving rollouts, plus the sign-in sessions and API toke
 it. Login is only enforced once a password exists, so a fresh local install runs open.
 """
 
-import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback  # noqa: E401
+import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback, unicodedata  # noqa: E401
 from pathlib import Path
 
 import kept
@@ -1480,13 +1480,36 @@ def clean_password(password) -> str:
     return str(password or '').strip()
 
 
+_TONE_MARKS = '\u0300\u0301\u0303\u0309\u0323'
+
+
+def _typed_forms(text: str) -> list:
+    """The same letters as different keyboards send them. "ậ" may be one character, three, or "â"
+    plus a tone (the "combined Unicode" mode of Vietnamese typing tools); all look identical, so a
+    password set on one device has to work when typed on another."""
+    if text.isascii():
+        return [text]
+    apart = unicodedata.normalize('NFD', text)
+    tone_last = re.sub(
+        f'([{_TONE_MARKS}])([\u0302\u0306\u031b])', r'\2\1', apart
+    )  # the tone comes after the hat, breve or horn
+    tone_apart = ''.join(
+        piece if piece in _TONE_MARKS else unicodedata.normalize('NFC', piece)
+        for piece in re.split(f'([{_TONE_MARKS}])', tone_last)
+        if piece
+    )
+    return [text, unicodedata.normalize('NFC', text), apart, tone_apart]
+
+
 def verify_password(password, cfg=None):
-    """Try the exact text first (older hashes may include a space), then the cleaned form, so a
-    stray space never locks the owner out. Whitespace alone never matches."""
+    """Try the exact text first (older hashes may include a space), then the cleaned form in every
+    way a keyboard may send it (_typed_forms), so neither a stray space nor another device locks
+    the owner out. Whitespace alone never matches."""
     account = (cfg or read_settings()).get('auth', {})
     if not account.get('password_hash') or not clean_password(password):
         return False
-    for candidate in dict.fromkeys((str(password), clean_password(password))):
+    cleaned = clean_password(password)
+    for candidate in dict.fromkeys((str(password), *_typed_forms(cleaned))):
         digest, _ = hash_password(candidate, account.get('salt'))
         if secrets.compare_digest(digest, account['password_hash']):
             return True
@@ -1497,10 +1520,11 @@ def username_matches(typed, cfg=None) -> bool:
     """Usernames are not secrets: case and surrounding spaces do not matter (phones capitalise the
     first letter by themselves, and "Phong" against "phong" must not look like a wrong password)."""
     account = (cfg or read_settings()).get('auth', {}) or {}
-    expected = str(account.get('username') or '').strip().casefold()
-    if not expected:
-        return False
-    return str(typed or '').strip().casefold() == expected
+    def folded(name) -> str:
+        return unicodedata.normalize('NFC', str(name or '').strip().casefold())
+
+    expected = folded(account.get('username'))
+    return bool(expected) and folded(typed) == expected
 
 
 # ---- Two-factor login (TOTP). The maths is in totp.py; this only stores it ----
@@ -1717,7 +1741,8 @@ def _load_sessions():
                 continue
             if session_key != name:
                 _RAW_TOKENS_ON_DISK[0] = True
-            loaded[session_key] = float(stamp)
+            with contextlib.suppress(TypeError, ValueError):  # one bad entry costs one session
+                loaded[session_key] = float(stamp)
         return loaded
     except Exception:
         return {}
@@ -1727,11 +1752,24 @@ SESSIONS = _load_sessions()
 
 
 def _write_owner_only(target: Path, text: str) -> None:
-    """Write `text`, then limit the file to its owner like .secret_key and .hub_token (no-op on
-    Windows). A failed write raises; a failed permission change does not."""
-    target.write_text(text, encoding='utf-8')
-    with contextlib.suppress(Exception):
-        os.chmod(target, 0o600)
+    """Write `text` with only the owner allowed to read it, like .secret_key and .hub_token (no-op on
+    Windows). A failed write raises; a failed permission change does not. The old file stays whole
+    until the new one is complete: a full disk or a power cut used to leave half a session file,
+    which signed every device out."""
+    staging = target.with_name(f'{target.name}.{os.getpid()}.{threading.get_ident()}.tmp')
+    try:
+        staging.write_text(text, encoding='utf-8')
+        with contextlib.suppress(Exception):
+            os.chmod(staging, 0o600)
+        try:
+            os.replace(staging, target)
+        except PermissionError:  # Windows: a virus scanner is reading the old file this instant
+            time.sleep(0.05)
+            os.replace(staging, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            staging.unlink()
+        raise
 
 
 def _save_sessions():

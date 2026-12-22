@@ -20,6 +20,7 @@ from urllib.parse import quote
 
 CHU_KY: int = 30  # seconds per step; the RFC default and what every authenticator app assumes
 SO_CHU_SO: int = 6
+CLOCK_BACK_STEPS: int = 10  # a used step this far ahead of the clock (5 minutes) is not believed
 CUA_SO: int = 1  # accept one step of drift either way, so a phone clock up to 30s off still works
 
 # Recovery code alphabet without 0, O, 1, I and L. People copy these codes from paper in a panic
@@ -80,7 +81,12 @@ def kiem(
     typed = _digits_only(ma)
     usable = len(typed) == SO_CHU_SO and bool((secret or '').strip())
     centre = buoc_hien_tai(at)
-    lowest = max(int(buoc_da_dung or 0) + 1, 0, centre - drift)
+    used = int(buoc_da_dung or 0)
+    if used > centre + drift + CLOCK_BACK_STEPS:
+        # That login happened "in the future": the server clock was wrong then and has been set
+        # right. Holding on to it would refuse every code until the clock got there again.
+        used = 0
+    lowest = max(used + 1, 0, centre - drift)
     steps = range(lowest, centre + drift + 1) if usable else ()
     matches = (step for step in steps if hmac.compare_digest(ma_cua_buoc(secret, step), typed))
     return next(matches, None)
