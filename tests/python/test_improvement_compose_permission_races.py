@@ -6,9 +6,7 @@ come back as active. No query is sent.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import json
-import time
-import unittest
+import json, time, unittest
 from unittest.mock import patch
 
 import test_improvement_compose_permissions as permissions

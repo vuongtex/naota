@@ -7,16 +7,14 @@ and permission constraints and never claim a composition actually ran.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import sqlite3
-import time
-import unittest
+import sqlite3, time, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_compose_schema as schema
 import improvement_store as IM
 import agent_ledger as ledger_module
 import test_improvement_compose_schema as migration
+import improvement_compose_schema as schema
 import test_improvement_experiment_selection as selections
 
 AUTHORIZATION_ID = 'ica_schema_only'
@@ -187,10 +185,11 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
             self.operation(f, experiment)
 
     def test_sealed_selection_cannot_gain_a_new_compose_authorization(self):
-        f = self.fixture()
-        f.select()
-        with self.assertRaisesRegex(sqlite3.IntegrityError, 'compose_authorization_scope_mismatch'):
-            self.authorization(f)
+        sealed = self.fixture()
+        sealed.select()
+        expected = 'compose_authorization_scope_mismatch'
+        with self.assertRaisesRegex(sqlite3.IntegrityError, expected):
+            self.authorization(sealed)
 
     def seed_completed_compose(self, f, experiment, stamp):
         """Walk the compose operation through reserve, run and settle using real constraints.

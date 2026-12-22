@@ -6,8 +6,7 @@ Same file names elsewhere, the proposal folder, foreign roots, external URLs and
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import tempfile
-import unittest
+import tempfile, unittest
 from pathlib import Path
 
 from improvement_trial_context import ContextSource, capture_context

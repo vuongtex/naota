@@ -2,12 +2,7 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import hashlib
-import json
-import tempfile
-import unittest
+import asyncio, copy, hashlib, json, tempfile, unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -108,9 +103,9 @@ class VersionedAbilityInputTests(unittest.TestCase):
 
 class NativeSkillProfileTests(unittest.TestCase):
     def installation(self, version=3):
-        scratch = tempfile.TemporaryDirectory(prefix='native-skill-profile-')
-        self.addCleanup(scratch.cleanup)
-        base_dir = Path(scratch.name)
+        holder = tempfile.TemporaryDirectory(prefix='native-skill-profile-')
+        self.addCleanup(holder.cleanup)
+        base_dir = Path(holder.name)
         spec = make_manifest() | {'version': version}
         if version == 1:
             spec.pop('effective_view')

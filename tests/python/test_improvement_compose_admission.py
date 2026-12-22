@@ -12,24 +12,20 @@ Other suites borrow ``setUp``, ``request``, ``create``, ``raw_operation``, ``rec
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import contextlib
-import inspect
-import json
-import sqlite3
-import unittest
+import contextlib, inspect, json, sqlite3, unittest
 from unittest import mock
 
 import improvement_compose_inputs as compose_inputs
 import improvement_compose_permissions as compose_permissions
+import improvement_store as IM
 import improvement_native_formats as native_formats
 import improvement_native_protocol as native_wire
 import improvement_operation_adapter as operation_adapter
 import improvement_operation_execution as operation_execution
 import improvement_operation_profile as operation_profile
 import improvement_operation_records as operation_records
-import improvement_store as IM
-import improvement_trial_service as trial_service
 import test_improvement_compose_permissions as permissions
+import improvement_trial_service as trial_service
 import test_improvement_operation_workspace as workspace
 
 
@@ -105,8 +101,8 @@ class ComposeAdmissionTests(unittest.TestCase):
         }
 
     def create(self, *, request=None, key='actual-owner-compose-operation', owner=None):
-        principal = self.owner if owner is None else owner
-        value = self.request() if request is None else request
+        value = request if request is not None else self.request()
+        principal = owner if owner is not None else self.owner
         with self.store._Tx(self.store) as connection:
             # The host proves full source permission first. Then, inside the same transaction,
             # the real Records writes metadata and event; the caller never supplies the row.

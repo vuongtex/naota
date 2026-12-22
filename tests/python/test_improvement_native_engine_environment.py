@@ -6,9 +6,7 @@ timeouts into os.environ ahead of it. The older default client keeps its startup
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import os
-import unittest
+import asyncio, os, unittest
 from unittest.mock import patch
 
 import test_improvement_claude as claude_fixture

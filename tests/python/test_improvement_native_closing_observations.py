@@ -5,12 +5,10 @@ Runs over a real private socket pair. No native process, account or authority is
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import socket
-import unittest
+import asyncio, socket, unittest
 
-import test_improvement_native_transport_v2 as transport_fixture
 from improvement_private_channel import PrivateWorkerChannelV2
+import test_improvement_native_transport_v2 as transport_fixture
 
 TRIAL = {'trial_id': 'closing-trial', 'attempt': 1, 'input_hash': 'b' * 64}
 PURPOSES = ('adapter_version', 'auth_status', 'sdk_version', 'query')

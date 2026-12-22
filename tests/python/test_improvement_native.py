@@ -2,19 +2,7 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import gzip
-import hashlib
-import http.server
-import json
-import os
-import shutil
-import signal
-import subprocess
-import sys
-import tempfile
-import threading
-import unittest
+import asyncio, gzip, hashlib, http.server, json, os, shutil, signal, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 
 FIXTURE_TOOL = 'mcp__fixture__fixture_read'

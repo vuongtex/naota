@@ -7,20 +7,12 @@ class for many other test files, which rely on its attribute and helper names st
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import json
-import os
-import stat
-import sys
-import tempfile
-import threading
-import unittest
-from concurrent.futures import ThreadPoolExecutor
+import copy, hashlib, json, os, stat, sys, tempfile, threading, unittest
 from contextlib import closing
 from datetime import datetime
-from pathlib import Path
 from unittest.mock import patch
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 # Server modules resolve these locations when imported, so they must already point into a
 # throwaway folder by the time the first server import below runs.
@@ -36,15 +28,15 @@ os.environ.update(
     }
 )
 
-from cryptography.fernet import Fernet
-from resonance_store import GoalStore, Principal
-from improvement_assets import capture_source
-from improvement_blobs import RevisionBlobs
-from improvement_cases import CaseStore
-from improvement_trial_context import ContextSource, capture_context
-from improvement_trial_file_sources import BrainFileFixtures
-from improvement_trial_host import HostContextStore, TARGET_FIELDS
 import improvement_store
+from improvement_trial_host import HostContextStore, TARGET_FIELDS
+from improvement_trial_file_sources import BrainFileFixtures
+from improvement_trial_context import ContextSource, capture_context
+from improvement_cases import CaseStore
+from improvement_blobs import RevisionBlobs
+from improvement_assets import capture_source
+from resonance_store import GoalStore, Principal
+from cryptography.fernet import Fernet
 
 SKILL_TEXT = (
     b'---\nname: Owner report\ndescription: Summarize an authorized fixture.\n---\n'

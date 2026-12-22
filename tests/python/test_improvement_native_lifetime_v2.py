@@ -5,24 +5,10 @@ No SDK, model or account takes part, and nothing is registered with the runtime.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import base64
-import hashlib
-import importlib
-import io
-import json
-import math
-import os
-import shutil
-import socket
-import struct
-import sys
-import tempfile
-import traceback
-import unittest
+import asyncio, base64, hashlib, importlib, io, json, math, os, shutil, socket, struct, sys, tempfile, traceback, unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 NONCE = 'a' * 64
 INVOCATION = 'b' * 64

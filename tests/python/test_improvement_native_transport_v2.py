@@ -11,25 +11,11 @@ methods only use instance attributes and the module-level helpers below.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import hashlib
-import importlib
-import inspect
-import json
-import math
-import os
-from pathlib import Path
-import shutil
-import tempfile
-import unittest
-import time
-import traceback
-import threading
-import socket
+import asyncio, copy, hashlib, importlib, inspect, json, math, os, shutil, socket, tempfile, threading, time, traceback, unittest
 from collections import deque
-from types import SimpleNamespace
 from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
 
 PACKET_FIELDS = {
     'version',

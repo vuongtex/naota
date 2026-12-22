@@ -8,15 +8,14 @@ reserved, and that admitting the same cell again replays the stored result witho
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
+import asyncio, unittest
 from contextlib import closing
-import unittest
 from unittest.mock import patch
 
-from improvement_claude import ClaudeTrialAdapter
 import test_improvement_experiment_admission as experiment_fixture
 import test_improvement_preparation as preparation_fixture
 import test_improvement_view_sources as view_fixture
+from improvement_claude import ClaudeTrialAdapter
 
 # Admission should add exactly one row to each of these tables, and none when refused.
 RESERVATION_TABLES = ('improvement_trials', 'agent_calls')

@@ -5,18 +5,9 @@ No SDK, CLI or account is involved anywhere in this file.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import ctypes
-import hashlib
-import importlib
-import importlib.util
-import json
-import os
-from pathlib import Path
-import sys
-import tempfile
-import time
-import unittest
+import ctypes, hashlib, importlib, importlib.util, json, os, sys, tempfile, time, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 JOB_HANDLE = 10
 FACTORY_MODULE = 'improvement_fixed_worker_launch'

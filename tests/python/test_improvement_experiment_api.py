@@ -6,20 +6,17 @@ in which order, and whether blocking work stayed off the event loop.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib.util
-import json
-import threading
-import unittest
+import importlib.util, json, threading, unittest
 from unittest.mock import patch
 
-import httpx
 from fastapi import FastAPI
+import httpx
 from fastapi.responses import JSONResponse
 
-from improvement_store import read_existing
-from improvement_trial_service import OwnerTrialService
 from improvement_experiment_service import ExperimentService
 import test_improvement_experiment_lineage as lineage_fixture
+from improvement_trial_service import OwnerTrialService
+from improvement_store import read_existing
 
 api = None
 if importlib.util.find_spec('improvement_experiment_api'):

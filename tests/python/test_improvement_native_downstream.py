@@ -5,19 +5,18 @@ Every capture here is an engineering capture built in-process; nothing goes thro
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import unittest
+import copy, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_role_workflow as role
-import improvement_view_sources as views
-import improvement_improver_inputs as inputs
-import improvement_semantic_review as semantic
-import test_improvement_native_result_consumers as operation
 import test_improvement_comparison_results as comparison
-import test_improvement_view_sources as probe
+import improvement_improver_inputs as inputs
 import test_improvement_native_trace_checks as native
+import test_improvement_native_result_consumers as operation
+import test_improvement_view_sources as probe
+import improvement_role_workflow as role
+import improvement_semantic_review as semantic
+import improvement_view_sources as views
 
 # The four gates a version-2 native report adds on top of the legacy inventory.
 NATIVE_GATES = (

@@ -4,14 +4,8 @@ The protocol module is loaded straight from its file so no other NAOTA module is
 nothing here touches the network, the environment or a native process.
 """
 
-import base64
-import copy
-import hashlib
-import importlib.util
-import json
+import base64, copy, hashlib, importlib.util, json, struct, unittest
 from pathlib import Path
-import struct
-import unittest
 
 
 def load_protocol():

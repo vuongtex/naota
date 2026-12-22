@@ -6,13 +6,11 @@ result, recovery after a restart, cancelling, and the HTTP routes.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import json
-import tempfile
-import unittest
+import json, tempfile, unittest
 from pathlib import Path
 
-import improvement_loop_runs as R
 from improvement_store import ConflictError
+import improvement_loop_runs as R
 
 SLUG = 'doi-soat'
 FRONTMATTER = '---\nname: doi-soat\ndescription: Doi soat don hang\ngroup: Finance\n---\n'
@@ -70,8 +68,8 @@ def engines(brain, seen=None):
 
 class LoopRunTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.brain = self.tmp / 'brain'
+        scratch = self.tmp = Path(tempfile.mkdtemp())
+        self.brain = scratch / 'brain'
         skill_folder = self.brain.joinpath('skills', SLUG)
         skill_folder.mkdir(parents=True)
         self.skill = skill_folder / 'SKILL.md'

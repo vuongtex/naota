@@ -7,22 +7,19 @@ call ``setUp``, ``prepare_trace`` and ``finish``, then read ``execution``, ``res
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import json
-import time
-import unittest
+import asyncio, json, time, unittest
 from contextlib import closing
-from types import SimpleNamespace
 from unittest.mock import patch
+from types import SimpleNamespace
 
-import improvement_store as store_module
 from improvement_blobs import AssetUnavailable
 from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
+import test_improvement_operation_execution as operation_execution_tests
 from improvement_operation_evidence import OperationEvidence
 from improvement_operation_profile import OperationProfile
 from improvement_operation_results import OperationResults
-import test_improvement_operation_execution as operation_execution_tests
 import test_improvement_operation_profile2 as profile2_tests
+import improvement_store as store_module
 import test_improvement_native_trace_checks as trace_checks
 
 CAPABILITY = 'c' * 64
@@ -352,12 +349,12 @@ class NativeTrialResultTests(view_sources_tests.SourceFixture, unittest.Isolated
     async def test_actual_trial4_products_finish_and_cold_read_authenticate_durable_native_history(
         self,
     ):
-        from improvement_claude import ClaudeTrialAdapter, TrialProfile
-        from improvement_sandbox import FixtureBroker, trial_system_prompt
-        from improvement_trial_evidence import TrialEvidence
-        from improvement_trial_results import TrialResults
-        from improvement_native_trace_checks import validate_native_trace
         from test_improvement_trial_profile4 import EngineeringBinding
+        from improvement_native_trace_checks import validate_native_trace
+        from improvement_trial_results import TrialResults
+        from improvement_trial_evidence import TrialEvidence
+        from improvement_sandbox import FixtureBroker, trial_system_prompt
+        from improvement_claude import ClaudeTrialAdapter, TrialProfile
 
         service, _ = self.owned_service()
         trials = service.trials

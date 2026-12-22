@@ -6,15 +6,14 @@ correlators can do no better than 'unknown'.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import unittest
+import copy, unittest
 
-import improvement_sandbox as sandbox
-from improvement_skill_asset_broker import SkillAssetBroker
-from improvement_read_outcome_broker import PinnedReadOutcomeBroker
+import test_improvement_read_outcome_broker as broker_fixture
 from improvement_skill_asset_proof import correlate_asset_reads
 from improvement_read_outcome_proof import correlate_read_outcomes
-import test_improvement_read_outcome_broker as broker_fixture
+from improvement_read_outcome_broker import PinnedReadOutcomeBroker
+import improvement_sandbox as sandbox
+from improvement_skill_asset_broker import SkillAssetBroker
 
 REVIEWER_RULES = 'Retain exact owner rules.\n'
 ZERO_HASH = '0' * 64

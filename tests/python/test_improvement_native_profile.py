@@ -7,13 +7,7 @@ only, that the very first user message written was exactly the expected wrapped 
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib
-import json
-import os
-import sys
-import unittest
+import copy, hashlib, importlib, json, os, sys, unittest
 
 import test_improvement_native_sdk as sdk_fixture
 

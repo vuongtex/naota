@@ -7,12 +7,12 @@ native qualification, a provider call or business evidence.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import unittest
 from contextlib import closing
 from unittest.mock import patch
+import unittest
 
-from improvement_compose_permissions import ComposePermissions
 import test_improvement_compose_admission as admission
+from improvement_compose_permissions import ComposePermissions
 
 LATE_EVENT_KEY = 'late-duplicate-compose-negative'
 STATE_DRIFT_SQL = (

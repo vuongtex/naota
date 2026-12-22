@@ -6,17 +6,11 @@ The only thing allowed to be skipped is compiling source whose bytes are identic
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import builtins
-import os
-import sys
-import tempfile
-import threading
-import types
-import unittest
-from concurrent.futures import ThreadPoolExecutor
+import builtins, os, sys, tempfile, threading, types, unittest
 from contextlib import ExitStack
-from pathlib import Path
 from unittest.mock import patch
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 # Importing the dashboard stable_reads these paths, so they must point at a throwaway folder first.
 _TMP = Path(tempfile.mkdtemp(prefix='dc-'))

@@ -6,18 +6,9 @@ no SDK client and no account anywhere in these tests.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import importlib
-import importlib.util
-import math
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import unittest
-from pathlib import Path
+import asyncio, importlib, importlib.util, math, os, shutil, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 CAPTURE_MODULE = 'improvement_native_capture'
 MARKER = 'OWNED_CAPTURE_MARKER'
