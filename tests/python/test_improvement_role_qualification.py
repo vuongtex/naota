@@ -1142,10 +1142,13 @@ def role_owner(root, kind, endpoint):
         raise RuntimeError('qualification_owner_brain_busy')
     child, group = RoleNativeQualificationTests().launch(kind, root, endpoint, binary)
     try:
-        if sys.stdin.readline().strip() != 'inventory':
+        request = sys.stdin.readline().strip()
+        if request != 'inventory':
             raise ValueError('qualification_inventory_not_requested')
-        print(json.dumps({'pids': _job_pids(group), 'barrier': barrier.name}), flush=True)
-        # Wait here until the parent kills this host; the parent never sends a second line.
+        inventory = {'pids': _job_pids(group), 'barrier': barrier.name}
+        sys.stdout.write(json.dumps(inventory) + '\n')
+        sys.stdout.flush()
+        # Block on stdin: the parent kills this host instead of ever sending a second line.
         sys.stdin.readline()
     finally:
         group.close()

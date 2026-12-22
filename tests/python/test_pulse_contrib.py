@@ -10,6 +10,7 @@ quyết định, sửa yêu cầu sau kết quả, huỷ.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import math
 import os
 import random
 import tempfile
@@ -27,25 +28,28 @@ import task_store  # noqa: E402
 import team_runner as TR  # noqa: E402
 import team_store  # noqa: E402
 
+
+def check(name, cond, extra=''):
+    if cond:
+        print('ok   ' + name)
+        return
+    fails.append(name)
+    print('FAIL ' + name + (f'  {str(extra)[:400]}' if extra else ''))
+
+
 fails = []
 
 
-def check(name, cond, extra=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (f'  {str(extra)[:400]}' if extra and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
-
-
 def near(a, b, tol=1e-9):
-    return abs(a - b) <= tol
+    """Hai số chia phần bằng nhau, sai số tuyệt đối tối đa `tol`."""
+    return math.isclose(a, b, rel_tol=0.0, abs_tol=tol)
 
 
 def same(got, want):
-    return set(got) == set(want) and all(near(got[k], want[k]) for k in want)
+    """Đúng những người được chia phần, và phần của từng người khớp số mong đợi."""
+    if set(got) != set(want):
+        return False
+    return all(near(got[who], share) for who, share in want.items())
 
 
 # ═════ hàm thuần ═════

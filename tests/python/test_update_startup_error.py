@@ -33,16 +33,29 @@ def expect(label, passed, detail=''):
         failed_labels.append(label)
 
 
-PY315_CRASH = """INFO:     Started server process [4242]
-Traceback (most recent call last):
-  File "C:\\\\Naota\\\\server\\\\main.py", line 30101, in <module>
-    uvicorn.run(app, host=host, port=port)
-  File "C:\\\\Python315\\\\Lib\\\\asyncio\\\\base_events.py", line 321, in _start_serving
-    self._loop._start_serving(
-    ~~~~~~~~~~~~~~~~~~~~~~~~~^
-TypeError: _start_serving() got an unexpected keyword argument 'context'
-"""
 CRASH_CAUSE = "TypeError: _start_serving() got an unexpected keyword argument 'context'"
+# (file, line, function, source line, caret marker or '') for each frame of the startup crash.
+_CRASH_FRAMES = (
+    (r'D:\NaotaApp\server\main.py', 29874, '<module>', 'uvicorn.run(app, host=host, port=port)', ''),
+    (r'D:\NaotaApp\server\accept_guard.py', 61, 'serve', 'await loop.create_server(handler, sock=sock)', ''),
+    (
+        r'D:\Py315\Lib\asyncio\base_events.py',
+        1702,
+        'create_server',
+        'self._start_serving(protocol_factory, sock, context=ctx)',
+        '~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    ),
+)
+PY315_CRASH = (
+    'INFO:     Started server process [5150]\n'
+    + 'Traceback (most recent call last):\n'
+    + ''.join(
+        f'  File "{path}", line {line}, in {func}\n    {code}\n' + (f'    {caret}\n' if caret else '')
+        for path, line, func, code, caret in _CRASH_FRAMES
+    )
+    + CRASH_CAUSE
+    + '\n'
+)
 OLD_VERSION_RUNNING = 'INFO:     Uvicorn running on http://127.0.0.1:7777\n'
 STALE_LOG = ''.join(f'INFO:     old line {i}\n' for i in range(200))
 STALE_LOG += 'Traceback (most recent call last):\n  File "x.py", line 1\n'

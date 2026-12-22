@@ -20,16 +20,15 @@ Two bugs from the field:
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import itertools
+import contextlib
 import os
 import sys
 import tempfile
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zself-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402

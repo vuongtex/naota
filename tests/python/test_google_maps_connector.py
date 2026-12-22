@@ -17,15 +17,14 @@ Each tool Google exposes there is read-only (fixture captured from the live serv
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
+import contextlib
 import os
 import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-maps-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 import main  # noqa: E402

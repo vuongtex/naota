@@ -397,17 +397,24 @@ class FakeEngine:
     """Engine giả: phát lần lượt `events`, đếm số lần gọi và nhớ prompt cuối."""
 
     def __init__(self, events, available=True):
-        self.events = events
+        self.events = list(events)
         self.available = available
-        self.queries = 0
         self.max_wall_s = None
+        self.prompts = []
+
+    @property
+    def queries(self):
+        return len(self.prompts)
+
+    @property
+    def last_prompt(self):
+        return self.prompts[-1]
 
     def is_available(self):
         return self.available
 
     async def query(self, prompt):
-        self.queries += 1
-        self.last_prompt = prompt
+        self.prompts.append(prompt)
         for event in self.events:
             yield event
 

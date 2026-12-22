@@ -20,6 +20,7 @@ Data is not rules: memory, profiles, skill descriptions and tool output keep the
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import os
 import re
 import sys
@@ -38,10 +39,8 @@ SANDBOX_ENV = (
 for env_name, sub_path in SANDBOX_ENV:
     os.environ[env_name] = str(SANDBOX / sub_path)
 
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_context  # noqa: E402
 import compaction  # noqa: E402

@@ -15,6 +15,7 @@ This file watches:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -23,10 +24,8 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botanh-')
 os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import bot_images  # noqa: E402
 import chatbot_runtime  # noqa: E402

@@ -246,18 +246,22 @@ class CannedResponse:
 
 
 class RecordingHttpClient:
-    def __init__(self, *a, **k):
-        pass
+    """Takes httpx.AsyncClient's place: notes the one request it gets and answers it canned."""
+
+    def __init__(self, *args, **kwargs):
+        self.client_options = kwargs
+
+    async def post(self, url, headers=None, data=None, files=None):
+        outgoing['url'] = url
+        outgoing['auth'] = dict(headers or {}).get('Authorization')
+        outgoing['form'] = dict(data or {})
+        return CannedResponse()
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *a):
+    async def __aexit__(self, *exc_info):
         return False
-
-    async def post(self, url, headers=None, data=None, files=None):
-        outgoing.update(url=url, auth=(headers or {}).get('Authorization'), form=dict(data or {}))
-        return CannedResponse()
 
 
 with patch.object(stt.httpx, 'AsyncClient', RecordingHttpClient):
