@@ -30,7 +30,6 @@ OLD_LOG_LINE = {
     'reason': 'banh, mi',
 }
 LOG.write_text(json.dumps(OLD_LOG_LINE) + '\n', encoding='utf-8')
-TOLD.write_text(json.dumps({'told-before-update': 1764500000}), encoding='utf-8')
 
 import main  # noqa: E402
 import project_context  # noqa: E402
@@ -210,6 +209,8 @@ class TurnTest(unittest.TestCase):
 
     def test_data_of_an_older_release(self):
         told = chat(*CLEAR, sid='told-before-update')
+        # The whole book as an older release wrote it: chat id to a time in seconds.
+        TOLD.write_text(json.dumps({told: 1764500000}), encoding='utf-8')
         self.assertEqual((finish_turn(told), home(told)), ([], ''))
         sid = chat(*CLEAR)
         store._changed("UPDATE sessions SET project_id = '' WHERE id = ?", (sid,))
@@ -235,6 +236,18 @@ class TurnTest(unittest.TestCase):
 
 
 class StoreTest(unittest.TestCase):
+    def test_a_long_chat_is_read_by_its_first_messages(self):
+        sid = chat('Hỏi chút', CLEAR[1], *['ừ'] * 60)
+        with mock.patch.object(store, 'get_messages', side_effect=AssertionError('whole chat read')):
+            rows = store.first_typed_messages(sid, 3)
+        self.assertEqual([r['content'] for r in rows], [CLEAR[1], 'ừ', 'ừ'])
+        self.assertEqual({r['role'] for r in rows}, {'user'})
+        self.assertEqual(store.first_typed_messages('nobody', 3), [])
+        switch(True)
+        self.addCleanup(switch, False)
+        self.assertEqual(len(finish_turn(sid)), 1)
+        self.assertEqual(home(sid), bread)
+
     def test_file_if_unfiled(self):
         sid = chat('x')
         self.assertTrue(store.file_if_unfiled(sid, bread))

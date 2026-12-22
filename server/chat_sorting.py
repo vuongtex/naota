@@ -43,6 +43,13 @@ def _get_messages(chat_id):
     return [_typed_only(message, 'content') for message in _store().get_messages(chat_id)]
 
 
+def _first_messages(chat_id, limit):
+    return [
+        _typed_only(message, 'content')
+        for message in _store().first_typed_messages(chat_id, limit)
+    ]
+
+
 sorter = ChatSorter(
     Ports(
         list_projects=lambda: _store().list_projects(),
@@ -56,5 +63,6 @@ sorter = ChatSorter(
         state_dir=lambda: cfgmod.STATE_DIR,
         pick_text=lambda vi, en: localefmt.chu(vi, en),
         place_if_unfiled=lambda chat_id, project_id: _store().file_if_unfiled(chat_id, project_id),
+        first_messages=_first_messages,
     )
 )

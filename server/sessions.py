@@ -1790,6 +1790,15 @@ class SessionStore:
         )
         return [_chat_message_dict(row) for row in matches]
 
+    def first_typed_messages(self, session_id: ChatId, limit: int) -> list[Record]:
+        """The owner's first `limit` messages, oldest first, however long the chat has grown since."""
+        found = self._read(
+            "SELECT role, content FROM messages WHERE session_id = ? AND role = 'user' "
+            'ORDER BY ts, id LIMIT ?',
+            [session_id, max(0, int(limit))],
+        )
+        return [{'role': row[0], 'content': row[1]} for row in found]
+
     def messages_fingerprint(
         self, session_id: ChatId, upto_id: int | None = None
     ) -> tuple[int, int, int, int]:

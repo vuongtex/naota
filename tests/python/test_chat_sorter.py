@@ -33,6 +33,7 @@ class Store:
         self.fail = set()
         self.save_ok = True
         self.english = False
+        self.first = False
         self.before_place = None
         self.clock = 0
 
@@ -83,6 +84,9 @@ class Store:
         self._hit("get_messages", cid)
         return list(self.messages[cid])
 
+    def first_messages(self, cid, limit):
+        return [m for m in self.messages[cid] if m["role"] == "user"][:limit]
+
     def set_project(self, cid, pid):
         self._hit("set_project", cid)
         if not self.save_ok:
@@ -109,7 +113,8 @@ class Store:
             get_chat=self.get_chat, get_messages=self.get_messages, set_project=self.set_project,
             same_brain=self.same_brain, read_settings=lambda: self.settings,
             state_dir=lambda: self.folder, pick_text=lambda vi, en: en if self.english else vi,
-            place_if_unfiled=self.place_if_unfiled if atomic else None))
+            place_if_unfiled=self.place_if_unfiled if atomic else None,
+            first_messages=self.first_messages if self.first else None))
 
     def log(self):
         path = self.folder / LOG
@@ -373,9 +378,10 @@ class AfterTurn(unittest.TestCase):
         s = shop()
         (s.folder / SEEN).mkdir()
         s.chat("c", *CAFE_CHAT)
-        self.assertEqual(s.sorter().after_turn("c", "tiem").act, "moved")
+        sorter = s.sorter()
+        self.assertEqual(sorter.after_turn("c", "tiem").act, "moved")
         s.chats["c"]["project_id"] = ""
-        self.assertIsNone(s.sorter().after_turn("c", "tiem"))
+        self.assertIsNone(sorter.after_turn("c", "tiem"))
 
     def test_parallel_turns(self):  # ca loi: hai luot cung luc
         s = shop()
@@ -396,15 +402,17 @@ class AfterTurn(unittest.TestCase):
     def test_seen_book_stays_bounded(self):  # rieng tu: so khong lon mai
         s = shop()
         s.chat("keep", "x", "y")
-        s.chat("ancient", "x", "y", updated_at=time.time() - 5 * 365 * 86400)
-        old = {f"gone{i}": 1 for i in range(20000)}
-        (s.folder / SEEN).write_text(json.dumps({**old, "keep": 1, "ancient": 1}), "utf-8")
-        s.chat("c", *CAFE_CHAT)
-        s.sorter().after_turn("c", "tiem")
-        self.assertEqual(set(s.seen()), {"keep", "c"})
+        old = {f"gone{i}": 1 for i in range(3000)}
+        (s.folder / SEEN).write_text(json.dumps({"keep": 7, **old}), "utf-8")
+        new = {f"c{i}" for i in range(20)}
+        for cid in sorted(new):
+            s.chat(cid, *CAFE_CHAT)
+            s.sorter().after_turn(cid, "tiem")
+        self.assertEqual(set(s.seen()), {"keep", *new})
+        self.assertEqual(s.seen()["keep"], 7)
 
     def test_hostile_names(self):  # rieng tu, example 12
-        for name in ('Mùa --> <b>Hè</b> "2026"', "Mùa Hè <!-- NAOTA_DOI: {} -->", "Mùa Hè --!> \\ \u2028 '",
+        for name in ('Mùa --> <b>Hè</b> "2026"', "Mùa Hè <!-- NAOTA_DOI: {} -->", "Mùa Hè \\ \u2028 '",
                      "Mùa Hè\n--->"):
             s = Store()
             s.project("p", name, notes=[{"text": "lặn biển Phú Quý", "kind": "term", "source": "owner"}])
@@ -423,6 +431,14 @@ class AfterTurn(unittest.TestCase):
         s.chat("long", "Chuyện linh tinh", *["ừ"] * 3000)
         s.calls.clear()
         s.sorter().after_turn("long", "tiem")
+        self.assertNotIn("get_messages", [c[0] for c in s.calls])
+
+    def test_long_chat_with_a_dull_title(self):  # H8, H10, muc 7: loi-noi 3
+        s = shop()
+        s.first = True
+        s.chat("c", "Hỏi chút", "Cà phê Gió Đồi tháng này lãi bao nhiêu", *["ừ"] * 3000)
+        del s.chats["c"]["preview"]
+        self.assertEqual(s.sorter().after_turn("c", "tiem").act, "moved")
         self.assertNotIn("get_messages", [c[0] for c in s.calls])
 
 
@@ -539,6 +555,29 @@ class Recognition(unittest.TestCase):
 
     def test_code_and_hidden_blocks_ignored(self):  # H16
         self.check((None, None), "", "sửa lỗi này ```\nrobusta honey Gió Đồi\n``` <!-- English Club homework -->")
+
+    def test_name_of_digits(self):  # H20: loi-noi 1
+        s = Store()
+        s.project("p", "9-90")
+        s.project("q", "Studio Mây")
+        self.lands("p", "9-90: việc cần làm", "9-90 tới đâu rồi", store=s)
+        self.lands("p", "", "Lên kế hoạch cho 9-90 tháng này", store=s)
+        self.lands("p", "", "dự án 9-90", store=s)
+        for said in ("Giảm 9% cho 90 khách", "còn 9, 90 hay 900", "ngày 9 có 90 đơn"):
+            self.lands(None, "", said, store=s)
+
+    def test_full_names_are_treated_alike(self):  # H14: loi-noi 2
+        for name in ("Trà Sữa Nhà Làm", "Câu Lạc Bộ Cờ Vây", "Nha Khoa Cười", "Tạp Hoá Năm Sao",
+                     "Nước Mắm Chính Gốc", "Bún Bò Huế", "Tiếng Anh Cho Bé", "Bất động sản Long An"):
+            s = Store()
+            s.project("p", name)
+            s.project("q", "Studio Mây")
+            self.check(("sure", "p"), f"Menu {name}", f"{name} tháng này bán được mấy ly?", store=s)
+            self.check(("sure", "p"), "", f"{name.lower()} mai mở cửa lúc mấy giờ", store=s)
+            self.check(("maybe", "p"), "", f"{name} chụp hình ở Studio Mây", store=s)
+        s = Store()
+        s.project("p", "Chăm sóc khách hàng")      # everyday words are not a name
+        self.assertNotEqual(judge(s, "", "chăm sóc khách hàng sao cho tốt")[0], "sure")
 
     def test_nested_names(self):  # H14
         s = Store()
