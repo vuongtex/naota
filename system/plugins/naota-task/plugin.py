@@ -55,39 +55,30 @@ from pathlib import Path
 import tasks as tasks_mod
 import workflow_graph
 
-try:
-    from skill_router import read_frontmatter_only
-except Exception:  # chạy lẻ ngoài server
-    read_frontmatter_only = None
-
-try:
-    import luot_dang_chay
-except Exception:  # test lẻ không có sổ lượt: không đoán người nhận
-    luot_dang_chay = None
-
 
 # Kết quả tool đi thẳng vào lượt chat (engine API còn cắt ở 8000 ký tự), nên chỉ kể tối đa chừng
 # này việc; kể 200 việc là đẩy mất phần chủ đang hỏi.
-_LIST_MAX = 40
+_LIST_LIMIT = 40
 
 # Cột đáng kể, theo thứ tự chủ quan tâm: đang chạy trước, đã xong sau cùng.
-_COT = (
-    ("running", "đang chạy"),
-    ("review", "chờ duyệt"),
-    ("blocked", "kẹt"),
-    ("ready", "sẵn sàng"),
-    ("todo", "chờ tới lượt"),
-    ("triage", "mới nhận"),
-    ("done", "xong"),
-)
+_COLUMN_ORDER = ("running", "review", "blocked", "ready", "todo", "triage", "done")
+_COLUMN_LABEL = {
+    "running": "đang chạy",
+    "review": "chờ duyệt",
+    "blocked": "kẹt",
+    "ready": "sẵn sàng",
+    "todo": "chờ tới lượt",
+    "triage": "mới nhận",
+    "done": "xong",
+}
 
-_MODE_CHO_PHEP = ("suggest", "auto", "full")
-_MODE_MAC_DINH = "full"
-_MODE_LABEL = {
+# Mức quyền của việc, từ nhẹ tới nặng (enum của schema đi theo thứ tự này).
+_MODE_WORDS = {
     "suggest": "chỉ đọc và đề xuất",
     "auto": "được ghi file nháp trong brain",
     "full": "toàn quyền, tự thao tác ra ngoài",
 }
+_DEFAULT_MODE = "full"
 
 # Chỉ mức điều phối "auto" có bộ phân việc lấy việc ra khỏi hàng chờ (tasks.TaskRunner._dispatch).
 # "off" (mặc định của mọi brain mới) và "manual" để việc nằm yên mãi.
@@ -108,14 +99,28 @@ def _arg(args, key) -> str:
     return str((args or {}).get(key) or "").strip()
 
 
+def _lower(value) -> str:
+    return str(value or "").strip().lower()
+
+
 def _no_brain(what: str) -> str:
     return f"ERROR: chưa biết đang làm việc trên brain nào nên {what}"
+
+
+def _crash(what: str, exc: BaseException) -> str:
+    """Câu lỗi khi hàng đợi ném ngoại lệ: việc gì không làm được, kèm kiểu và lời của lỗi."""
+    return f"ERROR: {what} ({type(exc).__name__}: {exc})."
+
+
+def _refused(kq: dict, fallback: str) -> str:
+    """Câu lỗi khi hàng đợi trả ok=false: lời của hàng đợi, không có thì câu dự phòng."""
+    return f"ERROR: {kq.get('error') or fallback}."
 
 
 def _dieu_phoi_chay(muc) -> bool:
     """Chỉ mức "auto" là có người lấy việc ra chạy. board_mode trả CHUỖI ("off" cũng truthy), nên
     phải so đúng chữ, không thử truthy."""
-    return str(muc or "").strip().lower() == "auto"
+    return _lower(muc) == "auto"
 
 
 def _off_warning(level) -> str:
@@ -124,32 +129,55 @@ def _off_warning(level) -> str:
 
 def _feature():
     """(TasksFeature đang chạy, lỗi). Tra lúc gọi để test thay được."""
-    f = tasks_mod.current()
-    if f is None:
-        return None, _NO_QUEUE
-    return f, ""
+    live = tasks_mod.current()
+    return (live, "") if live is not None else (None, _NO_QUEUE)
+
+
+def _open_queue(ctx, what: str, *problems: str):
+    """(hàng đợi, lỗi) cho một op. Kiểm lần lượt: đã biết brain chưa, các lỗi tham số do op tự
+    soạn (chuỗi rỗng là không lỗi), rồi tới hàng đợi. Lỗi đầu tiên gặp được trả về."""
+    if not ctx.vault_root:
+        return None, _no_brain(what)
+    first = next((p for p in problems if p), "")
+    if first:
+        return None, first
+    return _feature()
+
+
+def _orchestration_level(queue, vault_root) -> str:
+    """Mức điều phối của brain; đọc bảng hỏng thì coi như "off"."""
+    try:
+        view = queue.board_view(vault_root)
+    except Exception:
+        return "off"
+    return view.get("orchestration") or "off"
 
 
 # ===================================================================================== quy trình
+def _frontmatter(fp: Path) -> dict:
+    """Frontmatter của một file quy trình; chạy lẻ ngoài server hay đọc hỏng thì rỗng."""
+    try:
+        from skill_router import read_frontmatter_only
+    except Exception:
+        return {}
+    try:
+        return read_frontmatter_only(fp)[0] or {}
+    except Exception:
+        return {}
+
+
 def _workflows(f, vault_root) -> dict:
     """{slug: (tên, trạng thái)} các quy trình của brain; đọc không được thì rỗng."""
     try:
         folder = Path(f.deps.workflows_dir(vault_root))
         files = sorted(folder.glob("*.md")) if folder.is_dir() else []
-    except OSError:
+    except Exception:  # thư mục lạ hay hỏng: coi như brain chưa có quy trình nào
         files = []
-    except Exception:
-        return {}
-    out = {}
+    found = {}
     for fp in files:
-        meta = {}
-        if read_frontmatter_only is not None:
-            try:
-                meta = read_frontmatter_only(fp)[0] or {}
-            except Exception:
-                meta = {}
-        out[fp.stem] = (str(meta.get("name") or fp.stem), workflow_graph.workflow_status(meta))
-    return out
+        meta = _frontmatter(fp)
+        found[fp.stem] = (str(meta.get("name") or fp.stem), workflow_graph.workflow_status(meta))
+    return found
 
 
 def _gon(text) -> str:
@@ -157,15 +185,15 @@ def _gon(text) -> str:
     return " ".join(str(text or "").lower().split())
 
 
-def _workflow_nhac_toi(wfs: dict, title: str, intent: str) -> list:
+def _workflows_named_in(wfs: dict, title: str, intent: str) -> list:
     """Slug các quy trình mà lời việc nhắc tới, theo slug hay tên hiển thị (ít nhất 6 ký tự)."""
     haystack = _gon(f"{title} {intent}")
-    hits = []
-    for slug, (shown, _state) in wfs.items():
+
+    def mentioned(slug: str, shown: str) -> bool:
         name = _gon(shown)
-        if (len(slug) >= 6 and slug.lower() in haystack) or (len(name) >= 6 and name in haystack):
-            hits.append(slug)
-    return hits
+        return (len(slug) >= 6 and slug.lower() in haystack) or (len(name) >= 6 and name in haystack)
+
+    return [slug for slug, (shown, _state) in wfs.items() if mentioned(slug, shown)]
 
 
 def _known_workflows(wfs) -> str:
@@ -175,7 +203,7 @@ def _known_workflows(wfs) -> str:
 def _check_route(route, wfs, title, intent):
     """(route dùng thật, cảnh báo, lỗi). Lỗi rỗng nghĩa là được giao."""
     if route == "auto":
-        named = _workflow_nhac_toi(wfs, title, intent)
+        named = _workflows_named_in(wfs, title, intent)
         if not named:
             return route, "", ""
         listed = ", ".join("wf:" + s for s in named)
@@ -185,9 +213,10 @@ def _check_route(route, wfs, title, intent):
             "dùng muốn chạy quy trình đó thì giao lại với route=wf:<slug> (đặt tên việc khác đi, "
             "vì tên trùng sẽ bị từ chối)."
         ), ""
-    slug = route[3:].strip() if route.startswith("wf:") else ""
+    kind, _sep, rest = route.partition(":")
+    slug = rest.strip() if kind == "wf" else ""
     have = _known_workflows(wfs)
-    if not slug:
+    if slug == "":
         return route, "", (
             "ERROR: route chỉ nhận 'auto' hoặc 'wf:<slug>' của một quy trình có thật. "
             f"Quy trình đang có: {have}."
@@ -210,12 +239,16 @@ def _recipient(args, vault_root):
     """(chat_id, tool tự gắn hay không). Model quên chat_id thì hỏi sổ lượt đang chạy: brain có
     đúng một khung chat đang hỏi thì đó là người giao việc. Không chắc thì để trống và cảnh báo."""
     given = _arg(args, "chat_id")
-    if given or luot_dang_chay is None:
+    if given:
         return given, False
     try:
-        guessed = luot_dang_chay.doan_chat_id(vault_root)
-    except Exception:
+        from luot_dang_chay import doan_chat_id
+    except Exception:  # test lẻ không có sổ lượt: không đoán người nhận
         return "", False
+    try:
+        guessed = doan_chat_id(vault_root) or ""
+    except Exception:
+        guessed = ""
     return guessed, bool(guessed)
 
 
@@ -223,12 +256,12 @@ def _creator() -> str:
     """"bot:<id>" khi lượt thuộc một chatbot riêng (host gắn trong turn_context, model không đặt
     được), để trang Nhiệm vụ xếp việc dưới trợ lý của bot thay vì Naota Core; còn lại "chat"."""
     try:
-        import turn_context
+        from turn_context import current
 
-        bot = str((turn_context.current() or {}).get("bot_id") or "").strip()
+        bot = str((current() or {}).get("bot_id") or "").strip()
     except Exception:
-        return "chat"
-    return "bot:" + bot if bot else "chat"
+        bot = ""
+    return f"bot:{bot}" if bot else "chat"
 
 
 def _acceptance(args) -> list:
@@ -241,15 +274,16 @@ def _acceptance(args) -> list:
     return [str(r).strip()[:500] for r in rows if str(r).strip()][:limit]
 
 
-def _duplicate_of(f, tid, title) -> str:
+def _duplicate_of(queue, tid, title) -> str:
     """Kho trả lại việc CŨ khi tên trùng một việc còn sống thay vì tạo mới. Tool cũ vẫn nói "Đã
     giao việc" với mã cũ và chủ chờ một việc chẳng bao giờ chạy; giờ nói thẳng."""
     try:
-        old = f.store.get_task(tid) or {}
+        old = queue.store.get_task(tid) or {}
     except Exception:
         old = {}
     now = time.time()
-    if not old or now - float(old.get("created_at") or now) <= 5:
+    fresh = not old or now - float(old.get("created_at") or now) <= 5
+    if fresh:
         return ""
     return (
         f"CHƯA TẠO việc mới: đã có việc trùng tên \"{title}\" (mã {tid}) đang ở trạng thái "
@@ -260,25 +294,23 @@ def _duplicate_of(f, tid, title) -> str:
 
 def _them(args, ctx) -> str:
     args = args or {}
-    if not ctx.vault_root:
-        return _no_brain(
-            "không giao việc được. Giao ở trang Nhiệm vụ trên dashboard, ở đó brain đã xác định rõ."
-        )
     title = _arg(args, "title")
-    if not title:
-        return "ERROR: thiếu title - việc phải có tên thì người dùng mới theo dõi được."
-    # Mức lạ (gõ nhầm, tự bịa) thì kéo về mặc định ngay ở đây.
-    mode = str(args.get("mode") or _MODE_MAC_DINH).strip().lower()
-    mode = mode if mode in _MODE_CHO_PHEP else _MODE_MAC_DINH
-
-    f, loi = _feature()
+    queue, loi = _open_queue(
+        ctx,
+        "không giao việc được. Giao ở trang Nhiệm vụ trên dashboard, ở đó brain đã xác định rõ.",
+        "" if title else "ERROR: thiếu title - việc phải có tên thì người dùng mới theo dõi được.",
+    )
     if loi:
         return loi
-    wfs = _workflows(f, ctx.vault_root)
+    # Mức lạ (gõ nhầm, tự bịa) thì kéo về mặc định ngay ở đây.
+    mode = _lower(args.get("mode") or _DEFAULT_MODE)
+    if mode not in _MODE_WORDS:
+        mode = _DEFAULT_MODE
+
+    wfs = _workflows(queue, ctx.vault_root)
     intent = str(args.get("intent") or "")
-    route, canh_bao_route, refused = _check_route(
-        str(args.get("route") or "auto").strip() or "auto", wfs, title, intent
-    )
+    asked_route = str(args.get("route") or "auto").strip() or "auto"
+    route, canh_bao_route, refused = _check_route(asked_route, wfs, title, intent)
     if refused:
         return refused
 
@@ -289,41 +321,39 @@ def _them(args, ctx) -> str:
     try:
         # Thứ tự tham số của TasksFeature.enqueue: brain, tên, ý định, route, ưu tiên, deps,
         # cần duyệt, người tạo, người nhận, engine, mức quyền, workspace.
-        tid = f.enqueue(
+        job_id = queue.enqueue(
             ctx.vault_root, title, intent.strip() or title, route, 2, deps, False,
             _creator(), chat_id, "auto", mode, "", **extra,
         )
     except Exception as e:
-        return f"ERROR: không giao được việc ({type(e).__name__}: {e})."
-    duplicate = _duplicate_of(f, tid, title)
+        return _crash("không giao được việc", e)
+    duplicate = _duplicate_of(queue, job_id, title)
     if duplicate:
         return duplicate
 
-    ra = [f"Đã giao việc: {title}", f"Mã việc: {tid}", f"Mức quyền: {mode} ({_MODE_LABEL[mode]})"]
-    if route != "auto":
+    ra = [f"Đã giao việc: {title}", f"Mã việc: {job_id}", f"Mức quyền: {mode} ({_MODE_WORDS[mode]})"]
+    if route.startswith("wf:"):
         wf_slug = route[3:]
         wf_name = wfs.get(wf_slug, (wf_slug, ""))[0]
         ra.append(f"Chạy quy trình: {route} ({wf_name}), từng bước do đúng agent của quy trình làm.")
-    ra += [canh_bao_route] if canh_bao_route else []
-    ra += ["Chờ xong: " + ", ".join(deps)] if deps else []
-    if acceptance:
-        ra.append(f"Fixed done-criteria: {len(acceptance)} (the intent is kept as written).")
-    if tu_gan:
-        ra.append(f"Người nhận kết quả: tự gắn khung chat đang hỏi ({chat_id}).")
-    if not chat_id:
+    optional = (
+        canh_bao_route,
+        "Chờ xong: " + ", ".join(deps) if deps else "",
+        f"Fixed done-criteria: {len(acceptance)} (the intent is kept as written)." if acceptance else "",
+        f"Người nhận kết quả: tự gắn khung chat đang hỏi ({chat_id})." if tu_gan else "",
         # Lý do số một của "giao rồi mà chẳng thấy gì", nên không nuốt.
-        ra.append(
+        "" if chat_id else (
             "CẢNH BÁO: chưa gắn người nhận (chat_id), nên kết quả sẽ về ID Telegram đầu tiên "
             "trong whitelist - máy chưa đấu Telegram thì mất hút. Lần sau hãy truyền chat_id "
             "lấy từ khối KÊNH HỘI THOẠI HIỆN TẠI."
-        )
+        ),
+    )
+    ra += [line for line in optional if line]
 
     # Lý do số hai, và kín nhất: brain mới để điều phối TẮT, nên "đã xếp" khác xa "đang chạy".
     # Tool cũ luôn kết bằng "Việc chạy nền. Kết quả tự về", lời hứa sai mà model chép nguyên văn.
-    try:
-        muc = f.board_view(ctx.vault_root).get("orchestration") or "off"
-    except Exception:
-        muc = "off"
+    # tests/python/test_viec_nen_hien_ra.py đọc đúng bốn dòng dưới.
+    muc = _orchestration_level(queue, ctx.vault_root)
     if _dieu_phoi_chay(muc):
         ra.append("Việc chạy nền. Kết quả tự về, tiến độ xem ở trang Nhiệm vụ.")
     else:
@@ -332,47 +362,45 @@ def _them(args, ctx) -> str:
 
 
 # ================================================================================== op=list
-def _cau_hoi(t: dict) -> str:
+def _question_of(t: dict) -> str:
     """Câu hỏi việc đang chờ chủ trả lời, rỗng khi không có (cùng luật với tasks)."""
     return tasks_mod.TasksFeature._cau_hoi_dang_cho(t)
 
 
-def _acceptance_reason(t: dict):
+def _failed_check_reason(t: dict):
     """Lý do máy chấm trượt của việc đang chờ chủ chọn accept/fix; None nếu không phải việc đó."""
-    if str(t.get("status") or "") == "blocked" and t.get("block_kind") == "acceptance_failed":
-        return str(t.get("block_reason") or "").strip()
-    return None
+    stuck_on_check = t.get("status") == "blocked" and t.get("block_kind") == "acceptance_failed"
+    return str(t.get("block_reason") or "").strip() if stuck_on_check else None
 
 
 def _job_line(label, t) -> str:
-    line = f"[{label}] {t.get('id', '')} · {t.get('title', '')}"
-    hoi = _cau_hoi(t)
-    if hoi:
-        line += f" · CHỜ TRẢ LỜI: {hoi[:200]}"
-    why = _acceptance_reason(t)
+    parts = [f"[{label}] {t.get('id', '')} · {t.get('title', '')}"]
+    question = _question_of(t)
+    if question:
+        parts.append(f"CHỜ TRẢ LỜI: {question[:200]}")
+    why = _failed_check_reason(t)
     if why is not None:
-        line += f" · MÁY TỰ KIỂM CHƯA QUA, CHỜ CHỌN (op=accept hoặc op=fix): {why[:200]}"
-    return line
+        parts.append(f"MÁY TỰ KIỂM CHƯA QUA, CHỜ CHỌN (op=accept hoặc op=fix): {why[:200]}")
+    return " · ".join(parts)
 
 
 def _liet_ke(args, ctx) -> str:
-    if not ctx.vault_root:
-        return _no_brain("không xem được danh sách việc.")
-    f, loi = _feature()
+    queue, loi = _open_queue(ctx, "không xem được danh sách việc.")
     if loi:
         return loi
     try:
-        view = f.board_view(ctx.vault_root)
+        view = queue.board_view(ctx.vault_root)
     except Exception as e:
-        return f"ERROR: không đọc được bảng việc ({type(e).__name__}: {e})."
+        return _crash("không đọc được bảng việc", e)
 
     columns = view.get("columns") or {}
-    jobs = [(label, t) for key, label in _COT for t in (columns.get(key) or [])]
-    if not jobs:
+    jobs = [(_COLUMN_LABEL[key], t) for key in _COLUMN_ORDER for t in (columns.get(key) or [])]
+    if len(jobs) == 0:
         return "Chưa có việc nào trong hàng đợi."
-    lines = [_job_line(label, t) for label, t in jobs[:_LIST_MAX]]
-    if len(jobs) > _LIST_MAX:
-        lines.append(f"…(+{len(jobs) - _LIST_MAX} việc nữa, xem đủ ở trang Nhiệm vụ)")
+    lines = [_job_line(label, t) for label, t in jobs[:_LIST_LIMIT]]
+    hidden = len(jobs) - _LIST_LIMIT
+    if hidden > 0:
+        lines.append(f"…(+{hidden} việc nữa, xem đủ ở trang Nhiệm vụ)")
     # Chủ hỏi "tới đâu rồi" là model nhìn vào đây, nên nói luôn khi điều phối đang tắt.
     level = view.get("orchestration")
     if not _dieu_phoi_chay(level):
@@ -381,11 +409,12 @@ def _liet_ke(args, ctx) -> str:
 
 
 # ==================================================== việc đang chờ chủ: answer, accept, fix
-def _blocked(f, vault_root) -> list:
+def _blocked(queue, vault_root) -> list:
     try:
-        return (f.board_view(vault_root).get("columns") or {}).get("blocked") or []
+        columns = queue.board_view(vault_root).get("columns") or {}
     except Exception:
-        return []
+        columns = {}
+    return columns.get("blocked") or []
 
 
 def _pick_waiting(args, waiting, none_text, many_head, describe):
@@ -393,16 +422,12 @@ def _pick_waiting(args, waiting, none_text, many_head, describe):
     tid = _arg(args, "id")
     if tid:
         return tid, ""
-    if len(waiting) == 1:
-        return str(waiting[0].get("id") or ""), ""
     if not waiting:
         return "", none_text
-    rows = [f"- {t.get('id')} · {t.get('title')}: {describe(t)[:160]}" for t in waiting]
-    return "", f"ERROR: có {len(waiting)}{many_head}" + "\n".join(rows)
-
-
-def _belongs(tid, waiting) -> bool:
-    return tid in {str(t.get("id") or "") for t in waiting}
+    if len(waiting) > 1:
+        rows = [f"- {t.get('id')} · {t.get('title')}: {describe(t)[:160]}" for t in waiting]
+        return "", f"ERROR: có {len(waiting)}{many_head}" + "\n".join(rows)
+    return str(waiting[0].get("id") or ""), ""
 
 
 def _then_warning(kq, first_line: str) -> str:
@@ -411,108 +436,120 @@ def _then_warning(kq, first_line: str) -> str:
     return first_line if _dieu_phoi_chay(level) else first_line + "\n" + _off_warning(level)
 
 
-async def _resolve_acceptance(args, ctx, decision: str) -> str:
-    """op=accept / op=fix: lựa chọn của chủ, nói trong chat, cho việc máy tự kiểm chưa qua."""
-    if not ctx.vault_root:
-        return _no_brain("không chọn được cho việc.")
-    f, loi = _feature()
+async def _on_waiting_job(args, ctx, *, what, precheck, is_waiting, describe, texts, act):
+    """Khung chung của answer, accept và fix: mở hàng đợi, chọn đúng một việc đang chờ của brain
+    này (theo id hoặc việc duy nhất), rồi giao cho `act(hàng đợi, mã việc)`.
+
+    texts = (không có việc nào chờ, đầu câu khi có nhiều việc, việc không còn chờ)."""
+    queue, loi = _open_queue(ctx, what, precheck)
     if loi:
         return loi
-    waiting = [t for t in _blocked(f, ctx.vault_root) if _acceptance_reason(t) is not None]
-    tid, reply = _pick_waiting(
-        args,
-        waiting,
-        "Không có việc nào của brain này đang chờ chọn chấp nhận hay sửa lại.",
-        " việc đang chờ chọn, chưa biết người dùng nói việc nào. Hỏi lại người dùng rồi gọi lại "
-        "với id:\n",
-        _acceptance_reason,
-    )
+    waiting = [t for t in _blocked(queue, ctx.vault_root) if is_waiting(t)]
+    none_text, many_head, gone = texts
+    tid, reply = _pick_waiting(args, waiting, none_text, many_head, describe)
     if reply:
         return reply
-    if not _belongs(tid, waiting):
-        return (
-            f"ERROR: việc {tid} không thuộc brain này hoặc không còn chờ chọn. "
-            "Gọi op=list để xem việc nào MÁY TỰ KIỂM CHƯA QUA."
-        )
+    if tid not in {str(t.get("id") or "") for t in waiting}:
+        return gone.format(tid=tid)
+    return await act(queue, tid)
+
+
+async def _resolve_acceptance(args, ctx, decision: str) -> str:
+    """op=accept / op=fix: lựa chọn của chủ, nói trong chat, cho việc máy tự kiểm chưa qua."""
     note = _arg(args, "note") if decision == "fix" else ""
-    kq = await f.resolve_acceptance(tid, decision, note=note)
-    if not kq.get("ok"):
-        return f"ERROR: {kq.get('error') or 'không ghi được lựa chọn'}."
-    if decision == "accept":
-        done = kq.get("status") == "done"
-        tail = "đã xong." if done else "xong, đang chờ duyệt như cũ."
-        return f"Đã chấp nhận kết quả của việc {tid}: việc được đánh dấu {tail}"
-    with_note = ", kèm lời dặn thêm của người dùng" if note else ""
-    return _then_warning(
-        kq,
-        f"Đã trả việc {tid} về cho người làm sửa đúng chỗ máy chấm chưa đạt{with_note}; kết quả "
-        "tự về khung chat này.",
+
+    async def act(queue, tid):
+        kq = await queue.resolve_acceptance(tid, decision, note=note)
+        if not kq.get("ok"):
+            return _refused(kq, "không ghi được lựa chọn")
+        if decision == "accept":
+            tail = "đã xong." if kq.get("status") == "done" else "xong, đang chờ duyệt như cũ."
+            return f"Đã chấp nhận kết quả của việc {tid}: việc được đánh dấu {tail}"
+        with_note = ", kèm lời dặn thêm của người dùng" if note else ""
+        return _then_warning(
+            kq,
+            f"Đã trả việc {tid} về cho người làm sửa đúng chỗ máy chấm chưa đạt{with_note}; kết "
+            "quả tự về khung chat này.",
+        )
+
+    return await _on_waiting_job(
+        args,
+        ctx,
+        what="không chọn được cho việc.",
+        precheck="",
+        is_waiting=lambda t: _failed_check_reason(t) is not None,
+        describe=_failed_check_reason,
+        texts=(
+            "Không có việc nào của brain này đang chờ chọn chấp nhận hay sửa lại.",
+            " việc đang chờ chọn, chưa biết người dùng nói việc nào. Hỏi lại người dùng rồi gọi "
+            "lại với id:\n",
+            "ERROR: việc {tid} không thuộc brain này hoặc không còn chờ chọn. "
+            "Gọi op=list để xem việc nào MÁY TỰ KIỂM CHƯA QUA.",
+        ),
+        act=act,
     )
 
 
 async def _tra_loi(args, ctx) -> str:
     """op=answer: chuyển nguyên văn câu trả lời của chủ cho việc nền đang dừng chờ hỏi."""
-    if not ctx.vault_root:
-        return _no_brain("không chuyển câu trả lời được.")
-    loi_dap = _arg(args, "answer")
-    if not loi_dap:
-        return "ERROR: thiếu answer - chép nguyên văn câu trả lời của người dùng vào đây."
-    f, loi = _feature()
-    if loi:
-        return loi
-    waiting = [t for t in _blocked(f, ctx.vault_root) if _cau_hoi(t)]
-    tid, reply = _pick_waiting(
-        args,
-        waiting,
-        "Không có việc nào của brain này đang chờ câu trả lời.",
-        " việc đang chờ trả lời, chưa biết câu này cho việc nào. Hỏi lại người dùng rồi gọi lại "
-        "với id:\n",
-        _cau_hoi,
-    )
-    if reply:
-        return reply
-    if not _belongs(tid, waiting):
-        return (
-            f"ERROR: việc {tid} không thuộc brain này hoặc không còn chờ câu trả lời. "
-            "Gọi op=list để xem việc nào đang CHỜ TRẢ LỜI."
+    owner_words = _arg(args, "answer")
+
+    async def act(queue, tid):
+        kq = await queue.answer(tid, owner_words, by="chat")
+        if not kq.get("ok"):
+            return _refused(kq, "không chuyển được câu trả lời")
+        return _then_warning(
+            kq,
+            f"Đã chuyển câu trả lời cho việc {tid}. Việc quay lại hàng đợi và chạy tiếp với câu "
+            "trả lời đó; kết quả tự về khung chat này.",
         )
-    kq = await f.answer(tid, loi_dap, by="chat")
-    if not kq.get("ok"):
-        return f"ERROR: {kq.get('error') or 'không chuyển được câu trả lời'}."
-    return _then_warning(
-        kq,
-        f"Đã chuyển câu trả lời cho việc {tid}. Việc quay lại hàng đợi và chạy tiếp với câu trả "
-        "lời đó; kết quả tự về khung chat này.",
+
+    return await _on_waiting_job(
+        args,
+        ctx,
+        what="không chuyển câu trả lời được.",
+        precheck="" if owner_words else (
+            "ERROR: thiếu answer - chép nguyên văn câu trả lời của người dùng vào đây."
+        ),
+        is_waiting=lambda t: bool(_question_of(t)),
+        describe=_question_of,
+        texts=(
+            "Không có việc nào của brain này đang chờ câu trả lời.",
+            " việc đang chờ trả lời, chưa biết câu này cho việc nào. Hỏi lại người dùng rồi gọi "
+            "lại với id:\n",
+            "ERROR: việc {tid} không thuộc brain này hoặc không còn chờ câu trả lời. "
+            "Gọi op=list để xem việc nào đang CHỜ TRẢ LỜI.",
+        ),
+        act=act,
     )
 
 
 # ================================================================================ op=cancel
 async def _cancel(args, ctx) -> str:
     """op=cancel: huỷ một việc của brain này, đúng như nút Huỷ trên trang Nhiệm vụ."""
-    if not ctx.vault_root:
-        return _no_brain("không huỷ được việc.")
     tid = _arg(args, "id")
-    if not tid:
-        return (
+    queue, loi = _open_queue(
+        ctx,
+        "không huỷ được việc.",
+        "" if tid else (
             "ERROR: thiếu id. Huỷ không hoàn tác được nên không đoán: gọi op=list để lấy mã việc, "
             "chưa chắc việc nào thì hỏi lại người dùng."
-        )
-    f, loi = _feature()
+        ),
+    )
     if loi:
         return loi
-    kq = await f.cancel(tid, brain=ctx.vault_root, reason=str((args or {}).get("reason") or ""), by="chat")
-    if kq.get("ok"):
-        if kq.get("stopped"):
-            return f"Đã dừng và huỷ việc {tid} đang chạy. Phần việc đã làm dở không được làm tiếp."
+    kq = await queue.cancel(tid, brain=ctx.vault_root, reason=_arg(args, "reason"), by="chat")
+    if not kq.get("ok"):
+        why = {
+            "not_found": f"ERROR: không có việc {tid} trong brain này. Gọi op=list để xem đúng mã việc.",
+            "finished": (
+                f"ERROR: việc {tid} đã kết thúc (trạng thái {kq.get('status')}), không còn gì để huỷ."
+            ),
+        }
+        return why.get(kq.get("code")) or _refused(kq, "không huỷ được việc")
+    if not kq.get("stopped"):
         return f"Đã huỷ việc {tid}: việc rời hàng đợi và sẽ không chạy."
-    reasons = {
-        "not_found": f"ERROR: không có việc {tid} trong brain này. Gọi op=list để xem đúng mã việc.",
-        "finished": (
-            f"ERROR: việc {tid} đã kết thúc (trạng thái {kq.get('status')}), không còn gì để huỷ."
-        ),
-    }
-    return reasons.get(kq.get("code")) or f"ERROR: {kq.get('error') or 'không huỷ được việc'}."
-
+    return f"Đã dừng và huỷ việc {tid} đang chạy. Phần việc đã làm dở không được làm tiếp."
 
 # ================================================================ mô tả cho model, đăng ký
 _ABOUT = (
@@ -556,7 +593,7 @@ def _params() -> dict:
         "answer": text("Câu trả lời nguyên văn của người dùng (op=answer)"),
         "title": text("Tên việc, ngắn gọn (op=add)"),
         "intent": text("Mô tả kỹ hơn khi tiêu đề chưa đủ"),
-        "mode": {"type": "string", "enum": list(_MODE_CHO_PHEP)},
+        "mode": {"type": "string", "enum": list(_MODE_WORDS)},
         "chat_id": text("Người nhận kết quả, ví dụ web:<mã phiên>"),
         "deps": text("Mã các việc phải xong trước, ngăn bằng dấu phẩy"),
         "route": text("auto, hoặc wf:<slug> để chạy một quy trình có thật"),
@@ -573,13 +610,13 @@ def register(ctx):
     ctx.register_tool("naota_task", _ABOUT, _chay, schema=_params(), min_mode="safe", emoji="🗂")
 
 
+
 async def _chay(args, ctx) -> str:
     """Điểm vào của tool: chuyển sang đúng việc theo op. add và list chạy đồng bộ."""
-    op = _arg(args, "op").lower()
-    if op == "add":
-        return _them(args, ctx)
-    if op == "list":
-        return _liet_ke(args, ctx)
+    op = _lower(_arg(args, "op"))
+    if op == "add" or op == "list":
+        return (_them if op == "add" else _liet_ke)(args, ctx)
+    # Dựng bảng mỗi lần gọi để test thay được từng hàm của module.
     waiting_ops = {
         "answer": lambda: _tra_loi(args, ctx),
         "accept": lambda: _resolve_acceptance(args, ctx, "accept"),

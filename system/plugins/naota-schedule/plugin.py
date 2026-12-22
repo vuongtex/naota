@@ -30,28 +30,32 @@ from __future__ import annotations
 import json
 import os
 import re
+import string
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
 
 import httpx
 import yaml
 
 
 # ===================================================================================== giờ, đường
+# Giờ Việt Nam, dùng khi plugin chạy lẻ ngoài server nên không có localefmt.
+_GIO_VN = timezone(timedelta(hours=7))
+
+
 def _tz():
     """Múi giờ cấu hình của server; chạy lẻ ngoài server thì coi là giờ Việt Nam (UTC+7)."""
     try:
-        import localefmt
+        from localefmt import tz as server_tz
 
-        return localefmt.tz()
+        return server_tz()
     except Exception:
-        return timezone(timedelta(hours=7))
+        return _GIO_VN
 
 
 def _today() -> str:
-    return datetime.now(_tz()).date().isoformat()
+    return datetime.now(_tz()).strftime("%Y-%m-%d")
 
 
 def _local_url(path: str) -> str:
@@ -62,6 +66,20 @@ def _local_url(path: str) -> str:
 
 # Mọi lời gọi về server chờ tối đa chừng này giây.
 _HTTP_WAIT_S = 10
+
+# Câu trả khi không biết đang ở brain nào. Không bao giờ đoán thay: rơi về Brain Default là ghi
+# nhầm brain mà không ai hay.
+_NO_BRAIN = "ERROR: không xác định được brain đang làm việc"
+
+
+def _failed(what: str, exc: BaseException) -> str:
+    """Câu lỗi chung của plugin: hỏng ở bước nào, kiểu lỗi Python và lời của lỗi đó."""
+    return f"ERROR: {what}: {type(exc).__name__}: {exc}"
+
+
+def _norm(value) -> str:
+    """Chữ đã gọt: thành chuỗi, bỏ khoảng trắng hai đầu, viết thường."""
+    return str(value or "").strip().lower()
 
 
 # ============================================================================ đọc chuỗi lịch
@@ -110,13 +128,12 @@ def _so(raw: str) -> float:
 def _is_cron(schedule: str) -> bool:
     """Macro bắt đầu bằng '@' hoặc đúng 5 trường cron (cron_util.py hiểu cả hai)."""
     text = (schedule or "").strip()
-    if text.startswith("@"):
-        return True
     fields = text.split()
-    return len(fields) == 5 and all(_RE_TRUONG_CRON.fullmatch(f) for f in fields)
+    five_fields = len(fields) == 5 and all(_RE_TRUONG_CRON.fullmatch(f) for f in fields)
+    return text.startswith("@") or five_fields
 
 
-def _daily_cron(schedule: str) -> Optional[str]:
+def _daily_cron(schedule: str) -> str | None:
     """'M H * * *' cho lịch một giờ cố định mỗi ngày, None nếu không phải kiểu đó.
 
     Cần cả hai: ý "mỗi ngày" (chữ "mỗi" kèm một buổi hay chữ "ngày", hoặc cụm "hằng ngày") và một
@@ -125,15 +142,16 @@ def _daily_cron(schedule: str) -> Optional[str]:
     t = _strip_diacritics(schedule or "")
     moi_ngay = (_RE_MOI.search(t) and (_RE_BUOI.search(t) or _RE_NGAY.search(t))) or "hang ngay" in t
     gio = _RE_GIO_DONG_HO.search(t) if moi_ngay else None
-    if gio is None:
-        return None
-    h, m = int(gio.group(1)), int(gio.group(2) or 0)
-    if h < 12 and _RE_BUOI_CHIEU_TOI.search(t):
-        h += 12  # "7h tối" là 19 giờ
-    return f"{m} {h} * * *" if h <= 23 and m <= 59 else None
+    if gio is not None:
+        h, m = int(gio.group(1)), int(gio.group(2) or 0)
+        if h < 12 and _RE_BUOI_CHIEU_TOI.search(t):
+            h += 12  # "7h tối" là 19 giờ
+        if h <= 23 and m <= 59:
+            return f"{m} {h} * * *"
+    return None
 
 
-def _so_phut_chu_ky(schedule: str) -> Optional[float]:
+def _so_phut_chu_ky(schedule: str) -> float | None:
     """Số phút thô của một chu kỳ đọc từ chuỗi lịch, None khi không thấy số hay đơn vị nào."""
     t = _strip_diacritics(schedule or "")
     found = _RE_SO_VA_DON_VI.search(t)
@@ -148,14 +166,15 @@ def _route_kind(schedule: str, notify_only: bool = False) -> str:
 
     Chỉ nhắc (notify_only) thì luôn là reminder, kể cả khi chuỗi trông như chu kỳ."""
     text = (schedule or "").strip()
-    if notify_only or _is_cron(text) or _daily_cron(text):
-        return "reminder"
-    t = _strip_diacritics(text)
-    lap = _RE_MOI.search(t) or _RE_CHI_SO_DON_VI.fullmatch(t.replace(" ", ""))
-    return "loop" if lap else "reminder"
+    fixed_time = notify_only or _is_cron(text) or _daily_cron(text)
+    if not fixed_time:
+        flat = _strip_diacritics(text)
+        if _RE_MOI.search(flat) or _RE_CHI_SO_DON_VI.fullmatch(flat.replace(" ", "")):
+            return "loop"
+    return "reminder"
 
 
-def _interval_min(schedule: str) -> Optional[int]:
+def _interval_min(schedule: str) -> int | None:
     """Số phút giữa hai vòng của một loop, sàn 5 phút như bộ chạy (self_improve).
 
     '120m' và '2 tiếng' là 120, 'mỗi ngày' là 1440, 'mỗi tuần' 10080, 'mỗi tháng' 43200. Đọc không
@@ -172,9 +191,11 @@ def _reminder_time_payload(schedule: str) -> dict:
     {'delay_min'}; còn lại gửi nguyên chuỗi ở {'at'} cho reminders.resolve_due tự đọc ("8h30",
     "2026-07-20 09:00"...)."""
     text = (schedule or "").strip()
-    cron = text if _is_cron(text) else _daily_cron(text)
-    if cron:
-        return {"cron": cron}
+    if _is_cron(text):
+        return {"cron": text}
+    every_day = _daily_cron(text)
+    if every_day:
+        return {"cron": every_day}
     rel = _RE_TU_GIO_NAY.fullmatch(_strip_diacritics(text).replace(" ", ""))
     if rel:
         return {"delay_min": _so(rel.group(1)) * _PHUT_MOI_DON_VI[rel.group(2)]}
@@ -186,28 +207,31 @@ def _script_time_payload(schedule: str):
 
     Lịch khoảng cách thì lặp bằng repeat_min, sàn chỉ 1 phút vì script không gọi model nên canh
     dày vẫn rẻ; lần đầu chạy sau đúng một chu kỳ. Lịch khác đi như nhắc hẹn thường."""
-    if _route_kind(schedule) != "loop":
-        return _reminder_time_payload(schedule), ""
-    minutes = _so_phut_chu_ky(schedule) or 0
-    if minutes <= 0:
+    if _route_kind(schedule) == "loop":
+        minutes = _so_phut_chu_ky(schedule) or 0
+        if minutes > 0:
+            every = max(1, int(round(minutes)))
+            return {"repeat_min": every, "delay_min": every}, ""
         return None, (
             f"ERROR: cannot read the interval '{schedule}' for a script job. Examples: '1m', "
             "'5 minutes', '2h'."
         )
-    every = max(1, int(round(minutes)))
-    return {"repeat_min": every, "delay_min": every}, ""
+    timing = _reminder_time_payload(schedule)
+    return timing, ""
 
 
 # ========================================================================== mức quyền, lời chốt
-_LOOP_MODES = ("suggest", "auto", "full")
+# Từ nhẹ tới nặng. Danh sách mức hợp lệ (schema, kiểm muc_quyen) lấy theo thứ tự của bảng này.
+_LOOP_MODE_WORDS = {
+    "suggest": "chỉ đọc rồi đề xuất",
+    "auto": "chỉ ghi file nháp",
+    "full": "toàn quyền, tự thao tác ra ngoài",
+}
+_LOOP_MODES = tuple(_LOOP_MODE_WORDS)
 # tests/js/test_level_note_0275.js tìm đúng dòng dưới và hai chỗ cộng FULL_LEVEL_NOTE.
 _LOOP_MODE_MAC_DINH = "full"
-_LOOP_MODE_WORDS = {
-    "full": "toàn quyền, tự thao tác ra ngoài",
-    "auto": "chỉ ghi file nháp",
-    "suggest": "chỉ đọc rồi đề xuất",
-}
-_REMINDER_MODE_WORDS = {**_LOOP_MODE_WORDS, "suggest": "chỉ đọc rồi báo lại"}
+# Nhắc hẹn mức suggest không đề xuất gì, chỉ đọc rồi báo.
+_REMINDER_MODE_WORDS = dict(_LOOP_MODE_WORDS, suggest="chỉ đọc rồi báo lại")
 # Câu dặn model giải thích mức full cho người chưa từng mở form chọn mức.
 FULL_LEVEL_NOTE = (
     " Nói rõ với user bằng lời thường: việc này ở mức Toàn quyền, tới giờ sẽ tự sửa file, chạy "
@@ -217,17 +241,23 @@ FULL_LEVEL_NOTE = (
 
 
 def _muc_hop_le(value) -> str:
-    level = str(value or "").strip().lower()
+    level = _norm(value)
     return level if level in _LOOP_MODES else _LOOP_MODE_MAC_DINH
 
 
 # ================================================================================ kho loop (file)
-# ---\n<yaml>\n---\n<thân>: phải đọc được giống _FM_RE của self_improve.py.
-_FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", re.DOTALL)
+# ---\n<yaml>\n---\n<thân>: phải đọc được giống _FM_RE của self_improve.py (\A, \Z và re.S ở đây
+# là đúng nghĩa ^, $ và DOTALL bên đó khi không bật MULTILINE).
+_FM_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.S)
 
 
 def _loops_dir(vault_root: str) -> Path:
-    return Path(vault_root) / "Naota" / "loops"
+    return Path(vault_root, "Naota", "loops")
+
+
+def _is_loop_id(vault_root: str, rid: str) -> bool:
+    """id thuộc kho loop (có file Naota/loops/<id>.md) hay thuộc kho nhắc hẹn."""
+    return (_loops_dir(vault_root) / f"{rid}.md").is_file()
 
 
 def _yaml_scalar(value) -> str:
@@ -241,14 +271,15 @@ def _yaml_scalar(value) -> str:
 
 def _read_frontmatter(text: str):
     """(frontmatter dạng dict, thân) hoặc None khi file không mở đầu bằng khung ---."""
-    m = _FM_RE.match(text)
-    if m is None:
+    found = _FM_RE.match(text)
+    if not found:
         return None
+    head, body = found.groups()
     try:
-        meta = yaml.safe_load(m.group(1))
+        meta = yaml.safe_load(head)
     except Exception:
         meta = None
-    return (meta if isinstance(meta, dict) else {}), m.group(2)
+    return (meta if isinstance(meta, dict) else {}), body
 
 
 def _render_loop(meta: list, body: str) -> str:
@@ -259,19 +290,20 @@ def _render_loop(meta: list, body: str) -> str:
 
 def _save(fp: Path, text: str) -> None:
     """Ghi qua file tạm rồi đổi tên, để bộ chạy không bao giờ đọc trúng file ghi dở."""
-    tmp = fp.with_suffix(".md.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(fp)
+    partial = fp.parent / (fp.name + ".tmp")
+    partial.write_text(text, encoding="utf-8")
+    os.replace(partial, fp)
 
 
-def _inside_loops(vault_root: str, slug: str) -> Optional[Path]:
+def _inside_loops(vault_root: str, slug: str) -> Path | None:
     """Đường file loop của slug, None khi slug trỏ ra ngoài Naota/loops."""
     folder = _loops_dir(vault_root)
     fp = folder / f"{slug}.md"
     try:
-        return fp if fp.resolve().parent == folder.resolve() else None
+        same_folder = fp.resolve().parent == folder.resolve()
     except Exception:
-        return None
+        same_folder = False
+    return fp if same_folder else None
 
 
 def _create_loop_file(
@@ -287,19 +319,19 @@ def _create_loop_file(
 ) -> str:
     """Tạo Naota/loops/<slug>.md ở trạng thái tắt, rồi trả câu báo cho model."""
     if not vault_root:
-        return "ERROR: không xác định được brain đang làm việc"
-    name = (name or "").strip() or "Việc mới"
-    prompt = (prompt or "").strip()
-    if not prompt:
+        return _NO_BRAIN
+    title = str(name or "").strip() or "Việc mới"
+    task = str(prompt or "").strip()
+    if not task:
         return (
             "ERROR: thiếu 'prompt' - mỗi vòng loop cần biết làm gì (viết tự-đủ, không phụ thuộc "
             "chat)"
         )
-    slug = _slugify_vn(name)
-    fp = _loops_dir(vault_root) / f"{slug}.md"
-    if fp.exists():
+    slug = _slugify_vn(title)
+    target = _loops_dir(vault_root) / f"{slug}.md"
+    if target.exists():
         return (
-            f"ERROR: đã có việc tên '{name}' (Naota/loops/{slug}.md) - sửa nó thay vì tạo bản sao "
+            f"ERROR: đã có việc tên '{title}' (Naota/loops/{slug}.md) - sửa nó thay vì tạo bản sao "
             "(vd đổi lịch/nội dung của file đó)"
         )
     mode = _muc_hop_le(mode)
@@ -312,7 +344,7 @@ def _create_loop_file(
         )
     meta = [
         ("type", "loop"),
-        ("name", _yaml_scalar(name)),
+        ("name", _yaml_scalar(title)),
         ("slug", slug),
         ("enabled", "false"),
         ("mode", mode),
@@ -322,24 +354,42 @@ def _create_loop_file(
         ("interval_min", str(every)),
         ("owner_chat", _yaml_scalar((owner_chat or "").strip())),
     ]
-    if bot_id:
-        meta.append(("bot_id", _yaml_scalar(bot_id)))
-    if agent:
-        # Đặt trong khung chat cộng sự: mỗi vòng chạy bằng vai trợ lý đó.
-        meta.append(("agent", _yaml_scalar(agent)))
+    # Chatbot riêng đặt thì ghi bot_id; đặt trong khung chat cộng sự thì mỗi vòng chạy bằng vai
+    # trợ lý đó.
+    extra = (("bot_id", bot_id), ("agent", agent))
+    meta += [(key, _yaml_scalar(value)) for key, value in extra if value]
     meta.append(("updated", _today()))
     try:
-        fp.parent.mkdir(parents=True, exist_ok=True)
-        _save(fp, _render_loop(meta, prompt))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _save(target, _render_loop(meta, task))
     except Exception as e:
-        return f"ERROR: ghi file loop lỗi: {type(e).__name__}: {e}"
+        return _failed("ghi file loop lỗi", e)
     o_dau = f" trong brain {brain_name}" if brain_name else ""
     note = FULL_LEVEL_NOTE if mode == "full" else ""
     return (
-        f"Đã tạo việc lặp '{name}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
+        f"Đã tạo việc lặp '{title}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
         f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào tab "
         "Việc trong dashboard bấm Bật thì nó mới chạy."
     ) + note
+
+
+def _loop_summary(fp: Path) -> dict | None:
+    """Một dòng tóm tắt của file loop, None khi file đọc không được hay không có frontmatter."""
+    try:
+        parsed = _read_frontmatter(fp.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if parsed is None:
+        return None
+    meta = parsed[0]
+    return dict(
+        id=fp.stem,
+        name=str(meta.get("name") or fp.stem),
+        enabled=bool(meta.get("enabled", False)),
+        mode=str(meta.get("mode", "full") or "full"),
+        interval_min=meta.get("interval_min", 0),
+        agent=str(meta.get("agent") or "").strip(),
+    )
 
 
 def _list_loops(vault_root: str) -> list:
@@ -347,77 +397,72 @@ def _list_loops(vault_root: str) -> list:
     folder = _loops_dir(vault_root) if vault_root else None
     if folder is None or not folder.is_dir():
         return []
-    rows = []
-    for fp in sorted(folder.glob("*.md")):
-        try:
-            parsed = _read_frontmatter(fp.read_text(encoding="utf-8"))
-        except Exception:
-            parsed = None
-        if parsed is None:
-            continue
-        meta = parsed[0]
-        rows.append({
-            "id": fp.stem,
-            "name": str(meta.get("name") or fp.stem),
-            "enabled": bool(meta.get("enabled", False)),
-            "mode": str(meta.get("mode", "full") or "full"),
-            "interval_min": meta.get("interval_min", 0),
-            "agent": str(meta.get("agent") or "").strip(),
-        })
-    return rows
+    summaries = (_loop_summary(fp) for fp in sorted(folder.glob("*.md")))
+    return [row for row in summaries if row is not None]
 
 
 def _cancel_loop_file(vault_root: str, slug: str) -> str:
+    """Xoá file loop. Bộ chạy quét thư mục mỗi lượt, file mất là loop thôi chạy."""
     fp = _inside_loops(vault_root, slug)
     if fp is None:
         return "ERROR: id không hợp lệ"
-    if not fp.is_file():
-        return f"ERROR: không thấy việc lặp '{slug}' trong Naota/loops"
     try:
         fp.unlink()
+    except FileNotFoundError:
+        return f"ERROR: không thấy việc lặp '{slug}' trong Naota/loops"
     except Exception as e:
-        return f"ERROR: xoá file lỗi: {type(e).__name__}: {e}"
+        return _failed("xoá file lỗi", e)
     return f"Đã xoá việc lặp '{slug}'."
+
+
+def _loop_parts(slug: str, text: str):
+    """(frontmatter, thân, lỗi) của file loop sắp sửa. Lỗi rỗng nghĩa là đọc được."""
+    found = _FM_RE.match(text)
+    if not found:
+        return None, "", f"ERROR: file loop '{slug}' không có frontmatter hợp lệ"
+    try:
+        meta = yaml.safe_load(found.group(1)) or {}
+    except Exception as e:
+        return None, "", f"ERROR: frontmatter lỗi: {e}"
+    if isinstance(meta, dict):
+        return meta, found.group(2), ""
+    return None, "", "ERROR: frontmatter lỗi"
 
 
 def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
     """Viết lại frontmatter của một loop. Chỉ đổi tên, lời dặn, chu kỳ, trợ lý; bật tắt và mức
     quyền đổi ở dashboard, nơi chủ nhìn thấy cả danh sách."""
     fp = _inside_loops(vault_root, slug)
+    if fp is None or not fp.is_file():
+        return f"ERROR: không thấy việc lặp '{slug}'"
     try:
-        if fp is None or not fp.is_file():
-            return f"ERROR: không thấy việc lặp '{slug}'"
-        text = fp.read_text(encoding="utf-8")
+        current = fp.read_text(encoding="utf-8")
     except Exception as e:
-        return f"ERROR: đọc file loop lỗi: {type(e).__name__}: {e}"
-    m = _FM_RE.match(text)
-    if m is None:
-        return f"ERROR: file loop '{slug}' không có frontmatter hợp lệ"
-    try:
-        meta = yaml.safe_load(m.group(1)) or {}
-    except Exception as e:
-        return f"ERROR: frontmatter lỗi: {e}"
-    if not isinstance(meta, dict):
-        return "ERROR: frontmatter lỗi"
-    body = m.group(2)
+        return _failed("đọc file loop lỗi", e)
+    meta, body, problem = _loop_parts(slug, current)
+    if problem:
+        return problem
 
-    if fields.get("schedule"):
-        every = _interval_min(str(fields["schedule"]))
+    new_schedule = fields.get("schedule")
+    if new_schedule:
+        every = _interval_min(str(new_schedule))
         if every is None:
             return (
-                f"ERROR: không rõ chu kỳ '{fields['schedule']}' - nói rõ số + đơn vị (vd '120m', "
+                f"ERROR: không rõ chu kỳ '{new_schedule}' - nói rõ số + đơn vị (vd '120m', "
                 "'2 tiếng', 'mỗi ngày')"
             )
         meta["interval_min"] = every
-    if fields.get("name"):
-        meta["name"] = str(fields["name"])
-    if fields.get("prompt"):
-        body = str(fields["prompt"]).strip() + "\n"
+    new_name, new_prompt = fields.get("name"), fields.get("prompt")
+    if new_name:
+        meta["name"] = str(new_name)
+    if new_prompt:
+        body = str(new_prompt).strip() + "\n"
     agent = fields.get("agent")
-    if agent == _AGENT_CLEAR:
-        meta.pop("agent", None)
-    elif agent:
-        meta["agent"] = str(agent)
+    if agent:
+        if agent == _AGENT_CLEAR:
+            meta.pop("agent", None)
+        else:
+            meta["agent"] = str(agent)
     meta["updated"] = _today()
 
     pairs = [
@@ -427,7 +472,7 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
     try:
         _save(fp, _render_loop(pairs, body.strip()))
     except Exception as e:
-        return f"ERROR: ghi file loop lỗi: {type(e).__name__}: {e}"
+        return _failed("ghi file loop lỗi", e)
     return (
         f"Đã sửa việc lặp '{meta.get('name') or slug}' (mỗi {meta.get('interval_min')} phút). "
         "Trạng thái bật/tắt giữ nguyên." + _agent_note(agent)
@@ -440,17 +485,38 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
 _AGENT_BACK_TO_NAOTA = frozenset({"naota", "naota-core", "core", "none", "-"})
 # Giá trị /reminders/update hiểu là "bỏ trợ lý" (reminders.AGENT_CLEAR).
 _AGENT_CLEAR = "-"
-# Dạng slug cả hai bộ chạy chấp nhận; slug khác dạng bị bỏ lúc chạy và việc lặng lẽ về Naota.
-_AGENT_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
+# Dạng slug cả hai bộ chạy chấp nhận: mở đầu bằng chữ hay số ascii, sau đó thêm '_', '.', '-',
+# dài tối đa 120. Slug khác dạng bị bỏ lúc chạy và việc lặng lẽ về Naota.
+_SLUG_HEAD = frozenset(string.ascii_letters + string.digits)
+_SLUG_BODY = _SLUG_HEAD | frozenset("_.-")
+
+
+def _agent_slug_ok(slug: str) -> bool:
+    return (
+        0 < len(slug) <= 120
+        and slug[0] in _SLUG_HEAD
+        and set(slug) <= _SLUG_BODY
+        and ".." not in slug
+    )
 
 
 def _agents_dir(vault_root: str) -> Path:
     """agents/ phẳng ở gốc brain; brain cũ chỉ có Naota/agents thì dùng chỗ đó."""
-    root = Path(vault_root)
-    for folder in (root / "agents", root / "Naota" / "agents"):
-        if folder.is_dir():
-            return folder
-    return root / "agents"
+    flat = Path(vault_root) / "agents"
+    legacy = Path(vault_root) / "Naota" / "agents"
+    if not flat.is_dir() and legacy.is_dir():
+        return legacy
+    return flat
+
+
+def _agent_display_name(fp: Path) -> str:
+    """Tên trong frontmatter của file trợ lý; không có thì dùng slug."""
+    try:
+        parsed = _read_frontmatter(fp.read_text(encoding="utf-8"))
+    except Exception:
+        parsed = None
+    meta = parsed[0] if parsed else {}
+    return str(meta.get("name") or "").strip() or fp.stem
 
 
 def _list_agents(vault_root: str) -> list:
@@ -458,18 +524,8 @@ def _list_agents(vault_root: str) -> list:
     folder = _agents_dir(vault_root)
     if not folder.is_dir():
         return []
-    out = []
-    for fp in sorted(folder.glob("*.md")):
-        slug = fp.stem
-        if slug == "naota-core" or ".." in slug or not _AGENT_SLUG_RE.fullmatch(slug):
-            continue
-        try:
-            parsed = _read_frontmatter(fp.read_text(encoding="utf-8"))
-        except Exception:
-            parsed = None
-        shown = str((parsed[0] if parsed else {}).get("name") or "").strip()
-        out.append((slug, shown or slug))
-    return out
+    files = [fp for fp in sorted(folder.glob("*.md")) if fp.stem != "naota-core"]
+    return [(fp.stem, _agent_display_name(fp)) for fp in files if _agent_slug_ok(fp.stem)]
 
 
 def _resolve_agent(vault_root: str, value: str) -> tuple:
@@ -478,38 +534,42 @@ def _resolve_agent(vault_root: str, value: str) -> tuple:
     Nhận slug chính xác, chữ trả về Naota, slug không phân biệt hoa thường, hoặc tên hiển thị khi
     chỉ một trợ lý mang tên đó. Nhiều trợ lý trùng tên thì báo lỗi kèm các slug để model hỏi lại."""
     wanted = str(value or "").strip()
-    agents = _list_agents(vault_root)
-    if wanted in {slug for slug, _ in agents}:
+    roster = _list_agents(vault_root)
+    slugs = [slug for slug, _shown in roster]
+    if wanted in slugs:
         return wanted, ""
     if wanted.lower() in _AGENT_BACK_TO_NAOTA:
         return _AGENT_CLEAR, ""
     key = _strip_diacritics(wanted)
-    by_slug = [slug for slug, _ in agents if slug.lower() == key]
-    if len(by_slug) == 1:
-        return by_slug[0], ""
-    by_name = sorted(slug for slug, shown in agents if _strip_diacritics(shown) == key)
-    if len(by_name) == 1:
-        return by_name[0], ""
+    by_slug = [slug for slug in slugs if slug.lower() == key]
+    by_name = sorted(slug for slug, shown in roster if _strip_diacritics(shown) == key)
+    for hits in (by_slug, by_name):
+        if len(hits) == 1:
+            return hits[0], ""
     if by_name:
         return "", (
             f"ERROR: {len(by_name)} assistants are named '{wanted}': {', '.join(by_name)}. "
             "Ask the owner which one and pass its slug. Nothing was changed."
         )
-    known = ", ".join(f"{slug} ({shown})" for slug, shown in agents) or "none"
+    known = ", ".join(f"{slug} ({shown})" for slug, shown in roster) or "none"
     return "", (
         f"ERROR: no assistant '{wanted}' in this brain. Assistants: {known}. Pass 'naota' to give "
         "the job back to Naota. Nothing was changed."
     )
 
 
+# Nhắc trơn và việc script không gọi model: với chúng trợ lý chỉ là chỗ xếp việc trên trang
+# Nhiệm vụ.
+_NO_MODEL_MODES = frozenset({"notify", "script"})
+
+
 def _agent_note(agent, mode: str = "") -> str:
-    """Câu chốt khi một lần sửa đổi người chạy việc. Nhắc trơn và việc script không gọi model, nên
-    với chúng trợ lý chỉ là chỗ xếp việc trên trang Nhiệm vụ."""
-    if not agent:
-        return ""
+    """Câu chốt khi một lần sửa đổi người chạy việc."""
     if agent == _AGENT_CLEAR:
         return " From the next run the job runs as Naota itself, under no assistant."
-    if mode in ("notify", "script"):
+    if not agent:
+        return ""
+    if mode in _NO_MODEL_MODES:
         return (
             f" The job is now filed under assistant '{agent}' on the Tasks page. It runs no model, "
             "so nothing else changes; results go to the same recipient as before."
@@ -524,110 +584,117 @@ def _agent_note(agent, mode: str = "") -> str:
 # BẮT BUỘC async. Handler plugin chạy ngay trên event loop của uvicorn (plugins_host gọi handler
 # rồi await, không đẩy sang thread). Một lời gọi đồng bộ vào chính server này sẽ chặn đúng event
 # loop phải trả lời nó: treo cả server tới hết giờ chờ. test_naota_schedule.py canh điều này.
-async def _local_json(method: str, path: str, **request):
-    async with httpx.AsyncClient(timeout=_HTTP_WAIT_S) as client:
-        reply = await client.request(method, _local_url(path), **request)
-    return reply.json()
+async def _store_call(method: str, path: str, **request):
+    """(json server trả, None) khi gọi được kho nhắc hẹn; (None, lỗi) khi không."""
+    try:
+        async with httpx.AsyncClient(timeout=_HTTP_WAIT_S) as client:
+            reply = await client.request(method, _local_url(path), **request)
+        return reply.json(), None
+    except Exception as e:
+        return None, e
 
 
 def _next_runs_line(runs) -> str:
     """Đọc lại ba lần chạy sắp tới bằng ngày tháng, để chủ xác nhận mà không phải hiểu cron."""
     days = [str(r["human"]) for r in (runs or []) if isinstance(r, dict) and r.get("human")]
-    if not days:
-        return ""
-    return " Ba lần chạy tới: " + "; ".join(days) + ". Đọc lại các ngày này cho user xác nhận."
+    if days:
+        return " Ba lần chạy tới: " + "; ".join(days) + ". Đọc lại các ngày này cho user xác nhận."
+    return ""
+
+
+# Câu thêm sau khi tạo, theo từng cờ server xác nhận đã nhận.
+_REMINDER_EXTRAS = (
+    ("remember_last", " Mỗi lần chạy sẽ nhận lại kết quả lần trước."),
+    ("speak", " Kết quả sẽ kèm tin thoại đọc thành tiếng."),
+    (
+        "call",
+        " Tới giờ Naota sẽ GỌI ĐẾN trên trang Naota đang mở: bấm Nghe là vào cuộc gọi và Naota "
+        "đọc kết quả; không mở Naota thì kết quả vẫn tới như tin nhắn thường.",
+    ),
+)
 
 
 def _created_reminder_text(data: dict, brain_name: str) -> str:
     o_dau = f" (brain {brain_name})" if brain_name else ""
     rid, due = data.get("id"), data.get("due_human") or "?"
-    if data.get("cron"):
-        loi_lich = data.get("cron_human") or data["cron"]
-        parts = [
-            f"Đã đặt lịch lặp {loi_lich} (cron {data['cron']}){o_dau} (id {rid}), lần chạy kế "
-            f"tiếp {due}." + _next_runs_line(data.get("next_runs"))
-        ]
-    else:
+    cron = data.get("cron")
+    if not cron:
         parts = [f"Đã đặt nhắc hẹn lúc {due}{o_dau} (id {rid})."]
-    mq = str(data.get("muc_quyen") or "").strip().lower()
+    else:
+        loi_lich = data.get("cron_human") or cron
+        parts = [
+            f"Đã đặt lịch lặp {loi_lich} (cron {cron}){o_dau} (id {rid}), lần chạy kế tiếp "
+            f"{due}." + _next_runs_line(data.get("next_runs"))
+        ]
+    mq = _norm(data.get("muc_quyen"))
     if mq and data.get("mode") == "task":
         parts.append(f" Mức quyền {mq} ({_REMINDER_MODE_WORDS.get(mq, mq)}).")
         parts.append(FULL_LEVEL_NOTE if mq == "full" else "")
-    if data.get("remember_last"):
-        parts.append(" Mỗi lần chạy sẽ nhận lại kết quả lần trước.")
-    if data.get("speak"):
-        parts.append(" Kết quả sẽ kèm tin thoại đọc thành tiếng.")
-    if data.get("call"):
-        parts.append(
-            " Tới giờ Naota sẽ GỌI ĐẾN trên trang Naota đang mở: bấm Nghe là vào cuộc gọi và Naota "
-            "đọc kết quả; không mở Naota thì kết quả vẫn tới như tin nhắn thường."
-        )
+    parts += [note for flag, note in _REMINDER_EXTRAS if data.get(flag)]
     return "".join(parts)
 
 
 async def _post_reminder(payload: dict, brain_name: str = "") -> str:
     """POST /reminders trên localhost (miễn đăng nhập, cùng đường curl của engine)."""
-    try:
-        data = await _local_json("POST", "/reminders", json=payload)
-    except Exception as e:
-        return f"ERROR: gọi kho nhắc hẹn lỗi: {type(e).__name__}: {e}"
+    data, problem = await _store_call("POST", "/reminders", json=payload)
+    if problem is not None:
+        return _failed("gọi kho nhắc hẹn lỗi", problem)
     if data.get("ok"):
         return _created_reminder_text(data, brain_name)
-    if data.get("can_force"):
-        # Thiếu điều kiện (thường là chưa nối kênh báo), không phải sai cú pháp. Chủ quyết, model
-        # không được tự vượt: từng có cron "báo qua Telegram" dựng lúc Telegram chưa nối rồi im.
-        return (
-            f"ERROR: {data.get('error')}\n"
-            "→ BÁO LẠI CHO USER đúng thứ còn thiếu ở trên và HỎI: đấu Telegram trước, hay vẫn tạo "
-            "dù chưa ai nhận được báo? User đồng ý tạo tiếp thì gọi lại tool với "
-            "allow_no_channel=true. KHÔNG tự quyết hộ."
-        )
-    return f"ERROR: {data.get('error') or 'tạo nhắc hẹn thất bại'}"
+    if not data.get("can_force"):
+        return f"ERROR: {data.get('error') or 'tạo nhắc hẹn thất bại'}"
+    # Thiếu điều kiện (thường là chưa nối kênh báo), không phải sai cú pháp. Chủ quyết, model không
+    # được tự vượt: từng có cron "báo qua Telegram" dựng lúc Telegram chưa nối rồi im.
+    return (
+        f"ERROR: {data.get('error')}\n"
+        "→ BÁO LẠI CHO USER đúng thứ còn thiếu ở trên và HỎI: đấu Telegram trước, hay vẫn tạo "
+        "dù chưa ai nhận được báo? User đồng ý tạo tiếp thì gọi lại tool với "
+        "allow_no_channel=true. KHÔNG tự quyết hộ."
+    )
 
 
 async def _get_reminders(vault_root: str) -> dict:
-    try:
-        data = await _local_json("GET", "/reminders", params={"brain": vault_root})
-    except Exception as e:
-        return {"pending": [], "history": [], "error": f"{type(e).__name__}: {e}"}
-    return data if isinstance(data, dict) else {"pending": [], "history": []}
+    empty = {"pending": [], "history": []}
+    data, problem = await _store_call("GET", "/reminders", params={"brain": vault_root})
+    if problem is not None:
+        return {**empty, "error": f"{type(problem).__name__}: {problem}"}
+    return data if isinstance(data, dict) else empty
 
 
 async def _cancel_reminder(vault_root: str, rid: str) -> str:
-    try:
-        data = await _local_json("POST", "/reminders/cancel", data={"id": rid, "brain": vault_root})
-    except Exception as e:
-        return f"ERROR: huỷ nhắc hẹn lỗi: {type(e).__name__}: {e}"
+    form = {"id": rid, "brain": vault_root}
+    data, problem = await _store_call("POST", "/reminders/cancel", data=form)
+    if problem is not None:
+        return _failed("huỷ nhắc hẹn lỗi", problem)
     if data.get("ok"):
         return f"Đã huỷ nhắc hẹn {rid}."
-    return f"ERROR: không huỷ được ({data.get('error') or 'không rõ lý do (có thể id sai/đã xong)'})."
+    why = data.get("error") or "không rõ lý do (có thể id sai/đã xong)"
+    return f"ERROR: không huỷ được ({why})."
 
 
 async def _update_reminder(vault_root: str, rid: str, fields: dict) -> str:
-    try:
-        data = await _local_json(
-            "POST", "/reminders/update", data={"id": rid, "brain": vault_root, **fields}
-        )
-    except Exception as e:
-        return f"ERROR: sửa lịch lỗi: {type(e).__name__}: {e}"
+    form = {"id": rid, "brain": vault_root, **fields}
+    data, problem = await _store_call("POST", "/reminders/update", data=form)
+    if problem is not None:
+        return _failed("sửa lịch lỗi", problem)
     if not data.get("ok"):
         return f"ERROR: {data.get('error') or 'không sửa được'}"
-    rem = data.get("reminder") or {}
-    when = rem.get("cron_human") or rem.get("cron") or ""
-    sang = f" thành '{when}'" if when else ""
+    saved = data.get("reminder") or {}
+    lich = saved.get("cron_human") or saved.get("cron")
+    sang = f" thành '{lich}'" if lich else ""
     return (
-        f"Đã sửa lịch {rid}{sang}, lần chạy kế tiếp {rem.get('due_human') or '?'}."
-        + _next_runs_line(rem.get("next_runs"))
-        + _agent_note(fields.get("agent"), str(rem.get("mode") or ""))
+        f"Đã sửa lịch {rid}{sang}, lần chạy kế tiếp {saved.get('due_human') or '?'}."
+        + _next_runs_line(saved.get("next_runs"))
+        + _agent_note(fields.get("agent"), str(saved.get("mode") or ""))
     )
 
 
 # ================================================================== lượt chat đang gọi tool
 def _current_turn() -> dict:
     try:
-        import turn_context
+        from turn_context import current
 
-        return turn_context.current() or {}
+        return current() or {}
     except Exception:
         return {}
 
@@ -635,6 +702,16 @@ def _current_turn() -> dict:
 def _turn_bot() -> str:
     """Chatbot riêng đang trả lời lượt này (host gắn, model không đặt được); lượt của chủ là rỗng."""
     return str(_current_turn().get("bot_id") or "").strip()
+
+
+def _guess_running_chat(vault_root: str) -> str:
+    """Khung chat duy nhất đang chạy của brain theo sổ lượt, rỗng khi không chắc."""
+    try:
+        from luot_dang_chay import doan_chat_id
+
+        return doan_chat_id(vault_root) or ""
+    except Exception:
+        return ""
 
 
 def _turn_origin(vault_root: str) -> tuple:
@@ -648,31 +725,24 @@ def _turn_origin(vault_root: str) -> tuple:
     Engine chưa mang được ngữ cảnh lượt thì hỏi sổ lượt đang chạy: chỉ nhận khi brain có đúng một
     khung chat đang chạy và không vướng việc nền (cùng luật với naota_task)."""
     turn = _current_turn()
-    if turn:
-        session = str(turn.get("session_id") or "").strip()
-        on_web = turn.get("kenh") == "dashboard" and session
-        return ("web:" + session if on_web else ""), str(turn.get("assistant") or "").strip()
-    try:
-        import luot_dang_chay
-
-        return luot_dang_chay.doan_chat_id(vault_root) or "", ""
-    except Exception:
-        return "", ""
+    if not turn:
+        return _guess_running_chat(vault_root), ""
+    session = str(turn.get("session_id") or "").strip()
+    on_web = turn.get("kenh") == "dashboard" and session
+    return ("web:" + session if on_web else ""), str(turn.get("assistant") or "").strip()
 
 
 def _origin_note(result: str, auto_chat: str, assistant: str) -> str:
     """Câu thêm sau khi tạo: ai nhận kết quả (khi tool tự gắn) và trợ lý nào chạy. Lỗi thì thôi."""
     if str(result or "").startswith("ERROR"):
         return ""
-    out = ""
-    if auto_chat:
-        out += f" Kết quả báo về khung chat đang hỏi ({auto_chat})."
-    if assistant:
-        out += (
-            f" Tới giờ việc chạy bằng vai trợ lý '{assistant}' (prompt, bộ nhớ và luật của trợ lý "
-            "đó)."
-        )
-    return out
+    recipient = f" Kết quả báo về khung chat đang hỏi ({auto_chat})." if auto_chat else ""
+    runner = (
+        f" Tới giờ việc chạy bằng vai trợ lý '{assistant}' (prompt, bộ nhớ và luật của trợ lý đó)."
+        if assistant
+        else ""
+    )
+    return recipient + runner
 
 
 # =========================================================================================== op
@@ -682,6 +752,12 @@ def _s(args: dict, key: str) -> str:
 
 def _chat_arg(args: dict) -> str:
     return _s(args, "chat_id") or _s(args, "owner_chat")
+
+
+def _job_id(args: dict, missing: str) -> tuple:
+    """(id, lỗi) cho các op làm trên một việc đã có; lỗi là câu `missing` khi thiếu id."""
+    rid = _s(args, "id")
+    return rid, ("" if rid else missing)
 
 
 def _bool_or_none(value):
@@ -697,7 +773,7 @@ async def _create_script_job(vault_root, args, name, script, schedule) -> str:
     """Việc chạy một file trong Naota/scripts theo lịch, không gọi model. Server tự kiểm tên file
     lúc tạo (chỉ một tên file, không kèm đường dẫn)."""
     timing, err = _script_time_payload(schedule)
-    if err:
+    if timing is None:
         return err
     payload = {
         "text": _s(args, "prompt"),
@@ -709,7 +785,8 @@ async def _create_script_job(vault_root, args, name, script, schedule) -> str:
         "created_by": "naota_schedule",
         **timing,
     }
-    return await _post_reminder(payload, brain_name=Path(vault_root).name)
+    brain = Path(vault_root).name
+    return await _post_reminder(payload, brain_name=brain)
 
 
 def _reminder_payload(vault_root, args, name, prompt, schedule, chat_id, notify_only, bot, assistant):
@@ -724,39 +801,39 @@ def _reminder_payload(vault_root, args, name, prompt, schedule, chat_id, notify_
         "brain": vault_root,
         "chat_id": chat_id,
         "created_by": "naota_schedule",
-        "allow_no_channel": bool(args.get("allow_no_channel") or False),
+        "allow_no_channel": bool(args.get("allow_no_channel")),
     }
-    level = _s(args, "muc_quyen").lower()
-    if level:  # bỏ trống thì server tự đặt mặc định
-        payload["muc_quyen"] = level
-    if args.get("remember_last") and not notify_only:
-        payload["remember_last"] = True
-    payload.update({flag: True for flag in ("speak", "call") if args.get(flag)})
-    if bot:
-        payload["bot_id"] = bot
-    if assistant:
-        payload["agent"] = assistant
+    # Trường chỉ gửi khi có giá trị. muc_quyen bỏ trống thì server tự đặt mặc định; nhắc trơn
+    # không chạy model nên không có kết quả lần trước để nhớ.
+    optional = {
+        "muc_quyen": _norm(args.get("muc_quyen")),
+        "remember_last": bool(args.get("remember_last")) and not notify_only,
+        "speak": bool(args.get("speak")),
+        "call": bool(args.get("call")),
+        "bot_id": bot,
+        "agent": assistant,
+    }
+    payload.update((key, value) for key, value in optional.items() if value)
     payload.update(_reminder_time_payload(schedule))
     return payload
 
 
 async def _do_create(vault_root: str, args: dict) -> str:
-    name, prompt, schedule = _s(args, "name"), _s(args, "prompt"), _s(args, "schedule")
-    script = _s(args, "script")
-    if script:
-        if not (name and schedule):
-            return (
-                "ERROR: a script job needs 'name', 'script' (a file name in Naota/scripts) and "
-                "'schedule'."
-            )
+    name, prompt, schedule, script = (_s(args, k) for k in ("name", "prompt", "schedule", "script"))
+    if script and name and schedule:
         return await _create_script_job(vault_root, args, name, script, schedule)
+    if script:
+        return (
+            "ERROR: a script job needs 'name', 'script' (a file name in Naota/scripts) and "
+            "'schedule'."
+        )
     if not (name and prompt and schedule):
         return "ERROR: cần đủ 'name', 'prompt' và 'schedule' để tạo việc."
 
-    notify_only = bool(args.get("notify_only") or False)
+    notify_only = bool(args.get("notify_only"))
     given_chat = _chat_arg(args)
-    origin_chat, assistant = _turn_origin(vault_root)
-    chat_id = given_chat or origin_chat
+    turn_chat, assistant = _turn_origin(vault_root)
+    chat_id = given_chat or turn_chat
     brain_name = Path(vault_root).name
     bot = _turn_bot()
     if _route_kind(schedule, notify_only) == "loop":
@@ -776,46 +853,51 @@ async def _do_create(vault_root: str, args: dict) -> str:
             vault_root, args, name, prompt, schedule, chat_id, notify_only, bot, assistant
         )
         reply = await _post_reminder(body, brain_name=brain_name)
-    return reply + _origin_note(reply, "" if given_chat else origin_chat, assistant)
+    return reply + _origin_note(reply, "" if given_chat else turn_chat, assistant)
+
+
+# Tên trường của /reminders/update khi khác tên tham số của tool.
+_REMINDER_FIELD = {"name": "label", "prompt": "text"}
 
 
 async def _do_update(vault_root: str, args: dict) -> str:
-    rid = _s(args, "id")
-    if not rid:
-        return "ERROR: cần 'id' để sửa (lấy từ op=list)."
+    rid, err = _job_id(args, "ERROR: cần 'id' để sửa (lấy từ op=list).")
+    if err:
+        return err
 
     # Phần đổi được ở cả loop lẫn nhắc hẹn.
     common = {key: _s(args, key) for key in ("name", "prompt", "schedule") if _s(args, key)}
-    if _s(args, "agent"):
+    wanted_agent = _s(args, "agent")
+    if wanted_agent:
         # Đối chiếu với file trợ lý trước: gõ sai tên mà vẫn lưu thì việc lặng lẽ chạy bằng Naota.
-        slug, err = _resolve_agent(vault_root, _s(args, "agent"))
+        slug, err = _resolve_agent(vault_root, wanted_agent)
         if err:
             return err
         common["agent"] = slug
 
     # Phần chỉ kho nhắc hẹn nhận. Trước đây update im lặng bỏ qua chúng mà vẫn đáp "Đã sửa", nên
     # model báo đã đổi mức trong khi chưa đổi gì.
-    level = _s(args, "muc_quyen").lower()
+    level = _norm(args.get("muc_quyen"))
     if level and level not in _LOOP_MODES:
         return (
             f"ERROR: invalid muc_quyen '{level}' (use suggest, auto or full). Nothing was changed."
         )
     remember = _bool_or_none(args.get("remember_last"))
-    speak, call = _bool_or_none(args.get("speak")), _bool_or_none(args.get("call"))
-    chat = _s(args, "chat_id")
-    only_reminder = [
-        key
-        for key, value in (("muc_quyen", level), ("chat_id", chat), ("speak", speak), ("call", call))
-        if value not in (None, "")
-    ]
+    asked = {
+        "muc_quyen": level or None,
+        "chat_id": _s(args, "chat_id") or None,
+        "speak": _bool_or_none(args.get("speak")),
+        "call": _bool_or_none(args.get("call")),
+    }
+    only_reminder = {key: value for key, value in asked.items() if value is not None}
     if not common and not only_reminder and remember is None:
         return (
             "ERROR: nothing to change - pass at least one of name / prompt / schedule / agent / "
             "remember_last / muc_quyen / chat_id / speak / call."
         )
 
-    if (_loops_dir(vault_root) / f"{rid}.md").is_file():
-        refused = only_reminder + (["remember_last"] if remember is not None else [])
+    if _is_loop_id(vault_root, rid):
+        refused = list(only_reminder) + (["remember_last"] if remember is not None else [])
         if refused:
             return (
                 "ERROR: a loop takes only name / prompt / schedule / agent here; "
@@ -824,25 +906,14 @@ async def _do_update(vault_root: str, args: dict) -> str:
             )
         return _update_loop_file(vault_root, rid, common)
 
-    # Kho nhắc hẹn: đổi tên khoá sang tên trường của /reminders/update.
-    form = {}
-    if "name" in common:
-        form["label"] = common["name"]
-    if "prompt" in common:
-        form["text"] = common["prompt"]
+    # Kho nhắc hẹn: đổi sang tên trường của /reminders/update, cờ bool gửi dạng chữ.
+    form = {_REMINDER_FIELD.get(k, k): v for k, v in common.items() if k != "schedule"}
     if "schedule" in common:
         form.update(_reminder_time_payload(common["schedule"]))
-    for key, value in (("remember_last", remember), ("call", call)):
-        if value is not None:
-            form[key] = _flag_text(value)
-    if level:
-        form["muc_quyen"] = level
-    if chat:
-        form["chat_id"] = chat
-    if speak is not None:
-        form["speak"] = _flag_text(speak)
-    if "agent" in common:
-        form["agent"] = common["agent"]
+    for key, value in only_reminder.items():
+        form[key] = _flag_text(value) if isinstance(value, bool) else value
+    if remember is not None:
+        form["remember_last"] = _flag_text(remember)
     return await _update_reminder(vault_root, rid, form)
 
 
@@ -860,8 +931,9 @@ def _reminder_row(r: dict) -> str:
     bits = []
     if r.get("cron"):
         bits.append(f" (lặp {r.get('cron_human') or r.get('cron')} - cron {r.get('cron')})")
-    if r.get("mode") == "script" and r.get("script"):
-        bits.append(f" (script {r.get('script')})")
+    script = r.get("script") if r.get("mode") == "script" else ""
+    if script:
+        bits.append(f" (script {script})")
     bits.append(f", assistant {r.get('agent')}" if r.get("agent") else ", runs as Naota")
     skipped = int(r.get("missed_total") or 0)
     if skipped:
@@ -872,28 +944,28 @@ def _reminder_row(r: dict) -> str:
 
 
 async def _do_list(vault_root: str) -> str:
-    out = []
-    loops = _list_loops(vault_root)
-    if loops:
-        out += ["Việc LẶP (Naota/loops):"] + [_loop_row(lp) for lp in loops]
+    # Luôn đọc đủ hai kho: bỏ một kho là model báo "không có việc nào" trong khi việc vẫn ở kho kia.
+    lines = [_loop_row(lp) for lp in _list_loops(vault_root)]
+    if lines:
+        lines.insert(0, "Việc LẶP (Naota/loops):")
     store = await _get_reminders(vault_root)
-    pending = store.get("pending") or []
+    pending = [_reminder_row(r) for r in store.get("pending") or []]
     if pending:
-        out += ["Nhắc hẹn / lịch (kho reminders):"] + [_reminder_row(r) for r in pending]
+        lines += ["Nhắc hẹn / lịch (kho reminders):", *pending]
     if store.get("error"):
-        out.append(f"(không đọc được kho nhắc hẹn: {store['error']})")
-    return "\n".join(out) or (
-        "Chưa có việc định kỳ hay nhắc hẹn nào (cả kho loop lẫn kho reminders đều trống)."
-    )
+        lines.append(f"(không đọc được kho nhắc hẹn: {store['error']})")
+    if lines:
+        return "\n".join(lines)
+    return "Chưa có việc định kỳ hay nhắc hẹn nào (cả kho loop lẫn kho reminders đều trống)."
 
 
 async def _do_cancel(vault_root: str, args: dict) -> str:
-    rid = _s(args, "id")
-    if not rid:
-        return "ERROR: cần 'id' để huỷ (lấy từ kết quả op=list)."
-    if (_loops_dir(vault_root) / f"{rid}.md").is_file():
-        return _cancel_loop_file(vault_root, rid)
-    return await _cancel_reminder(vault_root, rid)
+    rid, err = _job_id(args, "ERROR: cần 'id' để huỷ (lấy từ kết quả op=list).")
+    if err:
+        return err
+    if not _is_loop_id(vault_root, rid):
+        return await _cancel_reminder(vault_root, rid)
+    return _cancel_loop_file(vault_root, rid)
 
 
 async def naota_schedule(args: dict, cctx) -> str:
@@ -901,8 +973,7 @@ async def naota_schedule(args: dict, cctx) -> str:
     args = args or {}
     brain = getattr(cctx, "vault_root", None)
     if not brain:
-        # Không bao giờ đoán brain: rơi về Brain Default là ghi nhầm brain mà không ai hay.
-        return "ERROR: không xác định được brain đang làm việc"
+        return _NO_BRAIN
     # Tra tên hàm lúc gọi (không giữ sẵn tham chiếu) để test thay được từng hàm.
     jobs = {
         "create": lambda: _do_create(brain, args),
@@ -910,12 +981,11 @@ async def naota_schedule(args: dict, cctx) -> str:
         "update": lambda: _do_update(brain, args),
         "cancel": lambda: _do_cancel(brain, args),
     }
-    op = str(args.get("op") or "create").strip().lower()
+    op = _norm(args.get("op") or "create")
     job = jobs.get(op)
     if job is None:
-        return f"ERROR: op không hợp lệ: {op!r} (dùng create|list|update|cancel)"
+        return f"ERROR: op không hợp lệ: {op!r} (dùng {'|'.join(jobs)})"
     return await job()
-
 
 # ==================================================================== mô tả cho model, schema
 _DESCRIPTION = (
