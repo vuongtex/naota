@@ -54,21 +54,24 @@ _deps: BackupDeps | None = None
 
 def _sync_summary(outcome) -> str:
     """The one-line status the Self-learning page shows after a sync."""
+    say = localefmt.chu
     if not outcome.get('ok'):
-        reason = outcome.get('error') or 'lỗi'
+        reason = outcome.get('error') or say('lỗi', 'error')
         return '✗ ' + reason[:_STATUS_ERROR_CHARS]
+    received, removed = outcome.get('applied'), outcome.get('deleted')
+    clashes = len(outcome.get('conflicts') or [])
     notes = []
-    if outcome.get('applied'):
-        notes.append(f"nhận {outcome['applied']} file")
-    if outcome.get('deleted'):
-        notes.append(f"xoá {outcome['deleted']}")
-    if outcome.get('conflicts'):
-        notes.append(f"{len(outcome['conflicts'])} xung đột (giữ cả 2 bản)")
+    if received:
+        notes.append(say(f'nhận {received} file', f'received {received} files'))
+    if removed:
+        notes.append(say(f'xoá {removed}', f'removed {removed}'))
+    if clashes:
+        notes.append(say(f'{clashes} xung đột (giữ cả 2 bản)', f'{clashes} conflicts (both kept)'))
     if outcome.get('restored'):
-        notes.append('khôi phục từ backup')
+        notes.append(say('khôi phục từ backup', 'restored from the backup'))
     stamp = localefmt.now().strftime('%H:%M %d/%m')
     detail = (' · ' + ', '.join(notes)) if notes else ''
-    return '✓ Đồng bộ 2 chiều ' + stamp + detail
+    return say('✓ Đồng bộ 2 chiều ', '✓ Two-way sync ') + stamp + detail
 
 
 def _short_report(outcome: dict) -> dict:
