@@ -1057,14 +1057,20 @@ class TelegramBot(HangLuot):
                 return await self._save_video(client, message, video, with_caption)
             return other_text(message)
 
+        media_kind = 'image' if kind == 'ảnh' else 'file'
+        en_kind = 'an image' if media_kind == 'image' else 'a file'
         size = wanted.get('file_size') or 0
         if size and size > MAX_DOWNLOAD_MB * MB:
             return with_caption(
-                f"[Người dùng gửi {kind} '{name}' ({size // MB}MB) nhưng "
-                f'Telegram bot chỉ cho tải file dưới {MAX_DOWNLOAD_MB}MB - không tải về được. '
-                'Hãy báo user và gợi ý cách gửi khác.]'
+                localefmt.chu(
+                    f"[Người dùng gửi {kind} '{name}' ({size // MB}MB) nhưng "
+                    f'Telegram bot chỉ cho tải file dưới {MAX_DOWNLOAD_MB}MB - không tải về được. '
+                    'Hãy báo user và gợi ý cách gửi khác.]',
+                    f"[The user sent {en_kind} '{name}' ({size // MB}MB) but a Telegram bot can only "
+                    f'download files under {MAX_DOWNLOAD_MB}MB, so it was not received. Tell the user '
+                    'and suggest another way to send it.]',
+                )
             )
-        media_kind = 'image' if sizes else 'file'
         try:
             data = await self._fetch(client, wanted.get('file_id'))
             if data is None:
@@ -1073,7 +1079,10 @@ class TelegramBot(HangLuot):
             target = self._free_name(self._inbox_for(message), name)
             target.write_bytes(data)
             return with_caption(
-                f'[Người dùng gửi {kind} qua Telegram, gateway đã tải về: {target}]'
+                localefmt.chu(
+                    f'[Người dùng gửi {kind} qua Telegram, gateway đã tải về: {target}]',
+                    f'[The user sent {en_kind} on Telegram, downloaded to: {target}]',
+                )
             )
         except Exception as exc:
             inbound_media.log_failure('telegram', media_kind, exc)
@@ -1099,9 +1108,14 @@ class TelegramBot(HangLuot):
         size = media.get('file_size') or 0
         if size and size > MAX_DOWNLOAD_MB * MB:
             return with_caption(
-                f'[Người dùng gửi video ({size // MB}MB) nhưng Telegram bot chỉ cho tải file '
-                f'dưới {MAX_DOWNLOAD_MB}MB, Naota không xem được. Hãy nhờ người dùng gửi đoạn ngắn '
-                'hơn hoặc tả lại bằng chữ.]'
+                localefmt.chu(
+                    f'[Người dùng gửi video ({size // MB}MB) nhưng Telegram bot chỉ cho tải file '
+                    f'dưới {MAX_DOWNLOAD_MB}MB, Naota không xem được. Hãy nhờ người dùng gửi đoạn '
+                    'ngắn hơn hoặc tả lại bằng chữ.]',
+                    f'[The user sent a video ({size // MB}MB) but a Telegram bot can only download files '
+                    f'under {MAX_DOWNLOAD_MB}MB, so Naota cannot watch it. Ask for a shorter clip or a '
+                    'description in words.]',
+                )
             )
         data, problem = await self._tai_ve_ram(client, media.get('file_id'))
         if problem:
@@ -1110,8 +1124,17 @@ class TelegramBot(HangLuot):
         await asyncio.to_thread(target.write_bytes, data)  # up to 20MB, keep it off the event loop
         msg['_video_path'] = str(target)
         if self.giau_trang_thai:
-            return with_caption('[Người dùng gửi một video qua Telegram]')
-        return with_caption(f'[Người dùng gửi video qua Telegram, gateway đã tải về: {target}]')
+            return with_caption(
+                localefmt.chu(
+                    '[Người dùng gửi một video qua Telegram]', '[The user sent a video on Telegram]'
+                )
+            )
+        return with_caption(
+            localefmt.chu(
+                f'[Người dùng gửi video qua Telegram, gateway đã tải về: {target}]',
+                f'[The user sent a video on Telegram, downloaded to: {target}]',
+            )
+        )
 
     async def _handle_turn(self, client, chat, text, meta=None):
         meta_in = meta or {}
@@ -1134,7 +1157,8 @@ class TelegramBot(HangLuot):
         if quiet_status:
             typing_task = asyncio.create_task(self._keep_typing(client, chat, thread))
         else:
-            status_id = await self._send_status(client, chat, '🤔 Naota đang xử lý…', thread, quote)
+            working = localefmt.chu('🤔 Naota đang xử lý…', '🤔 Naota is working on it…')
+            status_id = await self._send_status(client, chat, working, thread, quote)
         started = time.monotonic()
         tools_used = []  # tool names of this turn, in order, no repeats
         # Earliest monotonic time the status line may be edited again. Telegram rate-limits
@@ -1156,7 +1180,7 @@ class TelegramBot(HangLuot):
             await self._typing(client, chat, thread)
             # Show the short label for a tool, never the raw string an engine sent (Codex once
             # sent a multi-line shell command as the "name").
-            shown = f'⚙ {tool}…' if tool else (update or 'Đang xử lý…')
+            shown = f'⚙ {tool}…' if tool else (update or localefmt.chu('Đang xử lý…', 'Working…'))
             await self._update_status(client, chat, status_id, '⏳ ' + shown)
 
         try:
@@ -1164,7 +1188,9 @@ class TelegramBot(HangLuot):
             if reply is _TURN_STOPPED:
                 # The status line says the turn was cut rather than vanishing. /stop posts its
                 # own reply, so nothing more goes out from here.
-                await self._update_status(client, chat, status_id, '⏹ Đã dừng.')
+                await self._update_status(
+                    client, chat, status_id, localefmt.chu('⏹ Đã dừng.', '⏹ Stopped.')
+                )
                 return
             reply, files, buttons, deliberate_silence = _unpack_reply(reply)
             # Freeze the status as the trail and leave it. The answer follows as a new message,
@@ -1199,7 +1225,11 @@ class TelegramBot(HangLuot):
                     continue
                 print(f'[telegram file send] {file_path}: {err}', file=sys.stderr)
                 if not self.giau_trang_thai:
-                    notice = f'⚠ Không gửi được file {Path(str(file_path)).name}: {err}'
+                    file_name = Path(str(file_path)).name
+                    notice = localefmt.chu(
+                        f'⚠ Không gửi được file {file_name}: {err}',
+                        f'⚠ Could not send the file {file_name}: {err}',
+                    )
                     await self._send(client, chat, notice, **where)
         finally:
             if typing_task:
@@ -1426,7 +1456,14 @@ class TelegramBot(HangLuot):
         await self._bao_su_kien(message)
         allowed = not self.chat_ids or chat in self.chat_ids
         if not allowed:
-            await self._send(client, chat, 'Bạn không có quyền dùng bot Naota này.')
+            await self._send(
+                client,
+                chat,
+                localefmt.chu(
+                    'Bạn không có quyền dùng bot Naota này.',
+                    'You are not allowed to use this Naota bot.',
+                ),
+            )
             return
         if message.get('is_topic_message') and message.get('message_thread_id'):
             self._topic[chat] = message['message_thread_id']
@@ -1479,7 +1516,8 @@ class TelegramBot(HangLuot):
             print(f'[telegram turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
             if self.giau_trang_thai:
                 return _im_khi_hong()
-            return f'⚠ Lỗi: {type(exc).__name__}: {exc}'
+            problem = f'{type(exc).__name__}: {exc}'
+            return localefmt.chu(f'⚠ Lỗi: {problem}', f'⚠ Error: {problem}')
 
     async def _flush_album(self, client, chat, group_id):
         """ALBUM_WAIT seconds after the latest part, answer the whole album as ONE turn: every
@@ -1528,7 +1566,9 @@ class TelegramBot(HangLuot):
         chat = str((message.get('chat') or {}).get('id', ''))
         if self.chat_ids and chat not in self.chat_ids:
             with contextlib.suppress(Exception):
-                await self._answer_tap(client, tap_id, 'Không có quyền')
+                await self._answer_tap(
+                    client, tap_id, localefmt.chu('Không có quyền', 'Not allowed')
+                )
             return
         outcome = await self.callback_fn(tap.get('data') or '', chat) if self.callback_fn else None
         # Always acknowledge so Telegram stops the spinner; an alert shows as a toast.
