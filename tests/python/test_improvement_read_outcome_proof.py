@@ -17,14 +17,15 @@ from improvement_store import _json
 from test_improvement_skill_asset_broker import manifest as base_manifest
 from test_improvement_skill_asset_broker import request as asset_request
 
-if importlib.util.find_spec('improvement_read_outcome_broker'):
-    from improvement_read_outcome_broker import PinnedReadOutcomeBroker
-else:
-    PinnedReadOutcomeBroker = None
-if importlib.util.find_spec('improvement_read_outcome_proof'):
-    from improvement_read_outcome_proof import correlate_read_outcomes
-else:
-    correlate_read_outcomes = None
+def _optional_attr(module_name, attr):
+    """`module_name.attr` when the module exists, otherwise None (the tests then report it missing)."""
+    if importlib.util.find_spec(module_name) is None:
+        return None
+    return getattr(importlib.import_module(module_name), attr)
+
+
+PinnedReadOutcomeBroker = _optional_attr('improvement_read_outcome_broker', 'PinnedReadOutcomeBroker')
+correlate_read_outcomes = _optional_attr('improvement_read_outcome_proof', 'correlate_read_outcomes')
 
 ASSET_TOOL = 'mcp__skill__skill_asset_read'
 FIXTURE_TOOL = 'mcp__fixture__fixture_read'

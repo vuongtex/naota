@@ -21,23 +21,25 @@ import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-taidan-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+if hasattr(sys.stdout, 'reconfigure'):
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+    except (OSError, ValueError):
+        pass  # a redirected stream that cannot change encoding is fine
 
 import conversations  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 
-fails = []
-
-
 def expect(label, passed, shown=''):
-    tail = '  [' + str(shown) + ']' if shown and not passed else ''
-    print(('ok   ' if passed else 'FAIL ') + label + tail)
-    if not passed:
-        fails.append(label)
+    if passed:
+        print('ok   ' + label)
+        return
+    print('FAIL ' + label + (f'  [{shown}]' if shown else ''))
+    fails.append(label)
+
+
+fails = []
 
 
 NOW = time.time()

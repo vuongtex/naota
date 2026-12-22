@@ -71,15 +71,16 @@ import share_render  # noqa: E402
 import share_store  # noqa: E402,F401
 import main  # noqa: E402
 
-_fails = []
-
-
 def check(name, cond, extra=None):
-    if cond:
-        print('ok   ' + name)
-        return
-    print('FAIL ' + name + ('' if extra is None else f'  [{extra}]'))
-    _fails.append(name)
+    line = ('ok   ' if cond else 'FAIL ') + name
+    if not cond and extra is not None:
+        line += f'  [{extra}]'
+    print(line)
+    if not cond:
+        _fails.append(name)
+
+
+_fails = []
 
 
 # localhost base_url: web_security rejects unknown Host headers while the sign-in gate is off.
