@@ -860,6 +860,16 @@ check('a file nobody changed is not listed', listed == ['changed.txt'])
 check('and keeps its line ends', ws.files()['untouched.txt'] == b'1\r\n2\r\n')
 check('while a real change goes back', ws.files()['changed.txt'] == b'old\n' and out['da_tra'] == ['changed.txt'])
 
+# ---- NAOTA 1.174 keeps its list in so.json: it is read once, and new points stay out of it
+listed_before = cc.SO.read_bytes()
+cc.SO_CU.write_bytes(listed_before)
+cc.SO.unlink()
+known = [row['id'] for row in cc.danh_sach('old-point')]
+ws.put('changed.txt', b'after the upgrade\n')
+fresh = ws.mark()
+check('points made by 1.174 are still listed', known and set(known) <= {r['id'] for r in cc.danh_sach('old-point')})
+check('a new point is not written where 1.174 looks', cc.SO_CU.read_bytes() == listed_before and fresh not in known)
+
 # ---- an unreadable ledger is set aside, not silently replaced
 cc.SO.write_text('{hỏng', encoding='utf-8')
 cc.danh_sach('redo')

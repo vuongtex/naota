@@ -39,7 +39,10 @@ from localefmt import chu
 
 GOC = STATE_DIR / 'checkpoints'
 KHO = GOC / 'store'
-SO = GOC / 'so.json'
+SO = GOC / 'so-2.json'
+# The list up to 1.174. It is read once and never written again: a machine put back on 1.174 must
+# not see the points made here, because its Undo loses files over 10 MB and follows links.
+SO_CU = GOC / 'so.json'
 
 # Limits, all read at call time.
 # - GIU_MOC: points per session and folder. One per changing turn, so about a long day of work.
@@ -223,7 +226,7 @@ def _set_store_up() -> None:
 
 def _load_ledger() -> dict:
     try:
-        ledger = json.loads(SO.read_text(encoding='utf-8'))
+        ledger = json.loads((SO if SO.exists() else SO_CU).read_text(encoding='utf-8'))
     except FileNotFoundError:
         return {}
     except OSError as problem:
@@ -1258,10 +1261,12 @@ def _undo_one(root: Path, change: _Change, then: _State, now: _State, about_to_w
     if os.path.lexists(target) and _sqlite_in_use(target):
         raise _LeaveAlone(
             chu(
-                'là cơ sở dữ liệu SQLite đang có chương trình dùng (có file -wal hoặc -journal bên '
-                'cạnh); đổi nó lúc này sẽ làm hỏng dữ liệu, hãy tắt chương trình đó rồi hoàn tác lại',
-                'a SQLite database that a program is using (a -wal or -journal file is beside it); '
-                'changing it now would damage the data, so close that program and undo again',
+                'là cơ sở dữ liệu SQLite còn file -wal hoặc -journal bên cạnh: có chương trình đang '
+                'dùng, hoặc lần trước tắt ngang. Đổi nó lúc này sẽ làm hỏng dữ liệu; hãy tắt chương '
+                'trình đó, hay mở rồi đóng lại cho nó ghi nốt, rồi hoàn tác lại',
+                'a SQLite database with a -wal or -journal file beside it: a program is using it, or '
+                'was cut off last time. Changing it now would damage the data; close that program, '
+                'or open and close it so it finishes writing, then undo again',
             )
         )
     if change.kind == 'A':
