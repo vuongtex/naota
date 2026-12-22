@@ -11,7 +11,9 @@
    - That sandbox also means the page cannot load brain files by itself (no session cookie). So
      before drawing, inline() fetches every RELATIVE asset (img, video, audio, source, poster,
      stylesheet, script, CSS url()) through the dashboard with the session and writes it into the
-     document: pictures as data: URLs, stylesheets and scripts as inline text. Absolute URLs
+     document: pictures as data: URLs, stylesheets and scripts as inline text. The server hands
+     over presentation files only, from the page's own folder or attachments/, and nothing at all
+     to a page in inbox/ (a customer's file). Absolute URLs
      (https://, data:, //cdn) stay as they are. A fetch("./data.json") made by the page at run
      time still cannot reach the brain; "Open in new tab" or a share link handles that.
    - The preview uses the code currently in the editor, so an unsaved edit shows on the next
@@ -80,12 +82,20 @@
 		});
 
 	// Fetches assets for one preview with a per-asset and a total size budget; a failure gives null.
-	function assetLoader(baseDir, rawUrl) {
+	// `page` goes along on every request: the server decides which files this page may get
+	// (preview_asset_allowed), since its script can send whatever is written into it elsewhere.
+	// A file the server refuses is added to `refused` as {name, why}, so the owner can be told.
+	function assetLoader(baseDir, rawUrl, filePath, refused) {
+		const page = '&page=' + encodeURIComponent(String(filePath || ''));
 		const pending = new Map();
 		let used = 0;
 
-		async function download(href, asText) {
+		async function download(href, asText, name) {
 			const response = await fetch(href, { credentials: 'same-origin' });
+			if (response.status === 403 && refused) {
+				const reply = await response.json().catch(() => ({}));
+				refused.push({ name: name, why: String((reply && reply.error) || '') });
+			}
 			if (!response.ok) return null;
 			const body = asText ? await response.text() : await response.blob();
 			if (body == null) return null;
@@ -99,10 +109,10 @@
 			const slot = (asText ? 't:' : 'b:') + url;
 			if (!pending.has(slot)) {
 				// The URL is built right away, as before: only the network part is deferred.
-				const href = rawUrl(resolveRel(baseDir, url));
+				const href = rawUrl(resolveRel(baseDir, url)) + page;
 				pending.set(
 					slot,
-					download(href, asText).catch(() => null),
+					download(href, asText, resolveRel(baseDir, url)).catch(() => null),
 				);
 			}
 			return pending.get(slot);
@@ -201,7 +211,7 @@
 	// Rewrite relative assets so the sandboxed page can show them. rawUrl(pathFromRoot) gives the
 	// dashboard URL of a brain file. Resolves to the final HTML; a missing asset stays as written
 	// and never breaks the preview as a whole.
-	function inline(code, filePath, rawUrl) {
+	function inline(code, filePath, rawUrl, refused) {
 		if (typeof DOMParser === 'undefined' || typeof fetch === 'undefined')
 			return Promise.resolve(code);
 		let doc;
@@ -211,7 +221,7 @@
 			return Promise.resolve(code);
 		}
 		const baseDir = dirOf(filePath);
-		const load = assetLoader(baseDir, rawUrl);
+		const load = assetLoader(baseDir, rawUrl, filePath, refused);
 		const work = [];
 		for (const [selector, rule] of assetRules(doc, baseDir, load)) {
 			for (const el of doc.querySelectorAll(selector)) {
@@ -228,6 +238,18 @@
 			.catch(() => code);
 	}
 
+	// One line above the page naming the files it went without, or null when nothing was refused.
+	function refusalNote(refused) {
+		if (!refused.length) return null;
+		const names = [...new Set(refused.map((one) => one.name))];
+		const shown = names.slice(0, 4).join(', ') + (names.length > 4 ? '...' : '');
+		const note = document.createElement('div');
+		note.className = 'nt-html-note';
+		note.setAttribute('role', 'status');
+		note.textContent = [window.t('files.preview_left_out', { ten: shown }), refused[0].why].filter(Boolean).join(' ');
+		return note;
+	}
+
 	// Show `code` inside `host` as a sandboxed page. Resolves to the iframe.
 	function render(host, code, filePath, rawUrl) {
 		const frame = document.createElement('iframe');
@@ -237,8 +259,12 @@
 		frame.setAttribute('title', filePath ? String(filePath).split('/').pop() : 'preview');
 		host.innerHTML = '';
 		host.appendChild(frame);
-		return inline(code, filePath, rawUrl).then((html) => {
-			if (frame.isConnected) frame.srcdoc = html;
+		const refused = [];
+		return inline(code, filePath, rawUrl, refused).then((html) => {
+			if (!frame.isConnected) return frame;
+			frame.srcdoc = html;
+			const note = refusalNote(refused);
+			if (note) host.insertBefore(note, frame);
 			return frame;
 		});
 	}

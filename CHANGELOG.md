@@ -18,11 +18,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
 - **Nghe thử giọng ChatGPT Live bằng chính gói ChatGPT của bạn.** Lần nghe đầu của mỗi giọng, ChatGPT đọc một câu ngắn và tính vào gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu đó nên nghe lại không tốn nữa. Chưa đăng nhập ChatGPT hay hết lượt thì NAOTA nói rõ.
 - **NAOTA tự học theo từng bước nhỏ hơn.** Mỗi vòng, NAOTA thử lần lượt tối đa ba cách sửa, mỗi lần chỉ sửa một chỗ, cách nào điểm cao hơn mới giữ. Trước đây NAOTA viết hai bản rồi trộn lại. Kết quả các lần cũ vẫn xem được.
-- **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.** Mức quyền hiện trên trang Kết nối cũng luôn đúng với mức NAOTA thật sự cho phép.
+- **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.**
+- **Mức quyền hiện trên trang Kết nối dữ liệu luôn đúng với mức NAOTA thật sự cho phép.** Kết nối nào chưa có mức quyền thì theo mức mặc định của dịch vụ đó, thường là Chỉ xem. Nếu sau khi cập nhật một việc báo không được ghi, bạn mở trang Kết nối dữ liệu, bấm tên tài khoản, chọn Sửa quyền.
 - **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
 ### Bảo mật
 - **Người lạ không còn gõ lệnh được vào kênh riêng của bạn.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được bạn cho phép vẫn gõ được lệnh như /memory, /tasks và xem được dữ liệu. Giờ họ chỉ nhận một mã để xin phép. Tệp và tin thoại họ gửi cũng không bị tải về. Người bạn đã cho phép và bot trả lời khách dùng y như cũ.
+- **Bot trả lời khách bằng Grok Build giờ chỉ được viết chữ**, không đụng tới file hay lệnh trên máy bạn. Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối và NAOTA nhắc bạn cập nhật.
+- **Bản xem trước trang HTML chỉ lấy ảnh và file nằm gần trang đó** hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được file nào của bạn. File nào bị bỏ lại, NAOTA nói tên và chỉ cách sửa. Bạn nên cập nhật sớm.
 - **Xoá một cuộc chat chỉ xoá đúng cuộc chat đó.** Một mã chat lạ từng có thể làm mất dữ liệu cài đặt của cả máy, giờ đã chặn.
 
 ## [1.174.0] - 2026-12-22

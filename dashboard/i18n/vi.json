@@ -3579,6 +3579,7 @@
   "crender.art_code": "Đoạn mã {lang}",
   "crender.art_lines": "{count} dòng · bấm để mở xem",
   "crender.art_open": "Mở xem",
+  "files.preview_left_out": "Chưa hiện trong bản xem trước: {ten}.",
   "crender.ap_preview": "Xem thử",
   "crender.ap_source": "Mã gốc",
   "crender.ap_copy": "Chép mã gốc",

@@ -869,6 +869,20 @@ def _blocked_sub_actions(rule, args, effective) -> list:
     return names
 
 
+def _how_to_allow(perm, mode, kind) -> str:
+    """Where the owner raises the level that blocked a call, in the words of the screen."""
+    needed = 'safe' if kind == 'write' else 'full'
+    own = perm if perm in PERM_RANK else 'full'
+    if PERM_RANK[own] >= PERM_RANK[needed]:
+        # The connection allows it; the job, or the bot, that is running does not.
+        return 'Kết nối này đã cho phép, mức chặn là của việc nền hay bot đang chạy: sửa quyền ở chính việc hay bot đó'
+    label = 'Viết nháp' if needed == 'safe' else 'Được làm hết'
+    return (
+        "Muốn cho phép, người dùng mở trang Kết nối dữ liệu, bấm vào tên tài khoản của kết nối này, "
+        f"chọn 'Sửa quyền' rồi chọn '{label}'"
+    )
+
+
 def allowed(connector, perm, mode, tool, args=None):
     """(ok, reason for the block, in Vietnamese). A HARD layer that does not depend on any prompt."""
     effective = effective_perm(perm, mode)
@@ -896,10 +910,9 @@ def allowed(connector, perm, mode, tool, args=None):
                 still_runs = 'Lệnh đọc vẫn chạy được ở mức này'
             return False, (
                 f'Lệnh {", ".join(blocked[:8])} qua \'{tool}\' bị chặn: thao tác {action} trong khi '
-                f'{why} (mức hiệu lực: {effective}). {still_runs}. Muốn sửa/gửi/xoá thì bảo '
-                f'người dùng nâng quyền ở trang Kết nối.'
+                f'{why} (mức hiệu lực: {effective}). {still_runs}. {_how_to_allow(perm, mode, kind)}.'
             )
     return False, (
         f"Tool '{tool}' bị chặn: thao tác {action} trong khi {why} (mức hiệu lực: {effective}). "
-        f'Nâng quyền ở trang Kết nối nếu thật sự cần.'
+        f'{_how_to_allow(perm, mode, kind)}.'
     )
