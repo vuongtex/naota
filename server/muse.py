@@ -29,21 +29,11 @@ stores cookies: they go straight to the gateway, which keeps them.
 
 from __future__ import annotations
 
-import json
-import os
-import re
-import sys
-import threading
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-import uuid
+import json, os, re, sys, threading  # noqa: E401
+import time, urllib.error, urllib.parse, urllib.request, uuid  # noqa: E401
 from pathlib import Path
 
-import httpx
-
-import safe_redirect
+import httpx, safe_redirect  # noqa: E401
 
 PROVIDER = 'muse'
 # Default model of the gateway. Agents and the Models page may ask for another

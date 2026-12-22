@@ -162,11 +162,17 @@ Dọn dẹp (mở bằng nút "Dọn dẹp"; trên máy tính là popup ở gi�
 
 5.1 Nhìn chung
 
-  Dashboard (browser-panel.js)        Server Naota                         Chromium headless shell
-  canvas, ô ẩn bắt chữ,      <-- WS /ws/browser -->  routes/browser.py     <-- CDP qua đường ống -->  1 browser context riêng
-  thanh công cụ, dải tab     <-- REST /browser/* -->  browser_panel.py                                  tab 1 tới 6
-                                                      cdp_client.py
-                                                      login_vault.py (lưu, nạp phiên)
+  [Dashboard: browser-panel.js]
+      vẽ canvas, có ô ẩn để bắt chữ gõ, thanh công cụ và dải tab
+        |  nói chuyện qua WS /ws/browser và REST /browser/*
+        v
+  [Server Naota]
+      routes/browser.py, browser_panel.py, cdp_client.py,
+      login_vault.py (cất và nạp lại phiên đăng nhập)
+        |  CDP chạy qua đường ống (pipe)
+        v
+  [Chromium headless shell]
+      đúng 1 browser context riêng, từ 1 tới 6 tab
 
 - cdp_client.py: lớp nói chuyện CDP trần, hoàn toàn không dính tới Naota. Nó gửi lệnh đi, đợi trả lời khớp id, rồi chia sự kiện theo sessionId (kiểu flatten). Có hai cách nối. PipeTransport đi qua fd 3 và 4, mỗi gói là một chuỗi JSON có byte 0 ở cuối. WebSocketTransport dành cho Windows.
 - browser_panel.py: cả Naota dùng chung đúng một BrowserPanel. Đối tượng này nắm tiến trình trình duyệt và browser context. Nó cũng giữ danh sách tab, tab người dùng đang xem, ai đang xem, đồng hồ đếm lúc rảnh. Thêm nữa là bảng ghép mỗi tên miền gốc với đăng nhập đã gắn cho nó.
@@ -263,32 +269,31 @@ Lưu ngược (4.8): xét từng tên miền gốc đã gắn đăng nhập. N�
 - RAM: /browser/status trả về tổng PSS của cả cây tiến trình. Số này đọc từ /proc/<pid>/smaps_rollup, không đọc được thì lấy RSS. Ngoài Linux thì để trống. Trước khi bật trình duyệt hay mở tab, nếu MemAvailable trong /proc/meminfo còn dưới 300 MB thì từ chối (4.10). Không dùng thêm psutil.
 
 5.11 Giao thức WebSocket /ws/browser?brain=<brain>
-Chiều server gửi xuống (đều là JSON, chỉ khung hình là nhị phân):
-- hello {tabs, active, mode, dsf, executable_kind, mem_mb}
-- frame (nhị phân, 5.5)
-- tabs {list: [{id, title, url, loading, crashed, sleeping}], active}
-- nav {tab, url, title, loading, can_back, can_forward, secure}
-- login {tab, site, login: {id, name} hoặc null}
-- focus_editable {value}
-- dialog {tab, id, kind: alert | confirm | prompt | beforeunload, message, default_text}
-- download {name, size, path, state: done | cancelled | too_big}
-- copy {text}
-- notice {code, message}
-- taken_over {}
-- closed {reason: idle | manual | server | crashed}
-- error {code, message}
-Chiều dashboard gửi lên:
-- ack {seq}
-- mouse {kind: down | up | move, x, y, button, clicks, mods}
-- wheel {x, y, dx, dy}
-- touch {kind: start | end | move, points: [{x, y}]}
-- key {kind: down | up, key, code, key_code, mods, commands}
-- text {text}; backspace {count}
-- navigate {url}; back; forward; reload; stop
-- tab_new {url}; tab_close {tab}; tab_switch {tab}
-- resize {w, h, dpr, mode}
-- dialog_answer {id, accept, text}
-- copy_request; pause; resume
+Chiều server gửi xuống (JSON hết, riêng khung hình là gói nhị phân). Viết theo dạng "tên: các trường":
+  hello: tabs, active, mode, dsf, executable_kind, mem_mb (gửi khi vừa nối)
+  frame: gói nhị phân, xem 5.5
+  tabs: list (mỗi phần tử có id, title, url, loading, crashed, sleeping) và active
+  nav: tab, url, title, loading, can_back, can_forward, secure
+  login: tab, site, và login là {id, name} hoặc null
+  focus_editable: value
+  dialog: tab, id, message, default_text, kind là một trong alert, confirm, prompt, beforeunload
+  download: name, size, path, state là done, cancelled hoặc too_big
+  copy: text
+  notice và error: code, message
+  taken_over: không có trường nào
+  closed: reason là idle, manual, server hoặc crashed
+Chiều dashboard gửi lên, cùng cách viết:
+  ack: seq
+  mouse: kind (down, up, move), x, y, button, clicks, mods
+  wheel: x, y, dx, dy
+  touch: kind (start, end, move), points là danh sách {x, y}
+  key: kind (down, up), key, code, key_code, mods, commands
+  text: text. backspace: count
+  điều hướng: navigate có url; back, forward, reload, stop không có trường
+  tab: tab_new có url; tab_close và tab_switch có tab
+  resize: w, h, dpr, mode
+  dialog_answer: id, accept, text
+  không có trường: copy_request, pause, resume
 Gói nào tới cũng bị kiểm kiểu và kiểm giới hạn. Toạ độ phải nằm trong khung. text mỗi gói không quá 20.000 ký tự. url không quá 4.000 ký tự. backspace không quá 200. Gói sai thì lờ đi, kết nối vẫn giữ.
 
 REST (kiểm đăng nhập y như WebSocket):

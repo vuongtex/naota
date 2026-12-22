@@ -5,22 +5,16 @@ single usage sample and a result, which leaves the cancel, cleanup, refund and
 production-isolation rules to NAOTA's own code.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import importlib.util
-import hashlib
-import itertools
-import threading
-import unittest
 from contextlib import closing
+import hashlib, importlib.util, itertools, threading, unittest
 from unittest.mock import AsyncMock, patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+import test_improvement_operation_execution as execution_tests
 from improvement_operation_worker import run_request
 import improvement_store as store_module
-import test_improvement_operation_execution as execution_tests
-import usage_store
-import usage_index
+import usage_index, usage_store
 
 CAPABILITY = {'supported': True, 'capability_hash': 'c' * 64}
 NATIVE_SESSION = 'runner-native'
@@ -364,9 +358,9 @@ class OperationRunnerTests(unittest.IsolatedAsyncioTestCase):
             solver_hold.close()
 
     async def test_cleanup_failure_is_explicit_and_actual_recovery_preserves_result(self):
-        from improvement_operation_workspace import OperationWorkspaceCleanupError
         from improvement_operation_recovery import OperationRecovery
         from improvement_operation_results import OperationResults
+        from improvement_operation_workspace import OperationWorkspaceCleanupError
 
         failing_unlink = OSError('synthetic unlink fault')
         with (
@@ -506,8 +500,8 @@ class OperationRunnerTests(unittest.IsolatedAsyncioTestCase):
 
     def _select_reviewer(self):
         """Replace the proposer fixture with a genuine semantic review of a staged edit."""
-        from improvement_operation_records import OperationRecords
         from improvement_operation_adapter import ClaudeOperationAdapter
+        from improvement_operation_records import OperationRecords
 
         definition = self.execution.guard(self.owner, self.operation_id)[0]
         experiment_id = definition['experiment_id']
@@ -618,9 +612,7 @@ class OperationRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(recovery['cleaned'], 1)
 
     async def _production_isolation(self, mode, *, semantic=False):
-        import agent_lessons
-        import learn
-        import sessions
+        import agent_lessons, learn, sessions
         from task_store import TaskStore
 
         # The semantic variant swaps the proposer for a real reviewer before anything is stored.

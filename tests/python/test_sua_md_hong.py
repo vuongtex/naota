@@ -11,18 +11,14 @@ code rewrites the user's own notes, so an over-eager match is worse than leaving
 Every rule therefore has a negative case aimed at exactly that rule.
 """
 
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-suamd-'))
 
-import main  # noqa: E402
-import md_repair  # noqa: E402
+import main, md_repair  # noqa: E402
 
 DASHBOARD = ROOT / 'dashboard'
 console_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8')

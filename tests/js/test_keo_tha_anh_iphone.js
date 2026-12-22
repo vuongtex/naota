@@ -1,12 +1,12 @@
-/* Kéo ảnh vừa chụp vào ô chat trên iPhone: ảnh hiện mà gửi thì hỏng.
+/* iPhone: kéo ảnh vừa chụp vào ô chat thì thấy ảnh, nhưng bấm gửi thì hỏng.
 
-   Lỗi đã gặp: kéo ảnh chụp màn hình (thumbnail ở góc) vào ô chat, chip hiện ảnh, bấm gửi thì
-   hỏng. iPhone chỉ cho ĐỌC file kéo thả trong lúc sự kiện thả đang chạy; Naota trước đây chỉ giữ
-   tham chiếu File rồi đọc khi tải lên (sau đó), lúc quyền đã hết. Nay chupFile() bắt đầu đọc
-   NGAY trong sự kiện và gói bản sao thành File mới; file 0 byte báo ngay trên chip.
+   Đã gặp: kéo ảnh chụp màn hình (ảnh nhỏ ở góc) vào ô chat, chip hiện ảnh, bấm gửi thì lỗi. Lý do: iPhone chỉ cho
+   đọc file kéo thả khi sự kiện thả còn đang chạy. Naota cũ chỉ giữ tham chiếu File, tới lúc tải lên mới đọc thì
+   quyền đã hết. Bản sửa: chupFile() đọc ngay trong sự kiện và gói bản sao lại thành File mới; file 0 byte thì báo
+   luôn trên chip.
 
-   Chạy: node tests/js/test_keo_tha_anh_iphone.js
-   Ghi chú: KHÔNG dùng ký tự em dash. */
+   Chạy:  node tests/js/test_keo_tha_anh_iphone.js
+   Lưu ý: không dùng dấu gạch dài em dash. */
 'use strict';
 const fs = require('fs');
 const path = require('path');

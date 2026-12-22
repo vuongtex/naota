@@ -20,17 +20,7 @@ The checks establish:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import contextlib
-import hashlib
-import hmac
-import json
-import os
-import stat
-import sys
-import tempfile
-import time
+import asyncio, base64, contextlib, hashlib, hmac, json, os, stat, sys, tempfile, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m4-'))
@@ -41,11 +31,7 @@ os.environ.pop('NAOTA_WH_MASTER_KEY', None)
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import webhook_actions as wa  # noqa: E402
-import webhook_secrets as wsec  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
-import webhook_verify as wv  # noqa: E402
+import webhook_actions as wa, webhook_secrets as wsec, webhook_store as ws, webhook_triggers as wt, webhook_verify as wv  # noqa: E402
 
 failures = []
 JSON = 'application/json'

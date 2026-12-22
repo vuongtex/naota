@@ -28,9 +28,9 @@ from __future__ import annotations
 import asyncio
 
 try:
+    import turn_context
     import team_api
     import team_dispatch
-    import turn_context
 except Exception:  # the plugin was imported without the server
     team_api = team_dispatch = turn_context = None
 

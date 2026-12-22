@@ -5256,9 +5256,9 @@ improvement_activation_api.register(
 
 # Owner trials are explicit and lazy: importing the routes neither starts nor recovers any work. The services
 # are module globals rebound under _LAZY_LOCK, so they and the functions that set them stay in this file.
-import improvement_trial_api  # noqa: E402
-import improvement_trial_service  # noqa: E402
+import improvement_trial_api, improvement_trial_service  # noqa: E401,E402
 
+# Both services stay None until the first trial route asks for one.
 _IMPROVEMENT_TRIAL_SERVICE = None
 _IMPROVEMENT_EXPERIMENT_SERVICE = None
 _IMPROVEMENT_TRIAL_SHUTTING_DOWN = False
@@ -5347,7 +5347,7 @@ improvement_trial_api.register(app, improvement_wiring.trial_api_deps(improvemen
 # Writing candidates is lazy, with no engine dependency and nothing to recover at startup.
 import improvement_candidate_api  # noqa: E402
 
-_IMPROVEMENT_CANDIDATE_OPERATIONS = None
+_IMPROVEMENT_CANDIDATE_OPERATIONS = None  # built on first use by the function below
 _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN = False
 
 
@@ -5454,5 +5454,5 @@ compliance_routes.register(app)
 # (read_batch.py). Registered at the end so the route table only grows at its end.
 @app.post("/batch")
 async def batch_reads(request: Request):
-    import read_batch
+    import read_batch  # loaded on the first batched read, not at startup
     return await read_batch.handle(app, request)

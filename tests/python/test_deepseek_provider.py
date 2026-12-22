@@ -16,30 +16,20 @@ Run:
     .venv/Scripts/python.exe tests/python/test_deepseek_provider.py
 """
 
-import asyncio
-import inspect
-import json
-import os
-import re
+import asyncio, inspect, json, os, re  # noqa: E401
 
 # The tool loop calls the model in streaming mode by default. This file exercises the tool loop
 # on the non-streaming path (a fake server answering plain JSON), which remains the fallback; the
 # streaming path is covered by test_api_stream_vong.py.
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
-import tempfile
-import threading
+import tempfile, threading  # noqa: E401
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-deepseek-test-'))
 
-import aux_engine  # noqa: E402
-import config as cfgmod  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
-import resonance  # noqa: E402
-import vision_input  # noqa: E402
+import aux_engine, config as cfgmod, engine, main, resonance, vision_input  # noqa: E401,E402
 
 CONSOLE_JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 DISABLED = {'type': 'disabled'}

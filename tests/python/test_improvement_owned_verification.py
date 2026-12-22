@@ -4,19 +4,17 @@ The adapters run verify() off the event loop. Should the call drop that check wh
 cancelled, the native launch could go ahead on a check that never finished.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import threading
-import time
-import unittest
 from pathlib import Path
+import threading, time
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-from improvement_claude import ClaudeTrialAdapter
-from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_store import _hash
+from improvement_operation_adapter import ClaudeOperationAdapter
+from improvement_claude import ClaudeTrialAdapter
 
 CAPABILITY = 'c' * 64
 BARRIER_TIMEOUT = 10

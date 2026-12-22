@@ -18,9 +18,7 @@ the real web chat loop (`main._chat_socket`) against a fake OpenRouter and pins:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
+import asyncio, json, os
 
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 import tempfile
@@ -28,10 +26,7 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-unread-')
 
-import main  # noqa: E402
-import engine  # noqa: E402
-import chat_bridge as bridge  # noqa: E402
-import mcp_hub  # noqa: E402
+import main, engine, chat_bridge as bridge, mcp_hub  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
 failed_checks = []

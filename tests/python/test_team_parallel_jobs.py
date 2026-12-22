@@ -19,11 +19,7 @@ việc luôn".
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import os
-import sys
-import tempfile
+import asyncio, itertools, os, sys, tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,10 +27,7 @@ WORKDIR = Path(tempfile.mkdtemp(prefix='naota-team-parallel-jobs-'))
 os.environ.setdefault('NAOTA_STATE_DIR', str(WORKDIR / 'state'))
 (WORKDIR / 'state').mkdir(exist_ok=True)
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 fails = []
 OVERLAP_TIMEOUT = 10.0

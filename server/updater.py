@@ -19,15 +19,7 @@ How the server is stopped and started depends on the platform (`service_mode`):
 
 Standard library only, so the updater still runs when the new release broke a dependency."""
 
-import argparse
-import datetime
-import os
-import re
-import signal
-import subprocess
-import sys
-import time
-import urllib.request
+import argparse, datetime, os, re, signal, subprocess, sys, time, urllib.request  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 
@@ -1209,9 +1201,10 @@ def _roll_back(a, mode, cause, backup, runtime_saved, new_pip):
     # The new release may be half up (a process exists but /health fails): stop it for good before
     # starting the old one, or nohup binds the port twice. Harmless on Windows and systemd.
     stop_server(mode, 0, a.port)
-    time.sleep(2)
+    time.sleep(2)  # let the port close before the old release binds it
     start_server(mode, a.port)
-    if poll_health(a.port, 90):
+    old_is_up = poll_health(a.port, 90)
+    if old_is_up:
         return _old_version_back(cause, stash_oid, stash_restored, stash_note)
     if new_pip.returncode != 0:
         problems.append(

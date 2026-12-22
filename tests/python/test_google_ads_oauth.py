@@ -12,17 +12,11 @@ http), còn google-ads chạy stdio và cần credential ở dạng FILE kèm bi
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - đưa server/ vào sys.path (xem tests/python/_paths.py)
-import json
-import os
-import sys
-import tempfile
+import json, os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-adstest-'))
 
-import mcp_catalog  # noqa: E402
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
-import secrets_store  # noqa: E402
+import mcp_catalog, mcp_store, oauth_mcp, secrets_store  # noqa: E402
 
 failures = []
 ENV_KEY = 'GOOGLE_APPLICATION_CREDENTIALS'

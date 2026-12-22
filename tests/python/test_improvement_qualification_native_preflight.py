@@ -5,28 +5,21 @@ observation and the release scan are replaced by fixed values; the Session, its
 encrypted stores and the Guardian objects themselves are the real ones.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import copy
 from contextlib import closing
-import hashlib
-import json
-import os
-import shutil
-import subprocess
+import copy, hashlib, json, os
 from pathlib import Path
-import sys
-import unittest
+import shutil, subprocess, sys, unittest
 from unittest.mock import patch
+from _paths import SERVER
 
-import improvement_native_qualifications as registry
-import improvement_qualification_session as qs
-import improvement_native_parent as parent
-import improvement_native_transport as transport
-from test_improvement_native_sdk import pin
 from test_improvement_native_transport_v2 import fixture_manifest
 import test_improvement_native_transport_v2 as kernel
+import improvement_native_parent as parent
+from test_improvement_native_sdk import pin
+import improvement_qualification_session as qs
+import improvement_native_qualifications as registry
+import improvement_native_transport as transport
 
 LOOPBACK_ENDPOINT = 'http://127.0.0.1:15432'
 OWNED_PROFILE = 'claude-owned-images-v3'
@@ -1028,10 +1021,11 @@ class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
             try:
                 result = await session.verify_native()
             except BaseException:
-                print('INERT_WORKER_DIAGNOSTIC', b''.join(diagnostic).decode(errors='replace'))
+                text = b''.join(diagnostic).decode(errors='replace')
+                print('INERT_WORKER_DIAGNOSTIC', text)
                 raise
         self.assertEqual(len(acquired), 1)
-        owner = acquired[0]
+        [owner] = acquired
         self.assertTrue(owner.native_drained)
         self.assertTrue(owner.closed)
         self.assertEqual((owner._worker_exit_code, owner._guardian_exit_code), (0, 0))
@@ -1308,8 +1302,8 @@ CLOSURE_CONSUMERS = (
 )
 class QualificationClosureTests(unittest.TestCase):
     def test_observed_closure_covers_changed_consumers_and_registers_nothing(self):
-        from improvement_claude import profile_hash, PROFILE_VERSION
         from improvement_native_release import observe_release
+        from improvement_claude import profile_hash, PROFILE_VERSION
 
         candidates_before = copy.deepcopy(registry.REVIEWED_QUALIFICATION_CANDIDATES)
         releases_before = copy.deepcopy(registry.REVIEWED_RELEASES)

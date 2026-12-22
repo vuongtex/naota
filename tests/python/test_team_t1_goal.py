@@ -20,21 +20,13 @@ Concurrency is proven with Events that have a deadline, never with a short fixed
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import json
-import os
-import tempfile
-import time
+import asyncio, itertools, json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-goal-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-goal-w-'))
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 fails: list[str] = []
 # Deadline for every Event wait: roomy enough for a slow machine, and a stuck case fails instead
@@ -99,12 +91,12 @@ class FakeAdmin:
         return {'agent_key': self.keys[slug], 'slug': slug}
 
     def exists(self, root, slug):
-        return slug in self.agents
+        return self.agents.get(slug) is not None
 
     def create_agent(self, root, name, role, prompt):
-        slug = name.lower()
-        self.agents[slug] = {'name': name, 'prompt': prompt}
-        return slug
+        new_slug = name.lower()
+        self.agents[new_slug] = {'name': name, 'prompt': prompt}
+        return new_slug
 
     def edit_prompt(self, root, slug, prompt):
         self.agents[slug]['prompt'] = prompt

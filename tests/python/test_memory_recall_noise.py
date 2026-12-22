@@ -16,17 +16,13 @@ Four faults seen in a live brain, one section each below:
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp folder)
 
-import os
-import sqlite3
-import tempfile
+import os, sqlite3, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-memory-noise-'))
 
-import memory_control  # noqa: E402
-import memory_index  # noqa: E402
-import memory_index_files  # noqa: E402
+import memory_control, memory_index, memory_index_files  # noqa: E402
 from capability_registry import brain_scope  # noqa: E402
 from memory_index import MemoryIndex  # noqa: E402
 

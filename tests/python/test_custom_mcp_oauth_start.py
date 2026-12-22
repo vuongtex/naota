@@ -4,17 +4,13 @@ If starting the sign-in fails, the reply has to report the auth mode that ends u
 The callback only switches a connection on when the sign-in link requested that.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import os
-import tempfile
+import _paths, asyncio, os, tempfile  # noqa: E401,E402
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-mcp-oauth-')
 
-import main  # noqa: E402
-import mcp_store  # noqa: E402
+import main, mcp_store  # noqa: E401,E402
 
 LOCAL_ORIGIN = SimpleNamespace(scheme='http', netloc='localhost:7777')
 

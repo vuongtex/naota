@@ -9,18 +9,7 @@ a class of its own, so these three may rely only on module helpers and on what s
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import ast
-import contextlib
-import io
-import hashlib
-import importlib.util
-import json
-import os
-import sys
-import tempfile
-import types
-import unittest
+import ast, contextlib, copy, hashlib, importlib.util, io, json, os, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest.mock import patch
 

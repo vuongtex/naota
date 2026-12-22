@@ -6,22 +6,18 @@ claims a compose consent service, native, account or model readiness, or a new b
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import asyncio
-import json
-import tempfile
-import unittest
-from pathlib import Path
+import asyncio, copy, json, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 from agent_ledger import CallLedger
-import improvement_operation_protocol as protocol
-import improvement_operation_profile as profile
+import test_improvement_compose_protocol as compose
+from resonance_store import GoalStore
 import improvement_store as IM
+import improvement_operation_profile as profile
+import improvement_operation_protocol as protocol
 import improvement_usage as usage
 import usage_store
-from resonance_store import GoalStore
-import test_improvement_compose_protocol as compose
 import test_improvement_operation_workspace as workspace
 
 OPERATION_ID = 'operation-1'

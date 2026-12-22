@@ -7,20 +7,13 @@ An engine block points at its remedy with a Change engine button and a working R
 blocks close after 3 days and tell the owner. Real SQLite store, no model calls.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-resonance-stuck-')
 
-import agent_jobs  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_jobs, resonance as R, resonance_heartbeat as HB, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
 failures = []

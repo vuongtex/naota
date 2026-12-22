@@ -14,18 +14,13 @@ What this file pins down:
     in when it is no worse; the verdict is saved to disk and a loser waits a month.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-stt-models-')
 
-import stt  # noqa: E402
-import stt_gate  # noqa: E402
-import stt_models  # noqa: E402
+import stt, stt_gate, stt_models  # noqa: E402
 
 state_dir = Path(os.environ['NAOTA_STATE_DIR'])
 verdicts_file = state_dir / 'stt_models.json'

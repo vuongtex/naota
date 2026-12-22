@@ -26,11 +26,7 @@ only sees the Page's own echoes. What is covered now:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time
 from datetime import datetime, timezone
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-inbound-')
@@ -40,9 +36,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import httpx  # noqa: E402
 
-import conversations  # noqa: E402
-import messenger_bot as mb  # noqa: E402
-import messenger_setup  # noqa: E402
+import conversations, messenger_bot as mb, messenger_setup  # noqa: E402
 
 failures = []
 

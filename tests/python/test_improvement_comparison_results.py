@@ -7,13 +7,11 @@ Other suites reuse `dataset`, `ComparisonArithmeticTests.change` and
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import importlib.util
-import unittest
+import copy, importlib.util, unittest
 
+import improvement_comparison_results as C
 import improvement_store as IM
 import improvement_experiment_protocol as P
-import improvement_comparison_results as C
 
 aggregate = None
 if importlib.util.find_spec('improvement_comparison_results'):

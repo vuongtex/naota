@@ -36,12 +36,12 @@ Guard rails (fixed in code; no argument turns any of them off)
 
 from __future__ import annotations
 
+import mcp_catalog
+import mcp_store
+
 import json
 import re
 import shlex
-
-import mcp_catalog
-import mcp_store
 
 TOOL_NAME = "naota_add_mcp"
 
@@ -235,9 +235,9 @@ async def _sign_in_reply(cid, label, url, perm, error, ctx, has_key=False) -> st
             )
         if kind != "oauth":
             return ""
-        import routes.domain as domain
+        from routes.domain import public_base_url
 
-        base = domain.public_base_url()
+        base = public_base_url()
     except Exception:
         return ""
     if not base:
@@ -327,9 +327,9 @@ async def _dial_failed(cid, label, url, perm, result, request, ctx, hub) -> str:
         try:
             # Mark the card red with its reason right away, so the Sign in button shows without
             # waiting for the next health sweep.
-            import connect_health
+            from connect_health import check_by_id
 
-            await connect_health.check_by_id(cid)
+            await check_by_id(cid)
         except Exception:
             pass
         return sign_in

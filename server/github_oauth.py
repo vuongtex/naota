@@ -22,14 +22,10 @@ fake for tests. Standard library plus httpx; no FastAPI here.
 
 from __future__ import annotations
 
-import os
-import threading
-import time
+import os, threading, time  # noqa: E401
 from typing import Any, Dict, Optional
 
-import httpx
-
-import localefmt
+import httpx, localefmt  # noqa: E401
 
 # Public identifiers of the "NAOTA" GitHub App. The device flow exists for clients that cannot keep
 # a secret, so the client id is not one. Left empty until the app is registered, in which case the

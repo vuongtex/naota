@@ -60,11 +60,11 @@ function makeRecognizerClass() {
 // Evaluate voice.js inside a fake browser and hand back its NaotaVoice class.
 function loadVoice(RecognizerClass, userAgent) {
   const fakeWindow = {
-    SpeechRecognition: RecognizerClass,
-    speechSynthesis: { getVoices: () => [], cancel() {}, speak() {}, speaking: false },
-    localStorage: { getItem: () => null, setItem() {} },
-    AudioContext: null,
     isSecureContext: true,
+    AudioContext: null,
+    SpeechRecognition: RecognizerClass,
+    localStorage: { setItem() {}, getItem: () => null },
+    speechSynthesis: { speaking: false, speak() {}, cancel() {}, getVoices: () => [] },
   };
   const fakeDocument = {
     addEventListener() {},

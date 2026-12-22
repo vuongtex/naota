@@ -6,8 +6,8 @@ import json
 
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_sandbox import _manifest
 from improvement_view_trial_protocol import validate_request_v4
+from improvement_sandbox import _manifest
 
 _CONTRACT_QUERY = (
     'SELECT contract_json FROM improvement_contracts WHERE brain_id=? AND manifest_hash=?'

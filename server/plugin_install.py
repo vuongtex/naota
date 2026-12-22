@@ -28,21 +28,13 @@ Plugin rules on top of the archive rules:
 
 from __future__ import annotations
 
-import ast
-import hashlib
-import shutil
-import sys
-import time
+import ast, hashlib, shutil, sys, time  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 
 import yaml
 
-import fastyaml
-import localefmt
-import pack_install
-import packs
-import plugins_host
+import fastyaml, localefmt, pack_install, packs, plugins_host  # noqa: E401
 from config import STATE_DIR
 
 STAGING = STATE_DIR / 'plugins-staging'

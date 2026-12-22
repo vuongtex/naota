@@ -15,24 +15,12 @@ cost scale with the wrong thing:
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import random
-import tempfile
-import time
-import tracemalloc
+import asyncio, json, os, random, tempfile, time, tracemalloc
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-scale-'))
 
-import config  # noqa: E402
-import engine  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import tool_result_query as query  # noqa: E402
-import tool_result_shaper as shaper  # noqa: E402
+import config, engine, mcp_catalog, mcp_client, mcp_hub, mcp_store  # noqa: E402
+import tool_result_query as query, tool_result_shaper as shaper  # noqa: E402
 import tool_result_store as store  # noqa: E402
 
 STATUSES = ('new', 'done', 'returned', 'cancelled')

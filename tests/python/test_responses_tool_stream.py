@@ -1,13 +1,9 @@
 """Codex Responses streams: tool calls, a `response.completed` with empty output, cut and failed streams."""
 
-from _paths import ROOT, SERVER
-import asyncio
-import copy
-import json
-import unittest
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, copy, json, unittest
 from unittest.mock import patch
-import engine
-import mcp_client
+import engine, mcp_client
 
 SEARCH_CALL = {
     'type': 'function_call',

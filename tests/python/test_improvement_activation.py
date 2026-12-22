@@ -129,10 +129,9 @@ class ActivationBase(unittest.TestCase):
         self.activations = IA.Activations(
             self.assets, agent_key=lambda brain, slug: AGENTS.get(slug, '')
         )
+        self.canonical, self.slug = self.skill.read_bytes(), self.skill.parent.name
         IA.configure(self.store.path, self.assets.blobs)
         self.addCleanup(IA.configure, None, None)
-        self.canonical = self.skill.read_bytes()
-        self.slug = self.skill.parent.name
 
     def apply(self, agent='ke-toan', key='apply-ke-toan', candidate=None):
         candidate_id = candidate or self.candidate['candidate_id']

@@ -381,8 +381,8 @@ function checkZoomViewer() {
   assert.equal(env.opens[1][0], '/avatars/' + SAVED_NAME, 'an old avatar opens its small square');
   assert.deepEqual(env.opens[1][4], { note: 'ws.avatar_zoom_small' });
 
-  env.A.zoom('../settings.json', 'x');
-  env.A.zoom('', 'x');
+  // Tên lạ (leo thư mục, rỗng) thì không mở gì, số lần dò ảnh vẫn là 2.
+  for (const odd of ['../settings.json', '']) env.A.zoom(odd, 'x');
   assert.equal(env.probes.length, 2, 'CANARY: a strange name opens nothing');
 
   const buttonHtml = env.A.zoomButtonHtml('<span>face</span>');

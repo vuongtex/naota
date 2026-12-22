@@ -11,21 +11,15 @@ The race and permission suites build this fixture and read its attributes and he
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import contextlib
-import copy
-import dataclasses
-import importlib
-import importlib.util
-import json
-import unittest
+import contextlib, copy, dataclasses, importlib, importlib.util, json, unittest
 from unittest import mock
 
-import improvement_blobs
 import improvement_cases as cases_module
 import improvement_compose_protocol as compose_protocol
-import improvement_experiment_protocol as protocol
-import improvement_store as IM
 import test_improvement_experiment_selection as fixtures
+import improvement_store as IM
+import improvement_blobs
+import improvement_experiment_protocol as protocol
 
 
 DENIED = (PermissionError, IM.ConflictError, improvement_blobs.AssetUnavailable, ValueError)
@@ -72,10 +66,9 @@ class ComposeInputTests(unittest.TestCase):
         selection = self.fixture
         self.lineage = selection.h
         self.owner, self.assets, self.store = selection.owner, selection.assets, selection.store
-        self.plan_fixture = self.lineage.h
-        self.plans = self.plan_fixture.plans()
-        self.host_files = self.plan_fixture.f
-        self.first = self.plan_fixture.h.candidate
+        planning = self.plan_fixture = self.lineage.h
+        self.plans = planning.plans()
+        self.host_files, self.first = planning.f, planning.h.candidate
 
         bound, frozen = self._stage_and_freeze_domain_arm()
         self._seed_domain_cells(bound, frozen)

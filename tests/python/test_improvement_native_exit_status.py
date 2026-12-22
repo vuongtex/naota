@@ -6,13 +6,9 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import hashlib
-import os
-from pathlib import Path
-import time
-import unittest
+import asyncio, hashlib, os, time, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 import test_improvement_native_transport_v2 as transport_fixture
 

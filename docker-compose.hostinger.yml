@@ -87,15 +87,15 @@ services:
     entrypoint: ["python", "-u", "-c"]
     command:
       - |
-        import http.client
         import json
         import os
-        import signal
-        import socket
         import sys
         import time
-        import urllib.parse
         from contextlib import suppress
+        import signal
+        import socket
+        import http.client
+        import urllib.parse
         def _setting(key, fallback):
           return os.environ.get(key) or fallback
         NAME = _setting('NAOTA_NAME', 'naota')
@@ -351,13 +351,13 @@ services:
   gateway:
     image: caddy:2-alpine
     container_name: ${NAOTA_NAME:-naota}-gateway
-    restart: unless-stopped
     network_mode: host
     uts: host
+    restart: unless-stopped
     environment:
-      DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
-      NAOTA_HOST_PORT: ${NAOTA_HOST_PORT:-7777}
       NAOTA_NAME: ${NAOTA_NAME:-naota}
+      NAOTA_HOST_PORT: ${NAOTA_HOST_PORT:-7777}
+      DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
     entrypoint:
       - /bin/sh
       - -c
@@ -406,12 +406,12 @@ services:
         for one in $$sites; do list="$${list:+$$list, }$$one"; done
         printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$$list" "$$port" > /config/Caddyfile
         exec caddy run --config /config/Caddyfile --adapter caddyfile
-    volumes:
-      - gateway-data:/data
-      - gateway-config:/config
-      - gateway-status:/status
     labels:
       - traefik.enable=false
+    volumes:
+      - gateway-status:/status
+      - gateway-config:/config
+      - gateway-data:/data
 
 volumes:
   naota-data:

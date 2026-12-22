@@ -35,10 +35,7 @@ a pool straight in.
 
 from __future__ import annotations
 
-import difflib
-import math
-import re
-import unicodedata
+import difflib, math, re, unicodedata  # noqa: E401
 from collections import Counter, defaultdict
 
 # ---------------------------------------------------------------- normalising text

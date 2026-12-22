@@ -14,16 +14,11 @@ Offline, and no real binaries are probed: plan_brain_available is swapped for a 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import os
-import tempfile
+import contextlib, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-brain-auto-'))
 
-import codex_realtime  # noqa: E402
-import main  # noqa: E402
-import voice_brain as vb  # noqa: E402
-import voice_call  # noqa: E402
+import codex_realtime, main, voice_brain as vb, voice_call  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')

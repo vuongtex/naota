@@ -11,10 +11,7 @@ skew and max_tier.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time
 from contextlib import closing
 from pathlib import Path
 
@@ -22,8 +19,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pulse-policy-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_ROOT = Path(tempfile.mkdtemp(prefix='naota-pulse-policy-w-'))
 
-import agent_pulse as AP  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_pulse as AP, resonance_store as RS  # noqa: E402
 
 failed_labels = []
 DAY = 86400.0

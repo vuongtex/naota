@@ -22,25 +22,14 @@ text is untrusted data: only people listed in `trainer_ids` can create rules.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import hashlib
-import itertools
-import json
-import math
-import os
-import re
-import sys
-import time
-import unicodedata
-import weakref
+import asyncio, contextlib, hashlib, itertools, json, math  # noqa: E401
+import os, re, sys, time, unicodedata, weakref  # noqa: E401
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-import bot_reaction
-import chatbot_grounding
+import bot_reaction, chatbot_grounding  # noqa: E401
 
 # ---- settings and limits ------------------------------------------------------------------------
 
@@ -362,28 +351,32 @@ class BotProfile:
 
 @dataclass
 class Message:
+    """One earlier line of the chat, as the judge sees it in the window."""
+
     ts: float
-    sender_id: str
+    sender_id: str  # platform id of whoever wrote the line
     name: str
-    is_bot: bool
+    is_bot: bool  # True for the bot's own lines
     text: str
 
 
 @dataclass
 class Event:
+    """The incoming message the policy decides on, with what is known about its chat."""
+
     channel: str
     bot_id: str
     chat_id: str
-    chat_type: str
+    chat_type: str  # as reported by the channel
     msg_id: str
     ts: float
     text: str
     sender_id: str
     sender_name: str = ''
     sender_role: str = 'new'  # owner | known | new
-    mentioned: bool = False
+    mentioned: bool = False  # the channel flagged the bot as mentioned
     reply_to_bot: bool = False
-    window: List[Message] = field(default_factory=list)
+    window: List[Message] = field(default_factory=list)  # recent lines of this chat (see window_of)
     bot_last_spoke_ts: Optional[float] = None
     last_bot_addressee: str = ''
     owner_typing: bool = False
@@ -1109,7 +1102,7 @@ class Decision:
     silence_code: str = ''
     mode: str = 'on'
     decision_id: int = 0
-    signals: dict = field(default_factory=dict)
+    signals: dict = field(default_factory=dict)  # the measured inputs behind the score
     cases_used: List[int] = field(default_factory=list)
     doc: dict = field(default_factory=dict)
     reaction: str = ''  # reaction chosen by the judge for the bot to put (only when ev.can_react)

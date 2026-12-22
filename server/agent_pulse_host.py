@@ -28,25 +28,18 @@ section of `GET /agents/{slug}/pulse`), `register_reason_handler(code, fn)` (ser
 
 from __future__ import annotations
 
-import asyncio
-import importlib
-import inspect
-import json
-import re
-import secrets
-import sys
-import time
+import asyncio, importlib, inspect, json, re, secrets, sys, time
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
 from fastapi import Request
 
-import agent_pulse as AP
 from io_offload import call_hook
+import agent_pulse as AP
 
-TICK_S = 30.0
-CONTEXT_REFRESH_S = 300.0
+# How often the host looks at the agents, and how often it re-reads their contexts (seconds).
+TICK_S, CONTEXT_REFRESH_S = 30.0, 5 * 60.0
 # A scan may take at most 9 minutes: shorter than the 15 minute claim lease and than the 10 minute point at which the
 # call ledger reconciles stale reservations.
 SCAN_TIMEOUT_S = 540.0
@@ -102,7 +95,7 @@ def register_reason_handler(code: str, fn: Callable[['PulseHost', dict], Any]) -
 
 
 def view_parts() -> dict:
-    return dict(_VIEW_PARTS)
+    return {**_VIEW_PARTS}
 
 
 def view(store, agent_key: str, at: Optional[float] = None) -> dict:

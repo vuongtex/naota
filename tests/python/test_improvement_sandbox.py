@@ -5,18 +5,12 @@ reads from pinned snapshots and never falls back to a network call. Other test f
 `SandboxTests` (its `setUp`, `root`, `workspaces` and `request()`), so those names stay.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import hashlib
-import importlib.util
-import json
-import os
-import subprocess
-import tempfile
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import hashlib, importlib.util, json, os
 from pathlib import Path
+import subprocess, tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # Point every state folder at a throwaway tree before the module under test is imported.
 TEST_ROOT = Path(tempfile.mkdtemp(prefix='improvement-sandbox-'))

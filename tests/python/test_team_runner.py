@@ -7,21 +7,13 @@ TC17-TC23 của bản thiết kế team chat và các khối NAOTA_TEAM viết s
 """
 
 import _paths  # noqa: F401  (đặt server/ vào sys.path, phải đứng trước tempfile)
-import asyncio
-import contextlib
-import json
-import os
-import tempfile
-import time
+import asyncio, contextlib, json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-runner-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_store  # noqa: E402
-import team_runner as TR  # noqa: E402
+import sessions, task_store, team_store, team_runner as TR  # noqa: E402
 
 fails = []
 

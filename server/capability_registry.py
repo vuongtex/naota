@@ -7,18 +7,11 @@ cũng không chứa nội dung chat.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import sqlite3
-import threading
-import time
+import hashlib, json, os, re, sqlite3, threading, time
 from pathlib import Path
 from typing import Any, Iterable
 
-import config
-import sqlite_tune
+import config, sqlite_tune
 
 
 REGISTRY_SCHEMA_VERSION = 'registry-v1'

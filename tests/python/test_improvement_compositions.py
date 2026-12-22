@@ -16,27 +16,23 @@ so those methods may lean only on one another and on the helpers at module level
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib
-import importlib.util
-import json
-import time
-import unittest
+import importlib, importlib.util, json, time, unittest
 from contextlib import closing
 from copy import deepcopy
-from types import SimpleNamespace
 from unittest.mock import patch
+from types import SimpleNamespace
 
 import test_improvement_compose_admission as admission
+from improvement_operation_adapter import ClaudeOperationAdapter
+from test_improvement_operation_profile2 import EngineeringOperationBinding
 import test_improvement_native_trace_checks as N
-import usage_index as UI
-import usage_store as US
 from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
 from improvement_native_trace_checks import validate_native_trace
-from improvement_operation_adapter import ClaudeOperationAdapter
-from improvement_operation_profile import OperationProfile
-from improvement_operation_runner import OperationRunner
 from improvement_operation_tasks import OperationTasks
-from test_improvement_operation_profile2 import EngineeringOperationBinding
+from improvement_operation_runner import OperationRunner
+from improvement_operation_profile import OperationProfile
+import usage_store as US
+import usage_index as UI
 
 COMPOSER_MODULE = 'improvement_compositions'
 INPUT_VERSION = 'improvement_native_formats.input_version'
@@ -211,13 +207,15 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
         found = importlib.util.find_spec(COMPOSER_MODULE)
         self.assertIsNotNone(found, 'Actual owned ComposerService publication is absent')
         self.module = importlib.import_module(COMPOSER_MODULE)
-        self.services = []
         self.addAsyncCleanup(self.close_services)
+        self.services = []
         self.new_fixture()
 
     async def close_services(self):
+        # Newest first, and anything a close() opens on the way is closed too.
         while self.services:
-            await self.services.pop().close()
+            newest = self.services.pop()
+            await newest.close()
 
     def new_fixture(self):
         owner_case = admission.ComposeAdmissionTests()
@@ -304,12 +302,13 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
         )
 
     def rows(self, table):
-        return self.f.f.rows(table)
+        store_fixture = self.f.f
+        return store_fixture.rows(table)
 
     def assert_no_composition(self):
+        ordinals = [row['ordinal'] for row in self.rows('improvement_skill_candidates')]
         self.assertEqual(self.rows('improvement_compositions'), [])
-        candidate_rows = self.rows('improvement_skill_candidates')
-        self.assertEqual([row['ordinal'] for row in candidate_rows], [1, 2])
+        self.assertEqual(ordinals, [1, 2])
 
     # --- helpers used only by the cases in this file ---------------------------
 

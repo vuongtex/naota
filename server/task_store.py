@@ -6,9 +6,7 @@ The file sits in NAOTA_STATE_DIR because it is runtime state, never inside a bra
 
 from __future__ import annotations
 
-import contextlib
-import re
-import sqlite3
+import contextlib, re, sqlite3  # noqa: E401
 from heapq import merge as merge_sorted
 from itertools import islice
 from operator import itemgetter

@@ -14,18 +14,13 @@ these tests hold in place, for safety and for it to keep working:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import importlib.util
-import json
-import sqlite3
-import time
+import asyncio, importlib.util, json, sqlite3, time  # noqa: E401
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import browser_login as bl
-import login_vault as lv
+import browser_login as bl, login_vault as lv  # noqa: E401
 
 FUTURE = time.time() + 30 * 86400
 PAST = time.time() - 86400

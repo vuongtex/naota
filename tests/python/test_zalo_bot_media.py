@@ -18,26 +18,13 @@ the photo was still being prepared, and a plain `client.get` saved whatever arri
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import io
-import itertools
-import os
-import tempfile
+import asyncio, contextlib, io, itertools, os, tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-zbm-'))
 
-import conversations  # noqa: E402
-import httpx  # noqa: E402
-import image_gen  # noqa: E402
-import stt  # noqa: E402
-import video_vision  # noqa: E402
-import vision_input  # noqa: E402
-import zalo_attachments  # noqa: E402
-import zalo_bot as zb  # noqa: E402
-import zalo_oa_bot  # noqa: E402
+import conversations, httpx, image_gen, stt, video_vision, vision_input, zalo_attachments, zalo_bot as zb, zalo_oa_bot  # noqa: E402
 
 failed_names = []
 

@@ -20,11 +20,7 @@ Three things are locked here: full permission by default, the three levels reall
 build the engine differently, and the old warning is gone everywhere (no stray
 copy left in the server, the plugin, CLAUDE.md or the dashboard)."""
 
-import asyncio
-import os
-import re
-import sys
-import tempfile
+import asyncio, os, re, sys, tempfile
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
@@ -93,10 +89,7 @@ class FakeDeps:
     mcp_allow_patterns = staticmethod(lambda: ['mcp__naota__*'])
     aux_swap = None
     aux_model = staticmethod(lambda: None)
-
-    @staticmethod
-    def brain_root(brain):
-        return state_dir
+    brain_root = staticmethod(lambda brain: state_dir)
 
     @staticmethod
     def build_system_prompt(brain):

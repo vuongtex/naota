@@ -135,13 +135,8 @@ A Team's picture (in the team settings) works the same way: fit it when uploadin
 | Choice | Group | Runs on |
 |---|---|---|
 | **Default (per CLI)** | (no group) | See the explanation below the table |
-| **Sonnet** | Claude (Claude Code) | Claude Code |
-| **Opus** | Claude (Claude Code) | Claude Code |
-| **Haiku** | Claude (Claude Code) | Claude Code |
-| **Fable** | Claude (Claude Code) | Claude Code |
-| **GPT-5.5** | ChatGPT (Codex, requires a ChatGPT login) | Codex CLI |
-| **GPT-5.4** | ChatGPT (Codex, requires a ChatGPT login) | Codex CLI |
-| **GPT-5.3 Codex** | ChatGPT (Codex, requires a ChatGPT login) | Codex CLI |
+| **Sonnet**, **Opus**, **Haiku**, **Fable** | Claude (Claude Code) | Claude Code |
+| **GPT-5.5**, **GPT-5.4**, **GPT-5.3 Codex** | ChatGPT (Codex, needs a ChatGPT sign-in) | Codex CLI |
 
 A note under the Model field explains that agents run through the provider's CLI: Claude means Claude Code, and ChatGPT means Codex (which needs you to be signed in to ChatGPT on the machine or VPS). Both read and write vault files and use MCP.
 

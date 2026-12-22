@@ -6,16 +6,20 @@ never creates the improvement tables, and it never writes a default policy eithe
 
 from __future__ import annotations
 
+from contextlib import (
+    closing,
+    contextmanager,
+    nullcontext,
+)
+from dataclasses import asdict, dataclass
 import hashlib
 import importlib
 import json
+from pathlib import Path
 import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing, contextmanager, nullcontext
-from dataclasses import asdict, dataclass
-from pathlib import Path
 
 import improvement_blobs
 from improvement_blobs import MAX_ASSET_BYTES, RevisionBlobs
@@ -80,6 +84,10 @@ _READ_VERSION_SQL = 'SELECT version FROM improvement_schema WHERE id=1'
 _DEFAULT_POLICY = {'mode': 'suggest', 'version': 0}
 
 
+# Annotation for a field that holds a sha256 hex digest.
+_Digest = str
+
+
 class ConflictError(ValueError):
     """The expected generation/version, or a replayed idempotent payload, no longer matches."""
 
@@ -90,10 +98,12 @@ class SchemaError(RuntimeError):
 
 @dataclass(frozen=True)
 class SourceSnapshot:
+    """One captured asset source: where it lives, its content digests and who manages it."""
+
     kind: str
     canonical_ref: str
-    source_hash: str
-    protected_hash: str
+    source_hash: _Digest
+    protected_hash: _Digest
     enabled: bool
     ownership: str
     identity: str

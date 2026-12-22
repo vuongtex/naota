@@ -21,24 +21,20 @@ chuyện dùng chung kết nối giữa các luồng.
 
 from __future__ import annotations
 
-import contextlib
-import json
-import re
-import sqlite3
-import sys
-import threading
-import time
+import contextlib, json, re, sqlite3, sys, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import config as cfgmod
 
-TEXT_MAX = 400
+TEXT_MAX = 400  # ký tự tối đa giữ lại của một tin
+# Quyết định chưa ai chấm giữ 2 tuần, đã chấm giữ khoảng nửa năm.
 UNLABELED_KEEP_S = 14 * 86400
 LABELED_KEEP_S = 180 * 86400
 MAX_CASES_PER_BOT = 500
-MAX_CASES_PER_CHAT = 200
+MAX_CASES_PER_CHAT = 200  # trần ca mẫu cho một cuộc trò chuyện
 MAX_LESSONS = 15
+# Độ lệch ngưỡng riêng từng cuộc: kẹp trong +-0.25, phai một nửa sau mỗi 2 tuần.
 OFFSET_LIMIT = 0.25
 OFFSET_HALF_LIFE_S = 14 * 86400
 # Sau ngần này lần ghi thì tự dọn dữ liệu quá hạn một lượt.
@@ -50,48 +46,80 @@ _write_count = 0
 # Các file kho đã tạo bảng trong tiến trình này, để không chạy lại schema mỗi lần mở.
 _initialised: set = set()
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS decisions(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  bot_id TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT, ts REAL NOT NULL,
-  text TEXT, sender TEXT, sender_id TEXT, sender_role TEXT, address_level TEXT, signals_json TEXT,
-  candidate INTEGER NOT NULL DEFAULT 0, verdict TEXT NOT NULL, score REAL, threshold REAL,
-  reason TEXT, mode TEXT, silence_code TEXT,
-  label TEXT, label_weight REAL, label_ts REAL);
-CREATE INDEX IF NOT EXISTS idx_dec_bot_ts ON decisions(bot_id, ts);
-CREATE INDEX IF NOT EXISTS idx_dec_chat_ts ON decisions(bot_id, chat_id, ts);
-CREATE TABLE IF NOT EXISTS cases(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  bot_id TEXT NOT NULL, chat_id TEXT, ts REAL NOT NULL, text TEXT, tokens TEXT,
-  features_json TEXT, correct_verdict TEXT NOT NULL, reason TEXT,
-  source TEXT NOT NULL, weight REAL NOT NULL DEFAULT 1.0, origin_case_id INTEGER, decision_id INTEGER);
-CREATE INDEX IF NOT EXISTS idx_cases_bot ON cases(bot_id, ts);
-CREATE TABLE IF NOT EXISTS watches(
-  decision_id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, chat_id TEXT NOT NULL,
-  expires_ts REAL NOT NULL, messages_left INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_watch_chat ON watches(bot_id, chat_id);
-CREATE TABLE IF NOT EXISTS role_profiles(
-  bot_id TEXT PRIMARY KEY, generated_text TEXT, agent_hash TEXT, updated_ts REAL);
-CREATE TABLE IF NOT EXISTS threshold_offsets(
-  bot_id TEXT NOT NULL, chat_id TEXT NOT NULL, offset REAL NOT NULL, updated_ts REAL NOT NULL,
-  PRIMARY KEY(bot_id, chat_id));
-CREATE TABLE IF NOT EXISTS lessons(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL, text TEXT NOT NULL, ts REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_lessons_bot ON lessons(bot_id, ts);
-CREATE TABLE IF NOT EXISTS tuning(
-  bot_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_ts REAL NOT NULL,
-  PRIMARY KEY(bot_id, key));
-CREATE TABLE IF NOT EXISTS changes(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL, ts REAL NOT NULL, actor TEXT NOT NULL,
-  review_id TEXT, op TEXT NOT NULL, target TEXT, before_json TEXT, after_json TEXT, reason TEXT,
-  evidence_json TEXT, status TEXT NOT NULL, status_ts REAL);
-CREATE INDEX IF NOT EXISTS idx_changes_bot ON changes(bot_id, ts);
-CREATE TABLE IF NOT EXISTS review_state(bot_id TEXT PRIMARY KEY, last_ts REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS open_questions(
-  bot_id TEXT NOT NULL, chat_id TEXT NOT NULL, addressee TEXT NOT NULL, asked_ts REAL NOT NULL,
-  asked_by TEXT NOT NULL, answer_key TEXT NOT NULL DEFAULT '',
-  PRIMARY KEY(bot_id, chat_id, addressee));
-"""
+# Lược đồ kho, viết theo từng bảng: (tên bảng, các cột, ràng buộc khoá ghép nếu có).
+# Tên bảng và tên cột là hợp đồng với kho đã có trên máy khách, không đổi.
+_PK_AUTO = "id INTEGER PRIMARY KEY AUTOINCREMENT"
+_TABLES = (
+    ("decisions", (
+        _PK_AUTO,
+        "bot_id TEXT NOT NULL", "chat_id TEXT NOT NULL", "msg_id TEXT", "ts REAL NOT NULL",
+        "text TEXT", "sender TEXT", "sender_id TEXT", "sender_role TEXT",
+        "address_level TEXT", "signals_json TEXT",
+        "candidate INTEGER NOT NULL DEFAULT 0", "verdict TEXT NOT NULL",
+        "score REAL", "threshold REAL", "reason TEXT", "mode TEXT", "silence_code TEXT",
+        "label TEXT", "label_weight REAL", "label_ts REAL",
+    ), None),
+    ("cases", (
+        _PK_AUTO,
+        "bot_id TEXT NOT NULL", "chat_id TEXT", "ts REAL NOT NULL", "text TEXT", "tokens TEXT",
+        "features_json TEXT", "correct_verdict TEXT NOT NULL", "reason TEXT",
+        "source TEXT NOT NULL", "weight REAL NOT NULL DEFAULT 1.0",
+        "origin_case_id INTEGER", "decision_id INTEGER",
+    ), None),
+    ("watches", (
+        "decision_id INTEGER PRIMARY KEY", "bot_id TEXT NOT NULL", "chat_id TEXT NOT NULL",
+        "expires_ts REAL NOT NULL", "messages_left INTEGER NOT NULL",
+    ), None),
+    ("role_profiles", (
+        "bot_id TEXT PRIMARY KEY", "generated_text TEXT", "agent_hash TEXT", "updated_ts REAL",
+    ), None),
+    ("threshold_offsets", (
+        "bot_id TEXT NOT NULL", "chat_id TEXT NOT NULL", "offset REAL NOT NULL",
+        "updated_ts REAL NOT NULL",
+    ), "bot_id, chat_id"),
+    ("lessons", (
+        _PK_AUTO, "bot_id TEXT NOT NULL", "text TEXT NOT NULL", "ts REAL NOT NULL",
+    ), None),
+    ("tuning", (
+        "bot_id TEXT NOT NULL", "key TEXT NOT NULL", "value TEXT NOT NULL",
+        "updated_ts REAL NOT NULL",
+    ), "bot_id, key"),
+    ("changes", (
+        _PK_AUTO,
+        "bot_id TEXT NOT NULL", "ts REAL NOT NULL", "actor TEXT NOT NULL", "review_id TEXT",
+        "op TEXT NOT NULL", "target TEXT", "before_json TEXT", "after_json TEXT", "reason TEXT",
+        "evidence_json TEXT", "status TEXT NOT NULL", "status_ts REAL",
+    ), None),
+    ("review_state", ("bot_id TEXT PRIMARY KEY", "last_ts REAL NOT NULL"), None),
+    ("open_questions", (
+        "bot_id TEXT NOT NULL", "chat_id TEXT NOT NULL", "addressee TEXT NOT NULL",
+        "asked_ts REAL NOT NULL", "asked_by TEXT NOT NULL", "answer_key TEXT NOT NULL DEFAULT ''",
+    ), "bot_id, chat_id, addressee"),
+)
+# Chỉ mục: (tên, bảng, cột).
+_INDEXES = (
+    ("idx_dec_bot_ts", "decisions", "bot_id, ts"),
+    ("idx_dec_chat_ts", "decisions", "bot_id, chat_id, ts"),
+    ("idx_cases_bot", "cases", "bot_id, ts"),
+    ("idx_watch_chat", "watches", "bot_id, chat_id"),
+    ("idx_lessons_bot", "lessons", "bot_id, ts"),
+    ("idx_changes_bot", "changes", "bot_id, ts"),
+)
+
+
+def _schema_sql() -> str:
+    parts = []
+    for table, cols, composite_pk in _TABLES:
+        body = list(cols)
+        if composite_pk:
+            body.append(f"PRIMARY KEY({composite_pk})")
+        parts.append(f"CREATE TABLE IF NOT EXISTS {table}(" + ", ".join(body) + ");")
+    for name, table, cols in _INDEXES:
+        parts.append(f"CREATE INDEX IF NOT EXISTS {name} ON {table}({cols});")
+    return "\n".join(parts) + "\n"
+
+
+_SCHEMA = _schema_sql()
 
 # Cột thêm vào sau khi bảng đã phát hành. `CREATE TABLE IF NOT EXISTS` không sửa bảng có sẵn, nên
 # kho cũ cần thêm bằng tay. Mỗi câu chạy một lần mỗi tiến trình; báo cột đã có là chuyện bình thường.

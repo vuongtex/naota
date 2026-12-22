@@ -18,9 +18,7 @@ Real store (resonance.sqlite3), FAKE clock, FAKE engine. No real model:
   the old default."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -30,10 +28,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pulse-auto-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORLDS_DIR = Path(tempfile.mkdtemp(prefix='naota-pulse-auto-w-'))
 
-import agent_pulse as AP  # noqa: E402
-import agent_pulse_host as H  # noqa: E402
-import notify_policy  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_pulse as AP, agent_pulse_host as H, notify_policy, resonance_store as RS  # noqa: E402
 
 failures = []
 DAY = 86400.0
@@ -118,9 +113,10 @@ def make_world(
     box = {'busy': set(), 'sent': [], 'contexts': {}}
 
     def scan_context(key, ctx, now):
-        if isinstance(ctx_text, Exception):
-            raise ctx_text
-        return ctx_text
+        # ctx_text doubles as the failure to raise when a case wants the context scan to break
+        if not isinstance(ctx_text, Exception):
+            return ctx_text
+        raise ctx_text
 
     def send(key, ctx, text, meta):
         box['sent'].append((key, ctx, text, dict(meta)))

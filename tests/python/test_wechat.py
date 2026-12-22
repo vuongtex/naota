@@ -18,16 +18,7 @@ would hurt:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import base64
-import hashlib
-import json
-import os
-import struct
-import sys
-import tempfile
-import time
-import types
+import asyncio, base64, hashlib, json, os, struct, sys, tempfile, time, types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-wechat-')
 
@@ -39,11 +30,7 @@ except Exception:
 import httpx  # noqa: E402
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: E402
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
-import config as cfgmod  # noqa: E402
-import wechat_bot as wc  # noqa: E402
+import channel_accounts, channels, chatbot_store, config as cfgmod, wechat_bot as wc  # noqa: E402
 
 failures = []
 

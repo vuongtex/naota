@@ -5,17 +5,9 @@ must run the brain once for that message, and a different transcript reusing the
 """
 
 from _paths import ROOT, main_family_source  # noqa
-import ast
-import asyncio
-import json
-import sys
-import tempfile
-import types
-import unittest
-import uuid
+import ast, asyncio, json, sys, tempfile, types, unittest, uuid
 from pathlib import Path
-import sessions
-import voice_turn_protocol as vp
+import sessions, voice_turn_protocol as vp
 
 ANSWER = 'Thời gian chờ là khoảng nghỉ trước khi gửi câu nói.'
 

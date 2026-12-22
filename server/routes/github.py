@@ -45,9 +45,7 @@ to the browser as they are. The handler names are pinned by tests/python/route_t
 
 from __future__ import annotations
 
-import contextlib
-import importlib
-import inspect
+import contextlib, importlib, inspect  # noqa: E401
 from dataclasses import dataclass
 from collections.abc import Callable
 

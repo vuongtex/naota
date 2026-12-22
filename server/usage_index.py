@@ -17,23 +17,13 @@ the append-only usage-events.jsonl are read on from a byte or line offset.
 
 from __future__ import annotations
 
-import localefmt
-import copy
-import glob
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import threading
-import time
+import localefmt, copy, glob, hashlib, json, os, sqlite3, sys, threading, time  # noqa: E401
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from config import STATE_DIR
 import session_brain  # {session_id: brain}: the project label of a Naota session (cwd is always the repo)
-import usage_parsers as up
-import usage_waste
+import usage_parsers as up, usage_waste  # noqa: E401
 
 
 # The timezone that cuts statistics into DAYS, read from the settings through `localefmt`.

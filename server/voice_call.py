@@ -14,9 +14,8 @@ auto must not quietly swap the voice and provider they are used to.
 
 from __future__ import annotations
 
-import codex_realtime
-import model_routing
-import voice_brain
+# The three engines this picker chooses between, each queried for readiness.
+import codex_realtime, model_routing, voice_brain
 
 ENGINES = ('auto', 'chatgpt', 'api', 'basic')
 API_PROVIDERS = ('gemini', 'openai', 'gpt-live')

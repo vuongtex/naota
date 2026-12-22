@@ -15,23 +15,14 @@ Ground rules:
 
 from __future__ import annotations
 
-import json
-import math
-import os
-import secrets
-import sqlite3
-import threading
-import time
+import json, math, os, secrets, sqlite3, threading, time  # noqa: E401
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
 from config import STATE_DIR
-import resonance as R
-import resonance_grants as G
-import resonance_heartbeat as HB
-import resonance_learning as L
+import resonance as R, resonance_grants as G, resonance_heartbeat as HB, resonance_learning as L  # noqa: E401
 
 _CEILING_ENV = 'NAOTA_RESONANCE_CALL_CEILING'
 

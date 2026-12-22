@@ -10,9 +10,7 @@ are unchanged.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import time
-import unittest
+import asyncio, time, unittest
 
 import voice_live
 from _live_route import DeferringProvider, LiveRouteMixin

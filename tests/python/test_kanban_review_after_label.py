@@ -11,8 +11,7 @@ plainly say the result is what gets reviewed, with the longer explanation in an 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import tempfile
+import json, tempfile
 from pathlib import Path
 
 import task_store

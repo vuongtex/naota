@@ -13,17 +13,14 @@ even though no tool is allowed to run there. Two promises are held here:
 """
 
 import _paths  # noqa: F401  (server/ on sys.path, test switches on)
-import os
-import tempfile
+import os, tempfile
 from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-smalltalk-'))
-from capability_registry import CapabilityRegistry  # noqa: E402
-from capability_resolver import DeterministicResolver  # noqa: E402
-from context_compiler import ContextCompiler  # noqa: E402
-from context_runtime import ObserveRuntime  # noqa: E402
+# Các module server dưới đây chỉ được nạp sau khi đã đặt thư mục trạng thái tạm ở trên.
 import fast_path_runtime as fp  # noqa: E402
+import capability_registry, capability_resolver, context_compiler, context_runtime  # noqa: E402
 
 failures = []
 
@@ -74,19 +71,19 @@ def build_gate(settings):
     """Registry, runtime and canary in a new temp folder. Returns (brain, turn, canary)."""
     workdir = Path(tempfile.mkdtemp(prefix='naota-smalltalk-stack-'))
     brain = workdir / 'brain'
-    registry = CapabilityRegistry(workdir / 'registry')
+    registry = capability_registry.CapabilityRegistry(workdir / 'registry')
     registry.refresh_tools(brain, [], {})
 
     def read_settings():
         return settings
 
-    runtime = ObserveRuntime(workdir / 'runtime', settings_reader=read_settings)
+    runtime = context_runtime.ObserveRuntime(workdir / 'runtime', settings_reader=read_settings)
     turn = runtime.start_turn('session-small-talk', str(brain), 'dashboard')
     turn.registry_revision = registry.revision(brain)
     canary = fp.FastPathCanary(
         registry,
-        DeterministicResolver(registry),
-        ContextCompiler(registry),
+        capability_resolver.DeterministicResolver(registry),
+        context_compiler.ContextCompiler(registry),
         runtime,
         settings_reader=read_settings,
     )

@@ -5,20 +5,12 @@ its metadata (with an encrypted excerpt) goes to the runtime's database. Later s
 by an `evidence://` reference and reuse it only while it is unexpired and its hash still holds.
 """
 
-import contextlib
-import dataclasses
-import hashlib
-import json
-import re
-import time
-import uuid
+import contextlib, dataclasses, hashlib, json, re, time, uuid  # noqa: E401
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import config
-import context_runtime
-import secrets_store
+import config, context_runtime, secrets_store  # noqa: E401
 
 EVIDENCE_STORE_VERSION = 'evidence-store-v1'
 
@@ -85,18 +77,20 @@ def _is_hidden_field(field_name: str) -> bool:
 
 @dataclasses.dataclass(frozen=True)
 class Evidence:
+    """One stored piece of proof: a tool result or file a step relied on."""
+
     id: str
     ref: str
     task_id: str
     step_id: str
-    source_type: str
+    source_type: str  # kind of source that produced it
     content_type: str
-    artifact_path: str
+    artifact_path: str  # file holding the full content
     inline_excerpt: str
     content_hash: str
     trust: str
     created_at: float
-    expires_at: float | None
+    expires_at: float | None  # None means it never expires
     metadata: dict[str, Any]
 
 

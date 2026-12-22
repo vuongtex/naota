@@ -5,15 +5,9 @@ the file in the middle of a read, and the reader has to refuse instead of return
 can no longer vouch for.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
 
-import asyncio
-import hashlib
-import os
-import subprocess
-import sys
-import tempfile
-import unittest
+import asyncio, hashlib, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,9 +20,7 @@ os.environ.update(
     BRAINS_DIR=str(_scratch / 'brains'),
 )
 
-import skill_router  # noqa: E402
-import skill_usage  # noqa: E402
-import mcp_hub  # noqa: E402
+import skill_router, skill_usage, mcp_hub  # noqa: E402
 from capability_registry import CapabilityRegistry  # noqa: E402
 from lazy_skill_runtime import LazySkillSource  # noqa: E402
 

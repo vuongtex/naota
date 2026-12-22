@@ -76,10 +76,12 @@ def _trial_evidence(connection, brain: str, ref: dict) -> dict:
 
 
 def sealed_history(inputs, connection, principal, experiment_id, generation):
-    from improvement_improver_inputs import ImproverInputs
+    # Imported at call time; improver_inputs imports this module while it loads.
     from improvement_experiment_protocol import definition
+    from improvement_improver_inputs import ImproverInputs as _Inputs
 
-    if type(inputs) is not ImproverInputs:
+    concrete = type(inputs) is _Inputs
+    if not concrete:
         raise TypeError('concrete_improver_inputs_required')
     brain = _brain(principal)
     records = inputs.plans.records

@@ -20,14 +20,11 @@ into the subscription queue. Pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chatgptlive-'))
 
-import codex_realtime  # noqa: E402
-import voice_live  # noqa: E402
+import codex_realtime, voice_live  # noqa: E402
 
 failures = []
 
@@ -54,12 +51,12 @@ class FakeAppServer:
         return {'thread': {'id': THREAD_ID}} if method == 'thread/start' else {}
 
     def subscribe(self, thread_id):
-        self.subscribed_to = thread_id
-        self.queue = asyncio.Queue()
+        # A fresh queue per subscription; push() feeds notifications into it.
+        self.subscribed_to, self.queue = thread_id, asyncio.Queue()
         return self.queue
 
     def unsubscribe(self, thread_id):
-        self.unsubscribed.append(thread_id)
+        self.unsubscribed += [thread_id]
 
     def push(self, method, **params):
         self.queue.put_nowait(notification(method, **{'threadId': THREAD_ID, **params}))

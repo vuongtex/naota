@@ -26,12 +26,7 @@ Three parts, each guarding against its own way of failing:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - importing _paths puts server/ on sys.path
-import asyncio
-import contextlib
-import os
-import re
-import sys
-import tempfile
+import asyncio, contextlib, os, re, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-cbg-')
@@ -40,9 +35,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_grounding  # noqa: E402
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import chatbot_grounding, chatbot_log, chatbot_runtime  # noqa: E401,E402
 from telegram_bot import TelegramBot  # noqa: E402
 
 failures = []

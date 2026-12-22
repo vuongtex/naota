@@ -8,19 +8,17 @@ suites reuse `TrialStoreTests` (its setUp, `reserve`, `prepared`, `packet` and
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import importlib.util
-import json
-import sqlite3
-import time
-import unittest
+import copy, importlib.util, json, sqlite3, time, unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from unittest.mock import patch
 
+# Dữ liệu mẫu mượn từ các file test khác, nạp TRƯỚC mã server vì nó trỏ thư mục trạng thái sang chỗ tạm
 import test_improvement_cases as fixtures
-import improvement_store as IM
+
+# Mã server được kiểm
 from agent_ledger import CallLedger
+import improvement_store as IM
 
 if importlib.util.find_spec('improvement_trials'):
     import improvement_trials as IT
@@ -340,12 +338,15 @@ class TrialStoreTests(unittest.TestCase):
             {'target_generations': dict.fromkeys(self.request['target_generations'], 999)},
             {'pins': {**pins, 'engine_config_hash': 'c' * 64}},
         )
+        stale_errors = (ValueError, IM.ConflictError)
         for changes in stale_requests:
-            with self.subTest(changes=changes), self.assertRaises((ValueError, IM.ConflictError)):
-                self.reserve(**changes)
-        trial = self.reserve()
+            with self.subTest(changes=changes):
+                with self.assertRaises(stale_errors):
+                    self.reserve(**changes)
+        # A fresh reservation still belongs to its owner only.
+        trial_id = self.reserve()['trial_id']
         with self.assertRaises(PermissionError):
-            self.trials.get(self.other, trial['trial_id'])
+            self.trials.get(self.other, trial_id)
 
     def test_non_anthropic_provider_or_unscoped_experiment_is_refused_up_front(self):
         foreign_engine = {**self.request['engine_config'], 'provider': 'openai'}

@@ -17,24 +17,13 @@ What this file pins down:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import base64
-import contextlib
-import os
-import re
-import struct
-import sys
-import tempfile
-import time
-import zlib
+import base64, contextlib, os, re, struct, sys, tempfile, time, zlib
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zaloqr-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import localefmt  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import zalo_login  # noqa: E402
+import localefmt, mcp_hub, mcp_store, zalo_login  # noqa: E402
 from config import STATE_DIR  # noqa: E402
 
 failures = []
@@ -67,10 +56,7 @@ def one_pixel_png():
 
 # The fake CLI. FAKE_MODE picks a script; HOME is the session folder Naota hands it.
 FAKE_CLI_SOURCE = r"""
-import json
-import os
-import sys
-import time
+import json, os, sys, time
 
 cli_dir = os.path.join(os.environ['HOME'], '.zalo-agent-cli')
 os.makedirs(cli_dir, exist_ok=True)

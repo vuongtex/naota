@@ -21,9 +21,7 @@ What this file locks in:
 """
 
 from _paths import ROOT
-import json
-import os
-import tempfile
+import json, os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,10 +29,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gh-alias-')
 brains_dir = Path(tempfile.mkdtemp(prefix='naota-gh-alias-brains-'))
 os.environ['BRAINS_DIR'] = str(brains_dir)
 
-import brain_ident  # noqa: E402
-import github_gate  # noqa: E402
-import github_repos  # noqa: E402
-import github_work  # noqa: E402
+import brain_ident, github_gate, github_repos, github_work  # noqa: E402
 
 failures = []
 

@@ -4,12 +4,12 @@ Each association event is immutable history, never a live grant on the source. R
 not warm sources or migrate stores, and dispatch must recheck the host's authority by itself.
 """
 
-import json
 from contextlib import closing
+import json
 
 import improvement_cases as IC
-import improvement_store as IM
 from improvement_evaluation import EVALUATOR_PIN
+import improvement_store as IM
 from improvement_trial_file_sources import BrainFileFixtures
 from improvement_trial_host import HostContextStore, _brain
 from improvement_trial_sources import authorize_case

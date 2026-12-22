@@ -17,16 +17,10 @@ What this file holds in place:
 """
 
 from _paths import DASHBOARD  # noqa: F401 - the import also puts server/ on sys.path
-import asyncio
-import collections
-import functools
-import importlib.util
-import json
-import sys
-import time
+import asyncio, collections, functools, importlib.util, json, sys, time  # noqa: E401
 from types import SimpleNamespace
 
-from fastapi import WebSocketDisconnect
+from starlette.websockets import WebSocketDisconnect
 
 import main
 from chat_runtime import ChatRuntime

@@ -46,13 +46,7 @@ An entity that learned nothing produces no file, and reading never creates a SQL
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import threading
-import time
+import hashlib, json, os, sqlite3, sys, threading, time  # noqa: E401
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path

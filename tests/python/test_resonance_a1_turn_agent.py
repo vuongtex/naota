@@ -16,27 +16,14 @@ Three layers, no model calls:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import ast
-import asyncio
-import os
-import sys
-import tempfile
-import time
-import types
-import uuid
+import ast, asyncio, os, sys, tempfile, time, types, uuid
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1t-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import main  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import localefmt  # noqa: E402
-import nghe_sua  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import sessions  # noqa: E402
-import steer_inbox  # noqa: E402
-import turn_context  # noqa: E402
+import main, luot_dang_chay, localefmt, nghe_sua, resonance_store as RS, sessions  # noqa: E402
+import steer_inbox, turn_context  # noqa: E402
 
 failed = []
 

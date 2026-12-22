@@ -5,26 +5,15 @@ sanity check."""
 
 from _paths import SERVER, ROOT  # noqa: E402,F401
 
-import asyncio
-import copy
-import json
-import sqlite3
-import time
+import asyncio, copy, json, sqlite3, time
 
 from cryptography.fernet import Fernet
 
-import capability_resolver
-import fast_path_runtime
-import readonly_path_runtime
+import capability_resolver, fast_path_runtime, readonly_path_runtime
 from adaptive_context_runtime import FeaturePolicy
 from capability_executor import CapabilityExecutor
 from capability_registry import CapabilityRegistry
-from context_compiler import (
-    CompileRequest,
-    ContextCompiler,
-    ContextItem,
-    DeterministicQualityGate,
-)
+from context_compiler import CompileRequest, ContextCompiler, ContextItem, DeterministicQualityGate
 from context_runtime import ObserveRuntime
 from evidence_store import EvidenceStore, redact
 from memory_index import MemoryIndex
@@ -578,19 +567,12 @@ def test_resolver_never_returns_capabilities_outside_the_actor_effects(tmp_path)
 # behaviour. It is the last barrier against accidentally switching a canary path on by default, so it
 # has to cover every phase (the Phase 10-12 entries included); none may be left out.
 def test_repository_defaults_activate_no_canary_path(tmp_path):
-    import config as cfgmod
-    import agent_runtime
-    import fast_path_runtime
-    import model_router
-    import readonly_path_runtime
-    import readonly_orchestrator
-    import workflow_graph
-    import workflow_runtime
-    import write_path_runtime
+    import config as cfgmod, agent_runtime, fast_path_runtime, model_router, readonly_path_runtime
+    import readonly_orchestrator, workflow_graph, workflow_runtime, write_path_runtime
+    from evidence_store import EvidenceStore
     from adaptive_context_runtime import AdaptiveContextCanary
     from capability_executor import CapabilityExecutor
     from context_compiler import get_quality_gate
-    from evidence_store import EvidenceStore
 
     cfg = copy.deepcopy(cfgmod._DEFAULT)
     runtime_cfg = cfg['context_runtime']
@@ -725,8 +707,7 @@ def test_repository_defaults_activate_no_canary_path(tmp_path):
 # level. The resolver must also really block by mode: a capability that needs more permission is
 # dropped, and a low level never selects a capability that demands a high one.
 def test_shadow_resolve_uses_the_real_permission_mode_not_a_hardcoded_full(tmp_path):
-    import inspect
-    import main
+    import inspect, main
 
     source = inspect.getsource(main._schedule_registry_shadow)
     assert 'ActorPolicy(mode="full"' not in source, 'không được đóng cứng quyền'

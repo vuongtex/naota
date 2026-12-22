@@ -81,14 +81,19 @@ def assert_installed(connection):
         raise _schema_error('team_schema_changed')
 
 
+def _create_all(connection):
+    """Run every team DDL statement in order: tables and index, then the freeze triggers."""
+    for ddl in SCHEMA:
+        connection.execute(ddl)
+
+
 def migrate(connection):
     version = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
     owned = connection.in_transaction and version and version[0] == 15
     if not owned:
         raise _schema_error('team_migration_requires_owned_fifteen_transaction')
     assert_absent(connection)
-    for statement in SCHEMA:
-        connection.execute(statement)
+    _create_all(connection)
     assert_installed(connection)
     if connection.execute('PRAGMA foreign_key_check').fetchone():
         raise _schema_error('team_migration_foreign_key_violation')

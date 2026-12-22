@@ -18,12 +18,12 @@ import stat
 import threading
 
 import context_runtime as CR
-import improvement_store as IM
-from improvement_blobs import AssetUnavailable, RevisionBlobs, check_ancestry
-from resonance_store import GoalStore, Principal
-from skill_asset_io import open_skill_source
 import skill_router as SR
 import turn_context as TC
+import improvement_store as IM
+from improvement_blobs import AssetUnavailable, RevisionBlobs, check_ancestry
+from skill_asset_io import open_skill_source
+from resonance_store import GoalStore, Principal
 
 _FACTORY_KEY = object()  # only TaskSkillScope.open may build an instance
 _BOUND = contextvars.ContextVar('naota_owned_task_skill_scope', default=None)

@@ -4,12 +4,10 @@ Only ids, hashes and states are read here; candidate bodies, settings and engine
 
 from __future__ import annotations
 
-import json
-import time
+import json, time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_trial_records import _brain
 
 # Candidate columns that appear unchanged in the public view.

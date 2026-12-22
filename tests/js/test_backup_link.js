@@ -1,9 +1,9 @@
-/* Brain backup on the signed-in GitHub account (backup-link.js, owner 20/11/2026).
+/* Sao lưu brain lên tài khoản GitHub đang đăng nhập (backup-link.js, anh Vương giao 20/11/2026).
 
-       node tests/js/test_backup_link.js
+   Chạy:  node tests/js/test_backup_link.js
 
-Once GitHub is connected, the sync box on the Self-learning page links a repo in one tap instead of asking for a URL
-and a hand-made token. This pins the four states of the box, the repo name shown, and the wiring around it.
+   Khi GitHub đã nối, ô đồng bộ ở trang Tự học chỉ cần bấm một lần để gắn kho, không bắt dán URL hay tự tạo token.
+   File này giữ cho đúng bốn trạng thái của ô, tên kho hiện ra và những chỗ nối quanh nó.
 */
 const fs = require('fs');
 const path = require('path');

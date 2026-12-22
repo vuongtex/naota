@@ -37,22 +37,12 @@ tien_trinh_nen is POSIX only).
 
 from __future__ import annotations
 
-import atexit
-import os
-import re
-import shlex
-import shutil
-import signal
-import subprocess
-import threading
-import time
-import uuid
+import atexit, os, re, shlex, shutil, signal, subprocess, threading, time, uuid  # noqa: E401
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import secret_redact
-import winproc
+import secret_redact, winproc  # noqa: E401
 from config import STATE_DIR
 
 POSIX = os.name != 'nt'

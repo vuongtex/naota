@@ -8,20 +8,9 @@ call module-level functions only, never other methods of the class.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import hashlib
-import importlib
-import importlib.util
-import json
-import os
-from pathlib import Path
-import socket
-import subprocess
-import sys
-import tempfile
-import unittest
+import asyncio, copy, hashlib, importlib, importlib.util, json, os, socket, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 SYSTEM_PROMPT = 'PRIVATE_SYSTEM'
 SELECTED_MODEL = 'selected-model'
@@ -366,9 +355,9 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
         return self.m.NativeInvocationSet(engine_pin, **settings)
 
     async def test_dummy_environment_cannot_enter_default_constructor_or_unadopted_factory(self):
-        from improvement_qualification_environment import dummy_environment
-        from improvement_native_worker import NativeWorkerSessionV2
         from test_improvement_qualification_protocol import startup
+        from improvement_native_worker import NativeWorkerSessionV2
+        from improvement_qualification_environment import dummy_environment
 
         stand_in_env = dummy_environment(self.env, endpoint='http://127.0.0.1:15432')
         with self.assertRaises(ValueError):
@@ -806,10 +795,10 @@ def paired_image_channels(channel_type, purposes, birth):
 class NativeSDKInertWindowsTests(unittest.IsolatedAsyncioTestCase):
     async def test_system_python_version_actual_stored_sdk_opener_and_image_pipe_terminal(self):
         sdk_owner = component(self)
-        from improvement_image_channel import ImageMetadataChannel
-        from improvement_native_capture_win32 import backend
-        from improvement_native_protocol import _ENV_PATHS, _ENV_FIXED
         from claude_agent_sdk._internal.transport import subprocess_cli as sdk
+        from improvement_native_protocol import _ENV_FIXED, _ENV_PATHS
+        from improvement_native_capture_win32 import backend
+        from improvement_image_channel import ImageMetadataChannel
 
         win32 = backend()
         birth = win32.birth(win32.current_process())

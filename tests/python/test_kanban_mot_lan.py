@@ -10,8 +10,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 from pathlib import Path
 
-import once_ledger
-import turn_context
+import once_ledger, turn_context
 from tasks import TasksDeps, TasksFeature
 
 JOB = 'kanban:t_demo'
@@ -160,9 +159,7 @@ def test_plugin_with_full_mode_goes_through_the_ledger_lower_modes_do_not(tmp_pa
 
 
 def test_mcp_guard_logs_writes_but_lets_reads_repeat(tmp_path, monkeypatch):
-    import mcp_catalog
-    import mcp_client
-    import mcp_hub
+    import mcp_catalog, mcp_client, mcp_hub
 
     use_fresh_ledger(tmp_path)
     routed = []

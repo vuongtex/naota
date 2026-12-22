@@ -1354,7 +1354,7 @@ class NaotaVoice {
 	// ---- The probing dip: lower the volume for a moment and measure again ----
 	// Speaker echo follows the volume down, a voice does not. Comparing the level during the
 	// dip with the level before tells them apart without waiting for recognized words.
-	_nhaTiengThuXem(preLevel) {
+	_nhaTiengThuXem(levelBefore) {
 		if (this._dangNha) return;
 		this._dangNha = true;
 		this._apAmLuong(this.currentAudio);
@@ -1368,11 +1368,11 @@ class NaotaVoice {
 		}
 		const samples = [];
 		this._dipTimer = setInterval(() => {
-			if (!this.isPlaying) return void this._finishDip(false, preLevel, pausedSynth);
+			if (!this.isPlaying) return void this._finishDip(false, levelBefore, pausedSynth);
 			const level = this._micLoudness();
 			if (level != null) samples.push(level);
 			if (samples.length < NaotaVoice.NHA_TICKS) return;
-			this._finishDip(NaotaVoice.laNguoiThat(preLevel, samples), preLevel, pausedSynth);
+			this._finishDip(NaotaVoice.laNguoiThat(levelBefore, samples), levelBefore, pausedSynth);
 		}, 100);
 	}
 
@@ -1470,7 +1470,7 @@ class NaotaVoice {
 	// Pause the audio where it is (queue kept). app.js opens recognition right after
 	// (startListening(true, true)) to see whether the user really speaks.
 	pauseSpeaking() {
-		if (!this.isPlaying || this._paused) return false;
+		if (this._paused || !this.isPlaying) return false;
 		this._paused = true;
 		this._stopBargeMonitor();
 		this._huyNha();
@@ -1849,12 +1849,12 @@ class NaotaVoice {
 		this._reopenEarAfterSpeech(); // speech had muted the mic: listen again
 	}
 
-	setVoice(voiceName) {
-		this.ttsVoice = voiceName;
+	setVoice(name) {
+		this.ttsVoice = name;
 	}
 
-	setRate(rate) {
-		this.ttsRate = rate;
+	setRate(value) {
+		this.ttsRate = value;
 	}
 
 	setRecognitionLang(lang) {

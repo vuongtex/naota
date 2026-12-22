@@ -25,19 +25,10 @@ temp folder.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: F401 - SERVER locates main.py
-import ast
-import asyncio
-import contextlib
-import json
-import sys
-import tempfile
-import types
+import ast, asyncio, contextlib, json, sys, tempfile, types
 from pathlib import Path
 
-import lang
-import localefmt
-import sessions
-import voice_live
+import lang, localefmt, sessions, voice_live
 
 # Names the route reads from the `voice_live` module. A name the module no longer has is handed
 # over as None, so a stale route shows up as wrong behaviour rather than an AttributeError here.

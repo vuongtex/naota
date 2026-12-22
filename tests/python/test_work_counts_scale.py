@@ -19,15 +19,7 @@ million team messages). Each faster read below is held to the answer of the slow
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import contextlib
-import os
-import random
-import re
-import sqlite3
-import sys
-import tempfile
-import time
+import json, contextlib, os, random, re, sqlite3, sys, tempfile, time
 from datetime import date, timedelta, timezone
 from pathlib import Path
 
@@ -38,11 +30,7 @@ os.environ['BRAINS_DIR'] = str(Path(STATE) / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs  # noqa: E402
-import sessions as sessions_mod  # noqa: E402
-import task_stats  # noqa: E402
-import task_store as TS  # noqa: E402
-import team_store  # noqa: E402
+import agent_jobs, sessions as sessions_mod, task_stats, task_store as TS, team_store  # noqa: E402
 
 failures = []
 
@@ -554,9 +542,9 @@ class WithoutMethods:
         self.hide = hide
 
     def __getattr__(self, name):
-        if name in self.hide:
-            raise AttributeError(name)
-        return getattr(self.inner, name)
+        if name not in self.hide:
+            return getattr(self.inner, name)
+        raise AttributeError(name)
 
 
 def card_counts(tasks, team_side):

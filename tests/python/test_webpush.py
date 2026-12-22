@@ -24,18 +24,14 @@ while building this: same salt plus same ephemeral key gave EXACTLY the same byt
 It is left out here to avoid adding a dependency just for a test.
 """
 
-import contextlib
-import os
-import struct
-import tempfile
+import contextlib, os, struct, tempfile
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-push-'))
 
 from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import utils as au  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec, utils as au  # noqa: E402
 
 import webpush  # noqa: E402
 

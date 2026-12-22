@@ -20,11 +20,7 @@ model engine is a fake. Pinned here:
 """
 
 from _paths import ROOT  # noqa: F401
-import contextlib
-import json
-import os
-import sys
-import tempfile
+import contextlib, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -92,11 +88,10 @@ class FakeClaudeEngine:
     def __init__(self, **kwargs):
         self.system_prompt = kwargs.get('system_prompt') or ''
         self.cwd = kwargs.get('cwd')
-        self.model = None
-        self.session_id = None
+        self.model = self.session_id = None
 
     def reset_session(self):
-        self.session_id = None
+        self.session_id = None  # forget the CLI thread, as /new does
 
     async def query(self, prompt):
         seen = {'system_prompt': self.system_prompt, 'model': self.model, 'cwd': self.cwd}

@@ -4,23 +4,11 @@ Nothing here signs in, starts the CLI, builds an SDK client or calls a model. Th
 launches a real child process and hands it real shared sockets, but the child only adopts them.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import base64
-import copy
-import hashlib
-import importlib
-import importlib.util
-import json
-import os
-import socket
-import subprocess
-import sys
-import tempfile
-import unittest
+import asyncio, base64, copy, hashlib, importlib, importlib.util, json, os
 from pathlib import Path
+import socket, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
+from _paths import SERVER
 
 SECURE_FLAGS = ('-I', '-S', '-B')
 CREATE_NO_WINDOW = 0x08000000
@@ -440,8 +428,8 @@ class NativeWorkerWindowsTests(unittest.IsolatedAsyncioTestCase):
     ):
         worker_module(self)
         from improvement_native_capture_win32 import backend
-        from improvement_native_protocol import worker_binding
         from improvement_private_channel import PrivateWorkerChannelV2
+        from improvement_native_protocol import worker_binding
 
         api = backend()
         with tempfile.TemporaryDirectory(prefix='native-worker-') as folder:

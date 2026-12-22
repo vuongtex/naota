@@ -21,11 +21,7 @@ source.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,9 +29,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-doiduong
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
+import main, model_routing, plan_accounts  # noqa: E401,E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 

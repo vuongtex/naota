@@ -7,13 +7,13 @@ artifacts, baseline text and native paths are never part of this view.
 
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import math
-from contextlib import closing
 
-import improvement_store as IM
 from evidence_store import redact
 from improvement_blobs import AssetUnavailable
+import improvement_store as IM
 from improvement_trial_records import _brain
 from improvement_trials import TrialStore
 

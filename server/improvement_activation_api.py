@@ -7,15 +7,15 @@ runs, and automatic learning from chat.
 
 from __future__ import annotations
 
-import asyncio
-import re
-import sqlite3
+import asyncio, re, sqlite3
 from dataclasses import dataclass
 from typing import Callable
 
 from fastapi import Request
 
+# Request parsing and error replies are shared with the metadata routes.
 from improvement_api import _body, _error
+# Error types a route maps to JSON, plus the caller identity type.
 from improvement_blobs import AssetUnavailable
 from improvement_store import ConflictError, SchemaError
 from resonance_store import Principal

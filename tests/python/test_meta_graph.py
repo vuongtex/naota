@@ -10,13 +10,7 @@ every tool is read-only, the not-connected gate works, and Graph errors are form
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path, see tests/python/_paths.py)
 
-import asyncio
-import importlib.util
-import os
-import sys
-import tempfile
-import time
-import urllib.parse
+import asyncio, importlib.util, os, sys, tempfile, time, urllib.parse
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-metagraph-'))
 
@@ -39,8 +33,7 @@ def check(label, passed):
 
 # oauth_mcp, Meta branch
 
-import oauth_mcp  # noqa: E402
-import secrets_store  # noqa: E402
+import oauth_mcp, secrets_store  # noqa: E402
 
 META_AUTH = {
     'provider': 'meta',

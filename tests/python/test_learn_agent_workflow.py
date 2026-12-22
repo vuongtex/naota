@@ -44,11 +44,11 @@ def _feature(tmp_path):
         brain_root=lambda brain: str(tmp_path),
         brain_memory_dir=lambda brain: tmp_path / 'Memory',
         resolve_subfolder=lambda root, kind, default: str(tmp_path / 'Wiki'),
-        aux_model=lambda: None,
-        atomic_write_text=_write,
-        sessions_store=None,
-        state_dir=tmp_path,
         readonly_tools=['Read'],
+        state_dir=tmp_path,
+        sessions_store=None,
+        atomic_write_text=_write,
+        aux_model=lambda: None,
     )
     return LearnFeature(deps)
 

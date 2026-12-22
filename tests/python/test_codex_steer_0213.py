@@ -15,17 +15,7 @@ Run:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import shutil
-import socket
-import stat
-import subprocess
-import sys
-import tempfile
-import threading
+import asyncio, json, os, re, shutil, socket, stat, subprocess, sys, tempfile, threading  # noqa: E401
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -35,8 +25,7 @@ os.environ['NAOTA_STATE_DIR'] = str(TMP / 'state')
 os.environ['CODEX_HOME'] = str(CODEX_HOME)
 CODEX_HOME.mkdir()
 
-import steer_inbox as si  # noqa: E402
-import codex_steer  # noqa: E402
+import steer_inbox as si, codex_steer  # noqa: E401,E402
 from claude_cli import CodexCLI  # noqa: E402
 
 fails = []
@@ -148,11 +137,7 @@ si.INBOX.close('w0', token=inbox_token)
 # before the command; "phase" marks it as commentary), FAKE_NO_CMD, FAKE_TOOL_S, FAKE_DELTA,
 # FAKE_REFUSE_STEER.
 FAKE_CODEX = r"""#!/usr/bin/env python3
-import json
-import os
-import sys
-import threading
-import time
+import json, os, sys, threading, time  # noqa: E401
 
 
 def log(entry):
@@ -583,16 +568,17 @@ def make_responses_handler(received):
 
         protocol_version = 'HTTP/1.1'
 
-        def log_message(self, *a):
-            pass
+        def log_message(self, *_ignored):
+            return  # keep the test output clean
 
         def do_GET(self):
-            body = b'{"data": [], "models": []}'
+            # The model list Codex asks for at start-up: an empty one is enough.
+            empty_list = json.dumps({'data': [], 'models': []}).encode()
             self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(body)))
+            for name, value in (('Content-Type', 'application/json'), ('Content-Length', str(len(empty_list)))):
+                self.send_header(name, value)
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(empty_list)
 
         def emit(self, event):
             self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())

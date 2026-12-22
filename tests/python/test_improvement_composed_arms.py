@@ -11,28 +11,23 @@ new helper those methods call lives at module level.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import contextlib
-import importlib
-import json
-import time
-import types
-import unittest
+import contextlib, importlib, json, time, types, unittest
 from unittest.mock import patch
 
+import test_improvement_compose_admission as admission_fixture
 import improvement_comparison_plans as comparison_plans
+from test_improvement_operation_profile2 import EngineeringOperationBinding
+import improvement_store as IM
 import improvement_native_decisions as native_decisions
-import improvement_native_trace_checks as trace_checks
+import test_improvement_native_trace_checks as native_fixture
 import improvement_operation_profile as operation_profile
 import improvement_operation_runner as operation_runner
 import improvement_operation_tasks as operation_tasks
-import improvement_semantic_review as semantic_review
-import improvement_store as IM
-import improvement_views as views_module
 import test_improvement_comparison_plans as plans_fixture
 import test_improvement_compositions as publication_fixture
-import test_improvement_compose_admission as admission_fixture
-import test_improvement_native_trace_checks as native_fixture
-from test_improvement_operation_profile2 import EngineeringOperationBinding
+import improvement_semantic_review as semantic_review
+import improvement_native_trace_checks as trace_checks
+import improvement_views as views_module
 
 THREE_ARM_POLICY = 'two_proposals_and_one_compose'
 CREATE_REQUEST = {
@@ -373,10 +368,9 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         require_reserved_policy(self)
         freeze = getattr(views_module.EffectiveViews, 'freeze_comparison', None)
         self.assertTrue(callable(freeze))
-        self.module = importlib.import_module('improvement_compositions')
-        self.services = []
+        self.services, self.semantic_queries = [], 0
         self.addAsyncCleanup(self.close_services)
-        self.semantic_queries = 0
+        self.module = importlib.import_module('improvement_compositions')
 
     async def published(self, *, reserve_three=True, publisher_id=None):
         # The owner's public create request is the only place the policy goes in, ahead of
@@ -392,15 +386,13 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
             self.enterContext(shared_source_grant(publisher_id))
         with patch.object(plan_class, 'request', owner_request):
             self.new_fixture()
-        subject = self.service()
-        self.raw = json.dumps(self.output(), ensure_ascii=False)
         from resonance_store import Principal
 
-        publisher = (
-            self.owner
-            if publisher_id is None
-            else Principal('owner', publisher_id, self.owner.brain_id)
-        )
+        subject = self.service()
+        self.raw = json.dumps(self.output(), ensure_ascii=False)
+        publisher = self.owner
+        if publisher_id is not None:
+            publisher = Principal('owner', publisher_id, self.owner.brain_id)
         staged = await self.compose(subject, owner=publisher)
         self.assertEqual(staged['status'], 'candidate_staged', staged)
         # The composed candidate is the newest row and the third arm of the experiment.
@@ -494,11 +486,14 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                 connection, self.owner, draft, state, observed_state, base
             )
             definition = stored_definition(connection)
-        self.assertEqual(proposal['provenance']['version'], 2)
-        self.assertEqual(definition['decision_policy']['multiple_tests'], 2)
+        self.assertEqual(
+            (proposal['provenance']['version'], definition['decision_policy']['multiple_tests']),
+            (2, 2),
+        )
 
         authority = self.exact_diff()
-        counts, generation = self.metadata_counts(), self.generation()
+        generation = self.generation()
+        counts = self.metadata_counts()
         with self.assertRaises(DENIED):
             self.bind(authority)
         self.assert_counts_unchanged(counts)
@@ -685,10 +680,10 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         await self.published()
-        from improvement_claude import ClaudeTrialAdapter
-        from improvement_comparison_schedule import ComparisonSchedule
-        from improvement_view_admission import ViewExperimentAdmission
         from improvement_view_lineage import load_view_lineage
+        from improvement_view_admission import ViewExperimentAdmission
+        from improvement_comparison_schedule import ComparisonSchedule
+        from improvement_claude import ClaudeTrialAdapter
 
         bound = self.bind(self.exact_diff())
         self.assertEqual(bound['ordinal'], 3)
@@ -817,10 +812,9 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     'WHERE a.trial_id=?',
                     (trial_id,),
                 ).fetchone()
-            self.assertEqual(proof['definition']['decision_policy']['multiple_tests'], 3)
-            self.assertEqual(proof['arm']['ordinal'], 3)
-            self.assertEqual(call['purpose'], 'improve_probe')
-            self.assertIsNone(call['engine_at'])
+            policy = proof['definition']['decision_policy']
+            self.assertEqual((policy['multiple_tests'], proof['arm']['ordinal']), (3, 3))
+            self.assertEqual((call['purpose'], call['engine_at']), ('improve_probe', None))
         finally:
             # The claimed attempt and its workspace are given back whatever happened above.
             latest = attempts.get(self.owner, trial_id)['generation']

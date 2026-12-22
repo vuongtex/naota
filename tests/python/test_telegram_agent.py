@@ -18,10 +18,7 @@ functions and the real shell (`_tg_answer`); only the model engine is a stand-in
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,8 +30,7 @@ try:
 except Exception:
     pass
 
-import main  # noqa: E402
-import telegram_bot  # noqa: E402
+import main, telegram_bot  # noqa: E402
 
 failed = []
 

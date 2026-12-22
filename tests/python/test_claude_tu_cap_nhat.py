@@ -11,20 +11,11 @@ because the command text never changed.
 """
 
 from _paths import ROOT, SERVER, moi_route  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, subprocess, sys, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-claude-upd-')
 
-import claude_cli  # noqa: E402
-import claude_update as cu  # noqa: E402
-import config as cfgmod  # noqa: E402
-import deploy_info  # noqa: E402
-import main  # noqa: E402
+import claude_cli, claude_update as cu, config as cfgmod, deploy_info, main  # noqa: E401,E402
 
 failures = []
 

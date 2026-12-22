@@ -10,9 +10,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 
-import config as cfgmod
-import localefmt
-import remote_tunnel
+import config as cfgmod, localefmt, remote_tunnel  # noqa: E401
 
 
 @dataclass

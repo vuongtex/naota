@@ -1,18 +1,17 @@
 """Che bí mật (API key, token bot, JWT, mật khẩu trong chuỗi kết nối) trước khi chữ rời máy chủ.
 
-Tách khỏi main.py để terminal của engine API (`coding_terminal`) dùng chung đúng một
-bộ mẫu với nhật ký hội thoại: hai bản sao của cùng một danh sách regex là hai danh sách sẽ lệch
-nhau ở lần thêm nhà cung cấp mới đầu tiên. Không import main (main import module này).
+Nhật ký hội thoại và terminal của engine API (`coding_terminal`) cùng gọi vào đây, nên chỉ có
+một bộ mẫu để sửa khi thêm nhà cung cấp mới; giữ hai bản thì sớm muộn một bản bị quên.
+Module này không được import main, vì chính main import nó.
 """
 
 from __future__ import annotations
 
 import re
 
-# Redaction patterns - port subset từ hermes-agent/agent/redact.py.
-# Bảo vệ log_conversation() khỏi việc ghi vĩnh viễn API key / Telegram bot token /
-# JWT vào brain/memory/conversations/*.md khi user vô tình paste vào chat
-# (file này thường bị commit lên git → leak vĩnh viễn).
+# Mẫu nhận khoá theo tiền tố (một phần lấy ý từ hermes-agent/agent/redact.py).
+# Người dùng lỡ dán khoá vào chat thì log_conversation() vẫn không được chép nguyên khoá vào
+# brain/memory/conversations/*.md: thư mục đó hay được đẩy lên git, lộ ra là lộ mãi.
 _SECRET_PREFIX_RE = re.compile(
     r'(?<![A-Za-z0-9_-])('
     r'sk-[A-Za-z0-9_-]{10,}'  # OpenAI / Anthropic (sk-ant) / OpenRouter (sk-or)
@@ -91,10 +90,10 @@ def _mask_secret(token: str) -> str:
 
 
 def redact_secrets(text: str) -> str:
-    """Mask API key / Telegram token / JWT / DB password trước khi ghi log.
+    """Trả lại `text` với khoá API, token bot Telegram, JWT, mật khẩu kết nối DB đã bị che.
 
-    Cheap substring pre-check trước mỗi regex để không phí cycle trên dòng
-    text bình thường (pattern Hermes - ~3x faster trên log thông thường).
+    Mỗi regex chỉ chạy khi trong chữ có dấu hiệu rẻ của nó (vd 'eyJ', '://'), nên dòng chữ
+    thường gần như không tốn gì.
     """
     if not text or not isinstance(text, str):
         return text

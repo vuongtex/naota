@@ -1,18 +1,15 @@
 """Control cases of the cold record owner on real encrypted archive records and SQL CAS."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-import importlib.util
-import tempfile
-import threading
-import time
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 from pathlib import Path
+import tempfile, threading, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store as improvement_store_mod
-from resonance_store import GoalStore
 import test_improvement_recipe_archive as fixture_module
+from resonance_store import GoalStore
+import improvement_store as improvement_store_mod
 
 
 class RecipeRecordTests(unittest.TestCase):
@@ -348,9 +345,9 @@ class PastRecipeRecordsTests(unittest.TestCase):
         self,
     ):
         import test_improvement_recipe_schema as historical
-        from improvement_blobs import RevisionBlobs
-        from improvement_recipe_records import RecipeRecords
         from resonance_store import Principal
+        from improvement_recipe_records import RecipeRecords
+        from improvement_blobs import RevisionBlobs
 
         historical.RecipeSchemaTests.setUpClass()
         with tempfile.TemporaryDirectory() as folder:

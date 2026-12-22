@@ -23,7 +23,7 @@ const check = (name, cond, them) => {
   if (!cond) fails.push(name);
 };
 
-// ---- DOM giả tối thiểu ----
+// ---- Một DOM giả, chỉ đủ cho các phép thử bên dưới ----
 function theMoi() {
   const el = {
     _html: '',

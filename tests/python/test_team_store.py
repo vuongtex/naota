@@ -6,8 +6,7 @@ Không gọi model. Nhóm, thành viên ở nhiều nhóm, trưởng nhóm, bư�
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-store-')

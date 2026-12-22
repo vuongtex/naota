@@ -1687,10 +1687,11 @@ class BrainLock:
         self._close()
         self._held = False
 
+    # Used as `with BrainLock(...) as held:` - check `held.acquired`, the body runs either way.
     def __enter__(self):
         self.acquired = self.acquire()
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc) -> bool:
         self.release()
-        return False
+        return False  # never swallow the body's exception

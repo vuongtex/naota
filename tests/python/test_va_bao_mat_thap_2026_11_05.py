@@ -12,10 +12,7 @@ No network.
      approved (DNS rebinding), sending the real host in the Host header and as the TLS name.
 """
 
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-audit-low-')
 
@@ -99,10 +96,7 @@ check(
 )
 
 # ---------------- 17. Fetches are pinned to the vetted address ----------------
-import httpx  # noqa: E402
-import socket  # noqa: E402
-import web_tools  # noqa: E402
-import web_watch  # noqa: E402
+import httpx, socket, web_tools, web_watch  # noqa: E402
 
 PUBLIC_IP = '93.184.216.34'
 METADATA_IP = '169.254.169.254'

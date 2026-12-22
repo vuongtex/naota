@@ -14,16 +14,11 @@ What is pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import asyncio
-import json
-import re
-import subprocess
-import tempfile
+import asyncio, json, re, subprocess, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import my_tasks  # noqa: E402
-import notice_text  # noqa: E402
+import my_tasks, notice_text  # noqa: E402
 
 failed_labels = []
 DASHBOARD = Path(ROOT) / 'dashboard'

@@ -16,23 +16,14 @@ Covered:
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import contextlib
-import json
-import os
-import re
-import sys
-import tempfile
+import asyncio, contextlib, json, os, re, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bell-chat-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import chatbot_tu_dong  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_runtime, chatbot_store, chatbot_tu_dong, conversations  # noqa: E402
 
 failed = []
 

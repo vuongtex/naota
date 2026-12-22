@@ -10,11 +10,7 @@ DONE is not PASSED, and the approval gate still belongs to the owner.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import tempfile
+import asyncio, importlib.util, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-core-dispatch-')
@@ -28,10 +24,7 @@ for brain_root, slugs in AGENT_SLUGS.items():
         card = f'---\nname: {slug}\nrole: Thành viên\n---\nBạn là {slug}.\n'
         (agents_dir / f'{slug}.md').write_text(card, encoding='utf-8', newline='\n')
 
-import main  # noqa: E402
-import team_api  # noqa: E402
-import team_dispatch  # noqa: E402
-import turn_context  # noqa: E402
+import main, team_api, team_dispatch, turn_context  # noqa: E402
 
 failures = []
 

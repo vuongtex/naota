@@ -12,10 +12,7 @@ checks, a PR merged or closed by a person, and the fallback when no automatic tu
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ghci-')
@@ -29,9 +26,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 fake = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake.url
 
-import github_repos  # noqa: E402
-import github_store  # noqa: E402
-import github_work as w  # noqa: E402
+import github_repos, github_store, github_work as w  # noqa: E402
 
 failures = []
 APP, LIB = 'acme/app', 'acme/lib'

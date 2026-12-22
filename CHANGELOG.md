@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.172.0] - 2026-12-22
+### Cải thiện
+- **Mã của NAOTA được viết lại thêm một lượt nữa**: máy chủ, giao diện, plugin, bộ kiểm, tài liệu và công cụ. Bạn dùng y như cũ, không nút hay chữ nào đổi.
+
 ## [1.171.0] - 2026-12-22
 ### Cải thiện
 - **Mã của NAOTA được viết lại thêm một lượt nữa**: plugin, kỹ năng hệ thống, bộ cài, bộ kiểm và công cụ dòng lệnh. Bạn dùng y như cũ.

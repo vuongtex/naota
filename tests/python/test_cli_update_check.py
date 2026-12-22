@@ -11,20 +11,11 @@ per new release, never in a loop). Codex gains an update button and a switch lik
 """
 
 from _paths import ROOT, main_family_source
-import json
-import os
-import re
-import tempfile
-import time
+import json, os, re, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cli-upd-')
 
-import claude_cli  # noqa: E402
-import claude_update  # noqa: E402
-import cli_updates  # noqa: E402
-import codex_update  # noqa: E402
-import deploy_info  # noqa: E402
-import npm_latest  # noqa: E402
+import claude_cli, claude_update, cli_updates, codex_update, deploy_info, npm_latest  # noqa: E401,E402
 
 failures = []
 CODEX_LATEST = '0.174.0'

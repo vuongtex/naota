@@ -7,18 +7,14 @@ environment it was given, and whatever it could not observe is reported as unkno
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
+import asyncio, copy, hashlib, json, os, subprocess, sys, unittest
 from dataclasses import replace
-import hashlib
-import json
-import os
-import subprocess
-import sys
-import unittest
 from unittest.mock import patch
 
+# Mã server được kiểm
 from improvement_store import _hash
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_manifest5 as manifest5
 import test_improvement_native_skill_reads as skill_reads
 import test_improvement_trial_profile4 as profile4

@@ -1,10 +1,9 @@
-/* Login vault page (dashboard/login-vault.js).
+/* Trang Kho đăng nhập (dashboard/login-vault.js).
 
-       node tests/js/test_login_vault_ui.js
+   Chạy:  node tests/js/test_login_vault_ui.js
 
-   Runs the real render helpers: a card says status and expiry in words, escapes what the owner typed,
-   never has a cookie field to show, and the page is wired into the sidebar, the voice command list
-   and the page watch form. */
+   Gọi thật các hàm vẽ. Mỗi thẻ nói trạng thái và hạn bằng lời, thoát ký tự những gì chủ đã gõ, và không bao giờ có
+   ô hiện cookie. Trang được nối vào thanh bên, danh sách lệnh giọng nói và form theo dõi trang. */
 const fs = require('fs');
 const path = require('path');
 

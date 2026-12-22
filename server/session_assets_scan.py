@@ -26,13 +26,11 @@ position inside the message), so one read or many give the same result.
 
 from __future__ import annotations
 
-import functools
-import os
-import threading
-import time
+import functools, os, threading, time  # noqa: E401
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import channel_context
 

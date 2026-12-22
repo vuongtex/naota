@@ -20,25 +20,13 @@ HOME. Checks:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import asyncio
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+import contextlib, asyncio, json, os, shutil, subprocess, sys, tempfile, threading, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo2-')
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import zalo_login  # noqa: E402
+import mcp_client, mcp_hub, mcp_store, zalo_login  # noqa: E402
 
 failures = []
 

@@ -7,29 +7,37 @@ projector. The result is an input to a prompt, not a complete prompt."""
 
 from __future__ import annotations
 
+from contextlib import suppress
 import contextvars
 import hashlib
 import inspect
 import json
 import math
 import os
+from pathlib import Path
 import re
 import stat
 import sys
 import threading
 import types
-from contextlib import suppress
-from pathlib import Path
 
 import yaml
 
 from improvement_store import _hash
-from improvement_trial_context import ContextSource, _check_path, _read, _root
+from improvement_trial_context import (
+    ContextSource,
+    _check_path,
+    _read,
+    _root,
+)
 
+_MIB = 1024 * 1024
+# Caps on one plugin capture: file count, total bytes, directory entries walked, and the bytes
+# of runtime code loaded for a single plugin.
 MAX_PLUGIN_FILES = 512
-MAX_PLUGIN_BYTES = 8 * 1024 * 1024
+MAX_PLUGIN_BYTES = 8 * _MIB
 MAX_PLUGIN_ENTRIES = 2048
-MAX_PLUGIN_RUNTIME_BYTES = 1024 * 1024
+MAX_PLUGIN_RUNTIME_BYTES = _MIB
 _SLUG_FORM = re.compile(r'[a-z0-9][a-z0-9._-]{0,63}\Z')
 _TOOL_FORM = re.compile(r'[a-z][a-z0-9_]{0,63}\Z')
 _HOST_LOCKS = (type(threading.Lock()), type(threading.RLock()))

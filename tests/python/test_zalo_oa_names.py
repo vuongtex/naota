@@ -15,15 +15,7 @@ about why, and chats saved that way never got a name later. Guarded, worst break
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import io
-import json
-import os
-import sys
-import tempfile
-import time
-import types
+import asyncio, contextlib, io, json, os, sys, tempfile, time, types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-oa-names-')
 
@@ -34,8 +26,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import conversations  # noqa: E402
-import zalo_oa_bot as zo  # noqa: E402
+import conversations, zalo_oa_bot as zo  # noqa: E402
 
 failures = []
 

@@ -17,20 +17,16 @@ Run:
     python tests/python/test_task_stats_0428.py
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import json
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import json, tempfile, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+# Các module được kiểm cùng ứng dụng FastAPI nhỏ để gắn router của chúng.
+import my_tasks, task_stats, work_log  # noqa: E402
+from task_store import TaskStore  # noqa: E402
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-import my_tasks  # noqa: E402
-import task_stats  # noqa: E402
-import work_log  # noqa: E402
-from task_store import TaskStore  # noqa: E402
 
 failures = []
 

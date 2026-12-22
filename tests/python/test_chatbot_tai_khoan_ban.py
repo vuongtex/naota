@@ -16,10 +16,7 @@ one). The server supplies that list, and two things can go wrong:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import os
-import sys
-import tempfile
+import contextlib, os, sys, tempfile  # noqa: E401
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-tkban-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
@@ -27,8 +24,7 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts  # noqa: E402
-import chatbot_store  # noqa: E402
+import channel_accounts, chatbot_store  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 

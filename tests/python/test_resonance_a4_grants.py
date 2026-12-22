@@ -7,25 +7,15 @@ theo ma trận nghiệm thu mục 12 của resonance-a4-handoff-grants. Với ca
 gốc quyền, không đọc đích vào prompt, không đăng và không giữ lượt nền.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import hashlib
-import json
-import os
-import sqlite3
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, contextlib, hashlib, json, os, sqlite3, tempfile, time
 from pathlib import Path
 
 STATE_DIR = Path(tempfile.mkdtemp(prefix='naota-res-a4-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE_DIR)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import resonance_grants as G  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import turn_context  # noqa: E402
+import resonance as R, resonance_grants as G, resonance_store as RS, turn_context  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
 failures = []
@@ -62,17 +52,16 @@ class FakeEngine:
     """Engine giả: luôn trả cùng một văn bản, đếm số lần được hỏi và giữ lại các prompt."""
 
     def __init__(self, text=GOOD):
-        self.text = text
-        self.queries = 0
+        self.text, self.max_wall_s = text, None
         self.prompts = []
-        self.max_wall_s = None
+        self.queries = 0
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
-        self.queries += 1
         self.prompts.append(prompt)
+        self.queries = len(self.prompts)
         yield {'type': 'final', 'content': self.text, 'tokens_in': 1, 'tokens_out': 1}
 
 
@@ -651,10 +640,10 @@ check(
 w = World('g24')
 g, _mid, _ref = fresh_goal(w, hold=False)
 w.approve(g)
-mid2, ref2 = w.next()
-with w.turn(mid2):
-    g2 = w.revise(g, mid2, ref2)
-    binding2 = w.binding(g2, ref2)
+turn_b, ref_b = w.next()
+with w.turn(turn_b):
+    g2 = w.revise(g, turn_b, ref_b)
+    binding2 = w.binding(g2, ref_b)
 check(
     'G24 revision mới cùng đích: quyền revision tự cấp, không hỏi lại, lượt nhận liên kết grant',
     w.scope(g2)['state'] == 'granted'

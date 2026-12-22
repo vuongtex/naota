@@ -21,12 +21,7 @@ Two bugs stacked, and the first one explains why only Vietnamese was hit:
    already had two routes without a limit (stdin, context file) right there."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import errno
-import json
-import os
-import stat
-import tempfile
+import asyncio, errno, json, os, stat, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-agydai-'))

@@ -13,8 +13,7 @@ from _paths import ROOT, main_family_source  # noqa: E402,F401
 import tempfile
 from pathlib import Path
 
-import team_api  # noqa: E402
-import team_store  # noqa: E402
+import team_api, team_store  # noqa: E402
 
 failures = []
 

@@ -15,17 +15,12 @@ No network. Pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import tempfile
+import json, os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ear-'))
 
-import main  # noqa: E402
-import nghe_sua  # noqa: E402
-import stt  # noqa: E402
-import voice_ear  # noqa: E402
+import main, nghe_sua, stt, voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')

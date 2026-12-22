@@ -8,6 +8,7 @@ import json
 
 import improvement_store as IM
 from improvement_blobs import AssetUnavailable
+# Row readers and equality checks are shared with experiment lineage.
 from improvement_experiment_lineage import _row, _same
 from improvement_experiment_protocol import definition
 from improvement_preparation_protocol import (

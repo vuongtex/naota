@@ -13,9 +13,7 @@
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = Path(tempfile.mkdtemp(prefix='naota-cbcap-'))
@@ -32,9 +30,7 @@ try:
 except Exception:
     pass
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
+import channel_accounts, channels, chatbot_store  # noqa: E401,E402
 
 failures = []
 
@@ -127,8 +123,7 @@ check('and the bot is left as it was', len(accounts_on(shop_bot)) == 50)
 
 # --- 3. moving one account onto the bot from the Channels tab
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import routes.channels as channel_routes  # noqa: E402
+import main, routes.channels as channel_routes  # noqa: E401,E402
 
 channel_routes._DEPS.restart_bot = lambda _bot_id: None
 channel_routes._DEPS.stop_bot = lambda _bot_id: None

@@ -39,17 +39,7 @@ The characters saved are reported to the tool result meter (shape "sections"), s
 counts them.
 """
 
-import contextlib
-import contextvars
-import hashlib
-import itertools
-import json
-import math
-import os
-import re
-import threading
-import time
-import unicodedata
+import contextlib, contextvars, hashlib, itertools, json, math, os, re, threading, time, unicodedata  # noqa: E401
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -398,10 +388,10 @@ def parse(text: str) -> tuple[list[str], int, list[Unit]]:
 @dataclass(slots=True)
 class Selection:
     text: str
+    loaded: list[str]  # titles of the sections that were kept
+    left_out: list[tuple[str, int, int]]  # (title, first line, last line), counted from 1
     full_chars: int
     sent_chars: int
-    loaded: list[str]
-    left_out: list[tuple[str, int, int]]  # (title, first line, last line), counted from 1
 
 
 def _unit_text(lines: list[str], unit: Unit) -> str:
@@ -475,7 +465,10 @@ def select(
         for index in candidates
         if index not in keep
     ]
-    return Selection(body, len(text), len(body), [units[index].title for index in order], skipped)
+    kept_titles = [units[index].title for index in order]
+    return Selection(
+        text=body, loaded=kept_titles, left_out=skipped, full_chars=len(text), sent_chars=len(body)
+    )
 
 
 def _asks_to_make_first(line: str) -> bool:

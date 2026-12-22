@@ -1111,7 +1111,7 @@
 			}
 			await selfLearning(s);
 		});
-		start.disabled = !!(data.protected || !data.examples.ok || running);
+		start.disabled = Boolean(running || data.protected || !data.examples.ok);
 		box.append(start);
 		if (!run) return;
 		if (running) {

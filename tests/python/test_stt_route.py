@@ -8,15 +8,12 @@ missing key comes back as ok=false with a reason, and /voice/options flags each 
 available or not from the keys present.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-stt-'))
 
-import main  # noqa: E402
-import stt  # noqa: E402
-import antigravity_cli  # noqa: E402
+import main, stt, antigravity_cli  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 api = TestClient(main.app, base_url='http://127.0.0.1')

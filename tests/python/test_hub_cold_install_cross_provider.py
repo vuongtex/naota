@@ -18,13 +18,7 @@ is ready, each engine can call it; and the process was started exactly one time.
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
-import asyncio
-import glob
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, glob, json, os, sys, tempfile, time
 from pathlib import Path
 
 workdir = Path(tempfile.mkdtemp(prefix='naota-hub-cold-'))
@@ -42,9 +36,7 @@ import httpx  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
 from starlette.routing import Route  # noqa: E402
 
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
+import mcp_client, mcp_hub, mcp_store  # noqa: E402
 
 SLOW_SERVER = str(Path(__file__).resolve().parent / '_slow_start_mcp_server.py')
 MARKER_DIR = workdir / 'marker'

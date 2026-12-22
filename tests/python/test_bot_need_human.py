@@ -20,22 +20,14 @@ of them, so the tab stayed empty and the bell never rang. The model now appends
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-need-human-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_need_human  # noqa: E402
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import bot_need_human, chatbot_log, chatbot_runtime, chatbot_store, conversations  # noqa: E401,E402
 
 failures = []
 

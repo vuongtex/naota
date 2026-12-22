@@ -6,18 +6,10 @@ touch an account.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib.util
-import json
-import os
-from pathlib import Path
-import struct
-import sys
-import tempfile
-from types import SimpleNamespace
-import unittest
+import copy, hashlib, importlib.util, json, os, struct, sys, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
 
 bootstrap = None
 if importlib.util.find_spec('improvement_native_bootstrap'):

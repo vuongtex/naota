@@ -9,10 +9,11 @@ from __future__ import annotations
 import json
 import re
 
+from improvement_store import _hash, _json
 from improvement_cases import _fields, _frozen
 from improvement_sandbox import _manifest
-from improvement_store import _hash, _json
 
+# The native name of the skill reader tool, and the event type its broker records.
 TOOL_NAME = 'mcp__skill__skill_asset_read'
 OBSERVATION_TYPE = 'skill_asset_broker_observation'
 _OBSERVATION_FIELDS = {

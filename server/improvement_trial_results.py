@@ -3,23 +3,23 @@ the same durable transaction, and every later read re-proves what the result poi
 
 from __future__ import annotations
 
+from contextlib import closing
+from functools import partial
 import json
+from pathlib import Path
 import secrets
 import tempfile
 import time
-from contextlib import closing
-from functools import partial
-from pathlib import Path
 
+from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
 import improvement_cases as IC
 import improvement_evaluation as EVAL
-import improvement_store as IM
-import improvement_usage as IU
-from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
 from improvement_qualification_records import require_product_store
+import improvement_store as IM
 from improvement_trial_checks import execution_invariants
 from improvement_trial_evidence import TrialEvidence
 from improvement_trial_products import TrialProducts
+import improvement_usage as IU
 
 _OBSERVATIONS_SQL = (
     'SELECT * FROM improvement_trial_observations '

@@ -15,24 +15,14 @@ Each tool Google exposes there is read-only (fixture captured from the live serv
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, json, contextlib, os, sys, tempfile
+from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-maps-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import httpx  # noqa: E402
-import main  # noqa: E402
-import connect_health  # noqa: E402
-import localefmt  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_store  # noqa: E402
+import httpx, main, connect_health, localefmt, mcp_catalog, mcp_client, mcp_store  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []
@@ -268,14 +258,9 @@ expect(
 )
 
 
-class FakeResponse:
-    text = ''
-
-    def __init__(self, body):
-        self._body = body
-
-    def json(self):
-        return self._body
+def FakeResponse(payload):
+    """Only `.text` and `.json()` of an httpx response are read by the error summary."""
+    return SimpleNamespace(text='', json=lambda: payload)
 
 
 tool_error = {

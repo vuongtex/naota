@@ -36,35 +36,21 @@ the new store (docs/webhook-platform/rollback.md, webhook_rollback.py).
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import ipaddress
-import json
-import math
-import os
-import re
-import shutil
-import sqlite3
-import sys
-import threading
-import time
-import uuid
+import asyncio, contextlib, ipaddress, json, math, os, re, shutil, sqlite3, sys, threading, time, uuid
 from collections import deque
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+# HTTP surface: the public receiver plus the owner's management routes.
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-import localefmt
-import webhook_actions
-import webhook_auth
-import webhook_rules
-import webhook_secrets
-import webhook_store
-import webhook_worker
+import localefmt  # every message a caller or the owner reads is localised
+# The webhook family: what a hook does, how callers prove who they are, its rules, its stored
+# secrets, its database, and the background runner that drains queued events.
+import webhook_actions, webhook_auth, webhook_rules, webhook_secrets, webhook_store, webhook_worker
 from webhook_auth import hash_token, new_token, token_from_request  # noqa: F401 - re-exported
 
 # Default body cap for one hook (spec section 11: 256 KiB) and the most a hook may raise it to.
@@ -73,13 +59,11 @@ BODY_CEILING = webhook_store.BODY_CEILING
 # How much of the event the AI run gets to read. At 8000 a single-item POSCake order lost its id
 # and total, so a prompt deciding on those fields never saw them. Prompts get compact JSON, the
 # event detail view gets indented JSON.
-PAYLOAD_PROMPT_CHARS = 40000
-PAYLOAD_VIEW_CHARS = 64000
+PAYLOAD_PROMPT_CHARS, PAYLOAD_VIEW_CHARS = 40000, 64000
+# Limits owned by the store and the worker, mirrored here for the routes and the settings page.
 RATE_PER_HOUR = webhook_store.RATE_PER_HOUR
-WORKER_MAX = webhook_worker.WORKER_MAX
-SWEEP_S = webhook_worker.SWEEP_S
-HISTORY_KEEP = 20
-MAX_HOOKS = 100
+WORKER_MAX, SWEEP_S = webhook_worker.WORKER_MAX, webhook_worker.SWEEP_S
+HISTORY_KEEP, MAX_HOOKS = 20, 100  # recent events kept per hook, hooks allowed per brain
 # Longest instruction a "task" hook may carry. Raised to 5000 on 2026-11-21 after 2000 silently
 # chopped long instructions; webhooks.js stops typing at the same length (`WH_TEXT_MAX`).
 TEXT_MAX = 5000
@@ -158,12 +142,13 @@ _SECRET_KEYS = tuple(
 
 @dataclass
 class WebhookDeps:
+    # Hands back the folder that holds the webhook database.
     state_dir: Callable[[], Path]
-    # async run_task(brain, text, level) -> (result, error)
+    # Coroutine taking (brain, text, level); resolves to a (result, error) pair.
     run_task: Callable
-    # async run_workflow(brain, slug, input, level) -> (result, error, needs_input)
+    # Coroutine taking (brain, slug, input, level); resolves to (result, error, needs_input).
     run_workflow: Callable
-    # async send(chat_id, text, viec=..., web=..., brain=..., dedup=...) -> (ok, error)
+    # Coroutine taking (chat_id, text) plus viec/web/brain/dedup keywords; resolves to (ok, error).
     send: Callable
     # request -> "https://host"
     base_url: Callable[[Any], str]

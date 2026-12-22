@@ -195,16 +195,17 @@ class ContextItem:
     id: str
     kind: str
     content: str
-    source_ref: str
+    source_ref: str  # where the text came from, for the source map
     token_cost: int
+    # Scores used to rank items against one another.
     relevance: float
     confidence: float
-    authority: float
+    authority: float  # how much the source itself is believed
     freshness: float
-    required: bool
+    required: bool  # must go in, whatever the ranking
     trust: str
     scope: dict = field(default_factory=dict)
-    conflicts_with: tuple[str, ...] = ()
+    conflicts_with: tuple[str, ...] = ()  # ids of items this one contradicts
     metadata: dict = field(default_factory=dict)
 
 
@@ -213,23 +214,26 @@ class ContextBudget:
     """How many input tokens a capsule may use, the output reserve, and where the limit came from."""
 
     max_input_tokens: int
-    reserved_output_tokens: int
+    reserved_output_tokens: int  # kept free for the answer
+    # Outside limits that may shrink the budget further; None when unknown.
     task_tokens_remaining: Optional[int]
-    rolling_tpm_remaining: Optional[int]
+    rolling_tpm_remaining: Optional[int]  # what is left of the rolling per-minute quota
     latency_deadline_ms: Optional[int]
     monetary_remaining: Optional[float]
     source: str
-    hard_context_known: bool
+    hard_context_known: bool  # the model's real window is known, not guessed
 
 
 @dataclass(frozen=True)
 class TokenEstimate:
-    input_tokens: int
+    """A token count split by part of the request, and how it was obtained."""
+
+    input_tokens: int  # total for the whole request
     system_tokens: int
     user_tokens: int
     tool_tokens: int
     method: str
-    tokenizer_revision: str
+    tokenizer_revision: str  # which counter produced the numbers
     confidence: float
 
 
@@ -239,17 +243,18 @@ class CompileRequest:
 
     task_id: str
     step_id: str
-    objective: str
+    objective: str  # what this step has to achieve, in words
     brain: str
     channel: str
-    provider: str
+    provider: str  # engine family that will receive the capsule
     model: str
     model_kind: str = 'unknown'
+    # Optional limits from the caller; None means not given.
     task_tokens_remaining: Optional[int] = None
     rolling_tpm_remaining: Optional[int] = None
-    latency_deadline_ms: Optional[int] = None
+    latency_deadline_ms: Optional[int] = None  # milliseconds the caller can still wait
     monetary_remaining: Optional[float] = None
-    hard_max_input_tokens: Optional[int] = None
+    hard_max_input_tokens: Optional[int] = None  # overrides the window from the model profile
     reserved_output_tokens: Optional[int] = None
     execution_mode: str = 'shadow'
     # Phase 8 sources (conversation state, recalled memory, a chosen skill) go through the same budget and source
@@ -275,17 +280,19 @@ class CompileRequest:
 
 @dataclass(frozen=True)
 class ContextCapsule:
+    """The compiled result: what goes to the model, and the record of how it was chosen."""
+
     task_id: str
     step_id: str
     path: str
     objective: str
-    instructions: tuple[str, ...]
-    capabilities: tuple[dict, ...]
+    instructions: tuple[str, ...]  # core contract, channel rules, then the chosen items
+    capabilities: tuple[dict, ...]  # tool definitions offered this round
     output_contract: dict
-    source_map: dict
+    source_map: dict  # where each chosen item came from
     budget: ContextBudget
     rendered_request: dict
-    capsule_hash: str
+    capsule_hash: str  # hash that identifies this capsule
     # #1329, filled only when the request asked for `stable_system`: the part of the system prompt that stays the
     # same from one new chat to the next, and the per-turn context blocks that travel with the user message.
     stable_system: str = ''
@@ -295,20 +302,28 @@ class ContextCapsule:
 @dataclass(frozen=True)
 class CompileResult:
     status: str
-    capsule: Optional[ContextCapsule]
+    capsule: Optional[ContextCapsule]  # None when nothing was compiled
     trace_report: dict
 
 
 class TokenizerAdapter(Protocol):
-    def count_text(self, text: str) -> int: ...
+    """Counts tokens the way one provider family does."""
 
-    def count_request(self, system: str, user: str, tools: list[dict]) -> TokenEstimate: ...
+    def count_text(self, text: str) -> int:
+        """Tokens in a plain string."""
 
-    def count_rendered(self, rendered_request: dict) -> TokenEstimate: ...
+    def count_request(self, system: str, user: str, tools: list[dict]) -> TokenEstimate:
+        """Tokens of a request still in parts."""
+
+    def count_rendered(self, rendered_request: dict) -> TokenEstimate:
+        """Tokens of a request already shaped for the provider."""
 
 
 class CapsuleRenderer(Protocol):
-    def render(self, system: str, user: str, tools: list[dict]) -> dict: ...
+    """Turns system, user and tools into the provider's request body."""
+
+    def render(self, system: str, user: str, tools: list[dict]) -> dict:
+        """The request body for these parts."""
 
 
 # ------------------------------------------------------------------------------------------------
@@ -1452,7 +1467,7 @@ class ContextCompiler:
 @dataclass(frozen=True)
 class QualityDecision:
     status: str
-    reasons: tuple[str, ...]
+    reasons: tuple[str, ...]  # short codes, reported as reason_codes
     confidence: float
     response_chars: int
 

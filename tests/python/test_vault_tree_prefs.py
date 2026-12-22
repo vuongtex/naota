@@ -1,16 +1,15 @@
-"""Pinned folders and folders open by default in the Vault tree (server/vault_tree_prefs.py, 2026-11-11).
+"""Vault tree settings kept per brain: which folders are pinned and which start expanded.
 
-python tests/run.py vault_tree_prefs
+Code under test: server/vault_tree_prefs.py (added 11/11/2026). Run with:
+    python tests/run.py vault_tree_prefs
 """
 
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-# The routes write settings.json: point the whole process at a throwaway state folder before config is imported.
+# Saving goes through settings.json, so before config loads every state path is sent to a fresh temp folder.
 _state = tempfile.mkdtemp(prefix='naota-tree-prefs-')
 os.environ['NAOTA_STATE_DIR'] = _state
 os.environ['BRAINS_DIR'] = os.path.join(_state, 'brains')
@@ -134,10 +133,11 @@ with tempfile.TemporaryDirectory() as tmp:
     except (OSError, NotImplementedError):
         print('skip a link pointing outside the brain (no symlink support here)')
 
-    # The two routes, end to end, on a bare app (main.app adds the login and host guards, which are not under test).
+    # Both routes through HTTP. They are mounted on an empty app of their own because main.app
+    # also brings the login and host checks, which this file does not test.
+    import main
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    import main
 
     app = FastAPI()
     app.get('/files/tree-prefs')(main.files_tree_prefs)

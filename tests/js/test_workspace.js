@@ -221,10 +221,10 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
 // ============================================================
 // Icon QUAY ở hàng quy trình đang chạy
 // ============================================================
-// Trước đây mọi hàng quy trình đều đeo icon tĩnh, nên bấm Chạy xong nhìn sang cột trái không
-// biết cái nào đang chạy. Trạng thái đọc THẲNG từ S.tienDo chứ không nuôi cờ riêng - cờ riêng
-// thì phải nhớ tắt ở cả ba đường kết thúc (xong / lỗi / dừng chờ duyệt), quên một đường là
-// icon quay mãi.
+// Hồi trước hàng quy trình nào cũng mang cùng một icon đứng yên, bấm Chạy rồi nhìn cột trái vẫn
+// không biết quy trình nào đang chạy. Trạng thái lấy trực tiếp từ S.tienDo, không giữ một cờ riêng:
+// cờ riêng thì phải tắt ở đủ ba lối ra (xong, lỗi, dừng chờ duyệt), sót một lối là icon quay
+// không bao giờ dừng.
 {
   const S = W.state();
   S.sessionCuaPhien = { 's1': 'viet-bai' };
@@ -286,9 +286,9 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
     focus() {
       this._focus++;
     },
-    // querySelector: veDanhSach dò nút "Xem thêm" vừa vẽ. Trình duyệt thật luôn có hàm này -
-    // thiếu nó ở đây là bộ giả sai, không phải code sai. Trả node giả khi HTML vừa vẽ CÓ id
-    // đó, để phép thử phân trang bấm được vào nút.
+    // veDanhSach gọi querySelector để tìm nút "Xem thêm" nó vừa vẽ. Trình duyệt thật nào cũng có
+    // hàm này, nên nếu thiếu thì lỗi nằm ở đồ giả chứ không ở mã. Khi HTML vừa vẽ có id ấy thì trả
+    // về một node giả, để phép thử phân trang có nút mà bấm.
     querySelector(sel) {
       if (sel === '#wsMore' && this.innerHTML.indexOf('id="wsMore"') !== -1) {
         if (!this._more) this._more = oGia();
@@ -1475,11 +1475,11 @@ check(
 // ============================================================
 // Tab Lich su: MOT danh sach, khong phai hai
 // ============================================================
-// Loi da gap: Lich su cua quy trinh hien dang co 2 lich su. Dung: moi lan chay quy
-// trinh de ra dung MOT hoi thoai, nen "LAN CHAY" va "HOI THOAI" la cung mot viec ke hai lan.
-// Nay chi con danh sach hoi thoai (ban muon cua trang Tro chuyen: co o tim, ghim, sua, xoa,
-// Xem them), con thu RIENG cua lan chay - avatar cac tro ly da phoi hop va trang thai - gan
-// thang vao hang hoi thoai do qua ham trang tri.
+// Loi tung gap: tab Lich su cua mot quy trinh hien hai danh sach. Thuc ra moi lan chay chi sinh
+// ra MOT hoi thoai, nen "LAN CHAY" va "HOI THOAI" chi la mot thu duoc ke lai hai lan.
+// Gio chi giu danh sach hoi thoai (muon tu trang Tro chuyen, du o tim, ghim, sua, xoa, Xem them);
+// phan chi lan chay moi co (anh cac tro ly cung lam, trang thai) duoc ham trang tri dat thang
+// len chinh hang hoi thoai do.
 {
   const vm3 = require('node:vm');
   const src3 = fs.readFileSync(path.join(root, 'dashboard', 'workspace.js'), 'utf8');

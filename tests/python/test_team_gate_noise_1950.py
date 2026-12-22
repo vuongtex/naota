@@ -10,11 +10,7 @@ Uses real files in a throwaway brain; no model, no network.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import os
-import tempfile
-import time
+import asyncio, itertools, os, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,12 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-1950-')
 # Keep the Antigravity config writer inside the brain; it must not touch this machine's HOME.
 os.environ['NAOTA_AGY_MCP_HOME'] = '0'
 
-import agent_jobs  # noqa: E402
-import antigravity_cli  # noqa: E402
-import grok_cli  # noqa: E402
-import own_writes  # noqa: E402
-import tasks  # noqa: E402
-import team_gate  # noqa: E402
+import agent_jobs, antigravity_cli, grok_cli, own_writes, tasks, team_gate  # noqa: E402
 
 failures = []
 

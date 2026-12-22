@@ -1,19 +1,17 @@
-"""Lệnh "/" hệ thống (server/lenh_he_thong.py + các endpoint /slash/* và /sessions/{id}/compact).
+"""Các lệnh "/" của hệ thống: server/lenh_he_thong.py, nhóm endpoint /slash/* và /sessions/{id}/compact.
 
-    python tests/python/test_lenh_he_thong.py        (hoặc: python tests/run.py lenh_he_thong)
+Chạy: python tests/python/test_lenh_he_thong.py  hoặc  python tests/run.py lenh_he_thong
 
-Không cần API key, không chạm mạng: nhà cung cấp là hàm giả, kho phiên là SQLite tạm.
-
-Phủ: khối chỉ dẫn của /plan và /goal (đúng hình dạng để dashboard và tên hội thoại gỡ được),
-hạ mức quyền của lượt /plan xuống `suggest`, /compact ở cả hai họ engine (API: tóm tắt; gói
-thuê bao: xoay mạch native), định dạng cho Telegram, và các endpoint mới.
+Chạy offline, không cần khoá API: nhà cung cấp mô hình được thay bằng hàm giả, phiên lưu trong
+một SQLite tạm. Những gì được canh:
+- khối chỉ dẫn của /plan và /goal giữ đúng khuôn để dashboard và phần đặt tên hội thoại đọc được;
+- lượt /plan bị hạ quyền xuống `suggest`;
+- /compact chạy được ở cả hai nhóm engine (engine API thì tóm tắt, gói thuê bao thì mở mạch native mới);
+- cách trình bày cho Telegram và các endpoint mới.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import asyncio
-import os
-import re
-import tempfile
+import asyncio, os, re, tempfile
 from pathlib import Path
 
 state = tempfile.mkdtemp(prefix='naota-lenh-test-')
@@ -28,12 +26,14 @@ _fails = []
 
 
 def check(name, cond, them=''):
-    print(('ok   ' if cond else 'FAIL ') + name + ((f'  [{them!r}]') if them and not cond else ''))
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    _fails.append(name)
+    print('FAIL ' + name + (f'  [{them!r}]' if them else ''))
 
 
-# ---- 1. Khối /plan: đúng HÌNH DẠNG mà dashboard và tên hội thoại biết gỡ ----
+# ---- 1. /plan: khối phải đúng khuôn để dashboard và phần đặt tên hội thoại tách ra được ----
 kp = L.khoi_ke_hoach()
 check('plan: mở bằng dấu nhận diện', kp.startswith(L.PLAN_MARK))
 check('plan: kết thúc bằng ]\\n\\n (dashboard cắt ở chỗ này)', kp.endswith(']\n\n'))
@@ -369,7 +369,7 @@ check(
 check('Telegram memory: cắt cho vừa một tin', len(L.dinh_dang_bo_nho('x' * 9000, 3000)) < 3200)
 check('Telegram memory: trống thì hướng dẫn', 'memory/MEMORY.md' in L.dinh_dang_bo_nho(''))
 
-# ---- 8. Endpoint mới ----
+# ---- 8. Các endpoint mới qua HTTP ----
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

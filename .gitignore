@@ -129,10 +129,10 @@ server/share_links.json*
 # ---- 3c. Đăng nhập mà kết nối và tài khoản gói để lại ----
 # connector-cred là chỗ vài kết nối (workspace-mcp) tự cất token. purge-trash giữ lại chính các
 # thư mục đó 30 ngày sau khi gỡ kết nối, phòng khi lỡ tay.
-server/connector-home/
-server/connector-files/
 server/connector-cred/
 server/purge-trash/
+server/connector-home/
+server/connector-files/
 # Tài khoản gói phụ (plan_accounts.py): auth.json của Codex, đăng nhập Grok, Claude, token Google
 # của tài khoản Antigravity phụ. install.sh đặt NAOTA_STATE_DIR là server/ nên chúng nằm ngay
 # trong bản clone. plan_bans là danh sách tài khoản bị nhà cung cấp khoá (plan_ban.py).
@@ -172,14 +172,15 @@ server/stt_models.json
 server/stt_gate/
 # Âm thanh mẫu và kết quả của bộ đo nhận giọng nói (tools/stt_bench)
 server/stt_bench/
-# Phần lõi người dùng đã tắt, và các gói mở rộng đã cài
+# Phần lõi người dùng đã tắt, và các gói mở rộng đã cài (thư mục gói, trạng thái, bản đang dựng)
 server/core-off.json
-server/packs/
 server/packs.json*
-server/packs-state/
+server/packs/
 server/packs-staging/
-server/packs-store-cache.json
+server/packs-state/
+# Bản đệm danh sách gói trên Kho và tên các gói dịch vụ
 server/plan-names-cache.json
+server/packs-store-cache.json
 # Đồ thị đệm, tin đã đọc, kết quả thử kết nối
 server/cache/
 server/news_read.json

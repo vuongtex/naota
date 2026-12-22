@@ -31,8 +31,8 @@ from pathlib import Path
 import improvement_loop as L
 from improvement_store import ConflictError
 
-MAX_EXAMPLES = 40
-MAX_EXAMPLES_BYTES = 1_000_000
+# Upper bounds on the examples file the owner keeps next to a skill.
+MAX_EXAMPLES, MAX_EXAMPLES_BYTES = 40, 1_000_000
 MIN_TUNING = 3
 MIN_QUALIFICATION = 10
 MAX_PROMPT_CHARS = 6000

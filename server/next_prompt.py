@@ -27,15 +27,7 @@ CLI turn takes seconds), never two brain completions at once.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import re
-import sys
-import unicodedata
-
-import httpx
-
-import transcript_fix
+import asyncio, hashlib, re, sys, unicodedata, httpx, transcript_fix  # noqa: E401
 
 _API_WAIT_S = 6.0
 _BRAIN_WAIT_S = 25.0

@@ -8,9 +8,7 @@ network addresses are blocked.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import importlib.util
-import json
+import asyncio, importlib.util, json
 from pathlib import Path
 
 import pytest

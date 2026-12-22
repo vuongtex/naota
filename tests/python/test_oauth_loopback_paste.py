@@ -21,13 +21,7 @@ still rolling out its beta. The checks:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import sys
-import tempfile
-import urllib.parse
+import asyncio, json, os, re, sys, tempfile, urllib.parse
 from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-oauth-loop-')
@@ -37,9 +31,7 @@ try:
 except Exception:
     pass
 
-import mcp_catalog  # noqa: E402
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
+import mcp_catalog, mcp_store, oauth_mcp  # noqa: E402
 
 problems = []
 

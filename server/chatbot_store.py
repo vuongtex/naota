@@ -14,12 +14,7 @@ The original design note is bot-chuyen-trach-spec.
 
 from __future__ import annotations
 
-import json
-import os
-import re
-import threading
-import time
-import uuid
+import json, os, re, threading, time, uuid  # noqa: E401
 from typing import Any
 
 import bot_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
@@ -1329,10 +1324,11 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
     if not name:
         return None, localefmt.chu('Thiếu tên bot', 'Missing bot name')
     agent_slug = str(field('agent_slug') or '').strip()
-    if not agent_slug:
-        return None, _loi(LOI_THIEU_AGENT)
-    if not _agent_slug_ok(agent_slug):
-        return None, _loi(LOI_SLUG_AGENT)
+    slug_problem = (
+        LOI_THIEU_AGENT if not agent_slug else None if _agent_slug_ok(agent_slug) else LOI_SLUG_AGENT
+    )
+    if slug_problem:
+        return None, _loi(slug_problem)
     own_brain = str(field('brain') or '').strip()
     if not own_brain:
         return None, localefmt.chu('Thiếu bộ não riêng của bot', "Missing the bot's own brain")

@@ -37,13 +37,7 @@ well is measured by stt_gate rather than guessed.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
-import os
-import re
-import sys
-import time
+import asyncio, hashlib, json, os, re, sys, time  # noqa: E401
 from pathlib import Path
 
 # The model each vendor starts from, and falls back to when a discovered one fails.

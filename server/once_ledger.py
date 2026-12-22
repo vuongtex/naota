@@ -29,14 +29,7 @@ is disabled, and dragging all of it into every background job would be a big ris
 change.
 """
 
-import hashlib
-import json
-import re
-import secrets
-import sqlite3
-import threading
-import time
-import unicodedata
+import hashlib, json, re, secrets, sqlite3, threading, time, unicodedata  # noqa: E401
 from collections.abc import Awaitable, Callable
 from functools import wraps
 from pathlib import Path
@@ -85,15 +78,10 @@ _OWNER_CONFIRMED = 'Chủ xác nhận thao tác này đã được thực hiện
 
 _TABLE = """
 CREATE TABLE IF NOT EXISTS writes (
-    fp TEXT PRIMARY KEY,
-    job TEXT NOT NULL,
-    tool TEXT NOT NULL,
-    target TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL,
-    result TEXT NOT NULL DEFAULT '',
-    boot TEXT NOT NULL DEFAULT '',
-    started_at REAL NOT NULL,
-    finished_at REAL NOT NULL DEFAULT 0
+    fp TEXT PRIMARY KEY, job TEXT NOT NULL, tool TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT '', boot TEXT NOT NULL DEFAULT '',
+    started_at REAL NOT NULL, finished_at REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_writes_job ON writes(job, status);
 """

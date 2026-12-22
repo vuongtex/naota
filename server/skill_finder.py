@@ -36,24 +36,14 @@ just means no suggestion.
 
 from __future__ import annotations
 
-import json
-import math
-import os
-import re
-import sys
-import tempfile
-import threading
-import time
-import unicodedata
+import json, math, os, re, sys, tempfile, threading, time, unicodedata  # noqa: E401
 from collections import Counter
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from functools import wraps
 from pathlib import Path
 
-import section_select
-import skill_router
-import tool_finder
+import section_select, skill_router, tool_finder  # noqa: E401
 
 # ---- Tuning ------------------------------------------------------------------------------------
 # Measured with tools/skill_routing_bench.py on two sets: the synthetic 44-skill brain of
@@ -461,9 +451,10 @@ class SkillDoc:
     when: str = ''
     headings: tuple = ()
     learned: tuple = ()
+    # scoring data: weighted term counts, their total, and the words of the slug and name
+    length: float = 1.0
     tf: Counter = field(default_factory=Counter)
     name_words: frozenset = frozenset()
-    length: float = 1.0
     exact: tuple = ()  # multi-word folded slug/name: a request that contains it names the skill
     whole: tuple = ()  # folded slug/name of any length: a request that is only the name
 
@@ -1171,7 +1162,6 @@ def forget(root, slug: str, text: str = '') -> bool:
 def reset_memory() -> None:
     """Drop all in-process state (tests)."""
     with _STATE_LOCK:
-        _PENDING.clear()
-        _LOADED.clear()
-        _STATE.clear()
+        for held in (_STATE, _LOADED, _PENDING):
+            held.clear()
     clear_cache()

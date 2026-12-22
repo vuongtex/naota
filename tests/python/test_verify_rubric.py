@@ -9,9 +9,7 @@ engine, and the prompt it really sent is read back.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-rubric-'))
 
@@ -266,8 +264,10 @@ def test_the_loop_verify_run_sends_the_rubric(tmp_path, mode, note):
             return True
 
         async def query(self, prompt):
+            # Each call takes the next scripted reply; past the script the CLI goes quiet.
+            reply = scripted_answers.pop(0) if scripted_answers else ''
             prompts.append(prompt)
-            yield {'type': 'final', 'content': scripted_answers.pop(0) if scripted_answers else ''}
+            yield {'type': 'final', 'content': reply}
 
     def make_cli(loop, cwd, sysprompt, for_verify=False, **_k):
         cli_roles.append((sysprompt, for_verify))

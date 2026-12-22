@@ -30,13 +30,13 @@ SKILL_SLUG = 'bao-gia-cua'
 
 SKILL = """---
 name: bao-gia-cua
-description: Viết báo giá cửa cho khách của cửa hàng
 group: Sales
+description: Soạn báo giá cửa gửi khách của cửa hàng
 ---
-Khi khách hỏi giá, viết báo giá ngắn gọn bằng tiếng Việt:
-- Liệt kê từng sản phẩm: tên, số lượng, đơn giá, thành tiền.
-- Ghi tổng cộng.
-- Lời chào lịch sự ở cuối.
+Khách hỏi giá thì trả lời bằng một báo giá ngắn, viết tiếng Việt:
+- Mỗi sản phẩm một dòng gồm tên, số lượng, đơn giá và thành tiền.
+- Có một dòng tổng cộng.
+- Cuối thư chào khách cho lịch sự.
 """
 
 PRICES = {

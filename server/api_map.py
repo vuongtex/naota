@@ -21,22 +21,10 @@ Guarantees (checked by tests/python/test_api_map.py, section B):
 
 from __future__ import annotations
 
-import asyncio
-import collections
-import contextlib
-import json
-import os
-import re
-import threading
-import time
-import unicodedata
-import weakref
+import asyncio, collections, contextlib, json, os, re, threading, time, unicodedata, weakref
 from urllib.parse import urlsplit
 
-import api_spec
-import config
-import http_api_mcp
-import localefmt
+import api_spec, config, http_api_mcp, localefmt
 
 MAP_DIR = config.STATE_DIR / 'api_maps'
 MAX_MAP_BYTES = 8_000_000

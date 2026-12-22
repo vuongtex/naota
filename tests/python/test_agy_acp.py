@@ -9,18 +9,12 @@ measured protocol, and against _fake_agy_stream.py for the fallback."""
 
 from _paths import ROOT, main_family_source  # noqa: F401
 
-import asyncio
-import json
-import sys
-import time
+import asyncio, json, sys, time
 from pathlib import Path
 
 import pytest
 
-import agy_acp
-import antigravity_cli as agy
-import claude_cli
-import warm_pool
+import agy_acp, antigravity_cli as agy, claude_cli, warm_pool
 
 FAKE_ACP = str(Path(__file__).with_name('_fake_agy_acp.py'))
 FAKE_STREAM = str(Path(__file__).with_name('_fake_agy_stream.py'))
@@ -472,8 +466,7 @@ def _turn_key(tmp_path):
 # tool read as "no turn". The turn key is valid while the turn runs and for nobody after it, and the
 # warm process keeps the same key for the next turn.
 def test_hub_tools_know_the_owner_turn_and_nobody_between_turns(tmp_path, env):
-    import self_upgrade
-    import turn_context
+    import self_upgrade, turn_context
 
     async def one(agy_cli, run_turn):
         tok = turn_context.bind(run_turn)

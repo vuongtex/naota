@@ -2,8 +2,9 @@
 
        node tests/js/test_session_lost_signin.js
 
-   Reported 2026-11-10: chat images went blank on the owner's PC tab. The 30-day session had expired; chat kept working
-   over the open WebSocket while every HTTP call, images included, got 401 with no visible sign. fetch-gop.js now raises
+   Seen on 2026-11-10: on the owner's PC tab the pictures in chat turned empty. Its 30-day session had run out, yet
+   the open WebSocket still carried chat, so nothing looked wrong while each HTTP request (pictures too) came back
+   401. fetch-gop.js now raises
    "naota:unauthorized" on a same-origin 401 outside /auth/*, and app.js answers it with the same /auth/status check it
    already runs when the socket is refused. */
 const fs = require('fs');

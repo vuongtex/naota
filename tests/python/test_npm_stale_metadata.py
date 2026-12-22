@@ -14,15 +14,10 @@ The fix pinned here: a start that fails this way marks the following start to us
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import sys
-import tempfile
+import asyncio, sys, tempfile
 from pathlib import Path
 
-import connect_health
-import mcp_client
-import npx_cache
-import zalo_cli
+import connect_health, mcp_client, npx_cache, zalo_cli
 
 ETARGET = (
     'npm error code ETARGET\n'
@@ -34,8 +29,7 @@ ETARGET = (
 # --prefer-online it answers the MCP handshake and offers a single tool.
 FAKE_NPX_SOURCE = (
     r"""
-import json
-import sys
+import json, sys
 
 
 def reply(request, result):

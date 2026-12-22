@@ -57,14 +57,12 @@ NAMED_IDS = (
 
 class ComparisonPlanTests(unittest.TestCase):
     def setUp(self):
-        self.h = fixtures.ExperimentTests()
-        self.h.setUp()
-        self.addCleanup(self.h.doCleanups)
-        self.f = self.h.f
-        self.owner = self.h.owner
-        self.assets = self.h.assets
-        self.store = self.h.store
-        self.host = self.h.h.host
+        fixture = fixtures.ExperimentTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.h, self.f, self.owner = fixture, fixture.f, fixture.owner
+        self.assets, self.store = fixture.assets, fixture.store
+        self.host = fixture.h.host
         packs = self.f.root / 'packs'
         self.authoring = improvement_skill_candidates.SkillCandidates(
             self.assets, pack_state_dir=packs

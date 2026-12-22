@@ -1,10 +1,10 @@
-/* Lệnh "/" hệ thống của khung chat web (dashboard/chat-lenh.js + chat-slash.js). Chạy:
+/* Lệnh hệ thống gõ bằng "/" trong khung chat web (dashboard/chat-lenh.js và chat-slash.js).
  *
- *     node tests/js/test_chat_lenh.js
+ * Chạy:  node tests/js/test_chat_lenh.js
  *
- * Không cần trình duyệt: chỉ kiểm HÀM THUẦN (nhận diện lệnh, quyết định vòng /goal, định dạng
- * kết quả) và các ràng buộc giữa các file phải nói cùng một thứ (khoá i18n, dấu nhận diện khối
- * chỉ dẫn giữa JS và Python).
+ * Không mở trình duyệt. File này chỉ gọi các hàm thuần: nhận ra lệnh, quyết vòng /goal có chạy tiếp không,
+ * định dạng kết quả. Ngoài ra kiểm các file phải khớp nhau: khoá i18n, và dấu đánh dấu khối chỉ dẫn mà
+ * cả JS lẫn Python cùng dùng.
  */
 const fs = require('fs');
 const path = require('path');

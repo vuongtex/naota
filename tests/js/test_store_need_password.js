@@ -28,13 +28,14 @@ function fakeElement(tag) {
   return element;
 }
 
+const nothing = () => null;
 const fakeDocument = {
-  activeElement: null,
-  getElementById: () => null,
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  createElement: fakeElement,
   body: { appendChild() {} },
+  createElement: fakeElement,
+  activeElement: null,
+  getElementById: nothing,
+  querySelector: nothing,
+  querySelectorAll: () => [],
 };
 
 let navigatedTo = '';

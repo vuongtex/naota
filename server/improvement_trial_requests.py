@@ -7,21 +7,23 @@ data, so no error raised here ever quotes them.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from contextlib import contextmanager
 import json
 import math
 import re
-from collections.abc import Mapping
-from contextlib import contextmanager
 
 from starlette.requests import Request
 
+from improvement_blobs import MAX_ASSET_BYTES
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_blobs import MAX_ASSET_BYTES
 
+# How large and how deeply nested a request body may be before it is refused.
 MAX_BODY_BYTES = 2 * MAX_ASSET_BYTES
 MAX_JSON_DEPTH = 32
 MAX_JSON_NODES = 100_000
+# The longest timeout an owner may ask for, in seconds.
 MAX_TIMEOUT_SECONDS = 300
 _INT64_LIMIT = 2**63
 _LARGEST_INT = _INT64_LIMIT - 1

@@ -7,11 +7,7 @@ builders from here (``trace``, ``delivery``, ``query_policy``, ``TOOLS``, ``PURP
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib
-import subprocess
-import unittest
+import copy, hashlib, importlib, subprocess, unittest
 
 from improvement_store import _hash, _json
 import test_improvement_native_observation as G

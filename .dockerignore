@@ -90,9 +90,9 @@ server/push_subs.json
 # connector-cred chứa token mà vài kết nối (workspace-mcp) tự cất; purge-trash giữ các thư mục
 # đó thêm 30 ngày sau khi gỡ kết nối. accounts/ là đăng nhập của tài khoản gói phụ (Codex, Grok,
 # Claude, token Google), plan_bans là danh sách tài khoản bị nhà cung cấp khoá.
-server/connector-home/
-server/connector-files/
 server/connector-cred/
+server/connector-files/
+server/connector-home/
 server/purge-trash/
 server/accounts/
 server/plan_bans.json*
@@ -100,11 +100,11 @@ server/channel_accounts.json
 server/chatbots.json
 
 # MCP và plugin
-server/.oauth_mcp.json
-server/.mcp_config.json
-server/.mcp_hub_*.json
 server/mcp_servers.json
 server/mcp_servers.v1.bak.json
+server/.mcp_config.json
+server/.mcp_hub_*.json
+server/.oauth_mcp.json
 server/mcp_audit.jsonl*
 server/plugins.json
 server/plugins/
@@ -115,12 +115,12 @@ server/tools/
 
 # Lựa chọn riêng của từng máy: phần lõi đã tắt, gói mở rộng đã cài
 server/core-off.json
-server/packs/
-server/packs.json*
-server/packs-state/
-server/packs-staging/
-server/packs-store-cache.json
 server/plan-names-cache.json
+server/packs.json*
+server/packs/
+server/packs-staging/
+server/packs-state/
+server/packs-store-cache.json
 
 # Cấu hình vòng lặp, tự học, số đo
 server/loop_config.json

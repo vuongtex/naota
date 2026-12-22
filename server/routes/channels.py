@@ -22,17 +22,13 @@ and `account_key`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from fastapi import APIRouter, Form
 from fastapi.responses import JSONResponse
 
-import channel_accounts
-import channels
-import chatbot_store
-import conversations
-import localefmt
+import channel_accounts, channels, chatbot_store, conversations, localefmt  # noqa: E401
 
 router = APIRouter()
 
@@ -300,8 +296,7 @@ async def _unsubscribe_meta_page(account_id: str) -> dict:
     if account.get('channel') != 'messenger':
         return {}
     try:
-        import httpx
-        import messenger_bot
+        import httpx, messenger_bot  # noqa: E401
 
         creds = messenger_bot.split_credentials(channel_accounts.get_token(account_id))
         if not (creds.get('page_id') and creds.get('access_token')):

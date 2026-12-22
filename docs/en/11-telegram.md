@@ -176,10 +176,10 @@ Limits and behaviour:
 On the dashboard, when Naota must ask about something important (which period, which shop...), it shows buttons. Telegram is plain text with no such buttons, so Naota turns the choices into **a question and a numbered list** (up to 4 choices):
 
 ```
-Which period do you want revenue for?
+Revenue for which period?
 1. This week
 2. This month
-3. Compare with last month
+3. This month against last month
 ```
 
 Answer with just the number, for example `2`, or write what you want in words. Naota reads the number in light of the question it just asked, so you need no special format.

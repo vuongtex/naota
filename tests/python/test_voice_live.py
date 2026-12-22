@@ -1,17 +1,14 @@
-"""Nhà cung cấp nghe nói thẳng (server/voice_live.py) - Voice V2 bậc Live.
+"""Voice V2, bậc Live: các nhà cung cấp nghe và nói trực tiếp trong server/voice_live.py.
 
-    python tests/run.py voice_live
+Chạy riêng: python tests/run.py voice_live
 
-Không chạm mạng: chỉ test hàm THUẦN dựng và dịch thông điệp của hai nhà cung cấp, chuyển mẫu
-16k -> 24k, và make_provider đọc cài đặt. Thêm nhà cung cấp thứ ba thì thêm một khối ở đây.
+File này không gọi mạng. Nó chỉ kiểm các hàm thuần: dựng thông điệp gửi đi và đọc thông điệp nhận về
+của từng nhà cung cấp, đổi tần số mẫu từ 16k lên 24k, và việc make_provider chọn theo cài đặt.
+Có nhà cung cấp mới thì viết thêm một nhóm kiểm cho nó ở đây.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import array
-import base64
-import json
-import os
-import tempfile
+import array, base64, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-vlive-'))
 

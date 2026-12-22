@@ -2,10 +2,7 @@
 nested paging link."""
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import copy
-import importlib.util
-import json
+import asyncio, copy, importlib.util, json
 from urllib.parse import parse_qs, urlsplit
 
 from graph_output import sanitize_graph_output

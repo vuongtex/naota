@@ -19,20 +19,11 @@ What the fix guarantees:
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import json
-import os
-import tempfile
+import asyncio, base64, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tool-images-'))
 
-import config  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import tool_images  # noqa: E402
+import config, mcp_catalog, mcp_client, mcp_hub, mcp_store, tool_images  # noqa: E402
 import tool_result_shaper as shaper  # noqa: E402
 
 failures = []

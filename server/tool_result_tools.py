@@ -17,21 +17,13 @@ the write.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import hashlib
-import json
-import os
-import re
-import time
+import asyncio, contextlib, hashlib, json, os, re, time  # noqa: E401
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Optional
 
-import tool_result_query as query
-import tool_result_shaper as shaper
-import tool_result_store as store
+import tool_result_query as query, tool_result_shaper as shaper, tool_result_store as store  # noqa: E401
 
 TOOL = shaper.QUERY_TOOL
 
@@ -564,8 +556,7 @@ async def _note_answer(name: str, args: dict, ref: str, answer: str) -> None:
     import mcp_hub
 
     await asyncio.to_thread(mcp_hub.note_query_answer, name or TOOL, len(answer))
-    import job_recipes
-    import turn_context
+    import job_recipes, turn_context  # noqa: E401
 
     job = str((turn_context.current() or {}).get('job') or '')
     if job and shaper.audience() == 'model':

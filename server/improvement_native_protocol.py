@@ -11,15 +11,10 @@ that a message is bad but never which rule failed.
 
 from __future__ import annotations
 
-import base64
-import binascii
-import hashlib
-import json
-import math
-import re
-import struct
+import base64, binascii, hashlib, json, math, re, struct
 
-MAX_PRIVATE_BYTES = 8 * 1024 * 1024
+# Ceiling for one private frame: 8 MiB.
+MAX_PRIVATE_BYTES = 8 << 20
 _PURPOSES = ('adapter_version', 'auth_status', 'sdk_version', 'query')
 _ENV_PATHS = frozenset(
     (

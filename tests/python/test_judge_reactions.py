@@ -1,27 +1,23 @@
-"""Members put an emoji on a team message on their own, the judge deciding.
+"""Team members may react with an emoji to someone else's message, when the judge says so.
 
     python tests/run.py judge_reactions -v
 
-Assistants and team members may put a reaction on other people's messages on their own, the judge deciding whether
-to; only the owner's reactions teach, never an assistant's.
-
-- The judge batch that already runs carries one more field per member, `react`; no extra model call.
-- An emotional message ("cảm ơn", "tuyệt vời", an emoji) is a signal of its own while the team has reactions on.
-- The host puts at most `react_k` members' emoji on one message (default 2, 0 = off), higher score first, never on the
-  member's own message, never over a reaction the member already has there.
-- An assistant's emoji teaches nothing: no wake reason, no judge label, no pulse signal, and a bare emoji never shows
-  in a teammate's next turn as feedback.
+Rules pinned below (only the owner's own reactions ever teach anything):
+- no new model call: the judge batch already running gains a `react` field for each member;
+- while reactions are on for a team, an emotional message ("cảm ơn", "tuyệt vời", or just an emoji)
+  counts as a signal by itself;
+- per message the host places emoji from at most `react_k` members (2 by default, 0 turns it off),
+  best score first, skipping the member's own message and any message they already reacted to;
+- an emoji placed by an assistant is inert: it wakes nobody, gets no judge label, feeds no pulse, and
+  a reaction alone is never passed to a teammate's next turn as feedback.
 """
 
-import json
-import os
+import json, os
 
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
 from _judge_world import World, check, finish, keys_in  # noqa: E402
-import agent_judge as AJ  # noqa: E402
-import agent_ledger as AL  # noqa: E402
-import team_store  # noqa: E402
+import agent_judge as AJ, agent_ledger as AL, team_store  # noqa: E402
 
 ROLES = {
     'lan': 'Điều phối',

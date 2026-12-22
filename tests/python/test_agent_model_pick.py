@@ -6,31 +6,27 @@ Before, every new assistant sat on "Default".
 
 Simulated:
 
-  1. The work tier read from an assistant: code, data, finance, research are heavy; marketing, sales, customer care
-     are standard; translation and notes are light.
-  2. The card: the first card of the usage order that is signed in and that an assistant runs on. Claude picks the
-     line of the tier (Opus, Sonnet, Haiku); every other card keeps its own model. A thinking level only when the
-     assistant has none.
-  3. Every way a new assistant appears: the Partners form, a Store pack (the ledger still sees the pack's file, an
-     update keeps the pick, an uninstall removes it), Naota in chat (after the turn), a team chat, self-learning.
-  4. What is never touched: an assistant that already has a model, editing one back to "Default", Naota Core, and a
-     machine with no card an assistant can run (it stays on "Default").
+  1. Tier from the assistant's kind of work. Heavy: code, data, finance, research. Standard: marketing, sales,
+     customer care. Light: translation, notes.
+  2. Which card: walking the usage order, the first card that is signed in and can run an assistant wins. On Claude
+     the tier picks Opus, Sonnet or Haiku; any other card stays on its own model. A thinking level is set only if the
+     assistant had none.
+  3. All the places a new assistant comes from: the Partners form; a Store pack (the ledger still finds the pack's
+     file, an update keeps the choice, an uninstall drops it); Naota in chat, once the turn ends; a team chat;
+     self-learning.
+  4. Left alone every time: an assistant that already names a model, one edited back to "Default", Naota Core, and
+     a machine where no card can run an assistant (everything stays on "Default").
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import json
-import os
-import tempfile
+import json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-model-pick-')
 BR = Path(tempfile.mkdtemp(prefix='naota-agent-model-pick-brain-')).resolve()
 (BR / 'agents').mkdir()
 
-import main  # noqa: E402
-import agent_model_pick as amp  # noqa: E402
-import config as cfgmod  # noqa: E402
-import pack_vault  # noqa: E402
+import main, agent_model_pick as amp, config as cfgmod, pack_vault  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 fails: list[str] = []
@@ -319,10 +315,12 @@ async def _fake_models(prov):
 
 async def _fake_ask(prompt):
     asked.append(prompt)
-    return '{"ladder": ["gpt-5.5-luna", "gpt-5.5-vela", "gpt-5.5"], "light": "gpt-5.5-luna", "mid": "gpt-5.5-vela"}'
+    ladder = ['gpt-5.5-luna', 'gpt-5.5-vela', 'gpt-5.5']
+    return json.dumps({'ladder': ladder, 'light': ladder[0], 'mid': ladder[1]})
 
 
-main._auto_background_models, main._auto_background_ask = _fake_models, _fake_ask
+main._auto_background_ask = _fake_ask
+main._auto_background_models = _fake_models
 cfgmod.update_settings(
     {
         'model': {

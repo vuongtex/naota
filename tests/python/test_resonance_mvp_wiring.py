@@ -8,21 +8,14 @@ ledger and the real SQLite store. No model is called: the brain is stood in for 
 tool directly, the way an engine would.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, sys, tempfile, time
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-resonance-m2w-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
 
-import luot_dang_chay as ledger  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import luot_dang_chay as ledger, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 

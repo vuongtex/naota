@@ -33,10 +33,7 @@ careless edit would throw it wide open:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile  # noqa: E401
 
 _STATE = tempfile.mkdtemp(prefix='naota-mucquyen-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
@@ -213,8 +210,7 @@ check(
 
 
 # Part 3: a turn takes the right path, and fails closed.
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
+import main, mcp_hub  # noqa: E401,E402
 
 BOT = {
     'id': 'bot_x',
@@ -332,10 +328,9 @@ class FakeAdminEngine:
         # Codex takes its thinking level as `-c model_reasoning_effort=...` here
         # (claude_cli.CodexCLI). Since the default level became "high", a turn
         # with no settings reaches that code, as it does on a real machine.
-        self.extra_config = []
-        self.effort = None
+        self.extra_config, self.effort = [], None
 
-    def is_available(self):
+    def is_available(self) -> bool:
         return True
 
     async def query(self, prompt):

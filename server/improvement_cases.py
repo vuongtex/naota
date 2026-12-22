@@ -14,18 +14,14 @@ claimed once and consumed once. The SQL below keeps those rules inside one trans
 
 from __future__ import annotations
 
-import json
-import re
-import secrets
-import sqlite3
-import time
+import json, re, secrets, sqlite3, time
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime  # parsing snapshot capture times
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import improvement_store as IM
-from improvement_blobs import MAX_ASSET_BYTES
+from improvement_blobs import MAX_ASSET_BYTES  # snapshot blobs share the revision size cap
 
 _HASH = re.compile(r'[0-9a-f]{64}')
 _ID = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}')

@@ -10,17 +10,11 @@ the Resonance gate accepts a Codex link only while `codex_is_text_only` holds.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import copy
-import os
-import tempfile
-import types
+import copy, os, tempfile, types  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-text-only-'))
 
-import aux_engine  # noqa: E402
-import claude_cli  # noqa: E402
-import resonance as R  # noqa: E402
-import team_engine  # noqa: E402
+import aux_engine, claude_cli, resonance as R, team_engine  # noqa: E401,E402
 from claude_cli import CodexCLI, codex_is_text_only, codex_text_only  # noqa: E402
 
 fails: list[str] = []

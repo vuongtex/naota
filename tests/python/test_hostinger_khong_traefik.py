@@ -19,11 +19,7 @@ ports were free, idle beside a container that owned 80/443.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
+import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 import yaml

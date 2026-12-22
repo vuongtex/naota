@@ -6,10 +6,8 @@ Không gọi model: engine của lượt nhóm được thay bằng engine giả
 trong test thay vì tạo task nền.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-api-')
@@ -707,8 +705,7 @@ check(
 )
 
 # Vòng nền: cài mới (chưa có team.sqlite3 lúc khởi động) thì KHÔNG chạy phục hồi về sau, kẻo chặn nhầm việc đang chạy.
-import dataclasses  # noqa: E402
-import team_api  # noqa: E402
+import dataclasses, team_api  # noqa: E402
 
 fresh_path = Path(tempfile.mkdtemp(prefix='team-fresh-')) / 'team.sqlite3'
 api2 = team_api.TeamApi(dataclasses.replace(api.deps, store_path=fresh_path, spawn=spawned.append))

@@ -1,10 +1,7 @@
 """The owner's HTTP routes for opt-in quality contracts and read-only usage, on fake engines only."""
 
 import _paths  # noqa: F401  (server/ on sys.path, test switches on)
-import asyncio
-import os
-import tempfile
-import unittest
+import asyncio, os, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -49,9 +46,9 @@ def drop_notification(*args):
 class QualityRoutes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # The team API must never start real background work or send notices while these run.
+        TEAM_API.deps.spawn, TEAM_API.deps.notify = close_without_running, drop_notification
         cls.client = TestClient(main.app, base_url='http://127.0.0.1:8080')
-        TEAM_API.deps.spawn = close_without_running
-        TEAM_API.deps.notify = drop_notification
 
     def setUp(self):
         self.own_brain = f'?brain={BRAIN}'

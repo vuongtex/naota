@@ -15,9 +15,11 @@ from types import SimpleNamespace
 
 import improvement_harness2_compose as round_text
 from improvement_blobs import MAX_ASSET_BYTES
+# Pure validators and canonical encoders; none of these do I/O.
 from improvement_cases import _fields, _text
 from improvement_experiment_protocol import _id, _digest
 from improvement_generation_protocol import input_bytes
+# Body layout and patch rules for the skill being composed.
 from improvement_skill_patch import body_layout, validate_body_patch, _FIELDS as PATCH_FIELDS
 from improvement_store import _hash, _json
 

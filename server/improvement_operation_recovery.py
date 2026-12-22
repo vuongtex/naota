@@ -11,6 +11,7 @@ import time
 
 import improvement_store
 from improvement_experiment_protocol import definition
+# Execution ownership, the terminal states and the workspace cleanup failure to watch for.
 from improvement_operation_execution import OperationExecution
 from improvement_operation_schema import TERMINAL
 from improvement_operation_workspace import OperationWorkspaceCleanupError

@@ -11,23 +11,15 @@ gọi, và kết quả nào được phép dùng.
 Ngân sách và bộ đếm thử lại (T5 đến T9, T47 đến T54, T61 đến T67) nằm ở test_resonance_a5_budget.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import sqlite3
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, importlib.util, json, os, sqlite3, tempfile
 from pathlib import Path
 
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-a5-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import resonance as R, resonance_heartbeat as HB, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 import _resonance_team as T  # noqa: E402
 
 failures = []

@@ -1,17 +1,13 @@
 """A single true infrastructure retry is allowed; model output is never retried for a nicer answer."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import importlib.util
-import sqlite3
-import unittest
+import asyncio, importlib.util, sqlite3, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store as improvement_store_mod
-from improvement_operation_runner import OperationRunner
 from improvement_operation_adapter import ClaudeOperationAdapter
 import test_improvement_operation_execution as fixtures_mod
+import improvement_store as improvement_store_mod
+from improvement_operation_runner import OperationRunner
 import test_improvement_operation_results as profile_mod
 
 

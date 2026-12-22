@@ -24,23 +24,11 @@ does not need an image library.
 
 from __future__ import annotations
 
-import base64
-import io
-import json
-import os
-import re
-import shutil
-import subprocess
-import threading
-import time
-import uuid
+import base64, io, json, os, re, shutil, subprocess, threading, time, uuid  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 
-import localefmt
-import mcp_catalog
-import mcp_store
-import winproc
+import localefmt, mcp_catalog, mcp_store, winproc  # noqa: E401
 from config import STATE_DIR
 
 # The first run also downloads the package, hence more time than Zalo's 180 seconds.

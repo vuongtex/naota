@@ -16,13 +16,7 @@ Offline: an httpx.MockTransport stands in for Zalo's OAuth and OpenAPI hosts. Gu
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import hashlib
-import json
-import os
-import sys
-import tempfile
+import asyncio, base64, hashlib, json, os, sys, tempfile
 from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-oa-oauth-')
@@ -34,8 +28,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import zalo_oa_bot as zo  # noqa: E402
-import zalo_oa_oauth as zoo  # noqa: E402
+import zalo_oa_bot as zo, zalo_oa_oauth as zoo  # noqa: E402
 
 failures = []
 
@@ -258,8 +251,7 @@ input_checks()
 callback_flow()
 
 # ---- The HTTP routes -----------------------------------------------------------------------------
-import channel_accounts  # noqa: E402
-import main  # noqa: E402
+import channel_accounts, main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 http = TestClient(

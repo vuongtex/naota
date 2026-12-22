@@ -28,13 +28,8 @@ confirmed on a real POSCake account; see docs/webhook-platform/poscake-migration
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import json
-import math
-import secrets as _rand
-import time
+import base64, hashlib, hmac, json, math, time
+import secrets as _rand  # nonce source, aliased so it never shadows a local named secrets
 from typing import Any, Optional
 from urllib.parse import parse_qs
 

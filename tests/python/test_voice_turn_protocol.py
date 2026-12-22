@@ -2,8 +2,7 @@
 "yes" counts as a mere acknowledgement only after an answer that asked the user for nothing."""
 
 from _paths import ROOT, SERVER  # noqa
-import tempfile
-import unittest
+import tempfile, unittest
 from pathlib import Path
 import sessions
 

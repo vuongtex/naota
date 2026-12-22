@@ -33,10 +33,13 @@ check(
     A.clampButtonHtml(true).includes(vi['app.show_less']),
 );
 
-// The toggle, on a fake bubble.
+// Bấm thu / mở trên một bong bóng giả: classList chỉ cần contains và toggle.
 function cls(init) {
-  const set = new Set(init);
-  return { contains: (c) => set.has(c), toggle: (c) => (set.has(c) ? set.delete(c) : set.add(c)) };
+  const on = new Set(init);
+  return {
+    contains: (name) => on.has(name),
+    toggle: (name) => (on.has(name) ? on.delete(name) : on.add(name)),
+  };
 }
 const utext = { classList: cls(['utext', 'clamped']) };
 const bubble = { querySelector: (s) => (s === '.utext' ? utext : null) };

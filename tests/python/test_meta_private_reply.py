@@ -21,19 +21,14 @@ Ordered by how much a break would hurt:
 
 import _paths  # noqa: E402,F401  (puts server/ on sys.path)
 
-import contextlib
-import os
-import sys
-import tempfile
+import contextlib, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-meta-priv-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts  # noqa: E402
-import conversations  # noqa: E402
-import messenger_bot  # noqa: E402
+import channel_accounts, conversations, messenger_bot  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 

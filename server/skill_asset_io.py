@@ -5,9 +5,7 @@ underneath it.
 inside the skill root, within the size limit. On POSIX the path is walked one directory handle at a
 time; on Windows the kernel is asked where the open handle actually points."""
 
-import contextlib
-import os
-import stat
+import contextlib, os, stat  # noqa: E401
 from pathlib import Path
 
 # The OSError codes callers see (and log) when a source cannot be trusted.
@@ -32,8 +30,7 @@ def _strip_long_prefix(value: str) -> str:
 
 
 def _windows_descriptor_path(descriptor: int) -> Path:
-    import ctypes
-    import msvcrt
+    import ctypes, msvcrt  # noqa: E401
     from ctypes import wintypes
 
     kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)

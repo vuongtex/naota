@@ -6,14 +6,13 @@ must not write a single byte.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import unittest
+import copy, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import test_improvement_native_decision_store as store_fixture
-import improvement_store
 from improvement_blobs import AssetUnavailable
+import improvement_store
+import test_improvement_native_decision_store as store_fixture
 
 FOREIGN_SCOPE = '8' * 64
 TAMPER_ERRORS = (ValueError, improvement_store.ConflictError, AssetUnavailable)

@@ -10,9 +10,7 @@ Run: python tests/python/test_backup_raw_kept_out.py (needs git, uses a local fi
 network)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import subprocess
-import sys
-import tempfile
+import subprocess, sys, tempfile
 from pathlib import Path
 
 import git_brain as git_brain_mod  # noqa: E402

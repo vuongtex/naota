@@ -6,8 +6,7 @@ them. The "normal" preset has to send exactly the payload sent before these opti
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import unittest
+import asyncio, unittest
 
 import voice_live
 

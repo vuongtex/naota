@@ -11,11 +11,7 @@ Also: the 1,024-character description limit in studio.js has to equal the router
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import io
-import re
-import sys
-import tempfile
-import zipfile
+import io, re, sys, tempfile, zipfile
 from pathlib import Path
 
 try:
@@ -23,8 +19,7 @@ try:
 except Exception:
     pass
 
-import share_bundle  # noqa: E402
-import skill_router  # noqa: E402
+import share_bundle, skill_router  # noqa: E402
 
 failed_labels = []
 

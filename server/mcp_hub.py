@@ -10,64 +10,20 @@ Permission check: `mcp_catalog.allowed(connector, connection perm, run mode, too
 mode arrives in the X-Naota-Mode header (CLI engines) or as an argument (API engines).
 """
 
-import asyncio
-import contextlib
-import contextvars
-import fnmatch
-import hashlib
-import json
-import os
-import re
+import asyncio, contextlib, contextvars, fnmatch, hashlib, json, os, re  # noqa: E401
 import secrets as _secrets  # mints and compares the hub token
-import sys
-import threading
-import time
+import sys, threading, time  # noqa: E401
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-import agent_recall
-import chatbot_doc_tools
-import code_mode
-import coding_files
+import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config
-import default_brain
-import delivery_ledger
-import doc_text
-import hub_trace
-import job_recipes
-import kept
-import localefmt
-import main_prompt_rendering
-import mcp_catalog
-import mcp_client
-import mcp_store
-import once_ledger
-import order_receipt
-import price_check
-import scout
-import secret_guard
-import section_select
-import send_receipt
-import skill_finder
-import skill_router
-import skill_usage
-import team_gate
-import tool_finder
-import tool_images
-import tool_pins
-import tool_result_reuse
-import tool_result_shaper
-import tool_result_tools
-import turn_context
-import turn_ledger
-import wiki_recall
-import zalo_sent_ledger
-import zalo_voice_history
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
+import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 

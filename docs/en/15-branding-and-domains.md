@@ -235,7 +235,7 @@ If you change the `Host(...)` line in the YAML instead of setting `DOMAIN_NAME`,
 
 ## See also
 
-- [Getting started and first setup](01-getting-started.md)
+- [.env configuration](16-env-configuration.md), where the domain variables live
 - [Security and accounts](14-security-and-accounts.md)
-- [.env configuration](16-env-configuration.md)
+- [Getting started and first setup](01-getting-started.md)
 - [Troubleshooting and FAQ](17-troubleshooting.md)

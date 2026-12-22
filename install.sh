@@ -441,17 +441,18 @@ Environment="NAOTA_HOST=127.0.0.1"
 Environment="NAOTA_PORT=$PORT"
 Environment="NAOTA_STATE_DIR=$APP_DIR/server"
 Environment="PATH=$APP_DIR/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-ExecStart=$PY -m uvicorn main:app --host 127.0.0.1 --port $PORT
-Restart=always
-RestartSec=5
-KillSignal=SIGTERM
 StandardOutput=journal
 StandardError=journal
+KillSignal=SIGTERM
+Restart=always
+RestartSec=5
+ExecStart=$PY -m uvicorn main:app --host 127.0.0.1 --port $PORT
 
 [Install]
 WantedBy=multi-user.target
 UNIT
   $SUDO systemctl daemon-reload
+  # The unit file is loaded; start it now and on every boot from here on.
   $SUDO systemctl enable --now "$SVC.service"
   ok "Service installed. Logs: journalctl -u $SVC -f"
 }
@@ -481,10 +482,10 @@ log "Remote access (SSH tunnel): ssh -L $PORT:localhost:$PORT $(whoami)@<vps-ip>
 if [ -n "${ADMIN_PW_SINH:-}" ]; then
   bar="=================================================================="
   printf '\n%s\n' "$bar"
-  echo "  ADMIN ACCOUNT (saved in .env, shown only ONCE):"
-  echo "      Username:  ${ADMIN_USER:-admin}"
-  echo "      Password:  $ADMIN_PW_SINH"
-  echo "  Copy it somewhere safe now. You can change it later under Dashboard → Account."
+  printf '  %s\n' "ADMIN ACCOUNT (saved in .env, shown only ONCE):"
+  # One format, two pairs: prints the Username line, then the Password line.
+  printf '      %s  %s\n' 'Username:' "${ADMIN_USER:-admin}" 'Password:' "$ADMIN_PW_SINH"
+  printf '  %s\n' "Copy it somewhere safe now. You can change it later under Dashboard → Account."
   echo "$bar"
 fi
 

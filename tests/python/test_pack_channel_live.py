@@ -17,19 +17,13 @@ The order matters, so main is imported before the pack exists. After that:
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import json
-import os
-import tempfile
+import json, os, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-pack-chan-live-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
-import main  # noqa: E402,F401
-import packs  # noqa: E402
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import main, packs, channels, chatbot_store, conversations  # noqa: E402,F401
 from plugins_host import _digest_thu_muc  # noqa: E402
 
 failures = []

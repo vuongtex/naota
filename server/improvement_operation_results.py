@@ -7,18 +7,16 @@ refreshes a source or starts new work.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import secrets
-import time
+import hashlib, json, secrets, time
 from contextlib import closing
 from typing import Any, Callable, NamedTuple
 
-import improvement_store as IM
-import improvement_usage as IU
+import improvement_store as IM, improvement_usage as IU
 from improvement_blobs import AssetUnavailable
+# Checks and ownership of the finished attempt.
 from improvement_operation_checks import execution_checks
 from improvement_operation_execution import OperationExecution
+# Trace decoding, brain resolution and the product store guard.
 from improvement_trial_evidence import decode_trace
 from improvement_trial_records import _brain
 from improvement_qualification_records import require_product_store

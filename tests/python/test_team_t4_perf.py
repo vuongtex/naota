@@ -13,10 +13,7 @@ sleep. None of the earlier thresholds has been relaxed.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import subprocess
-import sys
-import tempfile
+import json, subprocess, sys, tempfile
 from pathlib import Path
 
 TOOLS = Path(ROOT) / 'tools'

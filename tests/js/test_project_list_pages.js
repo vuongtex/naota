@@ -1,13 +1,13 @@
-/* Pages, search and the roomy edit box of the project drawer (2026-11-19).
+/* Chia trang, ô tìm và hộp sửa rộng trong ngăn kéo dự án (19/11/2026).
 
-       node tests/js/test_project_list_pages.js
+   Chạy:  node tests/js/test_project_list_pages.js
 
-   Owner, 19/11/2026: "thêm phân trang giúp anh ở tài liệu và đã học nếu mà nó quá nhiều, hiển thị đẹp hơn và popup làm
-   lại khi sửa để mở rộng ra dễ sửa". Guards:
-   - the Learned and Documents tabs cut a long list into pages of 20 with a search box (design-style section 5), and the
-     search ignores Vietnamese marks;
-   - editing a note, a lesson or a document description opens text-edit-dialog.js, not the browser's one-line prompt();
-   - the edit box is loaded before the pages that open it, and saves nothing when nothing changed. */
+   Anh Vương 19/11/2026: "thêm phân trang giúp anh ở tài liệu và đã học nếu mà nó quá nhiều, hiển thị đẹp hơn và
+   popup làm lại khi sửa để mở rộng ra dễ sửa". File này giữ:
+   - tab Đã học và Tài liệu cắt danh sách dài thành trang 20 dòng, có ô tìm (design-style mục 5), tìm không phân
+     biệt dấu tiếng Việt;
+   - sửa ghi chú, bài học hay mô tả tài liệu thì mở text-edit-dialog.js, không dùng prompt() một dòng của trình duyệt;
+   - hộp sửa được nạp trước những trang mở nó, và không lưu gì khi chẳng có gì thay đổi. */
 const fs = require('fs');
 const path = require('path');
 

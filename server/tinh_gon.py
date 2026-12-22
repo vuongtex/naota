@@ -26,11 +26,7 @@ NAOTA_MINIFY=0 switches the whole thing off.
 
 from __future__ import annotations
 
-import gzip
-import hashlib
-import os
-import threading
-import zlib
+import gzip, hashlib, os, threading, zlib  # noqa: E401
 from pathlib import Path
 
 # After one of these keywords a "/" opens a regular expression, never a division.

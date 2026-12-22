@@ -24,11 +24,11 @@ source before anything is ranked.
 
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import re
 import secrets
 import time
-from contextlib import closing
 from typing import Callable
 
 import improvement_store as IM

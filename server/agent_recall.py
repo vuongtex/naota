@@ -400,23 +400,54 @@ class Hit:
 
 
 _TABLES_SQL = """
-    CREATE TABLE IF NOT EXISTS sources(
-        scope TEXT NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL,
-        chunk_count INTEGER NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY(scope, source));
-    CREATE TABLE IF NOT EXISTS chunks(
-        id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, source TEXT NOT NULL,
-        kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-        line_start INTEGER NOT NULL, line_end INTEGER NOT NULL, chunk_hash TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS chunks_by_source ON chunks(scope, source);
-    CREATE INDEX IF NOT EXISTS chunks_by_hash ON chunks(chunk_hash);
-    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-        scope, title, body, extra, tokenize='unicode61 remove_diacritics 2');
-    CREATE TABLE IF NOT EXISTS enrich(
-        chunk_hash TEXT PRIMARY KEY, extra TEXT NOT NULL, summary TEXT NOT NULL, created_at REAL NOT NULL);
-    CREATE TABLE IF NOT EXISTS enrich_budget(day TEXT PRIMARY KEY, calls INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS usage(
-        scope TEXT NOT NULL, chunk_hash TEXT NOT NULL, recalled INTEGER NOT NULL, used INTEGER NOT NULL,
-        last_at REAL NOT NULL, PRIMARY KEY(scope, chunk_hash));
+    CREATE TABLE IF NOT EXISTS sources (
+        scope TEXT NOT NULL,
+        source TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        chunk_count INTEGER NOT NULL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY(scope, source)
+    );
+    CREATE TABLE IF NOT EXISTS chunks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scope TEXT NOT NULL,
+        source TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        line_start INTEGER NOT NULL,
+        line_end INTEGER NOT NULL,
+        chunk_hash TEXT NOT NULL
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5 (
+        scope,
+        title,
+        body,
+        extra,
+        tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TABLE IF NOT EXISTS enrich (
+        chunk_hash TEXT PRIMARY KEY,
+        extra TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS enrich_budget (
+        day TEXT PRIMARY KEY,
+        calls INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS usage (
+        scope TEXT NOT NULL,
+        chunk_hash TEXT NOT NULL,
+        recalled INTEGER NOT NULL,
+        used INTEGER NOT NULL,
+        last_at REAL NOT NULL,
+        PRIMARY KEY(scope, chunk_hash)
+    );
+    CREATE INDEX IF NOT EXISTS chunks_by_source
+        ON chunks(scope, source);
+    CREATE INDEX IF NOT EXISTS chunks_by_hash
+        ON chunks(chunk_hash);
 """
 # Tables rebuilt when the layout version changes. `enrich` is not among them: it is keyed by passage hash and stays valid.
 _REBUILT_TABLES = ('chunks_fts', 'chunks', 'sources', 'usage')

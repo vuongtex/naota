@@ -2,8 +2,8 @@
 //
 //     node tests/js/test_team_create_docs_ui.js
 //
-// Owner: "làm phần này khi tạo team luôn, thêm file và thêm link tài liệu". A customer had to upload the same files
-// again for every new team although they were already in the brain.
+// The owner wanted files and document links handled right in the create-team step. Before, a customer uploaded
+// the very same files once more for each new team even though the brain already held them.
 'use strict';
 const fs = require('fs');
 const path = require('path');

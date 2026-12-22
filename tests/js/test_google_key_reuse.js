@@ -139,10 +139,11 @@ check(
   api.sharedReuseKeys(cat['google-search-console'], cat['google-ads']).length === 0,
 );
 
-// missingField: the reused inputs count as given, the others still have to be filled.
+// missingField: ô nào dùng lại khoá cũ thì coi như đã điền, các ô còn lại vẫn phải điền.
 function fakeModal(values, reuseFrom, reuseKeys) {
-  const inputs = Object.keys(values).map((k) => ({ dataset: { f: k }, value: values[k] }));
-  return { _reuseFrom: reuseFrom, _reuseKeys: reuseKeys, querySelectorAll: () => inputs };
+  const fields = [];
+  for (const [f, value] of Object.entries(values)) fields.push({ value, dataset: { f } });
+  return { querySelectorAll: () => fields, _reuseKeys: reuseKeys, _reuseFrom: reuseFrom };
 }
 const sheetsForm = {
   fields: [

@@ -26,16 +26,12 @@ Sections:
 """
 
 from _paths import SERVER  # noqa: E402
-import asyncio
-import os
-import tempfile
-import urllib.parse
+import asyncio, os, tempfile, urllib.parse
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-oauth-xhost-'))
 
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
+import mcp_store, oauth_mcp  # noqa: E402
 
 failed = []
 

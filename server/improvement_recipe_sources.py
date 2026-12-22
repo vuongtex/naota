@@ -7,32 +7,30 @@ the concrete dashboard collectors wired up by `dashboard_host`, never from callb
 
 from __future__ import annotations
 
+from contextlib import closing
 import inspect
 import json
 import re
 import sys
 import types
-from contextlib import closing
 
+from improvement_blobs import AssetUnavailable, RevisionBlobs
 import improvement_cases as IC
-import improvement_store as IM
-from improvement_blobs import AssetUnavailable
-from improvement_blobs import RevisionBlobs
 from improvement_claude import ClaudeTrialAdapter
 from improvement_operation_schema import assert_installed
-from improvement_trial_dashboard import DashboardContextCapture
-from improvement_trial_file_sources import BrainFileFixtures
-from improvement_trial_file_sources import _authority as native_authority
-from improvement_trial_file_sources import _root as brain_root
-from improvement_trial_host import TARGET_FIELDS
-from improvement_trial_host import HostContextStore
-from improvement_trial_records import HostContextRecords
-from improvement_trial_records import _brain as owner_brain
-from improvement_trial_semantics import validate_capture
-from improvement_trial_service import _RetainedDashboard
-from improvement_trial_service import dashboard_host
-from improvement_trial_sources import validate_inventory
+import improvement_store as IM
 from resonance_store import GoalStore
+from improvement_trial_dashboard import DashboardContextCapture
+from improvement_trial_file_sources import (
+    BrainFileFixtures,
+    _authority as native_authority,
+    _root as brain_root,
+)
+from improvement_trial_host import TARGET_FIELDS, HostContextStore
+from improvement_trial_records import HostContextRecords, _brain as owner_brain
+from improvement_trial_semantics import validate_capture
+from improvement_trial_service import _RetainedDashboard, dashboard_host
+from improvement_trial_sources import validate_inventory
 
 # Refusal codes. Callers and tests match on these exact strings.
 _NEED_COMPLETE_CAPTURE = 'recipe_complete_semantic_capture_required'

@@ -15,22 +15,13 @@ Background:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-adv-')
 
-import config as cfgmod  # noqa: E402
-import model_routing  # noqa: E402
-import adv_keys  # noqa: E402
-import plan_accounts  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, model_routing, adv_keys, plan_accounts, main  # noqa: E402
 
 CLAUDE_ROUTE = adv_keys.ANTHROPIC
 OPENAI_ROUTE = adv_keys.OPENAI

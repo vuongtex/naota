@@ -15,12 +15,7 @@ each redirect hop checked BEFORE it is requested, a size limit, and image conten
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
-import types
+import asyncio, os, sys, tempfile, time, types  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bxa-')
@@ -29,9 +24,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import httpx  # noqa: E402
 
-import chatbot_runtime as cr  # noqa: E402
-import image_vision as iv  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import chatbot_runtime as cr, image_vision as iv, zalo_personal_channel as zc  # noqa: E401,E402
 from channels import zalo_personal as zp  # noqa: E402
 
 

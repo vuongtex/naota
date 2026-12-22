@@ -13,23 +13,12 @@ Promises this file holds the tool to:
   - the tool disappears when settings turn it off and for customer bots.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import contextlib
-import json
-import os
-import tempfile
+import _paths, asyncio, contextlib, json, os, tempfile  # noqa: E401,E402
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-code-mode-'))
 os.environ['NAOTA_SECRET_FOR_TEST'] = 'sk-should-never-leak'
 
-import code_mode  # noqa: E402
-import config  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import team_gate  # noqa: E402
+import code_mode, config, mcp_catalog, mcp_client, mcp_hub, mcp_store, team_gate  # noqa: E401,E402
 
 failures = []
 

@@ -8,17 +8,17 @@ snapshot_version is not offered. Nothing here runs tools or writes to the filesy
 
 from __future__ import annotations
 
-import errno
 import hashlib
+import errno
 import os
+from pathlib import Path
 import stat
 import sys
-from pathlib import Path
 
-import improvement_cases as IC
-import improvement_store as IM
 from evidence_store import redact
 from improvement_blobs import MAX_ASSET_BYTES
+import improvement_cases as IC
+import improvement_store as IM
 from improvement_trial_selection import _identity as _read_identity, _read_stable
 from improvement_trial_sources import validate_inventory
 from resonance_store import Principal

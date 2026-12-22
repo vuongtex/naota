@@ -10,27 +10,20 @@ decision, source, host, owner, store, assets), and semantic_capture and traced_s
 are imported by name.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import threading
-import time
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
+import copy, hashlib, importlib.util, json, threading, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+from improvement_blobs import AssetUnavailable
+from improvement_trial_semantics import capture_semantics
+from improvement_trial_context import ContextSource, capture_context
 import improvement_store
-import test_improvement_experiment_selection as selection_cases
-import test_improvement_host_snapshots as snapshot_cases
 import test_improvement_improver_inputs as improver_input_cases
 import test_improvement_preparation as preparation_cases
-from improvement_blobs import AssetUnavailable
-from improvement_trial_context import ContextSource, capture_context
-from improvement_trial_semantics import capture_semantics
+import test_improvement_experiment_selection as selection_cases
+import test_improvement_host_snapshots as snapshot_cases
 
 _SEED_CELLS = selection_cases.ExperimentSelectionTests.seed_technical_complete_cells
 
@@ -480,7 +473,8 @@ class RecipeArchiveTests(unittest.TestCase):
 
         self.archive = RecipeArchive(self.plans)
         self.candidate = self.stage('one', 'Check every subtotal.')
-        with self.assertRaisesRegex(PermissionError, 'semantic_capture'):
+        refused = self.assertRaisesRegex(PermissionError, 'semantic_capture')
+        with refused:
             self.capture()
         self.assert_nothing_published()
 
@@ -521,8 +515,10 @@ class RecipeArchiveTests(unittest.TestCase):
     def test_manifest_readback_and_upstream_marker_are_checked_before_publication(self):
         from improvement_harness2_context import GRADER_VERDICT_MARKERS
 
+        # A procedure that smuggles in a grader verdict marker is rejected outright.
+        marked = dict(self.decision, procedure=GRADER_VERDICT_MARKERS[0])
         with self.assertRaises(ValueError):
-            self.capture(decision={**self.decision, 'procedure': GRADER_VERDICT_MARKERS[0]})
+            self.capture(decision=marked)
 
         blobs = self.assets.blobs
         original_read, original_write = blobs.read, blobs.write
@@ -583,15 +579,17 @@ class RecipePreparationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(source.root.exists(), 'Borrowed source scratch root remains after cleanup')
 
     async def prepared(self):
+        """Prepare the plan, then stage the single candidate every archive test captures."""
         await self.prepare()
         self.candidate = self.stage('one', 'Check each authorized subtotal.')
 
     def capture(self, *, decision=None):
+        chosen = self.decision if decision is None else decision
         return self.archive.capture(
             self.owner,
             PLAN_ID,
             self.candidate['candidate_id'],
-            self.decision if decision is None else decision,
+            chosen,
             expected_generation=3,
             expected_context_generation=1,
             event_key='archive-sealed-preparation',

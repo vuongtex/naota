@@ -14,11 +14,14 @@ from contextlib import closing, contextmanager
 import improvement_cases as IC
 import improvement_store as IM
 from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
+# Candidate side: stored candidates, skill candidates and the body layout of a patch.
 from improvement_candidate_records import CandidateRecords, identifier
 from improvement_skill_candidates import SkillCandidates
 from improvement_skill_patch import body_layout
+# Trial side: associations and the brain file fixtures.
 from improvement_trial_associations import _association
 from improvement_trial_file_sources import BrainFileFixtures
+# Target fields, products and host records of a trial.
 from improvement_trial_host import TARGET_FIELDS
 from improvement_trial_products import TrialProducts
 from improvement_trial_records import HostContextRecords, _brain

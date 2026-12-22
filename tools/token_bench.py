@@ -27,18 +27,18 @@ Answer quality is checked separately by tools/quality_eval.py.
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import json
-import os
-import sqlite3
-import statistics
-import sys
-import tempfile
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import time
+import threading
+import tempfile
+import sys
+import statistics
+import sqlite3
+import os
+import json
+import asyncio
+import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / 'server'
@@ -167,8 +167,8 @@ def _run_loop_scenarios() -> list[dict]:
     os.environ.pop('NAOTA_TOOL_RESULT_SHAPING', None)
     sys.path.insert(0, str(SERVER))
     import engine  # noqa: E402
-    import tool_result_reuse  # noqa: E402
     import tool_result_shaper  # noqa: E402
+    import tool_result_reuse  # noqa: E402
 
     server = ThreadingHTTPServer(('127.0.0.1', 0), _FakeModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()

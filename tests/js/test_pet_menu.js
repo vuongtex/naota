@@ -198,7 +198,7 @@ check(
 
 (async () => {
   await tick();
-  // ---- what the pet shows ----
+  // ---- menu của thú cưng hiện những gì ----
   let rows = PM.menuEntries({ mic: false });
   check(
     'pet menu: default six in order',

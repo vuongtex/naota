@@ -19,7 +19,7 @@ function check(name, cond, them) {
   if (!cond) fails++;
 }
 
-// DOM tối thiểu: phần tử có cha, anh em kế tiếp, lớp, thuộc tính; đủ để info-tip.js mở và đóng popup.
+// Một DOM rất gọn, chỉ đủ cho info-tip.js mở rồi đóng popup (cha, anh em kế, lớp, thuộc tính).
 const attached = new Set();
 function el(cls) {
   const e = {

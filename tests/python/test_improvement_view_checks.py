@@ -6,16 +6,16 @@ confirm each check reads the right field and fails when that field drifts from t
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import tempfile
-import unittest
+import copy, hashlib, tempfile, unittest
 from pathlib import Path
 
-import improvement_sandbox as SB
+# Mã server được kiểm
 import improvement_claude as native
-import improvement_store as IM
 from improvement_comparison_results import _NATIVE_CHECKS
+import improvement_sandbox as SB
+import improvement_store as IM
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_trial_checks as fixtures
 import test_improvement_view_trial_protocol as protocol
 

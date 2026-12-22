@@ -32,9 +32,7 @@ instead of half-reading and showing wrong data.
 
 from __future__ import annotations
 
-import json
-import re
-import time
+import json, re, time  # noqa: E401
 from urllib.parse import urljoin, urlparse
 
 from config import STATE_DIR

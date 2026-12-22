@@ -19,11 +19,7 @@ shared index or of the role profile.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-scoped-')
@@ -33,11 +29,7 @@ try:
 except Exception:
     pass
 
-import chatbot_doc_tools  # noqa: E402
-import chatbot_grounding  # noqa: E402
-import chatbot_reply_policy  # noqa: E402
-import mcp_hub  # noqa: E402
-import turn_context  # noqa: E402
+import chatbot_doc_tools, chatbot_grounding, chatbot_reply_policy, mcp_hub, turn_context  # noqa: E401,E402
 
 failures = []
 

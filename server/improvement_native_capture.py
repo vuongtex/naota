@@ -72,9 +72,11 @@ class NativeCaptureError(OSError):
 
 
 class NativeCaptureCleanupError(NativeCaptureError):
+    """Teardown could not be shown complete; `owner` is the capture left unsettled."""
+
     def __init__(self, owner):
-        super().__init__('native_capture_cleanup_unproven')
         self.owner = owner
+        super().__init__('native_capture_cleanup_unproven')
 
 
 def _require(condition, code):
@@ -221,8 +223,10 @@ class NativeDebugInvocation:
     async def __aenter__(self):
         global _CURRENT_OWNER
         _require(not self._is_open and _CURRENT_OWNER is None, 'native_capture_scope_invalid')
-        if os.name != 'nt' or not sys.flags.isolated:
+        windows_isolated = os.name == 'nt' and sys.flags.isolated
+        if not windows_isolated:
             raise NativeCaptureError('native_capture_isolated_windows_required')
+        # Both helpers exist only on Windows, so they are loaded after the check above.
         from improvement_native_capture_win32 import backend
         import _winapi
 

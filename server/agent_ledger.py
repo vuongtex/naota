@@ -346,8 +346,8 @@ class TeamCeiling:
     later."""
 
     def __init__(self, store: 'RS.GoalStore'):
-        self.store = store
         self.ledger = CallLedger(store)
+        self.store = store
 
     @staticmethod
     def mirror(turn_id: str) -> str:
@@ -678,11 +678,12 @@ class WakeReasons:
     reason, not the one being served)."""
 
     def __init__(self, store: 'RS.GoalStore', ledger: Optional[CallLedger] = None):
+        self.ledger = ledger if ledger else CallLedger(store)
         self.store = store
-        self.ledger = ledger or CallLedger(store)
 
     def _tx(self):
-        return self.store._Tx(self.store)
+        st = self.store
+        return st._Tx(st)
 
     @staticmethod
     def _reason(r) -> dict:

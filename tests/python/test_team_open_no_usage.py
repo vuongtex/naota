@@ -16,8 +16,7 @@ model.
 """
 
 from _paths import ROOT
-import os
-import tempfile
+import os, tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -29,9 +28,7 @@ for slug in ('lan', 'minh'):
         f'---\nname: {slug}\nrole: Helper\n---\nStay in scope.\n', encoding='utf-8', newline='\n'
     )
 
-import main  # noqa: E402
-import team_api  # noqa: E402
-import team_usage  # noqa: E402
+import main, team_api, team_usage  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []

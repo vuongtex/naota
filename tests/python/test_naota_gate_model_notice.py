@@ -23,10 +23,7 @@ D. Unread work rings the bell once (answer included, plus what to tell ChatGPT);
 E. `naota_chat_updates` across chats, per AI, then empty; running work reports how long.
 """
 
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -34,10 +31,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-model-')
 
-import main  # noqa: E402
-import engine  # noqa: E402
-import chat_bridge as CB  # noqa: E402
-import mcp_hub  # noqa: E402
+import main, engine, chat_bridge as CB, mcp_hub  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
 RED = []
@@ -70,13 +64,14 @@ class Provider:
         outer = self
 
         class _Client:
-            def __init__(self, *a, **kw):
+            # Stands in for httpx.AsyncClient: used as `async with`, only post() is called.
+            def __init__(self, *_args, **_kwargs):
                 pass
 
             async def __aenter__(self):
                 return self
 
-            async def __aexit__(self, *a):
+            async def __aexit__(self, *_exc):
                 return False
 
             async def post(self, url, headers=None, json=None):

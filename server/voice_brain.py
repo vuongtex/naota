@@ -17,20 +17,11 @@ One brain per web chat session, closed after IDLE_S seconds of silence. Never im
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import difflib
-import json
-import os
-import re
-import sys
-import time
+import asyncio, contextlib, difflib, json, os, re, sys, time  # noqa: E401
 from typing import AsyncIterator, Callable, Dict, List, Optional
 
 import winproc  # silent child processes on Windows (canary test_windows_no_console)
-import localefmt
-import nghe_sua
-import phien_am
+import localefmt, nghe_sua, phien_am  # noqa: E401
 
 # ---- Command lines a voice answer may carry; none of them is ever spoken ----
 MARKER = 'NAOTA_ASK_MAIN:'
@@ -49,9 +40,9 @@ NGHE_MARKER = 'NAOTA_NGHE:'
 BO_QUA_MARKER = 'NAOTA_BO_QUA:'
 MARKERS = (MARKER, UI_MARKER, NGHE_MARKER, BO_QUA_MARKER)
 
-IDLE_S = 300.0
+IDLE_S = 300.0  # a quiet voice session is closed after this many seconds
 TURN_TIMEOUT_S = 90.0
-HISTORY_N = 10
+HISTORY_N = 10  # how many of the latest history entries a new turn carries
 # Choices of the "Voice mode and brain" card. The single source: the Settings page draws from it
 # (GET /voice/options) and saving (POST /settings) accepts exactly these values. Two separate lists
 # are how "Save looked fine, F5 lost it" happens.
@@ -630,8 +621,7 @@ def _agy_account_env():
     `child_env.for_engine()`, the server environment without Naota's secrets, like every other
     `agy` turn."""
     try:
-        import config as _cfg
-        import plan_accounts
+        import config as _cfg, plan_accounts  # noqa: E401
 
         model_settings = _cfg.read_settings().get('model') or {}
         extra = plan_accounts.run_env(model_settings, 'antigravity-cli')[1]
@@ -798,9 +788,9 @@ class AntigravityVoiceBrain(_ThreadBrain):
 
 # ---- Brains on the plans signed in on the Models page (Voice V3, spec section 13) ----
 def _codex_creds():
-    import openai_oauth
+    from openai_oauth import valid_creds  # loaded on first use only
 
-    return openai_oauth.valid_creds()
+    return valid_creds()
 
 
 def codex_default_model() -> str:
@@ -821,8 +811,7 @@ def _chatgpt_main_resting() -> bool:
     (model_routing), or paused after a lock (plan_ban), when every turn would be refused locally.
     The quick-reply brain only has account 1's token, so the Basic call path must skip it then."""
     try:
-        import model_routing
-        import plan_ban
+        import model_routing, plan_ban  # noqa: E401
 
         resting = bool(model_routing.resting_until('openai-oauth', 'main'))
         return resting or bool(plan_ban.paused('openai-oauth'))
@@ -835,8 +824,7 @@ def _rest_chatgpt_main(ev: dict) -> None:
     reset time the provider gave) in the store chat and ChatGPT Live share, so the next call moves
     on instead of trying again."""
     try:
-        import limit_learner
-        import model_routing
+        import limit_learner, model_routing  # noqa: E401
 
         message = ' '.join(str(ev.get(field) or '') for field in ('raw', 'content', 'message'))
         limit = limit_learner.parse_subscription_limit(message, 'codex')
@@ -985,8 +973,7 @@ class ClaudeVoiceBrain(_ThreadBrain):
                 env = {**os.environ, **sign_in}
         with contextlib.suppress(Exception):
             # The Claude account whose turn it is (the card's order), not always account 1.
-            import config as _cfg
-            import plan_accounts
+            import config as _cfg, plan_accounts  # noqa: E401
 
             base = env or dict(os.environ)
             chosen = plan_accounts.claude_env(_cfg.read_settings().get('model') or {}, base)
@@ -1002,8 +989,7 @@ class ClaudeVoiceBrain(_ThreadBrain):
         if self._client_factory:
             self.client = await self._client_factory()
         else:
-            import claude_cli
-            import claude_sdk_engine
+            import claude_cli, claude_sdk_engine  # noqa: E401
 
             if not (claude_sdk_engine.sdk_available() and claude_cli.find_claude_cli()):
                 raise _fail(
@@ -1384,8 +1370,7 @@ def _codex_ready(cfg) -> bool:
 
 
 def _claude_ready(cfg) -> bool:
-    import claude_cli
-    import claude_sdk_engine
+    import claude_cli, claude_sdk_engine  # noqa: E401
 
     return bool(claude_sdk_engine.sdk_available() and claude_cli.find_claude_cli())
 

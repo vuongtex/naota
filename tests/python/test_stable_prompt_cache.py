@@ -17,10 +17,7 @@ With `stable=True` (the Claude Code dashboard lane) those four move out of the s
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import contextlib
-import os
-import sys
-import tempfile
+import contextlib, os, sys, tempfile
 from pathlib import Path
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-stable-prompt-'))
@@ -38,10 +35,7 @@ for variable, leaf in ENV_FOLDERS:
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_context  # noqa: E402
-import context_compiler  # noqa: E402
-import main  # noqa: E402
-import usage_store  # noqa: E402
+import channel_context, context_compiler, main, usage_store  # noqa: E402
 
 failures = []
 

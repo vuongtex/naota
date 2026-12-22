@@ -12,13 +12,7 @@ nothing is written to the store.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import hashlib
-import importlib.util
-import io
-import json
-import sqlite3
-import tempfile
-import threading
+import hashlib, importlib.util, io, json, sqlite3, tempfile, threading
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

@@ -14,11 +14,7 @@ validation fails (right for a form, wrong for chat).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import importlib.util
-import json
-import sys
-import tempfile
+import asyncio, importlib.util, json, sys, tempfile
 from pathlib import Path
 
 import mcp_store
@@ -187,10 +183,7 @@ entry = stored_named('Nguồn full quyền')
 check('an explicit perm is respected', bool(entry) and entry.get('perm') == 'full')
 
 # A 401 from a server that speaks OAuth: chat hands back the sign-in link, no dead end.
-import connect_health  # noqa: E402
-import mcp_probe  # noqa: E402
-import oauth_mcp  # noqa: E402
-import routes.domain as domain_routes  # noqa: E402
+import connect_health, mcp_probe, oauth_mcp, routes.domain as domain_routes  # noqa: E402
 
 real_probe = mcp_probe.probe_mcp
 probe_kind = {'kind': 'oauth'}

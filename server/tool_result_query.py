@@ -25,23 +25,22 @@ ATTACH, no PRAGMA, no extensions, and a wall-clock limit.
 
 from __future__ import annotations
 
-import json
-import re
-import sqlite3
-import threading
-import time
+import json, re, sqlite3, threading, time  # noqa: E401
 from collections import OrderedDict
 from typing import Any, Optional
 
 import tool_result_shaper as shaper
 
+# What one query may send back to the model.
 OUTPUT_CHARS_DEFAULT = 7000
 OUTPUT_CHARS_MAX = 30_000
+MAX_ROWS_OUT = 500
+# How large a stored result may grow once flattened into tables.
 MAX_COLUMNS = 300
 MAX_CHILD_TABLES = 8
-MAX_ROWS_OUT = 500
-SQL_TIMEOUT_S = 8.0
+# Guards on the SQL the model writes.
 MAX_SQL_CHARS = 8000
+SQL_TIMEOUT_S = 8.0
 DATASET_KEY = 'naota_dataset'
 
 _NOT_IDENTIFIER = re.compile(r'[^A-Za-z0-9_]+')

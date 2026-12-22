@@ -9,18 +9,22 @@ which does not exist yet, so it is reported as unavailable.
 
 from __future__ import annotations
 
+from contextlib import closing
+from dataclasses import dataclass
 import hashlib
 import json
 import time
-from contextlib import closing
-from dataclasses import dataclass
 
 import improvement_cases as IC
-import improvement_store as IM
 from improvement_claude import ClaudeTrialAdapter
-from improvement_trial_associations import TrialCaseAssociations, _association, _FIELDS
+import improvement_store as IM
+from improvement_trial_associations import (
+    _FIELDS,
+    TrialCaseAssociations,
+    _association,
+)
 from improvement_trial_host import HostContextStore, _brain
-from improvement_trial_requests import validate_body, MAX_TIMEOUT_SECONDS
+from improvement_trial_requests import MAX_TIMEOUT_SECONDS, validate_body
 from improvement_trials import TrialStore, _request
 
 _START_OP = 'trial_owner_start'
@@ -295,12 +299,15 @@ class TrialAdmission:
     # Entry points
 
     def admit(self, principal, public_start_request):
-        return self._admit(principal, public_start_request)
+        """An ordinary owner start: no qualification session is attached."""
+        return self._admit(principal, public_start_request, session=None)
 
     def admit_qualification(self, session, principal, public_start_request):
-        from improvement_qualification_session import QualificationSession
+        """A start made for a qualification session that owns this trial and passed preflight."""
+        # Late import: the session module refers back to this one.
+        from improvement_qualification_session import QualificationSession as _Session
 
-        if type(session) is not QualificationSession:
+        if type(session) is not _Session:
             raise TypeError('concrete_qualification_session_required')
         session._assert_trial_owner(self, principal)
         session._require_preflight()

@@ -9,24 +9,13 @@ default (`CHO_KHACH_IM`).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, itertools, json, contextlib, os, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpngoaile-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts  # noqa: E402,F401
-import channels  # noqa: E402,F401
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channel_accounts, channels, chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E402,F401
 
 failures = []
 

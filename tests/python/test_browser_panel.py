@@ -13,23 +13,14 @@ test_browser_panel_smoke.py drives a real Chromium when one is installed.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import base64
-import json
-import os
-import struct
-import time
+import asyncio, base64, json, os, struct, time  # noqa: E401
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 
-import browser_downloads as bd
-import browser_panel as bp
-import localefmt
-import login_vault as lv
+import browser_downloads as bd, browser_panel as bp, localefmt, login_vault as lv  # noqa: E401
 from routes import browser as rb
 
 GOOGLE = bp.DEFAULT_SEARCH
@@ -721,8 +712,8 @@ def test_the_job_helpers_do_nothing_off_windows() -> None:
     if os.name == 'nt':
         pytest.skip('test_winproc_job.py runs the real job on Windows')
     assert winproc.job_kill_on_close(object()) is None
-    winproc.close_job(None)
-    winproc.close_job(12345)
+    for handle in (None, 12345):
+        winproc.close_job(handle)  # a no-op off Windows, whatever the handle
 
 
 class SlowNavConn(FakeConn):

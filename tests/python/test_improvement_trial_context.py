@@ -1,18 +1,13 @@
 """Capturing the host context for a trial copies protected files byte for byte and
 never repairs, creates or rewrites any of them."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import copy
-import hashlib
-import importlib.util
-import os
-import subprocess
-import tempfile
-import unittest
 from dataclasses import dataclass
+import hashlib, importlib.util, os
 from pathlib import Path
+import subprocess, tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 TEST_ROOT = Path(tempfile.mkdtemp(prefix='improvement-trial-context-'))
 

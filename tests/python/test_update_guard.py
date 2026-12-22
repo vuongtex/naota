@@ -15,19 +15,8 @@ the guard against an in-memory Docker that answers the same API calls.
 """
 
 from _paths import ROOT  # noqa: E402,F401  (also points tempfile at a per-run folder)
-import ast
-import copy
-import http.server
-import importlib.util
-import io
-import json
-import os
-import socketserver
-import subprocess
-import sys
-import tempfile
-import threading
-import tokenize
+import ast, copy, http.server, importlib.util, io, json, os, socketserver, subprocess, sys
+import tempfile, threading, tokenize
 
 import yaml
 
@@ -574,8 +563,10 @@ class EngineHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
 
-class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
+# Docker answers on a unix socket, so the fake engine is a threaded unix stream server.
+UnixServer = type(
+    'UnixServer', (socketserver.ThreadingMixIn, socketserver.UnixStreamServer), {'daemon_threads': True}
+)
 
 
 engine = UnixServer(socket_path, EngineHandler)

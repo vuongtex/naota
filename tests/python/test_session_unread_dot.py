@@ -7,12 +7,8 @@ took place.
     python tests/run.py session_unread_dot
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sqlite3
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, sqlite3, sys, tempfile, time
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-unread-')

@@ -7,13 +7,11 @@ also must not look at sign-in state or announce what the CLI is able to do live.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import tempfile
-import unittest
-from contextlib import ExitStack
+import hashlib, tempfile, unittest
 from contextlib import contextmanager
-from pathlib import Path
+from contextlib import ExitStack
 from unittest.mock import patch
+from pathlib import Path
 
 import test_improvement_observed_verification as verification_fixture
 

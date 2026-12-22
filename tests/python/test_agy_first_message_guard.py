@@ -11,17 +11,12 @@ one-shot)."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import json
-import sys
+import asyncio, json, sys
 from pathlib import Path
 
 import pytest
 
-import agy_acp
-import antigravity_cli
-import compaction
-import warm_pool
+import agy_acp, antigravity_cli, compaction, warm_pool
 
 HERE = Path(__file__)
 FAKE_ACP = str(HERE.with_name('_fake_agy_acp.py'))

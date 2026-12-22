@@ -14,19 +14,13 @@ coding session.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
+import asyncio, os, subprocess, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-codingctx-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
-import coding_store  # noqa: E402
-import coding_ctx  # noqa: E402
-import mcp_hub  # noqa: E402
+import coding_store, coding_ctx, mcp_hub  # noqa: E401,E402
 
 errors = []
 

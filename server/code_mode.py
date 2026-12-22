@@ -27,18 +27,8 @@ Rules enforced in code, not left to the prompt:
 
 from __future__ import annotations
 
-import asyncio
-import collections
-import contextlib
-import dataclasses
-import json
-import os
-import shutil
-import sys
-import tempfile
-import time
-
-import winproc
+import asyncio, collections, contextlib, dataclasses, json, os  # noqa: E401
+import shutil, sys, tempfile, time, winproc  # noqa: E401
 
 TOOL = 'naota_code'
 # find_skills() inside a script: reads the brain's skill index, no connection route involved.
@@ -98,13 +88,7 @@ ALLOWED_MODULES = tuple(
 # code and its limits) from stdin, then talks in JSON lines: it sends {"op": "call", "tool",
 # "args"} and gets {"ok", "text"} back, and it ends with {"op": "done", "output", "error", "calls"}.
 CHILD = r'''
-import builtins
-import contextlib
-import io
-import json
-import linecache
-import sys
-import traceback
+import builtins, contextlib, io, json, linecache, sys, traceback  # noqa: E401
 
 _setup = json.loads(sys.stdin.buffer.readline())
 

@@ -10,23 +10,20 @@ never on another method of this class.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import unittest
+import asyncio, copy, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as store_module
-from improvement_operation_runner import OperationRunner
-from improvement_telemetry import NativeUsageRecorder
-from improvement_trial_runner import TrialRunner
-from improvement_claude import ClaudeTrialAdapter
+import usage_index, usage_store
 from improvement_operation_adapter import ClaudeOperationAdapter
-import test_improvement_trials as trial_store_tests
-import test_improvement_operation_execution as operation_execution_tests
+from improvement_claude import ClaudeTrialAdapter
+from improvement_telemetry import NativeUsageRecorder
 import test_improvement_native_observation as observation_fixture
-import usage_store
-import usage_index
+import test_improvement_operation_execution as operation_execution_tests
+from improvement_operation_runner import OperationRunner
+import improvement_store as store_module
+import test_improvement_trials as trial_store_tests
+from improvement_trial_runner import TrialRunner
 
 CAPABILITY = 'c' * 64
 SUPPORTED = {'supported': True, 'capability_hash': CAPABILITY}
@@ -410,8 +407,10 @@ class RunnerEvidenceCases:
         self.assertEqual(self.call()['status'], 'interrupted')
 
     async def test_recorder_mutation_cannot_change_initial_pending_late_bytes(self):
+        # The storage-failure scenario again, this time with the recorder rewriting its input.
         self.mutate_interpretation = True
-        await self.test_active_storage_failure_retains_packet_and_all_closing_usage_then_late()
+        storage_failure = self.test_active_storage_failure_retains_packet_and_all_closing_usage_then_late
+        await storage_failure()
 
     async def test_adapter_timeout_settles_closing_usage_without_refund_or_success(self):
         self.mode = 'timeout'
@@ -492,10 +491,6 @@ class RunnerEvidenceCases:
         self.assertEqual(self.call()['status'], 'refunded')
 
 
-class TrialNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedAsyncioTestCase):
-    kind = 'trial'
-
-
 class OperationNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedAsyncioTestCase):
     kind = 'operation'
 
@@ -505,6 +500,10 @@ class OperationNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedA
         self.assertEqual(outcome['status'], 'interrupted')
         self.assertEqual(outcome['attempts'][-1]['failure_reason'], 'native_transient_error')
         self.assertEqual(self.read(6)['body']['event']['api_error_status'], 503)
+
+
+class TrialNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedAsyncioTestCase):
+    kind = 'trial'
 
 
 if __name__ == '__main__':

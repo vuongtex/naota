@@ -35,10 +35,7 @@ What the script walks through, roughly from the costliest breakage down:
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path before the server imports below)
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-agent-')
@@ -56,15 +53,9 @@ SALE_AGENT_FILE.write_text(
     encoding='utf-8',
 )
 
-import agent_lessons  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import inbox_agent_chat as iac  # noqa: E402
-import sessions  # noqa: E402
+import agent_lessons, chatbot_runtime, chatbot_store, conversations, inbox_agent_chat as iac, sessions  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import steer_inbox  # noqa: E402
+import main, steer_inbox  # noqa: E402
 
 failures = []
 

@@ -11,20 +11,14 @@
 3. HTTP responses carry a Server-Timing header (to tell Naota's own time from proxy time).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-resonance-perf-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
 
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 
@@ -174,8 +168,7 @@ check(
 )
 
 # Part 2: the card API keeps the event loop free.
-import main  # noqa: E402
-import httpx  # noqa: E402
+import main, httpx  # noqa: E402
 
 real_goal_view = R.goal_view
 

@@ -11,16 +11,16 @@ settled and their workspaces are proven clean does the experiment reach its fina
 
 from __future__ import annotations
 
-import asyncio
-import json
-import time
+import asyncio, json, time
 from contextlib import closing
 
 import improvement_store as IM
+# Plans and experiment rows the owner actions move through their phases.
 from improvement_comparison_plans import ExperimentPlans
-from improvement_experiments import _generation, _identifier
+from improvement_experiments import _identifier, _generation
 from improvement_experiment_schema import TERMINAL_PHASES
 from improvement_trial_records import _brain
+# Task draining and the trial dispatcher that owns the linked trials.
 from improvement_trial_runner import _drain, _settled_call
 from improvement_trial_service import OwnerTrialService
 from improvement_trials import TERMINAL

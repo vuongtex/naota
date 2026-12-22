@@ -20,19 +20,13 @@ unfinished; step 3 never ran, yet the card read Done. What is pinned:
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-seq-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_store  # noqa: E402
-import team_runner as TR  # noqa: E402
+import sessions, task_store, team_store, team_runner as TR  # noqa: E402
 
 failures = []
 

@@ -10,18 +10,13 @@ What is pinned here:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import sys
-import tempfile
+import asyncio, importlib.util, os, sys, tempfile
 from datetime import datetime
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-wf-tool-')
 
-import plugins_host  # noqa: E402
-import workflow_runs  # noqa: E402
+import plugins_host, workflow_runs  # noqa: E402
 
 OUTPUT_CAP = 7600
 PLUGIN_DIR = ROOT / 'system' / 'plugins' / 'naota-workflow'
@@ -104,8 +99,7 @@ check(
 )
 
 # The line main adds to the system prompt.
-import main  # noqa: E402
-import localefmt  # noqa: E402  - server/ is already on sys.path through _paths
+import main, localefmt  # noqa: E402 - server/ is already on sys.path through _paths
 
 latest_line = main._dong_lan_chay_gan_nhat(brain)
 check(

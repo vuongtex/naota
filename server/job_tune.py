@@ -7,11 +7,7 @@ rephrases for the owner. Only the owner may call it (mcp_hub.OWNER_ONLY_TOOLS).
 
 from __future__ import annotations
 
-import json
-
-import core_loop
-import job_scorecard
-import tool_pins
+import json, core_loop, job_scorecard, tool_pins  # noqa: E401
 
 OPS = ('status', 'intent', 'feedback', 'teach', 'set', 'undo')
 

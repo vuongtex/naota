@@ -11,8 +11,9 @@ import math
 import time
 from contextlib import aclosing
 
+# Record checks shared with trials, and the trial adapter this one wraps.
 from improvement_cases import _digest, _fields, _frozen
-from improvement_claude import ClaudeTrialAdapter, _verify_owned
+from improvement_claude import _verify_owned, ClaudeTrialAdapter
 from improvement_operation_workspace import OperationWorkspace
 from improvement_store import _hash
 

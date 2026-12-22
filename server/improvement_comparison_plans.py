@@ -6,20 +6,21 @@ each step re-derives its authority from the live context, grant, case set and ca
 
 from __future__ import annotations
 
-import json
-import time
+import json, time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_store import ConflictError
+# Experiment rows and the frozen definition a plan is derived from.
 from improvement_experiments import ExperimentRecords, _generation, _identifier
 from improvement_experiment_protocol import definition
+# Live authority sources a plan step re-checks every time.
 from improvement_skill_candidates import SkillCandidates
 from improvement_trial_admission import TrialAdmission
-from improvement_trial_associations import _association, _FIELDS
+from improvement_trial_associations import _FIELDS, _association
 from improvement_trial_host import HostContextStore, _brain
 from improvement_trial_sources import authorize_case
+# Phase names that end an experiment, and the product store guard.
 from improvement_experiment_schema import TERMINAL_PHASES
 from improvement_qualification_records import require_product_store
 

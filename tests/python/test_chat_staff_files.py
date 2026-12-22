@@ -16,23 +16,14 @@ than a server path to it. What this file now holds:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import zipfile
+import asyncio, contextlib, os, sys, tempfile, zipfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-staff-files-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chat_files  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import conversations  # noqa: E402
-import messenger_bot  # noqa: E402
-import zalo_oa_bot  # noqa: E402
+import chat_files, chatbot_runtime, conversations, messenger_bot, zalo_oa_bot  # noqa: E401,E402
 
 failures = []
 

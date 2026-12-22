@@ -18,9 +18,7 @@ Rules pinned below:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-conv-brain-')
@@ -33,8 +31,7 @@ try:
 except Exception:
     pass
 
-import channel_accounts  # noqa: E402
-import conversations  # noqa: E402
+import channel_accounts, conversations  # noqa: E401,E402
 
 failed_checks = []
 

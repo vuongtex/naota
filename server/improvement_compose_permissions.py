@@ -11,21 +11,20 @@ compose operation."""
 
 from __future__ import annotations
 
-import json
-import secrets
-import sqlite3
-import time
+import json, secrets, sqlite3, time
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path  # comparing the open database file with the store path
 
 import improvement_store as IM
 from improvement_blobs import AssetUnavailable
+# The input whose basis hash a consent covers, recomputed on every live check.
 from improvement_compose_inputs import ComposeInputs
 from improvement_compose_protocol import render_compose_input
-from improvement_experiment_protocol import _digest
+from improvement_experiment_protocol import _digest  # basis hash of the rendered input
 from improvement_experiments import _generation, _identifier
+# Rendering bytes, the operation tables and the store guards.
 from improvement_generation_protocol import input_bytes
-from improvement_operation_schema import assert_installed
+from improvement_operation_schema import assert_installed  # consent rows need the operation tables
 from improvement_qualification_records import require_product_store
 from improvement_trial_records import _brain
 

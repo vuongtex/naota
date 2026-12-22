@@ -1,10 +1,10 @@
-// 2026-11-15: GitHub repos in the create-team box (dashboard/team-picker.js) and the drawer of a project or an
-// assistant (dashboard/sessions-ui.js).
+// Kho GitHub trong hộp tạo team (dashboard/team-picker.js) và trong ngăn kéo của dự án hay trợ lý
+// (dashboard/sessions-ui.js), làm ngày 15/11/2026.
 //
-//     node tests/js/test_project_repos_ui.js
+// Chạy:  node tests/js/test_project_repos_ui.js
 //
-// Owner: "ở chức năng project cũng có khả năng thêm repo để dễ dàng tạo các dự án code, hoặc cả trong tài liệu của agent
-// và team cũng có khả năng thêm repo". The server side is tests/python/test_project_repos.py.
+// Anh Vương: "ở chức năng project cũng có khả năng thêm repo để dễ dàng tạo các dự án code, hoặc cả trong tài liệu
+// của agent và team cũng có khả năng thêm repo". Phía server có test riêng: tests/python/test_project_repos.py.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -129,10 +129,10 @@ check(
   read('style.css').includes('.ngan-kho-hop .gh-foot, .chondoi-kho-hop .gh-foot { position: static;'),
 );
 
-// ---- the list scrolls instead of squeezing its rows (owner 16/11: "khi thêm repo trong dự án và trong team thì bị lỗi
-// hiển thị": the "Selected" group was cut to a sliver) ----
-// .gh-results is a column flex box. Where it has a max-height (project drawer, create-team box, team chat pop-up), its
-// groups clip their own overflow, so the browser may shrink them to nothing rather than let the list scroll.
+// ---- danh sách phải cuộn, không được bóp nhỏ các dòng ----
+// Anh Vương 16/11: "khi thêm repo trong dự án và trong team thì bị lỗi hiển thị", nhóm "Selected" chỉ còn một vệt.
+// .gh-results xếp theo cột (flex). Chỗ nào đặt max-height (ngăn kéo dự án, hộp tạo team, popup chat team) mà các
+// nhóm con tự cắt phần tràn, trình duyệt có thể ép nhóm về gần 0 thay vì cho danh sách cuộn.
 const CSS = read('style.css') + read('console.css');
 const capped = CSS.match(/[^\n{}]*\.gh-results \{[^}]*max-height:[^}]*\}/g) || [];
 check(

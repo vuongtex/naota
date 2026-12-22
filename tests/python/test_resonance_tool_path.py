@@ -13,24 +13,14 @@ user-message source). It does NOT prove the model will choose correctly; only a 
 answer that. No model is called and real settings are never read.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-res-toolpath-')
 
-import claude_agent_sdk  # noqa: E402
-import claude_sdk_engine  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import turn_context  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import claude_agent_sdk, claude_sdk_engine, luot_dang_chay, main, mcp_hub, plugins_host  # noqa: E402
+import resonance_store as RS, turn_context, _resonance_agent as RA  # noqa: E402
 
 _fails = []
 IN_PROCESS_SERVER = 'naota-plugins'

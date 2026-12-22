@@ -6,12 +6,7 @@ all be standard library; the secrets store is only imported when a default ciphe
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import os
-import re
-import stat
-import tempfile
+import base64, hashlib, os, re, stat, tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -101,9 +96,8 @@ class RevisionBlobs:
         encrypt: Callable[[str], str] | None = None,
         decrypt: Callable[[str], str] | None = None,
     ):
-        self.root = Path(root).absolute()
-        self.encrypt = encrypt
-        self.decrypt = decrypt
+        # Absolute so a later chdir never moves where revisions are found.
+        self.root, self.encrypt, self.decrypt = Path(root).absolute(), encrypt, decrypt
 
     def _path(self, brain: str, digest: str) -> Path:
         """Where a revision lives; also refuses malformed digests and linked folders."""

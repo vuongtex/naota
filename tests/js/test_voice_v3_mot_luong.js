@@ -2,18 +2,18 @@
 
        node tests/js/test_voice_v3_mot_luong.js
 
-   Chỗ hỏng LẶNG LẼ của đợt này: quên nối chunker vào khung stream là bộ não chính lại đọc từng
-   mẩu như cũ mà không có lỗi nào; quên cờ voice khi gõ chữ lúc rảnh tay là "một luồng" chỉ có
-   trên giấy. Test khoá:
-     1. index.html nạp voice-chunker.js TRƯỚC app.js; app.js đổ MỌI khung stream qua chunker, flush
-        ở response, reset ở turn_done và khi gửi tin mới; không còn enqueueSpeak thẳng từ stream.
-     2. Đồng hồ cụm: tick với "loa đang im", câu tiến độ chỉ khi rảnh tay; runActions có speak_filler;
-        i18n có app.voice_filler ở cả hai ngôn ngữ, nhiều câu cách nhau bằng |.
-     3. Gõ chữ lúc rảnh tay: khung WS voice: _tuGiong || handsFree; khối ngữ cảnh mang voice; ở Live
-        thì đẩy vào phiên Live bằng sendText, không mở lượt chat.
-     4. channel_context.py dạy bộ não chính khoá kênh=giọng.
-     5. Chữ hiện THEO LỜI ĐỌC: voice.js đếm từ đã ra tiếng, voice-live.js đo tiến độ phát, app.js chỉ
-        vẽ phần đã đọc, ngắt lời thì đóng băng kèm …, đọc xong mới vẽ markdown đủ. */
+   Hai cách đợt này có thể hỏng mà không ai hay: chunker không được nối vào khung stream thì bộ não
+   chính vẫn đọc từng mẩu rời như trước, chẳng có lỗi nào; gõ chữ lúc rảnh tay mà thiếu cờ voice thì
+   "một luồng" chỉ tồn tại trên giấy. Những điểm được giữ:
+     1. index.html nạp voice-chunker.js trước app.js; mọi khung stream của app.js đều đi qua chunker,
+        flush khi có response, reset khi turn_done và lúc gửi tin mới; stream không gọi thẳng enqueueSpeak nữa.
+     2. Đồng hồ gom cụm: tick kèm cờ "loa đang im", câu báo tiến độ chỉ khi rảnh tay; runActions có
+        speak_filler; i18n có app.voice_filler cho cả hai thứ tiếng, các câu ngăn bằng |.
+     3. Gõ chữ khi rảnh tay: khung WS mang voice: _tuGiong || handsFree; khối ngữ cảnh có voice; khi đang
+        Live thì gửi vào phiên Live qua sendText chứ không mở lượt chat mới.
+     4. channel_context.py chỉ cho bộ não chính biết khoá kênh=giọng.
+     5. Chữ chạy theo tiếng đọc: voice.js đếm số từ đã đọc ra, voice-live.js đo phát được tới đâu, app.js
+        chỉ vẽ phần đã đọc, bị ngắt thì dừng lại kèm …, đọc hết mới vẽ đủ markdown. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');

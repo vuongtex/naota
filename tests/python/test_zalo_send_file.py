@@ -22,11 +22,7 @@ Checked here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import sys
-import tempfile
-import types
+import asyncio, json, sys, tempfile, types
 from pathlib import Path
 
 try:

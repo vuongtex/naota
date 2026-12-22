@@ -8,9 +8,7 @@ under the frozen pipeline qualification.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import secrets
+import hashlib, json, secrets
 from dataclasses import replace
 
 from improvement_native_protocol import (

@@ -11,13 +11,7 @@ Possible `kind` values:
   key      401/403 without OAuth: ask for an API key, sent as `Authorization: Bearer <key>`.
   unknown  anything else (SSE endpoint that rejects POST, 404, timeout): save, then test as before."""
 
-import json
-import urllib.parse
-
-import httpx
-
-import localefmt
-import oauth_mcp
+import json, urllib.parse, httpx, localefmt, oauth_mcp  # noqa: E401
 
 _TIMEOUT_S = 15
 _NAME_MAX = 80

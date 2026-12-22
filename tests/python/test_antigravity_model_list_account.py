@@ -10,11 +10,7 @@ the top. /voice/options asked the same way.
 This rebuilds that scene with a fake `agy`: `agy models` answers with one list per HOME."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
+import asyncio, os, subprocess, sys, tempfile
 from pathlib import Path
 
 _SCRATCH = Path(tempfile.mkdtemp(prefix='naota-agy-list-'))
@@ -28,9 +24,7 @@ try:
 except Exception:
     pass
 
-import antigravity_cli  # noqa: E402
-import config as cfg_mod  # noqa: E402
-import plan_accounts as accounts_mod  # noqa: E402
+import antigravity_cli, config as cfg_mod, plan_accounts as accounts_mod  # noqa: E402
 
 _failures = []
 

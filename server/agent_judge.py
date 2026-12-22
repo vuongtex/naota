@@ -26,18 +26,7 @@ of one batch; only the wait on the model stays on the event loop.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import hashlib
-import importlib
-import json
-import logging
-import os
-import re
-import threading
-import time
-import unicodedata
-import weakref
+import asyncio, contextlib, hashlib, importlib, json, logging, os, re, threading, time, unicodedata, weakref
 from typing import Any, Awaitable, Callable, Iterable, Optional
 
 from agent_judge_store import DEFAULT_EAGERNESS, EAGERNESS, LABELS, WAIT_KINDS, JudgeStore
@@ -2034,7 +2023,7 @@ class Judge:
                 self._close_reasons([reason_id], self.clock())
             return plan
         wake = self.wake()
-        if wake is not None and reason_id:
+        if reason_id and wake is not None:
             # Claim BEFORE asking the quota: of two callers only one wins, and the loser never
             # touches the quota. The claim also holds the ledger row of this re-judgement.
             claim = wake.claim(

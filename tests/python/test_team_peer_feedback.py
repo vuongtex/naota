@@ -18,10 +18,7 @@ What it pins down:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import os
-import tempfile
+import asyncio, itertools, os, tempfile
 from contextlib import closing
 from pathlib import Path
 
@@ -29,12 +26,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-peer-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-peer-w-')) / 'w'
 
-import agent_lessons as ALS  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import agent_lessons as ALS, resonance_store as RS, sessions, task_store  # noqa: E402
+import team_runner as TR, team_store  # noqa: E402
 
 failures = []
 

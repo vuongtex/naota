@@ -8,12 +8,7 @@ still spent tokens. No model is ever called.
 """
 
 from _paths import SERVER  # noqa: F401
-import asyncio
-import json
-import os
-import sqlite3
-import tempfile
-import unittest
+import asyncio, json, os, sqlite3, tempfile, unittest
 from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
 from contextlib import contextmanager
@@ -27,10 +22,7 @@ os.environ['NAOTA_CLAUDE_PROJECTS_DIR'] = str(SCRATCH / 'claude')
 os.environ['NAOTA_CODEX_SESSIONS_DIR'] = str(SCRATCH / 'codex')
 os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 
-import usage_store
-import usage_index
-import turn_context
-import team_usage
+import usage_store, usage_index, turn_context, team_usage
 
 CLI_SPEC = {'provider': 'anthropic-cli', 'model': 'claude-sonnet-5', 'note': ''}
 CLI_MODEL = 'claude-sonnet-5'
@@ -59,8 +51,7 @@ def host_request(task_id, turn_id, **extra):
 @contextmanager
 def host_engine(fake, *more_patches):
     """Make main._team_engine_for hand back `fake` for agent 'one', on the CLI spec."""
-    import main
-    import team_engine
+    import main, team_engine
 
     with (
         patch.object(main, '_team_agent_info', return_value={'slug': 'one'}),
@@ -291,8 +282,7 @@ class TeamUsageProjection(unittest.TestCase):
     # API engines
 
     def test_api_engine_counts_each_request_and_survives_a_telemetry_outage(self):
-        import aux_engine
-        import engine
+        import aux_engine, engine
 
         async def two_usage_events(*args, **kwargs):
             yield {'type': 'usage', 'input': 10, 'output': 2}
@@ -350,11 +340,7 @@ class TeamUsageProjection(unittest.TestCase):
         self.assertIsNone(turn_context.current())
 
     def test_tool_loop_counts_the_dropped_attempt_and_every_round(self):
-        import aux_engine
-        import engine
-        import mcp_hub
-        import mcp_client
-        import httpx
+        import aux_engine, engine, mcp_hub, mcp_client, httpx
 
         tool_call = {
             'id': 'call-1',
@@ -462,16 +448,21 @@ class TeamUsageProjection(unittest.TestCase):
             self.assertEqual(self.task_totals()['tokens_in'], 300)
 
     def test_streamed_reply_keeps_reported_cost_and_unknown_output(self):
-        import aux_engine
-        import engine
+        import aux_engine, engine
+
+        # Three server-sent lines: one text chunk, one usage-only chunk with a cost, then the end mark.
+        chunks = (
+            'data: {"choices":[{"delta":{"content":"Finished"}}]}',
+            'data: {"id":"stream-1","usage":{"prompt_tokens":10,"cost":0.125},"choices":[]}',
+            'data: [DONE]',
+        )
 
         class StreamedLines:
             status_code = 200
 
             async def aiter_lines(self):
-                yield 'data: {"choices":[{"delta":{"content":"Finished"}}]}'
-                yield 'data: {"id":"stream-1","usage":{"prompt_tokens":10,"cost":0.125},"choices":[]}'
-                yield 'data: [DONE]'
+                for line in chunks:
+                    yield line
 
         class StreamingHttp(FakeAsyncClient):
             @asynccontextmanager

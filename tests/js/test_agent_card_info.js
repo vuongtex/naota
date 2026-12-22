@@ -47,10 +47,12 @@ check(
   /if \(about\) classes\.push\('has-info'\);/.test(muc),
 );
 
-// The (i) itself, rendered with the real info-tip.js.
+// Draw the (i) button through the shipped info-tip.js, not a stand-in.
+const fillSlots = (text, vars) =>
+  text.replace(/\{(\w+)\}/g, (whole, slot) => (vars && vars[slot] != null ? vars[slot] : whole));
 const ctx = vm.createContext({ window: {} });
 vm.runInContext(infoTip, ctx);
-ctx.t = (k, v) => (vi[k] || k).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? v[n] : m));
+ctx.t = (key, vars) => fillSlots(vi[key] || key, vars);
 ctx.escapeHtml = (s) =>
   String(s == null ? '' : s).replace(
     /[&<>"']/g,

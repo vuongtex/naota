@@ -7,18 +7,13 @@ is the one that shuts the worker down. The final test fixes the set of server fi
 bytes feed the profile hash.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import hashlib
-import importlib.util
-import io
-import json
-import time
-import unittest
+import asyncio, hashlib, importlib.util, io, json
 from pathlib import Path
+import time
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+from _paths import SERVER
 
 import improvement_claude as claude_module
 import improvement_store as store_module
@@ -374,11 +369,12 @@ class OperationWorkerTests(unittest.TestCase):
                 self.stdout = framed_stream(worker_script_packets(identity))
                 self.stderr = io.BytesIO()
 
-            def poll(self):
-                return self.returncode
-
             def wait(self, timeout=None):
+                # The scripted worker always finishes cleanly once someone waits on it.
                 self.returncode = 0
+                return 0
+
+            def poll(self):
                 return self.returncode
 
         fake_process = FakeWorkerProcess()

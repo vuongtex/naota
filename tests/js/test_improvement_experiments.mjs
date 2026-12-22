@@ -1,8 +1,8 @@
-// Real mounted controller, inert DOM and labelled transport fixtures; no native execution.
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+// Gắn controller thật lên một DOM giả không làm gì, đường truyền là dữ liệu mẫu có nhãn; không chạy tiến trình thật.
 import { webcrypto } from 'node:crypto';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
 class Element {
   constructor(tag) {
     this.tagName = tag;

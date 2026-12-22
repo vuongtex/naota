@@ -8,20 +8,14 @@ plugin is created, switched on by the owner, edited, refused bad input, then del
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plugtool-state-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import mcp_hub  # noqa: E402
-import plugin_authoring  # noqa: E402
-import plugins_host  # noqa: E402
+import mcp_hub, plugin_authoring, plugins_host  # noqa: E402
 
 failed = []
 

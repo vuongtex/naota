@@ -23,19 +23,11 @@ Run the file directly or through tests/run.py.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import ast
-import asyncio
-import dataclasses
-import os
-import re
-import tempfile
-import time
-import types
+import ast, asyncio, dataclasses, os, re, tempfile, time, types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-warm-why-')
 
-import compaction  # noqa: E402
-import warm_pool  # noqa: E402
+import compaction, warm_pool  # noqa: E402
 
 failures = []
 LONG_DASHES = '\u2013\u2014'
@@ -70,12 +62,15 @@ class StubHandle(warm_pool.Handle):
     closed: bool = False
 
     def alive(self):
-        return self.is_alive and not self.closed
+        if self.closed:
+            return False
+        return self.is_alive
 
     async def close(self):
         self.closed = True
-        if self.log is not None:
-            self.log.append(f'close {self.name}')
+        if self.log is None:
+            return
+        self.log.append(f'close {self.name}')
 
 
 async def drain_loop(passes=5):
@@ -307,8 +302,7 @@ check('the forecast never disagrees with the rule', forecast_matches_rule)
 
 
 # ---- Claude: why an engine is ineligible, and the fingerprint of a new thread ----
-import turn_context  # noqa: E402
-import claude_warm  # noqa: E402
+import turn_context, claude_warm  # noqa: E402
 from claude_cli import claude_engine  # noqa: E402
 
 set_budget(400)

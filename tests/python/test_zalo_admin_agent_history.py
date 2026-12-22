@@ -15,11 +15,7 @@ trên chat." This file pins the behaviour through the real Zalo admin functions 
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,9 +28,7 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = (
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import naota_core  # noqa: E402
+import main, chatbot_runtime, naota_core  # noqa: E402
 from routes import channels as channels_routes  # noqa: E402
 
 failed_labels = []
@@ -75,14 +69,13 @@ class StubClaude:
 
     def __init__(self, **options):
         self.system_prompt = options.get('system_prompt') or ''
-        self.model = None
-        self.session_id = None
+        self.model = self.session_id = None
 
     def reset_session(self):
         self.session_id = None
 
     async def query(self, prompt):
-        StubClaude.turns.append({'system_prompt': self.system_prompt, 'prompt': prompt})
+        StubClaude.turns.append({'prompt': prompt, 'system_prompt': self.system_prompt})
         yield {'type': 'text', 'content': 'Done.'}
         yield {
             'type': 'final',

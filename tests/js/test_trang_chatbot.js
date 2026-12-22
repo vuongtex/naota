@@ -355,10 +355,10 @@ check('CSS của nhật ký đã có', /\.bot-the2/.test(CSS) && /\.bot-turn/.te
 
 // ---- 6c. Cards REFRESH themselves when a bot changes state with nobody clicking ----
 // Lỗi đã gặp: bot đã chạy và khởi động xong mà thẻ vẫn hiện "đang khởi động".
-// Đúng vậy: bấm Bật xong server trả về "starting" (poller vừa tạo, chưa kịp hỏi Telegram), rồi
-// vài giây sau nó thành "polling" - nhưng trang chỉ nạp lại khi người dùng bấm cái gì đó. Thẻ
-// đứng nguyên ở "Đang khởi động" cho tới lúc rời trang rồi quay lại. Nhịp tự làm mới cũng là
-// thứ DUY NHẤT phát hiện được bot vừa chết.
+// Nguyên nhân: ngay sau khi bấm Bật, server báo "starting" vì poller mới dựng, chưa hỏi Telegram lần nào;
+// vài giây sau trạng thái đã là "polling", có điều trang chỉ tải lại khi người dùng bấm vào đâu đó. Vậy là
+// thẻ kẹt ở "Đang khởi động" tới khi rời trang và mở lại. Ngoài nhịp tự làm mới, không có gì khác báo
+// được rằng một bot vừa ngừng chạy.
 check('trang có nhịp tự làm mới', /setInterval\(/.test(CB) && /startAutoRefresh\(\);/.test(CB));
 check(
   'nhịp dừng khi rời trang (node bị tháo khỏi DOM)',

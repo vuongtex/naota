@@ -9,17 +9,13 @@ team has a daily reply limit at all.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-team-new-defaults-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main as M  # noqa: E402
-import team_api  # noqa: E402
-import team_store  # noqa: E402
+import main as M, team_api, team_store  # noqa: E402
 
 failures = []
 

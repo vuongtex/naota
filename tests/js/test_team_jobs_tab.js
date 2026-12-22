@@ -2,10 +2,10 @@
 //
 //     python tests/run.py --js team_jobs_tab -v
 //
-// Owner: "cải tiến phần việc của team giống trải nghiệm của trang nhiệm vụ, anh cần biết các agent đang có những nhiệm
-// vụ gì và ux ui có nhiều icon ít button", "có nhiệm vụ chính, và các thành viên đang làm gì sẽ hiện bên dưới", "menu
-// thông tin, việc team cũng nên có icon", "phân trang những việc đã hoàn thành nếu nhiều quá", "click vào việc đã hoàn
-// thành thì phải có 1 tóm tắt những gì đã làm", "lưu trữ ... cũng có phân trang". Pure functions of teams.js under node.
+// What the owner asked for: the team's jobs should feel like the Tasks page, show which job each agent holds,
+// prefer icons over buttons (Info and Jobs menus included), put the main job on top with what each member is
+// doing beneath it, page the finished jobs and the archive when they grow long, and give a finished job a short
+// summary of what was done when it is clicked. Checked through the pure functions of teams.js under node.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -173,8 +173,8 @@ check(
 );
 
 // ───────────── the job pill above the composer (17/11/2026) ─────────────
-// Owner: "các thông tin này có thể co gọn lại và để xuống dưới giống như việc kanban nền chạy", "khi đã nhắn ở khung chat
-// xử lý vấn đề thông báo rồi thì phải tự tắt cái thông báo đó đi".
+// The owner wanted this folded into a pill at the bottom like the background Kanban one, and gone by itself once
+// the matter was handled by a message in the chat.
 h = TM.jobStripHtml(q, members);
 const pill = h.slice(0, h.indexOf('class="bg-pop"'));
 check(

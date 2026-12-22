@@ -33,18 +33,14 @@ a Groq key the sender is told to paste one on the Models page. See zalo-bot-spec
 
 from __future__ import annotations
 
-import asyncio
-import re
-import sys
-import time
+import asyncio, re, sys, time
 from collections import deque
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-import httpx
+import httpx  # Zalo Bot API client
 
-import localefmt
-import stt
+import localefmt, stt  # replies in the owner's language, voice notes to text
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 ZALO_API = 'https://bot-api.zaloplatforms.com/bot{token}/{method}'

@@ -20,13 +20,7 @@ What the checks establish:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, json, os, sys, tempfile, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m5-'))
@@ -36,11 +30,7 @@ os.environ['NAOTA_WH_NO_NETWORK'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import httpx  # noqa: E402
-import webhook_actions as wa  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
-import webhook_worker as ww  # noqa: E402
+import httpx, webhook_actions as wa, webhook_store as ws, webhook_triggers as wt, webhook_worker as ww  # noqa: E402
 
 failures = []
 FEATURE_DIR = Path(tempfile.mkdtemp(prefix='m5-feat-'))

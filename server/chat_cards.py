@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import json
 
-MAX_POINTS = 24
-MAX_ITEMS = 6
-MAX_BUTTONS = 4
+# Size caps of one card: chart labels, tiles, and numbered choices.
+MAX_POINTS, MAX_ITEMS, MAX_BUTTONS = 24, 6, 4
 _MAX_SERIES = 3
 
 

@@ -1,15 +1,15 @@
-/* Orb chỉ hiện trạng thái THẬT, và voice.js chen ngang kiểu tạm dừng (Voice V1 spec mục 3.5, 4).
+/* Orb chỉ báo trạng thái THẬT, và voice.js chen ngang theo kiểu tạm dừng (Voice V1 spec mục 3.5 và 4).
 
-       node tests/js/test_orb_trang_thai_that.js
+   Chạy:  node tests/js/test_orb_trang_thai_that.js
 
-   Khoá dây nối giữa ba file, vì đây là chỗ hỏng LẶNG LẼ: quên một móc là orb nói dối (đứng
-   "ĐANG NÓI" khi đã im, không bao giờ hiện "ĐANG KẾT NỐI LẠI"), không có lỗi nào trên console.
-     1. app.js: mọi orb đi qua đạo diễn (không còn setOrbState("thinking"/"speaking") rải rác).
-     2. app.js: mất WebSocket -> wsDown; hello -> wsUp; tool_call -> toolCall; turn_done -> turnDone.
-     3. voice.js: chen ngang cần 2 nhịp (200 ms) để nghi ngờ rồi nhá tiếng xác nhận;
-        pause/resume/lastSpokenPrefix có thật; isSpeaking() = false khi đang tạm dừng.
-     4. index.html nạp voice-turn.js TRƯỚC voice.js; ui-context/ui-actions TRƯỚC app.js; có hai
-        hàng cài đặt mới; từ điển có đủ nhãn orb ở cả vi lẫn en; CSS có lớp cho trạng thái mới. */
+   Giữ chỗ nối giữa ba file, vì hỏng ở đây không ai thấy: thiếu một móc là orb báo sai (cứ "ĐANG NÓI" dù đã im,
+   hoặc không bao giờ hiện "ĐANG KẾT NỐI LẠI") mà console không có lỗi gì.
+     1. app.js: mọi lần đổi orb đi qua bộ đạo diễn, không còn gọi setOrbState("thinking"/"speaking") lẻ tẻ.
+     2. app.js: mất WebSocket gọi wsDown; hello gọi wsUp; tool_call gọi toolCall; turn_done gọi turnDone.
+     3. voice.js: phải đủ 2 nhịp (200 ms) mới nghi là bị chen, rồi phát tiếng ngắn xác nhận; có thật
+        pause/resume/lastSpokenPrefix; đang tạm dừng thì isSpeaking() trả false.
+     4. index.html nạp voice-turn.js trước voice.js, ui-context/ui-actions trước app.js; có hai hàng cài đặt mới;
+        từ điển vi và en đủ nhãn orb; CSS có lớp cho các trạng thái mới. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');

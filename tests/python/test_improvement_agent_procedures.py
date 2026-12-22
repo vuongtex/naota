@@ -7,11 +7,11 @@ names, the `stage`/`apply`/`seen` helpers and the `files`/`keys` attributes keep
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib
+from contextlib import closing
+from importlib import import_module
 import sqlite3
 import unittest
-from contextlib import closing
-from unittest.mock import patch
+from unittest import mock
 
 import improvement_agent as AG
 import improvement_store as IM
@@ -265,7 +265,7 @@ class AgentProcedureTests(AgentProcedureBase):
 
     def test_improvement_switched_off_blocks_apply(self):
         staged = self.stage()
-        switched_off = patch.object(self.assets, '_policy', return_value={'mode': 'off'})
+        switched_off = mock.patch.object(self.assets, '_policy', return_value={'mode': 'off'})
         with switched_off, self.assertRaisesRegex(PermissionError, 'disabled'):
             self.apply(staged)
 
@@ -289,7 +289,7 @@ class AgentProcedureTests(AgentProcedureBase):
             saved = db.execute('SELECT version FROM improvement_schema').fetchone()[0]
             self.assertEqual(saved, 13)
         refuse_backup = AssertionError('no second backup')
-        with patch.object(self.store, '_backup_before', side_effect=refuse_backup):
+        with mock.patch.object(self.store, '_backup_before', side_effect=refuse_backup):
             IM.ensure(self.store)
         with closing(sqlite3.connect(self.store.path)) as db:
             db.execute('DROP TRIGGER improvement_agent_overlay_delete')
@@ -395,7 +395,7 @@ class AgentPromptIntegrationTests(AgentProcedureBase):
         super().setUp()
         # main is imported only here (after the base set up its state dirs): it is heavy, and
         # importing it repoints read-time lookups at main's own state, so point them back to ours.
-        self.main = importlib.import_module('main')
+        self.main = import_module('main')
         base.IA.configure(self.store.path, self.assets.blobs)
         brain = str(self.root)
         agent_dir = self.main._agents_dir(brain)
@@ -413,8 +413,8 @@ class AgentPromptIntegrationTests(AgentProcedureBase):
     def registry_patches(self, registry):
         store = fake_resonance_store(registry)
         return (
-            patch.object(self.main, '_resonance_store', return_value=store),
-            patch.object(self.main, '_RESONANCE_STORE', store),
+            mock.patch.object(self.main, '_resonance_store', return_value=store),
+            mock.patch.object(self.main, '_RESONANCE_STORE', store),
         )
 
     def test_prompt_changes_only_for_the_named_surface_and_key(self):
@@ -479,8 +479,10 @@ class AgentPromptIntegrationTests(AgentProcedureBase):
     def test_unpinned_private_chat_dates_from_its_session_row(self):
         overlay = self.apply(self.stage(), surfaces=('dm',))
         older_session = {'created_at': overlay['created_at'] - 100}
-        no_pin = patch.object(self.main, '_dm_session_pin', return_value=None)
-        session_row = patch.object(self.main.get_store(), 'get_session', return_value=older_session)
+        no_pin = mock.patch.object(self.main, '_dm_session_pin', return_value=None)
+        session_row = mock.patch.object(
+            self.main.get_store(), 'get_session', return_value=older_session
+        )
         with no_pin, session_row:
             started = self.main._dm_session_started('s-old')
             self.assertEqual(started, older_session['created_at'])
@@ -491,7 +493,7 @@ class AgentPromptIntegrationTests(AgentProcedureBase):
     def test_failed_overlay_read_falls_back_to_canonical(self):
         key = self.keys['ke-toan']
         self.apply(self.stage(), surfaces=('kanban',))
-        broken_disk = patch('improvement_agent.effective_overlay', side_effect=OSError('disk'))
+        broken_disk = mock.patch('improvement_agent.effective_overlay', side_effect=OSError('disk'))
         with broken_disk:
             self.assertNotIn(PROCEDURE, self.prompt('kanban', key))
 

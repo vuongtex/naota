@@ -7,17 +7,20 @@ Nothing is executed in this module; running belongs to the trial runner and the 
 
 from __future__ import annotations
 
-from contextlib import closing
-from dataclasses import asdict, dataclass
 import hashlib
 import json
-from pathlib import Path
 import time
+from contextlib import closing
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import improvement_store as IM
-from improvement_blobs import AssetUnavailable, MAX_ASSET_BYTES
+from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
 from improvement_native_protocol import _canonical, _digest, _fields, _parse
 from improvement_qualification_records import read_attempt, read_run
+
+# A field typed this way holds a lowercase sha256 hex digest (checked with _digest).
+_Digest = str
 
 # Private capability tokens: only code in this module can build the frozen records below.
 _COMPLETION_TOKEN = object()
@@ -149,36 +152,40 @@ def _packet_bodies(packets):
 
 @dataclass(frozen=True, slots=True, init=False)
 class QualificationQueryResult:
+    """The sealed outcome of one qualification query, built only from re-checked values."""
+
     version: int
     domain: str
+    # Claims a qualification never makes: each one is stored and checked as False.
     supported: bool
     account_ready: bool
     business_proof: bool
-    run_hash: str
+    run_hash: _Digest
     kind: str
     subject_id: str
     attempt: int
-    request_hash: str
-    materialization_hash: str
-    workspace_hash: str
-    engine_config_hash: str
-    query_authority_hash: str
-    attempt_link_hash: str
-    preflight_hash: str
-    release_fingerprint: str
-    review_hash: str
-    launch_nonce: str
-    environment_hash: str
+    request_hash: _Digest
+    materialization_hash: _Digest
+    workspace_hash: _Digest
+    engine_config_hash: _Digest
+    query_authority_hash: _Digest
+    attempt_link_hash: _Digest
+    preflight_hash: _Digest
+    release_fingerprint: _Digest
+    review_hash: _Digest
+    launch_nonce: _Digest
+    environment_hash: _Digest
+    # The engine call that ran, and what it left behind.
     call_id: int
     engine_at: float
-    trace_hashes: tuple[str, ...]
+    trace_hashes: tuple[_Digest, ...]
     native_decisions: tuple[tuple, ...]
-    installation_hash: str
-    input_delivery_hash: str
+    installation_hash: _Digest
+    input_delivery_hash: _Digest
     checks: tuple[tuple, ...]
     execution_status: str
     cleanup: str
-    cleanup_evidence_hash: str
+    cleanup_evidence_hash: _Digest
 
     def __init__(self, token, values):
         if token is not _RESULT_TOKEN:
@@ -253,9 +260,11 @@ def _owner_completed(boundary, owner) -> bool:
 
 @dataclass(frozen=True, slots=True, init=False)
 class _NativeCompletion:
+    """Proof that the native owner of a query finished and acknowledged its input."""
+
     boundary: object
     ack: bytes
-    input_delivery_hash: str
+    input_delivery_hash: _Digest
 
     def __init__(self, token, boundary, ack, delivery):
         if token is not _COMPLETION_TOKEN:
@@ -287,10 +296,12 @@ class _NativeCompletion:
 
 @dataclass(frozen=True, slots=True, init=False)
 class _StagedEvidence:
+    """Evidence written for a query but not yet published, held by the owning session."""
+
     session: object
     context: object
     raw: bytes
-    digest: str
+    digest: _Digest
     envelope: bytes
 
     def __init__(self, token, session, context, value, envelope):
@@ -305,6 +316,8 @@ class _StagedEvidence:
 
 @dataclass(frozen=True, slots=True, init=False)
 class _CleanupReceipt:
+    """What the runner proved about cleanup once every handle of the query was closed."""
+
     session: object
     context: object
     raw: bytes
@@ -484,10 +497,10 @@ def _authenticate(assets, principal, connection, stage, *, terminal):
 
     Only immutable records are joined here: no workspace, runtime or source is looked at, so
     the check can run cold, long after the attempt ended."""
+    from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
+    from improvement_native_trace_checks import reread_native_decisions, validated_history
     from improvement_qualification_protocol import validate_query_binding
     from improvement_trial_evidence import decode_trace
-    from improvement_native_trace_checks import validated_history, reread_native_decisions
-    from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
 
     _fields(stage, _STAGE_KEYS)
     if not _is_version_one(stage['version']):
@@ -730,15 +743,15 @@ class QualificationQueryResults:
 
         Returns the evidence digest. The proof is kept on the session as soon as the commit has
         returned, so a later cancellation cannot skip cleanup and publication."""
-        from improvement_native_trace_checks import (
-            validated_history,
-            validate_native_trace,
-            require_durable_allow,
-        )
         from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
-        from improvement_trial_evidence import decode_trace
-        from improvement_trial_checks import execution_invariants
+        from improvement_native_trace_checks import (
+            require_durable_allow,
+            validate_native_trace,
+            validated_history,
+        )
         from improvement_sandbox import trial_system_prompt
+        from improvement_trial_checks import execution_invariants
+        from improvement_trial_evidence import decode_trace
 
         session = self.session
         query = session._query_current(binding)

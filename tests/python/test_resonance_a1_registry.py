@@ -1,18 +1,15 @@
-"""Resonance A1: sổ đăng ký agent trong kho và bản sao lưu trước A1.
+"""Resonance A1: kho ghi danh agent, và bản sao lưu làm trước khi nâng lên A1.
 
-    python tests/run.py resonance_a1_registry -v
+Chạy: python tests/run.py resonance_a1_registry -v
 
-Chỉ kiểm tầng kho (SQLite thật, không gọi model): cấp mã độc lập slug, công tắc chỉ của chủ dự án,
-config_version, xoá rồi tạo lại cùng slug, file biến mất rồi xuất hiện lại, hai brain cùng slug,
-dấu vết sự kiện, ghim phiên vào mã agent, bảng cũ giữ nguyên cột (để quay về 0.86.x), và bản
-`.pre-a1.bak` khi mã A1 mở một kho có từ trước.
+Chỉ đụng tầng kho, trên SQLite thật và không gọi model. Các ca: mã agent cấp riêng, không dựa vào slug; công tắc
+chỉ chủ dự án bật tắt được; config_version; xoá rồi tạo lại đúng slug cũ; file mất đi rồi có lại; hai brain trùng
+slug; vết sự kiện; phiên ghim theo mã agent; bảng cũ giữ đủ cột để còn lùi về 0.86.x; và file `.pre-a1.bak` sinh ra
+khi mã A1 mở một kho đã có sẵn.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sqlite3
-import sys
-import tempfile
+import os, sqlite3, sys, tempfile
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1-')

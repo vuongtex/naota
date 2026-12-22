@@ -3,7 +3,11 @@ acceptance and grants."""
 
 import json
 
-from improvement_cases import _fields, _frozen, _text
+from improvement_cases import (
+    _fields,
+    _frozen,
+    _text,
+)
 from improvement_generation_protocol import input_bytes
 from improvement_store import _json
 

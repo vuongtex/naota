@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.172.0] - 2026-12-22
+### Improved
+- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.
+
 ## [1.171.0] - 2026-12-22
 ### Improved
 - **More of NAOTA's code is rewritten in its own words**: plugins, system skills, installers, tests and the command line tool. Everything works as before.

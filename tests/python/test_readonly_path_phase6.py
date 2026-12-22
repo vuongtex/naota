@@ -2,22 +2,21 @@
 
 import _paths  # noqa: F401  - puts server/ on sys.path
 
-import asyncio
-import contextlib
-import inspect
-import json
-import sqlite3
+import asyncio, contextlib, inspect, json, sqlite3
 from types import SimpleNamespace
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet  # evidence is encrypted with a throwaway key
 
-from capability_executor import CapabilityExecutor
+# the canary under test, and the store it leaves its evidence in
+from readonly_path_runtime import ReadonlyPathCanary
+from evidence_store import EvidenceStore
+# capability layer: what may be read, how a request maps to it, who runs it
 from capability_registry import CapabilityRegistry
 from capability_resolver import DeterministicResolver
+from capability_executor import CapabilityExecutor
+# context layer
 from context_compiler import ContextCompiler, DeterministicQualityGate
 from context_runtime import ObserveRuntime
-from evidence_store import EvidenceStore
-from readonly_path_runtime import ReadonlyPathCanary
 
 CALENDAR_ASK = 'calendar list today events'
 
@@ -450,8 +449,7 @@ def test_quality_gate_wants_provenance_and_catches_invented_actions():
 if __name__ == '__main__':
     # CI starts each test file as a plain script and never calls pytest itself. Without this
     # block the module would only define functions and exit 0: green while no assertion ran.
-    import importlib.util
-    import sys
+    import importlib.util, sys
 
     if importlib.util.find_spec('pytest') is None:
         print('bỏ qua: chưa cài pytest')

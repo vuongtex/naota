@@ -2,20 +2,17 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import importlib
-import importlib.util
-import json
-import unittest
+import importlib, importlib.util, json, unittest
 from contextlib import closing
 from unittest.mock import patch
 
 import improvement_claude as claude
-import improvement_store
 import test_improvement_host_snapshots as host_fixture
-import test_improvement_trials as trials_fixture
-import test_improvement_preparation as preparation_fixture
-import test_improvement_view_materialization as view_fixture
+import improvement_store
 import test_improvement_operation_execution as operation_fixture
+import test_improvement_preparation as preparation_fixture
+import test_improvement_trials as trials_fixture
+import test_improvement_view_materialization as view_fixture
 
 PLANNED = 'claude-owned-images-v3'
 INPUT_KINDS = ('baseline', 'view', 'operation')

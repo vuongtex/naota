@@ -18,12 +18,7 @@ model. What this file holds in place:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-live-quota-'))
@@ -36,12 +31,7 @@ os.environ.pop('CODEX_HOME', None)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import codex_realtime  # noqa: E402
-import limit_learner  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
-import voice_call  # noqa: E402
-import voice_live  # noqa: E402
+import codex_realtime, limit_learner, model_routing, plan_accounts, voice_call, voice_live  # noqa: E402
 
 failed = []
 
@@ -240,9 +230,9 @@ class StubProcess:
     """Answers each JSON-RPC request with an empty result, one line at a time."""
 
     def __init__(self, env):
+        # the pool reads the env it launched with; both pipes are this object
         self.env = env
-        self.stdin = self
-        self.stdout = self
+        self.stdin = self.stdout = self
 
     def write(self, text):
         for line in text.splitlines():

@@ -24,15 +24,15 @@ thư mục chứa settings.json thật, ví dụ
 
 from __future__ import annotations
 
-import asyncio
-import json
-import os
-import re
-import subprocess
-import sys
-import time
-import unicodedata
 from pathlib import Path
+import unicodedata
+import time
+import sys
+import subprocess
+import re
+import os
+import json
+import asyncio
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]

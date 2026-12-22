@@ -21,12 +21,7 @@ Graph is faked, nothing leaves the machine. Ordered by how much a break would hu
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp folder)
 
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-cmt-')
@@ -38,9 +33,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import messenger_bot  # noqa: E402
-import messenger_oauth  # noqa: E402
-import messenger_setup  # noqa: E402
+import messenger_bot, messenger_oauth, messenger_setup  # noqa: E402
 
 failures = []
 
@@ -617,8 +610,7 @@ check(
 
 # 3b. The chatbot answer function: a log-only turn records and stays quiet
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
+import chatbot_runtime, chatbot_store  # noqa: E402
 
 recorded = []
 saved_hooks = (
@@ -668,8 +660,7 @@ check(
 
 # 6. Routes
 
-import channel_accounts  # noqa: E402
-import main  # noqa: E402
+import channel_accounts, main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 # the owner's HTTPS proxy on a VPS: requests hit localhost carrying forwarded headers

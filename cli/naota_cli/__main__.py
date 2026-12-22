@@ -143,9 +143,10 @@ def main(argv=None) -> int:
         r.error(str(problem))
         return 1
     except KeyboardInterrupt:
-        sys.stderr.write("\n")
+        # Ctrl+C: end the half-printed line, exit with the usual 128 + SIGINT code.
+        print(file=sys.stderr)
         return 130
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

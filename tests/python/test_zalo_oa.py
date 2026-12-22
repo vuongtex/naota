@@ -17,17 +17,9 @@ most damaging breakage first:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import contextlib
-import asyncio
-import hashlib
-import hmac
-import json
-import os
-import sys
-import tempfile
+import contextlib, asyncio, hashlib, hmac, json, os, sys, tempfile
 from pathlib import Path
-import time
-import types
+import time, types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-oa-')
 
@@ -36,10 +28,7 @@ with contextlib.suppress(Exception):  # stdout may be a stream without reconfigu
 
 import httpx  # noqa: E402
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_oa_bot as zo  # noqa: E402
+import channel_accounts, channels, chatbot_store, zalo_oa_bot as zo  # noqa: E402
 
 failures = []
 

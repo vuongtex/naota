@@ -15,11 +15,7 @@ The owner's complaint: "trang chatbot, hội thoại, bot và thống kê load r
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import re
-import sys
-import tempfile
-import time
+import os, re, sys, tempfile, time
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-inbox-speed-')

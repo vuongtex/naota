@@ -9,22 +9,32 @@ from __future__ import annotations
 import contextlib
 import csv
 import errno
-import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+import hashlib
 
-import winproc
 from evidence_store import redact
 from improvement_blobs import MAX_ASSET_BYTES, check_ancestry
-from improvement_cases import _digest, _fields, _frozen, _text, validate_public_contract
-from improvement_store import _SOURCE, _hash, _json
+from improvement_cases import (
+    _digest,
+    _fields,
+    _frozen,
+    _text,
+    validate_public_contract,
+)
+from improvement_store import (
+    _SOURCE,
+    _hash,
+    _json,
+)
+import winproc
 
 _IDENTITY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,127}')
 # Names Windows reserves in every folder. An asset called like one of them could not be written

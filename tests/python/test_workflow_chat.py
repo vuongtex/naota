@@ -4,8 +4,7 @@ python tests/run.py workflow_chat
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import sys
+import asyncio, sys
 
 import workflow_chat as wc  # noqa: E402
 

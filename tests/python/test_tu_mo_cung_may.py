@@ -18,12 +18,7 @@ in the BACKGROUND, so after boot there was no sign of Naota. What is checked:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import plistlib
-import shutil
-import subprocess
-import sys
-import tempfile
+import os, plistlib, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tumo-'))

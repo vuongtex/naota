@@ -7,13 +7,13 @@ queries a live source.
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import time
-from contextlib import closing
 
-import improvement_store as IM
 from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
+import improvement_store as IM
 from resonance_store import Principal
 
 MAX_BINDING_BYTES = 8 * MAX_ASSET_BYTES

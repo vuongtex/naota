@@ -7,13 +7,13 @@ files, files a pack installed, legacy mirrors and linked folders are all refused
 from _paths import ROOT, SERVER  # noqa: F401
 
 import hashlib
-import importlib.util
-import inspect
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+from importlib.util import find_spec
+from inspect import signature
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,7 +24,7 @@ os.environ['BRAINS_DIR'] = str(SANDBOX / 'brains')
 os.environ['OBSIDIAN_VAULT_PATH'] = str(SANDBOX / 'vault')
 
 assets = None
-if importlib.util.find_spec('improvement_assets'):
+if find_spec('improvement_assets'):
     import improvement_assets as assets
 
 # The line endings are CRLF deliberately: a capture has to return these bytes exactly, not a
@@ -59,7 +59,7 @@ class CaptureSourceTests(unittest.TestCase):
         self.skill_path.write_bytes(OWNER_SKILL)
 
     def capture(self, kind='skill', slug='report'):
-        accepted = inspect.signature(assets.capture_source).parameters
+        accepted = signature(assets.capture_source).parameters
         self.assertIn('agent_identity', accepted)
         return assets.capture_source(
             self.brain,

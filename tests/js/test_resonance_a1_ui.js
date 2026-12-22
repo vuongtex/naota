@@ -2,9 +2,10 @@
 //
 //     python tests/run.py --js resonance_a1_ui -v
 //
-// Hàm thuần chạy dưới node: khối của một trợ lý theo trạng thái GET /resonance/agents và phiên đang mở, danh sách
-// trên trang Cài đặt, và dây nối trong workspace.js, index.html. Trọng tâm là P2 của review vòng 2: bật trong phiên
-// mở trước lúc cấp mã thì phải nói rõ và có nút mở cuộc trò chuyện mới, không báo "dùng được".
+// Các hàm thuần được gọi thẳng dưới node. Soi ba thứ: khối của từng trợ lý vẽ ra sao theo kết quả
+// GET /resonance/agents cộng với phiên đang mở; danh sách ở trang Cài đặt; chỗ nối trong workspace.js và index.html.
+// Điểm chính (P2, review vòng 2): phiên đã mở từ trước khi có mã thì bật xong không được báo "dùng được",
+// mà phải nói thẳng tình trạng đó và đưa nút mở một cuộc trò chuyện mới.
 'use strict';
 const fs = require('fs');
 const path = require('path');

@@ -11,14 +11,7 @@ anything that would run by itself (plugins, loops, pending reminders).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import io
-import json
-import os
-import re
-import sys
-import tempfile
-import time
-import zipfile
+import io, json, os, re, sys, tempfile, time, zipfile
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-xuatnhap-')
@@ -345,8 +338,7 @@ for language in ('vi', 'en'):
 
 # Since 2026-11-10: a brain file from someone else arrives with nothing switched on, whatever
 # spelling it uses for "enabled".
-import fastyaml  # noqa: E402
-import self_improve  # noqa: E402
+import fastyaml, self_improve  # noqa: E402
 
 LOOP_SPELLINGS = {
     'exact': '---\nname: a\nenabled: true\nmode: full\n---\nx\n',

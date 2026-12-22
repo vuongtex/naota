@@ -1,15 +1,15 @@
-"""T3 phần J: lượt xem xét liên quan từ đồng đội (thiết kế 7.5; GOAL 8.1, 12 ca 10, 27).
+"""T3 phần J: đồng đội được mời xem lại khi có liên quan (thiết kế 7.5; GOAL 8.1, 12 ca 10 và 27).
 
-    python tests/run.py related_review -v
+Chạy: python tests/run.py related_review -v
 
-Cập nhật điều khoản T1 "tin của agent không đánh thức ai" thành hợp đồng có kiểm soát: chỉ quan hệ CÓ CẤU TRÚC (người
-nhận/điều phối việc, bước có `input_refs` trỏ tới tin, người nhờ hỗ trợ, lệnh `ask_peer` host kiểm danh tính) mở lượt xem xét
-liên quan, và người nhận đi qua bộ phán xử của chính họ. Chặn: tự gọi mình, trích dẫn (bỏ trước khi phán xử), chữ @ trong văn
-bản, độ sâu > 2 từ tin gốc của chủ, quá một lượt mỗi (agent, tin gốc), A->B->A, trần của nhóm.
+Điều khoản T1 cũ ("tin của agent không đánh thức ai") nay thành một hợp đồng có rào. Lượt xem lại chỉ mở khi hai bên
+có quan hệ GHI RÕ trong dữ liệu: người nhận hay người điều phối việc, bước có `input_refs` chỉ tới tin đó, người được
+nhờ giúp, hoặc lệnh `ask_peer` đã qua host kiểm danh tính. Người được mời vẫn tự phán xử bằng bộ của mình.
+Các đường bị chặn: tự mời chính mình, đoạn trích dẫn (gỡ ra trước khi phán xử), chữ @ viết trong nội dung, sâu
+quá 2 bậc tính từ tin gốc của chủ, hơn một lượt cho mỗi cặp (agent, tin gốc), vòng A->B->A, và mức trần của nhóm.
 """
 
-import json
-import os
+import json, os
 
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 

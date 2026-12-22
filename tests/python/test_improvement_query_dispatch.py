@@ -4,26 +4,23 @@ Everything here is pure: the validator only reads the argv, the raw command line
 the pin it is handed. No CLI is started and no transport ever connects.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import subprocess
-import tempfile
-import unittest
 from contextlib import ExitStack
+import copy
 from dataclasses import replace
+import hashlib, importlib.util, json
 from pathlib import Path
+import subprocess, tempfile
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-from improvement_claude import TrialProfile
-from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
+
 from improvement_store import _hash
+from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
 from test_improvement_skill_asset_broker import manifest as make_manifest
+from improvement_claude import TrialProfile
 
 # The validator may be missing on an older tree; setUp turns that into a clear failure.
 if importlib.util.find_spec('improvement_query_dispatch'):

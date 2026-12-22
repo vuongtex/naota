@@ -5,13 +5,7 @@ Only metadata crosses the wire here: no SDK, no subprocess and no account is tou
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import importlib
-import importlib.util
-import json
-import socket
-import struct
-import unittest
+import asyncio, importlib, importlib.util, json, socket, struct, unittest
 from unittest.mock import patch
 
 

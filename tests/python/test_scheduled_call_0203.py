@@ -9,19 +9,15 @@ Run:
     python tests/run.py scheduled_call
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-call-')
 SCHEDULE_PLUGIN_DIR = ROOT / 'system' / 'plugins' / 'naota-schedule'
 sys.path.insert(0, str(SCHEDULE_PLUGIN_DIR))
 
-import reminders  # noqa: E402
-import plugin as sched  # noqa: E402
+import reminders, plugin as sched  # noqa: E402
 
 failed_names = []
 

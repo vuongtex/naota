@@ -6,17 +6,9 @@ instructions the solver was given.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib.util
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import unittest
-from pathlib import Path
+import copy, hashlib, importlib.util, json, os, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 # Importing the store reads these variables, so each one points into a private tree first.
 SCRATCH = Path(tempfile.mkdtemp(prefix='improvement-evaluation-'))

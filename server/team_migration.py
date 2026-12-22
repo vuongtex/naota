@@ -8,9 +8,7 @@ A copy that already exists is never overwritten, and a brand new store is never 
 
 from __future__ import annotations
 
-import os
-import sqlite3
-import sys
+import os, sqlite3, sys  # noqa: E401
 from contextlib import closing
 from pathlib import Path
 from typing import Callable, Optional

@@ -23,16 +23,11 @@ So "đã tự rút gọn" barely trimmed anything.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-groq4-')
 
-import adaptive_context_runtime as acr  # noqa: E402
-import config as cfg  # noqa: E402
-import limit_learner as ll  # noqa: E402
-import main  # noqa: E402
+import adaptive_context_runtime as acr, config as cfg, limit_learner as ll, main  # noqa: E402
 
 MODEL = 'llama-3.3-70b-versatile'
 TPM = 'tokens per minute (TPM)'

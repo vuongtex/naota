@@ -6,11 +6,13 @@ author: Naota (bundled)
 min_mode: full
 enabled: true
 tools:
+  # read-only level
   - fb_pages_list
   - fb_page_posts
   - fb_page_comments
   - fb_page_scheduled
   - fb_page_insights
+  # full level: publish, change, remove, answer
   - fb_page_post
   - fb_page_photo
   - fb_page_album

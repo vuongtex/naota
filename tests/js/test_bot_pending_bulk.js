@@ -1,8 +1,8 @@
-// The waiting list on a bot card is settled in ONE press (owner, 13/11/2026: a bot with nine waiting groups took nine
-// rounds of "open the popup, press Allow this group, the popup closes"). Each waiting chat is now a tick box, with
-// "select all" and one Allow / Ignore bar for every ticked row; the server takes the whole batch in one request.
+// Danh sách chờ trên thẻ bot giải quyết trong MỘT lần bấm. Anh Vương báo 13/11/2026: bot có chín nhóm chờ thì phải
+// chín lần mở popup, bấm Cho phép nhóm này, popup đóng. Nay mỗi cuộc chờ là một ô tick, có ô chọn tất cả và một thanh
+// Cho phép / Bỏ qua dùng chung cho mọi dòng đã tick; server nhận cả lô trong một yêu cầu.
 //
-//     node tests/js/test_bot_pending_bulk.js
+// Chạy:  node tests/js/test_bot_pending_bulk.js
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

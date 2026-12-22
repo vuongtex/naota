@@ -7,16 +7,10 @@ and /goal-requests use, and they move through the real `R.tick` and `R.advance`.
 ever reach a real model.
 """
 
-import asyncio
-import dataclasses
-import hashlib
-import json
-import tempfile
+import asyncio, dataclasses, hashlib, json, tempfile
 from pathlib import Path
 
-import resonance as resonance_mod
-import resonance_store as store_mod
-import _resonance_agent as agent_helper
+import resonance as resonance_mod, resonance_store as store_mod, _resonance_agent as agent_helper
 
 DELIV = 'Inbox/ban-tom-tat.md'
 GOOD = '# Tóm tắt\n\nMột bản tóm tắt đủ dài để qua tiêu chí, có mục Kết luận.\n\n## Kết luận\n\nXong.\n'
@@ -141,8 +135,7 @@ class Team:
             )
         self.p = self._agent_principal(self.maker)
         self.clock = Clock()
-        self.work = Engine(GOOD)
-        self.rev = Engine(PASS)
+        self.work, self.rev = Engine(GOOD), Engine(PASS)
         self.ev = Evidence()
 
     def _open_store(self):
@@ -173,15 +166,15 @@ class Team:
 
     def reopen(self):
         """Open the store file a second time, the way a restarted process would."""
-        self.store = self._open_store()
-        return self.store
+        store = self.store = self._open_store()
+        return store
 
     def ag(self, slug=MAKER):
         return self.store.agent(self.brain, slug)
 
     def next(self):
-        self.mid += 1
-        return self.mid, resonance_mod.message_ref(self.sid, self.mid)
+        self.mid = mid = self.mid + 1
+        return mid, resonance_mod.message_ref(self.sid, mid)
 
     def _agent_principal(self, record):
         return store_mod.Principal('agent', record['agent_key'], self.brain)

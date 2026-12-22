@@ -16,11 +16,7 @@ What is pinned:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-cold-cache-'))
@@ -39,8 +35,7 @@ try:
 except Exception:
     pass
 
-import cache_keepwarm  # noqa: E402
-import compaction  # noqa: E402
+import cache_keepwarm, compaction  # noqa: E401,E402
 from sessions import SessionStore  # noqa: E402
 
 problems = []

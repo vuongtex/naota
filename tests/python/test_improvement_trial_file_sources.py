@@ -4,20 +4,16 @@ Only real files in a temporary directory are touched: no connector, no model, no
 and no production credential.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import os
-import tempfile
-import unittest
+import copy, hashlib, importlib.util, os
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-from resonance_store import Principal
 import improvement_store as IM
+from resonance_store import Principal
 
 if importlib.util.find_spec('improvement_trial_file_sources'):
     import improvement_trial_file_sources as files

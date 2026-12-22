@@ -8,20 +8,20 @@ Runtime versions are looked up in the verified hash allowlist instead of asking 
 from __future__ import annotations
 
 import ast
+from functools import wraps
 import hashlib
 import importlib.metadata
 import inspect
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shutil
 import stat
 import sys
 import threading
 import types
-from functools import wraps
-from pathlib import Path
 
 import improvement_claude as native
 

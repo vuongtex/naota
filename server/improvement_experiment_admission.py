@@ -8,11 +8,11 @@ arm is not possible from here.
 
 from __future__ import annotations
 
-import json
-import time
+import json, time
 from contextlib import closing
 
 import improvement_store as IM
+# The frozen plan and lineage a cell must match before it is reserved.
 from improvement_comparison_plans import ExperimentPlans
 from improvement_experiments import _generation, _identifier
 from improvement_experiment_lineage import load_lineage
@@ -23,9 +23,10 @@ from improvement_experiment_protocol import (
     matrix_cell,
     validate_request_v2,
 )
+# Trial admission types and the adapter that runs the native check.
 from improvement_trial_admission import AdmittedTrial
 from improvement_trial_host import _brain
-from improvement_trials import _request
+from improvement_trials import _request  # canonical trial request builder
 from improvement_claude import ClaudeTrialAdapter
 
 _SLOT_EVENT = 'experiment_admit_slot'

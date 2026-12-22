@@ -18,13 +18,7 @@ the feature to:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import base64
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import base64, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-remote-tunnel-test-')
@@ -40,9 +34,7 @@ if _reconfigure is not None:
         pass
 
 from fastapi.testclient import TestClient  # noqa: E402
-import config as c  # noqa: E402
-import main  # noqa: E402
-import remote_tunnel as rt  # noqa: E402
+import config as c, main, remote_tunnel as rt  # noqa: E402
 
 failures = []
 
@@ -211,9 +203,7 @@ scratch = Path(tempfile.mkdtemp(prefix='naota-fake-cf-'))
 calls = scratch / 'calls.log'
 fake = scratch / 'cloudflared'
 fake.write_text(f"""#!{sys.executable}
-import os
-import sys
-import time
+import os, sys, time
 
 argv = sys.argv[1:]
 with open({str(calls)!r}, "a") as log:
@@ -361,9 +351,7 @@ ts_state = scratch / 'ts_state.json'
 ts_calls = scratch / 'ts_calls.log'
 fake_ts = scratch / 'tailscale'
 fake_ts.write_text(f"""#!{sys.executable}
-import json
-import sys
-import time
+import json, sys, time
 
 argv = sys.argv[1:]
 with open({str(ts_state)!r}) as handle:

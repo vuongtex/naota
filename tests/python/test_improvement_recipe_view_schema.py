@@ -1,20 +1,14 @@
 """Controls for the v10 migration that rely on triggers only; synthetic fixtures are no native proof."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import sqlite3
-import subprocess
-import sys
-import threading
-import types
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import sqlite3, subprocess, sys, threading, types, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+import test_improvement_recipe_schema as history_module
 import improvement_store as improvement_store_mod
 import improvement_recipe_schema as nine_module
-import test_improvement_recipe_schema as history_module
 
 
 class RecipeViewSchemaTests(unittest.TestCase):
@@ -41,8 +35,8 @@ class RecipeViewSchemaTests(unittest.TestCase):
         )
 
     def test_nine_literals_and_every_unmodified_recipe_definition_stay_exact(self):
-        import improvement_recipe_view_schema as ten
         from improvement_compose_schema import _name
+        import improvement_recipe_view_schema as ten
 
         self.assertEqual(nine_module.SCHEMA, self.old_schema.SCHEMA)
         self.assertEqual(nine_module.IMMUTABLE, self.old_schema.IMMUTABLE)

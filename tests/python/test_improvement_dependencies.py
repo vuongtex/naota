@@ -6,12 +6,9 @@ read as text, never executed.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import importlib.util
-import tempfile
-import unittest
-from pathlib import Path
+import hashlib, importlib.util, tempfile, unittest
 from unittest.mock import patch
+from pathlib import Path
 
 from improvement_store import ConflictError, _hash
 from improvement_trial_context import ContextSource, capture_context

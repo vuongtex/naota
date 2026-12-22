@@ -26,14 +26,7 @@ the same transaction that lets its tool call through, so restarting or rerunning
 repeat the effect without a fresh approval.
 """
 
-import contextlib
-import hashlib
-import json
-import os
-import re
-import secrets
-import sqlite3
-import time
+import contextlib, hashlib, json, os, re, secrets, sqlite3, time  # noqa: E401
 from contextlib import closing
 from pathlib import Path
 from collections.abc import Callable

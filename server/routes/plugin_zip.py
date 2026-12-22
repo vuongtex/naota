@@ -19,9 +19,7 @@ from dataclasses import dataclass
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-import localefmt
-import pack_install
-import plugin_install
+import localefmt, pack_install, plugin_install  # noqa: E401
 
 # Plugin uploads get exactly the size ceiling of store pack uploads.
 MAX_UPLOAD: int = pack_install.MAX_ZIP

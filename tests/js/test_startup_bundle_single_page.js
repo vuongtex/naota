@@ -4,12 +4,12 @@
 
    Measured: the dashboard loaded 3,572 KB of JS before its first paint, and 364 KB of that was the Studio
    editors, the partners page and the Messenger card of the Connections page, none of which the chat screen runs. They
-   now sit in the lazy groups that their pages already waited for (nap-cham.js). What this pins:
+   were moved into the lazy groups (nap-cham.js) their pages were waiting on anyway. Checked below:
 
-     - those files are in a lazy group and are no longer <script> tags;
-     - every page that draws with them waits for the group, and every caller on another page loads it first;
-     - the two things studio.js wired when the app opened (the Studio button, window.openStudio) live in app.js now;
-     - the code loaded at start-up may only shrink (a ceiling in bytes). */
+     1. no <script> tag loads them any more; each belongs to a lazy group;
+     2. a page that draws with them waits for its group first, and so does a caller living on some other page;
+     3. the Studio button and window.openStudio, once set up by studio.js at start, are now set up by app.js;
+     4. the bytes loaded at start-up stay under a ceiling, so they can only go down. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');
@@ -124,12 +124,11 @@ check('app.js loads at start-up', eager.includes('app.js'));
 // 4. A caller on another page loads the group before it calls in.
 // The call sits next to a NaotaNapCham.goi(group, fn) or .cho(group) (or console.js's _goiNhom, the same thing).
 const waits = (src, group, call) => {
-  const at = src.search(new RegExp(call));
-  if (at < 0) return false;
-  const near = src.slice(Math.max(0, at - 900), at + 900);
-  return new RegExp(
+  const pos = src.search(new RegExp(call));
+  const loader = new RegExp(
     '(NaotaNapCham\\.(goi|cho)|_goiNhom|whenLoaded)\\(["\']' + group + '["\']',
-  ).test(near);
+  );
+  return pos >= 0 && loader.test(src.slice(Math.max(0, pos - 900), pos + 900));
 };
 check(
   'a /agent or /workflow command in the main chat loads the partners page first',

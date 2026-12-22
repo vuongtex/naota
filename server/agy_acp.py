@@ -64,19 +64,12 @@ NAOTA_AGY_ACP=0 turns this path off for the owner's chat only.
 
 from __future__ import annotations
 
-import asyncio
-import itertools
-import json
-import os
-import sys
-import time
+import asyncio, itertools, json, os, sys, time
 from contextlib import suppress
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
-import agy_warm
-import turn_lane
-import warm_pool
+import agy_warm, turn_lane, warm_pool
 from agy_warm import Fallback
 
 _SWITCH_VAR = 'NAOTA_AGY_ACP'

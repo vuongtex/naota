@@ -20,11 +20,7 @@ All four areas below tend to break without anyone noticing:
 """
 
 from _paths import SERVER  # noqa: E402
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 
 STATE_ROOT = tempfile.mkdtemp(prefix='naota-kenh-')
 os.environ['NAOTA_STATE_DIR'] = STATE_ROOT
@@ -52,11 +48,7 @@ CHATBOTS_FILE = STATE_DIR / 'chatbots.json'
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 CHATBOTS_FILE.write_text(json.dumps({'version': 1, 'bots': [LEGACY_BOT]}), encoding='utf-8')
 
-import channels  # noqa: E402
-import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import channels, channel_accounts, chatbot_runtime, chatbot_store, conversations  # noqa: E402
 
 failures = []
 

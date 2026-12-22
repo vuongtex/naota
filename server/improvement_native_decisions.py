@@ -9,8 +9,7 @@ for the accounting ACK.
 
 from __future__ import annotations
 
-import hashlib
-import inspect
+import hashlib, inspect
 from contextlib import closing
 
 import improvement_store as store_mod

@@ -7,11 +7,7 @@ its full startup each time.
     python tests/python/test_port_guard.py
 """
 
-import os
-import socket
-import subprocess
-import sys
-import tempfile
+import os, socket, subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,8 +18,7 @@ import _paths  # noqa: E402,F401
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-port-guard-')
-import port_guard as pg  # noqa: E402
-import updater  # noqa: E402
+import port_guard as pg, updater  # noqa: E402
 
 failed_count = 0
 

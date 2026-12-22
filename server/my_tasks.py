@@ -39,18 +39,11 @@ is unusable, the built-in lines are used.
 
 from __future__ import annotations
 
-import asyncio
-import calendar
-import contextlib
-import json
-import kept
-import re
-import time
-import uuid
+import asyncio, calendar, contextlib, json, kept, re, time, uuid  # noqa: E401
+from typing import Any, Callable, Optional
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Query
@@ -984,6 +977,8 @@ def _id_of(p: dict) -> str:
 
 
 class MyTasks:
+    """The owner's own tasks and habits; `_io` keeps file reads and writes one at a time."""
+
     def __init__(self, deps: MyTasksDeps):
         self.deps = deps
         self._io = asyncio.Lock()

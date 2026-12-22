@@ -560,9 +560,11 @@ class NativeInvocationSet:
 
     @classmethod
     def from_qualification_worker(cls, owner):
+        # Late imports: these qualification modules import this one at load time.
         from improvement_native_worker import NativeWorkerSessionV2
         from improvement_private_channel import PrivateWorkerChannelV2
         from improvement_qualification_protocol import validate_startup3, worker_binding3
+        # The dummy environment check belongs to the same qualification step.
         from improvement_qualification_environment import validate_dummy_environment
 
         exact_class = cls is NativeInvocationSet

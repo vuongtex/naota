@@ -8,18 +8,13 @@ methods of ``self``) and must keep setting ``result``, ``sealed``, ``before_expo
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import importlib.util
-import json
-import unittest
+import asyncio, copy, importlib.util, json, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store
-import improvement_evaluation
-from improvement_trial_runner import TrialRunner
+import improvement_evaluation, improvement_store
 import test_improvement_preparation_execution as fixtures
+from improvement_trial_runner import TrialRunner
 
 EXPERIMENT_ID = 'association-experiment'
 PRIVATE_ANSWER = 'private-owner-answer-0'
@@ -60,14 +55,16 @@ def baseline_runner(case):
 
 
 class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
-    setUp = fixtures.PreparationExecutionTests.setUp
-    factory = fixtures.PreparationExecutionTests.factory
+    # The preparation suite already builds the whole scratch host; borrow it as is. The
+    # TestCase class is not bound at module level, or pytest would collect it a second time.
+    setUp, factory = (
+        fixtures.PreparationExecutionTests.setUp,
+        fixtures.PreparationExecutionTests.factory,
+    )
 
     def service(self):
-        self.assertIsNotNone(
-            importlib.util.find_spec('improvement_improver_inputs'),
-            'Actual authorized tuning input is absent',
-        )
+        spec = importlib.util.find_spec('improvement_improver_inputs')
+        self.assertIsNotNone(spec, 'Actual authorized tuning input is absent')
         from improvement_improver_inputs import ImproverInputs
 
         return ImproverInputs(self.f.plans)

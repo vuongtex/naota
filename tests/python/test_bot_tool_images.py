@@ -18,12 +18,7 @@ in its brain. What this file protects:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import http.server
-import os
-import sys
-import tempfile
-import threading
-import time
+import http.server, os, sys, tempfile, threading, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-tool-img-')
 try:
@@ -31,8 +26,7 @@ try:
 except Exception:
     pass
 
-import bot_images  # noqa: E402
-import conversations  # noqa: E402
+import bot_images, conversations  # noqa: E401,E402
 
 failures = []
 

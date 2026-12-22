@@ -12,11 +12,7 @@ branch and a fresh PR.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import sys
-import tempfile
+import asyncio, importlib.util, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ghm-')
@@ -30,9 +26,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 hub = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = hub.url
 
-import github_repos  # noqa: E402
-import github_store  # noqa: E402
-import github_work as work  # noqa: E402
+import github_repos, github_store, github_work as work  # noqa: E402
 
 failed = []
 notes = []  # (session, text, ok) pushed to a chat

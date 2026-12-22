@@ -7,9 +7,7 @@ browser_panel.py and the downloaded files in browser_downloads.py; this module o
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
+import asyncio, contextlib, json  # noqa: E401
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,11 +16,7 @@ from fastapi import APIRouter, Body, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
-import browser_downloads
-import browser_panel
-import config
-import localefmt
-import login_vault
+import browser_downloads, browser_panel, config, localefmt, login_vault  # noqa: E401
 
 MAX_PACKET = 100_000  # longest text message accepted from the dashboard socket, in characters
 MAX_DELETE = 500  # paths accepted by one delete request

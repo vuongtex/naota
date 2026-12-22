@@ -14,8 +14,7 @@ Language N+1 is one more entry in `LANGS`, an optional `lexicon/<code>.py`, and
 
 from __future__ import annotations
 
-import json
-import re
+import json, re  # noqa: E401
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Tuple

@@ -12,11 +12,7 @@ installed is "skipped", never "passed"; lockfiles stay out of the 400 line diff 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import subprocess
-import sys
-import tempfile
+import json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-')

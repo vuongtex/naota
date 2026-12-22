@@ -1,19 +1,23 @@
-/* Hòm thư tải dần: danh sách theo trang, khung tin tải 40 tin mới nhất và kéo lên để xem thêm.
+/* Hòm thư tải dần: danh sách chia trang, khung tin chỉ lấy 40 tin mới nhất, kéo lên trên thì tải thêm.
 
        node tests/js/test_hoi_thoai_tai_dan.js
 
-   Ghi nhận: "cơ chế tải lùi những tin gần nhất, lướt lên cùng thì tải thêm để đỡ lag máy người xem tin". Trước đó nhịp 5 giây tải lại 200 tin rồi
-   vẽ lại toàn bộ khung (kéo người đang đọc tin cũ về đầu mỗi khi có tin mới), và danh sách cố định 60 dòng, hiện "60+" mà không tải thêm được.
+   Anh Vương muốn: "cơ chế tải lùi những tin gần nhất, lướt lên cùng thì tải thêm để đỡ lag máy người xem tin".
+   Bản cũ cứ 5 giây tải lại 200 tin và vẽ lại cả khung, người đang đọc tin cũ bị kéo về đầu mỗi lần có tin mới;
+   danh sách thì cố định 60 dòng, hiện "60+" mà không tải thêm được.
 
-   Những chỗ hỏng lặng lẽ mà file này khoá lại (cùng các bẫy đã ghi ở test_chat_tai_dan.js cho khung chat chính):
-
-   1. GIỮ CHỖ ĐANG ĐỌC KHI CHÈN TIN CŨ LÊN ĐẦU. Phải đo theo ĐÁY khung (scrollHeight - scrollTop), không theo scrollTop: phần chèn nằm phía trên nên scrollTop
-      cũ trỏ vào một chỗ khác hẳn.
-   2. NHỊP CHỈ HỎI TIN MỚI HƠN TIN CUỐI, rồi CHÈN vào cuối. Vẽ lại cả khung thì mất chỗ đọc và tốn máy. Hai lượt hỏi chồng nhau không được chèn trùng một tin.
-   3. PHẦN ĐẦU KHUNG VẪN PHẢI CẬP NHẬT khi thứ nó phụ thuộc đổi (chế độ Tự động/Tôi trả lời, bot chạy hay tắt, lý do bot im, tin cuối do ai gửi), và
-      người gọi ép được bằng `_dauVetTin = ""`. Nếu không nút "Trả lời giúp tin này" kẹt ở trạng thái cũ.
-   4. KHÔNG TỰ TẢI HẾT KHI KHUNG ĐANG ẨN. Chiều cao 0 (khung ẩn, chưa đo) thì "chưa đủ cao để cuộn" luôn đúng và vòng tự tải kéo về cả nghìn tin.
-   5. DÙNG SỰ KIỆN CUỘN, KHÔNG DÙNG IntersectionObserver: callback của nó bị trình duyệt hoãn khi khung không được vẽ, sự kiện cuộn thì luôn tới.
+   Các lỗi lặng lẽ được chặn ở đây (bẫy giống ở khung chat chính, xem test_chat_tai_dan.js):
+   1. Chèn tin cũ lên đầu mà không làm nhảy chỗ đang đọc: đo khoảng cách tới ĐÁY khung (scrollHeight - scrollTop).
+      Đo theo scrollTop là sai, vì phần mới chèn nằm phía trên nên vị trí cũ đã trỏ sang chỗ khác.
+   2. Mỗi nhịp chỉ hỏi những tin mới hơn tin cuối rồi nối vào cuối, không vẽ lại cả khung (mất chỗ đọc, tốn máy).
+      Hai lượt hỏi chồng nhau không được nối một tin hai lần.
+   3. Phần đầu khung vẫn cập nhật khi thứ nó dựa vào thay đổi: chế độ Tự động/Tôi trả lời, bot đang chạy hay tắt,
+      lý do bot im, tin cuối do ai gửi. Người gọi ép vẽ lại được bằng `_dauVetTin = ""`; thiếu cái này thì nút
+      "Trả lời giúp tin này" kẹt ở trạng thái cũ.
+   4. Khung đang ẩn thì không tự tải hết: chiều cao 0 làm điều kiện "chưa đủ cao để cuộn" luôn đúng, vòng tự tải sẽ
+      kéo về cả nghìn tin.
+   5. Bắt sự kiện cuộn, không dùng IntersectionObserver: trình duyệt hoãn callback của nó khi khung không được vẽ,
+      còn sự kiện cuộn thì lúc nào cũng tới.
 */
 const fs = require('fs');
 const path = require('path');

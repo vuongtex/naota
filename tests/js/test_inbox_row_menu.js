@@ -1,10 +1,10 @@
-/* Bot inbox row menu: mark unread/read, pin/unpin,
- * quick tags, who replies (bot or me), hide/unhide with a "Hidden" filter, copy the phone or email the customer left.
- * Desktop opens a small menu under the "...", phones a bottom sheet. This file pins the pure parts (filter state, menu
- * model and HTML) and the wiring that matters (the "..." never opens the chat, Escape and outside clicks close, the
- * 5-second refresh keeps the menu open).
+/* Menu của một dòng trong hòm thư bot. Làm được: đánh dấu chưa đọc / đã đọc, ghim / bỏ ghim, gắn thẻ nhanh,
+ * chọn ai trả lời (bot hay tôi), ẩn / hiện lại kèm bộ lọc "Hidden", chép số điện thoại hay email khách để lại.
+ * Máy tính mở menu nhỏ dưới nút "...", điện thoại mở bảng từ dưới lên.
+ * Kiểm phần thuần (trạng thái lọc, mô hình menu và HTML của nó) và phần nối quan trọng: bấm "..." không mở cuộc chat,
+ * Escape hay bấm ra ngoài thì đóng, nhịp làm mới 5 giây không làm menu đóng.
  *
- *       node tests/js/test_inbox_row_menu.js
+ * Chạy:  node tests/js/test_inbox_row_menu.js
  */
 'use strict';
 const fs = require('fs');

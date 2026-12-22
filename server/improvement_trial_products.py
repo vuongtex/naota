@@ -5,17 +5,21 @@ them."""
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import os
+from pathlib import Path
 import tempfile
 import time
-from contextlib import closing
-from pathlib import Path
 
+from improvement_blobs import (
+    MAX_ASSET_BYTES,
+    AssetUnavailable,
+    check_ancestry,
+)
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable, check_ancestry
 from improvement_trial_evidence import TrialEvidence
 
 # Schema version that added the product tables.

@@ -16,10 +16,7 @@ Run:
     python tests/python/test_mo_file_trong_trang_tep_tin.py
 """
 
-import asyncio
-import os
-import re
-import tempfile
+import asyncio, os, re, tempfile
 from pathlib import Path
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)

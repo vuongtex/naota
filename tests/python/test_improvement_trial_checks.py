@@ -5,15 +5,10 @@ its `request`, `manifest`, `workspace`, `receipt`, `events` or `fixture` and the
 `rebuild_packets` and `check`. Those attribute and method names are shared, so they stay.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import os
-import tempfile
-import unittest
+import copy, hashlib, importlib.util, os
 from pathlib import Path
+import tempfile, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # The scratch state tree has to exist before any NAOTA module reads its environment.
 SCRATCH = Path(tempfile.mkdtemp(prefix='improvement-trial-checks-'))
@@ -25,9 +20,9 @@ os.environ.update(
     SOURCES_PATH=str(SCRATCH / 'sources'),
 )
 
-from improvement_cases import public_contract  # noqa: E402
 from improvement_sandbox import _effective_hash, trial_system_prompt  # noqa: E402
 from improvement_store import _hash  # noqa: E402
+from improvement_cases import public_contract  # noqa: E402
 
 IC = (
     importlib.import_module('improvement_trial_checks')
@@ -379,8 +374,8 @@ class TrialChecksTests(unittest.TestCase):
     def test_record_from_the_real_profile_is_accepted_without_an_engine(self):
         from types import SimpleNamespace
         from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage, TextBlock
-        from improvement_claude import TrialProfile
         from improvement_sandbox import FixtureBroker, TrialWorkspace
+        from improvement_claude import TrialProfile
 
         manifest = self.manifest
         prepared = TrialWorkspace(SCRATCH / 'actual-profile').prepare('trial-1', 1, manifest)

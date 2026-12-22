@@ -16,13 +16,7 @@ goes through the real routes and the real login middleware; only `_cli_turn` is 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, contextlib, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 for env_name, prefix in (('NAOTA_STATE_DIR', 'chat-jobs'), ('BRAINS_DIR', 'chat-jobs-brains')):
@@ -31,9 +25,7 @@ for env_name, prefix in (('NAOTA_STATE_DIR', 'chat-jobs'), ('BRAINS_DIR', 'chat-
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main  # noqa: E402
-import chat_jobs  # noqa: E402
-import config  # noqa: E402
+import main, chat_jobs, config  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []

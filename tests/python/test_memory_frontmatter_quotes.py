@@ -20,15 +20,12 @@ Scenarios, in the order they run (they share one memory folder):
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import datetime
-import os
-import tempfile
+import datetime, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-mem-fm-'))
 
-import fastyaml  # noqa: E402
-import memory_control as mc  # noqa: E402
+import fastyaml, memory_control as mc  # noqa: E402
 
 failed_checks = []
 
@@ -72,25 +69,16 @@ memory_dir = Path(tempfile.mkdtemp(prefix='naota-mem-fm-dir-')) / 'memory'
 facts_dir = memory_dir / 'facts'
 facts_dir.mkdir(parents=True)
 
-GOOD_MEMORY = (
-    '---\n'
-    'type: preference\n'
-    'description: "Ghi chú: ví dụ có dấu hai chấm"\n'
-    'tags: [vi-du]\n'
-    'created: 2026-11-08\n'
-    '---\n'
-    'Nội dung ký ức.\n'
-)
-# What the old unquoted writer produced from GOOD_MEMORY: the colon makes it invalid YAML.
-OLD_WRITER_OUTPUT = (
-    '---\n'
-    'type: preference\n'
-    'description: Ghi chú: ví dụ có dấu hai chấm\n'
-    "tags: ['vi-du']\n"
-    'created: 2026-11-08\n'
-    '---\n'
-    'Ký ức bị hỏng.\n'
-)
+def _memory_file(description, tags, body):
+    """One memory file: frontmatter (type, description, tags, created) then the body."""
+    head = ['type: preference', f'description: {description}', f'tags: {tags}', 'created: 2026-11-08']
+    return '---\n' + ''.join(line + '\n' for line in head) + '---\n' + body + '\n'
+
+
+_NOTE = 'Ghi chú: ví dụ có dấu hai chấm'
+GOOD_MEMORY = _memory_file(f'"{_NOTE}"', '[vi-du]', 'Nội dung ký ức.')
+# The old writer left the description unquoted, and its colon then breaks the YAML.
+OLD_WRITER_OUTPUT = _memory_file(_NOTE, "['vi-du']", 'Ký ức bị hỏng.')
 UNPARSEABLE_MEMORY = '---\ntype: preference\n  description: [unclosed\n---\nKhông đọc được.\n'
 
 # 1. Stamping keeps every other line exactly as it was.

@@ -14,29 +14,17 @@ imports main: whatever is needed from it arrives through `deps`.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
-import mimetypes
-import os
-import sys
-import time
+import asyncio, contextlib, json, mimetypes, os, sys, time  # noqa: E401
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-import channel_accounts
-import channels
-import chatbot_store
-import conversations
-import inbox_state
-import localefmt
-import morning_report
-import routes.channels as channels_routes
+import channel_accounts, channels, chatbot_store, conversations, inbox_state, localefmt, morning_report, routes.channels as channels_routes  # noqa: E401
 
 router = APIRouter()
 # Streamed A.I. reply tasks still at work. A reference is held here so that a page navigating away

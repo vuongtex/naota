@@ -19,12 +19,7 @@ shape. The AST check at the end makes sure the dashboard branch uses the same sa
 
 from _paths import ROOT  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import ast
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import ast, asyncio, os, sys, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-luuluot-'))
 
@@ -127,9 +122,7 @@ class FakeClaudeCli:
     """Fake Claude engine emitting the events the anthropic-cli branch consumes."""
 
     def __init__(self, **kw):
-        self.system_prompt = ''
-        self.model = None
-        self.session_id = None
+        self.system_prompt, self.model, self.session_id = '', None, None
 
     def reset_session(self):
         self.session_id = None

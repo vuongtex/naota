@@ -7,17 +7,14 @@ nằm ở `server/optional_tools.py`.
 Quyền gọi giống trang Gói (`routes/packs.py`): cài một công cụ là tải chương trình về máy chủ rồi
 chạy nó, nên chỉ phiên đăng nhập bằng trình duyệt được phép; gọi bằng API token sẽ bị từ chối."""
 
-import asyncio
-import sys
-import threading
+import asyncio, sys, threading  # noqa: E401
 from collections.abc import Callable
 from typing import NamedTuple
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-import localefmt
-import optional_tools
+import localefmt, optional_tools  # noqa: E401
 
 router = APIRouter()
 

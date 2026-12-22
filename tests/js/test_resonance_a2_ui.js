@@ -2,9 +2,11 @@
 //
 //     python tests/run.py --js resonance_a2_ui -v
 //
-// Lần thức tới hiện nhãn DỊCH ĐƯỢC theo mã lý do (không còn câu tiếng Việt thô trên giao diện tiếng Anh), sổ các lần
-// thức gần đây, trạng thái theo dõi điều kiện bảo vệ (đã ngừng thì nói rõ, không hiện như đang an toàn), và dòng báo
-// file bị sửa ngoài Naota. Chạy dưới node, hàm thuần.
+// Gọi hàm thuần dưới node để soi:
+// - nhãn của lần thức kế tiếp lấy theo mã lý do nên dịch được (giao diện tiếng Anh không còn dính câu tiếng Việt);
+// - sổ ghi những lần thức vừa qua;
+// - việc theo dõi điều kiện bảo vệ: khi đã ngừng thì nói ra, không để trông như vẫn an toàn;
+// - dòng cảnh báo khi file bị sửa từ bên ngoài Naota.
 'use strict';
 const fs = require('fs');
 const path = require('path');

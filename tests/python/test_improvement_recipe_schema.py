@@ -1,24 +1,16 @@
 """Real SQLite and Fernet archive controls; synthetic results give no right to retrieve."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import importlib
-import hashlib
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import threading
-import types
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import hashlib, importlib
 from pathlib import Path
+import sqlite3, subprocess, sys, tempfile, threading, types, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store as improvement_store_mod
 from resonance_store import GoalStore, Principal
 import test_improvement_compose_schema as history_module
+import improvement_store as improvement_store_mod
 import test_improvement_compose_permissions as permissions
 import test_improvement_experiment_selection as selection_module
 

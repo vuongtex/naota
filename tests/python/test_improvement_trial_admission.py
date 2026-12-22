@@ -5,23 +5,19 @@ query ever leaves the machine.
 public helpers (admit, count, assert_no_admission) must keep their names.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import json
-import sqlite3
-import time
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import copy
 from dataclasses import replace
+import json, sqlite3, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import test_improvement_trial_associations as association_fixture
-import improvement_store as IM
+from agent_ledger import CallLedger
 from improvement_assets import capture_source
 from improvement_claude import ClaudeTrialAdapter
-from agent_ledger import CallLedger
+import improvement_store as IM
 
 try:
     import improvement_trial_admission as A

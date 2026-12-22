@@ -17,11 +17,7 @@ all over again. Three requests came out of it, and this file holds all three:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import io
-import os
-import sqlite3
-import tempfile
-import zipfile
+import io, os, sqlite3, tempfile, zipfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-pack-auto-')
@@ -30,11 +26,7 @@ BRAIN = Path(tempfile.mkdtemp(prefix='naota-pack-auto-brain-')).resolve()
 AGENTS = BRAIN / 'agents'
 AGENTS.mkdir()
 
-import main  # noqa: E402
-import agent_presence  # noqa: E402
-import pack_install  # noqa: E402
-import pack_vault  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import main, agent_presence, pack_install, pack_vault, resonance_store as RS  # noqa: E402
 from routes import packs as packs_route  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

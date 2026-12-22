@@ -10,17 +10,13 @@ Run with:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-hub-swr-')
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-hub-swr-brain-'))
 
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
+import mcp_client, mcp_hub, mcp_store  # noqa: E402
 
 failed_checks = []
 

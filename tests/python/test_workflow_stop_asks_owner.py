@@ -16,10 +16,7 @@ the real Kanban worker.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import copy
-import os
-import tempfile
+import asyncio, copy, os, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 

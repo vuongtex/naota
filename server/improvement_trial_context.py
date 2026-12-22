@@ -8,17 +8,22 @@ fix memory, read settings, or decide by itself that a live surface is fully cove
 from __future__ import annotations
 
 import contextlib
+from dataclasses import dataclass
 import hashlib
 import os
-import stat
-from dataclasses import dataclass
 from pathlib import Path
+import stat
 
 from evidence_store import redact
-from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable, check_ancestry
+from improvement_blobs import (
+    MAX_ASSET_BYTES,
+    AssetUnavailable,
+    check_ancestry,
+)
 from improvement_cases import _frozen, output_path
 from improvement_store import _hash, _json
 
+# Public caps: how many sources one capture may list, and how big its plan metadata may be.
 MAX_CONTEXT_SOURCES = 100
 MAX_PLAN_METADATA_BYTES = 16384
 

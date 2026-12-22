@@ -5,13 +5,7 @@ python tests/run.py reply_policy_hub_owner_only      (no network)
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, importlib.util, json, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-hub-')
@@ -20,9 +14,7 @@ try:
 except Exception:
     pass
 
-import chatbot_reply_policy_store as st  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
+import chatbot_reply_policy_store as st, mcp_hub, plugins_host  # noqa: E402
 
 failed = []
 

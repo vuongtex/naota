@@ -17,9 +17,7 @@ Naota learned nothing, because the exchange never passed through a chat. This fi
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
+import asyncio, json, os
 
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 import tempfile
@@ -27,12 +25,7 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-tools-')
 
-import main  # noqa: E402
-import engine  # noqa: E402
-import chat_bridge as bridge  # noqa: E402
-import mcp_hub  # noqa: E402
-import sessions  # noqa: E402
-import share_render  # noqa: E402
+import main, engine, chat_bridge as bridge, mcp_hub, sessions, share_render  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
 red = []

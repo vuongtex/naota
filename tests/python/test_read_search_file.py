@@ -10,17 +10,13 @@ Hai điều đã hứa:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 scratch = Path(tempfile.mkdtemp(prefix='naota-readsearch-'))
 os.environ['NAOTA_STATE_DIR'] = str(scratch)
 
-import coding_files  # noqa: E402
-import mcp_hub  # noqa: E402
+import coding_files, mcp_hub  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 failed_labels = []

@@ -7,10 +7,7 @@ them back afterwards. Everything here runs real git in a throwaway folder; a con
 source file must keep its old behaviour.
 """
 
-import os
-import subprocess
-import sys
-import tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

@@ -30,25 +30,14 @@ and it is saved in a pruned cache under the state folder, never in the brain.
 
 from __future__ import annotations
 
-import hashlib
-import html
-import ipaddress
-import json
-import os
-import re
-import secrets
-import socket
-import threading
-import time
+import hashlib, html, ipaddress, json, os, re, secrets, socket, threading, time
 from collections import deque
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-import channel_context
-import ip_safety
-import channels
+import channel_context, ip_safety, channels
 
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 # Pictures per reply: 4, or NAOTA_BOT_MAX_IMAGES when the machine sets it (a room rental may need

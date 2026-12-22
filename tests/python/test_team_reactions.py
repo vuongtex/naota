@@ -9,26 +9,15 @@ runner on throwaway SQLite with a fake engine.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import itertools
-import json
-import os
-import tempfile
-import time
+import asyncio, hashlib, itertools, json, os, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-react-')
 WORK_ROOT = Path(tempfile.mkdtemp(prefix='naota-team-react-w-'))
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import agent_ledger as AL  # noqa: E402
-import feedback_projector as FP  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store, resonance_store as RS  # noqa: E402
+import agent_ledger as AL, feedback_projector as FP  # noqa: E402
 
 failures = []
 

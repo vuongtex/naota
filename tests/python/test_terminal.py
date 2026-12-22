@@ -20,13 +20,7 @@ try it by hand.
 """
 
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import os
-import queue
-import re
-import sys
-import threading
-import time
+import asyncio, os, queue, re, sys, threading, time
 
 import terminal  # noqa: E402
 
@@ -201,9 +195,7 @@ async def _check_pty_size(session, out_queue):
     session.doi_co(140, 45)
     # The resize contract is the window size the kernel keeps for the pty, so read it back
     # directly: a broken doi_co fails here every time, with no shell timing in play.
-    import fcntl
-    import struct
-    import termios
+    import fcntl, struct, termios
 
     raw = fcntl.ioctl(session._fd, termios.TIOCGWINSZ, b'\0' * 8)
     rows, cols = struct.unpack('HHHH', raw)[:2]

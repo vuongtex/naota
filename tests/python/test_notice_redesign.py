@@ -18,11 +18,7 @@ teams need no notice at all, a red dot on the menu is enough. What that turned i
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import re
-import sys
-import tempfile
+import asyncio, os, re, sys, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-notice-redesign-')
@@ -211,8 +207,7 @@ reminders_source = (Path(SERVER) / 'reminders.py').read_text(encoding='utf-8')
 check('the job prompt asks for the headline block', 'notice_text.PROMPT' in reminders_source)
 
 # Part 3: the server side. Delivery, the bell itself, and the rail dots.
-import inbox  # noqa: E402
-import main  # noqa: E402
+import inbox, main  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 main.cfgmod.gate_active = lambda: False

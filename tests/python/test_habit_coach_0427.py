@@ -18,17 +18,13 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import asyncio
-import json
-import tempfile
+import asyncio, json, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import gcal_read, my_tasks  # noqa: E402
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-import gcal_read  # noqa: E402
-import my_tasks  # noqa: E402
 
 EM_DASH = '\u2014'
 EN_DASH = '\u2013'

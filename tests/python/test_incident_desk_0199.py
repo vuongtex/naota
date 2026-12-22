@@ -13,10 +13,7 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import time
+import asyncio, os, tempfile, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-incidents-'))

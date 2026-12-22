@@ -1214,8 +1214,8 @@ check(
     /\.tm-unl\[hidden\]/.test(css),
 );
 
-// ───────────── T5: trang Nhóm gọn như app chat ─────────────
-// Danh sách kiểu app chat: ảnh, tên, giờ, dòng xem trước (ai nói gì), nhãn trạng thái.
+// ===== T5: trang Nhóm nhìn như một ứng dụng nhắn tin =====
+// Mỗi hàng của danh sách có ảnh đại diện, tên nhóm, giờ tin cuối, một dòng xem trước (người nói và lời nói) và nhãn trạng thái.
 const now = new Date(2026, 9, 14, 18, 0, 0).getTime() / 1000;
 const at = new Date(2026, 9, 14, 9, 5, 0).getTime() / 1000;
 h = TM.teamListHtml(
@@ -2424,18 +2424,16 @@ check(
     teamsJs.includes('/^tm-(auth-(cap|ceil)|cap)-[a-z_]+-unl$/') &&
       teamsJs.includes('if (current !== null) capMap[key] = { unlimited: true };'),
   );
-  // Review T1 #1 (af85ad71): bỏ tích Không giới hạn mà chưa nhập số thì không gửi gì và chỉ ra trần thiếu số.
+  // Review T1 #1 (af85ad71): khi chủ nhóm gỡ dấu tích Không giới hạn nhưng ô số còn trống, không có trần nào được gửi
+  // và trần còn thiếu số được chỉ ra.
   (function () {
     var cur = { task_turns: null, task_steps: 8, help_depth: 2, mentions: 3, busy_wait_s: 1800 };
-    function form(over) {
-      return function (k) {
-        var f = {
-          checked: ['task_turns', 'task_steps', 'help_depth'].indexOf(k) >= 0 ? false : null,
-          value: cur[k] == null ? '' : String(cur[k]),
-        };
-        return Object.assign(f, (over || {})[k] || {});
-      };
-    }
+    // Ô giả của biểu mẫu: ba trần đầu đang bỏ tích, ô số mang giá trị đã lưu; `over` ghi đè từng ô khi cần.
+    const form = (over) => (k) => {
+      const ticked = ['task_turns', 'task_steps', 'help_depth'].indexOf(k) >= 0 ? false : null;
+      const field = { checked: ticked, value: cur[k] == null ? '' : String(cur[k]) };
+      return Object.assign(field, (over || {})[k] || {});
+    };
     var miss = TM.capsPayload(cur, form());
     check(
       'review T1 #1 bỏ tích Không giới hạn, ô số trống: báo thiếu số, không gửi trần nào',

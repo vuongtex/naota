@@ -9,22 +9,16 @@ as native, account or business evidence.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import importlib
-import importlib.util
-import sqlite3
-import tempfile
-import threading
-import unittest
-from concurrent.futures import ThreadPoolExecutor
+import hashlib, importlib, importlib.util, sqlite3, tempfile, threading, unittest
 from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
-import improvement_store as store_code
 from resonance_store import GoalStore
 import test_improvement_operation_execution as operations
 import test_improvement_experiment_selection as selection_suite
+import improvement_store as store_code
 
 OLD_COMMIT = '79e5985c'
 SCHEMA_BLOCKS = [

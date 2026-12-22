@@ -19,19 +19,13 @@ each pinned below:
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import json
-import os
-import tempfile
-import threading
+import asyncio, dataclasses, json, os, tempfile, threading  # noqa: E401
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-compat-list-')
 os.environ['NO_PROXY'] = os.environ['no_proxy'] = '127.0.0.1,localhost'
 
-import config as cfgmod  # noqa: E402
-import adv_keys  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, adv_keys, main  # noqa: E401,E402
 
 fails = []
 OA, AC = adv_keys.OPENAI, adv_keys.ANTHROPIC
@@ -107,9 +101,11 @@ def port_of(base):
     return int(base.rsplit(':', 1)[1].split('/')[0])
 
 
+@dataclasses.dataclass
 class JsonRequest:
-    def __init__(self, body):
-        self.body = body
+    """Just enough of a Starlette request for a route that awaits `request.json()`."""
+
+    body: object
 
     async def json(self):
         return self.body

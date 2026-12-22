@@ -18,19 +18,14 @@ that, memory grows with the number of loop turns).
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-nenterm-')
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-nenterm-brain-'))
 
-import aux_engine  # noqa: E402
-import engine  # noqa: E402
-import mcp_hub  # noqa: E402
+import aux_engine, engine, mcp_hub  # noqa: E402
 
 _fails = []
 

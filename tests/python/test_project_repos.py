@@ -18,12 +18,7 @@ của agent và team cũng có khả năng thêm repo". Each point below has a p
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import sys
-import tempfile
+import asyncio, json, os, re, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-projrepo-')
@@ -39,11 +34,7 @@ fake_hub = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake_hub.url
 brain_path = Path(tempfile.mkdtemp(prefix='naota-projrepo-brain-')).resolve()
 
-import main  # noqa: E402
-import agent_assets  # noqa: E402
-import coding_store  # noqa: E402
-import github_repos  # noqa: E402
-import sessions  # noqa: E402
+import main, agent_assets, coding_store, github_repos, sessions  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed_labels = []
@@ -73,10 +64,11 @@ class RecordingSocket:
     """Stands in for the chat websocket and keeps every JSON frame it is sent."""
 
     def __init__(self):
-        self.frames = []
+        self.frames: list[dict] = []
 
     async def send_text(self, text):
-        self.frames.append(json.loads(text))
+        frame = json.loads(text)
+        self.frames.append(frame)
 
 
 def seed_turn(row, persona=None):

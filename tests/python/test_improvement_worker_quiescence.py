@@ -8,19 +8,12 @@ attempt can try again.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import ctypes
-import io
-import json
-import subprocess
-import tempfile
-import threading
-import time
-import unittest
+import asyncio, ctypes, io, json, subprocess, tempfile, threading, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+# Mã server được kiểm
 import improvement_worker as worker
 
 ORIGINAL_POPEN = subprocess.Popen
@@ -264,11 +257,11 @@ class ExitedWorker:
         self.stdout = io.BytesIO(stdout_bytes)
         self.stderr = io.BytesIO()
 
-    def poll(self):
-        return self.returncode
-
+    # Already finished: polling and waiting both just report the stored exit code.
     def wait(self, **kwargs):
         return self.returncode
+
+    poll = wait
 
 
 class TransportWaitsForJobTests(unittest.IsolatedAsyncioTestCase):

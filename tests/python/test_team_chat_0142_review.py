@@ -14,11 +14,8 @@ One group of checks per gap:
 - members carry their role (title) for the @ suggestions.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sqlite3
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, sqlite3, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-0142r-')
@@ -30,12 +27,7 @@ for slug, name, role in (('lan', 'Lan', 'Chăm khách'), ('minh', 'Minh', 'Viế
         f'---\nname: {name}\nrole: {role}\n---\nBạn là {name}.\n', encoding='utf-8', newline='\n'
     )
 
-import main  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_engine  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import main, sessions, task_store, team_engine, team_runner as TR, team_store  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []

@@ -14,25 +14,16 @@ dispatch loop and restart recovery return immediately.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import itertools
-import re
-import sys
-import threading
-import time
+import asyncio, contextlib, itertools, re, sys, threading, time  # noqa: E401
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-import avatar_upload
-import localefmt
-import resonance_store as RS
-import task_store
-import team_store
+import avatar_upload, localefmt, resonance_store as RS, task_store, team_store  # noqa: E401
 from team_runner import TeamRunner, run_io
 from team_store import TeamError
 
@@ -85,10 +76,10 @@ def _step_cards(steps: list) -> list:
 #   to _USAGE_TTL_MAX_S), so the work never takes more than a small share of one core.
 # Since 2026-11-18 GET /teams/{id} no longer includes it (the chat waited on it before drawing a
 # message); only GET /teams/{id}/usage reads it, through this cache.
-_USAGE_TTL_S = 15.0
-_USAGE_TTL_MAX_S = 600.0
+_USAGE_TTL_S = 15.0  # shortest freshness, for figures that were quick to sum
 _USAGE_COST_FACTOR = 20.0
-_USAGE_FIRST_WAIT_S = 60.0
+_USAGE_TTL_MAX_S = 600.0  # longest freshness, however slow the sum was
+_USAGE_FIRST_WAIT_S = 60.0  # a first caller waits this long for a sum already running
 _USAGE_CACHE_CAP = 256
 _usage_cache: Dict[str, tuple] = {}  # team_id -> (computed at, figures, seconds they stay fresh)
 _usage_flights: Dict[str, threading.Event] = {}  # team_id -> set once the summing call finishes

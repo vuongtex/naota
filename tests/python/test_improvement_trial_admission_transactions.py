@@ -5,16 +5,12 @@ its own writes. These tests prove that a rollback undoes every piece, that a com
 replayed unchanged by the public APIs, and that the helpers refuse connections they do not own.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import json
-import os
-import tempfile
-import unittest
 from contextlib import closing
+import copy, json, os
 from pathlib import Path
+import tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='at-'))
 SANDBOX_LAYOUT = (
@@ -29,8 +25,8 @@ for env_name, child in SANDBOX_LAYOUT:
     os.environ[env_name] = str(SANDBOX / child)
 
 import test_improvement_trials as fixtures
-import improvement_store as IM
 from resonance_store import GoalStore
+import improvement_store as IM
 
 # Every table an admission may touch; a rollback must leave all of them unchanged.
 WATCHED_TABLES = (

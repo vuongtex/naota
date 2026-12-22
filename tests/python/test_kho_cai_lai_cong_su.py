@@ -17,18 +17,12 @@ not come back. Both causes are covered here end to end, through the real install
 
 from _paths import DASHBOARD, main_family_source  # noqa: E402
 from _paths import SERVER  # noqa: E402
-import asyncio
-import io
-import json
-import os
-import tempfile
-import zipfile
+import asyncio, io, json, os, tempfile, zipfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-kho-cai-lai-')
 
-import pack_install  # noqa: E402
-import pack_vault  # noqa: E402,F401
+import pack_install, pack_vault  # noqa: E402
 from routes import packs as packs_route  # noqa: E402
 
 failures = []

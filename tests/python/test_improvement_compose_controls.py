@@ -5,20 +5,17 @@ native engine is ready.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import json
-import threading
-import unittest
+import asyncio, json, threading, unittest
 from contextlib import aclosing, closing
 from unittest.mock import patch
 
-from improvement_store import ConflictError
 from improvement_compose_permissions import ComposePermissions
-from improvement_experiment_requests import validate
+from improvement_store import ConflictError
 from improvement_experiment_service import ExperimentService
-from improvement_trial_requests import TrialRequestError
 from improvement_trial_service import OwnerTrialService
 import test_improvement_compositions as publication
+from improvement_trial_requests import TrialRequestError
+from improvement_experiment_requests import validate
 
 PROBE = 'improvement_operation_adapter.ClaudeOperationAdapter.verify'
 ALL_CONTROLS = ('compose-preview', 'compose-authorize', 'compose', 'compose-revoke')

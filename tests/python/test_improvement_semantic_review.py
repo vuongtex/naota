@@ -6,24 +6,18 @@ native verdict never turns into permission to run. The reviewer runs through the
 against a scripted SDK engine.
 """
 
+import asyncio
+from contextlib import closing
+import importlib.util, json
+from pathlib import Path
+import sqlite3, threading, unittest
+from unittest.mock import patch
 import _paths  # noqa: F401
 
-import asyncio
-import importlib.util
-import json
-import sqlite3
-import threading
-import unittest
-from contextlib import closing
-from pathlib import Path
-from unittest.mock import patch
-
 import improvement_store
-import test_improvement_proposals as proposal_cases
 from improvement_operation_execution import OperationExecution
-from improvement_operation_runner import OperationRunner
-from improvement_operation_tasks import OperationTasks
 from improvement_trial_service import OwnerTrialService
+import test_improvement_proposals as proposal_cases
 
 PLAN_ID = 'association-experiment'
 QUALIFIED = {'supported': True, 'capability_hash': 'c' * 64}
@@ -105,9 +99,12 @@ class SemanticReviewTests(unittest.IsolatedAsyncioTestCase):
         self.acked, self.closed = asyncio.Event(), asyncio.Event()
         self.hang = False
         self.body = _review_output(verdict, staged['candidate_id'])
+        from improvement_operation_runner import OperationRunner
+        from improvement_operation_tasks import OperationTasks
+        from improvement_semantic_review import SemanticReview
+
         self.runner = OperationRunner(self.execution, adapter_factory=self.adapter)
         self.tasks = OperationTasks(self.execution, self.runner)
-        from improvement_semantic_review import SemanticReview
 
         semantic = SemanticReview(self.execution, self.tasks)
         self.addAsyncCleanup(semantic.close)
@@ -150,9 +147,8 @@ class SemanticReviewTests(unittest.IsolatedAsyncioTestCase):
         semantic = await self.service()
         self.body = raw
         result = await self.review(semantic)
-        self.assertEqual(result['status'], 'invalid_output')
-        self.assertEqual(result['native_verdict'], 'unknown')
-        self.assertFalse(result['business_proof'])
+        outcome = (result['status'], result['native_verdict'], bool(result['business_proof']))
+        self.assertEqual(outcome, ('invalid_output', 'unknown', False))
         self.assertNotIn('receipt_id', result)
         self.assertEqual(semantic.history(self.owner, self.candidate['candidate_id']), [])
         with self.assertRaisesRegex(PermissionError, 'semantic_receipt_unavailable'):
@@ -490,8 +486,8 @@ class SemanticDependencyTests(unittest.IsolatedAsyncioTestCase):
     )
 
     def setUp(self):
-        import test_improvement_host_snapshots as host_fixtures
         from improvement_trial_context import ContextSource, capture_context
+        import test_improvement_host_snapshots as host_fixtures
 
         original_capture = host_fixtures.capture_source
         # One test checks that a helper nobody granted is never read, so it gets no grant.
@@ -570,9 +566,11 @@ class SemanticDependencyTests(unittest.IsolatedAsyncioTestCase):
             await self.review(reviewer)
             current = reviewer.current_evidence(self.owner, self.candidate['candidate_id'])
         dependencies = current['dependencies']
-        self.assertEqual(dependencies['verdict'], 'unknown')
-        self.assertEqual(dependencies['nodes'], [])
-        self.assertEqual(current['verdict'], 'unknown')
+        # No dependency graph was built, so both the graph and the overall verdict stay unknown.
+        self.assertEqual(
+            (dependencies['verdict'], dependencies['nodes'], current['verdict']),
+            ('unknown', [], 'unknown'),
+        )
 
 
 class SemanticProtocolTests(unittest.TestCase):

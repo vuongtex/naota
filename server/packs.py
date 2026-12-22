@@ -44,18 +44,11 @@ How it fails: by leaving things OUT, never by letting extra things IN.
 
 from __future__ import annotations
 
-import json
-import kept
-import operator
-import os
-import re
-import sys
-import threading
+import json, kept, operator, os, re, sys, threading  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 
-import fastyaml
-import localefmt
+import fastyaml, localefmt  # noqa: E401
 from config import STATE_DIR
 
 # The source tree root, used to find VERSION. It hangs off `__file__`, the same way `main`,

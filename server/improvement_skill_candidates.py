@@ -8,21 +8,25 @@ event returns the recorded answer and grants nothing new.
 
 from __future__ import annotations
 
-import json
-import secrets
-import time
 from contextlib import closing
 from dataclasses import asdict
+import json
 from pathlib import Path
+import secrets
+import time
 
-import improvement_assets as IA
-import improvement_cases as IC
-import improvement_store as IM
 from evidence_store import redact
+import improvement_assets as IA
 from improvement_blobs import AssetUnavailable
 from improvement_candidate_records import CandidateRecords, identifier
-from improvement_skill_patch import body_layout, validate_body_patch, _boundary
-from improvement_trial_file_sources import _root, _authority
+import improvement_cases as IC
+from improvement_skill_patch import (
+    _boundary,
+    body_layout,
+    validate_body_patch,
+)
+import improvement_store as IM
+from improvement_trial_file_sources import _authority, _root
 from improvement_trial_records import HostContextRecords, _brain
 
 # A skill baseline is only trusted when its manifest carries exactly these target fields, plus
@@ -728,8 +732,8 @@ class SkillCandidates:
         brain_id = _brain(principal)
         identifier(candidate_id)
         _generation(expected_generation)
-        IC._digest(before_hash)
-        IC._digest(after_hash)
+        for digest in (before_hash, after_hash):
+            IC._digest(digest)
         if IM._schema_version(self.store) < 4:
             raise PermissionError('candidate_unavailable')
         operation = 'candidate_diff_authorize'

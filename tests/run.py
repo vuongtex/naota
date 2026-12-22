@@ -19,17 +19,7 @@ CI goes through here too, on several machines with several files at once. Every 
 gets its own Python process and its own temp folder.
 """
 
-import contextlib
-import importlib.util
-import json
-import os
-import queue
-import shutil
-import stat
-import subprocess
-import sys
-import tempfile
-import time
+import contextlib, importlib.util, json, os, queue, shutil, stat, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 

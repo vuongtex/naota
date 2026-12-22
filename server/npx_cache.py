@@ -23,14 +23,7 @@ already written still reads as healthy.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import shutil
-import sys
-import threading
-import time
+import hashlib, json, os, re, shutil, sys, threading, time  # noqa: E401
 from collections import Counter
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Mapping, Optional, Sequence, TypeVar

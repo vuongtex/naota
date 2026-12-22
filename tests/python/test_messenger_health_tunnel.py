@@ -5,12 +5,7 @@ Offline: no real HTTP request is made and no account is written.
 
 from _paths import ROOT
 
-import asyncio
-import importlib.util
-import json
-import sys
-import types
-import unittest
+import asyncio, importlib.util, json, sys, types, unittest
 from unittest.mock import patch
 
 import httpx

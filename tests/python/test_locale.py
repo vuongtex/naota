@@ -13,16 +13,11 @@ at 7 am in Hanoi rather than where the user actually was.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import pathlib
-import re
-import sys
+import pathlib, re, sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-import config as cfgmod
-import localefmt
-import cron_util
-import lang_registry
+import config as cfgmod, localefmt, cron_util, lang_registry
 
 _failed = []
 

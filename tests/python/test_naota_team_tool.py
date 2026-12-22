@@ -7,10 +7,7 @@ Dùng host thật (`main`, `team_api.current()`). Không có tin nào gửi vào
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import runpy
-import tempfile
+import asyncio, os, runpy, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,9 +28,7 @@ def new_brain(tag, people=()):
 HOME = new_brain('home', ('lan', 'minh', 'hoa'))
 OTHER = new_brain('other')
 
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import team_api  # noqa: E402
+import main, mcp_hub, team_api  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 bad = []

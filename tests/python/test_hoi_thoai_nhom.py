@@ -21,9 +21,7 @@ No network; the DB sits in a temp folder.
 """
 
 from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401  (puts server/ on sys.path)
-import sqlite3
-import sys
-import tempfile
+import sqlite3, sys, tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -205,13 +203,19 @@ old_db = Path(tempfile.mkdtemp(prefix='naota-old-')) / 'old.db'
 connection = sqlite3.connect(str(old_db))
 connection.executescript(
     """
-CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
-  engine TEXT, model TEXT, cli_session_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
-  msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT, archived INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain', engine TEXT, model TEXT,
+  cli_session_id TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
+  msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT,
+  archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  role TEXT NOT NULL, content TEXT, ts REAL NOT NULL, tool_calls_json TEXT);
-INSERT INTO sessions (id,title,brain,created_at,updated_at) VALUES ('cu1','Hội thoại cũ','brain',1,1);
+  role TEXT NOT NULL, content TEXT, ts REAL NOT NULL, tool_calls_json TEXT
+);
+INSERT INTO sessions (id, title, brain, created_at, updated_at)
+  VALUES ('cu1', 'Hội thoại cũ', 'brain', 1, 1);
 """
 )
 connection.commit()

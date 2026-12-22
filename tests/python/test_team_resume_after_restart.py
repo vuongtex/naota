@@ -12,9 +12,7 @@ model call.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,12 +20,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-resume-')
 os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 STATE_DIR = Path(os.environ['NAOTA_STATE_DIR'])
 
-import once_ledger  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import turn_context  # noqa: E402
+import once_ledger, sessions, task_store, team_store, team_runner as TR, turn_context  # noqa: E402
 
 failures = []
 
