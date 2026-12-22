@@ -34,6 +34,7 @@ import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import conversations
+import localefmt
 from customer_profile import clean
 
 META_KEY = "order_draft"
@@ -103,13 +104,13 @@ def message_lines(msgs: List[dict]) -> List[str]:
         text = clean(text, MESSAGE_CLIP).replace("\n", " / ")
         if not text:
             continue
-        day = time.strftime("%d/%m %H:%M", time.localtime(float(m.get("created_at") or time.time())))
+        day = localefmt.format_ts(float(m.get("created_at") or time.time()), "%d/%m %H:%M")
         out.append(f"[{day}] {who}: {text}")
     return out
 
 
 def build_prompt(lines: List[str], name: str = "", now: Optional[float] = None) -> str:
-    return _PROMPT.format(today=time.strftime("%d/%m/%Y", time.localtime(now if now is not None else time.time())),
+    return _PROMPT.format(today=localefmt.format_ts(now if now is not None else time.time(), "%d/%m/%Y"),
                           name=clean(name, 80) or "(không rõ)", messages="\n".join(lines))
 
 
@@ -148,7 +149,9 @@ def _field(raw: Any, key: str, msgs: List[dict]) -> Optional[dict]:
         return None
     if key == "phone":
         digits = _DIGITS.sub("", value)
-        if not (8 <= len(digits) <= 13) or digits[-8:] not in _DIGITS.sub("", quote):
+        # Every digit but the 0 or 84 in front (either may be written for the other) must be in the chat.
+        own = digits[2:] if digits.startswith("84") and len(digits) >= 11 else digits.lstrip("0")
+        if not (8 <= len(digits) <= 13) or len(own) < 7 or own not in _DIGITS.sub("", quote):
             return None
         value = digits if not value.strip().startswith("+") else "+" + digits
     return {"value": value, "quote": quote, **src}
