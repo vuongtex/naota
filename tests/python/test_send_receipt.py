@@ -19,11 +19,7 @@ chat worked. What is held in place here:
 """
 
 from _paths import ROOT  # noqa: E402
-import asyncio
-import contextlib
-import json
-import os
-import sys
+import asyncio, contextlib, json, os, sys
 from pathlib import Path
 from tempfile import mkdtemp
 from time import time as now
@@ -32,15 +28,8 @@ os.environ['NAOTA_STATE_DIR'] = mkdtemp(prefix='naota-send-receipt-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import send_receipt  # noqa: E402
-import tool_result_shaper  # noqa: E402
-import turn_context  # noqa: E402
+import chatbot_runtime, chatbot_store, conversations, mcp_client, mcp_hub, plugins_host  # noqa: E402
+import send_receipt, tool_result_shaper, turn_context  # noqa: E402
 
 failures = []
 

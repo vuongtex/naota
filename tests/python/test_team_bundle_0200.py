@@ -3,15 +3,11 @@
 python tests/run.py team_bundle
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import io
-import json
-import tempfile
-import zipfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import io, json, tempfile, zipfile
 from pathlib import Path
 
-import share_bundle  # noqa: E402
-import team_bundle as tb  # noqa: E402
+import share_bundle, team_bundle as tb  # noqa: E402
 
 failed = []
 

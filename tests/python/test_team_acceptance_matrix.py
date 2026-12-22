@@ -1,25 +1,20 @@
 """Ma trận nghiệm thu T1-T4 (GOAL mục 12, thiết kế mục 13): mỗi ca 1-28 và hàng thêm (lỗi kho, lệch đồng hồ).
 
-    python tests/run.py team_acceptance_matrix -v           # kiểm ma trận
-    python tests/python/test_team_acceptance_matrix.py --write   # chạy các test được trỏ tới, ghi lại bảng
+    python tests/run.py team_acceptance_matrix -v                # chỉ đối chiếu ma trận
+    python tests/python/test_team_acceptance_matrix.py --write   # chạy lại các test ma trận trỏ tới rồi ghi bảng
 
-Mỗi ca: (a) file test chuyên trách nêu ở thiết kế mục 13 phải CÓ và chứa đúng các tên kiểm then chốt (chuỗi trong
-`check(...)`), hoặc (b) một kịch bản gọn chạy qua host thật (`main.app`, TestClient, engine giả, chốt chặn engine thật).
-Ca phụ thuộc phần T3 chưa ghép (phần L: bài học có phạm vi, góp ý đồng đội, tự rà soát) được ghi `pending` kèm tên file
-còn thiếu, KHÔNG tính là đạt và KHÔNG làm đỏ test: đó là phần chưa có, không phải lỗi hành vi. File được thiết kế nêu mà
-thiếu khi phần sở hữu nó ĐÃ ghép thì là lỗi.
+Một ca được tính là đạt theo một trong hai cách. Cách (a): thiết kế mục 13 chỉ định một file test riêng, file đó phải
+tồn tại và có đủ những tên kiểm then chốt (chuỗi đặt trong `check(...)`). Cách (b): một kịch bản ngắn chạy trên host
+thật (`main.app` qua TestClient, engine giả, có chốt chặn không cho engine thật chạy).
+Ca nào dựa vào phần T3 chưa ghép (phần L: bài học theo phạm vi, đồng đội góp ý, tự rà soát) thì ghi `pending` cùng tên
+file còn thiếu. Ca `pending` không tính là đạt nhưng cũng không làm test đỏ, vì đó là việc chưa làm chứ không phải hành
+vi sai. Còn nếu phần sở hữu ca đó ĐÃ ghép mà file thiết kế nêu vẫn vắng thì đó là lỗi.
 
 Bảng docs/kiem-thu/team-chat-acceptance-matrix.md được sinh từ MATRIX dưới đây (`--write`); test kiểm bảng còn khớp ma trận.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import datetime
-import importlib.util
-import json
-import os
-import re
-import subprocess
-import sys
+from _paths import ROOT, SERVER  # server/ đã vào sys.path khi nạp _paths
+import datetime, importlib.util, json, os, re, subprocess, sys
 from pathlib import Path
 
 PY = Path(ROOT) / 'tests' / 'python'

@@ -16,25 +16,15 @@ Request của nút được dựng bằng `teamHtml` và `requestFor` thật (ch
 FastAPI thật. Không gọi model thật.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sqlite3
-import subprocess
-import tempfile
-import threading
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, json, os, sqlite3, subprocess, tempfile, threading, time
 from pathlib import Path
 
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-a5r1-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import resonance as R, resonance_heartbeat as HB, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 import _resonance_team as T  # noqa: E402
 
 failures = []

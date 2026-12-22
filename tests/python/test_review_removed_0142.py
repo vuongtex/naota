@@ -12,19 +12,13 @@ reopened with the current code, and then:
 - new goals get no team; the Jobs tab files detached goals under Needs you with a plain reason.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sqlite3
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import json, os, sqlite3, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-review-removed-')
 
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import agent_jobs  # noqa: E402
-import _resonance_team as T  # noqa: E402
+import resonance as R, resonance_store as RS, agent_jobs, _resonance_team as T  # noqa: E402
 
 fails = []
 

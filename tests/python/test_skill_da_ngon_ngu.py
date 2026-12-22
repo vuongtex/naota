@@ -13,15 +13,9 @@ fails silently, and far worse.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import pathlib
-import shutil
-import sys
-import tempfile
+import pathlib, shutil, sys, tempfile
 
-import capability_registry
-import lazy_skill_runtime
-import skill_router
-import system_sync
+import capability_registry, lazy_skill_runtime, skill_router, system_sync
 
 _loi = []
 pick = skill_router.theo_ngon_ngu
@@ -30,7 +24,8 @@ DESC_CAP = skill_router.SKILL_DESC_MAX
 
 
 def check(ten, dieu_kien):
-    print(f"       {'ok  ' if dieu_kien else 'FAIL'} {ten}")
+    nhan = 'ok  ' if dieu_kien else 'FAIL'
+    print(f"       {nhan} {ten}")
     if not dieu_kien:
         _loi.append(ten)
 

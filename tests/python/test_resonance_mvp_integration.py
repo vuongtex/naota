@@ -13,15 +13,8 @@ settings.json của thư mục tạm, không ghi gì vào state thật. NAOTA_RE
 số lượt gọi model.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import types
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, subprocess, sys, tempfile, types
 from pathlib import Path
 
 PILOT = os.environ.get('NAOTA_RESONANCE_PILOT') == '1'
@@ -46,8 +39,7 @@ def copy_engine_choice():
 if PILOT:
     copy_engine_choice()
 
-import aux_engine  # noqa: E402
-import resonance as R  # noqa: E402
+import aux_engine, resonance as R  # noqa: E402
 
 failures = []
 
@@ -72,7 +64,7 @@ class FakeEngine:
         return self.available
 
     async def query(self, prompt):
-        self.queries += 1
+        self.queries = self.queries + 1
         if self.delay > 0:
             await asyncio.sleep(self.delay)
         for event in self.events:

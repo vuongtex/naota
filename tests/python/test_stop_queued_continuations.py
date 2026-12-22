@@ -21,29 +21,13 @@ Run:
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
-import ast
-import asyncio
-import os
-import sys
-import tempfile
-import time
-import types
-import uuid
+import ast, asyncio, os, sys, tempfile, time, types, uuid
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-stop-state-'))
 os.environ.setdefault('BRAINS_DIR', tempfile.mkdtemp(prefix='naota-stop-brains-'))
 
-import bot_gateway  # noqa: E402
-import chat_runtime  # noqa: E402
-import limit_resume  # noqa: E402
-import localefmt  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import nghe_sua  # noqa: E402
-import steer_inbox  # noqa: E402
-import tien_trinh_nen as bg  # noqa: E402
-import turn_context  # noqa: E402
-import turn_origin  # noqa: E402
-import main  # noqa: E402
+import bot_gateway, chat_runtime, limit_resume, localefmt, luot_dang_chay, nghe_sua, steer_inbox  # noqa: E402
+import tien_trinh_nen as bg, turn_context, turn_origin, main  # noqa: E402
 
 failures = []
 MAIN_TEXT = main_family_source()

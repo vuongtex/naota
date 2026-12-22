@@ -15,25 +15,16 @@ What is pinned here:
 Real stores, a frozen clock and a stand-in engine; no real model is called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-fix-pp3-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-pp3-w-'))
 
-import agent_ledger  # noqa: E402
-import agent_pulse  # noqa: E402
-import agent_pulse_host as pulse_host  # noqa: E402
-import feedback_projector  # noqa: E402
-import resonance_store  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner  # noqa: E402
-import team_store  # noqa: E402
+import agent_ledger, agent_pulse, agent_pulse_host as pulse_host, feedback_projector  # noqa: E402
+import resonance_store, sessions, task_store, team_runner, team_store  # noqa: E402
 
 DAY = 86400.0
 START = 2_000_000_000.0

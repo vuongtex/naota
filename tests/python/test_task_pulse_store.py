@@ -16,15 +16,14 @@ Run:
     python tests/python/test_task_pulse_store.py
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
 import tempfile
 from datetime import date, datetime
 from pathlib import Path
 
+import my_tasks  # module được kiểm, nạp sau _paths
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-import my_tasks  # noqa: E402
 
 failures = []
 brain_dir = Path(tempfile.mkdtemp(prefix='naota-pulse-'))

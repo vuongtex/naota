@@ -25,20 +25,14 @@ below, with no model and no network:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402
-import asyncio
-import importlib.util
-import os
-import re
+import asyncio, importlib.util, os, re
 from pathlib import Path
 from tempfile import mkdtemp
 from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = mkdtemp(prefix='naota-self-upgrade-')
 
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import self_upgrade as SU  # noqa: E402
-import turn_context  # noqa: E402
+import mcp_hub, plugins_host, self_upgrade as SU, turn_context  # noqa: E402
 
 failures = []
 

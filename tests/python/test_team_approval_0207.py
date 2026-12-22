@@ -8,13 +8,8 @@ are real SQLite files under a throwaway folder. Outside actions go through the g
 "did it really send?" question is answered by counting recorded calls.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import collections
-import json
-import os
-import tempfile
-import threading
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, collections, json, os, tempfile, threading
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,17 +17,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-approval-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_approval  # noqa: E402
-import team_gate  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
-import turn_context  # noqa: E402
+import mcp_catalog, mcp_client, mcp_hub, plugins_host, sessions, task_store, team_approval  # noqa: E402
+import team_gate, team_runner as TR, team_store, turn_context  # noqa: E402
 
 failures = []
 

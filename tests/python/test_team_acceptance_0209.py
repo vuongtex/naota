@@ -7,23 +7,15 @@ The stand-in engines write real product files into a throwaway brain and every s
 SQLite file. No model is ever called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import errno
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, errno, json, os, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-acc-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_acceptance as acceptance  # noqa: E402
-import team_runner  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_acceptance as acceptance, team_runner, team_store  # noqa: E402
 
 failures = []
 

@@ -6,16 +6,8 @@ Dùng TestClient trên main.app (http://127.0.0.1:8080), kho SQLite thật, kho 
 Tên test lấy theo Task M4 của resonance-00-mvp.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import dataclasses
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import tempfile
-import threading
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, dataclasses, hashlib, json, os, sqlite3, sys, tempfile, threading
 from contextlib import closing
 from pathlib import Path
 
@@ -23,9 +15,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-m4-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import main, resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 
@@ -43,10 +33,11 @@ KEY = main._brain_key(BRAIN)
 P = RS.Principal('agent', 'naota', KEY)
 OWNER = RS.Principal('owner', 'owner', KEY)
 store = main._resonance_store()
-import _resonance_agent as RA  # noqa: E402  - A1: Cộng hưởng bật theo trợ lý qua API của chủ dự án
+# Cộng hưởng chạy theo từng trợ lý. Bật sẵn quyền cho phạm vi vừa lập (giống chủ dự án đã bấm Cho phép),
+# rồi mở một phiên ở kênh agent:<slug> như trang Cộng sự: /goal-requests chỉ nhận tin từ phiên của trợ lý đang bật.
+import _resonance_agent as RA  # noqa: E402
 
-RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
-# Phiên của một trợ lý (kênh agent:<slug>), như trang Cộng sự mở: /goal-requests chỉ nhận tin của phiên trợ lý đang bật.
+RA.preapprove()
 SESSIONS = main.get_store()
 SID = SESSIONS.create_session(brain=BRAIN, engine='test', model='test', channel=f'agent:{RA.SLUG}')
 USER = 'Viết giúp anh ghi chú Inbox/ke-hoach.md liệt kê ba việc: gọi thợ, nộp báo cáo, mua quà. Anh sẽ duyệt.'
@@ -64,17 +55,15 @@ class Eng:
     """Engine việc nền giả: mỗi lượt trả `text`, nhớ prompt cuối."""
 
     def __init__(self, text=GOOD):
-        self.text = text
-        self.queries = 0
-        self.max_wall_s = None
-        self.last_prompt = ''
+        self.text, self.last_prompt = text, ''
+        self.queries, self.max_wall_s = 0, None
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
-        self.queries += 1
         self.last_prompt = prompt
+        self.queries = self.queries + 1
         yield {'type': 'final', 'content': self.text}
 
 

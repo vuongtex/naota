@@ -12,27 +12,14 @@ is used.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import ast
-import asyncio
-import os
-import sys
-import tempfile
-import time
-import types
-import uuid
+import ast, asyncio, os, sys, tempfile, time, types, uuid
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-m2h-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import localefmt  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import nghe_sua  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import sessions  # noqa: E402
-import steer_inbox  # noqa: E402
+import localefmt, luot_dang_chay, nghe_sua, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
+import sessions, steer_inbox  # noqa: E402
 import turn_context  # noqa: E402  - run_turn tags the turn identity for tool hooks
 import voice_brain  # noqa: E402
 

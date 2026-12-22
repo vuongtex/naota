@@ -4,21 +4,19 @@
 
 Owner, 18/11/2026: save tokens on long skills only with "cơ chế nào đó tìm thông tin nạp thông minh trước khi nạp", never
 at the cost of the answer. What this pins:
-  1. The real naota-builder: each clear request gets its own template plus every rule section, verbatim (no loss of
-     what the task needs); vague or unrelated requests load the whole skill.
-  2. Only menu-style skills are split: a one-procedure skill (the seo-audit case) loads whole unless it opts in.
-  3. The canary share, the owner-only rule, the env switch and the Off saving level.
-  4. Learning from use: a part fetched in two turns is loaded up front; two heavy turns make the skill load whole.
+  1. On the shipped naota-builder, a clear request receives the one template it asks for together with all rule
+     sections, word for word, so nothing the task relies on goes missing. A vague or off-topic request gets it all.
+  2. Splitting applies to menu-style skills only. A skill that is a single procedure (seo-audit) stays whole
+     unless its frontmatter opts in.
+  3. Rollout controls: the canary share, owner-only use, the environment switch, and the Off saving level.
+  4. It learns from use: a section fetched in two separate turns gets preloaded next time, and two heavy turns
+     flip the skill back to loading whole.
   5. naota_use_skill (task, section, full) and the automatic skill path of the context runtime use it; the meter
      counts it; the API loops hand it the turn's request.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import shutil
-import tempfile
+from _paths import ROOT, SERVER  # server/ đã vào sys.path khi nạp _paths
+import asyncio, json, os, shutil, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,17 +38,17 @@ def check(name, ok, extra=None):
 
 BUILDER = (ROOT / '.claude' / 'skills' / 'naota-builder' / 'SKILL.md').read_text(encoding='utf-8')
 
-# ───────────────────────── 1. parsing ─────────────────────────
+# ---- 1. splitting a SKILL.md into sections ----
 doc = """---
 name: Demo
-description: demo
+description: a tiny skill for the parser
 ---
 # Demo
 
 Intro text.
 
 ## Rules
-Always do X.
+Never skip step X.
 
 ## Templates
 Pick one.
@@ -58,7 +56,7 @@ Pick one.
 ### Alpha
 alpha body
 ```
-## not a heading inside a fence
+## looks like a heading, but it sits in a code fence
 ```
 
 ### Beta
@@ -651,15 +649,12 @@ def menu_skill(rules, container, parts, flat=False):
 
 ok_menu, ok_flat = [], []
 for lang, (rules, container, parts, ask) in LANGS.items():
+    loop = parts[1][0]
+    others = [parts[0][0], parts[2][0]]
     for flat in (False, True):
         sel = ss.select(menu_skill(rules, container, parts, flat), ask, 200)
-        loop, others = parts[1][0], [parts[0][0], parts[2][0]]
-        good = (
-            sel is not None
-            and loop in sel.loaded
-            and rules in sel.loaded
-            and not any(o in sel.loaded for o in others)
-        )
+        got = sel.loaded if sel is not None else ()
+        good = loop in got and rules in got and not any(o in got for o in others)
         (ok_flat if flat else ok_menu).append(lang if good else f'{lang}:FAIL {sel and sel.loaded}')
 check(
     f'menu skills in {len(LANGS)} languages: the request picks its part, the rules come along',

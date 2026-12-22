@@ -9,13 +9,8 @@ run it"; and a second member claimed to have filed a request that no card ever s
 scripted, the stores are real.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import shutil
-import subprocess
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, shutil, subprocess, tempfile
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -23,12 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-shell-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_approval  # noqa: E402
-import team_gate  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_approval, team_gate, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 

@@ -9,9 +9,8 @@ related_review / wait_unblocked / reaction_review reasons have someone serving t
 sender posts proactive messages into the right chat, and the pulse page's "judge" section works.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-t3-int-')
@@ -22,10 +21,7 @@ agents_dir.mkdir()
 lan_profile = '---\nname: Lan\nrole: Trợ lý\n---\nBạn là Lan.\n'
 (agents_dir / 'lan.md').write_text(lan_profile, encoding='utf-8', newline='\n')
 
-import main  # noqa: E402
-import agent_judge  # noqa: E402
-import agent_pulse_host  # noqa: E402
-import resonance_store  # noqa: E402
+import main, agent_judge, agent_pulse_host, resonance_store  # noqa: E402
 
 failures = []
 
@@ -113,10 +109,7 @@ blank_draft = main._judge_send(
 check('hàm gửi bỏ qua bản nháp rỗng', blank_draft is None)
 
 # ---- part L: reaction review, the lessons section, daily budget, its own sender ----
-import asyncio  # noqa: E402
-import agent_budget  # noqa: E402
-import agent_ledger  # noqa: E402
-import agent_review  # noqa: E402
+import asyncio, agent_budget, agent_ledger, agent_review  # noqa: E402
 
 check(
     'lý do reaction_review có hàm phục vụ của phần L',

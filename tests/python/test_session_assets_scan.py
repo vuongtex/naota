@@ -11,19 +11,14 @@ Two promises are guarded: the result equals a full re-read (compared against the
 after appends, an edit, a delete and a rewind), and an open with nothing new reads no message.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import random
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, random, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-assets-scan-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import channel_context  # noqa: E402
-import main  # noqa: E402
-import session_assets_scan as scan  # noqa: E402
+import channel_context, main, session_assets_scan as scan  # noqa: E402
 from sessions import get_store  # noqa: E402
 
 NOT_A_FILE_LINK = ('#', 'mailto:', 'data:', 'tel:')

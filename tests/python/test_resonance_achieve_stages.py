@@ -18,20 +18,14 @@ This checks exactly that mechanism on a real SQLite store, the real advance path
 No real model is called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import os
-import sqlite3
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, hashlib, os, sqlite3, sys, tempfile
 from pathlib import Path
 
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-stages-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402  - A1: Resonance is switched on per assistant
 
 RA.preapprove()  # A4: the owner allows the scope right after creating it (D1); see _resonance_agent.preapprove
@@ -109,16 +103,16 @@ class FakeEngine:
 
 
 class FakeEvidence:
+    """Kho bằng chứng trong bộ nhớ: mỗi lần cất được một mã ev_1, ev_2, ..."""
+
     def __init__(self):
-        self.items = {}
+        self.items: dict = {}
 
     def put(self, goal, action_id, text, metadata):
-        evidence_id = f'ev_{len(self.items) + 1}'
-        self.items[evidence_id] = {
-            'text': text,
-            'content_hash': hashlib.sha256(text.encode('utf-8')).hexdigest(),
-        }
-        return evidence_id
+        key = 'ev_%d' % (len(self.items) + 1)
+        digest = hashlib.sha256(text.encode('utf-8')).hexdigest()
+        self.items[key] = {'text': text, 'content_hash': digest}
+        return key
 
     def valid(self, evidence_id):
         return self.items.get(evidence_id)

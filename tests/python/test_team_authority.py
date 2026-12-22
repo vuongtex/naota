@@ -7,21 +7,14 @@ admin commands arrive as NAOTA_TEAM blocks. Host-side actions (create an agent, 
 turn on Cộng hưởng, issue a key) go to a stand-in that just records each call. No model runs.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import collections
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, collections, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-auth-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-auth-w-'))
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 

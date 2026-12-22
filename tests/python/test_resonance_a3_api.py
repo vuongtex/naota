@@ -9,13 +9,8 @@ the `report_receipts` row in the same transaction as the notice). Notices go thr
 so the `quiet` flag can be recorded. No model is called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import os
-import sqlite3
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, hashlib, os, sqlite3, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,10 +18,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-a3api-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import main, resonance as R, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 
 failed = []
 

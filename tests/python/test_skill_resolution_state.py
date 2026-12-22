@@ -5,12 +5,9 @@ optional `.disabled` subfolder. When the owner disables the canonical copy, an o
 lower-priority folder must not quietly take over.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
 
-import asyncio
-import os
-import tempfile
-import unittest
+import asyncio, os, tempfile, unittest
 from pathlib import Path
 
 # The imported modules read these at import time, so point them at a throwaway state first.
@@ -20,8 +17,7 @@ os.environ['NAOTA_STATE_DIR'] = _IMPORT_STATE.name
 os.environ['BRAIN_PATH'] = str(_import_root / 'brain')
 os.environ['BRAINS_DIR'] = str(_import_root / 'brains')
 
-import skill_router
-import skill_usage
+import skill_router, skill_usage
 from capability_registry import CapabilityRegistry
 from lazy_skill_runtime import LazySkillSource
 import mcp_hub

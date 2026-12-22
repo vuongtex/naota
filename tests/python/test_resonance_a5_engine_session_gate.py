@@ -23,11 +23,7 @@ underneath A5 while no Resonance file changed:
 """
 
 import _paths  # noqa: F401  - puts server/ on sys.path
-import asyncio
-import json
-import os
-import sqlite3
-import tempfile
+import asyncio, json, os, sqlite3, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,8 +33,7 @@ CLAUDE_SONNET = {'provider': 'anthropic-cli', 'model': 'sonnet'}
 START_SETTINGS = {'model': {'auxiliary': CLAUDE_SONNET, 'main': CLAUDE_SONNET}, 'setup_done': True}
 Path(STATE_DIR, 'settings.json').write_text(json.dumps(START_SETTINGS), encoding='utf-8')
 
-import main  # noqa: E402
-import aux_engine  # noqa: E402
+import main, aux_engine  # noqa: E402
 from plugins_host import PLUGIN_SERVER, granted_plugin_tools, plugin_tools  # noqa: E402
 from resonance import REVIEW_SYSTEM  # noqa: E402
 from sessions import SessionStore  # noqa: E402

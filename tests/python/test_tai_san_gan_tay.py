@@ -21,17 +21,14 @@ Three decisions worth guarding, because each has a wrong version that looks more
    if it had never seen it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-gantay-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import sessions as sessions_mod  # noqa: E402
+import main, sessions as sessions_mod  # noqa: E402
 from sessions import get_store  # noqa: E402
 
 fails = []

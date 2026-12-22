@@ -9,21 +9,15 @@ trạng thái và lý do chặn, số lượt (maker, reviewer, tổng), số l�
 hành động, các hàng review (seq, charged) và các lý do đang chờ.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sqlite3
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, sqlite3, tempfile
 from pathlib import Path
 
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-a5b-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import resonance as R, resonance_heartbeat as HB, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 import _resonance_team as T  # noqa: E402
 
 failures = []

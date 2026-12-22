@@ -3,10 +3,8 @@
 python tests/run.py resonance_e2e_guard -v
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import json, sys, tempfile
 from pathlib import Path
 
 _HERE = str(Path(__file__).parent)
