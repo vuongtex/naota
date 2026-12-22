@@ -17,13 +17,7 @@ cuối file, nên ở brain cũ các dòng "chặn lại" đứng TRƯỚC dòng
 `Naota/learn-log/*.json` bị mở ra. Log thô có thể chứa secret, nên đây không chỉ là chuyện đẹp xấu.
 """
 
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-import tempfile
+import json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

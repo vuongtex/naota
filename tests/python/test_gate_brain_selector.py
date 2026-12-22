@@ -18,14 +18,9 @@ real (`mcp_hub.tra_loi_jsonrpc(gate=...)`) over a few throwaway brains, and thes
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import shutil
-import sys
-import tempfile
-import time
+import asyncio, json, os, shutil, sys, tempfile, time
 from pathlib import Path
+from types import SimpleNamespace
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='gate-brain-'))
 BRAINS = SANDBOX / 'brains'
@@ -42,11 +37,7 @@ os.environ.update(
     }
 )
 
-import brain_label  # noqa: E402
-import chat_bridge as CB  # noqa: E402
-import gate_brain  # noqa: E402
-import mcp_hub  # noqa: E402
-import sessions  # noqa: E402
+import brain_label, chat_bridge as CB, gate_brain, mcp_hub, sessions  # noqa: E402
 
 failed = []
 
@@ -79,14 +70,13 @@ recent = store.create_session(brain=WORK, title='Work chat')
 store.append_message(recent, 'user', 'the chat the owner touched last')
 
 
-class Req:
-    """Just enough of a Starlette request for the hub: an awaitable json()."""
+def Req(body):
+    """A stand-in for the Starlette request the hub reads: only an awaitable json() is needed."""
 
-    def __init__(self, body):
-        self._body = body
+    async def read_json():
+        return body
 
-    async def json(self):
-        return self._body
+    return SimpleNamespace(json=read_json)
 
 
 async def rpc(method, params=None, mode='full'):

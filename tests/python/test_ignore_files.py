@@ -22,10 +22,7 @@ PHỎNG. Giá trị chính của nó là khoá cứng cái bẫy `**/` ở trên
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import fnmatch
-import os
-import subprocess
-import sys
+import fnmatch, os, subprocess, sys
 from pathlib import Path
 
 

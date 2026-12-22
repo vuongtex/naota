@@ -17,10 +17,7 @@ tay, chạy Agent thật của bot bên ngoài vòng poller, nên các chỗ D�
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-httlg-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
@@ -40,12 +37,7 @@ def _utf8_stdout():
 
 _utf8_stdout()
 
-import channels  # noqa: E402
-import chatbot_reply_policy_store as rps  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import routes.conversations as cr  # noqa: E402
+import channels, chatbot_reply_policy_store as rps, chatbot_runtime, chatbot_store, conversations, routes.conversations as cr  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 

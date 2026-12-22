@@ -22,18 +22,12 @@ Nothing here reaches the network or a real engine; every engine is a fake.
 """
 
 from _paths import ROOT  # noqa: E402
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-scorecard-'))
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
 
-import aux_engine  # noqa: E402
-import job_scorecard as sc  # noqa: E402
-import job_tune  # noqa: E402
+import aux_engine, job_scorecard as sc, job_tune  # noqa: E402
 
 failures = []
 
@@ -401,11 +395,7 @@ check(
 )
 
 # --- Part 5: each runner hands in its verdict ---
-import inspect  # noqa: E402
-import learn  # noqa: E402
-import reminders  # noqa: E402
-import self_improve  # noqa: E402
-import tasks  # noqa: E402
+import inspect, learn, reminders, self_improve, tasks  # noqa: E402
 
 source = inspect.getsource(learn.LearnFeature)
 check(
@@ -442,8 +432,7 @@ check(
 
 # A whole learning batch, with a fake engine standing in.
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
+import main, config as cfgmod  # noqa: E402
 
 stored_settings = cfgmod.read_settings()
 stored_settings['model'].update(copy_settings()['model'])

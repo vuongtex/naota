@@ -20,9 +20,7 @@ Each case below is a checkout that Naota performs itself:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ghp-')
@@ -36,8 +34,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 fake = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake.url
 
-import github_repos as repos  # noqa: E402
-import github_work as work  # noqa: E402
+import github_repos as repos, github_work as work  # noqa: E402
 
 failed_checks = []
 

@@ -28,16 +28,11 @@ standing, ordered by risk:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import pathlib
-import tempfile
+import asyncio, os, pathlib, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-viec-')
 
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import tasks as tasks_mod  # noqa: E402
+import mcp_hub, plugins_host, tasks as tasks_mod  # noqa: E402
 
 failed_checks = []
 

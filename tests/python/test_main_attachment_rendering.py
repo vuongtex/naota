@@ -6,12 +6,7 @@ real main against files written to a scratch folder.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import ast
-import importlib.util
-import os
-import tempfile
-import unittest
-import weakref
+import ast, importlib.util, os, tempfile, unittest, weakref
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

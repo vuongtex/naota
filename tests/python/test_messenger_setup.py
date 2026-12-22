@@ -16,11 +16,7 @@ Offline: a fake Graph API answers every request. Ordered by what tripped owners 
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp folder)
 
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-setup-')
 
@@ -354,9 +350,7 @@ check('the plain-HTTP refusal names its step', outcome.get('step') == 'https', o
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-import channel_accounts  # noqa: E402
-import main  # noqa: E402
-import messenger_bot  # noqa: E402
+import channel_accounts, main, messenger_bot  # noqa: E402
 
 connect_args = {}
 

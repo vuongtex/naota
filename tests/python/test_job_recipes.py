@@ -16,24 +16,12 @@ file holds the code to:
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path before the server imports below)
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from datetime import date
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-recipes-'))
 
-import config  # noqa: E402
-import engine  # noqa: E402
-import job_recipes as jr  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import reminders as R  # noqa: E402
-import tool_result_shaper as shaper  # noqa: E402
-import turn_context  # noqa: E402
+import config, engine, job_recipes as jr, mcp_catalog, mcp_client, mcp_hub, mcp_store, reminders as R, tool_result_shaper as shaper, turn_context  # noqa: E402
 
 failures = []
 
@@ -642,12 +630,9 @@ SEEN_PROMPT = {}
 class RecordingEngine:
     """A CLI engine that keeps the prompt it was given and answers 'xong'."""
 
-    max_wall_s = None
-    mcp_config = None
-    mcp_strict = False
-    disallowed_tools = None
-
     available = True
+    mcp_strict = False
+    max_wall_s = mcp_config = disallowed_tools = None
 
     def is_available(self):
         return self.available

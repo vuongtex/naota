@@ -27,13 +27,7 @@ handshake is still thrown away, and a handshake that never answers still has a l
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
-import asyncio
-import dataclasses
-import glob
-import os
-import sys
-import tempfile
-import time
+import asyncio, dataclasses, glob, os, sys, tempfile, time
 from pathlib import Path
 
 WORK = Path(tempfile.mkdtemp(prefix='naota-cold-install-'))
@@ -372,11 +366,11 @@ class StubSession:
     starting: bool = False
     closed: bool = False
 
-    def is_starting(self):
-        return self.starting
-
     async def close(self):
         self.closed = True
+
+    def is_starting(self):
+        return bool(self.starting)
 
 
 def label_of(session):

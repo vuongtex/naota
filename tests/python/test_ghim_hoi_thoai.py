@@ -11,11 +11,7 @@ sách hội thoại thường đã ghim được từ trước, chỉ còn hai c
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import re
-import sqlite3
-import sys
-import tempfile
+import os, re, sqlite3, sys, tempfile
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-ghim-'))
@@ -32,8 +28,7 @@ try:
 except Exception:
     pass
 
-import conversations  # noqa: E402
-import sessions  # noqa: E402
+import conversations, sessions  # noqa: E402
 
 failures = []
 

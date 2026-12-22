@@ -19,9 +19,7 @@ What is pinned, using the URLs the reporter confirmed:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-oauth-prm-'))

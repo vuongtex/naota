@@ -13,27 +13,20 @@ Run it with:
     .venv/Scripts/python.exe tests/python/test_groq_provider.py
 """
 
-import asyncio
-import json
-import os
-import re
+import asyncio, json, os, re
 
 # Tool loops stream from the model by default. Here the loop is exercised on the non streaming
 # path instead (a fake server answering plain JSON), which still exists as the fallback. The
 # streaming path is covered by test_api_stream_vong.py.
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
-import tempfile
-import threading
+import tempfile, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-groq-test-'))
 
-import aux_engine  # noqa: E402
-import config as cfgmod  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
+import aux_engine, config as cfgmod, engine, main  # noqa: E402
 
 MODEL = 'llama-3.3-70b-versatile'
 KEY = 'gsk_test'

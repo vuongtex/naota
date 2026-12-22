@@ -11,14 +11,7 @@ STATE_DIR, same brain folder, a new bot id and a new agent key) reads them back 
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
-import hashlib
-import json
-import os
-import shutil
-import sqlite3
-import subprocess
-import sys
-import tempfile
+import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile
 from pathlib import Path
 
 FIRST_STATE = tempfile.mkdtemp(prefix='naota-lm-a-')
@@ -28,15 +21,7 @@ os.environ['BRAINS_DIR'] = BRAINS_HOME
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_judge_store  # noqa: E402
-import agent_lessons  # noqa: E402
-import chatbot_reply_policy_store as policy  # noqa: E402
-import chatbot_store  # noqa: E402
-import config  # noqa: E402
-import git_brain  # noqa: E402
-import learned_mirror  # noqa: E402
-import resonance_store  # noqa: E402
-import team_store  # noqa: E402
+import agent_judge_store, agent_lessons, chatbot_reply_policy_store as policy, chatbot_store, config, git_brain, learned_mirror, resonance_store, team_store  # noqa: E402
 
 failures = []
 

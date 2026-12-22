@@ -14,10 +14,7 @@ the push then succeeds with no force.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ghbc-')
@@ -31,9 +28,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN  # noqa: E402
 fake = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake.url
 
-import github_repos  # noqa: E402
-import github_store  # noqa: E402
-import github_work as w  # noqa: E402
+import github_repos, github_store, github_work as w  # noqa: E402
 
 failures = []
 REPO = 'acme/app'
@@ -76,12 +71,12 @@ posted, turns = [], []
 task = {'text': DASHBOARD_TASK}
 
 
-async def notify(sid, text, ok):
-    posted.append((sid, text, ok))
+async def notify(session_id, message, success):
+    posted.append((session_id, message, success))
 
 
-async def start_turn(sid, text):
-    turns.append((sid, text))
+async def start_turn(session_id, message):
+    turns.append((session_id, message))
     return True
 
 

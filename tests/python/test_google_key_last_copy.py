@@ -13,18 +13,13 @@ so two moments count:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, see tests/python/_paths.py)
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-lastkey-')
 
-import main  # noqa: E402
-import mcp_store  # noqa: E402
-import purge  # noqa: E402
+import main, mcp_store, purge  # noqa: E402
 
 failed_checks = []
 
@@ -38,14 +33,15 @@ def check(label, passed):
 class Request:
     """Minimal request object: a fixed local URL and a JSON body."""
 
-    url = SimpleNamespace(scheme='http', netloc='localhost:7777')
     headers = {}
+    url = SimpleNamespace(scheme='http', netloc='localhost:7777')
 
-    def __init__(self, data):
-        self.data = data
+    def __init__(self, payload):
+        self._payload = payload
 
     async def json(self):
-        return dict(self.data)
+        # A fresh copy each call, the way a real request parses its body anew.
+        return {**self._payload}
 
 
 def new_connection(connector_id, label, fields, auth='oauth'):

@@ -23,15 +23,10 @@ The file watches the three places where this is easy to get wrong:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
-import json
-import re
-import sys
-import tempfile
+import json, re, sys, tempfile
 from pathlib import Path
 
-import core_off
-import mcp_catalog
-import mcp_store
+import core_off, mcp_catalog, mcp_store
 
 failures = []
 

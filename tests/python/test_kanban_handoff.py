@@ -18,8 +18,7 @@ fix run and pinging the owner. Now:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
+import asyncio, json
 
 import aux_engine
 from tasks import HANDOFF

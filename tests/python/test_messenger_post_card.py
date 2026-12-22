@@ -18,10 +18,7 @@ while Pancake shows the post picture, its opening words and a link. Graph is fak
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp folder)
 
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-post-card-')
 
@@ -32,9 +29,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import conversations  # noqa: E402
-import messenger_bot  # noqa: E402
-import routes.conversations as inbox_routes  # noqa: E402
+import conversations, messenger_bot, routes.conversations as inbox_routes  # noqa: E402
 
 failures = []
 

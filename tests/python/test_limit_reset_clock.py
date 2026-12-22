@@ -11,9 +11,7 @@ Run directly:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, see _paths.py)
-import os
-import sys
-import time
+import os, sys, time
 from datetime import datetime, timezone
 
 # Fix local time for the samples that name no zone. Windows has no tzset; there the expected
@@ -22,9 +20,7 @@ os.environ['TZ'] = 'Asia/Ho_Chi_Minh'
 if hasattr(time, 'tzset'):
     time.tzset()
 
-import limit_learner  # noqa: E402
-import limit_resume  # noqa: E402
-import model_limits  # noqa: E402
+import limit_learner, limit_resume, model_limits  # noqa: E402
 
 CUSTOMER_NOTICE = "You've hit your limit · resets 1:50am (Asia/Bangkok)"
 failures = []

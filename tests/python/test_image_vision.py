@@ -16,13 +16,7 @@ repo under tests/naota.zalo/. The parts that remain in the app are pinned here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import sys
-import tempfile
-import types
+import asyncio, importlib.util, json, os, sys, tempfile, types
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-iv-'))
@@ -31,8 +25,7 @@ try:
 except Exception:
     pass
 
-import httpx  # noqa: E402
-import yaml  # noqa: E402
+import httpx, yaml  # noqa: E402
 
 import image_vision as iv  # noqa: E402
 
@@ -307,8 +300,7 @@ check(
     public_by_id.get('zalo', {}).get('companion_pack') == 'naota.zalo',
 )
 
-import pack_install  # noqa: E402
-import packs  # noqa: E402
+import pack_install, packs  # noqa: E402
 
 CONNECTORS = {
     'zalo': {'name': 'Zalo Agent MCP', 'companion_pack': 'naota.zalo'},

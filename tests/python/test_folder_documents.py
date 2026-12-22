@@ -1,32 +1,29 @@
-"""A whole folder of the brain attached as a document: project, chat, agent and team (2026-11-12).
+"""Attaching a whole brain folder as a document, to a project, a chat, an agent or a team (2026-11-12).
 
-    python tests/run.py folder_documents
+Run: python tests/run.py folder_documents
 
-Owner: "chỉ chọn một file được thôi mà không tìm hiện ra được thư mục để chọn cả cái thư mục đấy". Every "add a document"
-box searched file names only, and the three add routes refused a folder.
+Why: the owner could only pick single files ("chỉ chọn một file được thôi mà không tìm hiện ra được
+thư mục để chọn cả cái thư mục đấy"). The "add a document" search matched file names only, and all
+three add routes turned a folder away.
 
-- A folder is ONE row whose stored path ends in "/". That slash is the whole marker: no table and no frontmatter key
-  changed, and the prompt renderer and the dashboard read the same string.
-- Listed, the model sees `[folder] name - path/` and opens what it needs. Pinned, a short tree of the folder is loaded,
-  within the same caps as a pinned file.
-- A team turn may be text only, so a folder added to a team is pinned at once: the tree is all such a turn can read.
-- The empty path (the browse ceiling itself), a path outside the brain and a folder that is not there stay refused.
-- media_gc keeps every file under a folder somebody attached.
+What is checked here:
+- the marker for a folder is nothing more than a trailing "/" on the stored path, so no table or
+  frontmatter key had to change and the dashboard and the prompt builder share one string;
+- an unpinned folder shows up for the model as `[folder] name - path/`; a pinned one brings a small
+  tree of its contents, held to the same size limits as a pinned file;
+- teams get folders pinned straight away, since a text-only team turn can read nothing but that tree;
+- refused: the empty path (the top of the browse area), anything outside the brain, a missing folder;
+- media_gc leaves alone every file that sits under an attached folder.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-folder-docs-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main as M  # noqa: E402
-import main_attachment_rendering as R  # noqa: E402
-import media_gc  # noqa: E402
-import team_docs  # noqa: E402
+import main as M, main_attachment_rendering as R, media_gc, team_docs  # noqa: E402
 
 
 def check(name, cond, extra=''):

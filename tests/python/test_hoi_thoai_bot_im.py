@@ -10,10 +10,7 @@ mở menu mới xem được. Ở đây canh lúc nào dòng đó ĐƯỢC hiệ
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-htim-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
@@ -22,9 +19,7 @@ try:
 except Exception:
     pass
 
-import chatbot_reply_policy_store as rps  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_reply_policy_store as rps, chatbot_store, conversations  # noqa: E402
 
 failed = []
 

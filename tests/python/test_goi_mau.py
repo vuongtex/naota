@@ -16,23 +16,14 @@ and a NAOTA test should depend neither on another repo's files nor on the networ
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp dir)
-import asyncio
-import io
-import json
-import shutil
-import sys
-import tempfile
-import zipfile
+import asyncio, io, json, shutil, sys, tempfile, zipfile
 from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
 import yaml
 
-import pack_install
-import pack_vault
-import packs
-import plugins_host
+import pack_install, pack_vault, packs, plugins_host
 
 PACK_ID = 'naota.tinh-gia'
 TOOL = 'naota_tinh_gia_ban'

@@ -2,17 +2,12 @@
 acceptance check that could not run is reported as unverified, never as a pass."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-pr3-'))
 
-import localefmt  # noqa: E402
-import pytest  # noqa: E402
+import localefmt, pytest  # noqa: E402
 from task_store import ACCEPTANCE_FAILED  # noqa: E402
 from tasks import FIXED_ACCEPTANCE, TasksDeps, TasksFeature  # noqa: E402
 

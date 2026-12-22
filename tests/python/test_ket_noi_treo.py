@@ -12,14 +12,9 @@ Three areas are covered:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 
-import chat_runtime  # noqa: E402
-import loop_watch  # noqa: E402
+import chat_runtime, loop_watch  # noqa: E402
 
 failed_names = []
 
@@ -167,9 +162,11 @@ def frozen_here():
 
 async def freeze_the_loop_once():
     loop_watch.start(state_dir=state_dir)
-    await asyncio.sleep(0.3)
+    # Let the watcher tick once, block the loop, then leave it time to notice and record.
+    settle, notice = 0.3, 0.6
+    await asyncio.sleep(settle)
     frozen_here()
-    await asyncio.sleep(0.6)
+    await asyncio.sleep(notice)
     return loop_watch.report()
 
 

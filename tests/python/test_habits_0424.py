@@ -13,8 +13,7 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - adds server/ to sys.path (tests/python/_paths.py)
-import asyncio
-import tempfile
+import asyncio, tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 

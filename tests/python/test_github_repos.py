@@ -12,11 +12,7 @@ clones live outside the brain tree; a pinned folder and attached repos work side
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import subprocess
-import sys
-import tempfile
+import json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-gh-')
@@ -32,9 +28,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 fake = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake.url
 
-import config  # noqa: E402
-import coding_store  # noqa: E402
-import github_repos  # noqa: E402
+import config, coding_store, github_repos  # noqa: E402
 
 failures = []
 APP, LIB, DOCS = 'acme/app', 'acme/lib', 'acme/docs'

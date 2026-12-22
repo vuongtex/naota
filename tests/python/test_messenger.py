@@ -19,13 +19,7 @@ Runs offline. Listed by how much damage a regression would do:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import hmac
-import json
-import os
-import sys
-import tempfile
+import asyncio, hashlib, hmac, json, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-')
 
@@ -34,9 +28,7 @@ try:
 except Exception:
     pass
 
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
-import messenger_bot  # noqa: E402
+import channels, chatbot_store, messenger_bot  # noqa: E402
 
 failures = []
 

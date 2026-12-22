@@ -1,20 +1,20 @@
-"""Bộ lọc của Hộp thư hội thoại: theo bot, tình trạng, loại chat, và số đếm cho dropdown.
+"""Server side of the Hộp thư filters: by bot, by state, by chat type, plus the counts in the dropdown.
 
-    python tests/run.py hoi_thoai_bo_loc      (KHÔNG mạng)
+    python tests/run.py hoi_thoai_bo_loc      (no network)
 
-Vì sao: chạy ba bot khác lĩnh vực thì hộp thư lẫn vào nhau, mà bộ lọc cũ chỉ có chip kênh và
-một ô chọn bot bị ẩn khi có dưới hai bot. Bản này canh phía server của bộ lọc mới:
-  1. `danh_sach` lọc đúng theo `status` (chưa đọc / cần trả lời / đang tiếp quản), `chat_type`, `bot_id`, và tổ hợp.
-  2. Giá trị lạ thì BỎ QUA bộ lọc đó (giá trị cũ còn lưu ở trình duyệt không làm hòm thư trống trơn).
-  3. `dem_bo_loc` đếm trên toàn hòm thư, không phụ thuộc bộ lọc đang chọn.
-  4. Endpoint trả `bot_name` cho từng hàng, `facets`, và danh sách `bots` kèm tên; bot đã xoá không lòi id thô.
+Background: with three bots for three different trades, every conversation landed in one pile. The
+old filter had only channel chips and a bot picker that hid itself below two bots. This file pins:
+  - `danh_sach` narrows by `status` (unread / needs a reply / taken over), by `chat_type`, by `bot_id`,
+    and by any mix of them;
+  - an unknown value just switches that one filter off, so a stale choice saved in the browser never
+    empties the inbox;
+  - `dem_bo_loc` counts over the whole inbox, whatever filter is active;
+  - the endpoint returns `bot_name` per row, `facets`, and `bots` with names, and a deleted bot never
+    shows as a raw id.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import os
-import sys
-import tempfile
+import contextlib, os, sys, tempfile
 
 _STATE = tempfile.mkdtemp(prefix='naota-htloc-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
@@ -24,9 +24,7 @@ with contextlib.suppress(Exception):  # stdout may be a stream without reconfigu
 
 import time  # noqa: E402
 
-import chatbot_reply_policy_store as rps  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_reply_policy_store as rps, chatbot_store, conversations  # noqa: E402
 
 _fails = []
 
@@ -176,9 +174,9 @@ check(
     f['bots'],
 )
 
-# ---- endpoint ----
-from fastapi.testclient import TestClient  # noqa: E402
+# ---- the HTTP endpoint ----
 import main  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 cl = TestClient(main.app)
 r = cl.get('/conversations', params={'limit': 50}).json()

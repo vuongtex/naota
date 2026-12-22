@@ -5,17 +5,11 @@ python tests/run.py image_account_rotation     (no network)
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-image-rotation-')
 
-import config  # noqa: E402
-import image_gen  # noqa: E402
-import model_routing  # noqa: E402
-import openai_oauth  # noqa: E402
-import plan_accounts  # noqa: E402
+import config, image_gen, model_routing, openai_oauth, plan_accounts  # noqa: E402
 
 failed_labels = []
 

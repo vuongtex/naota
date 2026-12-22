@@ -16,10 +16,7 @@ earlier was gone, while `_open-questions.md` still had a "conflict" line about i
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import subprocess
-import sys
-import tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-learnwiki-'))
