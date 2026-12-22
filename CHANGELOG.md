@@ -6,6 +6,35 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.176.0] - 2026-12-23
+### Sửa lỗi
+- **Lời nhắc, việc của tôi, việc lặp và chuông báo không mất vì một file hỏng nữa.** File hỏng được cất riêng, NAOTA không ghi đè lên. Danh sách kết nối và link chia sẻ hỏng thì chuông báo cho bạn biết.
+- **Bot Telegram trả lời cả tin khách gửi lúc máy đang tắt**, nếu tin chưa quá 1 giờ. Tin cũ hơn nằm trong Hộp thư để bạn xem.
+- **Xoá một kết nối không đụng tới đăng nhập của kết nối tên gần giống.**
+- **Trong nhóm nhân viên, chỉ câu trả lời đúng tin bot hỏi mới được chuyển cho khách.** Câu tán gẫu không bị gửi nhầm nữa. Nhân viên bấm Trả lời vào tin đó, hoặc ghi mã # có trong tin.
+- **Câu nhân viên trả lời giờ cũng được kiểm giá** như mọi câu khác. Có giá lạ thì thành bản nháp chờ bạn.
+- **Khách nhắn lại vào chat bạn đã nhận thì hiện ở mục Cần bạn.** Vì vậy số ở mục này có thể tăng.
+- **Việc lặp bị lỗi 3 lần liền thì tự dừng và báo**, không chạy lại liên tục.
+- **Sao lưu GitHub không làm mất ghi chú khi hai máy cùng sửa.** Bản của máy kia được giữ thành file có chữ conflict-remote trong tên. Sao lưu không thành công thì NAOTA nói rõ lý do.
+- **Cập nhật hỏng giữa chừng thì bản cũ luôn chạy lại.**
+- **Tự học không bỏ mất tin của lượt bị lỗi**, lượt sau đọc lại.
+- **Tạo kỹ năng, quy trình hay thư mục trùng tên thì NAOTA báo trước**, không ghi đè lên cái cũ.
+- **Chữ đang gõ dở không mất** khi mạng rớt, khi mở chat khác hay đổi trang.
+- **Claude nối bằng khoá API trả lời câu dài không bị cắt.** Câu dài hơn thì lượt đó tốn nhiều hơn một chút.
+- Và nhiều lỗi nhỏ ở Văn phòng, Kho, Kanban, bản đồ ghi chú, Telegram và lệnh naota.
+
+### Cải thiện
+- **Tìm chat bằng chữ không dấu.** Gõ "hop dong" là ra "hợp đồng". Gõ nhiều từ thì ra chat có đủ các từ đó. Máy có rất nhiều chat thì phần này chưa bật, để khởi động không bị chậm.
+- **Đổi tên một cuộc chat không còn đẩy nó lên đầu danh sách.**
+- **Nhóm trợ lý ở mức cần duyệt chỉ hỏi khi định làm thật**, xem số liệu thì chạy luôn.
+
+### Bảo mật
+- **Xoá hẳn một khách thì xoá sạch cả những chỗ có chép lại lời của khách đó**: câu hỏi nội bộ, lịch sử bot, nhật ký ngày, chuông báo. Ảnh và lời của khách khác giữ nguyên.
+- **Khoá API chỉ làm được đúng phần bạn cho.** Khoá tạo với phần ghi sai thì bị từ chối. Khoá cũ vẫn dùng như trước.
+- **Bật một plugin cần chính bạn đăng nhập**, giống lúc cài.
+- **Khoá của nhà cung cấp không còn hiện trong câu báo lỗi** ở trang Models.
+- **Lệnh đăng nhập và tải về chạy riêng, không thấy khoá của NAOTA.**
+
 ## [1.175.0] - 2026-12-23
 ### Sửa lỗi
 - **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
