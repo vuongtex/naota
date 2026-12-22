@@ -104,6 +104,26 @@ async function groupLoader() {
   await groupReady;
   check('the group is done once every file has loaded', loader.daXong('a'));
 
+  // A file that did not arrive (server restarting, network gone) must not leave the page broken until a reload.
+  inserted.length = 0;
+  loader.nhom().b = ['/static/p.js?v=1', '/static/q.js?v=1'];
+  const firstTry = loader.cho('b');
+  await nextTurn();
+  inserted[0].onload();
+  inserted[1].onerror();
+  await firstTry;
+  check('a group with a missing file is not called done', !loader.daXong('b'));
+  let ran = 0;
+  const secondTry = loader.goi('b', () => ran++);
+  await nextTurn();
+  check(
+    'opening the page again asks for the missing file again, and only for that one',
+    inserted.length === 3 && inserted[2].src === '/static/q.js?v=1' && ran === 0,
+  );
+  if (inserted[2]) inserted[2].onload();
+  await secondTry;
+  check('and the page works once it arrives', ran === 1 && loader.daXong('b'));
+
   check(
     'the Tasks page is among the first groups of the background load',
     /UU_TIEN = \['congviec', 'teams', 'nhiemvu'/.test(read('dashboard/nap-cham.js')),

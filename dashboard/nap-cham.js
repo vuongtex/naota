@@ -68,9 +68,11 @@
 		const urls = table()[ten];
 		if (!urls) return Promise.resolve(false);
 		if (!groupLoads[ten]) {
-			groupLoads[ten] = Promise.all(urls.map(loadFile)).then(() => {
-				finished[ten] = true;
-				return true;
+			// A file that did not arrive leaves the group unfinished, so the next opening asks for it again.
+			groupLoads[ten] = Promise.all(urls.map(loadFile)).then((arrived) => {
+				if (arrived.every(Boolean)) finished[ten] = true;
+				else delete groupLoads[ten];
+				return Boolean(finished[ten]);
 			});
 		}
 		return groupLoads[ten];
