@@ -1,30 +1,24 @@
-"""Terminal output for the CLI.
+"""Everything the CLI shows in the terminal goes through here, under one Unix rule:
 
-This module exists for one rule the whole CLI obeys, the Unix one:
+    stdout carries the ANSWER and nothing else; progress, notes and errors go to stderr.
 
-    the ANSWER goes to stdout, EVERYTHING ELSE goes to stderr.
-
-Break it and `naota "..." > ghi-chu.md` ends up with spinners, status lines and tool names mixed
-into the note, which makes the CLI useless in scripts, the very reason anyone wants a CLI.
+That is what keeps `naota "..." > ghi-chu.md` clean. If a spinner or a status line ever slipped
+into stdout, the note would fill with noise and the CLI would be no good in scripts, which is
+the main reason to have a CLI at all. tra_loi() below is the only function allowed to write to
+stdout.
 """
 
 import os
 import sys
 
-_RESET = "\033[0m"
-_STYLE = {
-    "dim": "\033[2m",
-    "cyan": "\033[36m",
-    "yellow": "\033[33m",
-    "red": "\033[31m",
-    "bold": "\033[1m",
-}
+# SGR codes for the few styles in use.
+_SGR = {"bold": "1", "dim": "2", "red": "31", "yellow": "33"}
 
-# The label for each context path, the same words the dashboard shows, so both say one thing.
+# Name of each context path, in the same words the dashboard uses, so the two never disagree.
 _PATH_LABEL = {
-    "legacy": "Đầy đủ",
-    "sources": "Tối ưu",
     "fast": "Tức thì",
+    "sources": "Tối ưu",
+    "legacy": "Đầy đủ",
     "readonly": "Tra cứu",
     "orchestrator": "Tra cứu sâu",
     "write": "Thực thi",
@@ -32,52 +26,53 @@ _PATH_LABEL = {
 }
 
 
-def co_mau() -> bool:
-    """Colour only when a person is reading. Into a file or a pipe, escape codes are noise."""
+def use_color() -> bool:
+    """Colour is for a person watching stderr. Sent into a file or a pipe it is only junk, and
+    NO_COLOR (https://no-color.org) turns it off everywhere."""
     if os.getenv("NO_COLOR"):
         return False
+    stream_is_tty = getattr(sys.stderr, "isatty", None)
     try:
-        return sys.stderr.isatty()
-    except Exception:
+        return bool(stream_is_tty and stream_is_tty())
+    except (OSError, ValueError):
         return False
 
 
-def _paint(style: str, text: str) -> str:
-    if not co_mau():
-        return text
-    return _STYLE[style] + text + _RESET
+def _styled(style: str, text: str) -> str:
+    return f"\033[{_SGR[style]}m{text}\033[0m" if use_color() else text
 
 
-def _to_stderr(line: str):
+def _side_channel(line: str) -> None:
     sys.stderr.write(line + "\n")
     sys.stderr.flush()
 
 
-def tra_loi(text: str):
-    """The answer itself, the ONLY thing ever written to stdout."""
+def tra_loi(text: str) -> None:
+    """Print the answer itself to stdout."""
     sys.stdout.write((text or "").rstrip() + "\n")
     sys.stdout.flush()
 
 
-def trang_thai(text: str):
+def note(text: str) -> None:
+    """A dim progress or detail line; empty text prints nothing."""
     if text:
-        _to_stderr(_paint("dim", "  " + text))
+        _side_channel(_styled("dim", "  " + text))
 
 
-def loi(text: str):
-    _to_stderr(_paint("red", "Lỗi: ") + (text or ""))
+def error(text: str) -> None:
+    _side_channel(_styled("red", "Lỗi: ") + (text or ""))
 
 
-def nhac(text: str):
-    _to_stderr(_paint("yellow", text))
+def warn(text: str) -> None:
+    _side_channel(_styled("yellow", text))
 
 
-def duong_chay(ctx_path: str):
-    """The small line at the end of a turn naming the path this turn took."""
-    label = _PATH_LABEL.get(ctx_path or "", "")
+def heading(text: str) -> None:
+    _side_channel(_styled("bold", text))
+
+
+def duong_chay(ctx_path: str) -> None:
+    """After an answer: one small line naming the path the turn took (nothing if unknown)."""
+    label = _PATH_LABEL.get(ctx_path or "")
     if label:
-        _to_stderr(_paint("dim", "  · " + label))
-
-
-def tieu_de(text: str):
-    _to_stderr(_paint("bold", text))
+        _side_channel(_styled("dim", "  · " + label))
