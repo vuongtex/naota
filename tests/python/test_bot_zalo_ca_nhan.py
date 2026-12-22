@@ -28,10 +28,8 @@ import tempfile
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpbot-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_accounts  # noqa: E402
 import channels  # noqa: E402

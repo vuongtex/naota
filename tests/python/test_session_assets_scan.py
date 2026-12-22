@@ -26,7 +26,6 @@ import main  # noqa: E402
 import session_assets_scan as scan  # noqa: E402
 from sessions import get_store  # noqa: E402
 
-fails = []
 NOT_A_FILE_LINK = ('#', 'mailto:', 'data:', 'tel:')
 FILE_FIELDS = ('name', 'label', 'image', 'exists', 'ts')
 LINK_FIELDS = ('url', 'ts', 'vai')
@@ -37,6 +36,9 @@ def check(name, cond, extra=''):
     print(('ok   ' if cond else 'FAIL ') + name + detail)
     if not cond:
         fails.append(name)
+
+
+fails: list[str] = []  # names check() recorded as FAIL
 
 
 BRAIN = tempfile.mkdtemp(prefix='naota-brain-assets-scan-')

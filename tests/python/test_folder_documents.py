@@ -28,8 +28,6 @@ import main_attachment_rendering as R  # noqa: E402
 import media_gc  # noqa: E402
 import team_docs  # noqa: E402
 
-fails = []
-
 
 def check(name, cond, extra=''):
     print(
@@ -39,6 +37,9 @@ def check(name, cond, extra=''):
     )
     if not cond:
         fails.append(name)
+
+
+fails: list[str] = []  # labels check() recorded as FAIL
 
 
 brain = Path(tempfile.mkdtemp(prefix='naota-brain-folder-docs-')).resolve()

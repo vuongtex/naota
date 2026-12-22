@@ -28,10 +28,8 @@ import time
 import test_luot_chat_codex as harness  # fake WebSocket + pushes one turn through websocket_endpoint
 from claude_cli import CodexCLI
 
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 failures = []
 
@@ -143,15 +141,17 @@ class UndoablePatch:
     """The setattr/undo part of pytest's monkeypatch that the harness expects."""
 
     def __init__(self):
-        self._undo = []
+        self.saved = {}  # (id of target, attribute) -> (target, attribute, original value)
 
-    def setattr(self, obj, name, value):
-        self._undo.append((obj, name, getattr(obj, name)))
-        setattr(obj, name, value)
+    def setattr(self, target, attr, value):
+        # Keep only the FIRST original: patching the same attribute twice must still restore it.
+        self.saved.setdefault((id(target), attr), (target, attr, getattr(target, attr)))
+        setattr(target, attr, value)
 
     def undo(self):
-        for obj, name, old in reversed(self._undo):
-            setattr(obj, name, old)
+        while self.saved:
+            _key, (target, attr, original) = self.saved.popitem()
+            setattr(target, attr, original)
 
 
 harness.FakeCodexCli = CodexWithProgress

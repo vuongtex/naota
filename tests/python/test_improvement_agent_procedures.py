@@ -7,6 +7,7 @@ names, the `stage`/`apply`/`seen` helpers and the `files`/`keys` attributes keep
 
 from _paths import ROOT, SERVER  # noqa: F401
 
+import importlib
 import sqlite3
 import unittest
 from contextlib import closing
@@ -392,16 +393,15 @@ class AgentPromptIntegrationTests(AgentProcedureBase):
 
     def setUp(self):
         super().setUp()
-        import main
-
-        self.main = main
-        # Importing main repoints read-time lookups at its own state; send them back to ours.
+        # main is imported only here (after the base set up its state dirs): it is heavy, and
+        # importing it repoints read-time lookups at main's own state, so point them back to ours.
+        self.main = importlib.import_module('main')
         base.IA.configure(self.store.path, self.assets.blobs)
         brain = str(self.root)
-        agent_dir = main._agents_dir(brain)
+        agent_dir = self.main._agents_dir(brain)
         agent_dir.mkdir(parents=True, exist_ok=True)
         (agent_dir / 'ke-toan.md').write_text(ACCOUNTANT_FILE, encoding='utf-8')
-        self.memory_file = main._brain_memory_dir(brain) / 'agents' / 'ke-toan' / 'MEMORY.md'
+        self.memory_file = self.main._brain_memory_dir(brain) / 'agents' / 'ke-toan' / 'MEMORY.md'
         self.memory_file.parent.mkdir(parents=True, exist_ok=True)
         self.memory_file.write_text(ACCOUNTANT_MEMORY, encoding='utf-8')
         self.files['ke-toan'] = [ACCOUNTANT_FILE, ACCOUNTANT_MEMORY]

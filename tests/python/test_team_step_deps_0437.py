@@ -11,6 +11,7 @@ columns.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import collections
 import contextlib
 import json
 import os
@@ -70,21 +71,17 @@ class WaveEngine:
     next Work turn until all of them have started, which only happens if they share a wave."""
 
     def __init__(self):
-        self.answers = {}
+        self.answers = collections.defaultdict(collections.deque)  # (agent, role) -> answers
         self.calls = []
-        self.live = 0
-        self.peak = 0
-        self.together = set()
-        self.started = set()
-        self.ready = None
+        self.live = self.peak = 0  # turns running right now / the most ever running at once
+        self.expect_together()  # until a test says otherwise, nobody waits for anybody
 
     def expect_together(self, *agents):
-        self.together = set(agents)
-        self.started = set()
+        self.together, self.started = set(agents), set()
         self.ready = asyncio.Event()
 
     def say(self, agent, role, *answers):
-        self.answers.setdefault((agent, role), []).extend(answers)
+        self.answers[agent, role].extend(answers)
 
     async def _meet_partners(self, agent_key):
         self.started.add(agent_key)
@@ -105,8 +102,8 @@ class WaveEngine:
                     await self._meet_partners(agent_key)
                 else:
                     await asyncio.sleep(0)
-                pending = self.answers.get((agent_key, role)) or []
-                text = pending.pop(0) if pending else f'{agent_key} {role} xong'
+                queued = self.answers.get((agent_key, role))
+                text = queued.popleft() if queued else f'{agent_key} {role} xong'
                 if isinstance(text, Exception):
                     raise text
             finally:

@@ -102,29 +102,29 @@ check('a single number says what it is', 'int' in refused and '7' in refused, re
 # ---- the notice is sent after the write gave the change its id; a skipped model is not blamed.
 import job_scorecard as js  # noqa: E402
 
-seen = {}
+persist_log = []  # ('write', id) then ('notice', id the notice could see)
 
 
-async def run_persist():
-    box = {}
+async def persist_on_a_running_loop():
+    def slow_write(_connection):
+        time.sleep(0.05)  # long enough that a notice sent too early would run first
+        persist_log.append(('write', 42))
 
-    def write(c):
-        time.sleep(0.05)
-        box['id'] = 42
+    def notice():
+        last_written = [entry[1] for entry in persist_log if entry[0] == 'write']
+        persist_log.append(('notice', last_written[-1] if last_written else None))
 
-    def after():
-        seen['id'] = box.get('id')
-
-    js._persist(write, after=after)
-    for _ in range(100):
-        if 'id' in seen:
-            break
+    js._persist(slow_write, after=notice)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and not any(e[0] == 'notice' for e in persist_log):
         await asyncio.sleep(0.02)
 
 
-asyncio.run(run_persist())
+asyncio.run(persist_on_a_running_loop())
 check(
-    "the notice runs after the write (it carries the change's number)", seen.get('id') == 42, seen
+    "the notice runs after the write (it carries the change's number)",
+    persist_log == [('write', 42), ('notice', 42)],
+    persist_log,
 )
 js_src = (SERVER / 'job_scorecard.py').read_text(encoding='utf-8')
 check(

@@ -43,7 +43,6 @@ import team_runner  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_fails = []
 # Originals, restored once the web turns have swapped in fixed answers.
 _REAL_CHAT_PROVIDER = main._chat_provider
 _REAL_HAS_EXTRA = plan_accounts.has_extra
@@ -68,6 +67,9 @@ def check(name, cond, extra=''):
     print(('FAIL ' if failed else 'ok   ') + name + tail)
     if failed:
         _fails.append(name)
+
+
+_fails: list[str] = []  # names check() recorded as FAIL
 
 
 def says_signin(text):

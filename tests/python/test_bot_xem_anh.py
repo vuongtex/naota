@@ -24,10 +24,8 @@ import types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bxa-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 
@@ -36,14 +34,15 @@ import image_vision as iv  # noqa: E402
 import zalo_personal_channel as zc  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
-fails = []
-
 
 def check(label, passed, detail=''):
     note = '  [' + str(detail) + ']' if detail and not passed else ''
     print(('ok   ' if passed else 'FAIL ') + label + note)
     if not passed:
         fails.append(label)
+
+
+fails: list[str] = []  # labels check() recorded as FAIL
 
 
 JPEG_BYTES = b'\xff\xd8\xff\xe0' + b'x' * 200

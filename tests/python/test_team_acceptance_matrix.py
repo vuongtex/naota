@@ -683,29 +683,42 @@ fails = []
 
 
 def check(name, cond, extra=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (f'  {str(extra)[:500]}' if extra and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    fails.append(name)
+    print('FAIL ' + name + (f'  {str(extra)[:500]}' if extra else ''))
+
+
+def _case_gaps(tests, owner):
+    """(missing checks, part the case still waits for) over one case's test files.
+
+    A test file that does not exist yet only counts as waiting when its owning part is still
+    unbuilt; every other gap is a missing check."""
+    missing, waiting_on = [], None
+    owner_unbuilt = bool(owner) and not PARTS.get(owner, False)
+    for name, keys in tests:
+        passed, why = file_checks(name, keys)
+        if passed:
+            continue
+        if owner_unbuilt and not test_path(name).is_file():
+            waiting_on = owner
+        else:
+            missing.extend(why)
+    return missing, waiting_on
 
 
 def evaluate():
     """Trả {ca: {"status": coded|tested|pending, "missing": [...], "pending_on": part|None}}."""
     out = {}
-    for case, ms, req, code, tests, owner, scen in MATRIX:
-        missing, pend = [], None
-        for name, keys in tests:
-            ok, why = file_checks(name, keys)
-            if ok:
-                continue
-            if not test_path(name).is_file() and owner and not PARTS.get(owner, False):
-                pend = owner
-                continue
-            missing.extend(why)
-        status = 'pending' if pend else ('tested' if not missing else 'broken')
+    for case, _ms, _req, _code, tests, owner, scen in MATRIX:
+        missing, pend = _case_gaps(tests, owner)
+        if pend:
+            status = 'pending'
+        elif missing:
+            status = 'broken'
+        else:
+            status = 'tested'
         out[case] = {'status': status, 'missing': missing, 'pending_on': pend, 'scenario': scen}
     return out
 

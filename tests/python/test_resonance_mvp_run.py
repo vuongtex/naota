@@ -9,6 +9,7 @@ called. Section names follow Task M3 of resonance-00-mvp.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import dataclasses
 import hashlib
 import os
 import sys
@@ -67,34 +68,38 @@ GOOD_PLAIN = GOOD.replace(EM_DASH, '-')
 summary_note = Path(brain) / 'Inbox' / 'viec-dang-do.md'
 
 
+@dataclasses.dataclass
 class Clock:
-    """A clock that stays where the test puts it."""
+    """A clock that stays where the test puts it: calling it reads `t`, moving it writes `t`."""
 
-    def __init__(self, t=1_800_000_000.0):
-        self.t = t
+    t: float = 1_800_000_000.0
 
     def __call__(self):
         return self.t
 
 
 class FakeEngine:
-    def __init__(self, text=GOOD, events=None, on_query=None):
-        self.text = text
-        self.events = events
-        self.on_query = on_query
-        self.queries = 0
-        self.max_wall_s = None
+    """Answers every query with `events`, or else one final carrying `text`; counts the queries."""
 
-    def is_available(self):
-        return True
+    max_wall_s = None  # the host may set a wall-clock cap; the fake never enforces it
+
+    def __init__(self, text=GOOD, events=None, on_query=None):
+        self.text, self.events, self.on_query = text, events, on_query
+        self.queries = 0
+
+    is_available = staticmethod(lambda: True)
+
+    def _script(self):
+        if self.events:
+            return list(self.events)
+        return [{'type': 'final', 'content': self.text, 'tokens_in': 10, 'tokens_out': 20}]
 
     async def query(self, prompt):
         self.queries += 1
         self.last_prompt = prompt
-        if self.on_query:
-            self.on_query()
-        answer = {'type': 'final', 'content': self.text, 'tokens_in': 10, 'tokens_out': 20}
-        for event in self.events or [answer]:
+        if self.on_query is not None:
+            self.on_query()  # lets a test change the world mid-turn
+        for event in self._script():
             yield event
 
 
@@ -120,20 +125,19 @@ class FakeEvidence:
         return evidence_id
 
     def valid(self, evidence_id):
-        if evidence_id in self.broken:
-            return None
-        return self.items.get(evidence_id)
+        # A "broken" id is one whose stored blob no longer decrypts: the gate sees nothing.
+        return None if evidence_id in self.broken else self.items.get(evidence_id)
 
 
 class Notes:
-    """Records every owner notice instead of sending it."""
+    """Records every owner notice instead of sending it (cards kept apart, in the same order)."""
 
     def __init__(self):
-        self.sent = []
+        self.sent, self.cards = [], []
 
     async def __call__(self, goal, kind, text, card=''):
         self.sent.append((goal.id, kind, text))
-        self.cards = getattr(self, 'cards', []) + [card]
+        self.cards.append(card)
         return True
 
     def kinds_for(self, goal_id):
