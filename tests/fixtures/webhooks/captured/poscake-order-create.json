@@ -5,9 +5,9 @@
  "headers": {"content-type": "application/json", "user-agent": "mint/1.9.3"},
  "payload": {
   "event_type": "create",
-  "id": 739,
+  "id": 1206,
   "shop_id": 2000000007,
-  "system_id": 739,
+  "system_id": 1206,
   "status": 0,
   "status_name": "new",
   "sub_status": null,
