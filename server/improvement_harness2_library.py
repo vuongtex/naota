@@ -15,13 +15,12 @@ from __future__ import annotations
 
 import re
 import shutil
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
 
-import improvement_harness2_context as context
-import improvement_harness2_tree as harness_tree
-from improvement_harness2_tree import SurfaceSpec
+from improvement_harness2_context import assert_tree_has_no_grader_verdicts as _refuse_graded
+from improvement_harness2_tree import SurfaceSpec, Tree, always_on_text, read_tree, write_tree
 
 # Kept as an escape so this source holds no long dash, while the written files still do.
 _DASH = '\u2014'
@@ -85,7 +84,7 @@ def _bucket(surface: SurfaceSpec, rel: str) -> str | None:
     return next((kind for kind, hit in checks if hit), None)
 
 
-def _census(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
+def _census(surface: SurfaceSpec, tree: Tree) -> str:
     """What a tree contains in one line, like `2 skills, 1 scripts; 0 always-on chars`."""
     # Skills, sub-agents and scripts come first; plugins and hooks follow as they are first seen.
     tally = {kind: 0 for kind in _LEADING_KINDS}
@@ -94,7 +93,7 @@ def _census(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
         if kind is not None:
             tally[kind] = tally.get(kind, 0) + 1
     present = ', '.join(f'{count} {kind}' for kind, count in tally.items() if count)
-    size = len(harness_tree.always_on_text(surface, tree))
+    size = len(always_on_text(surface, tree))
     return f'{present or "always-on edits only"}; {size:,} always-on chars'
 
 
@@ -142,13 +141,13 @@ class Library:
         return self._shelf() / slug(task_id)
 
     def exists(self) -> bool:
+        """Whether this domain has an INDEX.md yet."""
         return self.index.is_file()
 
     def context_dir(self) -> Path | None:
         """The domain folder for an improver session; None until a lesson has been stored."""
-        if self.exists() and any(True for _ in self.dir.rglob('EXPERIENCE.md')):
-            return self.dir
-        return None
+        has_lesson = self.exists() and next(self.dir.rglob('EXPERIENCE.md'), None) is not None
+        return self.dir if has_lesson else None
 
     def entries(self) -> list[str]:
         """Names of the stored entry folders in sorted order."""
@@ -157,8 +156,8 @@ class Library:
             return []
         return sorted(item.name for item in shelf.iterdir() if item.is_dir())
 
-    def tree_of(self, task_id: str) -> harness_tree.Tree:
-        return harness_tree.read_tree(self.surface, self.entry_dir(task_id) / 'harness')
+    def tree_of(self, task_id: str) -> Tree:
+        return read_tree(self.surface, self.entry_dir(task_id) / 'harness')
 
     def forget(self, task_ids: Sequence[str]) -> None:
         """Delete the entries of these tasks, then rebuild the index; absent ids are ignored."""
@@ -177,7 +176,7 @@ class Library:
     def add(
         self,
         task_id: str,
-        harness: harness_tree.Tree,
+        harness: Tree,
         *,
         why: str = '',
         label: str = '',
@@ -191,23 +190,24 @@ class Library:
         """
         if not has_experience(experience):
             return None
-        context.assert_tree_has_no_grader_verdicts(harness)
-        context.assert_tree_has_no_grader_verdicts({'EXPERIENCE.md': str(experience) + why})
+        # Both checks run before the first write, so a refused entry leaves no trace on disk.
+        _refuse_graded(harness)
+        _refuse_graded({'EXPERIENCE.md': str(experience) + why})
         entry = self.entry_dir(task_id)
-        saved_tree = entry / 'harness'
-        shutil.rmtree(saved_tree, ignore_errors=True)
-        saved_tree.mkdir(parents=True, exist_ok=True)
-        harness_tree.write_tree(self.surface, harness, saved_tree, stubs=False)
-        census = _census(self.surface, harness)
-        notes = _notes_text(task_id, census, why, label, run_id, experience)
-        (entry / 'EXPERIENCE.md').write_text(notes, encoding='utf-8')
+        tree_home = entry / 'harness'
+        if tree_home.exists():
+            shutil.rmtree(tree_home, ignore_errors=True)
+        tree_home.mkdir(parents=True, exist_ok=True)
+        write_tree(self.surface, harness, tree_home, stubs=False)
+        lines = _notes_text(task_id, _census(self.surface, harness), why, label, run_id, experience)
+        (entry / 'EXPERIENCE.md').write_text(lines, encoding='utf-8')
         self.rebuild_index()
         return entry
 
     def _section(self, name: str) -> str:
         """The INDEX.md section of one entry, ending in a blank line."""
         entry = self._shelf() / name
-        census = _census(self.surface, harness_tree.read_tree(self.surface, entry / 'harness'))
+        census = _census(self.surface, read_tree(self.surface, entry / 'harness'))
         place = f'harnesses/{name}'
         rows = [
             f'## `{place}/`',
