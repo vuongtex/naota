@@ -422,12 +422,13 @@ _HAN_NHO_AM = 86400.0
 
 
 def _state_dir() -> Path:
-    try:
-        import config
+    """Naota's state folder; outside the server (no importable config) the env var or this folder."""
+    with contextlib.suppress(Exception):
+        from config import STATE_DIR
 
-        return Path(config.STATE_DIR)
-    except Exception:
-        return Path(os.environ.get('NAOTA_STATE_DIR') or Path(__file__).parent)
+        return Path(STATE_DIR)
+    fallback = os.environ.get('NAOTA_STATE_DIR') or Path(__file__).parent
+    return Path(fallback)
 
 
 def _route_memory_path() -> Path:
@@ -1022,7 +1023,8 @@ def logout_argv() -> Optional[list]:
 
 def forget_status() -> None:
     """Forget the cached sign-in state; the next check asks the CLI again."""
-    _AUTH_CACHE.update(ts=0.0, val=None)
+    _AUTH_CACHE['val'] = None
+    _AUTH_CACHE['ts'] = 0.0
 
 
 def logout() -> dict:
@@ -1425,44 +1427,47 @@ class AntigravityCLI:
         instructions: Optional[str] = None,
     ):
         self.cli_path = find_antigravity_cli()
-        self.cwd = cwd or os.getcwd()
-        self.tag = tag
-        self.model = model
-        self.instructions = instructions
-        self.mode = 'suggest'
-        # An extra Google account's HOME (plan_accounts); None runs the machine's own login.
-        self.agy_home = None
-        # Set means "resume this thread".
-        self.session_id = None
-        # Per-turn mcp_config file, passed only if this agy accepts a config-file flag. With it
-        # two brains running at once stop overwriting each other's X-Naota-Vault header in HOME.
-        self.mcp_config: Optional[str] = None
-        # The hub entry main wrote for this turn (`_apply_antigravity_hub`). `agy acp` ignores
-        # the workspace mcp_config, so agy_acp hands this one to the session itself.
-        self.hub_entry: Optional[dict] = None
+        self.cwd = cwd if cwd else os.getcwd()
+        self.tag, self.model, self.instructions = tag, model, instructions
+        # Lists are filled per turn, so each engine gets its own.
         self.extra_args: list[str] = []
         self.include_dirs: list[str] = []
-        # Reasoning depth set by `main._cli_do_sau_khac`; None sends no flag. It reaches the
-        # command line only when `co_effort` finds both flag and value in --help.
-        self.effort = None
-        # Stream path (agy_warm.py), set by main for the owner's dashboard chat only:
-        #   stream_turns  - run on a long-lived agy that can resume `session_id`;
-        #   warm_key      - the conversation, so the process waits in warm_pool for the next turn;
-        #   resume_prompt - what to send when the thread really continues (per-turn facts plus
-        #                   the new message); `query(prompt)` then carries the full context.
-        # Afterwards `session_id` is the thread agy ran and `resumable` says it may be stored.
-        self.stream_turns = False
-        self.warm_key = ''
-        self.resume_prompt: Optional[str] = None
-        self.resumable = False
-        self.retry_one_shot = False
-        # A customer bot's turn (main._antigravity_bot_stream): `agy acp` only, held to the bot's
-        # own access (see agy_acp). `bot_tripped` names the native step that ended the turn.
-        self.bot_turn = False
-        self.bot_tripped = ''
         # Seconds per turn, 0 = none (the default since 2026-11-07, see `turn_cap_seconds`).
         # Read it through `turn_cap()`, which adds the suggest-mode net.
         self.timeout = turn_cap_seconds()
+
+    # Defaults of the per-turn settings main assigns after construction; an assignment on the
+    # instance overrides the class value.
+    mode = 'suggest'
+    # HOME of an extra Google account (plan_accounts); None runs the machine's own login.
+    agy_home = None
+    # A thread id here means "resume this thread".
+    session_id = None
+    # Per-turn mcp_config file, passed only when this agy takes a config-file flag; with it two
+    # brains running side by side stop overwriting each other's X-Naota-Vault header in HOME.
+    mcp_config: Optional[str] = None
+    # Hub entry main wrote for the turn (`_apply_antigravity_hub`). `agy acp` ignores the
+    # workspace mcp_config, so agy_acp passes this one to the session directly.
+    hub_entry: Optional[dict] = None
+    # Reasoning depth from `main._cli_do_sau_khac`; None adds no flag. It reaches the command
+    # line only when `co_effort` finds both the flag and the value in --help.
+    effort = None
+    # The stream path (agy_warm.py), switched on by main for the owner's dashboard chat only:
+    #   stream_turns   run on a long-lived agy that can resume `session_id`
+    #   warm_key       the conversation, so the process waits in warm_pool for its next turn
+    #   resume_prompt  what goes out when the thread really continues (per-turn facts plus the
+    #                  new message); `query(prompt)` still carries the full context
+    # After the turn `session_id` is the thread agy ran, and `resumable` says it may be kept.
+    # `retry_one_shot` asks the caller to rerun the turn the one-shot way.
+    stream_turns = False
+    warm_key = ''
+    resume_prompt: Optional[str] = None
+    resumable = False
+    retry_one_shot = False
+    # A customer bot's turn (main._antigravity_bot_stream) runs on `agy acp` only, held to the
+    # bot's own access (see agy_acp); `bot_tripped` names the native step that stopped it.
+    bot_turn = False
+    bot_tripped = ''
 
     def turn_cap(self) -> float:
         """The cap this turn really runs under, in seconds; 0 means none."""
@@ -1476,7 +1481,9 @@ class AntigravityCLI:
         return 0.0 if auto_approved else SUGGEST_MODE_CAP
 
     def is_available(self) -> bool:
-        return self.cli_path is not None
+        """True once a binary was found at construction (find_antigravity_cli gave a path)."""
+        found = self.cli_path
+        return found is not None
 
     def engine_env(self):
         """agy's environment: the server's own minus Naota's secrets (child_env; idea

@@ -223,18 +223,17 @@ def env_int(name: str, default: int, lo: int = 1, hi: int = 64) -> int:  # clamp
 # Prompt budgets and fixed prompt text
 # ---------------------------------------------------------------------------------------------------------
 
-NEW_MSG_LIMIT = 20  # history window of the team block (spec 11.2)
-NEW_MSG_CHARS = 8000  # character budget of that window
-INPUT_CHARS = 4000  # per input of a step
-DECISION_LIMIT = 20  # decision log (spec 11.2)
-DECISION_CHARS = 500  # characters kept of each decision
-REMIND_AFTER_S = 86400  # remind about a job blocked for a day (spec 8.4)
-SUMMARY_JOBS = 8  # older-part summary: how many recently finished jobs
-SUMMARY_RESULT_CHARS = 160  # characters of each job result in it
-SUMMARY_CHARS = 2000  # total budget of that summary
-FEEDBACK_LIMIT = 5  # feedback block of the next turn (spec 14.4)
-FEEDBACK_DAYS = 30  # how far back it looks
-FEEDBACK_EXCERPT = 160  # characters quoted of the message
+# Team block (spec 11.2): how many recent messages, their shared character budget, and the
+# budget of each input a step receives.
+NEW_MSG_LIMIT, NEW_MSG_CHARS, INPUT_CHARS = 20, 8000, 4000
+# Decision log (spec 11.2): entries shown, characters kept of each.
+DECISION_LIMIT, DECISION_CHARS = 20, 500
+# A job blocked for a whole day earns a reminder (spec 8.4).
+REMIND_AFTER_S = 24 * 60 * 60
+# Summary of the older part: finished jobs it covers, characters per result, total characters.
+SUMMARY_JOBS, SUMMARY_RESULT_CHARS, SUMMARY_CHARS = 8, 160, 2000
+# Feedback block of the next turn (spec 14.4): entries, look-back in days, characters quoted.
+FEEDBACK_LIMIT, FEEDBACK_DAYS, FEEDBACK_EXCERPT = 5, 30, 160
 
 # Fixed wording that goes with the feedback block (spec 14.4 item 3); keep it word for word.
 FEEDBACK_NOTE = (
@@ -5654,11 +5653,13 @@ class TeamRunner:
     def _recover_acceptance_decisions(
         self, task_id: JobId | None = None, team_id: TeamId | None = None
     ) -> None:
-        if self.acceptance is None:
+        store = self.acceptance
+        if store is None:
             return
         with self.accept_lock:
-            for intent in self.acceptance.pending_decisions(task_id):
-                if team_id in (None, intent['body']['team_id']):
+            for intent in store.pending_decisions(task_id):
+                wanted = team_id is None or intent['body']['team_id'] == team_id
+                if wanted:
                     self._resume_acceptance_decision(intent=intent)
 
     def _save_decision(self, intent: dict, outcome: dict) -> dict:
@@ -7245,14 +7246,15 @@ class TeamRunner:
             self._refresh_card(team, ap=self.approvals.get(aid))
         if job.get('status') != 'team_blocked' or job.get('block_kind') not in self._REOPEN_ON_EDIT:
             return
-        if self._recoordinate(team, job, {'agent_key': ''}, 'yêu cầu đã sửa') is None:
+        replanned = self._recoordinate(team, job, {'agent_key': ''}, 'yêu cầu đã sửa')
+        if replanned is None:
             self.tasks.team_unblock(task_id)
 
     def expire_approvals(self) -> int:  # how many cards expired
         """Requests past their deadline (tick): closed as `expired`; the job stays stopped with that reason."""
-        if self.approvals is None:
-            return 0
         count = 0
+        if self.approvals is None:
+            return count
         with self.accept_lock:
             for card in self.approvals.expire_due():
                 count += 1
@@ -7412,7 +7414,9 @@ class TeamRunner:
 
     def _pool_release(self, task_id: JobId, job: Any) -> None:
         with self._pool_lock:
-            if self._jobs.get(task_id) in (None, job):
+            current = self._jobs.get(task_id)
+            # A newer task for the same job id owns the slot now; only free it for our own task.
+            if current is None or current is job:
                 self._pool.pop(task_id, None)
 
     async def wait_jobs(self) -> None:  # tests: until no job task is left

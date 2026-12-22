@@ -65,6 +65,7 @@ NAOTA_AGY_ACP=0 turns this path off for the owner's chat only.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import os
 import sys
@@ -109,47 +110,48 @@ def enabled() -> bool:
 
 def available() -> bool:
     """Whether this agy offers `acp` (1.5.x does; older builds only speak stream-json)."""
-    import antigravity_cli
+    from antigravity_cli import co_co
 
-    return antigravity_cli.co_co(HELP_MARK)
+    return co_co(HELP_MARK)
 
 
 class AcpError(Exception):
     """agy answered one of our requests with a JSON-RPC error."""
 
     def __init__(self, code, message: str):
+        self.code, self.message = code, message
         super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 class AcpHandle(warm_pool.Handle):
-    """A running `agy acp` whose session is open, kept between the turns of one chat."""
+    """A running `agy acp` whose session is open, kept between the turns of one chat.
+
+    Request ids must stay unique for the whole connection, so the id counter lives here and goes
+    wherever the process goes. `lane` is the X-Naota-Turn key (with_turn_key) fixed when the
+    session opened, or None when the session has no hub entry.
+    """
 
     kind = KIND
 
     def __init__(
         self, proc, lines, session_id: str, last_id: int, lane: Optional[turn_lane.Lane] = None
     ):
-        self.proc = proc
-        self.lines = lines
+        self.proc, self.lines, self.lane = proc, lines, lane
         self.session_id = session_id
-        # Request ids must be unique for the whole connection, so the counter travels with it.
-        self._last_id = last_id
-        # This process's X-Naota-Turn key (with_turn_key), fixed when the session opened; None
-        # when the session has no hub entry.
-        self.lane = lane
+        self._ids = itertools.count(last_id + 1)
 
     def new_id(self) -> int:
-        self._last_id += 1
-        return self._last_id
+        return next(self._ids)
 
     def alive(self) -> bool:
-        return self.proc.poll() is None
+        exit_code = self.proc.poll()
+        return exit_code is None
 
     async def close(self) -> None:
-        if self.lane is not None:
-            self.lane.close()
+        # Free the hub key first: the process itself may sit in agy_warm for the next chat.
+        lane = self.lane
+        if lane is not None:
+            lane.close()
         agy_warm.hand_back(self.proc)
 
 
@@ -985,8 +987,8 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
     """
     import antigravity_cli as agy
     import claude_cli as cc
-    import localefmt
-    import text_breaks
+    from localefmt import chu as bilingual
+    from text_breaks import break_after_tool
 
     is_bot = bool(getattr(cli, 'bot_turn', False))
     # A bot turn always gets a new process and thread, with permissions by BOT_POLICY.
@@ -1095,7 +1097,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
                         may_still_run = True
                 yield event
             if tool_just_ran and len(chunks) > first_new:
-                text_breaks.break_after_tool(chunks, first_new)
+                break_after_tool(chunks, first_new)
                 tool_just_ran = False
             for piece in filter(None, chunks[first_new:]):
                 yield {'type': 'delta', 'content': piece}
@@ -1115,7 +1117,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         if answer:
             yield {'type': 'final', 'content': answer}
         elif turn.ok:
-            empty = localefmt.chu(
+            empty = bilingual(
                 'Antigravity CLI chạy xong nhưng không trả về nội dung nào.',
                 'Antigravity CLI finished but returned nothing.',
             )
