@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import re
+import unicodedata
 from hashlib import sha1
 from pathlib import Path
 from threading import Lock
@@ -38,9 +39,19 @@ def doc_wikilink(text: str):
     """Names of the notes a markdown file points at: lower-cased, with code left out."""
     for found in WIKILINK_RE.finditer(bo_khoi_ma(text)):
         last_segment = found.group(1).strip().split('/')[-1]
-        name = last_segment.strip().lower()
+        name = note_id(last_segment.strip())
         if name:
             yield name
+
+
+def note_id(stem: str) -> str:
+    """How notes and links are compared: case ignored, accents joined. macOS hands out file names with the
+    accents as separate characters."""
+    return unicodedata.normalize('NFC', stem).lower()
+
+
+def is_note(file_name: str) -> bool:
+    return file_name[-3:].lower() == '.md'
 
 
 # Default colour per top folder (the UI repaints by category): the NAOTA yellow and blue plus a
@@ -72,8 +83,8 @@ def _top_folder(rel_path: str) -> str:
 
 
 def _note_stem(rel: str) -> str:
-    """File name without the folders and the `.md` ending, case kept."""
-    return rel.rsplit('/', 1)[-1][:-3]
+    """File name without the folders and the `.md` ending, case kept, accents joined."""
+    return unicodedata.normalize('NFC', rel.rsplit('/', 1)[-1][:-3])
 
 
 # ----- caches -----
@@ -83,7 +94,7 @@ def _note_stem(rel: str) -> str:
 # mtime or size changes; the parsed links are stored under `<NAOTA_STATE_DIR>/cache/graph/`, so a
 # server restart does not read everything again either; and the whole result is remembered by
 # the vault's signature (the ETag), so a browser asking about an unchanged vault gets an empty 304.
-_CACHE_FORMAT = 1
+_CACHE_FORMAT = 2  # 2: link names with joined accents
 _registry_lock = Lock()
 _root_locks: dict[str, Lock] = {}
 # root -> {rel: [mtime_ns, size, born, [targets]]}
@@ -179,7 +190,7 @@ def _walk_markdown(root: str):
             with contextlib.suppress(OSError):
                 if entry.is_dir():
                     children.append(rel)
-                elif entry.name.endswith('.md') and entry.is_file():
+                elif is_note(entry.name) and entry.is_file():
                     found.append((rel, entry.path, entry.stat()))
         # Reversed onto the stack, so the walk still visits folders in name order.
         pending.extend(children[::-1])
@@ -207,15 +218,16 @@ def _still_valid(entry, st) -> bool:
 
 
 def _rows_for(root: str, budget: int):
-    """[(rel, fullpath, mtime_ns, size, born, targets)] for one root, at most `budget` files.
-    Only new or changed files are read."""
+    """([(rel, fullpath, mtime_ns, size, born, targets)] for one root, at most `budget` files; whether
+    there were more). Only new or changed files are read."""
     with _lock_for(root):
         previous = _load_cache(root)
         current: dict[str, list] = {}
         dirty = False
         rows = []
         # Every file adds exactly one row, so the budget is a plain cut of the walk.
-        for rel, fpath, st in _walk_markdown(root)[: max(budget, 0)]:
+        notes = _walk_markdown(root)
+        for rel, fpath, st in notes[: max(budget, 0)]:
             entry = previous.get(rel)
             if not _still_valid(entry, st):
                 entry = _parse_file(fpath, st)
@@ -228,20 +240,26 @@ def _rows_for(root: str, budget: int):
         _file_cache[root] = current
         if dirty:
             _save_cache(root, current)
-        return rows
+        return rows, len(notes) > len(rows)
 
 
 def _collect_roots(roots, max_files: int):
-    """[(root, rows)] for every existing root, sharing one budget of `max_files` files, plus the
-    budget left over."""
+    """[(root, rows)] for every existing root, sharing one budget of `max_files` files, plus whether
+    some notes did not fit in it."""
     gathered = []
     remaining = max_files
+    cut = False
     for folder in roots:
-        if folder and os.path.isdir(folder) and remaining > 0:
-            rows = _rows_for(folder, remaining)
-            remaining -= len(rows)
-            gathered.append((folder, rows))
-    return gathered, remaining
+        if not folder or not os.path.isdir(folder):
+            continue
+        if remaining <= 0:
+            cut = cut or bool(_walk_markdown(folder))
+            continue
+        rows, more = _rows_for(folder, remaining)
+        remaining -= len(rows)
+        cut = cut or more
+        gathered.append((folder, rows))
+    return gathered, cut
 
 
 def _remember(store: dict, limit: int, key, value) -> None:
@@ -257,7 +275,7 @@ def graph_with_etag(
     """Like `build_graph`, plus an ETag from the vault's content signature: while every .md
     file keeps its mtime and size the ETag stays the same, and the result comes back from memory
     without being rebuilt."""
-    per_root, _remaining = _collect_roots(roots, max_files)
+    per_root, _cut = _collect_roots(roots, max_files)
     signature = sha1(f'{_CACHE_FORMAT}|{max_files}|{int(include_orphans)}'.encode())
     for root, rows in per_root:
         signature.update(b'\0R' + _encoded(root))
@@ -284,25 +302,25 @@ def graph_counts(roots: list[str], max_files: int = 2000) -> dict:
 
     It reads the same per-file wikilink cache as `graph_with_etag` (only new or changed files
     are read), counts notes by lower-cased file name as the graph does, and counts links as
-    unique pairs of existing notes. `capped` means the brain has at least `max_files` notes, the
+    unique pairs of existing notes. `capped` means the brain has more than `max_files` notes, the
     graph's own limit, so the count is a floor. The answer is kept COUNTS_TTL_S seconds: the
     picker may open often, and a new count only has to walk the folders again after that."""
     cache_key = (tuple(roots), int(max_files))
     remembered = _COUNTS.get(cache_key)
     if remembered and monotonic() - remembered[0] < COUNTS_TTL_S:
         return dict(remembered[1])
-    per_root, remaining = _collect_roots(roots, max_files)
+    per_root, cut = _collect_roots(roots, max_files)
     links_of: dict[str, list] = {}  # first file per lower-cased name wins, insertion ordered
     for _root, rows in per_root:
         for rel, _fpath, _mtime_ns, _size, _born, targets in rows:
-            links_of.setdefault(_note_stem(rel).lower(), targets)
+            links_of.setdefault(note_id(_note_stem(rel)), targets)
     pairs = {
         tuple(sorted((node_id, target)))
         for node_id, targets in links_of.items()
         for target in targets
         if target in links_of and target != node_id
     }
-    result = {'nodes': len(links_of), 'links': len(pairs), 'capped': remaining <= 0}
+    result = {'nodes': len(links_of), 'links': len(pairs), 'capped': cut}
     _remember(_COUNTS, _COUNTS_MAX, cache_key, (monotonic(), result))
     return dict(result)
 
@@ -323,10 +341,10 @@ def _category(path: str) -> str:
     return re.sub(r'^\d+\s*[-_.]\s*', '', parent).strip()
 
 
-def _node(note_id: str, stem: str, rel: str, path: str, born) -> dict:
+def _node(own_id: str, stem: str, rel: str, path: str, born) -> dict:
     """One graph node. `t` is when the note was born, for the timelapse."""
     return dict(
-        id=note_id,
+        id=own_id,
         label=stem,
         folder=_top_folder(rel),
         color=_color_for(rel),
@@ -346,10 +364,10 @@ def _build_from(per_root, include_orphans: bool) -> dict:
         vault_name = Path(root).name
         for rel, _fpath, _mtime_ns, _size, born, targets in rows:
             stem = _note_stem(rel)
-            note_id = stem.lower()
-            if note_id not in nodes:
-                nodes[note_id] = _node(note_id, stem, rel, f'{vault_name}/{rel}', born)
-                outgoing.append((note_id, targets))
+            own_id = note_id(stem)
+            if own_id not in nodes:
+                nodes[own_id] = _node(own_id, stem, rel, f'{vault_name}/{rel}', born)
+                outgoing.append((own_id, targets))
 
     # Pass 2: each wikilink to a note that REALLY exists becomes an edge; both ends count it.
     links = []
