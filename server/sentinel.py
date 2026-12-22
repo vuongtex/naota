@@ -1,15 +1,17 @@
 """Read-only health check that folds scattered failures into a short list of issues.
 
-Naota records failures in five places: blocked Kanban jobs, reminders that errored, loops that
-paused themselves, webhooks whose last run failed, and open incidents. Each normally appears only
-on its own card. This scan reads them all, treats failures with the same cause (error text with
-ids and numbers masked) as one issue, and ranks issues by how often they happened. An expired Zalo
-token is then one line counted 14 times, not 14 cards spread over three pages.
+The owner runs it to answer one question: what is going wrong today, and what should be fixed first?
+The most frequent issue comes first, with a few examples of the jobs it hit. One expired sign-in may
+stop a Kanban job, a reminder and a loop on the same morning; here that is a single line, because
+errors are compared by their text with ids and numbers masked.
 
-No model is involved and nothing is written: SQLite opens with mode=ro and JSON files are only
-read. It runs in the server (GET /sentinel/scan) or standalone (`python tools/sentinel.py`), so it
-also works while the server is down. Every location is passed in; nothing is imported from the
-server.
+There are two ways to run it: `GET /sentinel/scan` inside the server, and `python tools/sentinel.py`
+from a terminal. The second works even when the server is down, because this module loads no server
+code and gets every folder as an argument.
+
+What it reads: blocked or failed Kanban jobs, reminders that errored, loops in trouble, failed
+webhook runs, and the number of incidents still open. It changes none of them: SQLite files are
+opened read-only, JSON files are only read, and no model is called.
 """
 
 from __future__ import annotations

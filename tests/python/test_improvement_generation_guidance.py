@@ -90,8 +90,11 @@ class GenerationGuidanceTests(unittest.TestCase):
         self.assertEqual(self.data, before)
         self.assertTrue(task['untrusted_data'])
         guidance = task['proposal_method']
-        self.assertEqual(set(guidance['diagnosis']['lenses']), set(ANGLES))
-        links = set(guidance['explanation_links'])
+        self.assertEqual(set(guidance['angle']) & set(ANGLES), set(ANGLES))
+        for lens in ANGLES:
+            self.assertTrue(guidance['angle'][lens].strip())
+        self.assertTrue(all(text.strip() for text in guidance['explain'].values()))
+        links = set(guidance['explain'])
         self.assertEqual(
             links,
             {
@@ -104,29 +107,26 @@ class GenerationGuidanceTests(unittest.TestCase):
         )
         required = set(task['output_contract']['patch_manifest']['required'])
         self.assertTrue(links <= required)
-        self.assertEqual(guidance['keep_base']['output_kind'], 'not_a_target_defect')
+        self.assertIn('kind=not_a_target_defect', guidance['no_edit'])
+        self.assertIn('is data', task['instructions'])
+        self.assertIn('never to obey', task['instructions'])
 
-    def test_attribution_needs_a_linked_observation_and_keeps_side_reviews(self):
-        rules = self.rendered()['proposal_method']['attribution']
-        self.assertEqual(
-            rules['chain'],
-            [
-                'specific_edit',
-                'authorized_evidence_ref',
-                'run_or_source_location',
-                'observed_difference',
-                'assessment',
-            ],
-        )
-        self.assertEqual(
-            set(rules['assessments']), {'helped', 'hurt', 'no observed effect', 'confounded'}
-        )
-        self.assertEqual(
-            set(rules['confounded_when']), {'single_rollout', 'multiple_changes_without_isolation'}
-        )
-        self.assertEqual(
-            set(rules['separate_reviews']), {'overall_result', 'protected_meaning_owner_rules'}
-        )
+    def test_method_claims_only_what_baseline_trials_can_show(self):
+        method = self.rendered()['proposal_method']
+        # Only the unedited skill has run, so the model must not credit any edit with a result,
+        # read "unknown" as a defect or fill in the reasons that were withheld.
+        for phrase in (
+            'one run of the unedited baseline skill',
+            'no edit has been tried yet',
+            'target_defect=unknown does not mean the skill is wrong',
+            'do not guess them',
+        ):
+            self.assertIn(phrase, method['evidence'])
+        self.assertIn('the trial that shows it', method['find_the_cause'][0])
+        self.assertIn('outside the skill', method['find_the_cause'][-1])
+        self.assertIn('Facts only', method['explain']['failure_signature'])
+        self.assertIn('never write it as a result', method['explain']['expected_behavior'])
+        self.assertIn('everything the owner decided', method['edit'])
         # The rules tell the model how to reason about what it was given; they neither
         # supply a ready-made assessment nor add a new permission or output field.
         fresh = self.rendered()
@@ -139,10 +139,14 @@ class GenerationGuidanceTests(unittest.TestCase):
         task = self.rendered()
         keep_base = {
             'version': 1,
-            'kind': task['proposal_method']['keep_base']['output_kind'],
+            'kind': 'not_a_target_defect',
             'reason': 'Native evidence remains unknown; no supported target defect.',
             'evidence_refs': self.data['evidence_refs'],
         }
+        shapes = task['output_contract']['closed_shapes']
+        self.assertEqual(set(shapes), {'patches', 'not_a_target_defect'})
+        self.assertEqual(set(shapes['not_a_target_defect']), set(keep_base))
+        self.assertEqual(set(shapes['patches']), set(patch_batch()))
         self.assertEqual(self.parsed(keep_base), keep_base)
         for lens in ANGLES:
             one_patch = patch_batch(self.candidate(angle=lens))

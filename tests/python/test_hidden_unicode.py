@@ -74,6 +74,16 @@ expect_cleaned(
 )
 expect_cleaned('a run of emoji presentation selectors is removed', 'ok' + '\ufe0f' * 3, 'ok')
 
+expect_cleaned('a joiner between letters is removed', 'xin\u200dchao', 'xinchao')
+expect_cleaned(
+    'style marks spread out between other hidden characters are removed',
+    GRINNING + '\ufe0f\u200b\ufe0e\u200b\ufe0f',
+    GRINNING,
+)
+expect_cleaned('a style mark cannot split an internal marker', 'a NAOTA\ufe0f_TASK b', 'a b')
+for code in (0x034F, 0x061C, 0x17B4, 0x180B, 0x180F, 0x2065, 0xFFF0, 0x1BCA0, 0x1D173, 0xE0FFF):
+    expect_cleaned(f'U+{code:04X} is removed', f'xin{chr(code)}chao', 'xinchao')
+
 # The character is deleted rather than turned into a space, so a marker cut in two by it joins
 # back together and the marker filter still catches it.
 split_marker = rp.clean_chat_text('a NAOTA\u200b_TASK b')
@@ -102,6 +112,10 @@ expect(
 )
 expect('a single emoji presentation selector is kept (red heart)', unchanged('\u2764\ufe0f'))
 expect('a skin-tone emoji is kept', unchanged('\U0001f44d\U0001f3fd'))
+expect('a family emoji keeps its joiners', unchanged('\U0001f468\u200d\U0001f469\u200d\U0001f467'))
+expect('a heart on fire keeps its style mark and joiner', unchanged('\u2764\ufe0f\u200d\U0001f525'))
+expect('country flags are kept', unchanged('\U0001f1fb\U0001f1f3 \U0001f1fa\U0001f1f8'))
+expect('keycap emoji are kept', unchanged('1\ufe0f\u20e3'))
 expect('Arabic and Chinese text is kept', unchanged('مرحبا 你好'))
 
 expect(
