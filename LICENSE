@@ -6,7 +6,8 @@ Phần mềm NAOTA thuộc quyền sở hữu của Hoàng Ngọc Vương. Thàn
 được tải về, cài đặt và sử dụng miễn phí theo điều khoản do Hoàng Ngọc Vương công bố
 tại https://vuong.ai/terms.
 
-Các thư viện bên thứ ba đi kèm (trong thư mục third_party và các gói cài qua
-requirements.txt) giữ giấy phép riêng của chúng.
+Một số phần mã trong NAOTA được chuyển thể từ dự án nguồn mở khác: xem thư mục third_party,
+gồm Hermes Agent (MIT), Harness2 (Apache-2.0) và OpenMuse (MIT). Thư viện giao diện đi kèm nằm ở
+dashboard/vendor, thư viện Python cài qua requirements.txt. Mỗi phần đó giữ giấy phép riêng của nó.
 
 Copyright (c) 2026 Hoang Ngoc Vuong (vuong.ai). All rights reserved.
