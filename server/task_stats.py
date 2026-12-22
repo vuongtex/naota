@@ -55,7 +55,7 @@ class TaskStatsDeps:
     my_tasks: Callable[[], Any]
     task_store: Optional[Callable[[], Any]] = None
     tz: Optional[Callable[[], Any]] = None
-    # Per brain: {agent slug: display name}, and the bot_jobs.job_map of chatbot-made jobs.
+    # Per brain: {agent slug: display name}, and the bot_jobs.py report of chatbot-made jobs.
     agent_names: Optional[Callable[[str], dict]] = None
     bot_jobs: Optional[Callable[[str], dict]] = None
 

@@ -1,349 +1,402 @@
-"""Work out which dedicated chatbot created a job.
+"""Which chatbot placed which job (reminder, loop, board task) in a brain.
 
-The Tasks page used to file every reminder, loop and Kanban job under Naota Core, even though most
-of them came from the owner's Zalo assistant bot. A job created during a chatbot's turn now records
-that bot:
-
-  - a reminder gets `bot_id` in reminders.json (naota_schedule takes the bot from turn_context);
-  - a loop gets `bot_id:` in its frontmatter;
-  - a Kanban job gets `created_by = "bot:<id>"` (naota_task).
-
-Older jobs record nothing, so for them this module infers the bot from the bot's turn log
-(chatbot_log.py writes one line per answered turn when the turn ends). A job is credited to a bot
-when it was created while one of that bot's turns was running (no more than WINDOW_S before the
-turn's log line) and, if the job names a chat, in that very chat. When two bots were answering at
-that moment there is no answer, and the job stays with Naota Core instead of going to a guess.
-Inferred owners are written to <brain>/Naota/bot-jobs.json, since the turn log gets trimmed and the
-evidence would otherwise disappear.
-
-`GET /tasks/bots?brain=` gives the page the brain's bots plus the job -> bot map; task_stats reads
-the same map.
+Order of trust: what the job itself records, then what was worked out before,
+then a match against the bots' reply logs. A wrong owner is worse than none,
+so anything unclear stays with Naota Core, i.e. is left out of the answer.
 """
-
 from __future__ import annotations
 
 import json
+import logging
+import math
+import os
 import re
-from threading import Lock
-from time import time as _now
+import threading
+import time
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from datetime import datetime
-from functools import partial
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query
+log = logging.getLogger(__name__)
 
-WINDOW_S = 900  # a turn may run tools for 15 minutes and still own the jobs it created
-SIDECAR = 'bot-jobs.json'
-MAX_SIDECAR = 5000
-_VALID_BOT = re.compile(r'^bot_[A-Za-z0-9_-]{1,64}$')
-_CHANNEL_PREFIX = re.compile(r'^[a-z_]+:')
-_ISO_DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-_BOT_PREFIX = 'bot:'
-_sidecar_guard = Lock()
+LONGEST_TURN = 900.0  # seconds a tool-heavy reply may take; logs only hold its end
+ROUNDING = 1.0        # a log time cut to whole seconds may precede the job it made
+LOG_REST = 60.0       # seconds before a log is read again for a fresh job
+MEMORY_CAP = 2000     # remembered jobs per brain
 
-
-@dataclass(frozen=True)
-class BotJobsDeps:
-    # brain name from the dashboard -> its folder
-    brain_root: Callable[[str], object]
-    # chatbot_store.list_bots
-    list_bots: Callable[[], list]
-    # chatbot_log._nap: the turns a bot logged, oldest first
-    turns: Callable[[str], list]
-    # returns the Kanban TaskStore
-    task_store: Callable[[], Any] | None = None
-    # brain root -> parsed loops (self_improve.list_loops)
-    loops: Callable[[str], list] | None = None
+BOT_ID = re.compile(r"bot_[A-Za-z0-9_-]+")
+JOB_KEY = re.compile(r"[rlk]:.+", re.DOTALL)
+UNREADABLE = "\0"     # a recipient is set but makes no sense: matches no chat
 
 
-def _safe_call(fetch, fallback):
-    """fetch(), or `fallback` if it raises anything."""
+@dataclass
+class Sources:
+    """Supplied by the app. Each call must raise on failure, not return []."""
+    folder: Callable[[str], Any]                 # brain name -> folder, None if unknown
+    bots: Callable[[], Iterable[dict]]
+    bot_log: Callable[[str], Iterable[dict]]     # by bot id
+    reminders: Callable[[str], Iterable[dict]]   # by brain name, as are the next two
+    tasks: Callable[[str], Iterable[dict]]
+    loops: Callable[[str], Iterable[dict]]
+    owner_tz: Callable[[], tzinfo | str]
+
+
+@dataclass
+class _Log:
+    """The turns of one bot that really ran, oldest first."""
+    ends: list[float] = field(default_factory=list)
+    chats: list[str] = field(default_factory=list)
+    read_at: float = 0.0
+    tried_at: float = 0.0
+
+
+@dataclass
+class _Job:
+    """A job whose owner has to be worked out."""
+    key: str
+    chat: str
+    since: float                 # made between these two: one moment for reminders
+    until: float                 # and tasks, a whole day for loops
+
+
+@dataclass
+class _Brain:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    logs: dict[str, _Log] = field(default_factory=dict)
+    jobs: dict[str, str] = field(default_factory=dict)
+    unsure: dict[str, None] = field(default_factory=dict)  # used as an ordered set
+    extra: dict[str, Any] = field(default_factory=dict)    # unknown keys, kept as found
+    stamp: tuple[int, int] | None = None
+    dirty: bool = False
+    broken: bool = False
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, (int, str)) or isinstance(value, bool):
+        return ""
+    # A lone surrogate would break both the response and the memory file.
+    return str(value).encode("utf-8", "replace").decode("utf-8").strip()
+
+
+def _seconds(value: Any) -> float | None:
     try:
-        return fetch()
-    except Exception:
-        return fallback
-
-
-def _is_bot_id(value) -> bool:
-    return bool(_VALID_BOT.match(str(value)))
-
-
-def bot_of(created_by) -> str:
-    """Map "bot:<id>" to "<id>"; any other value gives ""."""
-    text = str(created_by or '')
-    if not text.startswith(_BOT_PREFIX):
-        return ''
-    candidate = text[len(_BOT_PREFIX) :]
-    return candidate if _is_bot_id(candidate) else ''
-
-
-def _resolved_root(deps: BotJobsDeps, brain: str) -> str:
-    return _safe_call(lambda: str(Path(deps.brain_root(brain)).resolve()), '')
-
-
-def _bot_card(bot: dict) -> dict:
-    agent = bot.get('agent') or {}
-    return {
-        'id': bot['id'],
-        'name': str(bot.get('name') or bot.get('slug') or bot['id']),
-        'icon': str(bot.get('icon') or ''),
-        'agent': str(agent.get('slug') or ''),
-    }
-
-
-def _lives_in(deps: BotJobsDeps, bot, root: str) -> bool:
-    if not (isinstance(bot, dict) and _is_bot_id(bot.get('id') or '')):
-        return False
-    home = str(bot.get('brain') or '').strip()
-    return bool(home) and _resolved_root(deps, home) == root
-
-
-def bots_for(deps: BotJobsDeps, root: str) -> list:
-    """Chatbots that live in this brain, each as {id, name, icon, agent}."""
-    return [_bot_card(bot) for bot in deps.list_bots() or [] if _lives_in(deps, bot, root)]
-
-
-def _ran_tools(row: dict) -> bool:
-    """False for a skipped message, or a failed turn that produced no answer."""
-    if row.get('bo_qua'):
-        return False
-    return not (row.get('loi') and not row.get('dap'))
-
-
-def _turn_entry(row):
-    """(ts, chat_id) for a turn that ran tools, None otherwise or when the row is malformed."""
-    try:
-        if _ran_tools(row):
-            return float(row.get('ts') or 0), str(row.get('chat_id') or '')
-    except (AttributeError, TypeError, ValueError):
-        pass
-    return None
-
-
-def answered_turns(rows: Iterable[dict]) -> list[tuple[float, str]]:
-    """(ts, chat_id) for each turn the bot actually answered; skipped and failed turns ran no tools."""
-    entries = (_turn_entry(row) for row in rows or [])
-    return [entry for entry in entries if entry is not None]
-
-
-def _bare_chat(value) -> str:
-    """Strip the channel prefix, so "zalo:123" and "123" compare as the same chat."""
-    return _CHANNEL_PREFIX.sub('', str(value or '').strip())
-
-
-def _single(owners: set) -> str:
-    """The only element of `owners`, or "" when there are none or several."""
-    return next(iter(owners)) if len(owners) == 1 else ''
-
-
-def _as_seconds(value) -> float:
-    """A timestamp as float; 0 when missing or not a number (which then matches nothing)."""
-    try:
-        return float(value or 0)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def guess(created_at: float, chat_id: str, turns: dict) -> str:
-    """The single bot with a turn running when the job was created; "" for none or several.
-
-    `turns` is {bot_id: [(ts, chat_id), ...]}. An empty `chat_id` (a job that names no chat)
-    matches every chat.
-    """
-    started = _as_seconds(created_at)
-    if started <= 0:
-        return ''
-    wanted = _bare_chat(chat_id)
-
-    def overlaps(ts, chat) -> bool:
-        if not 0 <= ts - started <= WINDOW_S:
-            return False
-        return not wanted or _bare_chat(chat) == wanted
-
-    owners = {
-        bot_id
-        for bot_id, logged in (turns or {}).items()
-        if any(overlaps(ts, chat) for ts, chat in logged)
-    }
-    return _single(owners)
-
-
-def guess_loop(owner_chat: str, day: str, turns: dict, tz=None) -> str:
-    """Infer a loop's bot from the day it was last saved (`updated`), as loops keep no creation time.
-
-    The loop goes to a bot when it names a chat and exactly one bot answered that chat on that day.
-    A loop that names no chat stays with Naota Core.
-    """
-    wanted = _bare_chat(owner_chat)
-    day = str(day or '').strip()
-    if not (wanted and _ISO_DAY.match(day)):
-        return ''
-
-    def same_day(ts) -> bool:
-        return datetime.fromtimestamp(ts, tz).date().isoformat() == day
-
-    owners = set()
-    for bot_id, logged in (turns or {}).items():
-        if any(_bare_chat(chat) == wanted and same_day(ts) for ts, chat in logged):
-            owners.add(bot_id)
-    return _single(owners)
-
-
-def _sidecar_path(root: str) -> Path:
-    return Path(root) / 'Naota' / SIDECAR
-
-
-def _parse_sidecar(root: str) -> dict:
-    stored = json.loads(_sidecar_path(root).read_text(encoding='utf-8'))
-    entries = (stored.get('jobs') or {}).items()
-    return {str(job): str(bot) for job, bot in entries if _is_bot_id(bot)}
-
-
-def _read_sidecar(root: str) -> dict:
-    return _safe_call(lambda: _parse_sidecar(root), {})
-
-
-def _write_sidecar(root: str, jobs: dict) -> None:
-    target = _sidecar_path(root)
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        newest = dict(list(jobs.items())[-MAX_SIDECAR:])
-        staging = target.with_suffix('.json.tmp')
-        staging.write_text(json.dumps({'jobs': newest}, ensure_ascii=False), encoding='utf-8')
-        staging.replace(target)
-    except Exception as exc:  # noqa: BLE001 - crediting bots is optional; the page must still load
-        print(f'[bot-jobs] {type(exc).__name__}: {exc}')
-
-
-def _read_reminders(root: str) -> list:
-    source = Path(root) / 'Naota' / 'reminders.json'
-    return _safe_call(
-        lambda: json.loads(source.read_text(encoding='utf-8')).get('reminders') or [], []
-    )
-
-
-_KANBAN_QUERY = (
-    'SELECT id, created_by, chat_id, created_at FROM tasks '
-    "WHERE brain_root = ? AND COALESCE(lane, '') <> 'team'"
-)
-
-
-def _read_kanban(store, root: str) -> list:
-    rows = []
-    if store is not None:
-        try:
-            with store._lock:
-                rows = [dict(row) for row in store._db.execute(_KANBAN_QUERY, (root,)).fetchall()]
-        except Exception as exc:  # noqa: BLE001
-            print(f'[bot-jobs] kanban unreadable: {type(exc).__name__}: {exc}')
-            rows = []
-    return rows
-
-
-class _Ledger:
-    """Collects the job -> bot answers for one brain and notes newly inferred owners."""
-
-    def __init__(self, known: set, remembered: dict):
-        self.known = known
-        self.remembered = remembered
-        self.jobs: dict = {}
-        self.changed = False
-
-    def settle(self, key: str, recorded: str, infer) -> None:
-        """`recorded` is the bot the job names itself; `infer` is None or a zero-argument guesser."""
-        owner = recorded
-        if not owner and key in self.remembered:
-            owner = self.remembered[key]
-        elif not owner and infer is not None:
-            owner = infer()
-            if owner:
-                self.remembered[key] = owner
-                self.changed = True
-        if owner in self.known:
-            self.jobs[key] = owner
-
-
-def _task_guesser(task: dict, turns: dict):
-    return partial(guess, task.get('created_at'), task.get('chat_id'), turns)
-
-
-def _reminder_guesser(item: dict, turns: dict):
-    """Reminders set from the dashboard are the owner's own, so they are never guessed."""
-    if str(item.get('created_by') or '') == 'dashboard':
+        number = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError, OverflowError):
         return None
-    return _task_guesser(item, turns)
+    return number if math.isfinite(number) and number > 0 else None
 
 
-def job_map(deps: BotJobsDeps, brain: str, tz=None) -> dict:
-    """For one brain: {"bots": [...], "jobs": {"r:<id>" | "l:<slug>" | "k:<id>": bot id}}."""
-    root = _resolved_root(deps, brain)
-    bots = [] if not root else bots_for(deps, root)
-    if len(bots) == 0:
-        return {'bots': [], 'jobs': {}}
-    turns = {
-        bot['id']: _safe_call(lambda bot_id=bot['id']: answered_turns(deps.turns(bot_id)), [])
-        for bot in bots
-    }
-    with _sidecar_guard:
-        ledger = _Ledger({bot['id'] for bot in bots}, _read_sidecar(root))
+def _bot_id(value: Any) -> str:
+    text = _text(value)
+    return text if BOT_ID.fullmatch(text) else ""
 
-        for item in _read_reminders(root):
-            ledger.settle(
-                'r:' + str(item.get('id') or ''),
-                str(item.get('bot_id') or ''),
-                _reminder_guesser(item, turns),
-            )
-        loops = _safe_call(lambda: deps.loops(root) or [], []) if deps.loops else []
-        for loop in loops:
-            ledger.settle(
-                'l:' + str(loop.get('slug') or ''),
-                str(loop.get('bot_id') or ''),
-                partial(guess_loop, loop.get('owner_chat'), loop.get('updated'), turns, tz),
-            )
-        store = deps.task_store() if deps.task_store else None
-        for task in _read_kanban(store, root):
-            author = str(task.get('created_by') or '')
-            ledger.settle(
-                'k:' + str(task.get('id') or ''),
-                bot_of(author),
-                _task_guesser(task, turns) if author == 'chat' else None,
-            )
-        if ledger.changed:
-            _write_sidecar(root, ledger.remembered)
-    return {'bots': bots, 'jobs': ledger.jobs}
+
+def _chat(value: Any) -> str:
+    if value is None:
+        return ""
+    text = _text(value)
+    if not text:
+        return "" if isinstance(value, str) else UNREADABLE
+    channel, colon, rest = text.partition(":")
+    return channel.lower() + colon + rest
+
+
+def _same_chat(a: str, b: str) -> bool:
+    """'zalo:123' is '123', but is not 'telegram:123'."""
+    if not a or not b or UNREADABLE in (a, b):
+        return False
+    return a == b or a.endswith(":" + b) or b.endswith(":" + a)
+
+
+def stamp(kind: str, bot_id: Any) -> dict[str, str]:
+    """Fields to save on a new job placed by a bot; kind is 'r', 'l' or 'k'."""
+    bot = _bot_id(bot_id)
+    if not bot:
+        return {}
+    return {"created_by": f"bot:{bot}"} if kind == "k" else {"bot_id": bot}
 
 
 class BotJobs:
-    CACHE_S = 20  # the page polls every few seconds; reading turn logs that often is wasteful
+    def __init__(self, sources: Sources, *, longest_turn: float = LONGEST_TURN,
+                 clock: Callable[[], float] = time.time) -> None:
+        self._src = sources
+        self._turn = longest_turn
+        self._clock = clock
+        self._brains: dict[str, _Brain] = {}
+        self._guard = threading.Lock()
+        self._warned: dict[str, str] = {}
 
-    def __init__(self, deps: BotJobsDeps, tz: Callable[[], Any] | None = None):
-        self.deps = deps
-        self._zone_of = tz
-        self._recent: dict[str, tuple[float, dict]] = {}
-        self.router = router = APIRouter()
+    def report(self, brain: str = "") -> dict[str, Any]:
+        """The answer of GET /tasks/bots. Blocking: never call it on the event loop."""
+        folder = self._folder(brain)
+        if folder is None:
+            return {"ok": False, "bots": [], "jobs": {}}
+        with self._guard:
+            state = self._brains.setdefault(folder, _Brain())
+        with state.lock:
+            bots = self._bots_of(folder)
+            return {"ok": True, "bots": list(bots.values()),
+                    "jobs": self._jobs(state, brain, folder, bots)}
 
-        # A plain `def` so FastAPI runs it in a worker thread: job_map reads every bot's turn log
-        # and the Kanban table, and as `async def` it blocked the event loop, stalling every page
-        # and /health behind it.
-        @router.get('/tasks/bots')
-        def tasks_bots(brain: str = Query('brain')):
-            return {'ok': True, **self.map(brain)}
+    # Sources
 
-    def map(self, brain: str) -> dict:
-        """job_map for `brain`, reused for CACHE_S seconds."""
-        stamp, result = self._recent.get(brain) or (None, None)
-        if stamp is not None and _now() - stamp < self.CACHE_S:
-            return result
-        zone = self._zone_of() if self._zone_of else None
-        result = job_map(self.deps, brain, zone)
-        self._recent[brain] = (_now(), result)
-        return result
+    def _warn(self, what: str, error: Exception) -> None:
+        """The page polls every few seconds: say it once until the error changes."""
+        if self._warned.get(what) != repr(error):
+            self._warned[what] = repr(error)
+            log.warning("bot jobs: %s: %r", what, error)
+
+    def _read(self, what: str, call: Callable[..., Any], *args: Any) -> list[dict] | None:
+        """Rows of one source, or None when it failed: the others still count."""
+        try:
+            return [row for row in call(*args) if isinstance(row, dict)]
+        except Exception as error:
+            self._warn(f"cannot read {what}", error)
+            return None
+
+    def _folder(self, brain: str) -> str | None:
+        try:
+            found = self._src.folder(brain)
+            return os.path.normcase(os.path.realpath(found)) if found else None
+        except Exception as error:
+            self._warn("cannot locate a brain", error)
+            return None
+
+    def _bots_of(self, folder: str) -> dict[str, dict[str, str]]:
+        folders: dict[str, str | None] = {}
+        found: dict[str, dict[str, str]] = {}
+        for row in self._read("bots", self._src.bots) or []:
+            bot, brain = _bot_id(row.get("id")), row.get("brain")
+            brain = "" if brain is None else brain
+            if not bot or bot in found or not isinstance(brain, str):
+                continue
+            if brain not in folders:
+                folders[brain] = self._folder(brain)
+            if folders[brain] != folder:
+                continue
+            agent = row.get("agent")
+            found[bot] = {
+                "id": bot,
+                "name": _text(row.get("name")) or _text(row.get("slug")) or bot,
+                "icon": _text(row.get("icon")),
+                "agent": _text(agent.get("slug") if isinstance(agent, dict) else agent),
+            }
+        return found
+
+    def _timezone(self) -> tzinfo | None:
+        try:
+            zone = self._src.owner_tz()
+            return zone if isinstance(zone, tzinfo) else ZoneInfo(zone)
+        except Exception as error:
+            # The server's own zone could be a day off, so loops are not guessed.
+            self._warn("no owner time zone", error)
+            return None
+
+    # Answer
+
+    def _jobs(self, state: _Brain, brain: str, folder: str,
+              bots: dict[str, dict[str, str]]) -> dict[str, str]:
+        path = Path(folder, "Naota", "bot-jobs.json")
+        readable = self._load(state, path)
+        recorded: dict[str, str] = {}
+        barred: set[str] = set()      # never matched, whatever an old memory says
+        unknown: list[_Job] = []
+        listed: dict[str, set[str]] = {}
+        zone = self._timezone()
+        for kind, name, call in (("r", "reminders", self._src.reminders),
+                                 ("k", "tasks", self._src.tasks),
+                                 ("l", "loops", self._src.loops)):
+            rows = self._read(name, call, brain)
+            if rows is None:
+                continue
+            keys = listed[kind] = set()
+            for row in rows:
+                ident = _text(row.get("slug" if kind == "l" else "id"))
+                if not ident:
+                    continue
+                key = f"{kind}:{ident}"
+                keys.add(key)
+                maker = _text(row.get("created_by"))
+                bot = _bot_id(row.get("bot_id"))
+                if kind == "k":
+                    bot = _bot_id(maker[4:]) if maker.startswith("bot:") else ""
+                if bot:
+                    recorded[key] = bot
+                elif (kind == "r" and maker == "dashboard") or (kind == "k" and maker != "chat"):
+                    barred.add(key)
+                else:
+                    job = self._loop(key, row, zone) if kind == "l" else self._timed(key, row)
+                    if job:
+                        unknown.append(job)
+
+        # A loop name can be used again, by the owner this time: forget deleted ones.
+        self._forget(state, "l", listed)
+        unknown = [j for j in unknown if j.key not in state.jobs and j.key not in state.unsure]
+        if self._full(state):
+            self._forget(state, "r", listed)
+            self._forget(state, "k", listed)
+        guesses = self._match(state, unknown, bots)
+        if state.dirty and readable:
+            self._save(state, path)
+
+        known = {k: b for k, b in state.jobs.items() if k not in barred and k not in state.unsure}
+        return {key: bot for key, bot in (known | guesses | recorded).items() if bot in bots}
+
+    def _timed(self, key: str, row: dict) -> _Job | None:
+        made = _seconds(row.get("created_at"))
+        if made is None or made > self._clock() + ROUNDING:
+            return None
+        return _Job(key, _chat(row.get("chat_id")), made, made)
+
+    def _loop(self, key: str, row: dict, zone: tzinfo | None) -> _Job | None:
+        chat = _chat(row.get("owner_chat"))
+        if not chat or zone is None:
+            return None
+        try:
+            day = date.fromisoformat(str(row.get("updated")).strip()[:10])
+            since, until = (datetime.combine(d, datetime.min.time(), zone).timestamp()
+                            for d in (day, day + timedelta(days=1)))
+        except (ValueError, OverflowError, OSError):
+            return None
+        return _Job(key, chat, since, until)
+
+    # Matching
+
+    def _match(self, state: _Brain, jobs: list[_Job], bots: dict[str, Any]) -> dict[str, str]:
+        """Bot per job where exactly one fits; remembers what can no longer change."""
+        guesses: dict[str, str] = {}
+        # Keeps the logs already read, drops those of bots that left.
+        state.logs = {bot: state.logs.get(bot) or _Log() for bot in bots}
+        if not jobs or not bots:
+            return guesses
+        longest = self._turn + ROUNDING
+        latest = max(job.until for job in jobs) + longest
+        for bot, turns in state.logs.items():
+            self._refresh(bot, turns, latest)
+        # A log that is broken or was read too early may hide a second match.
+        seen_until = min(turns.read_at for turns in state.logs.values())
+        for job in jobs:
+            fits = [bot for bot, turns in state.logs.items() if self._fits(job, turns)]
+            # By then every turn that may have made the job is over and logged.
+            final = seen_until >= job.until + longest
+            if len(fits) > 1:
+                # Kept, or trimming one of the logs would later leave a false single match.
+                if not self._full(state):
+                    state.unsure[job.key] = None
+                    state.dirty = True
+            elif fits and (final or job.chat):
+                guesses[job.key] = fits[0]
+                if final and not self._full(state):
+                    state.jobs[job.key] = fits[0]
+                    state.dirty = True
+        return guesses
+
+    def _refresh(self, bot: str, turns: _Log, latest: float) -> None:
+        now = self._clock()
+        if turns.read_at >= latest or (turns.tried_at and 0 <= now - turns.tried_at < LOG_REST):
+            return
+        turns.tried_at = now
+        rows = self._read(f"log of {bot}", lambda: self._src.bot_log(bot) or ())
+        if rows is None:
+            return
+        ran = []
+        for row in rows:
+            end = _seconds(row.get("ts"))
+            # A turn that was skipped, or failed with no answer, ran no tool.
+            if end is None or row.get("bo_qua") or (row.get("loi") and not _text(row.get("dap"))):
+                continue
+            ran.append((end, _chat(row.get("chat_id"))))
+        ran.sort()
+        turns.ends = [end for end, _ in ran]
+        turns.chats = [chat for _, chat in ran]
+        turns.read_at = now
+
+    def _fits(self, job: _Job, turns: _Log) -> bool:
+        first = bisect_right(turns.ends, job.since - ROUNDING)
+        last = bisect_right(turns.ends, job.until + self._turn)
+        return any(not job.chat or _same_chat(job.chat, turns.chats[i]) for i in range(first, last))
+
+    # Memory
+
+    @staticmethod
+    def _forget(state: _Brain, kind: str, listed: dict[str, set[str]]) -> None:
+        """Drop jobs that are gone; a source that failed proves nothing."""
+        for memory in (state.jobs, state.unsure) if kind in listed else ():
+            for key in [k for k in memory if k[0] == kind and k not in listed[kind]]:
+                del memory[key]
+                state.dirty = True
+
+    @staticmethod
+    def _full(state: _Brain) -> bool:
+        # When full, new findings are not kept. Pushing out live ones instead would
+        # have them matched and saved again on every poll.
+        return len(state.jobs) + len(state.unsure) >= MEMORY_CAP
+
+    def _load(self, state: _Brain, path: Path) -> bool:
+        """Bring the state up to date; False when the file must not be written over."""
+        try:
+            info = path.stat()
+            mark = (info.st_mtime_ns, info.st_size)
+            if mark == state.stamp:
+                return True
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            state.stamp, state.broken = None, False
+            state.dirty = bool(state.jobs or state.unsure)
+            return True
+        except OSError as error:
+            self._warn("cannot open the memory", error)
+            return False
+        state.stamp, state.broken = mark, False
+        try:
+            saved = json.loads(raw.decode("utf-8-sig"))
+            if not isinstance(saved, dict):
+                raise ValueError("not an object")
+        except (ValueError, RecursionError) as error:
+            self._warn("the memory is damaged", error)
+            state.broken = True
+            state.dirty = bool(state.jobs or state.unsure)
+            return True
+        jobs, unsure = saved.pop("jobs", None), saved.pop("unsure", None)
+        jobs = {k: b for k, b in jobs.items() if JOB_KEY.fullmatch(k) and b and _bot_id(b) == b} \
+            if isinstance(jobs, dict) else {}
+        unsure = dict.fromkeys(k for k in unsure if isinstance(k, str) and JOB_KEY.fullmatch(k)) \
+            if isinstance(unsure, list) else {}
+        # Unsaved findings survive a file changed by someone else.
+        state.jobs = state.jobs | jobs if state.dirty else jobs
+        state.unsure = state.unsure | unsure if state.dirty else unsure
+        state.extra = saved
+        return True
+
+    def _save(self, state: _Brain, path: Path) -> None:
+        body = {**state.extra, "jobs": state.jobs, "unsure": list(state.unsure)}
+        draft = path.with_name(path.name + ".tmp")
+        try:
+            path.parent.mkdir(exist_ok=True)  # no parents: never revive a deleted brain
+            draft.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+            if state.broken:
+                os.replace(path, path.with_name(path.name + ".bad"))
+            os.replace(draft, path)
+            info = path.stat()
+        except (OSError, ValueError) as error:
+            self._warn("cannot save the memory, will retry", error)
+            return
+        state.stamp = (info.st_mtime_ns, info.st_size)
+        state.dirty = state.broken = False
 
 
-def register(app, deps: BotJobsDeps, tz: Callable[[], Any] | None = None) -> BotJobs:
-    feature = BotJobs(deps, tz)
-    app.include_router(feature.router)
-    return feature
+def make_router(jobs: BotJobs) -> Any:
+    from fastapi import APIRouter
+
+    router = APIRouter()
+
+    # A plain def on purpose: FastAPI runs it in a worker thread, off the event loop.
+    @router.get("/tasks/bots")
+    def tasks_bots(brain: str = "") -> dict[str, Any]:
+        return jobs.report(brain)
+
+    return router
