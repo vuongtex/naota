@@ -1,11 +1,11 @@
-"""Đường HTTP của mục "công cụ tuỳ chọn" trên trang Công cụ.
+"""Các đường HTTP cho phần "công cụ tuỳ chọn" ở trang Công cụ.
 
-Công cụ tuỳ chọn là thứ Naota biết dùng nhưng không nằm sẵn trong bản cài: hiện là trình duyệt
-để Naota tự thử giao diện, và tai nghe offline. Vì sao tách riêng thay vì đóng vào ảnh thì đọc ở
-`server/optional_tools.py`.
+Công cụ tuỳ chọn là những thứ Naota biết dùng nhưng không cài sẵn trong bản phát hành: hiện có
+trình duyệt (để Naota tự bấm thử giao diện) và tai nghe offline. Lý do để chúng ngoài ảnh cài đặt
+nằm ở `server/optional_tools.py`.
 
-Luật xác thực giống trang Gói (`routes/packs.py`). Cài công cụ nghĩa là tải chương trình lạ về
-máy chủ rồi chạy, nên chỉ phiên đăng nhập bằng trình duyệt mới được gọi; API token bị từ chối."""
+Quyền gọi giống trang Gói (`routes/packs.py`): cài một công cụ là tải chương trình về máy chủ rồi
+chạy nó, nên chỉ phiên đăng nhập bằng trình duyệt được phép; gọi bằng API token sẽ bị từ chối."""
 
 import asyncio
 import sys
@@ -21,112 +21,118 @@ import optional_tools
 
 router = APIRouter()
 
-# Server vừa lên thì đợi chừng này giây rồi mới tải trình duyệt, cho khởi động khỏi bị nghẽn.
+# Server vừa lên thì chờ ngần này giây rồi mới tự tải trình duyệt, cho khởi động nhẹ.
 _STARTUP_DOWNLOAD_WAIT_S = 60
 
 
 class ToolsDeps(NamedTuple):
-    """Hai thứ main.py đưa vào: hàm kiểm phiên trình duyệt và hàm bảo hub đọc lại công cụ."""
+    """Những gì main.py giao cho module này."""
 
-    co_phien: Callable[[Request], bool]
-    lam_moi_hub: Callable[[], None]
+    co_phien: Callable[[Request], bool]  # yêu cầu có đi kèm phiên đăng nhập trình duyệt không
+    lam_moi_hub: Callable[[], None]  # bảo hub nạp lại danh sách công cụ
 
 
 _DEPS: ToolsDeps | None = None
-# Task tải lúc khởi động phải có chỗ giữ, không thì bộ gom rác có thể huỷ nó giữa chừng.
+# Chỗ giữ tham chiếu tới task tải lúc khởi động; thiếu nó, bộ gom rác có thể xoá task giữa chừng.
 _startup_jobs: set = set()
 
 
-def _sign_in_required() -> JSONResponse:
-    body = {'ok': False, 'error': localefmt.chu('cần đăng nhập', 'sign-in required')}
-    return JSONResponse(body, status_code=401)
+def _need_sign_in() -> JSONResponse:
+    message = localefmt.chu('cần đăng nhập', 'sign-in required')
+    return JSONResponse({'ok': False, 'error': message}, status_code=401)
 
 
-def _reply(outcome: dict):
-    """Trả nguyên kết quả của optional_tools khi thành công, còn lỗi thì gói kèm mã 400."""
-    return outcome if outcome.get('ok') else JSONResponse(outcome, status_code=400)
+def _as_reply(outcome: dict):
+    """Kết quả tốt thì trả thẳng; kết quả lỗi thì kèm mã 400."""
+    if outcome.get('ok'):
+        return outcome
+    return JSONResponse(outcome, status_code=400)
 
 
-async def _requested_tool(request: Request) -> str:
-    payload = await request.json()
-    return str(payload.get('id') or 'browser')
+async def _tool_id(request: Request) -> str:
+    body = await request.json()
+    return str(body.get('id') or 'browser')
 
 
-async def _download_browser_later():
+async def _delayed_browser_download():
     await asyncio.sleep(_STARTUP_DOWNLOAD_WAIT_S)
     return await optional_tools.auto_install_browser(on_ready=_DEPS.lam_moi_hub)
 
 
-def _log_download(job: asyncio.Task) -> None:
-    """Ghi kết quả lần tải tự động vào stderr khi task kết thúc.
-
-    Lỗi chỉ được ghi lại, không ném tiếp: người dùng vẫn cài tay được ở trang Công cụ. Task bị
-    huỷ (server tắt giữa lúc chờ) thì im lặng."""
-    _startup_jobs.discard(job)
+def _describe(job: asyncio.Task):
+    """Câu ghi log cho task tải đã xong, hoặc None khi không có gì để ghi (bị huỷ, lỗi lạ)."""
     if job.cancelled():
-        return
-    failure = job.exception()
-    if isinstance(failure, Exception):
-        report = f'error: {type(failure).__name__}: {failure}'
-    elif failure is None:
-        report = job.result()
-    else:
-        return
-    print(f'[cong-cu] automatic browser download: {report}', file=sys.stderr)
+        return None
+    error = job.exception()
+    if error is None:
+        return job.result()
+    if isinstance(error, Exception):
+        return f'error: {type(error).__name__}: {error}'
+    return None
 
 
-def _start_library_cleanup() -> None:
-    # Bản cũ có model ChatGPT Web để lại thư viện playwright hàng trăm MB, toàn file nhỏ. Xoá chúng
-    # tốn vài giây nên giao cho một thread nền, server khởi động không phải đợi.
-    threading.Thread(
+def _after_download(job: asyncio.Task) -> None:
+    """Chạy khi task tải tự động kết thúc: bỏ chỗ giữ, rồi ghi kết quả ra stderr.
+
+    Lỗi chỉ được ghi, không ném tiếp, vì người dùng vẫn cài tay được ở trang Công cụ. Task bị huỷ
+    (server tắt khi đang chờ) thì không ghi gì."""
+    _startup_jobs.discard(job)
+    line = _describe(job)
+    if line is not None:
+        print(f'[cong-cu] automatic browser download: {line}', file=sys.stderr)
+
+
+def _clean_old_libraries_in_background() -> None:
+    # Bản cũ có model ChatGPT Web để lại thư viện playwright cả trăm MB gồm toàn file nhỏ. Xoá mất
+    # vài giây, nên giao cho thread nền để server khởi động không phải chờ.
+    worker = threading.Thread(
         target=optional_tools.don_thu_vien_cu, daemon=True, name='naota-don-pylibs'
-    ).start()
+    )
+    worker.start()
 
 
 def register(app, deps: ToolsDeps):
     global _DEPS
     _DEPS = deps
-    _start_library_cleanup()
+    _clean_old_libraries_in_background()
 
     @app.on_event('startup')
     async def _queue_browser_download():
-        """Máy nào chưa có trình duyệt thì tự tải một bản ở nền, người dùng không phải bấm.
+        """Máy chưa có trình duyệt thì tự tải một bản ở nền, người dùng không cần bấm gì.
 
-        Gắn vào lúc app khởi động chứ không chạy ngay trong `register()`, vì test có import main.py
-        mà không bật app, và test thì tuyệt đối không được tải trình duyệt thật."""
-        job = asyncio.create_task(_download_browser_later())
+        Việc này gắn vào sự kiện khởi động chứ không chạy thẳng trong `register()`: test có import
+        main.py mà không bật app, và test thì không bao giờ được tải trình duyệt thật."""
+        job = asyncio.create_task(_delayed_browser_download())
         _startup_jobs.add(job)
-        job.add_done_callback(_log_download)
+        job.add_done_callback(_after_download)
 
     @router.get('/tools/optional')
     async def tools_list(request: Request):
-        if _DEPS.co_phien(request):
-            # Đưa sang thread: phải đo dung lượng các thư mục đã cài (tai offline gần 1 GB), mà
-            # lúc đang cài thì trang gọi lại đường này 2 giây một lần.
-            tools = await asyncio.to_thread(optional_tools.danh_sach)
-            return {'ok': True, 'tools': tools}
-        return _sign_in_required()
+        if not _DEPS.co_phien(request):
+            return _need_sign_in()
+        # Chạy ở thread riêng: phải đo dung lượng các thư mục đã cài (tai offline gần 1 GB), và
+        # trong lúc cài trang web gọi lại đường này 2 giây một lần.
+        return {'ok': True, 'tools': await asyncio.to_thread(optional_tools.danh_sach)}
 
     @router.post('/tools/optional/install')
     async def tools_install(request: Request):
-        """Cho việc tải chạy nền rồi trả về ngay.
+        """Khởi động việc tải ở nền rồi trả về ngay.
 
-        Một lần tải cả trăm MB mà bắt kết nối HTTP đợi đến xong thì trình duyệt sẽ tự cắt giữa
-        chừng và người dùng tưởng là lỗi. Tiến độ được lấy bằng cách gọi lại GET /tools/optional."""
-        if _DEPS.co_phien(request):
-            started = optional_tools.bat_dau_cai(await _requested_tool(request))
-            return _reply(started)
-        return _sign_in_required()
+        Bắt kết nối HTTP chờ một lần tải cả trăm MB thì trình duyệt sẽ tự ngắt giữa chừng, người
+        dùng lại tưởng hỏng. Muốn biết tiến độ thì gọi lại GET /tools/optional."""
+        if not _DEPS.co_phien(request):
+            return _need_sign_in()
+        return _as_reply(optional_tools.bat_dau_cai(await _tool_id(request)))
 
     @router.post('/tools/optional/remove')
     async def tools_remove(request: Request):
         if not _DEPS.co_phien(request):
-            return _sign_in_required()
-        outcome = optional_tools.go(await _requested_tool(request))
+            return _need_sign_in()
+        outcome = optional_tools.go(await _tool_id(request))
         if outcome.get('ok'):
-            # Bỏ công cụ rồi thì hub phải đọc lại danh sách, kẻo còn trỏ tới thứ đã mất.
+            # Công cụ đã gỡ thì hub phải nạp lại, kẻo còn trỏ tới thứ không còn nữa.
             _DEPS.lam_moi_hub()
-        return _reply(outcome)
+        return _as_reply(outcome)
 
     app.include_router(router)
     return router

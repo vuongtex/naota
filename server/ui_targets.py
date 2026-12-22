@@ -1,25 +1,25 @@
-"""Sidebar page and group names, and how SPOKEN words turn into the ids the dashboard knows.
+"""The sidebar's page and group ids, and the spoken words that lead to each of them.
 
-Why this lives in its own module: page names are looked up on TWO paths, and only one of them
-used to have the alias table.
-  - The main brain calls the `naota_ui` tool (system/plugins/naota-ui/plugin.py), which looks
-    names up.
-  - The VOICE brain writes a `NAOTA_UI: open_page ...` line itself and main.py hands it straight
-    to the dashboard (the Voice V2 shortcut). That path used to pass on whatever the model wrote,
-    so whenever the model said "công cụ" or "kỹ năng" instead of the English id the dashboard
-    answered "page does not exist".
+Two different paths open a page by name, and once only one of them knew the aliases:
+  - the main brain calls the `naota_ui` tool (system/plugins/naota-ui/plugin.py), which resolves
+    the name;
+  - the VOICE brain writes a `NAOTA_UI: open_page ...` line on its own, which main.py passes
+    straight to the dashboard (the Voice V2 shortcut). That path used to forward the model's
+    wording as is, so "công cụ" or "kỹ năng" instead of the English id got "page does not exist".
+Keeping the tables here gives both paths the same answer.
 
-The sidebar is in Vietnamese (Trợ lý, Kỹ năng, Quy trình, Công cụ), so the aliases must cover
-EXACTLY the words people see and read aloud: seeing "Công cụ" and saying "mở trang công cụ" has
-to land on the plugins page.
+The sidebar labels are Vietnamese (Trợ lý, Kỹ năng, Quy trình, Công cụ), so the aliases have to
+cover EXACTLY what people see and say: reading "Công cụ" and saying "mở trang công cụ" must reach
+the plugins page.
 
-The tables below keep double quotes and their line layout on purpose: the dashboard tests read
-this file as text and look for those exact pairs.
+The data tables keep double quotes and one-pair-per-entry layout deliberately, because the
+dashboard tests read this file as text and search for those exact pairs.
 """
 
 from __future__ import annotations
 
 import unicodedata
+from dataclasses import dataclass
 
 # fmt: off
 # Valid pages = RAIL_ITEMS in dashboard/console.js and PAGES in dashboard/ui-actions.js, in that
@@ -127,147 +127,165 @@ GROUP_ALIASES = {
 SCROLL_TARGETS = ("top", "bottom", "page_top", "page_bottom", "chat_top", "chat_bottom")
 # fmt: on
 
-# Aliases that match only when the WHOLE phrase (after stripping "mở", "trang"...) equals them,
-# never as a sub-phrase. Matching "nhom" inside a phrase would capture every sentence about a
-# sidebar group ("nhóm việc" -> Tasks, "nhóm code" -> Code) and break familiar commands.
+# An alias that only counts when it is the ENTIRE phrase left after the lead-in words are gone,
+# never as a piece of a longer phrase. Finding "nhom" inside a phrase would swallow every sentence
+# about a sidebar group ("nhóm việc" -> Tasks, "nhóm code" -> Code) and break commands people use.
 _WHOLE_PHRASE = {'nhom': 'teams'}
 
-# Lead-in words people put in front. Stripped REPEATEDLY: "mở trang kỹ năng" has two layers, and
-# stripping only one left "trang ky nang", which a two-word alias never matched (old bug).
-_PAGE_LEAD_INS = ('trang ', 'page ', 'mo ', 'open ', 'muc ', 'tab ', 'cho xem ', 'xem ', 'vao ')
-_GROUP_LEAD_INS = (
-    'nhom ',
-    'group ',
-    'muc ',
-    'phan ',
-    'mo ',
-    'open ',
-    'bung ',
-    'cho xem ',
-    'xem ',
+
+@dataclass(frozen=True)
+class _Vocabulary:
+    """Everything needed to turn a spoken phrase into one kind of id (a page or a group)."""
+
+    lead_ins: tuple  # words people put first ("mở", "trang"...), removed over and over
+    aliases: dict
+    valid: tuple
+
+
+# Lead-ins are stripped REPEATEDLY: "mở trang kỹ năng" has two of them, and removing only one left
+# "trang ky nang", which no two-word alias could match (an old bug).
+_PAGE_WORDS_IN = _Vocabulary(
+    lead_ins=tuple(f'{word} ' for word in ('trang', 'page', 'mo', 'open', 'muc', 'tab', 'cho xem',
+                                           'xem', 'vao')),
+    aliases=ALIASES,
+    valid=PAGES,
+)
+_GROUP_WORDS_IN = _Vocabulary(
+    lead_ins=tuple(f'{word} ' for word in ('nhom', 'group', 'muc', 'phan', 'mo', 'open', 'bung',
+                                           'cho xem', 'xem')),
+    aliases=GROUP_ALIASES,
+    valid=GROUPS,
 )
 
-_UP_WORDS = frozenset({'top', 'len', 'dau', 'tren', 'up', 'cung'})
-_DOWN_WORDS = frozenset({'bottom', 'xuong', 'cuoi', 'duoi', 'down', 'het'})
-# Words allowed alongside, so "scroll left" is still refused instead of quietly becoming
-# "bottom".
-_CHAT_WORDS = frozenset({'chat', 'hoi', 'thoai', 'tro', 'chuyen', 'tin', 'nhan'})
-_PAGE_WORDS = frozenset(
-    'page trang noi dung man hinh danh sach bang cua so pane khung list'.split()
-)
-_FILLER_WORDS = frozenset(
-    (
+
+def _words(text: str) -> frozenset:
+    return frozenset(text.split())
+
+
+# Scroll vocabulary. Anything outside it ("scroll left", "50%") is refused rather than quietly
+# read as "bottom".
+_TOWARD_TOP = _words('top len dau tren up cung')
+_TOWARD_BOTTOM = _words('bottom xuong cuoi duoi down het')
+_SCROLL_ALLOWED = (
+    _TOWARD_TOP
+    | _TOWARD_BOTTOM
+    | _words('chat hoi thoai tro chuyen tin nhan')
+    | _words('page trang noi dung man hinh danh sach bang cua so pane khung list')
+    | _words(
         'cuon scroll keo cai nay do dang xem giup ho minh em anh chi ban di ve toi o cho phan '
         'muc luon chut ti mot chuc mai tiep them nua va roi'
-    ).split()
+    )
 )
-_SCROLL_VOCABULARY = _UP_WORDS | _DOWN_WORDS | _CHAT_WORDS | _PAGE_WORDS | _FILLER_WORDS
-# Phrases that name the SCOPE. Matched as phrases (not loose words) because "khung chat" and
-# "khung nội dung" share "khung": splitting into words guesses wrong at once.
-_CHAT_PHRASES = ('chat', 'hoi thoai', 'tro chuyen', 'tin nhan', 'cuoc noi chuyen')
-_PAGE_PHRASES = (
-    'trang',
-    'page',
-    'noi dung',
-    'man hinh',
-    'danh sach',
-    'cua so',
-    'pane',
-    'bang',
-    'list',
+# Scope is decided by PHRASES, not single words: "khung chat" and "khung nội dung" both contain
+# "khung", so a word-by-word guess would be wrong straight away. Chat is checked before page.
+_SCOPE_PHRASES = (
+    ('chat', ('chat', 'hoi thoai', 'tro chuyen', 'tin nhan', 'cuoc noi chuyen')),
+    ('page', ('trang', 'page', 'noi dung', 'man hinh', 'danh sach', 'cua so', 'pane', 'bang',
+              'list')),
 )
-_CLOSE_WORDS = ('close', 'dong', 'thu', 'thu gon', 'gap')
+_SIDEBAR_CLOSE = frozenset({'close', 'dong', 'thu', 'thu gon', 'gap'})
 
 
 def khong_dau(s: str) -> str:
-    """Lowercase ASCII words: marks removed (đ -> d), punctuation turned into spaces."""
-    lowered = str(s or '').strip().lower().replace('đ', 'd')
-    decomposed = unicodedata.normalize('NFKD', lowered)
-    kept = (
-        char if char.isalnum() or char.isspace() else ' '
-        for char in decomposed
-        if not unicodedata.combining(char)
-    )
-    return ' '.join(''.join(kept).split())
+    """Fold text to lowercase ASCII words: accents dropped (đ becomes d), punctuation to spaces."""
+    text = unicodedata.normalize('NFKD', str(s or '').strip().lower().replace('đ', 'd'))
+    out = []
+    for char in text:
+        if unicodedata.combining(char):
+            continue
+        out.append(char if char.isalnum() or char.isspace() else ' ')
+    return ' '.join(''.join(out).split())
 
 
-def _strip_lead_ins(text: str, lead_ins) -> str:
-    """Remove any of `lead_ins` from the front, again and again until none is left."""
-    while True:
-        prefix = next((lead for lead in lead_ins if text.startswith(lead)), None)
-        if prefix is None:
-            return text
-        text = text[len(prefix) :].strip()
+def _without_lead_ins(text: str, lead_ins: tuple) -> str:
+    """Peel lead-in words off the front until none of them is left."""
+    stripped = True
+    while stripped:
+        stripped = False
+        for lead in lead_ins:
+            if text.startswith(lead):
+                text = text[len(lead):].strip()
+                stripped = True
+                break
+    return text
 
 
-def _phrases_longest_first(words: list):
-    """Every contiguous sub-phrase shorter than the whole, longest first, left to right."""
-    for size in range(len(words) - 1, 0, -1):
-        for start in range(len(words) - size + 1):
-            yield ' '.join(words[start : start + size])
+def _candidates(phrase: str):
+    """The phrase itself, then every shorter run of its words: longest first, left to right."""
+    yield phrase
+    words = phrase.split()
+    for length in range(len(words) - 1, 0, -1):
+        for first in range(len(words) - length + 1):
+            yield ' '.join(words[first:first + length])
 
 
-def _lookup(text: str, table: dict, valid) -> str:
-    """Try the whole phrase first, then the longest sub-phrases ("trang viec kanban" -> "kanban")."""
-    for phrase in (text, *_phrases_longest_first(text.split())):
-        if phrase in valid:
-            return phrase
-        if phrase in table:
-            return table[phrase]
+def _match(phrase: str, vocab: _Vocabulary) -> str:
+    """The first candidate that is a valid id or a known alias ("trang viec kanban" -> "kanban")."""
+    for candidate in _candidates(phrase):
+        if candidate in vocab.valid:
+            return candidate
+        hit = vocab.aliases.get(candidate)
+        if hit is not None:
+            return hit
     return ''
 
 
 def resolve_page(target: str) -> str:
-    """A valid page id, or ""."""
-    spoken = _strip_lead_ins(khong_dau(target), _PAGE_LEAD_INS)
-    exact = _WHOLE_PHRASE.get(spoken)
-    if exact is not None:
-        return exact
-    return _lookup(spoken, ALIASES, PAGES)
+    """The page id the phrase names, or ""."""
+    phrase = _without_lead_ins(khong_dau(target), _PAGE_WORDS_IN.lead_ins)
+    if phrase in _WHOLE_PHRASE:
+        return _WHOLE_PHRASE[phrase]
+    return _match(phrase, _PAGE_WORDS_IN)
 
 
 def resolve_group(target: str) -> str:
-    """A valid sidebar group id, or ""."""
-    spoken = _strip_lead_ins(khong_dau(target), _GROUP_LEAD_INS)
-    as_id = spoken.replace(' ', '_')
-    if as_id in GROUPS:
-        return as_id
-    return _lookup(spoken, GROUP_ALIASES, GROUPS)
+    """The sidebar group id the phrase names, or ""."""
+    phrase = _without_lead_ins(khong_dau(target), _GROUP_WORDS_IN.lead_ins)
+    underscored = phrase.replace(' ', '_')
+    return underscored if underscored in GROUPS else _match(phrase, _GROUP_WORDS_IN)
 
 
 def scroll_hop_le(target: str) -> bool:
-    """Accept only words ABOUT SCROLLING. Unknown words (left, right, 50%) are refused right here
-    on the server."""
+    """True only for phrases made entirely of scrolling words. Anything else (left, right, 50%)
+    is turned down here on the server."""
     words = khong_dau(target).split()
-    return bool(words) and all(word in _SCROLL_VOCABULARY for word in words)
+    return bool(words) and _SCROLL_ALLOWED.issuperset(words)
 
 
 def resolve_scroll(target: str) -> str:
-    """One of SCROLL_TARGETS, or "" when the phrase is not a scroll command."""
-    folded = khong_dau(target)
-    if not scroll_hop_le(folded):
+    """One of SCROLL_TARGETS, or "" when the phrase is not about scrolling."""
+    phrase = khong_dau(target)
+    if not scroll_hop_le(phrase):
         return ''
-    words = set(folded.split())
-    upward = bool(words & _UP_WORDS) and not words & _DOWN_WORDS
-    direction = 'top' if upward else 'bottom'
-    if any(phrase in folded for phrase in _CHAT_PHRASES):
-        return f'chat_{direction}'
-    if any(phrase in folded for phrase in _PAGE_PHRASES):
-        return f'page_{direction}'
-    return direction
+    words = set(phrase.split())
+    goes_up = bool(words & _TOWARD_TOP) and not (words & _TOWARD_BOTTOM)
+    edge = 'top' if goes_up else 'bottom'
+    for scope, phrases in _SCOPE_PHRASES:
+        if any(part in phrase for part in phrases):
+            return f'{scope}_{edge}'
+    return edge
+
+
+def _sidebar_state(raw: str) -> str:
+    return 'close' if khong_dau(raw) in _SIDEBAR_CLOSE else 'open'
+
+
+def _file_path(raw: str) -> str:
+    return raw.replace('\\', '/').lstrip('./')
+
+
+_NORMALISERS = {
+    'open_page': resolve_page,
+    'open_group': resolve_group,
+    'scroll': resolve_scroll,
+    'open_file': _file_path,
+    'sidebar': _sidebar_state,
+}
 
 
 def normalize_target(action: str, target: str) -> str:
-    """Bring a target into the form the dashboard accepts (ui-actions.js takes canonical ids only)."""
+    """Rewrite ``target`` into the canonical form the dashboard takes (ui-actions.js accepts
+    canonical ids only). Actions without a rule pass the trimmed target through."""
     raw = str(target or '').strip()
-    if action == 'open_page':
-        return resolve_page(raw)
-    if action == 'open_group':
-        return resolve_group(raw)
-    if action == 'scroll':
-        return resolve_scroll(raw)
-    if action == 'open_file':
-        return raw.replace('\\', '/').lstrip('./')
-    if action == 'sidebar':
-        return 'close' if khong_dau(raw) in _CLOSE_WORDS else 'open'
-    return raw
+    rule = _NORMALISERS.get(action)
+    return rule(raw) if rule is not None else raw
