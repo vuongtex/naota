@@ -341,7 +341,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         self.assertEqual(prepared_dir.validate(receipt), manifest)
         task = json.loads(operation_profile.operation_user_prompt(manifest))['compose_task']
         self.assertEqual(task['evidence_projection'], manifest['data'])
-        self.assertIn('checkpoint 1 of 1', task['round_brief'])
+        self.assertIn('# Settle one skill\n', task['round_brief'])
         self.assertEqual(
             native_wire._identity('operation', receipt),
             {key: receipt[key] for key in IDENTITY_KEYS},

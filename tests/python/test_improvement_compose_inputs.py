@@ -257,7 +257,7 @@ class ComposeInputTests(unittest.TestCase):
 
         rendered = json.loads(compose_protocol.render_compose_input(projection))
         self.assertEqual(rendered['evidence_projection'], projection)
-        self.assertIn('checkpoint 1 of 1', rendered['round_brief'])
+        self.assertIn('# Settle one skill\n', rendered['round_brief'])
         self.assertEqual(built['input_hash'], IM._hash(projection))
         self.assertEqual(built['input_blob_hash'], built['input_hash'])
         stored_projection = json.loads(genuine_read(brain_id, built['input_blob_hash']))

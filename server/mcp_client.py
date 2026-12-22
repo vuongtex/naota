@@ -179,16 +179,13 @@ def _json_or(text, fallback):
     return _attempt(lambda: json.loads(text), fallback, json.JSONDecodeError)
 
 
-# Every error text that leaves this module goes through here, an HTTP rejection body included, so it is
-# masked at the moment it is recorded and before it is cut.
 def _shown_error(text, limit=300, keep_end=False) -> str:
-    """Error text with credentials masked, then cut to `limit` characters.
+    """Error text from an outside connection, made safe to show: secrets masked, length capped.
 
-    MCP failures quote what the server or the child process said: a 401 body that echoes the key,
-    a stack trace printing `GITHUB_TOKEN=...`, a URL carrying `?api_key=`. That text reaches the
-    model, the Connections page and the log. Masking comes before the cut: a cut through the
-    middle of a key leaves a stub too short for any pattern, which would then go out unmasked.
-    `keep_end` keeps the tail instead (a traceback names its cause on the last line)."""
+    Whatever the model, the Connections page and the log show of such an error passes through here.
+    Masking comes first because it recognises a key only when it sees all of it; half a key left by
+    a cut would get past. `keep_end` keeps the last `limit` characters instead of the first, since a
+    Python traceback names the error on its last line."""
     clean = secret_redact.redact_secrets(str(text or ''))
     if len(clean) <= limit:
         return clean

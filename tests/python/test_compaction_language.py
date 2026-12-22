@@ -35,7 +35,7 @@ chunk = [
 rule = compaction._language_rule(chunk)
 check(
     "the rule keys on the User lines, not Naota's",
-    "'User:'" in rule and 'KHÔNG theo' in rule and "'Naota:'" in rule,
+    '"User:" lines' in rule and 'Ignore the language of' in rule and '"Naota:" lines' in rule,
 )
 check("the rule quotes the user's latest own words", 'And what about the ads budget?' in rule, rule)
 check(
@@ -43,14 +43,31 @@ check(
     'FILE ĐANG MỞ' not in compaction._language_rule(chunk[:3]),
     compaction._language_rule(chunk[:3]),
 )
-check('names, paths and code are not translated', 'không dịch' in rule)
+check(
+    'an older real message beats a block that is all app text',
+    'How did the shop do' in compaction._language_rule(chunk[:3]),
+)
+switched = [
+    {'role': 'user', 'content': 'Cho anh xem doanh thu tháng này'},
+    {'role': 'user', 'content': '[FILE ĐANG MỞ: a.md]\n\nNow summarise this file please'},
+    {'role': 'user', 'content': 'ok'},
+]
+check(
+    'a switch of language is followed, also behind an app block and a closing "ok"',
+    compaction._language_rule(switched).endswith('"Now summarise this file please"'),
+    compaction._language_rule(switched),
+)
+check('names, paths and code are not translated', 'Copy names, file paths' in rule)
 check(
     'the sample is bounded',
     len(compaction._language_rule([{'role': 'user', 'content': 'x' * 5000}])) < 800,
 )
 check(
     'a segment with no user words falls back to its dominant language',
-    'không có lời User' in compaction._language_rule([{'role': 'assistant', 'content': 'ok'}]),
+    all(
+        'main language of the new part' in compaction._language_rule(part)
+        for part in ([{'role': 'assistant', 'content': 'ok'}], [{'role': 'user', 'content': None}])
+    ),
 )
 
 SEEN = []
@@ -65,7 +82,7 @@ asyncio.run(compaction._summarize('', chunk, 'p', 'k', 'm', fake_stream))
 prompt = SEEN[-1]
 check(
     'the summary prompt ends with the language rule',
-    prompt.rstrip().endswith('>>>') and prompt.rstrip().endswith(rule.rstrip()),
+    prompt.rstrip().endswith(rule.rstrip()),
     prompt[-200:],
 )
 

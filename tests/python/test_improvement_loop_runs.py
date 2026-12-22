@@ -16,7 +16,7 @@ SLUG = 'doi-soat'
 FRONTMATTER = '---\nname: doi-soat\ndescription: Doi soat don hang\ngroup: Finance\n---\n'
 SKILL = FRONTMATTER + 'Match codes and answer JSON.\n'
 LEARNED_RULE = 'RULE-A'
-# What a run costs in engine calls for 4 tuning and 12 sealed cases (see estimate_calls).
+# The most a run costs in engine calls for 4 tuning and 12 sealed cases (see estimate_calls).
 EXPECTED_CALLS = 4 * 4 + 3 + 4 * 12
 
 
@@ -140,7 +140,7 @@ class LoopRunTests(unittest.TestCase):
         run_id = launched['run_id']
         run = self.runs.get(self.brain_key, run_id)
         summary = (run['state'], run['result']['chosen'], run['result']['report']['verdict'])
-        self.assertEqual(summary, ('done', 'c1', 'helped'))
+        self.assertEqual(summary, ('done', 'v1', 'helped'))
         # The improver only ever saw the body, never the frontmatter.
         leaked = [
             text for text in self.seen if 'name: doi-soat' in text or 'group: Finance' in text
@@ -160,6 +160,34 @@ class LoopRunTests(unittest.TestCase):
         self.assertEqual(backup.read_bytes().decode('utf-8'), SKILL)
         with self.assertRaisesRegex(PermissionError, 'nothing_to_apply'):
             self.runs.apply(self.brain_key, run_id)
+
+    def test_a_run_stored_with_older_version_names_still_shows_and_applies(self):
+        seed_examples(self.brain)
+        names = ['base', 'inv1', 'dom1', 'c1']
+        old = self.started_run('start-old')
+        text = f'{SKILL}\nAlways apply {LEARNED_RULE}.'
+        old.update(
+            progress=[{'kind': 'rolled', 'version': name, 'rows': 4, 'mean': 1.0} for name in names]
+        )
+        old['result'].update(
+            chosen='c1',
+            chosen_text=text,
+            tuning={name: float(name != 'base') for name in names},
+            notes=dict.fromkeys(names[1:], 'changed'),
+            version_hashes=dict.fromkeys(names, 'a' * 64),
+        )
+        self.runs._store(self.brain_key, old)
+
+        reopened = self.runs_without_worker()
+        self.assertEqual(reopened.get(self.brain_key, old['run_id']), old)
+        shown = reopened.status(self.brain_key, SLUG)['runs'][0]
+        self.assertEqual(shown['progress'][-1]['version'], 'c1')
+        self.assertEqual(shown['result']['chosen'], 'c1')
+        # Its sealed families still count as spent, and Apply still works.
+        spent = R.consumed_families(reopened._runs(self.brain_key), SLUG)
+        self.assertEqual(spent, frozenset(old['sealed_families']))
+        self.assertTrue(reopened.apply(self.brain_key, old['run_id'])['applied'])
+        self.assertIn(LEARNED_RULE, self.skill.read_text(encoding='utf-8'))
 
     def test_owner_editing_the_skill_mid_run_blocks_apply(self):
         seed_examples(self.brain)

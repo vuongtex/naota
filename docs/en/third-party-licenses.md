@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](../giay-phep-ben-thu-ba.md) · **English***
 
-NAOTA's own code belongs to Hoàng Ngọc Vương ([LICENSE](../../LICENSE)). This page lists everything made by others that NAOTA uses: its name, its licence, where it sits, and what NAOTA does to respect that licence. Checked on 2026-12-22 from each package's own metadata and licence files and from the authors' official pages.
+NAOTA is made and owned by Hoàng Ngọc Vương ([LICENSE](../../LICENSE)), except the parts made by others, which keep their own licences. This page lists the parts we know of: the name, the licence, where it sits, and what NAOTA does to respect that licence. If something is missing, tell us on GitHub Issues and we will add it. Checked on 2026-12-23 from each package's own metadata and licence files and from the authors' official pages.
 
 There are three groups, and the difference is **who brings the software to your machine**:
 
@@ -17,7 +17,9 @@ There are three groups, and the difference is **who brings the software to your 
 | Alpine.js, force-graph, three.js, xterm.js, Tabler and Lucide icons, provider logos | MIT, ISC, CC0 | Full list with copyright lines: [dashboard/vendor/LICENSES.md](../../dashboard/vendor/LICENSES.md) |
 | Be Vietnam Pro, Montserrat, Oswald fonts | SIL OFL 1.1 | `dashboard/fonts/OFL.txt` |
 | CMUdict pronunciation dictionary | CMU BSD-2-Clause style | `server/data_phien_am/LICENSE-cmudict` |
-| Code adapted from Hermes Agent | MIT | [third_party/hermes-agent](../../third_party/hermes-agent/NOTICE.md) |
+| Some code adapted from Hermes Agent (Nous Research) | MIT | In the current code. File by file: [NOTICE](../../third_party/hermes-agent/NOTICE.md) |
+| Some code adapted from Harness2 (Google Research) | Apache-2.0 | In releases up to 1.174.0. Removed or written anew since, apart from a few short labels that stored data depends on: [NOTICE](../../third_party/harness2/NOTICE.md) |
+| Some code adapted from OpenMuse | MIT | In releases up to 1.174.0, written anew since: [NOTICE](../../third_party/openmuse/NOTICE.md) |
 | KaTeX, Mermaid (loaded from a CDN for formulas and diagrams) | MIT | Not in the repository; the browser loads them at run time |
 | turndown 7.2.0, turndown-plugin-gfm 1.0.2 (loaded from a CDN when the visual note editor saves) | MIT, Copyright (c) 2017 Dom Christie | Not in the repository; the browser loads them at run time |
 

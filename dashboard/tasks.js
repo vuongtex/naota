@@ -364,7 +364,7 @@
 				mode: 'do',
 				raw: w,
 			});
-			if (Number(w.fail_streak || 0) > 0)
+			if (Number(w.failures || 0) > 0)
 				fails.push({
 					id: `wf:${w.id}`,
 					ref: `w:${w.id}`,

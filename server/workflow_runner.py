@@ -333,32 +333,27 @@ def _owner_rule_note() -> str:
     )
 
 
-# Learning while working: a lesson names the
-# situation, the action and what THIS run showed. `lesson_format` drops a line with no evidence,
-# and the rule says so out loud: a model that knows guesses are thrown away stops guessing.
+# Goes into every assistant's prompt, so each sentence has to earn its place. The model only
+# proposes a lesson; Naota checks its three parts and does the writing. The example sits inside a
+# sentence, never at the start of a line, so it cannot be read back as a real lesson.
 _LESSON_RULE = (
-    '\n# Learning while you work\n'
-    'When this task taught you something REUSABLE for this role (a better way to work, a '
-    "mistake to avoid, a fact about the owner's setup you checked), end your answer with at "
-    'most 2 separate lines, each exactly:\n'
-    '`NAOTA_LESSON: when: <the kind of situation it applies to> | do: <what to do, concrete '
-    'enough to apply and check> | evidence: <what you saw in THIS run that shows it: a tool '
-    "result, an error, the owner's correction, a check that failed or passed>`\n"
-    '- A line without real evidence from this run is discarded, so never guess. A verified '
-    "fact beats a procedure for finding it again: `when: reading this shop's POS export | do: "
-    'use column Net, Gross is before discount | evidence: Gross minus Net equalled the '
-    'discount total`.\n'
-    '- Aim between too general (`do: be careful`) and too narrow (`do: the fee is 250 since '
-    'Jan 1`). Write the situation as a pattern that can come back on another task, not as this '
-    "task's facts.\n"
-    '- Naota stores the line in the `## Bài học (tự học)` section of the memory file above: '
-    'the same situation and action count as one lesson, and only the newest {cap} are kept. '
-    'Nothing reusable learned: write no NAOTA_LESSON, and '
-    'never repeat a lesson already in memory.\n'
-    "- Do NOT edit the memory file yourself: outside that section it is the owner's (when the "
-    'owner asks for an edit, use `naota_improve` op=save).\n'
+    '\n# A lesson for next time\n'
+    'When this turn taught you something that would help this role with a DIFFERENT job (a way of '
+    "working, or a checked fact about the owner's business), end your answer with one line of its "
+    'own: `NAOTA_LESSON: when: <how to recognise the situation> | do: <the step to take> | '
+    'evidence: <what you saw in this turn>`. Example of the three parts: "when: a Zalo customer '
+    'asks if an item is in stock | do: open the stock sheet before answering | evidence: the sheet '
+    'showed size M sold out while the post still offered it".\n'
+    '- Nothing worth keeping? Leave the line out; most turns need none.\n'
+    '- `evidence` is something you really saw: a tool result, a figure, a correction from the '
+    'owner. Naota drops a line that has none, so do not fill it with a guess.\n'
+    "- At most 2 lines per answer, each under 300 characters, in the owner's language. Skip a "
+    'lesson your memory already holds, unless you have new evidence; then keep its `when` and `do` '
+    'word for word.\n'
+    '- Naota stores the line itself (the owner does not see it in the answer) and keeps the latest '
+    '{cap} lessons. Leave the memory file alone; if the owner asks you to change it, use '
+    '`naota_improve` op=save.\n'
 )
-
 # Sent to EVERY agent, in chat and in workflow steps alike. It comes from a real chat: a
 # specialist refused to upload a file as "outside its role", told the owner to copy the command
 # to another agent, then made up a hand-over to a colleague who does not exist and promised to

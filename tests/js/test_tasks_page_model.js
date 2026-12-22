@@ -175,7 +175,7 @@ const src = {
         interval_min: 60,
         status: 'active',
         next_at: at(30, 11),
-        fail_streak: 2,
+        failures: 2,
         last_error: 'timeout',
       },
     ],
