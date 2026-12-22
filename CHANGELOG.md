@@ -6,6 +6,17 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.171.0] - 2026-12-22
+### Cải thiện
+- **Mã của NAOTA được viết lại thêm một lượt nữa**: plugin, kỹ năng hệ thống, bộ cài, bộ kiểm và công cụ dòng lệnh. Bạn dùng y như cũ.
+- **Chữ trên giao diện rõ hơn.** Hơn một nghìn câu ngắn được viết lại. Hai nút cùng làm một việc (kết nối kênh mới) giờ cùng một tên, thông báo việc chạy nền xong nói đúng như thẻ của nó.
+
+### Sửa lỗi
+- **Tự khởi động trên Mac không còn ghi hỏng file cài đặt** khi đường dẫn có dấu `&`, `<` hay `>` và máy dùng bash bản mới.
+
+### Bảo mật
+- **File bí mật được chặn chặt hơn.** Ảnh Docker không mang theo bất kỳ kho dữ liệu SQLite nào trong thư mục máy chủ, và công cụ dòng lệnh `naota` tạo file cấu hình chỉ chủ máy đọc được ngay từ đầu.
+
 ## [1.170.0] - 2026-12-22
 ### Cải thiện
 - **Mã của NAOTA được viết lại thêm một lượt bằng lời riêng**: máy chủ, giao diện, plugin, tài liệu, bộ kiểm và script cài đặt. Bạn dùng y như cũ. Không đổi tên nút hay khung nào, nên file `theme.css` tự làm vẫn chạy như trước.
