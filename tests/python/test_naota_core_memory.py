@@ -287,23 +287,23 @@ check(
 )
 check('6 profile: GET /profile reads it back', http.get('/profile').json()['text'].startswith(CALL_ME))
 
-# Issue #1349: the token-saving prompt levels drop the memory index but must keep the profile.
+# The token-saving prompt levels drop the memory index but must keep the profile.
 no_index = main.build_system_prompt(str(BRAIN), include_memory=False)
 check(
-    '6 #1349: without the memory index the profile is still there',
+    '6 without the memory index the profile is still there',
     CALL_ME in no_index and MEMORY_HEAD not in no_index,
 )
 tiny = main.build_adaptive_source_prompt(str(BRAIN), include_memory=False, include_skills=False)
-check('6 #1349: the small adaptive prompt has the profile', CALL_ME in tiny and PROFILE_HEAD in tiny)
+check('6 the small adaptive prompt has the profile', CALL_ME in tiny and PROFILE_HEAD in tiny)
 tiny_mem = main.build_adaptive_source_prompt(str(BRAIN), include_memory=True, include_skills=False)
 fallback = '# Memory fallback'
 check(
-    '6 #1349: on the small prompt the profile is before any memory fallback',
+    '6 on the small prompt the profile is before any memory fallback',
     CALL_ME in tiny_mem
     and (fallback not in tiny_mem or tiny_mem.index(PROFILE_HEAD) < tiny_mem.index(fallback)),
 )
 check(
-    '6 #1349: the profile header shows up exactly once',
+    '6 the profile header shows up exactly once',
     no_index.count(PROFILE_HEAD) == 1 and tiny.count(PROFILE_HEAD) == 1,
 )
 
@@ -314,7 +314,7 @@ lean_prompts = (
     main.build_adaptive_source_prompt(str(BRAIN), include_memory=False, include_skills=False),
 )
 check(
-    '6 #1349: blank profile, no header in the lean prompts either',
+    '6 blank profile, no header in the lean prompts either',
     all(PROFILE_HEAD not in text for text in lean_prompts),
 )
 check(

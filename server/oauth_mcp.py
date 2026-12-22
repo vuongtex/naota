@@ -248,7 +248,7 @@ async def _public_https_url(url):
     """True when `url` is https on the default port, names an ASCII DNS host (no IP literal, no user info)
     and every address that host resolves to is public.
 
-    This guards fetching a `resource_metadata` hint that lives on another host (#1343). Requiring https
+    This guards fetching a `resource_metadata` hint that lives on another host. Requiring https
     rules out the plain-http metadata and loopback services an SSRF aims at, and the certificate is
     checked against the hinted name; the address check covers an internal host holding a real
     certificate. The issuer metadata `_discover` fetches afterwards is not checked here (that request is
@@ -323,7 +323,7 @@ def _metadata_hint(challenge):
 
 
 async def _metadata_from_hint(client, reply, url, hint):
-    """Resource metadata named by the server's hint, under the SSRF rules (#1343); None when unusable.
+    """Resource metadata named by the server's hint, under the SSRF rules; None when unusable.
 
     A hint on the MCP url's own host is fetched as is. A hint on another host is fetched only under the
     guards of the second branch.
@@ -447,7 +447,7 @@ async def _discover(url):
 # `scopes_supported` of the protected resource metadata (RFC 9728), and only then the sign-in server's
 # list. A scope the provider refused once (`blocked_scopes`, recorded on invalid_scope) is dropped from
 # every source; `scope_omit` means send no scope at all.
-# #1343: a connection set to read-only (`perm` "readonly") does not ask for the write scope the menu
+# A connection set to read-only (`perm` "readonly") does not ask for the write scope the menu
 # offers (impact.com: `mcp:read`, `mcp:write`), so the provider itself refuses writes; the hub's check on
 # tool names stays the main guard. At read-only two rules drop a scope, and only while a scope other than
 # a sign-in one (openid, profile, email, offline_access) remains, so a server whose only working scope is
@@ -652,7 +652,7 @@ def _keyed_alternatives(conn) -> list:
 def _sign_in_refused(conn, redirect_uri, redirect_refused, detail):
     """What to tell the owner when the server registers no client for Naota.
 
-    Meta Ads is named only for Meta Ads: before #2289 every connector, Webcake included, was told Meta
+    Meta Ads is named only for Meta Ads: before this, every connector, Webcake included, was told Meta
     was rolling out its beta.
     """
     if redirect_refused:

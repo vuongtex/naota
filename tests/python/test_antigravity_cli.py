@@ -661,7 +661,7 @@ check(
 )
 check(
     'CANARY: KHÔNG tạo `.antigravitycli/mcp_config.json` (đường project-local bị agy bỏ qua,'
-    ' và file rỗng làm bộ đọc 1.x nổ - issue #60/#252)',
+    ' và file rỗng làm bộ đọc 1.x nổ - google-antigravity/antigravity-cli#60 và #252)',
     not (brain / '.antigravitycli' / 'mcp_config.json').exists(),
 )
 
@@ -770,7 +770,7 @@ check(
 hub_source = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     'hub trả danh sách rỗng cho resources/prompts thay vì -32601 (client khó tính vẫn'
-    ' giữ kết nối - issue #71)',
+    ' giữ kết nối - google-antigravity/antigravity-cli#71)',
     all(
         any(quote + method + quote in hub_source for quote in ('"', "'"))
         for method in ('resources/list', 'prompts/list')

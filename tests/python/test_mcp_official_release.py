@@ -8,8 +8,8 @@ Guarded here:
 1. Each built-in connector started with npx or uvx gets its MCP from npm or PyPI and ends the
    package with `@latest`. A bare name will not do: npx and uvx keep using whatever version a
    machine cached first, so two machines would run two versions for good. The single exception
-   has to explain itself in `ngoai_le_ban_chinh_thuc`: Zalo no longer follows upstream; Naota
-   is moving to its own CLI and only zca-js keeps following official releases. Until then it
+   has to explain itself in `ngoai_le_ban_chinh_thuc`: Zalo no longer runs a release from npm;
+   Naota is moving to its own CLI and only zca-js keeps following official releases. Until then it
    runs the untouched zalo-agent-cli 1.6.2, whose formats Naota reads directly, so its three
    pins (catalog, zalo_cli.py, zalo_login.py) must agree. naota-store/tools/ban_chinh_thuc.py
    applies the same rule to the store.
@@ -103,8 +103,8 @@ def official_latest_release():
     zalo = catalog_entry('zalo')
     zalo_package = package_of('npx', zalo['args'])
     check(
-        'Zalo is the documented exception and says it no longer follows upstream',
-        'KHÔNG đi theo bản gốc' in str(zalo.get('ngoai_le_ban_chinh_thuc') or ''),
+        'Zalo is the documented exception and says it no longer runs a release from npm',
+        'KHÔNG chạy bản chính thức trên npm' in str(zalo.get('ngoai_le_ban_chinh_thuc') or ''),
     )
     check(
         'Zalo MCP, zalo_cli and zalo_login pin the SAME CLI version',

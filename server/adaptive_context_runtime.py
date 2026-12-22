@@ -169,7 +169,7 @@ class AdaptiveContextPlan:
     rejection_message: str = ''
     # When the caller asks for `stable_system=True`, the part that changes each turn (state,
     # recalled memory, chosen skill) stays out of `system_prompt` and comes back here, to be
-    # placed before the user message (#1329).
+    # placed before the user message.
     turn_context: str = ''
 
 
@@ -554,7 +554,7 @@ class AdaptiveContextCanary:
     ) -> AdaptiveContextPlan:
         """Compile the context for one turn, or explain why the legacy path is taken.
 
-        `stable_system` (#1329): the lane caches the system prompt as a single block, so
+        `stable_system`: the lane caches the system prompt as a single block, so
         `system_prompt` has to be the same across new chats and the changing part is returned in
         `turn_context`.
 
@@ -704,7 +704,7 @@ class AdaptiveContextCanary:
             return _legacy('compiled_system_missing', per_source, compiler_report=report)
         per_turn = ''
         if turn.stable_system and capsule.stable_system:
-            # #1329: hand back the part that is the same across new chats; the rest goes along
+            # Hand back the part that is the same across new chats; the rest goes along
             # with the user message.
             system_text, per_turn = capsule.stable_system, capsule.turn_context
 

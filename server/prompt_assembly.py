@@ -365,7 +365,7 @@ def _agent_assets_block(brain: str, meta: dict) -> str:
 
 # ---- The turn's own context: what changes on every message ----
 # A stable prompt holds a pointer to the per-message header instead of the time itself; the
-# wording is context_compiler's (#1329), guaranteeing the token-saving path writes the same line.
+# wording is context_compiler's, guaranteeing the token-saving path writes the same line.
 _STABLE_CLOCK_NOTE = context_compiler.STABLE_CLOCK_NOTE
 
 
@@ -384,7 +384,7 @@ def _cold_reason(cold, rotated=False, lost=False) -> str:
 
 def _with_turn_context(cli, plan, prompt, sysprompt):
     """(prompt, system prompt) of a Claude Code turn, with the plan's per-turn context where the
-    model will read it (#1329).
+    model will read it.
 
     That context (conversation state, recalled memory, the chosen skill) is new on every message.
     In the system prompt it made each new chat rewrite the whole cached block, so it now opens the
@@ -701,7 +701,7 @@ def build_adaptive_source_prompt(
              "The MCP Hub and the tool gateway are the source of live capabilities. Call only the "
              "tools provided; never invent tools, live data or action results.",
              where,
-             # #1349: the owner's profile is always in, whatever include_memory says (as in
+             # The owner's profile is always in, whatever include_memory says (as in
              # build_system_prompt), and ahead of the memory fallback so it wins a conflict.
              memory_control.profile_block().strip()]
     parts.append(memory_fallback() if include_memory else "")

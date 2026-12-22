@@ -1,9 +1,9 @@
-"""Inbox polling no longer pulls the channel list on every 5-second tick (follow-up to #1999).
+"""Inbox polling no longer pulls the channel list on every 5-second tick.
 
     python tests/run.py inbox_tick_channels
 
-Runs offline. The first page of GET /conversations carries the channel list: labels, forms and,
-since #1999, the network logos of every channel a Store pack provides. That list changes only when
+Runs offline. The first page of GET /conversations carries the channel list: labels, forms and
+the network logos of every channel a Store pack provides. That list changes only when
 a pack is installed, yet each tick of the inbox downloaded it again. What is checked:
 1. without any extra parameter the first page still has `channels` (page load and other callers
    are unaffected);

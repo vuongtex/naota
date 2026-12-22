@@ -8722,7 +8722,7 @@ ${sectionIcons}
 			'</button></div>'
 		);
 	}
-	// #2289: the provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
+	// The provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
 	function openOauthPaste(node, info) {
 		if (!info || !info.paste) return false;
 		window.NaotaNapCham.goi('oauthpaste', () =>

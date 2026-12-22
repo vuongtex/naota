@@ -1,4 +1,4 @@
-"""The extracted upstream compose function and the body validator, run for real.
+"""The compose round text and the body validator, run for real.
 
 No model is called and no authority is claimed by anything produced here.
 """
@@ -30,7 +30,7 @@ class ComposeProtocolTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(
             importlib.util.find_spec('improvement_compose_protocol'),
-            'Actual bounded upstream compose adapter is absent',
+            'The bounded compose adapter is absent',
         )
         self.protocol = importlib.import_module('improvement_compose_protocol')
         # CRLF line endings and a Vietnamese line prove bytes survive untouched.
@@ -147,12 +147,12 @@ class ComposeProtocolTests(unittest.TestCase):
             json.dumps(answer, ensure_ascii=False), projection
         )
 
-    def test_actual_upstream_function_is_called_once_at_checkpoint_one_and_authorized_content_unchanged(
+    def test_actual_round_function_is_called_once_at_checkpoint_one_and_authorized_content_unchanged(
         self,
     ):
-        vendor = importlib.import_module('improvement_harness2_compose')
+        round_mod = importlib.import_module('improvement_round_text')
         untouched = copy.deepcopy(self.data)
-        with patch.object(vendor, 'compose_round', wraps=vendor.compose_round) as round_spy:
+        with patch.object(round_mod, 'compose_round', wraps=round_mod.compose_round) as round_spy:
             rendered = json.loads(self.protocol.render_compose_input(self.data))
         round_spy.assert_called_once()
         self.assertEqual(round_spy.call_args.kwargs, {'t': 1, 'k': 1})
@@ -397,11 +397,11 @@ class ComposeProtocolTests(unittest.TestCase):
         self.assertEqual(rendered['evidence_projection'], self.data)
 
     def test_compose_round_text_follows_the_round_and_the_registered_surface(self):
-        vendor = importlib.import_module('improvement_harness2_compose')
+        round_mod = importlib.import_module('improvement_round_text')
         brief = SimpleNamespace(work='  Fix the invoice skill.\n', domain_guidance='')
-        first_and_last = vendor.compose_round(brief, 'naota_body', t=1, k=1)
-        middle = vendor.compose_round(brief, SimpleNamespace(name='naota_body'), t=2, k=3)
-        focused = vendor.compose_round(
+        first_and_last = round_mod.compose_round(brief, 'naota_body', t=1, k=1)
+        middle = round_mod.compose_round(brief, SimpleNamespace(name='naota_body'), t=2, k=3)
+        focused = round_mod.compose_round(
             SimpleNamespace(work='W', domain_guidance=' Tax rules. '), 'naota_body', t=3, k=3
         )
         for text in (first_and_last, middle, focused):
@@ -434,9 +434,9 @@ class ComposeProtocolTests(unittest.TestCase):
 
         for unknown in ('other', SimpleNamespace(name='codex')):
             with self.assertRaisesRegex(ValueError, 'no prompt surface'):
-                vendor.compose_round(brief, unknown, t=1, k=1)
+                round_mod.compose_round(brief, unknown, t=1, k=1)
         with self.assertRaises(TypeError):
-            vendor._SURFACE_TEXTS['other'] = vendor._SURFACE_TEXTS['naota_body']
+            round_mod._SURFACE_TEXTS['other'] = round_mod._SURFACE_TEXTS['naota_body']
 
 
 if __name__ == '__main__':

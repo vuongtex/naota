@@ -42,7 +42,7 @@ def check(label, passed, info=''):
 DAY = 86400
 # an hour past midnight, so "the same day" can only mean one thing
 T0 = (int(time.time()) // DAY) * DAY + 3600
-BRAIN = '/tmp/brains/Minh Quy'
+BRAIN = '/tmp/brains/Chi Hanh'
 K = tp.key(BRAIN)
 
 
@@ -72,7 +72,7 @@ check(
 )
 check(
     "the owner sees the brain's folder name",
-    tp.brain_name(K) == 'Minh Quy' == tp.brain_name(K + tp.BOT_SUFFIX),
+    tp.brain_name(K) == 'Chi Hanh' == tp.brain_name(K + tp.BOT_SUFFIX),
 )
 tp.note_run('', 'x__a', 100)
 tp.note_search('')
@@ -163,7 +163,7 @@ check(
 change = changes[0]
 check(
     'the change names the brain and the tools that were added',
-    change['brain'] == 'Minh Quy'
+    change['brain'] == 'Chi Hanh'
     and change['added'] == list(tp.pinned(K))
     and change['removed'] == []
     and not change['bot'],
@@ -198,7 +198,7 @@ report = tp.status()
 check(
     'status shows the pins and the counters for each brain',
     len(report) == 1
-    and report[0]['brain'] == 'Minh Quy'
+    and report[0]['brain'] == 'Chi Hanh'
     and report[0]['pinned'] == list(kept)
     and report[0]['searches'] > 0
     and report[0]['calls_after_search'] > 0
@@ -535,7 +535,7 @@ check(
     'the rule grants one more place and says why',
     tp.limit() == 5
     and len(moved) == 1
-    and all(word in moved[0]['why'] for word in ('src__tool4', 'Minh Quy')),
+    and all(word in moved[0]['why'] for word in ('src__tool4', 'Chi Hanh')),
     moved,
 )
 tp.tick(now=T0 + 600)
@@ -597,7 +597,7 @@ check(
     'naota_tune status lists pinned tools per brain and how to turn them off',
     tune.get('ok')
     and tune['pinned_tools']
-    and tune['pinned_tools'][0]['brain'] == 'Minh Quy'
+    and tune['pinned_tools'][0]['brain'] == 'Chi Hanh'
     and 'tools.pin_limit' in tune['pinned_tools_note'],
     tune.get('pinned_tools'),
 )
@@ -615,7 +615,7 @@ async def fake_notify(owner_chat, text, **kw):
 def pins_event(added, removed, pins):
     return {
         'key': K,
-        'brain': 'Minh Quy',
+        'brain': 'Chi Hanh',
         'bot': False,
         'added': added,
         'removed': removed,
@@ -639,7 +639,7 @@ text = notices[0][0] if notices else ''
 check(
     'new pins get one quiet notice naming the brain, the tools and how to stop it',
     len(notices) == 1
-    and all(part in text for part in ('Minh Quy', 'zalo__list_join', 'đừng ghim công cụ nữa'))
+    and all(part in text for part in ('Chi Hanh', 'zalo__list_join', 'đừng ghim công cụ nữa'))
     and notices[0][1].get('level') == 'info',
     notices,
 )

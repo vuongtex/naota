@@ -318,7 +318,7 @@ class Loop:
 
     def _ask_improver(self, instructions: str, fallback: str, label: str) -> str:
         notes = self.result.notes
-        # Two tries per stage, matching upstream STAGE_ATTEMPTS; then the current text stands.
+        # Two tries per stage, matching Harness2's STAGE_ATTEMPTS; then the current text stands.
         for _ in range(2):
             self._halt_if_cancelled()
             self.result.calls['improve'] += 1

@@ -284,7 +284,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
         self.assertEqual(seen, set(VENDOR_VERBS))
 
     def test_library_rejects_grader_markers_and_ignores_empty_experience(self):
-        from improvement_harness2_context import GRADER_VERDICT_MARKERS
+        from improvement_tree_guard import GRADER_VERDICT_MARKERS
 
         snapshot_before = self.store.read()
         entry_name = snapshot_module._name(make_recipe())
@@ -359,7 +359,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     # tampering with files on disk
 
     def test_tree_reader_rejects_bytes_that_are_not_utf8(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         self.publish(1)
         skill_md = next(self.store._root.rglob('SKILL.md'))
@@ -558,8 +558,8 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     # the Library itself, on a fixed sample (expected text was produced by the earlier code)
 
     def test_library_writes_the_same_files_for_the_sample_dataset(self):
-        import improvement_harness2_tree as harness_tree
-        import improvement_harness2_library as library
+        import improvement_tree_surface as harness_tree
+        import improvement_tree_library as library
 
         dash = '\u2014'
         surface = harness_tree.SurfaceSpec(
@@ -645,7 +645,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
 
 def sample_surface(**changes):
     """A small surface with skills, sub-agents, scripts, one plugin folder and a hooks file."""
-    import improvement_harness2_tree as harness_tree
+    import improvement_tree_surface as harness_tree
 
     fields = dict(
         name='sample',
@@ -668,7 +668,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         return Path(holder.name)
 
     def test_paths_are_cleaned_and_escapes_refused(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         for raw, clean in (
             (' ./a\\b/ ', 'a/b'),
@@ -683,7 +683,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
                 harness_tree.normalize_rel(raw)
 
     def test_surface_membership_for_each_path_shape(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         full = sample_surface()
         bare = sample_surface(plugin_dir=None, hooks_file=None, skill_dir='.claude/skills')
@@ -721,7 +721,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
                 self.assertIs(harness_tree.is_allowed(bare, rel), in_bare)
 
     def test_reading_a_folder_keeps_surface_files_and_reports_the_rest(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         surface = sample_surface()
         folder = self.folder()
@@ -753,7 +753,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         self.assertEqual(harness_tree.read_tree(surface, folder / 'missing'), {})
 
     def test_writing_replaces_the_surface_and_leaves_other_files(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         surface = sample_surface()
         folder = self.folder()
@@ -793,7 +793,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
             harness_tree.write_tree(surface, {'../out.md': 'x'}, self.folder())
 
     def test_always_on_text_joins_in_surface_order(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_tree_surface as harness_tree
 
         surface = sample_surface()
         tree = {'docs/RULES.md': 'R', 'AGENTS.md': 'A', 'x': 'X'}
@@ -801,7 +801,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         self.assertEqual(harness_tree.always_on_text(surface, {}), '\n\n')
 
     def test_grader_markers_are_caught_by_name_and_by_text_body(self):
-        from improvement_harness2_context import (
+        from improvement_tree_guard import (
             GRADER_VERDICT_MARKERS,
             assert_tree_has_no_grader_verdicts as check,
         )

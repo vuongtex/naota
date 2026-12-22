@@ -1,4 +1,4 @@
-"""Compose one skill body at one checkpoint; the round text comes from improvement_harness2_compose.
+"""Compose one skill body at one checkpoint; the round text comes from improvement_round_text.
 
 Everything here is pure: projections, JSON and bytes are checked and nothing else. A projection
 handed in by a caller, or a decision parsed from model output, never grants source authority,
@@ -13,7 +13,7 @@ import hashlib
 import json
 from types import SimpleNamespace
 
-import improvement_harness2_compose as round_text
+import improvement_round_text as round_text
 from improvement_blobs import MAX_ASSET_BYTES
 # Pure validators and canonical encoders; none of these do I/O.
 from improvement_cases import _fields, _text

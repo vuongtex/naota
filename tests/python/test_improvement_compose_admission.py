@@ -318,7 +318,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         self.assertIsNone(refunded['engine_at'])
         self.assertIsNone(aborted['attempts'][-1]['workspace_json'])
 
-    def test_declared_native2_storage_prepared_grammar_and_upstream_prompt_revoke_blocks_engine_marker(
+    def test_declared_native2_storage_prepared_grammar_and_round_prompt_revoke_blocks_engine_marker(
         self,
     ):
         pending = self.create()

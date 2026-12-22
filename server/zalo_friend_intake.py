@@ -117,7 +117,7 @@ def why_not(conn_id: str, luc: Any = None) -> str:
     if _audience(config, store) == 'chon':
         return 'chosen_only'
     # An accepted request lets a stranger talk to this bot. At the levels that take real outside
-    # actions that stranger would be steering those tools (review of #657), so the bot has to be
+    # actions that stranger would be steering those tools, so the bot has to be
     # lowered first.
     if str(config.get('muc_quyen') or '') in store.MUC_NANG:
         return 'high_level'

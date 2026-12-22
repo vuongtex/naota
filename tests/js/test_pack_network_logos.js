@@ -1,5 +1,5 @@
 /* A Store pack channel can name the networks it reaches, and the inbox then shows each
-   network's logo and name (`network_logos`, #1633).
+   network's logo and name (`network_logos`).
 
        node tests/js/test_pack_network_logos.js
 

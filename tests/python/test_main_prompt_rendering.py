@@ -36,7 +36,7 @@ else:
 # Reference behaviour of the prompt builders from just before they moved into
 # main_prompt_rendering. It is kept as text and executed on a copy of main's globals, so it can
 # never start following the new renderer by accident. The output is frozen; the code is written
-# out again here in its own words. The only intended change since the move is #1349: the owner
+# out again here in its own words. The only intended change since the move: the owner
 # profile is added whether or not include_memory is set.
 LEGACY_SOURCE = r'''
 def _or_empty(render, *args):

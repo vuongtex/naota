@@ -514,8 +514,8 @@ def build_system_prompt(
     # whose descriptions are matched against what was just typed and route best in it.
     decided, lang_code = _turn_language(lang)
     memory = _memory_index_text(brain)
-    # 0.188.0: the person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
-    # on a conflict. #1349: whatever `include_memory` says. Token-saving levels build without the memory
+    # The person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
+    # on a conflict, and it is there whatever `include_memory` says. Token-saving levels build without the memory
     # index to recall memories selectively, and the profile used to vanish with it, so a rule saved on
     # the Profile page reached the model only with saving off. It is a contract on behaviour (4,000
     # characters at most), like project instructions.

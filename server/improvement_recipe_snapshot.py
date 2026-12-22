@@ -17,9 +17,9 @@ import threading
 
 import evidence_store
 import improvement_blobs as blobs
-import improvement_harness2_context as harness_context
-from improvement_harness2_library import Library
-import improvement_harness2_tree as harness_tree
+import improvement_tree_guard as harness_context
+from improvement_tree_library import Library
+import improvement_tree_surface as harness_tree
 import improvement_sandbox as sandbox
 from improvement_sandbox import _private_directory
 
@@ -73,7 +73,7 @@ def _check_text(value, limit, *, nonempty=False):
 
 
 def _name(projection):
-    # A 128-bit opaque name keeps the deeply nested upstream layout under MAX_PATH on Windows.
+    # A 128-bit opaque name keeps the deeply nested Library layout under MAX_PATH on Windows.
     # The content itself is still bound by the full projection and identity hashes.
     return _digest([projection['recipe_id'], projection['manifest_hash']])[:32]
 
@@ -119,7 +119,7 @@ def _projections(supplied):
 
 def _plain_lines(text):
     # EXPERIENCE.md and the index are generated, normalised text (the procedure tree is exact).
-    # Folding to LF avoids a doubled CRLF when upstream write_text translates newlines on Windows.
+    # Folding to LF avoids a doubled CRLF when the Library's write_text translates newlines on Windows.
     return text.replace('\r\n', '\n').replace('\r', '\n')
 
 
@@ -260,7 +260,7 @@ class RecipeSnapshot:
         """Any error inside poisons the snapshot before it propagates.
 
         `rescan`: a mutating Library call may have half finished, so only a freshly taken, safe
-        generated inventory is remembered (for cleanup). `widened`: an upstream delete failure that
+        generated inventory is remembered (for cleanup). `widened`: a Library delete failure that
         was swallowed must stay cleanable inside the old and new inventory already checked."""
         try:
             yield

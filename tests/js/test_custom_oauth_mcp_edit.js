@@ -2,7 +2,7 @@
 
    Chạy:  node tests/js/test_custom_oauth_mcp_edit.js
 
-   Từ PR #1204: đăng nhập OAuth xong thì menu tài khoản giấu mất "Edit configuration", muốn đổi query của endpoint
+   Trước đây đăng nhập OAuth xong thì menu tài khoản giấu mất "Edit configuration", muốn đổi query của endpoint
    (ví dụ chọn công cụ nào server mở ra) phải xoá kết nối rồi đăng nhập lại. Form sửa vốn đã giữ auth=oauth khi lưu;
    nay menu hiện lại nút đó, và form từ chối đổi sang origin khác với một kết nối OAuth. */
 const fs = require('fs');
