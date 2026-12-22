@@ -262,20 +262,20 @@ IMMUTABLE = ('improvement_recipes', 'improvement_recipe_trial_refs')
 
 
 def statements() -> tuple[str, ...]:
-    return SCHEMA + _immutable(IMMUTABLE)
+    """Tables, indexes and triggers first, then the guards that freeze archive rows."""
+    return (*SCHEMA, *_immutable(IMMUTABLE))
 
 
-def _recipe_objects(connection, with_sql_only=False):
-    query = 'SELECT name FROM sqlite_master WHERE '
-    if with_sql_only:
-        query += 'sql IS NOT NULL AND '
-    return connection.execute(query + _RECIPE_GLOB)
+def _recipe_object_names(connection, *, defined_only=False):
+    """Names of every sqlite object that belongs to the recipe family."""
+    where = ('sql IS NOT NULL AND ' if defined_only else '') + _RECIPE_GLOB
+    return [row['name'] for row in connection.execute('SELECT name FROM sqlite_master WHERE ' + where)]
 
 
 def _assert_absent(connection):
     from improvement_store import SchemaError
 
-    if _recipe_objects(connection).fetchone():
+    if _recipe_object_names(connection):
         raise SchemaError('recipe_schema_collision')
 
 
@@ -283,14 +283,16 @@ def _assert_expected(connection, expected) -> None:
     from improvement_compose_schema import _assert_statements
     from improvement_store import ConflictError
 
+    def drifted():
+        return ConflictError('recipe_schema_changed')
+
     try:
         _assert_statements(connection, expected, error=ConflictError)
     except ConflictError as exc:
-        raise ConflictError('recipe_schema_changed') from exc
-    known = {_name(sql) for sql in expected}
-    for row in _recipe_objects(connection, with_sql_only=True):
-        if row['name'] not in known:
-            raise ConflictError('recipe_schema_changed')
+        raise drifted() from exc
+    wanted = set(map(_name, expected))
+    if not wanted.issuperset(_recipe_object_names(connection, defined_only=True)):
+        raise drifted()
 
 
 def assert_installed(connection) -> None:
@@ -298,15 +300,17 @@ def assert_installed(connection) -> None:
 
 
 def migrate(connection) -> None:
-    from improvement_compose_schema import assert_installed as assert_compose
+    """Install schema 9 inside a transaction the caller already holds."""
+    from improvement_compose_schema import assert_installed as compose_is_installed
     from improvement_store import SchemaError
 
     if not connection.in_transaction:
         raise SchemaError('recipe_migration_requires_owned_transaction')
-    assert_compose(connection)
+    compose_is_installed(connection)
     _assert_absent(connection)
-    for sql in statements():
-        connection.execute(sql)
+    for statement in statements():
+        connection.execute(statement)
     assert_installed(connection)
-    if connection.execute('PRAGMA foreign_key_check').fetchone():
+    broken_link = connection.execute('PRAGMA foreign_key_check').fetchone()
+    if broken_link is not None:
         raise SchemaError('recipe_migration_foreign_key_violation')

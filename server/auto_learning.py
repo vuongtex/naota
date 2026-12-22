@@ -38,23 +38,24 @@ from typing import Callable, Optional
 import improvement_loop as L
 from improvement_store import ConflictError
 
+_HOUR = 3600
+_DAY = 24 * _HOUR
+
 # Limits. Each one bounds how much model time learning may spend.
-JUDGE_PER_DAY = 40
-RUNS_PER_DAY = 1
+JUDGE_PER_DAY, RUNS_PER_DAY = 40, 1
 MIN_MISTAKES = 3
-COOL_DOWN_S = 3 * 86400
-SKIP_UNTESTABLE_S = 14 * 86400
+COOL_DOWN_S = 3 * _DAY
+SKIP_UNTESTABLE_S = 14 * _DAY
 # An episode with no follow-up is reviewed once it is this old.
-READY_AFTER_S = 2 * 3600
+READY_AFTER_S = 2 * _HOUR
 # An episode still unreviewed at this age is given up on.
-EXPIRE_AFTER_S = 7 * 86400
-MISTAKE_TTL_S = 30 * 86400
-JUDGE_BATCH = 3
-JUDGE_ATTEMPTS = 3
-MIN_CASES = 16
-MAX_CASES = 24
-MIN_SEALED = 10
-MIN_TUNING = 3
+EXPIRE_AFTER_S = 7 * _DAY
+MISTAKE_TTL_S = 30 * _DAY
+# Reviews per pass, and how often one episode may be retried.
+JUDGE_BATCH = JUDGE_ATTEMPTS = 3
+# Test set size, and how it splits into sealed (grading) and tuning cases.
+MIN_CASES, MAX_CASES = 16, 24
+MIN_SEALED, MIN_TUNING = 10, 3
 TEXT_LIMIT = 6000
 KINDS = ('skill', 'agent', 'workflow')
 KEEP_EPISODES_S = 30 * 86400
@@ -213,31 +214,38 @@ def _schema_sql() -> str:
 
 
 class Store:
+    """The learner's own SQLite file. Reads open their own connection; writers queue on one lock."""
+
     def __init__(self, path: Path):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        with self._conn() as conn:
-            conn.executescript(_schema_sql())
-            for table, column, declaration in _ADDED_COLUMNS:
-                present = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
-                if column not in present:
-                    conn.execute(f'ALTER TABLE {table} ADD COLUMN {column} {declaration}')
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.write(_upgrade_schema)
 
-    def _conn(self):
-        conn = sqlite3.connect(self.path, timeout=15)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def _conn(self) -> sqlite3.Connection:
+        """A fresh connection whose rows can be read by column name."""
+        connection = sqlite3.connect(self.path, timeout=15)
+        connection.row_factory = sqlite3.Row
+        return connection
 
-    def write(self, fn):
+    def write(self, fn: Callable[[sqlite3.Connection], object]):
         """Run `fn(connection)` inside one transaction; writers take turns."""
-        with self._lock, closing(self._conn()) as conn:
-            with conn:
-                return fn(conn)
+        with self._lock, closing(self._conn()) as connection, connection:
+            return fn(connection)
 
     def read(self, sql: str, args=()) -> list:
-        with closing(self._conn()) as conn:
-            return [dict(row) for row in conn.execute(sql, args).fetchall()]
+        with closing(self._conn()) as connection:
+            rows = connection.execute(sql, args).fetchall()
+        return list(map(dict, rows))
+
+
+def _upgrade_schema(connection) -> None:
+    """Create missing tables, then add columns that older learner files do not have yet."""
+    connection.executescript(_schema_sql())
+    for table, column, declaration in _ADDED_COLUMNS:
+        present = {info[1] for info in connection.execute(f'PRAGMA table_info({table})')}
+        if column not in present:
+            connection.execute(f'ALTER TABLE {table} ADD COLUMN {column} {declaration}')
 
 
 # ---------------------------------------------------------------------------------------------
@@ -482,14 +490,15 @@ def workflow_steps(text: str) -> list:
     import yaml
 
     front = split_frontmatter(text or '')[0]
+    if not front:
+        return []
     try:
-        meta = fastyaml.safe_load(front[4:-5]) if front else None
+        meta = fastyaml.safe_load(front[4:-5])
     except yaml.YAMLError:
         return []
     steps = meta.get('steps') if isinstance(meta, dict) else None
-    if not isinstance(steps, list):
-        return []
-    return steps if all(isinstance(step, dict) for step in steps) else []
+    well_formed = isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    return steps if well_formed else []
 
 
 def _valid_step(step, count) -> bool:
@@ -518,20 +527,22 @@ class Target:
     meta: dict = field(default_factory=dict)
 
 
+@dataclass(eq=False)
 class Targets:
-    def __init__(self, host: Host):
-        self.host = host
+    """Loads, writes back and restores the three kinds of text the learner may improve."""
+
+    host: Host
 
     def read(self, brain: str, kind: str, slug: str, step: int = -1) -> Optional[Target]:
-        loader = getattr(self, f'_load_{kind}')
-        return loader(brain, slug, step)
+        """`kind` picks the `_load_<kind>` method; an unknown kind raises AttributeError."""
+        return getattr(self, f'_load_{kind}')(brain, slug, step)
 
     def _load_skill(self, brain, slug, step):
         import skill_router as SR
 
-        if self.host.skill_protected(brain, slug):
-            return None
-        asset = SR.read_skill_asset(Path(brain), slug)
+        # System and pack skills are never offered to the learner.
+        protected = self.host.skill_protected(brain, slug)
+        asset = None if protected else SR.read_skill_asset(Path(brain), slug)
         if asset is None:
             return None
         front, body = split_frontmatter(asset.content.decode('utf-8'))

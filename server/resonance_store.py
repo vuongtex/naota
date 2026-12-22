@@ -22,7 +22,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -886,6 +886,11 @@ def _dump(value) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _moment(now: Optional[float]) -> float:
+    """The time a caller pinned (tests, replays), or the current time when it pinned none."""
+    return time.time() if now is None else float(now)
+
+
 def _insert(c, table: str, values: dict, conflict: str = ''):
     """INSERT one row given as {column: value}; `conflict` may be 'IGNORE'. Returns the cursor (`lastrowid`,
     `rowcount`)."""
@@ -1224,19 +1229,45 @@ class GoalStore:
         """Write transaction: BEGIN IMMEDIATE on enter, COMMIT on success or ROLLBACK on error, then close.
         Taking the write lock up front keeps two turns from interleaving."""
 
-        def __init__(self, store):
+        def __init__(self, store: 'GoalStore'):
             self.c = store._conn()
 
         def __enter__(self):
-            self.c.execute('BEGIN IMMEDIATE')
+            try:
+                self.c.execute('BEGIN IMMEDIATE')
+            except BaseException:
+                # No transaction was opened, so __exit__ will not run: close the connection here.
+                self.c.close()
+                raise
             return self.c
 
         def __exit__(self, exc_type, exc, trace):
+            ending = 'ROLLBACK' if exc_type is not None else 'COMMIT'
             try:
-                self.c.execute('COMMIT' if exc_type is None else 'ROLLBACK')
+                self.c.execute(ending)
             finally:
                 self.c.close()
             return False
+
+    @contextmanager
+    def _goal_tx(self, p: Principal, goal_id: str):
+        """A write transaction yielding the connection, or None when `p` cannot see the goal."""
+        with self._Tx(self) as c:
+            yield c if self._goal_row(c, p, goal_id) is not None else None
+
+    @contextmanager
+    def _owner_goal_tx(self, p: Principal, goal_id: str):
+        """An owner-only write transaction on a goal that must exist: yields (connection, goal row)."""
+        self._owner_only(p)
+        with self._Tx(self) as c:
+            yield c, self._require_goal(c, p, goal_id)
+
+    def _read_seen_goal(self, p: Principal, goal_id: str, read, missing):
+        """`read(connection)` on a reader when `p` can see the goal; `missing` otherwise."""
+        with self._reader() as c:
+            if self._goal_row(c, p, goal_id) is None:
+                return missing
+            return read(c)
 
     # ---------------------------------------------------------------- agent registry (A1)
     # Agent keys are minted by the host and independent of the slug: a file with the same name inherits neither
@@ -1508,11 +1539,11 @@ class GoalStore:
         same=False: a new assistant; the old key retires (old goals stay with it) and a new key is registered off.
         The caller must check the file really exists first."""
         self._owner_only(p)
-        now = time.time()
         with self._Tx(self) as c:
             current = self._keyed_agent_row(c, p.brain_id, agent_key)
             if current is None:
                 raise ScopeError('agent không tồn tại trong brain này')
+            now = time.time()
             if current['status'] != 'missing':
                 raise AgentStateError('agent đang %s, không cần xác nhận' % current['status'])
             if not same:
@@ -1819,11 +1850,9 @@ class GoalStore:
         }
 
     def get_intent(self, p: Principal, intent_id: str) -> Optional[dict]:
-        with self._reader() as c:
-            try:
-                return self._intent(c, p, intent_id)
-            except ScopeError:
-                return None
+        with self._reader() as c, suppress(ScopeError):
+            return self._intent(c, p, intent_id)
+        return None  # out of scope reads as "no such intent"
 
     # ---------------------------------------------------------------- goals
 
@@ -2210,10 +2239,7 @@ class GoalStore:
     def goal_agent_key(self, p: Principal, goal_id: str) -> str:
         """Key of the assistant working on the goal (same brain only), '' when none. The work tab uses it so a goal
         is never handed for verification to the assistant that made it."""
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return ''
-            return self._goal_agent(c, goal_id)
+        return self._read_seen_goal(p, goal_id, lambda c: self._goal_agent(c, goal_id), '')
 
     def revise(
         self,
@@ -2623,7 +2649,7 @@ class GoalStore:
     ) -> int:
         """Record a new timer. A pending timer in the SAME slot becomes `superseded` in the same transaction. The
         physical schedule is only pulled earlier; the caller recomputes it fully at the end of its wake."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         slot = HB.slot_of(code)
         lane = 'observe' if slot == 'observe' else 'work'
         c.execute(
@@ -2800,7 +2826,7 @@ class GoalStore:
     ) -> None:
         """Drop pending timers in the given `slots`; with `revision`, only that revision's timers (never a newer
         revision's obligations)."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         query = (
             "UPDATE wake_reasons SET state = 'superseded', settled_at = ? WHERE goal_id = ? AND origin = 'timer' "
             "AND state = 'pending' AND slot IN (%s)" % ', '.join('?' for _ in slots)
@@ -2904,7 +2930,7 @@ class GoalStore:
         """Close ONE work attempt into the chain. met_count None is a failure (`error_code`), except `held`: output
         held back before publishing has no known result, so it is neither failure nor progress. An attempt that was
         already folded is skipped (never counted twice). Returns the chain after settling."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             chain = self._hb_row(c, goal_id, revision)
             if str(action_id) != chain.get('open_action'):
@@ -2957,7 +2983,7 @@ class GoalStore:
         `recheck_at`: when PREPARING failed, the same transaction parks the goal and schedules a recheck by code so
         a repeating failure cannot spin: reviews get blocked/review_engine with `review_recheck`, work gets
         blocked/prepare_error with `prepare_recheck`. Only while the goal is active at the action's revision."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             action = self._brain_action(c, p.brain_id, action_id)
             if (
@@ -3019,7 +3045,7 @@ class GoalStore:
 
         Reconciliation relies on this: an action using the mark protocol (`engine_mark`) without `engine_at` surely
         never reached the engine and may be refunded; with `engine_at` the engine may have run and the turn counts."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             action = self._brain_action(c, p.brain_id, action_id)
             if action is None or action['status'] != 'running':
@@ -3135,7 +3161,7 @@ class GoalStore:
         self, p: Principal, goal_id: str, revision: int, met_count: int, now: Optional[float] = None
     ) -> dict:
         """An adopted chat draft counts as the FIRST attempt of the revision's chain."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         chain = self._blank_chain(goal_id, revision, best=int(met_count))
         with self._Tx(self) as c:
             self._hb_save(c, chain, now)
@@ -3147,10 +3173,7 @@ class GoalStore:
         if state:
             query += ' AND state = ?'
             params.append(state)
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return []
-            return [dict(row) for row in _all(c, query + ' ORDER BY id', *params)]
+        return self._read_seen_goal(p, goal_id, lambda c: [dict(row) for row in _all(c, query + ' ORDER BY id', *params)], [])
 
     def reason_snapshot(
         self, p: Principal, goal_id: str, now: float, wake_kind: str = 'work'
@@ -3176,9 +3199,9 @@ class GoalStore:
         wanted = [int(reason_id) for reason_id in ids or ()]
         if not wanted:
             return []
-        now = time.time() if now is None else float(now)
-        with self._Tx(self) as c:
-            if self._goal_row(c, p, goal_id) is None:
+        now = _moment(now)
+        with self._goal_tx(p, goal_id) as c:
+            if c is None:
                 return []
             served = self._serve(c, goal_id, wanted, by, now)
             self._settle_learning_reasons(c, goal_id, served, by, now)
@@ -3282,9 +3305,9 @@ class GoalStore:
     ) -> bool:
         """Record that a product file was SEEN changed outside Naota, separately from the permission to replace it
         (`published`, untouched here). True when this hash was never seen before."""
-        now = time.time() if now is None else float(now)
-        with self._Tx(self) as c:
-            if self._goal_row(c, p, goal_id) is None:
+        now = _moment(now)
+        with self._goal_tx(p, goal_id) as c:
+            if c is None:
                 return False
             fresh = _insert(
                 c,
@@ -3323,8 +3346,8 @@ class GoalStore:
     def clear_wake(self, p: Principal, goal_id: str, kind: Optional[str] = None) -> None:
         """Delete the physical schedule and supersede pending timers of that kind so a recompute does not bring it
         back. Pending events are KEPT: they are obligations, not schedule."""
-        with self._Tx(self) as c:
-            if self._goal_row(c, p, goal_id) is None:
+        with self._goal_tx(p, goal_id) as c:
+            if c is None:
                 return
             now = time.time()
             only_kind = ' AND kind = ?' if kind else ''
@@ -3566,7 +3589,7 @@ class GoalStore:
         """Write the action INTENT before acting. `work` and `review` actions reserve one model turn in the same
         transaction; without budget the result is None and nothing is written. A recovery timer at lease expiry is
         added too, so a process dying midway is reconciled by a later tick instead of forgotten."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         revision = int(revision)
         turn_kinds = ('work', 'review')
         with self._Tx(self) as c:
@@ -3839,7 +3862,7 @@ class GoalStore:
         A1: `agent` = {agent_key, agent_config_version} PINS the authority of the whole trial (experiment_agents).
         Checked in the reserving transaction: the goal belongs to that key, which is active, enabled and at that
         version; otherwise AgentStateError. A goal owned by an assistant is refused when `agent` is missing."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         calls = int(calls)
         revision = int(revision)
         with self._Tx(self) as c:
@@ -4269,10 +4292,7 @@ class GoalStore:
         if limit is not None:
             query += ' LIMIT ?'
             params.append(int(limit))
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return []
-            return [self._experiment(row) for row in _all(c, query, *params)]
+        return self._read_seen_goal(p, goal_id, lambda c: [self._experiment(row) for row in _all(c, query, *params)], [])
 
     def apply_method(
         self,
@@ -4370,10 +4390,11 @@ class GoalStore:
         """Reserve ONE engine turn not yet tied to a goal (the goal planner) BEFORE calling, within the shared cap.
         Returns the ledger row id, or None at the cap (nothing written). The row counts immediately and is only
         released when the engine was never called; a call that errors or yields no goal still counts."""
-        now = time.time()
         with self._Tx(self) as c:
-            if not _under_ceiling(c, 1):
+            room = _under_ceiling(c, 1)
+            if not room:
                 return None
+            now = time.time()
             row = {
                 'brain_id': p.brain_id,
                 'kind': str(kind),
@@ -4574,10 +4595,7 @@ class GoalStore:
         if kind:
             query += ' AND kind = ?'
             params.append(kind)
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return []
-            return [dict(row) for row in _all(c, query + ' ORDER BY created_at', *params)]
+        return self._read_seen_goal(p, goal_id, lambda c: [dict(row) for row in _all(c, query + ' ORDER BY created_at', *params)], [])
 
     def add_assessment(self, p: Principal, a: dict) -> int:
         with self._Tx(self) as c:
@@ -4900,10 +4918,8 @@ class GoalStore:
         Earlier output and turn locks lapse naturally: intents written before the assignment do not carry this key,
         so the publish gate never reuses them. After assigning, the goal wakes at once (first a code-only check) if
         it can still run."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             revision = int(goal['revision'])
             if revision != int(expected_revision):
                 raise ConflictError(
@@ -5340,7 +5356,7 @@ class GoalStore:
         """Close active goals that sat in a dead-end block (STUCK_REASONS) longer than `max_age_s`, across brains.
         Paused goals are the owner's choice and stay. Each close writes an `expired` event and a `goal.expired`
         outbox notice in the same transaction. Returns the closed goal ids."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         age = float(max_age_s if max_age_s is not None else self.STUCK_CLOSE_S)
         days = int(round(age / 86400))
         marks = ', '.join('?' for _ in self.STUCK_REASONS)
@@ -5890,7 +5906,7 @@ class GoalStore:
     ) -> int:
         """Reconcile call holds: on store open (every held/attached row, including after a re-upgrade) and in the
         prepare phase of each wake (that goal only). There is no background sweep. Returns how many rows changed."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         filters = ''
         params: list = []
         if goal_id is not None:
@@ -5983,10 +5999,7 @@ class GoalStore:
         if revision is not None:
             query += ' AND revision = ?'
             params.append(int(revision))
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return []
-            return [self._lesson(row) for row in _all(c, query + ' ORDER BY created_at', *params)]
+        return self._read_seen_goal(p, goal_id, lambda c: [self._lesson(row) for row in _all(c, query + ' ORDER BY created_at', *params)], [])
 
     def lesson(self, p: Principal, lesson_id: str) -> Optional[dict]:
         with self._reader() as c:
@@ -6172,7 +6185,7 @@ class GoalStore:
         if p.kind != 'owner':
             raise PermissionError('chỉ người dùng mới phản hồi được')
         value, reason, nonce = self._check_reaction(value, reason, nonce)
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         session_id, message_id = str(src['session_id']), int(src['message_id'])
         with self._Tx(self) as c:
             goal = self._require_goal(c, p, src['goal_id'])
@@ -6273,7 +6286,7 @@ class GoalStore:
     ) -> dict:
         """Lessons of one agent for its page: proposals (expiry written back), active ones, a short history, evidence
         with orphans marked, and 30-day reaction counts."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             rows = self._reaction_rows(c, p.brain_id, agent_key, alive, now)
             self._expire_proposals(c, p.brain_id, agent_key, rows, now)
@@ -6347,7 +6360,7 @@ class GoalStore:
           in the same transaction."""
         if p.kind != 'owner':
             raise PermissionError('chỉ người dùng mới quyết bài học')
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             lesson = _one(
                 c, 'SELECT * FROM lessons WHERE id = ? AND brain_id = ?', lesson_id, p.brain_id
@@ -6495,10 +6508,7 @@ class GoalStore:
 
     def hold_ready(self, p: Principal, goal_id: str, revision: int) -> bool:
         """Whether a still-valid hold exists for exactly this revision (the out-of-transaction gate of `decide`)."""
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return False
-            return self._valid_hold(c, goal_id, int(revision)) is not None
+        return self._read_seen_goal(p, goal_id, lambda c: self._valid_hold(c, goal_id, int(revision)) is not None, False)
 
     def extend_lease(self, p: Principal, goal_id: str, owner: str, until: float) -> bool:
         """Push out the turn lease the CALLER itself holds (multi-turn trials inside one wake)."""
@@ -7193,8 +7203,8 @@ class GoalStore:
     def seal_turn(self, p: Principal, goal_id: str, origin_ref: str) -> int:
         """A chat turn ended or expired: its `live` bindings become `sealed` (no new submissions, finishing still
         allowed)."""
-        with self._Tx(self) as c:
-            if self._goal_row(c, p, goal_id) is None:
+        with self._goal_tx(p, goal_id) as c:
+            if c is None:
                 return 0
             sealed = c.execute(
                 "UPDATE bindings SET status = 'sealed' "
@@ -7611,7 +7621,7 @@ class GoalStore:
         unknown bytes that do not match the baseline: `conflict`. Otherwise write a `publish` action carrying the
         binding and submission, and move the submission to `publishing`. `now` is the wake clock (same clock as
         turns and leases, as in begin_action)."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             sub = self._brain_submission(c, p, sub_id)
             if sub is None:
@@ -7910,7 +7920,8 @@ class GoalStore:
     def _settle_done(cls, c, goal_id: str) -> None:
         """No completion duty left: drop the `settle` schedule and lift the `publish_settling` guard so the work
         schedule looks at pending reasons again."""
-        if cls._settle_left(c, goal_id):
+        duties_left = cls._settle_left(c, goal_id)
+        if duties_left:
             return
         c.execute("DELETE FROM wakeups WHERE goal_id = ? AND kind = 'settle'", (goal_id,))
         lifted = c.execute(
@@ -7922,10 +7933,7 @@ class GoalStore:
             cls._recompute_wake(c, goal_id)
 
     def settle_pending(self, p: Principal, goal_id: str) -> int:
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return 0
-            return self._settle_left(c, goal_id)
+        return self._read_seen_goal(p, goal_id, lambda c: self._settle_left(c, goal_id), 0)
 
     def ensure_settle(self, p: Principal, goal_id: str, due_at: float) -> None:
         """Make sure a `settle` schedule exists while completion duties remain (an earlier time is kept)."""
@@ -8277,10 +8285,8 @@ class GoalStore:
         revision grant, the request `approved`, the `draft` binding `closed`. With a draft: it becomes `promoted`,
         an `approval` binding (`sealed`, pinned to the new root) and an `approved_draft` submission in `candidate`;
         the caller publishes it without calling a model."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             request = _one(
                 c,
                 'SELECT * FROM scope_requests WHERE id = ? AND goal_id = ?',
@@ -8424,10 +8430,8 @@ class GoalStore:
     def deny_scope(self, p: Principal, goal_id: str, request_id: str) -> dict:
         """The owner presses No: request `denied`, draft `rejected`, `draft` binding `closed`. The goal keeps
         waiting; the host never re-creates a request for the same revision and path by itself."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             request = _one(
                 c,
                 'SELECT * FROM scope_requests WHERE id = ? AND goal_id = ?',
@@ -8482,10 +8486,8 @@ class GoalStore:
         grants `revoked`; `candidate`, `awaiting_scope` and NOT yet committed `publishing` submissions become `stale`
         (committed ones continue under the committed-effect rule); `live`/`sealed` bindings become `dead`; pending
         requests `withdrawn`; the goal is paused."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             if expected_revision is not None and int(goal['revision']) != int(expected_revision):
                 raise ConflictError(
                     'mục tiêu đang ở revision %s, không phải %s'
@@ -8558,10 +8560,8 @@ class GoalStore:
         """Re-grant, a separate owner action (Continue while revoked): a NEW `owner_approved` root with the old
         target; a new revision grant when the current revision still has that target, otherwise a scope request.
         Old rows and bindings are never flipped back, and `stale` submissions are not published."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             current = self._scope_state(c, goal)
             if current['state'] != 'revoked':
                 return {'ok': False, 'state': current['state']}
@@ -8748,10 +8748,8 @@ class GoalStore:
         """The owner drops the review requirement for ONE goal. Owner only; no tool or model path can call it. Spent
         turns stay as record. Team blocks are lifted and one wake is scheduled so the goal settles under the A4/A2
         rules as before."""
-        self._owner_only(p)
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             detached = c.execute(
                 "UPDATE goal_team SET status = 'detached', detached_at = ?, detached_by = ? "
                 "WHERE goal_id = ? AND status = 'active'",
@@ -8788,11 +8786,9 @@ class GoalStore:
         `active` in the brain; only then is it enabled. Any other key (a new agent with the same slug, a retired
         reviewer, a dropped team) raises ConflictError and enables NOTHING. Owner only. Team turns and rounds do not
         change; an already enabled reviewer returns its row as is."""
-        self._owner_only(p)
         key = str(agent_key or '').strip()
-        now = time.time()
-        with self._Tx(self) as c:
-            goal = self._require_goal(c, p, goal_id)
+        with self._owner_goal_tx(p, goal_id) as (c, goal):
+            now = time.time()
             team = self._team_row(c, goal_id)
             if team is None or team['status'] != 'active' or goal['status'] != 'active':
                 raise ConflictError('team_inactive')
@@ -8817,7 +8813,7 @@ class GoalStore:
         (say the previous wake saw an output that failed the objective check). Once a review row exists it is not
         (one first review per bundle; retries go through `review_retry`). Same (code, ref), so a repeated event is
         still one reason."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             goal = self._goal_row(c, p, goal_id)
             if goal is None or goal['status'] != 'active':
@@ -8907,10 +8903,7 @@ class GoalStore:
         return int(counted)
 
     def review_charged(self, p: Principal, goal_id: str, bundle_ref: str) -> int:
-        with self._reader() as c:
-            if self._goal_row(c, p, goal_id) is None:
-                return 0
-            return self._charged(c, bundle_ref)
+        return self._read_seen_goal(p, goal_id, lambda c: self._charged(c, bundle_ref), 0)
 
     @staticmethod
     def _charged(c, bundle_ref: str) -> int:
@@ -9030,7 +9023,7 @@ class GoalStore:
         (`review_mismatch`) or is out of date against the current bundle (`stale`) is kept for inspection but counts
         no round, raises no fix reason and never settles. A valid one decides the next step in the same transaction:
         fix (k <= max_rounds), block once rounds run out, retry with backoff, or settle."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         out = out or {}
         verdict = str(out.get('verdict') or 'unknown')
         if verdict not in ('pass', 'needs_changes', 'unknown'):
@@ -9273,7 +9266,7 @@ class GoalStore:
         the row becomes `failed` with `charged` kept at 1 (the turn and the attempt still count), the action `failed`.
         Code only, no model call; only THEN do the retry rules apply (backoff, ceiling, turns left). Repeated runs do
         nothing more."""
-        now = time.time() if now is None else float(now)
+        now = _moment(now)
         with self._Tx(self) as c:
             action = self._brain_action_row(c, p, action_id)
             if action is None or action['kind'] != 'review':
