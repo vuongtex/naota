@@ -1720,17 +1720,17 @@ def claude_engine(system_prompt=None, cwd=None, tag='chat', allowed_tools=None, 
         import claude_secret_hook
 
         claude_secret_hook.install()
+    with _reported('[claude] install wait wrapper not installed'):
+        # A turn due while the container is still installing Claude Code waits for it.
+        import claude_install_wait
+
+        claude_install_wait.install()
     with _reported('[claude] exit reason wrapper not installed'):
         # 2026-11-12 (customer report): a `claude` that exits before answering names the reason it
         # printed, instead of the SDK's "Check stderr output for details".
         import claude_exit_reason
 
         claude_exit_reason.install()
-    with _reported('[claude] install wait wrapper not installed'):
-        # A turn due while the container is still installing Claude Code waits for it.
-        import claude_install_wait
-
-        claude_install_wait.install()
     with _reported('[claude] native CLI lookup failed'):
         # 2026-11-10 (owner incident): the SDK refuses npm's claude.cmd on Windows.
         use_native_claude_for_sdk()

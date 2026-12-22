@@ -61,8 +61,12 @@ def install() -> bool:
             if not await arrived():
                 yield {'type': 'error', 'content': cli_autoinstall.not_yet_text()}
                 return
-        async for event in run_now(self, prompt):
-            yield event
+        source = run_now(self, prompt)
+        try:
+            async for event in source:
+                yield event
+        finally:
+            await source.aclose()  # a stopped turn ends its `claude` now, not at garbage collection
 
     engine_class.is_available, engine_class.query = is_available, query
     engine_class._waits_for_install = True
