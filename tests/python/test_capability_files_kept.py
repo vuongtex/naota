@@ -99,6 +99,19 @@ def test_switching_keeps_both_folders():
     assert not live.exists() and not (SKILLS / '.disabled' / 'giong-2').exists()
 
 
+def test_skill_in_the_oldest_folder_can_be_switched_and_edited():
+    for slug in ('xua-tat', 'xua-sua'):
+        put(BRAIN / '.agents' / slug / 'SKILL.md', '---\nname: x\nlicense: MIT\n---\n\nThân\n')
+        put(BRAIN / '.agents' / slug / 'mau.txt', 'mẫu')
+    assert toggle('xua-tat', False)[0] == 200
+    assert (SKILLS / '.disabled' / 'xua-tat' / 'mau.txt').is_file()
+    assert not (BRAIN / '.agents' / 'xua-tat').exists()
+    assert toggle('xua-tat', True)[0] == 200 and (SKILLS / 'xua-tat' / 'mau.txt').is_file()
+    assert save_skill('Xưa', slug='xua-sua')[0] == 200
+    assert main._read_md(SKILLS / 'xua-sua' / 'SKILL.md')[0]['license'] == 'MIT'
+    assert (SKILLS / 'xua-sua' / 'mau.txt').is_file()
+
+
 def test_new_workflow_never_replaces_one():
     path = put(WORKFLOWS / 'viet-bai.md', '---\nname: Viết bài\nsteps: [{agent: a}]\n---\n\nx\n')
     status, answer = save_workflow('Viết bài')

@@ -1016,6 +1016,17 @@ def _same_skill(first: Path, second: Path) -> bool:
         return False
 
 
+def _adopt_oldest(root, slug: str) -> None:
+    """Move <brain>/.agents/<slug>, the oldest place, into skills/ before it is switched or edited: those only
+    work on skills/. A copy already there wins and nothing moves."""
+    oldest, home = Path(root) / '.agents' / slug, Path(root) / 'skills'
+    if not (oldest / 'SKILL.md').is_file() or (home / slug).exists() or (home / '.disabled' / slug).exists():
+        return
+    with contextlib.suppress(OSError):
+        home.mkdir(parents=True, exist_ok=True)
+        oldest.rename(home / slug)
+
+
 def _make_room(target: Path, disabled: Path) -> None:
     """Clear the place a skill folder is about to move to. A different skill standing there is kept as a
     switched-off "<slug>-2", so the owner still sees it and decides."""
@@ -1042,6 +1053,7 @@ async def skill_toggle(slug: str = Form(...), enabled: str = Form(...),
     root = _brain_root(brain)
     with contextlib.suppress(Exception):
         system_sync.migrate_brain(root)  # an old brain's .claude/skills moves into skills/ first
+    _adopt_oldest(root, slug)
     base = _main().skills_dir(brain)
     live, parked = base / slug, base / '.disabled' / slug
     source, target = (parked, live) if turn_on else (live, parked)
@@ -1116,6 +1128,7 @@ async def save_skill(name: str = Form(...), description: str = Form(''),
     # Both sync steps are best effort; the SKILL.md written between them is what counts.
     with contextlib.suppress(Exception):
         system_sync.migrate_brain(root)  # bring an old brain to skills/ before writing
+    _adopt_oldest(root, slug)
     home = _main().skills_dir(brain)
     # A disabled skill stays disabled when edited (no stray second copy); a new one starts on.
     parked = home / '.disabled' / slug
