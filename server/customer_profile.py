@@ -37,6 +37,7 @@ import asyncio, os, re, sys, time  # noqa: E401
 from typing import Awaitable, Callable, Dict, List, Optional
 
 import conversations
+import localefmt
 
 # The profile lives in the note column, so the column's own ceiling (4,000) applies.
 MAX_PROFILE_CHARS = conversations.MAX_GHI_CHU
@@ -163,7 +164,7 @@ def _log(message: str) -> None:
 
 
 def _day_text(moment: float, pattern: str = '%d/%m/%Y') -> str:
-    return time.strftime(pattern, time.localtime(moment))
+    return localefmt.format_ts(moment, pattern)  # the owner's day: a server often runs on UTC
 
 
 def _fit_ceiling(text: str) -> str:
@@ -402,6 +403,23 @@ def with_orders(note: str, orders: List[dict]) -> str:
     return merged
 
 
+def keep_order_lines(profile: str, note: str) -> str:
+    """The model's rewrite `profile` with exactly the order lines `note` holds, word for word.
+
+    They are written from the POS's own answers and are proof of an order, so the rewrite may
+    neither lose nor change one, nor add one of its own. When space runs out the model's text is
+    what gets shorter."""
+    orders = [row for row in str(note or '').split('\n') if row.startswith(_ORDER_PREFIXES)]
+    written = str(profile or '').split('\n')
+    if [row for row in written if row.startswith(_ORDER_PREFIXES)] == orders:
+        return profile
+    body = [row for row in written if not row.startswith(_ORDER_PREFIXES)]
+    room = MAX_PROFILE_CHARS - sum(len(row) + 1 for row in orders)
+    while len(body) > 1 and len('\n'.join(body)) > room:
+        body.pop()
+    return '\n'.join([*body, *orders]).strip()
+
+
 def add_orders(conversation_id: int, orders: List[dict]) -> bool:
     """Record the orders a bot turn placed in this private chat's profile; True if it changed.
 
@@ -479,6 +497,7 @@ async def _refresh(cid: int) -> str:
         profile = parse_answer(await ask(build_prompt(note, lines, state['name'])))
         if profile is not None:
             profile = stamp_new_lines(profile, note, batch_day(msgs, upto))
+            profile = keep_order_lines(profile, note)
         if profile is not None and profile != note.strip():
             saved = await asyncio.to_thread(conversations.profile_save, cid, upto, profile, note)
             if not saved:
