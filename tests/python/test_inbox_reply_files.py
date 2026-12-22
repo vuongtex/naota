@@ -28,6 +28,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import importlib.util
 import json
+import contextlib
 import os
 import sys
 import tempfile
@@ -35,10 +36,8 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-reply-files-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 import channel_accounts  # noqa: E402

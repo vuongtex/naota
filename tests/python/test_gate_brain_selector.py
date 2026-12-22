@@ -428,15 +428,18 @@ async def run_gate_flow():
 
 
 class _Runtime:
+    """A runtime with no jobs: events go nowhere, every job lookup misses."""
+
+    jobs = {}
+
     async def publish(self, ev):
         return None
 
     def get_job(self, sid):
-        return None
+        return self.jobs.get(sid)
 
 
-_RT = _Runtime()
-_RAN = []
+_RT, _RAN = _Runtime(), []
 
 
 async def _save(sid, brain, msg, reply):

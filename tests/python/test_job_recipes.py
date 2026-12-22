@@ -647,8 +647,10 @@ class RecordingEngine:
     mcp_strict = False
     disallowed_tools = None
 
+    available = True
+
     def is_available(self):
-        return True
+        return self.available
 
     async def query(self, prompt):
         SEEN_PROMPT['prompt'] = prompt
@@ -656,22 +658,15 @@ class RecordingEngine:
 
 
 class ReminderDeps:
-    safe_tools = ['Read', 'Write']
+    """Just enough of the app for RemindersFeature: fixed tool lists, no MCP, no aux model."""
+
     readonly_tools = ['Read']
-    mcp_allow_patterns = staticmethod(lambda: [])
-    aux_swap = None
+    safe_tools = readonly_tools + ['Write']
+    aux_swap = apply_mcp = build_agent_prompt = finish_agent_run = None
+    mcp_allow_patterns = staticmethod(list)
     aux_model = staticmethod(lambda: None)
-    apply_mcp = None
-    build_agent_prompt = None
-    finish_agent_run = None
-
-    @staticmethod
-    def brain_root(brain):
-        return HUB_BRAIN
-
-    @staticmethod
-    def build_system_prompt(brain):
-        return 'sysprompt'
+    brain_root = staticmethod(lambda brain: HUB_BRAIN)
+    build_system_prompt = staticmethod(lambda brain: 'sysprompt')
 
 
 R.claude_engine = lambda **kw: RecordingEngine()

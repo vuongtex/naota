@@ -19,8 +19,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-gate-f-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-gate-fw-'))
 # The real Codex config reader stays, pointed at a home owned by this test so the host's own MCP
 # servers never leak in.
-CODEX_CONFIG_HOME = TEMP / 'codex-home'
-CODEX_CONFIG_HOME.mkdir()
+CODEX_CONFIG_HOME = Path(tempfile.mkdtemp(prefix='codex-home-', dir=TEMP))
 
 import main  # noqa: E402
 import aux_engine  # noqa: E402

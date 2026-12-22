@@ -14,6 +14,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
 from contextlib import contextmanager
 from pathlib import Path
@@ -91,16 +92,16 @@ class ScriptedCli:
             yield item
 
 
-class FakeAsyncClient:
-    """The async-context part of httpx.AsyncClient; subclasses add post/stream."""
+class FakeAsyncClient(AbstractAsyncContextManager):
+    """The async-context part of httpx.AsyncClient; subclasses add post/stream.
 
-    def __init__(self, **kwargs):
-        pass
+    The base class hands back `self` on enter; exit never swallows an error.
+    """
 
-    async def __aenter__(self):
-        return self
+    def __init__(self, **client_options):
+        self.client_options = client_options
 
-    async def __aexit__(self, *args):
+    async def __aexit__(self, exc_type, exc, tb):
         return False
 
 

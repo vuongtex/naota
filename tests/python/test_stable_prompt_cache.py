@@ -17,6 +17,7 @@ With `stable=True` (the Claude Code dashboard lane) those four move out of the s
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
+import contextlib
 import os
 import sys
 import tempfile
@@ -34,10 +35,8 @@ ENV_FOLDERS = (
 for variable, leaf in ENV_FOLDERS:
     os.environ[variable] = str(SANDBOX / leaf)
 
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_context  # noqa: E402
 import context_compiler  # noqa: E402

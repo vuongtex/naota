@@ -908,13 +908,13 @@ check(
 # ---- G60: lượt còn sống nộp tiếp sau khi chủ dự án đã cho phép ----
 w = World('g60')
 mid, ref = w.next()
-seq60 = w.store.authority_seq()
-with w.turn(mid, seq=seq60):
-    g = w.create(mid, ref, seq=seq60)
+live_seq = w.seq(None)  # one authority snapshot for the whole live turn
+with w.turn(mid, seq=live_seq):
+    g = w.create(mid, ref, seq=live_seq)
     w.submit()
     w.approve(g)
     late = w.submit(content='thêm sau khi cho phép\n', submission_key='sau')
-    g2 = w.revise(w.current(g), mid, ref, seq=seq60)
+    g2 = w.revise(w.current(g), mid, ref, seq=live_seq)
     binding2 = w.binding(g2, ref)
 check(
     'G60 lượt chat còn sống sau khi đã cho phép: scope_decided; sửa thêm không có liên kết dưới gốc mới',

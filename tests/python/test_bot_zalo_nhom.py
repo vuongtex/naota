@@ -25,6 +25,7 @@ What is guarded here, one way of breaking per item:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -36,10 +37,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpnhom-')
 # (keyword gate, quotas, skip codes) that operators still rely on in the dry-run mode, so force
 # that mode: the old rules decide and the judge only records.
 os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channels  # noqa: E402
 import chatbot_log  # noqa: E402

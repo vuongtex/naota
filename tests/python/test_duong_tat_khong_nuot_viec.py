@@ -122,10 +122,10 @@ def build_stack(tmp_path, workflows=(), skills=()):
     brain = tmp_path / 'brain'
     registry = CapabilityRegistry(tmp_path / 'registry')
     registry.refresh_tools(brain, [], {})
-    if workflows:
-        registry.refresh_workflows(brain, workflows)
-    if skills:
-        registry.refresh_skills(brain, skills)
+    loaders = ((registry.refresh_workflows, workflows), (registry.refresh_skills, skills))
+    for load, items in loaders:
+        if items:
+            load(brain, items)
     resolver = DeterministicResolver(registry)
     runtime = ObserveRuntime(tmp_path / 'runtime', settings_reader=read_settings)
     trace = runtime.start_turn('session-nuot-viec', str(brain), 'dashboard')
