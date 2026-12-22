@@ -4,7 +4,8 @@ A customer asks a dedicated bot something only a person at the shop knows: a pri
 date. The bot calls the tool `ask_staff(question)`. Naota sends the question, with a short request code, to the bot's
 staff contact (`staff_contact` of the bot record: one chat on the SAME channel account the bot runs on), records a
 pending request here, and the bot tells the customer it is checking. When the staff member answers in that chat (a reply
-to the request message, a message holding the code, or, with exactly one request open, a plain next message), Naota
+to the request message, a message holding the code, or, with exactly one request open, a plain next message in a private
+chat; a GROUP must reply, name the code or tag the bot, since its members also talk to each other), Naota
 runs a bot turn in the customer's chat with the answer as context, so the bot phrases it in its own voice, sends it
 through the channel's normal transport and writes it to the inbox (`chatbot_runtime.relay_staff_answer`).
 
@@ -327,6 +328,27 @@ def pick(open_requests: List[dict], text: Any, quoted: Any = '') -> Optional[dic
     return None
 
 
+def in_group(contact: dict, meta: dict) -> bool:
+    return 'group' in (str(contact.get('chat_type') or ''), str(meta.get('chat_type') or ''))
+
+
+def pick_in_group(open_requests: List[dict], text: Any, meta: dict) -> Tuple[bool, Optional[dict]]:
+    """(is this message meant for the bot, which request it answers) for a staff GROUP, where people also chat with
+    each other: a request code in the message, a reply to a question, or a reply to or tag of the bot. A reply to a
+    question that is no longer open answers nothing."""
+    by_code = {str(r.get('code') or '').upper(): r for r in open_requests or []}
+    written = [c for c in codes_in(text) if c in by_code]
+    quoted = codes_in(meta.get('reply_to_text'))
+    if written:
+        return True, by_code[written[0]]
+    if quoted:
+        named = next((by_code[c] for c in quoted if c in by_code), None)
+        return named is not None, named
+    if not (meta.get('mentioned') or meta.get('reply_to_bot')):
+        return False, None
+    return True, open_requests[0] if len(open_requests or []) == 1 else None
+
+
 def answer_text(text: Any, code: str) -> str:
     """The staff message without the request code, trimmed to `ANSWER_MAX`."""
     t = re.sub(
@@ -436,10 +458,17 @@ def turn_tool(mode: str) -> Optional[Tuple[dict, dict]]:
     return spec, entry
 
 
-def staff_message(code: str, customer_name: str, question: str) -> str:
+def staff_message(code: str, customer_name: str, question: str, chat_type: str = 'private') -> str:
     """What the staff contact receives. In the machine's interface language: the staff are the shop's own people."""
     who_vi = f'Khách {customer_name}' if customer_name else 'Khách'
     who_en = f'Customer {customer_name}' if customer_name else 'A customer'
+    if chat_type == 'group':
+        return localefmt.chu(
+            f'#{code} {who_vi} hỏi: {question}\nAi biết thì bấm Trả lời vào đúng tin này, hoặc nhắn '
+            f'kèm mã #{code}, để em báo lại khách. Tin nói chuyện khác trong nhóm em không chuyển cho khách.',
+            f'#{code} {who_en} asks: {question}\nWhoever knows: reply to this message, or include '
+            f'#{code}, and I will pass the answer on. Other messages in this group are not passed on.',
+        )
     return localefmt.chu(
         f'#{code} {who_vi} hỏi: {question}\nTrả lời tin này (hoặc nhắn kèm mã #{code}) để em báo '
         'lại khách.',
@@ -482,7 +511,7 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
         staff_chat_type=contact['chat_type'],
         question=q,
     )
-    text = staff_message(req['code'], req['customer_name'], q)
+    text = staff_message(req['code'], req['customer_name'], q, contact['chat_type'])
     import chatbot_runtime
 
     ok, err = await chatbot_runtime.send_to_chat(
@@ -547,7 +576,12 @@ def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dic
         return None
     if not opens:
         return None
-    req = pick(opens, words, m.get('reply_to_text'))
+    if in_group(c, m):
+        meant, req = pick_in_group(opens, words, m)
+        if not meant:
+            return None  # people of the group talking to each other: never passed on to a customer
+    else:
+        req = pick(opens, words, m.get('reply_to_text'))
     if req is None:
         _ask_for_code(cfg, c, opens)
         return {}
