@@ -905,6 +905,8 @@ _legacy(
     '313675bc61ad2aae69b282e9289a1a126ce89eb7688e1e2bfa3cfa409428878d',
     # older wording (December 2026)
     '4524eb7c5a7783bff3644a7ee70e1283dc7483334f770e36cffffd6896a75e34',
+    # the copy shipped up to 1.175
+    'f3e2f06bff9414e1f38c0628a13284536b9c12bd352a55fe27029ac9c9dc27e0',
 )
 _legacy(
     'skills/naota-builder',
