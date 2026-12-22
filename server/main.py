@@ -2235,8 +2235,8 @@ _write_loop_config = loop_feature.write_config
 
 
 async def run_loop_cycle(reason="manual"):
-    """Old entry point: run the loop that is most overdue."""
-    return await loop_feature.run_due(reason)
+    """Kept for callers of the old name: the most overdue loop runs now (a manual run unless told)."""
+    return await loop_feature.run_due(reason=reason)
 
 
 # ---- SELF-LEARNING (learn.py): rewiring after turns, auto-Wiki, skills, curator ----
@@ -2927,9 +2927,11 @@ async def _tick_loops() -> None:
 
 
 async def _tick_reminders() -> None:
-    if schedules_run_here():
+    # The owner's reminders are scheduled work; habit reminders of the Mine tab run on any machine.
+    keeps_schedules = schedules_run_here()
+    if keeps_schedules:
         await reminders_feature.tick()
-    await my_tasks_feature.tick()  # habit reminders of the Mine tab
+    await my_tasks_feature.tick()
     asyncio.create_task(_KEEPWARM.tick())  # prompt-cache keep-warm, off until switched on
 
 
@@ -3092,6 +3094,11 @@ def _chatbot_bell(text, channel=""):
                            channel=channel, level="urgent")
 
 
+def _chatbot_describe(paths, caption, chat_id=""):
+    """Pictures a bot was sent, read by a brain that can see; provider and model left to the default."""
+    return _bot_xem_ho(paths, caption, "", "", chat_id)
+
+
 def _draft_order_bell(text, cid):
     return _bo_vao_hom_thu("", text, kind="system", source="chatbot",
                            label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
@@ -3116,18 +3123,23 @@ def _start_chatbots() -> None:
         transcribe=_stt_nghe,  # speech in a customer's video, with the Groq key of voice messages
         # A photo staff send from the Zalo OA app or the Page inbox is read by a brain that can
         # see, so the bot can talk about the quote in it.
-        describe=lambda paths, caption, chat_id="": _bot_xem_ho(paths, caption, "", "", chat_id),
+        describe=_chatbot_describe,
         admin_tokens=_admin_bot_tokens,  # never poll the token of a running admin bot
         agent_add_doc=_agent_add_doc,  # replies the owner confirmed join the Agent's Documents
         notify=_chatbot_bell,
     )
+    # The background helpers below all look bots up the same way.
+    bot_by_id = chatbot_store.get_bot
     chatbot_reply_policy.wire(ask=_reply_policy_ask)
-    chatbot_reply_policy_review.wire(ask=_reply_policy_review_ask, notify=_reply_policy_notify,
-                                     write_feedback=_reply_policy_write_feedback, get_bot=chatbot_store.get_bot)
+    chatbot_reply_policy_review.wire(
+        ask=_reply_policy_review_ask,
+        notify=_reply_policy_notify,
+        write_feedback=_reply_policy_write_feedback,
+        get_bot=bot_by_id,
+    )
     # Once a private chat goes quiet, the background model notes what the bot should remember about
     # that customer (the Info panel note), which the bot reads on later turns.
-    customer_profile.wire(ask=_customer_profile_ask, get_bot=chatbot_store.get_bot,
-                          is_notice=chatbot_runtime.engine_notice)
+    customer_profile.wire(ask=_customer_profile_ask, get_bot=bot_by_id, is_notice=chatbot_runtime.engine_notice)
     customer_profile.start()
     # Bots with "auto draft order" ticked fill a draft once a customer settles in a private chat
     # (order_draft.py part C) and leave one note in the bell.
@@ -3405,12 +3417,11 @@ def _phien_bam(token: str) -> str:
 
 def _phien_con_hieu_luc():
     """Hash prefixes of the logins still valid, or None when no login is required (local use)."""
+    # config.live_session_keys holds the full SHA-256 of each token; _phien_bam is its prefix.
     try:
-        if not cfgmod.gate_active():
-            return None
-        # config.live_session_keys holds the full SHA-256 of each token; _phien_bam is its prefix.
-        return {key[:_PUSH_SESSION_HASH_LEN] for key in cfgmod.live_session_keys()}
-    except Exception:
+        live = cfgmod.live_session_keys() if cfgmod.gate_active() else None
+        return None if live is None else {key[:_PUSH_SESSION_HASH_LEN] for key in live}
+    except Exception:  # an unreadable login store filters nothing
         return None
 
 
@@ -4186,10 +4197,10 @@ from telegram_core import REPLAY_MAX_MESSAGES as _TG_MOI_LAI_MAX  # noqa: E402,F
 def _tg_signin_out(out: str, prov: str, account: str = None) -> bool:
     """Whether a channel turn failed because the plan card lost its sign-in. Such a card is marked signed out
     (`_note_signin_lost`), so the next hop and later turns pass it by."""
-    if not _signin_lost_text(prov, out):
-        return False
-    _note_signin_lost(prov, account=account, text=out)
-    return True
+    lost = bool(_signin_lost_text(prov, out))
+    if lost:
+        _note_signin_lost(prov, account=account, text=out)
+    return lost
 
 
 class _ChannelTurnScope:

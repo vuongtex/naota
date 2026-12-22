@@ -66,20 +66,23 @@ LESSONS_MAX = 30
 # GitHub is connected it must push on its own, like Claude's cloud sessions"). Triggers: the
 # chat's next turn, the watcher on this schedule, GitHub being reconnected (immediately) and the
 # "Push again" button.
-SHIP_RETRY_S = (60, 120, 300, 600, 1800)
+# Waits between retries, in minutes 1, 2, 5, 10, then every 30.
+SHIP_RETRY_S = tuple(minutes * 60 for minutes in (1, 2, 5, 10, 30))
 SHIP_RETRY_MAX = 30  # roughly 13 hours; a reconnect or the button still retries afterwards
 
+# Hooks filled in by `configure`, each next to the shape the host has to hand over.
+# notify(sid, text, ok): a line posted into the chat of session `sid`.
 Notify = Callable[[str, str, bool], Awaitable[Any]]
+_notify_chat: Notify | None = None
+# start_turn(sid, prompt) -> whether a new engine turn was started in that chat.
 StartTurn = Callable[[str, str], Awaitable[bool]]
+_start_turn: StartTurn | None = None
+# session_info(sid) -> the chat's details (engine, model, brain...).
 SessionInfo = Callable[[str], dict[str, Any]]
+_chat_info_hook: SessionInfo | None = None
 # review(prompt, provider, model) -> raw text of a text-only turn on THAT provider (phase G5,
 # spec section 10). An empty model means the one chosen on the provider's Models page card.
 Review = Callable[[str, str, str], Awaitable[str]]
-
-# Hooks filled in by `configure`.
-_notify_chat: Notify | None = None
-_start_turn: StartTurn | None = None
-_chat_info_hook: SessionInfo | None = None
 _review: Review | None = None
 _reviewer_list: Callable[[], list[str]] | None = None
 # "groq (openai/gpt-oss-120b)": the chat names the exact model behind a review, not just the provider.
@@ -346,9 +349,12 @@ def _pick_branch(sid: str, repo: dict[str, Any], title: str) -> str:
 class PushError(github_repos.RepoError):
     """A failed push or PR step, tagged with its kind, which picks the wording and the retry."""
 
+    KINDS = ('auth', 'perm', 'diverged', 'other')
+
     def __init__(self, message: str, kind: str):
         super().__init__(message)
-        self.kind = kind  # one of auth, perm, diverged, other
+        # An unknown tag is treated as the plain retry-later case.
+        self.kind = kind if kind in self.KINDS else 'other'
 
 
 _AUTH_RE = re.compile(
@@ -414,11 +420,18 @@ def push_error(stderr: str, branch: str, full_name: str) -> PushError:
     return PushError(text, 'other')
 
 
+# GitHub API answers that say what kind of push failure it was; any other status is "other".
+_HTTP_FAIL_KIND = {401: 'auth', 403: 'perm', 404: 'perm'}
+
+
 def fail_kind(e: BaseException) -> str:
-    if isinstance(e, PushError):
-        return e.kind
+    """Kind of a failed push or PR step (see PushError.KINDS), from the exception it raised."""
+    tagged = getattr(e, 'kind', None) if isinstance(e, PushError) else None
+    if tagged:
+        return tagged
     if isinstance(e, GitHubError):
-        return {401: 'auth', 403: 'perm', 404: 'perm'}.get(e.status, 'other')
+        return _HTTP_FAIL_KIND.get(e.status, 'other')
+    # Anything else: without a token it can only be a sign-in problem.
     return 'other' if github_repos.token() else 'auth'
 
 
@@ -695,7 +708,8 @@ def _gate_before_ship(
                 _last_gate[f"{sid}:{repo.get('full_name')}"] = state
             return cached[1]
     report = gate_repo(sid, brain, repo)
-    if report is None and retry:
+    if retry and report is None:
+        # The plain gate saw nothing new, yet a push is owed: run it regardless.
         report = gate_repo(sid, brain, repo, force=True)
     if report and report.get('ok'):
         _keep_green_report(sid, repo, report)
@@ -1708,16 +1722,16 @@ def _log_metric(row: dict[str, Any], outcome: str) -> None:
 
 
 # ---- Cross review (phase G5, spec section 10) ----------------------------------------------------
-REVIEW_PROMPT = """Bạn là người review code độc lập cho PR "{title}" trên repo {repo}. Một engine khác đã viết thay đổi này.
+REVIEW_PROMPT = """Nhiệm vụ: soát lỗi PR "{title}" của repo {repo}. Mã trong PR do một engine khác viết, bạn chỉ đọc và chấm.
 
-Yêu cầu mới nhất của người dùng cho việc này (đánh giá thay đổi theo đúng yêu cầu này, không theo việc cũ):
+Người dùng cần đúng việc này (lấy nó làm thước đo, bỏ qua các việc trước đó):
 {task}
 
-Chỉ nêu LỖI có đường gây hỏng CỤ THỂ: với đầu vào hay tình huống nào thì ra kết quả sai, chương trình hỏng, mất dữ liệu,
-hay một lỗ hổng bảo mật. KHÔNG nêu đặt tên, phong cách, khẩu vị, gợi ý cải tiến, hay thứ có từ trước thay đổi này.
-Không chắc thì không nêu. Không có lỗi thì trả danh sách rỗng.
+Một phát hiện chỉ được ghi khi bạn chỉ ra được nó hỏng thế nào: gặp đầu vào hay tình huống X thì ra sai, sập, mất dữ liệu
+hoặc hở bảo mật. Bỏ qua chuyện tên biến, cách viết, sở thích, ý tưởng làm hay hơn và lỗi đã có sẵn trước PR.
+Còn nghi ngờ thì đừng ghi. Không thấy lỗi nào thì để danh sách trống.
 
-Trả về DUY NHẤT một JSON, không lời dẫn:
+Chỉ trả đúng một khối JSON, không thêm câu nào khác:
 {{"findings": [{{"file": "đường/dẫn", "line": 12, "problem": "lỗi gì", "scenario": "đầu vào nào thì hỏng ra sao"}}]}}
 
 Diff:
@@ -2020,6 +2034,15 @@ async def _review_with_cleanup(row: dict[str, Any], provider: str) -> dict[str, 
             st().update(row['sid'], row['full_name'], gate=gate)
 
 
+def _track_person_task(registry: dict, key: str, work, tag: str, quiet=()) -> 'asyncio.Task':
+    """Run `work` detached on the event loop, filed under `key` until it ends (then logged and
+    dropped by _finish_person_task)."""
+    task = asyncio.get_running_loop().create_task(work)
+    registry[key] = task
+    task.add_done_callback(lambda done: _finish_person_task(registry, key, done, tag, quiet=quiet))
+    return task
+
+
 def _task_running(registry: dict, sid: str, full_name: str) -> bool:
     task = registry.get(_person_key(sid, full_name))
     return task is not None and not task.done()
@@ -2046,9 +2069,7 @@ def review_now(sid: str, full_name: str, provider: str = '') -> dict[str, Any]:
         raise github_repos.RepoError(why)
     # Raise the flag before the task starts, so a watcher tick in between cannot merge past it.
     row = st().update(sid, full_name, gate={**(row.get('gate') or {}), 'review_running': True})
-    task = asyncio.get_running_loop().create_task(_review_with_cleanup(row, provider))
-    _PERSON_REVIEWS[key] = task
-    task.add_done_callback(lambda t, k=key: _finish_person_task(_PERSON_REVIEWS, k, t, 'review'))
+    _track_person_task(_PERSON_REVIEWS, key, _review_with_cleanup(row, provider), 'review')
     return {'started': True, 'reviewer': _reviewer_name(plan[0]['provider'], plan[0]['model'])}
 
 
@@ -2295,15 +2316,22 @@ def metrics_summary(full_name: str = '') -> list[dict[str, Any]]:
 
 
 # ---- Watcher ---------------------------------------------------------------------------------------
+@contextlib.contextmanager
+def _row_failure_logged(row: dict[str, Any]):
+    """Print and swallow one row's failure, so the watcher carries on with the next row."""
+    try:
+        yield
+    except Exception as e:  # noqa: BLE001
+        print(f"[github watcher] {row.get('full_name')}: {type(e).__name__}: {e}")
+
+
 async def tick() -> int:
     """One pass over every row waiting on GitHub; returns how many rows were looked at."""
-    rows = await asyncio.to_thread(st().active)
-    for row in rows:
-        try:
+    waiting = await asyncio.to_thread(st().active)
+    for row in waiting:
+        with _row_failure_logged(row):
             await check_row(row)
-        except Exception as e:  # noqa: BLE001 - one row must never stop the watcher
-            print(f"[github watcher] {row.get('full_name')}: {type(e).__name__}: {e}")
-    return len(rows)
+    return len(waiting)
 
 
 def reconcile_on_start() -> None:
@@ -2328,8 +2356,9 @@ async def _watch_once() -> float:
         rows = await asyncio.to_thread(st().active)
         if rows:
             await tick()
-            now = time.time()
-            if any(now - float(r.get('pushed_at') or 0) < FAST_WINDOW_S for r in rows):
+            # Poll faster while any repo was pushed within the fast window.
+            fresh_since = time.time() - FAST_WINDOW_S
+            if any(float(r.get('pushed_at') or 0) > fresh_since for r in rows):
                 pause = POLL_FAST_S
     except Exception as e:  # noqa: BLE001
         print(f'[github watcher] {type(e).__name__}: {e}')
@@ -2410,16 +2439,12 @@ async def merge_by_person(sid: str, full_name: str) -> dict[str, Any]:
     chat still gets the result. Pressing Merge again during a merge joins it rather than starting
     another."""
     key = _person_key(sid, full_name)
-    task = _PERSON_MERGES.get(key)
-    if task is None or task.done():
-        task = asyncio.get_running_loop().create_task(_run_person_merge(sid, full_name))
-        _PERSON_MERGES[key] = task
-        task.add_done_callback(
-            lambda t, k=key: _finish_person_task(
-                _PERSON_MERGES, k, t, 'merge', quiet=github_repos.RepoError
-            )
+    running = _PERSON_MERGES.get(key)
+    if running is None or running.done():
+        running = _track_person_task(
+            _PERSON_MERGES, key, _run_person_merge(sid, full_name), 'merge', quiet=github_repos.RepoError
         )
-    return await asyncio.shield(task)
+    return await asyncio.shield(running)
 
 
 async def _run_person_merge(sid: str, full_name: str) -> dict[str, Any]:

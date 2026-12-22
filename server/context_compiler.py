@@ -396,6 +396,8 @@ class ModelBudgetResolver:
     hard limit."""
 
     _FALLBACK_TARGET = {'api': 8000, 'oauth': 10000, 'cli': 12000, 'unknown': 6000}
+    # Request limits copied onto the budget as they are.
+    _PASSED_LIMITS = ('task_tokens_remaining', 'rolling_tpm_remaining', 'latency_deadline_ms', 'monetary_remaining')
     _FALLBACK_OUTPUT = {'api': 1200, 'oauth': 1500, 'cli': 1800, 'unknown': 1000}
 
     @staticmethod
@@ -440,15 +442,14 @@ class ModelBudgetResolver:
         for remaining in (request.task_tokens_remaining, request.rolling_tpm_remaining):
             if remaining is not None:
                 caps.append(max(1, int(remaining) - reserved))
+        # The four outside limits are copied onto the budget unchanged, for the trace and preflight.
+        limits = {name: getattr(request, name) for name in self._PASSED_LIMITS}
         return ContextBudget(
             max_input_tokens=max(1, min(caps)),
             reserved_output_tokens=max(1, reserved),
-            task_tokens_remaining=request.task_tokens_remaining,
-            rolling_tpm_remaining=request.rolling_tpm_remaining,
-            latency_deadline_ms=request.latency_deadline_ms,
-            monetary_remaining=request.monetary_remaining,
             source=source,
             hard_context_known=hard_known,
+            **limits,
         )
 
 
@@ -628,8 +629,9 @@ class ContextCompiler:
         self.budget_resolver = budget_resolver or ModelBudgetResolver()
         self.tokenizer_factory = tokenizer_factory or _default_tokenizer
         self.renderer = renderer or GenericChatRenderer()
-        self._report_cache: dict[str, dict] = {}
-        self._cache_lock = threading.RLock()
+        # task_id -> the last trace report of that task, oldest first (see _record_report).
+        self._reports: dict[str, dict] = {}
+        self._reports_lock = threading.RLock()
 
     # ---- texts shared with main.py and the tests ----
     @staticmethod
@@ -1427,18 +1429,21 @@ class ContextCompiler:
         return self._succeed(request.task_id, packed, report)
 
     # ---- trace reports ----
+    _REPORTS_KEPT = 1024
+
     def _record_report(self, task_id: str, report: dict) -> None:
-        with self._cache_lock:
-            cache = self._report_cache
-            if len(cache) >= 1024:
-                # Drop the oldest quarter at once rather than one entry per insert.
-                for stale_key in list(cache)[:256]:
-                    cache.pop(stale_key, None)
-            cache[str(task_id)] = dict(report)
+        with self._reports_lock:
+            kept = self._reports
+            if len(kept) >= self._REPORTS_KEPT:
+                # Full: forget the oldest quarter in one go instead of one entry on every insert.
+                for stale in list(kept)[: self._REPORTS_KEPT // 4]:
+                    del kept[stale]
+            kept[str(task_id)] = dict(report)
 
     def report_for_task(self, task_id: str) -> dict:
-        with self._cache_lock:
-            return dict(self._report_cache.get(str(task_id)) or {})
+        with self._reports_lock:
+            found = self._reports.get(str(task_id))
+        return dict(found) if found else {}
 
 
 # ------------------------------------------------------------------------------------------------
