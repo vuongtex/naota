@@ -96,7 +96,7 @@ def pick(rows: list[dict], current_sid: str) -> list[dict]:
         text = _excerpt(row.get('snippet'))
         usable = sid and sid != current_sid and sid not in chosen and len(text) >= _MIN_SNIPPET
         if usable:
-            title = str(row.get('title') or '')[:_TITLE_CHARS]
+            title = _excerpt(row.get('title'))[:_TITLE_CHARS]
             chosen[sid] = {'session_id': sid, 'title': title, 'ts': row.get('ts'), 'snippet': text}
             if len(chosen) >= MAX_HITS:
                 return list(chosen.values())
