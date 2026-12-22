@@ -74,6 +74,42 @@ runCase('both file viewers start an .html file on the preview', () => {
   assert.ok(/\w+\.className = ['"]sua-than mode-preview['"]/.test(consoleSource));
 });
 
+// Every brain file written into a preview is asked for in the name of the page, so the server can
+// decide which files that page may get (preview_asset_allowed, test_html_preview_scope.py).
+async function checkPageIsNamed() {
+  const script = {
+    getAttribute: () => '/memory/MEMORY.md?x=1&page=other.html',
+    removeAttribute: () => assert.fail('a refused file must not be written in'),
+  };
+  global.DOMParser = class {
+    parseFromString() {
+      return {
+        doctype: null,
+        documentElement: { outerHTML: '' },
+        querySelectorAll: (selector) => (selector === 'script[src]' ? [script] : []),
+      };
+    }
+  };
+  const asked = [];
+  global.fetch = async (url) => {
+    asked.push(url);
+    return { ok: false };
+  };
+  const rawUrl = (rel) => '/files/raw?brain=b&path=' + encodeURIComponent(rel);
+  await preview.inline('<script></script>', 'inbox/khach/a b.html', rawUrl);
+  assert.deepEqual(asked, [
+    '/files/raw?brain=b&path=memory%2FMEMORY.md&page=inbox%2Fkhach%2Fa%20b.html',
+  ]);
+}
+
+checkPageIsNamed().then(
+  () => console.log('ok   every file of a preview is asked for in the name of the page'),
+  (err) => {
+    console.error(`FAIL preview page name: ${err.message}`);
+    process.exitCode = 1;
+  },
+);
+
 runCase('html-preview.js is loaded before both viewers', () => {
   const page = dashboardFile('index.html');
   const previewTag = page.indexOf('/static/html-preview.js?v=');
@@ -83,5 +119,3 @@ runCase('html-preview.js is loaded before both viewers', () => {
       previewTag < page.indexOf('/static/console.js?v='),
   );
 });
-
-if (process.exitCode) process.exit(process.exitCode);

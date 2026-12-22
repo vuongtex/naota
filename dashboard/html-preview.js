@@ -11,7 +11,9 @@
    - That sandbox also means the page cannot load brain files by itself (no session cookie). So
      before drawing, inline() fetches every RELATIVE asset (img, video, audio, source, poster,
      stylesheet, script, CSS url()) through the dashboard with the session and writes it into the
-     document: pictures as data: URLs, stylesheets and scripts as inline text. Absolute URLs
+     document: pictures as data: URLs, stylesheets and scripts as inline text. The server hands
+     over presentation files only, from the page's own folder or attachments/, and nothing at all
+     to a page in inbox/ (a customer's file). Absolute URLs
      (https://, data:, //cdn) stay as they are. A fetch("./data.json") made by the page at run
      time still cannot reach the brain; "Open in new tab" or a share link handles that.
    - The preview uses the code currently in the editor, so an unsaved edit shows on the next
@@ -80,7 +82,10 @@
 		});
 
 	// Fetches assets for one preview with a per-asset and a total size budget; a failure gives null.
-	function assetLoader(baseDir, rawUrl) {
+	// `page` goes along on every request: the server decides which files this page may get
+	// (preview_asset_allowed), since its script can send whatever is written into it elsewhere.
+	function assetLoader(baseDir, rawUrl, filePath) {
+		const page = '&page=' + encodeURIComponent(String(filePath || ''));
 		const pending = new Map();
 		let used = 0;
 
@@ -99,7 +104,7 @@
 			const slot = (asText ? 't:' : 'b:') + url;
 			if (!pending.has(slot)) {
 				// The URL is built right away, as before: only the network part is deferred.
-				const href = rawUrl(resolveRel(baseDir, url));
+				const href = rawUrl(resolveRel(baseDir, url)) + page;
 				pending.set(
 					slot,
 					download(href, asText).catch(() => null),
@@ -211,7 +216,7 @@
 			return Promise.resolve(code);
 		}
 		const baseDir = dirOf(filePath);
-		const load = assetLoader(baseDir, rawUrl);
+		const load = assetLoader(baseDir, rawUrl, filePath);
 		const work = [];
 		for (const [selector, rule] of assetRules(doc, baseDir, load)) {
 			for (const el of doc.querySelectorAll(selector)) {
