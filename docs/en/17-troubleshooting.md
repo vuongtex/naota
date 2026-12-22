@@ -91,7 +91,7 @@ For the Claude engine, Naota runs Claude Code with a **long-lived token** from t
 **Docker: the card says the server cannot reach `registry.npmjs.org`, or that the disk is nearly full.** Since version 1.175.0 the Docker image does not carry Claude Code, so the container has to download it once and needs about 800 MB of free space. On a server whose outgoing network is blocked, pick one:
 
 - Let the server reach `https://registry.npmjs.org` or `https://downloads.claude.ai`. One of the two is enough.
-- With an internal npm mirror, set `NAOTA_NPM_REGISTRY`. Behind a proxy, set `HTTPS_PROXY`. Then restart the container.
+- With an internal npm mirror, set `NAOTA_NPM_REGISTRY`. Behind a proxy, set `HTTPS_PROXY`. Add the line under `environment` of the Naota service in the compose file, then run `docker compose up -d` again.
 - Download the Linux `claude` file on another machine, mount it into the container, for example `- ./claude:/opt/claude:ro` under `volumes`, and set `NAOTA_CLAUDE_BIN=/opt/claude`.
 - Use another brain (ChatGPT, an API key...) on the **Models** page meanwhile.
 

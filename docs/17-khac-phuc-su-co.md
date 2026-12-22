@@ -89,7 +89,7 @@ Khi dùng engine Claude, Naota chạy Claude Code bằng một **token dài hạ
 **Bản Docker: thẻ báo máy chủ không kết nối được tới `registry.npmjs.org`, hoặc ổ đĩa gần đầy.** Từ bản 1.175.0, ảnh Docker không mang sẵn Claude Code nên container phải tải nó lần đầu, cần khoảng 800 MB trống. Máy chủ chặn mạng ra ngoài thì chọn một cách:
 
 - Mở cho máy chủ đi ra `https://registry.npmjs.org` hoặc `https://downloads.claude.ai`. Chỉ cần một trong hai.
-- Có kho npm nội bộ: đặt `NAOTA_NPM_REGISTRY`. Có proxy: đặt `HTTPS_PROXY`. Rồi khởi động lại container.
+- Có kho npm nội bộ: đặt `NAOTA_NPM_REGISTRY`. Có proxy: đặt `HTTPS_PROXY`. Thêm dòng đó vào mục `environment` của Naota trong file compose rồi chạy lại `docker compose up -d`.
 - Tải tệp `claude` cho Linux trên máy khác, gắn vào container, ví dụ thêm `- ./claude:/opt/claude:ro` vào `volumes`, rồi đặt `NAOTA_CLAUDE_BIN=/opt/claude`.
 - Dùng bộ não khác (ChatGPT, API key...) ở trang **Chọn Models** trong lúc chờ.
 

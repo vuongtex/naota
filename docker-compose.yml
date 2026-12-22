@@ -36,10 +36,6 @@ services:
       # rồi thì bật 2FA.
       NAOTA_ADMIN_USER: ${NAOTA_ADMIN_USER:-}
       NAOTA_ADMIN_PASSWORD: ${NAOTA_ADMIN_PASSWORD:-}
-      # Máy chủ bị chặn mạng, container không tải được Claude Code: điền kho npm nội bộ, hoặc đường
-      # dẫn (trong container) tới tệp claude tự gắn vào. Đi qua proxy thì thêm dòng HTTPS_PROXY.
-      NAOTA_NPM_REGISTRY: ${NAOTA_NPM_REGISTRY:-}
-      NAOTA_CLAUDE_BIN: ${NAOTA_CLAUDE_BIN:-}
     ports:
       # Trong container luôn là 7777; cổng phía máy chủ đọc từ NAOTA_HOST_PORT (bản thứ hai đặt
       # 7778 là hết đụng). NAOTA_BIND là địa chỉ nghe trên máy chủ: mặc định 0.0.0.0, vào thẳng
