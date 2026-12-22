@@ -29,7 +29,7 @@ No public function breaks a chat turn: `tao_neu_can` answers with a warning, the
 
 import difflib, fnmatch, hashlib, json, os, shutil, stat  # noqa: E401
 import subprocess, threading, time, unicodedata, uuid, zlib  # noqa: E401
-from contextlib import suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -84,7 +84,50 @@ _GIT_SETTINGS = {
     'LC_ALL': 'C',
 }
 
+# Three locks, so that a long snapshot or Undo of one folder holds up nobody else:
+# - _LOCK guards the small things all sessions share (the counters below, the ledger, setting the
+#   store up). It is never held while a folder is read or written.
+# - one lock per working folder (_folder_lock) is held for a whole snapshot or Undo of that folder.
+# - _STORE lets many folders use the store at once, and lets the cleanup have it alone.
 _LOCK = threading.RLock()
+_FOLDER_LOCKS: dict[str, threading.RLock] = {}
+
+
+def _folder_lock(ws) -> threading.RLock:
+    key = os.path.normcase(str(Path(ws).resolve()))
+    with _LOCK:
+        return _FOLDER_LOCKS.setdefault(key, threading.RLock())
+
+
+class _Gate:
+    """Many may be inside together, or one alone. git's cleanup deletes content that a snapshot
+    still under way has stored but not yet named, so the cleanup must be alone."""
+
+    def __init__(self):
+        self._turn = threading.Condition()
+        self._inside = 0
+
+    @contextmanager
+    def shared(self):
+        with self._turn:
+            self._inside += 1
+        try:
+            yield
+        finally:
+            with self._turn:
+                self._inside -= 1
+                self._turn.notify_all()
+
+    @contextmanager
+    def alone(self):
+        """Never ask for this while inside `shared`: it would wait for itself."""
+        with self._turn:
+            while self._inside:
+                self._turn.wait()
+            yield
+
+
+_STORE = _Gate()
 # Turn counter per session, and the turn that already took a point for each (session, folder).
 _TURNS: dict[str, int] = {}
 _TAKEN: dict[tuple[str, str], int] = {}
@@ -150,6 +193,11 @@ def _index(ws: str) -> Path:
 
 
 def _ensure_store() -> None:
+    with _LOCK:
+        _set_store_up()
+
+
+def _set_store_up() -> None:
     if not (KHO / 'HEAD').is_file():
         KHO.mkdir(parents=True, exist_ok=True)
         made = _run_quietly([_git_binary(), 'init', '--bare', '-q', str(KHO)], timeout=GIT_TIMEOUT)
@@ -161,8 +209,12 @@ def _ensure_store() -> None:
     # Both files live in the store, so the user's own .gitignore and .gitattributes are not
     # touched. The attributes switch every conversion off: a point must hold the bytes on disk, not
     # a Git LFS pointer or a file with its line endings rewritten.
+    # The skipped folders are never walked, so this code does not need them in `exclude`. They are
+    # listed for NAOTA up to 1.174.0, which reads the same store after a step back to it: its Undo
+    # removes whatever this file does not name, and `build` or `node_modules` must not go that way.
+    skipped = [f'{name}/' for name in sorted(_SKIPPED_DIRS)]
     for name, text in (
-        ('exclude', '\n'.join(_STRAY_FILES) + '\n'),
+        ('exclude', '\n'.join([*_STRAY_FILES, *skipped]) + '\n'),
         ('attributes', '* -text -filter -ident -working-tree-encoding\n'),
     ):
         if not (info / name).is_file() or (info / name).read_text(encoding='utf-8') != text:
@@ -456,7 +508,7 @@ def _capture(ws: str, also=()) -> _State:
     files, left_out, refused = _quet(ws)
     if refused:
         raise LoiMoc(refused)
-    with suppress(OSError):  # left by a git that was killed; _LOCK means nobody else is using it
+    with suppress(OSError):  # left by a git that was killed; the folder's lock keeps others out
         os.unlink(f'{_index(ws)}.lock')
     try:
         return _store_folder(ws, dict(files), dict(left_out), also)
@@ -518,7 +570,7 @@ def _folded(left_out: dict, held: dict) -> dict:
 def luot_moi(sid: str) -> None:
     """A fresh chat turn began in the session, so the next change takes a new restore point."""
     if sid:
-        with _LOCK:
+        with _LOCK:  # never held for long, so this is safe to call from the event loop
             _TURNS[sid] = 1 + _TURNS.get(sid, 0)
 
 
@@ -564,21 +616,23 @@ def _recall_activity(sid: str) -> bool:
     return True
 
 
-def _remember_written(sid: str, path: Path) -> None:
-    digest = _digest(path)
+def _remember_written(sid: str, path: Path, digest: str | None = None) -> None:
+    digest = _digest(path) if digest is None else digest
     if digest:
-        _WRITTEN.setdefault(sid, {})[str(path.resolve())] = digest
+        with _LOCK:
+            _WRITTEN.setdefault(sid, {})[str(path.resolve())] = digest
 
 
 def ghi_nhan_hoat_dong(sid: str, path: Path | None = None) -> None:
     """The model just did something that may change files: note when, and hash the file if given."""
     if not sid:
         return
+    digest = _digest(Path(path)) if path is not None else ''  # read outside the lock
     with _LOCK:
         _recall_activity(sid)
         _LAST_ACTIVE[sid] = time.time()
-        if path is not None:
-            _remember_written(sid, Path(path))
+        if digest:
+            _remember_written(sid, Path(path), digest)
         _save_activity(sid)
 
 
@@ -590,14 +644,15 @@ def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
     """
     if not (sid and ws):
         return ''
-    # Held for the whole snapshot: a second tool call of the same turn has to wait for the point to
-    # exist, or it would change files the snapshot has not reached yet.
-    with _LOCK:
-        turn = _TURNS.get(sid, 0)
-        slot = (sid, str(Path(ws).resolve()))
-        if _TAKEN.get(slot) == turn:
-            return ''
-        _TAKEN[slot] = turn
+    # The folder's lock is held for the whole snapshot: a second tool call of the same turn has to
+    # wait for the point to exist, or it would change files the snapshot has not reached yet.
+    with _folder_lock(ws):
+        with _LOCK:
+            turn = _TURNS.get(sid, 0)
+            slot = (sid, str(Path(ws).resolve()))
+            if _TAKEN.get(slot) == turn:
+                return ''
+            _TAKEN[slot] = turn
         try:
             tao(sid, ws, ly_do=ly_do, luot=turn)
         except Exception as problem:
@@ -616,7 +671,7 @@ def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
 def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
     """Snapshot `ws` as a restore point of session `sid`. Raises LoiMoc when it cannot."""
     folder = str(Path(ws).resolve())
-    with _LOCK:
+    with _folder_lock(folder):
         _ensure_store()
         if not _make_room():
             raise LoiMoc(
@@ -626,7 +681,8 @@ def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
                     n=KHO_TOI_DA_MB,
                 )
             )
-        return _record(sid, folder, _capture(folder), ly_do, luot)
+        with _STORE.shared():
+            return _record(sid, folder, _capture(folder), ly_do, luot)
 
 
 def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='') -> dict:
@@ -647,11 +703,12 @@ def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, pro
         'luot': luot,
         'ly_do': str(ly_do or '')[:120],
     }
-    ledger = _load_ledger()
-    _git(['update-ref', point['ref'], point['commit']], folder)
-    points = [*(ledger.get(sid) or []), point]
-    ledger[sid], dropped = _split_old(points, GIU_MOC, protect, only=folder)
-    _save_ledger(ledger)
+    with _LOCK:
+        ledger = _load_ledger()
+        _git(['update-ref', point['ref'], point['commit']], folder)
+        points = [*(ledger.get(sid) or []), point]
+        ledger[sid], dropped = _split_old(points, GIU_MOC, protect, only=folder)
+        _save_ledger(ledger)
     _drop_refs(dropped)
     return point
 
@@ -686,24 +743,27 @@ def _make_room(protect='') -> bool:
 
 def _prune(keep: int, protect='') -> None:
     """Shrink every session to its newest `keep` points per folder, then let git free the space."""
-    ledger = _load_ledger()
-    dropped = []
-    for session, points in ledger.items():
-        ledger[session], old = _split_old(points or [], keep, protect)
-        dropped += old
-    _save_ledger(ledger)
-    _drop_refs(dropped)
-    # gc removes blobs no point needs, among them blobs an index still lists. Start those afresh.
-    shutil.rmtree(GOC / 'index', ignore_errors=True)
-    (GOC / 'index').mkdir(parents=True, exist_ok=True)
-    with suppress(OSError, subprocess.TimeoutExpired):
-        command = [_git_binary(), '--git-dir', str(KHO), 'gc', '--prune=now', '-q']
-        _run_quietly(command, timeout=120)
+    with _STORE.alone():
+        with _LOCK:
+            ledger = _load_ledger()
+            dropped = []
+            for session, points in ledger.items():
+                ledger[session], old = _split_old(points or [], keep, protect)
+                dropped += old
+            _save_ledger(ledger)
+        _drop_refs(dropped)
+        # gc removes blobs no point needs, among them blobs an index still lists. Start those afresh.
+        shutil.rmtree(GOC / 'index', ignore_errors=True)
+        (GOC / 'index').mkdir(parents=True, exist_ok=True)
+        with suppress(OSError, subprocess.TimeoutExpired):
+            command = [_git_binary(), '--git-dir', str(KHO), 'gc', '--prune=now', '-q']
+            _run_quietly(command, timeout=120)
 
 
 def danh_sach(sid: str) -> list[dict]:
     """The restore points of the session, newest first."""
     with suppress(LoiMoc):
+        _report_cut_short()
         return list(reversed(_load_ledger().get(str(sid)) or []))
     return []
 
@@ -755,12 +815,29 @@ def _blob_id(path: Path) -> str:
         if _is_link(path) or not path.is_file():
             return ''
         with open(path, 'rb') as handle:
-            digest = hashlib.sha1(b'blob %d\0' % os.fstat(handle.fileno()).st_size)
-            while block := handle.read(_MB):
-                digest.update(block)
+            return _stream_id(handle)
     except OSError:
         return ''
+
+
+def _stream_id(handle) -> str:
+    digest = hashlib.sha1(b'blob %d\0' % os.fstat(handle.fileno()).st_size)
+    while block := handle.read(_MB):
+        digest.update(block)
     return digest.hexdigest()
+
+
+def _unix_ends_id(path: Path) -> str:
+    """The id git gives the file once its CRLF line ends are written as LF; '' when it has none
+    or cannot be read."""
+    try:
+        content = path.read_bytes()
+    except OSError:
+        return ''
+    if b'\r\n' not in content:
+        return ''
+    content = content.replace(b'\r\n', b'\n')
+    return hashlib.sha1(b'blob %d\0' % len(content) + content).hexdigest()
 
 
 def _same_name(name: str) -> str:
@@ -794,7 +871,11 @@ def _compare(then: _State, now: _State, root: Path) -> list[_Change]:
         reason = now.reason_missing(rel) if after is None else ''
         if after is not None:
             if before[1] != after[1] or (os.name != 'nt' and before[0] != after[0]):
-                changes[rel] = _Change('M', rel)
+                # A point from an older NAOTA followed the folder's .gitattributes, so under
+                # "* text=auto" it holds a CRLF file with LF ends. Such a file is the same file:
+                # calling it changed would have Undo rewrite line ends nobody touched.
+                if then.complete or _unix_ends_id(root / rel) != before[1]:
+                    changes[rel] = _Change('M', rel)
         elif not reason:
             twin = _find_twin(root, rel, by_name)
             changes[rel] = _Change('D', rel, twin=twin)
@@ -845,7 +926,8 @@ def _changes_left_out(then: _State, now: _State, root: Path):
 
 
 def _examine(point: dict) -> tuple[_State, _State, list[_Change]]:
-    """(the folder at the point, the folder now, what differs). The caller holds _LOCK."""
+    """(the folder at the point, the folder now, what differs). The caller holds the folder's lock
+    and is inside `_STORE.shared()`."""
     folder = point['ws']
     if not Path(folder).is_dir() or _is_link(folder):
         raise LoiMoc(
@@ -867,13 +949,14 @@ def _printable(rel: str) -> str:
 def thay_doi(sid: str, mid: str) -> dict:
     """Files that differ between the restore point and now: [{"trang_thai": A|M|D, "file": ...}].
     An entry Undo cannot put back also has "vi_sao"."""
-    with _LOCK:
-        point = _find(sid, mid)
-        listed = []
-        for change in _examine(point)[2]:
-            if change.listed:
-                row = {'trang_thai': change.kind, 'file': _printable(change.rel)}
-                listed.append({**row, 'vi_sao': change.why} if change.why else row)
+    point = _find(sid, mid)
+    listed = []
+    with _folder_lock(point['ws']), _STORE.shared():
+        changes = _examine(point)[2]
+    for change in changes:
+        if change.listed:
+            row = {'trang_thai': change.kind, 'file': _printable(change.rel)}
+            listed.append({**row, 'vi_sao': change.why} if change.why else row)
     return {'moc': point, 'file': listed}
 
 
@@ -952,37 +1035,193 @@ class _LeaveAlone(Exception):
     """This path cannot go back safely; the text says why."""
 
 
-def _require_saved(target: Path, saved: tuple[str, str] | None) -> None:
-    """Refuse unless the file's bytes at this very moment are the ones the safety point holds."""
-    if not saved or _blob_id(target) != saved[1]:
-        raise _LeaveAlone(
-            chu(
-                'file vừa đổi trong lúc hoàn tác, hãy thử lại',
-                'the file changed during the Undo, please try again',
-            )
+def _changed_meanwhile() -> _LeaveAlone:
+    return _LeaveAlone(
+        chu(
+            'file vừa đổi trong lúc hoàn tác, hãy thử lại',
+            'the file changed during the Undo, please try again',
         )
-    # Read the saved copy back: a disk fault can leave the store with a name and nothing behind it.
+    )
+
+
+def _saved_copy(saved: tuple[str, str] | None) -> bytes:
+    """The bytes the safety point holds for a file, read back and checked: a disk fault can leave
+    the store with a name and nothing behind it."""
+    if not saved:
+        raise _changed_meanwhile()
     copy = _blob(saved[1])
     if hashlib.sha1(b'blob %d\0' % len(copy) + copy).hexdigest() != saved[1]:
         raise _LeaveAlone(
             chu('bản cất của file này bị hỏng', 'the saved copy of this file is damaged')
         )
+    return copy
 
 
-def _swap_in(target: Path, content: bytes, executable: bool) -> None:
-    """Replace `target` in one step: a full disk or a crash leaves the old file, never half of the
-    new one."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    scratch = target.with_name(f'.naota-{uuid.uuid4().hex[:8]}.tmp')
-    try:
-        scratch.write_bytes(content)
+_SQLITE_LOGS = ('-wal', '-journal')
+
+
+def _is_sqlite(path: str) -> bool:
+    with suppress(OSError), open(path, 'rb') as handle:
+        return handle.read(16) == b'SQLite format 3\0'
+    return False
+
+
+def _sqlite_in_use(target: Path) -> bool:
+    """Whether `target` is a SQLite database with its log beside it, or such a log. A program then
+    has it open or left work unfinished in the log, and changing one file of the set breaks it."""
+    name = str(target)
+    if any(os.path.lexists(name + log) for log in _SQLITE_LOGS) and _is_sqlite(name):
+        return True
+    for ending in (*_SQLITE_LOGS, '-shm'):
+        if name.endswith(ending) and _is_sqlite(name[: -len(ending)]):
+            return True
+    return False
+
+
+def _pour(handle, content: bytes) -> None:
+    handle.seek(0)
+    handle.write(content)
+    handle.truncate()
+    handle.flush()
+
+
+def _write_over(target: Path, content: bytes, executable: bool, saved, about_to_write) -> None:
+    """Put `content` into the file that stands at `target`, keeping the file itself. Replacing it
+    with a new one would give it a new owner and new permissions, and would leave a program that
+    holds it open (a log being written, a database) with a file nobody can see any more.
+
+    The price is that a failure can strike halfway. The safety point holds the present bytes, read
+    back before the first byte is written: a failed write puts them back, and a crash leaves the
+    note of `_Underway` naming the file."""
+    present = _saved_copy(saved)
+    if not stat.S_ISREG(os.lstat(target).st_mode):  # opening a pipe would wait for ever
+        raise _changed_meanwhile()
+    with open(target, 'r+b') as handle:
+        # Hashed through the very handle that writes, as the last thing before writing: whatever
+        # another program saved while this Undo was busy elsewhere is seen here and kept.
+        if _stream_id(handle) != saved[1]:
+            raise _changed_meanwhile()
+        about_to_write()
+        try:
+            _pour(handle, content)
+        except OSError as problem:
+            try:
+                _pour(handle, present)
+            except OSError:
+                raise LoiMoc(
+                    chu(
+                        f'file đang ghi dở vì {problem}; bản trước khi hoàn tác nằm trong mốc an toàn',
+                        f'left half written because of {problem}; the safety point holds it as it was',
+                    )
+                ) from None
+            raise
         if os.name != 'nt':
-            mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
-            scratch.chmod(mode | 0o111 if executable else mode & ~0o111)
-        os.replace(scratch, target)
-    finally:
+            mode = os.fstat(handle.fileno()).st_mode & 0o777
+            wanted = mode | 0o111 if executable else mode & ~0o111
+            if wanted != mode:
+                os.fchmod(handle.fileno(), wanted)
+
+
+def _write_new(target: Path, content: bytes, executable: bool, about_to_write) -> None:
+    """Make the file at `target`, where nothing stands. Should a file have appeared there a moment
+    ago, it is left alone."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    about_to_write()
+    try:
+        handle = open(target, 'xb')
+    except FileExistsError:
+        raise _changed_meanwhile() from None
+    try:
+        with handle:
+            handle.write(content)
+            handle.flush()
+            if os.name != 'nt':
+                os.fchmod(handle.fileno(), 0o755 if executable else 0o644)
+                if os.geteuid() == 0:  # root's new file belongs to whoever owns the folder
+                    keeper = os.stat(target.parent)
+                    with suppress(OSError):
+                        os.fchown(handle.fileno(), keeper.st_uid, keeper.st_gid)
+    except OSError:
         with suppress(OSError):
-            scratch.unlink()
+            target.unlink()
+        raise
+
+
+def _note_of(ws) -> Path:
+    return GOC / 'undoing' / f'{_workspace_key(ws)}.json'
+
+
+# Notes of the Undos running in this process; any other note was left by a process that died.
+_UNDERWAY: set[str] = set()
+
+
+class _Underway:
+    """A note on disk of the file an Undo is writing right now. An Undo that ends, well or badly,
+    removes it; one that dies with the process leaves it, and `_report_cut_short` then tells the
+    user which file may be half written and which point holds it whole."""
+
+    def __init__(self, sid: str, ws: str, safety: str):
+        self.path = _note_of(ws)
+        self.about = {'sid': sid, 'ws': ws, 'moc': safety}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with _LOCK:
+            _UNDERWAY.add(str(self.path))
+        self.handle = open(self.path, 'w', encoding='utf-8')
+        self.writing('')
+        with suppress(OSError):
+            os.fsync(self.handle.fileno())
+
+    def writing(self, rel: str) -> None:
+        """One line per step, the last whole line counts. '' means no file is being written."""
+        self.handle.write(json.dumps({**self.about, 'file': rel}) + '\n')
+        self.handle.flush()
+
+    def done(self) -> None:
+        with suppress(OSError):
+            self.handle.close()
+        with suppress(OSError):
+            self.path.unlink()
+        with _LOCK:
+            _UNDERWAY.discard(str(self.path))
+
+
+def _report_cut_short() -> None:
+    """Find the notes of Undos that died with their process, and write on each safety point what
+    happened, so the list of points tells the user where the whole file is."""
+    for note in (GOC / 'undoing').glob('*.json'):
+        with _LOCK, suppress(OSError):
+            if str(note) in _UNDERWAY:
+                continue
+            last: dict = {}
+            for line in note.read_text(encoding='utf-8').splitlines():
+                with suppress(ValueError):
+                    step = json.loads(line)
+                    last = step if isinstance(step, dict) else last
+            sid, rel = str(last.get('sid') or ''), str(last.get('file') or '')
+            if rel:
+                told = chu(
+                    f'trước khi hoàn tác. Lần hoàn tác đó bị ngắt giữa chừng, file "{rel}" có thể '
+                    'đang ghi dở; mốc này giữ bản đầy đủ của nó',
+                    f'before undoing. That Undo was cut short and "{rel}" may be half written; '
+                    'this point holds it whole',
+                )
+            else:
+                told = chu(
+                    'trước khi hoàn tác. Lần hoàn tác đó bị ngắt giữa chừng nên mới trả lại một '
+                    'phần; mốc này giữ trạng thái ngay trước đó',
+                    'before undoing. That Undo was cut short, so only part went back; this point '
+                    'holds the state right before it',
+                )
+            ledger = _load_ledger()
+            for point in ledger.get(sid) or []:
+                if point.get('id') == last.get('moc'):
+                    point['ly_do'] = told
+                    _save_ledger(ledger)
+                    if rel and _recall_activity(sid):
+                        # The half-written file is Naota's doing, so a careful Undo may take it back.
+                        _remember_written(sid, Path(point['ws'], rel))
+                        _save_activity(sid)
+            note.unlink()
 
 
 def _rename_case(root: Path, current: str, wanted: str) -> None:
@@ -1010,18 +1249,32 @@ def _link_targets(root: Path, now: _State) -> set[str]:
     return {os.path.realpath(root / rel) for rel in links}
 
 
-def _undo_one(root: Path, change: _Change, then: _State, now: _State) -> None:
-    """Put one path back. Raises _LeaveAlone, LoiMoc or OSError with the file left as it was."""
+def _undo_one(root: Path, change: _Change, then: _State, now: _State, about_to_write) -> None:
+    """Put one path back. Raises _LeaveAlone, LoiMoc or OSError; the file is then as it was, unless
+    the text says otherwise."""
     target = root / change.rel
     if _crosses_link(root, change.rel):
         raise _LeaveAlone(chu(*_NOT_HELD[_LINK]))
+    if os.path.lexists(target) and _sqlite_in_use(target):
+        raise _LeaveAlone(
+            chu(
+                'là cơ sở dữ liệu SQLite đang có chương trình dùng (có file -wal hoặc -journal bên '
+                'cạnh); đổi nó lúc này sẽ làm hỏng dữ liệu, hãy tắt chương trình đó rồi hoàn tác lại',
+                'a SQLite database that a program is using (a -wal or -journal file is beside it); '
+                'changing it now would damage the data, so close that program and undo again',
+            )
+        )
     if change.kind == 'A':
         if not change.twin:  # a twin is handled together with its old name
-            _require_saved(target, now.held.get(change.rel))
+            saved = now.held.get(change.rel)
+            _saved_copy(saved)
             if os.path.realpath(target) in _link_targets(root, now):
                 raise _LeaveAlone(
                     chu('đang có một liên kết trỏ tới file này', 'a link points to this file')
                 )
+            # Hashed as the last thing before the removal, after every slower check.
+            if _blob_id(target) != saved[1]:
+                raise _changed_meanwhile()
             target.unlink()
         return
     mode, blob = then.held[change.rel]
@@ -1037,11 +1290,17 @@ def _undo_one(root: Path, change: _Change, then: _State, now: _State) -> None:
         raise _LeaveAlone(
             chu('chỗ này đang là một thư mục có file bên trong', 'a folder with files is there now')
         )
-    if os.path.lexists(target):
-        _require_saved(target, now.held.get(change.twin or change.rel))
+    executable = mode == '100755'
+    if not os.path.lexists(target):
+        _write_new(target, content, executable, lambda: about_to_write(change.rel))
+        return
+    saved = now.held.get(change.twin or change.rel)
     if change.twin:
+        # Checked before the rename, so that a file left alone keeps its present name as well.
+        if not saved or _blob_id(target) != saved[1]:
+            raise _changed_meanwhile()
         _rename_case(root, change.twin, change.rel)
-    _swap_in(target, content, executable=mode == '100755')
+    _write_over(target, content, executable, saved, lambda: about_to_write(change.rel))
 
 
 def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> dict:
@@ -1054,19 +1313,24 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
     undone. What cannot be put back safely is named in `giu_nguyen` with the reason.
     """
     restored, kept, minor = [], [], []
-    with _LOCK:
-        point = _find(sid, mid)
-        root = Path(point['ws'])
+    point = _find(sid, mid)
+    root = Path(point['ws'])
+    # Only this folder waits; other folders and other sessions go on meanwhile.
+    with _folder_lock(root), ExitStack() as held:
         try:
             _ensure_store()
             _make_room(protect=mid)  # above the limit is fine here: saving the present comes first
+            held.enter_context(_STORE.shared())
             then, now, changes = _examine(point)
             at_risk = {now.held[c.rel][1] for c in changes if c.rel in now.held}
             if any([_drop_damaged(point['ws'], blob) for blob in at_risk]):
                 then, now, changes = _examine(point)
             before_undo = chu('trước khi hoàn tác', 'before undoing')
             safety = _record(sid, point['ws'], now, before_undo, protect=mid)
-            whose = _CHANGED_LATER if _recall_activity(sid) else _NO_RECORD
+            with _LOCK:
+                whose = _CHANGED_LATER if _recall_activity(sid) else _NO_RECORD
+            underway = _Underway(sid, point['ws'], safety['id'])
+            held.callback(underway.done)
         except (LoiMoc, OSError, ValueError, subprocess.SubprocessError) as problem:
             raise LoiMoc(
                 chu(
@@ -1087,7 +1351,8 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
                 kept.append(f'{shown} ({chu(*whose)})')
                 continue
             try:
-                _undo_one(root, change, then, now)
+                _undo_one(root, change, then, now, underway.writing)
+                underway.writing('')
             except _LeaveAlone as reason:
                 kept.append(f'{shown} ({reason})')
             except (LoiMoc, OSError) as problem:
@@ -1096,7 +1361,8 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
                 restored.append(shown)
                 _remember_written(sid, target)
         if restored and whose == _CHANGED_LATER:
-            _save_activity(sid)
+            with _LOCK:
+                _save_activity(sid)
     kept += minor
     if len(kept) > KEPT_SHOWN:
         more = len(kept) - KEPT_SHOWN
@@ -1111,15 +1377,16 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
 
 def don_phien(sid: str) -> None:
     """The session was deleted, so all of its restore points go."""
+    points = []
     with _LOCK:
         with suppress(LoiMoc):
             ledger = _load_ledger()
             points = ledger.pop(str(sid), None) or []
             _save_ledger(ledger)
-            _drop_refs(points)
         for store in (_WRITTEN, _LAST_ACTIVE, _TURNS):
             store.pop(sid, None)
         with suppress(OSError):
             _activity_file(sid).unlink()
         for slot in [slot for slot in _TAKEN if slot[0] == sid]:
             del _TAKEN[slot]
+    _drop_refs(points)

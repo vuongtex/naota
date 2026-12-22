@@ -9,7 +9,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ## [1.175.0] - 2026-12-22
 ### Sửa lỗi
 - **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
-- **Nút "Quay lại mốc này" khi viết mã không còn làm mất file.** NAOTA cất tình trạng hiện tại trước rồi mới trả lại. File nào không trả lại an toàn được thì để yên, kèm tên và lý do.
+- **Nút "Quay lại mốc này" khi viết mã không còn làm mất file.** NAOTA cất tình trạng hiện tại trước rồi mới trả lại. File nào không trả lại an toàn được thì để yên, kèm tên và lý do. File đang được chương trình khác mở vẫn dùng tiếp được, còn cơ sở dữ liệu đang chạy thì NAOTA không đụng vào và nói rõ lý do.
 - **NAOTA không sửa nhầm chỗ trong file nữa.** Đoạn cần sửa không khớp đúng thì NAOTA dừng lại và chỉ ra đoạn gần giống nhất, thay vì đoán.
 - **Nút Xoá cuộc chat Zalo giờ xoá thật bên Zalo.** NAOTA vẫn hỏi lại trước khi xoá. Chỗ nào Zalo chưa cho xoá thì NAOTA nói rõ lý do và nên làm gì.
 - **Đọc lại tin và ảnh trong nhóm Zalo chạy được trở lại.** Zalo đổi cách lấy tin nên lệnh này hỏng một thời gian. Tin nhóm đọc được tính từ lúc bạn nối Zalo ở đây; tin trước đó Zalo không cho lấy, và NAOTA nói rõ khi có thể còn thiếu.
