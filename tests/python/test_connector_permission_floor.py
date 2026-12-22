@@ -89,7 +89,8 @@ check('broken hints are ignored', mc.with_server_hints(SHOP, ['x']) is SHOP)
 # --- 4. the built-in templates against the vendors' lists, December 2026 ---
 VENDOR = {
     'gmail': {  # developers.google.com/workspace/gmail/api/guides/configure-mcp-server
-        'read': 'search_threads get_thread get_message get_draft list_labels list_drafts list_filters',
+        'read': 'search_threads get_thread get_message get_draft list_labels list_drafts list_filters '
+        'download_gmail_attachment',
         'write': 'create_draft update_draft create_label update_label label_message label_thread unlabel_message '
         'unlabel_thread update_message_labels untrash_message untrash_thread unmark_message_spam '
         'unmark_thread_spam',
@@ -118,7 +119,8 @@ VENDOR = {
     'google-search-console': {  # mcp-server-gsc 0.4.0
         'read': 'batch_url_inspect brand_split compare_periods detect_content_decay detect_quick_wins '
         'detect_traffic_drops diagnose_site find_cannibalization find_ctr_opportunities get_sitemap '
-        'index_inspect list_sitemaps list_sites multi_site_overview search_analytics',
+        'index_inspect list_sitemaps list_sites multi_site_overview search_analytics '
+        'diagnose_traffic_drop indexing_audit weekly_seo_report',
         'write': 'add_site submit_sitemap',
         'danger': 'delete_site delete_sitemap',
     },

@@ -307,6 +307,7 @@
     },
     "tool_meta": {
       "read": [
+        "diagnose_traffic_drop", "indexing_audit", "weekly_seo_report",
         "batch_url_inspect", "brand_split", "compare_periods", "detect_content_decay", "detect_quick_wins",
         "detect_traffic_drops", "diagnose_site", "find_cannibalization", "find_ctr_opportunities", "get_sitemap",
         "index_inspect", "list_sitemaps", "list_sites", "multi_site_overview", "search_analytics"
@@ -737,7 +738,7 @@
     "validate": {"tool": "list_labels", "args": {}}, "default_perm": "readonly",
     "tool_meta": {
       "read": [
-        "list_drafts", "get_thread", "search_threads", "list_labels", "get_message",
+        "list_drafts", "get_thread", "search_threads", "list_labels", "get_message", "download_gmail_attachment",
         "get_draft", "list_filters"
       ],
       "write": [
