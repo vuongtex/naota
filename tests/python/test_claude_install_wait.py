@@ -233,6 +233,7 @@ class Broken(Other):
 
 
 def chain_error(after_tool):
+    aux_engine._SIDELINED.clear()  # both scenes use the same made-up brain
     with claude_install_wait.may_come_back():
         return asyncio.run(collect(chain(engine, Broken(after_tool)).query('x')))[-1]['content']
 

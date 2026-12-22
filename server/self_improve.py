@@ -1154,7 +1154,8 @@ class LoopFeature:
         with claude_install_wait.may_come_back():
             summary = await self._collect_answer(engine, prompt)
         if summary.startswith(_ERROR_PREFIX) and cli_autoinstall.is_not_yet_text(summary):
-            return self._put_off(brain, slug, cli_autoinstall.not_yet_text(), cli_autoinstall.put_off)
+            why = summary[len(_ERROR_PREFIX) :].strip()
+            return self._put_off(brain, slug, why, cli_autoinstall.put_off)
         if assistant and summary and not summary.startswith(_ERROR_PREFIX):
             summary = self._as_assistant_output(brain, slug, assistant, loop, summary)
 
@@ -1215,7 +1216,10 @@ class LoopFeature:
         try:
             async for event in engine.query(prompt):
                 if event['type'] == 'error':
-                    answer = f'{_ERROR_PREFIX} ' + event['content'][:200]
+                    said = event['content']
+                    # "Claude is not there yet" is read by the caller, wherever it stands in the text.
+                    whole = cli_autoinstall.is_not_yet_text(said)
+                    answer = f'{_ERROR_PREFIX} ' + (said if whole else said[:200])
                 elif event['type'] == 'final':
                     answer = event.get('content', '') or answer
         except Exception as exc:
