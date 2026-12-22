@@ -294,7 +294,7 @@ def check_rate_limit_and_chunks():
         and all(c[1].get('parse_mode') == 'MarkdownV2' for c in calls),
         (calls, slept),
     )
-    pieces = tb._chunks('Đoạn một **đậm**.\n\n' * 400)
+    pieces = tb.split_for_telegram('Đoạn một **đậm**.\n\n' * 400)
     check(
         'a long reply is split under the size limit',
         all(len(p) <= tb.MAX_CHUNK for p in pieces) and len(pieces) > 1,

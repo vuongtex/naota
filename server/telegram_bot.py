@@ -39,6 +39,7 @@ import inbound_media
 import stt
 import localefmt
 import voice_note
+from telegram_format import split_for_telegram, telegram_markup
 from bot_gateway import HangLuot, dong_vet, ten_tool, trace_wanted
 
 
@@ -100,7 +101,7 @@ MAX_DOC_MB = 50  # sendDocument ceiling for bots
 MAX_PHOTO_MB = 10  # sendPhoto ceiling
 MAX_VIDEO_MB = 50  # sendVideo ceiling
 MAX_DOWNLOAD_MB = 20  # a bot may only download files up to this size
-# One message's worth of characters, leaving headroom for MarkdownV2 escaping.
+# One message's worth of text in UTF-16 units, which is how Telegram measures entities.
 MAX_CHUNK = bot_split.CHANNELS['telegram'].max_len
 ALBUM_WAIT = 1.5  # seconds of quiet before the parts of an album are answered together
 RETRIES_ON_429 = 2  # how often one call sits out Telegram's flood limit before giving up
@@ -153,94 +154,6 @@ def _caption_command_text(ingested: str | None, caption: str | None) -> str:
     else:
         tail = body.split('\n', 1)[0]
     return f'{command}\n{tail}'
-
-
-# ---- Plain markdown to Telegram MarkdownV2 ----
-_MDV2_SPECIALS = re.compile(r'([_*\[\]()~`>#+\-=|{}.!\\])')
-
-
-def _escape_v2(raw: str) -> str:
-    return _MDV2_SPECIALS.sub(r'\\\1', raw)
-
-
-def _escape_code(raw: str) -> str:
-    """Inside code entities MarkdownV2 only wants backslash and backtick escaped."""
-    return raw.replace('\\', '\\\\').replace('`', '\\`')
-
-
-class _Vault:
-    """Parks finished MarkdownV2 fragments behind NUL-delimited tokens so the final escaping pass
-    cannot touch them. Tokens are restored in the order they were made."""
-
-    def __init__(self):
-        self.parked = []
-
-    def park(self, fragment):
-        token = f'\x00{len(self.parked)}\x00'
-        self.parked.append(fragment)
-        return token
-
-    def restore(self, text):
-        for number, fragment in enumerate(self.parked):
-            text = text.replace(f'\x00{number}\x00', fragment)
-        return text
-
-
-def md_to_mdv2(text: str | None) -> str:
-    """Convert common markdown to MarkdownV2: code and links are kept, headings and **bold** turn
-    into bold, and every other special character is escaped."""
-    vault = _Vault()
-    work = text or ''
-
-    def fenced(match):
-        lang = match.group(1) or ''
-        return vault.park(f'```{lang}\n{_escape_code(match.group(2) or "")}```')
-
-    def inline(match):
-        return vault.park(f'`{_escape_code(match.group(1))}`')
-
-    def link(match):
-        # In a URL only ")" and "\" need escaping. One level of nested parentheses is allowed,
-        # for addresses like .../Python_(language).
-        target = match.group(2).replace('\\', '\\\\').replace(')', '\\)')
-        return vault.park(f'[{_escape_v2(match.group(1))}]({target})')
-
-    def bold(match):
-        return vault.park(f'*{_escape_v2(match.group(1))}*')
-
-    work = re.sub(r'```([^\n`]*)\n?([\s\S]*?)```', fenced, work)
-    work = re.sub(r'`([^`\n]+)`', inline, work)
-    work = re.sub(r'\[([^\]\n]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)', link, work)
-    work = re.sub(r'^#{1,6}\s+(.+?)\s*$', bold, work, flags=re.M)
-    work = re.sub(r'\*\*([^*\n]+)\*\*', bold, work)
-    return vault.restore(_escape_v2(work))
-
-
-def _cut_point(text: str, size: int) -> int:
-    """Where to cut a too-long text: the last paragraph break, else line break, else space, as
-    long as it is past half the size; otherwise a hard cut at `size`."""
-    floor = size // 2
-    for separator in ('\n\n', '\n', ' '):
-        position = text.rfind(separator, 0, size)
-        if position >= floor:
-            return position
-    return size
-
-
-def _chunks(text: str, size: int = MAX_CHUNK) -> list[str]:
-    """Split text into message-sized pieces without cutting words or markup in half (a cut inside
-    `**bold**` made that piece fail MarkdownV2 and go out as plain text)."""
-    rest = str(text or '')
-    if len(rest) <= size:
-        return [rest]
-    pieces = []
-    while len(rest) > size:
-        cut = _cut_point(rest, size)
-        pieces.append(rest[:cut].rstrip())
-        rest = rest[cut:].lstrip()
-    if rest.strip():
-        pieces.append(rest)
-    return pieces
 
 
 def other_text(msg: dict) -> str | None:
@@ -366,6 +279,17 @@ def _unpack_reply(reply):
         return reply, [], None, False
     text = reply.get('text') or ''
     return text, reply.get('files') or [], reply.get('reply_markup'), bool(reply.get('im_lang'))
+
+
+def _format_body(body) -> bool:
+    """Turn the text of a sendMessage body into MarkdownV2. False (body untouched) when that fails,
+    so a flaw in the formatter costs the bold and links, never the message."""
+    try:
+        body.update(text=telegram_markup(body['text']), parse_mode='MarkdownV2')
+        return True
+    except Exception as exc:
+        print(f'[telegram send] formatting failed: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return False
 
 
 class TelegramBot(HangLuot):
@@ -511,7 +435,7 @@ class TelegramBot(HangLuot):
         # "(không có nội dung)" is a debugging line; in human mode saying nothing is better.
         if self.giau_trang_thai and not str(text or '').strip():
             return
-        text = text or '(không có nội dung)'
+        text = text if str(text or '').strip() else '(không có nội dung)'
         topic = thread_id or self._topic_of(chat)
         # A dedicated bot's answer may be split by the Agent into short messages (bot_split): one
         # Telegram message per part with a short pause in between. The owner's bot never splits.
@@ -519,7 +443,7 @@ class TelegramBot(HangLuot):
         parts = bot_split.outgoing(text, bot_split.splits('telegram')) if human else [text]
         pieces = []
         for part_no, part in enumerate(parts):
-            for piece in _chunks(part) or [part]:
+            for piece in split_for_telegram(part, MAX_CHUNK):
                 pieces.append((part_no, piece))
         last = len(pieces) - 1
         for index, (part_no, piece) in enumerate(pieces):
@@ -538,10 +462,9 @@ class TelegramBot(HangLuot):
         A network error ends it: the plain attempt would fail the same way."""
         for formatted in (True, False):
             attempt = dict(payload)
-            if formatted:
-                attempt['text'] = md_to_mdv2(piece)
-                attempt['parse_mode'] = 'MarkdownV2'
             try:
+                if formatted and not _format_body(attempt):
+                    continue
                 response = await self._post(client, 'sendMessage', json=attempt)
                 try:
                     delivered = bool(response.json().get('ok'))
@@ -569,7 +492,7 @@ class TelegramBot(HangLuot):
         if message == '':
             return False, 'tin rỗng'
         async with httpx.AsyncClient(timeout=30.0) as client:
-            for piece in _chunks(message):
+            for piece in split_for_telegram(message, MAX_CHUNK):
                 problem = await self._send_checked(client, chat, piece)
                 if problem:
                     return False, problem
@@ -580,9 +503,9 @@ class TelegramBot(HangLuot):
         reason = ''
         for formatted in (True, False):
             body = {'chat_id': chat, 'text': piece}
-            if formatted:
-                body.update(text=md_to_mdv2(piece), parse_mode='MarkdownV2')
             try:
+                if formatted and not _format_body(body):
+                    continue
                 response = await self._post(client, 'sendMessage', json=body)
                 answer = response.json() if response.content else {}
             except Exception as exc:

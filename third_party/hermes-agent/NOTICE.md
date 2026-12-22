@@ -15,6 +15,5 @@ Files in NAOTA with code adapted from Hermes Agent (and the Hermes source each o
 - `server/vision_input.py` (`_TOKEN_CAP`, `_BYTE_QUANTITY`, `_BODY_TOO_LARGE`, `_THROTTLE` in `is_size_error`): `agent/error_classifier.py` (`_TOKEN_COUNT`, `_BYTE_QUANTITY`, the 413 handler: a 413 over a token or rate limit is not a byte cap, so no image shrink)
 - `server/vision_input.py` (`_RESPONSE_SUBJECT` in `is_size_error`): `agent/error_classifier.py` (`_RESPONSE_SIZE`: a size error about the RESPONSE never shrinks the request photos)
 - `server/sessions.py` (SQLite write transaction with retry, FTS5 probe): the SQLite session store
-- `server/telegram_bot.py` (Markdown to MarkdownV2): `plugins/platforms/telegram/telegram_markdown.py`
 - `server/image_gen.py` (request and result handling for the ChatGPT plan): an earlier `image_gen/openai-codex` plugin
 - `server/task_store.py` (job states, block reasons, table and index names): the Hermes Kanban store
