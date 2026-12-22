@@ -8,27 +8,28 @@ cover it: that is a git tag a PERSON creates by hand, it only exists in a folder
 repo with a commit, and going back uses `git reset --hard`, which also wipes whatever the user
 changed by hand after the tag.
 
-This module takes a restore point AUTOMATICALLY, right before the first change-making action of
-every chat turn, and restores selectively. It keeps its own private git database next to Naota's
-state and points git at the user's folder only as a work tree, so a snapshot is a plain commit in
-a store nobody else looks at:
+This module takes a restore point by itself right before the first change of every chat turn.
 
-- The store sits at `STATE_DIR/checkpoints/store` and every git call sets GIT_DIR, GIT_WORK_TREE
-  and GIT_INDEX_FILE explicitly. The user's `.git`, index, stash and branches are never read or
-  written, and a folder that is not a repo at all works the same way.
-- A restore point is a parentless commit pinned by one ref of its own, so forgetting an old point
-  means deleting that single ref.
-- A "safe" Undo only puts back files the model touched. Files the user edited AFTER the model last
-  worked are left alone and listed. The two are told apart by a ledger of content hashes for the
-  files the model wrote through tools, plus the time the model was last active in the session (a
-  file changed after that belongs to the person).
+What it promises
+----------------
+- The user's own git is left alone. Points live in a private store under `STATE_DIR/checkpoints`,
+  and a folder that is not a repo works the same way. Every point is one commit under one ref.
+- A point also lists what existed but was NOT stored: files too big, ignored files, links, files
+  another program had locked. So Undo can tell "was not there" from "was there, not stored".
+- Undo removes a file only when the point proves it did not exist, and changes a file only while
+  its present bytes sit in the safety point taken just before. No safety point, no Undo. Whatever
+  fails these tests stays as it is and is named with the reason.
+- A "safe" Undo also leaves alone the files the user edited AFTER the model last worked. They are
+  told apart by the hashes of what the model wrote plus the time it was last active.
 
-Nothing here may ever break a chat turn: every public function swallows errors and returns a
-sentence that can be shown.
+No public function breaks a chat turn: `tao_neu_can` answers with a warning, the others raise only
+`LoiMoc`, whose text can be shown.
 """
 
-import difflib, hashlib, json, os, shutil, subprocess, threading, time, uuid  # noqa: E401
+import difflib, fnmatch, hashlib, json, os, shutil, stat  # noqa: E401
+import subprocess, threading, time, unicodedata, uuid, zlib  # noqa: E401
 from contextlib import suppress
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import winproc
@@ -38,39 +39,44 @@ GOC = STATE_DIR / 'checkpoints'
 KHO = GOC / 'store'
 SO = GOC / 'so.json'
 
-# Limits. Each one is read at call time (tests shrink some of them), and each has a reason:
-# - GIU_MOC: twenty points is a long working session's worth of turns; Undo rarely goes further.
-# - KHO_TOI_DA_MB: the store lives on the same disk as the user's work, so past 500 MB the oldest
-#   points are dropped before a new one is written.
-# - FILE_TOI_DA_MB: a single file above 10 MB is almost always data or a build artefact, so it is
-#   left out of the snapshot and named in the result instead.
-# - FILE_TOI_DA_SO: walking more than 50,000 files would stall the turn, so such a folder is refused.
-# - GIT_TIMEOUT: no git call on the private store may hold a turn longer than 30 seconds.
-GIU_MOC = 20
-KHO_TOI_DA_MB = 500
-FILE_TOI_DA_MB = 10
-FILE_TOI_DA_SO = 50_000
-GIT_TIMEOUT = 30
+# Limits, all read at call time.
+# - GIU_MOC: points per session and folder. One per changing turn, so about a long day of work.
+# - KHO_TOI_DA_MB: 1 GB is what a small VPS (20 to 25 GB of disk) can spare; it holds fifty versions
+#   of the biggest file below. Above it, old points go first.
+# - FILE_TOI_DA_MB: the biggest file whose content is stored. A phone photo, a deck or a price list
+#   fits; a video does not. Bigger files are never touched by Undo, only named.
+# - FILE_TOI_DA_SO: a point costs about 0.1 s per 1,000 files, and the turn waits for it. Past six
+#   seconds a turn that is too much, so a bigger folder gets no point and the model is told.
+# - GIT_TIMEOUT: seconds for one git call. Only the first point of a big folder comes near it.
+# - LEFT_OUT_CAP: above this many left-out paths, ignored files are recorded by folder.
+# - KEPT_SHOWN: how many untouched files an Undo names one by one.
+# - MAX_REFUSED: files git may refuse one by one before the trouble must be the disk or the store.
+GIU_MOC = 30
+KHO_TOI_DA_MB = 1000
+FILE_TOI_DA_MB = 20
+FILE_TOI_DA_SO = 60_000
+GIT_TIMEOUT = 60
+LEFT_OUT_CAP = 4000
+KEPT_SHOWN = 40
+MAX_REFUSED = 60
 
 _MB = 1 << 20
 
-# What never goes into a snapshot. Written once into the store's info/exclude, and the folder
-# entries are also skipped while counting files.
-_DEPENDENCY_DIRS = ('node_modules/', '.venv/', 'venv/')
-_PYTHON_LEFTOVERS = (
-    '__pycache__/', '*.pyc', '.mypy_cache/', '.pytest_cache/', '.ruff_cache/', '.tox/',
-)
-_BUILD_OUTPUT = ('.next/', '.nuxt/', '.cache/', 'dist/', 'build/', 'target/')
-_OTHER_NOISE = ('.worktrees/', '.DS_Store')
-_IGNORED = _DEPENDENCY_DIRS + _PYTHON_LEFTOVERS + _BUILD_OUTPUT + _OTHER_NOISE
-_SKIPPED_DIRS = {'.git', *(entry.rstrip('/') for entry in _IGNORED if entry.endswith('/'))}
-_NAOTA_NAME = 'Naota'
-_NAOTA_EMAIL = 'naota@localhost'
-_IDENTITY = {
-    'GIT_AUTHOR_NAME': _NAOTA_NAME,
-    'GIT_AUTHOR_EMAIL': _NAOTA_EMAIL,
-    'GIT_COMMITTER_NAME': _NAOTA_NAME,
-    'GIT_COMMITTER_EMAIL': _NAOTA_EMAIL,
+# Folders a tool rebuilds by itself, folders too heavy to copy every turn, and stray files. None
+# of them goes into a point; only the second kind is worth a word to the user when it vanishes.
+_REBUILT_DIRS = {
+    'node_modules', '.venv', 'venv', '__pycache__', '.mypy_cache', '.pytest_cache', '.ruff_cache',
+    '.tox', '.next', '.nuxt', '.cache',
+}
+_SKIPPED_DIRS = _REBUILT_DIRS | {'dist', 'build', 'target', '.worktrees'}
+_STRAY_FILES = ('*.pyc', '.DS_Store')
+
+_LEFT_OUT_MARK = 'naota-left-out: '
+_GIT_SETTINGS = {
+    'GIT_AUTHOR_NAME': 'Naota',
+    'GIT_AUTHOR_EMAIL': 'naota@localhost',
+    'GIT_COMMITTER_NAME': 'Naota',
+    'GIT_COMMITTER_EMAIL': 'naota@localhost',
     'GIT_TERMINAL_PROMPT': '0',
     'GIT_CONFIG_NOSYSTEM': '1',
     'LC_ALL': 'C',
@@ -80,7 +86,7 @@ _LOCK = threading.RLock()
 # Turn counter per session, and the turn that already took a point for each (session, folder).
 _TURNS: dict[str, int] = {}
 _TAKEN: dict[tuple[str, str], int] = {}
-# What the model wrote, by content hash: {sid: {path: sha256}}.
+# Content of the files Naota last wrote in each session, by hash: {sid: {path: sha256}}.
 _WRITTEN: dict[str, dict[str, str]] = {}
 # Last moment the model did something able to change files in the session (write, edit, command).
 _LAST_ACTIVE: dict[str, float] = {}
@@ -90,18 +96,18 @@ class LoiMoc(Exception):
     """A restore point could not be made, found or applied; the text is shown to the user."""
 
 
+class _TooSlow(LoiMoc):
+    """git ran into GIT_TIMEOUT. Trying again would only make the turn wait longer."""
+
+
+# ---------------------------------------------------------------- the private git store
+
+
 def _git_binary() -> str:
     binary = shutil.which('git')
     if binary:
         return binary
     raise LoiMoc('máy không có git')
-
-
-def _git_env(ws: str, index: Path) -> dict[str, str]:
-    environment = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
-    environment.update(GIT_DIR=str(KHO), GIT_WORK_TREE=str(ws), GIT_INDEX_FILE=str(index))
-    environment.update(_IDENTITY)
-    return environment
 
 
 def _run_quietly(argv, *, timeout, **options):
@@ -110,50 +116,67 @@ def _run_quietly(argv, *, timeout, **options):
     )
 
 
-def _git(args: list[str], ws: str, index: Path, inp: bytes | None = None, bytes_out: bool = False):
-    """Run git on the shadow store with `ws` as its work tree; raises LoiMoc when git fails."""
-    argv = [_git_binary(), '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', *args]
-    finished = _run_quietly(
-        argv, timeout=GIT_TIMEOUT, cwd=str(ws), env=_git_env(ws, index), input=inp
-    )
-    if finished.returncode:
-        stderr_text = (finished.stderr or b'').decode('utf-8', 'replace').strip()[:300]
-        raise LoiMoc(stderr_text or f'git {args[0]} lỗi')
-    return finished.stdout if bytes_out else finished.stdout.decode('utf-8', 'replace')
+def _git(args: list[str], ws: str, inp: bytes | None = None, accept=(0,)) -> bytes:
+    """Run git on the store with `ws` as its work tree; LoiMoc when it fails for any reason."""
+    environment = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    environment.update(_GIT_SETTINGS)
+    environment.update(GIT_DIR=str(KHO), GIT_WORK_TREE=str(ws), GIT_INDEX_FILE=str(_index(ws)))
+    argv = [_git_binary(), '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', *args]
+    try:
+        done = _run_quietly(argv, timeout=GIT_TIMEOUT, cwd=str(ws), env=environment, input=inp)
+    except subprocess.TimeoutExpired:
+        raise _TooSlow(f'git chạy quá {GIT_TIMEOUT} giây') from None
+    except OSError as problem:
+        raise LoiMoc(f'không chạy được git: {problem}') from None
+    if done.returncode not in accept:
+        said = (done.stderr or b'').decode('utf-8', 'replace').strip()[:300]
+        raise LoiMoc(said or f'git {args[0]} lỗi')
+    return done.stdout
 
 
 def _workspace_key(ws: str) -> str:
-    """A short, stable name for a working folder: the first 8 bytes of the SHA-256 of its
-    resolved path, as hex. Index files and refs use it, so it must never change."""
-    absolute = os.fspath(Path(ws).resolve())
-    return hashlib.sha256(absolute.encode('utf-8')).digest()[:8].hex()
+    """Short stable name of a working folder. Refs of saved points contain it: never change it."""
+    return hashlib.sha256(str(Path(ws).resolve()).encode('utf-8')).hexdigest()[:16]
 
 
-def _index(ws: str, scratch: bool = False) -> Path:
-    """The git index used for `ws`; with `scratch`, a one-off file the caller deletes."""
-    indexes = GOC / 'index'
-    indexes.mkdir(parents=True, exist_ok=True)
-    name = _workspace_key(ws)
-    if scratch:
-        name = f'{name}-{uuid.uuid4().hex[:6]}.tmp'
-    return indexes / name
+def _index(ws: str) -> Path:
+    """git's list of files for `ws`, kept between points so unchanged files are not read again."""
+    return GOC / 'index' / f'{_workspace_key(ws)}.raw'
 
 
 def _ensure_store() -> None:
     if not (KHO / 'HEAD').is_file():
         KHO.mkdir(parents=True, exist_ok=True)
-        _run_quietly([_git_binary(), 'init', '--bare', '-q', str(KHO)], timeout=GIT_TIMEOUT)
-        # git reads info/exclude of the store itself, so the user's own .gitignore stays untouched.
-        info_dir = KHO / 'info'
-        info_dir.mkdir(exist_ok=True)
-        exclude_text = ''.join(f'{entry}\n' for entry in _IGNORED)
-        (info_dir / 'exclude').write_text(exclude_text, encoding='utf-8')
+        made = _run_quietly([_git_binary(), 'init', '--bare', '-q', str(KHO)], timeout=GIT_TIMEOUT)
+        if made.returncode:
+            raise LoiMoc('không tạo được kho mốc')
+    (GOC / 'index').mkdir(parents=True, exist_ok=True)
+    info = KHO / 'info'
+    info.mkdir(exist_ok=True)
+    # Both files live in the store, so the user's own .gitignore and .gitattributes are not
+    # touched. The attributes switch every conversion off: a point must hold the bytes on disk, not
+    # a Git LFS pointer or a file with its line endings rewritten.
+    for name, text in (
+        ('exclude', '\n'.join(_STRAY_FILES) + '\n'),
+        ('attributes', '* -text -filter -ident -working-tree-encoding\n'),
+    ):
+        if not (info / name).is_file() or (info / name).read_text(encoding='utf-8') != text:
+            (info / name).write_text(text, encoding='utf-8', newline='\n')
 
 
 def _load_ledger() -> dict:
-    with suppress(Exception):
-        return json.loads(SO.read_text(encoding='utf-8'))
-    return {}
+    try:
+        ledger = json.loads(SO.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except OSError as problem:
+        # Treating it as empty would write an empty ledger back and forget every point.
+        raise LoiMoc(f'không đọc được sổ mốc: {problem}') from None
+    except ValueError:
+        with suppress(OSError):
+            os.replace(SO, SO.with_suffix('.hong'))
+        return {}
+    return ledger if isinstance(ledger, dict) else {}
 
 
 def _save_ledger(ledger: dict) -> None:
@@ -163,56 +186,278 @@ def _save_ledger(ledger: dict) -> None:
     os.replace(partial, SO)
 
 
-def _size_or_zero(path: str) -> int:
-    with suppress(OSError):
-        return os.path.getsize(path)
-    return 0
-
-
 def _store_mb() -> float:
-    used = sum(
-        _size_or_zero(os.path.join(folder, name))
-        for folder, _subdirs, names in os.walk(KHO)
-        for name in names
-    )
+    used = 0
+    for folder, _subdirs, names in os.walk(KHO):
+        for name in names:
+            with suppress(OSError):
+                used += os.path.getsize(os.path.join(folder, name))
     return used / _MB
 
 
-def _quet(ws: str) -> tuple[bool, list[str], str]:
-    """(whether it may be snapshotted, files too big to include, why not when it may not)."""
+# ---------------------------------------------------------------- the state of a folder
+
+# Why a path that exists is not held by a point: the code is stored; the words are shown, first
+# about a point that lacks the content, then about a present file that cannot be saved.
+_TOO_BIG, _IGNORED, _LINK, _LOCKED, _SKIPPED = 'big', 'ignored', 'link', 'locked', 'skipped'
+_NOT_HELD = {
+    _TOO_BIG: 'quá lớn nên mốc không giữ nội dung',
+    _IGNORED: 'nằm trong .gitignore nên mốc không giữ nội dung',
+    _LINK: 'là liên kết tới chỗ khác, Hoàn tác không đụng vào',
+    _LOCKED: 'lúc tạo mốc không đọc được nên mốc không giữ nội dung',
+    _SKIPPED: 'thư mục này không được chụp vào mốc',
+}
+_CANNOT_SAVE = {
+    _TOO_BIG: 'quá lớn để cất trước khi hoàn tác',
+    _IGNORED: 'nằm trong .gitignore nên không cất được trước khi hoàn tác',
+    _LINK: 'là liên kết tới chỗ khác',
+    _LOCKED: 'đang không đọc được',
+    _SKIPPED: 'nằm trong thư mục không được chụp vào mốc',
+}
+_OLD_POINT = 'mốc tạo từ bản NAOTA cũ, không rõ file này có từ trước hay không'
+
+
+@dataclass
+class _State:
+    """What a folder held at one moment.
+
+    `held`: path -> (git mode, blob id), for files whose bytes are in the store.
+    `left_out`: path -> (reason, size, mtime_ns) for everything else that existed; a path ending in
+    "/" stands for a whole folder.
+    `complete`: False for a point made before `left_out` was recorded.
+    `tree`: git's id of the whole of `held`.
+    """
+
+    held: dict[str, tuple[str, str]]
+    left_out: dict[str, tuple[str, int, int]] = field(default_factory=dict)
+    complete: bool = True
+    tree: str = ''
+
+    def reason_missing(self, rel: str) -> str:
+        """Why `rel`, or a folder above it, was left out; '' when it was not."""
+        entry = self.left_out.get(rel)
+        above = rel
+        while entry is None and '/' in above:
+            above = above.rpartition('/')[0]
+            entry = self.left_out.get(above + '/') or self.left_out.get(above)
+        return entry[0] if entry else ''
+
+
+def _is_link(path) -> bool:
+    """A symbolic link, or a Windows junction (which os.path.islink does not report)."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    tag = getattr(info, 'st_reparse_tag', 0)
+    return stat.S_ISLNK(info.st_mode) or tag == getattr(stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1)
+
+
+def _own_state_dirs() -> set[str]:
+    """Naota's own folders. When its state lives inside the working folder they must not be in a
+    point: a snapshot of the snapshot store would grow for ever."""
+    return {os.path.normcase(str(path.resolve())) for path in (GOC, STATE_DIR / 'coding-terminal')}
+
+
+def _quet(ws: str) -> tuple[dict, dict, str]:
+    """Walk `ws`: ({path: stat} that may be stored, what is left out, why it is refused or '')."""
     root = Path(ws).resolve()
-    too_broad = str(root) in ('/', str(Path.home().resolve())) or len(root.parts) <= 1
-    if too_broad:
-        return False, [], 'thư mục làm việc là gốc ổ đĩa hoặc thư mục home'
-    big_files = []
+    skip = len(str(root)) + 1
+    if len(root.parts) <= 1 or root == Path.home().resolve():
+        return {}, {}, 'thư mục làm việc là gốc ổ đĩa hoặc thư mục home'
+    files: dict[str, os.stat_result] = {}
+    left_out: dict[str, tuple[str, int, int]] = {}
+    own_dirs = _own_state_dirs()
+
+    def rel_of(path: str) -> str:
+        # Cut, not os.path.relpath: that one fails on a file with a device name, such as "nul".
+        return path[skip:].replace(os.sep, '/')
+
+    def unreadable(problem: OSError) -> None:
+        if not rel_of(problem.filename):
+            raise LoiMoc(f'không đọc được thư mục làm việc: {problem}')
+        left_out[rel_of(problem.filename) + '/'] = (_LOCKED, 0, 0)
+
     counted = 0
-    byte_limit = FILE_TOI_DA_MB * _MB
-    for folder, subdirs, names in os.walk(root):
-        subdirs[:] = [sub for sub in subdirs if sub not in _SKIPPED_DIRS]
+    for folder, subdirs, names in os.walk(root, onerror=unreadable):
+        going_in = []
+        for name in subdirs:
+            path = os.path.join(folder, name)
+            if name == '.git' or os.path.normcase(path) in own_dirs:
+                continue
+            if _is_link(path):
+                left_out[rel_of(path)] = (_LINK, 0, 0)
+            elif name in _SKIPPED_DIRS:
+                left_out[rel_of(path) + '/'] = (_SKIPPED, 0, 0)
+            else:
+                going_in.append(name)
+        subdirs[:] = going_in
         for name in names:
+            if name == '.git':  # a worktree or submodule keeps its pointer in a file
+                continue
             counted += 1
             if counted > FILE_TOI_DA_SO:
-                return False, [], f'thư mục có hơn {FILE_TOI_DA_SO:,} file'
+                return {}, {}, f'thư mục có hơn {FILE_TOI_DA_SO:,} file'
             path = os.path.join(folder, name)
-            if _size_or_zero(path) > byte_limit:
-                big_files.append(os.path.relpath(path, root).replace('\\', '/'))
-    return True, big_files, ''
+            try:
+                info = os.lstat(path)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                left_out[rel_of(path)] = (_LOCKED, 0, 0)
+                continue
+            if _is_link(path):
+                left_out[rel_of(path)] = (_LINK, 0, 0)
+            elif not stat.S_ISREG(info.st_mode):  # a pipe, a socket, a device
+                left_out[rel_of(path)] = (_LOCKED, 0, 0)
+            elif info.st_size > FILE_TOI_DA_MB * _MB:
+                left_out[rel_of(path)] = (_TOO_BIG, info.st_size, info.st_mtime_ns)
+            else:
+                files[rel_of(path)] = info
+    return files, left_out, ''
 
 
-def _snapshot(ws: str, index: Path) -> str:
-    """Store the present state of `ws` as a tree in the shadow store; returns the tree id."""
-    allowed, big_files, reason = _quet(ws)
-    if not allowed:
-        raise LoiMoc(reason)
-    _git(['add', '-A', '--ignore-errors', '--', '.'], ws, index)
-    if big_files:
-        with suppress(LoiMoc):
-            _git(['rm', '-q', '--cached', '--ignore-unmatch', '--', *big_files], ws, index)
-    return _git(['write-tree'], ws, index).strip()
+def _on_stdin(names) -> bytes:
+    return b''.join(name.encode('utf-8', 'surrogateescape') + b'\0' for name in names)
 
 
-def _drop_ref(ref: str, ws: str, index: Path) -> None:
-    _git(['update-ref', '-d', ref], ws, index)
+def _entries(listing: bytes) -> dict[str, tuple[str, str]]:
+    """{path: (mode, blob)} of the regular files in `ls-files -s -z` or `ls-tree -r -z` output."""
+    found = {}
+    for record in listing.split(b'\0'):
+        about, tab, name = record.partition(b'\t')
+        if tab and about.startswith(b'100'):
+            mode, *_kind, blob = about.decode().removesuffix(' 0').split(' ')
+            found[name.decode('utf-8', 'surrogateescape')] = (mode, blob)
+    return found
+
+
+# File names are compared exactly even on a disk that ignores letter case, or a file renamed from
+# README.md to Readme.md would still be listed under its old name.
+_EXACT_NAMES = ('-c', 'core.ignorecase=false')
+
+
+def _indexed(ws: str) -> dict[str, tuple[str, str]]:
+    return _entries(_git([*_EXACT_NAMES, 'ls-files', '-s', '-z'], ws))
+
+
+def _drop_from_index(ws: str, names: list[str]) -> None:
+    if names:
+        rows = b''.join(b'0 ' + b'0' * 40 + b'\t' + _on_stdin([name]) for name in names)
+        _git([*_EXACT_NAMES, 'update-index', '-z', '--index-info'], ws, rows)
+
+
+def _store_files(ws: str, names: list[str], refused: list[str]) -> None:
+    """Put the files into the store and the index. One file git cannot take (held open by another
+    program, a name it forbids) fails its whole batch, so a failed batch is halved until the bad
+    ones stand alone; they end up in `refused`."""
+    if not names:
+        return
+    command = [*_EXACT_NAMES, 'update-index', '--add', '--remove', '-z', '--stdin']
+    try:
+        _git(command, ws, _on_stdin(names))
+    except _TooSlow:
+        raise
+    except LoiMoc:
+        if len(refused) >= MAX_REFUSED:
+            raise
+        if len(names) == 1:
+            refused.append(names[0])
+            return
+        middle = len(names) // 2
+        _store_files(ws, names[:middle], refused)
+        _store_files(ws, names[middle:], refused)
+
+
+def _ignored_among(ws: str, names: list[str]) -> set[str]:
+    if not names:
+        return set()
+    # Exit code 1 only means that nothing is ignored.
+    # "./" keeps git from reading a name that begins with ":" as a search option.
+    asked = _on_stdin('./' + name for name in names)
+    said = _git(['check-ignore', '-z', '--stdin'], ws, asked, accept=(0, 1))
+    return {name[2:].decode('utf-8', 'surrogateescape') for name in said.split(b'\0') if name}
+
+
+def _drop_damaged(ws: str, blob: str) -> bool:
+    """Remove a stored copy whose bytes are not what its name says, so git stores it anew. git
+    itself only looks whether the name exists. An intact copy is never removed."""
+    loose = KHO / 'objects' / blob[:2] / blob[2:]
+    with suppress(OSError):
+        try:
+            intact = hashlib.sha1(zlib.decompress(loose.read_bytes())).hexdigest() == blob
+        except zlib.error:
+            intact = False
+        if not intact:
+            loose.chmod(0o644)
+            loose.unlink()
+            os.unlink(_index(ws))  # it would vouch for the copy that is gone
+            return True
+    return False
+
+
+def _capture(ws: str, also=()) -> _State:
+    """Bring the bytes of `ws` into the store and describe the folder as it is now.
+
+    `also`: paths stored even when .gitignore names them now. Without it, a model that adds a file
+    to .gitignore after changing it would put that change out of Undo's reach."""
+    files, left_out, refused = _quet(ws)
+    if refused:
+        raise LoiMoc(refused)
+    with suppress(OSError):  # left by a git that was killed; _LOCK means nobody else is using it
+        os.unlink(f'{_index(ws)}.lock')
+    try:
+        return _store_folder(ws, dict(files), dict(left_out), also)
+    except _TooSlow:
+        raise
+    except LoiMoc:
+        # A damaged index, or one that lists content the store lost: read every file afresh.
+        with suppress(OSError):
+            os.unlink(_index(ws))
+        return _store_folder(ws, files, left_out, also)
+
+
+def _store_folder(ws: str, files: dict, left_out: dict, also) -> _State:
+    def leave_out(names, reason: str) -> None:
+        for name in names:
+            info = files.pop(name)
+            left_out[name] = (reason, info.st_size, info.st_mtime_ns)
+
+    tracked = _indexed(ws)
+    untracked = [name for name in files if name not in tracked and name not in also]
+    leave_out(_ignored_among(ws, untracked) & files.keys(), _IGNORED)
+    _drop_from_index(ws, [name for name in tracked if name not in files])
+    refused: list[str] = []
+    _store_files(ws, list(files), refused)
+    leave_out(refused, _LOCKED)
+    _drop_from_index(ws, [name for name in refused if name in tracked])
+    held = _indexed(ws)
+    # git passes over some names without an error (a folder called "git~1", say).
+    leave_out([n for n in files if n not in held and os.path.lexists(Path(ws, n))], _LOCKED)
+    tree = _git(['write-tree'], ws).decode().strip()
+    return _State(held, _folded(left_out, held), tree=tree)
+
+
+def _folded(left_out: dict, held: dict) -> dict:
+    """Past LEFT_OUT_CAP entries, name ignored files by their topmost folder that holds nothing
+    stored, so that a data folder with 40,000 files does not bloat every point."""
+    if len(left_out) <= LEFT_OUT_CAP:
+        return left_out
+    in_use = set()
+    for name in held:
+        while '/' in name:
+            name = name.rpartition('/')[0]
+            in_use.add(name)
+    short = {}
+    for name, entry in left_out.items():
+        parts = name.split('/') if entry[0] == _IGNORED else []
+        for depth in range(1, len(parts)):
+            above = '/'.join(parts[:depth])
+            if above not in in_use:
+                name, entry = above + '/', (_IGNORED, 0, 0)
+                break
+        short[name] = entry
+    return short
 
 
 # ---------------------------------------------------------------- turns and activity
@@ -225,13 +470,20 @@ def luot_moi(sid: str) -> None:
             _TURNS[sid] = 1 + _TURNS.get(sid, 0)
 
 
-def _file_digest(path) -> tuple[str, str] | None:
+def _digest(path: Path) -> str:
+    """SHA-256 of the file's bytes, '' when it cannot be read."""
     try:
-        content_hash = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        resolved = str(Path(path).resolve())
+        if not path.is_file():  # opening a pipe would wait for ever
+            return ''
+        return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
-        return None
-    return resolved, content_hash
+        return ''
+
+
+def _remember_written(sid: str, path: Path) -> None:
+    digest = _digest(path)
+    if digest:
+        _WRITTEN.setdefault(sid, {})[str(path.resolve())] = digest
 
 
 def ghi_nhan_hoat_dong(sid: str, path: Path | None = None) -> None:
@@ -240,10 +492,8 @@ def ghi_nhan_hoat_dong(sid: str, path: Path | None = None) -> None:
         return
     with _LOCK:
         _LAST_ACTIVE[sid] = time.time()
-        recorded = None if path is None else _file_digest(path)
-        if recorded is not None:
-            where, content_hash = recorded
-            _WRITTEN.setdefault(sid, {})[where] = content_hash
+        if path is not None:
+            _remember_written(sid, Path(path))
 
 
 def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
@@ -254,39 +504,25 @@ def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
     """
     if not (sid and ws):
         return ''
+    # Held for the whole snapshot: a second tool call of the same turn has to wait for the point to
+    # exist, or it would change files the snapshot has not reached yet.
     with _LOCK:
         turn = _TURNS.get(sid, 0)
         slot = (sid, str(Path(ws).resolve()))
-        already = _TAKEN.get(slot) == turn
+        if _TAKEN.get(slot) == turn:
+            return ''
         _TAKEN[slot] = turn
-    if already:
-        return ''
-    try:
-        tao(sid, ws, ly_do=ly_do, luot=turn)
-    except Exception as problem:
-        return (
-            f'(Không tạo được mốc khôi phục trước thao tác này: {problem}. '
-            'Hoàn tác sẽ không có mốc của lượt này.)'
-        )
+        try:
+            tao(sid, ws, ly_do=ly_do, luot=turn)
+        except Exception as problem:
+            return (
+                f'(Không tạo được mốc khôi phục trước thao tác này: {problem}. '
+                'Hoàn tác sẽ không có mốc của lượt này.)'
+            )
     return ''
 
 
-def _trim(points: list[dict], ws: str, index: Path) -> list[dict]:
-    """Keep only the newest GIU_MOC points of `ws` in the session; the older refs are deleted."""
-    in_folder = [point for point in points if point.get('ws') == ws]
-    excess = in_folder[:-GIU_MOC] if len(in_folder) > GIU_MOC else []
-    for old_point in excess:
-        with suppress(LoiMoc):
-            _drop_ref(old_point['ref'], ws, index)
-    return [point for point in points if point not in excess]
-
-
-def _make_room() -> None:
-    if _store_mb() <= KHO_TOI_DA_MB:
-        return
-    _prune(keep=5)
-    if _store_mb() > KHO_TOI_DA_MB:
-        raise LoiMoc(f'kho mốc đã quá {KHO_TOI_DA_MB} MB')
+# ---------------------------------------------------------------- making and dropping points
 
 
 def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
@@ -294,57 +530,88 @@ def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
     folder = str(Path(ws).resolve())
     with _LOCK:
         _ensure_store()
-        _make_room()
-        index = _index(folder)
-        tree = _snapshot(folder, index)
-        label = f'naota {sid} {ly_do}'[:200]
-        commit = _git(['commit-tree', tree, '-m', label], folder, index).strip()
-        stamp = f'{time.strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:6]}'
-        ref = f'refs/naota/{_workspace_key(folder)}/{stamp}'
-        _git(['update-ref', ref, commit], folder, index)
-        point = dict(
-            id=stamp,
-            ws=folder,
-            ref=ref,
-            commit=commit,
-            luc=time.time(),
-            luot=luot,
-            ly_do=str(ly_do or '')[:120],
-        )
-        ledger = _load_ledger()
-        ledger[sid] = _trim([*(ledger.get(sid) or []), point], folder, index)
-        _save_ledger(ledger)
-        return point
+        if not _make_room():
+            raise LoiMoc(f'kho mốc đã quá {KHO_TOI_DA_MB} MB')
+        return _record(sid, folder, _capture(folder), ly_do, luot)
 
 
-def _keep_newest(points: list, keep: int) -> list:
-    groups: dict[str, list] = {}
+def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='') -> dict:
+    """Write the state just captured as a point. `protect`: id of a point that must survive."""
+    # The left-out list travels in the commit message: it lives and dies with the point, and the
+    # ledger stays small. json.dumps keeps it on one line of plain ASCII.
+    message = f'naota {sid} {ly_do}'[:200].replace('\n', ' ')
+    message += f'\n\n{_LEFT_OUT_MARK}{json.dumps(state.left_out)}\n'
+    text = message.encode('utf-8', 'replace')
+    commit = _git(['commit-tree', state.tree, '-F', '-'], folder, text)
+    stamp = f'{time.strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:6]}'
+    point = {
+        'id': stamp,
+        'ws': folder,
+        'ref': f'refs/naota/{_workspace_key(folder)}/{stamp}',
+        'commit': commit.decode().strip(),
+        'luc': time.time(),
+        'luot': luot,
+        'ly_do': str(ly_do or '')[:120],
+    }
+    ledger = _load_ledger()
+    _git(['update-ref', point['ref'], point['commit']], folder)
+    points = [*(ledger.get(sid) or []), point]
+    ledger[sid], dropped = _split_old(points, GIU_MOC, protect, only=folder)
+    _save_ledger(ledger)
+    _drop_refs(dropped)
+    return point
+
+
+def _split_old(points: list, keep: int, protect='', only='') -> tuple[list, list]:
+    """(points to keep, points to drop) when each folder keeps its newest `keep`."""
+    seen: dict[str, int] = {}
+    kept, dropped = [], []
+    for point in reversed(points):
+        folder = point.get('ws', '')
+        seen[folder] = seen.get(folder, 0) + 1
+        too_old = seen[folder] > keep and only in ('', folder) and point.get('id') != protect
+        (dropped if too_old else kept).append(point)
+    return kept[::-1], dropped
+
+
+def _drop_refs(points: list) -> None:
     for point in points:
-        groups.setdefault(point.get('ws', ''), []).append(point)
-    survivors = []
-    for folder, group in groups.items():
-        for old_point in group[:-keep]:
-            with suppress(Exception):
-                _drop_ref(old_point['ref'], folder, _index(folder))
-        survivors.extend(group[-keep:])
-    return sorted(survivors, key=lambda point: point.get('luc', 0))
+        with suppress(LoiMoc, KeyError):
+            # The working folder may be gone, so git runs from the store itself.
+            _git(['update-ref', '-d', point['ref']], str(KHO))
 
 
-def _prune(keep: int = 5) -> None:
+def _make_room(protect='') -> bool:
+    """Drop old points while the store is above its limit; False when that was not enough."""
+    for keep in (5, 2):
+        if _store_mb() <= KHO_TOI_DA_MB:
+            return True
+        _prune(keep, protect)
+    return _store_mb() <= KHO_TOI_DA_MB
+
+
+def _prune(keep: int, protect='') -> None:
     """Shrink every session to its newest `keep` points per folder, then let git free the space."""
     ledger = _load_ledger()
-    for session in list(ledger):
-        ledger[session] = _keep_newest(ledger[session], keep)
+    dropped = []
+    for session, points in ledger.items():
+        ledger[session], old = _split_old(points or [], keep, protect)
+        dropped += old
     _save_ledger(ledger)
-    binary = shutil.which('git')
-    if binary:
-        _run_quietly([binary, '--git-dir', str(KHO), 'gc', '--prune=now', '-q'], timeout=120)
+    _drop_refs(dropped)
+    # gc removes blobs no point needs, among them blobs an index still lists. Start those afresh.
+    shutil.rmtree(GOC / 'index', ignore_errors=True)
+    (GOC / 'index').mkdir(parents=True, exist_ok=True)
+    with suppress(OSError, subprocess.TimeoutExpired):
+        command = [_git_binary(), '--git-dir', str(KHO), 'gc', '--prune=now', '-q']
+        _run_quietly(command, timeout=120)
 
 
 def danh_sach(sid: str) -> list[dict]:
     """The restore points of the session, newest first."""
-    points = _load_ledger().get(str(sid)) or []
-    return list(reversed(points))
+    with suppress(LoiMoc):
+        return list(reversed(_load_ledger().get(str(sid)) or []))
+    return []
 
 
 def _find(sid: str, mid: str) -> dict:
@@ -355,65 +622,186 @@ def _find(sid: str, mid: str) -> dict:
     return found
 
 
-def _show(point: dict, rel: str) -> bytes:
-    """The bytes `rel` had inside the restore point."""
+def _state_of(point: dict) -> _State:
+    """The folder as the point recorded it."""
+    commit = point['commit']
+    held = _entries(_git(['ls-tree', '-r', '-z', commit], str(KHO)))
+    message = _git(['cat-file', 'commit', commit], str(KHO)).decode('utf-8', 'replace')
+    for line in message.splitlines():
+        if line.startswith(_LEFT_OUT_MARK):
+            listed = json.loads(line[len(_LEFT_OUT_MARK) :])
+            return _State(held, {name: tuple(entry) for name, entry in listed.items()})
+    return _State(held, complete=False)
+
+
+def _blob(blob: str) -> bytes:
+    return _git(['cat-file', 'blob', blob], str(KHO))
+
+
+# ---------------------------------------------------------------- inspect
+
+
+@dataclass
+class _Change:
+    """One path that differs between a point and now. A: new since, M: modified, D: gone."""
+
+    kind: str
+    rel: str
+    # Not empty: Undo must leave the path as it is, for this reason.
+    why: str = ''
+    # The same file under another letter case (README.md / Readme.md on Windows).
+    twin: str = ''
+    # False for what is only worth a word after an Undo, not a line in the list of changes.
+    listed: bool = True
+
+
+def _blob_id(path: Path) -> str:
+    """The id git gives the file's present bytes, '' when they cannot be read or are a link's."""
+    try:
+        if _is_link(path) or not path.is_file():
+            return ''
+        with open(path, 'rb') as handle:
+            digest = hashlib.sha1(b'blob %d\0' % os.fstat(handle.fileno()).st_size)
+            while block := handle.read(_MB):
+                digest.update(block)
+    except OSError:
+        return ''
+    return digest.hexdigest()
+
+
+def _same_name(name: str) -> str:
+    return unicodedata.normalize('NFC', name).casefold()
+
+
+def _find_twin(root: Path, rel: str, by_name: dict[str, str]) -> str:
+    """The new path that is really `rel` renamed only in letter case, on a disk that ignores it."""
+    other = by_name.get(_same_name(rel), '')
+    with suppress(OSError):
+        if other and os.path.samefile(root / rel, root / other):
+            return other
+    return ''
+
+
+def _compare(then: _State, now: _State, root: Path) -> list[_Change]:
+    new_names = now.held.keys() - then.held.keys()
+    by_name = {_same_name(rel): rel for rel in new_names}
+    changes: dict[str, _Change] = {}
+    for rel, before in then.held.items():
+        after = now.held.get(rel)
+        reason = now.reason_missing(rel) if after is None else ''
+        if after is not None:
+            if before[1] != after[1] or (os.name != 'nt' and before[0] != after[0]):
+                changes[rel] = _Change('M', rel)
+        elif not reason:
+            twin = _find_twin(root, rel, by_name)
+            changes[rel] = _Change('D', rel, twin=twin)
+            if twin:
+                changes[twin] = _Change('A', twin, twin=rel)
+        elif _blob_id(root / rel) != before[1]:
+            # It exists but cannot be stored any more, so putting the old one back would lose it.
+            changes[rel] = _Change('M', rel, f'bản hiện tại {_CANNOT_SAVE[reason]}')
+    not_held = {_same_name(rel): rel for rel in then.left_out}
+    for rel in new_names:
+        reason = then.reason_missing(rel)
+        if not reason and rel not in changes:
+            reason = then.reason_missing(_find_twin(root, rel, not_held))
+        if reason:
+            changes[rel] = _Change('M', rel, _NOT_HELD[reason], listed=reason == _TOO_BIG)
+        elif rel not in changes:
+            changes[rel] = _Change('A', rel, '' if then.complete else _OLD_POINT)
+    if then.complete:
+        for change in _changes_left_out(then, now, root):
+            changes.setdefault(change.rel, change)
+    return [changes[rel] for rel in sorted(changes)]
+
+
+def _is_stray(rel: str) -> bool:
+    """Something a tool makes and remakes: nobody needs to hear that it changed."""
+    name = rel.rpartition('/')[2]
+    return name in _REBUILT_DIRS or any(fnmatch.fnmatch(name, glob) for glob in _STRAY_FILES)
+
+
+def _changes_left_out(then: _State, now: _State, root: Path):
+    """What changed among the things the point never held. Undo can only mention these."""
+    for rel, (reason, *mark) in then.left_out.items():
+        leaf = rel.rstrip('/')
+        if rel in now.held or _is_stray(leaf):
+            continue
+        if not os.path.lexists(root / leaf):
+            yield _Change('D', rel, _NOT_HELD[reason], listed=reason != _IGNORED)
+        elif rel in now.left_out and list(now.left_out[rel][1:]) != mark:
+            yield _Change('M', rel, _NOT_HELD[reason], listed=reason != _IGNORED)
+        elif leaf == rel and not now.reason_missing(rel):  # a folder stands there now
+            yield _Change('M', rel, _NOT_HELD[reason], listed=reason != _IGNORED)
+    for rel, (reason, *_mark) in now.left_out.items():
+        known = rel in then.held or then.reason_missing(rel)
+        if not known and reason != _SKIPPED and not _is_stray(rel):
+            why = f'mới có sau mốc nhưng {_CANNOT_SAVE[reason]}'
+            yield _Change('A', rel, why, listed=reason != _IGNORED)
+
+
+def _examine(point: dict) -> tuple[_State, _State, list[_Change]]:
+    """(the folder at the point, the folder now, what differs). The caller holds _LOCK."""
     folder = point['ws']
-    return _git(['show', f'{point["commit"]}:{rel}'], folder, _index(folder), bytes_out=True)
+    if not Path(folder).is_dir() or _is_link(folder):
+        raise LoiMoc('thư mục làm việc của mốc này không còn trên đĩa')
+    _ensure_store()
+    then = _state_of(point)
+    now = _capture(folder, also=then.held)
+    return then, now, _compare(then, now, Path(folder))
 
 
-# ---------------------------------------------------------------- inspect and restore
-
-
-def _parse_name_status(listing: str) -> list:
-    changes = []
-    for line in listing.splitlines():
-        status, tab, name = line.partition('\t')
-        if tab:
-            # Read from the point to now: A was created after the point, D was deleted after it.
-            changes.append({'trang_thai': status.strip()[:1], 'file': name})
-    return changes
+def _printable(rel: str) -> str:
+    return rel.encode('utf-8', 'replace').decode('utf-8')
 
 
 def thay_doi(sid: str, mid: str) -> dict:
-    """Files that differ between the restore point and now: [{"trang_thai": A|M|D, "file": ...}]."""
-    point = _find(sid, mid)
-    folder = point['ws']
-    if not Path(folder).is_dir():
-        raise LoiMoc('thư mục làm việc của mốc này không còn trên đĩa')
+    """Files that differ between the restore point and now: [{"trang_thai": A|M|D, "file": ...}].
+    An entry Undo cannot put back also has "vi_sao"."""
     with _LOCK:
-        scratch = _index(folder, scratch=True)
-        try:
-            now_tree = _snapshot(folder, scratch)
-            listing = _git(
-                ['diff-tree', '-r', '--no-renames', '--name-status', point['commit'], now_tree],
-                folder,
-                scratch,
-            )
-        finally:
-            with suppress(OSError):
-                scratch.unlink()
-    return {'moc': point, 'file': _parse_name_status(listing), 'tree_nay': now_tree}
+        point = _find(sid, mid)
+        listed = []
+        for change in _examine(point)[2]:
+            if change.listed:
+                row = {'trang_thai': change.kind, 'file': _printable(change.rel)}
+                listed.append({**row, 'vi_sao': change.why} if change.why else row)
+    return {'moc': point, 'file': listed}
 
 
-def _text_or_empty(read, tolerated) -> str:
-    try:
-        return read()
-    except tolerated:
-        return ''
+def _stays_inside(rel: str) -> bool:
+    plain = rel.replace('\\', '/') if os.name == 'nt' else rel
+    return bool(plain) and not Path(rel).anchor and '..' not in plain.split('/')
+
+
+def _crosses_link(root: Path, rel: str) -> bool:
+    """Whether `rel` is a link or is reached through one. Its real place is then somewhere else,
+    maybe outside the working folder."""
+    step = root
+    for part in rel.split('/'):
+        step = step / part
+        if _is_link(step):
+            return True
+    return False
 
 
 def diff_file(sid: str, mid: str, rel: str, tran: int = 60_000) -> str:
     """Unified diff of one file from the restore point to now, cut off at `tran` characters."""
     point = _find(sid, mid)
     folder = Path(point['ws'])
-    target = (folder / rel).resolve()
-    if folder.resolve() not in target.parents:
+    if not _stays_inside(rel):
         raise LoiMoc('đường dẫn nằm ngoài thư mục làm việc')
-    old_text = _text_or_empty(lambda: _show(point, rel).decode('utf-8', 'replace'), LoiMoc)
-    new_text = _text_or_empty(
-        lambda: target.read_text(encoding='utf-8', errors='replace') if target.is_file() else '',
-        OSError,
-    )
+    then = _state_of(point)
+    reason = _LINK if _crosses_link(folder, rel) else then.reason_missing(rel)
+    if reason:
+        return f'(không so được: {_NOT_HELD[reason]})'
+    old_text = new_text = ''
+    if rel in then.held:
+        old_text = _blob(then.held[rel][1]).decode('utf-8', 'replace')
+    target = folder / rel
+    with suppress(OSError):
+        if target.stat().st_size > FILE_TOI_DA_MB * _MB:
+            return f'(không so được: bản hiện tại {_CANNOT_SAVE[_TOO_BIG]})'
+        new_text = target.read_bytes().decode('utf-8', 'replace')
     rendered = ''.join(
         difflib.unified_diff(
             old_text.splitlines(True),
@@ -428,90 +816,170 @@ def diff_file(sid: str, mid: str, rel: str, tran: int = 60_000) -> str:
     return rendered
 
 
+# ---------------------------------------------------------------- restore
+
+
 def _model_owns(sid: str, path: Path) -> bool:
     """Whether the model touched this file last, so a safe Undo may restore it."""
-    with _LOCK:
-        model_hash = (_WRITTEN.get(sid) or {}).get(str(path.resolve()))
-        active_at = _LAST_ACTIVE.get(sid, 0.0)
-    if model_hash is not None and path.is_file():
-        try:
-            unchanged = hashlib.sha256(path.read_bytes()).hexdigest() == model_hash
-        except OSError:
-            return False
-        if unchanged:
-            return True
-    if not path.exists():
-        return True
-    # Untouched since the model was last active (2 s of slack for coarse mtimes).
     try:
         modified = path.stat().st_mtime
+    except (FileNotFoundError, NotADirectoryError):
+        return True
     except OSError:
         return False
-    return modified <= active_at + 2.0
+    # Untouched since the model was last active (2 s of slack for coarse mtimes).
+    if modified <= _LAST_ACTIVE.get(sid, 0.0) + 2.0:
+        return True
+    written = (_WRITTEN.get(sid) or {}).get(str(path.resolve()))
+    return written is not None and written == _digest(path)
 
 
-def _put_back(point: dict, change: dict, target: Path) -> None:
-    if change['trang_thai'] != 'A':
-        content = _show(point, change['file'])
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(content)
-    elif target.is_file():
-        target.unlink()
+class _LeaveAlone(Exception):
+    """This path cannot go back safely; the text says why."""
+
+
+def _require_saved(target: Path, saved: tuple[str, str] | None) -> None:
+    """Refuse unless the file's bytes at this very moment are the ones the safety point holds."""
+    if not saved or _blob_id(target) != saved[1]:
+        raise _LeaveAlone('file vừa đổi trong lúc hoàn tác, hãy thử lại')
+    # Read the saved copy back: a disk fault can leave the store with a name and nothing behind it.
+    copy = _blob(saved[1])
+    if hashlib.sha1(b'blob %d\0' % len(copy) + copy).hexdigest() != saved[1]:
+        raise _LeaveAlone('bản cất của file này bị hỏng')
+
+
+def _swap_in(target: Path, content: bytes, executable: bool) -> None:
+    """Replace `target` in one step: a full disk or a crash leaves the old file, never half of the
+    new one."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    scratch = target.with_name(f'.naota-{uuid.uuid4().hex[:8]}.tmp')
+    try:
+        scratch.write_bytes(content)
+        if os.name != 'nt':
+            mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
+            scratch.chmod(mode | 0o111 if executable else mode & ~0o111)
+        os.replace(scratch, target)
+    finally:
+        with suppress(OSError):
+            scratch.unlink()
+
+
+def _rename_case(root: Path, current: str, wanted: str) -> None:
+    """Give every part of the path that differs only in letter case its old name back."""
+    folder = root
+    for have, want in zip(current.split('/'), wanted.split('/')):
+        if have != want:
+            os.rename(folder / have, folder / want)
+        folder = folder / want
+
+
+def _remove_empty(folder) -> bool:
+    """Remove `folder` when there is nothing but empty folders in it; True when it is gone."""
+    inside = list(os.scandir(folder))
+    if any(_is_link(entry.path) or not entry.is_dir(follow_symlinks=False) for entry in inside):
+        return False
+    if not all([_remove_empty(entry.path) for entry in inside]):
+        return False
+    os.rmdir(folder)
+    return True
+
+
+def _link_targets(root: Path, now: _State) -> set[str]:
+    links = [rel for rel, entry in now.left_out.items() if entry[0] == _LINK]
+    return {os.path.realpath(root / rel) for rel in links}
+
+
+def _undo_one(root: Path, change: _Change, then: _State, now: _State) -> None:
+    """Put one path back. Raises _LeaveAlone, LoiMoc or OSError with the file left as it was."""
+    target = root / change.rel
+    if _crosses_link(root, change.rel):
+        raise _LeaveAlone(_NOT_HELD[_LINK])
+    if change.kind == 'A':
+        if not change.twin:  # a twin is handled together with its old name
+            _require_saved(target, now.held.get(change.rel))
+            if os.path.realpath(target) in _link_targets(root, now):
+                raise _LeaveAlone('đang có một liên kết trỏ tới file này')
+            target.unlink()
+        return
+    mode, blob = then.held[change.rel]
+    content = _blob(blob)
+    if not then.complete and content.startswith(b'version https://git-lfs'):
+        raise _LeaveAlone('mốc cũ chỉ giữ con trỏ Git LFS, không giữ nội dung thật')
+    if target.is_dir() and not _remove_empty(target):
+        raise _LeaveAlone('chỗ này đang là một thư mục có file bên trong')
+    if os.path.lexists(target):
+        _require_saved(target, now.held.get(change.twin or change.rel))
+    if change.twin:
+        _rename_case(root, change.twin, change.rel)
+    _swap_in(target, content, executable=mode == '100755')
 
 
 def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> dict:
     """Return the working folder to restore point `mid`.
 
     an_toan=True: only files the model touched go back; files the user changed by hand later stay
-    put. chi_file: restore exactly that file (always, since the user chose it deliberately). The
-    present state is snapshotted first, so the Undo can itself be undone.
+    put. chi_file: restore exactly that file (always, since the user chose it deliberately).
+
+    Nothing on disk changes before a safety point holds the present state, so every Undo can be
+    undone. What cannot be put back safely is named in `giu_nguyen` with the reason.
     """
-    point = _find(sid, mid)
-    folder = point['ws']
-    diff = thay_doi(sid, mid)
-    try:
-        safety = tao(sid, folder, ly_do='trước khi hoàn tác')
-    except LoiMoc:
-        safety = None
-    restored = []
-    kept = []
-    root = Path(folder).resolve()
-    for change in diff['file']:
-        rel = change['file']
-        if chi_file and rel != chi_file:
-            continue
-        target = (root / rel).resolve()
-        if root not in target.parents:
-            continue
-        if an_toan and not chi_file and not _model_owns(sid, target):
-            kept.append(rel)
-            continue
-        try:
-            _put_back(point, change, target)
-        except (LoiMoc, OSError) as problem:
-            kept.append(f'{rel} (lỗi: {problem})')
-        else:
-            restored.append(rel)
+    restored, kept, minor = [], [], []
     with _LOCK:
-        hashes = _WRITTEN.get(sid) or {}
-        for rel in restored:
-            hashes.pop(str((root / rel).resolve()), None)
+        point = _find(sid, mid)
+        root = Path(point['ws'])
+        try:
+            _ensure_store()
+            _make_room(protect=mid)  # above the limit is fine here: saving the present comes first
+            then, now, changes = _examine(point)
+            at_risk = {now.held[c.rel][1] for c in changes if c.rel in now.held}
+            if any([_drop_damaged(point['ws'], blob) for blob in at_risk]):
+                then, now, changes = _examine(point)
+            safety = _record(sid, point['ws'], now, 'trước khi hoàn tác', protect=mid)
+        except (LoiMoc, OSError, ValueError, subprocess.SubprocessError) as problem:
+            raise LoiMoc(
+                f'Chưa hoàn tác gì cả vì không cất được trạng thái hiện tại trước: {problem}'
+            ) from None
+        if chi_file:
+            changes = [c for c in changes if chi_file in (_printable(c.rel), c.twin)]
+        # New files go first, since one may stand where an old folder has to come back.
+        for change in sorted(changes, key=lambda c: c.kind != 'A'):
+            shown = _printable(change.rel)
+            target = root / change.rel
+            if change.why:
+                (kept if change.listed else minor).append(f'{shown} ({change.why})')
+                continue
+            if an_toan and not chi_file and not _model_owns(sid, target):
+                kept.append(shown)
+                continue
+            try:
+                _undo_one(root, change, then, now)
+            except _LeaveAlone as reason:
+                kept.append(f'{shown} ({reason})')
+            except (LoiMoc, OSError) as problem:
+                kept.append(f'{shown} (lỗi: {problem})')
+            else:
+                restored.append(shown)
+                _remember_written(sid, target)
+    kept += minor
+    if len(kept) > KEPT_SHOWN:
+        kept[KEPT_SHOWN:] = [f'… và {len(kept) - KEPT_SHOWN} mục khác']
     return {
         'ok': True,
         'da_tra': restored,
         'giu_nguyen': kept,
-        'moc_truoc_khi_hoan_tac': (safety or {}).get('id', ''),
+        'moc_truoc_khi_hoan_tac': safety['id'],
     }
 
 
 def don_phien(sid: str) -> None:
     """The session was deleted, so all of its restore points go."""
     with _LOCK:
-        ledger = _load_ledger()
-        for point in ledger.pop(str(sid), []) or []:
-            folder = point.get('ws') or str(GOC)
-            with suppress(Exception):
-                _drop_ref(point['ref'], folder, _index(folder))
-        _save_ledger(ledger)
+        with suppress(LoiMoc):
+            ledger = _load_ledger()
+            points = ledger.pop(str(sid), None) or []
+            _save_ledger(ledger)
+            _drop_refs(points)
         for store in (_WRITTEN, _LAST_ACTIVE, _TURNS):
             store.pop(sid, None)
+        for slot in [slot for slot in _TAKEN if slot[0] == sid]:
+            del _TAKEN[slot]

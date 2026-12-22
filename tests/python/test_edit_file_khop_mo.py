@@ -1,14 +1,14 @@
-"""`naota_edit_file`: sửa từng đoạn, khớp mờ, báo lỗi để model tự sửa, kiểm lỗi sau khi sửa.
+"""`naota_edit_file`: sửa từng đoạn, bỏ qua lệch trình bày, báo lỗi để model tự sửa, kiểm lỗi sau khi sửa.
 
 Chạy: python tests/run.py edit_file_khop_mo
 
 Nhờ công cụ này mà engine API của Naota sửa được code mà không phải viết lại cả file. Ba điều
 phải giữ nguyên:
-  - **Khớp đúng từng chữ luôn được ưu tiên.** Khớp mờ chỉ để đỡ các lệch nhỏ: thụt lề, khoảng
-    trắng, dấu nháy cong, "\\n" bị escape hai lần. Khi khớp mờ, thụt lề của đoạn mới đi theo file
-    chứ không theo model.
+  - **Khớp đúng từng chữ luôn được ưu tiên.** Ngoài ra chỉ bỏ qua lệch trình bày: thụt lề, khoảng
+    trắng, dấu nháy cong, "\\n" bị escape hai lần, số dòng dán kèm. Khi đó thụt lề của đoạn mới đi
+    theo file chứ không theo model.
   - **Không đoán mò.** Khớp nhiều chỗ mà không có replace_all thì từ chối và chỉ ra từng vị trí;
-    hai chiến lược "tương tự" không bao giờ được chạy cùng replace_all.
+    khác dù chỉ một chữ, một số hay một dòng thì từ chối và chỉ ra chỗ khác.
   - **Gửi lại một lần sửa đã áp thì không áp thêm lần nữa.**
 """
 
@@ -32,39 +32,39 @@ def check(name, cond):
         failures.append(name)
 
 
-def used(result, strategy):
-    return bool(result['ok']) and result['chien_luoc'] == strategy
+def used(result, kind):
+    return bool(result['ok']) and result['chien_luoc'] == kind
 
 
 TWO_FUNCS = 'def a():\n    x = 1\n    return x\n\ndef b():\n    x = 1\n    return 2\n'
 FIVE_LINES = 'def f():\n    a = 1\n    b = 2\n    c = 3\n    return a\n'
 NEAR_MISS = 'def f():\n    a = 1\n    b = 22\n    c = 3\n    return a'
 
-# 1. Mỗi chiến lược khớp.
+# 1. Mỗi kiểu khớp.
 res = replace(TWO_FUNCS, 'return 2', 'return 3')
 check('khớp chính xác', used(res, 'exact') and 'return 3' in res['content'])
 
 res = replace(TWO_FUNCS, 'def a():\n  x = 1\n  return x', 'def a():\n  x = 5\n  return x')
-check('line_trimmed khi model thụt 2 dấu cách', used(res, 'line_trimmed'))
+check('khớp khi model thụt 2 dấu cách', used(res, 'layout'))
 check('thụt lề của đoạn mới theo file (4 dấu cách)', '\n    x = 5\n    return x' in res['content'])
 
 res = replace('if ok:\n    goi(a,   b)\n', 'goi(a, b)', 'goi(a, c)')
-check('whitespace_normalized gộp khoảng trắng', used(res, 'whitespace_normalized'))
+check('khớp khi thừa thiếu khoảng trắng', used(res, 'layout'))
 
 res = replace('x = 1\ny = 2\n', 'x = 1\\ny = 2', 'x = 1\ny = 3')
 check(
-    "escape_normalized khi '\\n' bị escape hai lần",
-    used(res, 'escape_normalized') and 'y = 3' in res['content'],
+    "khớp khi '\\n' bị escape hai lần",
+    used(res, 'escaped_breaks') and 'y = 3' in res['content'],
 )
 
 curly = 'print(\u201cxin chào\u201d)'
 res = replace('print("xin chào")\n', curly, 'print("chào")')
-check('unicode_normalized cho dấu nháy cong', used(res, 'unicode_normalized'))
+check('khớp khi dấu nháy bị uốn cong', used(res, 'typography'))
 
 res = replace(FIVE_LINES, NEAR_MISS, 'def f():\n    return 0')
 check(
-    'chiến lược tương tự khi lệch nhẹ ở giữa',
-    res['ok'] and res['chien_luoc'] in coding_files.TUONG_TU,
+    'khác một con số ở giữa thì từ chối và chỉ ra chỗ khác',
+    not res['ok'] and "'22'" in res['loi'] and 'L3:     b = 2' in res['loi'],
 )
 
 # 2. Lỗi trả về phải đủ rõ để model tự sửa lần sau.
@@ -81,7 +81,7 @@ check('không khớp thì có gợi ý dòng gần giống', not res['ok'] and '
 check('old_string rỗng bị từ chối', not replace(TWO_FUNCS, '  ', 'x')['ok'])
 check('old == new bị từ chối', not replace(TWO_FUNCS, 'return 2', 'return 2')['ok'])
 res = replace(FIVE_LINES, NEAR_MISS, 'x', replace_all=True)
-check('chiến lược tương tự KHÔNG chạy với replace_all', not res['ok'])
+check('khác một con số thì replace_all cũng từ chối', not res['ok'])
 
 # 3. Một lần sửa đã áp rồi thì gửi lại không áp nữa.
 grown = replace(TWO_FUNCS, 'def a():', 'def a():\n    pass')
@@ -92,7 +92,17 @@ check(
 )
 patched = replace(TWO_FUNCS, 'return 2', 'return 7')['content']
 again = replace(patched, 'return 2', 'return 7')
-check('gửi lại sửa đã áp (old không còn) là không đổi', again['ok'] and again.get('khong_doi'))
+check(
+    'old không còn mà new quá ngắn thì từ chối, chỉ ra dòng đang có new',
+    not again['ok'] and 'dòng 7' in again['loi'],
+)
+resent = Path(mkdtemp()) / 'gui_lai.py'
+resent.write_text(TWO_FUNCS, encoding='utf-8')
+reports = [edit_on_disk(resent, 'return 2', 'return 7', sid='s0') for _ in range(2)]
+check(
+    'gửi lại đúng lần sửa vừa áp trên file (old không còn) là không đổi',
+    reports[0].startswith('Đã sửa') and 'đã có sẵn' in reports[1],
+)
 
 # 4. Model chép cả số dòng từ kết quả của lệnh đọc file.
 res = replace(TWO_FUNCS, '7|    return 2', '7|    return 9')
