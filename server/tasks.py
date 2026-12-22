@@ -1115,6 +1115,8 @@ class TasksFeature:
             self._snapshot_locked(board)
 
     def _snapshot_locked(self, board: str) -> None:
+        if board in self.store.import_pending:
+            return  # the file still holds the old board
         try:
             jobs = self.store.mirror_tasks(board, self.MIRROR_LIMIT)
             # One bulk query for the log lines of all jobs instead of one query per job.
