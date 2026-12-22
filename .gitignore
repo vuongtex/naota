@@ -134,7 +134,7 @@ server/connector-home/
 server/connector-files/
 # Tài khoản gói phụ (plan_accounts.py): auth.json của Codex, đăng nhập Grok, Claude, token Google
 # của tài khoản Antigravity phụ. install.sh đặt NAOTA_STATE_DIR là server/ nên chúng nằm ngay
-# trong bản clone. plan_bans là danh sách tài khoản bị nhà cung cấp khoá (plan_ban.py).
+# trong bản clone. plan_bans là danh sách tài khoản bị nhà cung cấp khoá (plan_breaker.py).
 server/accounts/
 server/plan_bans.json*
 # Tài khoản kênh và các bot của trang Chatbot: cả hai còn giữ token bot

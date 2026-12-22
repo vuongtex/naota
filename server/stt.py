@@ -550,11 +550,11 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=Non
     assistant's name is still corrected afterwards by nghe_sua.sua, as for every ear."""
     import os
 
-    import plan_ban
+    import plan_pause
 
     if not access_token:
         return _failed('thieu_key')
-    paused = plan_ban.refusal('openai-oauth')
+    paused = plan_pause.refusal('openai-oauth')
     if paused:
         # The plan card is paused after a lock; the next ear takes this sentence.
         return _failed('loi', paused[:200])
@@ -594,7 +594,7 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=Non
             reason = reason or f'chatgpt HTTP {response.status_code}'
             print(f'[stt chatgpt] {reason}', file=sys.stderr)
             # Callers pass account 1's token (openai_oauth.valid_creds).
-            plan_ban.note_error('openai-oauth', str(reason))
+            await plan_pause.report_async('openai-oauth', '', str(reason))
             return _failed('loi', str(reason)[:200])
         text = loc_ao_giac(payload.get('text') if is_object else '')
         if not text:

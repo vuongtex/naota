@@ -307,9 +307,9 @@ async def describe_images(
                 f'At most {MAX_IMAGES} images per look (sending {count}).',
             )
         )
-    import plan_ban
+    import plan_pause
 
-    paused = plan_ban.refusal('openai-oauth')
+    paused = plan_pause.refusal('openai-oauth')
     if paused:
         # The card was paused after a lock, so account 1 is not asked at all.
         return _failure(paused)
@@ -338,12 +338,12 @@ async def describe_images(
     answered = bool(deltas or completed)
     if status not in (0, -1) and not answered:
         # The provider refused account 1; this is never the model's own wording.
-        plan_ban.note_error('openai-oauth', error)
+        await plan_pause.report_async('openai-oauth', '', error)
         return _failure(error)
     text = (''.join(deltas) or completed).strip()
     if text == '':
         if error:
-            plan_ban.note_error('openai-oauth', error)
+            await plan_pause.report_async('openai-oauth', '', error)
             return _failure(f'ChatGPT: {error}')
         return _failure(
             localefmt.chu(

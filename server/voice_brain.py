@@ -808,13 +808,13 @@ def codex_default_model() -> str:
 
 def _chatgpt_main_resting() -> bool:
     """True while ChatGPT account 1 cannot be used: resting after running out of quota
-    (model_routing), or paused after a lock (plan_ban), when every turn would be refused locally.
+    (model_routing), or paused after a lock (plan_pause), when every turn would be refused locally.
     The quick-reply brain only has account 1's token, so the Basic call path must skip it then."""
     try:
-        import model_routing, plan_ban  # noqa: E401
+        import model_routing, plan_pause  # noqa: E401
 
         resting = bool(model_routing.resting_until('openai-oauth', 'main'))
-        return resting or bool(plan_ban.paused('openai-oauth'))
+        return resting or bool(plan_pause.paused('openai-oauth'))
     except Exception:  # noqa: BLE001
         return False
 

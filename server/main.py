@@ -3663,7 +3663,7 @@ async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None
             return {"ok": False, "status": 400, "error": localefmt.chu(f"provider không tồn tại: {chosen}",
                                                                        f"provider does not exist: {chosen}")}
         # Choosing a model means "use this one", so its old quota mark is dropped. A pause set by the provider's lock
-        # (plan_ban) is lifted only by the owner: Naota Gate passes lift_lock=False.
+        # (plan_pause) is lifted only by the owner: Naota Gate passes lift_lock=False.
         _clear_pin_limit(chosen, lift_lock=lift_lock)
     row = get_store().get_session(session_id)
     if row and naota_core.is_core_channel(row.get("channel")):

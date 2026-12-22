@@ -43,7 +43,7 @@ import model_routing
 import naota_core
 import openai_oauth
 import plan_accounts
-import plan_ban
+import plan_pause
 import project_context
 import resonance_store
 import skill_router
@@ -324,7 +324,7 @@ def own_model_available(spec, settings=None):
     if not host._signed_out_until(card):
         return aux_engine.availability(spec, settings)
     name = host._route_name(card)
-    if plan_ban.paused(card):
+    if plan_pause.paused(card):
         why = f'{name} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models'
     elif card == 'anthropic-cli' and not float(host._SIGNED_OUT.get(card, 0) or 0) > time.time():
         # The CLI says "not signed in", which may mean it never was (see _route_view).

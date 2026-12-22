@@ -31,7 +31,7 @@ import model_routing
 import muse
 import naota_core
 import plan_accounts
-import plan_ban
+import plan_pause
 import plan_limits
 import signin_loss
 import workflow_chat
@@ -472,7 +472,7 @@ def _clear_pin_limit(provider, lift_lock=True):
             model_routing.clear_rest(key, plan_accounts.MAIN)
     except Exception as exc:  # noqa: BLE001 - lifting a mark never fails the owner's click
         _warn(f'[routing] clear limit {key}', exc)
-    if lift_lock and plan_ban.clear(key):  # seen the lock notice and chose the card anyway
+    if lift_lock and plan_pause.chosen(key):  # seen the lock notice and chose the card anyway
         lifted = True
     return (_SIGNED_OUT.pop(key, None) is not None) or lifted
 
@@ -514,12 +514,12 @@ SIGNED_OUT_NOTICE_EVERY_S = 24 * 3600
 def _signed_out_until(provider, now=None):
     """Epoch until which `provider` counts as signed out; 0 when it does not.
 
-    A card whose account the provider locked counts too (plan_ban), until the owner switches that
+    A card whose account the provider locked counts too (plan_pause), until the owner switches that
     account off or picks the card again; and since 2026-12-03 Claude Code while its CLI reports
     account 1 not signed in, so every kind of turn skips it up front."""
     card = str(provider or '')
     now = _at(now)
-    if plan_ban.paused(card):
+    if plan_pause.paused(card):
         return now + signin_loss.RETRY_S
     until = float(_SIGNED_OUT.get(card, 0) or 0)
     if until > now:
@@ -696,12 +696,12 @@ def _routing_main_fix(ask_claude=False, signed_in=False):
 
 class _ModelText(str):
     """A refusal the MODEL wrote as its answer, passed on as an error string (`_tg_signin_answer`).
-    A customer may have put the words there, so it never counts as a locked account (plan_ban)."""
+    A customer may have put the words there, so it never counts as a locked account (plan_pause)."""
 
 
 def _lock_text(text):
-    """True when an engine's own error says the provider locked the plan account (plan_ban)."""
-    return not isinstance(text, _ModelText) and plan_ban.is_ban_error(text)
+    """True when an engine's own error says the provider locked the plan account (plan_pause)."""
+    return not isinstance(text, _ModelText) and plan_pause.is_ban(text)
 
 
 def _signin_lost_text(provider, text, answer=False):
@@ -711,7 +711,7 @@ def _signin_lost_text(provider, text, answer=False):
     if card not in host._ROUTING_PLAN_PROVIDERS or not str(text or '').strip():
         return False
     if not answer and _lock_text(text):
-        return True  # a locked account: `_note_signin_lost` pauses the card (plan_ban)
+        return True  # a locked account: `_note_signin_lost` pauses the card (plan_pause)
     try:
         quota = host._subscription_limit_event(str(text), host._NHA_SANG_ENGINE.get(card, ''))[0]
     except Exception:  # noqa: BLE001 - the detector below decides
@@ -723,7 +723,7 @@ def _signin_lost_message(provider, raw=''):
     """The owner's line when a plan card lost its sign-in and no other route ran the turn."""
     name = _route_name(provider)
     detail = ' '.join(str(raw or '').split())[:200]
-    if plan_ban.paused(provider):
+    if plan_pause.paused(provider):
         return localefmt.chu(
             f'⚠ {name}: tài khoản đang dùng bị nhà cung cấp khoá nên lượt này chưa chạy. '
             f'Naota đã tạm ngắt {name}, không tự chuyển sang tài khoản khác; xem thông báo ở '
@@ -780,14 +780,14 @@ def _note_signin_lost(provider, account=None, now=None, text=''):
 
     With several accounts only the refused one rests, and the card is marked only when no other
     can run (as `_note_pin_limit` does for quota). A refusal saying the provider LOCKED the account
-    pauses the whole card instead, without trying its other accounts (plan_ban)."""
+    pauses the whole card instead, without trying its other accounts (plan_pause)."""
     card = str(provider or '')
     if card not in host._ROUTING_PLAN_PROVIDERS:
         return
     now = _at(now)
     refused = account or _PLAN_ACCOUNT_LAST.get(card, plan_accounts.MAIN)
     if text and _lock_text(text):
-        plan_ban.trip(card, refused, text, now=now)
+        plan_pause.report(card, refused, text)
         return
     if card == 'anthropic-cli' and _claude_login_to_token(account, now):
         return
@@ -1271,7 +1271,7 @@ def _route_view(mcfg, row, run=None, now=None):
     }
     limited, signed_out, locked = {}, [], []
     for card in _uniq_ids([chosen['provider'], *model_routing.order(mcfg or {})]):
-        if plan_ban.paused(card):
+        if plan_pause.paused(card):
             locked.append(card)  # paused after a lock: a sign-in would not bring it back
         elif _signed_out_until(card, now):
             signed_out.append(card)  # needs a sign-in, never "out of quota until"

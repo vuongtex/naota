@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio, sys
 
-import config as cfgmod, localefmt, model_routing, openai_oauth, plan_accounts, plan_ban, turn_context
+import config as cfgmod, localefmt, model_routing, openai_oauth, plan_accounts, plan_pause, turn_context
 
 PROVIDER = 'openai-oauth'
 
@@ -69,7 +69,7 @@ async def _single_account(events):
     breaker. Every caller on this path hands in account 1's token (openai_oauth.valid_creds)."""
     async for event in events:
         if (event or {}).get('type') == 'error':
-            plan_ban.note_error(PROVIDER, event.get('content'), plan_accounts.MAIN)
+            await plan_pause.report_async(PROVIDER, plan_accounts.MAIN, event.get('content'))
         yield event
 
 
@@ -89,7 +89,7 @@ def _early_verdict(event, held: list) -> str:
         return 'hold'
     if _quota_failure(event, held):
         return 'quota'
-    if event.get('type') == 'error' and plan_ban.is_ban_error(event.get('content')):
+    if event.get('type') == 'error' and plan_pause.is_ban(event.get('content')):
         return 'locked'
     return 'auth' if _auth_failure(event) else ''
 
@@ -121,8 +121,8 @@ async def _on_account(factory, account: str, creds: dict, rotation: _Rotation):
             break
         elif verdict == 'locked':
             # The provider LOCKED this account. Do not reach for the next: the card pauses
-            # (plan_ban), the owner hears about it, and this error closes the turn.
-            plan_ban.trip(PROVIDER, account, event.get('content'))
+            # (plan_pause), the owner hears about it, and this error closes the turn.
+            await plan_pause.report_async(PROVIDER, account, event.get('content'))
             _log(f'account {account} was locked by its provider; not rotating')
             yield event
             break
@@ -186,10 +186,10 @@ async def stream(factory, access_token: str, account_id: str):
     factory(access_token, chatgpt_account_id) yields native engine events. Anything that is not a
     chatbot turn, the signed-in owner's chat included, runs exactly as it always did. Accounts are
     tried in the order saved on the Models page."""
-    # Every ChatGPT HTTP call passes through here, so the lock breaker (plan_ban) covers them all:
+    # Every ChatGPT HTTP call passes through here, so the lock breaker (plan_pause) covers them all:
     # a paused card is refused before any request, and a lock met on account 1 (owner turns,
     # image look-ups, single-account installs) trips it.
-    refused = plan_ban.refusal(PROVIDER)
+    refused = plan_pause.refusal(PROVIDER)
     context = {} if refused else (turn_context.current() or {})
     settings_model = None
     if not refused and context.get('bot_id') and not context.get('la_chu'):

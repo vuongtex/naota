@@ -560,9 +560,9 @@ async def generate_chatgpt(
         )
         return {'ok': False, 'error': reason}
 
-    import plan_ban
+    import plan_pause
 
-    paused = plan_ban.refusal('openai-oauth')
+    paused = plan_pause.refusal('openai-oauth')
     if paused:
         # The card is paused after a lock: none of its accounts is asked, the locked one included.
         return {'ok': False, 'error': paused}
@@ -584,9 +584,9 @@ async def generate_chatgpt(
         )
         if picture:
             break
-        if plan_ban.is_ban_error(error):
+        if plan_pause.is_ban(error):
             # The provider locked this account: pause the card, never fall through to the next one.
-            plan_ban.trip('openai-oauth', account_key, error)
+            await plan_pause.report_async('openai-oauth', account_key, error)
             break
         if not _image_quota_error(status, error):
             # Sign-in, prompt, model and transport problems would not be fixed by another account.

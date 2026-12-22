@@ -1743,12 +1743,12 @@ class ChatGPTLive(LiveProvider):
         return []
 
     def _on_error(self, params: dict) -> list[dict]:
-        import plan_ban
+        import plan_pause
 
         text = str(params.get('message') or 'lỗi không rõ')
-        # A locked account pauses the whole ChatGPT card (plan_ban), so the next call takes
+        # A locked account pauses the whole ChatGPT card (plan_pause), so the next call takes
         # another path rather than the card's next account.
-        plan_ban.note_error('openai-oauth', text, self.account)
+        plan_pause.report('openai-oauth', self.account, text)
         limit = quota_error(text)
         if limit is not None:
             self.quota = limit

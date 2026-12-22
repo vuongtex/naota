@@ -43,7 +43,7 @@ import claude_install_wait
 import cli_autoinstall
 import config as cfgmod
 import model_routing
-import plan_ban
+import plan_pause
 
 CLAUDE = 'anthropic-cli'
 CODEX = 'openai-oauth'
@@ -1212,15 +1212,13 @@ class _FallbackChain:
 
     @classmethod
     def _trip_if_locked(cls, link, error) -> None:
-        """The provider locked this link's plan account: trip the card's breaker (plan_ban), so the
+        """The provider locked this link's plan account: trip the card's breaker (plan_pause), so the
         card's other accounts are skipped and the job moves to the next card. Never raises."""
         try:
             provider = cls._provider_model(link)[0]
-            if provider in _PLAN_PROVIDERS and plan_ban.is_ban_error(error):
+            if provider in _PLAN_PROVIDERS:
                 account = getattr(link, 'account_id', '')
-                plan_ban.trip(
-                    provider, account if isinstance(account, str) and account else 'main', error
-                )
+                plan_pause.report(provider, account if isinstance(account, str) else '', error)
         except Exception as exc:  # noqa: BLE001
             print(
                 f'[aux router] could not trip the plan breaker: {type(exc).__name__}: {exc}',
@@ -1230,9 +1228,9 @@ class _FallbackChain:
     def _why_skipped(self, link, name: str) -> str:
         """Why link `link` is not even tried, or "" when it may run."""
         card = self._provider_model(link)[0]
-        if plan_ban.paused(card):
+        if plan_pause.paused(card):
             # Its provider locked an account of this plan card. No other account of the card runs
-            # until the owner has looked (plan_ban); the next card of the chain still does.
+            # until the owner has looked (plan_pause); the next card of the chain still does.
             return f'{name}: {card} tạm ngắt vì một tài khoản bị khoá'
         if not link.is_available():
             return f'{name} không sẵn sàng'
@@ -1722,7 +1720,7 @@ def strip_tools(engine, base):
 
     With nothing left `base` is used (a dead Claude login then fails the turn, which the judge reads
     as silence). The result goes through `_chain_of`, so a lone link on a card paused after a lock
-    (plan_ban) stays refused instead of reaching the locked account once per group message."""
+    (plan_pause) stays refused instead of reaching the locked account once per group message."""
     try:
         candidates = list(engine._all()) if isinstance(engine, _FallbackChain) else [engine]
     except Exception:  # noqa: BLE001 - not even listable: the sandboxed base is the safe answer
@@ -1888,13 +1886,13 @@ def _links_for_step(
 def _chain_of(members: list):
     """What background work runs: a single link as itself, several as a `_FallbackChain`.
 
-    A lone link on a plan card paused after a lock (plan_ban) is still wrapped, so the chain refuses
+    A lone link on a plan card paused after a lock (plan_pause) is still wrapped, so the chain refuses
     it here rather than calling the provider: a 5-minute loop on an Antigravity-only machine would
     otherwise ask the locked Google account 288 times a day while the owner appeals."""
     if len(members) != 1:
         return _FallbackChain(members)
     lone = members[0]
-    if plan_ban.paused(_FallbackChain._provider_model(lone)[0]):
+    if plan_pause.paused(_FallbackChain._provider_model(lone)[0]):
         return _FallbackChain(members)
     return lone
 

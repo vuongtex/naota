@@ -31,7 +31,7 @@ from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
-import config as cfgmod, model_routing, plan_ban  # noqa: E401
+import config as cfgmod, model_routing, plan_pause  # noqa: E401
 
 MAIN = 'main'
 # Provider id -> the CLI family whose config folder an account owns.
@@ -400,8 +400,8 @@ def _ready(provider: str, account: dict, now) -> bool:
 
 def usable(m: dict, provider: str, now: float | None = None) -> list[dict]:
     # When the provider has locked one of a card's accounts, the whole card waits for the owner
-    # (plan_ban).
-    card_paused = plan_ban.paused(provider)
+    # (plan_pause).
+    card_paused = plan_pause.paused(provider)
     if card_paused:
         return []
     return [entry for entry in accounts(m, provider) if _ready(provider, entry, now)]
@@ -422,11 +422,11 @@ def fallback(m: dict, provider: str) -> dict | None:
     even while resting (the provider then reports the quota itself). An account the owner turned
     off is never chosen; None when all are off.
 
-    While the card is paused because the provider locked one of its accounts (plan_ban), the
+    While the card is paused because the provider locked one of its accounts (plan_pause), the
     answer is that LOCKED account. A caller that runs the card regardless (the last card left for
     a chat turn, a lone background link, a voice call) is then turned down by the provider again,
     rather than landing on a healthy account of the card such as the owner's main one."""
-    locked = plan_ban.locked(provider)
+    locked = plan_pause.banned(provider)
     for entry in accounts(m, provider):
         if locked:
             if entry['id'] in locked:
@@ -458,9 +458,9 @@ def save(m: dict, provider: str, items: list, removed: Iterable | None = None) -
     for account_id in deleted:
         remove_folder(provider, account_id)
         model_routing.clear_rest(provider, account_id)
-    # A locked account that is now off or gone no longer holds the card back (plan_ban).
+    # A locked account that is now off or gone no longer holds the card back (plan_pause).
     switched_off = [entry['id'] for entry in ordered if not entry['enabled']]
-    plan_ban.forget(provider, switched_off + sorted(deleted))
+    plan_pause.turned_off(provider, switched_off + sorted(deleted))
 
 
 def add(m: dict, provider: str, account_id: str, label: str = '') -> None:
@@ -591,8 +591,8 @@ def _view_row(provider: str, account: dict, locked) -> dict:
 
 def view(m: dict, provider: str) -> list[dict]:
     """Rows the Models page draws for a plan card's accounts. `locked`: the provider locked it
-    (plan_ban)."""
-    locked = plan_ban.locked(provider)
+    (plan_pause)."""
+    locked = plan_pause.banned(provider)
     return [_view_row(provider, account, locked) for account in accounts(m, provider)]
 
 
