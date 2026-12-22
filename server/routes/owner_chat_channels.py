@@ -180,6 +180,16 @@ def zalo_precheck(text, meta):
     return {'reply': queue_stranger(meta)}
 
 
+def zalo_gate(meta):
+    """The owner's Zalo bot's `sender_gate`: an allowed chat passes, anyone else gets the pairing
+    code. It runs before slash commands, which `zalo_precheck` never saw (a stranger's /memory
+    used to answer)."""
+    chat_id = str((meta or {}).get('chat_id') or '').strip()
+    if chat_id and chat_id in zalo_allowed_ids():
+        return None
+    return {'reply': queue_stranger(meta)}
+
+
 def zalo_download_ok(chat) -> bool:
     """The owner's Zalo bot only downloads photos, voice notes and files from allowed chats."""
     return str(chat or '').strip() in zalo_allowed_ids()

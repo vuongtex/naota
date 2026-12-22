@@ -629,6 +629,15 @@ class SlackBot(HangLuot):
                 ),
             )
             return
+        own_thread = str(ev.get('thread_ts') or '')
+        if not own_thread and group_chat:
+            own_thread = str(ev.get('ts') or '')
+        self._thread[chat] = own_thread or None
+        # The turn keeps ITS OWN thread: `_thread[chat]` moves as soon as someone writes in another
+        # thread of the channel, and this answer must stay put.
+        meta['thread_ts'] = own_thread
+        if await self._turned_away(client, chat, meta):
+            return  # before the files below are fetched
         body = await self._readable(client, self._without_own_mention(ev.get('text')))
         # Slack claims every message starting with "/" as its own slash command and rejects it
         # before Naota sees it, so "!stop", "!new"... stand in for the slash commands of other
@@ -641,13 +650,6 @@ class SlackBot(HangLuot):
                 body = f'{body}\n{extra}'.strip()
         if body == '':
             return
-        own_thread = str(ev.get('thread_ts') or '')
-        if not own_thread and group_chat:
-            own_thread = str(ev.get('ts') or '')
-        self._thread[chat] = own_thread or None
-        # The turn keeps ITS OWN thread: `_thread[chat]` moves as soon as someone writes in another
-        # thread of the channel, and this answer must stay put.
-        meta['thread_ts'] = own_thread
         await self._dispatch(client, chat, body, meta)
 
     async def _announce_group(self, meta, kind='thay_nhom'):

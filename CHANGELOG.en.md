@@ -5,8 +5,11 @@
 NAOTA release history. Newest first.
 
 ## [1.176.0] - 2026-12-23
-### Improved
-- In progress: porting Strangers on the owner's channels are turned away before commands and files.
+### Security
+- **A stranger writing to your admin channels can no longer read anything.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, someone not allowed yet could send commands such as /memory, /tasks or /usage and get an answer, showing your memory index, task board and quota. Now they only get a pairing code, and every command is blocked.
+- **Photos, files and voice notes from strangers are no longer downloaded**, so they cost no transcription and fill no disk.
+- A stranger gets one notice per message, not two. If the permission check itself fails, NAOTA blocks rather than lets them in.
+- **Deleting a chat can no longer delete the whole machine's data.** A chat id with an odd name (such as "..") used to make the delete climb to the parent folder and wipe the state folder. Now each chat removes only its own folder, and existing folders keep their names.
 
 ## [1.174.0] - 2026-12-22
 ### Added

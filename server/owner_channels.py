@@ -180,6 +180,12 @@ class OwnerChannel:
         known_person = self._sender_id(meta) in self.allowed()
         return None if known_person else {'reply': self._enqueue_stranger(meta)}
 
+    def gate(self, meta):
+        """The transport's `sender_gate`: the same verdict as `precheck`, asked before the
+        transport runs a command, downloads a file or transcribes a voice note, so a stranger
+        reaches none of them (/memory, /tasks and /usage used to answer anyone)."""
+        return self.precheck('', meta)
+
     # ----- turns -----
 
     async def answer(self, text, meta=None, progress=None, channel=None, bot=None):
@@ -212,7 +218,7 @@ class OwnerChannel:
         if self._usable(section):
             hooks = self.deps
             transport_class = self._transport()
-            # No allow-list for the transport: `precheck` deals with strangers and hands out codes.
+            # No allow-list for the transport: `gate` deals with strangers and hands out codes.
             started = transport_class(
                 self._credentials(section),
                 '',
@@ -222,6 +228,7 @@ class OwnerChannel:
                 precheck_fn=self.precheck,
                 stt_fn=hooks.get('stt'),
             )
+            started.sender_gate = self.gate
             self.bot = started
             started.start()
         return self.bot is not None

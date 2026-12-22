@@ -657,12 +657,14 @@ class LarkBot(HangLuot):
             return
         if self.giau_trang_thai:
             await self._resolve_names(client, meta)
+        self._reply_to[chat] = meta['message_id'] if group else None
+        if await self._turned_away(client, chat, meta):
+            return  # before a voice note is transcribed or a file is fetched
         said = await self.message_text(client, event.get('message') or {}, meta)
         # Lark clients swallow a leading slash, so "!cmd" stands in for "/cmd".
         if len(said) > 1 and said[0] == '!' and said[1].isalpha():
             said = '/' + said[1:]
         if said:
-            self._reply_to[chat] = meta['message_id'] if group else None
             await self._dispatch(client, chat, said, meta)
 
     # ---- one turn ----

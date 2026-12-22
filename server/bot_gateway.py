@@ -21,6 +21,9 @@ import steer_inbox
 
 Meta = Optional[dict]
 
+# Set in a message's meta once `sender_gate` let its sender in (see HangLuot._turned_away).
+_GATE_PASSED = '_sender_gate_ok'
+
 # ---- Tool trail ------------------------------------------------------------------------------
 
 TRAIL_MAX_NAMES = 6  # names listed on a trail; the rest collapse into "+n"
@@ -317,7 +320,40 @@ class HangLuot:
         running = self._current.get(chat)
         return bool(running) and not running.done()
 
+    # Owner channels only (owner_channels sets it): sender_gate(meta) -> None to let the sender in,
+    # or {'reply': text} to turn them away ('' stays quiet). Unlike `precheck_fn` it guards
+    # EVERYTHING: commands, /stop, file downloads and voice transcription. A customer bot has no
+    # gate, so /id still answers people it does not talk to yet.
+    sender_gate = None
+
+    async def _turned_away(self, client: Any, chat: Any, meta: Meta) -> bool:
+        """True when `sender_gate` refuses this sender; its notice, if any, is sent here.
+
+        A channel calls it before it downloads or transcribes anything. The verdict is kept in
+        the meta, so `_dispatch` does not ask a second time and the stranger gets one notice, not
+        two. A gate that raises refuses: a broken check must never open the owner's channel."""
+        gate = self.sender_gate
+        if gate is None:
+            return False
+        details = meta if isinstance(meta, dict) else {}
+        if details.get(_GATE_PASSED):
+            return False
+        try:
+            verdict = gate(details)
+        except Exception as exc:  # noqa: BLE001 - fail closed
+            print(f'[bot sender gate] {type(exc).__name__}: {exc}', file=sys.stderr)
+            return True
+        if verdict is None:
+            details[_GATE_PASSED] = True
+            return False
+        notice = str((verdict or {}).get('reply') or '')
+        if notice:
+            await self._send(client, chat, notice)
+        return True
+
     async def _dispatch(self, client: Any, chat: Any, text: str, meta: Meta = None) -> None:
+        if await self._turned_away(client, chat, meta):
+            return
         if text.startswith('/'):
             parts = text.split(maxsplit=1)
             cmd = parts[0][1:].lower()

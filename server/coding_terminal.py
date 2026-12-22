@@ -526,12 +526,26 @@ _EXIT_MEANINGS = {
 # Session state on disk
 # --------------------------------------------------------------------------------------------
 def _safe_sid(sid: str) -> str:
+    """The name of one session's folder inside THU_MUC, always a real child of it.
+
+    Dots stay, so every folder made before keeps its name, but a name that STARTS with a dot gets
+    a "_" in front: ".." or "." would otherwise name THU_MUC's parent or THU_MUC itself, and
+    deleting a chat called ".." (the URL /sessions/%2E%2E/delete) wiped the whole state folder."""
     fallback = 'khong-phien'
-    return re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
+    name = re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
+    return f'_{name}'[:80] if name.startswith('.') else name
+
+
+def _session_dir(sid: str) -> Path:
+    """THU_MUC / _safe_sid(sid), refused (ValueError) if it somehow is not a direct child."""
+    folder = THU_MUC / _safe_sid(sid)
+    if folder.resolve().parent != THU_MUC.resolve():
+        raise ValueError(f'session folder outside {THU_MUC}: {sid!r}')
+    return folder
 
 
 def thu_muc_phien(sid: str) -> Path:
-    folder = THU_MUC / _safe_sid(sid)
+    folder = _session_dir(sid)
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
@@ -1196,7 +1210,7 @@ def don_phien(sid: str) -> None:
         with _JOBS_LOCK:
             _NEN.pop(job.id, None)
     try:
-        shutil.rmtree(THU_MUC / _safe_sid(sid), ignore_errors=True)
+        shutil.rmtree(_session_dir(sid), ignore_errors=True)
     except Exception:
         pass
 

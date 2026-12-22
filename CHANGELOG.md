@@ -7,8 +7,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.176.0] - 2026-12-23
-### Cải thiện
-- Đang làm: lấy Strangers on the owner's channels are turned away before commands and files.
+### Bảo mật
+- **Người lạ nhắn vào kênh quản trị của bạn không còn đọc được gì.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được cho phép gõ lệnh như /memory, /tasks, /usage vẫn được trả lời, lộ mục lục bộ nhớ, bảng việc và hạn mức. Giờ họ chỉ nhận mã ghép nối, mọi lệnh đều bị chặn.
+- **Ảnh, tệp và tin thoại của người lạ không bị tải về nữa**, nên không tốn tiền nghe tin thoại và không đầy ổ.
+- Người lạ chỉ nhận một tin báo cho mỗi lần nhắn, không bị nhắn hai lần. Lúc kiểm quyền mà gặp lỗi thì NAOTA chặn luôn chứ không cho qua.
+- **Xoá một cuộc chat không thể xoá nhầm dữ liệu của cả máy.** Một mã chat đặt tên lạ (như "..") từng làm lệnh xoá đi lên thư mục cha và xoá sạch dữ liệu trạng thái. Giờ mỗi chat chỉ xoá đúng thư mục của nó, thư mục cũ giữ nguyên tên.
 
 ## [1.174.0] - 2026-12-22
 ### Thêm mới

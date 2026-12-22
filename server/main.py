@@ -4679,6 +4679,7 @@ def restart_zalo_bot():
         _ZALO_BOT = zalo_bot.ZaloBot(token, "", _zalo_answer, _zalo_command, download_dir=_zalo_inbox_dir,
                                      download_ok_fn=_zalo_download_ok, stt_fn=_stt_nghe,
                                      precheck_fn=_zalo_precheck)
+        _ZALO_BOT.sender_gate = _zalo_gate  # before commands too, not only before turns
         _ZALO_BOT.start()
         _release_admin_token("zalo")
     return _ZALO_BOT is not None
@@ -4739,6 +4740,7 @@ from routes.owner_chat_channels import (  # noqa: E402,F401
     zalo_answer as _zalo_answer,
     zalo_command as _zalo_command,
     zalo_download_ok as _zalo_download_ok,
+    zalo_gate as _zalo_gate,
     zalo_inbox_dir as _zalo_inbox_dir,
     zalo_precheck as _zalo_precheck,
 )

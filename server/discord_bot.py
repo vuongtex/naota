@@ -484,6 +484,9 @@ class DiscordBot(HangLuot):
                 ),
             )
             return
+        self._reply_to[chat] = meta['message_id'] if in_server else None
+        if await self._turned_away(client, chat, meta):
+            return  # before any attachment is fetched
         text = self._without_my_mention(message.get('content'))
         # Discord reserves "/" for registered slash commands, so "!stop", "!new" and so on stand in
         # for the slash commands of the other channels (Slack does the same).
@@ -493,7 +496,6 @@ class DiscordBot(HangLuot):
             extra = await self._ingest_files(client, message, meta)
             text = f'{text}\n{extra}'.strip() if extra else text
         if text:
-            self._reply_to[chat] = meta['message_id'] if in_server else None
             await self._dispatch(client, chat, text, meta)
 
     # ---- one answering turn

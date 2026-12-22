@@ -728,6 +728,8 @@ class WhatsAppBot(HangLuot):
             )
             await self._send(client, chat, refusal)
             return
+        if await self._turned_away(client, chat, meta):
+            return  # before a voice note is transcribed or a file is fetched
         text = await self._message_text(client, msg, chat)
         if not text:
             return
