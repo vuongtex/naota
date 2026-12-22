@@ -1231,19 +1231,20 @@ class TelegramBot(HangLuot):
         self._keep_in_hand(meta, (chat, _QUIET_WAIT))
         super()._start_quiet_wait(client, chat, text, meta, wait)
 
-    def _chay_luot(self, client, chat, text, meta=None):
-        self._keep_in_hand(meta, (chat, _sender(meta)))
-        super()._chay_luot(client, chat, text, meta)
-
     async def _stop_chat(self, client, chat, meta):
         if self.pending:
             for key in {waits_for for waits_for in self._in_hand.values() if waits_for[0] == chat}:
                 self.pending.release(self._let_go(key))
         await super()._stop_chat(client, chat, meta)
 
-    async def _turn(self, client, chat, text, meta=None):
+    def _turn(self, client, chat, text, meta=None):
+        # Not async: the updates are marked while the turn is being queued, not once it runs.
         if not self.pending:
-            return await super()._turn(client, chat, text, meta)
+            return super()._turn(client, chat, text, meta)
+        self._keep_in_hand(meta, (chat, _sender(meta)))
+        return self._kept_turn(client, chat, text, meta)
+
+    async def _kept_turn(self, client, chat, text, meta):
         ids = self._let_go((chat, _QUIET_WAIT)) + self._let_go((chat, _sender(meta)))
         clean = {key: value for key, value in (meta or {}).items() if key != '_updates'}
         self.pending.begin(ids)
