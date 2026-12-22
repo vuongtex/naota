@@ -1,38 +1,42 @@
-"""Bundled plugin: tool `naota_job`, the "when it finishes, do this next" note, plus a way to list
-and stop background work.
+"""System plugin `naota_job`: say what to do after a background command ends, see those commands,
+stop one.
 
-Why it exists: Naota once said "Đang render nền, xong mình ghép tiếng và gửi video" and then went
-quiet; the video was done but the owner had to ask three times to find out. The server now picks
-up by ITSELF every background command an engine leaves running when its turn ends
-(`server/tien_trinh_nen.py`), with no help from the model. The only thing the server cannot guess
-is what should happen once the work is done, and that is what this tool lets the model say.
+The story behind it: an engine once promised "Đang render nền, xong mình ghép tiếng và gửi video"
+and then nothing happened. The video had finished long before the owner, on the third question,
+found out. Since then the server adopts every shell command an engine leaves alive at the end of
+a turn (`server/tien_trinh_nen.py`) and reports when it stops, without the model doing anything.
+What the server cannot know is the follow-up, and this tool is how the model writes it down.
 
-The tool does NOT run commands. Handing API engines a shell through this side door would open
-exactly what CLAUDE.md says they lack. Engines that have a shell start background commands
-themselves as usual (`cmd > log 2>&1 &`); watching them is the server's job.
+Running commands is deliberately NOT part of this tool. API engines have no native shell, and a
+"run this for me" op here would hand them one by the back door. Engines with a shell keep starting
+their own background work (`cmd > log 2>&1 &`); the server keeps watching it.
 
-Operations:
-- then: leave the next step for when THIS turn's background work completes. Call it in the turn
-  that started the command. If the chat already has a watched job from an earlier turn, the note
-  is attached to that job instead.
-- list: recent background jobs of the chat (running, done, stopped).
-- cancel: stop one job by its id.
+Ops:
+- then: attach the follow-up to the background work of the current turn. If an earlier turn of
+  the same chat already has a job being watched, the note goes onto that job.
+- list: the chat's recent background jobs, whatever their state.
+- cancel: stop one job, given its id.
 """
 
 from __future__ import annotations
 
+import importlib
 import time
 
-try:
-    import tien_trinh_nen
-except Exception:  # loaded outside the server process
-    tien_trinh_nen = None
-try:
-    import luot_dang_chay
-except Exception:
-    luot_dang_chay = None
 
-_TEN_TRANG_THAI = {
+def _server_module(name):
+    """Import a server module, or None when the plugin is loaded on its own."""
+    try:
+        return importlib.import_module(name)
+    except Exception:
+        return None
+
+
+tien_trinh_nen = _server_module("tien_trinh_nen")
+luot_dang_chay = _server_module("luot_dang_chay")
+
+# Words shown for each job state the watcher records.
+_STATE_WORDS = {
     "run": "đang chạy",
     "xong": "xong",
     "huy": "đã dừng",
@@ -40,102 +44,118 @@ _TEN_TRANG_THAI = {
     "gone": "đã tắt sau khi ngừng theo dõi",
 }
 
-_NO_CHAT = (
+_MSG_NO_TRACKER = "ERROR: bộ theo dõi việc chạy nền chưa sẵn sàng trên máy chủ này."
+_MSG_WINDOWS = (
+    "ERROR: theo dõi việc chạy nền chưa hỗ trợ Windows. Hãy chạy lệnh trong lượt này "
+    "(không chạy ngầm) để trả kết quả ngay, hoặc giao việc Kanban."
+)
+_MSG_BAD_OP = "ERROR: op phải là then, list hoặc cancel."
+_MSG_NO_TEXT = "ERROR: thiếu text - nói rõ việc cần làm khi việc chạy nền xong."
+_MSG_NO_ID = "ERROR: thiếu id của việc cần dừng (xem op=list)."
+_MSG_EMPTY = "Không có việc chạy nền nào của khung chat này."
+_MSG_NO_CHAT = (
     "ERROR: không xác định được khung chat đang hỏi, nên không có chỗ để làm tiếp. "
     "Truyền chat_id lấy từ khối KÊNH HỘI THOẠI HIỆN TẠI."
 )
-_NOTE_SAVED = (
+_MSG_PARKED = (
     "Đã ghi lời dặn. Hết lượt này, lệnh chạy ngầm nào của lượt còn sống sẽ được Naota theo "
     "dõi; xong là tự báo về khung chat này rồi mở một lượt mới để làm tiếp đúng lời dặn. "
     "Nếu hết lượt mà KHÔNG còn lệnh ngầm nào chạy thì lời dặn bị bỏ - hãy chắc lệnh đã "
     "được bật ngầm (vd `cmd > out.log 2>&1 &`) trước khi kết thúc lượt. Có thể nói với "
     "người dùng là kết quả sẽ tự về đây."
 )
-_NO_WINDOWS = (
-    "ERROR: theo dõi việc chạy nền chưa hỗ trợ Windows. Hãy chạy lệnh trong lượt này "
-    "(không chạy ngầm) để trả kết quả ngay, hoặc giao việc Kanban."
-)
 
 
-def _arg(args, key) -> str:
-    return str((args or {}).get(key) or "").strip()
+def _text(args, key: str) -> str:
+    value = (args or {}).get(key)
+    return str(value).strip() if value else ""
 
 
-def _chat(args, ctx) -> str:
-    """The chat to report to: the given chat_id, else the one running in this brain, else ''."""
-    chat = _arg(args, "chat_id")
-    if chat or luot_dang_chay is None or not ctx.vault_root:
-        return chat
+def _target_chat(args, ctx) -> str:
+    """Where results go: an explicit chat_id wins, otherwise the chat this brain is running now."""
+    given = _text(args, "chat_id")
+    if given:
+        return given
+    if luot_dang_chay is None or not ctx.vault_root:
+        return ""
     try:
         return luot_dang_chay.doan_chat_id(ctx.vault_root) or ""
     except Exception:
         return ""
 
 
-def _then(args, ctx) -> str:
-    note = _arg(args, "text")
-    if not note:
-        return "ERROR: thiếu text - nói rõ việc cần làm khi việc chạy nền xong."
-    chat = _chat(args, ctx)
-    if not chat:
-        return _NO_CHAT
-    job = tien_trinh_nen.gan_loi_dan_cho_viec_dang_chay(chat, note)
-    if not job:
-        tien_trinh_nen.dat_loi_dan(chat, note)
-        return _NOTE_SAVED
-    return (
-        f"Đã gắn lời dặn vào việc đang chạy {job['id']} (`{job.get('mo_ta', '')}`). Xong là "
-        "Naota tự báo về khung chat này và làm tiếp đúng lời dặn."
-    )
-
-
-def _job_line(job, now) -> str:
-    started = float(job.get("bat_dau") or now)
-    ended = float(job.get("ket_thuc") or now)
-    took = tien_trinh_nen.thoi_luong(ended - started)
+def _describe(job: dict, now: float) -> str:
+    """One line per job: id, state, how long it ran (or has been running), command, follow-up."""
+    began = float(job.get("bat_dau") or now)
+    finished = float(job.get("ket_thuc") or now)
     state = job.get("trang_thai")
-    line = f"{job['id']} · {_TEN_TRANG_THAI.get(state, state)} · {took} · {job.get('mo_ta', '')}"
-    if job.get("sau_khi_xong"):
-        line += f" · làm tiếp: {job['sau_khi_xong']}"
-    return line
+    parts = [
+        job["id"],
+        _STATE_WORDS.get(state, state),
+        tien_trinh_nen.thoi_luong(finished - began),
+        job.get("mo_ta", ""),
+    ]
+    follow_up = job.get("sau_khi_xong")
+    if follow_up:
+        parts.append(f"làm tiếp: {follow_up}")
+    # str(): a record read back from disk may hold None in a field; one bad job must not break
+    # the whole list.
+    return " · ".join(str(part) for part in parts)
 
 
-def _list(args, ctx) -> str:
-    chat = _chat(args, ctx)
+def _op_then(args, ctx) -> str:
+    note = _text(args, "text")
+    if not note:
+        return _MSG_NO_TEXT
+    chat = _target_chat(args, ctx)
+    if not chat:
+        return _MSG_NO_CHAT
+    running = tien_trinh_nen.gan_loi_dan_cho_viec_dang_chay(chat, note)
+    if running:
+        return (
+            f"Đã gắn lời dặn vào việc đang chạy {running['id']} (`{running.get('mo_ta', '')}`). "
+            "Xong là Naota tự báo về khung chat này và làm tiếp đúng lời dặn."
+        )
+    # Nothing is being watched yet: park the note until this turn ends and its jobs get adopted.
+    tien_trinh_nen.dat_loi_dan(chat, note)
+    return _MSG_PARKED
+
+
+def _op_list(args, ctx) -> str:
+    chat = _target_chat(args, ctx)
     if chat:
         jobs = tien_trinh_nen.gan_day(chat)
     else:
         jobs = tien_trinh_nen.dang_chay(brain_root=ctx.vault_root or "")
     if not jobs:
-        return "Không có việc chạy nền nào của khung chat này."
+        return _MSG_EMPTY
     now = time.time()
-    return "\n".join(_job_line(job, now) for job in jobs)
+    return "\n".join(_describe(job, now) for job in jobs)
 
 
-def _cancel(args, ctx) -> str:
-    job_id = _arg(args, "id")
-    if not job_id:
-        return "ERROR: thiếu id của việc cần dừng (xem op=list)."
-    job = tien_trinh_nen.huy(job_id)
-    if not job:
-        return f"Không có việc đang chạy nào mang mã {job_id}."
+def _op_cancel(args, ctx) -> str:
+    wanted = _text(args, "id")
+    if not wanted:
+        return _MSG_NO_ID
+    stopped = tien_trinh_nen.huy(wanted)
+    if not stopped:
+        return f"Không có việc đang chạy nào mang mã {wanted}."
     return (
-        f"Đã gửi lệnh dừng cho {job_id} (`{job.get('mo_ta', '')}`). Naota sẽ báo khi nó dừng hẳn."
+        f"Đã gửi lệnh dừng cho {wanted} (`{stopped.get('mo_ta', '')}`). "
+        "Naota sẽ báo khi nó dừng hẳn."
     )
 
 
-_OPS = {"then": _then, "list": _list, "cancel": _cancel}
+_HANDLERS = {"then": _op_then, "list": _op_list, "cancel": _op_cancel}
 
 
 def _chay(args, ctx) -> str:
     if tien_trinh_nen is None:
-        return "ERROR: bộ theo dõi việc chạy nền chưa sẵn sàng trên máy chủ này."
+        return _MSG_NO_TRACKER
     if not tien_trinh_nen.POSIX:
-        return _NO_WINDOWS
-    handler = _OPS.get(_arg(args, "op").lower())
-    if handler is None:
-        return "ERROR: op phải là then, list hoặc cancel."
-    return handler(args, ctx)
+        return _MSG_WINDOWS
+    handler = _HANDLERS.get(_text(args, "op").lower())
+    return handler(args, ctx) if handler else _MSG_BAD_OP
 
 
 _ABOUT = (
@@ -148,28 +168,20 @@ _ABOUT = (
     "Tool này không tự chạy lệnh."
 )
 
+_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "op": {"type": "string", "enum": list(_HANDLERS)},
+        "text": {"type": "string", "description": "Việc phải làm khi việc nền xong (op=then)"},
+        "id": {"type": "string", "description": "Mã của việc (op=cancel)"},
+        "chat_id": {
+            "type": "string",
+            "description": "Khung chat, ví dụ web:<mã phiên>; bỏ trống để tự nhận",
+        },
+    },
+    "required": ["op"],
+}
+
 
 def register(ctx):
-    ctx.register_tool(
-        "naota_job",
-        _ABOUT,
-        _chay,
-        schema={
-            "type": "object",
-            "properties": {
-                "op": {"type": "string", "enum": ["then", "list", "cancel"]},
-                "text": {
-                    "type": "string",
-                    "description": "Việc phải làm khi việc nền xong (op=then)",
-                },
-                "id": {"type": "string", "description": "Mã của việc (op=cancel)"},
-                "chat_id": {
-                    "type": "string",
-                    "description": "Khung chat, ví dụ web:<mã phiên>; bỏ trống để tự nhận",
-                },
-            },
-            "required": ["op"],
-        },
-        min_mode="safe",
-        emoji="⏳",
-    )
+    ctx.register_tool("naota_job", _ABOUT, _chay, schema=_SCHEMA, min_mode="safe", emoji="⏳")
