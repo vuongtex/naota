@@ -594,7 +594,7 @@ def skill_writing_brief(limit: int) -> str:
         ' Việc nhỏ chỉ cần mục đầu và `## Các bước`.',
         '- Python bỏ đề xuất: thiếu slug hay thân; mô tả phạm luật trên; thân có khoá bí mật hay câu bảo AI bỏ qua'
         ' chỉ dẫn; tạo trùng slug; sửa sai slug, thiếu `reason`; skill hệ thống, chủ đã khoá hoặc đã tắt.'
-        ' Sau đó một AI khác soát lại. Python không bắt được cách xếp mục, `group`, điều bịa: bạn tự soát.',
+        ' Một AI khác cũng soát trước khi ghi. Python không bắt được cách xếp mục, `group`, điều bịa: bạn tự soát.',
     )
     return '\n'.join(lines) + '\n\n'
 
