@@ -1,11 +1,11 @@
-/* Pinned messages bar of a customer conversation.
+/* Thanh tin đã ghim trong một cuộc chat với khách.
 
-       node tests/js/test_inbox_pins.js
+   Chạy:  node tests/js/test_inbox_pins.js
 
-Like Zalo: the bar shows the first pin ("Message", then "Who: text" on one line), "+N pinned" opens the list
-("Pinned messages (N)", "Collapse"), "..." beside a pin offers "Move to top" (not on the first) and "Unpin". A photo
-reads "Photo", a file its name. conversations.js draws the bar in the thread, marks pinned messages and wires the
-clicks; msg-press.js gives touch screens Pin / Unpin and Copy.
+   Làm giống Zalo. Thanh hiện tin ghim đầu tiên ("Message", rồi "Ai: chữ" trên một dòng). "+N pinned" mở danh sách
+   ("Pinned messages (N)", "Collapse"). Nút "..." cạnh mỗi tin ghim có "Move to top" (tin đầu thì không có) và "Unpin".
+   Ảnh thì ghi "Photo", file thì ghi tên file. conversations.js vẽ thanh trong khung, đánh dấu tin đã ghim và nối
+   sự kiện bấm; msg-press.js cho màn cảm ứng có Pin / Unpin và Copy.
 */
 const fs = require('fs');
 const path = require('path');

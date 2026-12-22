@@ -8,16 +8,7 @@ read-only, limited to the owner's brain and self-consistent.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import ast
-import hashlib
-import importlib.util
-import os
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import threading
-import unittest
+import ast, hashlib, importlib.util, os, sqlite3, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -590,13 +581,16 @@ class SqlContextTests(unittest.TestCase):
             self.capture()
 
     def test_other_channels_archived_sessions_and_unknown_columns_are_refused(self):
-        for channel in UNSUPPORTED_CHANNELS:
-            self.writer.execute('UPDATE sessions SET channel=?', (channel,))
-            with self.subTest(channel=channel), self.assertRaises(ValueError):
+        def refused(sql, *params):
+            self.writer.execute(sql, params)
+            with self.assertRaises(ValueError):
                 self.capture()
-        self.writer.execute("UPDATE sessions SET channel='web',archived=1")
-        with self.assertRaises(ValueError):
-            self.capture()
+
+        for channel in UNSUPPORTED_CHANNELS:
+            with self.subTest(channel=channel):
+                refused('UPDATE sessions SET channel=?', channel)
+        # A web session is fine on its own, but not once it is archived.
+        refused("UPDATE sessions SET channel='web',archived=1")
         self.writer.execute('UPDATE sessions SET archived=0')
         self.writer.execute('ALTER TABLE sessions ADD COLUMN pinned_folder TEXT')
         self.writer.execute("UPDATE sessions SET pinned_folder='elsewhere'")

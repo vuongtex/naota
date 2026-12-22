@@ -1,16 +1,16 @@
-/* The "Who replies" bar of a chat, the "who is handling it" sentence and the "Bot im" line of the inbox.
+/* Thanh "Ai trả lời" của một cuộc chat, câu "ai đang lo" và dòng "Bot im" trong hộp thư.
 
        node tests/js/test_hoi_thoai_cong_tac.js
 
-   An earlier version put a two-state switch (Auto | I reply) in the thread head and the status on its own line. Chatbot v5
-   (chatbot-v5-spec section 4 and 6) replaced both with ONE bar under the chat's name, in
-   the colour of who is handling the chat: three modes (A.I. replies / A.I. drafts, I approve / I reply) when the A.I.
-   may answer here, "Let the A.I. answer here" when not, Allow / Dismiss when someone called it in a chat not allowed
-   yet, plus one sentence the server's who_code decides. Guarded here:
-     1. inbox-v5.js runs for real: which controls the bar holds in each case, the sentence for every who_code.
-     2. conversations.js: the bar sits right under the head, its buttons go through setWho (POST /ai then /mode),
-        the old switch and status line are gone, the "Bot im" line stays under the last message.
-     3. Dictionary and CSS.
+   Bản trước đặt một công tắc hai nấc (Tự động | Tôi trả lời) ở đầu khung và trạng thái nằm một dòng riêng.
+   Chatbot v5 (chatbot-v5-spec mục 4 và 6) thay cả hai bằng MỘT thanh dưới tên cuộc chat, tô theo màu của người
+   đang lo. Nếu A.I. được trả lời ở đây thì có ba chế độ (A.I. trả lời / A.I. soạn, tôi duyệt / Tôi trả lời);
+   nếu chưa thì có nút "Let the A.I. answer here"; ai đó gọi nó trong chat chưa cho phép thì có Cho phép / Bỏ qua.
+   Kèm một câu do who_code của server quyết. File này giữ:
+     1. inbox-v5.js chạy thật: mỗi trường hợp thanh có những nút nào, và câu cho từng who_code.
+     2. conversations.js: thanh nằm ngay dưới đầu khung, nút đi qua setWho (POST /ai rồi /mode), công tắc và dòng
+        trạng thái cũ đã bỏ, dòng "Bot im" vẫn ở dưới tin cuối.
+     3. Từ điển và CSS.
 */
 const fs = require('fs');
 const path = require('path');

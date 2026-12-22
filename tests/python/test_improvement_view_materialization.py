@@ -6,14 +6,15 @@ through this module's ``sources`` name, so both stay as they are.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import unittest
+import copy, hashlib, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
+# Mã server được kiểm
 import improvement_sandbox as SB
+import improvement_store as IM
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_reservations as reservations
 import test_improvement_view_sources as sources
 
@@ -65,10 +66,11 @@ def with_effective_view(workspace_manifest):
 
 
 class ViewMaterializationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    request = reservations.ViewReservationTests.request
-    load = reservations.ViewReservationTests.load
-    bound = reservations.ViewReservationTests.bound
-    live_request = reservations.ViewReservationTests.live_request
+    # The reservation suite already knows how to build and load a request; reuse its helpers.
+    _donor = reservations.ViewReservationTests
+    request, load = _donor.request, _donor.load
+    bound, live_request = _donor.bound, _donor.live_request
+    del _donor
 
     def materialize(self, trials, view_metadata, cell_index, key):
         trial_request = self.live_request(view_metadata, cell_index)
@@ -239,7 +241,7 @@ class WorkspaceViewProtocolTests(unittest.TestCase):
             {key: value for key, value in viewed.items() if key != 'effective_view'},
         )
         for broken in malformed:
-            with self.assertRaises(ValueError):
+            with self.subTest(manifest=broken), self.assertRaises(ValueError):
                 SB._manifest(broken)
 
 

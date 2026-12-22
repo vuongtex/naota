@@ -7,16 +7,9 @@ NAOTA uses. The operation usage suite borrows `execution` and `ImprovementUsageT
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import importlib.util
-import json
-import sqlite3
-import os
-import tempfile
-import time
-import unittest
-from pathlib import Path
+import asyncio, importlib.util, json, os, sqlite3, tempfile, time, unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 # Point every state and log folder at scratch space before the usage modules are imported.
@@ -32,12 +25,13 @@ for env_name, child in (
 ):
     os.environ[env_name] = str(SCRATCH / child)
 
-import turn_context as TC
-import usage_store as US
-import usage_index as UI
-import resonance_store as RS
-import quota_scheduler as QS
+# These read the folders above at import time, so they come only after the redirect.
 from agent_ledger import CallLedger
+import quota_scheduler as QS
+import resonance_store as RS
+import turn_context as TC
+import usage_index as UI
+import usage_store as US
 
 
 def optional_module(name):
@@ -185,7 +179,8 @@ class ExecutionMetadataTests(unittest.TestCase):
             {'case_id': None},
         ):
             with self.subTest(changes=changes):
-                self.assertIsNone(TC.execution_metadata(execution(**changes)))
+                metadata = TC.execution_metadata(execution(**changes))
+                self.assertIsNone(metadata)
 
 
 class ImprovementUsageTests(unittest.TestCase):
@@ -289,9 +284,9 @@ class ImprovementUsageTests(unittest.TestCase):
     # native telemetry from the SDK profile
 
     def test_sdk_profile_events_land_in_shared_usage_once(self):
-        from claude_agent_sdk import AssistantMessage, SystemMessage, ResultMessage
-        from improvement_claude import TrialProfile
         from improvement_sandbox import FixtureBroker
+        from improvement_claude import TrialProfile
+        from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage
 
         recorder, ledger, call = self.native_recorder()
         pin = dict(
@@ -329,11 +324,9 @@ class ImprovementUsageTests(unittest.TestCase):
                 usage=tokens(50, 10, 110, 40),
             ),
         ]
-        sequence = 0
-        for message in messages:
-            for event in profile.observe(message):
-                sequence += 1
-                recorder.observe(event, sequence=sequence)
+        observed = (event for message in messages for event in profile.observe(message))
+        for sequence, event in enumerate(observed, start=1):
+            recorder.observe(event, sequence=sequence)
         recorder.finish('completed')
 
         self.assertEqual(self.totals(), (200, 10, 2))

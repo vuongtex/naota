@@ -6,16 +6,15 @@ plaintext; nothing here hand-builds an eligible selection.
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import importlib
-import importlib.util
-import json
-import sqlite3
-import unittest
+import importlib, importlib.util, json, sqlite3, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-from resonance_store import Principal
+# Mã server được kiểm
 from improvement_cases import CaseStore
+from resonance_store import Principal
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_sources as sources
 import test_improvement_view_qualification_schema as schema_fixtures
 

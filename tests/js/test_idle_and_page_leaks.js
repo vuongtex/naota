@@ -1,17 +1,17 @@
-/* Nothing runs on every frame while the app sits still, and a page visit leaves nothing behind (2026-11-12).
+/* App đứng yên thì không có gì chạy theo từng khung hình, và đi qua một trang không để lại rác (12/11/2026).
 
        node tests/js/test_idle_and_page_leaks.js
 
-   Owner: "rà soát toàn bộ tốc độ load các màn ... để không gặp tình trạng giựt lag đơ". Measured in a real browser on a
-   brain of 2,600 notes, phone-speed CPU:
-   - every visit to the Chat page leaked its whole DOM (1,461 nodes and 167 listeners after a forced garbage
-     collection): the drawer helper added a listener on a MediaQueryList on each render, and the browser keeps such a
-     list for as long as the document lives. After a hundred page changes about 200,000 dead nodes were still held;
-   - two loops asked for a frame on every frame for good (the voice level pump and the na-starfield), only to return at
-     once, and each of those frames made the browser tick every CSS animation on the page;
-   - opening the app on Chat or Partners still downloaded the brain graph and ran its physics for a screen out of view.
-   Reading the source is the right tool here: the three loops are closures inside app.js and console.js with no seam to
-   run them alone; the real-browser numbers are in the pull request. */
+   Anh Vương: "rà soát toàn bộ tốc độ load các màn ... để không gặp tình trạng giựt lag đơ". Đo trên trình duyệt thật,
+   brain 2.600 ghi chú, CPU giả lập tốc độ điện thoại, thấy ba lỗi:
+   - Mỗi lần vào trang Chat là rò cả cây DOM của nó (sau khi ép dọn rác vẫn còn 1.461 nút, 167 listener). Nguyên do:
+     hàm phụ của ngăn kéo gắn listener lên một MediaQueryList ở mỗi lần vẽ, mà trình duyệt giữ list đó suốt đời
+     document. Chuyển trang một trăm lần là còn giữ chừng 200.000 nút chết.
+   - Hai vòng lặp (bơm mức âm thanh của giọng nói và na-starfield) xin khung hình mới liên tục mãi mãi chỉ để thoát
+     ngay, và mỗi khung như thế khiến trình duyệt chạy lại mọi animation CSS trên trang.
+   - Mở app ở Chat hay Partners vẫn tải đồ thị brain và chạy mô phỏng vật lý cho một màn không ai nhìn.
+   Ở đây đọc mã nguồn là cách đúng: ba vòng lặp là closure nằm trong app.js và console.js, không tách ra chạy riêng
+   được; số đo trên trình duyệt thật đã ghi trong pull request. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');

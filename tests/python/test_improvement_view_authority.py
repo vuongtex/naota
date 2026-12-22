@@ -2,19 +2,18 @@
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import json
-import os
-import stat
-import subprocess
-import unittest
+import json, os, stat, subprocess, unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+# Mã server được kiểm: quyền của chủ, quyền trên tệp, rồi hai kho
+from resonance_store import Principal
+from improvement_trial_file_sources import _acl_hash
 import improvement_assets as IA
 import improvement_store as IM
-from improvement_trial_file_sources import _acl_hash
-from resonance_store import Principal
+
+# Dữ liệu mẫu mượn từ các file test khác
 from test_improvement_experiment_execution import _REAL_RUN, _REAL_POPEN
 import test_improvement_view_sources as sources
 

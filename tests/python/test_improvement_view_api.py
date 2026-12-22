@@ -6,14 +6,14 @@ treated as permission, and every refusal happens before the service factory is t
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import asyncio
-import json
-import threading
-import unittest
+import asyncio, json, threading, unittest
 from unittest.mock import patch
 
+# Dữ liệu mẫu mượn từ các file test khác, nạp TRƯỚC mã server vì nó trỏ thư mục trạng thái sang chỗ tạm
 import test_improvement_view_sources as sources
 import test_improvement_workflow_api as api_fixtures
+
+# Mã server được kiểm
 from improvement_claude import ClaudeTrialAdapter
 
 VIEW_ACTIONS = ('view-freeze', 'view-evidence')

@@ -1,10 +1,13 @@
-/* T3 phần J: giao diện bộ phán xử (dashboard/agent-judge-ui.js) và chỗ nối trong teams.js.
+/* Phần J của T3: màn hình bộ phán xử (dashboard/agent-judge-ui.js) và chỗ teams.js gắn nó vào.
  *
- *     python tests/run.py agent_judge_ui
+ * Chạy riêng:  python tests/run.py agent_judge_ui
  *
- * Hàm thuần dưới node: lịch sử quyết định theo ngữ cảnh (cả ca im không có tin), nút sửa "Đáng lẽ nên nói" / "Nên im
- * (chen ngang)" gọi đúng route, thành công CHỈ sau 200, lỗi giữ nguyên và nói lý do; lời gọi trực tiếp không có nút; i18n
- * vi/en; chữ >= 16px; nạp trong index.html có ?v=; teams.js gắn ô vào hàng thành viên và bảng giới hạn có judge_daily, K.
+ * Dưới node chạy thật các hàm thuần và kiểm:
+ * - lịch sử quyết định lọc theo ngữ cảnh, kể cả lượt bot im mà không có tin nào;
+ * - hai nút sửa "Đáng lẽ nên nói" và "Nên im (chen ngang)" gọi đúng route; chỉ báo xong khi nhận 200,
+ *   lỗi thì để nguyên và nói vì sao; lượt gọi thẳng tên thì không hiện nút;
+ * - đủ chữ vi/en, chữ không nhỏ hơn 16px, index.html nạp file kèm ?v=;
+ * - teams.js đặt ô vào hàng thành viên, bảng giới hạn có judge_daily và K.
  */
 const fs = require('fs');
 const path = require('path');
@@ -167,16 +170,12 @@ check(
   /data-agj-id="7" aria-pressed="false" disabled/.test(UI.viewHtml(view, { busy: '7' })),
 );
 
-// postLabel: thành công chỉ sau 200.
-function fakeFetch(status, body, seen) {
-  return function (url, opt) {
-    seen.push({ url: url, opt: opt });
-    return Promise.resolve({
-      status: status,
-      json: function () {
-        return Promise.resolve(body);
-      },
-    });
+// postLabel chỉ báo xong khi server trả 200. fetch giả ghi lại từng lời gọi vào `log`.
+function fakeFetch(status, body, log) {
+  const reply = { status: status, json: () => Promise.resolve(body) };
+  return (url, opt) => {
+    log.push({ url, opt });
+    return Promise.resolve(reply);
   };
 }
 (async function () {

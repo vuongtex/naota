@@ -9,12 +9,14 @@ happy paths to prove the ordinary flow is intact, and adds two admission checks:
 
 import _paths  # noqa: F401
 
-import json
-import unittest
+import json, unittest
 from contextlib import closing
 from unittest.mock import patch
 
+# Mã server được kiểm
 import improvement_store as IM
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_proposals as proposer
 import test_improvement_semantic_review as reviewer
 

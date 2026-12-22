@@ -1,14 +1,14 @@
-/* "A.I. reply", the draft box and "Ask the A.I. to answer this" in the inbox: guarded by code structure, and the draft
-   box builder of inbox-v5.js runs for real.
+/* "A.I. reply", ô bản nháp và "Ask the A.I. to answer this" trong hộp thư. Phần lớn canh theo cấu trúc mã; hàm dựng
+   ô nháp của inbox-v5.js thì chạy thật.
 
        node tests/js/test_hoi_thoai_tra_loi_giup.js
 
-   Earlier there were two buttons ("answer this message" and "suggest a reply") over the composer. Chatbot v5 replaced them:
-     1. The composer has Send (sent word for word) and "A.I. reply": what is typed is an ORDER for the A.I.; an empty box
-        lets it read the chat and write on its own. The result is always a draft, never sent by itself.
-     2. The draft (from the drafts mode or from an order) sits in a dashed box with Discard / Rewrite / Send; Rewrite asks
-        again with the same order; the owner's edits survive the 5-second redraws; Send goes through POST /draft.
-     3. Under a message the bot stayed silent on: "Ask the A.I. to answer this" answers and sends now.
+   Trước kia trên ô soạn có hai nút ("trả lời tin này" và "gợi ý trả lời"). Chatbot v5 thay bằng:
+     1. Ô soạn có Send (gửi đúng từng chữ) và "A.I. reply". Chữ đã gõ là LỆNH cho A.I.; để trống thì A.I. tự đọc
+        cuộc chat rồi tự viết. Kết quả luôn là bản nháp, không bao giờ tự gửi.
+     2. Bản nháp (từ chế độ soạn nháp hoặc từ một lệnh) nằm trong khung viền nét đứt với Discard / Rewrite / Send.
+        Rewrite hỏi lại bằng đúng lệnh cũ; chữ chủ đã sửa không mất qua các lần vẽ lại 5 giây; Send đi qua POST /draft.
+     3. Dưới tin mà bot đã im: "Ask the A.I. to answer this" trả lời và gửi luôn.
 */
 const fs = require('fs');
 const path = require('path');

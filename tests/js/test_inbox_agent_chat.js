@@ -1,10 +1,10 @@
-// "Bàn với Agent" and the comment-thread fixes on the Conversations page.
+// "Bàn với Agent" và các chỗ sửa ở luồng bình luận trên trang Hội thoại.
 //
-//   node tests/js/test_inbox_agent_chat.js
+// Chạy:  node tests/js/test_inbox_agent_chat.js
 //
-// The approved mockup: tabs "Thông tin | Bàn với Agent" where the panel title was, a quick button in the chat head, a
-// wider panel for the agent tab, reply and rule cards whose buttons the owner presses. Comment threads: the customer's
-// name on every comment, Reply and Message privately under each one, a private message living in the private chat.
+// Theo bản mẫu đã duyệt: hai tab "Thông tin | Bàn với Agent" thay chỗ tiêu đề panel; một nút tắt ở đầu khung chat;
+// tab agent thì panel rộng hơn; thẻ trả lời và thẻ luật có nút để chủ bấm. Luồng bình luận: bình luận nào cũng có
+// tên khách, dưới mỗi bình luận có Trả lời và Nhắn riêng, và tin nhắn riêng nằm trong cuộc chat riêng.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');

@@ -47,11 +47,11 @@ check('classify: stop = session', S.classify('stop') === 'session');
 check('classify: notes = skill', S.classify('notes') === 'skill');
 
 // ---- buildSkillInvocation (khop mau Telegram) ----
-// LOI DA GAP: mau cu nhoi cau cua nguoi dung vao GIUA mot cau cua may ("Hay dung skill
-// `X` voi yeu cau: <cau cua ho>. Neu khong co skill ten nay thi..."), va server LUU nguyen
-// chuoi do lam tin cua NGUOI DUNG - mo lai hoi thoai la doc duoc mot cau minh chua tung go,
-// kem mot cau cuoi tu xuat hien. Nay loi dan la mot KHOI NGU CANH dat TRUOC cau do, dung hinh
-// dang ma app.js (chuNguoiGo) biet go ra truoc khi ve bong bong.
+// Loi cu: cau nguoi dung bi nhet vao giua mot cau may soan san (kieu "Hay dung skill `X` voi
+// yeu cau: ..."), roi server cat ca chuoi do thanh tin cua NGUOI DUNG. Mo lai hoi thoai thi
+// thay mot cau minh chua he go, cuoi con dinh them mot cau la. Ban sua: loi dan thanh mot KHOI
+// NGU CANH rieng dung TRUOC cau cua nguoi dung, theo dung dang ma app.js (chuNguoiGo) biet
+// tach ra truoc khi ve bong bong.
 check(
   'invoke: cau nguoi dung GIU NGUYEN, khong bi nhoi vao giua cau may',
   S.buildSkillInvocation('notes', 'mua sua').endsWith(']\n\nmua sua'),

@@ -11,21 +11,22 @@ labels they record in `factory_calls` are therefore shared with that file.
 
 import _paths  # noqa: F401
 
-import asyncio
-import json
-import threading
-import unittest
+import asyncio, json, threading, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import httpx
+# Thư viện ngoài
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+import httpx
 
+# Mã server được kiểm
 import improvement_experiment_api as API
-import improvement_store as IM
 from improvement_experiment_service import ExperimentService
+import improvement_store as IM
 from improvement_trial_service import OwnerTrialService
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_preparation as fixtures
 import test_improvement_preparation_execution as execution
 import test_improvement_proposals as roles
@@ -170,10 +171,12 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.aclose)
 
     def owner_session(self, request):
+        # Remember which thread asked, then let only the cookie owner=yes through.
         self.owner_calls.append(threading.get_ident())
-        if request.cookies.get('owner') != 'yes':
-            return JSONResponse({'ok': False, 'reason': 'owner_session_required'}, status_code=403)
-        return None
+        if request.cookies.get('owner') == 'yes':
+            return None
+        refusal = {'ok': False, 'reason': 'owner_session_required'}
+        return JSONResponse(refusal, status_code=403)
 
     def service_factory(self):
         note_call(self, 'service')

@@ -1,10 +1,10 @@
-// A plan card's status line names the account a turn runs on NOW (owner's video, 10/11/2026).
+// Dòng trạng thái của thẻ gói phải nêu đúng tài khoản mà lượt chat đang chạy LÚC NÀY (video anh Vương, 10/11/2026).
 //
-//     node tests/js/test_plan_account_in_use_line.js
+// Chạy:  node tests/js/test_plan_account_in_use_line.js
 //
-// The Claude Code card held two accounts, "TuanFernel-Max100" first (chat was using it) and account 1 "Kinken-Pro".
-// The status line kept reading "Kinken-Pro · kinken2178@... · Pro": account 1's name, e-mail and plan, whatever
-// account was in use. Loads the REAL helpers out of console.js into a vm.
+// Thẻ Claude Code có hai tài khoản: "TuanFernel-Max100" đứng đầu (chat đang dùng) và tài khoản 1 "Kinken-Pro".
+// Vậy mà dòng trạng thái lúc nào cũng ghi "Kinken-Pro · kinken2178@... · Pro", tức tên, email, gói của tài khoản 1,
+// bất kể đang dùng tài khoản nào. File này lấy các hàm phụ THẬT ra khỏi console.js và chạy trong vm.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

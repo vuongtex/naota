@@ -116,7 +116,7 @@ check(
   ) && (ws.match(/lazyCall\('packs', function/g) || []).length === 2,
 );
 
-// ───────── nap-cham.js behaviour ─────────
+// nap-cham.js chạy thật trên một document giả, ghi lại mọi file nó gắn vào <head>.
 async function loader() {
   const appended = [];
   const doc = {

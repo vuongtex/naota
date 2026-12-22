@@ -1,9 +1,9 @@
-// The Needs you card of an assistant's Jobs tab leads with the decision and resolves it on the card.
-// The first line names what to do and how long it has waited, the body says who says what, "Done so far" shows the
-// work, the buttons call the Tasks page's own routes (answer, fix with a note, keep, approve, ask for changes, allow,
-// retry). Open and Cancel sit in a quiet footer, Cancel last.
+// Thẻ "Cần bạn" trong tab Công việc của trợ lý: việc cần quyết đặt lên đầu, bấm xong ngay trên thẻ.
+// Dòng đầu nói phải làm gì và đã chờ bao lâu; phần thân cho biết ai nói gì; "Đã làm tới đâu" cho thấy kết quả dở.
+// Các nút (trả lời, sửa kèm ghi chú, giữ, duyệt, xin sửa, cho phép, chạy lại) đi qua đúng route của trang Việc.
+// Mở và Huỷ nằm ở chân thẻ, màu nhạt, Huỷ đứng cuối cùng.
 //
-//     python tests/run.py --js agent_jobs_ask -v
+// Chạy riêng:  python tests/run.py --js agent_jobs_ask -v
 'use strict';
 const fs = require('fs');
 const path = require('path');

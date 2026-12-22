@@ -2,12 +2,7 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import hashlib
-import importlib.util
-import os
-import tempfile
-import unittest
+import copy, hashlib, importlib.util, os, tempfile, unittest
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='trial-semantics-'))
