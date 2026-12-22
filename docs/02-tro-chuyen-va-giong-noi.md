@@ -12,7 +12,7 @@ Chưa cài đặt xong lần đầu thì đọc [Bắt đầu & thiết lập l�
 
 Mọi việc với Naota gom về một chỗ:
 
-- Gõ tin nhắn như chat bình thường.
+- Nhập câu hỏi giống như khi nhắn tin thường ngày.
 - Bấm mic để gọi Naota và nói như gọi điện thoại. Bạn ngừng nói là Naota tự gửi.
 - Naota trả lời bằng chữ. Đang trong cuộc gọi thì Naota nói thêm thành tiếng.
 - Đính kèm file hay ảnh vào tin nhắn để Naota đọc.
@@ -49,7 +49,7 @@ Cột trái **không còn** bảng thẻ số liệu kinh doanh nữa. Giờ đ�
 là sửa được ngay trên màn hình (xem [Quản lý tệp tin](05-quan-ly-tep-tin.md)). Bấm vào số AGENTS,
 SKILLS hay WORKFLOWS thì sang thẳng trang tương ứng trong nhóm **Năng lực**.
 
-### Trang "Trò chuyện" riêng
+### Trang "Trò chuyện" dành riêng
 
 Trên rail, vào nhóm **Trợ lý** rồi chọn **Trò chuyện**. Đây là trang chat chiếm cả màn hình, không có
 quả cầu, không có cây vault:
@@ -64,12 +64,12 @@ Dùng trang này khi chỉ muốn một màn rộng để chat. Muốn thấy qu
 
 ## Dùng từng bước
 
-### Bước 1 - Gõ chữ để hỏi
+### Bước 1 - Hỏi bằng cách gõ chữ
 
 1. Bấm vào ô nhập ở dưới cùng (chỗ ghi "Nói với Naota, gõ ở đây, hoặc kéo/dán file vào...").
 2. Gõ câu hỏi.
 3. Nhấn **Enter** để gửi. Muốn xuống dòng trong cùng tin nhắn thì nhấn **Shift + Enter**.
-4. Hoặc bấm nút gửi (hình mũi tên) ở góc phải thanh nhập.
+4. Cũng có thể bấm nút gửi hình mũi tên nằm ở góc phải của thanh nhập.
 
 Câu trả lời hiện dần ở cột HỘI THOẠI bên phải, chữ chạy ra ngay khi Naota đang viết.
 
@@ -140,7 +140,7 @@ Trong cuộc gọi, Naota **nói thành tiếng** mọi câu trả lời, và đ
 - Gõ chữ khi không trong cuộc gọi thì Naota chỉ trả lời bằng chữ.
 - Không còn nút loa hay công tắc giọng riêng: có đang gọi hay không quyết định Naota có nói hay không.
 
-Đổi giọng ở **Cài đặt → Giọng nói**, xem mục **Cài đặt Giọng nói** bên dưới.
+Muốn đổi giọng thì vào **Cài đặt → Giọng nói**. Phần **Cài đặt Giọng nói** ở dưới có nói rõ.
 
 ### Bước 4 - Dừng khi Naota đang trả lời
 
@@ -180,7 +180,7 @@ trước, gửi /stop" rồi bỏ luôn tin đó. Giờ bot đáp một dòng ng
 cách ở trên. Gửi /stop thì dừng việc đang làm và bỏ luôn các tin đang chờ. Bot chăm sóc khách (chế độ
 người thật) giữ cách cũ: không đáp gì, gộp các tin khách nhắn thêm vào lượt sau.
 
-## Lệnh gạch chéo "/" trong ô chat
+## Các lệnh bắt đầu bằng dấu gạch chéo "/" trong ô chat
 
 Gõ dấu **`/`** là một menu lệnh hiện ngay phía trên ô gõ. Gõ **ở đầu ô nhập hay giữa câu đều được**.
 
@@ -190,7 +190,7 @@ Gõ dấu **`/`** là một menu lệnh hiện ngay phía trên ô gõ. Gõ **�
 |---|---|---|
 | `/new` | Hội thoại mới | Mở một cuộc trò chuyện mới |
 | `/reset` | Reset phiên | Xoá ngữ cảnh, làm lại từ đầu |
-| `/stop` | Dừng | Dừng lượt đang trả lời |
+| `/stop` | Dừng | Ngưng lượt trả lời đang chạy |
 
 Trên bản web, `/new` và `/reset` đều mở một hội thoại mới.
 
@@ -235,7 +235,7 @@ Vài luật để khỏi bắt nhầm:
   ngữ cảnh thì hại nhiều hơn lợi. Skill nào tình cờ trùng tên với một lệnh hệ thống thì ở đầu ô nhập
   lệnh được ưu tiên, còn ở giữa câu skill vẫn gọi được như cũ.
 
-Chi tiết về skill xem [Skills](06-skills.md).
+Muốn biết thêm về skill thì đọc [Skills](06-skills.md).
 
 ### Lệnh hệ thống
 
@@ -247,19 +247,19 @@ cho model, không lưu vào hội thoại.
 | Lệnh | Tác dụng |
 |---|---|
 | `/help` | Liệt kê lệnh phiên và lệnh hệ thống |
-| `/status` | Bộ não và model đang chạy cho hội thoại này (đã ghim riêng hay theo model chính), brain, số tin, mức ngữ cảnh gần nhất, có đang trả lời không, phiên bản |
+| `/status` | Cho biết bộ não và model hội thoại này đang dùng (ghim riêng hay đi theo model chính), brain, số tin, mức ngữ cảnh lần gần nhất, đang trả lời hay không, và phiên bản |
 | `/model` | Mở bảng chọn model. Gõ `/model tên-model` để đổi luôn: tên khớp đúng một model thì đổi ngay, khớp nhiều model thì Naota liệt kê ra cho bạn chọn chứ không đoán |
 | `/brain` | Liệt kê các brain. Gõ `/brain tên` để chuyển (tên khớp nhiều brain thì Naota hỏi lại) |
-| `/retry` | Gửi lại câu bạn hỏi gần nhất |
+| `/retry` | Gửi lại một lần nữa câu hỏi mới nhất của bạn |
 | `/usage` | Token và chi phí Naota đo được hôm nay và từ trước tới nay, kèm số dư OpenRouter nếu có key |
 | `/tasks` | Việc nền đang chạy, đang chờ bạn duyệt, bị kẹt, đang xếp hàng. Có cảnh báo nếu "Tự vận hành" đang tắt (khi đó việc chỉ nằm chờ) |
 | `/compact` | Nén ngay một hội thoại dài, xem bên dưới |
 | `/plan việc-cần-làm` | Một lượt chỉ đọc và đề xuất, chưa làm gì ra bên ngoài |
-| `/memory` | Mục lục bộ nhớ dài hạn của brain đang chọn, bấm được vào từng ghi nhớ |
-| `/export` | Tải hội thoại này về thành file markdown |
+| `/memory` | Hiện mục lục bộ nhớ dài hạn của brain đang chọn, mỗi ghi nhớ bấm vào được |
+| `/export` | Lưu hội thoại này xuống máy dưới dạng file markdown |
 | `/goal mục-tiêu` | Naota tự làm tiếp cho tới khi đạt mục tiêu, xem bên dưới |
 
-#### `/compact` - nén hội thoại
+#### `/compact` - thu gọn hội thoại
 
 Hội thoại càng dài thì mỗi lượt càng tốn token và càng dễ loãng ý. Naota vẫn tự nén khi vượt một ngưỡng
 lớn; `/compact` cho bạn nén **ngay** mà không phải đợi. Cách nén tuỳ bộ não của hội thoại, và Naota luôn
@@ -277,7 +277,7 @@ nói đúng những gì nó đã làm:
 - Hội thoại đang trả lời thì bị từ chối, vì nén giữa chừng là đổi lịch sử ngay dưới chân một lượt đang
   đọc nó.
 
-#### `/plan` - chỉ lập kế hoạch
+#### `/plan` - chỉ lên kế hoạch, chưa làm
 
 Gõ `/plan dọn lại kho hàng cuối tháng`. Naota đọc dữ liệu cần thiết, đưa ra một kế hoạch ngắn (mục
 tiêu, các bước, việc nào cần bạn duyệt, rủi ro) rồi hỏi bạn có muốn làm theo không. Trong lượt đó Naota
@@ -288,7 +288,7 @@ Mức chặn khác nhau theo bộ não, nói cho rõ: với **Claude Code, Grok 
 ở mức quyền `suggest`, nên cổng công cụ chặn thật mọi hành động ra ngoài. Với **ChatGPT (Codex) và các
 engine API**, hiện chỉ có lời dặn trong tin gửi đi, chưa có cổng chặn riêng cho từng lượt.
 
-#### `/goal` - làm tới khi đạt
+#### `/goal` - làm cho tới khi xong mục tiêu
 
 Gõ `/goal mọi đơn hôm nay đã được đối soát xong`. Naota làm một vòng, tự kiểm bằng dữ liệu thật xem mục
 tiêu đã đạt chưa. Chưa đạt thì Naota **tự gửi vòng kế tiếp**, bạn không phải nhắc. Mỗi vòng tự nhắc
@@ -306,7 +306,7 @@ không bao giờ đạt được không biến thành vòng lặp đốt token m
 - hai vòng liền báo phần còn thiếu y hệt nhau (không tiến lên được);
 - Naota hỏi lại bạn một câu cần bạn quyết;
 - một vòng bị lỗi, hoặc Naota không báo được mục tiêu đã đạt hay chưa;
-- bạn gõ `/goal clear` hoặc bấm nút thùng rác trên thanh mục tiêu.
+- bạn bấm nút thùng rác trên thanh mục tiêu, hoặc gõ `/goal clear`.
 
 Dừng vì một trong các lý do trên thì mục tiêu tự tắt, và câu báo luôn kèm việc bạn có thể làm tiếp (gỡ
 chỗ thiếu rồi gõ `/goal` lại). Khác với `/plan`, `/goal` làm việc thật (trong đúng quyền bạn đã cho
@@ -354,7 +354,7 @@ Chỉ hàng nút **mới nhất** là bấm được. Khi bạn trả lời (b�
 lại, cuộn ngược lên bấm cũng không có tác dụng. Naota luôn viết câu hỏi thành lời trong câu trả lời,
 nên bạn gõ tay được mà không cần nút.
 
-## Gửi file kèm trong chat
+## Đính kèm file khi chat
 
 Bạn có thể đưa file hay ảnh vào tin nhắn để Naota đọc. Có ba cách:
 
@@ -382,7 +382,7 @@ thường. Bấm dấu ✕ trên thẻ để bỏ file khỏi tin nhắn.
   [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) và
   [Quản lý tệp tin](05-quan-ly-tep-tin.md).
 
-## Thẻ "đang mở": file bạn đang sửa tự thành đầu vào của cuộc trò chuyện
+## Thẻ "đang mở": file đang sửa tự động thành đầu vào cho cuộc trò chuyện
 
 Ngoài thẻ file đính kèm còn một loại thẻ nữa. Khi bạn mở một file văn bản trong trình sửa (xem
 [Quản lý tệp tin](05-quan-ly-tep-tin.md)), Naota tự ghim file đó vào khung chat thành một thẻ màu cam ghi
@@ -421,13 +421,13 @@ artifact** gọn:
 |---|---|---|
 | Trang HTML | Trang HTML | Khối ```` ```html ````, hoặc nội dung mở đầu bằng `<!doctype html>` / `<html>` |
 | Ảnh SVG | Anh SVG | Khối ```` ```svg ````, hoặc mở đầu bằng `<svg` |
-| Sơ đồ mermaid | So do | Khối ```` ```mermaid ```` |
+| Sơ đồ mermaid | So do | Viết trong khối ```` ```mermaid ```` |
 | Mã nguồn dài | Ma + tên ngôn ngữ | Khối code dài từ 24 dòng, hoặc từ 800 ký tự trở lên |
 
 Thẻ ghi thêm số dòng và chữ "bam de xem"; bên phải có nút **Mo ▸**. Bấm vào thẻ thì một panel mở ra ở
 bên phải màn hình, gồm:
 
-- Hai tab **Xem truoc** và **Ma nguon** (mã nguồn dài thì chỉ có tab mã nguồn).
+- Có hai tab **Xem truoc** và **Ma nguon**. Nếu mã nguồn dài thì chỉ còn tab mã nguồn.
 - Nút **⧉** để copy mã nguồn, nút **⇩** để tải về thành file, nút **✕** để đóng panel.
 - Nhấn **Esc** cũng đóng được panel.
 - Sơ đồ và ảnh SVG **phóng to và kéo được**: lăn chuột hoặc chụm hai ngón để phóng to thu nhỏ; giữ chuột
@@ -448,9 +448,9 @@ Phía sau, Naota gọi tool `naota_generate_image` (của plugin đi kèm app `i
 
 | Tham số | Nhận gì | Mặc định |
 |---|---|---|
-| `prompt` | Mô tả ảnh, càng rõ càng tốt (bắt buộc) | không có |
-| `aspect_ratio` | `square` (1024x1024), `landscape` (1536x1024), `portrait` (1024x1536) | `square` |
-| `quality` | `low`, `medium`, `high` | `medium` |
+| `prompt` | Bắt buộc. Tả bức ảnh, tả càng rõ thì càng tốt | không có |
+| `aspect_ratio` | Chọn `square` (1024x1024), `landscape` (1536x1024) hoặc `portrait` (1024x1536) | `square` |
+| `quality` | Chọn `low`, `medium` hoặc `high` | `medium` |
 
 Ảnh tạo ra được lưu vào thư mục `attachments/` của brain đang chọn, rồi Naota chèn ngay
 `![...](attachments/...)` vào câu trả lời để bạn xem tại chỗ. `attachments/` là vùng cache, hết hạn sau
@@ -509,7 +509,7 @@ Vài điều cần biết:
 - Bản chép lời do máy nghe hay sai tên riêng và con số. Số liệu quan trọng thì nên mở video kiểm lại ở
   đúng mốc thời gian Naota dẫn.
 
-## Hàng nút dưới mỗi tin nhắn
+## Các nút nằm dưới từng tin nhắn
 
 Rê chuột vào một tin nhắn (của bạn hay của Naota đều được) thì một hàng nút nhỏ hiện ra bên dưới. Trên
 điện thoại thì **chạm** vào tin để hiện hàng nút.
@@ -532,7 +532,7 @@ Mấy điều hay gặp:
 - Tin lưu từ trước khi có mốc giờ thì phần giờ được ẩn đi, không lấy giờ hiện tại điền vào.
 - Tin **dài** của bạn (hơn 10 dòng hoặc hơn 900 ký tự) được thu gọn, có nút **Xem thêm** / **Thu gọn**
   để mở ra và gập lại.
-- Mỗi khối code có nút **⧉ Copy** riêng ở góc.
+- Khối code nào cũng có một nút **⧉ Copy** riêng ở góc.
 - Câu trả lời đang chạy chưa có nút ghim; nút hiện ra ngay khi câu trả lời được lưu. Ghim được lưu trên
   máy chủ, nên mở cuộc trò chuyện ở máy khác vẫn còn. Tua lại xoá câu trả lời thì ghim của nó mất theo.
 - Dòng nhỏ dưới câu trả lời chỉ còn engine, model và chế độ ngữ cảnh. Số token đã được bỏ khỏi khung
@@ -540,9 +540,9 @@ Mấy điều hay gặp:
 - Bạn đang cuộn lên đọc lại mà Naota trả lời tiếp thì khung chat KHÔNG tự nhảy xuống. Một nút
   **↓ Tin mới** hiện ở đáy để bạn bấm xuống khi sẵn sàng.
 
-## Chọn model, Effort và badge engine
+## Chọn model, chỉnh Effort và badge engine
 
-Hàng nút dưới ô gõ có ba thứ đứng cạnh nhau:
+Ngay dưới ô gõ là một hàng nút, gồm ba thứ xếp cạnh nhau:
 
 - **Chip model:** hiện tên rút gọn của nhà cung cấp và model đang dùng. Bấm vào thì mở bảng chọn gồm ô
   **Tìm model...** và danh sách nhà cung cấp; mỗi nhà cung cấp mở ra danh sách model của nó. Nhà cung cấp
@@ -555,14 +555,14 @@ Hàng nút dưới ô gõ có ba thứ đứng cạnh nhau:
   rê chuột vào sẽ thấy "Fast mode" kèm ghi chú chi phí của bộ não đang chọn. Bộ não hay model không hỗ
   trợ thì tia sét mờ đi.
 
-  | Bộ não | Fast mode làm gì | Lưu ý |
+  | Bộ não | Fast mode có tác dụng gì | Ghi chú |
   |---|---|---|
   | Claude Code | Bật chế độ nhanh của Claude Code | Chỉ có ở Opus 5.5, Opus 5, Opus 4.8; tính vào usage credits, giá gấp đôi |
   | Anthropic API | Gửi kèm `speed: "fast"` | Chỉ có ở Opus 5.5, Opus 5, Opus 4.8 |
   | ChatGPT (Codex) | Chạy ở tier Fast (`priority`) | Tắt tia sét là ép về tốc độ thường, kể cả khi model hay cấu hình Codex mặc định đang để Fast |
-  | OpenAI API | `service_tier: "fast"` | |
+  | OpenAI API | Gửi kèm `service_tier: "fast"` | |
   | OpenRouter, Gemini | `service_tier: "priority"` | Gemini chỉ cho tài khoản Tier 2/3 |
-  | Grok, Antigravity, Groq, DeepSeek, Ollama | Không có | Tia sét mờ |
+  | Grok, Antigravity, Groq, DeepSeek, Ollama | Không hỗ trợ | Tia sét bị mờ |
 
   Nếu nhà cung cấp từ chối Fast mode (tài khoản không đủ điều kiện, vượt giới hạn) thì Naota tự gửi lại ở
   tốc độ thường, lượt chat không hỏng. Rê chuột vào tia sét sẽ thấy dòng báo lý do. Việc chạy nền (loop,
@@ -575,7 +575,7 @@ badge.
 Trên điện thoại, chip model nằm trong khung nhập, cạnh chip Effort, giống hệt máy tính; bảng chọn mở
 ngay phía trên khung nhập.
 
-### Ghim thư mục làm việc
+### Ghim một thư mục làm việc
 
 Mục **Ghim thư mục làm việc** trong menu **＋** cho một hội thoại làm việc ngay bên trong một thư mục, ví
 dụ thư mục của một dự án code. Danh sách mở ra gồm các thư mục trong brain, có ô tìm. Dòng cuối **Duyệt
@@ -639,7 +639,7 @@ Danh sách giọng tuỳ theo đường gọi:
 
 - **ChatGPT Live**: 9 giọng gồm juniper (mặc định), maple, spruce, ember, vale, breeze, arbor, sol,
   cove. **▶ Nghe thử** phát một đoạn mẫu đã thu sẵn.
-- **Live qua API key**: các giọng của hãng đang dùng, không có nút nghe thử.
+- **Live qua API key**: dùng giọng của hãng đang chọn, không có nút nghe thử.
 - **Cơ bản**: 7 giọng Edge miễn phí là Emma (mặc định), Hoài My, Nam Minh, Ava, Andrew, Brian, William.
   Có OpenAI API key ở trang **Models** thì có thêm 11 giọng OpenAI (alloy, ash, ballad, coral, echo,
   fable, nova, onyx, sage, shimmer, verse). Cuối danh sách là **Giọng ElevenLabs của bạn**. **▶ Nghe
@@ -657,7 +657,7 @@ nhóm Giọng nữ và Giọng nam. Đầu thẻ ghi bằng chữ bạn sẽ ngh
   không làm đổi giọng cuộc gọi.
 - Hai ô khác giới (ví dụ gọi bằng giọng nam, đọc bằng giọng nữ) thì thẻ hiện cảnh báo vàng kèm nút
   **Dùng ... khi gọi**, chạm một lần là đổi giọng gọi sang cùng giới.
-- Lưu xong, dòng **Đã lưu** hiện ngay dưới ô vừa đổi.
+- Vừa lưu xong thì dòng **Đã lưu** hiện ra ngay bên dưới ô vừa sửa.
 
 Giọng trả phí gặp lỗi (hết hạn mức, sai key, mất mạng) thì Naota báo lỗi để bạn thử lại hoặc chọn giọng
 khác. Naota không tự đổi giọng.
@@ -679,7 +679,7 @@ khác. Naota không tự đổi giọng.
 - **API key ElevenLabs** và **Voice ID** (lấy ở ElevenLabs → Voices): chỉ hiện khi bạn chọn giọng
   ElevenLabs. Để trống ô key là giữ key đã lưu.
 
-Giọng OpenAI cần OpenAI API key ở trang **Models**; trang giọng nói không còn ô nhập key OpenAI.
+Giọng OpenAI lấy OpenAI API key ở trang **Models**. Trang giọng nói đã bỏ ô nhập key OpenAI.
 
 ### ChatGPT Live: gọi Naota bằng gói ChatGPT
 
@@ -696,7 +696,7 @@ nối và máy có Codex CLI bản 0.153 trở lên, Naota tự chọn đường
   (ví dụ "thêm cả số đơn huỷ nữa") được làm tiếp ngay sau việc đang chạy.
 - Đổi giọng ở ô **Giọng Naota** (9 giọng, xem ở trên).
 - Âm thanh đi thẳng từ trình duyệt tới OpenAI, nên chạy được cả khi Naota nằm trên VPS.
-- Cuộc gọi tính vào hạn mức gói ChatGPT của bạn.
+- Mỗi cuộc gọi được trừ vào hạn mức của gói ChatGPT bạn đang dùng.
 - Đang gọi thì Naota không tự đổi sang đường khác (giọng khác). Lỡ nối lại không được, Naota thử thêm
   một lần. Vẫn không được thì báo một dòng và chờ; bạn nói lại là Naota thử tiếp.
 
@@ -708,7 +708,7 @@ của cả hai bên hiện trong khung chat. Khi cần dữ liệu thật, model
 nói chuyện tiếp; có kết quả thì kể lại (riêng Gemini dòng 3.1 thì im lặng chờ, vì Google chưa hỗ trợ
 việc nền).
 
-### Đường Cơ bản và trả lời nhanh
+### Trả lời nhanh và đường Cơ bản
 
 Đường Cơ bản nghe bằng trình duyệt và đọc bằng giọng bạn chọn. Câu nói thường được một bộ não giọng trả
 lời nhanh trong 1 tới 2 giây ("làn nhanh"). Naota tự lấy bộ não đầu tiên sẵn sàng trong các gói bạn đã
@@ -723,7 +723,7 @@ Không có cái nào thì lượt nói đi thẳng tới bộ não chính. Câu 
 cho bộ não chính, tất cả trong cùng một hội thoại. Muốn tự chọn thì đổi ô **Bộ não trả lời nhanh** ở
 **Nâng cao**. Bộ não bạn đã chọn ở bản cũ vẫn được giữ.
 
-### Tai nghe lại: câu Việt xen tiếng Anh
+### Tai nghe lại: câu tiếng Việt có chen tiếng Anh
 
 Ở đường Cơ bản, trình duyệt chỉ nghe được một thứ tiếng, nên câu như "Mở dashboard Facebook ads" hay bị
 chép thành "Mở double Facebook add". **Tai nghe lại** là một model nghe được nhiều thứ tiếng, nghe lại
@@ -802,7 +802,7 @@ Vẫn chỉ có **một cuộc trò chuyện**: chat ở màn Naota hay ở tran
 một thanh model, cùng chỗ đính file. Nút phóng to không còn mở một lớp nổi riêng như trước. Ngày trước có
 hai khung chat trông gần giống nhau mà chạy khác nhau, rất dễ nhầm.
 
-## Hỏi số liệu kinh doanh
+## Hỏi về số liệu kinh doanh
 
 Bảng thẻ số liệu cố định ở cột trái đã được gỡ. Trước kia, cứ mở dashboard là Naota lại tự quét một lượt
 các nguồn đã kết nối để điền bảng đó. Việc này tốn hạn mức, trong khi phần lớn thời gian chẳng ai nhìn
@@ -854,7 +854,7 @@ tiếp như một cuộc gọi thường. Không nghe máy trong 45 giây thì c
 khung chat. Không mở Naota thì không có chuông, nhưng Telegram vẫn nhận tin như mọi nhắc hẹn khác. Đây là
 cuộc gọi trong app Naota, không phải cuộc gọi tới số điện thoại.
 
-## Giữ ấm bộ nhớ đệm (Claude Code, gói Pro/Max)
+## Giữ ấm bộ nhớ đệm (dành cho Claude Code, gói Pro/Max)
 
 Gói Pro/Max giữ bộ nhớ đệm của Claude Code trong 1 giờ. Nghỉ quá 1 giờ thì tin tiếp theo phải nạp lại cả
 cuộc trò chuyện, tốn nhiều hạn mức nếu chat dài. Ở trang **Mức dùng token**, mục ngân sách có ô **Giữ ấm
@@ -886,19 +886,19 @@ Dòng chữ ngay dưới quả cầu cho biết Naota đang làm gì:
 
 | Chữ hiện ra | Nghĩa |
 |---|---|
-| SẴN SÀNG | Đang nghỉ, chờ bạn |
-| ĐANG NGHE | Đang nghe bạn nói |
-| ĐANG NGHE • LUÔN | Đang trong cuộc gọi, mic mở liên tục |
-| ĐANG SUY NGHĨ | Bộ não đang xử lý câu hỏi |
-| ĐANG GỌI <tên tool> | Bộ não đang gọi một công cụ (POS, lịch, mở trang...) |
+| SẴN SÀNG | Đang rảnh, đợi bạn |
+| ĐANG NGHE | Đang lắng nghe bạn nói |
+| ĐANG NGHE • LUÔN | Cuộc gọi đang diễn ra, mic luôn mở |
+| ĐANG SUY NGHĨ | Bộ não đang xử lý câu bạn hỏi |
+| ĐANG GỌI <tên tool> | Bộ não đang dùng một công cụ (POS, lịch, mở trang...) |
 | ĐANG NÓI | Naota đang đọc câu trả lời |
 | ĐANG CHỜ BẠN | Bạn vừa nói "khoan" hay "đợi chút", Naota im lặng chờ bạn nói tiếp |
 | TẠM DỪNG, ĐANG NGHE BẠN | Nghi bạn chen ngang, Naota ngừng đọc 2 giây xem bạn có nói thật không |
-| ĐANG KẾT NỐI LẠI | Mất kết nối với máy chủ, đang nối lại |
+| ĐANG KẾT NỐI LẠI | Máy chủ bị mất kết nối, đang nối lại |
 | · MẠNG CHẬM | Đuôi thêm vào: một đoạn giọng đọc mất hơn 2,5 giây mới phát được |
 | · N VIỆC NỀN | Đuôi thêm vào: đang có N việc chạy nền ở trang Việc |
 
-## Bảng tra nhanh nút và phím tắt
+## Tra nhanh các nút và phím tắt
 
 Các nút quanh khung chat:
 
@@ -906,13 +906,13 @@ Các nút quanh khung chat:
 |---|---|---|
 | ＋ | Đầu hàng nút | Mở menu: đính kèm file hay ảnh, **ghim thư mục làm việc**, chọn file trong brain, lệnh và skill "/", **Kết nối** (kèm tình trạng), **Trợ lý và quy trình** |
 | Mic | Cạnh nút gửi | Gọi Naota; khi đang gọi thì nút thành **Cúp máy** |
-| Mũi tên | Cuối hàng nút | Gửi tin nhắn |
+| Mũi tên | Ở cuối hàng nút | Gửi đi tin nhắn |
 | Ô vuông | Thế chỗ nút gửi khi đang chạy | Dừng lượt đang trả lời và ngừng đọc |
-| ⛶ | Góc mục HỘI THOẠI | Phóng to khung chat |
+| ⛶ | Ở góc mục HỘI THOẠI | Mở rộng khung chat |
 | 🕘 Lịch sử | Góc trên bên phải | Mở khung chat rộng kèm lịch sử hội thoại |
 | Badge engine | Cạnh chữ HỘI THOẠI | Engine và model thật của lượt vừa chạy |
-| Chip model | Hàng nút dưới ô gõ | Đổi nhà cung cấp và model |
-| Chip Effort | Cạnh chip model | Thanh trượt độ sâu suy nghĩ |
+| Chip model | Ở hàng nút dưới ô gõ | Đổi model và nhà cung cấp |
+| Chip Effort | Nằm cạnh chip model | Thanh trượt chỉnh độ sâu suy nghĩ |
 | Tia sét | Cạnh chip Effort | Bật hay tắt Fast mode |
 | 📁 Chip thư mục | Cạnh tia sét, chỉ hiện khi đã ghim | Thư mục mà hội thoại này đang làm việc bên trong. Bấm để đổi thư mục hoặc bỏ ghim |
 
@@ -920,10 +920,10 @@ Phím tắt:
 
 | Phím | Kết quả |
 |---|---|
-| **Enter** | Gửi tin nhắn đang gõ |
-| **Shift + Enter** | Xuống dòng trong tin nhắn |
-| **Ctrl + V** | Dán ảnh, hoặc dán văn bản dài thành file .txt đính kèm |
-| **Ctrl + U** | Chọn file đính kèm |
+| **Enter** | Gửi đi tin nhắn đang soạn |
+| **Shift + Enter** | Xuống một dòng mới trong tin nhắn |
+| **Ctrl + V** | Dán ảnh, hoặc dán đoạn văn bản dài để thành file .txt đính kèm |
+| **Ctrl + U** | Mở chọn file để đính kèm |
 | **/** (đầu ô nhập) | Mở menu lệnh; ↑ ↓ để chọn, Enter hoặc Tab để chốt |
 | **Esc** | Cúp máy (kết thúc cuộc gọi giọng nói); đóng menu lệnh; đóng panel artifact. **Không** dừng câu trả lời |
 
@@ -987,4 +987,4 @@ Phím tắt:
 - [Task & Dataview trong note](19-task-va-dataview.md): khối `dataview` và `tasks` trong câu trả lời.
 - [Kênh Telegram](11-telegram.md) và [Kênh Zalo](12-zalo.md): chat với Naota ngoài dashboard.
 
-Vẫn kẹt? Xem [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+Vẫn chưa xong? Đọc [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).

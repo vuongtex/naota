@@ -42,7 +42,22 @@ $ErrorActionPreference = 'Continue'
 $ProgressPreference = "SilentlyContinue"
 $Root = $PSScriptRoot
 Set-Location -LiteralPath $Root
-$PsExe = Join-Path $PSHOME 'powershell.exe'
+
+# The Windows PowerShell that runs the helper scripts and the vendor scripts. In Windows
+# PowerShell 5.1 it sits in $PSHOME, as before. Run from PowerShell 7 (pwsh), $PSHOME is pwsh's
+# own folder with no powershell.exe in it, so the Windows folder comes next, then PATH, then
+# pwsh itself.
+function Find-PowerShellExe {
+  $spots = @((Join-Path $PSHOME 'powershell.exe'))
+  if ($env:SystemRoot) { $spots += Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+  foreach ($spot in $spots) { if (Test-Path -LiteralPath $spot -PathType Leaf) { return $spot } }
+  foreach ($name in 'powershell', 'pwsh') {
+    $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+  }
+  $spots[0]
+}
+$PsExe = Find-PowerShellExe
 
 # ---------------------------------------------------------------- screen output
 # Naota-Setup.exe watches for lines starting with "[n]" and "[LOI]": keep those prefixes.
@@ -83,7 +98,7 @@ function Refresh-Path {
     @($env:LOCALAPPDATA, 'Programs\grok'),
     @($env:USERPROFILE, ".grok\bin"),
     @($env:APPDATA, 'npm')
-  ) | Where-Object { $_[0] } | ForEach-Object { Join-Path $_[0] $_[1] } | Where-Object { Test-Path $_ } |
+  ) | Where-Object { $_[0] } | ForEach-Object { Join-Path $_[0] $_[1] } | Where-Object { Test-Path -LiteralPath $_ } |
     Where-Object { -not $env:PATH.ToLower().Contains($_.ToLower()) } | ForEach-Object { $env:PATH += ";$_" }
 }
 
@@ -99,11 +114,11 @@ function Refresh-Path {
 # packaging/windows/bootstrap.ps1 has its own copy, since it runs before this repo is cloned.
 function Invoke-Capped {
   param([string]$File, [string]$Arguments, [int]$Minutes = 20, [switch]$Quiet)
-  $sinks = if ($Quiet) { 1, 2 | ForEach-Object { [IO.Path]::GetTempFileName() } }
+  $sinks = if ($Quiet) { 1, 2 | ForEach-Object { New-SpillFile } }
   $spec = @{ FilePath = $File; ArgumentList = $Arguments; NoNewWindow = $true; PassThru = $true }
   if ($sinks) { $spec.RedirectStandardOutput, $spec.RedirectStandardError = $sinks }
   $code = Wait-Capped $spec $File $Minutes
-  $sinks | Where-Object { $_ } | ForEach-Object { Remove-Item $_ -Force -ErrorAction SilentlyContinue }
+  $sinks | Where-Object { $_ } | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
   $code
 }
 
@@ -111,12 +126,41 @@ function Invoke-Capped {
 # out the process is killed with everything it started, and the answer is -2.
 function Wait-Capped($spec, $File, $Minutes) {
   # PS 5.1 only fills ExitCode if the handle was read before the program exits.
-  try { $p = Start-Process @spec; $null = $p.Handle; $done = $p.WaitForExit($Minutes * 60000) }
+  try { $p = Start-InFolder $spec; $null = $p.Handle; $done = $p.WaitForExit($Minutes * 60000) }
   catch { Warn "Khong mo duoc $File ($($_.Exception.Message))"; return -1 }
   if ($done) { return $p.ExitCode }
   & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
   Warn "Da dung buoc nay vi chay qua $Minutes phut: $File"
   -2
+}
+
+# A temp file for -Quiet output. Windows PowerShell 5.1 reads -RedirectStandardOutput and
+# -RedirectStandardError as wildcard patterns, escaped or not, so a temp folder with brackets
+# (a user name such as a[1]) makes Start-Process fail. Such a temp file is swapped for one in
+# the Windows temp folder, then Public, then ProgramData. Any other temp file is used as before.
+function New-SpillFile {
+  $file = [IO.Path]::GetTempFileName()
+  if ([Management.Automation.WildcardPattern]::Escape($file) -eq $file) { return $file }
+  foreach ($dir in "$env:SystemRoot\Temp", $env:PUBLIC, $env:ProgramData) {
+    if (-not $dir -or [Management.Automation.WildcardPattern]::Escape($dir) -ne $dir) { continue }
+    $spot = Join-Path $dir ('naota-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try { [IO.File]::WriteAllText($spot, ''); Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue; return $spot } catch { }
+  }
+  $file
+}
+
+# Start-Process with brackets in the folder name. Windows PowerShell 5.1 reads -WorkingDirectory,
+# and without one the current folder, as a wildcard pattern, so a folder such as C:\Users\a[1]\Naota
+# fails with "Unable to find the specified file". Such a folder is handed over escaped; should a
+# PowerShell take it literally instead, the plain name is tried once more. Any other folder
+# starts exactly as before.
+function Start-InFolder([hashtable]$Spec) {
+  $dir = if ($Spec.WorkingDirectory) { $Spec.WorkingDirectory } else { (Get-Location).ProviderPath }
+  $escaped = [Management.Automation.WildcardPattern]::Escape($dir)
+  if ($escaped -eq $dir) { return Start-Process @Spec }
+  $how = $Spec.Clone()
+  $how.WorkingDirectory = $escaped
+  try { Start-Process @how -ErrorAction Stop } catch { $how.WorkingDirectory = $dir; Start-Process @how }
 }
 
 function Winget-Install($id, $extra, [string]$What) {
@@ -229,7 +273,7 @@ function Install-LibrariesStep {
   # Setup keeps saying "run me again". Drop it and build a new one on the Python from [1]
   # (install.sh does the same for a .venv on a Python that is too old).
   $oldVpy = $script:Vpy = Join-Path $Root '.venv\Scripts\python.exe'
-  $sound = (Test-Path $oldVpy) -and (Test-Py $oldVpy @())
+  $sound = (Test-Path -LiteralPath $oldVpy) -and (Test-Py $oldVpy @())
   if ((Test-Path '.venv') -and -not $sound) {
     Warn '.venv cu dung mot Python khong hop (32-bit, ARM hoac hong), dang dung lai tu dau.'
     Remove-Item -Recurse -Force ".venv" -ErrorAction SilentlyContinue
@@ -238,7 +282,7 @@ function Install-LibrariesStep {
     & $script:PyExe @script:PyArgs -m venv .venv
     if ($LASTEXITCODE -ne 0) { Fail 'Tao .venv khong duoc' }
   }
-  if (-not (Test-Path $script:Vpy)) { Fail 'Khong thay .venv\Scripts\python.exe - xoa thu muc .venv roi chay lai.' }
+  if (-not (Test-Path -LiteralPath $script:Vpy)) { Fail 'Khong thay .venv\Scripts\python.exe - xoa thu muc .venv roi chay lai.' }
 
   Say '    Dang tai va cai thu vien, day la buoc lau nhat (2-5 phut)...'
   $null = Invoke-Capped -File $script:Vpy -Arguments '-m pip install --upgrade pip -q --disable-pip-version-check' -Minutes 15
@@ -375,7 +419,7 @@ function Show-Brains {
 # file is missing is left out.
 function Enable-Helper([string]$Script, [string]$Done, [string]$NotDone) {
   $path = Join-Path $Root $Script
-  if (-not (Test-Path $path)) { return }
+  if (-not (Test-Path -LiteralPath $path)) { return }
   $code = Invoke-Capped -File $PsExe -Arguments "-NoProfile -ExecutionPolicy Bypass -File `"$path`" install" -Minutes 2 -Quiet
   if ($code -eq 0) { Ok $Done } else { Warn $NotDone }
 }
@@ -391,14 +435,14 @@ function Start-Naota {
   # Hidden through start-naota.vbs when it is there (/open: wait for the server to answer,
   # then open the dashboard), else python main.py straight from server\.
   $vbs = Join-Path $Root 'start-naota.vbs'
-  $launch, $said = if (Test-Path $vbs) {
+  $launch, $said = if (Test-Path -LiteralPath $vbs) {
     @{ FilePath = 'wscript.exe'; ArgumentList = "//nologo `"$vbs`" /open"; WorkingDirectory = $Root },
     'Server chay nen, dashboard se tu mo. Nhat ky: server\naota.log'
   } else {
     @{ FilePath = $script:Vpy; ArgumentList = 'main.py'; WorkingDirectory = (Join-Path $Root 'server') },
     'Server dang chay'
   }
-  Start-Process @launch
+  $null = Start-InFolder $launch
   Ok $said
   foreach ($row in '', '  Mo: http://localhost:7777', '') { Say $row }
 }

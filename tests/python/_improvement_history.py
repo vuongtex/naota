@@ -1,11 +1,19 @@
-"""Verbatim sources of improvement-schema versions that never shipped, kept for migration tests.
+"""Stand-ins for improvement-schema versions 7 to 10 that never shipped, used by migration tests.
 
-Schemas 7 to 10 were built on the M2D1 engineering branch and were never released alone: the
-branch was squash-merged into main, so those commits cannot be reached from main and CI's shallow
-checkout cannot `git show` them. The files under fixtures/ were copied byte for byte from the
-named commits, and the SHA-256 values below pin them, so an edited fixture fails loudly instead
-of quietly testing something else. They are stored as .py.txt so nothing imports or lints them as
-live code. Readers of released versions are still fetched from their release commits by CI."""
+Those versions only lived on an engineering branch that was squash-merged, so CI cannot fetch
+them with `git show`. Each fixture under fixtures/improvement_history/<id>/ is NAOTA's own
+rebuild of what a test needs from that version:
+
+- the schema blocks (`improvement_*_schema`) are frozen snapshots of their SCHEMA and IMMUTABLE
+  constants (and `statements()` for the recipe block), one statement per line;
+- `improvement_store` is a minimal `ensure()` that leaves a database at exactly that version,
+  with the same backups, statements and version row the old build wrote, and nothing else;
+- `improvement_improver_inputs` builds the improver input the way it was built before the
+  sealed history moved into improvement_tuning_history.
+
+The SHA-256 values below pin every file, so an edited fixture fails loudly instead of quietly
+testing something else. They are stored as .py.txt so nothing imports or lints them as live
+code. The ids keep the short commit names the tests already use."""
 
 from __future__ import annotations
 
@@ -27,47 +35,47 @@ PINNED_SHA256 = {
     (
         '3fad8de8',
         'improvement_store',
-    ): '6951a65738070fd3a344141b66071f615e97e590a51dcbccfe46f0a5fb9a2255',
+    ): '3d87f43a0b820d4ebe7b5b99e5f49bf89d5980c2d8ba7e59d20c89da5fc559cd',
     (
         '79e5985c',
         'improvement_candidate_schema',
-    ): '6d29c83299ecc9e081912f4b3cf6f549890f71abeeb3af9684e9d3f0e66ee5da',
+    ): '50b4c5d5940e5ba293c01abcb3794f06c485cabae90c381bf97c5d6181b76bba',
     (
         '79e5985c',
         'improvement_case_schema',
-    ): '54554b40dc20e58d37cdcb3964fc8384ff11ae95683277352a949ad37dad6865',
+    ): 'cd467f3f7721ba783ec83801e508ef534001c7437d4ac338c8203d6717cc484e',
     (
         '79e5985c',
         'improvement_experiment_schema',
-    ): 'ac545c99df80d3bdcfef74951bd1b7342827de62820cbedd0c832b3f19abe61d',
+    ): '48e4005810e978a899279473ca68baba29661b1dac85c0adce457eefc49f6e69',
     (
         '79e5985c',
         'improvement_operation_schema',
-    ): '53bcada765678337712051b950b26cbb285b548c66c30e07526471f808530512',
+    ): '0414dc855d5791e2c8d9ef60602816fc8ac31f720dd6a1950a9f80d5a521792c',
     (
         '79e5985c',
         'improvement_store',
-    ): '20b4c26c59b265ded362a0f2ead2688e6018552623cc0dd7ac08cd0e6b0dcaf3',
+    ): 'fcac3035db6e6a7dc8f156adaa4ad7d13af8866f108747121b80a70d185a9556',
     (
         '79e5985c',
         'improvement_trial_schema',
-    ): 'ac7066cdac48cf35213ed2591ed462d53d4f22955ea127904f568c69643dcae1',
+    ): '3efd6d36cce88d1a971df3c367c731f2ce598454dbd83e06310c0700633a49d6',
     (
         '79e5985c',
         'improvement_view_schema',
-    ): '50b6f5c5e7a210adb76df3271d593ea5b7f53a403078145906d7f30dc3f7d172',
+    ): 'fbb2a878959e5dfcd147ade5aae8bcf2cdd86047fb9960b7a342f949b63f4a7d',
     (
         'c93cb718',
         'improvement_recipe_schema',
-    ): 'd3ebd255ea94e9074149d691c37451e57c61851e2108ce684784ac897f561b21',
+    ): '82f3d95a07dfb515252439be00bd9c52edd57555970aebe493f8022d7e530ae2',
     (
         'c93cb718',
         'improvement_store',
-    ): '2cb145a20e271352e9c06a3313caa69844cfa8dae55ef15401c3d53ced7d1a06',
+    ): 'b509443b53aed6c730b0b91356ee18f86106e2e560e94efff27e2116c1a206c6',
     (
         'dbdec4eb',
         'improvement_improver_inputs',
-    ): 'cb1f6798af6e44f8801334231eb7113383ebbb6faff6a6586e9ab1e7ec1fb458',
+    ): '728afb4f7d2ef88b132bd4cdb91977f41c709496014bb03953de9ac90b45e359',
 }
 
 

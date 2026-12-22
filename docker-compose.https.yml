@@ -1,25 +1,42 @@
-# HTTPS for one Naota on a Docker VPS with ports 80 and 443 free, using Caddy and Let's Encrypt
-# certificates issued on demand.
+# Thêm HTTPS cho Naota trên VPS chạy Docker, khi cổng 80 và 443 còn trống: Caddy đứng trước
+# Naota và xin chứng chỉ Let's Encrypt đúng lúc cần (on-demand).
 #
-# There is no DOMAIN to set at start. You type the domain inside the app (Settings → Custom
-# domain). On the first request for a name, Caddy asks Naota's /tls-check whether it is that
-# domain, and only then requests a certificate. So someone pointing a random name at this IP
-# cannot make the server request certificates for it.
+# Không phải khai tên miền khi khởi động. Tên miền gõ trong app (Cài đặt > Tên miền riêng). Lần
+# đầu có ai gọi tới một tên, Caddy hỏi /tls-check của Naota xem có đúng tên đó không rồi mới xin
+# chứng chỉ, nên người lạ trỏ tên miền bậy về IP này cũng không bắt được máy đi xin chứng chỉ.
 #
-#   1) Start:  docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-#   2) Open http://<vps-ip>:7777 → Settings → Custom domain → enter the domain → Save.
-#   3) Point the DNS (an A record from the domain to <vps-ip>) as the app explains.
-#   4) Open https://your-domain. The certificate is issued and renewed on its own.
+# Các bước:
+#   1) docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   2) Mở http://<ip-vps>:7777, vào Cài đặt > Tên miền riêng, nhập tên miền, bấm Lưu.
+#   3) Trỏ DNS theo hướng dẫn trong app (bản ghi A từ tên miền về <ip-vps>).
+#   4) Mở https://ten-mien-cua-ban. Chứng chỉ tự cấp, tự gia hạn.
 #
-# Tóm lại: file này chỉ dành cho máy chạy MỘT BẢN NAOTA. This Caddy belongs to the same project
-# as Naota, and a machine has a single port 443: a second Naota started with this file brings a
-# second Caddy, and whichever starts later fails. For several copies with a domain each, use docker-compose.proxy.yml and
-# docker-compose.multi.yml (one proxy outside every copy, for the whole VPS, that finds new
-# copies through Docker labels).
+# Chỉ dùng cho máy chạy MỘT BẢN NAOTA. Caddy ở đây thuộc cùng project với Naota, mà một máy chỉ
+# có một cổng 443: bản Naota thứ hai bật file này sẽ kéo theo Caddy thứ hai, và con nào lên sau
+# thì hỏng. Nhiều bản, mỗi bản một tên miền, thì dùng docker-compose.proxy.yml cùng
+# docker-compose.multi.yml: một proxy chung cho cả VPS, đứng ngoài mọi bản, tự thấy bản mới qua
+# nhãn Docker.
 #
-# Not for Hostinger Docker Manager: Hostinger's own proxy already holds 80 and 443, so use the SSL
-# Hostinger provides (see DEPLOY.md). Needs Docker Compose v2.23.1 or newer for configs.content;
-# check with: docker compose version
+# Không dùng trên Docker Manager của Hostinger: proxy của Hostinger đã giữ 80 và 443, ở đó dùng
+# SSL Hostinger cấp (xem DEPLOY.md). Cần Docker Compose từ v2.23.1 cho configs.content; xem bản
+# đang có bằng `docker compose version`.
+services:
+  # Service naota giữ nguyên. Server tự bật cookie Secure khi Host trùng tên miền đã lưu, nên
+  # không cần thêm biến môi trường nào.
+  caddy:
+    image: caddy:2-alpine
+    container_name: naota-caddy
+    restart: unless-stopped
+    depends_on: [naota]
+    ports: ["80:80", "443:443"]
+    configs:
+      - source: naota_caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # Chứng chỉ đã cấp nằm ở đây, khởi động lại không phải xin lần nữa.
+      - caddy-data:/data
+      - caddy-config:/config
+
 configs:
   naota_caddyfile:
     content: |
@@ -37,25 +54,6 @@ configs:
       http:// {
         redir https://{host}{uri}
       }
-
-services:
-  # The naota service is unchanged. The server turns on Secure cookies by itself when the Host
-  # header matches the domain, so no environment variable is needed.
-  caddy:
-    image: caddy:2-alpine
-    container_name: naota-caddy
-    restart: unless-stopped
-    depends_on:
-      - naota
-    ports:
-      - "80:80"
-      - "443:443"
-    configs:
-      - source: naota_caddyfile
-        target: /etc/caddy/Caddyfile
-    volumes:
-      - caddy-data:/data       # issued certificates, kept across restarts so none is requested twice
-      - caddy-config:/config
 
 volumes:
   caddy-data:

@@ -97,36 +97,51 @@ AGENT_GUIDE = (
 )
 
 
+# Every callback below is a plain function; the signatures live in the Deps docstring.
+_Hook = Callable[..., Any]
+
+
 @dataclass
 class Deps:
-    # () -> sessions.SessionStore
-    store: Callable[[], Any]
-    # brain name or path as stored -> canonical brain root
-    brain_root: Callable[[str], str]
-    # (brain, path) -> (stored path, name, is_dir), or None when nothing is there
-    attach_target: Callable[[str, str], Optional[tuple]]
-    # () -> chat session of the calling turn, "" when unknown
-    turn_session: Callable[[], str]
-    # vault root -> None: records that this turn really wrote something
-    note_change: Callable[[str], None]
-    # Assistant and team documents. Optional so a test can wire just the project part.
-    agent_find: Optional[Callable[[str, str], Optional[tuple]]] = (
-        None  # (root, ref) -> (slug, name)
-    )
-    agent_docs: Optional[Callable[[str, str], dict]] = None  # (root, slug) -> {"files", "links"}
-    agent_edit: Optional[Callable[[str, str, Callable], Any]] = None  # meta -> (meta, result)
-    turn_agent: Optional[Callable[[], str]] = None  # () -> assistant slug of the chat, or ""
-    team_find: Optional[Callable[[str, str], Optional[dict]]] = None  # (root, id/name) -> team
-    team_attach: Optional[Callable[[dict, str], list]] = None  # (team, path) -> saved rows
-    turn_team: Optional[Callable[[], str]] = None  # () -> team id of a team turn, or ""
+    """What main.py lends this module, one callback each (field order is the constructor order).
+
+    Always given:
+      store()                      -> the sessions.SessionStore
+      brain_root(brain)            -> canonical brain root for a stored brain name or path
+      attach_target(brain, path)   -> (stored path, name, is_dir), or None when nothing is there
+      turn_session()               -> chat session of the calling turn, "" when unknown
+      note_change(vault_root)      -> None; marks that this turn really wrote something
+    Assistant and team documents (may stay None, so a test can wire only the project part):
+      agent_find(root, ref)        -> (slug, name)
+      agent_docs(root, slug)       -> {"files", "links"}
+      agent_edit(root, slug, fn)   -> runs fn(meta) -> (meta, result)
+      turn_agent()                 -> assistant slug of the chat, or ""
+      team_find(root, id_or_name)  -> team dict or None
+      team_attach(team, path)      -> saved rows
+      turn_team()                  -> team id of a team turn, or ""
+    """
+
+    store: _Hook
+    brain_root: _Hook
+    attach_target: _Hook
+    turn_session: _Hook
+    note_change: _Hook
+    agent_find: Optional[_Hook] = None
+    agent_docs: Optional[_Hook] = None
+    agent_edit: Optional[_Hook] = None
+    turn_agent: Optional[_Hook] = None
+    team_find: Optional[_Hook] = None
+    team_attach: Optional[_Hook] = None
+    turn_team: Optional[_Hook] = None
 
 
-# A one-slot list so tests can swap single callbacks on the live Deps.
+# Kept as a one-slot list (not a bare global) so tests can swap single callbacks on the live Deps.
 _DEPS: List[Optional[Deps]] = [None]
 
 
 def wire(deps: Deps) -> Deps:
-    _DEPS[0] = deps
+    """Install `deps` for every later call of run(); returns it for chaining."""
+    _DEPS[:] = [deps]
     return deps
 
 
@@ -298,24 +313,17 @@ class _DocTarget:
     def label(self) -> str:
         return f'{self.noun} "{self.title}"'
 
-    def files(self) -> list:
-        raise NotImplementedError
+    # Each subclass supplies the six document operations:
+    #   files() / links()                    -> rows (see the class docstring)
+    #   add_file(path)                       -> (stored path, is_dir); LookupError when nothing is
+    #                                           there, ValueError when refused
+    #   add_link(url, label)                 -> None
+    #   describe(kind, ref, text, source)    -> bool, whether a row took the description
+    #   remove(kind, row)                    -> None
+    def _not_supplied(self, *_args, **_kwargs):
+        raise NotImplementedError(f'{type(self).__name__} has no such document operation')
 
-    def links(self) -> list:
-        raise NotImplementedError
-
-    def add_file(self, path: str) -> tuple:
-        """-> (stored path, is_dir). LookupError: nothing there; ValueError: refused."""
-        raise NotImplementedError
-
-    def add_link(self, url: str, label: str) -> None:
-        raise NotImplementedError
-
-    def describe(self, kind: str, ref: str, text: str, source: str) -> bool:
-        raise NotImplementedError
-
-    def remove(self, kind: str, row: dict) -> None:
-        raise NotImplementedError
+    files = links = add_file = add_link = describe = remove = _not_supplied
 
 
 class _ProjectTarget(_DocTarget):

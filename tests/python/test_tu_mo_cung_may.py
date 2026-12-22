@@ -112,7 +112,7 @@ expect(
 )
 expect(
     'naota-autostart.ps1 dọn shortcut kiểu cũ (tránh hai bản giành cổng)',
-    'Remove-Item $Lnk' in autostart_ps1,
+    'Remove-Item -LiteralPath $Lnk' in autostart_ps1,
 )
 expect('naota-autostart.ps1 chỉ dùng ASCII', ascii_only(autostart_ps1))
 install_ps1 = repo_text('install.ps1')

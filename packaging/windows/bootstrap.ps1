@@ -45,7 +45,7 @@ $ProgressPreference = "SilentlyContinue"
 function Invoke-Quietly([scriptblock]$Work) { try { & $Work } catch { } }
 Invoke-Quietly { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 Invoke-Quietly { $Host.UI.RawUI.WindowTitle = 'NAOTA - cai dat' }
-if ($LogFile) { Invoke-Quietly { Start-Transcript -Path $LogFile -Force | Out-Null } }
+if ($LogFile) { Invoke-Quietly { Start-Transcript -LiteralPath $LogFile -Force | Out-Null } }
 
 # One printer for every kind of line. The wizard matches the "[A]", "[B]" and "[LOI]" marks,
 # so those prefixes stay exactly as they are.
@@ -67,7 +67,7 @@ function Update-Path {
   $fromRegistry = 'Machine', 'User' | ForEach-Object { [Environment]::GetEnvironmentVariable('Path', $_) }
   $env:PATH = @($fromRegistry | Where-Object { $_ }) -join ';'
   $gitHomes = "$env:ProgramFiles\Git\cmd", "$env:LOCALAPPDATA\Programs\Git\cmd"
-  $missing = @($gitHomes | Where-Object { (Test-Path $_) -and ($env:PATH -notlike "*$_*") })
+  $missing = @($gitHomes | Where-Object { (Test-Path -LiteralPath $_) -and ($env:PATH -notlike "*$_*") })
   if ($missing.Count) { $env:PATH = (@($env:PATH) + $missing) -join ';' }
 }
 
@@ -81,10 +81,10 @@ function Update-Path {
 function Invoke-Capped {
   param([string]$File, [string]$Arguments, [switch]$Quiet, [int]$Minutes = 20)
   $how = @{ FilePath = $File; ArgumentList = $Arguments; PassThru = $true; NoNewWindow = $true }
-  $spill = @(if ($Quiet) { 1..2 | ForEach-Object { [IO.Path]::GetTempFileName() } })
+  $spill = @(if ($Quiet) { 1..2 | ForEach-Object { New-SpillFile } })
   if ($spill.Count) { $how.RedirectStandardOutput, $how.RedirectStandardError = $spill }
   try {
-    $p = Start-Process @how
+    $p = Start-InFolder $how
     $null = $p.Handle   # Windows PowerShell 5.1 only fills ExitCode if the handle was read first
     $code = if ($p.WaitForExit($Minutes * 60000)) { $p.ExitCode } else {
       & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
@@ -95,9 +95,53 @@ function Invoke-Capped {
     Say warn "Khong mo duoc $File ($($_.Exception.Message))"
     $code = -1
   } finally {
-    $spill | ForEach-Object { Remove-Item $_ -Force -ErrorAction SilentlyContinue }
+    $spill | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
   }
   $code
+}
+
+# A temp file for -Quiet output. Windows PowerShell 5.1 reads -RedirectStandardOutput and
+# -RedirectStandardError as wildcard patterns, escaped or not, so a temp folder with brackets
+# (a user name such as a[1]) makes Start-Process fail. Such a temp file is swapped for one in
+# the Windows temp folder, then Public, then ProgramData. Any other temp file is used as before.
+function New-SpillFile {
+  $file = [IO.Path]::GetTempFileName()
+  if ([Management.Automation.WildcardPattern]::Escape($file) -eq $file) { return $file }
+  foreach ($dir in "$env:SystemRoot\Temp", $env:PUBLIC, $env:ProgramData) {
+    if (-not $dir -or [Management.Automation.WildcardPattern]::Escape($dir) -ne $dir) { continue }
+    $spot = Join-Path $dir ('naota-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try { [IO.File]::WriteAllText($spot, ''); Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue; return $spot } catch { }
+  }
+  $file
+}
+
+# Start-Process with brackets in the current folder name. Windows PowerShell 5.1 reads
+# -WorkingDirectory, and without one the current folder, as a wildcard pattern, so a folder such
+# as C:\Users\a[1] fails with "Unable to find the specified file". Such a folder is handed over
+# escaped; should a PowerShell take it literally instead, the plain name is tried once more.
+# Any other folder starts exactly as before. install.ps1 carries the same function.
+function Start-InFolder([hashtable]$Spec) {
+  $dir = if ($Spec.WorkingDirectory) { $Spec.WorkingDirectory } else { (Get-Location).ProviderPath }
+  $escaped = [Management.Automation.WildcardPattern]::Escape($dir)
+  if ($escaped -eq $dir) { return Start-Process @Spec }
+  $how = $Spec.Clone()
+  $how.WorkingDirectory = $escaped
+  try { Start-Process @how -ErrorAction Stop } catch { $how.WorkingDirectory = $dir; Start-Process @how }
+}
+
+# The Windows PowerShell that runs install.ps1. In Windows PowerShell 5.1 (the wizard) it sits
+# in $PSHOME, as before. Run from PowerShell 7 (pwsh), $PSHOME is pwsh's own folder with no
+# powershell.exe in it, so the Windows folder comes next, then PATH, then pwsh itself.
+# install.ps1 carries the same function.
+function Find-PowerShellExe {
+  $spots = @((Join-Path $PSHOME 'powershell.exe'))
+  if ($env:SystemRoot) { $spots += Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+  foreach ($spot in $spots) { if (Test-Path -LiteralPath $spot -PathType Leaf) { return $spot } }
+  foreach ($name in 'powershell', 'pwsh') {
+    $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { return $found.Source }
+  }
+  $spots[0]
 }
 
 # The only way out: closes the transcript, prints the verdict and, unless -NoPause, gives a
@@ -166,8 +210,8 @@ function Confirm-Git {
 function Confirm-Clone {
   Step "B" "Tai Naota ve may"
   $found = 'nothing'
-  if (Test-Path (Join-Path $Dir '.git')) { $found = 'clone' }
-  elseif (Get-ChildItem -Force $Dir -ErrorAction SilentlyContinue | Select-Object -First 1) { $found = 'files' }
+  if (Test-Path -LiteralPath (Join-Path $Dir '.git')) { $found = 'clone' }
+  elseif (Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue | Select-Object -First 1) { $found = 'files' }
   switch ($found) {
     'clone' {
       Say ok "Da co ban Naota o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
@@ -183,7 +227,7 @@ function Confirm-Clone {
   # rolls back over that history, which a --depth clone may refuse.
   Say plain "    Dang tai ma nguon Naota (1-2 phut)..."
   git clone --filter=blob:none --branch $Branch $Repo $Dir
-  $cloned = ($LASTEXITCODE -eq 0) -and (Test-Path (Join-Path $Dir 'install.ps1'))
+  $cloned = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath (Join-Path $Dir 'install.ps1'))
   if (-not $cloned) {
     Say err "Tai Naota tu $Repo khong duoc (xem lai mang Internet)."
     Exit-Setup 1
@@ -204,6 +248,6 @@ Step "C" "Cai Python, Node, cac bo nao AI va thu vien (vai phut, lan dau lau hon
 $inst = Join-Path $Dir "install.ps1"
 $instArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$inst`" -NoStart"
 if ($SkipCli) { $instArgs = "$instArgs -SkipCli" }
-$instCode = Invoke-Capped -File "$PSHOME\powershell.exe" -Arguments $instArgs -Minutes 120
+$instCode = Invoke-Capped -File (Find-PowerShellExe) -Arguments $instArgs -Minutes 120
 if ($instCode -ne 0) { Say err "Buoc cai dat bao loi (ma $instCode)." }
 Exit-Setup ([int]($instCode -ne 0))

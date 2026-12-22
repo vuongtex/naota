@@ -508,7 +508,8 @@ def _move_job_to_ready(job_id: str) -> bool:
 
 
 async def incident_retry_kanban(inc: dict) -> tuple:
-    if _move_job_to_ready(str(inc.get('ref') or '')):
+    # the Kanban store writes to disk: off the event loop, the answer is the same
+    if await asyncio.to_thread(_move_job_to_ready, str(inc.get('ref') or '')):
         return True, 'moved back to ready'
     return False, 'could not move the job'
 

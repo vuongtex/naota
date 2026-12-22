@@ -1,8 +1,10 @@
-"""Host-only authorized tuning projection from an actual sealed preparation.
+"""Dau vao cua bo cai tien nhu luc chua co kho cong thuc (ban dung lai cho test).
 
-No private evaluator API, native query, whole recipe library or caller-selected
-artifact is used. Model input publication and tuning exposure share a final CAS.
+Ban nay tu doc lai lich su chuan bi da niem phong ngay trong ImproverInputs, khong qua
+improvement_tuning_history. Test dung no lam moc: ban dang chay (doc lich su qua module chung)
+phai cho ra dung tung byte dau vao nhu ban nay, va danh sach cong thuc van rong.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -10,224 +12,430 @@ import json
 import time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as cases_mod
+import improvement_store as store_mod
 from improvement_comparison_plans import ExperimentPlans
-from improvement_experiments import _identifier, _generation
+from improvement_experiments import _generation, _identifier
 from improvement_generation_protocol import input_bytes
 from improvement_preparation import PreparationService
 from improvement_preparation_lineage import load_preparation_lineage
+from improvement_result_domain import require_product_report
 from improvement_skill_patch import body_layout
 from improvement_trial_evidence import decode_trace
 from improvement_trial_records import _brain
-from improvement_result_domain import require_product_report
+
+GIOI_HAN_UNG_VIEN = 2
+KHOA_HOAN_TAT = {
+    'experiment_id',
+    'preparation_id',
+    'schedule_hash',
+    'phase',
+    'generation',
+    'result_refs',
+}
+# Loai su kien cua dong co ma bo cai tien duoc thay, kem cac truong duoc giu lai.
+TRUONG_SU_KIEN = {
+    'tool_call': ['id', 'name'],
+    'tool_result': ['id', 'is_error'],
+    'tool_denied': ['name', 'reason', 'tool_use_id'],
+    'error': ['status', 'error_type', 'code'],
+    'observation': ['model', 'message_id', 'usage', 'session_id', 'error'],
+    'usage': [
+        'usage',
+        'cost_usd',
+        'model_usage',
+        'session_id',
+        'duration_ms',
+        'duration_api_ms',
+        'num_turns',
+    ],
+    'terminal': ['subtype', 'is_error', 'artifact_status', 'session_id'],
+    'artifact': ['hash'],
+    'installation_receipt': ['hash'],
+}
+THAN_WORKER_DUOC_CHIEU = {
+    'engine_event',
+    'fixture_event',
+    'worker_ready',
+    'engine_start_requested',
+    'worker_complete',
+    'worker_error',
+}
+GHIM_NGUON = [
+    'scope_hash',
+    'grant_hash',
+    'policy_version',
+    'context_generation',
+    'binding_hash',
+    'evaluator',
+]
 
 
-def _bytes(blobs, brain, digest):
-    raw = blobs.read(brain, digest)
-    if type(raw) is not bytes or hashlib.sha256(raw).hexdigest() != digest:
-        raise IM.ConflictError('improver_evidence_changed')
-    return raw
+def _xung_dot(ma):
+    return store_mod.ConflictError(ma)
 
 
-def _assessment(report):
-    require_product_report(report)
-    # Checker reasons/evidence can contain evaluator-private answers. Expose only
-    # typed verdicts, never arbitrary checker feedback or private contract config.
-    criteria = [{**{key: row[key] for key in ('id', 'category', 'critical', 'verdict')},
-                 'kind': 'independent_check' if row['kind'] in ('host_checker', 'command_ok') else row['kind']}
-                for row in report['evaluation']['criteria']]
-    mandatory = [{key: row[key] for key in ('id', 'verdict', 'reason')} for row in report['mandatory']]
-    native = all(row['verdict'] == 'pass' for row in mandatory) and bool(mandatory)
-    return {'execution_status': report['execution_status'], 'native_records': mandatory,
-            'evaluation': criteria, 'target_defect': 'eligible_for_analysis' if native and report['evaluation']['verdict'] == 'fail' else 'unknown',
-            'usage': report['usage'], 'usage_coverage': report['usage']['coverage']['status'],
-            'business_proof': False, 'reasoning_observation': 'unknown'}
+def _lay(nguon, ten_truong):
+    return {ten: nguon[ten] for ten in ten_truong if ten in nguon}
 
 
-_EVENT_FIELDS = {
-    'tool_call': ('id', 'name'), 'tool_result': ('id', 'is_error'),
-    'tool_denied': ('name', 'reason', 'tool_use_id'), 'error': ('status', 'error_type', 'code'),
-    'observation': ('model', 'message_id', 'usage', 'session_id', 'error'),
-    'usage': ('usage', 'cost_usd', 'model_usage', 'session_id', 'duration_ms', 'duration_api_ms', 'num_turns'),
-    'terminal': ('subtype', 'is_error', 'artifact_status', 'session_id'),
-    'artifact': ('hash',), 'installation_receipt': ('hash',)}
+def _doc_blob(blobs, brain, digest):
+    noi_dung = blobs.read(brain, digest)
+    if type(noi_dung) is not bytes or hashlib.sha256(noi_dung).hexdigest() != digest:
+        raise _xung_dot('improver_evidence_changed')
+    return noi_dung
 
 
-def project_packet(packet):
-    """Retain observable tool/error/timing/result metadata; never reasoning text."""
-    if type(packet.get('version')) is int and packet['version'] == 2:
-        # Caller authenticates complete stored history and result/trace hashes.
-        # This is a derived model-input projection, never a legacy wire record.
-        source, body = packet.get('source'), packet.get('body')
-        if (source not in ('worker', 'guardian') or type(body) is not dict
-                or any(type(packet.get(k)) is not int or packet[k] < 1 for k in ('sequence', 'source_sequence'))):
+def _danh_gia(bao_cao):
+    """Chi phan quyet co kieu; ly do cua bo cham co the lo dap an rieng nen khong dua ra."""
+    require_product_report(bao_cao)
+    tieu_chi = []
+    for dong in bao_cao['evaluation']['criteria']:
+        muc = {ten: dong[ten] for ten in ('id', 'category', 'critical', 'verdict')}
+        doc_lap = dong['kind'] in ('host_checker', 'command_ok')
+        muc['kind'] = 'independent_check' if doc_lap else dong['kind']
+        tieu_chi.append(muc)
+    bat_buoc = [{ten: dong[ten] for ten in ('id', 'verdict', 'reason')} for dong in bao_cao['mandatory']]
+    sach = len(bat_buoc) > 0 and all(dong['verdict'] == 'pass' for dong in bat_buoc)
+    loi_dich = 'unknown'
+    if sach and bao_cao['evaluation']['verdict'] == 'fail':
+        loi_dich = 'eligible_for_analysis'
+    su_dung = bao_cao['usage']
+    return {
+        'execution_status': bao_cao['execution_status'],
+        'native_records': bat_buoc,
+        'evaluation': tieu_chi,
+        'target_defect': loi_dich,
+        'usage': su_dung,
+        'usage_coverage': su_dung['coverage']['status'],
+        'business_proof': False,
+        'reasoning_observation': 'unknown',
+    }
+
+
+def _so_duong(gia_tri):
+    return type(gia_tri) is int and gia_tri >= 1
+
+
+def project_packet(goi):
+    """Giu thong tin quan sat duoc ve cong cu, loi, thoi gian, ket qua; khong giu suy luan."""
+    if type(goi.get('version')) is int and goi['version'] == 2:
+        nguon, than = goi.get('source'), goi.get('body')
+        hop_le = (
+            nguon in ('worker', 'guardian')
+            and type(than) is dict
+            and _so_duong(goi.get('sequence'))
+            and _so_duong(goi.get('source_sequence'))
+        )
+        if not hop_le:
             raise ValueError('invalid_improver_native_projection')
-        allowed = source == 'worker' and body.get('type') in ('engine_event', 'fixture_event',
-            'worker_ready', 'engine_start_requested', 'worker_complete', 'worker_error')
-        observation = project_packet(body) if allowed else {'type': 'withheld', 'reason': 'native_control_metadata'}
-        return {'type': 'native_observation2_projection', 'sequence': packet['sequence'],
-            'source': source, 'source_sequence': packet['source_sequence'], 'observation': observation}
-    kind = packet['type']
-    if kind == 'engine_event':
-        event = packet['event']
-        if event.get('type') == 'native_system':
-            return {'type': kind, 'event': {'type': 'native_system', 'subtype': event.get('subtype'),
-                'data': {key: event['data'][key] for key in ('session_id', 'model', 'tools') if key in event.get('data', {})}}}
-        selected = _EVENT_FIELDS.get(event.get('type'))
-        if selected is None:
+        if nguon == 'worker' and than.get('type') in THAN_WORKER_DUOC_CHIEU:
+            quan_sat = project_packet(than)
+        else:
+            quan_sat = {'type': 'withheld', 'reason': 'native_control_metadata'}
+        return {
+            'type': 'native_observation2_projection',
+            'sequence': goi['sequence'],
+            'source': nguon,
+            'source_sequence': goi['source_sequence'],
+            'observation': quan_sat,
+        }
+    loai = goi['type']
+    if loai == 'engine_event':
+        su_kien = goi['event']
+        if su_kien.get('type') == 'native_system':
+            du_lieu = _lay(su_kien.get('data', {}), ('session_id', 'model', 'tools'))
+            return {
+                'type': loai,
+                'event': {'type': 'native_system', 'subtype': su_kien.get('subtype'), 'data': du_lieu},
+            }
+        truong = TRUONG_SU_KIEN.get(su_kien.get('type'))
+        if truong is None:
             return {'type': 'withheld', 'reason': 'outside_authorized_trace_projection'}
-        return {'type': kind, 'event': {'type': event['type'], **{key: event[key] for key in selected if key in event}}}
-    if kind == 'fixture_event':
-        event = packet['event']
-        return {'type': kind, 'event': {key: event[key] for key in ('sequence', 'status', 'snapshot_id', 'capability_id') if key in event}}
-    return {'type': kind, **{key: packet[key] for key in ('capability_hash', 'tool_denials', 'reason', 'error_type') if key in packet}}
+        return {'type': loai, 'event': {'type': su_kien['type'], **_lay(su_kien, truong)}}
+    if loai == 'fixture_event':
+        giu = ('sequence', 'status', 'snapshot_id', 'capability_id')
+        return {'type': loai, 'event': _lay(goi['event'], giu)}
+    giu = ('capability_hash', 'tool_denials', 'reason', 'error_type')
+    return {'type': loai, **_lay(goi, giu)}
+
+
+def _dau_vet_khop(dong_vet, tom_tat):
+    if not dong_vet or len(dong_vet) != tom_tat['count']:
+        return False
+    if any(dong['late'] or dong['sequence'] != so for so, dong in enumerate(dong_vet, 1)):
+        return False
+    if dong_vet[-1]['sequence'] != tom_tat['last_sequence']:
+        return False
+    cap = [[dong['sequence'], dong['payload_hash']] for dong in dong_vet]
+    return store_mod._hash(cap) == tom_tat['hash']
 
 
 class ImproverInputs:
     def __init__(self, plans):
         if type(plans) is not ExperimentPlans:
             raise TypeError('concrete_improver_plans_required')
-        self.plans, self.host = plans, plans.host
-        self.assets, self.store, self.blobs = plans.assets, plans.store, plans.blobs
+        self.plans = plans
+        self.host = plans.host
+        self.assets = plans.assets
+        self.store = plans.store
+        self.blobs = plans.blobs
         self.preparation = PreparationService(plans)
 
     @staticmethod
-    def _holdout(connection, brain, case_set_id):
+    def _holdout(conn, brain, case_set_id):
         from improvement_experiment_qualification import require_tuning_families
-        require_tuning_families(connection, brain, case_set_id)
 
-    def _snapshot(self, connection, principal, identifier, generation):
+        require_tuning_families(conn, brain, case_set_id)
+
+    @staticmethod
+    def _hoan_tat_da_niem(conn, brain, experiment_id):
+        hang = conn.execute(
+            "SELECT result_json FROM improvement_events WHERE brain_id=? "
+            "AND operation='preparation_complete' ORDER BY id",
+            (brain,),
+        )
+        cua_thu_nay = [ban for ban in map(lambda h: json.loads(h[0]), hang)
+                       if ban.get('experiment_id') == experiment_id]
+        if not cua_thu_nay or any(ban != cua_thu_nay[0] for ban in cua_thu_nay):
+            raise _xung_dot('improver_preparation_unsealed')
+        return cua_thu_nay[0]
+
+    @staticmethod
+    def _bang_chung(conn, brain, ref):
+        khoa = (ref['trial_id'], brain, ref['attempt'])
+        dieu_kien = ' WHERE trial_id=? AND brain_id=? AND attempt=?'
+        vet = conn.execute(
+            'SELECT * FROM improvement_trial_observations' + dieu_kien + ' ORDER BY sequence', khoa
+        )
+        ket_qua = {'trace': [dict(dong) for dong in vet]}
+        for bang in ('artifacts', 'receipts'):
+            dong = conn.execute('SELECT * FROM improvement_trial_' + bang + dieu_kien, khoa).fetchone()
+            ket_qua[bang] = None if dong is None else dict(dong)
+        return ket_qua
+
+    def _snapshot(self, conn, principal, experiment_id, generation):
         brain = _brain(principal)
-        row, prepared = self.plans._state(connection, principal, identifier, generation, unsealed=True, source_split='tuning')
-        if row['phase'] != 'proposing':
-            raise IM.ConflictError('improver_preparation_incomplete')
-        value = prepared[0]
-        self._holdout(connection, brain, value['case_set_id'])
-        preparation = connection.execute('SELECT * FROM improvement_preparations WHERE experiment_id=? AND brain_id=?',
-                                         (identifier, brain)).fetchone()
-        if preparation is None:
-            raise IM.ConflictError('improver_preparation_incomplete')
-        snapshot = self.preparation._completion_snapshot(connection, brain, preparation)
-        complete = [json.loads(item[0]) for item in connection.execute("SELECT result_json FROM improvement_events "
-            "WHERE brain_id=? AND operation='preparation_complete' ORDER BY id", (brain,))]
-        complete = [item for item in complete if item.get('experiment_id') == identifier]
-        if not complete or any(item != complete[0] for item in complete):
-            raise IM.ConflictError('improver_preparation_unsealed')
-        complete = complete[0]
-        refs = [{'trial_id': link['trial_id'], 'attempt': link['current_attempt'], 'request_hash': link['request_hash'],
-                 **json.loads(link['result_json'])} for link in snapshot[0]]
-        if (set(complete) != {'experiment_id', 'preparation_id', 'schedule_hash', 'phase', 'generation', 'result_refs'}
-                or complete['preparation_id'] != preparation['id'] or complete['schedule_hash'] != preparation['schedule_hash']
-                or complete['phase'] != 'proposing' or type(complete['generation']) is not int
-                or not 1 <= complete['generation'] <= generation or complete['result_refs'] != refs):
-            raise IM.ConflictError('improver_sealed_results_changed')
-        state = self.plans.authoring._state(connection, principal, identifier, value['target_id'], value['base_revision_id'], value['base_hash'])
-        candidates = [dict(item) for item in connection.execute('SELECT id,ordinal FROM improvement_skill_candidates '
-            'WHERE experiment_id=? AND brain_id=? ORDER BY ordinal', (identifier, brain))]
-        if len(candidates) > 2:
-            raise IM.ConflictError('improver_candidate_limit_changed')
-        evidence = []
-        for ref in refs:
-            identity = (ref['trial_id'], brain, ref['attempt'])
-            trace = [dict(item) for item in connection.execute('SELECT * FROM improvement_trial_observations '
-                'WHERE trial_id=? AND brain_id=? AND attempt=? ORDER BY sequence', identity)]
-            products = {}
-            for name in ('artifacts', 'receipts'):
-                item = connection.execute('SELECT * FROM improvement_trial_' + name + ' WHERE trial_id=? AND brain_id=? AND attempt=?', identity).fetchone()
-                products[name] = dict(item) if item is not None else None
-            evidence.append({'trace': trace, **products})
-        return {'prepared': prepared, 'preparation': dict(preparation), 'completion': complete,
-                'links': snapshot[0], 'attempts': snapshot[1], 'authoring': state, 'candidates': candidates, 'evidence': evidence}
+        trang_thai, prepared = self.plans._state(
+            conn, principal, experiment_id, generation, unsealed=True, source_split='tuning'
+        )
+        if trang_thai['phase'] != 'proposing':
+            raise _xung_dot('improver_preparation_incomplete')
+        dinh_nghia = prepared[0]
+        self._holdout(conn, brain, dinh_nghia['case_set_id'])
+        chuan_bi = conn.execute(
+            'SELECT * FROM improvement_preparations WHERE experiment_id=? AND brain_id=?',
+            (experiment_id, brain),
+        ).fetchone()
+        if chuan_bi is None:
+            raise _xung_dot('improver_preparation_incomplete')
+        lien_ket, lan_chay = self.preparation._completion_snapshot(conn, brain, chuan_bi)[:2]
+        hoan_tat = self._hoan_tat_da_niem(conn, brain, experiment_id)
+        refs = []
+        for link in lien_ket:
+            ref = {
+                'trial_id': link['trial_id'],
+                'attempt': link['current_attempt'],
+                'request_hash': link['request_hash'],
+            }
+            ref.update(json.loads(link['result_json']))
+            refs.append(ref)
+        the_he = hoan_tat.get('generation')
+        con_nguyen = (
+            set(hoan_tat) == KHOA_HOAN_TAT
+            and hoan_tat['preparation_id'] == chuan_bi['id']
+            and hoan_tat['schedule_hash'] == chuan_bi['schedule_hash']
+            and hoan_tat['phase'] == 'proposing'
+            and type(the_he) is int
+            and 1 <= the_he <= generation
+            and hoan_tat['result_refs'] == refs
+        )
+        if not con_nguyen:
+            raise _xung_dot('improver_sealed_results_changed')
+        soan = self.plans.authoring._state(
+            conn,
+            principal,
+            experiment_id,
+            dinh_nghia['target_id'],
+            dinh_nghia['base_revision_id'],
+            dinh_nghia['base_hash'],
+        )
+        ung_vien = [
+            dict(dong)
+            for dong in conn.execute(
+                'SELECT id,ordinal FROM improvement_skill_candidates '
+                'WHERE experiment_id=? AND brain_id=? ORDER BY ordinal',
+                (experiment_id, brain),
+            )
+        ]
+        if len(ung_vien) > GIOI_HAN_UNG_VIEN:
+            raise _xung_dot('improver_candidate_limit_changed')
+        return {
+            'prepared': prepared,
+            'preparation': dict(chuan_bi),
+            'completion': hoan_tat,
+            'links': lien_ket,
+            'attempts': lan_chay,
+            'authoring': soan,
+            'candidates': ung_vien,
+            'evidence': [self._bang_chung(conn, brain, ref) for ref in refs],
+        }
 
-    def _tuning(self, connection, principal, snapshot):
-        brain, trials = _brain(principal), self.preparation.trials
-        result = []
-        for link, ref, evidence in zip(snapshot['links'], snapshot['completion']['result_refs'], snapshot['evidence']):
-            request = json.loads(link['request_json'])
-            load_preparation_lineage(connection, brain, request, blobs=self.blobs,
-                                     current=False, require_link=True, trial_id=link['trial_id'])
-            case = trials.cases._case(connection, brain, request['case_set_id'], request['case_id'])
-            if case['split'] != 'tuning':
+    def _san_pham(self, brain, bang_chung, bao_cao):
+        luu = bang_chung['artifacts']
+        if luu is None:
+            if bao_cao['artifact_hash'] is not None:
+                raise _xung_dot('improver_artifact_changed')
+            san_pham = None
+        else:
+            noi_dung = _doc_blob(self.blobs, brain, luu['content_hash'])
+            if luu['content_hash'] != bao_cao['artifact_hash'] or len(noi_dung) != luu['byte_size']:
+                raise _xung_dot('improver_artifact_changed')
+            san_pham = {
+                'hash': luu['content_hash'],
+                'path': luu['path'],
+                'content': noi_dung.decode('utf-8'),
+            }
+        bien_nhan = bang_chung['receipts']
+        if bien_nhan is not None:
+            from improvement_trial_checks import _RECEIPT_FIELDS
+
+            truong = json.loads(_doc_blob(self.blobs, brain, bien_nhan['content_hash']))
+            bien_nhan = {
+                'hash': bien_nhan['content_hash'],
+                'content': _lay(truong, sorted(_RECEIPT_FIELDS)),
+            }
+        return san_pham, bien_nhan
+
+    def _tuning(self, conn, principal, snapshot):
+        brain = _brain(principal)
+        trials = self.preparation.trials
+        ket_qua = []
+        bo_ba = zip(snapshot['links'], snapshot['completion']['result_refs'], snapshot['evidence'])
+        for link, ref, bang_chung in bo_ba:
+            yeu_cau = json.loads(link['request_json'])
+            load_preparation_lineage(
+                conn,
+                brain,
+                yeu_cau,
+                blobs=self.blobs,
+                current=False,
+                require_link=True,
+                trial_id=link['trial_id'],
+            )
+            ca = trials.cases._case(conn, brain, yeu_cau['case_set_id'], yeu_cau['case_id'])
+            if ca['split'] != 'tuning':
                 raise PermissionError('improver_non_tuning_case')
-            # _solver loads only the exact case snapshots; it never opens answers.
-            solver = trials.cases._solver(connection, brain, case)
-            report = trials.read_result(principal, ref['trial_id'], ref['attempt'], result_id=ref['result_id'])
-            require_product_report(report)
-            if IM._hash(report) != ref['result_hash'] or ref['blob_hash'] != ref['result_hash']:
-                raise IM.ConflictError('improver_result_changed')
-            records = evidence['trace']
-            if (len(records) != report['trace']['count'] or not records
-                    or any(item['late'] or item['sequence'] != number for number, item in enumerate(records, 1))
-                    or records[-1]['sequence'] != report['trace']['last_sequence']
-                    or IM._hash([[item['sequence'], item['payload_hash']] for item in records]) != report['trace']['hash']):
-                raise IM.ConflictError('improver_trace_changed')
-            trace = [{'sequence': item['sequence'], 'payload_hash': item['payload_hash'], 'observed_at': item['created_at'],
-                      'observation': project_packet(decode_trace(self.blobs, brain, item))} for item in records]
-            artifact = evidence['artifacts']
-            if artifact is not None:
-                raw = _bytes(self.blobs, brain, artifact['content_hash'])
-                if artifact['content_hash'] != report['artifact_hash'] or len(raw) != artifact['byte_size']:
-                    raise IM.ConflictError('improver_artifact_changed')
-                artifact = {'hash': artifact['content_hash'], 'path': artifact['path'], 'content': raw.decode('utf-8')}
-            elif report['artifact_hash'] is not None:
-                raise IM.ConflictError('improver_artifact_changed')
-            receipt = evidence['receipts']
-            if receipt is not None:
-                from improvement_trial_checks import _RECEIPT_FIELDS
-                raw = json.loads(_bytes(self.blobs, brain, receipt['content_hash']))
-                receipt = {'hash': receipt['content_hash'], 'content': {key: raw[key] for key in sorted(_RECEIPT_FIELDS) if key in raw}}
-            result.append({'ref': ref, 'case': solver, 'repeat': request['repeat'], 'artifact': artifact,
-                           'receipt': receipt, 'trace': trace, 'assessment': _assessment(report),
-                           'trace_coverage': {'reasoning': 'withheld', 'tool_payload': 'not_recorded_by_current_profile',
-                                              'timing': 'when_observed'}})
-        return result
+            # _solver chi nap dung anh chup cua ca, khong mo dap an.
+            de_bai = trials.cases._solver(conn, brain, ca)
+            bao_cao = trials.read_result(
+                principal, ref['trial_id'], ref['attempt'], result_id=ref['result_id']
+            )
+            require_product_report(bao_cao)
+            if store_mod._hash(bao_cao) != ref['result_hash'] or ref['blob_hash'] != ref['result_hash']:
+                raise _xung_dot('improver_result_changed')
+            dong_vet = bang_chung['trace']
+            if not _dau_vet_khop(dong_vet, bao_cao['trace']):
+                raise _xung_dot('improver_trace_changed')
+            vet = [
+                {
+                    'sequence': dong['sequence'],
+                    'payload_hash': dong['payload_hash'],
+                    'observed_at': dong['created_at'],
+                    'observation': project_packet(decode_trace(self.blobs, brain, dong)),
+                }
+                for dong in dong_vet
+            ]
+            san_pham, bien_nhan = self._san_pham(brain, bang_chung, bao_cao)
+            ket_qua.append(
+                {
+                    'ref': ref,
+                    'case': de_bai,
+                    'repeat': yeu_cau['repeat'],
+                    'artifact': san_pham,
+                    'receipt': bien_nhan,
+                    'trace': vet,
+                    'assessment': _danh_gia(bao_cao),
+                    'trace_coverage': {
+                        'reasoning': 'withheld',
+                        'tool_payload': 'not_recorded_by_current_profile',
+                        'timing': 'when_observed',
+                    },
+                }
+            )
+        return ket_qua
 
     def build(self, principal, experiment_id, *, expected_generation):
         brain = _brain(principal)
         _identifier(experiment_id)
         _generation(expected_generation)
         self.plans.records._available()
-        with closing(self.store._conn()) as connection:
-            before = self._snapshot(connection, principal, experiment_id, expected_generation)
-            tuning = self._tuning(connection, principal, before)
-            value, binding = before['prepared'][:2]
-            contract = json.loads(IC.CaseStore._row(connection, 'improvement_contracts', brain, value['contract_id'])['contract_json'])
-        observed, baseline = self.plans.authoring.observe(principal, before['authoring']['target'])
-        self.host._snapshot_observe(principal, binding)
-        data = {'version': 1, 'kind': 'authorized_tuning', 'experiment_id': experiment_id,
-            'definition_hash': IM._hash(value), 'context_id': value['context_id'],
-            'preparation': before['completion'], 'engine_config': binding['engine_config'],
-            'source_pins': {key: value[key] for key in ('scope_hash', 'grant_hash', 'policy_version', 'context_generation', 'binding_hash', 'evaluator')},
-            'baseline': {'target_id': value['target_id'], 'revision_id': value['base_revision_id'], 'hash': value['base_hash'],
-                'content': baseline.decode('utf-8'), 'layout': body_layout(baseline), 'source_authority_hash': observed['source_authority_hash']},
-            'baseline_context': binding['capture']['baseline_context'],
-            'public_contract': IC.public_contract(contract), 'tuning': tuning,
-            'candidate_limit': 2 - len(before['candidates']),
-            'evidence_refs': [{'kind': 'tuning_trial', 'id': ref['trial_id']} for ref in before['completion']['result_refs']],
-            'recipes': [], 'recipe_coverage': 'no_separate_scoped_recipe_grant', 'evidence_class': 'technical'}
-        raw = input_bytes(data)
-        blob = self.blobs.write(brain, raw)
-        self.host._snapshot_observe(principal, binding)
-        with self.store._Tx(self.store) as connection:
-            if self._snapshot(connection, principal, experiment_id, expected_generation) != before:
-                raise IM.ConflictError('improver_authority_changed')
-            self.plans.authoring._guard(connection, principal, before['authoring'], observed)
-            self.host._snapshot_observe(principal, binding)
-            # Final SQL fences after ALL slow source/blob observations.
-            if self._snapshot(connection, principal, experiment_id, expected_generation) != before:
-                raise IM.ConflictError('improver_authority_changed')
-            saved = {'data': data, 'input_hash': IM._hash(data), 'input_blob_hash': blob}
-            payload = {'experiment_id': experiment_id, 'expected_generation': expected_generation}
-            event_key = 'improver-input-' + IM._hash([brain, payload])
-            metadata = {key: saved[key] for key in ('input_hash', 'input_blob_hash')}
-            old = self.assets._replay(connection, brain, event_key, 'improver_input', payload)
-            if old is not None and old != metadata:
-                raise IM.ConflictError('improver_input_changed')
-            if old is None:
-                for row in connection.execute("SELECT DISTINCT fingerprint FROM improvement_case_families "
-                        "WHERE brain_id=? AND case_set_id=? AND split='tuning'", (brain, value['case_set_id'])):
-                    connection.execute('INSERT OR IGNORE INTO improvement_case_exposures VALUES(?,?,?,?)',
-                                       (brain, row[0], value['case_set_id'], time.time()))
-                self.assets._event(connection, principal, event_key, 'improver_input', payload, metadata)
+        with closing(self.store._conn()) as conn:
+            truoc = self._snapshot(conn, principal, experiment_id, expected_generation)
+            tuning = self._tuning(conn, principal, truoc)
+            dinh_nghia, rang_buoc = truoc['prepared'][:2]
+            hang_hd = cases_mod.CaseStore._row(
+                conn, 'improvement_contracts', brain, dinh_nghia['contract_id']
+            )
+            hop_dong = json.loads(hang_hd['contract_json'])
+        quan_sat, goc = self.plans.authoring.observe(principal, truoc['authoring']['target'])
+        self.host._snapshot_observe(principal, rang_buoc)
+        hoan_tat = truoc['completion']
+        data = {
+            'version': 1,
+            'kind': 'authorized_tuning',
+            'experiment_id': experiment_id,
+            'definition_hash': store_mod._hash(dinh_nghia),
+            'context_id': dinh_nghia['context_id'],
+            'preparation': hoan_tat,
+            'engine_config': rang_buoc['engine_config'],
+            'source_pins': {ten: dinh_nghia[ten] for ten in GHIM_NGUON},
+            'baseline': {
+                'target_id': dinh_nghia['target_id'],
+                'revision_id': dinh_nghia['base_revision_id'],
+                'hash': dinh_nghia['base_hash'],
+                'content': goc.decode('utf-8'),
+                'layout': body_layout(goc),
+                'source_authority_hash': quan_sat['source_authority_hash'],
+            },
+            'baseline_context': rang_buoc['capture']['baseline_context'],
+            'public_contract': cases_mod.public_contract(hop_dong),
+            'tuning': tuning,
+            'candidate_limit': GIOI_HAN_UNG_VIEN - len(truoc['candidates']),
+            'evidence_refs': [
+                {'kind': 'tuning_trial', 'id': ref['trial_id']} for ref in hoan_tat['result_refs']
+            ],
+            'recipes': [],
+            'recipe_coverage': 'no_separate_scoped_recipe_grant',
+            'evidence_class': 'technical',
+        }
+        blob = self.blobs.write(brain, input_bytes(data))
+        self.host._snapshot_observe(principal, rang_buoc)
+        with self.store._Tx(self.store) as conn:
+            if self._snapshot(conn, principal, experiment_id, expected_generation) != truoc:
+                raise _xung_dot('improver_authority_changed')
+            self.plans.authoring._guard(conn, principal, truoc['authoring'], quan_sat)
+            self.host._snapshot_observe(principal, rang_buoc)
+            # Rao SQL cuoi cung, sau moi lan doc nguon va blob cham.
+            if self._snapshot(conn, principal, experiment_id, expected_generation) != truoc:
+                raise _xung_dot('improver_authority_changed')
+            saved = {'data': data, 'input_hash': store_mod._hash(data), 'input_blob_hash': blob}
+            yeu_cau = {'experiment_id': experiment_id, 'expected_generation': expected_generation}
+            khoa_su_kien = 'improver-input-' + store_mod._hash([brain, yeu_cau])
+            meta = {'input_hash': saved['input_hash'], 'input_blob_hash': blob}
+            da_co = self.assets._replay(conn, brain, khoa_su_kien, 'improver_input', yeu_cau)
+            if da_co is not None:
+                if da_co != meta:
+                    raise _xung_dot('improver_input_changed')
+                return saved
+            for dong in conn.execute(
+                'SELECT DISTINCT fingerprint FROM improvement_case_families '
+                "WHERE brain_id=? AND case_set_id=? AND split='tuning'",
+                (brain, dinh_nghia['case_set_id']),
+            ):
+                conn.execute(
+                    'INSERT OR IGNORE INTO improvement_case_exposures VALUES(?,?,?,?)',
+                    (brain, dong[0], dinh_nghia['case_set_id'], time.time()),
+                )
+            self.assets._event(conn, principal, khoa_su_kien, 'improver_input', yeu_cau, meta)
             return saved

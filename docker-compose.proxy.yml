@@ -1,56 +1,53 @@
-# NAOTA: one shared proxy for SEVERAL copies of Naota on the same VPS.
+# Proxy dùng chung cho NHIỀU bản Naota trên cùng một VPS.
+# Mỗi máy chạy nó đúng MỘT lần, không phải mỗi bản một lần. Nó giữ cổng 80 và 443, xin và gia
+# hạn chứng chỉ Let's Encrypt, rồi chuyển từng tên miền về đúng bản Naota của tên miền đó.
 #
-# Run it ONCE per machine, not once per copy. It holds ports 80 and 443, gets and renews the
-# Let's Encrypt certificates, and sends each domain to the copy of Naota it belongs to.
+# Vì sao tách thành file riêng: một máy chỉ có MỘT cổng 443. Caddy trong docker-compose.https.yml
+# nằm trong project của Naota, nên bản thứ hai sẽ dựng thêm một Caddy và một trong hai không
+# giành được cổng. Proxy phải đứng ngoài mọi bản.
 #
-# Why it is a separate file: a machine has only ONE port 443. The Caddy in
-# docker-compose.https.yml lives inside Naota's own project, so a second copy would start a
-# second Caddy and one of them would fail to get the port. The proxy has to live outside every copy.
-#
-# Setup, once for the whole VPS:
+# Dựng một lần cho cả VPS:
 #   docker network create naota-web
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.proxy.yml
 #   docker compose -f docker-compose.proxy.yml -p naota-proxy up -d
 #
-# Then every copy runs from its OWN folder with its own .env (see docker-compose.multi.yml):
+# Sau đó mỗi bản chạy ở thư mục RIÊNG với .env riêng (cách làm trong docker-compose.multi.yml):
 #   NAOTA_NAME=naota-shop     NAOTA_HOST_PORT=7777   DOMAIN_NAME=shop.tencuaban.com
 #   NAOTA_NAME=naota-ca-nhan  NAOTA_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
+# Proxy nhận ra các bản qua nhãn Docker, giống Traefik của Hostinger: thêm hay bỏ một bản không
+# phải sửa file này, cũng không phải khởi động lại proxy.
 #
-# The proxy finds copies by their Docker labels. Adding or removing one needs no change here and
-# no proxy restart, the same way Hostinger's Traefik works.
+# DNS: mỗi tên miền con một bản ghi A trỏ về IP của VPS. Chứng chỉ được cấp ở lần đầu mở tên miền.
 #
-# DNS: one A record per subdomain, pointing at the VPS IP. The certificate is issued the first
-# time the domain is opened.
-#
-# ⚠️ The proxy reads the Docker socket (read-only) to see the containers' labels. That is a strong
-#    permission, the same kind Watchtower needs, so run this file only on your own VPS.
+# Lưu ý: proxy đọc Docker socket (chỉ đọc) để xem nhãn của các container. Quyền này mạnh, cùng
+# loại với quyền Watchtower cần, nên chỉ chạy file này trên VPS của chính bạn.
 services:
   proxy:
     image: lucaslorentz/caddy-docker-proxy:2.13-alpine
     container_name: naota-proxy
     restart: unless-stopped
+    networks: [naota-web]
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"        # HTTP/3
+      # HTTP/3 chạy trên UDP
+      - "443:443/udp"
     environment:
-      # Only containers on this network are looked at, so no other container on the VPS is put on
-      # the Internet by mistake.
+      # Chỉ xét container trên mạng này, để không container nào khác của VPS bị đưa ra Internet nhầm.
       CADDY_INGRESS_NETWORKS: naota-web
-      # For Let's Encrypt expiry mails, bind-mount a Caddyfile holding only
-      #   { email ban@tencuaban.com }
-      # and point CADDY_DOCKER_CADDYFILE_PATH at it. Without it everything still works and renews.
+      # Muốn nhận thư báo hết hạn của Let's Encrypt: bind-mount một Caddyfile chỉ có dòng
+      # `{ email ban@tencuaban.com }` rồi trỏ CADDY_DOCKER_CADDYFILE_PATH vào đó. Không có thì
+      # mọi thứ vẫn chạy và vẫn tự gia hạn.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - proxy-data:/data       # issued certificates, kept across restarts (no re-request, no rate limit)
+      # Chứng chỉ đã cấp: giữ qua các lần khởi động lại, khỏi xin lại và khỏi chạm giới hạn số lần.
+      - proxy-data:/data
       - proxy-config:/config
-    networks:
-      - naota-web
 
 networks:
   naota-web:
-    external: true
     name: naota-web
+    external: true
 
 volumes:
   proxy-data:

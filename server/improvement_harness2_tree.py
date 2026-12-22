@@ -1,8 +1,9 @@
-"""The editable file surface of a procedure folder, and moving it between disk and a dict.
+"""Which files of a procedure folder may be edited, and copying them between disk and memory.
 
-A folder is described by a `SurfaceSpec`: which always-on files it has, where skills live, and
-whether plugins or a hooks file exist. A `Tree` is the in-memory form: relative POSIX path to
-the file text. Only paths that the surface allows ever enter a tree or get replaced on disk.
+`SurfaceSpec` names the parts of one folder kind: files that must always exist, the folder that
+holds skills, and optionally a plugin folder and a hooks file. `Tree` is the in-memory copy, a
+dict from relative POSIX path to text. Nothing off the surface is ever read into a tree, and
+nothing off the surface is ever deleted or overwritten on disk.
 """
 
 from __future__ import annotations
@@ -14,18 +15,19 @@ from pathlib import Path
 
 Tree = dict[str, str]
 
-# One lowercase folder or file stem: starts with a letter or digit, then letters, digits, _ or -.
-_STEM = r'[a-z0-9][a-z0-9_\-]*'
-_LEADING_DOT_STEPS = re.compile(r'^(?:\./)+')
+# A lowercase name piece: first a letter or digit, then letters, digits, underscores or hyphens.
+_NAME = r'[a-z0-9][a-z0-9_\-]*'
+_DOT_PREFIX = re.compile(r'^(?:\./)+')
 
 
 @dataclass(frozen=True)
 class SurfaceSpec:
-    """Where the editable files of one procedure folder live.
+    """The editable layout of one kind of procedure folder.
 
-    `always_on` files are always present (written empty when the tree lacks them). Skills sit
-    under `skill_dir`; plugins and a hooks file only count when their place is named. `stubs`
-    are (path, text) README files that a write may add but a read never returns.
+    Files in `always_on` exist in every written folder, empty if the tree has no text for them.
+    Skills live in `skill_dir`. A plugin folder and a hooks file are part of the surface only
+    when set. Each `stubs` pair is a README path and its text: written into a new folder, never
+    read back into a tree.
     """
 
     name: str
@@ -37,109 +39,118 @@ class SurfaceSpec:
 
 
 @lru_cache(maxsize=8)
-def _surface_pattern(skill_dir: str, plugin_dir: str | None) -> re.Pattern:
-    """One regex for every pattern-shaped path a surface accepts (fixed files are checked apart)."""
-    skills = re.escape(skill_dir)
-    shapes = [
-        rf'{skills}/{_STEM}/SKILL\.md',
-        rf'{skills}/{_STEM}/scripts/[A-Za-z0-9_.\-]+',
-        rf'sub_agents/{_STEM}/AGENT\.md',
+def _shape_matcher(skill_dir: str, plugin_dir: str | None):
+    """`fullmatch` of one regex covering the path shapes a surface allows beyond its fixed files."""
+    base = re.escape(skill_dir)
+    allowed = (
+        base + '/' + _NAME + r'/SKILL\.md',
+        base + '/' + _NAME + r'/scripts/[A-Za-z0-9_.\-]+',
+        r'sub_agents/' + _NAME + r'/AGENT\.md',
         r'scripts/[a-z0-9_]+\.py',
-    ]
+    )
     if plugin_dir is not None:
-        shapes.append(rf'{re.escape(plugin_dir)}/{_STEM}\.ts')
-    return re.compile('|'.join(f'(?:{shape})' for shape in shapes))
+        allowed += (re.escape(plugin_dir) + '/' + _NAME + r'\.ts',)
+    return re.compile('|'.join('(?:' + one + ')' for one in allowed)).fullmatch
 
 
 def normalize_rel(rel: str) -> str:
-    """Clean a relative path; refuse one that is absolute or climbs out with `..`."""
-    cleaned = str(rel).strip().replace('\\', '/')
-    if cleaned.startswith('/') or '..' in cleaned.split('/'):
+    """A tidy relative path. Absolute paths and any `..` step raise ValueError."""
+    slashed = str(rel).strip().replace('\\', '/')
+    climbs = '..' in slashed.split('/')
+    if climbs or slashed.startswith('/'):
         raise ValueError(f'path escapes the harness: {rel!r}')
-    # Leading `./` steps say nothing, then outer slashes go.
-    return _LEADING_DOT_STEPS.sub('', cleaned).strip('/')
+    return _DOT_PREFIX.sub('', slashed).strip('/')
 
 
 def is_allowed(surface: SurfaceSpec, rel: str) -> bool:
-    """True when the path belongs to the editable surface; a bad path is simply False."""
+    """Whether a path is on the surface. An unusable path answers False instead of raising."""
     try:
-        path = normalize_rel(rel)
+        clean = normalize_rel(rel)
     except ValueError:
         return False
-    if path in surface.always_on or (surface.hooks_file is not None and path == surface.hooks_file):
+    fixed = set(surface.always_on)
+    if surface.hooks_file is not None:
+        fixed.add(surface.hooks_file)
+    if clean in fixed:
         return True
-    pattern = _surface_pattern(surface.skill_dir, surface.plugin_dir)
-    return pattern.fullmatch(path) is not None
+    return _shape_matcher(surface.skill_dir, surface.plugin_dir)(clean) is not None
 
 
-def _stub_set(surface: SurfaceSpec) -> frozenset[str]:
-    return frozenset(path for path, _body in surface.stubs)
+def _stub_paths(surface: SurfaceSpec) -> set[str]:
+    return {stub_path for stub_path, _text in surface.stubs}
+
+
+def _files_below(folder: Path, *, newest_first: bool = False):
+    for found in sorted(folder.rglob('*'), reverse=newest_first):
+        if found.is_file():
+            yield found
+
+
+def _parent_ready(target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 def read_tree(surface: SurfaceSpec, d: Path | str, *, rejected: list[str] | None = None) -> Tree:
-    """Load every surface file under `d` (stub READMEs left out) as strict UTF-8 text.
+    """Every surface file under `d` as strict UTF-8 text, keyed in sorted path order.
 
-    Files found on disk but outside the surface are skipped; pass a list as `rejected` to
-    collect their relative paths.
+    Stub READMEs and `__pycache__` contents are left out. Other off-surface files are skipped,
+    and their relative paths go into `rejected` when a list is given.
     """
     folder = Path(d)
+    result: Tree = {}
     if not folder.is_dir():
-        return {}
-    stubs = _stub_set(surface)
-    loaded: Tree = {}
-    for path in sorted(folder.rglob('*')):
-        if '__pycache__' in path.parts or not path.is_file():
+        return result
+    skip = _stub_paths(surface)
+    for found in _files_below(folder):
+        if '__pycache__' in found.parts:
             continue
-        rel = path.relative_to(folder).as_posix()
-        if rel in stubs:
+        key = found.relative_to(folder).as_posix()
+        if key in skip:
             continue
-        if is_allowed(surface, rel):
-            loaded[rel] = path.read_bytes().decode('utf-8')
-        elif rejected is not None:
-            rejected.append(rel)
-    return loaded
+        if not is_allowed(surface, key):
+            if rejected is not None:
+                rejected.append(key)
+            continue
+        result[key] = found.read_bytes().decode('utf-8')
+    return result
 
 
-def _clear_surface(surface: SurfaceSpec, folder: Path) -> None:
-    """Delete the surface files (and stubs) already in `folder`; anything else stays."""
-    stubs = _stub_set(surface)
-    for path in sorted(folder.rglob('*'), reverse=True):
-        if not path.is_file():
-            continue
-        # The native separator is kept on purpose: is_allowed folds it, the stub lookup does not.
-        rel = str(path.relative_to(folder))
-        if rel in stubs or is_allowed(surface, rel):
-            path.unlink()
+def _remove_surface_files(surface: SurfaceSpec, folder: Path) -> None:
+    """Delete what a write is about to replace: surface files and stubs. Others stay."""
+    skip = _stub_paths(surface)
+    for found in _files_below(folder, newest_first=True):
+        # Native separators on purpose: is_allowed folds them, the stub set does not.
+        native = str(found.relative_to(folder))
+        if native in skip or is_allowed(surface, native):
+            found.unlink()
 
 
 def write_tree(surface: SurfaceSpec, tree: Tree, dest: Path | str, *, stubs: bool = True) -> Path:
-    """Make `dest` hold exactly `tree` on the surface, with every always-on file present.
+    """Replace the surface in `dest` with `tree`, keeping every off-surface file there.
 
-    Surface files already in `dest` are replaced; files off the surface are left alone. Stub
-    files are added (never overwritten) when `stubs` is true.
+    Always-on files missing from the tree are created empty. With `stubs` set, stub READMEs
+    are added where none exist yet.
     """
     folder = Path(dest)
     folder.mkdir(parents=True, exist_ok=True)
-    _clear_surface(surface, folder)
-    for always in surface.always_on:
-        target = folder / always
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if always not in tree and not target.exists():
-            target.write_text('', encoding='utf-8')
-    for rel, text in tree.items():
-        target = folder / normalize_rel(rel)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # Written as given, with no newline translation, so CRLF survives on Windows too.
-        target.write_text(text, encoding='utf-8', newline='\n')
-    if stubs:
-        for rel, body in surface.stubs:
-            target = folder / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.exists():
-                target.write_text(body, encoding='utf-8')
+    _remove_surface_files(surface, folder)
+    for fixed in surface.always_on:
+        placeholder = _parent_ready(folder / fixed)
+        if fixed not in tree and not placeholder.exists():
+            placeholder.write_text('', encoding='utf-8')
+    for key, text in tree.items():
+        # newline='\n' writes the text untranslated, so CRLF content stays CRLF on Windows.
+        _parent_ready(folder / normalize_rel(key)).write_text(text, encoding='utf-8', newline='\n')
+    if not stubs:
+        return folder
+    for stub_path, stub_text in surface.stubs:
+        stub_file = _parent_ready(folder / stub_path)
+        if not stub_file.exists():
+            stub_file.write_text(stub_text, encoding='utf-8')
     return folder
 
 
 def always_on_text(surface: SurfaceSpec, tree: Tree) -> str:
-    """The always-on files of the tree in surface order, a blank line between them."""
-    return '\n\n'.join(tree.get(always, '') for always in surface.always_on)
+    """The always-on file texts, in surface order, joined by one blank line."""
+    return '\n\n'.join(tree.get(fixed, '') for fixed in surface.always_on)

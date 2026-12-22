@@ -1,10 +1,8 @@
-# NAOTA: extra file for running SEVERAL copies on one VPS, each with its own domain.
+# File thêm để chạy NHIỀU bản Naota trên một VPS, mỗi bản một tên miền.
+# Luôn dùng KÈM docker-compose.yml, và chỉ sau khi proxy chung đã chạy (docker-compose.proxy.yml,
+# dựng một lần cho cả máy).
 #
-# Use it TOGETHER with docker-compose.yml, after the shared proxy is running
-# (docker-compose.proxy.yml, set up once per machine).
-#
-# How to use it, one FOLDER per copy:
-#
+# Mỗi bản một THƯ MỤC. Bản đầu tiên:
 #   mkdir -p ~/naota-shop && cd ~/naota-shop
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.multi.yml
@@ -20,35 +18,33 @@
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml run --rm naota claude auth login --claudeai
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml up -d
 #
-# A second copy is the same steps in another folder, with ALL THREE of these values changed:
+# Bản thứ hai làm y vậy ở thư mục khác, đổi CẢ BA giá trị:
 #   NAOTA_NAME=naota-ca-nhan   NAOTA_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
+# Trùng NAOTA_NAME thì Docker báo tên container đã có. Trùng NAOTA_HOST_PORT thì cổng đã bị
+# chiếm. Trùng DOMAIN_NAME thì hai bản cùng đòi một tên miền và proxy chỉ chuyển được về một bản.
 #
-# Those three must differ between copies. The same NAOTA_NAME: Docker says the container name is
-# taken. The same NAOTA_HOST_PORT: the port is already in use. The same DOMAIN_NAME: two copies
-# claim one domain and the proxy can send it to only one of them.
+# Mỗi bản là một Naota tách hẳn: thư mục khác nghĩa là tên project khác và volume khác, nên trạng
+# thái, brain, tài khoản admin, đăng nhập Claude và ChatGPT đều riêng. Muốn hai bản dùng chung một
+# đăng nhập Claude thì trỏ cả hai vào cùng volume claude-auth (việc nâng cao, tự chịu rủi ro).
 #
-# Every copy is a fully separate Naota: another folder means another project name and other
-# volumes, so state, brain, admin account and Claude/ChatGPT sign-ins are all its own. To share one
-# Claude sign-in between two copies, point both at the same claude-auth volume (advanced, at your
-# own care).
-#
-# How it differs from docker-compose.https.yml: that file runs Caddy INSIDE Naota's project, which
-# fits a machine with ONE copy (domain typed in the app, on-demand TLS). With several copies Caddy
-# must stand outside, so the domain moves into .env, exactly as the Hostinger setup does.
+# Khác docker-compose.https.yml ở đâu: file đó đặt Caddy BÊN TRONG project của Naota, hợp với máy
+# chỉ có một bản (tên miền gõ trong app, chứng chỉ xin lúc cần). Có nhiều bản thì Caddy phải đứng
+# ngoài, nên tên miền chuyển vào .env, đúng như cách cài trên Hostinger.
 services:
   naota:
-    # No `ports` here, on purpose. Compose ADDS port lists from each -f file instead of replacing
-    # them, so listing it again gives two bindings of one port and Docker says "port is already
-    # allocated". Keeping the port on loopback is done with NAOTA_BIND=127.0.0.1 in .env (see above).
-    networks:
-      - default        # listed again: networks on a service REPLACE the list, they do not add to it
-      - naota-web
+    # Cố ý không có `ports`. Compose cộng dồn ports của các file -f thay vì thay thế, khai lại ở
+    # đây là ra hai binding cùng cổng và Docker báo "port is already allocated". Muốn cổng chỉ
+    # nghe ở loopback thì đặt NAOTA_BIND=127.0.0.1 trong .env như trên.
+    #
+    # Ngược lại, networks khai ở service sẽ THAY danh sách cũ chứ không cộng thêm, nên phải ghi
+    # lại cả mạng default.
+    networks: [default, naota-web]
+    # Proxy chung đọc hai nhãn này để dựng site và xin chứng chỉ.
     labels:
-      # The shared proxy reads these two labels, builds the site and gets the certificate.
       caddy: ${DOMAIN_NAME:?DOMAIN_NAME chưa đặt - thêm DOMAIN_NAME=ten-mien-cua-ban vào .env}
       caddy.reverse_proxy: "{{upstreams 7777}}"
 
 networks:
   naota-web:
-    external: true
     name: naota-web
+    external: true

@@ -1,13 +1,12 @@
-"""Encrypted revisions of bytes that outlive the short-lived evidence they came with.
+"""Content-addressed, encrypted byte revisions that stay readable after their evidence expires.
 
-The native worker imports this module from a copied set of sources, which is why everything it
-imports at module level comes from the standard library.
+The native worker loads this file from a copied source set, so its module-level imports must
+all be standard library; the secrets store is only imported when a default cipher is needed.
 """
 
 from __future__ import annotations
 
 import base64
-import contextlib
 import hashlib
 import os
 import re
@@ -17,15 +16,15 @@ from pathlib import Path
 from typing import Callable
 
 MAX_ASSET_BYTES = 1024 * 1024
-# A stored revision is base64 plus the encryption overhead, so a bigger file cannot be valid.
-_STORED_LIMIT = 3 * MAX_ASSET_BYTES
-_DIGEST_PATTERN = re.compile(r'[0-9a-f]{64}')
-_PLAIN_TAG = 'revision-v1:'
-_SEALED_TAG = 'enc:'
-# FILE_ATTRIBUTE_REPARSE_POINT, the bit Windows sets on junctions and other reparse points.
-_REPARSE_FLAG = 0x400
-# What a failed read of a stored revision may raise before it is reported as unavailable.
-_READ_FAILURES = (OSError, ValueError, UnicodeError)
+
+# Base64 grows data by a third and encryption adds a little more; three times the cap is a
+# ceiling no genuine stored revision reaches.
+_FILE_CEILING = MAX_ASSET_BYTES * 3
+_HEX64 = re.compile(r'[0-9a-f]{64}')
+_INNER_PREFIX = 'revision-v1:'
+_CIPHER_PREFIX = 'enc:'
+# Windows marks junctions and other reparse points with FILE_ATTRIBUTE_REPARSE_POINT.
+_WINDOWS_REPARSE_BIT = 0x400
 
 
 class AssetUnavailable(RuntimeError):
@@ -33,32 +32,68 @@ class AssetUnavailable(RuntimeError):
 
 
 def is_link(path: Path) -> bool:
-    """True for a symlink and, on Windows, also for a junction or any other reparse point."""
-    info = path.lstat()
-    if stat.S_ISLNK(info.st_mode):
-        return True
-    return bool(getattr(info, 'st_file_attributes', 0) & _REPARSE_FLAG)
+    """Whether the path itself is a symlink or, on Windows, any reparse point such as a junction."""
+    facts = path.lstat()
+    reparse = getattr(facts, 'st_file_attributes', 0) & _WINDOWS_REPARSE_BIT
+    return stat.S_ISLNK(facts.st_mode) or bool(reparse)
 
 
 def check_ancestry(path: Path) -> None:
-    """Reject ``path`` when it, or any folder above it, is a link; walked from the root down."""
-    for step in [*reversed(path.parents), path]:
-        present = step.exists() or step.is_symlink()
-        if present and is_link(step):
+    """Raise AssetUnavailable when the path or any existing folder above it is a link.
+
+    Checked top-down, starting at the filesystem root.
+    """
+    chain = list(path.parents)[::-1] + [path]
+    for step in chain:
+        if (step.exists() or step.is_symlink()) and is_link(step):
             raise AssetUnavailable('linked_asset_path')
 
 
-def _digest_of(data: bytes) -> str:
+def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _remove_leftover(name: str) -> None:
+def _default_cipher(name: str) -> Callable[[str], str]:
+    import secrets_store
+
+    return getattr(secrets_store, name)
+
+
+def _wrap(content: bytes) -> str:
+    return _INNER_PREFIX + base64.b64encode(content).decode('ascii')
+
+
+def _unwrap(opened, digest: str) -> bytes:
+    """The bytes inside a decrypted envelope, checked against size cap and expected digest."""
+    if not (isinstance(opened, str) and opened.startswith(_INNER_PREFIX)):
+        raise AssetUnavailable('asset_decryption_failed')
+    content = base64.b64decode(opened[len(_INNER_PREFIX) :], validate=True)
+    if len(content) > MAX_ASSET_BYTES or _sha256(content) != digest:
+        raise AssetUnavailable('asset_integrity_failed')
+    return content
+
+
+def _write_staged(folder: Path, text: str) -> str:
+    """Write text to a fresh, synced temp file in `folder` and return its name."""
+    handle, name = tempfile.mkstemp(prefix='.write-', dir=folder)
+    try:
+        with os.fdopen(handle, 'w', encoding='ascii', newline='\n') as staged:
+            staged.write(text)
+            staged.flush()
+            os.fsync(staged.fileno())
+    except BaseException:
+        _discard(name)
+        raise
+    return name
+
+
+def _discard(name: str) -> None:
     if os.path.exists(name):
         os.unlink(name)
 
 
 class RevisionBlobs:
-    """Bytes stored under their SHA-256 in a folder per brain, decrypted and verified on each read."""
+    """Bytes kept under their SHA-256, one folder per brain; every read decrypts and re-verifies."""
 
     def __init__(
         self,
@@ -71,91 +106,72 @@ class RevisionBlobs:
         self.decrypt = decrypt
 
     def _path(self, brain: str, digest: str) -> Path:
-        if not _DIGEST_PATTERN.fullmatch(digest):
+        """Where a revision lives; also refuses malformed digests and linked folders."""
+        if not _HEX64.fullmatch(digest):
             raise AssetUnavailable('invalid_asset_hash')
-        folder = self.root / _digest_of(brain.encode('utf-8'))
-        target = folder / f'{digest}.enc'
-        check_ancestry(target)
-        return target
+        location = self.root / _sha256(brain.encode('utf-8')) / f'{digest}.enc'
+        check_ancestry(location)
+        return location
 
-    @staticmethod
-    def _secrets(name: str) -> Callable[[str], str]:
-        import secrets_store
+    def _seal(self, payload: str):
+        cipher = self.encrypt if self.encrypt is not None else _default_cipher('encrypt_required')
+        return cipher(payload)
 
-        return getattr(secrets_store, name)
+    def _open(self, sealed: str):
+        cipher = self.decrypt if self.decrypt is not None else _default_cipher('decrypt')
+        return cipher(sealed)
 
-    def _sealer(self) -> Callable[[str], str]:
-        return self._secrets('encrypt_required') if self.encrypt is None else self.encrypt
-
-    def _opener(self) -> Callable[[str], str]:
-        return self._secrets('decrypt') if self.decrypt is None else self.decrypt
-
-    def _assert_identical(self, brain: str, digest: str, content: bytes) -> None:
+    def _require_same(self, brain: str, digest: str, content: bytes) -> None:
         stored = self.read(brain, digest)
         if stored != content:
             raise AssetUnavailable('asset_hash_collision')
 
     def write(self, brain: str, content: bytes) -> str:
-        sized = isinstance(content, bytes) and len(content) <= MAX_ASSET_BYTES
-        if not sized:
+        """Store `content` (bytes, at most MAX_ASSET_BYTES) and return its digest.
+
+        Storing the same bytes twice is a no-op once the existing copy proves identical.
+        """
+        fits = isinstance(content, bytes) and len(content) <= MAX_ASSET_BYTES
+        if not fits:
             raise ValueError('invalid_asset_size')
-        digest = _digest_of(content)
-        target = self._path(brain, digest)
-        if target.exists():
-            self._assert_identical(brain, digest, content)
-        else:
-            self._store_new(brain, digest, content, target)
+        digest = _sha256(content)
+        location = self._path(brain, digest)
+        if location.exists():
+            self._require_same(brain, digest, content)
+            return digest
+        sealed = self._seal(_wrap(content))
+        if not (isinstance(sealed, str) and sealed.startswith(_CIPHER_PREFIX)):
+            raise AssetUnavailable('asset_encryption_unavailable')
+        location.parent.mkdir(parents=True, exist_ok=True)
+        check_ancestry(location.parent)
+        self._publish(brain, digest, content, location, sealed)
+        # Read it back at once, so a revision that cannot be opened fails now and not later.
+        self.read(brain, digest)
         return digest
 
-    def _store_new(self, brain: str, digest: str, content: bytes, target: Path) -> None:
-        payload = _PLAIN_TAG + base64.b64encode(content).decode('ascii')
-        sealed = self._sealer()(payload)
-        if not isinstance(sealed, str) or not sealed.startswith(_SEALED_TAG):
-            raise AssetUnavailable('asset_encryption_unavailable')
-        target.parent.mkdir(parents=True, exist_ok=True)
-        check_ancestry(target.parent)
-        self._place(brain, digest, content, target, sealed)
-        # One read back now, so a revision that will not decrypt fails here rather than later.
-        self.read(brain, digest)
-
-    def _place(self, brain: str, digest: str, content: bytes, target: Path, sealed: str) -> None:
-        """Write ``sealed`` into a temp file beside ``target`` and move it in; no temp is left."""
-        handle, staged = tempfile.mkstemp(prefix='.write-', dir=target.parent)
-        with contextlib.ExitStack() as cleanup:
-            cleanup.callback(_remove_leftover, staged)
-            with os.fdopen(handle, 'w', encoding='ascii', newline='\n') as out:
-                out.write(sealed)
-                out.flush()
-                os.fsync(out.fileno())
-            self._replace_or_accept(staged, brain, digest, content, target)
-
-    def _replace_or_accept(self, temp_name, brain, digest, content, target) -> None:
+    def _publish(self, brain: str, digest: str, content: bytes, location: Path, sealed: str):
+        """Move a staged copy into place; the temp file never outlives this call."""
+        staged = _write_staged(location.parent, sealed)
         try:
-            os.replace(temp_name, target)
+            os.replace(staged, location)
         except PermissionError:
-            # Windows may refuse the replace while another writer or reader has the finished file
-            # open. That file is taken only after it proves identical; when there is none, fail.
-            if not target.exists():
+            # On Windows the replace can be refused while someone else holds the finished file
+            # open. Such a file is accepted only after it proves identical; with none, re-raise.
+            if not location.exists():
                 raise
-            self._assert_identical(brain, digest, content)
+            self._require_same(brain, digest, content)
+        finally:
+            _discard(staged)
 
     def read(self, brain: str, digest: str) -> bytes:
-        target = self._path(brain, digest)
+        """The verified bytes of a stored revision; any failure is an AssetUnavailable."""
+        location = self._path(brain, digest)
         try:
-            return self._load(target, digest)
-        except _READ_FAILURES as exc:
+            if not location.is_file() or location.stat().st_size > _FILE_CEILING:
+                raise AssetUnavailable('asset_missing_or_oversized')
+            sealed = location.read_text(encoding='ascii')
+            if not sealed.startswith(_CIPHER_PREFIX):
+                raise AssetUnavailable('asset_not_encrypted')
+            return _unwrap(self._open(sealed), digest)
+        except (OSError, ValueError, UnicodeError) as exc:
             raise AssetUnavailable('asset_unavailable') from exc
-
-    def _load(self, target: Path, digest: str) -> bytes:
-        if not target.is_file() or target.stat().st_size > _STORED_LIMIT:
-            raise AssetUnavailable('asset_missing_or_oversized')
-        sealed = target.read_text(encoding='ascii')
-        if not sealed.startswith(_SEALED_TAG):
-            raise AssetUnavailable('asset_not_encrypted')
-        opened = self._opener()(sealed)
-        if not isinstance(opened, str) or not opened.startswith(_PLAIN_TAG):
-            raise AssetUnavailable('asset_decryption_failed')
-        content = base64.b64decode(opened[len(_PLAIN_TAG) :], validate=True)
-        if len(content) > MAX_ASSET_BYTES or _digest_of(content) != digest:
-            raise AssetUnavailable('asset_integrity_failed')
-        return content

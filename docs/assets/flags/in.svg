@@ -1,25 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" id="flag-icons-in" viewBox="0 0 640 480">
-  <path fill="#f93" d="M0 0h640v160H0z"/>
-  <path fill="#fff" d="M0 160h640v160H0z"/>
-  <path fill="#128807" d="M0 320h640v160H0z"/>
-  <g transform="matrix(3.2 0 0 3.2 320 240)">
-    <circle r="20" fill="#008"/>
-    <circle r="17.5" fill="#fff"/>
-    <circle r="3.5" fill="#008"/>
-    <g id="in-d">
-      <g id="in-c">
-        <g id="in-b">
-          <g id="in-a" fill="#008">
-            <circle r=".9" transform="rotate(7.5 -8.8 133.5)"/>
-            <path d="M0 17.5.6 7 0 2l-.6 5z"/>
-          </g>
-          <use xlink:href="#in-a" width="100%" height="100%" transform="rotate(15)"/>
-        </g>
-        <use xlink:href="#in-b" width="100%" height="100%" transform="rotate(30)"/>
-      </g>
-      <use xlink:href="#in-c" width="100%" height="100%" transform="rotate(60)"/>
-    </g>
-    <use xlink:href="#in-d" width="100%" height="100%" transform="rotate(120)"/>
-    <use xlink:href="#in-d" width="100%" height="100%" transform="rotate(-120)"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="भारत">
+<title>भारत</title>
+<rect y="0" width="640" height="160" fill="#FF9933"/>
+<rect y="160" width="640" height="160" fill="#FFFFFF"/>
+<rect y="320" width="640" height="160" fill="#138808"/>
+<g fill="none" stroke="#000080">
+<circle cx="320" cy="240" r="64" stroke-width="8"/>
+<path d="M320 240L384 240M320 240L381.82 256.56M320 240L375.43 272M320 240L365.25 285.25M320 240L352 295.43M320 240L336.56 301.82M320 240L320 304M320 240L303.44 301.82M320 240L288 295.43M320 240L274.75 285.25M320 240L264.57 272M320 240L258.18 256.56M320 240L256 240M320 240L258.18 223.44M320 240L264.57 208M320 240L274.75 194.75M320 240L288 184.57M320 240L303.44 178.18M320 240L320 176M320 240L336.56 178.18M320 240L352 184.57M320 240L365.25 194.75M320 240L375.43 208M320 240L381.82 223.44" stroke-width="3"/>
+</g>
+<circle cx="320" cy="240" r="12" fill="#000080"/>
 </svg>

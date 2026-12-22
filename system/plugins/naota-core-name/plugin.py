@@ -1,30 +1,31 @@
-"""Bundled plugin: tool `naota_core_name`, the name and voice Naota Core uses in one brain.
+"""Bundled plugin `naota-core-name`: let the owner give Naota Core its own name and voice.
 
-People should be able to make Naota Core their own. In the first chat it asks what to be called,
-then keeps that name and the tone the person likes. `server/naota_core.py` stores it
-(`identity`, `set_identity`): the name goes into the same agent file that the Naota Core editor
-on the Partners page saves, the style into `Naota/core.json` (`<brain>/Naota/core.json`).
+On the first chat in a brain, Naota Core asks what it should be called and how it should talk,
+and the answer has to outlive that chat. The tool below is how it is kept. Storage belongs to
+`server/naota_core.py` (`identity` to read, `set_identity` to write): the name lands in the same
+agent file the Naota Core editor on the Partners page saves, the style in `<brain>/Naota/core.json`.
 
-Only the owner gets the tool (it is in `mcp_hub.OWNER_ONLY_TOOLS`): a customer bot must never be
-able to rename the owner's assistant.
+What each op does:
+- get    shows the name (or that none is set), the style, and whether the question was asked.
+- set    stores `name` and/or `style`; an empty name goes back to "Naota Core".
+- asked  records that the question was put, so later chats leave it alone.
+- reset  forgets both the name and the style.
 
-Operations:
-- get: the current name (or none yet), the style, and whether the name was already asked for.
-- set name=... style=...: store a new name and/or style; name "" goes back to "Naota Core".
-- asked: remember that the name question was asked, so later chats do not ask again.
-- reset: drop both the own name and the style.
+Renaming the owner's assistant is the owner's call alone, so the tool is listed in
+`mcp_hub.OWNER_ONLY_TOOLS` and a customer bot never sees it.
 """
 
 from __future__ import annotations
 
 try:
     import naota_core
-except Exception:  # loaded outside the server process
+except Exception:  # imported by a test or a tool that runs outside the server
     naota_core = None
 
-_OPS = ["get", "set", "asked", "reset"]
+TOOL_NAME = "naota_core_name"
+DEFAULT_NAME = "Naota Core"
 
-_ABOUT = (
+DESCRIPTION = (
     "Tên riêng và cách nói chuyện của Naota Core trong brain này, do NGƯỜI DÙNG chọn. Tên này "
     "hiện trên trang Cộng sự và Naota Core dùng nó để tự xưng. op=get: xem hiện tại. "
     "op=set name=... (và/hoặc style=..., một câu ngắn tả giọng điệu người dùng thích): lưu lại; "
@@ -34,87 +35,77 @@ _ABOUT = (
 )
 
 
-def _root(ctx) -> str:
-    return str(getattr(ctx, "vault_root", "") or "")
+def _show(root: str, _request: dict) -> str:
+    current = naota_core.identity(root)
+    parts = (
+        "Tên: " + (current["name"] or f"chưa đặt (đang là {DEFAULT_NAME})"),
+        "Phong cách: " + (current["style"] or "chưa thống nhất"),
+        "Đã hỏi tên: " + ("rồi" if current["asked"] else "chưa"),
+    )
+    return ". ".join(parts) + "."
 
 
-def _describe(root) -> str:
-    me = naota_core.identity(root)
-    name = me["name"] or "chưa đặt (đang là Naota Core)"
-    style = me["style"] or "chưa thống nhất"
-    asked = "rồi" if me["asked"] else "chưa"
-    return f"Tên: {name}. Phong cách: {style}. Đã hỏi tên: {asked}."
-
-
-def _save(root, a) -> str:
-    has_name, has_style = "name" in a, "style" in a
-    if not (has_name or has_style):
+def _store(root: str, request: dict) -> str:
+    # A key that is absent means "leave it", a key that is present but empty means "clear it".
+    wants_name = "name" in request
+    wants_style = "style" in request
+    if not (wants_name or wants_style):
         return "ERROR: op=set cần name hoặc style."
-    name = a.get("name") if has_name else None
-    if name is not None and str(name).strip() and not naota_core.clean_name(name):
+    new_name = request.get("name") if wants_name else None
+    new_style = request.get("style") if wants_style else None
+    if new_name is not None and str(new_name).strip() and not naota_core.clean_name(new_name):
         return "ERROR: tên không hợp lệ."
-    style = a.get("style") if has_style else None
-    me = naota_core.set_identity(root, name=name, style=style)
-    said = []
-    if name is not None:
-        if me["name"]:
-            said.append(f"Đã đổi tên thành {me['name']}.")
+    saved = naota_core.set_identity(root, name=new_name, style=new_style)
+    notes = []
+    if new_name is not None:
+        if saved["name"]:
+            notes.append(f"Đã đổi tên thành {saved['name']}.")
         else:
-            said.append("Đã trả lại tên Naota Core.")
-    if has_style:
-        if me["style"]:
-            said.append(f"Đã lưu phong cách: {me['style']}.")
+            notes.append(f"Đã trả lại tên {DEFAULT_NAME}.")
+    if wants_style:
+        if saved["style"]:
+            notes.append(f"Đã lưu phong cách: {saved['style']}.")
         else:
-            said.append("Đã bỏ phong cách riêng.")
-    return " ".join(said)
+            notes.append("Đã bỏ phong cách riêng.")
+    return " ".join(notes)
 
 
-def _mark_asked(root) -> str:
+def _note_asked(root: str, _request: dict) -> str:
     naota_core.set_identity(root, asked=True)
     return "Đã ghi nhận là đã hỏi tên. Các chat sau không hỏi lại."
 
 
-def _reset(root) -> str:
+def _clear(root: str, _request: dict) -> str:
     naota_core.set_identity(root, name="", style="")
-    return "Đã trả lại tên Naota Core và bỏ phong cách riêng."
+    return f"Đã trả lại tên {DEFAULT_NAME} và bỏ phong cách riêng."
 
 
-def _chay(args, ctx) -> str:
+_ACTIONS = {"get": _show, "set": _store, "asked": _note_asked, "reset": _clear}
+
+
+def _handle(args, ctx) -> str:
     if naota_core is None:
         return "ERROR: Naota Core chưa sẵn sàng trên máy chủ này."
-    root = _root(ctx)
+    root = str(getattr(ctx, "vault_root", "") or "")
     if not root:
         return "ERROR: lượt này không gắn với brain nào, không lưu được tên."
-    a = args or {}
-    op = str(a.get("op") or "").strip().lower()
-    if op == "get":
-        return _describe(root)
-    if op == "set":
-        return _save(root, a)
-    if op == "asked":
-        return _mark_asked(root)
-    if op == "reset":
-        return _reset(root)
-    return "ERROR: op phải là get, set, asked hoặc reset."
+    request = args or {}
+    action = _ACTIONS.get(str(request.get("op") or "").strip().lower())
+    if action is None:
+        return "ERROR: op phải là get, set, asked hoặc reset."
+    return action(root, request)
+
+
+def _arguments() -> dict:
+    fields = {
+        "op": {"type": "string", "enum": list(_ACTIONS)},
+        "name": {"type": "string", "description": "Tên mới (op=set), dài tối đa 40 ký tự"},
+        "style": {"type": "string", "description": "Cách nói chuyện (op=set), gói trong một câu ngắn"},
+    }
+    return {"type": "object", "properties": fields, "required": ["op"]}
 
 
 def register(ctx):
     ctx.register_tool(
-        "naota_core_name",
-        _ABOUT,
-        _chay,
-        schema={
-            "type": "object",
-            "properties": {
-                "op": {"type": "string", "enum": list(_OPS)},
-                "name": {"type": "string", "description": "Tên mới (op=set), dài tối đa 40 ký tự"},
-                "style": {
-                    "type": "string",
-                    "description": "Cách nói chuyện (op=set), gói trong một câu ngắn",
-                },
-            },
-            "required": ["op"],
-        },
-        min_mode="safe",
-        emoji="🪪",
+        TOOL_NAME, DESCRIPTION, _handle, schema=_arguments(), min_mode="safe", emoji="🪪"
     )

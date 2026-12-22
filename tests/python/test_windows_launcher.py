@@ -83,7 +83,7 @@ expect(
 expect(
     'uninstall removes the Run entry and cleans up the old-style shortcut',
     'Remove-ItemProperty -Path $RunKey -Name $Name' in autostart_ps1
-    and 'Remove-Item $Lnk' in autostart_ps1,
+    and 'Remove-Item -LiteralPath $Lnk' in autostart_ps1,
 )
 expect(
     'the .bat wrapper runs the ps1 with ExecutionPolicy Bypass (users block ps1 by default)',

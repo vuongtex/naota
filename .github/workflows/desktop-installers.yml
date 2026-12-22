@@ -15,6 +15,9 @@ on:
     paths:
       - "packaging/**"
       - "install.ps1"
+      - "stop-naota.ps1"
+      - "naota-autostart.ps1"
+      - "naota-watchdog.ps1"
       - "install.sh"
       - "open-naota.vbs"
       - "start-naota.vbs"
@@ -25,6 +28,9 @@ on:
     paths:
       - "packaging/**"
       - "install.ps1"
+      - "stop-naota.ps1"
+      - "naota-autostart.ps1"
+      - "naota-watchdog.ps1"
       - "install.sh"
       - "open-naota.vbs"
       - "start-naota.vbs"
@@ -59,7 +65,7 @@ jobs:
       - name: PowerShell syntax check
         shell: powershell
         run: |
-          $scripts = "install.ps1", "stop-naota.ps1", "naota-autostart.ps1", "packaging\windows\bootstrap.ps1", "packaging\windows\get-naota.ps1"
+          $scripts = "install.ps1", "stop-naota.ps1", "naota-autostart.ps1", "naota-watchdog.ps1", "packaging\windows\bootstrap.ps1", "packaging\windows\get-naota.ps1"
           $broken = 0
           foreach ($script in $scripts) {
             $problems = $null

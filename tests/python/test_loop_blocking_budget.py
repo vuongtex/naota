@@ -57,8 +57,19 @@ def check(label, passed, detail=''):
 
 
 def write_budget(counts):
-    """Store `counts` as the new budget and say how much was recorded."""
-    BUDGET_FILE.write_text(json.dumps(counts, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+    """Store `counts` as the new budget and say how much was recorded.
+
+    The file groups modules by how many blocking calls they may keep, heaviest first, so the
+    worst offenders are the first line anyone reads.
+    """
+    groups = {}
+    for module, count in counts.items():
+        groups.setdefault(count, []).append(module)
+    rows = [
+        f'"{count}": ' + json.dumps(sorted(groups[count]), separators=(', ', ': '))
+        for count in sorted(groups, reverse=True)
+    ]
+    BUDGET_FILE.write_text('{\n' + ',\n'.join(rows) + '\n}\n', encoding='utf-8', newline='\n')
     print(
         f'recorded {sum(counts.values())} call sites in {len(counts)} modules -> {BUDGET_FILE.name}'
     )
@@ -112,7 +123,13 @@ if '--update' in sys.argv:
     write_budget(counts)
     raise SystemExit(0)
 
-budget = json.loads(BUDGET_FILE.read_text(encoding='utf-8'))
+def read_budget():
+    """The budget as {module: allowed calls}, undoing the grouping write_budget() applies."""
+    grouped = json.loads(BUDGET_FILE.read_text(encoding='utf-8'))
+    return {module: int(count) for count, modules in grouped.items() for module in modules}
+
+
+budget = read_budget()
 check_each_module(sites, counts, budget)
 report_unlocked_gains(counts, budget)
 check(

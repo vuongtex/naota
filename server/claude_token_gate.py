@@ -1,161 +1,166 @@
-"""Queue Claude launches, but only around a token refresh, so one chat cannot sign another out.
+"""A short queue in front of ``claude`` launches, active only while the login token is renewing.
 
-The failure, seen when two people share one Naota
--------------------------------------------------
-Naota starts many ``claude`` processes side by side (``_ACTIVE_PROCS`` in claude_cli,
-``_ACTIVE`` in claude_sdk_engine). Nothing orders them, and all of them read the one
-``~/.claude/.credentials.json``.
+What goes wrong without it
+--------------------------
+Two people chatting on one Naota means several ``claude`` processes at once (``_ACTIVE_PROCS`` in
+claude_cli, ``_ACTIVE`` in claude_sdk_engine), all sharing a single
+``~/.claude/.credentials.json`` and none of them aware of the others.
 
-OAuth refresh tokens work once: the server consumes the token and returns a fresh pair. When the
-access token lapses while two people are both chatting, turn A refreshes first, spends the old
-refresh token, writes the new pair and carries on. Turn B still holds the OLD refresh token it read
-earlier, so the server tells it the refresh token was already used and to sign in again.
+An OAuth refresh token can be spent only once: the server takes it and hands back a new pair.
+Suppose the access token runs out while both are mid-chat. Turn A refreshes first, uses up the
+old refresh token, stores the new pair and goes on. Turn B read the file earlier and still holds
+the spent token, so the server answers that it was already used and asks for a new sign-in.
 
-Only that losing turn breaks. The file stays healthy, so the other person notices nothing, which
-is exactly the "she was signed out and he was not" report.
+Only turn B fails. The file itself is fine, so the other person sees nothing wrong: hence the
+"she got signed out and he did not" reports.
 
-claude_cli.giu_credentials does not help here. It mends a damaged or missing file, while in this
-case the file is fine and a token was merely spent first; and it checks every five minutes, while
-the race is over within milliseconds.
+claude_cli.giu_credentials cannot catch this. It repairs a broken or missing file, but here the
+file is healthy and a token was simply used first; it also looks every five minutes, while the
+race lasts milliseconds.
 
-The fix
--------
-Turns queue only during the brief window in which the token is close to expiry or past it, read
-from ``expiresAt`` in the file (never the token itself, the same limit connect_health keeps).
-Outside that window the call returns at once and costs nothing. Inside it the first caller goes
-ahead and the others wait for ``expiresAt`` to move forward, so they launch with the fresh token.
+What this module does
+---------------------
+From the credentials file it looks at ``expiresAt`` and, for ``con_dang_nhap``, only whether a
+token field is filled. Token values are never used, kept, logged or sent anywhere
+(connect_health keeps the same boundary). Only
+when the token is close to expiry, or already past it, do launches line up: the first caller goes
+through and refreshes, the rest wait until ``expiresAt`` moves forward and then start with the
+new token. At any other time ``xep_hang()`` returns immediately at no cost.
 
-No lock is held for a turn: turns run for minutes, and such a lock would make two people take turns
-chatting. Only a timestamp is kept and it lapses on its own, so nothing can stay stuck; the worst
-case is every turn waiting a few extra seconds before it runs.
+Nothing is locked for the length of a turn, since turns take minutes and such a lock would make
+two people chat in turns. All that is kept is a timestamp that expires by itself, so nothing can
+stay stuck; the worst case is a few seconds of waiting before a turn starts.
 
-macOS keeps the token in the Keychain, with no file, so ``han_token()`` returns 0, nothing queues
-and Naota behaves as it always did.
+On macOS the login lives in the Keychain and there is no file: ``han_token()`` gives 0, nothing
+queues, and Naota works as it always has.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import threading
 import time
 from pathlib import Path
 
-# Seconds left below which the token counts as "about to expire". Longer than starting ``claude``
-# takes, so the race is caught before it happens rather than after.
+# Below this many seconds of validity the token counts as "about to expire". It is longer than
+# starting ``claude`` takes, so the race is headed off rather than cleaned up after.
 CHUAN_BI_S = 120.0
-# A waiter gives up after this long and runs anyway: a slim chance of the race beats a hung chat.
+# A waiting caller stops waiting after this and launches anyway: a small chance of losing the
+# race is better than a chat that hangs.
 CHO_TOI_DA_S = 30.0
-# The "someone is refreshing" mark lapses after this, even when the refreshing turn has died.
+# The "someone is refreshing" stamp counts for this long, even if that caller has died.
 GIU_TOI_DA_S = 25.0
 NHIP_S = 0.4
 
-_MARK_LOCK = threading.Lock()
-# Epoch seconds at which the current refreshing caller took the lead; 0.0 when nobody holds it.
+_STAMP_LOCK = threading.Lock()
+# Epoch seconds when the current refreshing caller took the lead; 0.0 when no one has it.
 _MOC_DI_TRUOC = 0.0
 
-# Newer Claude Code builds print exactly this when they lose the refresh race.
-_RAW_REFRESH_RACE = 'failed to refresh oauth token: another claude code process is refreshing'
-_READ_ERRORS = (OSError, ValueError, TypeError, AttributeError)
+# Recent Claude Code versions print exactly this when they lose the refresh race.
+_CLI_RACE_MESSAGE = 'failed to refresh oauth token: another claude code process is refreshing'
 
 
 def duong_cred() -> Path:
-    base = os.environ.get('HOME') or os.path.expanduser('~')
-    return Path(base, '.claude', '.credentials.json')
+    home = os.environ.get('HOME') or os.path.expanduser('~')
+    return Path(home, '.claude', '.credentials.json')
 
 
-def _from_oauth(pick, fallback):
-    """``pick(claudeAiOauth block)``, or ``fallback`` when the credentials cannot be read."""
-    try:
+def _oauth_block() -> dict | None:
+    """The ``claudeAiOauth`` object of the credentials file, or None if it cannot be read.
+
+    Callers below look only at ``expiresAt`` and at whether a token field is non-empty."""
+    block = None
+    with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
         parsed = json.loads(duong_cred().read_text(encoding='utf-8')) or {}
-        return pick(parsed.get('claudeAiOauth') or {})
-    except _READ_ERRORS:
-        return fallback
-
-
-def _expires_at_ms(block):
-    return float(block.get('expiresAt') or 0)
-
-
-def _has_token(block):
-    return bool(block.get('accessToken') or block.get('refreshToken'))
+        block = parsed.get('claudeAiOauth') or {}
+    return block if isinstance(block, dict) else None
 
 
 def han_token() -> float:
-    """Access token expiry in epoch SECONDS, or 0.0 when the file is absent or unreadable.
+    """When the access token expires, in epoch SECONDS; 0.0 if the file is missing or unreadable.
 
-    Reads ``expiresAt`` and nothing else; accessToken and refreshToken are never used or sent,
-    which is the line connect_health also keeps."""
-    millis = _from_oauth(_expires_at_ms, 0.0)
-    # Stored as milliseconds (13 digits).
-    return 0.0 if millis <= 0 else millis / 1000.0
-
-
-def la_loi_tranh_lam_moi(text: str) -> bool:
-    """True when an error text points to a refresh RACE, not to a genuine sign-out.
-
-    "already used" gives it away: another turn spent the refresh token first and the login is
-    intact. A bare "could not be refreshed" is deliberately left out, because a session that has
-    truly expired says that too, and calling it a mere retry would hide what the owner must fix."""
-    if 'already used' in (text or '').lower():
-        return True
-    return la_loi_tho_tranh_lam_moi(text)
-
-
-def la_loi_tho_tranh_lam_moi(text: str) -> bool:
-    """True when the output STARTS with Claude Code's own raw refresh-race message.
-
-    That message is "Failed to refresh OAuth token: another Claude Code process is refreshing".
-    Anchoring at the start keeps a reply that explains or quotes it, or any sentence that merely
-    mentions OAuth or refreshing, from matching. Even a tight pattern cannot prove where the text
-    came from; the structured is_error of the CLI remains the main signal."""
-    return (text or '').lstrip().lower().startswith(_RAW_REFRESH_RACE)
+    Only ``expiresAt`` is consulted. accessToken and refreshToken are never used or sent anywhere,
+    the same line connect_health holds."""
+    block = _oauth_block() or {}
+    millis = 0.0
+    with contextlib.suppress(TypeError, ValueError):
+        millis = float(block.get('expiresAt') or 0)
+    # The file stores milliseconds (13 digits).
+    return millis / 1000.0 if millis > 0 else 0.0
 
 
 def con_dang_nhap() -> bool:
-    """True while the file still holds a token: what tells a race apart from a real sign-out."""
-    return _from_oauth(_has_token, False)
+    """Whether the file still holds a login. This is what separates a race from a real sign-out:
+    the value of the token is never looked at, only that the field is filled."""
+    block = _oauth_block() or {}
+    return bool(block.get('accessToken') or block.get('refreshToken'))
 
 
-def _lead_lapsed() -> bool:
-    return time.time() - _MOC_DI_TRUOC >= GIU_TOI_DA_S
+def la_loi_tho_tranh_lam_moi(text: str) -> bool:
+    """True when the output BEGINS with Claude Code's own refresh-race line.
+
+    That line reads "Failed to refresh OAuth token: another Claude Code process is refreshing".
+    Requiring it at the very start means a reply that explains or quotes it, or any sentence that
+    just mentions OAuth or refreshing, does not match. No pattern can prove the text's origin;
+    the CLI's structured is_error stays the primary signal."""
+    head = (text or '').lstrip().lower()
+    return head.startswith(_CLI_RACE_MESSAGE)
 
 
-def _claim_lead() -> bool:
-    """Become the refreshing caller, unless someone else did so less than GIU_TOI_DA_S ago."""
+def la_loi_tranh_lam_moi(text: str) -> bool:
+    """True when an error text means a refresh RACE rather than a real sign-out.
+
+    "already used" is the tell: another turn spent the refresh token first and the login itself
+    is fine. A bare "could not be refreshed" is not counted on purpose, because a truly expired
+    session says that as well, and treating it as a retry would hide what the owner must fix."""
+    return 'already used' in (text or '').lower() or la_loi_tho_tranh_lam_moi(text)
+
+
+def _stamp_expired(clock: float) -> bool:
+    return clock - _MOC_DI_TRUOC >= GIU_TOI_DA_S
+
+
+def _try_take_lead() -> bool:
+    """Become the refreshing caller unless another one took the lead under GIU_TOI_DA_S ago."""
     global _MOC_DI_TRUOC
-    with _MARK_LOCK:
-        free = _lead_lapsed()
-        if free:
-            _MOC_DI_TRUOC = time.time()
-    return free
+    with _STAMP_LOCK:
+        clock = time.time()
+        if not _stamp_expired(clock):
+            return False
+        _MOC_DI_TRUOC = clock
+        return True
 
 
-def _leader_gone() -> bool:
-    with _MARK_LOCK:
-        return _lead_lapsed()
+def _lead_abandoned() -> bool:
+    with _STAMP_LOCK:
+        return _stamp_expired(time.time())
 
 
-async def _await_fresh_token(seen_expiry: float) -> str:
-    give_up_at = time.time() + CHO_TOI_DA_S
-    while time.time() < give_up_at:
+async def _wait_for_new_token(old_expiry: float) -> str:
+    deadline = time.time() + CHO_TOI_DA_S
+    while time.time() < deadline:
         await asyncio.sleep(NHIP_S)
-        # The expiry moved on: the leader saved the new pair. The mark lapsed: the leader died.
-        if han_token() > seen_expiry or _leader_gone():
+        # A later expiry means the leader stored the new pair; a lapsed stamp means it died.
+        if han_token() > old_expiry or _lead_abandoned():
             return 'cho'
     return 'het-gio'
 
 
 async def xep_hang() -> str:
-    """Run right before a ``claude`` process is launched.
+    """Call this just before launching a ``claude`` process.
 
-    Returns a label for tests and logs: "" (outside the window, nothing happened), "di-truoc"
-    (this caller leads), "cho" (a fresh token appeared, or the leader's mark lapsed) or
-    "het-gio" (waited too long)."""
+    Returns a label for tests and logs:
+      ""          the token is not near expiry (or unknown): nothing happened;
+      "di-truoc"  this caller leads and refreshes;
+      "cho"       a new token showed up, or the leader's stamp lapsed;
+      "het-gio"   waited the full CHO_TOI_DA_S.
+    """
     expiry = han_token()
-    # An unreadable expiry keeps the old behaviour; ample time left takes the free fast path.
-    outside_window = expiry <= 0 or expiry - time.time() > CHUAN_BI_S
-    if outside_window:
+    if expiry <= 0 or expiry - time.time() > CHUAN_BI_S:
         return ''
-    return 'di-truoc' if _claim_lead() else await _await_fresh_token(expiry)
+    if _try_take_lead():
+        return 'di-truoc'
+    return await _wait_for_new_token(expiry)

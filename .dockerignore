@@ -1,44 +1,48 @@
-# What `docker build` must leave out of the build context.
-# Two goals: a small context, and no secret or machine state ever baked into an image.
+# Danh sách thứ `docker build` KHÔNG được đưa vào ngữ cảnh build.
+# Dockerfile chạy `COPY . .`, nên file này là hàng rào duy nhất giữa thư mục làm việc và ảnh.
+# Hai việc: ngữ cảnh nhỏ, và không khoá bí mật hay dữ liệu của máy nào bị nướng vào ảnh.
 #
-# Do NOT add .claude/skills or system/ here. They hold the built-in skills and loops, which
-# ship inside the image so that they update together with each version.
+# Cách so khớp khác .gitignore: mỗi dòng tính từ GỐC ngữ cảnh. Tên trần không khớp ở mọi tầng
+# thư mục. Từng có `.staging/` trần, nó chỉ bỏ <gốc>/.staging và để lọt server/.staging (114 MB)
+# cho tới khi thêm `**/`. Thư mục nào có thể nằm ở bất cứ đâu thì viết `**/` đằng trước.
 #
-# Read this before adding a line: .dockerignore matches from the ROOT of the context. Unlike
-# .gitignore, a bare name does not match at every depth. `.staging/` alone drops only
-# <root>/.staging and never caught server/.staging (114 MB) until `**/` was added. Use `**/`
-# whenever the folder can sit anywhere.
+# Đừng thêm .claude/skills hay system/ vào đây: đó là skill và vòng lặp có sẵn, phải đi cùng ảnh
+# để lên bản cùng lúc với app.
 
-# ---- Tooling and caches ----
+# ---- Bí mật trên máy làm mã ----
+# env.example không có dấu chấm đầu nên hai dòng này không bắt nó: bản mẫu vẫn vào ảnh, khỏi
+# cần dòng `!` ngoại lệ.
+.env
+.env.*
+
+# ---- Kho git, môi trường ảo, bộ đệm Python ----
 .git
 .venv
-.claude/worktrees/
-.claude/settings.local.json
-**/.claude/skills/.disabled/
 **/__pycache__
 *.pyc
 *.pyo
 
-# ---- Local secrets ----
-.env
-.env.*
-# env.example has no leading dot, so the two lines above miss it and it still reaches the image.
-# No `!` exception needed.
-
-# ---- Heavy dev leftovers ----
-# Git already ignores all of these, but the Dockerfile does `COPY . .`, so this file is the
-# only thing that keeps them out of the context.
+# ---- Đồ của công cụ làm mã ----
+.claude/worktrees/
+.claude/settings.local.json
+**/.claude/skills/.disabled/
 .learn/
 .gitnexus/
 .superpowers/
 .pytest_cache/
-videos/
 **/.staging
-# The image never runs tests. They all live under tests/, so one line drops them (back when
-# they were spread through server/ and dashboard/ there was no clean way to do it).
+videos/
+# Ảnh không bao giờ chạy test, và mọi test giờ nằm gọn trong tests/, nên một dòng là đủ.
 tests/
+# Bộ cài máy tính dựng trên máy Windows và macOS của CI, không bao giờ trong ảnh.
+packaging/
+dist/
 
-# ---- Brain data ----
+# ---- Ghi chép nội bộ của người làm mã (nhật ký, luật cho phiên Claude Code) ----
+/NHAT-KY.md
+/.claude/CLAUDE.md
+
+# ---- Dữ liệu brain và vault ----
 Brain Default/
 brain/
 brains/
@@ -46,94 +50,93 @@ brains/
 **/brain-trash
 vault/
 
-# ---- State and secrets the server writes into server/ ----
-# Keep this in step with the "Runtime / temp" part of .gitignore. It used to be an old, much
-# shorter copy that missed .secret_key, .hub_token, .oauth_mcp.json, plugins/, connector-home/
-# and the .db files, so anyone running `docker build` at home put their own keys in the image.
-# The GHCR build starts from a clean checkout and never hit it, which is why nobody noticed.
-server/settings.json
-server/.sessions.json
-server/.secret_key
-server/.hub_token
-server/.api_tokens.json
-server/auth_audit.jsonl*
-# Account security records: the same names .gitignore lists and secret_guard.py keeps from the AI.
-server/.sessions_meta.json
-server/.auth_stamp.json
-server/security_log*.jsonl
-server/.login_networks.json
-server/.oauth_mcp.json
-server/.mcp_config.json
-server/.mcp_hub_*.json
-server/mcp_servers.json
-server/mcp_servers.v1.bak.json
-server/mcp_audit.jsonl*
-server/loop_config.json
-server/learn_config.json
-server/metrics_cache.json
-server/plugins.json
-server/plugins/
-server/plugin-data/
-# Folders that hold credentials made at run time. connector-cred is where some connectors
-# (workspace-mcp) keep their own tokens; purge-trash keeps those same folders for 30 days after
-# a connection is removed, so a wrong click can be undone. Neither may reach an image or git.
-server/connector-home/
-server/connector-files/
-server/connector-cred/
-server/purge-trash/
-# Logins of extra plan accounts (Codex auth.json, Grok and Claude sign-ins, a Google token
-# file) and the list of accounts a provider has locked. .gitignore has the same two lines.
-server/accounts/
-server/plan_bans.json*
-# Tools Naota installs for itself while running (the pinned naota-zalo CLI, run with Node).
-# Made at run time and heavy with node_modules.
-server/tools/
-# Which built-in parts (core connectors and so on) this user switched off. Per-machine choice.
-server/core-off.json
-# Add-on packs the user installed (connectors and plugins dropped in at run time).
-server/packs/
-server/packs.json*
-server/packs-state/
-server/packs-staging/
-server/packs-store-cache.json
-server/plan-names-cache.json
-# Run-time files from the 0.5x line on: chat state, memory index, the prompt Antigravity
-# writes out for debugging, usage counters, task stores. None of it belongs in git or an image.
-server/conversation_state.db*
-server/memory_index.db*
-server/antigravity-duong-prompt.json
-server/usage-marks.jsonl*
-server/usage.json
-server/usage-events.jsonl*
-server/usage_index.db*
-server/session_brain.db*
-server/kanban.sqlite3*
-server/improvement/
-server/conversations.db
-server/conversations.db-wal
-server/conversations.db-shm
-server/tg_brain.json
-server/telegram_reply_buttons.json*
-server/update_state.json
-server/logs/
-server/brain-trash/
-server/tmp/
-server/_selfupdate.bat
-server/naota.log
-
-# ---- Logs, audio and desktop clutter at the root of the context ----
+# ---- Rác ở gốc: log, âm thanh, file hệ điều hành ----
 *.log
 *.mp3
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# ---- Notes for whoever works on the code (work log, rules for Claude Code sessions) ----
-# Customers never get these.
-/NHAT-KY.md
-/.claude/CLAUDE.md
+# ---- Những gì server tự ghi vào server/ khi chạy ----
+# Giữ khớp với phần dữ liệu chạy trong .gitignore. Bản cũ của danh sách này ngắn hơn nhiều và
+# thiếu .secret_key, .hub_token, .oauth_mcp.json, plugins/, connector-home/ cùng các file .db:
+# ai build ảnh ở nhà là đóng luôn khoá của mình vào ảnh. Ảnh trên GHCR build từ bản checkout
+# sạch nên không dính, vì vậy lâu không ai thấy.
 
-# ---- Desktop installers ----
-# packaging/ is built on the Windows and macOS runners, never inside the image.
-packaging/
-dist/
+# Khoá, phiên và hồ sơ bảo mật tài khoản (cùng những tên secret_guard.py giấu khỏi AI)
+server/settings.json
+server/.secret_key
+server/.hub_token
+server/.api_tokens.json
+server/.sessions.json
+server/.sessions_meta.json
+server/.auth_stamp.json
+server/.login_networks.json
+server/auth_audit.jsonl*
+server/security_log*.jsonl
+
+# Kết nối MCP và plugin
+server/.oauth_mcp.json
+server/.mcp_config.json
+server/.mcp_hub_*.json
+server/mcp_servers.json
+server/mcp_servers.v1.bak.json
+server/mcp_audit.jsonl*
+server/plugins.json
+server/plugins/
+server/plugin-data/
+
+# Thư mục chứa thông tin đăng nhập sinh ra khi chạy. connector-cred là chỗ vài kết nối
+# (workspace-mcp) tự cất token; purge-trash giữ chính các thư mục đó thêm 30 ngày sau khi gỡ
+# kết nối, để lỡ tay còn lấy lại.
+server/connector-home/
+server/connector-files/
+server/connector-cred/
+server/purge-trash/
+
+# Đăng nhập của tài khoản gói phụ (auth.json của Codex, Grok, Claude, file token Google) và danh
+# sách tài khoản bị nhà cung cấp khoá. .gitignore có đúng hai dòng này.
+server/accounts/
+server/plan_bans.json*
+
+# Công cụ Naota tự cài khi chạy (CLI naota-zalo bản ghim, chạy bằng Node, nặng node_modules)
+server/tools/
+
+# Lựa chọn riêng từng máy: phần lõi đã tắt, gói mở rộng đã cài
+server/core-off.json
+server/packs/
+server/packs.json*
+server/packs-state/
+server/packs-staging/
+server/packs-store-cache.json
+server/plan-names-cache.json
+
+# Cấu hình vòng lặp, tự học, số đo
+server/loop_config.json
+server/learn_config.json
+server/metrics_cache.json
+server/usage.json
+server/usage-marks.jsonl*
+server/usage-events.jsonl*
+server/usage_index.db*
+
+# Kho hội thoại, bộ nhớ, việc nền (có từ dòng 0.5x)
+server/conversation_state.db*
+server/conversations.db
+server/conversations.db-wal
+server/conversations.db-shm
+server/memory_index.db*
+server/session_brain.db*
+server/kanban.sqlite3*
+server/improvement/
+server/antigravity-duong-prompt.json
+
+# Telegram, cập nhật, log, thùng rác, file tạm
+server/tg_brain.json
+server/telegram_reply_buttons.json*
+server/update_state.json
+server/_selfupdate.bat
+server/naota.log
+server/logs/
+server/brain-trash/
+server/tmp/

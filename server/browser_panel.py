@@ -77,8 +77,8 @@ class PanelError(Exception):
     """A refusal written for the owner, plus a code the dashboard can react to."""
 
     def __init__(self, code: str, message: str):
+        self.code = code  # what the dashboard keys its reaction on
         super().__init__(message)
-        self.code = code
 
 
 def _not_running() -> PanelError:
@@ -485,20 +485,22 @@ class Viewer:
     gone: bool = field(init=False, default=False)
     input_task: asyncio.Task | None = field(init=False, default=None)
 
+    def close(self) -> None:
+        """End the viewer once: the None packet tells the route to close the socket."""
+        if self.gone:
+            return
+        self.gone = True
+        self.outbox.put_nowait(None)
+
     def send(self, obj) -> None:
         """Queue one packet. A backlog past the cap means nobody drains the socket any more, so
         the viewer is closed rather than left to grow without end."""
         if self.gone:
             return
-        if self.outbox.qsize() > _VIEWER_BACKLOG:
-            self.close()
-        else:
+        if self.outbox.qsize() <= _VIEWER_BACKLOG:
             self.outbox.put_nowait(obj)
-
-    def close(self) -> None:
-        if not self.gone:
-            self.gone = True
-            self.outbox.put_nowait(None)
+            return
+        self.close()
 
 
 @dataclass
@@ -628,16 +630,14 @@ class BrowserPanel:
         self._parked_counter = 0
         self._waking_now = 0  # sleeping tabs being loaded; their slot is already counted
         self._opening_now = 0  # Naota's own Target.createTarget calls not answered yet
-        self._nav_tasks: set = set()  # Page.navigate calls still running (_page_navigate)
+        self._nav_tasks: set[asyncio.Task] = set()  # Page.navigate calls still running (_page_navigate)
 
     # ---- status ----
 
     @property
     def running(self) -> bool:
+        """A browser process is up (its _Run record exists)."""
         return self._run is not None
-
-    def tab_count(self) -> int:
-        return len(self._tabs)
 
     def status(self) -> dict:
         on = enabled()
@@ -661,6 +661,10 @@ class BrowserPanel:
         elif kind == 'missing':
             report['reason'] = missing_reason()
         return report
+
+    def tab_count(self) -> int:
+        """Tabs in the strip, sleeping ones included."""
+        return len(self._tabs)
 
     # ---- viewers ----
 
@@ -2325,9 +2329,10 @@ def _can_encrypt() -> bool:
     try:
         import secrets_store
 
-        return bool(secrets_store.encryption_available())
-    except Exception:  # noqa: BLE001
-        return False
+        available = secrets_store.encryption_available()
+    except Exception:  # noqa: BLE001 - no key store means no saving of passwords
+        available = False
+    return bool(available)
 
 
 def _clamp_int(value, low: int, high: int) -> int:

@@ -1,23 +1,25 @@
-﻿; ============================================================
-; naota-setup.iss: the Windows installer, built with Inno Setup 6 into dist\Naota-Setup.exe.
+﻿; NAOTA for Windows: the Inno Setup 6 script behind dist\Naota-Setup.exe
+; -------------------------------------------------------------------------
+; Build by hand:   iscc /DAppVersion=1.1.0 packaging\windows\naota-setup.iss
+; Build on CI:     .github/workflows/desktop-installers.yml, which also uploads the result
+;                  to the "desktop" release.
 ;
-;   iscc /DAppVersion=1.1.0 packaging\windows\naota-setup.iss
+; What the .exe carries is tiny on purpose: bootstrap.ps1 and the icon. The real program is
+; cloned fresh by bootstrap.ps1, which then calls install.ps1 (see the top of bootstrap.ps1
+; for why it has to be a git clone and not a copied folder).
 ;
-; .github/workflows/desktop-installers.yml builds it and puts it on the "desktop" release.
-; The .exe holds only bootstrap.ps1 and the icon. bootstrap.ps1 clones the current Naota and
-; hands over to install.ps1; its header explains why a git clone.
+; The bootstrap has no window of its own. The [Code] part below catches every line it prints
+; with ExecAndLogOutput (Inno Setup 6.3+) and shows it in a box on the Installing page, with
+; a marquee bar and a "Step N of 5" caption on top. An earlier version opened a separate
+; console instead; it slipped behind the wizard, sat waiting for Enter after an error, and
+; froze when clicked, so people thought the installer had hung.
 ;
-; The bootstrap runs hidden. Each line it prints lands in a box on the Installing page
-; (ExecAndLogOutput, needs Inno Setup 6.3 or newer), under a moving bar and a "Step 2 of 5"
-; caption. It used to run in its own console, which hid behind the wizard, waited for Enter
-; after an error or froze when clicked, so the wizard seemed stuck for good.
+; Per-user install (PrivilegesRequired=lowest): the wizard itself never asks for admin.
+; winget may still put up one Windows prompt while it fetches Git, Python or Node.
 ;
-; Installs per user: the wizard never asks for admin rights (PrivilegesRequired=lowest).
-; winget may still show one Windows permission prompt for Git, Python or Node.
-;
-; Saved as UTF-8 WITH a BOM. Without one Inno Setup reads the file in the ANSI code page and
-; the Vietnamese messages below come out garbled.
-; ============================================================
+; Keep this file in UTF-8 WITH a byte order mark. Without the mark Inno Setup falls back to
+; the ANSI code page and the Vietnamese texts turn into garbage.
+; -------------------------------------------------------------------------
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -27,7 +29,7 @@
 #define RepoUrl "https://github.com/vuongtex/naota"
 
 [Setup]
-; Identity. AppId must never change, or Windows treats a new build as a different program.
+; --- who the program is (never change AppId: Windows would see a different program) ---
 AppId={{8F3C2A51-5D7E-4C0B-9E61-6A2D4B7C9E10}
 AppName={#AppTitle}
 AppVerName={#AppTitle}
@@ -35,37 +37,40 @@ AppVersion={#AppVersion}
 AppPublisher={#Publisher}
 AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}/issues
-VersionInfoCompany={#Publisher}
-VersionInfoDescription={#AppTitle} Setup
-VersionInfoProductName={#AppTitle}
+UninstallDisplayName={#AppTitle}
+UninstallDisplayIcon={app}\naota.ico
+; --- the version block Windows shows under file Properties ---
 VersionInfoVersion={#AppVersion}
-; Where it goes: a fixed per-user folder, no folder or Start menu group pages.
+VersionInfoCompany={#Publisher}
+VersionInfoProductName={#AppTitle}
+VersionInfoDescription={#AppTitle} Setup
+; --- where and for whom: one fixed folder per user, so no folder or group page ---
 DefaultDirName={localappdata}\Programs\NAOTA
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+MinVersion=10.0
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
 CloseApplications=no
-; Output file and its icons.
+; --- the file that comes out ---
 OutputDir=..\..\dist
 OutputBaseFilename=Naota-Setup
 SetupIconFile=..\assets\naota.ico
-UninstallDisplayIcon={app}\naota.ico
-UninstallDisplayName={#AppTitle}
 Compression=lzma2
 SolidCompression=yes
-; Look of the wizard. The pictures come from packaging/make_icons.py: the tall one on the first
-; and last pages, the small corner logo in between. One file per display scale; Inno picks the
-; nearest, so the logo stays sharp at 150% or 200%.
+; --- wizard look ---
+; packaging/make_icons.py draws these: the tall picture for the first and last page, the
+; square logo for the pages between. There is one file per display scale and Inno takes the
+; closest, which keeps the logo crisp at 150% and 200%.
 WizardStyle=modern
 ShowLanguageDialog=auto
+WizardImageStretch=no
 WizardImageFile=..\assets\wizard-100.bmp,..\assets\wizard-125.bmp,..\assets\wizard-150.bmp,..\assets\wizard-175.bmp,..\assets\wizard-200.bmp,..\assets\wizard-225.bmp,..\assets\wizard-250.bmp
 WizardSmallImageFile=..\assets\wizard-small-100.bmp,..\assets\wizard-small-125.bmp,..\assets\wizard-small-150.bmp,..\assets\wizard-small-175.bmp,..\assets\wizard-small-200.bmp,..\assets\wizard-small-225.bmp,..\assets\wizard-small-250.bmp
-WizardImageStretch=no
-; Signing happens only when CI holds a certificate: the workflow then passes /DSign and the
-; matching /Snaota=... command. Otherwise the build is unsigned, as it has always been.
+; --- code signature, only when CI has a certificate ---
+; The workflow then defines Sign (/DSign) and hands over the matching /Snaota=... tool line.
+; Without them the build stays unsigned, exactly as before.
 #ifdef Sign
 SignTool=naota
 SignedUninstaller=yes
@@ -119,8 +124,9 @@ Source: "bootstrap.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\naota.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; The icons run open-naota.vbs through wscript: no console, and clicking again only brings the
-; window back instead of restarting the server (the header of open-naota.vbs says why).
+; Start menu and Desktop both go through wscript + open-naota.vbs: no console window, and a
+; second click just brings the window forward rather than restarting the server (the reason
+; is written at the top of open-naota.vbs).
 Name: "{autoprograms}\NAOTA"; Filename: "{sys}\wscript.exe"; Parameters: "//nologo ""{code:CodeDir}\open-naota.vbs"""; WorkingDir: "{code:CodeDir}"; IconFilename: "{app}\naota.ico"
 Name: "{autodesktop}\NAOTA"; Filename: "{sys}\wscript.exe"; Parameters: "//nologo ""{code:CodeDir}\open-naota.vbs"""; WorkingDir: "{code:CodeDir}"; IconFilename: "{app}\naota.ico"; Tasks: desktopicon
 Name: "{autoprograms}\{cm:StopApp}"; Filename: "{code:CodeDir}\stop-naota.bat"; WorkingDir: "{code:CodeDir}"; IconFilename: "{app}\naota.ico"
@@ -132,28 +138,28 @@ Filename: "{sys}\wscript.exe"; Parameters: "//nologo ""{code:CodeDir}\open-naota
 Type: files; Name: "{app}\install.log"
 
 [Code]
-// Everything below drives the hidden bootstrap run and the uninstall clean-up.
+// Two jobs live here: running bootstrap.ps1 out of sight while the wizard shows what it
+// prints, and tidying up after the program on uninstall.
 
 const
-  // Win32 message and flag that scroll an edit box to its last line.
-  ScrollMsg = $0115;
-  ToBottom = 7;
+  // Win32 WM_VSCROLL and its SB_BOTTOM code: jump the log box to its last line.
+  MsgVScroll = $0115;
+  ScrollToEnd = 7;
 
 var
-  BootMemo: TNewMemo;
-  BootLogFile, BootLastError, CodeHome: String;
-  BootPassed: Boolean;
+  BootMemo: TNewMemo;      // the line box on the Installing page
+  BootLogFile: String;     // install.log in the app folder, every line the bootstrap printed
+  BootLastError: String;   // text of the latest "[LOI]" line, quoted if the run fails
+  BootPassed: Boolean;     // the bootstrap ended with exit code 0
 
-// Folder of the git clone (program plus the user's brain). bootstrap.ps1 picks the
-// same folder when -Dir is left out, and [Icons] point into it.
-function CodeDir(Unused: String): String;
+// The git clone that holds the program and the owner's brain. bootstrap.ps1 lands in the
+// same place when it gets no -Dir, and the shortcuts in [Icons] point here.
+function CodeDir(Param: String): String;
 begin
-  if CodeHome = '' then
-    CodeHome := ExpandConstant('{%USERPROFILE}') + '\Naota';
-  Result := CodeHome;
+  Result := ExpandConstant('{%USERPROFILE}') + '\Naota';
 end;
 
-// The Check: of the "open now" box on the finish page.
+// Check: of the "start now" box on the last page. Only offered after a good run.
 function BootstrapOk: Boolean;
 begin
   Result := BootPassed;
@@ -164,194 +170,180 @@ begin
   Result := AddBackslash(ExpandConstant('{sys}')) + 'WindowsPowerShell\v1.0\powershell.exe';
 end;
 
-// Command line that makes Windows PowerShell run one script file.
+// Arguments for Windows PowerShell to run exactly one .ps1 file.
 function PsFile(const Script: String): String;
 begin
-  Result := Format('-NoProfile -ExecutionPolicy Bypass -File "%s"', [Script]);
+  Result := '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '"';
 end;
 
-// A read-only box under the progress bar that fills the rest of the Installing page.
-// It only appears once the bootstrap starts.
+// Wizard start: make the (still hidden) log box, sized to fill the Installing page from
+// just under the progress bar down to the bottom edge.
 procedure InitializeWizard;
 var
-  Bar: TNewProgressBar;
+  Gauge: TNewProgressBar;
+  TopEdge: Integer;
 begin
-  Bar := WizardForm.ProgressGauge;
+  Gauge := WizardForm.ProgressGauge;
   BootMemo := TNewMemo.Create(WizardForm.InstallingPage);
   BootMemo.Parent := WizardForm.InstallingPage;
+  TopEdge := Gauge.Top + Gauge.Height + ScaleY(12);
   with BootMemo do
   begin
-    SetBounds(Bar.Left, Bar.Top + Bar.Height + ScaleY(12), Bar.Width, 0);
-    Height := WizardForm.InnerNotebook.Height - Top;
-    Anchors := [akLeft, akTop, akRight, akBottom];
-    ReadOnly := True;
-    WordWrap := True;
-    ScrollBars := ssVertical;
-    Font.Name := 'Consolas';
     Visible := False;
+    Font.Name := 'Consolas';
+    ScrollBars := ssVertical;
+    WordWrap := True;
+    ReadOnly := True;
+    SetBounds(Gauge.Left, TopEdge, Gauge.Width, WizardForm.InnerNotebook.Height - TopEdge);
+    Anchors := [akLeft, akTop, akRight, akBottom];
   end;
 end;
 
-// Steps printed by bootstrap.ps1 and install.ps1 open with a marker like "[A]" or "[1]".
-// The marker picks the status text in the person's language; any other line gives ''.
+// bootstrap.ps1 and install.ps1 start each step with a tag such as "[A]" or "[3]".
+// A tagged line becomes the status caption, in the language the wizard runs in;
+// an untagged line gives back an empty string.
 function StepCaption(const U: String): String;
+begin
+  Result := '';
+  if Pos('[A]', U) = 1 then
+    Result := CustomMessage('StepGit')
+  else if Pos('[B]', U) = 1 then
+    Result := CustomMessage('StepClone')
+  else if Pos('[1]', U) = 1 then
+    Result := CustomMessage('StepPython')
+  else if Pos('[2]', U) = 1 then
+    Result := CustomMessage('StepLibs')
+  else if Pos('[3]', U) = 1 then
+    Result := CustomMessage('StepBrains')
+  else if (Pos('[4]', U) = 1) or (Pos('[5]', U) = 1) then
+    Result := CustomMessage('StepFinish');
+end;
+
+// One more row at the end of install.log (empty rows included, so the file is complete).
+procedure LogToFile(const Row: String);
 var
-  Key: String;
+  One: TArrayOfString;
 begin
-  Key := '';
-  if Pos('[A]', U) = 1 then Key := 'Git';
-  if Pos('[B]', U) = 1 then Key := 'Clone';
-  if Pos('[1]', U) = 1 then Key := 'Python';
-  if Pos('[2]', U) = 1 then Key := 'Libs';
-  if Pos('[3]', U) = 1 then Key := 'Brains';
-  if (Pos('[4]', U) = 1) or (Pos('[5]', U) = 1) then Key := 'Finish';
-  if Key = '' then
-    Result := ''
-  else
-    Result := CustomMessage('Step' + Key);
+  SetArrayLength(One, 1);
+  One[0] := Row;
+  SaveStringsToUTF8File(BootLogFile, One, True);
 end;
 
-// Drop trailing blanks and a byte order mark that sometimes leads a line.
-function CleanLine(const S: String): String;
-begin
-  Result := TrimRight(S);
-  if Length(Result) > 0 then
-    if Ord(Result[1]) = $FEFF then
-      Result := Copy(Result, 2, Length(Result) - 1);
-end;
-
-// install.log in the app folder gets every line, blank ones too.
-procedure AppendBootLog(const Line: String);
+// ExecAndLogOutput calls this for every line the hidden bootstrap writes.
+procedure BootLine(const Line: String; const IsError, IsFirst: Boolean);
 var
-  Rows: TArrayOfString;
+  Row, Bare, Caption: String;
 begin
-  SetArrayLength(Rows, 1);
-  Rows[0] := Line;
-  SaveStringsToUTF8File(BootLogFile, Rows, True);
+  // Trailing spaces go, and so does a stray byte order mark in front.
+  Row := TrimRight(Line);
+  if Row <> '' then
+    if Ord(Row[1]) = $FEFF then
+      Delete(Row, 1, 1);
+  LogToFile(Row);
+
+  Bare := Trim(Row);
+  if Bare = '' then
+    Exit;
+  BootMemo.Lines.Add(Row);
+  SendMessage(BootMemo.Handle, MsgVScroll, ScrollToEnd, 0);
+  if Copy(Bare, 1, 5) = '[LOI]' then
+    BootLastError := Trim(Copy(Bare, 6, Length(Bare)));
+  Caption := StepCaption(Bare);
+  if Caption <> '' then
+    WizardForm.StatusLabel.Caption := Caption;
+  WizardForm.FilenameLabel.Caption := Bare;
 end;
 
-// A non-blank line goes into the box, scrolls it, and updates the labels above the bar.
-procedure ShowBootLine(const Raw, Shown: String);
+// After the files are copied: run the bootstrap, show its lines, report a failure.
+procedure CurStepChanged(Step: TSetupStep);
 var
-  StepText: String;
+  rc: Integer;
+  args, why: String;
 begin
-  BootMemo.Lines.Add(Raw);
-  SendMessage(BootMemo.Handle, ScrollMsg, ToBottom, 0);
-  if Copy(Shown, 1, 5) = '[LOI]' then
-    BootLastError := Trim(Copy(Shown, 6, Length(Shown)));
-  StepText := StepCaption(Shown);
-  with WizardForm do
-  begin
-    if StepText <> '' then
-      StatusLabel.Caption := StepText;
-    FilenameLabel.Caption := Shown;
-  end;
-end;
+  if Step <> ssPostInstall then
+    Exit;
 
-// Handed to ExecAndLogOutput: runs once per line the hidden bootstrap prints.
-procedure BootLine(const S: String; const Error, FirstLine: Boolean);
-var
-  Raw: String;
-begin
-  Raw := CleanLine(S);
-  AppendBootLog(Raw);
-  if Trim(Raw) <> '' then
-    ShowBootLine(Raw, Trim(Raw));
-end;
-
-// Start a fresh install.log and swap the Installing page over to the bootstrap view.
-procedure StartBootPage;
-begin
+  // Fresh log, and the box takes over the Installing page.
   BootLogFile := AddBackslash(ExpandConstant('{app}')) + 'install.log';
   if FileExists(BootLogFile) then
     DeleteFile(BootLogFile);
   BootMemo.Lines.Clear;
   BootMemo.Visible := True;
-end;
 
-// What the failure box quotes: the last "[LOI]" text, or a general sentence when none came.
-function LastErrorText: String;
-begin
-  if BootLastError <> '' then
-    Result := BootLastError
-  else
-    Result := CustomMessage('BootstrapNoDetail');
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  rc: Integer;
-  args, why: String;
-begin
-  if CurStep <> ssPostInstall then
-    Exit;
-  StartBootPage;
-  // Nobody can answer a prompt in a console that is never shown, hence -NoPause.
+  // -NoPause: the console is never on screen, so no one could press a key in it.
   args := PsFile(ExpandConstant('{app}\bootstrap.ps1')) + ' -Dir "' + CodeDir('') + '" -NoPause';
+
   with WizardForm do
   begin
     StatusLabel.Caption := CustomMessage('Bootstrapping');
     FilenameLabel.Caption := '';
-    // Setup's own files are already copied; a moving bar shows the work is not stuck.
+    // Copying is done, so the bar would sit at 100%. A marquee says work is still going on.
     ProgressGauge.Style := npbstMarquee;
   end;
   try
     BootPassed := ExecAndLogOutput(PowerShellExe, args, '', SW_SHOWNORMAL, ewWaitUntilTerminated, rc, @BootLine) and (rc = 0);
   except
-    // Reading the output could not be set up. Fall back to a visible console window
-    // that writes its own log, so the install still runs.
+    // Capturing the output failed to start. Run it in a visible console that keeps its own
+    // log file instead, so the install still happens.
     Log('Reading the bootstrap output failed: ' + GetExceptionMessage);
     BootPassed := Exec(PowerShellExe, args + ' -LogFile "' + BootLogFile + '"', '', SW_SHOW, ewWaitUntilTerminated, rc) and (rc = 0);
   end;
   with WizardForm do
   begin
-    ProgressGauge.Style := npbstNormal;
     FilenameLabel.Caption := '';
+    ProgressGauge.Style := npbstNormal;
   end;
-  if not BootPassed then
-  begin
-    why := LastErrorText;
-    SuppressibleMsgBox(FmtMessage(CustomMessage('BootstrapFailed'), [why, BootLogFile]), mbError, MB_OK, IDOK);
-  end;
+
+  if BootPassed then
+    Exit;
+  // Quote the latest "[LOI]" text; with none, a general sentence.
+  if BootLastError <> '' then
+    why := BootLastError
+  else
+    why := CustomMessage('BootstrapNoDetail');
+  SuppressibleMsgBox(FmtMessage(CustomMessage('BootstrapFailed'), [why, BootLogFile]), mbError, MB_OK, IDOK);
 end;
 
-// When the bootstrap failed, the finish page must not say the install is complete.
-procedure CurPageChanged(CurPageID: Integer);
+// A failed bootstrap must not end on a page that says everything is installed.
+procedure CurPageChanged(PageID: Integer);
 begin
-  if (CurPageID = wpFinished) and not BootPassed then
-    with WizardForm do
-    begin
-      FinishedHeadingLabel.Caption := CustomMessage('NotFinishedTitle');
-      FinishedLabel.Caption := FmtMessage(CustomMessage('NotFinishedText'), [BootLogFile]);
-    end;
+  if PageID <> wpFinished then
+    Exit;
+  if BootPassed then
+    Exit;
+  with WizardForm do
+  begin
+    FinishedHeadingLabel.Caption := CustomMessage('NotFinishedTitle');
+    FinishedLabel.Caption := FmtMessage(CustomMessage('NotFinishedText'), [BootLogFile]);
+  end;
 end;
 
-// Run a program with no window and wait for it; its exit code does not matter here.
+// Start a program without a window and wait; whatever it returns is ignored.
 procedure RunQuiet(const Exe, Params: String);
 var
-  Code: Integer;
+  Ignored: Integer;
 begin
-  Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Ignored);
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Stopper: String;
 begin
-  case CurUninstallStep of
-    usPostUninstall:
-      SuppressibleMsgBox(FmtMessage(CustomMessage('DataKept'), [CodeDir('')]), mbInformation, MB_OK, IDOK);
-    usUninstall:
-      begin
-        Stopper := CodeDir('') + '\stop-naota.ps1';
-        if FileExists(Stopper) then
-          RunQuiet(PowerShellExe, PsFile(Stopper));
-        // Startup entry written by install.ps1 and by the dashboard switch (_AUTOSTART_NAME in the server).
-        if not RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Naota') then
-          Log('No Naota entry in the startup list');
-        // Watchdog task (TASK_NAME in server/windows_watchdog.py). Left in place it would keep
-        // calling a script that is gone with the folder, and Windows would complain every minute.
-        RunQuiet(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Naota Watchdog" /F');
-      end;
-  end;
+  if Step = usUninstall then
+  begin
+    // Stop the running server before its files disappear.
+    Stopper := CodeDir('') + '\stop-naota.ps1';
+    if FileExists(Stopper) then
+      RunQuiet(PowerShellExe, PsFile(Stopper));
+    // The login entry that install.ps1 and the dashboard switch both write
+    // (_AUTOSTART_NAME on the server side).
+    if not RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Naota') then
+      Log('No Naota entry in the startup list');
+    // The scheduled watchdog (TASK_NAME in server/windows_watchdog.py). Kept, it would call
+    // a script that no longer exists and Windows would show an error every minute.
+    RunQuiet(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Naota Watchdog" /F');
+  end
+  else if Step = usPostUninstall then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('DataKept'), [CodeDir('')]), mbInformation, MB_OK, IDOK);
 end;

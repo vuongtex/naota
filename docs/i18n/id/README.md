@@ -1,13 +1,13 @@
-<!-- translated-from: README.en.md sha256:f76df17e2c7c -->
+<!-- translated-from: README.en.md sha256:127f6018f46f -->
 <div align="center">
 
 <img src="../../../dashboard/logo.svg" width="88" alt="Logo NAOTA">
 
 # NAOTA
 
-### Agen AI yang Anda hosting sendiri, dengan otak yang bisa ditukar dan Second Brain yang bertambah pintar setiap hari.
+### AI yang bekerja untuk Anda, di komputer Anda sendiri. Anda yang memilih otaknya. Catatan dan ingatan tetap milik Anda.
 
-Jalankan di laptop atau VPS kecil. Ajak bicara lewat suara. Hubungkan Claude, ChatGPT, Grok, Gemini, atau salah satu dari 15 penyedia lainnya, semua tool tetap tersedia saat Anda berganti, lalu biarkan ia bekerja di latar belakang selama Anda tidur.
+Dibuat oleh **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https://naota.vuong.ai)
 
 [![GitHub stars](https://img.shields.io/github/stars/vuongtex/naota?style=flat&logo=github&label=stars)](https://github.com/vuongtex/naota/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/vuongtex/naota?color=f97316)](https://github.com/vuongtex/naota/commits/main)
@@ -35,449 +35,346 @@ Jalankan di laptop atau VPS kecil. Ajak bicara lewat suara. Hubungkan Claude, Ch
 
 [🇬🇧 English](../../../README.en.md) · [🇻🇳 Tiếng Việt](../vi/README.md) · [🇨🇳 简体中文](../zh/README.md) · [🇪🇸 Español](../es/README.md) · [🇯🇵 日本語](../ja/README.md) · [🇮🇳 हिन्दी](../hi/README.md) · [🇧🇷 Português](../pt-BR/README.md) · [🇰🇷 한국어](../ko/README.md) · [🇷🇺 Русский](../ru/README.md) · [🇩🇪 Deutsch](../de/README.md) · [🇫🇷 Français](../fr/README.md) · 🇮🇩 **Bahasa Indonesia** · [🌍 Bantu menerjemahkan](../../../CONTRIBUTING.md#translations)
 
-[Mulai cepat](#-mulai-cepat) · [Mengapa Naota](#-mengapa-naota) · [Otak](#-15-otak-satu-toolkit) · [Fitur](#-fitur) · [Instalasi](#-instalasi) · [Dokumentasi](../../en/README.md)
-
-
 </div>
 
-> 🌍 Halaman ini adalah terjemahan otomatis dari README berbahasa Inggris. Naota menjawab dalam bahasa apa pun yang Anda pakai saat menulis; untuk saat ini antarmukanya tersedia dalam bahasa Inggris dan Vietnam. Dokumentasi lengkap ada dalam bahasa Inggris ([docs/en](../../en/README.md)). Koreksi sangat kami harapkan ([CONTRIBUTING](../../../CONTRIBUTING.md#translations)).
+> Halaman ini terjemahan mesin. Versi asli bahasa Inggris: [README.en.md](../../../README.en.md).
 
----
+## Pasang
 
-## ⚡ Mulai cepat
+Pilih baris untuk komputer Anda lalu tempel di terminal. Satu baris itu mengerjakan semuanya.
 
-**Cara termudah: minta AI Anda sendiri yang memasangnya.** Berikan tautan repo ini kepada Claude Code atau Codex di komputer Anda, lalu katakan *"pasang NAOTA untuk saya"*. Ia hanya perlu menjalankan satu perintah:
-
-| Mesin | Satu perintah memasang semuanya |
+| Komputer Anda | Tempel ini |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
 | **Windows** | `git clone https://github.com/vuongtex/naota.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux atau macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml && docker compose up -d` |
 
-Setelah itu buka **http://localhost:7777**. Penginstal menyiapkan Python, empat otak CLI berbasis langganan (`claude`, `codex`, `agy`, `grok`) dan file `.env`, lalu menyalakan server. Anda masuk ke setiap otak **di halaman Models pada dashboard**, tidak perlu lagi mengetik perintah.
+Malas mengetik? Buka Claude Code atau Codex, berikan tautan repo ini, lalu katakan *"pasangkan NAOTA untuk saya"*. Ia akan menjalankan baris yang sama.
 
-> [!NOTE]
-> Memasang CLI tambahan **setelah** Naota sudah berjalan? **Mulai ulang Naota.** Proses yang sedang berjalan tetap memakai PATH dari saat ia dinyalakan, jadi CLI yang dipasang belakangan tidak terlihat olehnya.
+Setelah selesai, buka **http://localhost:7777**. Pemasang menyiapkan Python, file `.env`, dan empat otak yang berjalan dengan langganan yang mungkin sudah Anda bayar: `claude`, `codex`, `agy`, dan `grok`. Anda masuk ke masing-masing di halaman **Models**. Tidak perlu perintah lagi.
 
-<p align="center">
-<img src="../../assets/diagrams/install-terminal.svg" width="100%" alt="Terminal animasi: penginstal satu baris menyiapkan Python, empat otak CLI berbasis langganan dan file .env, lalu memberi tahu bahwa Naota berjalan di http://localhost:7777">
-</p>
+Mau ikon aplikasi biasa? Pemasang desktop untuk Windows dan macOS ada di [QUICKSTART.md](QUICKSTART.md).
 
----
+> **Perlu diketahui:** memasang CLI baru saat NAOTA sudah berjalan? **Mulai ulang NAOTA.** Program yang sedang berjalan hanya tahu PATH saat ia dimulai, jadi CLI baru tidak terlihat sampai ia dimulai lagi.
 
-## 🤔 Mengapa Naota?
+![Terminal memutar pemasangan satu baris: Python, empat otak langganan, dan .env masuk, lalu NAOTA mengabarkan sudah hidup di http://localhost:7777](../../assets/diagrams/install-terminal.svg)
 
-NAOTA **bukan** chatbot. NAOTA adalah **AI agentik yang Anda hosting sendiri** dan berjalan di komputer atau VPS milik Anda: ia membaca dan menulis file, memanggil tool lewat MCP, menjalankan skill, mengantrekan pekerjaan latar belakang, dan menjadwalkan dirinya sendiri. Semua itu dikendalikan dari **dashboard yang bisa diperintah dengan suara**, dilengkapi **Second Brain** (memori + wiki) yang terus menghimpun pengetahuan.
+## Apa itu NAOTA
 
-### Jebakan yang jarang diperingatkan orang
+NAOTA bukan sekadar kotak obrolan. Ini AI yang menyelesaikan pekerjaan. Ia membaca dan menulis file. Ia memanggil layanan yang Anda hubungkan. Ia menjalankan skill. Ia menerima tugas yang berjalan di latar belakang, dan bisa menjadwalkan sesuatu.
 
-Pilih satu aplikasi AI dan pakai setiap hari selama setahun. Lalu lihat apa saja yang sudah menumpuk di dalamnya:
+Anda memakainya dari satu dasbor. Bisa mengetik atau berbicara. Di baliknya ada **Second Brain**: folder berisi catatan, ingatan, dan halaman wiki yang bertambah setiap kali Anda memakainya.
 
-- **Ratusan percakapan**, berisi keputusan dan konteks yang Anda susun sepanjang jalan.
-- **Memori** tentang siapa Anda, cara kerja Anda, dan apa yang dijual bisnis Anda.
-- **Instruksi khusus, asisten, dan proyek**: pengetahuan praktis yang Anda setel berjam-jam.
-- **Otomasi dan agen** yang hanya bisa berjalan di platform itu.
+Tiga gagasan ada di semua bagian:
 
-Semuanya tersimpan di server vendor, dalam format vendor. Kemudian model yang lebih bagus rilis di tempat lain. Anda bisa mencobanya, tetapi tidak bisa membawa hasil kerja Anda: aplikasi baru tidak mengenal Anda sama sekali, instruksi Anda tidak ikut pindah, dan riwayat Anda tertinggal. Fitur ekspor, kalau ada, biasanya hanya tumpukan log obrolan, bukan memori yang bisa dipakai tool lain.
+- **Anda memilih otaknya, dan bisa menggantinya kapan saja.** Pakai langganan Claude, ChatGPT, Grok, atau Google yang sudah Anda punya, atau cukup sebuah API key.
+- **Kemampuan milik NAOTA, bukan milik model.** Setiap otak mendapat alat yang sama. Berganti otak tidak merugikan apa pun.
+- **Hanya angka nyata.** Hubungkan aplikasi penjualan, iklan, kalender, atau email, dan NAOTA melapor dari sana. Kalau sumbernya belum terhubung, ia bilang begitu, bukan menebak.
 
-Akhirnya Anda bertahan. Bukan karena model lama masih yang terbaik, melainkan karena pindah berarti mulai dari nol. Dan ketika vendor menaikkan harga, memperketat batas, mempensiunkan model, atau mengunci akun Anda, tidak ada rencana cadangan.
+![Pesan obrolan masuk ke NAOTA, yang memilih cara paling ringan untuk menyelesaikannya: jawaban biasa, tugas di antrean, agen baru, alur kerja, pengingat, atau loop](../../assets/diagrams/chat-to-action.svg)
 
-### Naota membaliknya: sewa modelnya, miliki otaknya
+## Pekerjaan Anda tetap milik Anda
 
-Di Naota, model hanyalah komponen yang bisa ditukar. Semua yang Anda bangun tetap bersama Anda, dalam bentuk file yang bisa Anda buka:
+Kebanyakan aplikasi AI menyimpan apa yang Anda bangun di dalamnya. Obrolan, ingatan tentang Anda, instruksi khusus, dan otomatisasi Anda semuanya ada di server mereka. Saat model yang lebih baik muncul di tempat lain, Anda mulai lagi dari nol. Saat harga naik atau model dihentikan, Anda tidak punya pilihan.
 
-| Yang Anda bangun | Tempat penyimpanannya | Format |
+NAOTA membaliknya. Modelnya Anda sewa. Otaknya milik Anda. Semua yang Anda bangun adalah file di disk Anda sendiri:
+
+| Yang Anda kumpulkan | Disimpan di mana | Jenis file |
 |---|---|---|
-| **Percakapan** | `conversations.db` di komputer atau VPS Anda sendiri, satu tempat apa pun otak yang menjawab | SQLite, bisa dicari teks lengkap |
-| **Memori tentang Anda** | `memory/` di dalam brain Anda: `MEMORY.md` ditambah satu file per fakta | Markdown |
-| **Pengetahuan** | folder Wiki dan Sources di brain Anda | Markdown, kompatibel dengan Obsidian |
-| **Skill** | `skills/<name>/SKILL.md` | Markdown |
-| **Agen dan workflow** | `agents/*.md`, `workflows/*.md` | Markdown dengan front matter |
-| **Loop dan pengingat** | `Naota/loops/*.md`, `Naota/reminders.json` | Markdown, JSON |
+| Riwayat obrolan | `conversations.db` di komputer atau VPS Anda, dipakai bersama semua otak | SQLite dengan pencarian teks penuh |
+| Ingatan tentang Anda | `memory/` di dalam otak Anda: `MEMORY.md` ditambah satu file per fakta | Markdown |
+| Pengetahuan | folder Wiki dan Sources di otak Anda | Markdown yang bisa dibuka Obsidian |
+| Skill | `skills/<name>/SKILL.md` | Markdown |
+| Agen dan alur kerja | `agents/*.md` dan `workflows/*.md` | Markdown dengan front matter |
+| Loop dan pengingat | `Naota/loops/*.md` dan `Naota/reminders.json` | Markdown dan JSON |
 
-Apa untungnya bagi Anda:
+Yang Anda dapatkan:
 
-- **Ada model baru? Ganti di halaman Models lalu lanjutkan.** Model itu membaca memori yang sama, menjalankan skill, agen, dan workflow yang sama, serta memanggil koneksi yang sama lewat MCP Hub. Tidak ada yang perlu dipindahkan atau dibangun ulang.
-- **Pakai beberapa otak sekaligus.** Model yang kuat untuk percakapan, model yang lebih murah untuk pekerjaan latar belakang, model Ollama lokal untuk catatan pribadi, semuanya bekerja pada brain yang sama.
-- **Tetap bisa dibaca tanpa Naota.** Brain Anda adalah folder berisi markdown. Buka di Obsidian atau editor apa pun. Kalau besok Naota hilang, pengetahuan Anda tetap ada dalam teks biasa.
-- **Punya riwayat versi dan mudah dibawa.** Setiap sesi belajar adalah satu commit git yang bisa dibatalkan dengan sekali ketuk, dan seluruh brain bisa disinkronkan ke repo GitHub pribadi Anda, dipakai bersama oleh laptop dan VPS.
-- **Data tetap di perangkat Anda.** Tidak ada cloud Naota di tengah. Permintaan hanya dikirim ke penyedia model yang Anda pilih, dan dengan model Ollama lokal permintaan itu tidak pernah keluar dari komputer Anda.
+- **Ada model baru? Ganti di halaman Models dan lanjutkan.** Otak baru membaca ingatan yang sama dan menjalankan skill, agen, dan alur kerja yang sama.
+- **Campur beberapa otak.** Model kuat untuk obrolan, model murah untuk tugas latar belakang, model Ollama lokal untuk catatan pribadi. Semuanya bekerja pada satu otak.
+- **Bisa dibaca tanpa NAOTA.** Isinya markdown biasa. Kalau NAOTA hilang besok, catatan Anda tetap ada.
+- **Setiap perubahan bisa dibatalkan.** Setiap putaran belajar adalah satu commit git. Seluruh otak bisa disinkronkan ke repo GitHub pribadi Anda, sehingga laptop dan VPS memakai yang sama.
+- **Tidak ada cloud NAOTA di tengah.** Permintaan hanya pergi ke penyedia model yang Anda pilih. Dengan model Ollama lokal, tidak ada yang keluar dari komputer Anda.
 
-### Naota dibandingkan chatbot biasa
+## Otak yang bisa dipasang
 
-| | Chatbot biasa | **NAOTA** |
-|---|---|---|
-| **Otak** | Terkunci pada satu model, satu panggilan API tanpa status untuk tiap pesan | **Bisa ditukar**: 15 penyedia, masing-masing dengan perangkat lengkap berupa tool, MCP, skill, dan sesi, termasuk model yang berjalan di komputer Anda sendiri lewat Ollama |
-| **Memori** | Lupa setelah setiap sesi | **Second Brain yang hidup**, mengingat Anda dan makin tebal di setiap percakapan |
-| **Data** | Dikarang, atau tidak ada | **Angka nyata** dari koneksi yang Anda pasang (penjualan, iklan, kalender, email, pesan) |
-| **Kerja** | Menjawab, lalu menunggu | **Loop latar belakang, pengingat, dan antrean tugas yang dijalankan AI**, lalu melapor kepada Anda |
-| **Antarmuka** | Kotak obrolan | Dashboard + knowledge graph + **suara tanpa tangan** + Telegram, Slack, WhatsApp, Zalo + CLI |
-| **Hasil kerja Anda** | Tetap di server vendor, dalam format vendor | **File biasa di komputer Anda**: riwayat, memori, skill, agen, dan workflow ikut pindah ke model baru mana pun |
-| **Penerapan** | Cloud milik orang lain | **Hosting sendiri**: sekali klik di [Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX), Docker, atau VPS apa saja |
+Saat ini NAOTA bekerja dengan **15 penyedia**. Anda memilih di halaman **Models**.
 
-> 💡 **Filosofinya: kemampuan ada di Naota, bukan di model.** Setiap otak mendapat kotak perkakas yang sama lewat satu pusat koneksi bersama (MCP Hub). Pindah dari Claude ke Gemini tidak membuat Anda kehilangan apa pun kecuali akses shell, yang hanya dimiliki engine CLI.
+![Inti NAOTA di tengah dengan alat-alatnya di sekeliling: MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins. Otak dipasang bergantian dan setiap alat tetap menyala](../../assets/diagrams/swappable-brain.svg)
 
-<p align="center">
-<img src="../../assets/diagrams/chat-to-action.svg" width="100%" alt="Diagram animasi: sebuah pesan obrolan masuk ke Naota, yang memilih tool terkecil yang cukup untuk menyelesaikan pekerjaan, mulai dari menjawab langsung hingga mengantrekan tugas, membuat agen, workflow, pengingat, atau loop">
-</p>
+**Dengan langganan yang sudah Anda bayar** (tidak perlu membeli API key):
 
----
+- **Claude Code**: langganan Claude Anda, atau API key Anthropic jika Anda mau.
+- **ChatGPT lewat Codex**: langganan ChatGPT Anda.
+- **Grok Build**: langganan SuperGrok atau X Premium+ Anda.
+- **Antigravity CLI**: langganan Google Anda, dengan daftar model yang sama seperti Antigravity IDE, termasuk model Claude.
 
-## 🧠 15 otak, satu toolkit
+**Dengan API key:** OpenRouter (ratusan model di balik satu key), OpenAI API, Anthropic API, Google Gemini, Groq, DeepSeek, dan Ollama Cloud.
 
-Pilih otak di halaman **Models** dan ganti kapan pun Anda mau. Saat ini Naota mendukung **15 penyedia**.
+**Jalan lain:** Ollama di komputer Anda sendiri (gratis), endpoint apa pun yang memakai format OpenAI atau Anthropic, dan Muse dari Meta lewat Muse Gateway (jalur tidak resmi yang memakai cookie yang ditempel).
 
-<p align="center">
-<img src="../../assets/diagrams/swappable-brain.svg" width="100%" alt="Diagram animasi: inti Naota di tengah dikelilingi toolkit-nya (MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins), sementara otak-otak bergantian terpasang dan semua tool tetap menyala">
-</p>
+Setiap otak bisa memakai koneksi Anda, membaca dan menulis otak Anda, menjalankan skill, mengantrekan tugas, serta membuat agen, alur kerja, loop, dan pengingat. Otak API mendapat shell sungguhan dan pencarian web lewat alat milik NAOTA sendiri. Otak CLI menambahkan shell bawaan, alat web, dan sub-agen paralel, dan bisa melanjutkan sesi sebelumnya.
 
-| Otak | Cara membayar | Shell, web, sub-agen |
-|---|---|---|
-| **Claude Code** | Paket Claude Anda, atau API key Anthropic | ✅ |
-| **ChatGPT** (lewat Codex) | Paket ChatGPT Anda | ✅ |
-| **Grok Build** | Paket SuperGrok atau X Premium+ Anda | ✅ |
-| **Antigravity CLI** | Paket Google Anda (deretan model sama dengan Antigravity IDE, termasuk Claude) | Shell ✅ |
-| **OpenRouter** | API key (ratusan model di balik satu key) | lewat tool Naota |
-| **OpenAI API** · **Anthropic API** · **Google Gemini** · **Groq** · **DeepSeek** | API key | lewat tool Naota |
-| **Ollama Cloud** · **Ollama di komputer ini** | API key, atau gratis di perangkat Anda sendiri | lewat tool Naota |
-| **Endpoint apa pun yang kompatibel dengan OpenAI atau Anthropic** | Sesuai kebutuhan endpoint atau reseller tersebut | lewat tool Naota |
-| **Muse** (Meta, lewat Muse Gateway) | Akun Muse Anda, dihubungkan dengan menempelkan cookie (tidak resmi) | lewat tool Naota |
+> ⚠️ **Sebelum membiarkan langganan menjalankan tugas seharian.** Anthropic menjual Claude Pro dan Max untuk pemakaian pribadi yang wajar. Kerja latar belakang tanpa henti (loop, pengingat, antrean tugas, chatbot), berjalan di VPS, atau beberapa orang memakai satu akun sudah melewati batas itu. Akun bisa dikunci, meski sejauh ini belum ada pengguna NAOTA yang melaporkannya. Kalau terjadi pada Anda, kabari kami lewat [Issues](https://github.com/vuongtex/naota/issues/new/choose). NAOTA tidak membaca token login Anda; ia menjalankan program `claude` yang asli. Itu tetap tidak membuat pemakaian 24/7 menjadi diizinkan. Supaya tenang, ubah Claude Code ke **API key** di halaman Models, atau kirim kerja latar belakang ke penyedia lain. Hal yang sama berlaku untuk langganan xAI. Lihat `server/claude_auth.py`.
 
-Setiap otak bisa memanggil server MCP yang Anda hubungkan, membaca dan menulis brain, menjalankan skill, mengantrekan pekerjaan Kanban, serta membuat agen, workflow, loop, dan pengingat. Engine CLI juga bisa menjalankan **perintah shell**, **mengambil dan mencari di web**, dan **memunculkan sub-agen paralel**.
+## Apa saja yang bisa dilakukan
 
-> [!WARNING]
-> **Catatan sebelum membiarkan langganan menjalankan pekerjaan latar belakang.** Anthropic membatasi Claude Pro/Max untuk **pemakaian pribadi biasa** atas Claude Code. Eksekusi latar belakang terus-menerus (loop, pengingat, tugas Kanban, chatbot), menjalankannya di VPS, atau beberapa orang berbagi satu akun berada di luar cakupan itu, sehingga ada risiko akun **dikunci**, meskipun sejauh ini belum ada kasus yang dilaporkan pengguna Naota. Kalau hal itu terjadi pada Anda, mohon beri tahu pengembang lewat [Issues](https://github.com/vuongtex/naota/issues/new/choose). Naota tidak pernah membaca token login Anda: ia menjalankan biner `claude` yang asli, tetapi itu tidak membuat pemakaian latar belakang sepanjang waktu menjadi sah. Agar aman, atur Claude Code agar berjalan dengan **API key** di halaman Models, atau arahkan **model untuk pekerjaan latar belakang** ke penyedia lain. Kehati-hatian yang sama berlaku untuk paket xAI. Lihat `server/claude_auth.py`.
+![Graf pengetahuan terisi: catatan dan tautan muncul satu per satu saat Second Brain tumbuh dari beberapa catatan menjadi lebih dari seribu](../../assets/diagrams/second-brain-grows.svg)
 
----
+**Bicara dengannya**
 
-## ✨ Fitur
+- Bicaralah dan ia menjawab dengan suara, tanpa tangan. Edge TTS gratis dan aktif secara bawaan; suara OpenAI dan ElevenLabs juga bisa.
+- Obrolan disimpan, bisa dibuka lagi, dan bisa dicari kata per kata. Obrolan panjang diringkas, bukan dipotong.
+- Jangkau NAOTA yang sama dari dasbor web, Telegram, Slack, WhatsApp, Zalo, atau terminal ([pengaturan Slack dan WhatsApp](../../en/29-slack-whatsapp.md)).
+- Ia membalas dalam bahasa apa pun yang Anda pakai. Tampilannya tersedia dalam bahasa Inggris dan Vietnam.
 
-<p align="center">
-<img src="../../assets/diagrams/second-brain-grows.svg" width="100%" alt="Knowledge graph animasi: catatan dan tautan muncul satu per satu saat Second Brain tumbuh dari segelintir catatan menjadi lebih dari seribu">
-</p>
+**Mengingat**
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- Otak Anda adalah folder markdown dengan ingatan jangka panjang, Wiki, dan Sources mentah. Obsidian bisa membukanya.
+- Graf pengetahuan menunjukkan cara catatan Anda terhubung lewat `[[wikilink]]`. Bisa dipakai tanpa internet.
+- Setelah setiap obrolan, NAOTA mencatat hal yang layak disimpan: ingatan, halaman wiki, skill. Setiap putaran adalah commit git, jadi satu ketukan bisa membatalkannya.
+- Cadangkan setiap otak ke repo GitHub pribadi, dua arah.
 
-### 🗣️ Ajak bicara
-- **Suara tanpa tangan**: Anda berbicara, Naota mendengarkan lalu menjawab dengan suara (bawaannya Edge TTS gratis, atau OpenAI dan ElevenLabs).
-- **Sesi obrolan** yang bisa disimpan, dibuka lagi, dan dicari teks lengkapnya. Sesi yang panjang diringkas, bukan dipotong.
-- **Telegram, Slack, WhatsApp, Zalo, CLI, dan dashboard web**, semuanya berbicara dengan Naota yang sama ([pengaturan Slack dan WhatsApp](../../en/29-slack-whatsapp.md)).
-- **Bahasa apa pun**: Naota menjawab dalam bahasa yang Anda pakai saat menulis. Antarmukanya tersedia dalam bahasa Inggris dan Vietnam.
+**Bekerja saat Anda pergi**
 
-### 🧠 Mengingat segalanya
-- **Second Brain**: vault markdown (kompatibel dengan Obsidian) berisi memori jangka panjang, Wiki, dan Sources mentah.
-- **Knowledge graph** dari catatan Anda yang saling terhubung lewat `[[wikilink]]`, di kanvas terang yang tetap jalan tanpa internet.
-- **Belajar mandiri**: setelah setiap percakapan, Naota menyaring memori, pengetahuan wiki, dan skill. Setiap sesi belajar adalah satu commit git, jadi **bisa dibatalkan dengan sekali ketuk**.
-- **Cadangkan ke GitHub**: sinkronisasi dua arah setiap brain ke repo pribadi, dipakai bersama oleh laptop dan VPS Anda.
+- **Tasks** (tugas): jelaskan tujuan dengan kata-kata biasa. AI menuliskannya, memilih siapa yang mengerjakan, menjalankannya di latar belakang, dan hanya bertanya kalau ada yang tidak beres.
+- **Loop dan pengingat**: tugas dengan pengatur waktu, pada jam tertentu, atau dengan jadwal cron. Masing-masing memeriksa hasilnya sendiri.
+- **Agen dan alur kerja**: pembantu dengan ingatan sendiri, dirangkai menjadi langkah-langkah yang saling memeriksa.
+- **Chatbot**: tempatkan agen untuk melayani pelanggan di Telegram, Slack, WhatsApp, Lark, atau Zalo. Obrolan mereka masuk ke satu kotak masuk, dan Anda bisa mengambil alih kapan saja.
 
-</td>
-<td width="50%" valign="top">
+**Hubungkan alat Anda**
 
-### ⚙️ Bekerja selagi Anda tidur
-- **Tasks (Kanban)**: serahkan sebuah tujuan dengan kata-kata biasa. AI menulis spesifikasinya, memilih pelaksana, menjalankannya di latar belakang, dan hanya memanggil Anda saat ada pengecualian.
-- **Loop dan pengingat**: pekerjaan latar belakang dengan interval, jam tertentu, atau ekspresi cron, masing-masing memeriksa hasil kerjanya sendiri.
-- **Agen dan workflow**: asisten spesialis dengan memori masing-masing, dirangkai menjadi workflow bertahap dengan verifikasi.
-- **Chatbot**: tempatkan agen di depan pelanggan Anda pada bot Telegram, Slack, WhatsApp, Lark, atau Zalo miliknya sendiri, dengan kotak masuk bersama yang bisa Anda ambil alih.
+- Toko koneksi. Satu layanan bisa punya beberapa akun, masing-masing dengan tingkat izin sendiri, dan NAOTA memblokir apa pun di atas tingkat itu.
+- Tambahkan pengetahuan sebagai skill, atau alat Python sungguhan sebagai plugin. Setiap otak bisa memakai keduanya.
+- Buat gambar dengan langganan ChatGPT yang sudah Anda masuki.
+- Lihat token dan biaya per hari dan per penyedia, dengan obrolan Anda dipisah dari kerja latar belakang.
 
-### 🔌 Hubungkan apa saja
-- **Toko koneksi MCP** dengan beberapa akun per layanan dan tiga tingkat izin yang **ditegakkan secara ketat** oleh Naota.
-- **Skill dan plugin**: taruh sebuah folder untuk menambah pengetahuan praktis (skill) atau tool Python native (plugin) bagi setiap engine.
-- **Pembuatan gambar** memakai paket ChatGPT yang sudah Anda masuki.
-- **Pelacakan pemakaian**: token dan biaya per hari, per penyedia, dipisah antara yang Anda ketik dan yang berjalan sendiri.
+![Papan tugas di malam hari: kartu berpindah sendiri dari Queued ke Running ke Review ke Done, dan laporan sampai di Telegram pagi harinya](../../assets/diagrams/background-work.svg)
 
-</td>
-</tr>
-</table>
-
-<p align="center">
-<img src="../../assets/diagrams/background-work.svg" width="100%" alt="Papan Kanban animasi pada malam hari: tugas berpindah sendiri dari Queued ke Running ke Review ke Done, dan sebuah laporan masuk ke Telegram di pagi hari">
-</p>
-
-
-## 🏗️ Cara kerjanya
+**Bagaimana bagian-bagiannya terhubung**
 
 ```mermaid
-flowchart LR
-    subgraph You
-        W[Web dashboard<br>voice + graph]
-        T[Telegram]
-        C[Naota CLI]
-        Z[Zalo / bot channels]
-    end
-    subgraph Naota["NAOTA (FastAPI, self-hosted)"]
-        R[Engine router]
-        H[MCP Hub<br>shared toolbox]
-        B[(Second Brain<br>Memory + Wiki + Sources)]
-        Q[Background work<br>Tasks, loops, reminders]
-    end
-    subgraph Brains
-        S[Subscription CLIs<br>Claude Code, Codex, Grok, Antigravity]
-        A[API engines<br>OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama]
-    end
-    W & T & C & Z --> R
-    R --> S & A
-    S & A --> H
-    H --> B
-    H --> M[Your MCP servers<br>sales, ads, calendar, email...]
-    Q --> R
+flowchart TB
+    In["Anda: dasbor, suara, Telegram, Zalo, CLI"] --> Core["Server NAOTA (FastAPI)"]
+    Jobs["Tugas, loop, pengingat"] --> Core
+    Core --> Pick{"Otak yang mana?"}
+    Pick --> Plans["CLI langganan: Claude Code, Codex, Grok Build, Antigravity"]
+    Pick --> Keys["Otak API: OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama"]
+    Plans --> Hub["MCP Hub: satu kotak alat untuk semua otak"]
+    Keys --> Hub
+    Hub --> Brain[("Second Brain: ingatan, wiki, sumber")]
+    Hub --> Apps["Layanan Anda: penjualan, iklan, kalender, email"]
 ```
 
-- **Backend:** Python FastAPI di `server/`: engine (`claude_sdk_engine.py`, `claude_cli.py`, `antigravity_cli.py`, `engine.py`, `aux_engine.py`), tool (`mcp_hub.py`, `mcp_store.py`, `plugins_host.py`), pekerjaan latar belakang (`tasks.py`, `self_improve.py`, `reminders.py`, `learn.py`), bahasa dan lokal (`lang.py`, `lang_registry.py`, `localefmt.py`).
-- **Frontend:** HTML/CSS/JS biasa di `dashboard/`. Tanpa framework dan tanpa langkah build, jadi tetap ringan di VPS kecil. Teks antarmuka ada di `dashboard/i18n/`.
-- **Second Brain:** vault markdown di `brains/<brain name>/`.
+Server ada di `server/`. Dasbor ditulis dengan HTML, CSS, dan JavaScript biasa di `dashboard/`, tanpa langkah build, jadi tetap ringan di VPS kecil. Teks tampilan ada di `dashboard/i18n/`. Setiap otak adalah satu folder di `brains/<brain name>/`.
 
----
+## Cara pasang lainnya
 
-## 🚀 Instalasi
+> 🔒 Otak AI punya **hak penuh** di komputer tempat ia berjalan. Jadi saat NAOTA bisa dijangkau dari internet (Docker, VPS, Hostinger), ia **selalu meminta login**. Layar pertama meminta Anda membuat akun atau masuk.
 
-> [!IMPORTANT]
-> Naota menjalankan otak AI dengan **hak penuh** atas komputer. Saat berjalan secara publik (Docker, VPS, Hostinger), Naota **mewajibkan login dengan sendirinya**: membuka aplikasi akan menampilkan layar buat akun atau masuk, dan tidak ada yang bisa mengendalikannya tanpa kata sandi.
+### Hostinger Docker Manager: domain sendiri dan HTTPS dalam satu klik
 
-<details open>
-<summary><b>Opsi 1: Hostinger Docker Manager (domain + HTTPS, sekali klik)</b></summary>
+> 🛒 **Belum punya VPS?** [Ambil VPS Hostinger di sini](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Sudah ada Docker Manager, jadi NAOTA terpasang dalam satu klik.
 
-> 🛒 **Belum punya VPS?** [Dapatkan VPS Hostinger di sini](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Docker Manager sudah terpasang di dalamnya, jadi Naota bisa dipasang dengan sekali klik. Setelah siap, kembali ke langkah di bawah.
-
-VPS Hostinger → **Docker Manager → Compose → URL** → tempel file Hostinger lalu tekan **Deploy**:
+Di VPS, buka **Docker Manager → Compose → URL**, tempel tautan ini lalu tekan **Deploy**:
 
 ```
 https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
 ```
 
-Kotak **Environment** hanya butuh tiga isian: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, `NAOTA_ADMIN_PASSWORD`, ditambah `NAOTA_AUTO_UPDATE` yang opsional (isi dengan `true` agar Naota memperbarui dirinya setiap hari).
+Kotak **Environment** butuh tiga isian: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, dan `NAOTA_ADMIN_PASSWORD`. Anda bisa menambah `NAOTA_AUTO_UPDATE=true` kalau ingin NAOTA memperbarui dirinya setiap hari.
 
-Isi `DOMAIN_NAME` supaya Traefik milik Hostinger menerbitkan HTTPS:
-- **Tautan gratis** (tanpa membeli domain): `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud` (hostname ada di hPanel → VPS, misalnya `naota.srv1234567.hstgr.cloud`).
-- **Domain Anda sendiri:** `DOMAIN_NAME=example.com` lalu arahkan record A ke IP VPS.
+`DOMAIN_NAME` membuat Traefik dari Hostinger memberi Anda HTTPS:
 
-Tunggu 1-3 menit sampai sertifikat terbit, lalu buka `https://<DOMAIN_NAME>`. VPS Anda tidak punya Traefik (image Ubuntu 26 polos)? Pakai tautan yang sama: `naota-gateway` (Caddy) yang ikut di dalamnya akan menerbitkan sertifikat sendiri asalkan port 80/443 kosong.
+- **Alamat gratis:** `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud`. Nama host ada di hPanel → VPS, misalnya `naota.srv1234567.hstgr.cloud`.
+- **Domain sendiri:** `DOMAIN_NAME=example.com`, lalu arahkan record A ke IP VPS.
 
-**Tiga langkah yang cukup dilakukan sekali:**
-1. **Jadikan image GHCR Public:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
-2. **Buat akun admin:** isi `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` (disarankan), atau buka aplikasi segera setelah deploy lalu buat sendiri. Selama belum ada admin, siapa pun yang pertama membuka tautan bisa membuatnya. Setelah itu **aktifkan 2FA** ([Keamanan dan akun](../../en/14-security-and-accounts.md)).
-3. **Masuk ke sebuah otak** di halaman **Models**.
+Tunggu satu sampai tiga menit untuk sertifikat, lalu buka `https://<DOMAIN_NAME>`. VPS Ubuntu polos tanpa Traefik bisa memakai tautan yang sama: `naota-gateway` (Caddy) bawaan akan mengambil sertifikat sendiri bila port 80 dan 443 kosong.
 
-Rincian dan pemecahan masalah: [DEPLOY.en.md](../../../DEPLOY.en.md).
+Lakukan tiga hal ini sekali saja:
 
-</details>
+1. **Jadikan image publik:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
+2. **Buat admin:** isi `NAOTA_ADMIN_USER` dan `NAOTA_ADMIN_PASSWORD`, atau buka aplikasi tepat setelah deploy dan buat sendiri. Selama belum ada admin, siapa pun yang pertama membuka tautan bisa membuatnya. Lalu nyalakan 2FA ([Keamanan dan akun](../../en/14-security-and-accounts.md)).
+3. **Hubungkan otak:** buka halaman **Models** lalu masuk.
 
-<details>
-<summary><b>Opsi 2: Docker di VPS mana pun (tidak perlu clone)</b></summary>
+Bantuan lebih lanjut: [DEPLOY.en.md](../../../DEPLOY.en.md).
 
-> 🛒 **Butuh VPS?** [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) juga bisa menjalankan opsi ini.
+### Docker di VPS mana pun, tanpa clone
+
+> 🛒 **Perlu VPS?** [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) juga cocok untuk cara ini.
 
 ```bash
-# Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
+# Perlu Docker. Belum punya Docker?  curl -fsSL https://get.docker.com | sh
 mkdir naota && cd naota
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 
-docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
-docker compose up -d                                          # pull the image and run
+docker compose run --rm naota claude auth login --claudeai   # opsional: masuk ke Claude sekali
+docker compose up -d                                          # tarik image dan jalankan
 ```
 
-Buka `http://<vps-ip>:7777` dan segera tetapkan nama pengguna serta kata sandi admin (minimal 8 karakter), atau isi lebih dulu `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` di environment. Lalu aktifkan 2FA.
+Buka `http://<vps-ip>:7777` dan segera atur nama dan kata sandi admin (minimal 8 karakter). Anda juga bisa mengisi `NAOTA_ADMIN_USER` dan `NAOTA_ADMIN_PASSWORD` sebelumnya. Lalu nyalakan 2FA.
 
-Akses jarak jauh tanpa domain: `docker compose --profile tunnel up -d`, lalu `docker compose logs tunnel | grep trycloudflare` akan menampilkan tautan HTTPS.
+Tidak punya domain tapi ingin mengakses dari luar? Jalankan `docker compose --profile tunnel up -d`, lalu `docker compose logs tunnel | grep trycloudflare` menampilkan tautan HTTPS.
 
-</details>
-
-<details>
-<summary><b>Opsi 3: Linux atau macOS, tanpa Docker</b></summary>
+### Linux atau macOS tanpa Docker
 
 ```bash
 git clone https://github.com/vuongtex/naota.git naota && cd naota
 chmod +x install.sh && ./install.sh
 ```
 
-Script ini memasang Python, Node, dan otak-otak CLI, membuat venv, mendaftarkan layanan yang menyala saat komputer dihidupkan, lalu menampilkan alamatnya.
+Skrip ini memasang Python, Node, dan otak CLI, membuat venv, mengatur NAOTA agar menyala bersama komputer, dan mencetak alamat yang harus dibuka.
 
-🍎 **macOS, buka seperti aplikasi:** klik dua kali `NAOTA.app` (atau `Start NAOTA.command`). `./install.sh` membuat Naota menyala saat Anda login dan membuka dashboard (untuk mematikan: `./bin/naota-autostart.sh uninstall`). Rinciannya: [bin/README.md](../../../bin/README.md).
+🍎 **Di Mac, buka seperti aplikasi:** klik dua kali `NAOTA.app` (atau `Start NAOTA.command`). `./install.sh` juga membuat NAOTA menyala saat Anda login dan membuka dasbor. Untuk mematikannya: `./bin/naota-autostart.sh uninstall`. Selengkapnya di [bin/README.md](../../../bin/README.md).
 
-</details>
-
-<details>
-<summary><b>Opsi 4: Windows (komputer pribadi)</b></summary>
+### Windows, di PC Anda sendiri
 
 ```powershell
 git clone https://github.com/vuongtex/naota.git naota; cd naota
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`install.ps1` mengerjakan semuanya dalam satu kali jalan: Python, venv dan library, empat otak CLI berbasis langganan (`claude`, `codex`, `agy`, `grok`), file `.env`, mengosongkan port 7777, lalu menyalakan server. Di akhir ia menampilkan tabel otak mana saja yang sudah siap. Tanpa `winget`, pasang dulu Python 3.12 (centang "Add python.exe to PATH") dan Node.js LTS secara manual, lalu jalankan lagi.
+`install.ps1` mengerjakan semuanya sekaligus: Python, venv dan pustaka, empat otak langganan (`claude`, `codex`, `agy`, `grok`), file `.env`, membebaskan port 7777, dan menyalakan server. Di akhir ia menampilkan tabel otak mana yang siap. Kalau PC Anda tidak punya `winget`, pasang sendiri Python 3.12 (centang "Add python.exe to PATH") dan Node.js LTS, lalu jalankan lagi.
 
 ```
-Run with a visible window (live log):  setup.bat
-Run silently from then on:             start-naota.vbs   (log at server\naota.log)
-Stop:                                  stop-naota.bat
-Dashboard:                             http://localhost:7777
+Jalan dengan jendela dan log langsung:  setup.bat
+Jalan diam-diam setelahnya:             start-naota.vbs   (log di server\naota.log)
+Berhenti:                               stop-naota.bat
+Dasbor:                                 http://localhost:7777
 ```
 
-🪟 **Buka seperti aplikasi:** setelah dijalankan pertama kali, klik dua kali **`NAOTA.bat`**. Server menyala di latar belakang dan dashboard terbuka di **jendelanya sendiri** dengan ikon sendiri di taskbar. Penginstal membuat Naota menyala saat Anda login dan membuka dashboard (untuk mematikan: `naota-autostart.bat uninstall` atau tombolnya di Settings).
+🪟 **Buka seperti aplikasi:** setelah jalan pertama, klik dua kali **`NAOTA.bat`**. Server menyala tanpa terlihat dan dasbor terbuka di **jendelanya sendiri** dengan tombol sendiri di taskbar. Pemasang juga membuat NAOTA menyala saat Anda login. Untuk mematikannya, jalankan `naota-autostart.bat uninstall` atau pakai tombol di Settings.
 
-</details>
+### Lebih dari satu NAOTA di VPS yang sama
 
-<details>
-<summary><b>Beberapa instance Naota di satu VPS</b></summary>
+Setiap salinan punya otak, pengaturan, dan akun sendiri. Hanya tiga nilai yang berbeda antar salinan: `NAOTA_NAME`, `NAOTA_HOST_PORT`, dan `DOMAIN_NAME`.
 
-Brain, pengaturan, dan akun benar-benar terpisah untuk setiap instance. Hanya tiga nilai yang berbeda di antara mereka: `NAOTA_NAME`, `NAOTA_HOST_PORT`, `DOMAIN_NAME`.
+- **Hostinger:** deploy `docker-compose.hostinger.yml` lagi sebagai stack baru dan isi ketiganya.
+- **VPS Anda sendiri:** jalankan proxy bersama `docker-compose.proxy.yml` sekali untuk seluruh mesin. Lalu beri setiap salinan foldernya sendiri dengan `docker-compose.multi.yml`. Proxy menemukan salinan baru dan mengurus SSL-nya sendiri.
+- **Tanpa Docker:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
 
-- **Hostinger:** deploy lagi `docker-compose.hostinger.yml` sebagai stack kedua dan isi ketiga nilai itu.
-- **VPS yang Anda kelola sendiri:** jalankan proxy bersama `docker-compose.proxy.yml` sekali untuk seluruh mesin, lalu beri setiap instance foldernya sendiri dengan `docker-compose.multi.yml`. Proxy akan menemukan instance baru dan meminta SSL dengan sendirinya.
-- **Native:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
+Panduan lengkap langkah demi langkah ada di [DEPLOY.en.md](../../../DEPLOY.en.md).
 
-Langkah demi langkah: [DEPLOY.en.md](../../../DEPLOY.en.md).
+## Langkah pertama setelah pasang
 
-</details>
+Saat pertama membuka NAOTA, panduan singkat mengajak Anda melewati empat langkah, dalam bahasa browser Anda:
 
-### 🎬 Pertama kali dijalankan
+1. **Akun admin.** Wajib di server publik, supaya orang asing tidak masuk.
+2. **Pilih otak.** Masuk sekali dengan langganan, atau tempel API key. Kartu Claude Code punya sakelar **Runs on** (berjalan dengan): langganan yang Anda masuki, atau API key Anthropic.
+3. **Pilih model.** Anda bisa mengganti penyedia nanti tanpa kehilangan fitur apa pun.
+4. **Tambahkan koneksi** kalau mau. Buka **Connections**, pilih layanan, lalu tempel key atau pindai kode QR. Sejak itu NAOTA melapor dengan angka nyata dari sana.
 
-Buka Naota dan wizard penyiapan akan memandu Anda, dalam bahasa browser Anda:
+## Menemukan jalan
 
-1. **Akun admin**: wajib saat berjalan secara publik, agar orang asing tidak bisa masuk.
-2. **Pilih otak**: masuk sekali dengan langganan, atau tempel API key. Kartu Claude Code punya sakelar **"Runs on"** untuk memilih antara paket yang sudah Anda masuki dan API key Anthropic.
-3. **Pilih model**: berganti penyedia nanti tidak menghilangkan fitur apa pun (kecuali perintah shell, yang hanya dimiliki engine CLI).
-4. **Pasang koneksi** (opsional): buka **Connections**, pilih layanan, lalu tempel key atau pindai kode QR. Setelah itu Naota melapor berdasarkan angka nyata dari layanan tersebut.
+Halaman-halaman terbagi dalam **6 grup** di sisi kiri layar. Yang jarang dipakai (Terminal, Plugins, Integrations, Cookies, Share links) ada di bawah **Advanced** pada menu akun di bagian bawah. Setiap halaman punya panduan di [docs/en/](../../en/README.md).
 
----
-
-## 📖 Menggunakan Naota
-
-Menu di sisi kiri mengelompokkan halaman menjadi **6 grup** dan menampilkan semuanya sekaligus; hanya **Advanced** yang terlipat, klik namanya untuk membukanya. Setiap halaman punya panduan di [docs/en/](../../en/README.md).
-
-| Grup | Halaman | Panduan |
+| Grup | Halaman di dalamnya | Baca lebih lanjut |
 |---|---|---|
-| **Brain** | Graph, Chat, Files, Self-learning | [Obrolan dan suara](../../en/02-chat-and-voice.md) · [Knowledge graph](../../en/03-knowledge-graph.md) · [Sesi](../../en/04-sessions.md) · [Pengelola file](../../en/05-file-manager.md) · [Belajar mandiri](../../en/22-self-learning.md) |
-| **Capabilities** | Partners (agen dan workflow), Teams, Chatbot, Skills | [Agen dan workflow](../../en/07-agents-and-workflows.md) · [Chatbot](../../en/25-chatbots.md) · [Percakapan pelanggan](../../en/28-customer-conversations.md) · [Skill](../../en/06-skills.md) |
-| **Work** | Tasks | [Tasks (Kanban)](../../en/21-kanban-work.md) · [Pekerjaan berulang dan pengingat](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, Channels | [Koneksi dan data bisnis](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Terminal, Plugins, Webhooks, Cookies, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugin](../../en/20-plugins.md) |
-| **System** | Models, Settings, Account | [Model dan engine](../../en/10-models-and-engines.md) · [Memulai](../../en/01-getting-started.md) · [Keamanan dan akun](../../en/14-security-and-accounts.md) · [Pemakaian dan biaya](../../en/23-usage-and-cost.md) · [Naota CLI](../../en/24-cli.md) |
+| **Brain** | Brain map, Chat, Files, Self-learning | [Obrolan dan suara](../../en/02-chat-and-voice.md) · [Graf pengetahuan](../../en/03-knowledge-graph.md) · [Sesi](../../en/04-sessions.md) · [File](../../en/05-file-manager.md) · [Belajar sendiri](../../en/22-self-learning.md) |
+| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [Agen dan alur kerja](../../en/07-agents-and-workflows.md) · [Chatbot](../../en/25-chatbots.md) · [Percakapan pelanggan](../../en/28-customer-conversations.md) · [Skill](../../en/06-skills.md) · [Browser](../../en/38-browser.md) |
+| **Work** | Tasks, Office | [Tugas](../../en/21-kanban-work.md) · [Tugas berulang dan pengingat](../../en/08-recurring-jobs.md) |
+| **Connections** | Connections, Naota Store, Admin channels | [Koneksi dan data bisnis](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugin](../../en/20-plugins.md) · [Brankas login](../../en/33-login-vault.md) |
+| **System** | Models, Settings, Account | [Model dan mesin](../../en/10-models-and-engines.md) · [Memulai](../../en/01-getting-started.md) · [Keamanan dan akun](../../en/14-security-and-accounts.md) · [Pemakaian dan biaya](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
 
-Lainnya: [Second Brain: memori, Wiki dan INGEST](../../en/13-second-brain.md) · [Cadangan GitHub](../../en/18-github-backup.md) · [Tasks dan Dataview di catatan](../../en/19-tasks-and-dataview.md) · [Branding dan domain khusus](../../en/15-branding-and-domains.md) · [Pemecahan masalah](../../en/17-troubleshooting.md)
+Layak dilihat juga: [Second Brain: ingatan, Wiki, dan INGEST](../../en/13-second-brain.md) · [Cadangan GitHub](../../en/18-github-backup.md) · [Tugas dan Dataview di catatan](../../en/19-tasks-and-dataview.md) · [Merek dan domain sendiri](../../en/15-branding-and-domains.md) · [Mengatasi masalah](../../en/17-troubleshooting.md)
 
-### Beberapa hal untuk dicoba
+Hal yang bisa dicoba di hari pertama:
 
-- **Minta angka:** *"Bagaimana pendapatan hari ini dibanding kemarin?"* Naota memanggil koneksi yang tepat dan menjawab dengan angka nyata beserta saran.
-- **Olah pengetahuan:** masukkan sebuah file atau catatan. Naota merangkumnya, menarik wawasan, menuliskannya ke Wiki, dan mengusulkan tugas.
-- **Serahkan pekerjaan latar belakang:** **Tasks** → **+ Assign goal** → *"rangkum penjualan minggu ini, cari stok yang lambat laku, buat tiga draf caption untuk mendorongnya"*. AI menyusun spesifikasinya, menjalankannya, lalu melapor kembali.
-- **Jadwalkan sesuatu:** *"ingatkan saya setiap hari kerja jam 8:30 untuk memeriksa anggaran iklan"*, lewat obrolan atau di halaman **Scheduled**.
-- **Pakai suara:** tekan mikrofon (atau aktifkan mode tanpa tangan), bicaralah, dan Naota menjawab dengan suara.
+- **Tanyakan angka:** *"Bagaimana penjualan hari ini dibanding kemarin?"* NAOTA bertanya ke koneksi yang tepat dan menjawab dengan angka nyata plus satu dua saran.
+- **Beri ia file:** jatuhkan dokumen atau catatan. NAOTA merangkumnya, mengambil poin pentingnya, menambahkannya ke Wiki, dan menyarankan langkah berikutnya.
+- **Serahkan pekerjaan:** di **Tasks**, tekan **Give Naota a task** (beri tugas) dan tulis misalnya *"rangkum penjualan minggu ini, cari stok yang lambat, buat draf tiga posting untuk menjualnya"*. Ia merencanakan, mengerjakan, dan melapor kembali.
+- **Pasang pengingat:** *"setiap hari kerja jam 8:30, ingatkan saya cek anggaran iklan"*. Katakan di obrolan; Anda akan menemukannya di daftar berulang pada halaman Tasks.
+- **Pakai suara:** tekan mikrofon, atau nyalakan mode tanpa tangan, lalu bicara saja.
 
+## Pengaturan di .env
 
-## ⚙️ Konfigurasi (`.env`)
+NAOTA tetap berjalan meski semua baris kosong. Salin `env.example` ke `.env` dan tambahkan yang Anda perlukan saja. Setiap variabel dijelaskan di [docs/en/16-env-configuration.md](../../en/16-env-configuration.md).
 
-Setiap baris boleh dibiarkan kosong dan Naota tetap berjalan. Salin `env.example` → `.env` lalu tambahkan yang Anda perlukan. Daftar lengkap beserta penjelasan setiap variabel ada di [docs/en/16-env-configuration.md](../../en/16-env-configuration.md).
-
-| Variabel | Arti | Bawaan |
+| Variabel | Fungsinya | Bawaan |
 |---|---|---|
-| `NAOTA_HOST` | Alamat yang didengarkan. `127.0.0.1` = hanya komputer ini, `0.0.0.0` = publik | `127.0.0.1` |
+| `NAOTA_HOST` | Alamat untuk mendengarkan. `127.0.0.1` = hanya komputer ini, `0.0.0.0` = terbuka ke jaringan | `127.0.0.1` |
 | `NAOTA_PORT` | Port | `7777` |
-| `NAOTA_REQUIRE_LOGIN` | `1`/`0` untuk memaksa login aktif atau mati (bawaan: aktif saat terbuka untuk publik) | *(otomatis)* |
-| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Membuat admin saat deploy | - |
-| `NAOTA_ALLOWED_HOSTS` | Hostname tambahan di daftar izin (perlindungan CSRF dan DNS-rebinding) | localhost + domain Anda |
-| `NAOTA_STATE_DIR` | Tempat menyimpan pengaturan, sesi, dan kunci enkripsi | `server/` (Docker: `/data/state`) |
-| `BRAINS_DIR` | Folder induk yang menampung setiap brain | `brains/` (Docker: `/brains`) |
-| `NAOTA_ENABLE_USER_PLUGINS` | `false` mematikan plugin buatan Anda sendiri (plugin itu menjalankan Python sungguhan di dalam server) | *(aktif)* |
-| `TTS_VOICE` / `TTS_RATE` | Suara dan kecepatan untuk Edge TTS | `en-US-EmmaMultilingualNeural` / `+5%` |
+| `NAOTA_REQUIRE_LOGIN` | `1` atau `0` untuk memaksa login menyala atau mati (bawaannya menyala bila server publik) | *(otomatis)* |
+| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Buat admin saat deploy | - |
+| `NAOTA_ALLOWED_HOSTS` | Nama host tambahan yang diterima (melindungi dari CSRF dan DNS rebinding) | localhost + domain Anda |
+| `NAOTA_STATE_DIR` | Tempat pengaturan, sesi, dan kunci enkripsi disimpan | `server/` (Docker: `/data/state`) |
+| `BRAINS_DIR` | Folder yang menampung semua otak | `brains/` (Docker: `/brains`) |
+| `NAOTA_ENABLE_USER_PLUGINS` | `false` mematikan plugin yang Anda tambahkan sendiri (mereka menjalankan Python sungguhan di server) | *(menyala)* |
+| `TTS_VOICE` / `TTS_RATE` | Suara Edge TTS mana yang berbicara, dan seberapa cepat | `en-US-EmmaMultilingualNeural` / `+5%` |
 
----
+## Menjaga keamanan
 
-## 🔐 Keamanan
+- Di server publik, tidak ada yang berfungsi sebelum Anda login, karena otak punya hak penuh di komputer.
+- 2FA dengan aplikasi autentikator, batas login gagal, kata sandi minimal 8 karakter, cookie `Secure` di bawah HTTPS, dan sesi yang berakhir setelah 30 hari.
+- Permintaan tulis dari asal yang tidak dikenal ditolak (perlindungan CSRF dan DNS rebinding).
+- API key, token OAuth, dan token bot di `settings.json` dienkripsi dengan kunci yang unik untuk komputer itu.
+- Plugin yang Anda tambahkan dimuat secara bawaan, tetapi masing-masing tetap mati sampai Anda menyalakannya di aplikasi. `NAOTA_ENABLE_USER_PLUGINS=false` mematikan semuanya.
+- Tingkat izin koneksi ditegakkan oleh NAOTA sendiri, bukan diserahkan ke model. Akun hanya-baca tidak bisa mengirim, membayar, atau memposting.
 
-- **Login wajib** di server publik sebelum fitur apa pun bisa dipakai, karena otak berjalan dengan hak penuh atas komputer.
-- **2FA (TOTP)**, pembatasan percobaan login, kata sandi minimal 8 karakter, cookie `Secure` di bawah HTTPS, sesi yang kedaluwarsa setelah 30 hari.
-- **Perlindungan CSRF dan DNS-rebinding**: setiap permintaan tulis dari asal yang tidak dikenal akan ditolak.
-- **Rahasia dienkripsi** di `settings.json` (API key, token OAuth, token bot) dengan kunci khusus untuk tiap mesin.
-- **Plugin buatan Anda dimuat secara bawaan, tetapi masing-masing tetap mati sampai Anda mengaktifkannya** di aplikasi; isi `NAOTA_ENABLE_USER_PLUGINS=false` untuk mematikan semuanya.
-- **Izin koneksi ditegakkan** oleh hub, bukan oleh model: akun yang hanya boleh membaca tidak bisa dipakai untuk mengirim, membayar, atau menerbitkan.
+Menemukan celah keamanan? Ikuti [SECURITY.md](../../../SECURITY.md), jangan membuka issue publik.
 
-Menemukan celah keamanan? Silakan ikuti [SECURITY.md](../../../SECURITY.md), jangan membuka issue publik.
+## Pembaruan
 
----
+Di aplikasi, tekan nomor versi di bagian bawah sisi kiri untuk membuka **Updates**, lalu tekan **Update now**. Anda melihat bilah kemajuan, dan bisa kembali ke versi lama bila versi baru bermasalah. Di VPS: `cd naota && ./update.sh` menarik image baru dan memulai ulang. Data Anda di volume tetap aman.
 
-## 🔄 Pembaruan
+## Kalau ada masalah
 
-Di aplikasi: **Settings → Updates → Update now**, lengkap dengan bilah kemajuan dan tombol kembalikan jika build baru bermasalah. Di VPS: `cd naota && ./update.sh` (menarik image baru dan menyalakan ulang; data Anda di volume tetap tersimpan).
-
----
-
-## 🩺 Pemecahan masalah
-
-| Gejala | Yang perlu dilakukan |
+| Yang Anda lihat | Yang harus dilakukan |
 |---|---|
-| Halaman Models bilang sebuah CLI belum terpasang, padahal sudah | **Mulai ulang Naota**: proses yang berjalan tetap memakai PATH dari saat ia dinyalakan. |
-| Port 7777 sedang dipakai dan build baru tidak mau menyala | Hentikan dulu proses lama (`stop-naota.bat`, atau matikan PID-nya), lalu nyalakan lagi. |
-| Hostinger tidak bisa menarik image | Atur paket GHCR menjadi **Public** dan tunggu build GitHub Action selesai. |
-| Sebuah otak bilang belum masuk | **Models** → kartu penyedia tersebut → masuk. |
+| Halaman Models bilang CLI tidak ada, padahal sudah dipasang | **Mulai ulang NAOTA.** Program yang sedang berjalan masih memakai PATH lama. |
+| Port 7777 sedang dipakai dan versi baru tidak mau jalan | Hentikan yang lama dulu (`stop-naota.bat`, atau akhiri prosesnya), lalu jalankan lagi. |
+| Hostinger tidak bisa menarik image | Jadikan paket GHCR **Public** dan tunggu build di GitHub selesai. |
+| Otak bilang belum masuk | Buka **Models**, buka kartu penyedia itu, lalu masuk. |
 
-Selengkapnya di [docs/en/17-troubleshooting.md](../../en/17-troubleshooting.md).
+Solusi lain di [docs/en/17-troubleshooting.md](../../en/17-troubleshooting.md).
 
----
-
-## 📂 Struktur repositori
+## Isi repo ini
 
 ```
 naota/
-├── server/          # FastAPI backend: engines, connections, background work, channels, memory
-├── dashboard/       # Frontend (plain JS, no build step)
-│   └── i18n/        # Interface strings, one JSON file per language
-├── brains/          # Every Second Brain (default: brains/Brain Default)
-├── system/          # Ships with the app: bundled plugins, system skills, connection catalogue
-├── docs/            # User guides (docs/en/ in English) and translations (docs/i18n/)
-├── tests/           # Python + JS test suite (python tests/run.py)
-├── install.sh · install.ps1 · update.sh
-├── Dockerfile · docker-compose*.yml
-└── CLAUDE.md        # The system prompt Naota runs on
+├── server/          # Backend: otak, koneksi, tugas latar belakang, kanal, ingatan
+├── dashboard/       # Tampilan (JavaScript biasa, tanpa build)
+│   └── i18n/        # Teks tampilan, satu file JSON per bahasa
+├── brains/          # Semua Second Brain (yang pertama: brains/Brain Default)
+├── system/          # Ikut bersama aplikasi: plugin bawaan, skill sistem, daftar koneksi
+├── docs/            # Panduan: bahasa Inggris di docs/en/, terjemahan di docs/i18n/
+├── tests/           # Tes Python dan JavaScript (python tests/run.py)
+├── install.sh, install.ps1, update.sh   # skrip pasang dan pembaruan
+├── Dockerfile, docker-compose*.yml      # pengaturan kontainer
+└── CLAUDE.md        # System prompt yang dipakai NAOTA
 ```
 
----
+## Bahasa
 
-## 🌍 Bahasa
-
-| Apa | Bahasa saat ini |
+| Bagian | Bahasa |
 |---|---|
-| **Jawaban Naota** | Bahasa apa pun: ia menjawab dalam bahasa yang Anda pakai saat menulis, atau bahasa yang Anda tetapkan di Settings |
-| **Dashboard dan pesan server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, per perangkat: setiap browser memakai bahasanya sendiri sampai Anda memilih satu |
-| **Toko koneksi, plugin, file awal untuk brain baru** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
-| **README dan panduan mulai cepat** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
-| **Dokumentasi lengkap** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **Jawaban NAOTA** | Bahasa apa pun. Ia menjawab dalam bahasa yang Anda pakai, atau yang Anda atur di Settings |
+| **Tampilan dan pesan server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, dipilih per perangkat sampai Anda memilih sendiri |
+| **Daftar koneksi, plugin, file awal otak baru** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **Halaman ini dan panduan cepat** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
+| **Panduan lengkap** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 
-Menambah bahasa adalah perubahan data, bukan perubahan kode: satu entri di `server/lang_registry.py` ditambah satu file `dashboard/i18n/<code>.json`, dan bila perlu `system/mcp-catalog.<code>.json`. Apa pun yang belum diterjemahkan akan tampil dalam bahasa Inggris. Lihat [CONTRIBUTING.md](../../../CONTRIBUTING.md#translations) kalau Anda ingin membantu.
+Bahasa baru cukup butuh data, bukan kode: satu entri di `server/lang_registry.py` dan satu `dashboard/i18n/<code>.json`, ditambah `system/mcp-catalog.<code>.json` bila mau. Yang belum diterjemahkan tampil dalam bahasa Inggris. Mau membantu? Lihat [CONTRIBUTING.md](../../../CONTRIBUTING.md#translations).
 
----
+## Ikut membantu
 
-## 🤝 Berkontribusi
+Laporan bug, ide, terjemahan, dan pull request dipersilakan, dalam bahasa Inggris atau Vietnam.
 
-Laporan bug, ide, terjemahan, dan pull request semuanya disambut, dalam bahasa Inggris atau Vietnam.
+- [CONTRIBUTING.md](../../../CONTRIBUTING.md): menyiapkan salinan pengembangan, menjalankan tes (`python tests/run.py`), mengikuti gaya kode.
+- [ARCHITECTURE.md](../../../ARCHITECTURE.md): bagaimana bagian-bagian terhubung, dengan peta modul server.
+- [Formulir issue](https://github.com/vuongtex/naota/issues/new/choose): melaporkan bug, meminta fitur, menawarkan terjemahan.
 
-| Mulai dari sini | Apa yang Anda dapat |
-|---|---|
-| [CONTRIBUTING.md](../../../CONTRIBUTING.md) | Cara menyiapkan, menjalankan tes (`python tests/run.py`), dan aturan penulisan kode |
-| [ARCHITECTURE.md](../../../ARCHITECTURE.md) | Bagaimana bagian-bagiannya saling terhubung, dan peta modul server |
-| [Template issue](https://github.com/vuongtex/naota/issues/new/choose) | Laporan bug, permintaan fitur, tawaran menerjemahkan |
+Mohon patuhi [Kode Etik](../../../CODE_OF_CONDUCT.md), dan laporkan masalah keamanan secara pribadi seperti dijelaskan di [SECURITY.md](../../../SECURITY.md).
 
-Mohon patuhi [Code of Conduct](../../../CODE_OF_CONDUCT.md), dan laporkan masalah keamanan secara pribadi seperti dijelaskan di [SECURITY.md](../../../SECURITY.md).
-
-Kalau Naota bermanfaat bagi Anda, sebuah ⭐ di repo ini membantu orang lain menemukannya.
+Kalau NAOTA membantu Anda, sebuah ⭐ di repo membantu orang lain menemukannya.
 
 [![Star History Chart](https://api.star-history.com/svg?repos=vuongtex/naota&type=Date)](https://star-history.com/#vuongtex/naota&Date)
 
----
+## Lisensi
 
-## 🙏 Kredit
+© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Hak cipta dilindungi. Anggota komunitas NAOTA boleh mengunduh, memasang, dan memakai NAOTA secara gratis. Lihat [LICENSE](../../../LICENSE).
 
-- **Otak:** [Claude Code](https://claude.com/claude-code) dan [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) (Anthropic), [Codex CLI](https://developers.openai.com/codex/cli) (OpenAI), [Grok Build](https://x.ai) (xAI), [Antigravity](https://antigravity.google) (Google), serta API dari [OpenRouter](https://openrouter.ai), OpenAI, [Google Gemini](https://ai.google.dev), Anthropic, [Groq](https://groq.com) dan [Ollama](https://ollama.com).
-- **Standar tool:** [Model Context Protocol](https://modelcontextprotocol.io). Seluruh toko koneksi Naota dibangun di atasnya.
-- Pola Second Brain dan Bullet Journal digital.
+NAOTA bekerja dengan otak dan alat buatan pihak lain: [Claude Code](https://claude.com/claude-code) dan [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) dari Anthropic, [Codex CLI](https://developers.openai.com/codex/cli) dari OpenAI, [Grok Build](https://x.ai) dari xAI, [Antigravity](https://antigravity.google) dari Google, serta API dari [OpenRouter](https://openrouter.ai), [Google Gemini](https://ai.google.dev), [Groq](https://groq.com), dan [Ollama](https://ollama.com). Semua koneksi berjalan di atas [Model Context Protocol](https://modelcontextprotocol.io).
 
-## 📄 Lisensi
-
-© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Hak cipta dilindungi undang-undang. Anggota komunitas NAOTA boleh mengunduh, memasang, dan memakai NAOTA tanpa biaya. Lihat [LICENSE](../../../LICENSE).
-
-
-<div align="center">
-<br>
-Dibuat dengan ☕ di Vietnam oleh <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b>
-</div>
+<p align="center">Dibuat dengan ☕ di Vietnam oleh <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b></p>

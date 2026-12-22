@@ -386,33 +386,40 @@ function graphEndId(end) {
 // pump in and out, which looked like the camera zooming. Thinking now tops out at 0.16 on a ~2.6 s
 // cycle and speaking at 0.12: alive with the voice, never jerky.
 function graphBreath(thinking, level, at) {
-	if (!thinking) return 1 + 0.12 * level;
-	return 1 + (0.06 + 0.1 * level) * Math.sin(at / 420);
+	const swing = thinking ? (0.06 + 0.1 * level) * Math.sin(at / 420) : 0.12 * level;
+	return 1 + swing;
 }
 
 class NaotaGraph {
-	constructor(container) {
-		this.container = container;
-		this.graph = null;
-		this.level = 0;
-		this._thinking = false;
-		this._fitted = false;
-		this._t0 = 0;
-		this._hoverId = null;
-		this._nbrs = new Set();
-		this._catFilter = null;
-		this._veLienTuc = false; // drawing every frame right now (see _nhipVe)
+	constructor(host) {
+		this.container = host; // the element the canvas is drawn into
+		this.graph = null; // the force-graph instance, made by _build() on the first load
+		// What is drawn: the thinking level, the hovered note and its neighbours, the category filter.
+		Object.assign(this, {
+			level: 0,
+			_thinking: false,
+			_fitted: false,
+			_t0: 0,
+			_hoverId: null,
+			_nbrs: new Set(),
+			_catFilter: null,
+			_veLienTuc: false, // drawing every frame right now (see _nhipVe)
+		});
 		// Last moment something moved. It must start far in the past, not at 0: performance.now()
 		// is only a few hundred ms right after page load, so 0 would read as "just moved" and
 		// keep the graph drawing through the whole first grace period.
 		this._lastActive = -1e12;
-		this._pointerOver = false;
-		this._listening = false;
-		this._pressing = false; // a finger or button is down on the sphere
-		this._userMoved = false; // dragged or zoomed since the last recentre
-		this._recenterTimer = null;
-		this._pointerKind = ''; // 'mouse' | 'touch' | 'pen' of the last press
-		this._pressStart = null;
+		// The pointer: over the sphere, listeners attached, pressed, moved by hand since the last
+		// recentre, and which kind of pointer pressed last ('mouse' | 'touch' | 'pen').
+		Object.assign(this, {
+			_pointerOver: false,
+			_listening: false,
+			_pressing: false,
+			_userMoved: false,
+			_recenterTimer: null,
+			_pointerKind: '',
+			_pressStart: null,
+		});
 		window.__naotaGraph = this;
 		try {
 			window.dispatchEvent(new Event('naota-graph-created'));
@@ -450,14 +457,16 @@ class NaotaGraph {
 		// orphans=1: notes without links are shown too, as in Obsidian's graph view.
 		const response = await fetch(`/graph?${query}&orphans=1`);
 		const data = await response.json();
-		if (!response.ok) {
+		if (!response.ok)
 			throw new Error(data.error || graphTw('graph.load_failed', { status: response.status }));
-		}
 		const nodes = Array.isArray(data.nodes) ? data.nodes : [];
-		this._catMap = null; // fresh category colours for every load
+		// Category colours are handed out afresh on every load; the legend reads them from window.
+		this._catMap = null;
 		this._prep(nodes);
-		window.__naotaCatIdx = this._catMap;
-		window.__naotaCatMap = graphColorMap(this._catMap);
+		Object.assign(window, {
+			__naotaCatIdx: this._catMap,
+			__naotaCatMap: graphColorMap(this._catMap),
+		});
 		const links = (data.edges || []).map((edge) => ({ source: edge.source, target: edge.target }));
 
 		const saved = graphLayoutLoad(query);
@@ -598,24 +607,29 @@ class NaotaGraph {
 		return remembered ? 1500 : 5000;
 	}
 
+	// Calls one method of the graph library, skipping it when this build lacks it or it throws.
+	_lib(method, ...args) {
+		try {
+			this.graph[method](...args);
+		} catch (e) {}
+	}
+
 	_physicsFor(count, remembered) {
 		if (!this.graph) return;
+		const warmup = NaotaGraph.warmupFor(count, remembered);
 		// Every caller passes new data to the library right after this, which restarts its
 		// physics, so the frame loop must be running.
 		this._engineOn = true;
 		this._syncLoop();
-		const warmup = NaotaGraph.warmupFor(count, remembered);
 		if (!remembered) this._ticks = warmup; // laid out from scratch: the count restarts
 		// Bookkeeping for the speed check in _rememberLayout.
-		this._runTicks = 0;
-		this._runStart = graphNow();
-		this._runBudget = NaotaGraph.cooldownFor(remembered);
-		try {
-			this.graph.warmupTicks(warmup);
-		} catch (e) {}
-		try {
-			this.graph.cooldownTime(this._runBudget);
-		} catch (e) {}
+		Object.assign(this, {
+			_runTicks: 0,
+			_runStart: graphNow(),
+			_runBudget: NaotaGraph.cooldownFor(remembered),
+		});
+		this._lib('warmupTicks', warmup);
+		this._lib('cooldownTime', this._runBudget);
 	}
 
 	// Save where the dots stand, for the next opening. Called when the physics stops.
@@ -736,29 +750,36 @@ class NaotaGraph {
 	}
 
 	_fit(ms = 400) {
-		if (!this.graph) return;
+		const g = this.graph;
+		if (!g) return;
 		this._poke(ms + 400); // the camera glides inside the library's loop
 		try {
-			this.graph.zoomToFit(ms, this._fitPad());
-			// Afterwards, forbid zooming out past "everything fits". Read the zoom only once the
-			// glide is over, or it would be a value from halfway through.
-			setTimeout(() => {
-				try {
-					const fitted = this.graph.zoom();
-					this.graph.minZoom(Math.min(fitted * 0.95, 1.2));
-				} catch (e) {}
-			}, ms + 100);
-		} catch (e) {}
+			g.zoomToFit(ms, this._fitPad());
+		} catch (e) {
+			return;
+		}
+		// Afterwards, forbid zooming out past "everything fits". Read the zoom only once the
+		// glide is over, or it would be a value from halfway through.
+		const lockFloor = () => {
+			const fitted = this.graph.zoom();
+			this.graph.minZoom(Math.min(fitted * 0.95, 1.2));
+		};
+		setTimeout(() => {
+			try {
+				lockFloor();
+			} catch (e) {}
+		}, ms + 100);
 	}
 
 	// Frame again on request (the brain box grew or shrank on a phone). The zoom floor from the
 	// last framing belongs to the OLD box size and would stop a bigger box from zooming out
 	// enough, so it is lifted first.
 	refit(ms = 400) {
-		if (!this.graph) return;
+		const g = this.graph;
+		if (!g) return;
 		this.resize();
 		try {
-			this.graph.minZoom(0.05);
+			g.minZoom(0.05);
 		} catch (e) {}
 		this._fit(ms);
 	}
@@ -980,27 +1001,25 @@ class NaotaGraph {
 
 	// Keep the loop awake for `ms`: something is about to be drawn that no event announces.
 	_poke(ms) {
-		const until = graphNow() + (ms || 300);
-		this._pokeUntil = Math.max(this._pokeUntil || 0, until);
+		const wantUntil = graphNow() + (ms || 300);
+		if (!(this._pokeUntil >= wantUntil)) this._pokeUntil = wantUntil; // only ever extends
 		this._syncLoop();
 	}
 
 	pause() {
 		this._parked = true;
-		if (!this.graph) return;
-		try {
-			this.graph.pauseAnimation();
-		} catch (e) {}
+		this._lib('pauseAnimation'); // no graph yet: nothing to stop
 	}
 
+	// pause() stopped the loop whatever its state was before, so it counts as off. One redraw on
+	// return (the size may have changed), then it sleeps again if nothing moves.
 	wake() {
-		this._parked = false;
-		this._loopOff = true; // pause() stopped it, whatever the state was before
-		this._poke(300); // one redraw on return (the size may have changed), then sleep if idle
+		Object.assign(this, { _parked: false, _loopOff: true });
+		this._poke(300);
 	}
 
 	resume() {
-		this.wake();
+		return this.wake();
 	}
 
 	setThinking(active) {
@@ -1063,9 +1082,7 @@ class NaotaGraph {
 		const shown = new Set();
 		let count = 0;
 		// A 24-step warm-up on each of hundreds of data swaps would stutter: none while it plays.
-		try {
-			this.graph.warmupTicks(0);
-		} catch (e) {}
+		this._lib('warmupTicks', 0);
 		this.graph.graphData({ nodes: [], links: [] }); // an empty brain wakes up
 		this._engineOn = true;
 		this._tlTimer = setInterval(() => {
@@ -1084,10 +1101,9 @@ class NaotaGraph {
 	}
 
 	stopTimelapse() {
-		if (this._tlTimer) {
-			clearInterval(this._tlTimer);
-			this._tlTimer = null;
-		}
+		const timer = this._tlTimer;
+		this._tlTimer = null;
+		clearInterval(timer);
 		if (this._tlFull) {
 			// The dots stand where the film left them: a short settle, no warm-up.
 			this._physicsFor(this._tlFull.nodes.length, 'settle');

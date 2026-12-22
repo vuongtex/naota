@@ -181,8 +181,13 @@ def names_missing_from_baseline(by_file, baseline):
 
 
 def write_baseline(by_file):
-    text = json.dumps(by_file, ensure_ascii=False, indent=0, sort_keys=True)
-    BASELINE.write_text(text + '\n', encoding='utf-8')
+    # One file per line, its names on that same line, sorted so a rerun writes the same text.
+    rows = [
+        f'{json.dumps(path, ensure_ascii=False)}: '
+        + json.dumps(sorted(by_file[path]), ensure_ascii=False, separators=(', ', ': '))
+        for path in sorted(by_file)
+    ]
+    BASELINE.write_text('{\n' + ',\n'.join(rows) + '\n}\n', encoding='utf-8', newline='\n')
     print(f'baseline written: {name_count(by_file)} names in {len(by_file)} files')
 
 

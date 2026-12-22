@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from typing import Any, Callable, Iterable, Optional
 
 POLICY_VERSION = 'pulse.v1'
@@ -841,9 +841,11 @@ def _pulse_row_tx(c, agent_key: str, context_ref: str, now: float) -> dict:
 
 
 def ensure_row(store, agent_key: str, context_ref: str, at: Optional[float] = None) -> dict:
+    """The rhythm row of one agent in one context, created with its starting tier when new."""
+    key, context, now = str(agent_key), str(context_ref), _now(at)
     ensure(store)
     with store._Tx(store) as c:
-        return _pulse_row_tx(c, str(agent_key), str(context_ref), _now(at))
+        return _pulse_row_tx(c, key, context, now)
 
 
 # ------------------------------- signals (6.1, 6.3) -------------------------------
@@ -1634,19 +1636,26 @@ def set_max_tier(
         return len(agent_rows)
 
 
-def row(store, agent_key: str, context_ref: str) -> Optional[dict]:
+@contextmanager
+def _reader(store):
+    """A short-lived connection for reads, with the rhythm tables made first when missing."""
     ensure(store)
     with closing(store._conn()) as c:
+        yield c
+
+
+def row(store, agent_key: str, context_ref: str) -> Optional[dict]:
+    with _reader(store) as c:
         return _row(c, str(agent_key), str(context_ref))
 
 
 def rows(store, agent_key: str) -> list:
-    ensure(store)
-    with closing(store._conn()) as c:
-        cursor = c.execute(
+    """Every context row of one agent, ordered by context."""
+    with _reader(store) as c:
+        found = c.execute(
             'SELECT * FROM agent_pulse WHERE agent_key=? ORDER BY context_ref', (str(agent_key),)
-        )
-        return [dict(r) for r in cursor.fetchall()]
+        ).fetchall()
+    return [dict(r) for r in found]
 
 
 def _decoded_event(raw) -> dict:
@@ -2004,9 +2013,9 @@ def parse_when(value: Any, tz: Any = None) -> Optional[float]:
     UTC when tz is missing. Anything malformed: None."""
     from datetime import datetime, timezone
 
-    if isinstance(value, bool):
-        return None
     if isinstance(value, (int, float)):
+        if isinstance(value, bool):  # True/False are ints to Python, never a time
+            return None
         seconds = float(value)
         return seconds if seconds > 0 and math.isfinite(seconds) else None
     text = str(value or '').strip()

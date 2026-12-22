@@ -96,11 +96,9 @@ _CACHE_STALE_THIEU_MAX = 300
 _CACHE_MAX = 48
 
 _refreshing: set = set()  # cache keys with a background refresh in flight
-# (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
-_cache = {}
+_cache: dict[tuple, dict] = {}  # (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
 _cache_epoch = 0  # bumped by invalidate_cache(), so a discovery already running drops its result
-# connection id -> deque of call timestamps
-_rate = {}
+_rate: dict[str, deque] = {}  # connection id -> timestamps of its recent calls
 _IMAGE_SUFFIXES = {'.heic', '.bmp', '.webp', '.gif', '.jpeg', '.jpg', '.png'}
 
 
@@ -385,6 +383,14 @@ def _chars_per_token() -> float:
         return 3.0
 
 
+def _size_log_entries(log_file: Path):
+    """Each readable JSON line of one sizes log file; a torn or garbled line is passed over."""
+    with log_file.open('r', encoding='utf-8') as handle:
+        for line in handle:
+            with contextlib.suppress(ValueError):
+                yield json.loads(line)
+
+
 def result_size_stats(days: int = 7, top: int = 10):
     """Summarise the sizes log: how big connection results were and how much a model got.
 
@@ -402,18 +408,13 @@ def result_size_stats(days: int = 7, top: int = 10):
         try:
             if not log_file.exists():
                 continue
-            with log_file.open('r', encoding='utf-8') as handle:
-                for raw in handle:
-                    try:
-                        entry = json.loads(raw)
-                    except ValueError:
-                        continue
-                    stamp = str(entry.get('ts') or '')
-                    if entry.get('shape') not in wanted or stamp < cutoff:
-                        continue
-                    if not oldest or stamp < oldest:
-                        oldest = stamp
-                    _fold_size_line(entry, totals, per_source)
+            for entry in _size_log_entries(log_file):
+                stamp = str(entry.get('ts') or '')
+                if entry.get('shape') not in wanted or stamp < cutoff:
+                    continue
+                if not oldest or stamp < oldest:
+                    oldest = stamp
+                _fold_size_line(entry, totals, per_source)
         except OSError:
             continue
     # small results not yet flushed to the log
@@ -2668,6 +2669,15 @@ def _fill_native_sections(payload, matched) -> None:
         ]
 
 
+def _lazy_name_problem(name: str) -> str:
+    """Why `name` cannot be run through the lazy runner, or '' when it can be looked up."""
+    if name in (_LAZY_SEARCH, _LAZY_RUN):
+        return f"ERROR: '{name}' là meta-tool, không gọi qua {_LAZY_RUN}."
+    if name:
+        return ''
+    return f"ERROR: thiếu 'name'. Dùng {_LAZY_SEARCH} để tìm tên tool trước."
+
+
 def _lazy_run_args(args):
     """(tool arguments as a dict, error text) from naota_run_tool's `args` / `args_json`."""
     params = args or {}
@@ -2815,12 +2825,9 @@ class _LazyTier:
     async def run(self, args):
         name = str((args or {}).get('name') or '').strip()
         tool_args, problem = _lazy_run_args(args)
+        problem = problem or _lazy_name_problem(name)
         if problem:
             return problem
-        if not name:
-            return f"ERROR: thiếu 'name'. Dùng {_LAZY_SEARCH} để tìm tên tool trước."
-        if name in (_LAZY_SEARCH, _LAZY_RUN):
-            return f"ERROR: '{name}' là meta-tool, không gọi qua {_LAZY_RUN}."
         if name not in self.full_route:
             name, problem = self._resolve_name(name)
             if problem:
@@ -3455,11 +3462,12 @@ async def _discover_all_cached(
             pins_key=pins_key,
             pins=pins,
         )
+    stale = _cache_epoch != epoch  # invalidate_cache() ran while this discovery was dialling
     if task_scope is not None:
-        if _cache_epoch != epoch or current(vault_root) is not task_scope:
+        if stale or current(vault_root) is not task_scope:
             raise ScopeUnavailable('task_skill_discovery_changed')
         task_scope.manifests(lang)
-    elif _cache_epoch != epoch:
+    elif stale:
         # invalidate_cache() ran during the dial: the list may predate the change, so it goes to
         # this caller only and is not stored
         return tools_spec, route
@@ -3591,11 +3599,13 @@ def drop_bot_cache() -> int:
 def invalidate_cache() -> None:
     """After a connection is added, changed or removed: rebuild tool lists and close old sessions."""
     global _cache_epoch
+    # New epoch first: a discovery still dialling sees it and keeps its result to itself. Then
+    # whatever a discovery would trust: the store's last-seen mtime, the account connector list
+    # (stamped 0 so it is read again) and the stored tool lists.
     _cache_epoch += 1
-    _cache.clear()
     _STORE_MTIME.drop()
-    # reload the account connector list on the next discovery
     _ambient_cache['ts'] = 0.0
+    _cache.clear()
     with contextlib.suppress(Exception):
         untouched = _single_socket_unchanged()
         for item in [c for c in mcp_store.list_connections() if c['id'] not in untouched]:
@@ -3772,9 +3782,10 @@ def _ten_hien_brain(vault_root: 'str | Path') -> str:
     try:
         import brain_label
 
-        return brain_label.display(vault_root)
-    except Exception:
-        return Path(vault_root).name
+        shown = brain_label.display(vault_root)
+    except Exception:  # noqa: BLE001 - a label lookup must never break the hub
+        shown = None
+    return Path(vault_root).name if shown is None else shown
 
 
 def _broken_header_note(header_hong) -> str:
@@ -4170,6 +4181,14 @@ async def _handle_one_traced(msg, *args, **kwargs) -> 'dict | None':
         hub_trace.end(trace)
 
 
+async def _rpc_payload(request) -> tuple:
+    """(payload, True) for a body that parses as JSON, (None, False) for one that does not."""
+    try:
+        return await request.json(), True
+    except Exception:  # noqa: BLE001 - any unreadable body is a JSON-RPC parse error
+        return None, False
+
+
 async def tra_loi_jsonrpc(
     request,
     mode,
@@ -4200,9 +4219,8 @@ async def tra_loi_jsonrpc(
     docs_only = (mode or '').strip().lower() == chatbot_doc_tools.MODE
     if docs_only and vault_nguon != 'header':
         vault_root = None
-    try:
-        body = await request.json()
-    except Exception:
+    body, readable = await _rpc_payload(request)
+    if not readable:
         return JSONResponse(_rpc_error(None, -32700, 'parse error'), status_code=400)
     shared = (mode, include_plugins, include_ambient, vault_root, vault_nguon, vault_header_hong)
     options = dict(for_bot=for_bot, gate=gate, **_allowlist_kwargs(tool_allowlist))
@@ -4462,10 +4480,9 @@ def dat_codex_vault(extra_config: list, vault_root) -> list:
     The Telegram engine keeps one CodexCLI across turns; only appending would leave [A, B] after
     switching A -> B -> A and Codex takes the later value. The old quoted form is removed too."""
     stale_prefixes = (CODEX_VAULT_KEY + '=', 'mcp_servers.naota.http_headers."X-Naota-Vault"=')
-    extra_config[:] = [item for item in extra_config if not str(item).startswith(stale_prefixes)]
-    override = codex_vault_override(vault_root)
-    if override:
-        extra_config.append(override)
+    kept = [item for item in extra_config if not str(item).startswith(stale_prefixes)]
+    fresh = codex_vault_override(vault_root)  # '' when there is no brain to point at
+    extra_config[:] = kept + [fresh] if fresh else kept
     return extra_config
 
 

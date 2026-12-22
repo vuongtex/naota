@@ -95,17 +95,19 @@ _usage_flights: Dict[str, threading.Event] = {}  # team_id -> set once the summi
 _usage_lock = threading.Lock()
 
 
-def _usage_ttl(took_s: float) -> float:
-    """How long figures that took `took_s` to sum stay fresh (see the rules above)."""
-    return max(_USAGE_TTL_S, min(_USAGE_TTL_MAX_S, float(took_s) * _USAGE_COST_FACTOR))
-
-
 def _trim_usage_cache() -> None:
     """Drop the older half once the cache passes its cap. Caller holds _usage_lock."""
     if len(_usage_cache) > _USAGE_CACHE_CAP:
         oldest_first = sorted(_usage_cache.items(), key=lambda item: item[1][0])
         for team_key, _ in oldest_first[: _USAGE_CACHE_CAP // 2]:
             _usage_cache.pop(team_key, None)
+
+
+def _usage_ttl(took_s: float) -> float:
+    """How long figures that took `took_s` to sum stay fresh (see the rules above): the time spent
+    stretched by the cost factor, never under the floor nor over the ceiling."""
+    stretched = float(took_s) * _USAGE_COST_FACTOR
+    return min(max(stretched, _USAGE_TTL_S), _USAGE_TTL_MAX_S)
 
 
 def _team_usage_cached(team_id: str) -> dict:
@@ -150,70 +152,64 @@ def _claim_usage(team_id: str):
         has_waited = True
 
 
+# Shapes of the host callbacks, named once so the field list below reads as a table.
+_Getter = Callable[[], Any]
+_Hook = Optional[Callable[..., Any]]
+
+
 @dataclass
 class TeamApiDeps:
-    # dashboard brain name -> resolved path
-    brain_key: Callable[[str], str]
-    # () -> SessionStore
-    session_store: Callable[[], Any]
-    # () -> the Kanban TaskStore (kanban.sqlite3)
-    task_store: Callable[[], Any]
-    # () -> GoalStore, the agent identity registry
-    resonance_store: Callable[[], Any]
-    # root -> [{slug, name, ...}]
-    agents_meta: Callable[[str], list]
-    # (root, agent_key) -> {slug, name, system} or None
-    agent_info: Callable[[str, str], Optional[dict]]
-    # (team, agent_key, role) -> (engine, model, async callable)
-    engine_for: Callable[[dict, str, str], tuple]
-    # async: a WebSocket packet to every open tab
-    broadcast: Optional[Callable[[dict], Any]] = None
-    # async: (team session_id, text) -> the owner's inbox
-    notify: Optional[Callable[[str, str], Any]] = None
-    # ref -> mark the owner's notices filed under it as read, e.g. an answered approval (2026-11-18)
-    notice_done: Optional[Callable[[str], Any]] = None
+    """What the host (main.py) lends the team routes. Built with keywords only, so the order here is
+    free: the required lookups first, then optional hooks grouped by the part of the team that
+    uses them."""
+
+    # -- required: where things live and who the members are
+    brain_key: Callable[[str], str]  # dashboard brain name -> resolved path
+    session_store: _Getter  # the SessionStore
+    task_store: _Getter  # the Kanban TaskStore (kanban.sqlite3)
+    resonance_store: _Getter  # GoalStore, the agent identity registry
+    agents_meta: Callable[[str], list]  # root -> [{slug, name, ...}]
+    agent_info: Callable[[str, str], Optional[dict]]  # (root, agent_key) -> {slug, name, system} | None
+    engine_for: Callable[[dict, str, str], tuple]  # (team, agent_key, role) -> (engine, model, async fn)
+
+    # -- plumbing
     spawn: Callable[[Any], Any] = field(default=asyncio.ensure_future)
-    # None = STATE_DIR/team.sqlite3
-    store_path: Optional[Path] = None
-    # host operations for the leader's full-authority admin commands (T3)
-    admin: Any = None
-    # the machine owner's login name, shown as the team's creator
-    owner_name: Optional[Callable[[], str]] = None
-    # () -> agent_ledger.TeamCeiling, the shared turn ceiling (T2), or None
-    ceiling: Optional[Callable[[], Any]] = None
-    # () -> feedback_projector.FeedbackProjector (T2), or None
-    projector: Optional[Callable[[], Any]] = None
-    # () -> agent_judge.Judge (T3 part J), or None
-    judge: Optional[Callable[[], Any]] = None
-    # () -> agent_lessons.TeamLearning (T3 part L), or None
-    learning: Optional[Callable[[], Any]] = None
-    # result_ref -> pulse_contrib rows still in force (T4, long history)
-    contrib_reader: Optional[Callable[[str], list]] = None
-    # (team, attachments) -> [{name, path, image}]
-    attach: Optional[Callable[[dict, list], list]] = None
-    # team -> the documents/folder block of member turns
-    docs_block: Optional[Callable[[dict], str]] = None
-    # (brain_id, agent_key, query) -> the member's matching long-term memory (agent_recall.py)
-    recall_block: Optional[Callable[[str, str, str], str]] = None
-    # (team, files, caption) -> awaitable pinning a text description of the pictures in `files`,
-    # awaited before the member turns of that message (team turns read text only)
-    describe: Optional[Callable[[dict, list, str], Any]] = None
-    # host parts a department mandate needs (team_mandate.MandateEngine deps): brain_root,
-    # kanban_failures, mcp_status, run_test, open_job. None = mandates are stored, never observed.
-    mandate_deps: Optional[Callable[[], Any]] = None
-    # runs a `command_ok` acceptance check: (command, cwd) -> {ran, exit, output, error}
-    check_command: Optional[Callable[[str, Any], dict]] = None
-    # team -> Path of its brain, for acceptance product paths
-    brain_root: Optional[Callable[[dict], Any]] = None
-    # team -> pinned working folder, '' when none
-    work_dir: Optional[Callable[[dict], str]] = None
-    # (team, task) once a job closed as done
-    job_done: Optional[Callable[[dict, dict], Any]] = None
-    # (team, slugs) -> the skills named with /skill
-    skill_block: Optional[Callable[[dict, list], str]] = None
-    # reports a job Naota Core handed the team back where it was asked (main._notify_owner):
-    # (owner_chat, text, *, kind, label, source, ngan, brain, dedup) -> (ok, error), sync or async
-    report: Optional[Callable[..., Any]] = None
+    store_path: Optional[Path] = None  # None = STATE_DIR/team.sqlite3
+    owner_name: Optional[Callable[[], str]] = None  # machine owner's login, shown as team creator
+    admin: Any = None  # host operations behind the leader's full-authority commands (T3)
+
+    # -- talking back to the owner
+    broadcast: _Hook = None  # async (packet) -> every open tab
+    notify: _Hook = None  # async (team session_id, text) -> owner's inbox
+    notice_done: _Hook = None  # (ref) -> mark notices filed under it read (answered approval, 2026-11-18)
+    # (owner_chat, text, *, kind, label, source, ngan, brain, dedup) -> (ok, error), sync or async;
+    # where a job Naota Core handed the team is reported back (main._notify_owner)
+    report: _Hook = None
+
+    # -- shared ledgers and learning (T2 to T4); each a () -> object getter, or None
+    ceiling: _Hook = None  # agent_ledger.TeamCeiling, the shared turn ceiling
+    projector: _Hook = None  # feedback_projector.FeedbackProjector
+    judge: _Hook = None  # agent_judge.Judge (T3 part J)
+    learning: _Hook = None  # agent_lessons.TeamLearning (T3 part L)
+    contrib_reader: _Hook = None  # result_ref -> pulse_contrib rows still in force (T4)
+
+    # -- what a member turn is given to read
+    attach: _Hook = None  # (team, attachments) -> [{name, path, image}]
+    docs_block: _Hook = None  # team -> documents/folder block
+    recall_block: _Hook = None  # (brain_id, agent_key, query) -> matching long-term memory
+    skill_block: _Hook = None  # (team, slugs) -> the skills named with /skill
+    # (team, files, caption) -> awaitable pinning a text description of the pictures, awaited
+    # before the member turns of that message (team turns read text only)
+    describe: _Hook = None
+
+    # -- acceptance and mandates
+    # parts a department mandate needs (team_mandate.MandateEngine deps): brain_root,
+    # kanban_failures, mcp_status, run_test, open_job. None = mandates stored, never observed.
+    mandate_deps: _Hook = None
+    check_command: _Hook = None  # (command, cwd) -> {ran, exit, output, error} for `command_ok`
+    brain_root: _Hook = None  # team -> Path of its brain, for acceptance product paths
+    work_dir: _Hook = None  # team -> pinned working folder, '' when none
+    job_done: _Hook = None  # (team, task) once a job closed as done
 
 
 async def _json_body(request: Request) -> dict:
@@ -281,30 +277,38 @@ def _logged(label: str):
 class TeamApi:
     def __init__(self, deps: TeamApiDeps):
         self.deps = deps
-        # Built lazily: the store, the runner, the background loop and where it runs.
-        self._teams = self._runner = self._loop_task = None
-        self._loop = self._loop_thread = None
-        self._init_lock = threading.RLock()
-        self._bg: set = set()
+        # Nothing is opened up front. The store and runner appear on first use; the loop task, the
+        # event loop and its thread are noted once the dispatcher (or a route) starts running.
+        self._teams: Optional[team_store.TeamStore] = None
+        self._runner: Optional[TeamRunner] = None
+        self._loop_task: Optional[asyncio.Future] = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop_thread: Optional[int] = None
+        self._init_lock = threading.RLock()  # re-entrant: building the runner opens the store
+        self._bg: set = set()  # background futures kept alive until they finish
 
     def path(self) -> Path:
-        if self.deps.store_path:
-            return Path(self.deps.store_path)
-        import config as cfgmod
+        chosen = self.deps.store_path
+        if not chosen:
+            import config as cfgmod
 
-        return Path(cfgmod.STATE_DIR) / 'team.sqlite3'
+            chosen = Path(cfgmod.STATE_DIR) / 'team.sqlite3'
+        return Path(chosen)
 
     def exists(self) -> bool:
-        return self._teams is not None or self.path().is_file()
+        if self._teams is not None:
+            return True
+        return self.path().is_file()
 
     def teams(self) -> team_store.TeamStore:
         # Created lazily from worker threads (routes run through run_io): the lock keeps it to one
         # store, one runner and one accept_lock.
         with self._init_lock:
-            store = self._teams
-            if store is None:
-                store = self._teams = team_store.TeamStore(self.path())
-        return store
+            built = self._teams
+            if built is None:
+                built = team_store.TeamStore(self.path())
+                self._teams = built
+        return built
 
     def _spawn(self, value: Any) -> None:
         if not asyncio.iscoroutine(value):
@@ -422,14 +426,18 @@ class TeamApi:
     def guard(self):
         """The runner's output-acceptance lock (R3), for outside changes that invalidate team output
         (deleting an agent). With no team store there are no team turns, so nothing to lock."""
-        return self.runner().accept_lock if self.exists() else contextlib.nullcontext()
+        if not self.exists():
+            return contextlib.nullcontext()
+        return self.runner().accept_lock
 
     async def io(self, fn: Callable, *args, **kwargs) -> Any:
-        """Run a writing route's body on a worker thread (R5), cancelled the same way as the runner."""
-        self._loop, self._loop_thread = asyncio.get_running_loop(), threading.get_ident()
-        bound = self._runner
-        if bound is not None:
-            bound._bind_loop()
+        """Run a writing route's body on a worker thread (R5), cancelled the same way as the runner.
+        Notes the calling loop and thread first, so work spawned from the worker finds its way home."""
+        self._loop = asyncio.get_running_loop()
+        self._loop_thread = threading.get_ident()
+        rebind = getattr(self._runner, '_bind_loop', None)  # only a runner that exists already
+        if rebind is not None:
+            rebind()
         return await run_io(fn, *args, **kwargs)
 
     # ---- views ----
@@ -661,8 +669,8 @@ class TeamApi:
         if not hasattr(self, '_recovered'):
             self.prime()
         if not self.exists():
-            await self._judge_tick_without_teams()
-            return
+            # Private chats only, no team store yet: proactive waits still expire on time.
+            return await self._judge_tick_without_teams()
         runner = self.runner()
         if not self._recovered:
             await self._recover_once(runner)
@@ -689,7 +697,8 @@ class TeamApi:
         """Report jobs Naota Core handed a team back to the chat that asked, once per state worth
         telling (done, cancelled, stopped for the owner). A failed send is tried again next beat;
         the inbox copy is deduplicated."""
-        if self.deps.report is None:
+        reporter = self.deps.report
+        if reporter is None:
             return 0
         import team_dispatch
 
@@ -698,7 +707,7 @@ class TeamApi:
             accepted = False
             with _logged('[team core report]'):  # one bad channel never stops the team loop
                 said = await _settled(
-                    self.deps.report(
+                    reporter(
                         item['report_to'],
                         item['text'],
                         kind='report',
@@ -726,11 +735,12 @@ class TeamApi:
 
     async def loop(self) -> None:
         """The dispatch loop, every 5 seconds (spec 8.3)."""
+        pause = LOOP_EVERY_S
         while True:
             # A cancelled loop stops here: CancelledError is no Exception, _logged lets it through.
             with _logged('[team loop]'):
                 await self.tick()
-            await asyncio.sleep(LOOP_EVERY_S)
+            await asyncio.sleep(pause)
 
 
 class OpError(Exception):
@@ -739,7 +749,10 @@ class OpError(Exception):
 
     def __init__(self, code: int, vi: str, en: str, **extra):
         super().__init__(vi)
-        self.code, self.vi, self.en, self.extra = code, vi, en, extra
+        self.code = code  # HTTP status the route answers with
+        self.vi = vi
+        self.en = en
+        self.extra = extra  # more JSON fields for the refusal body
 
 
 _ARCHIVED_REASON = 'nhóm đã lưu trữ'
@@ -912,7 +925,8 @@ class TeamOps:
 
     def _refreshed(self, team_id: str) -> dict:
         """Tell open pages the team changed, then the row as it is now."""
-        self.api.runner()._state(team_id)
+        runner = self.api.runner()
+        runner._state(team_id)
         return self.api.teams().get(team_id)
 
     def set_leader(self, root: str, team_id: str, agent_key: Optional[str]) -> dict:

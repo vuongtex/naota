@@ -379,23 +379,28 @@ def _id_of(result: dict, key: str) -> str:
 
 
 class CodexHandle(warm_pool.Handle):
-    """A `codex app-server` whose thread is open, kept between the turns of one conversation."""
+    """A `codex app-server` whose thread is open, kept between the turns of one conversation.
+
+    `rpc` speaks JSON-RPC over the process pipes; `lane` (or None) is the hub turn key the process
+    was started with, released together with the process.
+    """
 
     kind = _POOL_KIND
 
     def __init__(self, proc, rpc: '_PipeClient', thread_id: str, lane=None):
-        self.proc = proc
-        self.rpc = rpc
-        self.thread_id = thread_id
-        self.lane = lane
+        self.proc, self.rpc = proc, rpc
+        self.thread_id, self.lane = thread_id, lane
 
     def alive(self) -> bool:
-        return self.proc.poll() is None
+        exit_code = self.proc.poll()
+        return exit_code is None
 
     async def close(self) -> None:
+        # The process goes first (it may still hold the key in a request), then the key.
         _close_proc(self.proc)
-        if self.lane is not None:
-            self.lane.close()
+        lane = self.lane
+        if lane is not None:
+            lane.close()
 
 
 def _close_proc(proc) -> None:
@@ -539,21 +544,23 @@ def _turn_key(cli, lane) -> Optional[str]:
     with contextlib.suppress(Exception):
         import turn_context
 
-        if lane is not None:
-            return f'{turn_context.CODEX_HEADER_KEY}="{lane.key}"'
-        return turn_context.codex_override()
+        if lane is None:
+            return turn_context.codex_override()
+        return '%s="%s"' % (turn_context.CODEX_HEADER_KEY, lane.key)
     return None
 
 
 def _lane_args(cli, lane) -> list[str]:
     """argv for a process that talks to the hub through `lane`. A lane whose arguments cannot be
     built (an unreadable profile raises Fallback) is closed before the error goes on."""
+    ok = False
     try:
-        return _args(cli, _turn_key(cli, lane))
-    except BaseException:
-        if lane is not None:
+        argv = _args(cli, _turn_key(cli, lane))
+        ok = True
+        return argv
+    finally:
+        if not ok and lane is not None:
             lane.close()
-        raise
 
 
 def _spawn(args: list[str], cwd: str, acct_home, tag: str = ''):

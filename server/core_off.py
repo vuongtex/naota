@@ -1,27 +1,30 @@
-"""Removal of capabilities bundled with Naota, recorded in STATE_DIR so the owner's choice sticks.
+"""The owner's list of built-in capabilities they removed, kept in STATE_DIR so it survives updates.
 
-Why a module of its own
------------------------
-When the store goes live, Naota should ship a small default core and let the owner add the plugins,
-skills and connectors they want. Nothing has been taken out yet, but the mechanism has to be in
-place before then, or removal would land later as a rushed patch.
+Purpose
+-------
+Once the store opens, Naota is meant to ship a lean default core and let each owner add the
+plugins, skills and connectors they want. Nothing has been pulled out yet; the mechanism exists
+now so that removal does not arrive later as a hurried patch.
 
-A single principle drives it: **a removal is part of the owner's data, not of the source tree.**
-Under Docker the code is read-only (``Dockerfile:81,112``), and on a native install ``git pull``
-overwrites it (``update.sh``), which leaves STATE_DIR as the one place a choice survives an update.
-Bundled plugins work the same way already: ``plugins_host`` records whether they are on in
-``STATE_DIR/plugins.json`` and leaves the app's ``plugin.yaml`` alone.
+Where the choice is kept
+------------------------
+A removal is the owner's data, not part of the source tree. Docker mounts the code read-only
+(``Dockerfile:81,112``) and a native install's ``git pull`` rewrites it (``update.sh``), so
+STATE_DIR is the only place a choice outlives an update. Bundled plugins already work this way:
+``plugins_host`` stores their on/off state in ``STATE_DIR/plugins.json`` and never edits the
+app's ``plugin.yaml``.
 
-Removing hides; it never deletes
---------------------------------
-A removed built-in leaves the main list, every engine and every prompt, while its file stays in
-the image. Deleting the actual file fails with ``EACCES`` under Docker, and on a native install the
-next ``git pull`` restores it; a thing that comes back by itself is worse than a thing turned off.
-In return it takes one click to bring back, and that is what makes removing safe.
+Hidden, not deleted
+-------------------
+A removed built-in disappears from the main list, from every engine and from every prompt, but
+its file stays in the image. Deleting the real file gives ``EACCES`` under Docker, and on a
+native install the next ``git pull`` brings it back; something that returns on its own is worse
+than something switched off. The flip side is that reinstalling is one click, which is what makes
+removal safe to offer.
 
-Removing a core connector does not touch the connections built from it: those belong to the owner
-and the connector is only their template. A connection left without its template is an orphan, and
-``mcp_store`` must refuse to dial it rather than quietly run it with default permissions.
+Connections made from a removed core connector are left alone: they are the owner's, and the
+connector was only their template. Such an orphaned connection must be refused by ``mcp_store``
+rather than quietly dialled with default permissions.
 """
 
 from __future__ import annotations
@@ -35,69 +38,66 @@ from config import STATE_DIR
 
 STORE = STATE_DIR / 'core-off.json'
 
-# The kinds of bundled capability that may be removed; each name is also its key in the JSON file.
+# Kinds of bundled capability that can be removed. Each one is also a top-level key of the file.
 LOAI = ('connectors',)
 
-_guard = threading.RLock()
-# Keyed on (mtime_ns, size), not the mtime by itself: a few file systems store whole seconds only,
-# and removing then reinstalling within the same second is the most common thing owners do. The
-# same reasoning as plugins_host.invalidate.
+_state_lock = threading.RLock()
+# The parsed file, remembered against (mtime_ns, size) of the file. The size is part of the key
+# because some file systems keep whole seconds only, and "remove, then reinstall a moment later"
+# is exactly what owners do most (plugins_host.invalidate reasons the same way).
 _cache: dict = {'sig': None, 'data': {}}
 
 
-def _stamp():
+def _file_signature():
+    """(mtime_ns, size) of the store file, or None when it cannot be stat'ed."""
     with contextlib.suppress(OSError):
         info = STORE.stat()
         return info.st_mtime_ns, info.st_size
 
 
-def _remember(stamp, removals: dict) -> dict:
-    _cache.update(sig=stamp, data=removals)
-    return removals
+def _clean_ids(raw) -> list:
+    unique = {str(item) for item in raw or []}
+    return sorted(item for item in unique if item.strip())
 
 
-def _normalise(values) -> list:
-    kept = {str(v) for v in values or []}
-    return sorted(v for v in kept if v.strip())
-
-
-def _parse_store() -> dict:
-    """Every kind's removed ids, unique and sorted; raises when the file is not a JSON object."""
-    loaded = json.loads(STORE.read_text(encoding='utf-8'))
-    if not isinstance(loaded, dict):
+def _load_file() -> dict:
+    """Removed ids per kind, de-duplicated and sorted. Raises if the file is not a JSON object."""
+    parsed = json.loads(STORE.read_text(encoding='utf-8'))
+    if not isinstance(parsed, dict):
         raise ValueError('gốc phải là object')
-    return {name: _normalise(loaded.get(name)) for name in LOAI}
+    return {kind: _clean_ids(parsed.get(kind)) for kind in LOAI}
 
 
 def _doc() -> dict:
-    with _guard:
-        stamp = _stamp()
-        if stamp is not None and stamp == _cache['sig']:
+    with _state_lock:
+        sig = _file_signature()
+        if sig is not None and sig == _cache['sig']:
             return _cache['data']
-        removals = {}
-        if stamp is not None:
+        data: dict = {}
+        if sig is not None:
             try:
-                removals = _parse_store()
+                data = _load_file()
             except Exception as exc:
-                # An unreadable file means nothing was removed, never that everything was: in
-                # doubt the owner should see every capability rather than an empty Naota.
+                # When the file cannot be read, treat it as "nothing removed", never as "all
+                # removed": in doubt the owner should see every capability, not an empty Naota.
                 print(f'[core_off] lỗi đọc {STORE.name}: {exc}', file=sys.stderr)
-        return _remember(stamp, removals)
+        _cache['sig'], _cache['data'] = sig, data
+        return data
 
 
 def signature():
-    """A value other caches fold into their own key.
+    """A value other caches mix into their own key.
 
-    ``mcp_catalog.load()`` caches on the mtime of its catalog file, which nobody edits, so without
-    this value a removed connector would never disappear from it."""
-    with _guard:
-        return _stamp()
+    ``mcp_catalog.load()`` caches by the mtime of its catalog file, which never changes, so
+    without this a removed connector would never drop out of the catalog."""
+    with _state_lock:
+        return _file_signature()
 
 
 def da_go(loai: str) -> set:
-    """The ids removed for one kind of capability."""
-    ids = _doc().get(loai) or ()
-    return set(ids)
+    """Ids removed for the kind ``loai``."""
+    removed = _doc().get(loai)
+    return set(removed) if removed else set()
 
 
 def la_da_go(loai: str, cid: str) -> bool:
@@ -105,19 +105,16 @@ def la_da_go(loai: str, cid: str) -> bool:
     return str(cid) in removed
 
 
-def _stage(path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding='utf-8')
+def _write_file(contents: dict) -> None:
+    """Save through a temp file and an atomic replace (the way plugins_host._write_state does).
 
-
-def _save(contents: dict) -> None:
-    """Write through a temp file and a replace, like plugins_host._write_state.
-
-    This file decides what the owner sees, so an interrupted write must not leave broken JSON."""
-    payload = json.dumps(contents, ensure_ascii=False, indent=1)
+    This file decides what the owner gets to see, so a write cut short must never leave broken
+    JSON behind."""
+    text = json.dumps(contents, ensure_ascii=False, indent=1)
     tmp = STORE.with_suffix('.json.tmp')
     try:
-        _stage(tmp, payload)
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding='utf-8')
         tmp.replace(STORE)
     except OSError as exc:
         print(f'[core_off] ghi {STORE.name}: {exc}', file=sys.stderr)
@@ -125,25 +122,25 @@ def _save(contents: dict) -> None:
 
 
 def dat(loai: str, cid: str, off: bool) -> bool:
-    """Remove (``off`` True) or bring back (``off`` False) one bundled capability; returns ``off``."""
+    """Remove (``off`` True) or reinstall (``off`` False) one bundled capability. Returns ``off``."""
     if loai not in LOAI:
         raise ValueError(f'loại không hợp lệ: {loai}')
-    wanted = str(cid or '').strip()
-    if not wanted:
+    target = str(cid or '').strip()
+    if not target:
         raise ValueError('thiếu id')
-    with _guard:
-        updated = {name: list(values) for name, values in _doc().items()}
-        for name in LOAI:
-            updated.setdefault(name, [])
-        ids = set(updated[loai])
-        (ids.add if off else ids.discard)(wanted)
-        updated[loai] = sorted(ids)
-        _save(updated)
-        # Drop the cached copy so the next read goes back to the file.
-        _remember(None, {})
+    with _state_lock:
+        current = _doc()
+        contents = {kind: list(current.get(kind) or []) for kind in LOAI}
+        for kind, ids in current.items():
+            contents.setdefault(kind, list(ids))
+        others = set(contents[loai]) - {target}
+        contents[loai] = sorted(others | {target} if off else others)
+        _write_file(contents)
+        # Forget the cached copy; the next read goes back to disk.
+        _cache['sig'], _cache['data'] = None, {}
+        # mcp_catalog trusts its last check for CHECK_S seconds, so nudge it.
         with contextlib.suppress(Exception):
             import mcp_catalog
 
-            # The catalog trusts its previous check for a short while (mcp_catalog.CHECK_S).
             mcp_catalog.invalidate()
         return off

@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="flag-icons-de" viewBox="0 0 640 480">
-  <path fill="#fc0" d="M0 320h640v160H0z"/>
-  <path fill="#000001" d="M0 0h640v160H0z"/>
-  <path fill="red" d="M0 160h640v160H0z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Deutschland">
+<title>Deutschland</title>
+<rect y="0" width="640" height="160" fill="#000000"/>
+<rect y="160" width="640" height="160" fill="#DD0000"/>
+<rect y="320" width="640" height="160" fill="#FFCE00"/>
 </svg>

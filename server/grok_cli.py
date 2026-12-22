@@ -145,12 +145,12 @@ def _not_installed_text() -> str:
 
 def _mark_env(env, tag):
     """Env with the tien_trinh_nen mark of turn `tag`; on any failure `env` comes back as is."""
-    try:
+    # The mark is a convenience; whatever goes wrong with it, the turn must still start.
+    with contextlib.suppress(Exception):
         from tien_trinh_nen import mark_env
 
         return mark_env(env, tag)
-    except Exception:  # the mark is a convenience, the turn must still start
-        return env
+    return env
 
 
 def _grok_env(home=None) -> dict:
@@ -1049,20 +1049,20 @@ class GrokCLI:
         instructions: Optional[str] = None,
     ):
         self.cli_path = find_grok_cli()
-        self.cwd = cwd or os.getcwd()
-        self.tag = tag
-        self.model = model
-        self.instructions = instructions
-        self.session_id = None  # set -> `--resume <id>`; None -> a fresh session
-        self.mode = 'full'
-        self.max_turns = 0  # 0 leaves it to the CLI
-        self.extra_args: list = []
-        # Thinking depth, set by main._cli_do_sau_khac; passed only when `co_effort` allows it.
-        self.effort = None
+        self.cwd = cwd if cwd else os.getcwd()
+        self.tag, self.model, self.instructions = tag, model, instructions
+        self.extra_args: list = []  # filled per turn, so never shared through the class
         # Wall-clock cap of one turn in seconds, 0 = none. Read it through `turn_cap()`.
         self.timeout = turn_cap_seconds()
-        # Folder of an extra plan account (plan_accounts.use); None = ~/.grok.
-        self.grok_home = None
+
+    # Defaults of the settings main assigns per turn; an instance assignment overrides them.
+    session_id = None  # a thread id -> `--resume <id>`; None -> a fresh session
+    mode = 'full'
+    max_turns = 0  # 0 leaves the limit to the CLI
+    # Thinking depth from main._cli_do_sau_khac; passed only when `co_effort` allows it.
+    effort = None
+    # Folder of an extra plan account (plan_accounts.use); None means ~/.grok.
+    grok_home = None
 
     def turn_cap(self) -> float:
         """Seconds this turn may really run, 0 for no limit."""
@@ -1074,7 +1074,9 @@ class GrokCLI:
         return 0.0 if co_co('--permission-mode') else NO_PERMISSION_FLAG_CAP
 
     def is_available(self) -> bool:
-        return self.cli_path is not None
+        """True when find_grok_cli located a binary at construction."""
+        found = self.cli_path
+        return found is not None
 
     def _build_args(
         self,

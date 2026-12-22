@@ -15,8 +15,10 @@ imports main: whatever is needed from it arrives through `deps`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import mimetypes
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -156,15 +158,17 @@ def _is_comment_thread(chat: dict) -> bool:
 
 
 def _sent_dir(conv_id: int) -> Path:
-    from config import STATE_DIR
+    """Folder that keeps copies of the files sent into chat `conv_id`, under the state dir."""
+    import config  # read on each call: tests point STATE_DIR somewhere temporary
 
-    return Path(STATE_DIR) / SENT_DIR_NAME / str(int(conv_id))
+    return Path(config.STATE_DIR).joinpath(SENT_DIR_NAME, str(int(conv_id)))
 
 
 def _store_sent_file(dest: Path, data: bytes) -> None:
     """Put one sent file in its chat's folder. It touches the disk, so the route calls it off the loop."""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(data)
+    os.makedirs(dest.parent, exist_ok=True)
+    with open(dest, 'wb') as handle:
+        handle.write(data)
 
 
 def _safe_name(name: str) -> str:
@@ -463,24 +467,41 @@ async def owner_reply(
 def _comment_of(c: dict, message_id: int) -> Optional[dict]:
     """Customer comment `message_id` of comment thread `c` as {"id", "name", "text"}, for a Reply under
     it; None when this is no comment thread, the id is missing, or it is not a customer comment."""
-    if not message_id or not conversations.is_comment_chat(c):
+    # An id that is not a number names no comment: the reply then goes under the thread, and the
+    # send itself must never fail over it.
+    try:
+        wanted = int(message_id or 0)
+    except (TypeError, ValueError):
         return None
+    if not wanted or not conversations.is_comment_chat(c):
+        return None
+    # With no comment found, the reply simply goes under the thread itself.
     try:
         rows = conversations.tin_nhan(int(c['id']), limit=500)
-    except Exception:  # noqa: BLE001 - without a target the reply simply goes under the thread
-        return None
-    found = None
-    for row in rows:
-        if int(row.get('id') or 0) == int(message_id):
-            found = row
-            break
-    if not found or found.get('sender_type') != 'customer':
+    except Exception:  # noqa: BLE001
+        rows = []
+    found = next((row for row in rows if int(row.get('id') or 0) == wanted), None)
+    if found is None or found.get('sender_type') != 'customer':
         return None
     external_id = str(found.get('external_message_id') or '')
     if not external_id:
         return None
     words = ' '.join(str(found.get('text') or '').split())
     return {'id': external_id, 'name': str(found.get('sender_name') or ''), 'text': words[:160]}
+
+
+def _filed_by_bot(c: dict, msgs, txt: str, last: Optional[dict]) -> bool:
+    """Let the chatbot runtime file a reply that was just sent as the bot's own. False when this
+    chat has no bot, the hooks are missing, or filing failed; the caller then records it plainly.
+    The message already went out, so a filing error must never read as a failed send."""
+    done, meta_of = _DEPS.manual_done, _DEPS.manual_meta
+    if not (c.get('bot_id') and done and meta_of):
+        return False
+    try:
+        done(c, msgs, txt, meta_of(c, last or {}))
+    except Exception:  # noqa: BLE001
+        return False
+    return True
 
 
 async def rename_conversation(conv_id: int, name: str) -> dict:
@@ -624,12 +645,14 @@ def _hesitant() -> list:
     """Groups where the bot considered speaking during the last 24 hours and then kept quiet (from the
     reply-policy store). A broken or missing store gives []: the filter loses that part, the inbox
     keeps working."""
+    day_ago = time.time() - 86400
     try:
         import chatbot_reply_policy_store as policy_store
 
-        return policy_store.hesitant_chats(time.time() - 86400)
+        chats = policy_store.hesitant_chats(day_ago)
     except Exception:  # noqa: BLE001
-        return []
+        chats = []
+    return chats
 
 
 def _bot_silence(conv: dict, msgs: list):
@@ -2062,11 +2085,11 @@ def register(app, deps: ConversationsDeps):
                 'Change it in the bot settings.',
             )
             return JSONResponse(refusal, status_code=400)
-        if _DEPS.drop_pending:
-            try:
-                _DEPS.drop_pending(bot_id, chat_id)
-            except Exception:  # noqa: BLE001
-                pass
+        # Replies queued under the old A.I. for this chat are dropped; failing that is harmless.
+        drop = _DEPS.drop_pending
+        if drop:
+            with contextlib.suppress(Exception):
+                drop(bot_id, chat_id)
         return {'ok': True, 'conversation': _detail_with_state(conv_id)}
 
     @router.post('/conversations/{conv_id}/reply-when')
@@ -2228,14 +2251,7 @@ def register(app, deps: ConversationsDeps):
         if not ok:
             failed = {'ok': False, 'code': 'send_failed', 'error': error or _not_sent_text()}
             return JSONResponse(failed, status_code=400)
-        recorded = False
-        if c.get('bot_id') and _DEPS.manual_done and _DEPS.manual_meta:
-            try:
-                _DEPS.manual_done(c, msgs, txt, _DEPS.manual_meta(c, last or {}))
-                recorded = True
-            except Exception:  # noqa: BLE001 - it went out; a failed record must not look like a failed send
-                recorded = False
-        if not recorded:
+        if not _filed_by_bot(c, msgs, txt, last):
             conversations.ghi_su_kien(
                 {
                     **_record_fields(c),

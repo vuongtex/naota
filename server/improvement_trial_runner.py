@@ -33,6 +33,7 @@ class _RunFailure(Exception):
     """A run stopped for a known reason; `reason` becomes the abort reason of the attempt."""
 
     def __init__(self, reason):
+        super().__init__(reason)
         self.reason = reason
 
 
@@ -781,26 +782,26 @@ class TrialRunner:
             raise ValueError('trial_host_dependencies_required')
         if checker_registry is not None and not isinstance(checker_registry, Mapping):
             raise ValueError('invalid_checker_registry')
+        # Set only by for_qualification; a plain runner never touches qualification state.
+        self._qualification = None
+        self.checker_registry = dict(checker_registry or {})
         self.trials = trials
         self.context_loader = context_loader
         self.live_guard = live_guard
         self.adapter_factory = adapter_factory
         self.recorder_factory = recorder_factory
-        self.checker_registry = dict(checker_registry or {})
-        self._qualification = None
 
     @classmethod
     def for_qualification(cls, session, admission):
         from improvement_qualification_session import QualificationSession
 
-        if cls is not TrialRunner or type(session) is not QualificationSession:
+        exact_types = cls is TrialRunner and type(session) is QualificationSession
+        if not exact_types:
             raise TypeError('concrete_qualification_session_required')
         session._assert_trial_owner(admission, session.principal)
         session._require_preflight()
-        host = admission.host
-        runner = cls(
-            admission.trials, context_loader=host.context_loader, live_guard=host.live_guard
-        )
+        hooks = {'context_loader': admission.host.context_loader, 'live_guard': admission.host.live_guard}
+        runner = cls(admission.trials, **hooks)
         runner._qualification = session
         return runner
 
@@ -839,25 +840,27 @@ class TrialRunner:
         if boundary is not None and boundary._owner_state != 'DETACHED':
             raise RuntimeError('qualification_native_owners_unsettled')
         handles = held['lifetime'][0]
-        if handles is None:
+        if handles is not None:
+            # A live workspace: tear it down, then prove it is gone before forgetting the key.
+            await self._release_workspace(key, handles)
+            await self._prove_cleanup(key, query, boundary, handles)
+        else:
             await _settled_call(self.trials.cleanup_terminal, session.principal, key[0])
-            session._attempt_resources.pop(key, None)
-            return
-        await self._release_workspace(key, handles)
-        if boundary is not None:
+        session._attempt_resources.pop(key, None)
+
+    async def _prove_cleanup(self, key, query, boundary, handles):
+        """With a native boundary record a cleanup receipt; without one ask the workspace."""
+        if boundary is None:
+            receipt = query['receipt'] if query is not None else None
+            if not await _settled_call(self.trials.workspace.cleanup_proven, *key, receipt):
+                raise RuntimeError('qualification_workspace_unsettled')
+        else:
             from improvement_qualification_results import _CleanupReceipt
 
-            query['cleanup'] = await _settled_call(
-                _CleanupReceipt._from_runner, self, query, handles
-            )
-        else:
-            receipt = None if query is None else query['receipt']
-            proven = await _settled_call(self.trials.workspace.cleanup_proven, *key, receipt)
-            if not proven:
-                raise RuntimeError('qualification_workspace_unsettled')
-        if any(not handle.closed for handle in handles):
+            receipt_call = _CleanupReceipt._from_runner
+            query['cleanup'] = await _settled_call(receipt_call, self, query, handles)
+        if not all(handle.closed for handle in handles):
             raise RuntimeError('qualification_lifetime_unsettled')
-        session._attempt_resources.pop(key, None)
 
     async def _hand_cleanup_to_finalizer(self, session, key, held, me):
         earlier = held['finalizer']
@@ -881,12 +884,17 @@ class TrialRunner:
             raise swallowed
 
     async def _release_workspace(self, key, handles):
+        """Remove the attempt folder; the execution handles are released whatever happens."""
+        workspace = self.trials.workspace
+        removal_failed = False
         try:
-            await _settled_call(self.trials.workspace.cleanup, *key)
+            await _settled_call(workspace.cleanup, *key)
         except Exception:
-            raise WorkspaceCleanupError() from None
+            removal_failed = True
         finally:
-            await _settled_call(self.trials.workspace.release_execution, handles)
+            await _settled_call(workspace.release_execution, handles)
+        if removal_failed:
+            raise WorkspaceCleanupError()
 
     async def _response(self, principal, identifier):
         row = await asyncio.to_thread(self.trials.get, principal, identifier)
@@ -1058,18 +1066,13 @@ class TrialRunner:
         )
 
     async def _run_claimed(self, principal, trial_id, claimed, on_claimed, lifetime):
-        if on_claimed is not None:
-            try:
+        try:
+            if on_claimed is not None:
                 on_claimed(IC._frozen(claimed))
-            except BaseException:
-                await _settled_call(
-                    self.trials.abort,
-                    principal,
-                    trial_id,
-                    expected_generation=claimed['generation'],
-                    lease_token=claimed['lease_token'],
-                    reason='runner_failed',
-                )
-                raise
+        except BaseException:
+            # The claim callback failed: give the lease back as a runner failure, then re-raise.
+            fence = {'expected_generation': claimed['generation'], 'lease_token': claimed['lease_token']}
+            await _settled_call(self.trials.abort, principal, trial_id, reason='runner_failed', **fence)
+            raise
         attempt = _ClaimedAttempt(self, principal, trial_id, claimed)
         return await attempt.drive(lifetime)

@@ -1,97 +1,76 @@
 # Vòng cải tiến của Naota Core: một vòng, nhiều núm
 
-Spec viết ngày 10/11/2026, đi tiếp sau `2026-11-so-diem-viec-nen-spec.md`. Chủ repo yêu cầu: "đề xuất cải tiến cùng
-Naota Core để có khả năng tự động scale và không ảnh hưởng đến performance, trở thành cả một hệ thống tự cải tiến theo
-thời gian và cách dùng của người sử dụng".
+Bản spec này có từ ngày 10/11/2026 và nối tiếp `2026-11-so-diem-viec-nen-spec.md`. Nó bắt đầu từ lời chủ repo: "đề xuất cải tiến cùng Naota Core để có khả năng tự động scale và không ảnh hưởng đến performance, trở thành cả một hệ thống tự cải tiến theo thời gian và cách dùng của người sử dụng".
 
-Nguyên tắc: không phần nào của Naota tự mang theo bộ máy tự điều chỉnh riêng. Phần nào muốn tự cải tiến thì **đăng ký
-một núm chỉnh** với Naota Core, và Naota Core chạy cùng một vòng cho mọi núm.
+Ý chính rất gọn. Không phần nào của Naota được tự xây bộ máy chỉnh riêng cho mình. Phần nào cần tự cải tiến thì **đăng ký một núm chỉnh** với Naota Core. Sau đó Naota Core cho mọi núm chạy chung một vòng.
 
-Mục 1 đến 5 là phần ĐÃ LÀM. Mục 6 là phần chưa làm.
+Phần đã xong nằm ở mục 1 đến 5. Phần còn treo nằm ở mục 6.
 
-## 1. Núm chỉnh và vòng chạy (`server/core_loop.py`)
+## 1. Các núm và vòng tự chỉnh (`server/core_loop.py`)
 
-Một núm khai: mã, tên, khoảng giá trị, mặc định, cách đọc, cách ghi, và tuỳ chọn một **luật** (mã thuần, nhìn các
-con số phần đó vốn đã ghi, trả về giá trị đề nghị kèm lý do).
+Khi đăng ký, một núm nêu rõ mã, tên, khoảng giá trị cho phép, giá trị mặc định, cách đọc và cách ghi giá trị. Núm có thể kèm một **luật**, nếu muốn. Luật là mã thuần: nó xem những con số mà phần đó đã tự ghi sẵn, rồi trả về giá trị nên dùng cùng lý do.
 
-Vòng làm phần còn lại, giống nhau cho mọi núm:
+Mọi việc còn lại do vòng lo, và vòng đối xử với núm nào cũng như nhau:
 
 | Luật của vòng | Vì sao |
 |---|---|
-| Luật chỉ dời núm MỘT bước mỗi lần, không bao giờ ra ngoài khoảng | Không có cú nhảy lớn dựa trên vài con số |
-| Mỗi núm bị luật dời nhiều nhất một lần mỗi ngày | Hai lần dời không đuổi nhau |
-| Núm chủ đang tự giữ (`frozen`) thì luật không đụng | Lựa chọn tay luôn thắng |
-| Mỗi lần dời ghi lại ai dời, vì sao, từ đâu sang đâu, và báo một lần | Giải thích được |
-| Hoàn lại bằng mã số; sau khi hoàn lại, luật để yên núm đó 14 ngày | Không làm lại ngay điều chủ vừa bỏ |
-| Giá trị chủ đặt bằng lời (`naota_tune op=set`) thì luật để yên núm đó 30 ngày, qua cả lần khởi động lại | Điều chủ nói phải đứng vững |
-| Một luật lỗi không làm dừng luật khác | Vòng không chết vì một phần |
+| Mỗi lần, luật chỉ đẩy núm đi đúng MỘT bước, và núm luôn nằm trong khoảng cho phép | Vài con số lẻ không đủ để gây ra một cú nhảy lớn |
+| Trong một ngày, luật dời một núm tối đa một lần | Lần dời sau không đuổi theo lần dời trước |
+| Khi chủ đang tự giữ núm (`frozen`), luật không chạm vào | Chủ chọn tay thì chủ thắng |
+| Lần dời nào cũng được ghi lại: ai dời, lý do, giá trị cũ và mới; chủ được báo đúng một lần | Lúc nào cũng giải thích được |
+| Chủ hoàn lại một lần dời bằng mã số của nó; từ lúc đó luật bỏ qua núm này 14 ngày | Điều chủ vừa gạt đi không bị làm lại ngay |
+| Chủ nói một giá trị trong chat (`naota_tune op=set`) thì luật bỏ qua núm đó 30 ngày, kể cả khi máy khởi động lại giữa chừng | Lời chủ đã nói phải giữ được |
+| Luật này hỏng thì các luật kia vẫn chạy | Một phần lỗi không kéo cả vòng chết theo |
 
-Ba loại tác nhân, theo chi phí tăng dần:
+Có ba loại tác nhân, xếp từ rẻ đến đắt:
 
-- `rule`: mã nhìn các bộ đếm (`core_loop.tick`, 10 phút một lần, ở luồng phụ). Không gọi model.
-- `core`: Naota Core đề nghị sau khi suy xét, trong hạn mức ngày của chính nó. **Chưa làm** (mục 6).
-- `owner`: lời chủ nói trong chat (`naota_tune op=set`). Luôn thắng, được nhảy nhiều bước.
+- `rule`: đoạn mã đọc các bộ đếm, chạy trong `core_loop.tick` ở luồng phụ, cứ 10 phút một lần. Không dùng tới model.
+- `core`: Naota Core tự suy xét rồi đề nghị, trong hạn mức mỗi ngày của nó. **Chưa làm** (xem mục 6).
+- `owner`: điều chủ nói trong chat (`naota_tune op=set`). Tác nhân này luôn thắng và được nhảy qua nhiều bước một lúc.
 
-Sổ điểm việc nền là họ núm đầu tiên (mỗi việc một núm, luật riêng là `job_scorecard.step`). Nó giữ bảng riêng vì dời
-sau từng lần chạy; `status` và `undo` của vòng hiển thị và hoàn lại cả hai, nên chủ thấy một danh sách duy nhất. Mã thay
-đổi dạng số là của sổ điểm, dạng `k12` là của núm.
+Họ núm đầu tiên chính là sổ điểm việc nền. Mỗi việc nền là một núm, và luật riêng của nó là `job_scorecard.step`. Sổ điểm vẫn giữ bảng của riêng nó, vì nó dời sau mỗi lần chạy chứ không theo nhịp của vòng. Dù vậy, `status` và `undo` của vòng đọc và hoàn lại được cả hai nguồn, nên chủ chỉ phải xem một danh sách. Cách phân biệt: mã thay đổi chỉ gồm số là của sổ điểm, còn mã kiểu `k12` là của núm.
 
-## 2. Núm đầu tiên không phải model: `learn.min_turns`
+## 2. `learn.min_turns`: núm đầu tiên không chọn model
 
-Số lượt đáng học phải có trong hàng chờ trước khi một mẻ tự học tự động được mở. Khoảng 1 đến 4, mặc định 1.
+Núm này quy định hàng chờ phải gom đủ bao nhiêu lượt đáng học thì mới mở một mẻ tự học tự động. Giá trị nằm từ 1 đến 4, mặc định là 1.
 
-- Bằng chứng: mỗi mẻ tự động ghi 1 (học ra được ít nhất một thứ) hoặc 0 (không ra gì) vào một danh sách 12 mẻ gần
-  nhất (`learn_config.json`, `_state.yield`). Mẻ chủ bấm tay không tính.
-- Luật (`learn.LearnFeature.min_turns_rule`): cần ít nhất 6 mẻ. Từ ba phần tư trở lên là mẻ rỗng thì tăng một; từ ba
-  phần tư trở lên là mẻ có ích và núm đang cao hơn mặc định thì giảm một. Sau mỗi lần dời, bằng chứng tính lại từ đầu.
-- Không mất gì: lượt chưa đủ ngưỡng vẫn nằm trong hàng chờ và được học cùng các lượt sau. Câu "ghi nhớ giúp" và mốc
-  chờ tối đa 2 giờ bỏ qua núm này.
+- Bằng chứng: sau mỗi mẻ tự động, Naota ghi 1 nếu mẻ đó học được ít nhất một điều, ghi 0 nếu không được gì. Danh sách chỉ giữ 12 mẻ mới nhất, nằm ở `_state.yield` trong `learn_config.json`. Mẻ do chủ bấm tay thì không được ghi vào.
+- Luật (`learn.LearnFeature.min_turns_rule`): khi chưa đủ 6 mẻ, luật im lặng. Nếu ít nhất ba phần tư số mẻ là rỗng, núm tăng một. Nếu ít nhất ba phần tư số mẻ có ích và núm đang ở trên mức mặc định, núm giảm một. Mỗi lần núm dời, danh sách bằng chứng bị xoá trắng để đếm lại từ đầu.
+- Không lượt nào bị bỏ: lượt chưa đủ ngưỡng thì vẫn nằm chờ, rồi được học chung với những lượt đến sau. Khi chủ nói "ghi nhớ giúp", hoặc khi đã chờ tới mốc tối đa 2 giờ, núm này không có tác dụng.
 
-Ý nghĩa: người hay hỏi nhanh một hai câu số liệu thì mẻ học thường rỗng, Naota tự thôi mở mẻ cho những cuộc như vậy.
-Người hay bàn chuyện dài thì núm ở yên mức 1.
+Hiệu quả ngoài đời: ai hay hỏi nhanh một hai câu về số liệu thì mẻ học thường rỗng, nên Naota tự bớt mở mẻ cho kiểu trò chuyện đó. Ai hay trao đổi dài thì núm cứ đứng ở mức 1.
 
-## 3. Tín hiệu mới: ghi nhớ bị chủ xoá
+## 3. Thêm một tín hiệu: chủ xoá ghi nhớ
 
-`memory_control.forget_memory` báo cho người nghe (`on_forget`) kèm cờ `learned`: ghi nhớ đó do vòng tự học viết
-(`origin: naota-learned`) hay do chủ hoặc một lượt chat viết. Ghi nhớ Naota tự học mà chủ xoá thì tính một lần "hỏng do
-model" cho việc `learn` trong sổ điểm, nên mẻ học kế tiếp chạy model cao hơn một bậc. Ghi nhớ chủ tự viết bị xoá thì
-không nói gì về người học.
+Khi xoá một ghi nhớ, `memory_control.forget_memory` gọi người nghe (`on_forget`) và gửi kèm cờ `learned`. Cờ này cho biết ghi nhớ đó do vòng tự học tạo ra (`origin: naota-learned`), hay do chủ hoặc một lượt chat tạo ra.
+
+Chủ xoá một ghi nhớ Naota tự học thì sổ điểm ghi cho việc `learn` một lần "hỏng do model". Nhờ vậy mẻ học sau sẽ chạy model cao hơn một bậc. Còn ghi nhớ bị xoá mà do chủ tự viết thì việc đó không nói lên điều gì về người học.
 
 ## 4. Bài học về cách học do Naota Core giữ
 
-- Lưu trong kho bài học có phạm vi sẵn có (`agent_lessons`), là bài học của Naota Core ở brain đó, phạm vi `*`, gắn
-  nhãn `learning` để phân biệt với bài học về cách nói chuyện.
-- Chủ dặn bằng lời: `naota_tune op=teach {text}` ("đừng ghi doanh thu từng ngày thành ghi nhớ").
-- Mỗi mẻ tự học đọc các bài học này ĐẦU TIÊN, trước hướng dẫn có sẵn (`LearnDeps.learning_lessons`).
-- Xem và thu hồi như bài học của mọi trợ lý: `naota_memory op=lessons|lesson_revoke agent=naota-core`. Naota Core
-  được thêm vào danh sách trợ lý của tool đó.
-- Khối vai trò của Naota Core (`system/agents/naota-core.md`) thêm một dòng: việc nền và tự học đi qua `naota_tune`.
-  Dòng này chỉ có trong lượt chat với Naota Core, không vào prompt của lượt chat thường.
+- Chỗ lưu là kho bài học có phạm vi đã có từ trước (`agent_lessons`). Đó là bài học của Naota Core trong brain đó, phạm vi `*`, mang nhãn `learning` để tách khỏi các bài học về cách nói chuyện.
+- Chủ dặn bằng lời qua `naota_tune op=teach {text}`, ví dụ: "đừng ghi doanh thu từng ngày thành ghi nhớ".
+- Mẻ tự học nào cũng đọc những bài học này TRƯỚC TIÊN, rồi mới tới phần hướng dẫn có sẵn (`LearnDeps.learning_lessons`).
+- Muốn xem hay thu hồi thì làm giống bài học của bất kỳ trợ lý nào: `naota_memory op=lessons|lesson_revoke agent=naota-core`. Danh sách trợ lý của tool đó nay có thêm Naota Core.
+- Khối vai trò của Naota Core (`system/agents/naota-core.md`) có thêm một dòng, nói rằng việc nền và tự học đi qua `naota_tune`. Dòng này chỉ có mặt khi chat với Naota Core. Prompt của lượt chat thường không chứa nó.
 
-## 5. Hiệu năng
+## 5. Tốc độ và tài nguyên
 
-- Không lượt gọi model nào được thêm. Vòng chỉ có mã.
-- `tick` chạy 10 phút một lần ở luồng phụ; luật chỉ đọc bộ đếm có sẵn, không quét lịch sử.
-- Một lần dời ghi một dòng SQLite (cùng tệp với sổ điểm).
-- Bài học về cách học được đọc một lần mỗi mẻ học, ở luồng phụ.
-- Lượt chat không đi qua vòng này.
+- Vòng chỉ gồm mã, nên không thêm một lượt gọi model nào.
+- `tick` chạy ở luồng phụ, mỗi 10 phút một lần. Luật chỉ đọc những bộ đếm đã có, không lục lại lịch sử.
+- Mỗi lần dời tốn đúng một dòng SQLite, ghi chung tệp với sổ điểm.
+- Bài học về cách học được đọc một lần cho mỗi mẻ học, cũng ở luồng phụ.
+- Lượt chat hoàn toàn không đi qua vòng này.
 
-## 6. Chưa làm
+## 6. Phần còn để lại
 
-1. **Tác nhân `core`: Naota Core suy xét bằng model mạnh.** Cắm vào nhịp sẵn có của Naota Core như một loại lý do mới
-   (`agent_pulse_host.register_reason_handler`), dùng chung hạn mức 6 lượt mỗi ngày với ưu tiên thấp nhất. Đọc báo cáo
-   gọn từ sổ điểm, các núm và nhật ký học; được đề nghị vài thay đổi trong danh sách núm đã đăng ký và viết bài học về
-   cách học bằng lời; mỗi đề nghị dẫn bằng chứng. Cần vài ngày dữ liệu thật từ mục 1 đến 4 mới đáng một lượt gọi model.
-2. **Tự hoàn tác theo số đo.** Vòng tự soát của chatbot hoàn tác cả lần soát khi tỉ lệ sai tệ đi. Núm ở đây chưa có số
-   đo chung kiểu đó; hiện dựa vào bước nhỏ, nhịp một ngày và việc chủ hoàn lại.
-3. **Thêm núm:** mức suy nghĩ của từng việc nền, ghi nhớ nào luôn nạp, bật lại học skill khi thấy quy trình lặp lại.
-   Núm "công cụ ghim sẵn theo brain" ĐÃ LÀM ở bước kế, xem `2026-11-ghim-cong-cu-theo-brain-spec.md`.
-4. **Thêm tín hiệu:** cảm xúc chủ thả vào kết quả việc nền, tin nhắn kế tiếp của chủ sau một kết quả, gợi ý câu tiếp
-   theo có được dùng không.
-5. **Chuyển hai vòng sẵn có về chung vòng này:** mức thông báo (`notify_policy`) và ngưỡng lên tiếng của chatbot
-   (`chatbot_reply_policy_review`).
+1. **Tác nhân `core`: Naota Core suy xét bằng model mạnh.** Phần này sẽ gắn vào nhịp có sẵn của Naota Core, dưới dạng một loại lý do mới (`agent_pulse_host.register_reason_handler`). Nó dùng chung hạn mức 6 lượt mỗi ngày và đứng ở mức ưu tiên thấp nhất. Nó đọc một bản báo cáo gọn lấy từ sổ điểm, các núm và nhật ký học. Nó được phép đề nghị vài thay đổi, nhưng chỉ với các núm đã đăng ký, và được viết bài học về cách học bằng lời. Đề nghị nào cũng phải dẫn bằng chứng. Chỉ khi mục 1 đến 4 đã gom được vài ngày dữ liệu thật thì một lượt gọi model mới đáng tiền.
+2. **Tự hoàn tác theo số đo.** Vòng tự soát của chatbot biết hoàn tác cả lần soát khi tỉ lệ sai xấu đi. Các núm ở đây chưa có một số đo chung như thế. Hiện tại chúng chỉ dựa vào bước dời nhỏ, nhịp một ngày và việc chủ tự hoàn lại.
+3. **Thêm núm:** mức suy nghĩ cho từng việc nền, những ghi nhớ luôn được nạp, và bật lại việc học skill khi thấy một quy trình lặp lại. Riêng núm "công cụ ghim sẵn theo brain" thì ĐÃ LÀM ở bước sau, xem `2026-11-ghim-cong-cu-theo-brain-spec.md`.
+4. **Thêm tín hiệu:** cảm xúc chủ thả vào kết quả việc nền, tin nhắn chủ gửi ngay sau một kết quả, và câu gợi ý tiếp theo có được chủ dùng hay không.
+5. **Gom hai vòng đang có về chung vòng này:** mức thông báo (`notify_policy`) và ngưỡng lên tiếng của chatbot (`chatbot_reply_policy_review`).
 
-## 7. Chưa kiểm trên máy thật
+## 7. Phần chưa thử trên máy thật
 
-- Model chat có gọi `naota_tune op=teach` khi chủ dặn một điều về cách học không.
-- Tỉ lệ mẻ học rỗng thực tế là bao nhiêu, tức núm `learn.min_turns` có dời hay không.
+- Khi chủ dặn một điều về cách học, model chat có thật sự gọi `naota_tune op=teach` hay không.
+- Ngoài thực tế, tỉ lệ mẻ học rỗng là bao nhiêu, nghĩa là núm `learn.min_turns` có bao giờ dời không.

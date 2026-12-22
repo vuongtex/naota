@@ -1,46 +1,49 @@
 name: CI
 
-# Khi nào CI chạy. Mỗi dòng dưới đây có lý do riêng, đừng tỉa bớt.
+# Ba cửa vào của CI. Cửa nào cũng có việc riêng, bớt một cửa là có loại commit không ai kiểm.
 on:
   push:
-    # main: mọi commit lên main đều được kiểm.
-    # claude/**: phiên Claude Code đẩy commit lên nhánh trước, lúc đó chưa có PR nên sự kiện
-    # pull_request không bắt được. Mở PR sau thì GitHub có khi không tạo run cho commit đã có
-    # sẵn, phải vào Actions bấm tay. Nghe push trên tiền tố này là commit lên tới đâu kiểm tới đó.
-    # Nhánh vừa có PR vừa push sẽ chạy hai lượt. Không sao: repo công khai không tốn phút, và
-    # hai lượt xanh dễ đọc hơn một lượt bị huỷ ngang.
+    # main: commit nào lên main cũng phải qua kiểm tra.
+    # claude/**: phiên Claude Code đẩy nhánh lên trước khi mở PR. Lúc đó chưa có PR, nên sự kiện
+    # pull_request chưa có gì để bắt; mà khi PR mở ra sau, GitHub nhiều lần không tạo lượt chạy
+    # cho commit đã nằm sẵn trên nhánh, ai đó phải vào Actions chạy tay. Nghe push ở tiền tố này
+    # thì nhánh vừa lên là được kiểm ngay.
+    # Hệ quả: nhánh claude/ có PR sẽ chạy hai lượt cho cùng commit. Chấp nhận được, repo công
+    # khai không bị tính phút, và hai lượt cùng xanh vẫn dễ đọc hơn một lượt bị huỷ giữa chừng.
     branches: [ main, 'claude/**' ]
-  # Không được bỏ. PR gửi từ fork không tạo sự kiện push ở repo này, chỉ pull_request bắt được.
-  # Repo có hơn 100 fork, bỏ dòng này là người ngoài gửi PR không còn ai kiểm.
+  # Giữ nguyên. PR gửi từ fork không phát ra sự kiện push nào ở repo này, chỉ pull_request thấy
+  # được nó. Repo đã có trên 100 fork, mất dòng này là PR của người ngoài đi thẳng, không ai kiểm.
   pull_request:
-  # Nút chạy tay trong Actions: cho nhánh không mang tiền tố claude/, hoặc để chạy lại một
-  # commit cũ mà không cần đẩy thêm commit.
+  # Chạy tay từ tab Actions: dùng cho nhánh không mang tiền tố claude/, hoặc khi muốn kiểm lại
+  # một commit cũ mà không phải đẩy thêm gì.
   workflow_dispatch:
 
-# Một PR (hay một nhánh) nhận commit mới thì lượt cũ đang chạy dở bị huỷ, vì commit đó không
-# còn ai merge nữa.
-# - Khoá nhóm có tên sự kiện: lượt push và lượt pull_request của cùng commit nằm hai nhóm,
-#   không huỷ nhau (đúng ý "hai lượt xanh" ở trên). Mỗi PR, kể cả PR từ fork, có nhóm riêng.
-# - Trên main không huỷ lượt nào: commit nào lên main cũng được kiểm trọn. Việc phát hành ở
-#   docker-publish.yml là workflow khác nên không dính vào nhóm này.
+# Nhánh hay PR nhận commit mới thì lượt đang chạy cho commit cũ bị dừng, vì commit cũ không còn
+# ai merge.
+# - Tên nhóm mang tên sự kiện, nên lượt push và lượt pull_request của cùng một commit không giết
+#   nhau (hai lượt xanh như đã nói ở trên). Mỗi PR có nhóm của riêng nó, PR từ fork cũng vậy.
+# - Trên main thì không dừng lượt nào: mỗi commit vào main đều được kiểm tới cùng. Bản phát hành
+#   chạy ở docker-publish.yml, là workflow riêng, không chung nhóm với file này.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Test Python chạy trên 4 máy, mỗi máy 4 file song song. Một máy chạy lần lượt từng file
-  # thì mất khoảng 67 phút; 2 máy mất 10-13 phút; với 4 máy, thời gian gần bằng file dài nhất
-  # (test_improvement_recipe_archive, khoảng 7,5 phút). Máy ubuntu-latest cho repo công khai có
-  # 4 nhân và miễn phí. Cách chia viết trong tests/run.py (--shard, --plan): danh sách lấy từ
-  # thư mục nên test mới tự rơi vào đúng một nhóm, còn tests/test_timings.json chỉ để cân thời gian.
+  # Bộ test Python chia ra 4 máy, mỗi máy chạy 4 file một lúc. Chạy dồn một máy từng file một
+  # thì hết chừng 67 phút; chia 2 máy còn 10-13 phút; chia 4 máy thì gần bằng thời gian của file
+  # lâu nhất (test_improvement_recipe_archive, chừng 7,5 phút). Máy ubuntu-latest của repo công
+  # khai có 4 nhân và không mất tiền. Cách chia nằm ở tests/run.py (--shard, --plan): danh sách
+  # file đọc từ thư mục nên test mới tự vào đúng một nhóm; tests/test_timings.json chỉ dùng để
+  # chia cho các nhóm nặng ngang nhau.
   python:
     name: Test Python (nhóm ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # Hàng rào cuối. Bình thường mất 10-13 phút, mỗi file đã có hạn 20 phút (--timeout 1200),
-    # nên chạm 45 phút tức là tests/run.py bị treo. Không đặt thì GitHub chờ tới 6 tiếng.
+    # Chốt chặn cuối. Lượt thường mất 10-13 phút và mỗi file đã bị giới hạn 20 phút
+    # (--timeout 1200), nên chạm 45 phút chỉ có thể là tests/run.py bị treo. Bỏ trống thì GitHub
+    # để nó chạy tới 6 tiếng.
     timeout-minutes: 45
     strategy:
-      # Nhóm này đỏ thì nhóm khác vẫn chạy tiếp, để một lượt thấy hết các test đỏ.
+      # Một nhóm đỏ không kéo các nhóm kia dừng theo, để một lượt chạy cho thấy đủ mọi test đỏ.
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
@@ -51,26 +54,27 @@ jobs:
         with:
           python-version: "3.12"
 
+      # pytest được cài thêm ở đây chứ không ghi vào requirements.txt, vì app chạy không cần nó.
+      # Có điều nhóm test Adaptive Runtime dùng đồ của pytest (tmp_path, monkeypatch): máy không
+      # có pytest thì cả nhóm tự bỏ qua và báo xanh hàng trăm test chưa hề chạy.
       - name: Cài thư viện
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          # pytest không nằm trong requirements.txt vì app không cần nó. Nhưng nhóm test
-          # Adaptive Runtime viết theo kiểu pytest (tmp_path, monkeypatch): thiếu pytest thì
-          # chúng tự bỏ qua, báo xanh cả trăm test mà chưa kiểm câu nào.
-          pip install pytest
+          python -m pip install -U pip
+          python -m pip install -r requirements.txt pytest
 
-      # tests/run.py lo hết: mỗi file một tiến trình Python, mỗi luồng một bản sao repo riêng
-      # (app ghi trạng thái vào cây mã, bốn luồng chung một cây sẽ đè nhau), có file đỏ thì
-      # thoát mã 1, in đủ output file đỏ ở cuối log và ghi tên lên trang tóm tắt của Actions.
-      # Lệnh để trần, không qua ống hay tee, nên mã thoát không bị mất.
-      # Test tự tìm đường dẫn qua tests/python/_paths.py, chạy ở thư mục nào cũng được.
+      # Mọi thứ còn lại do tests/run.py lo: mỗi file test chạy trong một tiến trình Python riêng,
+      # mỗi luồng có bản sao repo riêng (app ghi trạng thái ngay trong cây mã, bốn luồng dùng
+      # chung một cây sẽ ghi đè lên nhau), có file đỏ thì trả mã 1, in lại output của file đỏ ở
+      # cuối log và ghi tên chúng lên trang tóm tắt của Actions.
+      # Lệnh đứng một mình, không nối ống, không tee, để mã thoát đi thẳng ra ngoài.
+      # Test tìm đường dẫn qua tests/python/_paths.py nên đứng ở thư mục nào chạy cũng được.
       - name: Chạy test Python (tài khoản, khoá bí mật, quyền MCP, chặn đường dẫn, CSRF, plugin)
         env:
           PYTHONIOENCODING: utf-8
-        run: python tests/run.py --py --shard ${{ matrix.shard }}/4 --jobs 4 --timeout 1200 -v
+          NHOM: ${{ matrix.shard }}
+        run: python tests/run.py --py --shard "$NHOM/4" --jobs 4 --timeout 1200 -v
 
-  # Những kiểm tra không phải test Python: dịch thử toàn bộ mã, nạp thật main, chạy test JS.
+  # Phần kiểm không thuộc test Python: dịch thử mọi file, nạp main thật, chạy test JS.
   chung:
     name: Byte-compile, import, test JS
     runs-on: ubuntu-latest
@@ -83,60 +87,64 @@ jobs:
 
       - name: Cài thư viện
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -U pip
+          python -m pip install -r requirements.txt
 
       - name: Dịch thử server và plugin ra bytecode
         run: python -m compileall -q server system/plugins
 
-      # Dịch ra bytecode không chạy mã, nên không thấy được vòng import bị gãy. Server đang
-      # tránh 3 vòng import bằng cách import bên trong hàm (config và secrets_store, oauth_mcp
-      # và mcp_store, claude_cli và claude_sdk_engine), thêm 8 module khác cũng dựa vào cách
-      # này. Ai lỡ đưa một import lên đầu file thì app chết ngay khi khởi động, trong khi CI cũ
-      # vẫn xanh và bản lỗi vẫn được đẩy lên VPS. Bước này chặn đúng chỗ đó.
+      # compileall chỉ dịch, không chạy, nên vòng import gãy vẫn lọt. Server né 3 vòng import
+      # bằng cách import trong thân hàm (config với secrets_store, oauth_mcp với mcp_store,
+      # claude_cli với claude_sdk_engine), ngoài ra còn 8 module khác cũng dựa vào cách này.
+      # Chỉ cần ai đó kéo một import lên đầu file là app chết lúc khởi động, trong khi bước dịch
+      # thử vẫn xanh và bản hỏng vẫn đi lên VPS. Bước này nạp main thật để chặn đúng lỗi đó.
       - name: Nạp thật main để bắt vòng import
+        working-directory: server
         env:
           PYTHONIOENCODING: utf-8
         run: |
-          cd server
-          python -c "import main; print(f'ok, nap duoc main voi {len(main.app.routes)} muc route')"
+          python - <<'NAP'
+          import main
+          print('main nạp được, có', len(main.app.routes), 'route')
+          NAP
 
-      # Quét cả thư mục tests/js, thêm test mới là tự được chạy (hồi xưa liệt kê tay, 7 trên 11
-      # test chưa từng chạy).
-      # Log in tên từng file trước khi chạy. Khi có test đỏ, tên nó chìm giữa hàng nghìn dòng,
-      # còn phần đuôi log (phần duy nhất còn đọc được khi log bị cắt) lại là test cuối, luôn
-      # xanh. Đã từng có test chập chờn làm đỏ CI mà phải tải cả log về mới biết là test nào.
-      # Vì vậy gom tên test đỏ lại, in ở cuối bước và ghi lên trang tóm tắt của Actions.
+      # Vòng lặp đi qua cả thư mục tests/js, nên test mới thêm vào là tự được chạy (hồi còn kê
+      # tên tay, có lúc 7 trong 11 test không bao giờ chạy).
+      # Tên từng file được in trước khi chạy. Nhưng khi có file đỏ, tên của nó lẫn giữa hàng
+      # nghìn dòng log, còn phần đuôi log (phần duy nhất đọc được khi GitHub cắt log dài) lại
+      # thuộc về test cuối, thường xanh. Từng có một test chập chờn làm CI đỏ mà phải tải cả log
+      # về mới tìm ra. Nên vòng lặp nhớ tên file đỏ, in danh sách ở cuối bước và ghi lên trang
+      # tóm tắt của Actions.
       - name: Chạy test JS dashboard
         run: |
           status=0
           dsdo=""
           for f in tests/js/test_*.js tests/js/test_*.mjs; do
-            echo "==== $(basename "$f") ===="
-            if ! node "$f"; then
-              status=1
-              dsdo="$dsdo $(basename "$f")"
-            fi
+            printf '==== %s ====\n' "$(basename "$f")"
+            node "$f" && continue
+            status=1
+            dsdo="$dsdo $(basename "$f")"
           done
           if [ -n "$dsdo" ]; then
-            vach="======================================================"
-            printf '\n%s\n' "$vach"
+            printf '\n%s\n' "------------------------------------------------------"
             echo "ĐỎ (test JS):$dsdo"
-            echo "$vach"
+            printf '%s\n' "------------------------------------------------------"
             {
-              echo "### Test JS đỏ"
-              for t in $dsdo; do echo "- \`$t\`"; done
+              printf '### Test JS đỏ\n'
+              printf -- '- `%s`\n' $dsdo
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit $status
 
-  # Windows với Python mới nhất: bật server thật rồi chờ /health trả lời. accept_guard chỉ
-  # thay một hàm nội bộ của asyncio trên Windows nên các máy Linux không bao giờ chạy tới.
-  # Python 3.15 truyền thêm context= vào hàm đó làm server chết lúc khởi động, và bộ cập nhật
-  # lặng lẽ quay về bản cũ. Có Python mới thì nâng số phiên bản ở đây.
+  # Windows với bản Python mới nhất: bật server thật và đợi /health trả lời. accept_guard thay
+  # một hàm bên trong asyncio chỉ có trên Windows, nên máy Linux không bao giờ đi qua đoạn đó.
+  # Python 3.15 gọi hàm ấy với thêm tham số context=, server chết ngay lúc khởi động và bộ cập
+  # nhật lẳng lặng lùi về bản cũ. Python ra bản mới thì sửa số phiên bản dưới đây.
   windows-newest:
     name: Windows, newest Python (server starts)
     runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
     defaults:
       run:
         shell: bash
@@ -151,62 +159,56 @@ jobs:
       - name: Cài thư viện
         run: |
           python -VV
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -U pip
+          python -m pip install -r requirements.txt
 
       - name: accept_guard trên vòng lặp proactor thật
-        env:
-          PYTHONIOENCODING: utf-8
         run: python tests/python/test_accept_guard.py
 
-      # Trên Windows, trang Trình duyệt giữ Chromium trong một Job object (winproc.py): Naota
-      # sập thì Chromium tắt theo, còn tiến trình mà Chromium mở ra được phép tách khỏi job.
+      # Trên Windows, trang Trình duyệt bỏ Chromium vào một Job object (winproc.py): Naota sập
+      # là Chromium tắt theo, còn tiến trình do Chromium mở thêm thì được phép ra khỏi job.
       - name: Job object của Windows tắt tiến trình con và cho tiến trình cháu tách ra
-        env:
-          PYTHONIOENCODING: utf-8
         run: python tests/python/test_winproc_job.py
 
-      # Chạy trang Trình duyệt thật trên Windows: DevTools qua cổng, trình duyệt nằm trong job,
-      # mở trang, đọc khung, gõ chữ. Máy windows-latest có sẵn Chrome, nên test mà bỏ qua
-      # nghĩa là mất trình duyệt, cũng tính là hỏng.
+      # Chạy trang Trình duyệt bằng Chrome thật: DevTools qua cổng, trình duyệt trong job, mở
+      # trang, đọc khung, gõ chữ. Máy windows-latest cài sẵn Chrome, nên test bị bỏ qua ở đây
+      # nghĩa là trình duyệt đã mất, phải tính là hỏng chứ không phải xanh.
       - name: Trang Trình duyệt chạy Chrome thật trên Windows
-        env:
-          PYTHONIOENCODING: utf-8
         run: |
-          pip install pytest
-          ketqua="$RUNNER_TEMP/smoke.txt"
-          python -m pytest -q -rs tests/python/test_browser_panel_smoke.py 2>&1 | tee "$ketqua"
-          grep -q "1 passed" "$ketqua"
+          python -m pip install pytest
+          bao_cao="$RUNNER_TEMP/smoke.txt"
+          python -m pytest -q -rs tests/python/test_browser_panel_smoke.py 2>&1 | tee "$bao_cao"
+          if ! grep -q "1 passed" "$bao_cao"; then
+            echo "Test trình duyệt không chạy qua (bị bỏ qua cũng tính là hỏng)."
+            exit 1
+          fi
 
       - name: Bật server và chờ /health
         env:
-          PYTHONIOENCODING: utf-8
           NAOTA_PORT: "7791"
         run: |
           export NAOTA_STATE_DIR="$RUNNER_TEMP/naota-state"
           mkdir -p "$NAOTA_STATE_DIR"
-          nhatky="$RUNNER_TEMP/boot.log"
-          python server/main.py > "$nhatky" 2>&1 &
-          len=0
-          for giay in $(seq 1 90); do
-            if curl -fsS "http://127.0.0.1:$NAOTA_PORT/health" >/dev/null 2>&1; then
-              echo "/health trả lời sau ${giay}s"
-              len=1
-              break
+          log_khoi_dong="$RUNNER_TEMP/boot.log"
+          python server/main.py > "$log_khoi_dong" 2>&1 &
+          da_cho=0
+          until curl -fsS "http://127.0.0.1:$NAOTA_PORT/health" >/dev/null 2>&1; do
+            da_cho=$((da_cho + 1))
+            if [ "$da_cho" -ge 90 ]; then
+              tail -n 60 "$log_khoi_dong"
+              echo "Hết 90 giây mà server chưa trả lời /health"
+              exit 1
             fi
             sleep 1
           done
-          tail -n 60 "$nhatky"
-          if [ "$len" != "1" ]; then
-            echo "Server không trả lời /health trong 90 giây"
-            exit 1
-          fi
+          tail -n 60 "$log_khoi_dong"
+          echo "/health đã trả lời, đợi khoảng ${da_cho}s"
 
-  # Job gom kết quả, phải tên đúng là `test` vì luật bảo vệ nhánh main đòi check tên này xanh.
-  # Nó chỉ xanh khi mọi job nó chờ đều ra success; đỏ, bị huỷ hay bị bỏ qua đều là trượt.
-  # Bắt buộc có `if: always()`: thiếu thì job chờ bị đỏ sẽ làm job này bị bỏ qua, mà GitHub
-  # coi check bị bỏ qua là đạt, nghĩa là PR có test đỏ vẫn merge được. Không dùng
-  # `!cancelled()` cũng vì vậy: lượt bị huỷ thì check này phải đỏ.
+  # Job gom kết quả. Tên phải đúng là `test`, vì luật bảo vệ nhánh main chờ đúng check tên này.
+  # Nó chỉ xanh khi mọi job nó chờ ra success; đỏ, bị huỷ hay bị bỏ qua đều tính là trượt.
+  # Không được thiếu `if: always()`: thiếu nó thì một job chờ bị đỏ sẽ làm job này bị bỏ qua, và
+  # GitHub coi check bị bỏ qua là đạt, tức PR có test đỏ vẫn merge được. Không dùng
+  # `!cancelled()` cũng vì lẽ đó: lượt bị huỷ thì check này phải đỏ.
   test:
     needs: [python, chung, windows-newest]
     if: always()
@@ -218,18 +220,19 @@ jobs:
           KQ_CHUNG: ${{ needs.chung.result }}
           KQ_WINDOWS: ${{ needs.windows-newest.result }}
         run: |
-          printf '%s %s\n' "Test Python (4 nhóm):" "$KQ_PYTHON" \
-            "Byte-compile, import, test JS:" "$KQ_CHUNG" \
-            "Windows, newest Python:" "$KQ_WINDOWS"
-          if [ "$KQ_PYTHON" = "success" ] && [ "$KQ_CHUNG" = "success" ] && [ "$KQ_WINDOWS" = "success" ]; then
-            exit 0
+          echo "Kết quả từng phần: Python 4 nhóm = $KQ_PYTHON, chung = $KQ_CHUNG, Windows = $KQ_WINDOWS"
+          dat=yes
+          [ "$KQ_PYTHON" = "success" ] || dat=no
+          [ "$KQ_CHUNG" = "success" ] || dat=no
+          [ "$KQ_WINDOWS" = "success" ] || dat=no
+          if [ "$dat" != yes ]; then
+            echo "Còn job chưa xanh. Đỏ, bị huỷ hay bị bỏ qua đều không được tính là đạt."
+            exit 1
           fi
-          echo "Có job chưa xanh. Hỏng, bị huỷ hay bị bỏ qua đều không tính là đạt."
-          exit 1
 
-  # Đo xem thư viện trình duyệt làm ảnh Docker nặng thêm bao nhiêu: build thật rồi đọc số.
-  # Tuyệt đối không đẩy ảnh này lên registry: bản phát hành gắn tag :latest và VPS của người
-  # dùng kéo đúng tag đó, một ảnh build từ nhánh chưa kiểm không được phép đè lên.
+  # Đo phần thư viện trình duyệt làm ảnh Docker nặng thêm bao nhiêu: build thật rồi đọc số.
+  # Ảnh này TUYỆT ĐỐI không được đẩy lên registry: bản phát hành dùng tag :latest, VPS của người
+  # dùng kéo đúng tag đó, nên ảnh build từ một nhánh chưa ai duyệt không được phép thay vào.
   do-anh:
     name: Đo kích thước ảnh Docker
     runs-on: ubuntu-latest
@@ -237,18 +240,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ảnh tại chỗ và đọc kích thước
         run: |
-          anh=naota-do:pr
-          docker build -t "$anh" . 2>&1 | tail -5
-          doi_mb() { awk -v b="$1" 'BEGIN{printf "%.0f MB", b/1024/1024}'; }
-          tong_byte=$(docker image inspect "$anh" --format '{{.Size}}')
-          lop_tdt=$(docker history "$anh" --no-trunc --format '{{.Size}}|{{.CreatedBy}}' \
-                    | grep -i "playwright.*install-deps" | head -1 | cut -d'|' -f1)
-          echo "Tổng ảnh: $(doi_mb "$tong_byte")"
-          echo "Lớp thư viện trình duyệt: ${lop_tdt:-（không tìm thấy lớp）}"
-          cat >> "$GITHUB_STEP_SUMMARY" <<BAOCAO
-          ### Kích thước ảnh Docker
-          - Tổng: **$(doi_mb "$tong_byte")**
-          - Riêng thư viện trình duyệt: **${lop_tdt:-không đo được}**
-
-          Trình duyệt KHÔNG nằm trong ảnh - tải bằng nút trong trang Công cụ.
-          BAOCAO
+          ten_anh=naota-do:pr
+          docker build -t "$ten_anh" . 2>&1 | tail -5
+          ra_mb() { echo "$(( ($1 + 524288) / 1048576 )) MB"; }
+          tong=$(ra_mb "$(docker image inspect "$ten_anh" --format '{{.Size}}')")
+          lop_trinh_duyet=$(docker history "$ten_anh" --no-trunc --format '{{.Size}}|{{.CreatedBy}}' \
+            | awk -F'|' '!thay && tolower($0) ~ /playwright.*install-deps/ { print $1; thay = 1 }')
+          lop_trinh_duyet=${lop_trinh_duyet:-không đo được}
+          echo "Tổng ảnh: $tong"
+          echo "Lớp thư viện trình duyệt: $lop_trinh_duyet"
+          {
+            echo "### Ảnh Docker nặng bao nhiêu"
+            echo "- Tổng: **$tong**"
+            echo "- Riêng thư viện trình duyệt: **$lop_trinh_duyet**"
+            echo
+            echo "Ảnh không chứa trình duyệt: người dùng tải nó bằng nút trong trang Công cụ."
+          } >> "$GITHUB_STEP_SUMMARY"
