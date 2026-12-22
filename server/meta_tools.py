@@ -1,22 +1,21 @@
-"""Starter files of the brain's own wiki, written once into each brain and never again.
+"""The starter kit every brain gets once: vault rules plus four wiki navigation pages.
 
-Two kinds of file are planted, and only where they do not exist yet:
+What gets planted, and only where the file is not there yet:
 
-- the vault rules, saved twice at the brain root as CLAUDE.md and AGENTS.md, because Claude Code
-  reads the first and Codex reads the second without being told;
-- four wiki navigation pages (index, log, _open-questions, _session-handoff).
+- the vault rules, saved at the brain root as both CLAUDE.md (read by Claude Code) and AGENTS.md
+  (read by Codex), so either engine picks them up without being told;
+- the wiki's navigation pages: index, log, _open-questions and _session-handoff.
 
-After that first write the files belong to the owner and the AI, who keep extending them, so an
-app update must leave them alone. That is the whole reason every write here checks for the file
-first.
+From then on these files are the owner's and the AI's to grow. An app update therefore never
+writes over them, which is why every write below checks first.
 
-What this module does NOT carry: the built-in skills (naota-builder, ingest-source, query-wiki,
-lint-wiki) and the self-improvement loop. Those ship with the app from <project>/.claude/skills
-and <project>/system/loops, and server/system_sync.py copies them into each brain with a manifest
-that tracks versions and keeps the owner's edits.
+Not here: the built-in skills (naota-builder, ingest-source, query-wiki, lint-wiki) and the
+self-improvement loop. They travel with the app in <project>/.claude/skills and
+<project>/system/loops, and server/system_sync.py copies them into each brain under a manifest
+that tracks versions and preserves the owner's edits.
 
-The rule "clarify an unclear request before acting" lives in CLAUDE.md, the system prompt, where
-it costs little and is read on every turn.
+The "clarify an unclear request first" rule sits in CLAUDE.md, the system prompt, where it is
+cheap and read on every turn.
 """
 
 from __future__ import annotations
@@ -24,9 +23,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# The vault rules, the same text for every trade: no sales or marketing folders and no Bullet
-# Journal, only the growing-wiki method, three rules against made-up facts, three operations and
-# the hand-off note. Topic folders appear later, out of the owner's own sources.
+# Vault rules, identical whatever the owner's trade. There are no ready-made sales or marketing
+# folders and no Bullet Journal: just the compounding-wiki method, three rules that keep facts
+# honest, three core operations and the hand-off note. Topic folders grow later from real sources.
 _VAULT_SCHEMA = """# Vault Schema - bộ não thứ hai của Naota
 
 > AI làm việc trong vault này đọc file này TRƯỚC. Vault là một **wiki tích luỹ (compounding)**:
@@ -124,55 +123,58 @@ Trạng thái phiên hiện hành để chuyển giữa các AI/model mà không
 """
 
 
-# Root files that both receive the vault rules: Claude Code reads one, Codex the other.
-_SCHEMA_FILES = ('CLAUDE.md', 'AGENTS.md')
+# Where each starter file goes. The vault rules are planted twice at the brain root because Claude
+# Code looks for CLAUDE.md and Codex for AGENTS.md. The wiki pages are stored here in Vietnamese
+# and switched to the brain's language as they are written (brain_seed_i18n.chon).
+_ROOT_RULE_FILES = ('CLAUDE.md', 'AGENTS.md')
+_WIKI_PAGES = {
+    'index.md': _WIKI_INDEX,
+    'log.md': _WIKI_LOG,
+    '_open-questions.md': _OPEN_QUESTIONS,
+    '_session-handoff.md': _SESSION_HANDOFF,
+}
 
-# Wiki navigation pages with their Vietnamese starter text; brain_seed_i18n.chon swaps in the
-# brain's language at write time.
-_NAVIGATION = (
-    ('index.md', _WIKI_INDEX),
-    ('log.md', _WIKI_LOG),
-    ('_open-questions.md', _OPEN_QUESTIONS),
-    ('_session-handoff.md', _SESSION_HANDOFF),
-)
 
-
-def _in_brain_language(content: str) -> str:
-    # Imported on use: a top-level import here would close an import cycle at load time.
+def _localised(content: str) -> str:
+    # Imported at call time: importing brain_seed_i18n at module level closes an import cycle.
     import brain_seed_i18n
 
     return brain_seed_i18n.chon(content)
 
 
-def _plant(target: Path, text: str, tag: str, created: list, *, translate=None, mkdir=False):
-    """Write ``text`` to ``target`` unless the file is already there, then record ``tag``.
+def _write_if_missing(path: Path, body, *, make_folder: bool = False) -> bool:
+    """Create ``path`` with ``body()`` when it does not exist yet. True when a file was written.
 
-    Nothing is ever overwritten. An error is printed and swallowed, so one stubborn file does not
-    stop the remaining ones from being planted.
-    """
+    An existing file is never touched. A failure is reported on stderr and swallowed, so one
+    stubborn file does not stop the rest of the starter set. Only the wiki folder is created on
+    demand; the brain root is expected to exist already."""
     try:
-        if target.exists():
-            return
-        if mkdir:
-            target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(translate(text) if translate else text, encoding='utf-8')
-        created.append(tag)
+        if path.exists():
+            return False
+        if make_folder:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body(), encoding='utf-8')
+        return True
     except Exception as exc:
-        print(f'[brain pattern {target.name}] {exc}', file=sys.stderr)
+        print(f'[brain pattern {path.name}] {exc}', file=sys.stderr)
+        return False
 
 
 def ensure_brain_pattern(root: str, wiki_dir: str = '') -> dict:
-    """Plant whatever part of the wiki starter set a brain is still missing.
+    """Give a brain whichever starter files it is still missing.
 
-    The vault rules go to the brain root and the navigation pages to ``wiki_dir``, the wiki folder
-    the caller already resolved (say 'wiki' or '07 - Wiki'); with no ``wiki_dir`` it is
-    <root>/wiki. Returns {"created": [...]} listing what was actually written.
+    The rules files land in the brain root; the navigation pages land in ``wiki_dir``, the wiki
+    folder the caller already worked out (for example 'wiki' or '07 - Wiki'), or <root>/wiki when
+    none is given. Returns {"created": [...]} naming only what was actually written, as
+    "schema:<file>" or "wiki:<file>".
     """
     brain = Path(root)
     wiki = Path(wiki_dir) if wiki_dir else brain / 'wiki'
     created: list = []
-    for name in _SCHEMA_FILES:
-        _plant(brain / name, _VAULT_SCHEMA, f'schema:{name}', created)
-    for name, text in _NAVIGATION:
-        _plant(wiki / name, text, f'wiki:{name}', created, translate=_in_brain_language, mkdir=True)
+    for name in _ROOT_RULE_FILES:
+        if _write_if_missing(brain / name, lambda: _VAULT_SCHEMA):
+            created.append(f'schema:{name}')
+    for name, text in _WIKI_PAGES.items():
+        if _write_if_missing(wiki / name, lambda text=text: _localised(text), make_folder=True):
+            created.append(f'wiki:{name}')
     return {'created': created}
