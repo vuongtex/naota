@@ -28,16 +28,16 @@ from time import time as _now
 
 import limit_learner
 import localefmt
-from limit_resume import GRACE_SECONDS, MAX_WAIT_SECONDS
+from resume_book import HORIZON_SECONDS, MARGIN_SECONDS
 
 BLOCK_KIND = 'auto_retry'
 DEFAULT_MAX_RETRIES = 3
 # Pause before attempts 2, 3 and 4 of a temporary error, in seconds. Most overloads clear within
 # a minute, so the first pause is short.
 BACKOFF_S = (60, 300, 900)
-# The limit waits are shared with Kanban jobs (limit_resume).
-LIMIT_GRACE_S = GRACE_SECONDS
-LIMIT_MAX_WAIT_S = MAX_WAIT_SECONDS
+# The limit waits are shared with the chat and with Kanban jobs (resume_book).
+LIMIT_GRACE_S = MARGIN_SECONDS
+LIMIT_MAX_WAIT_S = HORIZON_SECONDS
 # The same wait a Kanban job uses when the provider names no reset time.
 LIMIT_UNKNOWN_WAIT_S = 1800
 # Failure reasons set by `TeamRunner._turn` that never retry by themselves.

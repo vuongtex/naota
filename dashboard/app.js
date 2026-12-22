@@ -1888,10 +1888,15 @@ function onServerMessage(pkt) {
 		if (activeSid && !(turns[activeSid] && turns[activeSid].running)) clearActivity();
 		syncBusyUi();
 		announceSessions();
-		// A turn waiting for the subscription to restore quota: rebuild the "auto rerun"
-		// card for the chat on screen.
+		// Questions kept until a plan opens again: the card learns the server's list, then
+		// redraws for the chat on screen (a turn that is no longer running ends its "running").
 		try {
-			if (window.NaotaResume) window.NaotaResume.fromHello(pkt.resumes || [], activeSid);
+			const card = resumeCard();
+			if (card) {
+				card.handle(pkt);
+				if (activeSid)
+					card.opened(activeSid, { busy: !!(turns[activeSid] && turns[activeSid].running) });
+			}
 		} catch (err) {}
 		applyActions(turnTaker.wsUp()); // socket up: orb drops "RECONNECTING"
 		showOffline(false);
@@ -2467,6 +2472,7 @@ function onServerMessage(pkt) {
 		}
 		updateUsage(); // refresh the Usage panel after each turn
 	} else if (pkt.type === 'error') {
+		let limitBubble = null; // the bubble that just said the plan ran out, when it is on screen
 		if (run && pkt.limit) run.limit = pkt.limit;
 		if (run) run.errored = true; // a trailing empty response adds no "(không có nội dung)"
 		try {
@@ -2479,27 +2485,25 @@ function onServerMessage(pkt) {
 			applyActions(turnTaker.turnDone()); // an error ends the turn too; the later turn_done is a repeat
 			if (pkt.limit) {
 				// Subscription plan exhausted: this notice is the turn's last message since the
-				// server sends nothing more. Log it to convo so it survives F5, then attach the
-				// auto-retry card beneath it (limit-resume.js).
+				// server sends nothing more. Log it to convo so it survives F5; the card saying
+				// when the question is asked again goes under it (resume-card.js).
 				logTurn('naota', pkt.content || '', null, null);
-				try {
-					if (window.NaotaResume) window.NaotaResume.attach(errorEl, chatId, pkt.limit);
-				} catch (err) {}
+				limitBubble = errorEl.querySelector('.bubble') || errorEl;
 			}
 		}
-	} else if (pkt.type === 'resume') {
-		// The auto-retry schedule state (scheduled / off / running / cancelled) redraws
-		// its own card. "partial" means the limit hit mid-answer, so the "Chạy lại ngay"
-		// card sits under that unfinished answer.
+		// Every error goes to the card: one with `limit` places it, and one without may be
+		// the "this chat is busy" answer to its ask-again button.
 		try {
-			if (window.NaotaResume && pkt.reason === 'partial' && isViewed) {
-				const naotaBubbles = chatArea.querySelectorAll('.msg-naota');
-				const lastBubble = (run && run.bubble) || naotaBubbles[naotaBubbles.length - 1];
-				if (lastBubble) window.NaotaResume.attach(lastBubble, chatId, { engine: pkt.engine || '' });
-			}
+			const card = resumeCard();
+			if (card) card.handle(pkt, { chat: chatId, bubble: limitBubble });
 		} catch (err) {}
+	} else if (pkt.type === 'resume') {
+		// Booked, switched off, running, cancelled or gone: the card redraws itself where it
+		// is (resume-card.js). With no card on screen yet it goes under the last NAOTA
+		// bubble of the chat.
 		try {
-			if (window.NaotaResume) window.NaotaResume.onFrame(pkt);
+			const card = resumeCard();
+			if (card) card.handle(pkt, { chat: chatId });
 		} catch (err) {}
 	} else if (pkt.type === 'reroute') {
 		// The active route ran out of quota before producing text or calling any tool,
@@ -2558,7 +2562,8 @@ function onServerMessage(pkt) {
 			if (run && run.id && run.id !== stoppedTurnId) return;
 		}
 		try {
-			if (window.NaotaResume) window.NaotaResume.turnDone(chatId);
+			const card = resumeCard();
+			if (card) card.turnEnded(chatId);
 		} catch (err) {}
 		// The Partners page needs to learn the turn closed: a workflow left at "running"
 		// keeps its icon spinning in the left column forever, even if the turn died
@@ -3456,7 +3461,7 @@ window.NaotaChatApi = {
 	dangChay: (chatId) => !!(chatId && turns[chatId] && turns[chatId].running),
 	sach: chuNguoiGo,
 };
-// Lets an outside module (limit-resume.js) send a raw control frame to the
+// Lets an outside module (ui-actions.js, workspace.js) send a raw control frame to the
 // server; true means sent. Also reports whether the dashboard socket is up, so
 // pages waiting for pushed events (the inbox) can fall back to polling.
 window.NaotaWsOpen = function () {
@@ -3471,6 +3476,24 @@ window.NaotaWsSend = function (frame) {
 		return false;
 	}
 };
+
+// The card under a "plan ran out" bubble (resume-card.js), made on first use. It says when the
+// question is asked again and carries the "continue by itself" box and the ask-again button.
+let resumeCardApi = null;
+function resumeCard() {
+	if (!resumeCardApi && window.NaotaResumeCard) {
+		resumeCardApi = window.NaotaResumeCard.create({
+			send: (frame) => window.NaotaWsSend(frame),
+			lastBubble: () => {
+				const replies = chatArea.querySelectorAll('.msg.msg-naota');
+				const last = replies[replies.length - 1];
+				return last ? last.querySelector('.bubble') || last : null;
+			},
+			currentChat: () => activeSid || '',
+		});
+	}
+	return resumeCardApi;
+}
 
 // == Save / restore session ==
 function saveSession() {
@@ -3697,10 +3720,11 @@ function reloadSession() {
 	// reopening the conversation from the list.
 	oldestMsgEl = str.tinCu && activeSid ? { ...str.tinCu, sid: activeSid, dangTai: false } : null;
 	showOlderPrompt();
-	// hello usually arrives AFTER this step; if it comes first (fast connection),
-	// the auto-retry card is attached here.
+	// hello usually arrives AFTER this step; if it came first (fast connection), the
+	// card of a kept question is drawn here.
 	try {
-		if (window.NaotaResume && activeSid) window.NaotaResume.renderFor(activeSid);
+		const card = resumeCard();
+		if (card && activeSid) card.opened(activeSid);
 	} catch (err) {}
 	announceSessions(); // History panel highlights the viewed session, not none
 	syncBusyUi();
@@ -4367,10 +4391,11 @@ function repaintSession(sessId, session, token, isUpdate) {
 		} else {
 			applyActions(turnTaker.turnDone()); // idle session: don't stay stuck on "thinking"
 		}
-		// This session waits for the subscription quota to reopen: add the "auto rerun"
-		// tag under the last message.
+		// A question of this chat is kept until the plan opens again: its card goes under
+		// the last NAOTA bubble.
 		try {
-			if (window.NaotaResume) window.NaotaResume.renderFor(sessId);
+			const card = resumeCard();
+			if (card) card.opened(sessId, { busy: !!(run && run.running) });
 		} catch (err) {}
 		saveSession();
 		openedSnapshot = { id: sessId, len: chatLog.length };

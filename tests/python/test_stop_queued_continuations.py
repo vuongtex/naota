@@ -26,7 +26,7 @@ import ast, asyncio, os, sys, tempfile, time, types, uuid
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-stop-state-'))
 os.environ.setdefault('BRAINS_DIR', tempfile.mkdtemp(prefix='naota-stop-brains-'))
 
-import bot_gateway, chat_runtime, limit_resume, localefmt, luot_dang_chay, nghe_sua, steer_inbox  # noqa: E402
+import bot_gateway, chat_runtime, resume_glue, localefmt, luot_dang_chay, nghe_sua, steer_inbox  # noqa: E402
 import tien_trinh_nen as bg, turn_context, turn_origin, main  # noqa: E402
 
 failures = []
@@ -442,7 +442,11 @@ asyncio.run(waiters_untouched())
 # Part 5: the chat's quota re-run is cancelled with the event the page already understands.
 async def quota_rerun_cancelled():
     sid, bystander = 'sid-quota', 'sid-quota-other'
-    registry = limit_resume.REGISTRY
+    book = resume_glue.BOOK
+
+    def kept():
+        return [item['session_id'] for item in book.waiting()]
+
     with WebChat() as chat:
         fired = []
 
@@ -450,17 +454,19 @@ async def quota_rerun_cancelled():
             fired.append(attempt)
 
         for session in (sid, bystander):
-            registry.schedule(session, time.time() + LATER, rerun, auto_default=True)
+            book.hold(session, rerun, reset_epoch=time.time() + LATER)
         turn = chat.busy(sid, 't4')
         for _ in range(2):  # the page stops over the socket AND over HTTP
             await main.stop({'session_id': sid})
         await settled(turn)
-        resumes = chat.of('resume')
-        check("Stop: the chat's quota re-run is cancelled", registry.get(sid) is None and not fired)
+        await asyncio.sleep(0.05)  # the book's frames travel as their own tasks
+        resumes = [event for event in chat.of('resume') if event.get('state') == 'cancelled']
+        check("Stop: the chat's quota re-run is cancelled", sid not in kept() and not fired)
         expected = [dict(type='resume', session_id=sid, state='cancelled', reason='stopped')]
         check('Stop: the page gets resume/cancelled once, with why', resumes == expected, resumes)
-        check("Stop: another chat's re-run stays", registry.get(bystander) is not None)
-        registry.cancel(bystander)
+        check("Stop: another chat's re-run stays", bystander in kept())
+        book.cancel(bystander)
+        await asyncio.sleep(0.05)
 
 
 asyncio.run(quota_rerun_cancelled())
@@ -517,7 +523,7 @@ async def channel_stop():
         return 1
 
     web_sid = 'sid-web-untouched'
-    limit_resume.REGISTRY.schedule(web_sid, time.time() + LATER, nothing_async, auto_default=True)
+    resume_glue.BOOK.hold(web_sid, nothing_async, reset_epoch=time.time() + LATER)
     bg.dat_loi_dan(f'web:{web_sid}', 'web follow-up')
     real_cancel_all, main.cancel_all = main.cancel_all, note_kill
     try:
@@ -532,12 +538,12 @@ async def channel_stop():
         and zalo_reply.get('reply'),
         (kills, tg_reply, zalo_reply),
     )
-    web_left_alone = limit_resume.REGISTRY.get(web_sid) is not None
+    web_left_alone = web_sid in [item['session_id'] for item in resume_glue.BOOK.waiting()]
     check(
         'Telegram and Zalo /stop leave web chats alone',
         web_left_alone and bg._lay_loi_dan(f'web:{web_sid}') == 'web follow-up',
     )
-    limit_resume.REGISTRY.cancel(web_sid)
+    resume_glue.BOOK.cancel(web_sid)
 
 
 asyncio.run(channel_stop())

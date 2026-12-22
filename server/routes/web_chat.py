@@ -37,7 +37,7 @@ import fast_mode
 import grok_cli
 import lang as lang_mod
 import limit_learner
-import limit_resume
+import resume_glue
 import localefmt
 import mcp_hub
 import memory_receipt
@@ -1502,14 +1502,12 @@ async def _turn_park_for_reset(t):
     notice, lim = t.limit["notice"], t.limit["limit"]
     _persist_limit_notice(t.store, t.sid, t.message, notice)
     auto = bool((t.settings.get("dashboard") or {}).get("auto_resume", True))
-    item = limit_resume.REGISTRY.schedule(
-        t.sid, float(getattr(lim, "reset_epoch", 0) or 0),
-        lambda attempt, _n=notice: t.start_resumed(t.sid, t.message, t.brain, attempt, _n,
-                                                   user_mid=t.user_mid, user_text=t.user_text),
-        engine=getattr(lim, "engine", ""), notice=notice,
-        scope=getattr(lim, "scope", ""), attempt=int(t.resume_attempt or 0),
-        auto_default=auto)
-    await t.send({"type": "resume", "state": "scheduled" if item.auto else "off", **item.payload()})
+    # The book keeps the question and tells every page what it decided (booked, or kept with the reason).
+    resume_glue.BOOK.hold(
+        t.sid, lambda attempt, _n=notice: t.start_resumed(t.sid, t.message, t.brain, attempt, _n,
+                                                         user_mid=t.user_mid, user_text=t.user_text),
+        reset_epoch=float(getattr(lim, "reset_epoch", 0) or 0), engine=getattr(lim, "engine", ""),
+        scope=getattr(lim, "scope", ""), notice=notice, attempt=int(t.resume_attempt or 0), auto=auto)
 
 
 async def _turn_agent_epilogue(t, reaction):
@@ -1626,13 +1624,11 @@ async def _turn_after_answer(t, reaction):
         try:
             last = (await asyncio.to_thread(t.store.get_messages, t.sid) or [{}])[-1]
             half = (last.get("content") or "") if last.get("role") == "assistant" else ""
-            item = limit_resume.REGISTRY.schedule(
-                t.sid, 0,
-                lambda attempt, _n=half: t.start_resumed(t.sid, t.message, t.brain, attempt, _n,
-                                                          user_mid=t.user_mid, user_text=t.user_text),
+            resume_glue.BOOK.hold(
+                t.sid, lambda attempt, _n=half: t.start_resumed(t.sid, t.message, t.brain, attempt, _n,
+                                                                 user_mid=t.user_mid, user_text=t.user_text),
                 engine=host._NHA_SANG_ENGINE.get(t.prov, t.prov),
-                attempt=int(t.resume_attempt or 0), auto_default=False, partial=True)
-            await t.send({"type": "resume", "state": "off", **item.payload()})
+                attempt=int(t.resume_attempt or 0), partial=True, auto=False)
         except Exception as exc:  # noqa: BLE001
             print(f"[limit resume] half answer: {type(exc).__name__}: {exc}", file=sys.stderr)
     await _turn_receipts(t)
@@ -1703,7 +1699,7 @@ def _chat_greeting(conn_tag):
     now and the turns parked until a plan reopens, so a reloaded page can draw the "runs again by
     itself" card again."""
     running_now = _CHAT_RUNTIME.snapshot()
-    parked = limit_resume.REGISTRY.snapshot()
+    parked = resume_glue.BOOK.waiting()
     return {"type": "hello", "stop_tag": conn_tag, "capabilities": ["adaptive_voice_v1"],
             "running": running_now, "resumes": parked}
 

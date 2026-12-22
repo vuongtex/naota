@@ -102,8 +102,8 @@ Good to know:
 - Background jobs may run on another, cheaper engine: see `aux_engine.py`.
 - API engines resend the whole history each turn, so `compaction.py` condenses long histories
   for them.
-- `limit_learner.py` and `limit_resume.py` pick up rate limits from provider errors and run a
-  turn again once a subscription quota opens.
+- `limit_learner.py` picks up rate limits from provider errors; `resume_book.py` (joined to the
+  chat by `resume_glue.py`) asks a question again once a subscription quota opens.
 
 For users: [docs/en/10-models-and-engines.md](docs/en/10-models-and-engines.md).
 
@@ -277,7 +277,7 @@ that first. Below, one line per module, grouped by topic.
 - `claude_auth.py` together with `claude_models.py`, `claude_token_gate.py` and `codex_models.py`,
   `openai_oauth.py`, `ollama_catalog.py`, `ollama_local.py`: auth, live model lists, and
   serialising token refreshes.
-- `compaction.py` together with `limit_learner.py`, `limit_resume.py` and `model_limits.py`,
+- `compaction.py` together with `limit_learner.py`, `resume_book.py` and `model_limits.py`,
   `quota_scheduler.py`: compressing long histories, learning rate limits, a shared TPM ledger.
 - `image_gen.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
   images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe

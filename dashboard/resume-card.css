@@ -1,0 +1,43 @@
+.rsm-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rsm-card [hidden] { display: none; }
+.rsm-card p { margin: 0; }
+.rsm-left, .rsm-engine { color: var(--text2); }
+.rsm-auto, .rsm-row { display: flex; align-items: center; gap: 4px 10px; }
+.rsm-auto { min-height: 44px; cursor: pointer; }
+.rsm-box { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent-solid); }
+.rsm-row { flex-wrap: wrap; margin-top: 4px; }
+.rsm-now {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.rsm-now:hover:not(:disabled) { background: var(--surface-3); }
+.rsm-now:disabled { opacity: .6; cursor: default; }
+.rsm-now:focus-visible, .rsm-box:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.rsm-busy .rsm-status::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent-solid);
+  animation: rsm-pulse 1.2s ease-in-out infinite;
+}
+@keyframes rsm-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .rsm-busy .rsm-status::before { animation: none; } }

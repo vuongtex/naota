@@ -51,7 +51,7 @@ function brainWatcherBlock(source) {
     chatLog: [],
     activeSid: null,
     oldestMsgEl: null,
-    window: { NaotaResume: null },
+    window: { NaotaResumeCard: null },
     currentBrainPath: () => activeBrain,
     graphSource: {
       value: 'brain',

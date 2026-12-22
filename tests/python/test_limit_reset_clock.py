@@ -20,7 +20,7 @@ os.environ['TZ'] = 'Asia/Ho_Chi_Minh'
 if hasattr(time, 'tzset'):
     time.tzset()
 
-import limit_learner, limit_resume, model_limits  # noqa: E402
+import limit_learner, model_limits, resume_book  # noqa: E402
 
 CUSTOMER_NOTICE = "You've hit your limit · resets 1:50am (Asia/Bangkok)"
 failures = []
@@ -182,19 +182,13 @@ def things_that_are_not_clock_times():
 
 
 def what_the_owner_sees(limit):
-    registry = limit_resume.LimitResumeRegistry()
-
-    async def resume_nothing(attempt):
-        return None
-
-    card = registry.schedule(
-        's1', limit.reset_epoch, resume_nothing, engine=limit.engine, now=NOW, auto_default=False
-    )
+    book = resume_book.ResumeBook(run=None, now=lambda: NOW)
+    card = book.hold('s1', None, reset_epoch=limit.reset_epoch, engine=limit.engine, auto=False)
     check(
         "the resume card no longer reports 'no_reset'",
-        card.reason != 'no_reset' and card.resume_at == limit.reset_epoch,
+        card['reason'] != 'no_reset' and card['resume_at'] == limit.reset_epoch,
     )
-    registry.cancel('s1')
+    book.cancel('s1')
     hint = model_limits.subscription_blocked_hint(limit, now=NOW)
     check(
         "the hint gives the wait and keeps the provider's tz",

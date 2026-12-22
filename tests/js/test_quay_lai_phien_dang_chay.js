@@ -45,7 +45,7 @@ function buildGlobals(turnState, shown) {
     openedSnapshot: null,
     chatArea: { innerHTML: '' },
     graphSource: { value: 'brain' },
-    window: { t: (key) => key, NaotaResume: null, NaotaInbox: null, NaotaBackground: null },
+    window: { t: (key) => key, NaotaResumeCard: null, NaotaInbox: null, NaotaBackground: null },
     turns: { s1: turnState },
     turnTaker: { turnStart: noop, turnDone: noop },
     Icons: { msg: (icon, text) => text },

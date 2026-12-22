@@ -3,7 +3,7 @@ retries.
 
     python tests/python/test_kanban_het_luot.py
 
-How it went wrong: the chat box already resumed at the right moment through limit_resume, but
+How it went wrong: the chat box already resumed at the right moment through its resume book, but
 the queue only knew `_is_transient`. That matched "429" and returned the job to ready at once,
 the dispatcher took it again five seconds later, the three attempts were gone in minutes, and
 the job stayed blocked for good although the plan opened again 47 minutes later.

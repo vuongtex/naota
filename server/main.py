@@ -125,7 +125,8 @@ import readonly_orchestrator, adaptive_context_runtime   # noqa: E401,E402
 # step with the assistant files (2026-11-11), quota limits learnt from provider errors, a turn re-run when quota
 # opens again, turns in flight on disk (a restart cuts them, the next process runs them again), suggested limits (the canary's quota profile).
 import resonance, resonance_store, resonance_api   # noqa: E401,E402
-import limit_learner, limit_resume, turn_ledger, model_limits   # noqa: F401,E401,E402  (read as main.<name>)
+import limit_learner, resume_glue, turn_ledger, model_limits   # noqa: F401,E401,E402  (read as main.<name>)
+resume_glue.wire(lambda: _CHAT_RUNTIME)   # read at each use, so a swapped runtime is followed
 import model_router  # noqa: F401,E402  Phase 12: model per step (workflow_runner.py; tests read main.model_router)
 import workflow_graph, write_path_runtime   # noqa: E401,E402  (Phases 9 and 10)
 

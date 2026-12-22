@@ -30,7 +30,7 @@ from fastapi import APIRouter, Body, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 import config as cfgmod
-import limit_resume
+import resume_glue
 import localefmt
 import security_log
 import static_bundle
@@ -235,9 +235,7 @@ async def _stop_web_chat(session_id: str) -> 'str | None':
     tag = runtime.cancel_session(sid)
     tien_trinh_nen.drop_stopped_followups(_main().web_chat_prefix() + sid,
                                           since=running.started if running else None)
-    if limit_resume.REGISTRY.cancel(sid):
-        await runtime.publish({"type": "resume", "session_id": sid,
-                               "state": "cancelled", "reason": "stopped"})
+    resume_glue.BOOK.cancel(sid, stopped=True)   # a kept question goes too; the pages are told it was Stop
     return tag
 
 

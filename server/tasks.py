@@ -24,7 +24,7 @@ from fastapi import APIRouter, Form, Query
 
 import aux_engine, channel_context, claude_install_wait, cli_autoinstall, job_scorecard  # noqa: E401
 import limit_learner  # same "plan quota is used up" patterns the chat uses
-import limit_resume  # borrow the chat's grace and max-wait numbers instead of a second set
+import resume_book  # borrow the chat's margin and horizon instead of a second set of numbers
 import localefmt  # times shown in the owner's time zone, not the server's
 import memory_control, once_ledger, plugins_host, task_store, turn_context  # noqa: E401
 import verify_rubric  # the checklist every independent check looks at
@@ -47,8 +47,8 @@ ARCHIVE_TERMINAL_AFTER_DAYS = 3.0  # finished jobs older than this are archived 
 # burn every attempt within minutes while the plan stayed closed for most of an hour. Now: a known
 # reset time postpones the job to that moment plus the chat's grace, without spending an attempt; an
 # unknown one waits a fixed spell and does spend one; a reset too far away blocks the job with a reason.
-LIMIT_GRACE_SECONDS = limit_resume.GRACE_SECONDS  # margin after the provider's reset time
-LIMIT_MAX_WAIT_SECONDS = limit_resume.MAX_WAIT_SECONDS  # beyond this the job blocks instead
+LIMIT_GRACE_SECONDS = resume_book.MARGIN_SECONDS  # margin after the provider's reset time
+LIMIT_MAX_WAIT_SECONDS = resume_book.HORIZON_SECONDS  # beyond this the job blocks instead
 LIMIT_UNKNOWN_WAIT_SECONDS = 30 * 60  # pause when the provider gives no reset time
 
 # Brand of the plan each subscription engine bills, for the "quota used up" line on a card.

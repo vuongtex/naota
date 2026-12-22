@@ -186,7 +186,7 @@ def run_one_turn(patcher, tmpdir, first_account_events, sid):
             await asyncio.sleep(0.02)
 
     asyncio.run(drive())
-    main.limit_resume.REGISTRY.cancel(sid)
+    main.resume_glue.BOOK.cancel(sid)
     return sock, store, accounts_run
 
 

@@ -33,7 +33,7 @@ import claude_cli
 import config as cfgmod
 import learned_mirror
 import lenh_he_thong
-import limit_resume
+import resume_glue
 import localefmt
 import mcp_client
 import mcp_hub
@@ -175,7 +175,7 @@ async def sessions_rewind(session_id: str, text: str = Form(...), nth: int = For
     chats.mark_thread_rotated(session_id)
     chats.set_last_input_tokens(session_id, 0)
     # Otherwise a queued quota rerun would answer the question that was just taken out.
-    limit_resume.REGISTRY.cancel(session_id)
+    resume_glue.BOOK.cancel(session_id)
     return {'ok': True, 'deleted': deleted, 'remaining': chats.count_messages(session_id), 'threads': threads}
 
 

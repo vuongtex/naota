@@ -193,7 +193,7 @@ def _web_turn(mp, tmpdir, script, sid):
             await asyncio.sleep(0.02)
 
     asyncio.run(drive())
-    main.limit_resume.REGISTRY.cancel(sid)
+    main.resume_glue.BOOK.cancel(sid)
     return ws, store, turns
 
 

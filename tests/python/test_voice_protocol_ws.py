@@ -103,8 +103,8 @@ class VoiceProtocolWS(unittest.IsolatedAsyncioTestCase):
                     send_client=record_frame,
                     sys=sys,
                     uuid=uuid,
-                    limit_resume=types.SimpleNamespace(
-                        REGISTRY=types.SimpleNamespace(cancel=lambda job_sid: False)
+                    resume_glue=types.SimpleNamespace(
+                        BOOK=types.SimpleNamespace(cancel=lambda job_sid, **_kw: False)
                     ),
                     _CONTEXT_RUNTIME=types.SimpleNamespace(start_turn=lambda *a: None),
                     workflow_chat_glue=types.SimpleNamespace(partner_of=lambda r: None),

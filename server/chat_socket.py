@@ -41,7 +41,7 @@ import chat_recall
 import config as cfgmod
 import context_runtime
 import lang as lang_mod
-import limit_resume
+import resume_glue
 import localefmt
 import luot_dang_chay
 import nghe_sua
@@ -239,6 +239,8 @@ async def _chat_socket(ws):
 
     _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client)
     await send_client(host.chat_greeting(conn_tag))
+    for retry_frame in resume_glue.BOOK.running():   # a question being asked again right now
+        await send_client(retry_frame)
 
     async def send_raw(frame):
         # to every open page, through the runtime
@@ -961,7 +963,7 @@ async def _chat_socket(ws):
 
         async def _start_resumed_turn(conv_sid, user_message, brain, attempt, notice, user_mid=0,
                                       user_text=None):
-            """Run again a turn that hit the plan's limit (limit_resume calls this at the reset
+            """Run again a turn that hit the plan's limit (the resume book calls this at the reset
             time, or when the owner presses "Run again now").
 
             It is an ordinary server chat job registered in _CHAT_RUNTIME: every tab watches it,
@@ -1076,10 +1078,8 @@ async def _chat_socket(ws):
                 cfgmod.write_settings(stored)
             except Exception as exc:  # noqa: BLE001 - the waiting item still changes
                 warn(f'[resume_auto] {type(exc).__name__}: {exc}')
-            item = limit_resume.REGISTRY.set_auto(chat_sid, enabled)
-            if item:
-                state = 'scheduled' if item.auto else 'off'
-                await send_raw({'type': 'resume', 'state': state, **item.payload()})
+            # The book tells every page what it holds now (or that nothing waits any more).
+            resume_glue.BOOK.set_auto(chat_sid, enabled)
 
         try:
             await _resume_cut_turns()
@@ -1196,8 +1196,9 @@ async def _chat_socket(ws):
                     if _CHAT_RUNTIME.get_job(chat_sid):
                         await send_raw({'type': 'error', 'session_id': chat_sid,
                                         'content': busy_line()})
-                    elif not await limit_resume.REGISTRY.run_now(chat_sid):
-                        await send_raw({'type': 'resume', 'session_id': chat_sid, 'state': 'gone'})
+                    else:
+                        # With nothing waiting the book answers "gone" by itself.
+                        resume_glue.BOOK.resume_now(chat_sid)
                     continue
                 if action == 'resume_auto':
                     await flip_auto_resume(payload.get('session_id') or '',
@@ -1339,9 +1340,7 @@ async def _chat_socket(ws):
                     continue
                 # A new message replaces a question waiting for its quota: the scheduled rerun is
                 # dropped, or two turns would meet in one chat. "Gửi lại" asks the old one again.
-                rerun_dropped = limit_resume.REGISTRY.cancel(conv_sid)
-                if rerun_dropped:
-                    await send_raw({'type': 'resume', 'session_id': conv_sid, 'state': 'cancelled'})
+                resume_glue.BOOK.cancel(conv_sid)   # the pages hear "cancelled" from the book
                 voice_receipt = None
                 # Row id of the owner's message in the store (Resonance M2): one goal per id.
                 stored_mid = 0

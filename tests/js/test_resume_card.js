@@ -1,0 +1,225 @@
+// Run: node tests/js/test_resume_card.js
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+class El {
+  constructor(tag) {
+    Object.assign(this, { tag, className: '', textContent: '', hidden: false, kids: [], parent: null, on: {}, attrs: {} });
+    this.flags = new Set();
+    this.classList = { toggle: (n, on) => (on ? this.flags.add(n) : this.flags.delete(n)) };
+  }
+  appendChild(k) { k.remove(); k.parent = this; this.kids.push(k); }
+  remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener(name, fn) { this.on[name] = fn; }
+  get isConnected() { return this.root || !!(this.parent && this.parent.isConnected); }
+}
+const winEvents = {};
+global.window = { addEventListener: (n, fn) => { winEvents[n] = fn; } };
+const DASHBOARD = path.join(__dirname, '..', '..', 'dashboard');
+require(path.join(DASHBOARD, 'resume-card.js'));
+
+// The card's words are the rsm.* entries of the two dictionaries.
+const words = (l) => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(DASHBOARD, 'i18n', l + '.json'), 'utf8'))).filter(([key]) => key.startsWith('rsm.')));
+const dicts = Object.fromEntries(['vi', 'en'].map((l) => [l, words(l)]));
+let lang = 'vi';
+window.t = (key, vars = {}) => {
+  const d = dicts[lang];
+  const s = d[key + (vars.count === 1 ? '.one' : '.other')] || d[key] || key;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+};
+const T0 = new Date(2026, 11, 23, 21, 10).getTime();
+const MIN = 60;
+
+function world() {
+  const w = { now: T0, chat: 'a', sent: [], online: true, timers: new Map(), docOn: {} };
+  let id = 0;
+  w.chatEl = new El('main');
+  w.chatEl.root = true;
+  w.bubble = () => { const b = new El('div'); w.chatEl.appendChild(b); return b; };
+  w.clearChat = () => [...w.chatEl.kids].forEach((k) => k.remove());
+  w.doc = { hidden: false, createElement: (t) => new El(t), addEventListener: (n, fn) => { w.docOn[n] = fn; } };
+  w.api = window.NaotaResumeCard.create({
+    document: w.doc, now: () => w.now, currentChat: () => w.chat,
+    lastBubble: () => w.chatEl.kids[w.chatEl.kids.length - 1] || null,
+    send: (m) => { if (w.online) w.sent.push(m); return w.online; },
+    setTimeout: (fn, ms) => { w.timers.set(++id, { fn, ms }); return id; }, clearTimeout: (n) => w.timers.delete(n),
+  });
+  w.find = (name, from = w.chatEl) => {
+    if (from.className === name) return from;
+    for (const k of from.kids) { const hit = w.find(name, k); if (hit) return hit; }
+    return null;
+  };
+  w.text = (name) => { const e = w.find(name); return e && !e.hidden ? e.textContent : ''; };
+  w.box = () => { const e = w.find('rsm-auto'); return e && !e.hidden ? w.find('rsm-box').checked : null; };
+  w.canAsk = () => !w.find('rsm-row').hidden && !w.find('rsm-now').disabled;
+  w.tick = (on) => { w.find('rsm-box').checked = on; w.find('rsm-box').on.change(); };
+  w.ask = () => w.find('rsm-now').on.click();
+  w.item = (more = {}) => ({
+    session_id: 'a', resume_at: T0 / 1000 + 150 * MIN, wait_seconds: 150 * MIN, engine: 'claude-code', scope: '5h',
+    auto: true, reason: '', attempt: 0, max_attempts: 3, notice: '', ...more,
+  });
+  w.resume = (state, more) => w.api.handle({ type: 'resume', state, ...w.item(more) });
+  w.off = (reason, more) => w.resume('off', { auto: false, reason, ...more });
+  w.advance = () => { const [[key, x]] = w.timers; w.timers.delete(key); w.now += x.ms; x.fn(); };
+  w.bubble();
+  return w;
+}
+const K = (key, vars) => window.t(key, vars);
+const tests = {
+  'T1 example 1: time and countdown, timer stops at zero or when hidden'() {
+    const w = world();
+    w.resume('scheduled');
+    assert(w.text('rsm-status').includes('23:40'));
+    assert.equal(w.text('rsm-left'), 'Còn 2 giờ 30 phút nữa.');
+    w.advance();
+    assert.equal(w.text('rsm-left'), 'Còn 2 giờ 29 phút nữa.');
+    w.doc.hidden = true; w.docOn.visibilitychange(); assert.equal(w.timers.size, 0);
+    w.now = T0 + 149 * 60000; w.doc.hidden = false; w.docOn.visibilitychange();
+    assert.equal(w.text('rsm-left'), 'Còn 1 phút nữa.');
+    while (w.timers.size) w.advance();
+    assert.equal(w.text('rsm-left'), K('rsm.left.due'));
+    assert.equal(w.sent.length, 0); // T12
+  },
+  'T2 T3 dates and spans'() {
+    const { view } = window.NaotaResumeCard;
+    const left = (s) => view({ phase: 'wait', auto: true, at: 1, deadline: T0 + s * 1000 }, T0, K).left;
+    assert.equal(left(59), K('rsm.left.soon')); assert.equal(left(5 * MIN), 'Còn 5 phút nữa.');
+    assert.equal(left(120 * MIN), 'Còn 2 giờ nữa.'); assert.equal(left(-9), K('rsm.left.due'));
+    const at = new Date(2026, 11, 25, 9, 5).getTime() / 1000;
+    assert.equal(view({ phase: 'limit', at }, T0, K).status, K('rsm.opens', { time: '09:05 ngày 25/12' }));
+    lang = 'en';
+    assert.equal(left(61 * MIN), '1 hour 1 minute to go.');
+    assert(view({ phase: 'limit', at }, T0, K).status.includes('09:05 on 25 Dec'));
+    lang = 'vi';
+  },
+  'T4 T5 T6 M3 reasons, box and button'() {
+    const seen = new Set();
+    for (const reason of ['partial', 'no_reset', 'too_far', 'max_attempts', 'off']) {
+      const w = world();
+      w.off(reason, { attempt: 3, resume_at: reason === 'no_reset' ? 0 : T0 / 1000 + 9000 });
+      assert.equal(w.box(), reason === 'off' ? false : null, reason);
+      assert(w.canAsk() && w.text('rsm-engine').includes('Claude Code') && !w.timers.size);
+      if (reason === 'max_attempts') assert(w.text('rsm-status').includes('3 lần'));
+      seen.add(w.text('rsm-status'));
+    }
+    assert.equal(seen.size, 5);
+    const w = world(); w.resume('scheduled', { engine: 'constructor' });
+    assert.equal(w.box(), true); assert.equal(w.text('rsm-engine'), '');
+  },
+  'T7 running, done, cancelled twice, gone'() {
+    const w = world();
+    w.resume('scheduled'); w.resume('running');
+    assert(!w.canAsk() && !w.find('rsm-row').hidden && w.find('rsm-card').flags.has('rsm-busy') && !w.timers.size);
+    w.api.turnEnded('a');
+    assert.equal(w.text('rsm-status'), 'Đã hỏi lại lúc 21:10.');
+    for (const [state, more, key] of [['cancelled', { reason: '' }, 'rsm.cancelled_new'],
+      ['cancelled', { reason: 'stopped' }, 'rsm.cancelled_stop'], ['gone', {}, 'rsm.gone']]) {
+      w.resume('scheduled'); w.resume(state, more);
+      assert.equal(w.text('rsm-status'), K(key));
+      assert(w.find('rsm-row').hidden && w.box() === null);
+    }
+  },
+  'T8 error first, either order, one card, in the new bubble'() {
+    const w = world();
+    const limit = { engine: 'codex', scope: '', reset_epoch: T0 / 1000 + 150 * MIN };
+    w.api.handle({ type: 'error', content: 'x', limit: { reset_epoch: 0 } }, { chat: 'a' });
+    assert.equal(w.find('rsm-card'), null);
+    w.api.handle({ type: 'error', content: 'x', limit }, { chat: 'a', bubble: w.chatEl.kids[0] });
+    assert(w.text('rsm-status').includes('23:40') && w.find('rsm-row').hidden);
+    w.resume('running');
+    const next = w.bubble();
+    w.resume('scheduled', { attempt: 1 });
+    w.api.handle({ type: 'error', content: 'x', limit }, { chat: 'a', bubble: next });
+    assert.equal(w.box(), true);
+    assert(w.chatEl.kids[0].kids.length === 0 && next.kids.length === 1);
+  },
+  'T9 box changes at once; offline choice is passed on later'() {
+    const w = world();
+    w.resume('scheduled'); w.tick(false);
+    assert.equal(w.text('rsm-status'), K('rsm.why.off'));
+    assert.deepEqual(w.sent.pop(), { action: 'resume_auto', session_id: 'a', enabled: false });
+    w.online = false; w.tick(true); assert.equal(w.box(), true);
+    w.online = true; w.api.handle({ type: 'hello', resumes: [w.item({ auto: false, reason: 'off' })] });
+    assert.deepEqual(w.sent, [{ action: 'resume_auto', session_id: 'a', enabled: true }]);
+    assert.equal(w.box(), true);
+  },
+  'T9 example 7 ask now, offline stays put'() {
+    const w = world();
+    w.resume('scheduled'); w.online = false; w.ask(); assert(w.canAsk());
+    w.online = true; w.ask(); w.ask();
+    assert.deepEqual(w.sent, [{ action: 'resume_now', session_id: 'a' }]);
+    assert.equal(w.text('rsm-status'), K('rsm.running'));
+  },
+  'N1 busy answer brings the wait back; a confirmed run ignores it'() {
+    const w = world();
+    const busy = { type: 'error', content: 'busy' };
+    w.resume('scheduled'); w.ask(); w.api.handle(busy);
+    assert(w.canAsk() && w.box() === true && w.timers.size === 1);
+    w.ask(); w.api.turnEnded('a'); w.api.handle(busy, { chat: 'a' }); assert(w.canAsk()); // the other turn ended first
+    w.off('partial'); w.ask(); w.api.handle({ ...busy, session_id: 'b' }); assert(!w.canAsk());
+    w.api.handle(busy); assert(w.canAsk() && w.box() === null);
+    w.ask(); w.resume('running'); w.api.handle(busy);
+    assert.equal(w.text('rsm-status'), K('rsm.running'));
+    w.api.opened('a', { busy: false }); assert.equal(w.text('rsm-status'), K('rsm.done', { time: '21:10' }));
+  },
+  'T10 reload, reconnect, lost bookings'() {
+    const w = world();
+    w.clearChat();
+    w.api.handle({ type: 'hello', resumes: [w.item()] }); // before the chat is drawn
+    w.bubble(); const last = w.bubble(); w.api.opened('a');
+    assert.equal(last.kids.length, 1);
+    w.resume('running'); w.api.handle({ type: 'hello', resumes: [] });
+    assert.equal(w.text('rsm-status'), K('rsm.running'));
+    w.resume('scheduled'); w.api.handle({ type: 'hello', resumes: [] });
+    assert.equal(w.text('rsm-status'), K('rsm.gone')); assert.equal(w.timers.size, 0);
+    w.clearChat(); w.bubble(); w.api.opened('a'); assert.equal(w.find('rsm-card'), null);
+  },
+  'T11 chats that are not open'() {
+    const w = world();
+    w.resume('scheduled', { session_id: 'b' });
+    assert(!w.find('rsm-card') && !w.timers.size);
+    w.resume('cancelled', { session_id: 'b', reason: 'stopped' });
+    w.clearChat(); w.bubble(); w.chat = 'b'; w.api.opened('b');
+    assert.equal(w.text('rsm-status'), K('rsm.cancelled_stop'));
+    w.api.forget('b'); assert.equal(w.find('rsm-card'), null);
+  },
+  'T13 N2 N3 real controls, quiet countdown, language change'() {
+    const w = world();
+    w.resume('scheduled');
+    const button = w.find('rsm-now');
+    assert(button.tag === 'button' && button.textContent && w.find('rsm-box').parent.tag === 'label');
+    assert.equal(w.find('rsm-status').attrs.role, 'status');
+    const before = w.text('rsm-status'); w.advance(); assert.equal(w.text('rsm-status'), before);
+    lang = 'en'; winEvents['naota:i18n']();
+    assert.equal(w.text('rsm-now'), 'Ask again now'); assert.equal(w.find('rsm-now'), button);
+    lang = 'vi';
+  },
+  'L1 broken messages; L2 wrong device clock'() {
+    const w = world();
+    for (const m of [null, 5, {}, { type: 'resume' }, { type: 'resume', session_id: {}, state: 'scheduled' },
+      { type: 'resume', session_id: 'a', state: 'weird' }, { type: 'resume', session_id: 'z', state: 'gone' }, { type: 'error' },
+      { type: 'hello' }, { type: 'hello', resumes: [null, 3, {}] }, { type: 'error', limit: 'x' }]) w.api.handle(m);
+    assert.equal(w.find('rsm-card'), null);
+    w.api.handle({ type: 'resume', session_id: 'a', state: 'scheduled', resume_at: 1e300, attempt: 'x', engine: 7 });
+    assert(w.canAsk());
+    w.now += 86400000; w.resume('scheduled'); assert.equal(w.text('rsm-left'), 'Còn 2 giờ 30 phút nữa.');
+  },
+  'words: same keys, every key used, no long dashes'() {
+    assert.deepEqual(Object.keys(dicts.vi), Object.keys(dicts.en));
+    const code = fs.readFileSync(path.join(DASHBOARD, 'resume-card.js'), 'utf8');
+    const used = new Set([...code.matchAll(/'(rsm\.[\w.]+)'/g)].map((m) => m[1]));
+    assert.deepEqual([...used].sort(), Object.keys(dicts.vi).filter((k) => !/\.(one|other)$/.test(k) || k === 'rsm.why.other').sort());
+    const files = [path.join(DASHBOARD, 'resume-card.js'), path.join(DASHBOARD, 'resume-card.css'), __filename];
+    for (const f of files) assert(!/[\u2013\u2014]/.test(fs.readFileSync(f, 'utf8')), f);
+    for (const l of ['vi', 'en']) assert(!/[\u2013\u2014]/.test(JSON.stringify(dicts[l])), l);
+  },
+};
+let bad = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  try { fn(); console.log('ok  ', name); } catch (e) { bad += 1; lang = 'vi'; console.log('FAIL', name, e.stack.split('\n').slice(0, 9).join('\n')); }
+}
+console.log(`${Object.keys(tests).length - bad}/${Object.keys(tests).length}`);
+process.exit(bad ? 1 : 0);

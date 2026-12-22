@@ -3955,35 +3955,6 @@ body.ni-dragging, body.ni-dragging * { user-select: none; cursor: ew-resize !imp
 .nt-ask-chip:hover { color: var(--accent-ink); border-color: var(--accent); }
 .nt-ask-other { color: var(--text3); border-style: dashed; }
 
-/* "Subscription quota used up, resumes at HH:MM" (limit-resume.js). */
-.nt-resume {
-  margin-top: 10px; padding-top: 9px; font-size: var(--fs-ui); line-height: 1.6;
-  border-top: 1px solid var(--border); }
-.nt-resume-line {
-  display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center;
-  color: var(--text); }
-.nt-resume-dot {
-  flex: none; width: 9px; height: 9px; background: var(--text3); border-radius: var(--radius-round); }
-.nt-resume-dot.on { background: var(--accent); box-shadow: var(--accent-ring); }
-.nt-resume-spin {
-  flex: none; width: 12px; height: 12px; border: 2px solid var(--border); border-radius: var(--radius-round);
-  border-top-color: var(--accent); animation: nt-resume-spin .9s linear infinite; }
-@keyframes nt-resume-spin { 100% { transform: rotate(360deg); } }
-.nt-resume-left { color: var(--text2); }
-.nt-resume-auto {
-  display: flex; gap: var(--gap-md); align-items: center; margin-top: 8px;
-  color: var(--text2); cursor: pointer; user-select: none; }
-.nt-resume-auto input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.nt-resume-row { display: flex; flex-wrap: wrap; gap: var(--gap-lg); align-items: center; margin-top: 9px; }
-.nt-resume-now {
-  padding: 7px 14px; font-family: var(--font); font-size: var(--fs-md); color: var(--text);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  transition: border-color var(--dur-quick), color var(--dur-quick);
-  cursor: pointer; }
-.nt-resume-now:hover:not(:disabled) { color: var(--accent-ink); border-color: var(--accent); }
-.nt-resume-now:disabled { opacity: .5; cursor: default; }
-.nt-resume-eng { font-size: var(--fs-sm); color: var(--text3); }
-
 /* Answered: locked, read-only. */
 .nt-ask-done .nt-ask-chip { opacity: .45; cursor: default; }
 .nt-ask-done .nt-ask-chip:hover { color: var(--text); border-color: var(--border); }
