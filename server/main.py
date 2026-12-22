@@ -2928,8 +2928,7 @@ async def _tick_loops() -> None:
 
 async def _tick_reminders() -> None:
     # The owner's reminders are scheduled work; habit reminders of the Mine tab run on any machine.
-    keeps_schedules = schedules_run_here()
-    if keeps_schedules:
+    if schedules_run_here():
         await reminders_feature.tick()
     await my_tasks_feature.tick()
     asyncio.create_task(_KEEPWARM.tick())  # prompt-cache keep-warm, off until switched on

@@ -28,6 +28,9 @@ def _mentions(node, predicate):
     return any(predicate(child) for child in ast.walk(node))
 
 
+LOOP_HELPERS = frozenset({'_decode_frame'})
+
+
 def compile_receive_loop(namespace):
     """Wrap the voice-aware `while` receive loop of main.py in `async def receive()`."""
     tree = ast.parse(main_family_source())
@@ -38,9 +41,15 @@ def compile_receive_loop(namespace):
         and _mentions(node, lambda c: isinstance(c, ast.Attribute) and c.attr == 'receive_text')
         and _mentions(node, lambda c: isinstance(c, ast.Constant) and c.value == 'voice_answer')
     )
+    # Pure module-level helpers the loop calls (frame decoding) come along as they are.
+    helpers = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in LOOP_HELPERS
+    ]
     no_args = ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[])
     wrapper = ast.AsyncFunctionDef(name='receive', args=no_args, body=[loop], decorator_list=[])
-    module = ast.fix_missing_locations(ast.Module(body=[wrapper], type_ignores=[]))
+    module = ast.fix_missing_locations(ast.Module(body=[*helpers, wrapper], type_ignores=[]))
     exec(compile(module, 'production-ws', 'exec'), namespace)
     return namespace
 
