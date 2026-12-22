@@ -294,71 +294,86 @@ class LiveProvider:
         proactive: bool = False,
         turn: str = 'normal',
     ):
-        defaults = PROVIDERS[self.name]
-        language = _clean_locale(recognition_lang)
+        provider = PROVIDERS[self.name]
         self.api_key = api_key
-        self.model = model or defaults['default_model']
-        self.voice = voice or defaults['default_voice']
-        self.recognition_lang = language
-        self.system = f'{system}\n\n{_language_instruction(language)}'
-        self.tools = [ASK_NAOTA_TOOL] if tools is None else tools
-        self.ws = None
-        # Raised when the provider announces it will close; the route then calls reconnect().
-        self.wants_reconnect = False
-        # Settings > Voice options; only the API Live providers look at them.
-        self.proactive = bool(proactive)
-        self.turn = turn_preset(turn)
+        # An empty model or voice means "whatever this provider ships as its default".
+        self.model, self.voice = (
+            model or provider['default_model'],
+            voice or provider['default_voice'],
+        )
+        self.recognition_lang = _clean_locale(recognition_lang)
+        # The language rule goes after the caller's prompt so it always has the last word.
+        self.system = system + '\n\n' + _language_instruction(self.recognition_lang)
+        self.tools = tools if tools is not None else [ASK_NAOTA_TOOL]
+        # Options from Settings > Voice. Only the API Live providers read them.
+        self.proactive, self.turn = bool(proactive), turn_preset(turn)
+        # Live socket, plus a flag the provider raises when it announces a close; the route sees
+        # the flag and calls reconnect().
+        self.ws, self.wants_reconnect = None, False
 
-    # -- message builders (pure, unit tested); a subclass must supply these five --
-    def url(self) -> str:
+    def _builder_missing(self):
         raise NotImplementedError(self.name)
+
+    # -- required builders: pure functions (unit tested) that every provider must implement --
+    def url(self) -> str:
+        """WebSocket address of the provider's live endpoint."""
+        self._builder_missing()
+
+    def headers(self) -> list[tuple]:
+        """Extra handshake headers. None by default."""
+        return []
 
     def setup_message(self) -> dict[str, Any]:
-        raise NotImplementedError(self.name)
-
-    def audio_message(self, pcm16_16k: bytes) -> dict[str, Any]:
-        raise NotImplementedError(self.name)
-
-    def text_message(self, text: str) -> dict[str, Any]:
-        raise NotImplementedError(self.name)
-
-    def tool_result_messages(self, call_id: str, name: str, result: str) -> list[dict]:
-        raise NotImplementedError(self.name)
+        """First frame after connecting: model, voice, prompt, tools."""
+        self._builder_missing()
 
     def translate(self, msg: dict) -> list[dict]:
         """Turn one decoded server frame into zero or more normalised events."""
-        raise NotImplementedError(self.name)
+        self._builder_missing()
 
-    # Optional builders. The defaults send nothing, for providers without such a channel.
-    def headers(self) -> list[tuple]:
+    def audio_message(self, pcm16_16k: bytes) -> dict[str, Any]:
+        """One chunk of microphone audio (16 kHz PCM16)."""
+        self._builder_missing()
+
+    def text_message(self, text: str) -> dict[str, Any]:
+        """A typed user message."""
+        self._builder_missing()
+
+    def tool_result_messages(self, call_id: str, name: str, result: str) -> list[dict]:
+        """Frames that hand a tool's result back to the model."""
+        self._builder_missing()
+
+    # -- optional builders: the defaults send nothing, for providers that lack the channel --
+    def close_messages(self) -> list[dict]:
+        """Frames sent just before the socket closes."""
+        return []
+
+    def interrupt_messages(self) -> list[dict]:
+        """Frames that stop the reply being spoken."""
         return []
 
     def tool_running_messages(self, call_id: str, name: str) -> list[dict]:
         """Frames telling the model a delegated job is still running."""
         return []
 
-    def context_messages(self, text: str) -> list[dict]:
-        """Silent UI context (open page, selected text)."""
-        return []
-
-    def truncate_messages(self, played_ms: int) -> list[dict]:
-        """After a cut-in at `played_ms`, frames that trim the context to what was heard."""
+    def late_result_messages(self, text: str) -> list[dict]:
+        """Frames carrying a result that arrived after its turn was over."""
         return []
 
     def after_translate_messages(self) -> list[dict]:
         """Frames due right after one server frame was translated (a held response.create)."""
         return []
 
-    def interrupt_messages(self) -> list[dict]:
-        return []
-
-    def close_messages(self) -> list[dict]:
+    def context_messages(self, text: str) -> list[dict]:
+        """Silent UI context (open page, selected text)."""
         return []
 
     def history_messages(self, history: list[dict]) -> list[dict]:
+        """Earlier turns replayed into a fresh session."""
         return []
 
-    def late_result_messages(self, text: str) -> list[dict]:
+    def truncate_messages(self, played_ms: int) -> list[dict]:
+        """After a cut-in at `played_ms`, frames that trim the context to what was heard."""
         return []
 
     # -- capabilities --
@@ -1905,15 +1920,15 @@ class ChatGPTLive(LiveProvider):
     async def say_status(self, text: str) -> bool:
         """A progress line for someone not looking at the screen. It shares the answer queue, so
         it never cuts into the model's sentence and is dropped if the answer comes first."""
-        if self._hanging_up:
-            return False
-        self._enqueue_speech(_Status(text))
-        return True
+        accepted = not self._hanging_up
+        if accepted:
+            self._enqueue_speech(_Status(text))
+        return accepted
 
     def is_quiet(self) -> bool:
-        if self._hearing.partial.strip() or self._speech.lines:
-            return False
-        return not self._speech.busy()
+        """True when nobody is mid-sentence: no half-heard words, nothing queued, nothing playing."""
+        someone_talking = bool(self._hearing.partial.strip()) or bool(self._speech.lines)
+        return not someone_talking and not self._speech.busy()
 
     async def _not_needed(self, *_args):
         return None

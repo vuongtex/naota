@@ -341,6 +341,19 @@ def _json_ok(response) -> bool:
         return False
 
 
+# What _call_answer hands back when /stop cancelled the turn; None is a legal reply, so a marker.
+_TURN_STOPPED = object()
+
+
+async def _wait_uncancelled(seconds) -> bool:
+    """Sleep for `seconds`. False when the sleep was cancelled before it finished."""
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        return False
+    return True
+
+
 def _unpack_reply(reply):
     """Split what answer_fn returned into (text, files, buttons, silent on purpose).
 
@@ -370,63 +383,64 @@ class TelegramBot(HangLuot):
         giau_trang_thai=False,
         stt_fn=None,
     ):
+        # Who the bot is and who it talks to. `chat_id` takes one id or several ("id1,id2" or a
+        # list) so a small team can share a single bot.
         self.token = token
-        # Human mode hides every Naota status line so the chat reads like a person typing. The
-        # owner's bot keeps it off (the owner wants "calling a tool..." and /stop); a dedicated
-        # bot talking to customers turns it on.
-        self.giau_trang_thai = bool(giau_trang_thai)
-        # One id or several ("id1,id2" or a list): several people can share one bot.
         self.chat_ids = parse_chat_ids(chat_id)
-        # Commands pushed to the "/" menu. A dedicated bot passes its own list: with the owner's
-        # menu hard-wired, a customer bot once advertised "/brain" and friends to its customers.
-        self.commands = BOT_COMMANDS if commands is None else list(commands)
-        # async (text, meta, progress) -> str | {"text", "files", ...}; progress(txt) reports a step
-        self.answer_fn = answer_fn
-        self.command_fn = command_fn  # async (cmd, arg, chat, meta) -> dict | None
-        self.callback_fn = callback_fn  # async (data, chat) -> dict | None, for inline buttons
-        # Gate checked before a turn is spent: sync (text, meta) -> None | dict. Only None lets the
-        # turn run; ANY dict ends it, `{}` included (silent refusal). Do not test truthiness: `{}`
-        # is falsy, which is exactly the bug that once lived here. A "reply" key is sent as a
-        # normal message. The gate sits here rather than in answer_fn because a turn posts its
-        # "thinking..." status before calling answer_fn; refusing later still flashed a message at
-        # strangers and ended with "(không có nội dung)". Silence has to be decided up front.
+        # The "/" menu. A dedicated customer bot brings its own list; hard-wiring the owner's menu
+        # once showed "/brain" and the other owner commands to a shop's customers.
+        self.commands = list(commands) if commands is not None else BOT_COMMANDS
+        # Customer-facing bots run in human mode: no "calling a tool..." lines, no /stop chatter,
+        # just the reply as a person would type it. The owner's own bot leaves this off.
+        self.giau_trang_thai = bool(giau_trang_thai)
+
+        # Hooks supplied by the caller, all async unless noted:
+        #   answer_fn(text, meta, progress) -> str | {"text", "files", ...}; progress(txt) shows a step
+        #   command_fn(cmd, arg, chat, meta) -> dict | None
+        #   callback_fn(data, chat) -> dict | None, for taps on inline buttons
+        #   event_fn(kind, info), for group service messages (see _bao_su_kien)
+        #   stt_fn(bytes, file name) -> dict shaped like `stt.groq_nghe`; None makes a voice note
+        #     get the "add a Groq key" reply. It is injected because this module never reads
+        #     Naota's settings itself.
+        self.answer_fn, self.command_fn, self.callback_fn = answer_fn, command_fn, callback_fn
+        self.event_fn, self.stt_fn = event_fn, stt_fn
+        # precheck_fn(text, meta) is SYNC and runs before any status message goes out. It returns
+        # None to let the turn run; any dict, the empty one too, ends the turn ({} = stay silent,
+        # a "reply" key = send that text). Compare with None, never by truthiness: `{}` is falsy
+        # and that mix-up was a real bug. The check cannot move into answer_fn, because by then
+        # "thinking..." has already been posted and a refused stranger would still see a flash of
+        # it followed by "(không có nội dung)".
         self.precheck_fn = precheck_fn
-        self.event_fn = event_fn  # async (kind, info) for group service messages, see _bao_su_kien
-        # Where uploads go: a path, or callable(chat) -> path.
+        # Upload folder: a path, or a callable(chat) that returns one.
         self.download_dir = download_dir
-        # Voice transcription, async (bytes, file name) -> dict like `stt.groq_nghe`. Passed in
-        # rather than read from settings: this module knows nothing about Naota's config. None
-        # means voice notes get the "add a Groq key" answer.
-        self.stt_fn = stt_fn
-        self._task = None
-        # One running turn per chat: different chats run side by side, one chat stays sequential.
-        self._current = {}  # chat id -> asyncio.Task
-        # Messages that came in while their chat was busy, merged into the next turn. Human mode
-        # queues them here; owner mode first offers them to the running turn
-        # (bot_gateway._steer) and whatever it never read lands here too.
-        self._cho = {}  # chat id -> {"texts": [str], "meta": dict}
-        self._stop = False
+
+        # Polling state. status is one of off | starting | polling | conflict | error | stopped.
+        self.status, self.last_error = 'off', ''
         self.offset = 0
-        self.status = 'off'  # off | starting | polling | conflict | error | stopped
-        self.last_error = ''
-        # The bot's own identity from getMe; needed to tell whether a group message names it or
-        # replies to it (see _build_meta).
-        self.bot_id = 0
-        self.bot_username = ''
-        # Telegram privacy mode as getMe reports it (`can_read_all_group_messages`). True means
-        # privacy was switched off in BotFather and every group message arrives; False (the
-        # default) means only mentions, replies to the bot and commands. Exposed because privacy
-        # silently defeats "answer every group message": Telegram filters before Naota sees it.
-        self.doc_moi_tin_nhom = False
-        # Why getMe failed, if it did. Without a username the bot cannot recognise its name and is
-        # deaf in every group while private chats work fine. Kept apart from `last_error`, which
-        # the poll loop clears after every good poll.
-        self.loi_danh_tinh = ''
-        self._identity_checked_at = 0.0
-        # Why the "/" menu could not be set, if it could not (see _day_menu_lenh).
-        self.loi_menu_lenh = ''
-        self._topic = {}  # chat -> forum topic of its latest message, the default for sends
+        self._task, self._stop = None, False
+        # Turns: each chat runs at most one at a time (chat id -> asyncio.Task), while different
+        # chats proceed in parallel. Text that arrives during a busy turn waits in `_cho`
+        # (chat id -> {"texts": [str], "meta": dict}) and joins the next turn; in owner mode the
+        # running turn gets first pick (bot_gateway._steer) and leftovers fall back here.
+        self._current, self._cho = {}, {}
+        self._topic = {}  # chat -> forum topic of its latest message, used as the default for sends
         self._albums = {}  # media_group_id -> {"msgs": [...], "task": Task}
+
+        # Identity from getMe, needed to spot mentions of the bot and replies to it in groups
+        # (see _build_meta).
+        self.bot_username, self.bot_id = '', 0
+        self._identity_checked_at = 0.0
+        # getMe's failure reason, if any. With no username the bot cannot hear its own name, so it
+        # goes deaf in groups while private chats still work. Stored apart from `last_error`
+        # because the poll loop wipes that one after every successful poll.
+        self.loi_danh_tinh = ''
+        # `can_read_all_group_messages` from getMe. False (Telegram's default privacy mode) means
+        # only mentions, replies to the bot and commands reach us; True means privacy was turned
+        # off in BotFather. Shown on screen because privacy quietly breaks "answer every group
+        # message": Telegram drops the rest before Naota ever sees it.
+        self.doc_moi_tin_nhom = False
+        # Reason the "/" menu could not be published, if it could not (see _day_menu_lenh).
+        self.loi_menu_lenh = ''
 
     def _url(self, method):
         return TG_API.format(token=self.token, method=method)
@@ -441,13 +455,14 @@ class TelegramBot(HangLuot):
         """POST to a Bot API method and sit out HTTP 429 (`parameters.retry_after`) up to
         RETRIES_ON_429 times. Without this a 429 on the MarkdownV2 attempt fell through to the plain
         attempt, got the same 429, and the piece was lost."""
-        response = await client.post(self._url(method), **request)
-        for _ in range(RETRIES_ON_429):
-            if response.status_code != 429:
-                break
+        url = self._url(method)
+        waits_left = RETRIES_ON_429
+        while True:
+            response = await client.post(url, **request)
+            if response.status_code != 429 or waits_left <= 0:
+                return response
+            waits_left -= 1
             await asyncio.sleep(_retry_after(response))
-            response = await client.post(self._url(method), **request)
-        return response
 
     async def _day_menu_lenh(self, client):
         """Publish the "/" command menu, checking the answer, for every scope.
@@ -1107,22 +1122,22 @@ class TelegramBot(HangLuot):
             status_id = await self._send_status(client, chat, '🤔 Naota đang xử lý…', thread, quote)
         started = time.monotonic()
         tools_used = []  # tool names of this turn, in order, no repeats
-        last_edit = 0.0
+        # Earliest monotonic time the status line may be edited again. Telegram rate-limits
+        # edits, so the line changes at most about every 2.5 seconds.
+        next_edit_at = [0.0]
 
         async def progress(update):
-            nonlocal last_edit
             if quiet_status:
                 return  # the typing dots already show life
-            # Record the tool before the throttle: the throttle protects Telegram from spam, it
-            # must not forget work. Two quick tools in the same second would otherwise vanish
-            # from the trail, and the trail is what stays.
+            # The trail is written first and the throttle applied after: two tools finishing in
+            # the same second must both stay in the trail even if only one shows on screen.
             tool = ten_tool(update)
             if tool and tool not in tools_used:
                 tools_used.append(tool)
-            now = time.monotonic()
-            if now - last_edit < 2.5:  # at most one edit every ~2.5s, under Telegram's rate limit
+            moment = time.monotonic()
+            if moment < next_edit_at[0]:
                 return
-            last_edit = now
+            next_edit_at[0] = moment + 2.5
             await self._typing(client, chat, thread)
             # Show the short label for a tool, never the raw string an engine sent (Codex once
             # sent a multi-line shell command as the "name").
@@ -1130,21 +1145,12 @@ class TelegramBot(HangLuot):
             await self._update_status(client, chat, status_id, '⏳ ' + shown)
 
         try:
-            try:
-                reply = await self.answer_fn(text, meta, progress)
-            except asyncio.CancelledError:
-                # /stop: the status says the turn was cut instead of silently disappearing.
-                # /stop sends its own reply, so nothing else is sent here.
+            reply = await self._call_answer(text, meta, progress)
+            if reply is _TURN_STOPPED:
+                # The status line says the turn was cut rather than vanishing. /stop posts its
+                # own reply, so nothing more goes out from here.
                 await self._update_status(client, chat, status_id, '⏹ Đã dừng.')
                 return
-            except Exception as exc:
-                print(f'[telegram turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
-                # Human mode: a technical failure sends the customer nothing. The error is in
-                # stderr and chatbot_runtime tells the owner and the staff on duty.
-                if self.giau_trang_thai:
-                    reply = _im_khi_hong()
-                else:
-                    reply = f'⚠ Lỗi: {type(exc).__name__}: {exc}'
             reply, files, buttons, deliberate_silence = _unpack_reply(reply)
             # Freeze the status as the trail and leave it. The answer follows as a new message,
             # the only one that rings, so the phone notification shows the actual answer.
@@ -1297,24 +1303,41 @@ class TelegramBot(HangLuot):
 
     # ---- Albums: photos sent together arrive as separate messages ----
     def _album_add(self, client, chat, message):
+        # Every new part restarts the wait, so the album is answered once, after its last part.
         group_id = str(message.get('media_group_id'))
-        album = self._albums.setdefault(group_id, {'msgs': [], 'task': None})
+        if group_id not in self._albums:
+            self._albums[group_id] = {'msgs': [], 'task': None}
+        album = self._albums[group_id]
         album['msgs'].append(message)
-        pending = album['task']
-        if pending and not pending.done():
-            pending.cancel()
+        waiting = album['task']
+        if waiting is not None and not waiting.done():
+            waiting.cancel()
         album['task'] = asyncio.create_task(self._flush_album(client, chat, group_id))
+
+    async def _call_answer(self, text, meta, progress):
+        """Run answer_fn for one turn. A cancelled turn (/stop) gives `_TURN_STOPPED`; a crash
+        gives a stand-in reply: the error text for the owner, or silence in human mode, where
+        the customer must not see a technical failure (stderr has it, and chatbot_runtime warns
+        the owner and the staff on duty)."""
+        try:
+            return await self.answer_fn(text, meta, progress)
+        except asyncio.CancelledError:
+            return _TURN_STOPPED
+        except Exception as exc:
+            print(f'[telegram turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
+            if self.giau_trang_thai:
+                return _im_khi_hong()
+            return f'⚠ Lỗi: {type(exc).__name__}: {exc}'
 
     async def _flush_album(self, client, chat, group_id):
         """ALBUM_WAIT seconds after the latest part, answer the whole album as ONE turn: every
         download line, the caption once (Telegram puts it on a single part), and the meta of the
         part that carries the caption."""
-        try:
-            await asyncio.sleep(ALBUM_WAIT)
-        except asyncio.CancelledError:
-            return
-        parts = (self._albums.pop(group_id, None) or {}).get('msgs') or []
-        if not parts or self._stop:
+        if not await _wait_uncancelled(ALBUM_WAIT):
+            return  # a newer part arrived and started its own wait
+        album = self._albums.pop(group_id, None) or {}
+        parts = album.get('msgs') or []
+        if self._stop or not parts:
             return
         try:
             lead = next((part for part in parts if (part.get('caption') or '').strip()), parts[0])
