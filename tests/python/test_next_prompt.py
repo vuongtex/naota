@@ -23,16 +23,11 @@ and only one brain completion runs at a time.
 
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-next-prompt-'))
 
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
-import next_prompt  # noqa: E402
-import transcript_fix  # noqa: E402
+import main, config as cfgmod, next_prompt, transcript_fix  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 EM_DASH = '\u2014'

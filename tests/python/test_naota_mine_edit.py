@@ -15,14 +15,11 @@ What this file pins down:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import tempfile
+import asyncio, importlib.util, tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
-import my_tasks  # noqa: E402
-import plugins_host  # noqa: E402
+import my_tasks, plugins_host  # noqa: E402
 
 PLUGIN_DIR = ROOT / 'system' / 'plugins' / 'naota-mine'
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-mine-edit-'))

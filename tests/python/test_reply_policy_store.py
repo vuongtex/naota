@@ -7,9 +7,7 @@ nặng nhất: ca học ở bot này không bao giờ được tra ra ở bot ki
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-store-')
 try:
@@ -17,23 +15,20 @@ try:
 except Exception:
     pass
 
-import chatbot_reply_policy as rp  # noqa: E402
-import chatbot_reply_policy_store as st  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_reply_policy_store as st  # noqa: E402
 
 _fails = []
 
 
 def check(name, cond, them=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(them) + ']') if them and not cond else '')
-    )
+    mark = 'ok   ' if cond else 'FAIL '
+    note = f'  [{them}]' if them and not cond else ''
+    print(mark + name + note)
     if not cond:
         _fails.append(name)
 
 
-NOW = 1_800_000_000.0
+NOW = 1.8e9  # a fixed 'now' (epoch seconds) so every case is repeatable
 DAY = 86400.0
 F0 = {'address_level': 'none', 'follow_up': False, 'question': True}
 

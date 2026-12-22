@@ -1,51 +1,43 @@
-"""Bộ phán xử hội thoại nhóm: luồng quyết định, học từ phản ứng, cách ly giữa bot.
+"""Phán xử khi nào bot lên tiếng trong nhóm chat: cách quyết, cách học từ phản ứng, và tường ngăn giữa các bot.
 
-    python tests/run.py reply_policy_decide      (KHÔNG mạng; người phán xử là bản giả)
+Chạy: python tests/run.py reply_policy_decide   (không cần mạng; người phán xử là đồ giả)
 
-Người phán xử là tham số `ask`, nên toàn bộ luồng chạy được dưới CI mà không cần model thật.
+Người phán xử được truyền vào qua tham số `ask`, vì vậy cả luồng chạy trên CI mà không gọi model thật nào.
 
-Ba nhóm ý được canh:
-  1. QUYẾT ĐỊNH: gọi chắc chắn thì trả lời luôn, không tốn model; mọi lỗi (model hỏng, hết giờ, JSON
-     rác) ra IM; luật căn cứ tài liệu và hạn mức không bị ca đã học qua mặt.
-  2. HỌC TỨC THÌ: im nhầm rồi bị hỏi lại thì lần sau CÙNG loại tin bot nói; chen nhầm rồi bị nhắc thì
-     ngưỡng nâng lên. Chỉ tín hiệu mạnh mới thành nhãn, chỉ CHỦ mới dạy được luật.
-  3. CÁCH LY: ba bot khác lĩnh vực không đọc được ca, bài học hay hồ sơ vai của nhau, và ngưỡng của
-     nhóm này không đổi nhóm kia.
+Ba điều được giữ:
+  1. CÁCH QUYẾT. Bot bị gọi đích danh thì trả lời ngay, không tốn lượt model. Lỗi nào cũng dẫn tới IM LẶNG:
+     model hỏng, quá giờ, JSON vỡ. Luật dựa trên tài liệu và hạn mức thì ca đã học không vượt qua được.
+  2. HỌC NGAY. Bot im mà người ta hỏi lại thì lần sau gặp tin CÙNG kiểu bot sẽ nói; bot chen ngang mà bị nhắc
+     thì ngưỡng tăng. Chỉ tín hiệu rõ mới thành nhãn, và chỉ CHỦ dạy được luật.
+  3. TƯỜNG NGĂN. Ba bot thuộc ba lĩnh vực không xem được ca, bài học hay hồ sơ vai của nhau; chỉnh ngưỡng ở
+     nhóm này không làm nhóm khác đổi theo.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-decide-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_reply_policy as rp  # noqa: E402
-import chatbot_reply_policy_store as st  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_reply_policy_store as st  # noqa: E402
 
 _fails = []
 
 
 def check(name, cond, them=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(them) + ']') if them and not cond else '')
-    )
+    mark = 'ok   ' if cond else 'FAIL '
+    note = f'  [{them}]' if them and not cond else ''
+    print(mark + name + note)
     if not cond:
         _fails.append(name)
 
 
-def run(coro):
-    return asyncio.run(coro)
+run = asyncio.run  # each case drives its coroutine to the end on a fresh loop
 
 
-NOW = 1_800_000_000.0
+NOW = 1.8e9  # a fixed 'now' (epoch seconds) so every case is repeatable
 BOSS = 'boss1'
 
 
@@ -87,24 +79,26 @@ class Judge:
     """Người phán xử giả: kịch bản do test đặt, và ghi lại mọi prompt nhận được."""
 
     def __init__(self, verdict='reply', score=0.9, reason='ok', raw=None, boom=False, delay=0.0):
-        self.verdict, self.score, self.reason, self.raw = verdict, score, reason, raw
-        self.boom, self.delay = boom, delay
-        self.prompts = []
-        self.purposes = []
-        self.queue = []
+        self.verdict, self.score, self.reason = verdict, score, reason
+        self.raw, self.boom, self.delay = raw, boom, delay
+        self.prompts, self.purposes = [], []  # what the policy asked, and why
+        self.queue = []  # canned replies, used up in order before anything else
 
-    async def __call__(self, prompt, purpose=''):
-        self.prompts.append(prompt)
-        self.purposes.append(purpose)
-        if self.delay:
-            await asyncio.sleep(self.delay)
+    def _reply(self):
         if self.boom:
             raise RuntimeError('engine down')
         if self.queue:
             return self.queue.pop(0)
-        if self.raw is not None:
-            return self.raw
-        return json.dumps({'verdict': self.verdict, 'score': self.score, 'reason': self.reason})
+        if self.raw is None:
+            return json.dumps({'verdict': self.verdict, 'score': self.score, 'reason': self.reason})
+        return self.raw
+
+    async def __call__(self, prompt, purpose=''):
+        self.prompts.append(prompt)
+        self.purposes.append(purpose)
+        if self.delay > 0:
+            await asyncio.sleep(self.delay)
+        return self._reply()
 
 
 async def docs_yes(text):
@@ -1239,23 +1233,23 @@ check(
 # 9. Trần bộ nhớ: không phình mãi
 # ============================================================
 rp.reset_runtime_state()
-old_max = rp._MAX_KNOWN
-rp._MAX_KNOWN = 10
-for i in range(40):
-    rp.note_bot_reply('bcap', f'g{i}', f'u{i}', 'x', NOW + i)
-check('bảng người đã biết có trần', len(rp._KNOWN) <= 10 + 1, len(rp._KNOWN))
-check('bảng ngữ cảnh bot có trần theo số cuộc chat', len(rp._BOTCTX) <= rp._MAX_CHATS)
-for i in range(40):
-    rp._rate_ok('bcap', f's{i}', NOW)
-check('bộ đếm nhãn theo người có trần', len(rp._LABEL_RATE) <= 10 + 1, len(rp._LABEL_RATE))
-rp._MAX_KNOWN = old_max
-rp.reset_runtime_state()
+cap_before, rp._MAX_KNOWN = rp._MAX_KNOWN, 10
+try:
+    for n in range(40):
+        rp.note_bot_reply('bcap', f'g{n}', f'u{n}', 'x', NOW + n)
+    check('bảng người đã biết có trần', len(rp._KNOWN) <= 10 + 1, len(rp._KNOWN))
+    check('bảng ngữ cảnh bot có trần theo số cuộc chat', len(rp._BOTCTX) <= rp._MAX_CHATS)
+    for n in range(40):
+        rp._rate_ok('bcap', f's{n}', NOW)
+    check('bộ đếm nhãn theo người có trần', len(rp._LABEL_RATE) <= 10 + 1, len(rp._LABEL_RATE))
+finally:
+    rp._MAX_KNOWN = cap_before
+    rp.reset_runtime_state()
 
 # ============================================================
 # 10. Soạn hồ sơ vai thất bại thì lùi, không thử lại mỗi 5 phút
 # ============================================================
-import time as _time  # noqa: E402
-import chatbot_runtime as _crt  # noqa: E402
+import time as _time, chatbot_runtime as _crt  # noqa: E402
 
 
 async def _hong(prompt, purpose=''):

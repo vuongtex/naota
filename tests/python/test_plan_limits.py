@@ -7,9 +7,7 @@ Câu hỏi: Naota có lấy được số liệu "Plan usage limits" của Claud
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import json
-import os
-import tempfile
+import json, os, tempfile
 
 _TMP = tempfile.mkdtemp(prefix='naota-pl-')
 os.environ['NAOTA_STATE_DIR'] = _TMP
@@ -40,10 +38,10 @@ RAW = {
     },
 }
 
-# 1. Claude Code qua map_message của engine thật (RateLimitEvent của SDK). claude_sdk_engine.py bị khoá
-#    bằng bằng chứng kiểm định native (PROFILE_SOURCES), nên móc từ ngoài chứ không sửa file đó.
-from claude_agent_sdk.types import RateLimitEvent, RateLimitInfo  # noqa: E402
+# 1. Claude Code: đưa RateLimitEvent của SDK qua map_message của engine thật. claude_sdk_engine.py đang được
+#    PROFILE_SOURCES khoá theo bằng chứng kiểm định native, nên chỉ gắn vào từ bên ngoài, không sửa file đó.
 import claude_sdk_engine as eng  # noqa: E402
+from claude_agent_sdk.types import RateLimitEvent, RateLimitInfo  # noqa: E402
 
 ev = RateLimitEvent(
     rate_limit_info=RateLimitInfo(

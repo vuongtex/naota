@@ -15,25 +15,15 @@ không đáp và nhật ký cũng không có dòng nào. Từ bản sửa này:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, contextlib, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-zalo-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels  # noqa: E402,F401
-import chatbot_reply_policy as rp  # noqa: E402
-import chatbot_reply_policy_store as st  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channels, chatbot_reply_policy as rp, chatbot_reply_policy_store as st  # noqa: E402,F401
+import chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E402,F401
 
 failed = []
 

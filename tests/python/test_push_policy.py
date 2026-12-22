@@ -4,20 +4,14 @@ that has to give a reason, at most one buzz per chat every 10 minutes, and push 
     python tests/run.py push_policy
 """
 
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from datetime import datetime
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pushpol-')
 
-import notice_text  # noqa: E402
-import notify_policy  # noqa: E402
-import push_policy  # noqa: E402
-import turn_done_notice  # noqa: E402
-import localefmt  # noqa: E402
+import notice_text, notify_policy, push_policy, turn_done_notice, localefmt  # noqa: E402
 
 failed_labels = []
 

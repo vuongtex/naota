@@ -12,13 +12,7 @@ Những điều file này giữ:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import inspect
-import contextlib
-import json
-import os
-import re
-import sys
-import tempfile
+import inspect, contextlib, json, os, re, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-api-')
 # TestClient gửi Host là testserver; cách làm giống test_workflow_runs_api.py.
@@ -26,10 +20,8 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_reply_policy as rp  # noqa: E402,F401
-import chatbot_reply_policy_store as st  # noqa: E402
-import chatbot_store  # noqa: E402
-import main  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_reply_policy_store as st  # noqa: E402,F401
+import chatbot_store, main  # noqa: E402,F401
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []
@@ -454,8 +446,7 @@ check('link và khối mã bị gỡ khỏi góp ý', 'https://' not in feedback
 # ---- engine sau swap không phải Claude thì phải bị lột hết công cụ --------------------------
 # Lỗ này có từ trước ở bộ phán xử, rà soát mới bắt được.
 
-import aux_engine  # noqa: E402
-import claude_cli  # noqa: E402
+import aux_engine, claude_cli  # noqa: E402
 
 sandboxed_claude = FakeCli()
 api_engine = aux_engine._ApiAuxEngine(provider='openrouter', model='x')

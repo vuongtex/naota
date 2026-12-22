@@ -16,22 +16,13 @@ always starts switched off. Covered here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import hashlib
-import io
-import os
-import stat
-import sys
-import tempfile
-import zipfile
+import hashlib, io, os, stat, sys, tempfile, zipfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plugin-zip-')
 for gate in ('NAOTA_ENABLE_USER_PLUGINS', 'NAOTA_ENABLE_VAULT_PLUGINS'):
     os.environ.pop(gate, None)
 
-import fastyaml  # noqa: E402
-import pack_install  # noqa: E402
-import plugin_install  # noqa: E402
-import plugins_host  # noqa: E402
+import fastyaml, pack_install, plugin_install, plugins_host  # noqa: E402
 
 failures = []
 

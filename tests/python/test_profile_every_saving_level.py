@@ -26,22 +26,16 @@ What is checked, for each level in `main.RUNTIME_PRESETS`:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-profile-levels-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')  # Vietnamese labels on a cp1252 console
 
-import context_compiler  # noqa: E402
-import main  # noqa: E402
-import memory_control  # noqa: E402
-import test_readonly_orchestrator_phase7 as orchestrator_harness  # noqa: E402
-import test_readonly_path_phase6 as readonly_harness  # noqa: E402
+import context_compiler, main, memory_control  # noqa: E402
+# Two sibling tests double as harnesses: they build the read-only path and the orchestrator for us.
+import test_readonly_orchestrator_phase7 as orchestrator_harness, test_readonly_path_phase6 as readonly_harness  # noqa: E402
 from context_compiler import CompileRequest  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 

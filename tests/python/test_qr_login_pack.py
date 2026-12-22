@@ -14,13 +14,7 @@ What is pinned down:
    base64 image is thrown away; a pack nobody consented to cannot start a sign-in, Python inside it or not."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import contextlib
-import os
-import shutil
-import sys
-import tempfile
-import time
+import json, contextlib, os, shutil, sys, tempfile, time
 from pathlib import Path
 
 STATE_DIR = Path(tempfile.mkdtemp(prefix='naota-qr-login-'))
@@ -28,11 +22,7 @@ os.environ['NAOTA_STATE_DIR'] = str(STATE_DIR)
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import localefmt  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_store  # noqa: E402
-import packs  # noqa: E402
-import qr_login  # noqa: E402
+import localefmt, mcp_catalog, mcp_store, packs, qr_login  # noqa: E402
 from plugins_host import _digest_thu_muc  # noqa: E402
 
 failures = []
@@ -54,10 +44,7 @@ HOMES_DIR = STATE_DIR / 'connector-home'
 FAKE_HELPER = STATE_DIR / 'fake_login.py'
 FAKE_HELPER.write_text(
     r"""
-import json
-import os
-import sys
-import time
+import json, os, sys, time
 
 scenario = sys.argv[1]
 home = os.path.expanduser("~")

@@ -18,20 +18,13 @@ No engine, no network and no server: fakes simply record what reaches them.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-partner-jobs-'))
 sys.path.insert(0, str(ROOT / 'system' / 'plugins' / 'naota-schedule'))
 
-import incident_desk as idk  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import plugin as sched  # noqa: E402
-import reminders  # noqa: E402
-import self_improve  # noqa: E402
+import incident_desk as idk, luot_dang_chay, plugin as sched, reminders, self_improve  # noqa: E402
 import turn_context  # noqa: E402
 
 failures = []

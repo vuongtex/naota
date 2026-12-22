@@ -5,7 +5,7 @@ brain alias, and the rule that a chat which is still running or open on screen n
 unread anywhere.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER  # noqa: F401  (must come first: it puts server/ on sys.path)
 import tempfile
 from pathlib import Path
 

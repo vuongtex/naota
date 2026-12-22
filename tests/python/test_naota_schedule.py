@@ -27,19 +27,13 @@ Covered, in order:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, see tests/python/_paths.py)
-import asyncio
-import inspect
-import os
-import sys
-import tempfile
+import asyncio, inspect, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-schedtest-'))
 sys.path.insert(0, str(ROOT / 'system' / 'plugins' / 'naota-schedule'))
 
-import yaml  # noqa: E402
-import plugin as sched  # noqa: E402
-import self_improve  # noqa: E402  (the real loop reader, used in part H)
+import yaml, plugin as sched, self_improve  # noqa: E402 (the real loop reader, used in part H)
 
 broken = []
 

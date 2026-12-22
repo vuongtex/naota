@@ -4,17 +4,13 @@ python tests/run.py pinned_folder
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import sys
-import tempfile
+import os, shutil, sys, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-pin-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 from fastapi.testclient import TestClient  # noqa: E402
-import coding_store  # noqa: E402
-import main  # noqa: E402
+import coding_store, main  # noqa: E402
 
 failures = []
 

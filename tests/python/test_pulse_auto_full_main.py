@@ -16,10 +16,7 @@ Test không gọi model nào: hễ có đường nào dựng engine thật là t
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import time
+import asyncio, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-auto-main-')
@@ -31,10 +28,7 @@ brain_dir = Path(tempfile.mkdtemp(prefix='naota-auto-main-brain-'))
     '---\nname: Lan\nrole: Trợ lý\n---\nBạn là Lan.\n', encoding='utf-8', newline='\n'
 )
 
-import main  # noqa: E402
-import agent_pulse  # noqa: E402
-import resonance_store  # noqa: E402
-import turn_context  # noqa: E402
+import main, agent_pulse, resonance_store, turn_context  # noqa: E402
 
 failed_labels = []
 

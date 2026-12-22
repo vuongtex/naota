@@ -16,16 +16,12 @@ Locked down here, without Ollama and without network:
   4. with no endpoint the Team engine is still refused, with a clear reason"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ollama-team-'))
 
-import aux_engine  # noqa: E402
-import engine  # noqa: E402
-import team_engine  # noqa: E402
+import aux_engine, engine, team_engine  # noqa: E402
 
 failures = []
 

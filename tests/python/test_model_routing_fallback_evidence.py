@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,8 +15,7 @@ SCRATCH = Path(tempfile.mkdtemp(prefix='naota_model_evidence_test_'))
 os.environ['NAOTA_STATE_DIR'] = str(SCRATCH / 'state')
 os.environ['BRAINS_DIR'] = str(SCRATCH / 'brains')
 
-import pytest  # noqa: E402
-import aux_engine  # noqa: E402
+import pytest, aux_engine  # noqa: E402
 from tasks import TasksDeps, TasksFeature  # noqa: E402
 
 CONFIGURED = {'provider': 'anthropic-cli', 'model': 'claude-sonnet-4-6'}

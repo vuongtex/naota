@@ -15,10 +15,7 @@ and the owner hears about it through the Naota bell. What is pinned down:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-private-escalation-')
@@ -28,10 +25,7 @@ if hasattr(sys.stdout, 'reconfigure'):
     except (OSError, ValueError):
         pass  # the console keeps its own encoding; labels may print as '?'
 
-import chatbot_log  # noqa: E402
-import chatbot_reply_policy as rp  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
+import chatbot_log, chatbot_reply_policy as rp, chatbot_runtime, chatbot_store  # noqa: E402
 import chatbot_tu_dong  # noqa: E402
 
 failures = []

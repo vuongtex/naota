@@ -15,8 +15,7 @@ skipped, because the regex only captures a fragment of the expression, not the s
 There are very few of these, so they have to be kept right by hand.
 """
 
-import json
-import re
+import json, re
 
 from _paths import ROOT  # noqa: E402,F401
 
@@ -32,12 +31,19 @@ SCANNED_FILES = [
 
 # Every syntax a placeholder can be written in: HTML attribute (both quote styles), JSON field,
 # and JS property assignment (plain string or template literal).
+def _between(lead, quote):
+    # `lead` then a quoted run; group 1 is everything up to the matching closing quote.
+    return re.compile(lead + quote + '([^' + quote + ']*)' + quote)
+
+
+_ASSIGN = r'placeholder\s*=\s*'
+_JSON_FIELD = re.compile(r'"placeholder"\s*:\s*"((?:[^"\\]|\\.)*)"')  # escapes allowed inside
 PLACEHOLDER_PATTERNS = [
-    re.compile(r'placeholder\s*=\s*"([^"]*)"'),
-    re.compile(r"placeholder\s*=\s*'([^']*)'"),
-    re.compile(r'"placeholder"\s*:\s*"((?:[^"\\]|\\.)*)"'),
-    re.compile(r'\.placeholder\s*=\s*"([^"]*)"'),
-    re.compile(r'\.placeholder\s*=\s*`([^`]*)`'),
+    _between(_ASSIGN, '"'),
+    _between(_ASSIGN, "'"),
+    _JSON_FIELD,
+    _between(r'\.' + _ASSIGN, '"'),
+    _between(r'\.' + _ASSIGN, '`'),
 ]
 
 SHORT_FORM = re.compile(r'\bvd\b', re.I)

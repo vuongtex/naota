@@ -32,12 +32,7 @@ Two more breaks came with the same new model family:
 
 from _paths import ROOT, main_family_source  # noqa: E402
 
-import asyncio
-import json
-import os
-import shutil
-import sys
-import tempfile
+import asyncio, json, os, shutil, sys, tempfile
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-model-moi-')
@@ -45,11 +40,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 # The model catalog cache of Claude Code on the machine running the test must not leak in.
 os.environ['CLAUDE_CONFIG_DIR'] = os.path.join(STATE_DIR, 'claude-config')
 
-import claude_cli  # noqa: E402
-import config as cfg  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
-import usage_parsers as up  # noqa: E402
+import claude_cli, config as cfg, engine, main, usage_parsers as up  # noqa: E402
 
 failed = []
 

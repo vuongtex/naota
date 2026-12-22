@@ -17,11 +17,7 @@ which chats were its own, so the owner filed every chat by hand. This file holds
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import tempfile
+import asyncio, importlib.util, json, os, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-projmatch-')
@@ -29,10 +25,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-projmatch-brain-')).resolve()
 OTHER_BRAIN = Path(tempfile.mkdtemp(prefix='naota-projmatch-other-')).resolve()
 
-import main  # noqa: E402
-import project_context as PC  # noqa: E402,F401
-import project_match as PM  # noqa: E402
-import turn_context  # noqa: E402,F401
+import main, project_context as PC, project_match as PM, turn_context  # noqa: E402,F401
 
 failures = []
 

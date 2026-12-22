@@ -9,11 +9,7 @@ through the tool_call event, where turn_plan reads naota_plan the same way it re
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-plan-tool-'))
@@ -22,9 +18,7 @@ try:
 except Exception:
     pass
 
-import plan_tool  # noqa: E402
-import turn_plan  # noqa: E402
-import main  # noqa: E402
+import plan_tool, turn_plan, main  # noqa: E402
 
 failures = []
 

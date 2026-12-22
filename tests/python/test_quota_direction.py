@@ -12,16 +12,12 @@ That is the very case that stopped Naota on a 12,000 TPM Groq plan when a turn
 needed 21,446 tokens."""
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import shutil
-import sys
-import tempfile
+import os, shutil, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-quotadir-')
 
-import context_compiler  # noqa: E402
-import model_limits  # noqa: E402
+import context_compiler, model_limits  # noqa: E402
 
 failed_labels = []
 
@@ -103,10 +99,10 @@ expect('chưa cấu hình provider nào khác → không bịa ra lựa chọn',
 # backwards one was Phase 8 (context_sources): it exists to REPLACE CLAUDE.md with a small
 # capsule, yet when the compiler refused for being too big it fell back to legacy, which
 # sends the whole CLAUDE.md plus MEMORY.md, far bigger than what was just refused.
-from adaptive_context_runtime import AdaptiveContextCanary  # noqa: E402
-from capability_registry import CapabilityRegistry  # noqa: E402
+from adaptive_context_runtime import AdaptiveContextCanary  # noqa: E402  (Phase 8 itself)
 from context_compiler import ContextCompiler  # noqa: E402
 from context_runtime import ObserveRuntime  # noqa: E402
+from capability_registry import CapabilityRegistry  # noqa: E402
 
 API_KEY_FIELDS = {'groq': 'groq_api_key', 'openai': 'openai_api_key', 'gemini': 'gemini_api_key'}
 

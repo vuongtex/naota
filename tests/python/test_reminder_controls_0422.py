@@ -16,16 +16,12 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reminder-controls-state-')
 
-import once_ledger  # noqa: E402
-import reminders  # noqa: E402
+import once_ledger, reminders  # noqa: E402
 
 once_ledger.configure(
     Path(tempfile.mkdtemp(prefix='naota-reminder-controls-ledger-')) / 'ledger.sqlite3'
@@ -62,8 +58,7 @@ feature = reminders.RemindersFeature(
         send_telegram=capture_send,
         build_system_prompt=lambda _brain: '',
         aux_model=lambda: None,
-        safe_tools=[],
-        readonly_tools=[],
+        safe_tools=[], readonly_tools=[],  # no tool lists needed here
         scheduler_brains=lambda: [],
     )
 )
