@@ -86,7 +86,7 @@ For the Claude engine, Naota runs Claude Code with a **long-lived token** from t
 
 **Link Claude says "This machine cannot get the token automatically"** (on Windows): update Naota. Since that was fixed, the button does the whole claude.ai sign-in on Windows instead of running `setup-token`.
 
-**The card says "Claude Code ... is too old"**, or sign-in never completes even though the code was right: the Claude Code on the machine is older than 2.1.126. Press **Link Claude** and Naota updates it before giving you the link (1 to 2 minutes). If the card says the update failed, open a terminal on the machine that runs Naota (PowerShell on Windows), run `claude update` (if it was installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then press **Link Claude** again. On the Docker build, update Naota.
+**The card says "Claude Code ... is too old"**, or sign-in never completes even though the code was right: the Claude Code on the machine is older than 2.1.126. Press **Link Claude** and Naota updates it before giving you the link (1 to 2 minutes). If the card says the update failed, open a terminal on the machine that runs Naota (PowerShell on Windows), run `claude update` (if it was installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then press **Link Claude** again. On the Docker build, update Naota: a new image pins a newer Claude Code, and the container installs that version when it starts.
 
 If a machine still uses the old sign-in, the card shows a **Move to a long-lasting token** button. Press it so work is not interrupted. Naota stores the token, encrypted, in its own settings, so updates do not remove it. See also [Models and engines](10-models-and-engines.md).
 

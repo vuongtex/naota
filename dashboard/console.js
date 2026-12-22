@@ -5409,9 +5409,17 @@ ${sectionIcons}
 					: p.auth_mode === 'api_key'
 						? 'models.cliw_off_key'
 						: 'models.cliw_off';
-				const how = p.docker
+				// Claude Code is no longer inside the Docker image: the container installs it at start
+				// (`tu_cai` says how that went). Codex still ships in the image and has no `tu_cai`.
+				if (p.docker && p.tu_cai === 'installing') {
+					return `<div class="nguon-ghi warn" id="cliWarn-${label}">
+            <div>${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.cli_auto_installing', { ten: p.label || label }))}</div>
+          </div>`;
+				}
+				const autoDocker = p.docker && typeof p.tu_cai === 'string';
+				const how = p.docker && !autoDocker
 					? `<div>${esc(t('models.cliw_docker'))}</div>`
-					: `<div>${esc(t('models.cliw_manual'))}</div>
+					: `<div>${esc(t(autoDocker ? (p.tu_cai === '' ? 'models.cliw_docker_off' : 'models.cliw_docker_failed') : 'models.cliw_manual'))}</div>
              <div class="nguon-lenh"><code>${esc(p.cai_lenh || '')}</code></div>
              <div>${esc(t(p.kind === 'cli' ? 'models.cliw_after' : 'models.cliw_after_plain'))}</div>
              <details class="nguon-giup"><summary>${esc(t('models.cliw_help_q'))}</summary>

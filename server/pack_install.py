@@ -49,7 +49,7 @@ import contextlib, hashlib, json, os, shutil, stat, sys, time  # noqa: E401
 import zipfile  # the only archive format accepted (tar would follow symlinks on extract)
 from pathlib import Path
 
-import packs, localefmt  # noqa: E401
+import packs, localefmt, pack_fetch  # noqa: E401
 from config import STATE_DIR
 
 LEDGER = STATE_DIR / 'packs.json'
@@ -528,6 +528,19 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
 
     valid = report['ok']
     problem = report['error']
+    # Licence terms the owner must accept, and files this machine will fetch from the official
+    # source at install time (pack_fetch). Both are refused here when malformed, so the consent
+    # screen never shows a half-understood pack.
+    terms, terms_problem = pack_fetch.license_terms(manifest)
+    fetch, fetch_problem = pack_fetch.fetch_spec(manifest)
+    if terms_problem or fetch_problem:
+        shutil.rmtree(wrapper_dir, ignore_errors=True)
+        return _failure('validate', terms_problem or fetch_problem)
+    vault = _vault_contents(pack_dir)
+    if fetch and fetch['kind'] == 'github' and not (vault or {}).get('skills'):
+        # The skills arrive at install time: list the ones the manifest promises.
+        vault = dict(vault or {})
+        vault['skills'] = [str(name) for name in (manifest.get('provides') or {}).get('skills') or []]
     return {
         'ok': bool(valid),
         'stage': 'validate' if not valid else '',
@@ -551,7 +564,9 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
         # Agents, workflows and skills are written into the owner's BRAIN, not the pack folder, so
         # they show on the consent screen more plainly than connectors: they are the only part of a
         # pack that reaches where the owner writes their own things.
-        'vault': _vault_contents(pack_dir),
+        'vault': vault,
+        'license_terms': terms,
+        'fetch': fetch,
         'py_files': code_files,
         'size': len(du_lieu),
         'da_cai': _installed_before(ledger.get(pack_id), replaced, ledger),
@@ -684,6 +699,7 @@ def cai(
     enable: bool = False,
     nguon: dict = None,
     brain_root: str = '',
+    license_ack: bool = False,
 ) -> dict:
     """Shelve an inspected pack. All or nothing: whichever step fails, things stay as they were."""
     sha = str(staging_id or '').strip()
@@ -698,6 +714,28 @@ def cai(
     recheck = packs._nap_mot(staged_dir, set())
     if not recheck['ok']:
         return _failure('validate', recheck['error'])
+    staged_manifest = _manifest(staged_dir)
+    terms, _ = pack_fetch.license_terms(staged_manifest)
+    if terms and not license_ack:
+        # The licence box on the consent screen is mandatory: no tick, no install.
+        return {
+            **_failure(
+                'consent',
+                _say(
+                    f'Gói này theo giấy phép {terms["name"]}. Đọc điều khoản và tick ô đồng ý trước khi cài.',
+                    f'This pack comes under the {terms["name"]} licence. Read the terms and tick the box before installing.',
+                ),
+            ),
+            'code': 'license_ack_required',
+        }
+    fetch, _ = pack_fetch.fetch_spec(staged_manifest)
+    fetched = {}
+    if fetch:
+        # Downloaded HERE, on the owner's machine, from the official source: NAOTA never hands
+        # out these files (their licences do not allow it).
+        fetched = pack_fetch.run(fetch, staged_dir)
+        if not fetched.get('ok'):
+            return {**_failure('fetch', fetched.get('error') or ''), 'code': 'fetch_failed'}
 
     packs.PACKS_DIR.mkdir(parents=True, exist_ok=True)
     pack_dir = packs.PACKS_DIR / pack_id
@@ -757,6 +795,10 @@ def cai(
     for old in takeover['ids']:
         ledger.pop(old, None)
     ledger[pack_id] = _ledger_row(installed, enabled, sha, nguon, pack_dir, takeover)
+    if terms:
+        ledger[pack_id]['license_ack'] = {'name': terms['name'], 'url': terms['url'], 'at': _now()}
+    if fetch:
+        ledger[pack_id]['fetched_from'] = fetch['url']
     _ghi_so(ledger)
     return {
         'ok': True,

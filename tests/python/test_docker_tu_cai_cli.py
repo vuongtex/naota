@@ -2,7 +2,8 @@
 
 Run: python tests/run.py docker_tu_cai_cli   (no network: a fake `curl` sits first on PATH)
 
-Background: claude and codex ship inside the image, but agy and grok come only from Google's and
+Background: codex ships inside the image (claude is installed at start too, see
+test_docker_claude_lan_dau), but agy and grok come only from Google's and
 xAI's own install scripts, so a public image cannot carry them. Docker users used to get a "CLI not
 installed" card plus a command to type, and someone deploying through Hostinger has nowhere to type
 it. So the entrypoint now installs both in the background while the server boots.
@@ -94,6 +95,11 @@ def boot(workdir, **extra_env):
     curl = fake_bin / 'curl'
     curl.write_text(FAKE_CURL, newline='\n')
     curl.chmod(0o755)
+    # The entrypoint also installs Claude Code through npm (test_docker_claude_lan_dau covers it).
+    # A stand-in that fails at once keeps a real npm on the machine from downloading it here.
+    npm = fake_bin / 'npm'
+    npm.write_text('#!/bin/sh\nexit 1\n', newline='\n')
+    npm.chmod(0o755)
     env = {
         **os.environ,
         'HOME': str(home),

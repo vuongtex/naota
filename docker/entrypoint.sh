@@ -110,6 +110,7 @@ fi
 #   - A failure is only written down (blocked network, a moved URL...) so the card can tell the
 #     truth; the next start tries again. It never holds the server back.
 #   - NAOTA_AUTO_INSTALL_CLIS=0 turns it off (no Internet, or the owner does not want these CLIs).
+#     It also turns off the Claude Code install below.
 cli_state="$PERSIST_ROOT/.cli-auto-install"
 
 has_cli() {   # <binary> <default install path>
@@ -134,10 +135,69 @@ install_cli() {   # <binary> <default install path> <install script URL>
     fi
 }
 
+# Claude Code (`claude`) is installed here too, since 2026-12-22.
+#
+# It is Anthropic's proprietary software ("All rights reserved", used under Anthropic's Commercial
+# Terms), and those terms grant no right to pass it on. A public GHCR image that carried it would be
+# redistribution, so the image ships without it and each container fetches it from Anthropic's own
+# npm package, the same source install.sh and install.ps1 use on a plain machine.
+#
+#   - Where: npm's global prefix is moved to ~/.local, so the binary lands in ~/.local/bin/claude.
+#     ~/.local is linked onto /data above, so it survives every update. /usr/local belongs to root
+#     and the server runs as `naota`, so the old image location cannot be used at run time.
+#   - Which version: NAOTA_CLAUDE_CLI_VERSION, which the Dockerfile fills from the release build
+#     (CI asks npm for the newest version). The same pin as before: one Claude Code per Naota
+#     image. A new image with a new pin installs that version once on its first start; with
+#     "latest" (local builds) it reinstalls once per Naota version.
+#   - Offline: the install fails and the state file says "failed". A Claude Code that is already
+#     there keeps working, so a container that loses the network while upgrading stays usable.
+#   - NAOTA_CLAUDE_BIN pointing at a working binary, or NAOTA_AUTO_INSTALL_CLIS=0, skips this.
+claude_prefix="$HOME/.local"
+claude_bin="$claude_prefix/bin/claude"
+
+claude_wanted() {   # what the marker must say for the installed copy to count as current
+    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
+    if [ "$pin" = "latest" ]; then
+        echo "latest@$(cat /app/VERSION 2>/dev/null || echo dev)"
+    else
+        echo "$pin"
+    fi
+}
+
+install_claude() {
+    if [ -n "${NAOTA_CLAUDE_BIN:-}" ] && [ -x "${NAOTA_CLAUDE_BIN}" ]; then
+        mark_cli claude ok
+        return 0
+    fi
+    wanted="$(claude_wanted)"
+    have="$(cat "$cli_state/claude.version" 2>/dev/null || true)"
+    if [ -x "$claude_bin" ] && [ "$have" = "$wanted" ]; then
+        mark_cli claude ok
+        return 0
+    fi
+    mark_cli claude installing
+    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
+    echo "[$(date -u +%FT%TZ)] cài claude: npm @anthropic-ai/claude-code@$pin vào $claude_prefix" >> "$cli_state/install.log" 2>/dev/null
+    if npm install -g --prefix "$claude_prefix" --no-fund --no-audit "@anthropic-ai/claude-code@$pin" \
+            >> "$cli_state/install.log" 2>&1 && [ -x "$claude_bin" ]; then
+        echo "$wanted" > "$cli_state/claude.version" 2>/dev/null
+        mark_cli claude ok
+    elif [ -x "$claude_bin" ]; then
+        # The upgrade failed but the earlier copy is still in place and still runs.
+        echo "[$(date -u +%FT%TZ)] claude: giữ bản đã có, nâng bản không xong" >> "$cli_state/install.log" 2>/dev/null
+        mark_cli claude ok
+    else
+        mark_cli claude failed
+    fi
+}
+
 # Two nested subshells on purpose. The outer one exits at once, so the inner one is orphaned and
 # adopted by tini (PID 1), which reaps it when it ends. With a single level it would become a child
 # of uvicorn after `exec`, and Python does not reap children it did not start: a zombie is left.
+# Claude Code runs in its own background job, beside agy and grok rather than before them: it is the
+# default brain and the biggest download, and the other two should not wait behind it.
 if [ "${NAOTA_AUTO_INSTALL_CLIS:-1}" != "0" ] && mkdir -p "$cli_state" 2>/dev/null; then
+    ( ( install_claude ) </dev/null >/dev/null 2>&1 & )
     ( (
         install_cli agy "$HOME/.local/bin/agy" https://antigravity.google/cli/install.sh
         install_cli grok "$HOME/.grok/bin/grok" https://x.ai/cli/install.sh

@@ -13,10 +13,11 @@ sat on 2.1.232 for weeks. Two reasons:
 
 So Naota runs `claude update` itself once a day, and offers a button to run it right away.
 
-The Docker build does NOT do this: the CLI is installed with `npm -g` as root in the image while
-Naota runs as the `naota` user, so it cannot overwrite it. There a new Claude Code arrives with
-each new Naota image (CI always pulls the latest when building, see
-`.github/workflows/docker-publish.yml`)."""
+The Docker build does NOT do this. There Claude Code is not in the image at all (Anthropic's terms
+do not allow redistributing it): `docker/entrypoint.sh` installs the version the image pins
+(NAOTA_CLAUDE_CLI_VERSION) into ~/.local at start. A new Claude Code therefore arrives with each
+new Naota image (CI always asks npm for the latest when building, see
+`.github/workflows/docker-publish.yml`), the same rule as before the move."""
 
 from __future__ import annotations
 

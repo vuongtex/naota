@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Ảnh Docker của NAOTA.
-# Bên trong: server FastAPI chạy bằng uvicorn, cộng các CLI làm "bộ não" (Claude Code, Codex).
+# Bên trong: server FastAPI chạy bằng uvicorn, cộng Codex CLI. Claude Code cài lúc khởi động (xem dưới).
 # Mã trong ảnh chỉ đọc, không đổi khi chạy. Thứ gì thay đổi đều nằm trên volume: /data,
 # /brains và hai thư mục đăng nhập CLI trong thư mục nhà của user naota.
 
@@ -61,11 +61,15 @@ RUN if [ "$WITH_BROWSER_DEPS" = "1" ]; then \
       npx -y playwright@latest install-deps chromium && rm -rf /var/lib/apt/lists/* /root/.npm; \
     fi
 
-# Claude Code, bộ não mặc định, cài toàn cục. Phiên bản lấy từ build-arg.
+# Claude Code KHÔNG nằm trong ảnh (từ 22/12/2026). Nó là phần mềm độc quyền của Anthropic
+# ("All rights reserved", dùng theo Commercial Terms), và các điều khoản đó không cho phép phát
+# tán lại. Ảnh này công khai trên GHCR, nên đóng Claude Code vào là phát tán lại.
+# docker/entrypoint.sh cài nó lúc container khởi động, từ gói npm chính thức của Anthropic, vào
+# ~/.local (nối sang volume /data), nên chỉ cài một lần và còn qua mọi lần cập nhật. Số bản vẫn
+# ghim như cũ: quy trình phát hành truyền số bản mới nhất vào CLAUDE_CLI_VERSION, và số đó được
+# đặt vào NAOTA_CLAUDE_CLI_VERSION ở cuối file này. Ảnh mới mang số bản Claude Code mới thì lần
+# khởi động sau cài lại đúng số đó.
 ARG CLAUDE_CLI_VERSION=latest
-RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" && \
-    npm cache clean --force && \
-    claude --version
 
 # Codex CLI, bộ não cho gói ChatGPT. Người dùng đăng nhập một lần ở trang Mô hình, token nằm
 # trên volume .codex.
@@ -77,7 +81,7 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" && \
 ARG CODEX_CLI_VERSION=0.153.4
 RUN npm install -g @openai/codex@${CODEX_CLI_VERSION} && npm cache clean --force && codex --version
 
-# Ba CLI cố ý không cài ở đây:
+# Ba CLI khác cũng cố ý không cài ở đây:
 # - Gemini CLI: từ 2026-06-18 Google ngừng phục vụ mọi tài khoản cá nhân (miễn phí, AI Pro,
 #   Ultra đều nhận UNSUPPORTED_CLIENT). Cài vào chỉ làm ảnh nặng thêm và hiện một thẻ trông như
 #   dùng được mà không dùng được. Mã của engine này cũng đã bỏ.
@@ -90,7 +94,12 @@ WORKDIR /app
 
 # requirements.txt đi trước để sửa mã không bắt pip chạy lại.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# Gói claude-agent-sdk trên PyPI mang theo một bản Claude Code (`_bundled/claude`, khoảng 300 MB).
+# Bản đó cũng là phần mềm độc quyền của Anthropic, nên xoá khỏi ảnh ngay sau khi cài. SDK vẫn chạy:
+# Naota luôn đưa cho nó đường dẫn tới Claude Code đã cài trên máy (claude_cli.claude_cli_for_sdk),
+# và không bao giờ dùng bản `_bundled`. tests/python/test_docker_claude_lan_dau.py canh dòng này.
+RUN pip install --no-cache-dir -r requirements.txt && \
+    rm -rf "$(python -c 'import claude_agent_sdk, os; print(os.path.dirname(claude_agent_sdk.__file__))')/_bundled"
 
 # Toàn bộ mã (.dockerignore quyết định cái gì vào).
 COPY . .
@@ -102,6 +111,14 @@ COPY . .
 # thêm quyền ghi: mã vẫn của root và naota chỉ đọc. Đứng trước compileall để .pyc ghi ra sau
 # cũng đọc được.
 RUN chmod -R a+rX /app && chmod 755 /app/docker/entrypoint.sh
+
+# Giấy phép của phần mềm bên thứ ba có trong ảnh (docs/giay-phep-ben-thu-ba.md):
+# - Danh sách gói Debian kèm số bản của đúng ảnh này, để tra mã nguồn GPL/LGPL trên
+#   snapshot.debian.org (lời hứa cấp mã nguồn ở third_party/debian/README.md).
+# - Giấy phép của Node.js (MIT, kèm OpenSSL, V8, ICU...). Bước 1 chỉ chép binary node, nên phải
+#   chép riêng file này từ ảnh Node.
+RUN dpkg-query -W -f '${Package} ${Version}\n' > /usr/share/doc/naota-debian-packages.txt
+COPY --from=node_source /usr/local/LICENSE /usr/local/share/doc/node/LICENSE
 
 # Dịch server/ ra bytecode một lần ngay lúc build.
 # Có PYTHONDONTWRITEBYTECODE=1 và /app chỉ đọc thì server đang chạy không bao giờ lưu được .pyc,
@@ -127,7 +144,7 @@ ENV NAOTA_HOST=0.0.0.0 \
     BRAINS_DIR=/brains \
     CLAUDE_CWD=/app \
     HOME=/home/naota \
-    PATH=/usr/local/bin:$PATH
+    PATH=/usr/local/bin:/home/naota/.local/bin:$PATH
 
 # Tắt hộp cát riêng của Codex trong container; chính container là hàng rào.
 # Codex (ChatGPT) chạy mỗi lệnh đụng file bên trong bubblewrap. bubblewrap cần tạo user namespace
@@ -150,6 +167,9 @@ ENV NAOTA_CODEX_SANDBOX=off
 # của các lớp phía trên.
 ARG NAOTA_IMAGE_SOURCE=""
 ENV NAOTA_IMAGE_SOURCE=${NAOTA_IMAGE_SOURCE}
+# Số bản Claude Code mà entrypoint.sh cài lúc khởi động. Đặt ở cuối vì số này đổi theo mỗi bản
+# Claude Code mới, đặt sớm hơn là mất cache của mọi lớp phía dưới.
+ENV NAOTA_CLAUDE_CLI_VERSION=${CLAUDE_CLI_VERSION}
 
 USER naota
 

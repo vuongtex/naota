@@ -430,6 +430,32 @@
 		);
 	}
 
+	// Files this pack may not ship (its licence forbids passing them on): Naota downloads them on this
+	// machine from the official source when Install is pressed. Said up front, with the address.
+	function fetchNotice(fetch) {
+		const where = `<code>${escapeHtml(fetch.url || '')}</code>`;
+		const key = fetch.kind === 'claude-plugin' ? 'store.inspect.fetch.plugin_body' : 'store.inspect.fetch.body';
+		return warnBox('vang', 'download', tw('store.inspect.fetch.title'), tw(key, { url: where }));
+	}
+
+	// Licence terms the owner must accept (manifest `license_terms`): the plain-words summary, a link to
+	// the full text, and a box that has to be ticked before Install does anything.
+	function licenseBox(terms) {
+		const link = terms.url
+			? ` <a href="${escapeHtml(terms.url)}" target="_blank" rel="noopener noreferrer">${tw('store.inspect.license.read')}</a>`
+			: '';
+		const tick =
+			`<label class="goim-dongy" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">` +
+			`<input type="checkbox" id="pkLic"><span>${tw('store.inspect.license.ack')}</span></label>`;
+		return warnBox(
+			'do',
+			'triangle-alert',
+			tw('store.inspect.license.title', { ten: escapeHtml(terms.name || '') }),
+			escapeHtml(localized(terms)) + link,
+			tick,
+		);
+	}
+
 	// The reading order is fixed, because this is the one screen where the owner lets foreign code
 	// into their server: which pack, which file and fingerprint, what it touches, the warnings, and
 	// only then the buttons.
@@ -514,6 +540,8 @@
 		}
 		if (channelNames.length) notices.push(channelBox(channelNames));
 		if (runsCode) notices.push(codeWarning(pyFiles));
+		if (d.fetch) notices.push(fetchNotice(d.fetch));
+		if (d.license_terms) notices.push(licenseBox(d.license_terms));
 
 		const title =
 			escapeHtml(localized(d.name, d.id)) +
@@ -551,11 +579,18 @@
 		const enableSwitch = document.getElementById('pkBat');
 		enableSwitch.onclick = () => flipPressed(enableSwitch);
 		const note = document.getElementById('pkNote');
+		const licenseTick = document.getElementById('pkLic');
 		document.getElementById('pkCai').onclick = async () => {
-			note.textContent = tw('store.installing');
+			if (licenseTick && !licenseTick.checked) {
+				note.textContent = tw('store.inspect.license.need');
+				licenseTick.focus();
+				return;
+			}
+			note.textContent = tw(d.fetch ? 'store.inspect.fetch.working' : 'store.installing');
 			const result = await postJson('/packs/install', {
 				staging_id: d.staging_id,
 				consent_sha256: d.sha256,
+				license_ack: !!(licenseTick && licenseTick.checked),
 				enable: isPressed(enableSwitch),
 				source: d.source || { kind: 'zip' },
 				brain: openBrain(),
