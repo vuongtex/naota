@@ -32,6 +32,7 @@ import aux_engine
 import chatbot_runtime
 import compaction
 import config as cfgmod
+import customer_traces
 import delivery_ledger
 import engine
 import fast_mode
@@ -122,6 +123,7 @@ def remember_sid(session, sid: str) -> None:
         return
     SID_MAP[key] = sid
     save_sid_map()
+    customer_traces.note_session(key, sid)
 
 
 def forget_sid(session) -> None:

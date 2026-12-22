@@ -8,7 +8,8 @@ Two jobs:
     files the owner sent them, their avatar pictures, the bot's log lines and memory of that chat, any
     advertising message waiting for them, the "already told this is an AI" record, the questions sent
     to the staff about them, what the group judge kept of their words, and the owner's private talks
-    with the agent about them. One line goes to
+    with the agent about them, and the copies of the chat in History, the daily log, the bell and the
+    learned replies (`customer_traces`). One line goes to
     `STATE_DIR/privacy_erasures.jsonl` with the time and counts only, no name or number, so the owner
     can show the request was carried out.
   * `sweep_old(days)`: "Delete old conversations after N days", OFF unless the owner picks 30, 90,
@@ -232,6 +233,51 @@ def _forget_person(plan: dict) -> None:
         )
 
 
+def _forget_copies(plan: dict, brain_dirs: list) -> None:
+    """Copies of the chat outside the inbox (`customer_traces`): the bot's History, the brain's daily
+    log, bell notes, learned replies, voice words; and what the bot remembers of a shared group."""
+    import chatbot_runtime
+    import chatbot_store
+    import conversations
+    import customer_traces
+    import inbox_agent_chat
+
+    words = customer_traces.Words(plan['messages'])
+    raw_account = str(plan['account_key'] or '').partition(':')[2]
+    of_chats = {str(chat.get('bot_id') or '') for chat in plan['deleted_chats']}
+    bots = [
+        bot
+        for bot in _step('bots', chatbot_store.list_bots, [])
+        if bot.get('id') in of_chats or raw_account in chatbot_store.account_ids_of(bot)
+    ]
+    own_chats = [str(chat['external_chat_id']) for chat in plan['deleted_chats']]
+    undo = chatbot_runtime._deps.get('session_undo')
+    if undo:
+        # A group's own history stays, but the bot reads it again from the inbox, without this person.
+        for chat_id in plan['trimmed_chats']:
+            shared = conversations.chi_tiet(int(chat_id)) or {}
+            for bot in bots:
+                key = f'bot:{bot["id"]}:{shared.get("external_chat_id")}'
+                _step('group memory', lambda key=key: undo(key, 0))
+    talk = inbox_agent_chat._DEPS
+    if talk is not None:
+        _step(
+            'history',
+            lambda: customer_traces.forget_history(
+                talk.sessions(),
+                bots,
+                own_chats,
+                words,
+                lambda sid: _step('drop session', lambda: talk.drop_session(sid)),
+            ),
+        )
+    _step('daily log', lambda: customer_traces.forget_daily_log(brain_dirs, words))
+    _step('learned replies', lambda: customer_traces.forget_learned_replies(brain_dirs, words))
+    chat_ids = [chat['id'] for chat in plan['deleted_chats']]
+    _step('bell notes', lambda: customer_traces.forget_bell_notes(chat_ids))
+    _step('voice words', lambda: customer_traces.forget_voice_words(plan['messages']))
+
+
 def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Optional[dict]:
     """Erase the customer of chat `conversation_id`. `brain_dirs_of(chat)` gives the brain folders
     tied to the chat (the media roots). Returns counts, or None when the chat does not exist."""
@@ -250,11 +296,17 @@ def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Option
     plan = conversations.erase_customer(int(conversation_id))
     if plan is None:
         return None
-    candidates = set(named_paths(plan['messages']))
+    # A file somebody else's message still names (a quoted photo) is theirs too and stays.
+    candidates = {
+        path
+        for path in named_paths(plan['messages'])
+        if not conversations.names_file(re.split(r'[\\/]', path)[-1])
+    }
     for gone_chat in plan['deleted_chats']:
         candidates.update(str(path) for path in _chat_folders(gone_chat, brain_dirs))
         _forget_side_stores(gone_chat)
     _forget_person(plan)
+    _forget_copies(plan, brain_dirs)
     candidates.update(str(path) for path in _avatar_files(plan['customer_id'], brain_dirs))
     files = remove_files(candidates, roots)
     result = {
