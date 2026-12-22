@@ -16,8 +16,17 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from unittest.mock import patch
 
+import improvement_claude as native
 import improvement_store as improvement_store_mod
 from improvement_blobs import AssetUnavailable
+from improvement_comparison_results import ComparisonResults
+from improvement_comparison_schedule import ComparisonSchedule
+from improvement_native_formats import input_version as actual_input_version
+from improvement_recipe_archive import RecipeArchive
+from improvement_trial_runner import TrialRunner
+from improvement_view_admission import ViewExperimentAdmission
+from improvement_view_lineage import load_view_lineage
+from improvement_views import EffectiveViews
 from improvement_trial_context import ContextSource, capture_context
 from improvement_trial_semantics import capture_semantics
 import test_improvement_host_snapshots as source_module
@@ -29,34 +38,24 @@ from test_improvement_recipe_archive import semantic_capture, traced_selection_c
 import test_improvement_composed_arms as composed
 
 
+def borrow_from_composed_arms(*names):
+    """Class decorator: reuse the named fixture helpers (setUp included) of ComposedArmTests."""
+
+    def attach(cls):
+        for name in names:
+            setattr(cls, name, getattr(composed.ComposedArmTests, name))
+        return cls
+
+    return attach
+
+
+@borrow_from_composed_arms(
+    'setUp', 'new_fixture', 'close_services', 'service', 'adapter', 'semantic_adapter',
+    'output', 'compose', 'rows', 'published', 'generation', 'exact_diff', 'bind', 'frozen',
+    'semantic',
+)
 class RecipeComposedTests(unittest.IsolatedAsyncioTestCase):
-    new_fixture = composed.ComposedArmTests.new_fixture
-    close_services = composed.ComposedArmTests.close_services
-    output = composed.ComposedArmTests.output
-    adapter = composed.ComposedArmTests.adapter
-    service = composed.ComposedArmTests.service
-    compose = composed.ComposedArmTests.compose
-    rows = composed.ComposedArmTests.rows
-    published = composed.ComposedArmTests.published
-    generation = composed.ComposedArmTests.generation
-    setUp = composed.ComposedArmTests.setUp
-    exact_diff = composed.ComposedArmTests.exact_diff
-    bind = composed.ComposedArmTests.bind
-    frozen = composed.ComposedArmTests.frozen
-    semantic = composed.ComposedArmTests.semantic
-    semantic_adapter = composed.ComposedArmTests.semantic_adapter
-
     async def test_typed_three_actual_independent_semantic_view_pair_archives_own_v4_refs(self):
-        import improvement_claude as native
-        from improvement_native_formats import input_version as actual_input_version
-        from improvement_comparison_results import ComparisonResults
-        from improvement_comparison_schedule import ComparisonSchedule
-        from improvement_recipe_archive import RecipeArchive
-        from improvement_trial_runner import TrialRunner
-        from improvement_view_admission import ViewExperimentAdmission
-        from improvement_view_lineage import load_view_lineage
-        from improvement_views import EffectiveViews
-
         # Controls for parent cells and the synthetic operation packets stay as
         # labelled. New v4 cells run on genuine Trial, Call, Runner, Results and trace owners.
         with (

@@ -20,6 +20,7 @@ million team messages). Each faster read below is held to the answer of the slow
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
+import contextlib
 import os
 import random
 import re
@@ -34,10 +35,8 @@ STATE = tempfile.mkdtemp(prefix='naota-work-counts-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 os.environ['NAOTA_SESSIONS_DB'] = str(Path(STATE) / 'sessions.db')
 os.environ['BRAINS_DIR'] = str(Path(STATE) / 'brains')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import agent_jobs  # noqa: E402
 import sessions as sessions_mod  # noqa: E402

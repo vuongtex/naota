@@ -12,16 +12,15 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import itertools
 import json
+import contextlib
 import os
 import sys
 import tempfile
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpngoaile-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_accounts  # noqa: E402,F401
 import channels  # noqa: E402,F401

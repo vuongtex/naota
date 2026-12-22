@@ -503,18 +503,21 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
 
         writer = thread_running(lambda: results.append(self.publish(1)))
         closer = thread_running(close_and_flag)
-        with patch.object(snapshot_module.Library, 'add', blocking_add):
+        def race_close_against_replace():
             writer.start()
+            self.assertTrue(entered.wait(15))
+            closer.start()
+            # The close has to queue behind the replace instead of cutting in.
+            self.assertFalse(closed.wait(0.1))
+
+        with patch.object(snapshot_module.Library, 'add', blocking_add):
             try:
-                self.assertTrue(entered.wait(15))
-                closer.start()
-                # The close has to queue behind the replace instead of cutting in.
-                self.assertFalse(closed.wait(0.1))
+                race_close_against_replace()
             finally:
                 release.set()
-                writer.join(20)
-                if closer.ident:
-                    closer.join(20)
+                for worker in (writer, closer):
+                    if worker.ident:  # the closer never started if the writer stalled
+                        worker.join(20)
         for worker in (writer, closer):
             self.assertFalse(worker.is_alive())
         self.assertEqual(failures, [])

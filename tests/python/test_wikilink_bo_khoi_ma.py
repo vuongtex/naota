@@ -27,14 +27,15 @@ import re
 
 from graph_builder import bo_khoi_ma, doc_wikilink  # noqa: E402
 
-_fails = []
+_fails: list[str] = []
 
 
 def check(name, cond, extra=None):
-    note = '' if cond or extra is None else f'  [{extra}]'
-    print(('ok   ' if cond else 'FAIL ') + name + note)
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    _fails.append(name)
+    print('FAIL ' + name + ('' if extra is None else f'  [{extra}]'))
 
 
 def links_in(text):

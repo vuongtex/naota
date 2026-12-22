@@ -1409,9 +1409,8 @@ only = [case for case in os.environ.get('NAOTA_RESONANCE_A5_DRY_ONLY', '').split
 dry_dir = Path(os.environ.get('NAOTA_RESONANCE_A5_DRY_DIR') or tempfile.mkdtemp(prefix='rsa5dry-'))
 os.environ['NAOTA_RESONANCE_A5_DRY_DIR'] = str(dry_dir)
 bad = []
-for name, (extra, want, want_branch, want_calls, needle) in DRY_CASES.items():
-    if only and name not in only:
-        continue
+chosen = {name: spec for name, spec in DRY_CASES.items() if not only or name in only}
+for name, (extra, want, want_branch, want_calls, needle) in chosen.items():
     case_dir = dry_dir / name
     if case_dir.exists():
         print(f'FAIL ca {name}: thư mục hồ sơ đã có ({case_dir}); không ghi đè')

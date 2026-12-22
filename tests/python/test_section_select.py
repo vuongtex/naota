@@ -123,20 +123,24 @@ check(
     len(rule_texts) >= 3,
     [u.title for u in b_units if u.always],
 )
-right = 0
-for request, want in CASES:
+
+
+def builder_case(request, want):
+    """(passed, selection): an unsure request loads whole, a sure one gets its section plus the rules."""
     sel = ss.select(BUILDER, request, ss.SKILL_MIN_CHARS)
     if want is None:
-        good = sel is None
-    else:
-        need = next(u for u in b_units if u.title.startswith(TYPES[want]))
-        need_text = '\n'.join(b_lines[need.start : need.end])
-        good = (
-            sel is not None
-            and need_text in sel.text
-            and all(r in sel.text for r in rule_texts)
-            and sel.sent_chars < 0.75 * sel.full_chars
-        )
+        return sel is None, sel
+    if sel is None:
+        return False, sel
+    section = next(u for u in b_units if u.title.startswith(TYPES[want]))
+    wanted_text = '\n'.join(b_lines[section.start : section.end])
+    lean = sel.sent_chars < 0.75 * sel.full_chars
+    return wanted_text in sel.text and all(r in sel.text for r in rule_texts) and lean, sel
+
+
+right = 0
+for request, want in CASES:
+    good, sel = builder_case(request, want)
     right += good
     if not good:
         print('     case:', request, '->', None if sel is None else sel.loaded)

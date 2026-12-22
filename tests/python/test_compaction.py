@@ -92,7 +92,7 @@ old_db = scratch / 'old.db'
 OLD_SCHEMA = """
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
-    engine TEXT, model TEXT, cli_session_id TEXT,
+    cli_session_id TEXT, engine TEXT, model TEXT,
     created_at REAL NOT NULL, updated_at REAL NOT NULL,
     msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT,
     archived INTEGER NOT NULL DEFAULT 0

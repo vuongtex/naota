@@ -36,19 +36,18 @@ import owner_channels  # noqa: E402
 import slack_bot  # noqa: E402
 import whatsapp_bot  # noqa: E402
 
-_fails = []
 APP_SECRET = 'a' * 32
 WA_TOKEN = 'EAA' + 'x' * 50
 TOOL_LINE = '⚙ Đang gọi: pos_statistics'
 MD_ANSWER = {'text': '**Revenue** up 12%'}
+_fails: list[str] = []
 
 
 def check(name, ok, detail=''):
-    if ok:
-        print('ok   ' + name)
-        return
-    print(f'FAIL {name}  [{detail!r}]')
-    _fails.append(name)
+    line = 'ok   ' + name if ok else f'FAIL {name}  [{detail!r}]'
+    print(line)
+    if not ok:
+        _fails.append(name)
 
 
 def run(coro):

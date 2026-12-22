@@ -114,16 +114,18 @@ def test_real_status_codes_still_classify():
 class StubPool:
     """Answers list_tools with a fixed list, or raises the given error; counts the dials."""
 
+    DEFAULT_TOOLS = ({'name': 'a'}, {'name': 'b'})
+
     def __init__(self, tools=None, raise_error=None):
-        self.tools = [{'name': 'a'}, {'name': 'b'}] if tools is None else tools
-        self.raise_error = raise_error
         self.calls = 0
+        self.raise_error = raise_error
+        self.tools = [dict(t) for t in self.DEFAULT_TOOLS] if tools is None else tools
 
     async def list_tools(self, spec, fresh=False):
         self.calls += 1
-        if self.raise_error:
-            raise self.raise_error
-        return self.tools
+        if self.raise_error is None:
+            return self.tools
+        raise self.raise_error
 
 
 def make_connection(conn_id='c1', **overrides):
