@@ -1160,6 +1160,30 @@ def _anthropic_reasoning(model, reasoning) -> dict:
     return fields
 
 
+# Longest answer asked for when no thinking level is set. 4096 cut long answers midway, and the
+# models that always think spent it on thinking first. These families all allow 64K or more; an
+# unknown name (a gateway in front of another vendor's model) keeps the small number.
+_ROOMY_OUTPUT = (*_ADAPTIVE_THINKING, 'opus-4-5', 'sonnet-4-5', 'haiku-4-5')
+
+
+def _anthropic_answer_room(model) -> int:
+    return 16000 if _claude_is(model, _ROOMY_OUTPUT) else 4096
+
+
+# Models that answer 400 to a forced tool call:
+# platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
+_NO_FORCED_TOOL = (
+    'opus-5-5',
+    'opus-5-6',
+    'sonnet-5-5',
+    'sonnet-5-6',
+    'fable-5-1',
+    'fable-5-2',
+    'mythos-5-1',
+    'mythos-5-2',
+)
+
+
 # Preserved thinking (Opus 5.5, Sonnet 5.5, Fable 5.1 and later, Mythos) binds a thinking
 # block's signature to everything before it. The tool loop trims old tool results in place
 # (`_gon_ket_qua_cu`, RepeatResults.after_trim), which used to earn a 400 "bound to a different
@@ -1772,7 +1796,7 @@ async def _anthropic_stream_once(
         url, label, provider = ANTHROPIC_URL, 'Anthropic', 'anthropic'
     payload = {
         'model': model or 'claude-sonnet-4-6',
-        'max_tokens': 4096,
+        'max_tokens': _anthropic_answer_room(model or 'claude-sonnet-4-6'),
         'messages': turns,
         'stream': True,
     }
@@ -1889,6 +1913,11 @@ async def _anthropic_tool_plan(compat, api_key, model, messages, name, descripti
         'stream': False,
     }
     system_parts = [str(m.get('content') or '') for m in messages if m.get('role') == 'system']
+    if _claude_is(model, _NO_FORCED_TOOL):
+        # Asked for in words instead, with room for the thinking these models always do.
+        payload['tool_choice'] = {'type': 'auto', 'disable_parallel_tool_use': True}
+        payload['max_tokens'] = _anthropic_answer_room(model)
+        system_parts.append(f'Call the tool `{name}` exactly once. Do not answer in plain text.')
     if system_parts:
         payload['system'] = '\n\n'.join(filter(None, system_parts))
     url = anthropic_compat_url() if compat else ANTHROPIC_URL
@@ -3866,7 +3895,7 @@ async def anthropic_chat_with_mcp(
             # copy), so markers never pile up: at most three breakpoints, the API allows four.
             payload = {
                 'model': model or 'claude-sonnet-4-6',
-                'max_tokens': 4096,
+                'max_tokens': _anthropic_answer_room(model or 'claude-sonnet-4-6'),
                 'messages': _anthropic_mark_last(turns),
                 'tools': tools,
                 'stream': False,
