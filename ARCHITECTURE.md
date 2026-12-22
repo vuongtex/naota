@@ -171,15 +171,15 @@ GitHub sync, the operations index and media cleanup. Kanban runs its own dispatc
   shell processes an engine left running.
 
 For users: [21 - Kanban](docs/en/21-kanban-work.md),
-[08 - Recurring jobs](docs/en/08-recurring-jobs.md),
-[22 - Self-learning](docs/en/22-self-learning.md).
+the page on recurring work, [08 - Recurring jobs](docs/en/08-recurring-jobs.md),
+and the one on learning, [22 - Self-learning](docs/en/22-self-learning.md).
 
 ## Modules in `server/`
 
 There are roughly 160 modules. Each file opens with a docstring saying why it exists, so read
 that first. Below, one line per module, grouped by topic.
 
-**Platform and security**
+**Security and the platform layer**
 - `main.py`: the FastAPI app, its middleware, and the wiring that registers every route module
   in order (next section).
 - `config.py`: `STATE_DIR`, reading and writing `settings.json` with secret fields encrypted,
@@ -247,7 +247,7 @@ that first. Below, one line per module, grouped by topic.
   every split module in `MAIN_PARTS`. A new split adds its file there.
 - `share_store.py`, `share_render.py`: public share links (`/s/<token>/`), rendered on the
   server.
-- `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: self-update with
+- `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: Naota updating itself, with
   rollback, working out how Naota was deployed, keeping the `claude` binary up to date.
 - `sdk_update.py`: on the same daily tick, moves the `claude-agent-sdk` package to newer
   releases in its series (after a cool-down, checked in a fresh process, rolled back if the
@@ -269,17 +269,17 @@ that first. Below, one line per module, grouped by topic.
 - `grok_cli.py`, `antigravity_cli.py`: the Grok Build and Antigravity CLI engines.
 - `engine.py`: every API provider, with tools and without.
 - `aux_engine.py`: the engine background work runs on.
-- `claude_auth.py`, `claude_models.py`, `claude_token_gate.py`, `codex_models.py`,
+- `claude_auth.py` together with `claude_models.py`, `claude_token_gate.py` and `codex_models.py`,
   `openai_oauth.py`, `ollama_catalog.py`, `ollama_local.py`: auth, live model lists, and
   serialising token refreshes.
-- `compaction.py`, `limit_learner.py`, `limit_resume.py`, `model_limits.py`,
+- `compaction.py` together with `limit_learner.py`, `limit_resume.py` and `model_limits.py`,
   `quota_scheduler.py`: compressing long histories, learning rate limits, a shared TPM ledger.
 - `image_gen.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
   images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe
   them, acting as the eyes of engines that cannot see images.
 
 **Tools and MCP**
-- `mcp_hub.py`, `mcp_client.py`, `mcp_store.py`, `mcp_catalog.py`, `catalog_i18n.py`,
+- `mcp_hub.py` together with `mcp_client.py`, `mcp_store.py`, `mcp_catalog.py` and `catalog_i18n.py`,
   `oauth_mcp.py`, `cred_exchange.py`, `connect_health.py`: see the hub section above.
 - `plugins_host.py`, `optional_tools.py`: plugins, plus optional heavy tools (such as a browser
   for UI tests).
@@ -305,15 +305,15 @@ that first. Below, one line per module, grouped by topic.
   isolated child process. All it can reach is `call(tool, args)` on read-only connection tools
   that were declared, through the guarded routes, and only its printed output comes back.
 
-**Background work**: `tasks.py`, `task_store.py`, `self_improve.py`, `reminders.py`,
-`cron_util.py`, `inbox.py`, `webpush.py`, `background_status.py`, `tien_trinh_nen.py`,
+**Work that runs in the background**: `tasks.py`, `task_store.py`, `self_improve.py`, `reminders.py`,
+plus `cron_util.py`, `inbox.py`, `webpush.py`, `background_status.py` and `tien_trinh_nen.py`,
 `luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` (talking with an agent or a workflow
 on the Collaborators page), `chat_runtime.py`, `job_recipes.py` (once two runs of a recurring
 reminder on different days agree, it replays its own chain of reads before the model starts).
 
-**Memory, brain and learning**
+**Learning, memory and the brain**
 - `learn.py`, `git_brain.py`: self-learning, and the git safety net under it.
-- `sessions.py`, `session_brain.py`, `conversation_state.py`, `memory_index.py`: chat history
+- `sessions.py`, `session_brain.py`, `conversation_state.py`, `memory_index.py`: the history of chats
   (SQLite with FTS5), which session belongs to which brain, projections that can be rebuilt.
 - `system_sync.py`: copies the system skills in `.claude/skills/` into every brain with a hash
   manifest, and never overwrites a file the user changed.
@@ -321,9 +321,9 @@ reminder on different days agree, it replays its own chain of reads before the m
   of truth for `main.py` and the hub), usage telemetry, loading skills on demand.
 - `meta_tools.py`, `brain_seed_i18n.py`: the starter files of a new brain.
 - `graph_builder.py`, `md_repair.py`, `media_gc.py`: the wikilink graph, repairing broken notes,
-  cleaning `attachments/` and `inbox/`.
+  and the cleanup of `attachments/` and `inbox/`.
 - `agent_assets.py`, `agent_avatar.py`, `share_bundle.py`: documents and avatars per agent, and
-  zip export/import of agents, skills and workflows.
+  exporting and importing agents, skills and workflows as a zip.
 - `coding_store.py`, `coding_ctx.py`, `terminal.py`: the Code group (folders tied to a session,
   context for engines that lack file tools, a real PTY terminal for the owner).
 - `coding_files.py`, `coding_terminal.py`, `coding_checkpoint.py`, `run_command.py`: the coding
@@ -337,13 +337,13 @@ reminder on different days agree, it replays its own chain of reads before the m
 
 **Adaptive Context Runtime** (rolled out in phases; mostly shadow or canary paths behind
 settings): `context_runtime.py` (trace substrate, `runtime.db`), `adaptive_context_runtime.py`,
-`capability_registry.py`, `capability_index.py`, `capability_resolver.py`,
-`capability_executor.py`, `context_compiler.py`, `evidence_store.py`, `fast_path_runtime.py`,
-`readonly_path_runtime.py`, `readonly_orchestrator.py`, `write_path_runtime.py`,
-`workflow_graph.py`, `workflow_runtime.py`, `agent_runtime.py`, `model_router.py`. Spec:
+`capability_registry.py` plus `capability_index.py` and `capability_resolver.py`,
+`capability_executor.py` plus `context_compiler.py`, `evidence_store.py` and `fast_path_runtime.py`,
+`readonly_path_runtime.py` plus `readonly_orchestrator.py` and `write_path_runtime.py`,
+`workflow_graph.py`, `workflow_runtime.py`, `agent_runtime.py` and `model_router.py`. The spec is
 adaptive-context-runtime-spec.
 
-**Channels and chatbots**
+**Chatbots and channels**
 - `telegram_bot.py`, `zalo_bot.py`: the owner's channels on Telegram and on the official Zalo
   Bot.
 - `channel_context.py`: tells the model which channel the answer is going to.
@@ -352,8 +352,8 @@ adaptive-context-runtime-spec.
 - `channels/` (`telegram.py`, `zalo_bot.py`, `zalo_personal.py`): the channel registry, the
   only spot in the core that knows what a channel is.
 - `channel_accounts.py`: channel accounts based on tokens, kept apart from bot assignments.
-- `chatbot_store.py`, `chatbot_runtime.py`, `chatbot_grounding.py`, `chatbot_log.py`,
-  `chatbot_tu_dong.py`, `chatbot_cuoc_chat.py`, `chatbot_reply_policy.py`,
+- `chatbot_store.py` together with `chatbot_runtime.py`, `chatbot_grounding.py` and `chatbot_log.py`,
+  then `chatbot_tu_dong.py`, `chatbot_cuoc_chat.py` and `chatbot_reply_policy.py`,
   `chatbot_reply_policy_store.py`: dedicated bots that talk to customers. Each has its own
   brain, grounding and logs, plus a judge that decides in group chats whether to speak or stay
   quiet.
@@ -363,17 +363,17 @@ adaptive-context-runtime-spec.
   and signing in by QR.
 - `lenh_he_thong.py`: the `/` slash commands that web chat and Telegram share.
 
-**Language and locale**: `lang_registry.py`, `lang.py`, `localefmt.py`, `lexicon/`,
+**Locale and language**: `lang_registry.py` with `lang.py`, `localefmt.py` and `lexicon/`,
 `brain_seed_i18n.py`, `catalog_i18n.py` (details further down).
 
 **Voice**: `voice_brain.py` (a quick voice brain that passes heavy work to the main brain),
 `voice_call.py` (picks how a call is carried), `voice_live.py` (live speech providers),
-`codex_realtime.py` (ChatGPT Live through `codex app-server`), `voice_ear.py`, `stt.py`
+`codex_realtime.py` (ChatGPT Live, carried by `codex app-server`), then `voice_ear.py` and `stt.py`
 (Whisper on Groq), `nghe_sua.py` (corrects misheard words), `phien_am.py` (spells English words
 the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, and `ui_bridge.py`
 with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 
-**Usage and cost**: `usage_store.py`, `usage_index.py`, `usage_parsers.py`, `usage_saving.py`.
+**Cost and usage**: `usage_store.py` with `usage_index.py`, `usage_parsers.py` and `usage_saving.py`.
 
 ## Finding your way in `server/main.py`
 
@@ -403,7 +403,7 @@ none of them imports `main`. The order in which routes are registered matters, b
 Starlette matches them in order; the whole table is locked by `tests/python/route_table.json`,
 which `test_route_table.py` checks.
 
-## The dashboard (`dashboard/`)
+## Inside the dashboard (`dashboard/`)
 
 There is no build step and no bundler. FastAPI `StaticFiles` serves plain scripts at `/static`.
 
@@ -412,7 +412,7 @@ There is no build step and no bundler. FastAPI `StaticFiles` serves plain script
 - `app.js` is the chat "cockpit": the WebSocket, streaming, sessions side by side, attachments.
 - `console.js` is the console layer wrapped around it: the navigation rail (`RAIL_ITEMS`,
   `RAIL_GROUPS`) and the page router (`renderPage()`). A new page needs one entry in
-  `RAIL_ITEMS` and one case in `renderPage()`.
+  just an entry in `RAIL_ITEMS` plus a case in `renderPage()`.
 - Alpine plays a small role: a single global store, `Alpine.store("nav")`, made on
   `alpine:init` in `console.js`, tracks the current page (`go()`, `active`, `settingsTab`). The
   pages themselves render with ordinary DOM code.
@@ -441,8 +441,8 @@ Data sits in three separate places, and confusing them is a common mistake:
   the user, who may push it to a private GitHub repo.
 
 **What `NAOTA_STATE_DIR` holds** includes `settings.json` (secret fields kept as `enc:`),
-`.secret_key`, `.sessions.json` (login sessions), `.hub_token`, `conversations.db` (chat
-history), `kanban.sqlite3`, `customer_conversations.sqlite3`, `mcp_servers.json`,
+`.secret_key`, the login sessions in `.sessions.json`, `.hub_token`, `conversations.db` (the chat
+log), `kanban.sqlite3`, `customer_conversations.sqlite3` and `mcp_servers.json`,
 `mcp_audit.jsonl`, `tool_results.sqlite3` (complete tool results, encrypted and short-lived),
 `tool_result_sizes.jsonl` (how big results were and how much of them a model read),
 `.oauth_mcp.json`, `chatbots.json`, `channel_accounts.json`, `inbox.json`, `usage*.json*`,
@@ -579,7 +579,7 @@ Easy first areas, from the smallest to the largest:
    text in `system/mcp-catalog.en.json`, or translate one page of `docs/en/`. A new language
    begins with `dashboard/i18n/<code>.json` (a partial file is fine); see the Translations
    section of [CONTRIBUTING.en.md](CONTRIBUTING.en.md).
-2. **A connector.** Add an entry to `system/mcp-catalog.json` (transport, auth fields, which
+2. **A connector.** Put a new entry in `system/mcp-catalog.json` (its transport, its auth fields, which of its
    tools read or write) and its overlay in `system/mcp-catalog.en.json`;
    `test_catalog_ban_dich.py` makes sure the two stay in step. A connector can also ship as a
    pack, without a release: pack-store-index.
