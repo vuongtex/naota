@@ -22,10 +22,7 @@ model is roughly one minute of audio, a few cents on a paid key.
 
 from __future__ import annotations
 
-import asyncio
-import re
-import sys
-import unicodedata
+import asyncio, re, sys, unicodedata  # noqa: E401
 from pathlib import Path
 
 VI_VOICE = 'vi-VN-HoaiMyNeural'

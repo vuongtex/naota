@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import json
-import math
-import sqlite3
-import time
+import json, math, sqlite3, time  # noqa: E401
 from contextlib import closing
 from pathlib import Path
 
-import localefmt
-import team_acceptance
-import team_migration
+import localefmt, team_acceptance, team_migration  # noqa: E401
 
 _TABLES = """
     CREATE TABLE IF NOT EXISTS team_quality_policy(

@@ -14,17 +14,7 @@ human-readable mirror, so old builds and brain backups still work."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import hashlib
-import inspect
-import json
-import os
-import re
-import sys
-import threading
-import time
-import uuid
+import asyncio, contextlib, hashlib, inspect, json, os, re, sys, threading, time, uuid  # noqa: E401
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -32,17 +22,11 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Form, Query
 
-import aux_engine
-import channel_context
-import job_scorecard
+import aux_engine, channel_context, job_scorecard  # noqa: E401
 import limit_learner  # same "plan quota is used up" patterns the chat uses
 import limit_resume  # borrow the chat's grace and max-wait numbers instead of a second set
 import localefmt  # times shown in the owner's time zone, not the server's
-import memory_control
-import once_ledger
-import plugins_host
-import task_store
-import turn_context
+import memory_control, once_ledger, plugins_host, task_store, turn_context  # noqa: E401
 import verify_rubric  # the six points every independent check looks at
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 from task_store import VALID_STATUS, TaskStore

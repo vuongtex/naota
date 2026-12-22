@@ -37,14 +37,7 @@ approval gate as every other job.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import secrets
-import sqlite3
-import sys
-import threading
-import time
+import hashlib, json, os, secrets, sqlite3, sys, threading, time  # noqa: E401
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -54,12 +47,15 @@ SOURCE_TYPES = ('folder', 'kanban', 'mcp', 'test')
 KINDS = ('file_changed', 'job_failed', 'test_failing', 'connection_down')
 DECISIONS = ('none', 'watch', 'propose', 'ask', 'enqueue')
 OPEN_OPP = ('open', 'proposed')
+# Defaults for a new mandate: how often it looks, how long a source rests after it fired,
+# and how long an open opportunity waits for the owner.
 DEFAULT_BUDGET = {'observe_per_day': 48, 'jobs_per_day': 3}
 DEFAULT_CADENCE_MIN = 60
 DEFAULT_COOLDOWN_MIN = 60
 DEFAULT_EXPIRE_H = 48
-FOLDER_MAX_FILES = 300
+# Hard ceilings on what one observation reads and stores.
 TEXT_MAX = 2000
+FOLDER_MAX_FILES = 300
 
 KIND_LABEL = {
     'file_changed': 'tài liệu trong thư mục được giao thay đổi',
@@ -327,8 +323,7 @@ class MandateStore:
     """SQLite storage for mandates, their versions and events, observations and opportunities."""
 
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
-        self.path = Path(path)
-        self.clock = clock
+        self.path, self.clock = Path(path), clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn:
             conn.executescript(SCHEMA)
@@ -759,16 +754,16 @@ def _change(
 
 
 class MandateEngine:
-    """Runs one observation pass over every mandate that is due (`tick`) and applies the owner's decisions on
-    proposals. `deps` provides:
+    """`tick` observes every mandate whose turn has come; the owner's answers on proposals are applied here too.
 
-        brain_root(team) -> Path          folder sources are resolved inside the team's brain
-        kanban_failures(brain, since) -> [{"ref", "title", "error", "at"}]
-        mcp_status(conn_id) -> {"known": bool, "ok": bool, "label": str, "error": str}
-        run_test(command, cwd) -> {"ran": bool, "exit": int, "output": str, "error": str}
-        open_job(team, title, intent, source_ref) -> (task_id, created)
-        clock() -> float
-    Posting, approvals and blocking (the approval gate) come from the TeamRunner."""
+    What `deps` must offer:
+      - brain_root(team): the team's brain folder (Path); folder sources resolve inside it
+      - kanban_failures(brain, since): list of {"ref", "title", "error", "at"}
+      - mcp_status(conn_id): {"known", "ok", "label", "error"} for one connection
+      - run_test(command, cwd): {"ran", "exit", "output", "error"}
+      - open_job(team, title, intent, source_ref): (task_id, created)
+      - clock(): seconds since the epoch
+    Posting to the chat, approvals and the approval gate itself belong to the TeamRunner."""
 
     def __init__(
         self,

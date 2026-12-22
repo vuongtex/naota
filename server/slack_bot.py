@@ -39,18 +39,13 @@ Behaviour aligned with Telegram, Discord and Lark (2026-11-20):
 
 from __future__ import annotations
 
-import asyncio
-import json
-import re
-import sys
-import time
+import asyncio, json, re, sys, time  # noqa: E401
 from collections import deque
 from pathlib import Path
 
 import httpx
 
-import localefmt
-import stt
+import localefmt, stt  # noqa: E401
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 SLACK_API = 'https://slack.com/api/{method}'

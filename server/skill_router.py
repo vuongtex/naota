@@ -22,11 +22,7 @@ is measured by one ruler instead of a different cut in every caller.
 
 from __future__ import annotations
 
-import hashlib
-import os
-import re
-import stat
-import unicodedata
+import hashlib, os, re, stat, unicodedata  # noqa: E401
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -230,10 +226,11 @@ class SkillAsset:
     """The bytes of one ordinary skill read, taken once. It grants nothing beyond that read: not an
     improvement grant, not a pin for the whole task."""
 
+    # Built positionally by two other modules, so the order of these fields is fixed.
     slug: str
-    relative_path: str
+    relative_path: str  # relative to the brain, POSIX slashes
     content: bytes
-    content_hash: str
+    content_hash: str  # sha256 hex of the whole file as read
     frontmatter_hash: str
 
     @property

@@ -33,10 +33,7 @@ Nothing here touches the network or the settings.
 
 from __future__ import annotations
 
-import gzip
-import re
-import threading
-import unicodedata
+import gzip, re, threading, unicodedata  # noqa: E401
 from array import array
 from pathlib import Path
 

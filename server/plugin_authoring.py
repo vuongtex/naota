@@ -29,30 +29,23 @@ Rules that no argument can bend:
 
 from __future__ import annotations
 
-import ast
-import hashlib
-import json
-import os
-import shutil
-import sys
-import time
-import uuid
+import ast, hashlib, json, os, shutil, sys, time, uuid  # noqa: E401
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
-import yaml
-import fastyaml
+import yaml, fastyaml  # noqa: E401
 
-import localefmt
-import plugins_host
+import localefmt, plugins_host  # noqa: E401
 from config import STATE_DIR
 
 ALLOWED_EXT = frozenset({'.py', '.yaml', '.yml', '.md', '.txt', '.json'})
-MAX_FILE_BYTES = 200_000
-MAX_TOTAL_BYTES = 600_000
+# Limits on a plugin written from chat: per file, for the whole folder, and how deep it nests.
 MAX_FILES = 40
 MAX_DEPTH = 3
+MAX_FILE_BYTES = 200_000
+MAX_TOTAL_BYTES = 600_000
 MAX_MANIFEST_BYTES = 20_000
+# How much of an installed plugin `read` hands back to the model.
 READ_FILE_CHARS = 60_000
 READ_TOTAL_CHARS = 150_000
 

@@ -34,8 +34,9 @@ The rendering helpers are pure and take rows the caller already loaded.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, List, Optional
+from typing import Any, List, Optional
 
 import sessions
 

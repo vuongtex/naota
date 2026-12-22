@@ -26,18 +26,12 @@ of the old one, so that turn opens a new thread and rebuilds the history (the us
 fallback).
 """
 
-import json
-import os
-import shutil
-import sys
-import time
+import json, os, shutil, sys, time  # noqa: E401
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
-import config as cfgmod
-import model_routing
-import plan_ban
+import config as cfgmod, model_routing, plan_ban  # noqa: E401
 
 MAIN = 'main'
 # Provider id -> the CLI family whose config folder an account owns.

@@ -19,16 +19,7 @@ encrypted (JSON shrinks five to ten times), so a heavy day stays in the tens of 
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import json
-import os
-import secrets
-import sqlite3
-import sys
-import threading
-import time
-import zlib
+import base64, hashlib, json, os, secrets, sqlite3, sys, threading, time, zlib  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 from typing import Optional

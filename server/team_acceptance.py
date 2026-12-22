@@ -33,15 +33,11 @@ no longer matches.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import sqlite3
-import time
+import hashlib, json, sqlite3, time  # noqa: E401
 from contextlib import closing
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable, Optional
-import localefmt
-import team_migration
+import localefmt, team_migration  # noqa: E401
 
 KINDS = ('file_exists', 'file_contains', 'json_keys', 'command_ok', 'owner_confirm')
 VERDICTS = ('pass', 'fail', 'unknown')
@@ -188,15 +184,18 @@ def digest(value: Any) -> str:
 
 
 def clean_fix_rounds(value):
+    if value in (None, ''):
+        value = DEFAULT_FIX_ROUNDS
     try:
-        chosen = DEFAULT_FIX_ROUNDS if value in (None, '') else value
-        return max(0, min(5, int(chosen)))
+        rounds = int(value)
     except (TypeError, ValueError, OverflowError):
         raise AcceptanceError(localefmt.chu('Số vòng sửa không hợp lệ', 'Invalid fix round count'))
+    return min(max(rounds, 0), 5)
 
 
 def clean_outputs(value):
-    if not isinstance(value, list) or len(value) > MAX_CRITERIA:
+    too_many = isinstance(value, list) and len(value) > MAX_CRITERIA
+    if too_many or not isinstance(value, list):
         raise AcceptanceError(
             localefmt.chu('Danh sách sản phẩm không hợp lệ', 'Invalid output list')
         )
@@ -449,8 +448,7 @@ class AcceptanceStore:
     """SQLite store for criteria, check history and owner decisions of Team jobs."""
 
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
-        self.path = Path(path)
-        self.clock = clock
+        self.path, self.clock = Path(path), clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
         team_migration.snapshot_once(
             self.path, 'team_acceptance', 'contract_version', suffix='.pre-acceptance'

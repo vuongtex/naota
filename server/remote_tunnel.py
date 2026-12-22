@@ -27,25 +27,11 @@ The dashboard behind the tunnel can run shell commands, hence these guards:
 
 from __future__ import annotations
 
-import base64
-import contextlib
-import json
-import os
-import platform
-import re
-import shutil
-import signal
-import subprocess
-import sys
-import tarfile
-import threading
-import time
+import base64, contextlib, json, os, platform, re, shutil, signal, subprocess, sys, tarfile, threading, time  # noqa: E401
 from collections import deque
 from pathlib import Path
 
-import config as cfgmod
-import localefmt
-import winproc
+import config as cfgmod, localefmt, winproc  # noqa: E401
 
 SETTINGS_KEY = 'remote_tunnel'
 MODES = ('quick', 'token', 'tailscale')
@@ -559,11 +545,13 @@ class TunnelManager:
     login, and turns it back off when it must."""
 
     def __init__(self, binary_finder=None, installer=None, tailscale_finder=None):
-        self._find = binary_finder or find_binary
-        self._install = installer or install_binary
+        # Tailscale side: which binary to call, what we switched on, the last status read.
         self._ts_find = tailscale_finder or find_tailscale
         self._ts_serving = ''  # the tailscale binary our :443 entry was switched on with
         self._ts_cache = (0.0, None)
+        # cloudflared side: locating and installing the binary (tests pass fakes for both).
+        self._install = installer or install_binary
+        self._find = binary_finder or find_binary
         self._guard = threading.RLock()
         self._worker = None
         self._stop_event = threading.Event()
@@ -616,11 +604,14 @@ class TunnelManager:
         self._clear('off')
 
     def autostart(self):
+        """Server start: clear a connector an earlier run left behind, then reconnect if it is on."""
         kill_stray()
-        if enabled():
-            self.start()
+        if not enabled():
+            return
+        self.start()
 
     def tailscale_binary(self) -> str:
+        """Path of the tailscale CLI in use, '' when none is installed."""
         return self._ts_find()
 
     def tailscale_status(self, fresh: bool = False) -> dict:

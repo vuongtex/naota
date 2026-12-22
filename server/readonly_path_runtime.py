@@ -7,22 +7,12 @@ reserved up front for exactly two rounds (arguments, then the final answer).
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import fnmatch
-import math
-import unicodedata
+import asyncio, contextlib, fnmatch, math, unicodedata  # noqa: E401
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-import capability_resolver
-import context_compiler
-import context_runtime
-import fast_path_runtime
-import lang as lang_mod
-import lang_registry
-import lexicon
+import capability_resolver, context_compiler, context_runtime, fast_path_runtime, lang as lang_mod, lang_registry, lexicon  # noqa: E401
 from capability_executor import CapabilityExecutor, CapabilityLease
 
 READONLY_POLICY_VERSION = 'readonly-single-step-v1'
@@ -101,17 +91,19 @@ def _profile_rank(profile: dict) -> tuple:
 
 @dataclass(frozen=True)
 class ReadonlyPolicy:
+    # rollout: which turns are eligible
+    version: str
     mode: str
-    allocation_basis_points: int
     salt: str
+    allocation_basis_points: int
     channels: tuple[str, ...]
     provider_kinds: tuple[str, ...]
-    registry_max_age_seconds: int
-    min_resolver_score: float
-    estimator_safety_factor: float
+    # what the single read may use, and what it may cost
     capability_profiles: tuple[dict, ...]
+    min_resolver_score: float
+    registry_max_age_seconds: int
     quota_policy: fast_path_runtime.CanaryPolicy
-    version: str
+    estimator_safety_factor: float
 
     @classmethod
     def from_settings(cls, settings: dict) -> 'ReadonlyPolicy':
@@ -173,17 +165,18 @@ class ReadonlyPathPlan:
     reason: str
     execution_path: str = 'unassigned'
     bucket: int | None = None
-    messages: tuple[dict, ...] = ()
-    tool_spec: dict | None = None
-    lease: CapabilityLease | None = None
-    route_call: Callable[[dict], Awaitable[Any]] | None = None
-    compile_request: context_compiler.CompileRequest | None = None
-    reservation_id: str = ''
-    estimated_input_tokens: int = 0
-    reserved_input_tokens: int = 0
-    reserved_output_tokens: int = 0
     policy_version: str = READONLY_POLICY_VERSION
     rejection_message: str = ''
+    # set only on an admitted plan
+    lease: CapabilityLease | None = None
+    tool_spec: dict | None = None
+    route_call: Callable[[dict], Awaitable[Any]] | None = None
+    messages: tuple[dict, ...] = ()
+    compile_request: context_compiler.CompileRequest | None = None
+    reservation_id: str = ''
+    reserved_input_tokens: int = 0
+    reserved_output_tokens: int = 0
+    estimated_input_tokens: int = 0
 
 
 def _plan(policy, action, reason, bucket=None, lane='unassigned', message='') -> ReadonlyPathPlan:

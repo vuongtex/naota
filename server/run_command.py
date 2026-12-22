@@ -31,10 +31,7 @@ the allowlist worthless.
 
 from __future__ import annotations
 
-import os
-import shlex
-import subprocess
-import time
+import os, shlex, subprocess, time  # noqa: E401
 from dataclasses import dataclass
 from pathlib import Path
 

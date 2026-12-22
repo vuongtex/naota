@@ -21,20 +21,16 @@ but no longer grants anything.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
+import asyncio, hashlib, json  # noqa: E401
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-import agent_presence
-import localefmt
-import resonance as R
-import resonance_store as RS
+import agent_presence, localefmt, resonance as R, resonance_store as RS  # noqa: E401
 
 
 @dataclass

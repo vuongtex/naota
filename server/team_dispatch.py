@@ -23,9 +23,7 @@ Rules this module enforces:
 
 from __future__ import annotations
 
-import hashlib
-import re
-import time
+import hashlib, re, time  # noqa: E401
 from typing import Optional
 
 import localefmt
