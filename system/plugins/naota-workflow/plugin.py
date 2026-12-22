@@ -129,7 +129,7 @@ def _show_run(request: dict, ctx) -> str:
     if not wanted:
         return "ERROR: op=show cần id của lần chạy (lấy từ op=runs)."
     run = workflow_runs.get_store().lay(wanted)
-    if not run:
+    if not run or str(run.get("brain") or "") != _brain_key(ctx):
         return f"ERROR: không có lần chạy id {wanted}."
     title = f"{run['name']} ({run['slug']}) · {run['nhan']} · bắt đầu {_gio(run['started_at'])}"
     if run.get("finished_at"):

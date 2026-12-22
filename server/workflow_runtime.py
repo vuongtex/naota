@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -108,6 +109,13 @@ def _dict_or_empty(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def fill_task(task, given: str, previous: str) -> str:
+    """The text of a step with its two placeholders filled in one pass, so a `{{prev}}` inside what the
+    owner typed stays as typed. A blank `task:` in the file is an empty text."""
+    values = {'{{input}}': str(given or ''), '{{prev}}': str(previous or '')}
+    return re.sub(r'\{\{(?:input|prev)\}\}', lambda found: values[found.group()], str(task or ''))
+
+
 def _render_prompt(node: WorkflowNode, state: dict) -> str:
     """Fill `{{input}}` and `{{prev}}` by plain string replacement, the same as before.
 
@@ -118,7 +126,7 @@ def _render_prompt(node: WorkflowNode, state: dict) -> str:
     prev = ''
     if deps:
         prev = str((state['nodes'].get(deps[0]) or {}).get('output') or '')
-    return node.task.replace('{{input}}', state.get('input') or '').replace('{{prev}}', prev)
+    return fill_task(node.task, state.get('input') or '', prev)
 
 
 def _step_event(kind: str, node: WorkflowNode, **extra) -> dict:
