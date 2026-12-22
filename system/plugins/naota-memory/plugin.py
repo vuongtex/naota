@@ -1,11 +1,12 @@
-"""Bundled plugin: manage the brain's memories and the assistants' lessons by talking.
+"""Bundled plugin `naota-memory`: the chat door to what a brain remembers.
 
-The memory list and the lesson lists used to sit in the settings column, and nobody opened them.
-Owners would rather say "quên chuyện đó đi" or "đừng làm vậy nữa" and have Naota act on it, so
-this tool is the one way in, on every engine. `server/memory_chat.py` does the work and applies
-the same rules as `memory_control` and `agent_lessons`.
+Owners do not browse lists in a settings column. They say "quên chuyện đó đi" or "đừng làm vậy
+nữa" and expect it done, so the brain's memories, the switch for learning new ones, the shared
+profile and every assistant's lessons are all handled through this one tool, whatever engine
+answers. No rule lives in this file: `server/memory_chat.py` applies them, the same ones that
+`memory_control` and `agent_lessons` enforce from their own routes.
 
-Only the owner gets it (it is in `mcp_hub.OWNER_ONLY_TOOLS`), so customer bots never see it.
+Customer bots never get the tool, because its name sits in `mcp_hub.OWNER_ONLY_TOOLS`.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ import asyncio
 
 import memory_chat
 
-_ABOUT = (
+TOOL_NAME = "naota_memory"
+
+DESCRIPTION = (
     "Quản lý trí nhớ của brain và bài học của các trợ lý theo lời NGƯỜI DÙNG trong chat (người "
     "dùng không có màn hình nào khác để làm việc này). Gọi khi người dùng hỏi Naota đang nhớ "
     "những gì, muốn sửa hoặc quên một điều, không muốn Naota nhớ thêm, hay muốn một trợ lý bỏ "
@@ -34,33 +37,30 @@ _ABOUT = (
 )
 
 
-def _params():
-    """JSON schema of the tool's arguments; `op` lists exactly what memory_chat accepts."""
-    return {
-        "type": "object",
-        "properties": {
-            "op": {"type": "string", "enum": list(memory_chat.OPS)},
-            "slug": {"type": "string", "description": "mã của ghi nhớ (lấy ở op=list)"},
-            "text": {"type": "string", "description": "nội dung mới, hồ sơ hoặc bài học"},
-            "enabled": {"type": "boolean"},
-            "agent": {"type": "string", "description": "slug hay tên của trợ lý"},
-            "id": {"type": "string", "description": "mã bài học, ví dụ L12 hay C3"},
-        },
-        "required": ["op"],
+def _text_field(hint: str) -> dict:
+    return {"type": "string", "description": hint}
+
+
+def _arguments() -> dict:
+    """Argument schema; the op list is read from memory_chat so the two never drift apart."""
+    fields = {
+        "op": {"type": "string", "enum": list(memory_chat.OPS)},
+        "slug": _text_field("mã của ghi nhớ (lấy ở op=list)"),
+        "text": _text_field("nội dung mới, hồ sơ hoặc bài học"),
+        "enabled": {"type": "boolean"},
+        "agent": _text_field("slug hay tên của trợ lý"),
+        "id": _text_field("mã bài học, ví dụ L12 hay C3"),
     }
+    return {"type": "object", "properties": fields, "required": ["op"]}
+
+
+async def _handle(args, ctx) -> str:
+    # memory_chat reads and writes files, so it runs off the event loop.
+    brain = getattr(ctx, "vault_root", "") or ""
+    return await asyncio.to_thread(memory_chat.run, args or {}, brain)
 
 
 def register(ctx):
     ctx.register_tool(
-        "naota_memory",
-        _ABOUT,
-        _run,
-        schema=_params(),
-        min_mode="safe",
-        emoji="🧠",
+        TOOL_NAME, DESCRIPTION, _handle, schema=_arguments(), min_mode="safe", emoji="🧠"
     )
-
-
-async def _run(args, ctx) -> str:
-    vault = getattr(ctx, "vault_root", "") or ""
-    return await asyncio.to_thread(memory_chat.run, args or {}, vault)
