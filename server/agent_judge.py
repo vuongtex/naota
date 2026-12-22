@@ -27,7 +27,9 @@ of one batch; only the wait on the model stays on the event loop.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -725,19 +727,25 @@ def public_decision(d: Optional[dict]) -> Optional[dict]:
 # --------------------------------------------------------------------------------------------------
 
 
+def _optional_part(name: str):
+    """The sibling module `name`, or None in a build that does not ship it."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return None
+
+
 def _default_try_spend(agent_key: str, purpose: str) -> tuple:
     """The `agent_daily_calls` ceiling (`agent_budget.try_spend`). Without that module the call is
     allowed; the turn still lands in the shared ledger where the budget would count it."""
-    try:
-        import agent_budget  # type: ignore
-    except ImportError:
+    agent_budget = _optional_part('agent_budget')
+    if agent_budget is None:
         return True, ''
     try:
         answer = agent_budget.try_spend(agent_key, purpose)
-        if not isinstance(answer, tuple):
-            return bool(answer), ''
-        why = str(answer[1]) if len(answer) > 1 else ''
-        return bool(answer[0]), why
+        # The budget may answer a bare bool or an (allowed, why) pair.
+        allowed, why = (answer[0], answer[1:2]) if isinstance(answer, tuple) else (answer, ())
+        return bool(allowed), (str(why[0]) if why else '')
     except Exception as ex:  # noqa: BLE001 - a broken budget must block, never mean "unlimited"
         log.warning('agent_budget.try_spend failed: %s: %s', type(ex).__name__, ex)
         return False, 'budget_error'
@@ -745,10 +753,7 @@ def _default_try_spend(agent_key: str, purpose: str) -> tuple:
 
 def _default_policy_change(agent_key: str, context_ref: str, change: dict) -> None:
     """Opens the pulse observation window (`agent_pulse.apply_policy_change`) when that part exists."""
-    try:
-        import agent_pulse  # type: ignore
-    except ImportError:
-        return
+    agent_pulse = _optional_part('agent_pulse')
     apply_change = getattr(agent_pulse, 'apply_policy_change', None)
     if apply_change is None:
         return
@@ -768,6 +773,26 @@ def _model_slots(capacity: int) -> asyncio.Semaphore:
     if loop not in _LOOP_SEMAPHORES:
         _LOOP_SEMAPHORES[loop] = asyncio.Semaphore(max(1, int(capacity)))
     return _LOOP_SEMAPHORES[loop]
+
+
+def _aux_engine_label() -> tuple:
+    return 'aux', ''
+
+
+def _resonance_off(agent_key: str) -> bool:
+    return False
+
+
+def _never_resumed(agent_key: str, context_ref: str) -> None:
+    return None
+
+
+def _empty_history(context_ref: str) -> list:
+    return []
+
+
+def _no_agent_meta(agent_key: str) -> dict:
+    return {}
 
 
 def _noop() -> None:
@@ -824,17 +849,17 @@ class Judge:
         self._open_ledger = ledger or _noop
         self._open_wake = wake or _noop
         self.ask = ask
-        self.engine_label = engine_label or (lambda: ('aux', ''))
-        self.resonance_on = resonance_on or (lambda key: False)
-        self.resumed_at = resumed_at or (lambda key, ctx: None)
-        self.history = history or (lambda ctx: [])
-        self.agent_meta = agent_meta or (lambda key: {})
+        # Host hooks; each one left out falls back to the quietest answer.
+        self.engine_label = engine_label or _aux_engine_label
+        self.resonance_on = resonance_on or _resonance_off
+        self.resumed_at = resumed_at or _never_resumed
+        self.history = history or _empty_history
+        self.agent_meta = agent_meta or _no_agent_meta
         self.try_spend = try_spend or _default_try_spend
         self.policy_change = policy_change or _default_policy_change
         self.clock = clock
-        self.timeout_s = float(timeout_s)
-        self.concurrency = int(concurrency)
-        self._senders: list = []
+        self.timeout_s, self.concurrency = float(timeout_s), int(concurrency)
+        self._senders: list[Callable[..., Any]] = []
         self._team_waits_handler: Optional[Callable[[list], Any]] = None
         self._pruned_at = 0.0
         self._admission_lock = threading.Lock()
@@ -868,7 +893,7 @@ class Judge:
         possibly a coroutine. For "ask_clarify" the text in `payload["ask_clarify"]` was written by
         the judge model, so the sender must not post it as the agent's words; the host sends its own
         fixed sentence and keeps this one as internal context."""
-        if fn not in self._senders:
+        if self._senders.count(fn) == 0:
             self._senders.append(fn)
 
     def register_team_handler(self, fn: Callable[[list], Any]) -> None:
@@ -1180,10 +1205,8 @@ class Judge:
             marker = LoopMarker(_noop)
 
         async def on_cancel() -> None:
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await marker.wait()
-            except asyncio.CancelledError:
-                pass
             if not has_row:
                 return
             if marker.marked:
@@ -1229,10 +1252,8 @@ class Judge:
             marker = LoopMarker(_noop)
 
         async def on_cancel() -> None:
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await marker.wait()
-            except asyncio.CancelledError:
-                pass
 
         outcome, reply = await self._ask(prompt, self.ask, marker, on_cancel)
         await marker.wait()
@@ -1882,8 +1903,7 @@ class Judge:
         is released exactly once (compare and set) and gets a `wait_unblocked` reason. Returns
         [{wait, action ("released" | "expired"), reason_id}] for the team runner or
         `process_released`."""
-        st = self.store(False)
-        if st is None:
+        if (st := self.store(False)) is None:
             return []
         now = self.clock()
         event = event or {}
@@ -2194,8 +2214,7 @@ class Judge:
     def tick(self) -> list:
         """The team's 5 second loop: expire waits older than 30 minutes (every context) and prune
         old silent decisions once an hour. Returns the expired items for `process_released`."""
-        st = self.store(False)
-        if st is None:
+        if (st := self.store(False)) is None:
             return []
         items = self.release_waits('*', {'kind': 'tick'})
         now = self.clock()
@@ -2363,9 +2382,7 @@ class Judge:
     def hint(self, context_ref: str, text: str, agent_key: Optional[str] = None) -> Optional[dict]:
         """For a "why didn't you answer?" message, point at the latest silent decision of the last
         24 hours so the owner can open the history and correct it. Changes nothing."""
-        if not hint_match(text):
-            return None
-        st = self.store(False)
+        st = self.store(False) if hint_match(text) else None
         if st is None:
             return None
         latest = st.latest_silent(context_ref, agent_key, self.clock() - HINT_LOOKBACK_S)
@@ -2375,9 +2392,8 @@ class Judge:
 
     def decisions(self, agent_key: str, context_ref: Optional[str] = None, limit: int = 50) -> list:
         st = self.store(False)
-        if st is None:
-            return []
-        return [public_decision(d) for d in st.decisions(agent_key, context_ref, limit)]
+        rows = st.decisions(agent_key, context_ref, limit) if st is not None else ()
+        return list(map(public_decision, rows))
 
     def view(self, agent_key: str, contexts: Optional[list] = None, limit: int = 20) -> dict:
         """The "judge" part of `GET /agents/{slug}/pulse` (and `GET /agents/{slug}/judge`): where it

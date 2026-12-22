@@ -29,9 +29,7 @@ from improvement_sandbox import _private_directory, worker_environment
 from resonance_store import GoalStore, Principal
 
 # Private capabilities: only this module can build a session, a preflight result or a binding.
-_TOKEN = object()
-_RESULT_TOKEN = object()
-_BINDING_TOKEN = object()
+_TOKEN, _RESULT_TOKEN, _BINDING_TOKEN = (object() for _ in range(3))
 
 _SESSION_EVENT = 'native_qualification_session'
 _KEY_FILE = 'fixture-encryption.key'
@@ -340,11 +338,10 @@ class QualificationSession:
         if self._closed or self._cleaned:
             raise PermissionError(_CLOSED)
 
-    @property
-    def root(self):
-        return self._root
+    root = property(lambda self: self._root, doc='The disposable folder this run owns.')
 
     def scope(self):
+        """A fresh copy of the run scope; callers can never touch the session's own dict."""
         return _parse(_canonical(self._scope))
 
     def read_scope(self):
@@ -372,12 +369,12 @@ class QualificationSession:
     @staticmethod
     def open_forensic(root, *, expected_run_hash):
         """Reopen an archived run read only, anchored on its hash: no migration, launch or auth."""
-        from improvement_qualification_records import read_run
-
         _digest(expected_run_hash)
         requested = Path(root)
         if '..' in requested.parts or not requested.is_absolute():
             raise PermissionError('qualification_archive_root_invalid')
+        from improvement_qualification_records import read_run
+
         archive = requested.absolute()
         check_ancestry(archive)
         key_file = archive / _KEY_FILE
@@ -880,7 +877,8 @@ class QualificationSession:
             return report
 
     async def aclose_queries(self):
-        from improvement_trial_runner import _drain
+        from improvement_qualification_results import QualificationQueryResults
+        from improvement_trial_runner import _drain, _settled_call
 
         self.close()
         me = asyncio.current_task()
@@ -895,18 +893,17 @@ class QualificationSession:
         # known cleanup is retried; admission, settlement and queries never are.
         for attempt_key, held in tuple(self._attempt_resources.items()):
             await held['runner']._cleanup_qualification_attempt(attempt_key)
-        from improvement_trial_runner import _settled_call
-        from improvement_qualification_results import QualificationQueryResults
-
-        for pending in tuple(self._pending_proofs.values()):
-            results = QualificationQueryResults(self)
-            await _settled_call(results._save_cleanup_diagnostic, pending)
+        # Each leftover proof gets its own results facade, exactly as a live query would.
+        leftovers = list(self._pending_proofs.values())
+        while leftovers:
+            diagnostic = QualificationQueryResults(self)._save_cleanup_diagnostic
+            await _settled_call(diagnostic, leftovers.pop(0))
 
     def _attach_native(self, guardian, boundary):
-        from improvement_native_transport import GuardianSessionV2
-        from improvement_native_parent import NativeParentBoundary
-
         self._assert_native_current()
+        from improvement_native_parent import NativeParentBoundary
+        from improvement_native_transport import GuardianSessionV2
+
         kinds_ok = type(guardian) is GuardianSessionV2 and type(boundary) is NativeParentBoundary
         fresh_pair = kinds_ok and (
             boundary._qualification is self

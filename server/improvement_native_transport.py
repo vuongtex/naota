@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 from collections import deque
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from pathlib import Path
 
 import winproc
@@ -345,13 +345,15 @@ _DRAIN_REASONS = ('completed', 'host_stop', 'image_denied', 'cancelled', 'refuse
 
 
 class GuardianSessionV2Error(OSError):
+    """The guardian could not be proven; `owner` keeps the session so its cleanup can be retried."""
+
     def __init__(self, owner: GuardianSessionV2 | None = None) -> None:
-        super().__init__('host_guardian_v2_unproven')
         self.owner = owner
+        super().__init__('host_guardian_v2_unproven')
 
 
 class GuardianSessionV2CleanupError(GuardianSessionV2Error):
-    pass
+    """Same refusal, raised when closing (not starting) the session is what failed."""
 
 
 class _HostCloseRejected(OSError):
@@ -798,14 +800,13 @@ class GuardianSessionV2:
         close_timeout=8,
         lifetime_timeout=300,
     ):
+        from improvement_fixed_worker_launch import _path, _policy
         from improvement_native_bootstrap import validate_bootstrap_manifest
-        from improvement_fixed_worker_launch import _policy, _path
 
-        guardian = validate_bootstrap_manifest(guardian_manifest)
-        policy = _policy(policy)
-        if guardian['entrypoint'] != 'guardian':
-            raise _invalid()
-        if guardian['runtime'] != policy['bootstrap']['runtime']:
+        guardian, policy = validate_bootstrap_manifest(guardian_manifest), _policy(policy)
+        # The guardian manifest must be the guardian entry and run on the policy's own runtime.
+        declared = (guardian['entrypoint'], guardian['runtime'])
+        if declared != ('guardian', policy['bootstrap']['runtime']):
             raise _invalid()
         _v2_fields(image_policy, {'version', 'path', 'sha256'})
         if type(image_policy['version']) is not int or image_policy['version'] != 1:
@@ -938,15 +939,15 @@ class GuardianSessionV2:
 
     async def _wait(self, task: asyncio.Future, timeout: float | None = None):
         budget = self._remaining() if timeout is None else timeout
-        done, _ = await asyncio.wait((task,), timeout=budget)
-        if not done:
+        finished, _ = await asyncio.wait((task,), timeout=budget)
+        if not finished or task.cancelled():
+            if finished:
+                # Cancelled rather than timed out: whether its IO completed is now unknowable.
+                self._io_completion_unknown = True
             raise self._error()
-        if task.cancelled():
-            self._io_completion_unknown = True
-            raise self._error()
-        result = task.result()
+        outcome = task.result()  # a task that raised stays tracked for close to see
         self._tasks.discard(task)
-        return result
+        return outcome
 
     def _verify_guardian(self, *, terminal: bool = False) -> None:
         process, handle = self._process, self._guardian_handle
@@ -1094,7 +1095,8 @@ class GuardianSessionV2:
 
     async def _publish(self, source: str, source_sequence: int, body: dict) -> bool:
         packet = self._envelope(source, source_sequence, body)
-        if self._stopped and body['type'] == 'drained':
+        late_drain = body['type'] == 'drained' and self._stopped
+        if late_drain:
             # After a stop the drain record only feeds closing_observations.
             self._final_drained = packet
             self._available.set()
@@ -1228,9 +1230,13 @@ class GuardianSessionV2:
         try:
             await self._step(bringing_up)
         except BaseException:
-            self._stop()
-            await self.aclose()
+            await self._abandon_launch()
             raise
+
+    async def _abandon_launch(self) -> None:
+        """A failed bring-up stops everything it started, then closes the whole session."""
+        self._stop()
+        await self.aclose()
 
     async def _await_flag(self, event: asyncio.Event) -> None:
         while not event.is_set():
@@ -1989,10 +1995,8 @@ async def execute_worker_qualification(boundary, *, before_engine_start, on_clos
 async def _throw_cancellation(packets, error: BaseException) -> None:
     """Push the caller's cancellation into the inner loop, then keep raising it. A bare aclose would
     look like a normal close and let a nonzero exit status win over the cancellation."""
-    try:
+    with suppress(StopAsyncIteration):
         await packets.athrow(error)
-    except StopAsyncIteration:
-        pass
     raise error
 
 
@@ -2031,8 +2035,8 @@ async def _execute_worker_loop(owner, startup, kind_namespace, hooks, boundary=N
             yield delivered
             if body_type == 'worker_error':
                 raise RuntimeError(kind_namespace + '_worker_failed')
-    except asyncio.CancelledError:
-        cancelled = True
+    except BaseException as stopped:
+        cancelled = isinstance(stopped, asyncio.CancelledError)
         raise
     finally:
         closed, close_cancel = await _owned(owner.aclose())
