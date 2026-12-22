@@ -13,6 +13,7 @@ The underscore in the file name marks a helper module; it is not a test by itsel
 
 from _paths import ROOT  # noqa: F401 - also puts server/ on sys.path and sets the temp folder
 import asyncio
+import inspect
 import os
 import sys
 import tempfile
@@ -84,44 +85,53 @@ def check(name, cond, extra=''):
     _failed.append(name)
 
 
-def _next_coroutine():
-    """Pop captured jobs in order until one is a coroutine; None once the queue is empty."""
-    while spawned_jobs:
-        job = spawned_jobs.pop(0)
-        if asyncio.iscoroutine(job):
-            return job
-    return None
+def _take_jobs():
+    """Empty the capture list, oldest first. Anything that is not a coroutine is dropped."""
+    taken = [job for job in spawned_jobs if inspect.iscoroutine(job)]
+    del spawned_jobs[:]
+    return taken
+
+
+async def _await_captured(tolerate, swallowed):
+    """Await captured jobs until none are left. Jobs spawned while one runs join the end of the
+    list, so they run after the jobs that were already waiting, as in the real event loop."""
+    while batch := _take_jobs():
+        for position, job in enumerate(batch):
+            try:
+                await job
+            except Exception as error:  # noqa: BLE001
+                if not tolerate:
+                    # Put back what had not run yet, ahead of anything this job spawned.
+                    spawned_jobs[:0] = batch[position + 1 :]
+                    raise
+                swallowed.append(error)
 
 
 def drain(tolerate=False):
     """Run each captured background job, plus the jobs they spawn in turn, and then wait for the
-    runner's own jobs. With `tolerate`, a job that raises (a send on a closed websocket, for
-    instance) is swallowed the way an event loop handles a failed background task; the swallowed
-    errors are returned."""
+    runner's own jobs (at most 50 rounds). With `tolerate`, a job that raises (a send on a
+    closed websocket, for instance) is swallowed the way an event loop handles a failed background
+    task; the swallowed errors are returned."""
     swallowed = []
 
-    async def run_all():
+    async def settle():
         api.runner()._bind_loop()
-        for _round in range(50):
-            job = _next_coroutine()
-            while job is not None:
-                try:
-                    await job
-                except Exception as error:  # noqa: BLE001
-                    if not tolerate:
-                        raise
-                    swallowed.append(error)
-                job = _next_coroutine()
+        rounds = 0
+        while rounds < 50:
+            rounds += 1
+            await _await_captured(tolerate, swallowed)
             await api.runner().wait_jobs()
             if not spawned_jobs:
-                return
+                break
 
-    asyncio.run(run_all())
+    asyncio.run(settle())
     return swallowed
 
 
 def dispatch():
-    asyncio.run(api.runner().dispatch_once(wait=True))
+    """One scheduler pass on the runner, waited for, then everything it queued."""
+    runner = api.runner()
+    asyncio.run(runner.dispatch_once(wait=True))
     drain()
 
 
@@ -138,11 +148,9 @@ def new_team(name, members=('lan', 'minh', 'hoa'), leader='lan'):
 
 def _drop_spawned():
     """Throw the captured jobs away without running them, for tests that need a job (a scheduler
-    wake-up, for example) to stay queued."""
-    while spawned_jobs:
-        job = spawned_jobs.pop(0)
-        if asyncio.iscoroutine(job):
-            job.close()
+    wake-up, for example) to stay queued. Closing each coroutine avoids a never-awaited warning."""
+    for job in _take_jobs():
+        job.close()
 
 
 def send(team_id, text, mentions=(), as_job=False, cm=None, run=True):

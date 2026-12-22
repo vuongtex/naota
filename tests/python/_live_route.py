@@ -66,19 +66,16 @@ _ROUTE_HELPERS = ('_live_call_lang',)
 def route_tree():
     """An AST module with the helpers the route needs followed by `voice_live_ws`, decorators
     stripped."""
-    module = ast.parse(main_family_source())
-    route = next(
-        node
-        for node in module.body
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == 'voice_live_ws'
-    )
-    helpers = [
-        node
-        for node in module.body
-        if isinstance(node, ast.FunctionDef) and node.name in _ROUTE_HELPERS
-    ]
-    route.decorator_list.clear()
-    return ast.Module(body=helpers + [route], type_ignores=[])
+    wanted_route, helpers = None, []
+    for node in ast.parse(main_family_source()).body:
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == 'voice_live_ws':
+            wanted_route = wanted_route or node
+        elif isinstance(node, ast.FunctionDef) and node.name in _ROUTE_HELPERS:
+            helpers.append(node)
+    if wanted_route is None:
+        raise LookupError('voice_live_ws is no longer defined in the main.py family')
+    wanted_route.decorator_list = []
+    return ast.Module(body=[*helpers, wanted_route], type_ignores=[])
 
 
 def _flags_use_after_close(method):
@@ -323,9 +320,9 @@ class LiveRouteMixin:
     ):
         with tempfile.TemporaryDirectory() as directory:
             store = sessions.SessionStore(str(Path(directory) / 'sessions.db'))
-            # The sqlite handle must be closed before the folder goes, or Windows refuses to
-            # delete it.
-            with contextlib.closing(store._conn):
+            # Every sqlite handle (the writer and the per-thread readers) has to be closed before
+            # the folder goes, or Windows refuses to delete it.
+            with contextlib.closing(store):
                 return await self._run_in(
                     store,
                     directory,
@@ -359,12 +356,13 @@ class LiveRouteMixin:
         )
 
         async def until(cond, what, tries=300):
-            misses = 0
-            while not cond():
-                misses += 1
-                if misses >= tries:
-                    self.fail('waited too long for: ' + what)
+            # Polls every 10 ms; `tries` checks that all come back false fail the test.
+            for _attempt in range(tries - 1):
+                if cond():
+                    return
                 await asyncio.sleep(0.01)
+            if not cond():
+                self.fail('waited too long for: ' + what)
 
         handle = types.SimpleNamespace(
             until=until,

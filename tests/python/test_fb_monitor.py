@@ -1,186 +1,164 @@
-"""Test connector + plugin Theo dõi Facebook (Apify). Chạy tay / CI:
+"""The "Theo dõi Facebook" plugin (Apify), checked offline. Run it by hand or in CI:
 
     python tests/run.py fb_monitor
 
-KHÔNG mạng (giả _token + _run). Phủ: catalog connector hợp lệ (apikey, field apify_token,
-readonly), plugin nạp 1 tool readonly, gate chưa-có-token, tách URL Trang vs Nhóm, bóc số share
-(nhiều tên trường), chuẩn hoá bài, và fb_monitor routing đúng actor + lọc min_shares + sắp theo
-share giảm dần + gộp lỗi.
+No network is touched: the Apify token and the actor run are both replaced by stand-ins.
+
+What is checked: the plugin registers exactly one read-only tool, refuses to work before a token
+exists, splits a URL list, reads the share count under its several field names, normalises a
+post, and the tool itself sends Page links and Group links to their own actors, drops posts
+under `min_shares`, puts the most shared first and folds actor errors into one answer.
+
+The connector template `facebook-monitor` is not checked here any more. It moved out of
+`system/mcp-catalog.json` into the `naota.facebook-monitor` pack of the store repo
+(vuongtex/naota-store), whose `tools/kiem-tra.py` checks its shape on every pull request. That
+data can change in the store without a new Naota release, so a copy checked here would only
+guard a snapshot, not what users actually install. The plugin below is app code and stays.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import asyncio
+from _paths import ROOT  # noqa: F401 - also puts server/ on sys.path
 import importlib.util
 import json
 import os
-import sys
 import tempfile
-from pathlib import Path
+import unittest
+from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-fbmon-'))
 
-_fails = []
+PLUGIN_FILE = ROOT / 'system' / 'plugins' / 'fb-monitor-apify' / 'plugin.py'
+TOKEN = 'APIFYTOK'
+PAGE = 'https://fb.com/pageA'
+GROUP = 'https://fb.com/groups/123'
 
 
-def check(n, c):
-    print(('ok  ' if c else 'FAIL ') + n)
-    if not c:
-        _fails.append(n)
+def load_plugin():
+    loader_spec = importlib.util.spec_from_file_location('fb_monitor_under_test', str(PLUGIN_FILE))
+    module = importlib.util.module_from_spec(loader_spec)
+    loader_spec.loader.exec_module(module)
+    return module
 
 
-# ---- 1. Connector: đã dọn sang kho ----
-# Khuôn connector `facebook-monitor` rời `system/mcp-catalog.json` và giờ sống trong gói
-# `naota.facebook-monitor` của repo kho (vuongtex/naota-store). Những assert về HÌNH DẠNG của nó
-# (provider, scope, fields, default_perm, phân loại tool, chữ cảnh báo) đi theo dữ liệu sang đó:
-# `tools/kiem-tra.py` của repo kho chạy đúng các phép kiểm ấy trên mọi Pull Request.
-#
-# Giữ lại ở đây là giả vờ: dữ liệu đổi được trong kho mà KHÔNG cần bản Naota mới, nên một test
-# ở repo này chỉ canh được bản chụp lúc dọn nhà chứ không canh được thứ người dùng thật sự cài.
-# Phần bên dưới - plugin đi kèm - vẫn là mã của app nên vẫn kiểm ở đây.
+fb = load_plugin()
 
 
-# ---- 2. Plugin nạp ----
-spec = importlib.util.spec_from_file_location(
-    'fb_monitor_test', str(ROOT / 'system' / 'plugins' / 'fb-monitor-apify' / 'plugin.py')
-)
-plug = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(plug)
+class ToolCollector:
+    """Takes the place of the plugin context and only remembers what was registered."""
 
-
-class _Ctx:
     def __init__(self):
-        self.tools = []
+        self.registered = []
 
-    def register_tool(
-        self, name, description, handler, schema=None, min_mode='readonly', check_fn=None, **k
-    ):
-        self.tools.append({'name': name, 'min_mode': min_mode})
+    def register_tool(self, name, description, handler, schema=None, min_mode='readonly', **rest):
+        self.registered.append((name, min_mode))
 
 
-ctx = _Ctx()
-plug.register(ctx)
-check(
-    'plugin: có tool fb_monitor readonly',
-    len(ctx.tools) == 1
-    and ctx.tools[0]['name'] == 'fb_monitor'
-    and ctx.tools[0]['min_mode'] == 'readonly',
-)
+class Registration(unittest.TestCase):
+    def test_one_read_only_tool_named_fb_monitor(self):
+        collector = ToolCollector()
+        fb.register(collector)
+        self.assertEqual(collector.registered, [('fb_monitor', 'readonly')])
 
-plug._connected_id = lambda: None
-check('plugin: _check chặn khi chưa có token', 'Chưa kết nối' in (plug._check() or ''))
+    def test_check_blocks_until_a_token_is_connected(self):
+        with mock.patch.object(fb, '_connected_id', lambda: None):
+            self.assertIn('Chưa kết nối', fb._check() or '')
 
 
-# ---- 3. Helper thuần: split URL, bóc share, chuẩn hoá ----
-check(
-    '_split_urls: chuỗi nhiều dòng/phẩy → list',
-    plug._split_urls('https://fb.com/a,\n https://fb.com/groups/b')
-    == ['https://fb.com/a', 'https://fb.com/groups/b'],
-)
-check(
-    '_shares: bóc nhiều tên trường',
-    plug._shares({'shareCount': '1,234'}) == 1234 and plug._shares({'shares': 7}) == 7,
-)
-n = plug._norm(
-    {
-        'text': 'hello',
-        'postUrl': 'u1',
-        'shares': 50,
-        'likesCount': 10,
-        'commentsCount': 3,
-        'author': {'name': 'Ann'},
-        'groupTitle': 'Deal Hot',
-    }
-)
-check(
-    '_norm: chuẩn hoá bài',
-    n['shares'] == 50
-    and n['reactions'] == 10
-    and n['author'] == 'Ann'
-    and n['source'] == 'Deal Hot',
-)
+class PureHelpers(unittest.TestCase):
+    def test_url_text_with_commas_and_newlines_becomes_a_list(self):
+        raw = 'https://fb.com/a,\n https://fb.com/groups/b'
+        self.assertEqual(fb._split_urls(raw), ['https://fb.com/a', 'https://fb.com/groups/b'])
 
+    def test_share_count_is_read_from_either_field_name(self):
+        self.assertEqual(fb._shares({'shareCount': '1,234'}), 1234)
+        self.assertEqual(fb._shares({'shares': 7}), 7)
 
-# ---- 4. fb_monitor (giả _token + _run) ----
-async def monitor_tests():
-    plug._connected_id = lambda: 'cfm'
-    plug._token = lambda: 'APIFYTOK'
-
-    seen = {'actors': []}
-
-    async def _fake_run(actor, token, input_obj):
-        seen['actors'].append(
-            (actor, [s['url'] for s in input_obj['startUrls']], input_obj['resultsLimit'], token)
+    def test_a_raw_post_is_normalised(self):
+        raw = {
+            'text': 'hello',
+            'postUrl': 'u1',
+            'shares': 50,
+            'likesCount': 10,
+            'commentsCount': 3,
+            'author': {'name': 'Ann'},
+            'groupTitle': 'Deal Hot',
+        }
+        post = fb._norm(raw)
+        self.assertEqual(
+            (post['shares'], post['reactions'], post['author'], post['source']),
+            (50, 10, 'Ann', 'Deal Hot'),
         )
-        if actor == plug.PAGES_ACTOR:
-            return [
-                {'text': 'page viral', 'postUrl': 'p1', 'shares': 300, 'likesCount': 20},
-                {'text': 'page nhẹ', 'postUrl': 'p2', 'shares': 5},
-            ]
-        if actor == plug.GROUPS_ACTOR:
-            return [{'text': 'group hot', 'url': 'g1', 'shares': 999, 'groupTitle': 'G'}]
-        return []
 
-    plug._run = _fake_run
 
-    r = await plug._monitor(
-        {'urls': 'https://fb.com/pageA, https://fb.com/groups/123', 'min_shares': 10, 'limit': 25},
-        None,
-    )
-    d = json.loads(r)
-    actors = {a[0] for a in seen['actors']}
-    check(
-        'fb_monitor: gọi CẢ actor Trang lẫn actor Nhóm',
-        actors == {plug.PAGES_ACTOR, plug.GROUPS_ACTOR},
-    )
-    # nhóm đi đúng actor nhóm
-    grp_call = next(a for a in seen['actors'] if a[0] == plug.GROUPS_ACTOR)
-    check(
-        'fb_monitor: URL /groups/ → actor nhóm',
-        grp_call[1] == ['https://fb.com/groups/123'] and grp_call[2] == 25,
-    )
-    check('fb_monitor: token truyền vào Apify', all(a[3] == 'APIFYTOK' for a in seen['actors']))
-    # lọc min_shares (bỏ bài 5 share) + sắp giảm dần theo share
-    shares = [p['shares'] for p in d['posts']]
-    check('fb_monitor: lọc min_shares + sắp theo share giảm dần', shares == [999, 300])
-    check('fb_monitor: bài viral nhất lên đầu', d['posts'][0]['text'] == 'group hot')
+class FakeApify:
+    """Answers each actor run from `replies` (actor -> items, or one value for every actor) and
+    writes down (actor, start urls, results limit, token) for every run."""
 
-    async def _fake_mixed(actor, token, input_obj):
-        return [
+    def __init__(self, replies):
+        self.replies = replies
+        self.runs = []
+
+    async def __call__(self, actor, token, input_obj):
+        start_urls = [entry['url'] for entry in input_obj['startUrls']]
+        self.runs.append((actor, start_urls, input_obj['resultsLimit'], token))
+        if isinstance(self.replies, dict) and not self.replies.get('__error'):
+            return self.replies.get(actor, [])
+        return self.replies
+
+
+class MonitorTool(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        for name, value in (('_connected_id', lambda: 'cfm'), ('_token', lambda: TOKEN)):
+            patcher = mock.patch.object(fb, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def call(self, apify, args):
+        with mock.patch.object(fb, '_run', apify):
+            return await fb._monitor(args, None)
+
+    async def test_pages_and_groups_go_to_their_own_actor_and_results_are_ranked(self):
+        apify = FakeApify(
             {
-                'error': 'not_available',
-                'errorDescription': 'login required',
-                'url': 'https://fb.com/blocked',
-            },
-            {'text': 'real post', 'postUrl': 'p3', 'shares': 20},
-        ]
+                fb.PAGES_ACTOR: [
+                    {'text': 'page viral', 'postUrl': 'p1', 'shares': 300, 'likesCount': 20},
+                    {'text': 'page nhẹ', 'postUrl': 'p2', 'shares': 5},
+                ],
+                fb.GROUPS_ACTOR: [
+                    {'text': 'group hot', 'url': 'g1', 'shares': 999, 'groupTitle': 'G'}
+                ],
+            }
+        )
+        answer = json.loads(
+            await self.call(apify, {'urls': f'{PAGE}, {GROUP}', 'min_shares': 10, 'limit': 25})
+        )
+        self.assertEqual({run[0] for run in apify.runs}, {fb.PAGES_ACTOR, fb.GROUPS_ACTOR})
+        group_run = next(run for run in apify.runs if run[0] == fb.GROUPS_ACTOR)
+        self.assertEqual(group_run[1:3], ([GROUP], 25))
+        self.assertTrue(all(run[3] == TOKEN for run in apify.runs))
+        # The 5-share post falls under min_shares; the rest come most shared first.
+        self.assertEqual([post['shares'] for post in answer['posts']], [999, 300])
+        self.assertEqual(answer['posts'][0]['text'], 'group hot')
 
-    plug._run = _fake_mixed
-    mixed = json.loads(await plug._monitor({'urls': 'https://fb.com/pageA'}, None))
-    check(
-        'fb_monitor: bản ghi lỗi không bị đếm thành bài viết',
-        len(mixed['posts']) == 1 and mixed['posts'][0]['text'] == 'real post',
-    )
-    check(
-        'fb_monitor: lỗi actor xuất hiện trong danh sách lỗi',
-        any('not_available' in e for e in mixed['errors']),
-    )
+    async def test_error_rows_in_a_dataset_are_reported_not_counted_as_posts(self):
+        blocked = {
+            'error': 'not_available',
+            'errorDescription': 'login required',
+            'url': 'https://fb.com/blocked',
+        }
+        real = {'text': 'real post', 'postUrl': 'p3', 'shares': 20}
+        answer = json.loads(await self.call(FakeApify([blocked, real]), {'urls': PAGE}))
+        self.assertEqual([post['text'] for post in answer['posts']], ['real post'])
+        self.assertTrue(any('not_available' in line for line in answer['errors']))
 
-    # thiếu urls → ERROR
-    r_no = await plug._monitor({}, None)
-    check('fb_monitor: thiếu urls → ERROR', r_no.startswith('ERROR'))
+    async def test_missing_urls_is_an_error(self):
+        answer = await self.call(FakeApify([]), {})
+        self.assertTrue(answer.startswith('ERROR'))
 
-    # Apify lỗi trên mọi actor → ERROR gộp
-    async def _fake_err(actor, token, input_obj):
-        return {'__error': 'token sai'}
-
-    plug._run = _fake_err
-    r_err = await plug._monitor({'urls': 'https://fb.com/pageA'}, None)
-    check('fb_monitor: Apify lỗi → ERROR', r_err.startswith('ERROR') and 'token sai' in r_err)
+    async def test_apify_failing_everywhere_gives_one_error_with_the_reason(self):
+        answer = await self.call(FakeApify({'__error': 'token sai'}), {'urls': PAGE})
+        self.assertTrue(answer.startswith('ERROR'))
+        self.assertIn('token sai', answer)
 
 
-asyncio.run(monitor_tests())
-
-if _fails:
-    print(f'\nFAIL - {len(_fails)} test: {_fails}')
-    sys.exit(1)
-print('\nOK - test_fb_monitor: tất cả pass')
+if __name__ == '__main__':
+    unittest.main()
