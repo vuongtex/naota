@@ -1,10 +1,11 @@
 {
   "_doc": "Đây là tờ khai của NAOTA khi làm việc với cửa hàng theo chuẩn UCP (Shopify và các cửa hàng khác dùng chuẩn này). Mỗi lần gọi tool, cửa hàng đòi kèm meta['ucp-agent'].profile là một địa chỉ HTTPS công khai dẫn tới chính file này. Cửa hàng tải file về để biết NAOTA làm được những gì. Máy chạy NAOTA thường chỉ có localhost hay mạng nội bộ, cửa hàng không với tới được, nên bản dùng thật lấy qua GitHub raw (xem trường agent_profile của connector shopify trong system/mcp-catalog.json). Tờ khai cố ý KHÔNG có quyền thanh toán (dev.ucp.shopping.checkout): NAOTA chỉ bỏ hàng vào giỏ, rồi gửi link để người thật tự bấm trả tiền.",
   "ucp": {"version": "2026-04-08"},
-  "capabilities": [
-    {"name": "dev.ucp.shopping.catalog", "version": "2026-04-08",
-     "spec": "https://ucp.dev/specification/catalog", "schema": "https://ucp.dev/schemas/shopping/catalog.json"},
-    {"name": "dev.ucp.shopping.cart", "version": "2026-04-08",
-     "spec": "https://ucp.dev/specification/cart", "schema": "https://ucp.dev/schemas/shopping/cart.json"}
-  ]
+  "capabilities": [{
+    "name": "dev.ucp.shopping.catalog", "version": "2026-04-08",
+    "spec": "https://ucp.dev/specification/catalog", "schema": "https://ucp.dev/schemas/shopping/catalog.json"
+  }, {
+    "name": "dev.ucp.shopping.cart", "version": "2026-04-08", "spec": "https://ucp.dev/specification/cart",
+    "schema": "https://ucp.dev/schemas/shopping/cart.json"
+  }]
 }
