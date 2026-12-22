@@ -1,11 +1,18 @@
-name: Theo dõi trang web
-name_en: "Web page watch"
 slug: naota-watch
+name: Theo dõi trang web
+name_en: Web page watch
 version: 1.1.0
-description: "Canh một trang web theo lịch, không tốn token: báo khi trang thay đổi, khi có một cụm chữ hiện ra, hoặc khi giá xuống dưới mức đặt (đọc được kiểu 1.250.000đ, 1,5 triệu, 250k, $20). Chỉ gọi AI khi bạn bật phần tóm tắt."
-description_en: "Keeps an eye on a web page on a schedule at no token cost: tells you when the page changes, when some words show up, or when a price falls below your limit (reads forms like 1.250.000đ, 250k, $20). It only calls AI when summaries are switched on."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_watch]
+enabled: true
+tools:
+  - naota_watch
 hooks: []
+description: >-
+  Canh một trang web theo lịch mà không tốn token: báo khi trang đổi, khi một cụm chữ xuất hiện,
+  hoặc khi giá rơi xuống dưới mức đặt (hiểu được các kiểu viết 1.250.000đ, 1,5 triệu, 250k, $20).
+  Chỉ gọi tới AI khi bật phần tóm tắt.
+description_en: >-
+  Watches a web page on a schedule without spending tokens: alerts when the page changes, when
+  certain words appear, or when a price drops under your limit (it reads forms like 1.250.000đ,
+  250k, $20). AI is only called when summaries are turned on.

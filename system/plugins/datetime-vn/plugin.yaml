@@ -1,11 +1,19 @@
-name: Thời gian & ngày
-name_en: "Date & time"
 slug: datetime-vn
+name: Thời gian & ngày
+name_en: Date & time
 version: 1.0.1
-description: "Cho biết hôm nay là ngày mấy, bây giờ là mấy giờ theo múi giờ đặt ở Cài đặt, và tính ra ngày như \"mai\", \"mốt\", \"3 ngày nữa\", \"tuần trước\". Chỉ dùng thư viện có sẵn của Python, chỉ đọc, không cần mạng."
-description_en: "Tells today's date and the time now in the timezone set in Settings, and works out dates such as \"tomorrow\", \"in 3 days\" or \"last week\". Uses only Python's built-in library, reads only, needs no network."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
-tools: [naota_now, naota_date_add]
+enabled: true
+tools:
+  - naota_now
+  - naota_date_add
 hooks: []
+description: >-
+  Trả lời hôm nay ngày mấy, giờ này là mấy giờ theo múi giờ chọn trong Cài đặt, và đổi các cách
+  nói như "mai", "mốt", "3 ngày nữa", "tuần trước" ra ngày cụ thể. Chỉ đọc, không gọi mạng, chỉ
+  dùng thư viện chuẩn của Python.
+description_en: >-
+  Answers what day it is and what time it is in the timezone chosen in Settings, and turns phrases
+  like "tomorrow", "in 3 days" or "last week" into real dates. Read only, no network calls, Python
+  standard library only.

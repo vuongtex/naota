@@ -1,11 +1,18 @@
-name: Việc của tôi và thói quen
-name_en: "My tasks and habits"
 slug: naota-mine
+name: Việc của tôi và thói quen
+name_en: My tasks and habits
 version: 1.1.0
-description: "Quản lý tab Của tôi trên trang Nhiệm vụ ngay từ chat: thêm, sửa, xoá việc, lịch hẹn và thói quen (biến việc lặp thành lịch hẹn, dời giờ, đổi kiểu lặp, bỏ qua một lần), xem lịch, và tích xong khi người dùng báo đã làm."
-description_en: "Runs the Mine tab of the Tasks page from chat: add, edit and delete tasks, appointments and habits (turn a repeating task into an appointment, move the time, change how it repeats, skip one time), show the schedule, and tick an item done when the user says it is done."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_mytask]
+enabled: true
+tools:
+  - naota_mytask
 hooks: []
+description: >-
+  Điều khiển tab Của tôi ở trang Nhiệm vụ bằng lời trong chat: thêm, sửa, xoá việc, lịch hẹn, thói
+  quen (đổi việc lặp thành lịch hẹn, dời giờ, đổi cách lặp, bỏ qua một lần), xem lịch, và đánh dấu
+  xong khi người dùng nói đã làm.
+description_en: >-
+  Drives the Mine tab on the Tasks page by chat: add, change or remove tasks, appointments and
+  habits (turn a repeating task into an appointment, shift its time, change the repeat pattern,
+  skip once), show the schedule, and mark things done when the user says so.

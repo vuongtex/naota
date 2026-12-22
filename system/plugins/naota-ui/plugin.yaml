@@ -1,11 +1,18 @@
-name: Điều khiển dashboard
-name_en: "Dashboard control"
 slug: naota-ui
+name: Điều khiển dashboard
+name_en: Dashboard control
 version: 1.0.0
-description: "Điều khiển dashboard đang mở theo lời người dùng nói hay gõ: mở một trang, mở file trong brain, mở một việc Kanban, hoặc cuộn khung chat. Dashboard báo đã làm xong ngay trong lượt đó; nếu không có tab nào đang mở thì tool nói rõ."
-description_en: "Drives the open dashboard from what the user says or types: open a page, a file in the brain or a Kanban task, or scroll the chat. The dashboard confirms the action in the same turn; if no tab is open, the tool says so plainly."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_ui]
+enabled: true
+tools:
+  - naota_ui
 hooks: []
+description: >-
+  Điều khiển dashboard đang mở theo lời nói hoặc lời gõ của người dùng: chuyển sang một trang, mở
+  một file trong brain, mở một việc Kanban, hay cuộn khung chat. Dashboard xác nhận đã làm ngay
+  trong lượt đó; không có tab nào mở thì tool nói thẳng ra.
+description_en: >-
+  Steers the open dashboard from what the user says or types: go to a page, open a file from the
+  brain or a Kanban task, or scroll the chat. The dashboard confirms within the same turn; when no
+  tab is open the tool says so plainly.

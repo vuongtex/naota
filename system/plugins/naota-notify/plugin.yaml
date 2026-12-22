@@ -1,12 +1,18 @@
-name: Chỉ huy thông báo
-name_en: "Notification commander"
 slug: naota-notify
+name: Chỉ huy thông báo
+name_en: Notification commander
 version: 1.0.0
-description: Xem và đổi thông báo nào được báo. Mỗi nhóm thông báo có một chế độ (tất cả, đáng chú ý trở lên, chỉ tin khẩn, tắt); lọc hoặc luôn báo một loại tin; hoàn tác thay đổi của Naota Core.
-description_en: "See and change which notices ring. Each notice group has a mode (everything, important and up, urgent only, off); filter or always ring one kind of notice; undo a change Naota Core made."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_notify
 hooks: []
+description: >-
+  Xem và chỉnh loại thông báo nào được phép kêu. Mỗi nhóm thông báo chọn một chế độ (tất cả, từ
+  mức đáng chú ý trở lên, chỉ khẩn, tắt); có thể chặn hoặc luôn cho kêu một loại tin; và hoàn tác
+  điều Naota Core đã đổi.
+description_en: >-
+  Shows and changes which notices are allowed to ring. Every notice group picks a mode (all,
+  important and above, urgent only, off); one kind of notice can be muted or always let through;
+  and changes Naota Core made can be undone.
