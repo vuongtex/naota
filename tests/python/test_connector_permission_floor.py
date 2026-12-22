@@ -55,11 +55,12 @@ for name in (
     'send_mail', 'sendMail', 'mail-send', 'SEND_MAIL', 'mail.send', 'reply_all', 'forwardThread', 'trash_note',
     'deleteDNSRecordsV1', 'pay_invoice', 'purchase_credits', 'refund_order', 'transfer_funds', 'publish_page',
     'deploy_site', 'execute', 'get_and_delete', 'delete_label', 'sendmail', 'slack_post_message', 'create_post',
-    'post_tweet', 'charge_card',
+    'post_tweet', 'charge_card', 'post_report', 'slack_post_summary', 'view_and_post', 'posts_create',
 ):  # fmt: skip
     expect(SHOP, name, 'danger')
     expect(None, name, 'danger')
-expect(None, 'get_post', 'write', '(a post that is only read)')
+for name in ('get_post', 'wp_list_posts', 'searchTweets', 'get_charge'):
+    expect(None, name, 'write', '(only read)')
 expect(SHOP, 'send_status', 'read', '(declared by its exact name)')
 expect(SHOP, 'reply_draft', 'write', '(declared by its exact name)')
 expect(SHOP, 'get_sender', 'read', '(sender is not the word send)')
@@ -245,7 +246,7 @@ for perm, mode, word in (('readonly', 'full', 'Sửa quyền'), ('full', 'sugges
 
 check('bookkeeping: an undeclared get_ is still a read', mc.reads_by_name(None, 'get_events'))
 check('... unless the server says it changes things', not mc.reads_by_name(hinted(None, readOnlyHint=False), 'get_events'))
-for name in ('trigger_sync', 'get_and_delete', 'list_and_update', 'create_event'):
+for name in ('charge_and_check', 'tweet_summary', 'trigger_sync', 'get_and_delete', 'list_and_update', 'create_event'):
     check(f'... and {name} is not', not mc.reads_by_name(None, name))
 check('... nor is a declared write', not mc.reads_by_name(mc.get('google-keep'), 'download_media'))
 

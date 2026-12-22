@@ -15,7 +15,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Tool có chữ gửi, trả lời, xóa, trả tiền, đăng bài... trong tên luôn cần mức Được làm hết**, trừ khi NAOTA đã kiểm đúng tool đó.
 - **Slack, WhatsApp, Discord, Lark và bot Zalo của riêng bạn chặn người lạ ngay từ cửa.** Người chưa được bạn cho phép thì lệnh, tệp và ghi âm của họ không được đọc tới, họ chỉ nhận mã để bạn duyệt.
 - **Mỗi cuộc chat luôn có thư mục riêng của nó.** Xóa một cuộc chat không thể đụng tới dữ liệu khác của NAOTA.
-- **Bot khách chạy bằng Grok Build chỉ trả lời bằng chữ**, trừ bot bạn đã mở Toàn quyền. Trong các lượt đó Grok không mở được file, không chạy lệnh, không lên web trên máy bạn.
+- **Bot khách chạy bằng Grok Build chỉ trả lời bằng chữ**, trừ bot bạn đã mở Toàn quyền. Ở các mức còn lại, Grok không mở được file, không chạy lệnh, không lên web trên máy bạn.
 - **Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối**, và báo vào hộp thư để bạn cập nhật Grok. Không có model nào khác thì khách chưa nhận được câu trả lời.
 - **Xem thử trang HTML chỉ lấy ảnh, tiếng, kiểu chữ, CSS và JS** ở cùng thư mục lớn với trang hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được tệp nào của bạn. Thiếu tệp nào, có một dòng nói rõ ngay phía trên. Link chia sẻ của trang nằm trong inbox hay memory cũng theo luật này: trang của bạn thì chuyển sang thư mục khác rồi chia sẻ lại.
 

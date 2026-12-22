@@ -57,11 +57,10 @@ _SWITCHED_OFF = {
     'GROK_SUBAGENTS': '0',
 }
 _SESSIONS_KEPT_S = 24 * 3600.0
-# How a CLI words its refusal of a flag value. Matching too much only costs a retry or a hand-over.
-_RULE_REFUSED = re.compile(
-    r"(invalid|unknown|unrecogni[sz]ed|unexpected|unsupported|parse).{0,120}(--deny|\brules?\b|\bpattern\b|'\*')",
-    re.I | re.S,
-)
+# A CLI that refuses a deny rule names the flag, the rule or the '*' in its error. Naota's own "no
+# answer" message lists the flags it passed at the end; that part says nothing about a refusal.
+_RULE_REFUSED = re.compile(r"""--deny\b|permission rule|['"`]\*['"`]""", re.I)
+_FLAGS_LISTED = re.compile(r'Cờ đã truyền|Flags passed')
 _RULE = (
     '\n\n# === TOOLS IN THIS CHAT ===\n{again}You have no tools here. Do not try to read files, '
     'search, open the web or run commands: reaching for a tool ends the turn without an answer. '
@@ -159,7 +158,8 @@ def _rules_refused(events) -> bool:
     if any(event.get('type') in ('text', 'delta', 'final') for event in events):
         return False
     return any(
-        event.get('type') == 'error' and _RULE_REFUSED.search(str(event.get('content') or ''))
+        event.get('type') == 'error'
+        and _RULE_REFUSED.search(_FLAGS_LISTED.split(str(event.get('content') or ''))[0])
         for event in events
     )
 

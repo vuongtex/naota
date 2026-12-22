@@ -40,8 +40,9 @@ DANGER_WORDS = frozenset(
     'purchase buy checkout refund withdraw transfer publish unpublish deploy execute '
     'exec'.split()
 )
-# The same, except when the name also holds a reading verb: get_post reads, create_post posts.
-_DANGER_UNLESS_READING = frozenset('post tweet charge'.split())
+# The same, except after a verb that only reads: get_post reads, create_post and post_report post.
+_DANGER_UNLESS_READING = frozenset('post posts tweet tweets charge charges'.split())
+_PLAIN_READS = frozenset('get list search find read fetch query lookup'.split())
 # Verbs that read, for `reads_by_name`.
 _READING_WORDS = frozenset(
     'get list search find read fetch query lookup show view count stat stats statistic statistics '
@@ -805,18 +806,21 @@ def with_server_hints(connector, hints):
     return {**(connector or {}), 'server_hints': hints}
 
 
-def _name_words(name) -> set:
+def _name_words(name) -> list:
     """The words of a tool name, lowercased: snake_case, kebab-case, camelCase and dotted names."""
-    return {
+    return [
         word.lower() for word in re.findall(r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+', str(name or ''))
-    }
+    ]
 
 
 def _sounds_dangerous(tool) -> bool:
     words = _name_words(tool)
-    return bool(
-        words & DANGER_WORDS or (words & _DANGER_UNLESS_READING and not words & _READING_WORDS)
-    )
+    if not DANGER_WORDS.isdisjoint(words):
+        return True
+    acts = next((at for at, word in enumerate(words) if word in _DANGER_UNLESS_READING), None)
+    if acts is None:
+        return False
+    return 'and' in words or _PLAIN_READS.isdisjoint(words[:acts])
 
 
 def _listed(name, patterns) -> bool:
@@ -926,8 +930,9 @@ def reads_by_name(connector, tool, args=None) -> bool:
         or (con.get('arg_rules') or {}).get('param') in (args or {})
         or (con.get('server_hints') or {}).get('readOnlyHint') is False
     )
-    words = _name_words(tool)
-    if described or _sounds_dangerous(tool) or not words & _READING_WORDS:
+    words = set(_name_words(tool))
+    acting = words & _DANGER_UNLESS_READING or _sounds_dangerous(tool)
+    if described or acting or not words & _READING_WORDS:
         return False
     return not any(hint in name for hint in WRITE_HINTS)
 

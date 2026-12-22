@@ -13,7 +13,7 @@ NAOTA release history. Newest first.
 - **A tool with a word like send, reply, delete, pay or publish in its name always needs Can do everything**, unless NAOTA has checked that very tool.
 - **Slack, WhatsApp, Discord, Lark and your own Zalo bot turn strangers away at the door.** Commands, files and voice notes from someone you have not allowed are never read. They only get a code for you to approve.
 - **Every chat keeps a folder of its own.** Deleting a chat cannot touch any other NAOTA data.
-- **Customer bots on Grok Build answer in text only**, except bots you gave Full power. In those turns Grok cannot open files, run commands or use the web on your machine.
+- **Customer bots on Grok Build answer in text only**, except bots you gave Full power. At every other level Grok cannot open files, run commands or use the web on your machine.
 - **When Grok on your machine is too old, bots move to another connected model by themselves**, and your inbox asks you to update Grok. With no other model connected, customers get no answer until you do.
 - **An HTML preview only takes pictures, sound, fonts, CSS and JS** from the same top folder as the page or from the attachments folder. A page someone else sent you gets none of your files. A line above the preview names whatever was left out. Share links of pages in inbox or memory follow the same rule: if the page is yours, move it to another folder and share it again.
 
