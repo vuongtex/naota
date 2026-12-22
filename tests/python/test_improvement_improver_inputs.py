@@ -54,12 +54,13 @@ def baseline_runner(case):
     )
 
 
-_PREPARATION = fixtures.PreparationExecutionTests
-
-
 class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
-    # The preparation suite already builds the whole scratch host; borrow it as is.
-    setUp, factory = _PREPARATION.setUp, _PREPARATION.factory
+    # The preparation suite already builds the whole scratch host; borrow it as is. The
+    # TestCase class is not bound at module level, or pytest would collect it a second time.
+    setUp, factory = (
+        fixtures.PreparationExecutionTests.setUp,
+        fixtures.PreparationExecutionTests.factory,
+    )
 
     def service(self):
         spec = importlib.util.find_spec('improvement_improver_inputs')
