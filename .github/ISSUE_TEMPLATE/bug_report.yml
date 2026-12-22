@@ -1,59 +1,58 @@
-name: Bug report
-description: Naota did something wrong or stopped working.
+name: Report a bug
+description: Something in Naota broke, gave a wrong result or stopped responding.
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for writing this up. Use English or Vietnamese, whichever is easier.
-        (Bạn cứ viết tiếng Việt.)
-        Found a security hole? Please follow SECURITY.md instead of opening an issue.
+        Thanks for taking a few minutes on this. Write in English or in Vietnamese (bạn cứ viết tiếng Việt).
+        If what you found is a security hole, do not post it here: SECURITY.md explains the private way to send it.
   - type: textarea
     id: problem
     attributes:
       label: What went wrong?
-      description: Tell us what you did, what you hoped would happen, and what you saw.
+      description: The steps you took, the result you expected, and the result you actually got.
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
-      label: How can we make it happen again?
+      label: Steps to see it again
       placeholder: |
-        1. Go to the Models page
-        2. Click ...
-        3. The error shows up ...
+        1. Open the Models page
+        2. Press ...
+        3. This error appears: ...
     validations:
       required: true
   - type: input
     id: naota-version
     attributes:
       label: Naota version
-      description: Find it in Settings → Updates, or in the VERSION file at the top of the install.
+      description: Shown under Settings → Updates, and also stored in the VERSION file at the root of your install.
       placeholder: "1.0.0"
     validations:
       required: true
   - type: dropdown
     id: setup
     attributes:
-      label: Where does Naota run?
+      label: How is Naota installed?
       options:
-        - Docker on a VPS
+        - Docker container on a VPS
         - Hostinger Docker Manager
-        - Linux or macOS (install.sh)
-        - Windows (install.ps1)
-        - Other
+        - Linux or macOS, via install.sh
+        - Windows, via install.ps1
+        - Something else
     validations:
       required: true
   - type: input
     id: engine
     attributes:
-      label: Which brain is selected?
-      placeholder: "Claude Code, ChatGPT (Codex), OpenRouter, ..."
+      label: Which brain (model engine) is active?
+      placeholder: "for example Claude Code, ChatGPT through Codex, OpenRouter"
   - type: textarea
     id: evidence
     attributes:
-      label: Log lines or screenshots
-      description: Lines from server/naota.log (or `docker compose logs`) and a screenshot make a fix much faster. Delete API keys and tokens before you paste.
+      label: Logs and screenshots
+      description: A few lines from server/naota.log (or from `docker compose logs`) plus a screenshot usually cut the fixing time a lot. Remove every API key and token first.
       render: text

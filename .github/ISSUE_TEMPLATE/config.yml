@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security hole
+  - name: Report a security hole privately
     url: https://github.com/vuongtex/naota/security/advisories/new
-    about: Send it privately through this form, not as a public issue. SECURITY.md explains why.
-  - name: Read the guides
+    about: Use this private form instead of a public issue. SECURITY.md says why.
+  - name: Naota guides
     url: https://github.com/vuongtex/naota/blob/main/docs/en/README.md
-    about: One guide per Naota page, in English. Bản tiếng Việt nằm ở docs/README.md.
+    about: An English guide for every page of Naota. Bản tiếng Việt ở docs/README.md.

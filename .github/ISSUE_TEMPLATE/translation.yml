@@ -1,24 +1,24 @@
-name: Translation
-description: Ask for Naota in a new language, or offer to translate it yourself.
+name: Translate Naota
+description: Request Naota in another language, or volunteer to translate it.
 title: "[Translation] "
 labels: ["translation"]
 body:
   - type: markdown
     attributes:
       value: |
-        Naota already answers in whatever language you write to it. Translating adds the screens, the guides and the voice in that language too.
-        The guide to follow is adding-a-language. A partial translation is fine: any text you have not translated yet falls back to English.
+        Naota can already chat in the language you write to it. A translation goes further: the screens, the guides and the spoken voice all switch to that language.
+        Follow the adding-a-language guide. You do not have to finish everything: whatever is still untranslated simply shows in English.
   - type: input
     id: locale
     attributes:
-      label: Which language?
+      label: Language and code
       placeholder: "Spanish (es)"
     validations:
       required: true
   - type: checkboxes
     id: scope
     attributes:
-      label: Which parts?
+      label: What would you translate?
       options:
         - label: README (docs/i18n/<code>/README.md)
         - label: Dashboard screens (dashboard/i18n/<code>.json)
@@ -27,5 +27,5 @@ body:
   - type: textarea
     id: extra
     attributes:
-      label: Notes
-      description: Open questions, a regional variant such as pt-BR versus pt-PT, or the help you would need.
+      label: Anything else
+      description: Questions you have, a regional variant to pick (pt-BR or pt-PT, for example), or help you would like from us.
