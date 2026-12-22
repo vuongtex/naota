@@ -12,7 +12,7 @@ body:
     id: locale
     attributes:
       label: Language and code
-      placeholder: "Spanish (es)"
+      placeholder: "for example Thai (th)"
     validations:
       required: true
   - type: checkboxes

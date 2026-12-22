@@ -20,8 +20,8 @@ body:
     attributes:
       label: Steps to see it again
       placeholder: |
-        1. Open the Models page
-        2. Press ...
+        1. Go to Models in the menu
+        2. Click the ... button
         3. This error appears: ...
     validations:
       required: true

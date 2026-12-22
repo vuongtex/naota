@@ -18,14 +18,14 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: Your idea
-      description: How you imagine it working. Sketches, examples and links are all useful.
+      label: How it could work
+      description: Describe the picture in your head. A sketch, a similar app or a link helps a lot.
     validations:
       required: true
   - type: textarea
     id: other-options
     attributes:
-      label: Alternatives you considered
+      label: Other approaches you weighed
   - type: checkboxes
     id: contribute
     attributes:

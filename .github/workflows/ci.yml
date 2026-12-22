@@ -220,9 +220,7 @@ jobs:
           KQ_CHUNG: ${{ needs.chung.result }}
           KQ_WINDOWS: ${{ needs.windows-newest.result }}
         run: |
-          echo "Test Python (4 nhóm): $KQ_PYTHON"
-          echo "Byte-compile, import, test JS: $KQ_CHUNG"
-          echo "Windows, newest Python: $KQ_WINDOWS"
+          echo "Kết quả từng phần: Python 4 nhóm = $KQ_PYTHON, chung = $KQ_CHUNG, Windows = $KQ_WINDOWS"
           dat=yes
           [ "$KQ_PYTHON" = "success" ] || dat=no
           [ "$KQ_CHUNG" = "success" ] || dat=no
@@ -252,7 +250,7 @@ jobs:
           echo "Tổng ảnh: $tong"
           echo "Lớp thư viện trình duyệt: $lop_trinh_duyet"
           {
-            echo "### Kích thước ảnh Docker"
+            echo "### Ảnh Docker nặng bao nhiêu"
             echo "- Tổng: **$tong**"
             echo "- Riêng thư viện trình duyệt: **$lop_trinh_duyet**"
             echo
