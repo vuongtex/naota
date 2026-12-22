@@ -23,7 +23,7 @@ $Lnk = [IO.Path]::Combine([Environment]::GetFolderPath("Startup"), "NAOTA.lnk") 
 $Entry = @{ Path = $RunKey; Name = $Name }
 
 # Cach cu: shortcut trong Startup. Con thi bo, de khong chay hai ban.
-function Clear-LegacyShortcut { if (Test-Path $Lnk) { Remove-Item $Lnk -Force } }
+function Clear-LegacyShortcut { if (Test-Path -LiteralPath $Lnk) { Remove-Item -LiteralPath $Lnk -Force } }
 
 # Task Manager danh dau "tat" bang bit 1 cua byte dau trong StartupApproved\Run (cung ten muc).
 # Muc dang bi danh dau thi ghi lai 12 byte "bat", giong nut trong dashboard. Loi o day bo qua.
@@ -40,7 +40,7 @@ $Steps = @{
     # Join-Path chu khong ghep "$PSScriptRoot\...": cai o goc o dia thi thu muc da co "\" o cuoi,
     # ghep tay ra "\\" va lenh khong con trung tung ky tu voi lenh dashboard ghi.
     $vbs = Join-Path $PSScriptRoot "start-naota.vbs"
-    if (-not (Test-Path $vbs)) { Write-Host "Khong thay start-naota.vbs ben canh file nay. Dat naota-autostart.ps1 o thu muc goc cua Naota."; exit 1 }
+    if (-not (Test-Path -LiteralPath $vbs)) { Write-Host "Khong thay start-naota.vbs ben canh file nay. Dat naota-autostart.ps1 o thu muc goc cua Naota."; exit 1 }
     # Dashboard so tung ky tu voi chuoi nay; lech la no bao "duong dan cu".
     $cmd = "wscript.exe //nologo `"$vbs`" /open"
     if (-not (Test-Path $RunKey)) { $null = New-Item -Path $RunKey -Force }
@@ -59,7 +59,7 @@ $Steps = @{
     $current = (Get-ItemProperty @Entry -ErrorAction SilentlyContinue).$Name
     $said = "Tu khoi dong CHUA BAT. Bat bang: naota-autostart.bat install"
     if ($current) { $said = "Tu khoi dong DANG BAT: $current" }
-    elseif (Test-Path $Lnk) { $said = "Dang bat theo cach cu (shortcut $Lnk). Chay naota-autostart.bat install de chuyen sang cach moi." }
+    elseif (Test-Path -LiteralPath $Lnk) { $said = "Dang bat theo cach cu (shortcut $Lnk). Chay naota-autostart.bat install de chuyen sang cach moi." }
     Write-Host $said
   }
 }

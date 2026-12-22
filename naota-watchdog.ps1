@@ -32,7 +32,7 @@ $StartVbs, $RunnerVbs = "start-naota.vbs", "naota-watchdog.vbs" | ForEach-Object
 
 # .env beside the script, read once into KEY -> value (a later line for a key wins, quotes dropped).
 $DotEnv = @{}
-Get-Content (Join-Path $PSScriptRoot ".env") -ErrorAction SilentlyContinue | ForEach-Object {
+Get-Content -LiteralPath (Join-Path $PSScriptRoot ".env") -ErrorAction SilentlyContinue | ForEach-Object {
   if ($_ -match '^\s*([^=]*?)\s*=(.*)$') { $DotEnv[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'") }
 }
 
@@ -52,14 +52,14 @@ $KickCmd = [Environment]::GetEnvironmentVariable("NAOTA_WATCHDOG_KICK_CMD")
 
 # New-Item -Force hands back a folder that is already there, so this is safe to repeat.
 function Use-StateDir { $null = New-Item -ItemType Directory -Force -Path $StateDir }
-function Save-Count([int]$N) { Use-StateDir; Set-Content -Path $FailFile -Value $N -Encoding ASCII }
-function Get-FailCount { try { [int]("$(Get-Content $FailFile -TotalCount 1 -ErrorAction Stop)".Trim()) } catch { 0 } }
+function Save-Count([int]$N) { Use-StateDir; Set-Content -LiteralPath $FailFile -Value $N -Encoding ASCII }
+function Get-FailCount { try { [int]("$(Get-Content -LiteralPath $FailFile -TotalCount 1 -ErrorAction Stop)".Trim()) } catch { 0 } }
 function Stop-WithMessage([string]$Text) { Write-Host $Text; exit 1 }
 
 # Appends one stamped line to the log and echoes the same line on screen.
 function Write-Log([string]$Msg) {
   Use-StateDir
-  Add-Content -Path $LogFile -Value "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Msg" -Encoding UTF8 -PassThru | Write-Host
+  Add-Content -LiteralPath $LogFile -Value "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Msg" -Encoding UTF8 -PassThru | Write-Host
 }
 
 function Test-Health {
@@ -71,24 +71,24 @@ function Test-Health {
 # would spoil it. A state file older than 15 minutes no longer counts, so a phase stuck long
 # ago cannot keep the watchdog quiet for ever.
 function Test-Updating {
-  $state = Get-Item (Join-Path $StateDir "update_state.json") -ErrorAction SilentlyContinue
+  $state = Get-Item -LiteralPath (Join-Path $StateDir "update_state.json") -ErrorAction SilentlyContinue
   if (-not $state -or $state.LastWriteTime -lt (Get-Date).AddMinutes(-15)) { return $false }
   $busy = '"phase"\s*:\s*"(preparing|pulling|installing|restarting|health_check|rolling_back)"'
-  [bool]((Get-Content $state.FullName -Raw -ErrorAction SilentlyContinue) -match $busy)
+  [bool]((Get-Content -LiteralPath $state.FullName -Raw -ErrorAction SilentlyContinue) -match $busy)
 }
 
 function Invoke-Check {
   # The task appends forever: past about 1 MB keep only the newest 1000 lines.
-  if ((Get-Item $LogFile -ErrorAction SilentlyContinue).Length -gt 1000000) {
-    Set-Content -Path $LogFile -Value (Get-Content $LogFile -Tail 1000) -Encoding UTF8
+  if ((Get-Item -LiteralPath $LogFile -ErrorAction SilentlyContinue).Length -gt 1000000) {
+    Set-Content -LiteralPath $LogFile -Value (Get-Content -LiteralPath $LogFile -Tail 1000) -Encoding UTF8
   }
   $misses = Get-FailCount
   if (Test-Health) {
     if ($misses) { Write-Log "/health answers again" }
     Save-Count 0
     # Up again, so whoever stopped it has started it (maybe not through start-naota.vbs).
-    if (Test-Path $StopMarker) { Remove-Item $StopMarker -Force -ErrorAction SilentlyContinue }
-  } elseif (Test-Path $StopMarker) {
+    if (Test-Path -LiteralPath $StopMarker) { Remove-Item -LiteralPath $StopMarker -Force -ErrorAction SilentlyContinue }
+  } elseif (Test-Path -LiteralPath $StopMarker) {
     Save-Count 0   # stopped with stop-naota.bat: wait quietly until someone starts Naota
   } elseif (Test-Updating) {
     Write-Log "update in progress (update_state.json), this check is skipped"
@@ -109,7 +109,7 @@ function Restart-Naota {
 }
 
 function Install-Watchdog {
-  if (-not ((Test-Path $RunnerVbs) -and (Test-Path $StartVbs))) {
+  if (-not ((Test-Path -LiteralPath $RunnerVbs) -and (Test-Path -LiteralPath $StartVbs))) {
     Stop-WithMessage "Cannot install: naota-watchdog.vbs or start-naota.vbs is not next to this script."
   }
   # //B (batch mode) keeps wscript silent if the runner disappears one day (folder deleted,
@@ -132,7 +132,7 @@ function Install-Watchdog {
   try { $null = Register-ScheduledTask @Task @job -Force -ErrorAction Stop }
   catch { Stop-WithMessage "Task Scheduler refused the task: $($_.Exception.Message)" }
   Save-Count 0
-  if (Test-Path $OffMarker) { Remove-Item $OffMarker -Force -ErrorAction SilentlyContinue }
+  if (Test-Path -LiteralPath $OffMarker) { Remove-Item -LiteralPath $OffMarker -Force -ErrorAction SilentlyContinue }
   Write-Log "installed: /health on port $Port checked every 60 seconds, $Threshold misses in a row -> start-naota.vbs"
   Write-Host "Log file: $LogFile"
 }
@@ -141,12 +141,12 @@ function Show-Watchdog {
   $found = Get-ScheduledTask @Task -ErrorAction SilentlyContinue
   $lines = @("Watchdog NOT installed. To install: naota-watchdog.bat install")
   if ($found) { $lines = @("Watchdog INSTALLED ($($found.State)): /health on port $Port every 60 seconds, limit $Threshold misses.") }
-  if (Test-Path $StopMarker) { $lines += "Naota was stopped on purpose (stop-naota.bat), so the watchdog is waiting." }
+  if (Test-Path -LiteralPath $StopMarker) { $lines += "Naota was stopped on purpose (stop-naota.bat), so the watchdog is waiting." }
   $lines += "Misses in a row so far: $(Get-FailCount)"
   $lines | ForEach-Object { Write-Host $_ }
-  if (-not (Test-Path $LogFile)) { return }
+  if (-not (Test-Path -LiteralPath $LogFile)) { return }
   Write-Host "--- newest log lines ---"
-  Get-Content $LogFile -Tail 5
+  Get-Content -LiteralPath $LogFile -Tail 5
 }
 
 # Takes the task away. Only the manual uninstall leaves the opt-out file that tells
@@ -155,7 +155,7 @@ function Remove-Watchdog([switch]$OptOut) {
   Unregister-ScheduledTask @Task -Confirm:$false -ErrorAction SilentlyContinue
   if (-not $OptOut) { return }
   Use-StateDir
-  Set-Content -Path $OffMarker -Value (Get-Date -Format s) -Encoding ASCII
+  Set-Content -LiteralPath $OffMarker -Value (Get-Date -Format s) -Encoding ASCII
   Write-Host "Watchdog deleted ($($Task.TaskName)). To bring it back: naota-watchdog.bat install"
 }
 

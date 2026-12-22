@@ -139,8 +139,8 @@ expect(
     'the script: uninstall writes the opt-out marker, install deletes it, remove leaves it',
     '$OffMarker = Join-Path $StateDir "watchdog-off"' in script
     and '"remove" {' in script
-    and 'Set-Content -Path $OffMarker' in script
-    and 'Remove-Item $OffMarker' in script,
+    and 'Set-Content -LiteralPath $OffMarker' in script
+    and 'Remove-Item -LiteralPath $OffMarker' in script,
 )
 expect('the script is pure ASCII', all(byte < 128 for byte in script_path.read_bytes()))
 expect(
