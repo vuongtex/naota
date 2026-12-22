@@ -6,6 +6,13 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.175.0] - 2026-12-22
+### Cải thiện
+- **Công cụ Zalo lên bản mới 1.13.0.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã QR lại. Lệnh và công cụ Zalo dùng y như cũ.
+
+### Sửa lỗi
+- **Nhóm Zalo vừa vào giờ hiện đúng tên.** Trước đây nhóm vào sau khi NAOTA đã bật thì chỉ hiện một dãy số cho tới lần khởi động sau.
+
 ## [1.174.0] - 2026-12-22
 ### Thêm mới
 - **Tự bật tắt từng luật có sẵn của bot.** Trong ô sửa bot có mục mới "Luật bot luôn theo": trả lời theo tiếng của khách, không xen chuyện riêng trên Zalo cá nhân, không xen chuyện phiếm trong nhóm, báo bạn khi khách cần người thật, gửi ảnh, chia tin ngắn, thả cảm xúc... Mặc định luật nào cũng bật, bot cũ chạy y như trước.
