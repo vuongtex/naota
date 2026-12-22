@@ -9,19 +9,14 @@ command in the background and exits.
 Run with `python tests/run.py tien_trinh_nen`.
 """
 
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ttn-')
-import asyncio  # noqa: E402
-import subprocess  # noqa: E402
+import asyncio, subprocess  # noqa: E402
 
-import background_status  # noqa: E402
-import tien_trinh_nen as T  # noqa: E402
+import background_status, tien_trinh_nen as T  # noqa: E402
 
 fails = []
 

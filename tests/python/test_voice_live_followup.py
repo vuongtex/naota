@@ -18,8 +18,7 @@ Progress questions and the unprompted "still working" lines live in test_voice_l
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import unittest
+import asyncio, unittest
 
 import voice_live
 from _live_route import LiveRouteMixin

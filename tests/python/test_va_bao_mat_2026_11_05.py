@@ -21,13 +21,7 @@ that cannot be avoided:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
+import asyncio, importlib.util, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-audit-1105-')

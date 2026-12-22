@@ -20,22 +20,12 @@ No network, no engine actually runs. STATE_DIR and BRAINS_DIR are temp dirs.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import contextvars
-import json
-import os
-import sys
-import tempfile
+import asyncio, contextlib, contextvars, json, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-turn-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-turn-brains-')
 
-import turn_context  # noqa: E402
-import plugins_host  # noqa: E402
-import mcp_hub  # noqa: E402
-import claude_sdk_engine  # noqa: E402
-import claude_cli  # noqa: E402
+import turn_context, plugins_host, mcp_hub, claude_sdk_engine, claude_cli  # noqa: E402
 
 failures = []
 

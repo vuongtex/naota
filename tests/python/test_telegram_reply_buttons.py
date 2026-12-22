@@ -12,16 +12,12 @@ A tap from a chat that is not allow-listed does nothing. No network: the HTTP cl
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reply-buttons-')
 
-import channel_context  # noqa: E402
-import telegram_reply_buttons as trb  # noqa: E402
+import channel_context, telegram_reply_buttons as trb  # noqa: E402
 
 failed = []
 

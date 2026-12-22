@@ -9,20 +9,13 @@ count from the owner's date rather than the server's UTC date.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tz-')
 
-import config as cfgmod  # noqa: E402
-import context_compiler as cc  # noqa: E402
-import localefmt  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, context_compiler as cc, localefmt, main  # noqa: E402
 
 failures = []
 

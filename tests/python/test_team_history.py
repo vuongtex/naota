@@ -9,19 +9,13 @@ Everything runs on real stores in a temporary SQLite folder with a fake engine.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import unicodedata
+import asyncio, os, tempfile, unicodedata
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-hist-')
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-team-hist-w-')) / 'w'
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 

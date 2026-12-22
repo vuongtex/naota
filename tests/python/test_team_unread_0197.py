@@ -10,11 +10,7 @@ host; no model is called.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sqlite3
-import tempfile
-import time
+import asyncio, os, sqlite3, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-unread-')
@@ -27,9 +23,7 @@ for slug, display in (('lan', 'Lan'), ('minh', 'Minh')):
         newline='\n',
     )
 
-import main  # noqa: E402
-import team_runner  # noqa: E402
-import team_store  # noqa: E402
+import main, team_runner, team_store  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 fails = []

@@ -14,11 +14,7 @@ the group reply judge, the Agent's answer) and shows where it ended, with these 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-try-')
@@ -28,13 +24,9 @@ try:
 except Exception:
     pass
 
-import chatbot_log  # noqa: E402
-import chatbot_reply_policy as reply_policy  # noqa: E402
-import chatbot_reply_policy_store as policy_store  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import chatbot_tu_dong  # noqa: E402,F401
-import conversations  # noqa: E402
+import chatbot_log, chatbot_reply_policy as reply_policy  # noqa: E402
+import chatbot_reply_policy_store as policy_store, chatbot_runtime, chatbot_store  # noqa: E402
+import chatbot_tu_dong, conversations  # noqa: E402
 
 failed_labels = []
 

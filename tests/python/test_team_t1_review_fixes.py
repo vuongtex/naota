@@ -19,23 +19,14 @@ Real runner and stores on temporary SQLite, FAKE engines (no model is called). T
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import asyncio
-import json
-import math
-import os
-import tempfile
-import time
+import asyncio, json, math, os, tempfile, time
 from collections import defaultdict, deque
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-t1fix-')
 WORLDS_DIR = Path(tempfile.mkdtemp(prefix='naota-team-t1fix-w-'))
 
-import resonance_store  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import resonance_store, sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 WAIT = 10.0
 CEILING_ENV = 'NAOTA_RESONANCE_CALL_CEILING'

@@ -22,18 +22,16 @@ Two separate faults, both in the DESIGN rather than in one broken line:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-viecnen-'))
 
+import tasks as tasks_mod  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-import tasks as tasks_mod  # noqa: E402
-from tasks import TasksDeps, TasksFeature  # noqa: E402
+TasksDeps, TasksFeature = tasks_mod.TasksDeps, tasks_mod.TasksFeature
 
 failures = []
 

@@ -18,11 +18,7 @@ No network: everything calls plain functions or writes into temp folders.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import asyncio
-import os
-import shutil
-import sys
-import tempfile
+import asyncio, os, shutil, sys, tempfile
 from pathlib import Path
 
 # main reads BRAINS_DIR and the state dir at import time, so both point at temp folders first.
@@ -32,10 +28,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ['BRAINS_DIR'] = BRAINS_ROOT
 sys.path.insert(0, str(ROOT / 'system' / 'plugins' / 'naota-schedule'))
 
-import main  # noqa: E402
-import self_improve  # noqa: E402
-import reminders as reminders_mod  # noqa: E402
-import plugin as sched  # noqa: E402
+import main, self_improve, reminders as reminders_mod, plugin as sched  # noqa: E402
 
 failures = []
 

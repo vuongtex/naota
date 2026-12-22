@@ -14,11 +14,7 @@ Self-contained: NAOTA_STATE_DIR points at a temp dir. No network, no model.
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import os
-import random
-import tempfile
-import threading
-import time
+import os, random, tempfile, threading, time
 from collections import defaultdict
 from pathlib import Path
 from unittest.mock import patch
@@ -28,9 +24,7 @@ os.environ['NAOTA_STATE_DIR'] = str(SCRATCH / 'state')
 os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 (SCRATCH / 'state').mkdir(parents=True, exist_ok=True)
 
-import team_api  # noqa: E402
-import team_usage  # noqa: E402
-import usage_execution as ue  # noqa: E402
+import team_api, team_usage, usage_execution as ue  # noqa: E402
 
 failures = []
 

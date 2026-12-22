@@ -8,22 +8,14 @@ fake engines) and real SQLite stores in a temp folder. No model is ever called.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import tempfile
+import asyncio, contextlib, os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-tools-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-tools-w-'))
 
-import main  # noqa: E402
-import aux_engine  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_engine  # noqa: E402
-import team_runner as TR  # noqa: E402
+import main, aux_engine, sessions, task_store, team_engine, team_runner as TR  # noqa: E402
 import team_store  # noqa: E402
 
 failed = []
@@ -50,7 +42,8 @@ INFO = {'agent-one': member('one', 'One'), 'agent-two': member('two', 'Two')}
 
 
 def ident(root, key):
-    return INFO.get(key)
+    """Stands in for main._team_agent_info: the fixed card of a known agent, None otherwise."""
+    return INFO[key] if key in INFO else None
 
 
 class Engine:
@@ -369,8 +362,9 @@ class Overlap:
         async def turn(req):
             self.roles.append((role, bool(req.get('tool_turn'))))
             self.live += 1
-            self.peak = max(self.peak, self.live)
-            await asyncio.sleep(0.15)
+            if self.live > self.peak:
+                self.peak = self.live
+            await asyncio.sleep(0.15)  # long enough for a second turn to start if one may
             self.live -= 1
             return {'text': f'{key} xong'}
 

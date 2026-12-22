@@ -11,17 +11,12 @@ runs against a disposable SQLite file.
 """
 
 from _paths import ROOT  # noqa: E402
-import os
-import sqlite3
-import subprocess
-import tempfile
-import time
+import os, sqlite3, subprocess, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-release-')
 
-import team_store  # noqa: E402
-import ui_targets  # noqa: E402
+import team_store, ui_targets  # noqa: E402
 
 failed_names = []
 
@@ -35,40 +30,106 @@ def check(name, cond, extra=''):
     failed_names.append(name)
 
 
-# The T1 layout of the team store, copied exactly as it shipped.
-T1_SCHEMA = """
-CREATE TABLE IF NOT EXISTS teams(
-  team_id TEXT PRIMARY KEY, brain_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-  session_id TEXT NOT NULL, leader_key TEXT, leader_mode TEXT NOT NULL DEFAULT 'limited',
-  status TEXT NOT NULL DEFAULT 'active', caps_json TEXT NOT NULL DEFAULT '{}',
-  created_at REAL NOT NULL, updated_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS teams_brain ON teams(brain_id, updated_at);
-CREATE TABLE IF NOT EXISTS team_members(
-  team_id TEXT NOT NULL, agent_key TEXT NOT NULL, slug_at_join TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL DEFAULT 'member', status TEXT NOT NULL DEFAULT 'active',
-  managed_by_team INTEGER NOT NULL DEFAULT 0, joined_at REAL NOT NULL, left_at REAL,
-  PRIMARY KEY(team_id, agent_key));
-CREATE INDEX IF NOT EXISTS team_members_agent ON team_members(agent_key, status);
-CREATE TABLE IF NOT EXISTS team_events(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, kind TEXT NOT NULL, by TEXT NOT NULL DEFAULT '',
-  before_json TEXT NOT NULL DEFAULT '{}', after_json TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS team_events_team ON team_events(team_id, id);
-CREATE TABLE IF NOT EXISTS team_steps(
-  step_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, team_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
-  agent_key TEXT NOT NULL, job_revision INTEGER NOT NULL, brief TEXT NOT NULL DEFAULT '',
-  input_refs_json TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'queued', parent_step TEXT,
-  result_msg_id INTEGER, applied INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
-  created_at REAL NOT NULL, updated_at REAL NOT NULL, UNIQUE(task_id, seq));
-CREATE TABLE IF NOT EXISTS team_turns(
-  turn_id TEXT PRIMARY KEY, team_id TEXT NOT NULL, task_id TEXT, step_id TEXT, agent_key TEXT NOT NULL,
-  role TEXT NOT NULL, engine TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'reserved', engine_at REAL, tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL,
-  created_at REAL NOT NULL, settled_at REAL);
-CREATE INDEX IF NOT EXISTS team_turns_team ON team_turns(team_id, created_at);
-CREATE INDEX IF NOT EXISTS team_turns_task ON team_turns(task_id);
-CREATE TABLE IF NOT EXISTS agent_busy(
-  agent_key TEXT PRIMARY KEY, team_id TEXT NOT NULL, turn_id TEXT NOT NULL, lease_until REAL NOT NULL);
-"""
+# How the team store looked when T1 shipped. Columns are listed one by one, in the order T1 created
+# them; the joined result is run once to build an old file that the current store must upgrade.
+_T1_TABLES = (
+    ('teams', (
+        'team_id TEXT PRIMARY KEY',
+        'brain_id TEXT NOT NULL',
+        'name TEXT NOT NULL',
+        "description TEXT NOT NULL DEFAULT ''",
+        'session_id TEXT NOT NULL',
+        'leader_key TEXT',
+        "leader_mode TEXT NOT NULL DEFAULT 'limited'",
+        "status TEXT NOT NULL DEFAULT 'active'",
+        "caps_json TEXT NOT NULL DEFAULT '{}'",
+        'created_at REAL NOT NULL',
+        'updated_at REAL NOT NULL',
+    )),
+    ('team_members', (
+        'team_id TEXT NOT NULL',
+        'agent_key TEXT NOT NULL',
+        "slug_at_join TEXT NOT NULL DEFAULT ''",
+        "role TEXT NOT NULL DEFAULT 'member'",
+        "status TEXT NOT NULL DEFAULT 'active'",
+        'managed_by_team INTEGER NOT NULL DEFAULT 0',
+        'joined_at REAL NOT NULL',
+        'left_at REAL',
+        'PRIMARY KEY(team_id, agent_key)',
+    )),
+    ('team_events', (
+        'id INTEGER PRIMARY KEY AUTOINCREMENT',
+        'team_id TEXT NOT NULL',
+        'kind TEXT NOT NULL',
+        "by TEXT NOT NULL DEFAULT ''",
+        "before_json TEXT NOT NULL DEFAULT '{}'",
+        "after_json TEXT NOT NULL DEFAULT '{}'",
+        'created_at REAL NOT NULL',
+    )),
+    ('team_steps', (
+        'step_id TEXT PRIMARY KEY',
+        'task_id TEXT NOT NULL',
+        'team_id TEXT NOT NULL',
+        'seq INTEGER NOT NULL',
+        'kind TEXT NOT NULL',
+        'agent_key TEXT NOT NULL',
+        'job_revision INTEGER NOT NULL',
+        "brief TEXT NOT NULL DEFAULT ''",
+        "input_refs_json TEXT NOT NULL DEFAULT '[]'",
+        "status TEXT NOT NULL DEFAULT 'queued'",
+        'parent_step TEXT',
+        'result_msg_id INTEGER',
+        'applied INTEGER NOT NULL DEFAULT 0',
+        "note TEXT NOT NULL DEFAULT ''",
+        'created_at REAL NOT NULL',
+        'updated_at REAL NOT NULL',
+        'UNIQUE(task_id, seq)',
+    )),
+    ('team_turns', (
+        'turn_id TEXT PRIMARY KEY',
+        'team_id TEXT NOT NULL',
+        'task_id TEXT',
+        'step_id TEXT',
+        'agent_key TEXT NOT NULL',
+        'role TEXT NOT NULL',
+        "engine TEXT NOT NULL DEFAULT ''",
+        "model TEXT NOT NULL DEFAULT ''",
+        "status TEXT NOT NULL DEFAULT 'reserved'",
+        'engine_at REAL',
+        'tokens_in INTEGER',
+        'tokens_out INTEGER',
+        'cost_usd REAL',
+        'created_at REAL NOT NULL',
+        'settled_at REAL',
+    )),
+    ('agent_busy', (
+        'agent_key TEXT PRIMARY KEY',
+        'team_id TEXT NOT NULL',
+        'turn_id TEXT NOT NULL',
+        'lease_until REAL NOT NULL',
+    )),
+)
+
+# Index name -> (table, indexed columns), as T1 had them.
+_T1_INDEXES = {
+    'teams_brain': ('teams', 'brain_id, updated_at'),
+    'team_members_agent': ('team_members', 'agent_key, status'),
+    'team_events_team': ('team_events', 'team_id, id'),
+    'team_turns_team': ('team_turns', 'team_id, created_at'),
+    'team_turns_task': ('team_turns', 'task_id'),
+}
+
+
+def _t1_script():
+    parts = [f"CREATE TABLE IF NOT EXISTS {table}({', '.join(cols)});" for table, cols in _T1_TABLES]
+    parts += [
+        f'CREATE INDEX IF NOT EXISTS {name} ON {table}({cols});'
+        for name, (table, cols) in _T1_INDEXES.items()
+    ]
+    return '\n'.join(parts)
+
+
+T1_SCHEMA = _t1_script()
 
 
 def query(path, run):

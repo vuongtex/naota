@@ -25,18 +25,10 @@ from _t4_host import (
     sent,
     toggle_auto,
 )
-import asyncio  # noqa: E402
-import sqlite3  # noqa: E402
-import re  # noqa: E402
-import subprocess  # noqa: E402
-import sys  # noqa: E402
-import time  # noqa: E402
+import asyncio, sqlite3, re, subprocess, sys, time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-import agent_pulse as AP  # noqa: E402
-import config as cfgmod  # noqa: E402
-import sessions as SS  # noqa: E402,F401
-import team_store as TS  # noqa: E402
+import agent_pulse as AP, config as cfgmod, sessions as SS, team_store as TS  # noqa: E402
 
 STATE = Path(cfgmod.STATE_DIR)
 DAY = 86400

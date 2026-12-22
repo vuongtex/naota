@@ -16,9 +16,11 @@ fails = []
 
 
 def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or not extra else f'  [{extra}]'))
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    print('FAIL ' + name + (f'  [{extra}]' if extra else ''))
+    fails.append(name)
 
 
 op = turn_plan.plan_op

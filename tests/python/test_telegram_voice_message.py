@@ -9,15 +9,10 @@ nothing or Telegram rejects voice messages, and every other audio file is still 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import shutil
-import subprocess
-import sys
-import tempfile
+import asyncio, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-import telegram_bot as tb  # noqa: E402
-import voice_note  # noqa: E402
+import telegram_bot as tb, voice_note  # noqa: E402
 
 TEXT_UNDER_NOTE = 'Nhắc anh dậy'
 HZ = 48000

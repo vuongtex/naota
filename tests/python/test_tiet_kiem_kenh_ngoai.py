@@ -23,10 +23,7 @@ Three layers are guarded, and the last one is the real one:
 """
 
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tkkn-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-tkkn-brains-')
@@ -34,10 +31,7 @@ os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-tkkn-brains-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import config as cfgmod  # noqa: E402
-import fast_path_runtime  # noqa: E402
-import adaptive_context_runtime  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, fast_path_runtime, adaptive_context_runtime, main  # noqa: E402
 
 failures = []
 

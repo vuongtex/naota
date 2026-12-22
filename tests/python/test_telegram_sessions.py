@@ -21,11 +21,7 @@ What this test pins for that fix:
 """
 
 from _paths import SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import os
-import sqlite3
-import sys
-import tempfile
-import time
+import os, sqlite3, sys, tempfile, time
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-tgsess-')
 os.environ.setdefault('NAOTA_STATE_DIR', STATE_DIR)
@@ -40,19 +36,23 @@ from sessions import SessionStore  # noqa: E402
 DAY = 86400
 BRAIN = 'brain'
 
-# The schema from before the channel column existed.
-PRE_CHANNEL_SCHEMA = """
-CREATE TABLE sessions (
-    id TEXT PRIMARY KEY, title TEXT, brain TEXT NOT NULL DEFAULT 'brain',
-    engine TEXT, model TEXT, cli_session_id TEXT,
-    created_at REAL NOT NULL, updated_at REAL NOT NULL,
-    msg_count INTEGER NOT NULL DEFAULT 0, parent_session_id TEXT,
-    archived INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL,
-    content TEXT, ts REAL NOT NULL, tool_calls_json TEXT);
-INSERT INTO sessions (id, brain, created_at, updated_at) VALUES ('cu', 'brain', 1.0, 1.0);
-"""
+# A sessions.db as it was before sessions had a channel column: two tables and one old row.
+_OLD_SESSION_COLS = ', '.join([
+    'id TEXT PRIMARY KEY', 'title TEXT', "brain TEXT NOT NULL DEFAULT 'brain'",
+    'engine TEXT', 'model TEXT', 'cli_session_id TEXT',
+    'created_at REAL NOT NULL', 'updated_at REAL NOT NULL',
+    'msg_count INTEGER NOT NULL DEFAULT 0', 'parent_session_id TEXT',
+    'archived INTEGER NOT NULL DEFAULT 0',
+])
+_OLD_MESSAGE_COLS = ', '.join([
+    'id INTEGER PRIMARY KEY AUTOINCREMENT', 'session_id TEXT NOT NULL', 'role TEXT NOT NULL',
+    'content TEXT', 'ts REAL NOT NULL', 'tool_calls_json TEXT',
+])
+PRE_CHANNEL_SCHEMA = (
+    f'CREATE TABLE sessions ({_OLD_SESSION_COLS});\n'
+    f'CREATE TABLE messages ({_OLD_MESSAGE_COLS});\n'
+    "INSERT INTO sessions (id, brain, created_at, updated_at) VALUES ('cu', 'brain', 1, 1);\n"
+)
 
 failures = []
 

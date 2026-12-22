@@ -11,20 +11,11 @@ Shrinking the result means nothing if the number comes out wrong, so each job ch
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import random
-import tempfile
+import asyncio, json, os, random, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-savings-'))
 
-import config  # noqa: E402
-import engine  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
+import config, engine, mcp_catalog, mcp_client, mcp_hub, mcp_store  # noqa: E402
 import tool_result_shaper as shaper  # noqa: E402
 
 failed = []

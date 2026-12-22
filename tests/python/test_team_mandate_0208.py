@@ -9,21 +9,14 @@ main._MandateDeps.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import os
-import tempfile
+import asyncio, itertools, os, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-mandate-')
 STATE_DIR = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_mandate as TM  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_mandate as TM, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 
