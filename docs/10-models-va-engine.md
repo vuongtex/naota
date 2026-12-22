@@ -284,7 +284,7 @@ Thẻ lên đầu là thành MAIN liền, không cần bấm lưu.
 
 Mỗi thẻ nhớ model và Mức nghĩ riêng, nên đổi thứ tự không làm mất lựa chọn của thẻ nào. Mức nghĩ của thẻ MAIN chính là mức đang hiện trên chip Mức nghĩ ở khung chat.
 
-**Liên quan tới khung chat.** Khung chat vẫn chạy như cũ: chọn model ở chip model dưới khung chat là ghim cho phiên đó và đổi luôn model chính. Chọn model của **một nhà khác** ở đó thì thẻ nhà ấy **tự lên đầu** thành MAIN, các thẻ còn lại giữ thứ tự, MAIN cũ thành Thay thế 1. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
+**Liên quan tới khung chat.** Chọn model ở chip model dưới khung chat là ghim **cho riêng cuộc chat đang mở**. Model chính, thứ tự các thẻ và các cuộc chat khác giữ nguyên, kể cả khi bạn chọn model của nhà khác. Muốn đổi model chính cho mọi nơi thì kéo thẻ ở trang Models. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
 
 **Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
 
@@ -371,7 +371,7 @@ Mấy điều nên biết:
 - **Muốn chỉnh thì nói với Naota, không có nút gạt.** Ví dụ "Tiết kiệm token giúp anh", "việc gửi báo cáo phải thật chắc", "báo cáo sáng nay sai rồi" hay "việc nền đang chạy model gì": Naota ghi lại ý bạn (cho mọi việc hoặc riêng một việc), chỉnh theo, và hoàn lại được một lần đổi khi bạn bảo.
 - **Tự chọn thì Naota thôi tự đổi.** Bấm **Thay model ▾** và chọn một model cụ thể thì model nền giữ cố định ở đó, kể cả khi bạn đổi MAIN. Muốn về Tự chọn thì chọn dòng **Tự chọn (nên dùng)** ở đầu danh sách. Máy nâng từ bản cũ: model nền vẫn là cấu hình mặc định Naota đặt sẵn thì chuyển sang Tự chọn; bạn từng chọn model khác thì giữ nguyên.
 - **Chọn được MỌI nhà bạn đã kết nối**, không chỉ Claude: Claude Code, ChatGPT/Codex, OpenRouter, OpenAI, Gemini, Anthropic API... Chọn nhà khác thì việc nền chạy bằng gói hay khoá của nhà đó, không ăn vào hạn mức Claude nữa.
-- **Hết lượt thì đi theo Dùng theo thứ tự.** Việc nền chạy model nền trước; model nền hết lượt thì lần lượt sang **Thay thế 1, Thay thế 2...**, **MAIN sau cùng**, mỗi nhà chạy cấu hình mặc định của nó (không phải model bạn chọn cho chat). Một nhà có nhiều API key thì thử từng key trước khi sang nhà kế, thẻ gói có nhiều tài khoản cũng thử từng tài khoản trước (xem mục D1). Naota không tự chen vào một nhà bạn chưa kết nối.
+- **Hết lượt thì đi theo Dùng theo thứ tự.** Việc nền chạy model nền trước; model nền hết lượt thì sang **MAIN**, rồi lần lượt **Thay thế 1, Thay thế 2...**, mỗi thẻ chạy model và Mức nghĩ bạn đã chọn trên thẻ đó. Thẻ chưa chọn model thì chạy cấu hình mặc định của nhà. Một nhà có nhiều API key thì thử từng key trước khi sang nhà kế, thẻ gói có nhiều tài khoản cũng thử từng tài khoản trước (xem mục D1). Naota không tự chen vào một nhà bạn chưa kết nối.
 - **Trang chỉ lên tiếng khi cần.** Chuỗi thứ tự trên không hiện thường xuyên. Chỉ khi model nền hết lượt mới có một dòng, ví dụ "Tạm thời việc nền nhờ ChatGPT · GPT-5.5, vì Haiku 5.5 cạn lượt rồi." Nhà của model nền chưa kết nối thì có dòng cảnh báo "Việc nền sẽ đi từ Dự phòng 1, vì bên này bạn chưa nối." Không còn nhà nào chạy được thì báo "Ngay lúc này, việc nền không có tài khoản nào để chạy."
 - **Một việc không bị làm hai lần.** Engine đã gọi công cụ (gửi tin, đăng bài, tạo đơn...) rồi mới hỏng thì việc dừng lại và báo lỗi, chứ không chạy lại bằng engine khác.
 - **Công cụ mỗi đường mỗi khác.** Claude Code và Codex đọc ghi file thẳng trong brain. Các model API (OpenRouter, OpenAI, Gemini, Anthropic API) đọc ghi qua công cụ vault của Naota và **không chạy được lệnh máy**, nên hợp với việc đọc, tổng hợp, ghi chép; việc nền nào cần chạy lệnh thì cứ để Claude.
@@ -469,7 +469,7 @@ Khi nhà cung cấp cho biết **giờ mở lại**, dưới câu báo có thẻ
 
 Trên trang Models: kéo thẻ nhà bạn muốn lên đầu **Dùng theo thứ tự** (hoặc bấm **⇅ Đổi chỗ**) và chọn model bằng chip model trên thẻ đó. Thẻ trên cùng thành MAIN ngay. Khối **◆ Model chạy ngầm** có nút **Thay model ▾** riêng (mở bảng **MODEL CHẠY NGẦM**), còn chip **Mức nghĩ** trên từng thẻ có hiệu lực ngay khi chọn.
 
-Không mở trang Models cũng được: chọn model ở chip model dưới khung chat. Chọn model của nhà khác thì thẻ nhà đó tự lên đầu Dùng theo thứ tự.
+Chỉ muốn đổi cho một cuộc chat thì không cần mở trang Models: chọn model ở chip model dưới khung chat. Lựa chọn đó chỉ áp dụng cho cuộc chat đang mở.
 
 ## Đổi model giữa một cuộc trò chuyện
 
