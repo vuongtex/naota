@@ -6,9 +6,7 @@ instead of cutting it off halfway.
 
 from __future__ import annotations
 
-import asyncio
-import inspect
-import re
+import asyncio, inspect, re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -16,15 +14,15 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 import localefmt
-import improvement_assets as IA
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_assets as IA, improvement_cases as IC, improvement_store as IM
 from evidence_store import redact
 from improvement_blobs import AssetUnavailable, MAX_ASSET_BYTES
+# Candidate authoring: records, private review, the candidates themselves and patch fields.
 from improvement_candidate_records import CandidateRecords, identifier
-from improvement_private_review import PrivateReview
+from improvement_private_review import PrivateReview  # owner-only review of a draft
 from improvement_skill_candidates import SkillCandidates
 from improvement_skill_patch import _FIELDS as PATCH_FIELDS
+# Request body parsing and the drain helpers that keep started writes alive on shutdown.
 from improvement_trial_requests import read_json, _json_tree, TrialRequestError
 from improvement_trial_runner import _drain, _settled_call
 from resonance_store import Principal

@@ -7,16 +7,15 @@ the proposal reader authenticates its whole history again every time it is read.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import secrets
+import hashlib, json, secrets
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_blobs import AssetUnavailable
+# Parsing the model's compose answer and rebuilding the exact input bytes it saw.
 from improvement_compose_protocol import parse_compose_output
 from improvement_generation_protocol import input_bytes
 from improvement_operation_records import OperationRecords
+# Guards on the product store and on the patched skill body.
 from improvement_qualification_records import require_product_store
 from improvement_skill_patch import validate_body_patch
 from improvement_trial_records import _brain
@@ -273,8 +272,10 @@ def read_provenance(authoring, connection, principal, candidate, provenance, pat
 
     Raises AssetUnavailable at the first link that no longer holds; returns nothing.
     """
+    # Imported here, not at the top, because these modules import this one.
     from improvement_compose_permissions import ComposePermissions, _permission_metadata
     from improvement_operation_results import OperationResults
+    # Each link of the lineage is re-proved against its own record store.
     from improvement_operation_execution import OperationExecution
     from improvement_trial_records import HostContextRecords
     from improvement_role_workflow import _product_checks

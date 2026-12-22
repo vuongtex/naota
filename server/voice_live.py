@@ -34,10 +34,7 @@ only takes 24 kHz, so 16 kHz input is upsampled by linear interpolation, without
 
 from __future__ import annotations
 
-import array
-import asyncio
-import base64
-import contextlib
+import array, asyncio, base64, contextlib
 import json
 import os
 import re

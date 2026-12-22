@@ -19,17 +19,12 @@ that are no longer in force.
 
 from __future__ import annotations
 
-import json
-import re
-import secrets
-import sqlite3
-import sys
-import time
+import json, re, secrets, sqlite3, sys, time
 from contextlib import closing
 from pathlib import Path
 from typing import Callable
 
-import improvement_store as IM
+import improvement_store as IM  # overlay rows live in the improvement store
 
 SURFACES = ('dm', 'team', 'kanban', 'workflow')
 MIN_CHARS = 10

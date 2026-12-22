@@ -25,9 +25,8 @@ from hashlib import sha256
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import context_runtime
-import secrets_store
-import workflow_graph
+# Observe runtime for each node, the vault cipher for saved state, and the graph model itself.
+import context_runtime, secrets_store, workflow_graph
 from workflow_graph import WorkflowGraph, WorkflowNode
 
 WORKFLOW_POLICY_VERSION = 'workflow-graph-canary-v1'
@@ -227,11 +226,10 @@ class WorkflowCanary:
         state_encryptor: Callable[[str], str] | None = None,
         state_decryptor: Callable[[str], str] | None = None,
     ):
-        self.runtime = runtime
-        self.settings_reader = settings_reader
-        self.graph_loader = graph_loader
-        self.state_encryptor = state_encryptor or secrets_store.encrypt_required
-        self.state_decryptor = state_decryptor or secrets_store.decrypt
+        self.runtime, self.settings_reader, self.graph_loader = runtime, settings_reader, graph_loader
+        # Saved run state is sealed with the vault key unless the caller brings its own cipher.
+        self.state_encryptor = state_encryptor if state_encryptor else secrets_store.encrypt_required
+        self.state_decryptor = state_decryptor if state_decryptor else secrets_store.decrypt
 
     def policy(self) -> WorkflowPolicy:
         with contextlib.suppress(Exception):

@@ -5,15 +5,17 @@ Nothing here runs trials or activates a candidate conditionally."""
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass  # the deps bundle handed in by main
 from pathlib import Path
 from typing import Callable
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse  # every route answers in JSON
 
 import localefmt
+# Snapshotting a source file before it becomes a candidate.
 from improvement_assets import capture_source
+# Failures the routes report as JSON, and who is calling.
 from improvement_blobs import AssetUnavailable
 from improvement_store import ConflictError, SchemaError
 from resonance_store import Principal

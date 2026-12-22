@@ -7,9 +7,11 @@ import contextlib
 import functools
 
 import improvement_store as IM
+# Admission owner and the runner it hands work to.
 from improvement_operation_execution import OperationExecution
 from improvement_operation_runner import OperationRunner
 from improvement_operation_schema import TERMINAL
+# Shutdown helpers: cleanup failure type and task draining.
 from improvement_operation_workspace import OperationWorkspaceCleanupError
 from improvement_trial_runner import _drain, _settled_call
 

@@ -8,13 +8,10 @@ when the journal (or a receipt handed back by the caller) shows it belongs to th
 
 from __future__ import annotations
 
-import json
-import shutil
-import stat
-import threading
+import json, shutil, stat, threading
 from pathlib import Path
 
-from improvement_blobs import MAX_ASSET_BYTES, check_ancestry
+from improvement_blobs import check_ancestry, MAX_ASSET_BYTES
 from improvement_experiment_protocol import _id
 from improvement_operation_protocol import operation_materialization
 from improvement_sandbox import (

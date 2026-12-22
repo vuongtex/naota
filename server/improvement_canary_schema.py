@@ -204,8 +204,8 @@ def migrate(connection) -> None:
     if not owned_eleven:
         raise SchemaError('canary_migration_requires_owned_eleven_transaction')
     assert_absent(connection)
-    for statement in SCHEMA:
-        connection.execute(statement)
+    for sql in SCHEMA:
+        connection.execute(sql)
     assert_installed(connection)
     violation = connection.execute('PRAGMA foreign_key_check').fetchone()
     if violation:

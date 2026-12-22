@@ -6,21 +6,15 @@ profile, checks the runtime it would use and turns the SDK stream into host even
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import importlib.metadata
-import json
-import math
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, hashlib, importlib.metadata, json, math, subprocess, sys, tempfile, time
 from contextlib import aclosing
 from pathlib import Path
 
 import winproc
 
+# Size cap and ancestry check for workspace files the trial is shown.
 from improvement_blobs import MAX_ASSET_BYTES, check_ancestry
+# Field validation and canonical hashing shared with the case contracts.
 from improvement_cases import _digest, _fields, _frozen, _text
 from improvement_store import _hash, _json
 from improvement_native_qualifications import profile_qualification as _profile_qualification

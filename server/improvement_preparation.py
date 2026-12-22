@@ -1,10 +1,10 @@
 """Baseline preparation the owner asked for, driven through the existing real solver store."""
 
-import json
-import time
+import json, time
 from contextlib import closing
 
 import improvement_store as IM
+# The native solver adapter and the experiment plan a preparation belongs to.
 from improvement_claude import ClaudeTrialAdapter
 from improvement_comparison_plans import ExperimentPlans
 from improvement_execution_limits import MAX_ATTEMPTS_PER_TRIAL, MAX_PREPARATION_TRIALS

@@ -54,16 +54,7 @@ Guard rails:
 
 from __future__ import annotations
 
-import asyncio
-import contextvars
-import hashlib
-import inspect
-import ipaddress
-import json
-import os
-import re
-import socket
-import threading
+import asyncio, contextvars, hashlib, inspect, ipaddress, json, os, re, socket, threading
 from typing import Any, Callable, Optional
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
@@ -77,11 +68,10 @@ ARGS_MAX = 30
 ARGS_JSON_MAX = 8000  # size limit for the serialised argument template of a tool action
 OUTSIDE = ('http', 'apps_script')  # kinds that push data off the server, so the hook must be full
 MAX_BRANCH_TRIES = 4  # spec 7: total calls per delivery, counting the first one
-TIMEOUT_DEFAULT_S = 15.0
-TIMEOUT_MAX_S = 60.0
-PLUGIN_TIMEOUT_S = 60.0
-RESPONSE_KEEP = 600
-HEADERS_MAX = 10
+# Seconds an HTTP action waits by default and at most; a plugin action gets the ceiling.
+TIMEOUT_DEFAULT_S, TIMEOUT_MAX_S = 15.0, 60.0
+PLUGIN_TIMEOUT_S = TIMEOUT_MAX_S
+RESPONSE_KEEP, HEADERS_MAX = 600, 10  # characters of a reply kept in the log, custom headers allowed
 RETRY_SAFETY = ('manual_on_ambiguous', 'idempotent', 'at_least_once')
 STATES = ('completed', 'accepted', 'retry', 'unknown', 'failed', 'blocked', 'waiting')
 APPS_SCRIPT_HOSTS = ('script.google.com',)

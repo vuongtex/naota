@@ -49,20 +49,10 @@ Platform rules the code follows:
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import contextlib
-import hashlib
-import hmac
-import json
-import os
-import re
-import struct
-import sys
-import time
+import asyncio, base64, contextlib, hashlib, hmac, json, os, re, struct, sys, time
 from collections import deque
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree  # WeChat pushes messages as XML
 
 import httpx
 
@@ -1055,13 +1045,16 @@ class WeChatBot(HangLuot):
             print(f'[wechat] access token of {self.app_id}: {err}', file=sys.stderr)
 
     def _unregister(self):
-        if _REGISTRY.get(self.app_id) is self:
-            _REGISTRY.pop(self.app_id, None)
+        # Only drop the registry entry while it still points at this bot; a newer bot for the same
+        # app id may already have taken the slot.
+        registered = _REGISTRY.get(self.app_id)
+        if registered is self:
+            del _REGISTRY[self.app_id]
 
     def start(self):
-        self._stop = False
-        self.status = 'starting'
-        if self._task is None or self._task.done():
+        self._stop, self.status = False, 'starting'
+        running = self._task is not None and not self._task.done()
+        if not running:
             self._task = asyncio.create_task(self._supervise())
 
     def stop(self):

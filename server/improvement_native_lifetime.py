@@ -236,9 +236,11 @@ class GuardianV2Error(OSError):
 
 
 class GuardianV2CleanupError(GuardianV2Error):
+    """Teardown could not be shown complete; `owner` is the guardian left unsettled."""
+
     def __init__(self, owner):
-        super().__init__('guardian_v2_cleanup_unproven')
         self.owner = owner
+        super().__init__('guardian_v2_cleanup_unproven')
 
 
 class _GuardianCloseRejected(OSError):

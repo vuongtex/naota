@@ -1,7 +1,8 @@
-"""Scoped immutable SQL/blob lineage, without host/authoring/trial-store backedges.
+"""Experiment lineage read from SQL rows and frozen blobs of one brain, and nothing else.
 
-This reader never observes native sources or interprets proposal content. Current
-SQL fences and immutable historical integrity are explicit separate modes.
+It does not reach back into the host, the authoring layer or the trial store, it never looks
+at native sources and it never interprets what a proposal says. Checking today's SQL fences
+and checking that history is still intact are two modes the caller picks explicitly.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 import json
 
 import improvement_store as IM
-from improvement_blobs import AssetUnavailable
+from improvement_blobs import AssetUnavailable  # raised when a frozen blob is unreadable
 from improvement_experiment_protocol import (
     definition,
     validate_request_v2,
@@ -35,12 +36,13 @@ def _same(expected, actual):
 
 
 def require_experiment_version(connection, brain, request):
-    """A legacy shape cannot erase ownership by an existing B experiment."""
+    """Refuse an old-format request that would hide a B experiment already owning the case set."""
     if request.get('version') == 2:
         from improvement_comparison_links import require_legacy_comparison
 
         lineage = request.get('lineage')
-        if type(lineage) is not dict or 'comparison_id' not in lineage:
+        names_comparison = type(lineage) is dict and 'comparison_id' in lineage
+        if not names_comparison:
             raise ValueError('invalid_experiment_request')
         require_legacy_comparison(connection, brain, lineage['comparison_id'])
     if request.get('version') not in (2, 3, 4):
@@ -98,17 +100,20 @@ def current_fences(connection, brain, proof):
         or target['source_hash'] != frozen['base_hash']
     ):
         raise IM.ConflictError('experiment_base_changed')
-    if comparison['kind'] == 'tuning':
-        from improvement_experiment_qualification import require_tuning_families
+    if comparison['kind'] != 'tuning':
+        return
+    # Only a tuning comparison has to prove its case families were never held out.
+    from improvement_experiment_qualification import require_tuning_families
 
-        require_tuning_families(connection, brain, frozen['case_set_id'])
+    require_tuning_families(connection, brain, frozen['case_set_id'])
 
 
 def _composed_owner(connection, brain, candidate, value):
-    """Historical SQL ownership only; current proposal/native reads stay at host.
+    """Check who owned a composed arm according to stored SQL history alone.
 
-    Consent to generate may later be revoked. Execution still requires the
-    separate exact-diff grant and independently checked view for these bytes.
+    Reading the live proposal or native state is left to the host. A consent to generate can be
+    revoked later, and running these bytes still needs its own exact-diff grant plus a view that
+    was checked on its own.
     """
     from improvement_operation_protocol import operation_request
 
@@ -518,12 +523,13 @@ def load_lineage(connection, brain, value, *, blobs, current, require_link, tria
 def _load_lineage(connection, brain, request, *, blobs, current, require_link, trial_id):
     from improvement_comparison_links import require_legacy_comparison
 
-    require_legacy_comparison(connection, brain, request['lineage']['comparison_id'])
+    lineage = request['lineage']
+    require_legacy_comparison(connection, brain, lineage['comparison_id'])
     proof = _comparison_proof(connection, brain, request, blobs=blobs, current=current)
     if require_link:
         link = connection.execute(
             'SELECT * FROM improvement_experiment_trial_links WHERE comparison_id=? AND brain_id=? AND cell_position=?',
-            (proof['comparison']['id'], brain, request['lineage']['cell_position']),
+            (proof['comparison']['id'], brain, lineage['cell_position']),
         ).fetchone()
         if link is None:
             raise PermissionError('experiment_trial_link_unavailable')

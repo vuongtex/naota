@@ -12,12 +12,16 @@ from contextlib import aclosing, suppress
 
 import improvement_store as IM
 from improvement_experiment_protocol import _digest
+# Running the attempt: the engine adapter and the evidence it leaves.
 from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_operation_evidence import OperationEvidence
+# Who owns the attempt, and where its raw results are written.
 from improvement_operation_execution import OperationExecution
 from improvement_operation_results import OperationResults
+# After it ends: the retry rule and the final states.
 from improvement_operation_retry import native_transient
 from improvement_operation_schema import TERMINAL
+# Cleanup failures are surfaced, and usage is recorded.
 from improvement_operation_workspace import OperationWorkspaceCleanupError
 from improvement_telemetry import NativeUsageRecorder
 from improvement_trial_runner import (

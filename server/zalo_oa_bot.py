@@ -51,11 +51,8 @@ from pathlib import Path
 
 import httpx
 
-import bot_split
-import chat_files
-import image_vision
-import localefmt
-import stt
+# Long replies are split, sent files are stored, pictures are read, voice notes are transcribed.
+import bot_split, chat_files, image_vision, localefmt, stt
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 from messenger_bot import _chunks, md_to_plain
 

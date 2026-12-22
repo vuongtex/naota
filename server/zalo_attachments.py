@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
-import re
-import socket
-import uuid
+import asyncio, contextlib, json, re, socket, uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-import image_vision
-import ip_safety
+# Pictures go to the vision helper; every host is screened against private addresses first.
+import image_vision, ip_safety
 
 MAX_BYTES = 20 * 1024 * 1024
 TIMEOUT = 60

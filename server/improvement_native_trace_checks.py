@@ -9,14 +9,13 @@ reasoned about or understood it.
 
 from __future__ import annotations
 
-import hashlib
-import subprocess
-import sys
+import hashlib, subprocess, sys
 
 from improvement_native_observation import observation_binding, validate_observation2
 from improvement_native_protocol import _canonical, _parse, _fields, _digest
 from improvement_store import _hash, _json
 
+# The four request kinds a native trace may carry, in protocol order.
 PURPOSES = ('adapter_version', 'auth_status', 'sdk_version', 'query')
 # Windows creation flags of every native launch: CREATE_NO_WINDOW | CREATE_SUSPENDED |
 # DEBUG_ONLY_THIS_PROCESS.

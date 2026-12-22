@@ -23,21 +23,13 @@ A model is only called by the hook's own AI action and, if the hook turns it on,
 
 from __future__ import annotations
 
-import asyncio
-import json
-import random
-import re
-import sqlite3
-import sys
-import time
+import asyncio, json, random, re, sqlite3, sys, time
 from contextlib import suppress
 from functools import partial
 
 import localefmt
-import webhook_actions
-import webhook_auth
-import webhook_rules
-import webhook_store
+# Siblings the runner leans on: perform actions, re-check signatures, apply rules, persist state.
+import webhook_actions, webhook_auth, webhook_rules, webhook_store
 
 WORKER_MAX = 4  # events running at once in this process, never two of one hook (spec 11)
 TRIAGE_BATCH, SWEEP_S = 50, 30.0

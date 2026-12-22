@@ -7,12 +7,10 @@ key hands back the answer it got the first time.
 
 from __future__ import annotations
 
-import json
-import time
+import json, time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_trial_records import _brain
 from improvement_experiment_protocol import definition as _definition
 from improvement_experiment_schema import TERMINAL_PHASES
