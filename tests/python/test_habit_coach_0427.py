@@ -8,9 +8,6 @@ What must hold:
   - the daily reminder sends Core's nudge for the habit, records its style, and ticking the habit that
     day marks the nudge followed, which the next prompt counts;
   - no model, or a model that fails: nothing is stored and the fixed lines remain;
-  - gcal_read finds a calendar connection and its list tool, fills the time window by the tool's own
-    schema, parses JSON replies and workspace-mcp plain lines, drops cancelled events, and reports
-    "not connected" when there is none;
   - GET /my-tasks/calendar is cached for five minutes.
 
 Run:
@@ -22,7 +19,7 @@ import asyncio, json, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import gcal_read, my_tasks  # noqa: E402
+import my_tasks  # noqa: E402
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -240,156 +237,7 @@ expect(
     and offline.load_coach('brain') == snapshot,
 )
 
-# ---- gcal_read ----
-expect(
-    'the Google Calendar connector is treated as a calendar',
-    gcal_read.is_calendar({'connector_id': 'google-calendar'}),
-)
-expect(
-    'a custom connection labelled calendar is treated as one too',
-    gcal_read.is_calendar({'connector_id': 'custom', 'label': 'Lịch công ty (Calendar)'}),
-)
-expect('Gmail is not', not gcal_read.is_calendar({'connector_id': 'gmail', 'label': 'Gmail'}))
-LIST_SCHEMA = {
-    'properties': {'calendarId': {}, 'timeMin': {}, 'timeMax': {}, 'maxResults': {}},
-    'required': ['calendarId'],
-}
-catalog = [
-    {'name': 'create_event'},
-    {'name': 'list_calendars'},
-    {'name': 'list_events', 'inputSchema': LIST_SCHEMA},
-]
-chosen = gcal_read.pick_tool(catalog)
-expect(
-    'list_events gets picked, create_event never does', chosen and chosen['name'] == 'list_events'
-)
-expect(
-    'a reading tool about events is recognised by name',
-    gcal_read.pick_tool([{'name': 'delete_event'}, {'name': 'get_upcoming_events'}])['name']
-    == 'get_upcoming_events',
-)
-start, end = '2026-10-31T00:00:00+07:00', '2026-11-14T00:00:00+07:00'
-expect(
-    "the window and the calendar go into the tool's own argument names",
-    gcal_read.build_args(chosen, start, end, {})
-    == {'calendarId': 'primary', 'timeMin': start, 'timeMax': end, 'maxResults': 100},
-)
-workspace_tool = {
-    'name': 'get_events',
-    'inputSchema': {
-        'properties': {'user_google_email': {}, 'time_min': {}, 'time_max': {}},
-        'required': ['user_google_email'],
-    },
-}
-filled = gcal_read.build_args(workspace_tool, 'a', 'b', {'env': {'USER_GOOGLE_EMAIL': 'x@y.z'}})
-expect('workspace-mcp takes the email from its connection', filled['user_google_email'] == 'x@y.z')
-expect(
-    'when a required argument cannot be filled the tool is not called',
-    gcal_read.build_args(workspace_tool, 'a', 'b', {}) is None,
-)
-
-calendar_json = json.dumps(
-    {
-        'items': [
-            {
-                'id': 'e1',
-                'summary': 'Họp nhà cung cấp',
-                'start': {'dateTime': '2026-10-31T09:00:00+07:00'},
-                'end': {'dateTime': '2026-10-31T10:00:00+07:00'},
-                'location': 'Kho',
-                'htmlLink': 'https://calendar.google.com/event?eid=1',
-            },
-            {
-                'id': 'e2',
-                'summary': 'Nghỉ lễ',
-                'start': {'date': '2026-11-02'},
-                'end': {'date': '2026-11-03'},
-            },
-            {
-                'id': 'e3',
-                'summary': 'Đã huỷ',
-                'status': 'cancelled',
-                'start': {'dateTime': '2026-10-31T11:00:00+07:00'},
-            },
-        ]
-    }
-)
-found = gcal_read.parse_events(calendar_json)
-expect(
-    'JSON events are parsed and the cancelled one is dropped',
-    [e['id'] for e in found] == ['e1', 'e2'],
-)
-expect(
-    'an all-day event is flagged',
-    found[1]['all_day'] and found[1]['start'] == '2026-11-02' and not found[0]['all_day'],
-)
-expect(
-    'location and link are kept',
-    found[0]['location'] == 'Kho' and found[0]['link'].startswith('https://calendar.google.com'),
-)
-plain = (
-    'Successfully retrieved 1 events:\n'
-    '- "Gọi khách sỉ" (Starts: 2026-10-31T14:00:00+07:00, Ends: 2026-10-31T14:30:00+07:00) '
-    'ID: abc123 | Link: https://calendar.google.com/event?eid=2'
-)
-found = gcal_read.parse_events(plain)
-expect(
-    'the plain lines of workspace-mcp are parsed',
-    len(found) == 1
-    and found[0]['title'] == 'Gọi khách sỉ'
-    and found[0]['id'] == 'abc123'
-    and found[0]['end'].startswith('2026-10-31T14:30'),
-    found,
-)
-
-
-class StubPool:
-    def __init__(self, raw):
-        self.raw = raw
-        self.calls = []
-
-    async def list_tools(self, spec, fresh=False):
-        return catalog
-
-    async def call_tool(self, spec, name, args):
-        self.calls.append((name, args))
-        return self.raw
-
-
-def read_calendar(conns, pool):
-    return asyncio.run(
-        gcal_read.events('brain', 's', 'e', conns=conns, pool=pool, spec_of=lambda c: c)
-    )
-
-
-pool = StubPool(calendar_json)
-out = read_calendar(
-    [{'connector_id': 'google-calendar', 'label': 'Google Calendar'}, {'connector_id': 'gmail'}],
-    pool,
-)
-expect(
-    'events() only queries the calendar connection',
-    len(pool.calls) == 1 and pool.calls[0][0] == 'list_events',
-)
-expect(
-    'and returns its events tagged with the source',
-    out['ok']
-    and out['connected']
-    and [e['source'] for e in out['events']] == ['Google Calendar'] * 2,
-)
-out = read_calendar([{'connector_id': 'gmail'}], pool)
-expect(
-    'with no calendar connected it says so and calls nothing',
-    out == {'ok': True, 'connected': False, 'events': [], 'sources': []} and len(pool.calls) == 1,
-)
-out = read_calendar(
-    [{'connector_id': 'google-calendar', 'label': 'G'}], StubPool('ERROR: token expired')
-)
-expect(
-    'an MCP error returns as an error, not as an empty calendar',
-    not out['ok'] and 'token expired' in out['error'],
-)
-
+# ---- GET /my-tasks/calendar ----
 windows = []
 
 

@@ -24,7 +24,7 @@ HTTP API. Request bodies are JSON and carry `brain` to pick the store, as in the
   POST /my-tasks/move: move or `copy` task `id` from `from_brain` to `to_brain`.
   POST /my-tasks/project: create or edit a tag (id, name, color, pinned, order), or with
     `order_ids` reorder every tag. /my-tasks/project/delete drops tag `id`; its tasks remain.
-  GET /my-tasks/calendar (query brain, days): read-only Google Calendar events via gcal_read.py.
+  GET /my-tasks/calendar (query brain, days): read-only Google Calendar events via owner_calendar.py.
   POST /my-tasks/mark with kind "over_clear": count one clearing of all overdue tasks (a badge).
 
 Daily pulse: `star` marks one of the day's priorities (the page allows three per day). A repeat may

@@ -2421,13 +2421,13 @@ async def _zalo_send_file_to(chat_id, path) -> tuple:
 
 
 import my_tasks as my_tasks_mod  # noqa: E402
-import gcal_read  # noqa: E402
+import owner_calendar  # noqa: E402
 
 # "Mine" tab of the Tasks page: the owner's own tasks and habits, one JSON store per brain.
 my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
     **_PER_BRAIN_STORE_DEPS, notify=scheduler_glue.my_task_notice,
     tz=reminders_mod.VN_TZ, ask=scheduler_glue.habit_coach_ask,
-    calendar=gcal_read.events,  # Google Calendar events, read only
+    calendar=owner_calendar.events,  # Google Calendar events, read only
     brain_ui=_brain_ui_value,  # the header countdown names the brain as the brain picker does
 ))
 
