@@ -838,7 +838,7 @@ def coach_prompt(habits: list, stats: dict, vi: bool) -> str:
         for style, figures in stats.items()
     )
     paragraphs = [
-        "You are Naota, a small star mascot coaching the user's daily habits. "
+        "You are Naota, the user's assistant, coaching their daily habits. "
         f"Write today's short lines in {language}.",
         'Habits today:\n' + habit_block,
         'How each nudge style worked so far (a nudge "worked" when the habit was done later that '
