@@ -1,28 +1,30 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+# The `naota` terminal command, packaged on its own: pip install naota-cli.
 
 [project]
 name = "naota-cli"
 version = "1.0.0"
-description = "Naota CLI - nói chuyện với NAOTA từ terminal"
+description = "Naota CLI - hỏi NAOTA ngay trong terminal"
 readme = "README.md"
-requires-python = ">=3.9"
 license = { text = "Proprietary" }
 authors = [{ name = "NAOTA" }]
-keywords = ["naota", "cli", "ai", "agent", "second-brain"]
+keywords = ["naota", "cli", "terminal", "ai", "agent", "second-brain"]
+requires-python = ">=3.9"
 
-# CHỈ httpx. Đây là một luật, không phải sự tình cờ: gói này phải cài được trên máy chưa từng
-# có Naota, và mọi thứ kéo thêm (fastapi, uvicorn, rich...) đều là thứ người dùng phải tải về
-# chỉ để gõ một câu hỏi. Có test canh đúng danh sách này.
+# httpx and nothing more, by rule rather than by accident. This package has to install on a
+# computer that has never seen Naota, and every extra (fastapi, uvicorn, rich, ...) would be one
+# more download just to type a question. A test pins this exact line.
 dependencies = ["httpx>=0.24"]
+
+[project.scripts]
+naota = "naota_cli.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/vuongtex/naota"
 Documentation = "https://github.com/vuongtex/naota#readme"
 
-[project.scripts]
-naota = "naota_cli.__main__:main"
-
 [tool.setuptools.packages.find]
 include = ["naota_cli*"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

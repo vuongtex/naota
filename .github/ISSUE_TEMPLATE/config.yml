@@ -1,8 +1,9 @@
+# Blank issues stay allowed; the links below show up above the template list.
 blank_issues_enabled: true
 contact_links:
   - name: Report a security hole privately
+    about: Please use this private form, not a public issue. SECURITY.md explains why.
     url: https://github.com/vuongtex/naota/security/advisories/new
-    about: Use this private form instead of a public issue. SECURITY.md says why.
   - name: Naota guides
+    about: An English guide for each page of Naota. Bản tiếng Việt ở docs/README.md.
     url: https://github.com/vuongtex/naota/blob/main/docs/en/README.md
-    about: An English guide for every page of Naota. Bản tiếng Việt ở docs/README.md.

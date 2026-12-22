@@ -1,34 +1,36 @@
 name: Suggest a feature
-description: An idea for something Naota cannot do yet, or for doing an existing thing better.
+description: Something Naota cannot do yet, or something it could do better.
 title: "[Feature] "
-labels: ["enhancement"]
+labels: [ enhancement ]
 body:
   - type: markdown
     attributes:
       value: |
-        English and Vietnamese are both welcome (bạn cứ viết tiếng Việt).
-        Please describe the need before the solution. When the need is clear, the best fix is often not the first one anybody thinks of.
-  - type: textarea
-    id: need
+        Write in English or Vietnamese, both are fine (bạn cứ viết tiếng Việt).
+        Start with the need, then the solution. Once the need is clear, the right fix is often a different one from the first idea.
+
+  - id: need
+    type: textarea
     attributes:
       label: What do you need?
-      description: The job you are trying to get done, and what gets in the way right now.
-    validations:
-      required: true
-  - type: textarea
-    id: proposal
+      description: The job you want done, and what stops you today.
+    validations: { required: true }
+
+  - id: proposal
+    type: textarea
     attributes:
-      label: How it could work
-      description: Describe the picture in your head. A sketch, a similar app or a link helps a lot.
-    validations:
-      required: true
-  - type: textarea
-    id: other-options
+      label: How could it work?
+      description: Tell us what you picture. A sketch, an app that does something similar, or a link all help.
+    validations: { required: true }
+
+  - id: other-options
+    type: textarea
     attributes:
-      label: Other approaches you weighed
-  - type: checkboxes
-    id: contribute
+      label: Other ways you considered
+
+  - id: contribute
+    type: checkboxes
     attributes:
-      label: Would you like to build it?
+      label: Do you want to build it yourself?
       options:
-        - label: Yes, I plan to open a pull request myself (the steps are in CONTRIBUTING.md)
+        - label: Yes, I will open a pull request (CONTRIBUTING.md has the steps)
