@@ -11,16 +11,12 @@ flag, and main records the engine outcome of the turn and attaches it to `turn_d
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import ast
-import os
-import tempfile
+import ast, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-turn-engine-'))
 
-import claude_sdk_engine  # noqa: E402
-import claude_token_gate  # noqa: E402
-import main  # noqa: E402
+import claude_sdk_engine, claude_token_gate, main  # noqa: E402
 from claude_agent_sdk import ResultMessage  # noqa: E402
 
 failed_labels = []
@@ -183,21 +179,13 @@ expect(
 
 # Pilot 4 review, P2-2: run the REAL body of run_turn, lifted out of main.py, against stub
 # services, and cancel it before and after the final event.
-import asyncio  # noqa: E402
-import sys  # noqa: E402
-import time  # noqa: E402
-import types  # noqa: E402
-import uuid  # noqa: E402
-import localefmt  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import nghe_sua  # noqa: E402
+import asyncio, sys, time, types, uuid, localefmt, luot_dang_chay, nghe_sua  # noqa: E402
 
 # The pilot helpers sit next to this file; put the folder on the path once, not again per run.
 _TESTS_DIR = str(Path(__file__).resolve().parent)
 if _TESTS_DIR not in sys.path:
     sys.path.insert(0, _TESTS_DIR)
-import _e2e_achieve_harness as harness  # noqa: E402
-import _e2e_pilot_guard as pilot_guard  # noqa: E402
+import _e2e_achieve_harness as harness, _e2e_pilot_guard as pilot_guard  # noqa: E402
 
 sent_frames = []
 

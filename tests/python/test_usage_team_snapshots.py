@@ -12,10 +12,7 @@ Runs on its own: NAOTA_STATE_DIR is a temp folder. No network, no model.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import hashlib
-import json
-import os
-import tempfile
+import hashlib, json, os, tempfile
 from pathlib import Path
 
 _TMP = Path(tempfile.mkdtemp(prefix='naota-usage-team-snap-'))

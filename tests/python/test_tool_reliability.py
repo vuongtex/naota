@@ -6,23 +6,18 @@ Chạy:
 
 from _paths import ROOT  # noqa: E402,F401  (đưa server/ vào sys.path, xem _paths.py)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import json
-import os
+import asyncio, json, os
 
 # Vòng tool mặc định gọi model kiểu stream. File này thử logic vòng tool trên nhánh không stream
 # (client.post giả, máy chủ trả JSON), nhánh đó vẫn là đường lui. Nhánh stream có
 # test_api_stream_vong.py lo.
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
-import sys
-import tempfile
+import sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tool-reliability-')
 
-import engine  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
+import engine, mcp_client, mcp_hub  # noqa: E402
 from claude_cli import CodexCLI  # noqa: E402
 
 loi = []

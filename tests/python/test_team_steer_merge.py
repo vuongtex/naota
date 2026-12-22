@@ -23,21 +23,13 @@ Only scripted engines, no model is called.
 
 from _paths import ROOT, SERVER  # also puts server/ on sys.path; must precede tempfile
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import json
-import os
-import tempfile
-import types
+import asyncio, json, os, tempfile, types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-steer-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import steer_inbox  # noqa: E402
-import task_store  # noqa: E402
-import team_store  # noqa: E402
-import team_runner as TR  # noqa: E402
+import sessions, steer_inbox, task_store, team_store, team_runner as TR  # noqa: E402
 
 # agent key -> (slug, display name); An is the deputy of every team built here.
 TEAM_AGENTS = {'ag_an': ('an', 'An'), 'ag_binh': ('binh', 'Binh')}

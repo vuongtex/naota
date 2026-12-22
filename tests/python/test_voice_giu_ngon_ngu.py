@@ -17,12 +17,9 @@ explicit instruction in the sentence, or a language pinned in Settings, still wi
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import sys
-import unittest
+import asyncio, sys, unittest
 
-import lang
-import voice_live
+import lang, voice_live
 from _live_route import LiveRouteMixin
 
 try:

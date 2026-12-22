@@ -14,10 +14,7 @@ Claude and Grok brains get fake credentials, clients and CLIs. What is covered:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-vbrain-'))
 
@@ -307,8 +304,8 @@ class ScriptedAgyProcess:
         self.args = None
 
     def kill(self):
-        self.killed = True
-        self.returncode = -9
+        # Same as a real SIGKILL: the process is gone and reports -9.
+        self.killed, self.returncode = True, -9
 
     async def wait(self):
         return self.returncode

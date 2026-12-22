@@ -10,13 +10,7 @@ columns.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import collections
-import contextlib
-import json
-import os
-import sqlite3
-import tempfile
+import asyncio, collections, contextlib, json, os, sqlite3, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-deps-')
@@ -24,10 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-deps-')
 os.environ.pop('NAOTA_TEAM_AUTO_RETRIES', None)
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import sessions, task_store, team_runner as TR, team_store  # noqa: E402
 
 fails = []
 

@@ -10,9 +10,7 @@ The old updater had two faults on a native Linux install:
     python tests/python/test_updater_systemd.py
 """
 
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -23,8 +21,7 @@ sys.path.insert(0, str(ROOT / 'server'))
 import _paths  # noqa: E402,F401  - private temp folder, removed on exit (see _paths.py)
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-upd-systemd-')
-import updater  # noqa: E402
-import update_state as us  # noqa: E402
+import updater, update_state as us  # noqa: E402
 
 fails = 0
 

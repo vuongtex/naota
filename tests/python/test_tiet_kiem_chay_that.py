@@ -27,20 +27,12 @@ decision layer directly which path the turn takes.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import re
-import os
-import sys
-import tempfile
+import asyncio, json, re, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tkct-')
 
-import adaptive_context_runtime as acr  # noqa: E402
-import config as cfg  # noqa: E402
-import context_runtime  # noqa: E402
-import main  # noqa: E402
+import adaptive_context_runtime as acr, config as cfg, context_runtime, main  # noqa: E402
 
 QUESTION = 'doanh thu hom nay the nao'
 

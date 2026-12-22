@@ -13,12 +13,7 @@ The audit (see test_viec_nen_khong_moc_lung_tung.py) left two items, done here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import sys
-import tempfile
-import time
+import asyncio, importlib.util, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-khung-chat-state-'))

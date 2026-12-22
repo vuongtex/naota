@@ -23,15 +23,7 @@ What is protected, most damaging breakage first:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import hmac
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, hashlib, hmac, json, contextlib, os, sys, tempfile, time
 from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-threads-')
@@ -41,10 +33,7 @@ with contextlib.suppress(Exception):
 
 import httpx  # noqa: E402
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import threads_bot  # noqa: E402
-import threads_oauth  # noqa: E402
+import channel_accounts, channels, threads_bot, threads_oauth  # noqa: E402
 
 failed = []
 

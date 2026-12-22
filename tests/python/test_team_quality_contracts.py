@@ -7,22 +7,14 @@ posts a message twice, never opens a second repair step and never calls an engin
 """
 
 import _paths  # noqa: F401 - puts server/ on sys.path and turns on the test switches
-import asyncio
-import os
-import sqlite3
-import tempfile
-import unittest
+import asyncio, os, sqlite3, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
 # The stores below read their folder at import time, so it is set first.
 STATE_FOLDER = tempfile.mkdtemp(prefix='team-quality-state-')
 os.environ['NAOTA_STATE_DIR'] = STATE_FOLDER
-import sessions
-import task_store
-import team_runner
-import team_store
-import team_acceptance
+import sessions, task_store, team_runner, team_store, team_acceptance
 
 FAKE_DELIVERABLE = 'Actual stored deliverable'
 MAKER = 'ag_maker'

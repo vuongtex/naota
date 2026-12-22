@@ -13,10 +13,7 @@ Pinned here, roughly in the order a customer would notice them:
 """
 
 from _paths import SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tgparity-'))
@@ -25,8 +22,7 @@ try:
 except Exception:
     pass
 
-import telegram_bot as tb  # noqa: E402
-import bot_gateway  # noqa: E402
+import telegram_bot as tb, bot_gateway  # noqa: E402
 
 # Several checks look at the tool trail and the status message, which only appear while the
 # owner's switch (settings.chat.tool_trace, off by default) is on.
@@ -320,13 +316,15 @@ async def send_mp4():
     real_client = tb.httpx.AsyncClient
 
     class ClientReturningFake:
-        def __init__(self, *a, **k):
+        """Takes the place of httpx.AsyncClient; `async with` hands back the recording api."""
+
+        def __init__(self, *args, **kwargs):
             pass
 
         async def __aenter__(self):
             return api
 
-        async def __aexit__(self, *a):
+        async def __aexit__(self, *exc_info):
             return False
 
     tb.httpx.AsyncClient = ClientReturningFake
@@ -346,8 +344,7 @@ def check_video_upload():
 # 6. A saved video is only watched from inside the bot's brain
 # ------------------------------------------------------------------
 def check_video_stays_in_brain():
-    import chatbot_runtime as cr
-    import video_vision as vv
+    import chatbot_runtime as cr, video_vision as vv
 
     brain = Path(tempfile.mkdtemp(prefix='tg-brain-'))
     stray_video = Path(tempfile.mkdtemp(prefix='tg-out-')) / 'x.mp4'

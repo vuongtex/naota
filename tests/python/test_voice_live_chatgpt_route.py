@@ -11,19 +11,10 @@ against a fake provider. Pinned:
 """
 
 from _paths import ROOT, main_family_source  # noqa: F401
-import ast
-import asyncio
-import json
-import sys
-import tempfile
-import types
-import unittest
+import ast, asyncio, json, sys, tempfile, types, unittest
 from pathlib import Path
 
-import lang
-import localefmt
-import sessions
-import voice_live
+import lang, localefmt, sessions, voice_live
 
 # A short pause after the tool finishes so the route can flush its last frames.
 HANGUP_DELAY_S = 0.05

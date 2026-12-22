@@ -1,39 +1,28 @@
-"""Large tool results: stored whole, shown as a view, read back or computed by naota_query.
+"""Big tool results are kept whole, shown to the model as a view, then paged or queried by naota_query.
 
-    python tests/run.py tool_result_shaping
+Run it alone with: python tests/run.py tool_result_shaping
 
-Measured on a real install (2026-11-10): ten shop orders are 99,000 to 183,000 characters and the
-API engines cut every result at 8,000, head and tail kept, so a model saw the grand total and not
-one whole order. This file pins the replacement:
+Why this exists: on a real shop (10/11/2026) ten orders came back as 99,000 to 183,000 characters
+each, and the API engines used to keep only 8,000 of them (a head and a tail). The model then saw
+the grand total but never one complete order. What is pinned here, layer by layer:
 
-  1. the store: encrypted, scoped to one brain, bounded, fail closed;
-  2. the shaper: errors and small results word for word, JSON compacted, a large result replaced
-     by a view of WHOLE records with a reference, nothing cut in the middle;
-  3. naota_query: read chosen fields page by page, or compute over all records with read-only SQL;
-  4. the hub: only a model's tool loop gets shaped results, internal callers and plugin hooks get
-     the tool's own text, sizes land in their own log, and a tool that writes can never be paged.
+  1. store - results are encrypted, belong to one brain, have a size cap, and refuse when unsure;
+  2. shaper - small results and errors pass untouched, JSON is compacted, and a big result turns
+     into a view built from COMPLETE records plus a reference, never a cut through the middle;
+  3. naota_query - pick fields and read page after page, or run read-only SQL over every record;
+  4. hub - shaping applies only inside a model's tool loop (internal callers and plugin hooks keep
+     the raw text), sizes go to a log of their own, and a writing tool is never paged.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tool-results-'))
 
-import config  # noqa: E402
-import engine  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import tool_result_query as query  # noqa: E402
-import tool_result_shaper as shaper  # noqa: E402
-import tool_result_store as store  # noqa: E402
-import tool_result_tools  # noqa: E402
+import config, engine, mcp_catalog, mcp_client, mcp_hub, mcp_store  # noqa: E402
+import tool_result_query as query, tool_result_shaper as shaper  # noqa: E402
+import tool_result_store as store, tool_result_tools  # noqa: E402
 
 
 def check(name, cond, extra=None):
@@ -838,8 +827,9 @@ async def _fake_discover(conns, bo_qua=None):
     return tools, route
 
 
-# A connector the catalog knows: which tools read is the catalog's call, never the tool name's. An unknown
-# connector's tools all count as writes (fail closed), so they could not be paged at all.
+# The fake shop is a connector the catalog knows, so the catalog (not the tool's name) says which
+# tools only read. Tools of a connector the catalog has never heard of are treated as writes and
+# would never be paged.
 _real_get = mcp_catalog.get
 SHOP = {
     'id': 'custom-test-shop',

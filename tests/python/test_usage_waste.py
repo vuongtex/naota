@@ -12,10 +12,7 @@ What stays pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
+import json, os, sys, tempfile
 from datetime import date
 from pathlib import Path
 

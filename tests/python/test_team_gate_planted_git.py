@@ -10,12 +10,7 @@ Real files in a temporary brain, no model, no network.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import itertools
-import os
-import shutil
-import subprocess
-import tempfile
-import time
+import itertools, os, shutil, subprocess, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-planted-')

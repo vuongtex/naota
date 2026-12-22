@@ -22,20 +22,12 @@ No network, no engine.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tool-pins-'))
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
 
-import config  # noqa: E402
-import core_loop as cl  # noqa: E402
-import job_scorecard as sc  # noqa: E402
-import mcp_hub  # noqa: E402
-import tool_pins as tp  # noqa: E402
+import config, core_loop as cl, job_scorecard as sc, mcp_hub, tool_pins as tp  # noqa: E402
 
 failed = []
 
@@ -502,9 +494,8 @@ check(
 )
 
 # --- 5. the limit is a knob of Naota Core's loop
-sc.reset_for_tests()
-cl.reset_for_tests()
-tp.reset_for_tests()
+for module in (sc, cl, tp):
+    module.reset_for_tests()
 tp.on_change = None
 knob = cl.register(
     cl.Knob(
@@ -599,8 +590,7 @@ check(
 )
 
 # --- 6. what the owner sees
-import job_tune  # noqa: E402
-import main  # noqa: E402
+import job_tune, main  # noqa: E402
 
 tune = json.loads(job_tune.run({'op': 'status'}))
 check(

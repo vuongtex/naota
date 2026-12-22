@@ -12,11 +12,7 @@ shared helper.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import re
-import tempfile
-import types
+import json, os, re, tempfile, types
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,11 +21,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', str(WORK_DIR / 'state'))
 os.environ.setdefault('NAOTA_SESSIONS_DB', str(WORK_DIR / 'conversations.db'))
 (WORK_DIR / 'state').mkdir(parents=True, exist_ok=True)
 
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import aux_engine  # noqa: E402
-import grok_cli  # noqa: E402
-import antigravity_cli  # noqa: E402
+import main, mcp_hub, aux_engine, grok_cli, antigravity_cli  # noqa: E402
 
 failures = []
 

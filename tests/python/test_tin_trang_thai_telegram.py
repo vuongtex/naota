@@ -22,8 +22,7 @@ Four things pinned here:
 """
 
 from _paths import SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import sys
+import asyncio, sys
 
 from bot_gateway import RE_TEN_TOOL
 from telegram_bot import TelegramBot

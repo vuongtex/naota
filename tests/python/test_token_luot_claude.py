@@ -16,16 +16,10 @@ a plain "chào em" cost 60,808 tokens. Three things are pinned here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import datetime
-import json
-import os
-import tempfile
+import datetime, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tokluot-'))
-import context_compiler  # noqa: E402
-import fast_mode  # noqa: E402
-import main  # noqa: E402
-import claude_cli  # noqa: E402
+import context_compiler, fast_mode, main, claude_cli  # noqa: E402
 
 fails = []
 NAOTA_PROMPT = (ROOT / 'CLAUDE.md').resolve()

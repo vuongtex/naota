@@ -6,10 +6,7 @@ update is undone, the edits must be reapplied first, with the backup removed onl
 """
 
 import _paths  # noqa: E402,F401  - private temp folder, removed on exit (see _paths.py)
-import os
-import subprocess
-import sys
-import tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

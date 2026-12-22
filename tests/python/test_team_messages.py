@@ -8,9 +8,7 @@ and search, and that ordinary chat looks exactly as before. No model is involved
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sqlite3
-import tempfile
+import os, sqlite3, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-msg-')

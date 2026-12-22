@@ -12,11 +12,7 @@ engines); no model is called.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile
 from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import patch
@@ -32,11 +28,7 @@ for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
-import model_routing as R  # noqa: E402
-import plan_accounts as P  # noqa: E402
-import team_engine  # noqa: E402
+import main, config as cfgmod, model_routing as R, plan_accounts as P, team_engine  # noqa: E402
 import team_runner as TR  # noqa: E402
 
 fails: list[str] = []
