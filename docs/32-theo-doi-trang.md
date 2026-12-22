@@ -24,7 +24,7 @@ Ngoài cách nhờ trong chat, bạn tạo được mục theo dõi ngay trên t
 
 1. Mở nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Việc lặp**.
 2. Mỗi mục theo dõi là một dòng, bấm vào tên sẽ thấy **Kiểu** là **Canh trang web**.
-3. Trên dòng đó có **Chạy ngay** để canh liền không đợi tới giờ, **Tạm dừng** / **Bật lại**, và **Xoá**.
+3. Trên dòng đó có **Chạy ngay** để canh liền không đợi tới giờ, **Tạm dừng** / **Cho chạy tiếp**, và **Xoá**.
 
 Lượt canh nào lỗi liên tục thì mục đó hiện thêm ở mục **Chạy bị lỗi**, kèm lý do.
 
@@ -43,7 +43,7 @@ Ngưỡng bạn viết kiểu nào cũng được. Có một điều cần nhớ
 
 ## Khi trang không tải được
 
-Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Mở lại**.
+Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Cho chạy tiếp**.
 
 ## Nhờ AI tóm tắt (không bắt buộc)
 
