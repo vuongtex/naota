@@ -607,11 +607,13 @@
 			load();
 		};
 		// The "waiting for you" tile opens the Needs you list, by mouse or by keyboard.
-		body.addEventListener('click', function (e) {
+		// Listened to on the frame drawn here: the page keeps `body` for every tab, so listeners would add up on it.
+		var frame = body.querySelector('.st-wrap');
+		frame.addEventListener('click', function (e) {
 			var tile = goTarget(e);
 			if (tile) inbox.goWho(tile.dataset.go);
 		});
-		body.addEventListener('keydown', function (e) {
+		frame.addEventListener('keydown', function (e) {
 			var tile = goTarget(e);
 			if (!tile || (e.key !== 'Enter' && e.key !== ' ')) return;
 			e.preventDefault();
@@ -631,8 +633,11 @@
 		);
 	}
 
+	var asked = 0; // number of the latest question; a slow answer to an earlier choice is dropped
+
 	async function load() {
 		if (!tabBody) return;
+		var mine = ++asked;
 		var picker = window.NaotaDateRange;
 		var days = picker ? picker.dates(period) : null;
 		var rangeBtn = tabBody.querySelector('.st-range');
@@ -647,7 +652,9 @@
 				days && period.preset ? picker.label({ from: days.from, to: days.to }) : '';
 		}
 		try {
-			insights = await inbox.api(insightsUrl(days));
+			var answer = await inbox.api(insightsUrl(days));
+			if (mine !== asked) return;
+			insights = answer;
 			loadError = '';
 			// An account that no longer exists falls back to every account, as the server already did.
 			if (account && insights && insights.account !== account) {
@@ -660,6 +667,7 @@
 				accountSel.hidden = !accountSel.innerHTML;
 			}
 		} catch (e) {
+			if (mine !== asked) return;
 			loadError = e.message;
 		}
 		paint();
