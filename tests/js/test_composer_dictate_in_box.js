@@ -108,26 +108,22 @@ global.document = {
   getElementById: (id) => nodes[id] || null,
   addEventListener() {},
 };
-global.window = {
-  addEventListener() {},
-  matchMedia: () => ({ matches: false }),
-  NaotaDictate: {
-    joinText: dictate.joinText,
-    isPhoneUA: dictate.isPhoneUA,
-    recentMessages: dictate.recentMessages,
-    ear: () => '',
-    isIOS: () => false,
-    create(opts) {
-      engine = makeEngine(opts);
-      return engine;
-    },
-  },
-};
-global.requestAnimationFrame = () => 1;
-global.cancelAnimationFrame = () => {};
-global.setInterval = () => 1;
-global.clearInterval = () => {};
-global.getComputedStyle = () => ({ color: '#fff' });
+// The real helpers from dictate.js, plus a create() that swaps in the scripted engine above.
+const dictateStub = { ear: () => '', isIOS: () => false };
+['joinText', 'isPhoneUA', 'recentMessages'].forEach((name) => {
+  dictateStub[name] = dictate[name];
+});
+dictateStub.create = (opts) => (engine = makeEngine(opts));
+global.window = { NaotaDictate: dictateStub, matchMedia: () => ({ matches: false }) };
+global.window.addEventListener = () => {};
+// Timers and frames never fire on their own here: each returns a fixed handle.
+Object.assign(global, {
+  requestAnimationFrame: () => 1,
+  setInterval: () => 1,
+  cancelAnimationFrame: () => {},
+  clearInterval: () => {},
+  getComputedStyle: () => ({ color: '#fff' }),
+});
 require(dashboardFile('composer-dictate.js'));
 
 const chatBox = nodes.chatInput;
