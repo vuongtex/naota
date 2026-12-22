@@ -409,7 +409,7 @@ expect(
 mcp = grok_cli.trang_thai_mcp(brain)
 expect(
     'đọc LẠI đúng file vừa ghi thì có entry naota',
-    mcp['co_naota'] and mcp['url'] == 'http://127.0.0.1:8790/mcp' and mcp['so_header'] == 3,
+    mcp['co_naota'] and mcp['url'] == 'http://127.0.0.1:8790/mcp' and mcp['so_header'] == 4,  # three given, plus whose turn it is
     mcp,
 )
 try:

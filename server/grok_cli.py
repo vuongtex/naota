@@ -1278,6 +1278,10 @@ class GrokCLI:
         watchdog = None
         timed_out = threading.Event()
         try:
+            env = _mark_env(_grok_env(self.grok_home), self.tag)
+            env.update(self.environment or {})
+            # Always set, empty outside a turn: an inherited value must not speak for anyone.
+            env[TURN_VARIABLE] = turn_key
             proc = subprocess.Popen(
                 argv,
                 stdin=subprocess.DEVNULL,
@@ -1289,13 +1293,7 @@ class GrokCLI:
                 errors='replace',
                 bufsize=1,
                 creationflags=_no_window(),
-                env={
-                    **_mark_env(
-                        {**_grok_env(self.grok_home), **(self.environment or {})}, self.tag
-                    ),
-                    # Always set, empty outside a turn: an inherited value must not speak for anyone.
-                    TURN_VARIABLE: turn_key,
-                },
+                env=env,
                 start_new_session=(os.name != 'nt'),
             )
             diag['proc'] = proc
