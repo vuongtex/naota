@@ -218,10 +218,11 @@ WRITERS = (
 )
 for name in WRITERS:
     check(
-        f"13. custom connector '{name}' counts as write", mcp_catalog.classify({}, name) == 'write'
+        f"13. custom connector '{name}' is no read", mcp_catalog.classify({}, name) != 'read'
     )
 for name in ('get_events', 'list_messages', 'search_threads', 'read_file'):
-    check(f"13. '{name}' still reads", mcp_catalog.classify({}, name) == 'read')
+    check(f"13. undeclared '{name}' counts as write", mcp_catalog.classify({}, name) == 'write')
+    check(f"13. ... but '{name}' is known to only read", mcp_catalog.reads_by_name({}, name))
 declared = {'tool_meta': {'read': ['share_*']}}
 check(
     "13. a catalog connector's declared read list still wins",

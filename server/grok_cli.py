@@ -1076,6 +1076,7 @@ class GrokCLI:
     # Set by grok_text_only on its own copy of the engine: the locked flags and environment, and
     # the tool the model reached for, which ends the run.
     locked = False
+    deny_all = True
     environment: Optional[dict] = None
     tripped = ''
 
@@ -1107,7 +1108,7 @@ class GrokCLI:
         if self.locked:
             import grok_text_only
 
-            argv.extend(grok_text_only.permission_flags())
+            argv.extend(grok_text_only.permission_flags(self.deny_all))
         else:
             argv.extend(permission_cho_mode(self.mode))
         argv.extend(co_effort(self.effort))

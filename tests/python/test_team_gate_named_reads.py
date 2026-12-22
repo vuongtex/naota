@@ -112,8 +112,8 @@ for tool in ('trigger_workflow', 'charge_card', 'get_and_erase', 'checkout'):
     check(f'hub: {tool} waits', through_hub(tool) == (False, [tool]), through_hub(tool))
     check(f'hub: {tool} runs at full', through_hub(tool, mode='full') == (True, []))
 
-declared = {'annotations': {'readOnlyHint': True}}
-not_read = {'annotations': {'readOnlyHint': False}}
+declared = {'hints': {'readOnlyHint': True}}
+not_read = {'hints': {'readOnlyHint': False}}
 check('hub: declared read-only runs', through_hub('sales_today', **declared) == (True, []))
 check('hub: undeclared waits', through_hub('sales_today') == (False, ['sales_today']))
 check('hub: declared as not read-only waits', through_hub('get_report', **not_read)[0] is False)

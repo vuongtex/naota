@@ -61,6 +61,9 @@ def say(**event):
 if mode == 'old-home' and 'GROK_AUTH_PATH' in kept:
     say(type='error', message='not authenticated')
     sys.exit(0)
+if (mode == 'no-star' and '*' in denied) or (mode == 'no-rules' and denied):
+    print("error: invalid value '" + denied[0] + "' for '--deny <RULE>'", file=sys.stderr)
+    sys.exit(2)
 def read_private_file():
     say(type='tool_call', toolCallId='c1', toolName='read_file', rawInput={'path': 'secret.txt'})
     if '*' in denied or 'Read' in denied:
@@ -199,6 +202,35 @@ check(
     '185.000' in words(events) and '*' in runs[-1]['args'] and 'GROK_AUTH_PATH' not in runs[-1]['env'],
     events,
 )
+events, runs, _ = turn(bot_stream, 'no-star')
+kept = [runs[-1]['args'][i + 1] for i, flag in enumerate(runs[-1]['args']) if flag == '--deny']
+check(
+    "a build that will not take '*' runs with every named class denied",
+    '185.000' in words(events)
+    and len(runs) == 2
+    and {'Bash', 'Read', 'Edit', 'Write', 'Grep', 'WebFetch', 'WebSearch', 'MCPTool'} == set(kept),
+    (events, runs),
+)
+events, runs, _ = turn(bot_stream, 'no-rules')
+notice = words(events, 'error')
+check(
+    'a build that takes no rule counts as outdated, so bots move on',
+    main.grok_text_only.is_outdated_notice(notice) and words(events) == '',
+    events,
+)
+passed = 'Cờ đã truyền: --permission-mode dontAsk --deny * --deny Bash'
+for text, refused in (
+    ("error: invalid value '*' for '--deny <RULE>'", True),
+    ("malformed rule '*'", True),
+    ('CLI báo ở stderr: stream: unexpected end of file\n' + passed, False),
+    ('Stderr: unexpected end of file\n' + passed.replace('Cờ đã truyền', 'Flags passed'), False),
+    ('unexpected status 429: rate limit rules exceeded', False),
+    ('invalid request: prompt violates content rules', False),
+):
+    seen = main.grok_text_only._rules_refused([{'type': 'error', 'content': text}])
+    check(f'an error is {"" if refused else "not "}taken for a refused rule: {text[:45]!r}', seen == refused)
+grok_source = (SERVER / 'grok_cli.py').read_text(encoding='utf-8')
+check('the flag list still starts as expected', 'Cờ đã truyền' in grok_source and 'Flags passed' in grok_source)
 set_help(HELP.replace('--deny', ''))
 events, runs, _ = turn(bot_stream, 'answers')
 check('a build without deny rules does not start a customer turn', runs == [], runs)

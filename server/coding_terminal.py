@@ -662,7 +662,9 @@ class _Reader:
             ending = ''.join(tail)
             room = max(1, _VALUES_KEPT // max(1, len(results)))
             results = [start + value + ending for start in results for value in values[:room]]
-        if not self.survey.spend(sum(map(len, results))):
+        # Each extra word costs every judge time, however short it is: a list of 500 one-letter items
+        # used by thousands of commands is little text but a lot of work.
+        if not self.survey.spend(sum(map(len, results)) + 8 * (len(results) - 1)):
             return [_UNKNOWN]
         return results
 
@@ -1176,7 +1178,7 @@ class _Reader:
     def _found_items(self, cmd: _Command) -> None:
         """`find -exec`: the inner command runs on everything below the starting folders."""
         args, index = cmd.args, 0
-        items = [_items_of(start) for start in _find_starts(args)]
+        items = [_items_of(start) for start in _find_targets(cmd)]
         while index < len(args):
             if args[index] not in _FIND_RUNS:
                 index += 1
@@ -1457,6 +1459,44 @@ def _find_starts(args: List[str]) -> List[str]:
     return starts or ['.']
 
 
+# Leftovers that programs make again by themselves. No restore point covers the home folder, so a
+# clean-up there may name these and nothing a person could have written.
+_LEFTOVERS = frozenset(
+    '*.pyc *.pyo *.py[co] *.tmp *.swp *.swo __pycache__ .pytest_cache .mypy_cache .ruff_cache '
+    '.ds_store thumbs.db'.split()
+)
+_FIND_LOGIC = frozenset(('!', '-not', '-o', '-or', ',', '(', ')'))
+
+
+def _own_ground(path: str, cwd: Optional[str]) -> bool:
+    """A home folder, /srv or /opt: protected as a whole, yet the place of the owner's work."""
+    place = _place(path, cwd)
+    if place is None or any(map(_WILDCARD.search, place[1])):
+        return False
+    drive, folders = place
+    if drive == '/' and folders in (('srv',), ('opt',)):
+        return True
+    return len(folders) == 2 and folders[0].lower() in ('home', 'users')
+
+
+def _find_targets(cmd: _Command) -> List[str]:
+    """What a `find` that deletes would delete: its starting folders, or, when it only picks
+    leftovers in the owner's own folders, just those items."""
+    args = cmd.args
+    starts = _find_starts(args)
+    acts = [index for index, word in enumerate(args) if word in _FIND_ACTS]
+    for index, word in enumerate(args[: min(acts, default=len(args))]):
+        if word in ('-name', '-iname') and args[index + 1 : index + 2]:
+            name = _plain(args[index + 1])
+            if (
+                name.lower() in _LEFTOVERS
+                and _FIND_LOGIC.isdisjoint(args)
+                and all(_own_ground(start, cmd.cwd) for start in starts)
+            ):
+                return [start.rstrip('/') + '/' + name for start in starts]
+    return starts
+
+
 # Parameters that every PowerShell cmdlet accepts; their values are never what it works on.
 _COMMON_ACTIONS = ('-erroraction', '-warningaction', '-informationaction', '-progressaction')
 _COMMON_NAMES = ('-errorvariable', '-warningvariable', '-informationvariable', '-outvariable')
@@ -1527,7 +1567,7 @@ def _deliver(cmd: _Command, bash: bool) -> None:
         cmd.values = _outcome(cmd.subs)
         cmd.text = _joined_text(cmd.subs)
     elif name == 'find':
-        cmd.values = [_items_of(start) for start in _find_starts(cmd.args)]
+        cmd.values = [_items_of(start) for start in _find_targets(cmd)]
     elif name in _LISTERS:
         folders = _split_list(_operands(cmd.args, _LISTER_VALUES, slash=not bash)) or ['.']
         cmd.values = [_items_of(folder) for folder in folders[:_VALUES_KEPT]]
@@ -1813,7 +1853,7 @@ def _refuse_delete(cmd: _Command) -> str:
             # PowerShell resolves ~ even when it is quoted.
             targets = [_HOME if target == '~' else target for target in targets]
     elif cmd.name == 'find' and '-delete' in cmd.args:
-        targets = _find_starts(cmd.args)
+        targets = _find_targets(cmd)
     elif cmd.called[0] == 'delete':
         targets = list(cmd.called[1])
     elif _mirrors(cmd):
@@ -1840,6 +1880,10 @@ def _refuse_owner(cmd: _Command) -> str:
         targets = cmd.args[:1]
     elif _changes_tree_owner(cmd):
         targets = _operands(cmd.args)
+        if cmd.name != 'chmod':
+            # Taking back one's own files after a copy made by root is everyday work, and the same
+            # command undoes it. A wrong chmod is not undone that way, so it stays refused.
+            targets = [path for path in targets if not _own_ground(path, cmd.cwd)]
     else:
         return ''
     # takeown's /f and /r are switches here, not the folders of Git Bash.
@@ -2545,8 +2589,7 @@ _EXIT_MEANINGS = {
 # --------------------------------------------------------------------------------------------
 def _safe_sid(sid: str) -> str:
     """One session's folder name. Existing folders keep theirs; only a name with a leading dot gets a
-    "_" before it, because "." and ".." are not names: they point at THU_MUC and at the state folder
-    around it, which deleting such a chat used to wipe."""
+    "_" before it, because "." and ".." are not names of a folder of their own."""
     fallback = 'khong-phien'
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
     return ('_' + name)[:80] if name.startswith('.') else name

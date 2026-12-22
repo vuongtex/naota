@@ -234,9 +234,11 @@ record(
 )
 record(
     'mọi chỗ bóc tuple đều lấy cả provider',
+    # Four runs, plus the look ahead that asks whether a scheduled workflow needs Claude Code
+    # while the container is still installing it.
     main_src.count('system_text, model, provider = ')
     + main_src.count('checker_model, checker_provider = ')
-    == 4,
+    == 5,
 )
 record(
     'mọi chỗ dựng engine đều truyền provider xuống',

@@ -9,7 +9,7 @@ then looks at the disk. Two rules are checked everywhere:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, shutil, subprocess, sys, tempfile, threading  # noqa: E401
+import json, os, shutil, subprocess, sys, tempfile, threading  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-undo-')
@@ -486,6 +486,103 @@ cc._LAST_ACTIVE[ws.sid] = 0.0  # long ago: only the record of what Undo wrote sp
 cc.khoi_phuc(ws.sid, out['moc_truoc_khi_hoan_tac'])
 check('the button can undo its own Undo', ws.files() == {'a.txt': b'2', 'moi.txt': b'moi'})
 
+# ---- a restart or an update of the server between the work and the Undo
+
+
+def later_process(code):
+    """Run `code` in a fresh Python on the same state folder, the way a restarted server would."""
+    start = 'import sys, json, coding_checkpoint as cc; '
+    done = subprocess.run(
+        [sys.executable, '-c', start + code],
+        capture_output=True,
+        env={**os.environ, 'PYTHONPATH': str(SERVER), 'PYTHONIOENCODING': 'utf-8'},
+        text=True,
+        encoding='utf-8',
+    )
+    if done.returncode:
+        print(done.stderr[-600:])
+    return json.loads(done.stdout or '{}')
+
+
+def undo_after_restart(folder, mark):
+    call = f'cc.khoi_phuc({folder.sid!r}, {mark!r})'
+    return later_process(f'sys.stdout.write(json.dumps({call}))')
+
+
+for record in ('kept', 'missing', 'broken'):
+    ws = Folder('restart-' + record)
+    ws.put('a.txt', b'1')
+    ws.put('b.txt', b'1')
+    ws.put('nguoi.txt', b'1')
+    ws.put('mat.txt', b'1')
+    point = ws.mark()
+    cc.ghi_nhan_hoat_dong(ws.sid, ws.put('a.txt', b'2'))
+    ws.put('b.txt', b'2')  # by a command, so only the time speaks for it
+    (ws.path / 'mat.txt').unlink()
+    cc.ghi_nhan_hoat_dong(ws.sid)
+    later = cc._LAST_ACTIVE[ws.sid] + 60
+    os.utime(ws.put('nguoi.txt', b'nguoi sua'), (later, later))
+    if record == 'missing':  # what a server of version 1.174.0 leaves behind
+        cc._activity_file(ws.sid).unlink()
+    if record == 'broken':
+        cc._activity_file(ws.sid).write_bytes(b'{"active"')
+    out = undo_after_restart(ws, point)
+    left = ws.files()
+    check(f'{record} record: the user edit stays', left['nguoi.txt'] == b'nguoi sua')
+    check(f'{record} record: a deleted file comes back', left.get('mat.txt') == b'1')
+    if record == 'kept':
+        check('Undo works after a restart', left['a.txt'] == b'1' and left['b.txt'] == b'1')
+        redo = undo_after_restart(ws, out['moc_truoc_khi_hoan_tac'])
+        check('and so does undoing it after another one', ws.files()['a.txt'] == b'2')
+    else:
+        check(f'{record} record: changed files stay', left['a.txt'] == b'2')
+        reasons = [entry for entry in out['giu_nguyen'] if 'không còn ghi chép' in entry]
+        check(f'{record} record: the answer says it does not know', len(reasons) == 3)
+ws_file = cc._activity_file('restart-kept')
+cc.don_phien('restart-kept')
+check('the record goes with the session', not ws_file.exists())
+
+# ---- the same answers for an owner who reads English
+import re  # noqa: E402
+
+import localefmt  # noqa: E402
+
+VIETNAMESE = re.compile('[À-ỹ]')
+ws = Folder('english')
+ws.put('a.txt', b'1')
+ws.put('big.csv', BIG)
+ws.put('grow.csv', SMALL)
+ws.put('.gitignore', b'.env\n')
+ws.put('.env', b'k')
+ws.put('late.txt', b'1')
+point = ws.mark()
+ws.put('big.csv', SMALL)
+ws.put('grow.csv', BIG)
+ws.put('.gitignore', b'x\n')
+ws.put('new.bin', BIG)
+cc.ghi_nhan_hoat_dong(ws.sid, ws.put('a.txt', b'2'))
+later = cc._LAST_ACTIVE[ws.sid] + 60
+os.utime(ws.put('late.txt', b'2'), (later, later))
+real_language, localefmt.ngon_ngu_giao_dien = localefmt.ngon_ngu_giao_dien, lambda *args: 'en'
+answers = [str(cc.thay_doi(ws.sid, point)['file']), cc.diff_file(ws.sid, point, 'big.csv')]
+answers.append(cc.diff_file(ws.sid, point, 'a.txt'))
+cc._git = broken_git
+answers.append(ws.undo(point)['loi'])
+cc._git = real_git
+out = cc.khoi_phuc(ws.sid, point)
+answers += out['giu_nguyen']
+answers += [cc.danh_sach(ws.sid)[0]['ly_do'], cc._quet(str(Path.home()))[2]]
+localefmt.ngon_ngu_giao_dien = real_language
+said = [text.replace('đĩa đầy', '') for text in answers]
+check('nothing Vietnamese is left in English answers', not any(map(VIETNAMESE.search, said)))
+check('every untouched file has its reason', len(out['giu_nguyen']) == 5)
+check('Vietnamese stays Vietnamese', 'quá lớn' in cc.thay_doi(ws.sid, point)['file'][-1]['vi_sao'])
+pairs = [*cc._NOT_HELD.values(), *cc._CANNOT_SAVE.values(), cc._CHANGED_LATER, cc._NO_RECORD]
+check(
+    'every reason exists in both languages',
+    all(VIETNAMESE.search(vi) and not VIETNAMESE.search(en) for vi, en in [*pairs, cc._OLD_POINT]),
+)
+
 # ---- the second tool call of a turn waits for the point
 ws = Folder('waits')
 ws.put('a.txt', b'1')
@@ -518,6 +615,260 @@ first_call.join(30)
 other.join(30)
 cc._capture = real_capture
 check('a second change of the same turn waits for the point', order == ['point', 'second'])
+
+# ---- a file that goes back stays the same file: owner, permissions, and whoever holds it open
+ws = Folder('same-file')
+log, settings = ws.put('app.log', b'one\n'), ws.put('settings.cfg', b'old\n')
+if os.name == 'nt':
+    subprocess.run(['icacls', str(settings), '/grant', '*S-1-1-0:(R)'], capture_output=True)
+else:
+    settings.chmod(0o640)
+    if os.geteuid() == 0:
+        os.chown(settings, 12345, 12345)
+
+
+def identity(path):
+    info = os.stat(path)
+    rights = b''
+    if os.name == 'nt':
+        rights = subprocess.run(['icacls', str(path)], capture_output=True).stdout
+    return info.st_ino, info.st_uid, info.st_gid, info.st_mode, rights
+
+
+was = identity(settings)
+point = ws.mark()
+ws.put('app.log', b'one\ntwo\n')
+ws.put('settings.cfg', b'new\n')
+still_open = open(log, 'ab')  # a program that keeps its log open
+out = ws.undo(point)
+still_open.write(b'later\n')
+still_open.close()
+check('both files went back', sorted(out['da_tra']) == ['app.log', 'settings.cfg'])
+check('a line written later through an open handle is in the file', log.read_bytes() == b'one\nlater\n')
+check('owner, mode and permissions are as before', identity(settings) == was)
+
+if os.name != 'nt':
+    script = ws.put('run.sh', b'#!/bin/sh\n')
+    script.chmod(0o750)
+    point = ws.mark()
+    script.unlink()
+    ws.undo(point)
+    check('a file that comes back is runnable again', os.stat(script).st_mode & 0o100 != 0)
+
+# ---- a SQLite database: one left open keeps working, one in use is not touched
+import sqlite3  # noqa: E402
+
+ws = Folder('sqlite')
+quiet = sqlite3.connect(ws.path / 'quiet.db')
+quiet.execute('create table t(x)')
+quiet.execute('insert into t values (1)')
+quiet.commit()
+busy = sqlite3.connect(ws.path / 'busy.db')
+busy.execute('pragma journal_mode=wal')
+busy.execute('create table t(x)')
+busy.execute('insert into t values (1)')
+busy.commit()
+point = ws.mark()
+quiet.execute('insert into t values (2)')
+quiet.commit()
+busy.execute('insert into t values (2)')
+busy.commit()
+busy.execute('pragma wal_checkpoint(FULL)').fetchall()
+out = ws.undo(point, an_toan=False)
+try:
+    quiet.execute('insert into t values (3)')
+    quiet.commit()
+    writable = True
+except sqlite3.Error as problem:
+    print('     ' + str(problem))
+    writable = False
+quiet.close()
+reader = sqlite3.connect(ws.path / 'quiet.db')
+rows = sorted(row[0] for row in reader.execute('select x from t'))
+reader.close()
+check('a database left open went back and still takes writes', writable and rows == [1, 3])
+reasons = [entry for entry in out['giu_nguyen'] if entry.startswith('busy.db ')]
+check('a database in use is left alone, with the reason', bool(reasons) and 'SQLite' in reasons[0])
+rows = sorted(row[0] for row in busy.execute('select x from t'))
+sound = busy.execute('pragma integrity_check').fetchone()[0]
+busy.close()
+check('and its data is whole', rows == [1, 2] and sound == 'ok')
+
+# ---- a file saved while the Undo was reading the store is seen at the last moment
+ws = Folder('last-moment')
+ws.put('a.txt', b'1')
+point = ws.mark()
+ws.put('a.txt', b'2')
+ws.put('new.txt', b'n')
+real_blob = cc._blob
+
+
+def editor_saves_meanwhile(blob):
+    copy = real_blob(blob)
+    if copy == b'2':
+        ws.put('a.txt', b'saved a moment ago')
+    if copy == b'n':
+        ws.put('new.txt', b'typed a moment ago')
+    return copy
+
+
+cc._blob = editor_saves_meanwhile
+out = ws.undo(point, an_toan=False)
+cc._blob = real_blob
+left = ws.files()
+check('an edit that lands right before the write is kept', left['a.txt'] == b'saved a moment ago')
+check('an edit that lands right before the removal is kept', left.get('new.txt') == b'typed a moment ago')
+check('and both files are named', named(out, 'a.txt') and named(out, 'new.txt'))
+
+# ---- a write that fails halfway
+ws = Folder('halfway')
+ws.put('a.txt', b'at the point\n')
+point = ws.mark()
+ws.put('a.txt', b'PRESENT, and longer than before\n')
+real_pour, calls = cc._pour, []
+
+
+def disk_fills_up(handle, content):
+    calls.append(len(content))
+    if len(calls) in failing:
+        handle.seek(0)
+        handle.write(content[:4])
+        handle.flush()
+        raise OSError(28, 'No space left on device')
+    real_pour(handle, content)
+
+
+cc._pour, failing = disk_fills_up, {1}
+out = ws.undo(point, an_toan=False)
+check('a failed write leaves the file as it was', ws.files()['a.txt'] == b'PRESENT, and longer than before\n')
+check('and names it', named(out, 'a.txt') and not out['da_tra'])
+calls.clear()
+failing = {1, 2}
+out = ws.undo(point, an_toan=False)
+cc._pour = real_pour
+told = [entry for entry in out['giu_nguyen'] if entry.startswith('a.txt ')]
+check('a file left half written is named, with where its copy is', bool(told) and 'mốc an toàn' in told[0])
+ws.undo(out['moc_truoc_khi_hoan_tac'], chi_file='a.txt')
+check('the safety point brings it back whole', ws.files()['a.txt'] == b'PRESENT, and longer than before\n')
+
+# ---- the server dies in the middle of an Undo
+ws = Folder('crash')
+ws.put('a.txt', b'at the point\n')
+point = ws.mark()
+ws.put('a.txt', b'PRESENT, and longer than before\n')
+dying = (
+    'import os, sys\n'
+    'from _paths import SERVER\n'
+    'import coding_checkpoint as cc\n'
+    'def power_cut(handle, content):\n'
+    '    handle.seek(0); handle.write(content[:4]); handle.flush(); os._exit(7)\n'
+    'cc._pour = power_cut\n'
+    'cc.khoi_phuc(sys.argv[1], sys.argv[2], False)\n'
+)
+died = subprocess.run(
+    [sys.executable, '-c', dying, ws.sid, point], cwd=str(Path(__file__).parent), capture_output=True
+)
+check('the Undo was cut in the middle of a file', died.returncode == 7 and ws.files()['a.txt'].startswith(b'at tENT'))
+newest = cc.danh_sach(ws.sid)[0]
+check('the list of points says which file may be half written', '"a.txt"' in newest['ly_do'])
+ws.undo(newest['id'])
+check('and that point brings it back whole', ws.files()['a.txt'] == b'PRESENT, and longer than before\n')
+check('the note is cleared once told', not list((cc.GOC / 'undoing').glob('*.json')))
+
+# ---- a long Undo of one folder holds up nobody else
+slow, quick = Folder('slow-folder'), Folder('quick-folder')
+slow.put('a.txt', b'1')
+quick.put('q.txt', b'1')
+point = slow.mark()
+slow.put('a.txt', b'2')
+real_walk, inside, let_go, finished = cc._quet, threading.Event(), threading.Event(), []
+
+
+def long_walk(folder):
+    if Path(folder).name == 'slow-folder':
+        inside.set()
+        let_go.wait(60)
+    return real_walk(folder)
+
+
+def other_session():
+    cc.luot_moi(quick.sid)
+    cc.ghi_nhan_hoat_dong(quick.sid, quick.path / 'q.txt')
+    finished.append(cc.tao_neu_can(quick.sid, str(quick.path), 'test'))
+    finished.append(len(cc.danh_sach(quick.sid)))
+
+
+cc._quet = long_walk
+undoing = threading.Thread(target=slow.undo, args=(point,))
+undoing.start()
+inside.wait(20)
+elsewhere = threading.Thread(target=other_session)
+elsewhere.start()
+elsewhere.join(30)
+check('another folder gets its point while an Undo is busy', finished == ['', 1] and undoing.is_alive())
+let_go.set()
+undoing.join(60)
+elsewhere.join(60)
+cc._quet = real_walk
+check('and the Undo ends well', slow.files()['a.txt'] == b'1')
+
+order = []
+
+
+def cleanup_job():
+    with cc._STORE.alone():
+        order.append('cleanup')
+
+
+with cc._STORE.shared():
+    cleanup = threading.Thread(target=cleanup_job)
+    cleanup.start()
+    cleanup.join(0.3)
+    order.append('snapshot done')
+cleanup.join(30)
+check('the cleanup waits for a snapshot under way', order == ['snapshot done', 'cleanup'])
+
+hub_lines = (Path(SERVER) / 'mcp_hub.py').read_text(encoding='utf-8').splitlines()
+on_the_loop = [
+    line for line in hub_lines if line.strip().startswith(('self.touched(', 'notice = self.checkpoint('))
+]
+check('the chat tools reach restore points from a thread only', not on_the_loop)
+
+# ---- folders a tool rebuilds stay named in the store's exclude file, for NAOTA up to 1.174.0
+ws = Folder('rebuilt')
+ws.put('a.txt', b'1')
+ws.mark()
+rebuilt = ['build/x.js', 'dist/x.js', 'node_modules/a/b.js', 'venv/x.py']
+check('build, dist, node_modules and venv are excluded', cc._ignored_among(str(ws.path), rebuilt) == set(rebuilt))
+
+# ---- a point from an older NAOTA under "* text=auto" holds CRLF files with LF ends
+ws = Folder('old-point')
+ws.put('untouched.txt', b'1\n2\n')
+ws.put('changed.txt', b'old\n')
+point = ws.mark()
+ledger = cc._load_ledger()
+entry = ledger[ws.sid][-1]
+tree = cc._git(['rev-parse', entry['commit'] + '^{tree}'], str(ws.path)).decode().strip()
+entry['commit'] = cc._git(['commit-tree', tree, '-m', 'older'], str(ws.path)).decode().strip()
+cc._git(['update-ref', entry['ref'], entry['commit']], str(ws.path))
+cc._save_ledger(ledger)
+ws.put('untouched.txt', b'1\r\n2\r\n')  # what the disk held all along
+ws.put('changed.txt', b'new\n')
+listed = [row['file'] for row in cc.thay_doi(ws.sid, point)['file']]
+out = ws.undo(point, an_toan=False)
+check('a file nobody changed is not listed', listed == ['changed.txt'])
+check('and keeps its line ends', ws.files()['untouched.txt'] == b'1\r\n2\r\n')
+check('while a real change goes back', ws.files()['changed.txt'] == b'old\n' and out['da_tra'] == ['changed.txt'])
+
+# ---- NAOTA 1.174 keeps its list in so.json: it is read once, and new points stay out of it
+listed_before = cc.SO.read_bytes()
+cc.SO_CU.write_bytes(listed_before)
+cc.SO.unlink()
+known = [row['id'] for row in cc.danh_sach('old-point')]
+ws.put('changed.txt', b'after the upgrade\n')
+fresh = ws.mark()
+check('points made by 1.174 are still listed', known and set(known) <= {r['id'] for r in cc.danh_sach('old-point')})
+check('a new point is not written where 1.174 looks', cc.SO_CU.read_bytes() == listed_before and fresh not in known)
 
 # ---- an unreadable ledger is set aside, not silently replaced
 cc.SO.write_text('{hỏng', encoding='utf-8')

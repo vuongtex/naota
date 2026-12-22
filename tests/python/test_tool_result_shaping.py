@@ -1042,8 +1042,8 @@ check(
     refused[:120],
 )
 check(
-    "...although the hub's permission class alone would have let it through",
-    mcp_catalog.classify(SHOP, 'trigger_sync', {}) == 'read'
+    '...and the hub counts it as a write as well',
+    mcp_catalog.classify(SHOP, 'trigger_sync', {}) == 'write'
     and not tool_result_tools.is_plain_read({'conn': CONN, 'tool': 'trigger_sync'}, {}),
 )
 _calls.clear()

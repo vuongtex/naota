@@ -386,7 +386,7 @@ mark_at = hub_src.index('turn_ledger.mark_acted(')
 check(
     'the hub marks a chat turn before any call that is not a read',
     mark_at < hub_src.index('outcome = await once_ledger.run(')
-    and "if cls == 'read':" in hub_src[mark_at - 400 : mark_at],
+    and 'if only_reads:' in hub_src[mark_at - 400 : mark_at],
 )
 import mcp_hub  # noqa: E402
 import once_ledger  # noqa: E402

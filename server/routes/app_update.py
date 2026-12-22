@@ -445,9 +445,7 @@ async def do_update():
 
 
 async def _update_core():
-    """Body of POST /update, shared with `naota_improve op=update` (route handlers are never
-    called as plain functions, see test_handler_khong_goi_truc_tiep). A dict, or a JSONResponse
-    when it refuses."""
+    """Body of POST /update, its only caller. A dict, or a JSONResponse when it refuses."""
     deps = _deps()
     state = deps.read_state()
     phase = state.get("phase")
@@ -462,16 +460,6 @@ async def _update_core():
     if mode != "docker":
         return deps.update_git_checkout(mode, current, newest)
     return await _update_docker(current, newest, state.get("previous_version"))
-
-
-async def self_upgrade_start() -> dict:
-    """`naota_improve op=update`: exactly the Update button's path, its answer as a dict."""
-    outcome = await _update_core()
-    if isinstance(outcome, dict):
-        return outcome
-    with contextlib.suppress(Exception):
-        return json.loads(bytes(outcome.body).decode("utf-8"))
-    return {"ok": False, "error": localefmt.chu("Cập nhật không bắt đầu được.", "The update did not start.")}
 
 
 async def self_upgrade_versions() -> tuple:

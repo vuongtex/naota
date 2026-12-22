@@ -131,17 +131,22 @@ def come_back_s(times_put_off: int) -> float:
 
 # Set by main: sends one sentence to the owner.
 tell_owner = None
-_told = {'owner': False}
+# What the owner has been told since this server started: that work waits, and each reason why the
+# install gave up.
+_told: set[str] = set()
 
 
 def put_off(times_put_off: int) -> float:
     """A job stepped aside because Claude Code is not there yet: the seconds until its next try. The
-    owner hears about it once for all jobs together, not once per job and try."""
-    if not _told['owner']:
-        _told['owner'] = True
+    owner hears that work is waiting once for all jobs together, not once per job and try, and once
+    more when the install gives up, because only then is there a reason and something to do."""
+    stuck = 'stuck: ' + reason('claude') if state('claude') == 'failed' else ''
+    news = stuck or 'waiting'
+    if news not in _told:
+        _told.update((news, 'waiting'))
         try:
             if tell_owner is not None:
-                tell_owner(put_off_text())
+                tell_owner(stuck_text() if stuck else put_off_text())
         except Exception as exc:  # noqa: BLE001 - a notice must never cost the job
             print(f'[claude install] owner notice failed: {type(exc).__name__}: {exc}')
     return come_back_s(times_put_off)
@@ -210,16 +215,27 @@ def not_yet_text() -> str:
 
 
 def put_off_text() -> str:
-    """The one notice about jobs that stepped aside."""
+    """The first notice about jobs that stepped aside, while the install is still going on."""
+    import localefmt
+
+    return localefmt.chu(
+        'Vài việc hẹn giờ đang đợi Claude Code cài xong trên máy chủ. Cài xong thì chúng tự chạy, mỗi việc một lần, bạn không phải làm lại.',
+        'Some scheduled work is waiting for Claude Code to be installed on the server. It runs by itself once that is done, each job once, with nothing to redo.',
+    )
+
+
+def stuck_text() -> str:
+    """The second one: the install gave up for now, why, and what the owner can do."""
     import localefmt
 
     return ' '.join(
         part for part in (
-            localefmt.chu(
-                'Vài việc hẹn giờ đang đợi Claude Code cài xong trên máy chủ. Cài xong thì chúng tự chạy, mỗi việc một lần, bạn không phải làm lại.',
-                'Some scheduled work is waiting for Claude Code to be installed on the server. It runs by itself once that is done, each job once, with nothing to redo.',
-            ),
+            localefmt.chu('Máy chủ chưa cài được Claude Code.', 'The server could not install Claude Code.'),
             blocked_text(),
+            localefmt.chu(
+                'Naota vẫn tự thử lại. Việc hẹn giờ cần Claude được giữ lại, có Claude là tự chạy.',
+                'Naota keeps trying. Scheduled work that needs Claude is kept and runs once Claude is there.',
+            ),
         ) if part
     )
 

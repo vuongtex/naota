@@ -40,7 +40,7 @@ cases = [
     ('escaped quote inside value', 'password="ab\\"cd99" next', 'cd99'),
     ('client_secret any case', 'client_secret=Ab12Cd34Ef56Gh78 ok', 'Ab12Cd34Ef56Gh78'),
     ('colon form', 'pwd: hunter2', 'hunter2'),
-    ('shop partner key', 'partner_key=9f8e7d6c5b4a39281706', '9f8e7d6c5b4a39281706'),
+    ('shop partner key', 'partner_key=71c4be0932fa586dd017', '71c4be0932fa586dd017'),
     (
         'oauth code in callback',
         'https://shop.example/cb?code=4/0AbCdEfGhIjKl&state=1',
@@ -48,8 +48,8 @@ cases = [
     ),
     (
         'signed storage link',
-        'https://files.example/a.pdf?X-Amz-Signature=9f8e7d6c5b4a3928',
-        '9f8e7d6c5b4a3928',
+        'https://files.example/a.pdf?X-Amz-Signature=71c4be0932fa586d',
+        '71c4be0932fa586d',
     ),
     ('argv flag', 'mysql --password=s3cr3t! -h db', 's3cr3t!'),
     ('passphrase', 'passphrase=open-sesame-77', 'open-sesame-77'),
@@ -71,7 +71,7 @@ check(
 keep = [
     'password=self.password',
     'token = os.getenv("SHOP_TOKEN")',
-    'max_tokens=4096 token_count=12 tokens=300',
+    'max_tokens=4096 tokens_left=12 tokens=300',
     'password_reset=abc123x passwordless=true',
     'PWD=/home/shop/app',
     'pwd=~/naota',
