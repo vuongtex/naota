@@ -1,8 +1,18 @@
 <div align="center">
 
-# 🧠 NAOTA
+<img src="../../../dashboard/logo.svg" width="88" alt="Logo NAOTA">
 
-**Một trợ lý AI tự làm việc, thay được bộ não, kèm theo một Second Brain (bộ não thứ hai) ngày càng hiểu bạn hơn. Bạn muốn dùng model nào cũng được: Claude Code, ChatGPT/Codex, Grok Build, Antigravity CLI, OpenRouter, OpenAI, Gemini, Anthropic API, Groq, Ollama. Bạn nói chuyện với nó bằng giọng, và xem kiến thức của mình hiện thành đồ thị.**
+# NAOTA
+
+### Một AI làm việc thay bạn, chạy trên máy của chính bạn, đổi được bộ não lúc nào cũng được. Ghi chú và trí nhớ là của bạn.
+
+Làm bởi **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https://naota.vuong.ai)
+
+[![GitHub stars](https://img.shields.io/github/stars/vuongtex/naota?style=flat&logo=github&label=stars)](https://github.com/vuongtex/naota/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/vuongtex/naota?color=f97316)](https://github.com/vuongtex/naota/commits/main)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)](../../../requirements.txt)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ed?logo=docker&logoColor=white)](https://github.com/vuongtex/naota/pkgs/container/naota)
+[![MCP](https://img.shields.io/badge/tools-Model%20Context%20Protocol-8b5cf6)](https://modelcontextprotocol.io)
 
 <!-- flags:start -->
 <p align="center">
@@ -26,494 +36,344 @@
 
 </div>
 
-> 🌍 Đây là bản hướng dẫn tiếng Việt đầy đủ. Cần xem lướt thì mở trang đầu [README.md](../../../README.md). Bản tiếng Anh đủ ý có ở [README.en.md](../../../README.en.md). Mỗi chức năng có một trang hướng dẫn tiếng Việt riêng trong [docs/](../../README.md).
+> Đây là hướng dẫn đầy đủ bằng tiếng Việt. Trang đầu ngắn gọn nằm ở [README.md](../../../README.md), bản tiếng Anh ở [README.en.md](../../../README.en.md). Hướng dẫn từng chức năng nằm trong [docs/](../../README.md).
 
----
+## Cài đặt
 
-## Để AI của bạn cài hộ
+Chọn dòng hợp với máy của bạn, dán vào cửa sổ lệnh. Một dòng đó làm hết mọi việc.
 
-Cách dễ nhất là nhờ một AI đã có sẵn trên máy. Bạn mở **Claude Code** hoặc **Codex**, gửi cho nó link repo này, rồi nói "cài NAOTA giúp tôi". Nó chỉ cần chạy **một lệnh duy nhất**:
-
-| Máy | Lệnh cài |
+| Máy của bạn | Dán dòng này |
 |---|---|
-| **Windows** | `powershell -ExecutionPolicy Bypass -File install.ps1` |
-| **Linux / macOS** | `chmod +x install.sh && ./install.sh` |
+| **Windows** | `git clone https://github.com/vuongtex/naota.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux hoặc macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
+| **Docker** | `curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml && docker compose up -d` |
 
-Một lệnh đó làm hết các việc sau:
+Ngại gõ lệnh? Mở Claude Code hoặc Codex, đưa nó link repo này rồi nói *"cài NAOTA giúp tôi"*. Nó sẽ chạy đúng dòng đó.
 
-- Cài Python cùng thư viện cần dùng.
-- Cài **bốn bộ não CLI dùng gói thuê bao bạn đã có** (`claude`, `codex`, `agy`, `grok`).
-- Tạo file `.env`.
-- Mở server tại `http://localhost:7777`.
+Cài xong thì mở **http://localhost:7777**. Bộ cài mang về Python, file `.env` và bốn bộ não chạy bằng gói thuê bao bạn có thể đang trả sẵn: `claude`, `codex`, `agy` và `grok`. Bạn đăng nhập từng bộ não ngay trên trang **Chọn Models**. Không phải gõ lệnh nào nữa.
 
-Sau đó bạn vào **trang Models** trên dashboard để đăng nhập từng bộ não. Bạn không phải gõ thêm lệnh nào.
+Muốn có biểu tượng app như mọi phần mềm khác? Bộ cài cho Windows và macOS nằm trong [QUICKSTART.md](../../../QUICKSTART.md).
 
-> ⚠️ Bạn cài thêm một CLI trong lúc Naota đang chạy? Hãy **khởi động lại Naota**. Naota chỉ nhớ PATH (danh sách chỗ tìm chương trình) từ lúc nó mới bật. Vì thế nó không nhìn thấy CLI cài sau.
+> **Nên biết:** Naota đang chạy mà bạn cài thêm một CLI thì phải **khởi động lại Naota**. Chương trình đang chạy chỉ biết PATH của lúc nó mới bật, nên chưa thấy CLI mới cho tới khi bật lại.
 
-<p align="center">
-<img src="../../../docs/assets/diagrams/install-terminal.svg" width="100%" alt="Hình terminal chuyển động: một dòng lệnh cài Python, bốn bộ não CLI dùng gói thuê bao và file .env, rồi báo Naota đã chạy ở http://localhost:7777">
-</p>
-
----
+![Cửa sổ lệnh chạy dòng cài: Python, bốn bộ não chạy bằng gói thuê bao và file .env lần lượt vào máy, rồi NAOTA báo đã chạy ở http://localhost:7777](../../assets/diagrams/install-terminal.svg)
 
 ## Naota là gì?
 
-NAOTA **không chỉ là** một khung chat. Nó là một **AI tự làm việc, chạy trên máy của chính bạn**: máy tính ở nhà hoặc một VPS (máy chủ thuê). Nó đọc và ghi file. Nó gọi công cụ qua MCP (chuẩn chung để AI nối với phần mềm khác). Nó chạy skill, nhận việc làm ngầm và tự lên lịch. Bạn điều khiển mọi thứ trên một **dashboard nghe được giọng nói**. Đi kèm là **Second Brain**: phần trí nhớ và wiki, giữ kiến thức của bạn lâu dài.
+NAOTA không phải một khung chat. Nó là một AI làm ra việc. Nó đọc và ghi file. Nó gọi các dịch vụ bạn đã nối. Nó chạy kỹ năng. Nó nhận việc chạy nền, và tự đặt lịch được.
 
-**Bộ não do bạn chọn, muốn đổi lúc nào cũng được.** Hiện có 15 lựa chọn:
+Bạn dùng nó trên một bảng điều khiển. Gõ chữ hay nói đều được. Phía sau là một **Second Brain**: một thư mục ghi chú, trí nhớ và trang wiki, dày lên sau mỗi lần dùng.
 
-- **Claude Code**, **ChatGPT/Codex**, **Grok Build**, **Antigravity CLI**: dùng luôn gói thuê bao bạn đang trả tiền, không mua API thêm.
-- **OpenRouter, OpenAI API, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama Cloud**: chỉ cần một API key (mã khoá để gọi dịch vụ).
-- **Ollama chạy trên chính máy bạn**: miễn phí.
-- **Bất kỳ địa chỉ nào nói cùng kiểu với OpenAI hoặc Anthropic**: trả theo cách mà nơi đó yêu cầu.
-- **Muse** của Meta, đi qua Muse Gateway: bạn dán cookie tài khoản vào. Đây là cách không chính thức.
+Ba ý chạy xuyên suốt:
 
-<p align="center">
-<img src="../../../docs/assets/diagrams/swappable-brain.svg" width="100%" alt="Hình chuyển động: lõi Naota nằm giữa, các công cụ (MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins) xếp quanh, từng bộ não thay nhau cắm vào mà công cụ nào cũng vẫn sáng">
-</p>
+- **Bạn chọn bộ não, đổi ngày nào cũng được.** Dùng gói Claude, ChatGPT, Grok hay Google bạn đang có, hoặc chỉ cần một API key.
+- **Công cụ đi theo Naota: năng lực nằm ở Naota, không nằm ở model.** Bộ não nào cũng nhận cùng một bộ công cụ. Đổi bộ não không mất gì.
+- **Chỉ dùng số thật.** Nối app bán hàng, quảng cáo, lịch hay email, Naota báo cáo từ đó. Nguồn nào chưa nối thì nó nói thẳng là chưa có, không đoán.
 
-> **Đọc trước khi để gói thuê bao làm việc ngầm.** Anthropic chỉ cho gói Claude Pro/Max dùng Claude Code theo kiểu **cá nhân, thông thường**. Có ba kiểu dùng vượt ra ngoài: chạy ngầm không nghỉ (loop, nhắc hẹn, việc Kanban, chatbot), chạy trên VPS, và nhiều người chung một tài khoản. Khi đó tài khoản có thể **bị khoá**. Tới nay chưa người dùng Naota nào báo gặp chuyện này. Nếu bạn gặp, xin báo cho người làm Naota qua [Issues](https://github.com/vuongtex/naota/issues/new/choose). Naota không đọc token đăng nhập của bạn, nó chỉ gọi đúng chương trình `claude`. Dù vậy, chạy ngầm suốt ngày đêm vẫn không vì thế mà thành đúng luật. Muốn chắc ăn, bạn vào trang **Models** và cho Claude Code chạy bằng **API key**. Hoặc bạn giao **model làm việc ngầm** cho một hãng khác. Gói của xAI cũng nên cẩn thận như vậy. Xem thêm `server/claude_auth.py`.
+![Một câu chat đi vào NAOTA, NAOTA chọn cách nhẹ nhất để xong việc: trả lời thẳng, xếp một việc, tạo agent, workflow, nhắc hẹn hay vòng lặp](../../assets/diagrams/chat-to-action.svg)
 
-> Ý chính của Naota: **sức mạnh nằm ở Naota, không nằm ở model.** Bộ não nào cũng được phát cùng một bộ đồ nghề, qua một trạm nối chung tên là MCP Hub. Trong đó có: các MCP bạn đã nối, công cụ đọc ghi brain, skill, việc Kanban, agent, workflow, loop và nhắc hẹn. Bộ não dùng API cũng có dòng lệnh thật (`naota_terminal`) và tìm, đọc được trang web. Chỉ các bộ não CLI mới làm thêm được hai việc: chia việc cho nhiều trợ lý phụ chạy cùng lúc, và nối tiếp một phiên cũ. Bạn đổi Claude sang Gemini thì Naota không mất chức năng nào khác.
+## Việc của bạn vẫn là của bạn
 
-<p align="center">
-<img src="../../../docs/assets/diagrams/chat-to-action.svg" width="100%" alt="Hình chuyển động: một tin nhắn đi vào Naota, Naota chọn công cụ nhẹ nhất đủ làm xong, từ trả lời luôn, xếp việc, tới tạo agent, workflow, nhắc hẹn hoặc loop">
-</p>
+Phần lớn app AI giữ lại mọi thứ bạn dựng bên trong nó. Lịch sử chat, trí nhớ về bạn, hướng dẫn riêng và các tự động hoá đều nằm trên máy chủ của hãng. Có model tốt hơn ở chỗ khác thì bạn phải làm lại từ đầu. Hãng tăng giá hay bỏ model thì bạn không có đường lùi.
 
-Bạn nối **các kết nối** của mình vào: phần mềm bán hàng (POS), quảng cáo, lịch, email, Zalo, ghi chú... Naota tự thấy chúng. Rồi nó **kể cho bạn nghe chuyện kinh doanh và chuyện đời** bằng số thật, giọng như người.
+NAOTA làm ngược lại. Model là đồ thuê. Bộ não là của bạn. Mọi thứ bạn dựng là file trên ổ đĩa của bạn:
 
-### Cái bẫy không ai báo trước: bị giữ chân ở một hãng AI
-
-Giả sử bạn dùng một app AI ngày nào cũng dùng, suốt một năm. Giờ mở ra xem trong đó đã dồn lại những gì:
-
-- **Cả trăm cuộc nói chuyện**, có những quyết định và bối cảnh bạn đã cùng nó nghĩ ra.
-- **Những gì nó nhớ về bạn**: bạn là ai, làm việc kiểu gì, bán món gì.
-- **Lời dặn riêng, trợ lý riêng, dự án**: những thứ bạn ngồi sửa nhiều giờ mới vừa ý.
-- **Việc tự động và agent** chỉ chạy được trên đúng app đó.
-
-Tất cả nằm trên máy chủ của hãng, cất theo kiểu của hãng. Rồi một hãng khác tung ra model hay hơn. Bạn thử được, nhưng không mang đồ cũ qua được. App mới không biết bạn là ai. Lời dặn cũ không theo sang. Lịch sử bị bỏ lại phía sau. Có hãng cho tải dữ liệu về, nhưng thường đó chỉ là một mớ tin nhắn cũ. Công cụ khác không dùng nó làm trí nhớ được.
-
-Vậy là bạn ở lại. Không phải vì model cũ vẫn hay nhất. Mà vì đi là phải bắt đầu lại từ số không. Tới khi hãng tăng giá, bớt lượt dùng, khai tử model hay khoá tài khoản, bạn không còn đường nào khác.
-
-### Naota đảo lại: model là đi thuê, bộ não là của bạn
-
-Với Naota, model chỉ là một bộ phận thay ra thay vào. Mọi thứ bạn gây dựng đều ở trong tay bạn, là file bạn tự mở ra đọc được:
-
-| Thứ bạn gây dựng | Nằm ở đâu | Kiểu file |
+| Bạn tích luỹ | Cất ở đâu | Dạng file |
 |---|---|---|
-| **Các cuộc nói chuyện** | `conversations.db` trên máy hoặc VPS của bạn, chung một chỗ dù bộ não nào trả lời | SQLite, tìm được theo chữ |
-| **Điều Naota nhớ về bạn** | Thư mục `memory/` trong brain: file `MEMORY.md`, cộng mỗi điều nhớ là một file | Markdown |
-| **Kiến thức** | Hai thư mục Wiki và Sources trong brain | Markdown, mở bằng Obsidian được |
-| **Kỹ năng (skill)** | `skills/<tên>/SKILL.md` | Markdown |
-| **Agent và workflow** | `agents/*.md`, `workflows/*.md` | Markdown có phần đầu khai báo |
-| **Loop và nhắc hẹn** | `Naota/loops/*.md`, `Naota/reminders.json` | Markdown, JSON |
+| Lịch sử trò chuyện | `conversations.db` trên máy hay VPS của bạn, mọi bộ não dùng chung | SQLite, tìm được toàn văn |
+| Trí nhớ về bạn | `memory/` trong brain: `MEMORY.md` và mỗi điều nhớ một file | Markdown |
+| Tri thức | Thư mục Wiki và Sources của brain | Markdown, Obsidian mở được |
+| Kỹ năng | `skills/<tên>/SKILL.md` | Markdown |
+| Agent và workflow | `agents/*.md` và `workflows/*.md` | Markdown có front matter |
+| Vòng lặp và nhắc hẹn | `Naota/loops/*.md` và `Naota/reminders.json` | Markdown và JSON |
 
-Bạn được lợi những gì:
+Nhờ vậy:
 
-- **Ra model mới? Đổi ở trang Models rồi làm tiếp.** Model mới đọc đúng trí nhớ cũ, chạy đúng skill, agent, workflow cũ, gọi đúng các kết nối cũ qua MCP Hub. Không có gì phải chuyển. Không có gì phải làm lại.
-- **Dùng nhiều bộ não một lúc.** Một model giỏi để nói chuyện. Một model rẻ để làm việc ngầm. Một model Ollama trên máy để ghi chép riêng tư. Cả ba cùng làm trên một brain.
-- **Không cần Naota vẫn đọc được.** Brain chỉ là một thư mục file markdown. Mở bằng Obsidian hay phần mềm soạn chữ nào cũng được. Giả sử mai Naota biến mất, kiến thức của bạn vẫn nằm đó, bằng chữ bình thường.
-- **Có lưu từng đời, đem đi đâu cũng được.** Mỗi lần Naota tự học là một lần lưu git (một mốc ghi lại thay đổi). Bấm một cái là quay về. Cả brain còn đồng bộ được lên một kho GitHub riêng tư của bạn, dùng chung giữa laptop và VPS.
-- **Dữ liệu nằm trên máy bạn.** Không có máy chủ Naota nào chen vào giữa. Mỗi câu hỏi chỉ đi tới đúng hãng model bạn đã chọn cho nó. Dùng Ollama trên máy thì dữ liệu không đi đâu cả.
+- **Có model mới thì đổi ở trang Chọn Models rồi làm tiếp.** Bộ não mới đọc cùng trí nhớ, chạy cùng kỹ năng, agent và workflow.
+- **Trộn nhiều bộ não.** Model mạnh để trò chuyện, model rẻ cho việc nền, Ollama trên máy cho ghi chú riêng tư. Tất cả cùng làm trên một brain.
+- **Không có Naota vẫn đọc được.** Đó là markdown thường. Lỡ mai Naota không còn, ghi chú của bạn vẫn nằm đó.
+- **Mọi thay đổi đều hoàn tác được.** Mỗi lần tự học là một commit git. Cả brain đồng bộ được lên repo GitHub riêng tư của bạn, laptop và VPS dùng chung.
+- **Không có máy chủ Naota nào đứng giữa.** Yêu cầu chỉ đi tới đúng hãng model bạn chọn. Dùng Ollama trên máy thì không gì ra khỏi máy.
 
-### So Naota với một chatbot bình thường
+## Các bộ não cắm vào được
 
-| | Chatbot bình thường | **NAOTA** |
-|---|---|---|
-| Bộ não | Gắn chặt một model, mỗi tin nhắn là một lần gọi rời rạc | **Thay được** giữa 15 nhà cung cấp. Bên nào cũng đủ công cụ, MCP, skill và phiên, cả model chạy trên máy bạn qua Ollama |
-| Trí nhớ | Xong phiên là quên | **Second Brain sống**: nhớ bạn và dày thêm sau mỗi lần nói chuyện |
-| Số liệu | Tự bịa, hoặc không có | **Số thật** lấy từ các kết nối bạn nối vào (bán hàng, quảng cáo, lịch, email, nhắn tin) |
-| Làm việc | Trả lời xong rồi ngồi chờ | **Loop chạy ngầm, nhắc hẹn và hàng việc do AI tự lo**, làm xong thì báo bạn |
-| Giao diện | Một khung chat | Dashboard, đồ thị kiến thức, **nói chuyện không cần chạm tay**, Telegram, Slack, WhatsApp, Zalo, dòng lệnh |
-| Công sức của bạn | Nằm trên máy chủ của hãng, cất theo kiểu của hãng | **File bình thường trên máy bạn**: lịch sử, trí nhớ, skill, agent, workflow đều theo bạn sang model mới |
-| Chạy ở đâu | Trên máy chủ của người khác | **Bạn tự chạy**: [Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) bấm một lần, Docker, hoặc VPS nào cũng được |
+Hiện NAOTA chạy được với **15 nhà cung cấp**. Bạn chọn ở trang **Chọn Models**.
 
-> 💡 **Cách Naota giữ kiến thức:** ghi chú thô được Naota *chép một lần* sang Wiki. Sau đó, mỗi khi có nguồn mới, nó *cập nhật tiếp* trang Wiki đó. Kiến thức **dồn dần lên**, không phải lần nào cũng đi tìm lại từ đầu.
+![Lõi NAOTA ở giữa, bộ công cụ bao quanh: MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins. Các bộ não lần lượt cắm vào mà công cụ nào cũng vẫn sáng](../../assets/diagrams/swappable-brain.svg)
 
----
+**Chạy bằng gói bạn đang trả** (không phải mua API key):
 
-## ✨ Naota làm được gì
+- **Claude Code**: gói Claude của bạn, hoặc API key Anthropic nếu muốn.
+- **ChatGPT qua Codex**: gói ChatGPT của bạn.
+- **Grok Build**: gói SuperGrok hoặc X Premium+.
+- **Antigravity CLI**: gói Google của bạn, cùng danh sách model với Antigravity IDE, có cả model Claude.
 
-<p align="center">
-<img src="../../../docs/assets/diagrams/second-brain-grows.svg" width="100%" alt="Đồ thị kiến thức chuyển động: ghi chú và đường nối hiện ra từng cái, Second Brain lớn dần từ vài ghi chú lên hơn một nghìn">
-</p>
+**Chỉ cần API key:** OpenRouter (hàng trăm model sau một key), OpenAI API, Anthropic API, Google Gemini, Groq, DeepSeek và Ollama Cloud.
 
-- 🎙️ **Nói chuyện không cần chạm tay**: bạn nói, Naota nghe rồi đáp lại bằng giọng. Giọng đọc lấy từ Edge TTS (miễn phí, dùng sẵn), OpenAI hoặc ElevenLabs.
-- 🌌 **Đồ thị kiến thức**: các ghi chú trong brain hiện thành một mạng lưới, nối nhau bằng `[[wikilink]]`. Hình vẽ nhẹ, mất mạng vẫn xem được.
-- 💬 **Phiên trò chuyện**: lưu lại, mở lại, và **tìm theo chữ** trong mọi cuộc nói chuyện cũ. Phiên dài được rút gọn thành bản tóm tắt, không bị cắt mất phần đầu.
-- 🗂️ **Quản lý file**: xem các thư mục, **sửa ngay file `.md`/`.txt`** trên trình duyệt, tìm file theo tên hoặc theo nội dung, tải lên và tải xuống.
-- 🧩 **Kỹ năng (skill)**: xếp theo nhóm, tìm kiếm, **bật hoặc tắt từng cái**, thêm, sửa, xoá, xuất và nhập cả gói. Skill mới được Naota tự xếp vào nhóm hợp.
-- 🧰 **Plugin**: bỏ vào một thư mục Python là có thêm **công cụ hoặc hook gốc** cho MỌI bộ não, không phải đụng vào lõi.
-- 🤖 **Agent và workflow**: tạo trợ lý chuyên một việc, có trí nhớ riêng. Nối chúng thành chuỗi nhiều bước, có bước tự kiểm tra.
-- ♻️ **Việc lặp lại và nhắc hẹn**: nhiều loop chạy ngầm cùng lúc. Mỗi loop làm đúng việc bạn đã tả, rồi tự kiểm lại kết quả. Nhắc hẹn đặt theo giờ cố định, theo khoảng thời gian, hoặc theo cron (cách ghi lịch lặp).
-- 🗃️ **Việc (Kanban)**: bạn nói một mục tiêu bằng lời thường. AI tự ghi rõ đầu việc, chọn ai làm, cho chạy ngầm. Nó chỉ gọi bạn khi có chuyện lạ.
-- 🧠 **Tự học**: sau mỗi cuộc nói chuyện, Naota tự lọc ra điều cần nhớ, viết vào Wiki và thành kỹ năng. Mỗi lần học là một lần lưu git, nên **bấm một cái là bỏ được**.
-- 🔌 **Kho kết nối nhiều tài khoản**: Pancake POS, Zalo, quảng cáo Meta, Google, TikTok, Google Workspace, Slack, Webcake, Substack... Một dịch vụ nối được nhiều tài khoản. Mỗi tài khoản có mức quyền riêng. Việc nào vượt quyền thì Naota **chặn đứng**.
-- 📱 **Telegram và Zalo**: nhắn hỏi Naota qua Telegram. Đọc, tìm tin cũ và gửi tin Zalo qua MCP của `naota-zalo`, công cụ Zalo do Naota tự làm.
-- 💬 **Slack và WhatsApp**: chat với Naota, và đặt bot trả lời khách trên Slack (không cần tên miền) và WhatsApp (dùng API chính thức của Meta). Cách cài xem ở [docs/29](../../../docs/29-slack-whatsapp.md).
-- 🎨 **Vẽ ảnh** bằng gói ChatGPT bạn đã đăng nhập, không cần API key riêng.
-- 📊 **Mức dùng**: Naota tự đếm token và tiền theo từng ngày, từng nhà cung cấp. Phần bạn tự gõ và phần Naota tự chạy ngầm được tính riêng.
-- ⇅ **Sao lưu brain lên GitHub**: đồng bộ hai chiều mọi brain lên một kho riêng tư, dùng chung giữa máy ở nhà và VPS.
-- 🔄 **Đổi bộ não không mất chức năng**: Claude Code, ChatGPT (Codex), Grok Build, Antigravity CLI, OpenRouter, OpenAI API, Google Gemini, Anthropic API, Groq và các cách khác. Bạn đổi ở trang **Models**, bấm một cái là xong. Bộ não nào cũng gọi được MCP của Naota, công cụ file trong brain và skill.
-- 🌍 **Nói tiếng gì cũng được**: bạn viết bằng tiếng nào, Naota trả lời bằng tiếng đó. Giao diện có sẵn tiếng Anh và tiếng Việt.
-- 🔐 **Yên tâm khi đưa lên VPS**: chạy công khai thì tự đòi đăng nhập, chặn người lạ chiếm tài khoản, giới hạn số lần đoán mật khẩu, chặn CSRF, mã hoá các khoá bí mật trong file cấu hình.
+**Đường khác:** Ollama chạy ngay trên máy bạn (miễn phí), mọi endpoint nói chuẩn OpenAI hoặc Anthropic, và Muse của Meta qua Muse Gateway (đường không chính thức, dán cookie tài khoản).
 
+Bộ não nào cũng dùng được các kết nối, đọc ghi brain, chạy kỹ năng, xếp việc, tạo agent, workflow, vòng lặp và nhắc hẹn. Bộ não API có dòng lệnh thật và tìm web qua công cụ riêng của Naota. Bộ não CLI có thêm dòng lệnh gốc, công cụ web, tác tử phụ chạy song song, và nối lại được phiên cũ.
 
-<p align="center">
-<img src="../../../docs/assets/diagrams/background-work.svg" width="100%" alt="Bảng Kanban chuyển động lúc đêm: việc tự đi từ Queued qua Running, Review rồi tới Done, sáng ra có báo cáo gửi về Telegram">
-</p>
+> ⚠️ **Trước khi cho gói thuê bao chạy việc suốt ngày.** Anthropic bán gói Claude Pro và Max cho việc dùng cá nhân bình thường. Chạy nền liên tục (vòng lặp, nhắc hẹn, hàng đợi việc, chatbot), chạy trên VPS, hay nhiều người dùng chung một tài khoản là vượt ra ngoài phạm vi đó. Tài khoản có thể bị khoá, dù tới giờ chưa người dùng Naota nào báo gặp. Nếu bạn gặp, hãy báo qua [Issues](https://github.com/vuongtex/naota/issues/new/choose). Naota không đọc token đăng nhập của bạn, nó chạy đúng chương trình `claude`. Nhưng như vậy vẫn không biến việc chạy 24/7 thành được phép. Muốn yên tâm thì vào trang Chọn Models, cho Claude Code chạy bằng **API key**, hoặc chuyển việc nền sang nhà cung cấp khác. Gói của xAI cũng nên cẩn thận như vậy. Xem `server/claude_auth.py`.
 
----
+## Làm được những gì
 
-## 🚀 Cài đặt
+![Đồ thị tri thức lớn dần: ghi chú và liên kết lần lượt hiện ra, Second Brain đi từ vài ghi chú lên hơn một nghìn](../../assets/diagrams/second-brain-grows.svg)
 
-> ⚠️ **Về an toàn:** bộ não AI của Naota được **làm mọi thứ** trên máy. Nên khi chạy công khai (Docker, VPS, Hostinger), Naota **tự đòi đăng nhập**. Mở app lên là thấy màn hình tạo tài khoản hoặc đăng nhập. Không có mật khẩu thì không ai điều khiển được.
+**Nói chuyện với nó**
 
-> 💻 **Muốn cài lên máy Windows hoặc Mac của bạn?** Naota cài giống mọi phần mềm khác. Nó tự xem máy còn thiếu gì (Git, Python, Node, các bộ não AI), tự cài phần còn thiếu, rồi để lại biểu tượng NAOTA cho bạn bấm mở.
->
-> - **Windows 10/11:** tải [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe) về rồi mở ra.
-> - **macOS 11 trở lên:** mở **Terminal** (vào Launchpad, gõ chữ Terminal). Dán dòng bên dưới vào rồi nhấn Enter. Cài theo cách này thì macOS không hiện lời cảnh báo:
->   ```
->   curl -fsSL https://raw.githubusercontent.com/vuongtex/naota/main/packaging/macos/get-naota.sh | bash
->   ```
->   Thích tải file hơn thì dùng [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg). Bạn sẽ được đúng app đó. File này chưa có chữ ký Apple Developer ID. Lần mở đầu tiên macOS sẽ chặn lại. Khi đó bạn vào **System Settings → Privacy & Security**, rồi bấm **Open Anyway**.
->
-> Hướng dẫn từng bước ở [QUICKSTART.md](../../../QUICKSTART.md).
+- Bạn nói, nó đáp bằng giọng, rảnh cả hai tay. Edge TTS miễn phí và bật sẵn; giọng OpenAI và ElevenLabs cũng dùng được.
+- Cuộc trò chuyện được lưu, mở lại được, tìm được theo từng chữ. Cuộc dài thì được tóm lại chứ không bị cắt.
+- Gọi cùng một Naota từ bảng điều khiển web, Telegram, Slack, WhatsApp, Zalo hay cửa sổ lệnh ([cài Slack và WhatsApp](../../29-slack-whatsapp.md)).
+- Bạn viết tiếng gì nó đáp tiếng đó. Màn hình có tiếng Anh và tiếng Việt.
 
-### Cách 1: Docker Manager của Hostinger (có tên miền và HTTPS) ⚡
+**Ghi nhớ**
 
-> 🛒 **Chưa có VPS?** [Thuê một VPS Hostinger tại đây](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Loại VPS này có sẵn Docker Manager, nên cài Naota chỉ cần bấm một lần. Thuê xong thì quay về làm tiếp các bước bên dưới.
+- Brain là một thư mục markdown có trí nhớ dài hạn, Wiki và nguồn thô (Sources). Obsidian mở được.
+- Đồ thị tri thức cho thấy ghi chú nối nhau qua `[[wikilink]]`. Mất mạng vẫn chạy.
+- Sau mỗi cuộc trò chuyện, Naota ghi lại điều đáng giữ: trí nhớ, trang wiki, kỹ năng. Mỗi lần là một commit git, nên một chạm là hoàn tác.
+- Sao lưu mọi brain lên repo GitHub riêng tư, đồng bộ hai chiều.
 
-Trên VPS Hostinger, bạn mở **Docker Manager → Compose → URL**. Dán **link file dành cho Hostinger** này vào, rồi bấm **Deploy**:
+**Làm việc khi bạn vắng mặt**
+
+- **Việc cần làm**: tả mục tiêu bằng lời thường. AI tự viết rõ đầu việc, chọn người làm, chạy nền, chỉ gọi bạn khi có gì bất thường.
+- **Vòng lặp và nhắc hẹn**: việc chạy theo chu kỳ, theo giờ cố định hay theo lịch cron. Việc nào cũng tự kiểm kết quả.
+- **Agent và workflow**: trợ lý có trí nhớ riêng, nối thành chuỗi bước kiểm lẫn nhau.
+- **Chatbot**: đặt một agent tiếp khách trên Telegram, Slack, WhatsApp, Lark hay Zalo. Tin của khách về chung một hòm thư, bạn vào nói thay lúc nào cũng được.
+
+**Nối công cụ của bạn**
+
+- Một kho kết nối. Một dịch vụ giữ được nhiều tài khoản, mỗi tài khoản một mức quyền, việc nào vượt quyền thì Naota chặn hẳn.
+- Thêm cách làm thành kỹ năng (skill), hoặc thêm công cụ Python thật thành plugin. Bộ não nào cũng dùng được cả hai.
+- Tạo ảnh bằng gói ChatGPT bạn đã đăng nhập.
+- Xem token và chi phí theo ngày, theo nhà cung cấp, tách riêng phần bạn gõ và phần chạy nền.
+
+![Bảng việc trong đêm: thẻ tự đi từ Queued sang Running, Review rồi Done, sáng ra báo cáo đã nằm trên Telegram](../../assets/diagrams/background-work.svg)
+
+**Các phần nối với nhau thế nào**
+
+```mermaid
+flowchart TB
+    In["Bạn: bảng điều khiển, giọng nói, Telegram, Zalo, CLI"] --> Core["Server NAOTA (FastAPI)"]
+    Jobs["Việc, vòng lặp, nhắc hẹn"] --> Core
+    Core --> Pick{"Bộ não nào?"}
+    Pick --> Plans["CLI chạy bằng gói: Claude Code, Codex, Grok Build, Antigravity"]
+    Pick --> Keys["Bộ não API: OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama"]
+    Plans --> Hub["MCP Hub: một bộ công cụ cho mọi bộ não"]
+    Keys --> Hub
+    Hub --> Brain[("Second Brain: trí nhớ, wiki, nguồn")]
+    Hub --> Apps["Dịch vụ của bạn: bán hàng, quảng cáo, lịch, email"]
+```
+
+Server nằm trong `server/`. Bảng điều khiển là HTML, CSS và JavaScript thuần trong `dashboard/`, không có bước build, nên nhẹ trên VPS nhỏ. Chữ trên màn hình nằm trong `dashboard/i18n/`. Mỗi brain là một thư mục trong `brains/<tên brain>/`.
+
+## Các cách cài khác
+
+> 🔒 Bộ não AI có **toàn quyền** trên máy nó chạy. Vì vậy khi NAOTA mở ra internet (Docker, VPS, Hostinger), nó **luôn bắt đăng nhập**. Màn đầu tiên sẽ mời bạn tạo tài khoản hoặc đăng nhập.
+
+### Docker Manager của Hostinger: có tên miền và HTTPS sau một cú bấm
+
+> 🛒 **Chưa có VPS?** [Thuê VPS Hostinger ở đây](https://www.hostinger.com?REFERRALCODE=VUONGTEX). VPS có sẵn Docker Manager nên cài NAOTA chỉ một cú bấm.
+
+Trên VPS, mở **Docker Manager → Compose → URL**, dán link này rồi bấm **Deploy**:
+
 ```
 https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
 ```
-Với file này, ô **Environment** chỉ còn 3 trường phải điền: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, `NAOTA_ADMIN_PASSWORD`.
-Có thêm một trường điền hay không cũng được: `NAOTA_AUTO_UPDATE`. Ghi `true` thì mỗi ngày Naota tự lên bản mới. Bỏ trống thì bạn tự bấm nút cập nhật trong app.
-Những biến kỹ thuật (cổng, thư mục lưu trạng thái, thư mục brain, thư mục chạy) đã được ẩn đi, vì Docker image tự đặt sẵn cho đúng.
 
-`DOMAIN_NAME` giúp Traefik của Hostinger cấp HTTPS (khoá an toàn cho trang web):
-- **Link miễn phí** (không phải mua tên miền): `DOMAIN_NAME=naota.<hostname-vps>.hstgr.cloud`.
-  Hostname xem trong hPanel → VPS, ví dụ `naota.srv1234567.hstgr.cloud`.
-- **Tên miền riêng của bạn:** `DOMAIN_NAME=tenmien.com`. Sau đó trỏ bản ghi DNS loại A về địa chỉ IP của VPS.
+Ô **Environment** chỉ còn 3 trường cần điền: `DOMAIN_NAME`, `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD`. Muốn Naota tự cập nhật mỗi ngày thì thêm `NAOTA_AUTO_UPDATE=true`.
 
-Bấm Deploy xong, đợi chừng 1 tới 3 phút cho chứng chỉ HTTPS được cấp, rồi mở `https://<DOMAIN_NAME>`. VPS không có Traefik (ví dụ máy Ubuntu 26 trống trơn)? Vẫn dùng đúng link trên. Khi cổng 80/443 còn trống, bộ `naota-gateway` (Caddy) đi kèm sẽ tự xin chứng chỉ. Chi tiết và cách sửa lỗi ở [DEPLOY.md](../../../DEPLOY.md).
+`DOMAIN_NAME` giúp Traefik của Hostinger cấp HTTPS:
 
-> Chỉ muốn chạy thử nhanh qua `http://<ip>:7777`, chưa cần tên miền? Dùng `docker-compose.yml` ở Cách 2.
+- **Địa chỉ miễn phí:** `DOMAIN_NAME=naota.<hostname-vps>.hstgr.cloud`. Hostname xem ở hPanel → VPS, ví dụ `naota.srv1234567.hstgr.cloud`.
+- **Tên miền của bạn:** `DOMAIN_NAME=tenmien.com`, rồi trỏ bản ghi A về IP của VPS.
 
-**Ba việc chỉ làm một lần:**
-1. **Cho image GHCR ở chế độ ai cũng tải được:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
-2. **Tạo tài khoản admin**, chọn một trong hai cách:
-   - *Nên làm:* điền sẵn `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` trong ô Environment. Mở app là **đăng nhập được liền**.
-   - *Hoặc:* bỏ trống, rồi mở app **ngay sau khi deploy xong** để tự đặt tên đăng nhập và mật khẩu (từ 8 ký tự trở lên). Lưu ý: lúc chưa có admin, ai mở link đầu tiên sẽ tạo được tài khoản. Vì vậy đừng bỏ trống lâu.
-   - Vào được rồi thì **bật 2FA** (đăng nhập hai lớp), xem [Bảo mật & tài khoản](../../../docs/14-bao-mat-tai-khoan.md).
-3. **Đăng nhập bộ não** ở trang **Models**.
+Chờ một tới ba phút để có chứng chỉ, rồi mở `https://<DOMAIN_NAME>`. VPS Ubuntu trơn không có Traefik vẫn dùng được link đó: `naota-gateway` (Caddy) đi kèm sẽ tự xin chứng chỉ khi cổng 80 và 443 còn trống.
 
-### Cách 2: Docker trên VPS nào cũng được (tải image về, không cần clone)
+Ba việc làm một lần:
 
-> 🛒 **Cần thuê VPS?** [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) cũng chạy được cách này.
+1. **Để image ở chế độ công khai:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
+2. **Tạo admin:** điền `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD`, hoặc mở app ngay khi deploy xong để tự tạo. Chưa có admin thì ai mở link trước sẽ tạo được. Vào rồi thì bật 2FA ([Bảo mật và tài khoản](../../14-bao-mat-tai-khoan.md)).
+3. **Nối một bộ não:** mở trang **Chọn Models** rồi đăng nhập.
+
+Thêm chi tiết: [DEPLOY.md](../../../DEPLOY.md).
+
+### Docker trên VPS bất kỳ, không cần clone
+
+> 🛒 **Cần VPS?** [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) cũng chạy được cách này.
 
 ```bash
-# Máy cần có Docker trước. Nếu chưa có: curl -fsSL https://get.docker.com | sh
+# Cần có Docker. Chưa có thì chạy:  curl -fsSL https://get.docker.com | sh
 mkdir naota && cd naota
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 
-# Đăng nhập Claude một lần (không bắt buộc)
-docker compose run --rm naota claude auth login --claudeai
-# Tải image về rồi cho chạy
-docker compose up -d
+docker compose run --rm naota claude auth login --claudeai   # không bắt buộc: đăng nhập Claude một lần
+docker compose up -d                                          # kéo image về và chạy
 ```
-Mở `http://<ip-vps>:7777`, màn hình tạo tài khoản admin sẽ hiện ra. Hãy đặt tên đăng nhập và mật khẩu (từ 8 ký tự) ngay lập tức, vì ai mở link trước sẽ tạo được admin. Bạn cũng có thể ghi sẵn `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` vào phần biến môi trường. Vào được rồi thì bật 2FA.
 
-Muốn vào từ xa mà chưa có tên miền, xem phần [Vào từ xa](#-vào-từ-xa-vps-không-phải-hostinger) bên dưới.
+Mở `http://<ip-vps>:7777` và đặt ngay tên đăng nhập, mật khẩu admin (từ 8 ký tự). Cũng có thể đặt sẵn `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD`. Sau đó bật 2FA.
 
-### Cách 3: Cài thẳng lên Linux hoặc macOS (không cần Docker)
+Chưa có tên miền mà muốn vào từ ngoài? Chạy `docker compose --profile tunnel up -d`, rồi `docker compose logs tunnel | grep trycloudflare` sẽ in ra một link HTTPS.
+
+### Linux hoặc macOS không dùng Docker
 
 ```bash
 git clone https://github.com/vuongtex/naota.git naota && cd naota
 chmod +x install.sh && ./install.sh
 ```
-Script tự cài Python, Node và bốn bộ não CLI (Claude Code, Codex, Antigravity CLI, Grok Build). Nó tạo venv (môi trường Python riêng), đăng ký một dịch vụ để Naota tự bật khi mở máy, rồi in ra địa chỉ để bạn mở. Nếu thấy báo Claude chưa đăng nhập thì chạy một lần `claude auth login --claudeai`.
 
-> 🍎 **macOS, mở giống một app:** cài xong, bạn bấm đúp vào `NAOTA.app` (hoặc `Start NAOTA.command`). Server sẽ bật và dashboard mở ra. `./install.sh` còn cài để mỗi lần bạn đăng nhập máy, Naota tự bật và tự mở dashboard. Muốn bỏ thì chạy `./bin/naota-autostart.sh uninstall`. Xem thêm [bin/README.md](../../../bin/README.md).
+Script cài Python, Node và các bộ não CLI, tạo venv, cho Naota tự chạy khi bật máy, rồi in ra địa chỉ để mở.
 
-### Cách 4: Windows (máy dùng riêng)
+🍎 **Trên Mac, mở như một app:** bấm đúp `NAOTA.app` (hoặc `Start NAOTA.command`). `./install.sh` còn cho Naota tự chạy và mở bảng điều khiển mỗi lần bạn đăng nhập máy. Muốn tắt: `./bin/naota-autostart.sh uninstall`. Chi tiết ở [bin/README.md](../../../bin/README.md).
 
-**Một lệnh là cài xong:**
+### Windows, trên máy của bạn
 
 ```powershell
 git clone https://github.com/vuongtex/naota.git naota; cd naota
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`install.ps1` làm hết trong một lần chạy:
-
-- Cài Python, venv và thư viện.
-- Cài **đủ bốn bộ não CLI dùng gói thuê bao** (`claude`, `codex`, `agy`, `grok`).
-- Tạo `.env`, dọn trống cổng 7777, rồi bật server.
-- Cuối cùng hiện một bảng cho biết bộ não nào đã dùng được.
-
-Bạn đăng nhập từng bộ não ngay trên **trang Models** của dashboard, không phải gõ lệnh.
-
-Nếu máy không có `winget` để tự cài Python và Node, bạn cài bằng tay trước: Python 3.12 (nhớ đánh dấu ô "Add python.exe to PATH") và Node.js LTS. Xong thì chạy lại lệnh trên.
+`install.ps1` làm trọn một lượt: Python, venv và thư viện, bốn bộ não chạy bằng gói (`claude`, `codex`, `agy`, `grok`), file `.env`, giải phóng cổng 7777 và bật server. Cuối cùng nó in một bảng cho biết bộ não nào đã sẵn sàng. Máy không có `winget` thì tự cài Python 3.12 (nhớ tick "Add python.exe to PATH") và Node.js LTS trước, rồi chạy lại.
 
 ```
-Chạy có cửa sổ, xem log trực tiếp:  setup.bat
-Những lần sau chạy ngầm:            start-naota.vbs   (log ở server\naota.log)
-Tắt:                                stop-naota.bat
-Mở dashboard:                       http://localhost:7777
+Chạy có cửa sổ, xem log tại chỗ:   setup.bat
+Từ lần sau chạy ngầm:              start-naota.vbs   (log ở server\naota.log)
+Dừng:                              stop-naota.bat
+Bảng điều khiển:                   http://localhost:7777
 ```
 
-> ⚠️ **Cài thêm CLI trong lúc Naota đang chạy thì phải khởi động lại Naota** (`stop-naota.bat` rồi `start-naota.vbs`). Naota đang chạy chỉ nhớ PATH từ lúc nó mới bật, nên không thấy CLI vừa cài. Lúc đó trang Models vẫn báo "CLI chưa cài", dù CLI đã có trên ổ đĩa.
+🪟 **Mở như một app:** sau lần chạy đầu, bấm đúp **`NAOTA.bat`**. Server chạy ngầm, bảng điều khiển mở trong **cửa sổ riêng** có ô riêng trên thanh taskbar. Bộ cài cũng cho Naota tự chạy mỗi lần bạn đăng nhập máy. Muốn tắt thì chạy `naota-autostart.bat uninstall` hoặc bấm nút trong Cài đặt.
 
-> 🪟 **Windows, mở giống một app:** sau lần chạy `setup.bat` đầu tiên, từ đó bạn chỉ cần bấm đúp **`NAOTA.bat`**. Server tự chạy ngầm, không hiện cửa sổ đen. Dashboard tự mở trong **một cửa sổ riêng**, không có thanh địa chỉ, có biểu tượng riêng dưới thanh taskbar. Bộ cài còn cho Naota tự bật và mở dashboard mỗi lần bạn đăng nhập máy. Muốn bỏ thì chạy `naota-autostart.bat uninstall`, hoặc bấm nút trong Cài đặt.
+### Nhiều bản Naota trên cùng một VPS
 
-### Chạy nhiều bản Naota trên một VPS (mỗi bản một link)
+Mỗi bản giữ brain, cài đặt và tài khoản riêng. Giữa các bản chỉ khác ba giá trị: `NAOTA_NAME`, `NAOTA_HOST_PORT` và `DOMAIN_NAME`.
 
-Bạn chạy bao nhiêu bản cũng được. Mỗi bản có brain, cài đặt và tài khoản riêng, không dính gì nhau.
-Giữa các bản chỉ cần đổi khác ba giá trị: `NAOTA_NAME`, `NAOTA_HOST_PORT`, `DOMAIN_NAME`.
+- **Hostinger:** deploy `docker-compose.hostinger.yml` thêm một stack nữa và điền ba ô đó.
+- **VPS bạn tự quản:** chạy proxy chung `docker-compose.proxy.yml` một lần cho cả máy. Rồi mỗi bản một thư mục riêng, dùng kèm `docker-compose.multi.yml`. Proxy tự thấy bản mới và tự xin SSL.
+- **Không dùng Docker:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
 
-- **Hostinger:** deploy lại `docker-compose.hostinger.yml` thành thêm một stack nữa, rồi điền ba ô đó.
-- **VPS bạn tự lo:** chạy proxy dùng chung `docker-compose.proxy.yml` **đúng một lần cho cả máy**.
-  Sau đó mỗi bản để trong một thư mục riêng, đi cùng `docker-compose.multi.yml`. Proxy tự nhận ra
-  bản mới và tự xin SSL. Vì vậy thêm bản mới không phải sửa gì ở proxy.
-- **Cài thẳng (không Docker):** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
+Hướng dẫn từng bước nằm trong [DEPLOY.md](../../../DEPLOY.md).
 
-Bỏ trống mấy biến này thì mọi thứ vẫn y như cách cài thường. Hướng dẫn từng bước: **[DEPLOY.md](../../../DEPLOY.md)**.
+## Lần đầu mở Naota
 
-📄 Những cách khác (tunnel có tên với link cố định, tự build từ mã nguồn...) cũng có trong **[DEPLOY.md](../../../DEPLOY.md)**.
+Lần đầu mở NAOTA, một trình hướng dẫn ngắn dẫn bạn qua bốn bước, theo ngôn ngữ của trình duyệt:
 
----
+1. **Tài khoản admin.** Bắt buộc khi chạy công khai, để người lạ không vào được.
+2. **Chọn bộ não.** Đăng nhập một lần bằng gói thuê bao, hoặc dán API key. Thẻ Claude Code có công tắc **Chạy bằng**: gói đang đăng nhập, hoặc API key Anthropic.
+3. **Chọn model.** Sau này đổi nhà cung cấp vẫn giữ đủ mọi tính năng.
+4. **Nối kết nối** nếu muốn. Mở **Kết nối dữ liệu**, chọn dịch vụ, dán key hoặc quét mã QR. Từ đó Naota báo cáo bằng số thật của dịch vụ đó.
 
-## 🎬 Mở Naota lần đầu
+## Đi lại trong app
 
-Lần đầu mở Naota, một trình hướng dẫn sẽ dắt bạn qua bốn bước, bằng đúng ngôn ngữ của trình duyệt:
+Các trang chia thành **6 nhóm** ở phía bên trái màn hình. Mấy trang ít dùng (Terminal, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ) nằm trong mục **Nâng cao** ở menu tài khoản dưới đáy. Trang nào cũng có hướng dẫn trong [docs/](../../README.md).
 
-1. **Tài khoản admin**: đặt mật khẩu. Chạy công khai thì bắt buộc, để người lạ không lọt vào.
-2. **Chọn bộ não**:
-   - Dùng gói thuê bao thì đăng nhập một lần, không cần API key. Claude Code giữ token trong `~/.claude` (trên Docker đây là một volume riêng, nên cập nhật bản mới không bị mất). ChatGPT/Codex đăng nhập luôn trên trang **Models**.
-   - Dùng API key thì chỉ việc dán key của OpenRouter, OpenAI, Gemini hoặc Anthropic.
-   - Ô Claude Code có công tắc **"Chạy bằng"**: chọn gói đang đăng nhập, hoặc API key Anthropic. Hai cách làm được y như nhau. Chỉ khác ai trả tiền và ai chịu rủi ro (xem lời dặn phía trên).
-3. **Chọn model**: mặc định là Claude Code. Bạn đổi sang nhà cung cấp nào trong **Models** cũng được, **không mất chức năng gì**. Chỉ có hai thứ riêng của bộ não CLI: trợ lý phụ chạy cùng lúc và nối tiếp phiên cũ.
-4. **Nối kết nối** (không bắt buộc): mở **Kết nối dữ liệu**, chọn một dịch vụ trong kho, dán key hoặc quét mã QR. Từ lúc đó Naota báo cáo bằng số thật của dịch vụ ấy.
-
----
-
-## 📖 Cách dùng Naota
-
-> 📚 **Hướng dẫn kỹ:** mở thư mục **[docs/](../../../docs/README.md)**. Mỗi trang nói về một chức năng: nằm ở đâu, bấm nút gì, dùng thế nào. Bảng dưới đây là tấm bản đồ nhanh. Cột **Chi tiết** dẫn tới trang hướng dẫn.
-
-Thanh bên trái gom các trang thành **6 nhóm**. Nhóm **Nâng cao** được thu gọn sẵn, bấm vào tên nhóm để mở ra:
-
-| Nhóm | Trang | Để làm gì | Chi tiết |
-|---|---|---|---|
-| **Bộ não** | **Bản đồ bộ não** | Màn hình chính khi mở app: đồ thị kiến thức, khung chat (gõ hoặc nói), cây thư mục brain bên trái. | [Trò chuyện & giọng nói](../../../docs/02-tro-chuyen-va-giong-noi.md) · [Đồ thị tri thức](../../../docs/03-do-thi-tri-thuc.md) |
-| | **Trò chuyện** | Khung chat rộng hết màn hình, có cột lịch sử các cuộc nói chuyện. | [Phiên hội thoại](../../../docs/04-phien-hoi-thoai.md) |
-| | **Tài liệu** | Xem brain, **sửa ngay `.md`/`.txt`**, tìm file theo tên hoặc nội dung, tải lên và tải xuống. | [Quản lý tệp tin](../../../docs/05-quan-ly-tep-tin.md) |
-| | **Ghi nhớ** | Sau mỗi cuộc nói chuyện, Naota tự học vào ghi nhớ, Wiki và kỹ năng; bỏ lại được. | [Tự học](../../../docs/22-tu-hoc.md) |
-| **Đội ngũ** | **Trợ lý** | Nói chuyện với từng trợ lý, chạy quy trình, xem lại những gì đã làm. | [Agents & Workflows](../../../docs/07-agents-va-workflows.md) |
-| | **Team** | Nhiều trợ lý cùng làm chung trong một nhóm chat. | [Agents & Workflows](../../../docs/07-agents-va-workflows.md) |
-| | **Chatbot** | Hộp thư của khách, các bot trả lời khách và kênh của từng bot, gom về một chỗ. | [Chatbot](../../../docs/25-chatbot.md) · [Hội thoại khách](../../../docs/28-hoi-thoai-khach.md) |
-| | **Kỹ năng** | Xếp nhóm, tìm, **bật hoặc tắt**, thêm, sửa, xoá, nhập và xuất skill. | [Skills](../../../docs/06-skills.md) |
-| | **Trình duyệt** | Lướt web ngay trên máy đang chạy Naota. | [Trình duyệt](../../../docs/38-trinh-duyet.md) |
-| **Công việc** | **Việc cần làm** | Việc của Naota (hàng việc do AI tự ghi và tự chạy) và việc của chính bạn. | [Việc (Kanban)](../../../docs/21-viec-kanban.md) · [Việc định kỳ & Nhắc hẹn](../../../docs/08-viec-dinh-ky.md) |
-| | **Văn phòng** | Xem nhân sự số ở từng phòng đang làm gì, chỗ nào đang hỏng. | |
-| **Kết nối** | **Kết nối dữ liệu** | Kho các dịch vụ bên ngoài. Một dịch vụ nối được nhiều tài khoản, có ba mức quyền. | [Kết nối & số liệu](../../../docs/09-mcp-va-so-lieu.md) |
-| | **Chợ ứng dụng** | Trợ lý, kỹ năng, quy trình và công cụ làm sẵn để lấy về dùng. | |
-| | **Kênh của tôi** | Nói chuyện với Naota trên điện thoại qua Telegram, Zalo, Slack, WhatsApp. | [Kênh Telegram](../../../docs/11-telegram.md) · [Kênh Zalo](../../../docs/12-zalo.md) · [Slack và WhatsApp](../../../docs/29-slack-whatsapp.md) |
-| | *(dòng lệnh)* | Cài `pip install naota-cli`, rồi gõ `naota "..."`. Thêm một lối vào nữa, vẫn là cùng một Naota. | [Naota CLI](../../../docs/24-cli-terminal.md) |
-| **Nâng cao** | **Terminal** | **Dòng lệnh thật** của máy đang chạy Naota, mở ngay trong trình duyệt, không cần SSH. | [Terminal](../../../docs/27-tab-code-terminal.md) |
-| | **Plugin** | Thêm công cụ hoặc hook gốc cho mọi bộ não bằng một thư mục Python. | [Plugins](../../../docs/20-plugins.md) |
-| | **Tích hợp** | Webhook và token API để phần mềm khác gọi tới Naota. | [Bảo mật & tài khoản](../../../docs/14-bao-mat-tai-khoan.md) |
-| | **Phiên đăng nhập** | Cookie đăng nhập cất lại để Naota dùng tiếp. | [Kho đăng nhập](../../../docs/33-kho-dang-nhap.md) |
-| | **Link chia sẻ** | Tất cả link công khai đang mở. Muốn thu hồi lúc nào cũng được. | |
-| **Hệ thống** | **Chọn Models** | Model chính, các nhà cung cấp, mức suy nghĩ, model làm việc ngầm. | [Models & engine](../../../docs/10-models-va-engine.md) |
-| | **Cài đặt** | Tình trạng hệ thống, giao diện và brain, giọng nói, thương hiệu, tên miền. | [Bắt đầu & thiết lập](../../../docs/01-bat-dau-thiet-lap.md) |
-| | **Tài khoản** | Đăng nhập, không gian làm việc, bảo mật. | [Bảo mật & tài khoản](../../../docs/14-bao-mat-tai-khoan.md) |
-| | **Cập nhật** | Bản đang chạy và những tính năng mới. | [Khắc phục sự cố](../../../docs/17-khac-phuc-su-co.md) |
-
-Trang **Mức dùng** (token và tiền theo ngày, theo nhà cung cấp, theo nguồn) có hướng dẫn riêng ở [Mức dùng](../../../docs/23-muc-dung-token.md).
-
-**Danh sách đủ mọi trang:** [docs/README.md](../../../docs/README.md). Ở đó còn có [Second Brain: bộ nhớ / Wiki / INGEST](../../../docs/13-second-brain-bo-nho-wiki.md), [Sao lưu brain lên GitHub](../../../docs/18-sao-luu-github.md), [Task & Dataview trong note](../../../docs/19-task-va-dataview.md), [Thương hiệu & tên miền riêng](../../../docs/15-thuong-hieu-ten-mien.md), [Cấu hình .env](../../../docs/16-cau-hinh-env.md).
-
-### Vài việc nên thử
-
-- **Hỏi con số:** *"Hôm nay bán được bao nhiêu, so với hôm qua thì sao?"* Naota gọi đúng kết nối, trả lời bằng số thật và gợi ý nên làm gì.
-- **Đưa kiến thức vào (INGEST):** thả một file hoặc một ghi chú vào. Naota tóm tắt, lấy ra ý chính, ghi vào Wiki và đề xuất việc nên làm.
-- **Giao việc làm ngầm:** mở **Việc cần làm**, nói một mục tiêu bằng lời (ví dụ *"tổng kết bán hàng tuần này, tìm món bán chậm, viết 3 caption để đẩy hàng"*). AI tự ghi rõ đầu việc, cho chạy, rồi gửi kết quả về Telegram.
-- **Đặt lịch:** thêm một *việc lặp* (cứ N phút một lần) hoặc một *nhắc hẹn* (ví dụ 8 giờ 30 mỗi sáng), ngay trong chat hoặc ở trang **Việc định kỳ**.
-- **Dùng giọng nói:** bấm nút micro (hoặc bật chế độ không chạm tay), nói ra, Naota đáp lại bằng giọng.
-
----
-
-## ⚙️ Cấu hình (`.env`)
-
-Mọi dòng đều có thể để trống, Naota vẫn chạy. Bạn chép `env.example` thành `.env`, rồi thêm biến nào mình cần.
-
-File mẫu **chỉ gồm các dòng `TÊN=giá trị`, không có dòng ghi chú nào**. Làm vậy là có chủ ý. Một số nơi deploy (như Docker Manager của Hostinger) tự đọc file cấu hình trong repo. Dòng nào có dấu `=` đều bị coi là một biến. Một dòng ghi chú sẽ biến thành biến tên `#`, và cả bảng Environment báo lỗi đỏ. **Danh sách đủ mọi biến, có giải thích từng cái: [docs/16-cau-hinh-env.md](../../../docs/16-cau-hinh-env.md).**
-
-| Biến | Để làm gì | Mặc định |
+| Nhóm | Các trang | Đọc thêm |
 |---|---|---|
-| `NAOTA_HOST` | Địa chỉ Naota lắng nghe. `127.0.0.1` nghĩa là chỉ máy này dùng; `0.0.0.0` nghĩa là mở ra ngoài | `127.0.0.1` |
+| **Bộ não** | Bản đồ bộ não, Trò chuyện, Tài liệu, Ghi nhớ | [Trò chuyện và giọng nói](../../02-tro-chuyen-va-giong-noi.md) · [Đồ thị tri thức](../../03-do-thi-tri-thuc.md) · [Phiên hội thoại](../../04-phien-hoi-thoai.md) · [Quản lý tệp tin](../../05-quan-ly-tep-tin.md) · [Tự học](../../22-tu-hoc.md) |
+| **Đội ngũ** | Trợ lý, Team, Chatbot, Kỹ năng, Trình duyệt | [Agents và Workflows](../../07-agents-va-workflows.md) · [Chatbot](../../25-chatbot.md) · [Hội thoại khách](../../28-hoi-thoai-khach.md) · [Skills](../../06-skills.md) · [Trình duyệt](../../38-trinh-duyet.md) |
+| **Công việc** | Việc cần làm, Văn phòng | [Việc (Kanban)](../../21-viec-kanban.md) · [Việc định kỳ và nhắc hẹn](../../08-viec-dinh-ky.md) |
+| **Kết nối** | Kết nối dữ liệu, Chợ ứng dụng, Kênh của tôi | [Kết nối và số liệu](../../09-mcp-va-so-lieu.md) · [Telegram](../../11-telegram.md) · [Zalo](../../12-zalo.md) |
+| **Nâng cao** | Terminal, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ | [Terminal](../../27-tab-code-terminal.md) · [Plugins](../../20-plugins.md) · [Kho đăng nhập](../../33-kho-dang-nhap.md) |
+| **Hệ thống** | Chọn Models, Cài đặt, Tài khoản | [Models và engine](../../10-models-va-engine.md) · [Bắt đầu và thiết lập](../../01-bat-dau-thiet-lap.md) · [Bảo mật và tài khoản](../../14-bao-mat-tai-khoan.md) · [Mức dùng](../../23-muc-dung-token.md) · [Naota CLI](../../24-cli-terminal.md) |
+
+Nên xem thêm: [Second Brain: bộ nhớ, Wiki và INGEST](../../13-second-brain-bo-nho-wiki.md) · [Sao lưu lên GitHub](../../18-sao-luu-github.md) · [Task và Dataview trong ghi chú](../../19-task-va-dataview.md) · [Thương hiệu và tên miền riêng](../../15-thuong-hieu-ten-mien.md) · [Khắc phục sự cố](../../17-khac-phuc-su-co.md)
+
+Mấy việc thử ngay ngày đầu:
+
+- **Hỏi số:** *"Doanh thu hôm nay so với hôm qua thế nào?"* Naota hỏi đúng kết nối, trả số thật kèm một hai gợi ý.
+- **Đưa nó một file:** thả vào một tài liệu hay ghi chú. Naota tóm tắt, rút ý chính, ghi vào Wiki và gợi ý bước tiếp.
+- **Giao một việc:** ở trang **Việc cần làm**, bấm **Giao việc cho Naota** rồi viết kiểu *"tổng hợp bán hàng tuần này, tìm hàng bán chậm, soạn ba bài đẩy hàng"*. Nó tự lên kế hoạch, chạy rồi báo lại.
+- **Đặt nhắc hẹn:** *"8h30 sáng các ngày trong tuần, nhắc tôi xem ngân sách quảng cáo"*. Nói trong chat là được; nhắc hẹn hiện trong danh sách việc lặp ở trang Việc cần làm.
+- **Dùng giọng nói:** bấm mic, hoặc bật chế độ rảnh tay, rồi cứ nói.
+
+## Cấu hình trong .env
+
+Để trống mọi dòng thì Naota vẫn chạy. Chép `env.example` thành `.env` rồi chỉ thêm thứ bạn cần. Mọi biến đều có giải thích ở [docs/16-cau-hinh-env.md](../../16-cau-hinh-env.md).
+
+| Biến | Dùng để | Mặc định |
+|---|---|---|
+| `NAOTA_HOST` | Địa chỉ nghe. `127.0.0.1` là chỉ máy này, `0.0.0.0` là mở ra mạng | `127.0.0.1` |
 | `NAOTA_PORT` | Cổng | `7777` |
-| `NAOTA_REQUIRE_LOGIN` | `1` hoặc `0` để buộc bật hay tắt việc đòi đăng nhập (mặc định: bật khi mở ra ngoài) | *(tự chọn)* |
-| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Tạo sẵn admin lúc deploy (nên dùng khi chạy công khai) | - |
-| `NAOTA_ALLOWED_HOSTS` | Thêm tên máy vào danh sách được vào (chống CSRF và DNS-rebinding, hai kiểu tấn công qua trình duyệt) | localhost và tên miền bạn đặt |
-| `NAOTA_SECURE_COOKIE` | Buộc cookie dùng chế độ `Secure`. Chỉ bật khi chắc đường đi có HTTPS từ đầu tới cuối | *(theo tên miền)* |
-| `NAOTA_STATE_DIR` | Chỗ lưu trạng thái (cài đặt, phiên, khoá mã hoá, cấu hình việc định kỳ) | `server/` (Docker: `/data/state`) |
-| `BRAINS_DIR` | Thư mục MẸ chứa tất cả brain | `brains/` (Docker: `/brains`) |
-| `OBSIDIAN_VAULT_PATH` | Vault Second Brain bạn đã có sẵn ở bên ngoài (nếu có) | `vault/` (Docker: `/data/vault`) |
-| `CLAUDE_CWD` | Thư mục dự phòng cho bộ não Claude (chat vẫn chạy trong thư mục brain) | gốc repo |
-| `NAOTA_ENABLE_USER_PLUGINS` | `false` để tắt các plugin bạn tự cài (chúng chạy mã Python thật bên trong server) | *(bật)* |
-| `WATCHTOWER_TOKEN` | Token cho nút "Cập nhật ngay" ở bản Docker | `naota-update` |
-| `TTS_VOICE` / `TTS_RATE` | Giọng đọc và tốc độ đọc (Edge TTS) | `en-US-EmmaMultilingualNeural` / `+5%` |
+| `NAOTA_REQUIRE_LOGIN` | `1` hay `0` để ép bật hay tắt bắt đăng nhập (mặc định bật khi server công khai) | *(tự chọn)* |
+| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Tạo sẵn admin khi deploy | - |
+| `NAOTA_ALLOWED_HOSTS` | Thêm tên máy được chấp nhận (chống CSRF và DNS rebinding) | localhost và tên miền của bạn |
+| `NAOTA_STATE_DIR` | Nơi cất cài đặt, phiên và khoá mã hoá | `server/` (Docker: `/data/state`) |
+| `BRAINS_DIR` | Thư mục chứa mọi brain | `brains/` (Docker: `/brains`) |
+| `NAOTA_ENABLE_USER_PLUGINS` | `false` để tắt plugin bạn tự thêm (chúng chạy mã Python thật trong server) | *(bật)* |
+| `TTS_VOICE` / `TTS_RATE` | Giọng Edge TTS nào đọc, và đọc nhanh cỡ nào | `en-US-EmmaMultilingualNeural` / `+5%` |
 
-Xem đủ các biến: [docs/16 - Cấu hình .env](../../../docs/16-cau-hinh-env.md).
+## Giữ an toàn
 
----
+- Trên server công khai, chưa đăng nhập thì không chức năng nào chạy, vì bộ não có toàn quyền trên máy.
+- 2FA bằng app xác thực, giới hạn số lần đăng nhập sai, mật khẩu từ 8 ký tự, cookie `Secure` khi có HTTPS, phiên hết hạn sau 30 ngày.
+- Yêu cầu ghi đến từ nguồn lạ đều bị từ chối (chống CSRF và DNS rebinding).
+- API key, token OAuth và token bot trong `settings.json` được mã hoá bằng khoá riêng của từng máy.
+- Plugin bạn tự thêm được nạp sẵn, nhưng từng cái vẫn tắt cho tới khi bạn bật trong app. `NAOTA_ENABLE_USER_PLUGINS=false` tắt hết.
+- Mức quyền của kết nối do chính Naota giữ, không phó mặc cho model. Tài khoản chỉ đọc thì không gửi, không trả tiền, không đăng bài được.
 
-## 🔐 Giữ an toàn
+Thấy lỗ hổng bảo mật? Hãy làm theo [SECURITY.md](../../../SECURITY.md) thay vì mở issue công khai.
 
-- Khi chạy công khai, **phải đăng nhập** rồi mới dùng được bất cứ chức năng nào. Lý do: bộ não được làm mọi thứ trên máy.
-- Màn hình lần đầu chỉ hỏi tên đăng nhập và mật khẩu. Trên máy chủ công khai, **lúc chưa có admin, ai mở link trước sẽ tạo được admin**. Nên bạn hãy ghi sẵn admin vào biến môi trường (`NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD`), hoặc tạo tài khoản ngay khi deploy xong. Sau đó **bật 2FA** (TOTP, mã đổi liên tục trên điện thoại).
-- **Giới hạn số lần đăng nhập** (sai nhiều lần thì bị khoá một lúc), mật khẩu từ 8 ký tự, cookie `secure` khi có HTTPS, phiên tự hết hạn sau 30 ngày.
-- **Chặn CSRF và DNS-rebinding**: yêu cầu ghi nào đến từ một trang lạ đều bị từ chối.
-- **Các khoá bí mật được mã hoá** trong `settings.json` (API key, token OAuth, token bot Telegram, token sao lưu). Khoá dùng để mã hoá là khoá riêng của từng máy, nằm ở `NAOTA_STATE_DIR/.secret_key`.
-- **Plugin bạn tự cài được nạp sẵn, nhưng từng cái vẫn tắt cho tới khi bạn tự bật trong app.** Muốn tắt tất cả thì đặt `NAOTA_ENABLE_USER_PLUGINS=false`.
-- **Quyền của từng kết nối do trạm nối giữ, không do model giữ**: tài khoản chỉ được đọc thì không thể dùng để gửi tin, trả tiền hay đăng bài.
-- Vào từ xa thì nên đi qua **HTTPS** (Hostinger `*.hstgr.cloud` hoặc Cloudflare Tunnel). Đừng mở cổng trần ra Internet.
+## Cập nhật
 
-Thấy lỗ hổng bảo mật? Xin làm theo [SECURITY.md](../../../SECURITY.md), đừng mở issue công khai.
+Trong app, bấm số phiên bản ở đáy cột bên trái để mở **Cập nhật**, rồi bấm **Cập nhật ngay**. Có thanh tiến trình, và quay về bản cũ được nếu bản mới có vấn đề. Trên VPS: `cd naota && ./update.sh` kéo image mới về rồi khởi động lại. Dữ liệu trong volume vẫn giữ nguyên.
 
----
-
-## 🔄 Lên bản mới
-
-Trong app: bấm ô tài khoản ở cuối thanh bên, mở **Cập nhật**, rồi bấm **⬆ Cập nhật ngay** nếu máy của bạn hỗ trợ. Có thanh chạy cho biết tiến độ, và có nút quay về bản cũ nếu bản mới bị lỗi.
-
-```bash
-# Trên máy của bạn, sau khi sửa code: đẩy lên GitHub, CI tự build image mới lên GHCR
-git add -A && git commit -m "..." && git push
-
-# Trên VPS: tải image mới và khởi động lại (dữ liệu trong volume vẫn còn nguyên)
-cd naota && ./update.sh
-```
-
-## 🌐 Vào từ xa (VPS không phải Hostinger)
-
-Chưa có tên miền mà vẫn muốn vào từ xa thì bật tunnel. Lệnh thứ hai in ra một link HTTPS:
-
-```bash
-docker compose --profile tunnel up -d
-# Tìm dòng chứa link https://xxx.trycloudflare.com
-docker compose logs tunnel | grep trycloudflare
-```
-
----
-
-## 🏗️ Naota hoạt động thế nào
-
-Một yêu cầu đi qua những chặng sau:
-
-- **Lối vào:** trình duyệt (giọng nói và đồ thị), Telegram, Zalo và các kênh bot, dòng lệnh Naota CLI.
-- **Server:** FastAPI trong `server/`, có bộ chia việc chọn bộ não cho từng yêu cầu.
-- **Bộ não:** các CLI dùng gói thuê bao (Claude Code, Codex, Grok Build, Antigravity CLI), hoặc các bộ não API (OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama).
-- **MCP Hub:** hộp đồ nghề chung cho MỌI bộ não. Nó nối tới brain và tới các máy chủ MCP của bạn (bán hàng, quảng cáo, lịch, email...).
-- **Second Brain:** vault markdown gồm Memory, Wiki và Sources.
-- **Việc ngầm** (Tasks, loop, nhắc hẹn) cũng gửi yêu cầu vào đúng đường đó.
-
-Mã nguồn được chia như sau:
-
-- **Phần chạy phía sau (backend):** viết bằng Python FastAPI, nằm trong `server/`.
-  - Bộ não: `claude_sdk_engine.py`, `claude_cli.py`, `antigravity_cli.py`, `engine.py` (các bộ não API và vòng gọi công cụ MCP), `aux_engine.py` (chọn bộ não cho việc ngầm, và đường dự phòng khi một bộ não hỏng).
-  - Công cụ: `mcp_hub.py`, `mcp_store.py`, `plugins_host.py`.
-  - Việc ngầm: `tasks.py` (Kanban), `self_improve.py` (việc định kỳ), `reminders.py` (nhắc hẹn), `learn.py` (tự học).
-  - Ngôn ngữ và định dạng theo vùng: `lang.py`, `lang_registry.py`, `localefmt.py`.
-- **Frontend:** HTML, CSS, JS thuần trong `dashboard/`. Không dùng framework, không có bước build, nên chạy nhẹ trên VPS nhỏ. Chữ trên giao diện nằm trong `dashboard/i18n/`.
-- **Second Brain:** vault markdown trong `brains/<tên brain>/`, gồm trí nhớ sống và Wiki dồn dần lên.
-
----
-
-## 🩺 Khi gặp lỗi
+## Khi có trục trặc
 
 | Bạn thấy gì | Làm gì |
 |---|---|
-| Trang Models báo chưa cài CLI, dù đã cài rồi | **Khởi động lại Naota**: Naota đang chạy chỉ nhớ PATH từ lúc nó bật. |
-| Sửa code mà không thấy khác đi | Sửa file `.py` thì **khởi động lại server** (Windows: `stop-naota.bat` rồi `start-naota.vbs`). Sửa giao diện thì nhấn **Ctrl+Shift+R**. |
-| Cổng 7777 đang bị chiếm, bản mới không chạy | Tắt chương trình cũ TRƯỚC (`stop-naota.bat`, hoặc `taskkill /F /PID <pid>`), rồi bật lại. |
-| Hostinger không tải được image | Cho package GHCR ở chế độ **Public**, và đợi GitHub Action build xong (xem ở tab Actions). |
-| Bộ não báo chưa đăng nhập | Mở **Models**, chọn ô của nhà cung cấp đó, bấm đăng nhập. Hoặc chạy một lần `claude auth login --claudeai` (trên Docker thì chạy trong App terminal). |
-| Ảnh cũ trong cuộc nói chuyện hiện thành ô xám | Không phải lỗi: `attachments/` là chỗ để tạm, tự xoá sau 30 ngày hoặc khi đầy 300MB. Xem [Khắc phục sự cố](../../../docs/17-khac-phuc-su-co.md). |
+| Trang Chọn Models báo thiếu CLI dù bạn đã cài | **Khởi động lại Naota.** Chương trình đang chạy vẫn giữ PATH cũ. |
+| Cổng 7777 bị chiếm, bản mới không lên | Tắt bản cũ trước (`stop-naota.bat`, hoặc tắt tiến trình đó), rồi bật lại. |
+| Hostinger không kéo được image | Để package GHCR ở chế độ **Public** và chờ GitHub build xong. |
+| Bộ não báo chưa đăng nhập | Vào **Chọn Models**, mở thẻ của nhà cung cấp đó và đăng nhập. |
 
----
+Thêm cách gỡ ở [docs/17-khac-phuc-su-co.md](../../17-khac-phuc-su-co.md).
 
-## 📂 Các thư mục chính
+## Trong repo có gì
 
 ```
 naota/
-├── server/              # Backend FastAPI: bộ não, kết nối, việc ngầm, kênh, trí nhớ...
-│   └── routes/          # Các route để riêng (tên miền, đồ thị)
-├── dashboard/           # Frontend: giọng nói, đồ thị, bảng điều khiển, mức dùng
-│   └── i18n/            # Chữ trên giao diện, mỗi thứ tiếng một file JSON
-├── brains/              # TẤT CẢ second brain (brain mặc định: brains/Brain Default)
-├── system/              # Đi cùng app: plugin có sẵn, skill hệ thống, kho kết nối mẫu
-├── tests/               # Bộ kiểm thử (python tests/run.py)
-├── docs/                # Hướng dẫn chi tiết và mục lục (bản tiếng Anh ở docs/en/)
-├── Dockerfile           # Image có Python, Node và Claude CLI
-├── docker-compose.yml   # Chạy thật (tải image GHCR), VPS thường, vào bằng http://<ip>:7777
-├── docker-compose.hostinger.yml  # Cho Hostinger: tên miền và HTTPS qua Traefik (đặt DOMAIN_NAME)
-├── docker-compose.https.yml      # HTTPS tự động bằng Caddy cho VPS thường (dùng cùng file trên)
-├── install.sh           # Cài thẳng lên Linux/macOS
-├── update.sh            # Lên bản mới trên VPS
-├── env.example          # Mẫu các biến môi trường
-├── VERSION · CHANGELOG.md
-├── QUICKSTART.md        # Bắt đầu nhanh (bản tiếng Anh: QUICKSTART.en.md)
-├── DEPLOY.md            # Hướng dẫn deploy kỹ
-└── CLAUDE.md            # Lời dặn hệ thống mà Naota chạy theo
+├── server/          # Phần lõi: bộ não, kết nối, việc nền, kênh, trí nhớ
+├── dashboard/       # Màn hình (JavaScript thuần, không build)
+│   └── i18n/        # Chữ trên màn hình, mỗi ngôn ngữ một file JSON
+├── brains/          # Mọi Second Brain (brain đầu tiên là brains/Brain Default)
+├── system/          # Đi kèm app: plugin có sẵn, kỹ năng hệ thống, danh sách kết nối
+├── docs/            # Hướng dẫn: tiếng Việt ở docs/, tiếng Anh ở docs/en/, bản dịch ở docs/i18n/
+├── tests/           # Test Python và JavaScript (python tests/run.py)
+├── install.sh, install.ps1, update.sh   # script cài và cập nhật
+├── Dockerfile, docker-compose*.yml      # phần dựng container
+└── CLAUDE.md        # System prompt mà NAOTA chạy theo
 ```
 
----
+## Ngôn ngữ
 
-## 🌍 Ngôn ngữ
-
-| Phần nào | Hiện có những tiếng |
+| Phần | Ngôn ngữ |
 |---|---|
-| **Naota trả lời** | Tiếng gì cũng được: bạn viết tiếng nào thì nó đáp tiếng đó, hoặc theo tiếng bạn ghim trong Cài đặt |
-| **Dashboard và tin báo của server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, theo từng máy: mỗi trình duyệt có tiếng riêng cho tới khi bạn chọn |
-| **Kho kết nối, plugin, file khởi đầu của brain mới** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
-| **README và trang bắt đầu nhanh** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
-| **Tài liệu đầy đủ** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **Câu trả lời của Naota** | Mọi ngôn ngữ. Bạn viết tiếng gì nó đáp tiếng đó, hoặc theo tiếng bạn đặt trong Cài đặt |
+| **Màn hình và thông báo của server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, mỗi thiết bị một lựa chọn cho tới khi bạn chọn |
+| **Danh sách kết nối, plugin, file mẫu của brain mới** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **Trang này và trang bắt đầu nhanh** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
+| **Hướng dẫn đầy đủ** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 
-Thêm một thứ tiếng là thêm dữ liệu, không phải sửa code: một dòng trong `server/lang_registry.py`, một file `dashboard/i18n/<code>.json`, và nếu muốn thì thêm `system/mcp-catalog.<code>.json`. Phần nào chưa dịch sẽ hiện bằng tiếng Anh. Muốn giúp dịch thì xem [hướng dẫn đóng góp](CONTRIBUTING.md#dịch-thuật).
+Thêm một ngôn ngữ là thêm dữ liệu, không phải sửa mã: một dòng trong `server/lang_registry.py` và một file `dashboard/i18n/<mã>.json`, muốn thì thêm `system/mcp-catalog.<mã>.json`. Chỗ nào chưa dịch thì hiện tiếng Anh. Muốn giúp dịch? Xem [hướng dẫn góp sức](CONTRIBUTING.md#dịch-thuật).
 
----
+## Góp sức
 
-## 🤝 Cùng góp tay
+Báo lỗi, góp ý, bản dịch và Pull Request đều được chào đón, viết tiếng Việt hay tiếng Anh đều được.
 
-Báo lỗi, góp ý, bản dịch hay Pull Request đều rất được hoan nghênh, viết bằng tiếng Việt hoặc tiếng Anh đều được.
-Trước khi bắt tay vào làm, hãy đọc [hướng dẫn đóng góp](CONTRIBUTING.md) (cách dựng môi trường, chạy kiểm thử, quy ước viết code).
-Muốn hiểu các phần ghép với nhau ra sao thì đọc [ARCHITECTURE.md](../../../ARCHITECTURE.md). Xin giữ đúng
-[Quy tắc ứng xử](../../../CODE_OF_CONDUCT.md). Lỗi bảo mật thì báo kín theo [SECURITY.md](../../../SECURITY.md).
+- [Hướng dẫn góp sức](CONTRIBUTING.md): dựng bản để làm việc, chạy test (`python tests/run.py`), cách viết code.
+- [ARCHITECTURE.md](../../../ARCHITECTURE.md): các phần nối với nhau ra sao, kèm bản đồ các module của server.
+- [Mẫu issue](https://github.com/vuongtex/naota/issues/new/choose): báo lỗi, xin tính năng, nhận dịch.
 
-Nếu Naota giúp được bạn, một ⭐ cho repo sẽ giúp người khác dễ tìm thấy nó hơn.
+Hãy giữ đúng [Quy tắc ứng xử](../../../CODE_OF_CONDUCT.md), và báo lỗi bảo mật riêng như [SECURITY.md](../../../SECURITY.md) hướng dẫn.
 
----
+Thấy NAOTA có ích thì bấm ⭐ cho repo, người khác sẽ dễ tìm thấy hơn.
 
-## 🙏 Lời cảm ơn
+[![Star History Chart](https://api.star-history.com/svg?repos=vuongtex/naota&type=Date)](https://star-history.com/#vuongtex/naota&Date)
 
-- **Bộ não:** [Claude Code](https://claude.com/claude-code) và [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) (Anthropic), [Codex CLI](https://developers.openai.com/codex/cli) (OpenAI), [Grok Build](https://x.ai) (xAI), [Antigravity](https://antigravity.google) (Google), và API của [OpenRouter](https://openrouter.ai), OpenAI, [Google Gemini](https://ai.google.dev), Anthropic, [Groq](https://groq.com), [Ollama](https://ollama.com).
-- **Chuẩn công cụ:** [Model Context Protocol](https://modelcontextprotocol.io). Toàn bộ kho kết nối của Naota chạy trên chuẩn này.
-- Ý tưởng Second Brain và sổ Bullet Journal dạng số.
+## Giấy phép
 
----
+Bản quyền © 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Bảo lưu mọi quyền. Thành viên cộng đồng NAOTA được tải về, cài và dùng miễn phí. Xem [LICENSE](../../../LICENSE).
 
-## 📄 Giấy phép sử dụng
+NAOTA làm việc cùng bộ não và công cụ của các hãng khác: [Claude Code](https://claude.com/claude-code) và [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) của Anthropic, [Codex CLI](https://developers.openai.com/codex/cli) của OpenAI, [Grok Build](https://x.ai) của xAI, [Antigravity](https://antigravity.google) của Google, cùng API của [OpenRouter](https://openrouter.ai), [Google Gemini](https://ai.google.dev), [Groq](https://groq.com) và [Ollama](https://ollama.com). Mọi kết nối chạy trên [Model Context Protocol](https://modelcontextprotocol.io).
 
-© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). Giữ mọi quyền. Thành viên cộng đồng NAOTA được tải về, cài đặt và dùng NAOTA miễn phí. Xem [LICENSE](../../../LICENSE).
-
-
-<div align="center">
-
-Làm tại Việt Nam cùng ly ☕, bởi **[Hoàng Ngọc Vương](https://vuong.ai)** · Repo: `github.com/vuongtex/naota`
-
-</div>
+<p align="center">Làm bằng ☕ tại Việt Nam bởi <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b></p>

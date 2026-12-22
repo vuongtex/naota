@@ -4,9 +4,9 @@
 
 # NAOTA
 
-### Your self-hosted AI agent with a swappable brain, and a Second Brain that gets smarter every day.
+### An AI that works for you, on your own machine. You pick the brain. Your notes and memory stay yours.
 
-Run it on your laptop or a small VPS. Talk to it by voice. Plug in Claude, ChatGPT, Grok, Gemini or any of 15 providers, keep every tool when you switch, and let it work in the background while you sleep.
+Made by **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https://naota.vuong.ai)
 
 [![GitHub stars](https://img.shields.io/github/stars/vuongtex/naota?style=flat&logo=github&label=stars)](https://github.com/vuongtex/naota/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/vuongtex/naota?color=f97316)](https://github.com/vuongtex/naota/commits/main)
@@ -34,447 +34,349 @@ Run it on your laptop or a small VPS. Talk to it by voice. Plug in Claude, ChatG
 
 🇬🇧 **English** · [🇻🇳 Tiếng Việt](docs/i18n/vi/README.md) · [🇨🇳 简体中文](docs/i18n/zh/README.md) · [🇪🇸 Español](docs/i18n/es/README.md) · [🇯🇵 日本語](docs/i18n/ja/README.md) · [🇮🇳 हिन्दी](docs/i18n/hi/README.md) · [🇧🇷 Português](docs/i18n/pt-BR/README.md) · [🇰🇷 한국어](docs/i18n/ko/README.md) · [🇷🇺 Русский](docs/i18n/ru/README.md) · [🇩🇪 Deutsch](docs/i18n/de/README.md) · [🇫🇷 Français](docs/i18n/fr/README.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/id/README.md) · [🌍 Help translate](CONTRIBUTING.md#translations)
 
-[Quick start](#-quick-start) · [Why Naota](#-why-naota) · [Brains](#-15-brains-one-toolkit) · [Features](#-features) · [Install](#-installation) · [Docs](docs/en/README.md)
-
-
 </div>
 
----
+## Install it
 
-## ⚡ Quick start
+Pick the line for your machine and paste it into a terminal. That one line does the whole job.
 
-**The easy way: let your own AI install it.** Give this repo link to Claude Code or Codex on your machine and say *"install NAOTA for me"*. It only needs to run one command:
-
-| Machine | One command installs everything |
+| Your machine | Paste this |
 |---|---|
-| **Linux / macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
 | **Windows** | `git clone https://github.com/vuongtex/naota.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
+| **Linux or macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml && docker compose up -d` |
 
-Then open **http://localhost:7777**. The installer sets up Python, the four subscription CLI brains (`claude`, `codex`, `agy`, `grok`) and a `.env`, then starts the server. You sign in to each brain **on the Models page of the dashboard**, no more typing commands.
+Prefer not to type? Open Claude Code or Codex, give it the link to this repo, and say *"install NAOTA for me"*. It runs the same line.
 
-> [!NOTE]
-> Installed an extra CLI **after** Naota was already running? **Restart Naota.** A running process keeps the PATH it started with, so it cannot see a CLI installed later.
+When it finishes, open **http://localhost:7777**. The installer brings in Python, a `.env` file and four brains that run on plans you may already pay for: `claude`, `codex`, `agy` and `grok`. You sign in to each one on the **Models** page. No more commands.
 
-<p align="center">
-<img src="docs/assets/diagrams/install-terminal.svg" width="100%" alt="Animated terminal: the one-line installer sets up Python, the four subscription CLI brains and a .env, then reports that Naota is running at http://localhost:7777">
-</p>
+Want a normal app icon instead? The desktop installers for Windows and macOS are in [QUICKSTART.en.md](QUICKSTART.en.md).
 
----
+> **Good to know:** Added a new CLI while NAOTA was already running? **Restart Naota.** A running program only knows the PATH it started with, so it will not find the new CLI until it starts again.
 
-## 🤔 Why Naota?
+![A terminal plays the one-line install: Python, four subscription brains and a .env go in, then NAOTA says it is live at http://localhost:7777](docs/assets/diagrams/install-terminal.svg)
 
-NAOTA is **not** a chatbot. It is a **self-hosted agentic AI** that runs on your own machine or VPS: it reads and writes files, calls tools over MCP, runs skills, queues background work and schedules itself. All of that sits behind a **voice-controlled dashboard** with a **Second Brain** (memory + wiki) that accumulates knowledge over time.
+## What NAOTA is
 
-### The lock-in nobody warns you about
+NAOTA is not a chat box. It is an AI that gets work done. It reads and writes files. It calls your connected services. It runs skills. It takes jobs that run in the background, and it can put things on a schedule.
 
-Pick one AI app and use it every day for a year. Then look at what has piled up inside it:
+You use it from one dashboard. You can type or talk. Behind it sits a **Second Brain**: a folder of notes, memory and wiki pages that grows each time you use it.
 
-- **Hundreds of conversations**, holding the decisions and context you worked out along the way.
-- **Memory** of who you are, how you work and what your business sells.
-- **Custom instructions, assistants and projects**: know-how you spent hours tuning.
-- **Automations and agents** that only run on that one platform.
+Three ideas run through everything:
 
-All of it sits on the vendor's servers, in the vendor's format. Then a better model ships somewhere else. You can try it, but you cannot bring your work along: the new app knows nothing about you, your instructions do not carry over, and your history stays behind. Exports, where they exist, are usually a dump of chat logs, not memory another tool can use.
+- **You choose the brain, and you can change it any day.** Use a Claude, ChatGPT, Grok or Google plan you already have, or just an API key.
+- **The skills belong to NAOTA, not to the model.** Every brain gets the same tools. Switching costs you nothing.
+- **Real numbers only.** Connect your sales app, ads, calendar or email, and NAOTA reports from them. If a source is not connected, it says so instead of guessing.
 
-So you stay. Not because the old model is still the best, but because leaving means starting from zero. And when the vendor raises prices, tightens limits, retires a model or locks your account, there is no plan B.
+![A chat message enters NAOTA, which chooses the lightest way to finish it: a plain answer, a queued task, a new agent, a workflow, a reminder or a loop](docs/assets/diagrams/chat-to-action.svg)
 
-### Naota turns it around: rent the model, own the brain
+## Your work stays yours
 
-In Naota the model is a part you can swap. Everything you build up lives with you, as files you can open:
+Most AI apps keep what you build inside them. Your chats, the memory about you, your custom instructions and your automations all live on their servers. When a better model shows up somewhere else, you start again from zero. When prices go up or a model is retired, you have nowhere to go.
 
-| What you build up | Where it lives | Format |
+NAOTA flips this. You rent the model. You own the brain. Everything you build is a file on your own disk:
+
+| What you build up | Where it is kept | Kind of file |
 |---|---|---|
-| **Conversations** | `conversations.db` on your own machine or VPS, one store whichever brain answered | SQLite, full-text searchable |
-| **Memory about you** | `memory/` in your brain: `MEMORY.md` plus one file per fact | Markdown |
-| **Knowledge** | the Wiki and Sources folders of your brain | Markdown, Obsidian-compatible |
-| **Skills** | `skills/<name>/SKILL.md` | Markdown |
-| **Agents and workflows** | `agents/*.md`, `workflows/*.md` | Markdown with front matter |
-| **Loops and reminders** | `Naota/loops/*.md`, `Naota/reminders.json` | Markdown, JSON |
+| Chat history | `conversations.db` on your machine or VPS, shared by every brain | SQLite with full-text search |
+| Memory about you | `memory/` inside your brain: `MEMORY.md` plus one file per fact | Markdown |
+| Knowledge | the Wiki and Sources folders of your brain | Markdown that Obsidian can open |
+| Skills | `skills/<name>/SKILL.md` | Markdown |
+| Agents and workflows | `agents/*.md` and `workflows/*.md` | Markdown with front matter |
+| Loops and reminders | `Naota/loops/*.md` and `Naota/reminders.json` | Markdown and JSON |
 
-What that buys you:
+What you get from that:
 
-- **A new model comes out? Switch on the Models page and keep going.** It reads the same memory, runs the same skills, agents and workflows, and calls the same connections through the MCP Hub. Nothing to migrate, nothing to rebuild.
-- **Use several brains at once.** A strong model for the conversation, a cheaper one for background work, a local Ollama model for private notes, all working on the same brain.
-- **Readable without Naota.** Your brain is a folder of markdown. Open it in Obsidian or any editor. If Naota disappeared tomorrow, your knowledge would still be there, in plain text.
-- **Versioned and portable.** Every learning pass is a git commit you can undo in one tap, and the whole brain can sync to your own private GitHub repo, shared between your laptop and your VPS.
-- **Your data stays on your hardware.** There is no Naota cloud in between. A request goes only to the model provider you picked for it, and with a local Ollama model it never leaves your machine.
+- **A new model comes out? Switch on the Models page and carry on.** The new brain reads the same memory and runs the same skills, agents and workflows.
+- **Mix brains.** A strong model for chat, a cheaper one for background jobs, a local Ollama model for private notes. All of them work on one brain.
+- **You can read it without NAOTA.** It is plain markdown. If NAOTA vanished tomorrow, your notes would still be there.
+- **Every change can be undone.** Each learning pass is a git commit. The whole brain can sync to your own private GitHub repo, so your laptop and your VPS share it.
+- **No NAOTA cloud in the middle.** A request goes only to the model provider you picked. With a local Ollama model, nothing leaves your machine.
 
-### Naota next to an ordinary chatbot
+## Brains you can plug in
 
-| | An ordinary chatbot | **NAOTA** |
-|---|---|---|
-| **Brain** | Locked to one model, one stateless API call per message | **Swappable**: 15 providers, each with the full set of tools, MCP, skills and sessions, including models running on your own machine through Ollama |
-| **Memory** | Forgets after every session | **A living Second Brain** that remembers you and thickens with every conversation |
-| **Data** | Made up, or absent | **Real numbers** from the connections you wire in (sales, ads, calendar, email, messaging) |
-| **Work** | Answers, then waits | **Background loops, reminders and an AI-run task queue** that report back to you |
-| **Interface** | A chat box | Dashboard + knowledge graph + **hands-free voice** + Telegram, Slack, WhatsApp, Zalo + a CLI |
-| **Your work** | Stays on the vendor's servers, in the vendor's format | **Plain files on your machine**: history, memory, skills, agents and workflows carry over to any new model |
-| **Deployment** | Someone else's cloud | **Self-hosted**: one-click [Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX), Docker, or any VPS |
+NAOTA works with **15 providers** today. You choose on the **Models** page.
 
-> 💡 **The philosophy: capability lives in Naota, not in the model.** Every brain gets the same toolbox through one shared connection hub (the MCP Hub). Switching from Claude to Gemini costs you nothing except shell access, which only the CLI engines have.
+![The NAOTA core sits in the middle with its tools around it: MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins. Brains plug in one after another and every tool stays on](docs/assets/diagrams/swappable-brain.svg)
 
-<p align="center">
-<img src="docs/assets/diagrams/chat-to-action.svg" width="100%" alt="Animated diagram: a chat message goes into Naota, which picks the smallest tool that finishes the job, from answering directly to queuing a task, creating an agent, a workflow, a reminder or a loop">
-</p>
+**On a plan you already pay for** (no API key to buy):
 
----
+- **Claude Code**: your Claude plan, or an Anthropic API key if you prefer.
+- **ChatGPT through Codex**: your ChatGPT plan.
+- **Grok Build**: your SuperGrok or X Premium+ plan.
+- **Antigravity CLI**: your Google plan, with the same model list as the Antigravity IDE, Claude models included.
 
-## 🧠 15 brains, one toolkit
+**With an API key:** OpenRouter (hundreds of models behind one key), OpenAI API, Anthropic API, Google Gemini, Groq, DeepSeek and Ollama Cloud.
 
-Pick the brain on the **Models** page and change it whenever you like. Naota supports **15 providers** today.
+**Other ways in:** Ollama on your own machine (free), any endpoint that speaks the OpenAI or Anthropic format, and Muse by Meta through Muse Gateway (an unofficial route that uses a pasted cookie).
 
-<p align="center">
-<img src="docs/assets/diagrams/swappable-brain.svg" width="100%" alt="Animated diagram: the Naota core in the middle with its toolkit (MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins) around it, while the brains take turns plugging in and every tool stays lit">
-</p>
+Every brain can use your connections, read and write your brain, run skills, queue jobs, and create agents, workflows, loops and reminders. API brains get a real shell and web search through NAOTA's own tools. The CLI brains add their native shell, web tools and parallel sub-agents, and they can pick up an earlier session.
 
-| Brain | How you pay | Shell, web, sub-agents |
-|---|---|---|
-| **Claude Code** | Your Claude plan, or an Anthropic API key | ✅ |
-| **ChatGPT** (via Codex) | Your ChatGPT plan | ✅ |
-| **Grok Build** | Your SuperGrok or X Premium+ plan | ✅ |
-| **Antigravity CLI** | Your Google plan (same lineup as the Antigravity IDE, Claude included) | Shell ✅ |
-| **OpenRouter** | API key (hundreds of models behind one key) | via Naota tools |
-| **OpenAI API** · **Anthropic API** · **Google Gemini** · **Groq** · **DeepSeek** | API key | via Naota tools |
-| **Ollama Cloud** · **Ollama on this machine** | API key, or free on your own hardware | via Naota tools |
-| **Any OpenAI-compatible or Anthropic-compatible endpoint** | Whatever that endpoint or reseller needs | via Naota tools |
-| **Muse** (Meta, through Muse Gateway) | Your Muse accounts, connected with a pasted cookie (unofficial) | via Naota tools |
+> ⚠️ **Before you let a subscription run jobs all day.** Anthropic sells Claude Pro and Max for normal personal use. Non-stop background work (loops, reminders, task queues, chatbots), running on a VPS, or several people on one account go beyond that. The account could be locked, though no NAOTA user has reported it so far. If it happens to you, please tell us through [Issues](https://github.com/vuongtex/naota/issues/new/choose). NAOTA does not read your login token; it runs the real `claude` program. That still does not make 24/7 use allowed. For peace of mind, switch Claude Code to an **API key** on the Models page, or send background work to another provider. The same care applies to the xAI plan. See `server/claude_auth.py`.
 
-Every brain can call your connected MCP servers, read and write the brain, run skills, queue Kanban work, and create agents, workflows, loops and reminders. The CLI engines additionally run **shell commands**, **fetch and search the web**, and **spawn parallel sub-agents**.
+## What it does
 
-> [!WARNING]
-> **A note before letting a subscription run background work.** Anthropic scopes Claude Pro/Max to **ordinary personal use** of Claude Code. Continuous background execution (loops, reminders, Kanban jobs, chatbots), running on a VPS, or several people sharing one account fall outside that scope, so there is a risk of the account **being locked**, although Naota has no reported case so far. If it happens to you, please tell the developer through [Issues](https://github.com/vuongtex/naota/issues/new/choose). Naota never reads your login token: it runs the real `claude` binary, but that does not make round-the-clock background use legitimate. To be safe, set Claude Code to run on an **API key** on the Models page, or point the **background-work model** at another provider. The same caution applies to the xAI plan. See `server/claude_auth.py`.
+![A knowledge graph fills in: notes and links appear one at a time as the Second Brain grows from a few notes to over a thousand](docs/assets/diagrams/second-brain-grows.svg)
 
----
+**Talk to it**
 
-## ✨ Features
+- Speak and it answers out loud, hands free. Edge TTS is free and on by default; OpenAI and ElevenLabs voices also work.
+- Chats are saved, can be reopened, and can be searched word by word. Long chats get summarised instead of cut off.
+- Reach the same NAOTA from the web dashboard, Telegram, Slack, WhatsApp, Zalo or a terminal ([Slack and WhatsApp setup](docs/en/29-slack-whatsapp.md)).
+- It replies in whatever language you write in. The screens come in English and Vietnamese.
 
-<p align="center">
-<img src="docs/assets/diagrams/second-brain-grows.svg" width="100%" alt="Animated knowledge graph: notes and links appear one by one as the Second Brain grows from a handful of notes to more than a thousand">
-</p>
+**Remember things**
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- Your brain is a markdown folder with long-term memory, a Wiki and raw Sources. Obsidian can open it.
+- A knowledge graph shows how your notes link through `[[wikilink]]`. It works offline.
+- After each chat, NAOTA writes down what is worth keeping: memories, wiki pages, skills. Each pass is a git commit, so one tap undoes it.
+- Back up every brain to a private GitHub repo, both ways.
 
-### 🗣️ Talk to it
-- **Hands-free voice**: speak, Naota listens and answers out loud (Edge TTS free by default, or OpenAI and ElevenLabs).
-- **Chat sessions** you can save, reopen and full-text search. Long sessions are compacted into summaries instead of being cut off.
-- **Telegram, Slack, WhatsApp, Zalo, a CLI and a web dashboard**, all talking to the same Naota ([setup for Slack and WhatsApp](docs/en/29-slack-whatsapp.md)).
-- **Any language**: Naota replies in the language you write in. The interface ships in English and Vietnamese.
+**Work while you are away**
 
-### 🧠 Remember everything
-- **Second Brain**: a markdown vault (Obsidian-compatible) with long-term memory, a Wiki and raw Sources.
-- **Knowledge graph** of your notes joined by `[[wikilink]]`, on a light canvas that works offline.
-- **Self-learning**: after each conversation Naota distils memories, wiki knowledge and skills. Every learning pass is a git commit, so it is **one-tap undoable**.
-- **Back up to GitHub**: two-way sync of every brain to a private repo, shared between your laptop and your VPS.
+- **Tasks**: describe a goal in plain words. The AI writes it up, picks who does it, runs it in the background and only asks you when something is off.
+- **Loops and reminders**: jobs on a timer, at a set time, or on a cron schedule. Each one checks its own result.
+- **Agents and workflows**: helpers with their own memory, chained into steps that check each other.
+- **Chatbots**: put an agent in front of your customers on Telegram, Slack, WhatsApp, Lark or Zalo. Their chats land in one inbox, and you can take over any time.
 
-</td>
-<td width="50%" valign="top">
+**Connect your tools**
 
-### ⚙️ Work while you sleep
-- **Tasks (Kanban)**: hand over a goal in plain words. The AI writes the spec, picks a worker, runs it in the background and only calls you on exceptions.
-- **Loops and reminders**: background jobs on an interval, a clock time or a cron expression, each checking its own work.
-- **Agents and workflows**: specialist assistants with their own memory, chained into multi-step workflows with verification.
-- **Chatbots**: put an agent in front of your customers on its own Telegram, Slack, WhatsApp, Lark or Zalo bot, with a shared inbox you can take over.
+- A store of connections. One service can hold several accounts, each with its own permission level, and NAOTA blocks anything above that level.
+- Add know-how as a skill, or a real Python tool as a plugin. Every brain can use both.
+- Make images with the ChatGPT plan you are signed in to.
+- See tokens and cost per day and per provider, with your own chats kept apart from background work.
 
-### 🔌 Connect anything
-- **MCP connection store** with several accounts per service and three permission levels that Naota **hard-enforces**.
-- **Skills and plugins**: drop in a folder to add know-how (skill) or a native Python tool (plugin) for every engine.
-- **Image generation** on the ChatGPT plan you are already signed in to.
-- **Usage tracking**: tokens and cost per day, per provider, split between what you typed and what ran on its own.
+![A task board at night: cards move from Queued to Running to Review to Done on their own, and a report reaches Telegram by morning](docs/assets/diagrams/background-work.svg)
 
-</td>
-</tr>
-</table>
-
-<p align="center">
-<img src="docs/assets/diagrams/background-work.svg" width="100%" alt="Animated Kanban board at night: tasks move from Queued to Running to Review to Done on their own, and a report lands on Telegram in the morning">
-</p>
-
-
-## 🏗️ How it works
+**How the parts fit**
 
 ```mermaid
-flowchart LR
-    subgraph You
-        W[Web dashboard<br>voice + graph]
-        T[Telegram]
-        C[Naota CLI]
-        Z[Zalo / bot channels]
-    end
-    subgraph Naota["NAOTA (FastAPI, self-hosted)"]
-        R[Engine router]
-        H[MCP Hub<br>shared toolbox]
-        B[(Second Brain<br>Memory + Wiki + Sources)]
-        Q[Background work<br>Tasks, loops, reminders]
-    end
-    subgraph Brains
-        S[Subscription CLIs<br>Claude Code, Codex, Grok, Antigravity]
-        A[API engines<br>OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama]
-    end
-    W & T & C & Z --> R
-    R --> S & A
-    S & A --> H
-    H --> B
-    H --> M[Your MCP servers<br>sales, ads, calendar, email...]
-    Q --> R
+flowchart TB
+    In["You: dashboard, voice, Telegram, Zalo, CLI"] --> Core["NAOTA server (FastAPI)"]
+    Jobs["Tasks, loops, reminders"] --> Core
+    Core --> Pick{"Which brain?"}
+    Pick --> Plans["Plan CLIs: Claude Code, Codex, Grok Build, Antigravity"]
+    Pick --> Keys["API brains: OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama"]
+    Plans --> Hub["MCP Hub: one toolbox for every brain"]
+    Keys --> Hub
+    Hub --> Brain[("Second Brain: memory, wiki, sources")]
+    Hub --> Apps["Your services: sales, ads, calendar, email"]
 ```
 
-- **Backend:** Python FastAPI in `server/`: engines (`claude_sdk_engine.py`, `claude_cli.py`, `antigravity_cli.py`, `engine.py`, `aux_engine.py`), tools (`mcp_hub.py`, `mcp_store.py`, `plugins_host.py`), background work (`tasks.py`, `self_improve.py`, `reminders.py`, `learn.py`), language and locale (`lang.py`, `lang_registry.py`, `localefmt.py`).
-- **Frontend:** plain HTML/CSS/JS in `dashboard/`. No framework and no build step, so it stays light on a small VPS. Interface strings live in `dashboard/i18n/`.
-- **Second Brain:** a markdown vault in `brains/<brain name>/`.
+The server lives in `server/`. The dashboard is plain HTML, CSS and JavaScript in `dashboard/`, with no build step, so it stays light on a small VPS. Screen text sits in `dashboard/i18n/`. Each brain is a folder in `brains/<brain name>/`.
 
----
+## Other ways to install
 
-## 🚀 Installation
+> 🔒 The AI brain has **full rights** on the machine it runs on. So when NAOTA is reachable from the internet (Docker, VPS, Hostinger), it **always asks for a login**. The first screen asks you to create an account or sign in.
 
-> [!IMPORTANT]
-> Naota runs an AI brain with **full rights** on the machine. When it runs publicly (Docker, VPS, Hostinger), Naota **forces login by itself**: opening the app shows a create-account or sign-in screen, and nobody can drive it without a password.
+### Hostinger Docker Manager: your own domain and HTTPS in one click
 
-<details open>
-<summary><b>Option 1: Hostinger Docker Manager (domain + HTTPS, one click)</b></summary>
+> 🛒 **No VPS yet?** [Get a Hostinger VPS here](https://www.hostinger.com?REFERRALCODE=VUONGTEX). It comes with Docker Manager, so NAOTA goes on in one click.
 
-> 🛒 **No VPS yet?** [Get a Hostinger VPS here](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Docker Manager comes built in, so Naota installs in one click. Once it is ready, come back to the steps below.
-
-Hostinger VPS → **Docker Manager → Compose → URL** → paste the Hostinger file and press **Deploy**:
+On the VPS, open **Docker Manager → Compose → URL**, paste this link and press **Deploy**:
 
 ```
 https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
 ```
 
-The **Environment** box needs only three fields: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, `NAOTA_ADMIN_PASSWORD`, plus an optional `NAOTA_AUTO_UPDATE` (set it to `true` and Naota updates itself daily).
+The **Environment** box needs three fields: `DOMAIN_NAME`, `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD`. You can add `NAOTA_AUTO_UPDATE=true` if you want NAOTA to update itself each day.
 
-Set `DOMAIN_NAME` so Hostinger's Traefik issues HTTPS:
-- **Free link** (no domain purchase): `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud` (hostname under hPanel → VPS, e.g. `naota.srv1234567.hstgr.cloud`).
-- **Your own domain:** `DOMAIN_NAME=example.com` and point an A record at the VPS IP.
+`DOMAIN_NAME` lets Hostinger's Traefik give you HTTPS:
 
-Wait 1-3 minutes for the certificate, then open `https://<DOMAIN_NAME>`. No Traefik on the VPS (a plain Ubuntu 26 image)? Use the same link: the bundled `naota-gateway` (Caddy) issues the certificate itself when ports 80/443 are free.
+- **Free address:** `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud`. Find the hostname in hPanel → VPS, for example `naota.srv1234567.hstgr.cloud`.
+- **Your own domain:** `DOMAIN_NAME=example.com`, then point an A record at the VPS IP.
 
-**Three one-time steps:**
-1. **Make the GHCR image Public:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
-2. **Create the admin account:** fill in `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` (recommended), or open the app right after deploying and set one yourself. While no admin exists, whoever opens the link first can create it. Then **turn on 2FA** ([Security and accounts](docs/en/14-security-and-accounts.md)).
-3. **Sign in to a brain** on the **Models** page.
+Give it one to three minutes for the certificate, then open `https://<DOMAIN_NAME>`. A plain Ubuntu VPS with no Traefik can use the same link: the bundled `naota-gateway` (Caddy) gets the certificate itself when ports 80 and 443 are free.
 
-Details and troubleshooting: [DEPLOY.en.md](DEPLOY.en.md).
+Do these three things once:
 
-</details>
+1. **Make the image public:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
+2. **Create the admin:** fill in `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD`, or open the app right after deploying and make one. Until an admin exists, whoever opens the link first can create it. Then turn on 2FA ([Security and accounts](docs/en/14-security-and-accounts.md)).
+3. **Connect a brain:** open the **Models** page and sign in.
 
-<details>
-<summary><b>Option 2: Docker on any VPS (no clone needed)</b></summary>
+More help: [DEPLOY.en.md](DEPLOY.en.md).
 
-> 🛒 **Need a VPS?** A [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) runs this option too.
+
+### Docker on any VPS, nothing to clone
+
+> 🛒 **Need a VPS?** A [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) works for this too.
 
 ```bash
-# Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
+# Needs Docker. No Docker yet?  curl -fsSL https://get.docker.com | sh
 mkdir naota && cd naota
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 
-docker compose run --rm naota claude auth login --claudeai   # sign in to Claude once (optional)
-docker compose up -d                                          # pull the image and run
+docker compose run --rm naota claude auth login --claudeai   # optional: sign in to Claude once
+docker compose up -d                                          # pull the image and start
 ```
 
-Open `http://<vps-ip>:7777` and set the admin username and password right away (at least 8 characters), or preset `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` in the environment. Then turn on 2FA.
+Open `http://<vps-ip>:7777` and set the admin name and password straight away (8 characters or more). You can also set `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD` ahead of time. Then turn on 2FA.
 
-Remote access without a domain: `docker compose --profile tunnel up -d`, then `docker compose logs tunnel | grep trycloudflare` prints an HTTPS link.
+No domain but want to reach it from outside? Run `docker compose --profile tunnel up -d`, then `docker compose logs tunnel | grep trycloudflare` shows an HTTPS link.
 
-</details>
 
-<details>
-<summary><b>Option 3: Linux or macOS, no Docker</b></summary>
+### Linux or macOS without Docker
 
 ```bash
 git clone https://github.com/vuongtex/naota.git naota && cd naota
 chmod +x install.sh && ./install.sh
 ```
 
-The script installs Python, Node and the CLI brains, creates a venv, registers a service that starts at boot, and prints the address.
+The script installs Python, Node and the CLI brains, makes a venv, sets NAOTA to start with the machine, and prints the address to open.
 
-🍎 **macOS, open it like an app:** double-click `NAOTA.app` (or `Start NAOTA.command`). `./install.sh` makes Naota start at login and open the dashboard (turn off: `./bin/naota-autostart.sh uninstall`). Details: [bin/README.md](bin/README.md).
+🍎 **On a Mac, open it like an app:** double-click `NAOTA.app` (or `Start NAOTA.command`). `./install.sh` also makes NAOTA start when you log in and open the dashboard. To stop that: `./bin/naota-autostart.sh uninstall`. More in [bin/README.md](bin/README.md).
 
-</details>
 
-<details>
-<summary><b>Option 4: Windows (personal machine)</b></summary>
+### Windows, on your own PC
 
 ```powershell
 git clone https://github.com/vuongtex/naota.git naota; cd naota
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`install.ps1` does it all in one pass: Python, venv and libraries, the four subscription CLI brains (`claude`, `codex`, `agy`, `grok`), the `.env`, freeing port 7777 and starting the server. It ends with a table of which brains are ready. Without `winget`, install Python 3.12 (tick "Add python.exe to PATH") and Node.js LTS by hand first, then run it again.
+`install.ps1` does everything in one go: Python, the venv and libraries, the four plan brains (`claude`, `codex`, `agy`, `grok`), the `.env` file, freeing port 7777 and starting the server. At the end it shows a table of which brains are ready. If your PC has no `winget`, install Python 3.12 (tick "Add python.exe to PATH") and Node.js LTS yourself, then run it again.
 
 ```
-Run with a visible window (live log):  setup.bat
-Run silently from then on:             start-naota.vbs   (log at server\naota.log)
-Stop:                                  stop-naota.bat
-Dashboard:                             http://localhost:7777
+Start with a window and a live log:  setup.bat
+Start quietly after that:            start-naota.vbs   (log in server\naota.log)
+Stop:                                stop-naota.bat
+Dashboard:                           http://localhost:7777
 ```
 
-🪟 **Open it like an app:** after the first run, double-click **`NAOTA.bat`**. The server starts in the background and the dashboard opens in **its own window** with its own taskbar entry. The installer makes Naota start at login and open the dashboard (turn off: `naota-autostart.bat uninstall` or the button in Settings).
+🪟 **Open it like an app:** after the first run, double-click **`NAOTA.bat`**. The server starts out of sight and the dashboard opens in **its own window** with its own taskbar button. The installer also makes NAOTA start when you log in. To stop that, run `naota-autostart.bat uninstall` or use the button in Settings.
 
-</details>
 
-<details>
-<summary><b>Several Naota instances on one VPS</b></summary>
+### More than one NAOTA on the same VPS
 
-Brains, settings and accounts stay fully separate per instance. Only three values differ between them: `NAOTA_NAME`, `NAOTA_HOST_PORT`, `DOMAIN_NAME`.
+Each copy keeps its own brains, settings and accounts. Only three values change from one copy to the next: `NAOTA_NAME`, `NAOTA_HOST_PORT` and `DOMAIN_NAME`.
 
-- **Hostinger:** deploy `docker-compose.hostinger.yml` again as a second stack and fill in those three fields.
-- **Self-managed VPS:** run the shared proxy `docker-compose.proxy.yml` once for the whole machine, then give each instance its own folder with `docker-compose.multi.yml`. The proxy discovers new instances and requests SSL by itself.
-- **Native:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
+- **Hostinger:** deploy `docker-compose.hostinger.yml` again as a new stack and fill in those three.
+- **Your own VPS:** start the shared proxy `docker-compose.proxy.yml` once for the whole machine. Then give each copy its own folder with `docker-compose.multi.yml`. The proxy finds new copies and gets their SSL on its own.
+- **Without Docker:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
 
-Step by step: [DEPLOY.en.md](DEPLOY.en.md).
+The full walk-through is in [DEPLOY.en.md](DEPLOY.en.md).
 
-</details>
 
-### 🎬 First run
+## First steps after install
 
-Open Naota and the setup wizard walks you through it, in your browser's language:
+The first time you open NAOTA, a short setup guide walks you through four steps, in your browser's language:
 
-1. **Admin account**: required when running publicly, to keep strangers out.
-2. **Pick a brain**: sign in once with a subscription, or paste an API key. The Claude Code card has a **"Runs on"** switch between your signed-in plan and an Anthropic API key.
-3. **Pick a model**: switching providers later loses no features (except shell commands, which only the CLI engines have).
-4. **Wire up connections** (optional): open **Connections**, pick a service and paste a key or scan a QR code. Naota then reports on real numbers from it.
+1. **Admin account.** Required on a public server, so strangers stay out.
+2. **Pick a brain.** Sign in once with a plan, or paste an API key. The Claude Code card has a **Runs on** switch: your signed-in plan, or an Anthropic API key.
+3. **Pick a model.** You can change provider later and keep every feature.
+4. **Add connections** if you like. Open **Connections**, choose a service, then paste a key or scan a QR code. From then on NAOTA reports real numbers from it.
 
----
+## Finding your way around
 
-## 📖 Using Naota
+The pages fall into **6 groups** on the left side of the screen. The less common ones (Terminal, Plugins, Integrations, Cookies, Share links) wait under **Advanced** in the account menu at the bottom. Each page has a guide in [docs/en/](docs/en/README.md).
 
-The left rail groups the pages into **6 groups** and shows them all at once; only **Advanced** folds, click its name to open it. Every page has a guide in [docs/en/](docs/en/README.md).
-
-| Group | Pages | Guides |
+| Group | Pages in it | Read more |
 |---|---|---|
-| **Brain** | Graph, Chat, Files, Self-learning | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [File manager](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
-| **Capabilities** | Partners (agents and workflows), Teams, Chatbot, Skills | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) |
-| **Work** | Tasks | [Tasks (Kanban)](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, Channels | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
-| **Advanced** | Terminal, Plugins, Webhooks, Cookies, Share links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) |
-| **System** | Models, Settings, Account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [Naota CLI](docs/en/24-cli.md) |
+| **Brain** | Brain map, Chat, Files, Self-learning | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
+| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
+| **Work** | Tasks, Office | [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
+| **Connections** | Connections, Naota Store, Admin channels | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) · [Login vault](docs/en/33-login-vault.md) |
+| **System** | Models, Settings, Account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [NAOTA CLI](docs/en/24-cli.md) |
 
-More: [Second Brain: memory, Wiki and INGEST](docs/en/13-second-brain.md) · [GitHub backup](docs/en/18-github-backup.md) · [Tasks and Dataview in notes](docs/en/19-tasks-and-dataview.md) · [Branding and custom domains](docs/en/15-branding-and-domains.md) · [Troubleshooting](docs/en/17-troubleshooting.md)
+Also worth a look: [Second Brain: memory, Wiki and INGEST](docs/en/13-second-brain.md) · [GitHub backup](docs/en/18-github-backup.md) · [Tasks and Dataview in notes](docs/en/19-tasks-and-dataview.md) · [Branding and your own domain](docs/en/15-branding-and-domains.md) · [Troubleshooting](docs/en/17-troubleshooting.md)
 
-### A few things to try
+Some things to try on day one:
 
-- **Ask for numbers:** *"How is revenue today compared with yesterday?"* Naota calls the right connection and answers with real figures plus suggestions.
-- **Digest knowledge:** drop in a file or a note. Naota summarises it, extracts insight, writes it into the Wiki and proposes tasks.
-- **Hand over background work:** **Tasks** → **+ Assign goal** → *"summarise this week's sales, find slow-moving stock, draft three captions to push it"*. The AI specs it, runs it and reports back.
-- **Schedule something:** *"remind me every weekday at 8:30 to check the ads budget"*, in chat or on the **Scheduled** page.
-- **Use your voice:** press the mic (or turn on hands-free), speak, and Naota answers out loud.
+- **Ask about numbers:** *"How are sales today next to yesterday?"* NAOTA asks the right connection and answers with real figures and a suggestion or two.
+- **Feed it a file:** drop in a document or a note. NAOTA sums it up, pulls out the key points, adds them to the Wiki and suggests next steps.
+- **Hand over a job:** on **Tasks**, press **Give Naota a task** and write something like *"sum up this week's sales, find slow stock, draft three posts to move it"*. It plans the work, runs it and reports back.
+- **Set a reminder:** *"every weekday at 8:30, remind me to check the ad budget"*. Say it in chat; you will find it in the recurring list on the Tasks page.
+- **Use your voice:** press the mic, or turn on hands-free, and just talk.
 
+## Settings in .env
 
-## ⚙️ Configuration (`.env`)
+NAOTA runs with every line left empty. Copy `env.example` to `.env` and add only what you need. Every variable is explained in [docs/en/16-env-configuration.md](docs/en/16-env-configuration.md).
 
-Every line can stay empty and Naota still runs. Copy `env.example` → `.env` and add what you need. The full list with an explanation per variable is in [docs/en/16-env-configuration.md](docs/en/16-env-configuration.md).
-
-| Variable | Meaning | Default |
+| Variable | What it does | Default |
 |---|---|---|
-| `NAOTA_HOST` | Listen address. `127.0.0.1` = this machine only, `0.0.0.0` = public | `127.0.0.1` |
+| `NAOTA_HOST` | Address to listen on. `127.0.0.1` = this machine only, `0.0.0.0` = open to the network | `127.0.0.1` |
 | `NAOTA_PORT` | Port | `7777` |
-| `NAOTA_REQUIRE_LOGIN` | `1`/`0` to force login on or off (default: on when bound publicly) | *(auto)* |
-| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Create the admin at deploy time | - |
-| `NAOTA_ALLOWED_HOSTS` | Extra hostnames on the allow-list (CSRF and DNS-rebinding protection) | localhost + your domain |
-| `NAOTA_STATE_DIR` | Where settings, sessions and the encryption key live | `server/` (Docker: `/data/state`) |
-| `BRAINS_DIR` | Parent folder holding every brain | `brains/` (Docker: `/brains`) |
-| `NAOTA_ENABLE_USER_PLUGINS` | `false` turns your own plugins off (they run real Python inside the server) | *(on)* |
-| `TTS_VOICE` / `TTS_RATE` | Voice and speed for Edge TTS | `en-US-EmmaMultilingualNeural` / `+5%` |
+| `NAOTA_REQUIRE_LOGIN` | `1` or `0` to force the login on or off (by default it is on when the server is public) | *(auto)* |
+| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Create the admin when you deploy | - |
+| `NAOTA_ALLOWED_HOSTS` | Extra host names to accept (guards against CSRF and DNS rebinding) | localhost + your domain |
+| `NAOTA_STATE_DIR` | Where settings, sessions and the encryption key are kept | `server/` (Docker: `/data/state`) |
+| `BRAINS_DIR` | The folder that holds every brain | `brains/` (Docker: `/brains`) |
+| `NAOTA_ENABLE_USER_PLUGINS` | `false` turns off plugins you added yourself (they run real Python in the server) | *(on)* |
+| `TTS_VOICE` / `TTS_RATE` | Which Edge TTS voice speaks, and how fast | `en-US-EmmaMultilingualNeural` / `+5%` |
 
----
+## Keeping it safe
 
-## 🔐 Security
+- On a public server, nothing works until you log in, because the brain has full rights on the machine.
+- 2FA with an authenticator app, limits on failed logins, passwords of 8 characters or more, `Secure` cookies under HTTPS, and sessions that end after 30 days.
+- Write requests from an unknown origin are refused (CSRF and DNS rebinding protection).
+- API keys, OAuth tokens and bot tokens in `settings.json` are encrypted with a key unique to the machine.
+- Plugins you add load by default, but each one stays off until you switch it on in the app. `NAOTA_ENABLE_USER_PLUGINS=false` turns them all off.
+- Permission levels on connections are enforced by NAOTA itself, not left to the model. A read-only account cannot send, pay or post.
 
-- **Login is required** on a public server before any feature works, because the brain runs with full rights on the machine.
-- **2FA (TOTP)**, login rate limiting, passwords of at least 8 characters, `Secure` cookies under HTTPS, sessions that expire after 30 days.
-- **CSRF and DNS-rebinding protection**: any write request from an unknown origin is rejected.
-- **Secrets are encrypted** in `settings.json` (API keys, OAuth tokens, bot tokens) with a per-machine key.
-- **Your own plugins load by default, but each one stays off until you enable it** in the app; set `NAOTA_ENABLE_USER_PLUGINS=false` to turn them all off.
-- **Connection permissions are enforced** by the hub, not by the model: a read-only account cannot be used to send, pay or publish.
+Found a security hole? Please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
 
-Found a vulnerability? Please follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+## Updates
 
----
+In the app, press the version number at the bottom of the left side to open **Updates**, then press **Update now**. You see a progress bar, and you can roll back if the new version has a problem. On a VPS: `cd naota && ./update.sh` pulls the new image and restarts. Your data in the volumes stays.
 
-## 🔄 Updating
+## When something goes wrong
 
-In the app: **Settings → Updates → Update now**, with a progress bar and a rollback button if the new build breaks. On a VPS: `cd naota && ./update.sh` (pulls the new image and restarts; your data in the volumes is kept).
-
----
-
-## 🩺 Troubleshooting
-
-| Symptom | What to do |
+| What you see | What to do |
 |---|---|
-| The Models page says a CLI is not installed, but it is | **Restart Naota**: the running process keeps the PATH from when it started. |
-| Port 7777 is taken and the new build will not start | Stop the old process first (`stop-naota.bat`, or kill the PID), then start again. |
-| Hostinger cannot pull the image | Set the GHCR package to **Public** and wait for the GitHub Action build to finish. |
-| A brain says it is not signed in | **Models** → that provider's card → sign in. |
+| The Models page says a CLI is missing, but you installed it | **Restart NAOTA.** The running program still has its old PATH. |
+| Port 7777 is busy and the new version will not start | Stop the old one first (`stop-naota.bat`, or end its process), then start again. |
+| Hostinger cannot pull the image | Make the GHCR package **Public** and wait for the GitHub build to finish. |
+| A brain says it is not signed in | Go to **Models**, open that provider's card and sign in. |
 
-More in [docs/en/17-troubleshooting.md](docs/en/17-troubleshooting.md).
+More fixes in [docs/en/17-troubleshooting.md](docs/en/17-troubleshooting.md).
 
----
-
-## 📂 Repository layout
+## What is in this repo
 
 ```
 naota/
-├── server/          # FastAPI backend: engines, connections, background work, channels, memory
-├── dashboard/       # Frontend (plain JS, no build step)
-│   └── i18n/        # Interface strings, one JSON file per language
-├── brains/          # Every Second Brain (default: brains/Brain Default)
-├── system/          # Ships with the app: bundled plugins, system skills, connection catalogue
-├── docs/            # User guides (docs/en/ in English) and translations (docs/i18n/)
-├── tests/           # Python + JS test suite (python tests/run.py)
-├── install.sh · install.ps1 · update.sh
-├── Dockerfile · docker-compose*.yml
-└── CLAUDE.md        # The system prompt Naota runs on
+├── server/          # The backend: brains, connections, background jobs, channels, memory
+├── dashboard/       # The screens (plain JavaScript, no build step)
+│   └── i18n/        # Screen text, one JSON file per language
+├── brains/          # Every Second Brain (the first one is brains/Brain Default)
+├── system/          # Shipped with the app: built-in plugins, system skills, the connection list
+├── docs/            # Guides: English in docs/en/, translations in docs/i18n/
+├── tests/           # Python and JavaScript tests (python tests/run.py)
+├── install.sh, install.ps1, update.sh   # install and update scripts
+├── Dockerfile, docker-compose*.yml      # the container setup
+└── CLAUDE.md        # The system prompt NAOTA runs on
 ```
 
----
+## Languages
 
-## 🌍 Languages
-
-| What | Languages today |
+| Part | Languages |
 |---|---|
-| **Naota's replies** | Any language: it answers in the language you write in, or one you pin in Settings |
-| **Dashboard and server messages** | 🇬🇧 English · 🇻🇳 Tiếng Việt, per device: each browser gets its own language until you pick one |
-| **Connection store, plugins, a new brain's starter files** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
-| **README and quick start** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
-| **Full documentation** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **NAOTA's replies** | Any language. It answers in the language you write in, or the one you set in Settings |
+| **Screens and server messages** | 🇬🇧 English · 🇻🇳 Tiếng Việt, chosen per device until you pick one |
+| **Connection list, plugins, starter files of a new brain** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **This page and the quick start** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
+| **Full guides** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 
-Adding a language is a data change, not a code change: one entry in `server/lang_registry.py` plus one `dashboard/i18n/<code>.json`, and optionally `system/mcp-catalog.<code>.json`. Anything not translated yet shows in English. See [CONTRIBUTING.md](CONTRIBUTING.md#translations) if you would like to help.
+A new language needs data, not code: one entry in `server/lang_registry.py` and one `dashboard/i18n/<code>.json`, plus `system/mcp-catalog.<code>.json` if you want. Anything not yet translated shows in English. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
----
+## Helping out
 
-## 🤝 Contributing
+Bug reports, ideas, translations and pull requests are welcome, in English or Vietnamese.
 
-Bug reports, ideas, translations and pull requests are all welcome, in English or Vietnamese.
+- [CONTRIBUTING.md](CONTRIBUTING.md): set up a dev copy, run the tests (`python tests/run.py`), follow the code style.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts connect, with a map of the server modules.
+- [Issue forms](https://github.com/vuongtex/naota/issues/new/choose): report a bug, ask for a feature, offer a translation.
 
-| Start here | What it gives you |
-|---|---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Setting up, running the tests (`python tests/run.py`), the code conventions |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit together, and a map of the server modules |
-| [Issue templates](https://github.com/vuongtex/naota/issues/new/choose) | Bug report, feature request, translation offer |
+Please keep to the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately as [SECURITY.md](SECURITY.md) explains.
 
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
-
-If Naota is useful to you, a ⭐ on the repo helps other people find it.
+If NAOTA helps you, a ⭐ on the repo helps others find it.
 
 [![Star History Chart](https://api.star-history.com/svg?repos=vuongtex/naota&type=Date)](https://star-history.com/#vuongtex/naota&Date)
 
----
+## License
 
-## 🙏 Credits
+© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). All rights reserved. Members of the NAOTA community may download, install and use NAOTA for free. See [LICENSE](LICENSE).
 
-- **Brains:** [Claude Code](https://claude.com/claude-code) and the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) (Anthropic), [Codex CLI](https://developers.openai.com/codex/cli) (OpenAI), [Grok Build](https://x.ai) (xAI), [Antigravity](https://antigravity.google) (Google), plus the APIs of [OpenRouter](https://openrouter.ai), OpenAI, [Google Gemini](https://ai.google.dev), Anthropic, [Groq](https://groq.com) and [Ollama](https://ollama.com).
-- **Tool standard:** [Model Context Protocol](https://modelcontextprotocol.io). The whole Naota connection store runs on it.
-- The Second Brain and digital Bullet Journal patterns.
+NAOTA talks to brains and tools made by others: [Claude Code](https://claude.com/claude-code) and the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) from Anthropic, [Codex CLI](https://developers.openai.com/codex/cli) from OpenAI, [Grok Build](https://x.ai) from xAI, [Antigravity](https://antigravity.google) from Google, and the APIs of [OpenRouter](https://openrouter.ai), [Google Gemini](https://ai.google.dev), [Groq](https://groq.com) and [Ollama](https://ollama.com). Every connection runs on the [Model Context Protocol](https://modelcontextprotocol.io).
 
-## 📄 License
-
-© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). All rights reserved. Members of the NAOTA community may download, install and use NAOTA free of charge. See [LICENSE](LICENSE).
-
-
-<div align="center">
-<br>
-Made with ☕ in Vietnam by <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b>
-</div>
+<p align="center">Made with ☕ in Vietnam by <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b></p>
