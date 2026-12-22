@@ -54,10 +54,12 @@ expect(SHOP, 'items', 'write', '(not on any list)')
 for name in (
     'send_mail', 'sendMail', 'mail-send', 'SEND_MAIL', 'mail.send', 'reply_all', 'forwardThread', 'trash_note',
     'deleteDNSRecordsV1', 'pay_invoice', 'purchase_credits', 'refund_order', 'transfer_funds', 'publish_page',
-    'deploy_site', 'execute', 'get_and_delete', 'delete_label',
+    'deploy_site', 'execute', 'get_and_delete', 'delete_label', 'sendmail', 'slack_post_message', 'create_post',
+    'post_tweet', 'charge_card',
 ):  # fmt: skip
     expect(SHOP, name, 'danger')
     expect(None, name, 'danger')
+expect(None, 'get_post', 'write', '(a post that is only read)')
 expect(SHOP, 'send_status', 'read', '(declared by its exact name)')
 expect(SHOP, 'reply_draft', 'write', '(declared by its exact name)')
 expect(SHOP, 'get_sender', 'read', '(sender is not the word send)')
@@ -184,6 +186,9 @@ _ok, why = mc.allowed(None, 'readonly', 'full', 'get_events', {})
 check('an undeclared tool asks for Drafts, not more', not _ok and 'Viết nháp' in why and 'Được làm hết' not in why, why)
 _ok, why = mc.allowed(mc.get('gmail'), 'full', 'auto', 'send_message', {})
 check('a limited job is told to look at the job', not _ok and 'việc nền' in why and 'Sửa quyền' not in why, why)
+
+_ok, why = mc.allowed(None, 'readonly', 'suggest', 'get_events', {})
+check('both the connection and the job are named at once', 'Sửa quyền' in why and 'bot đang chạy' in why, why)
 
 # --- 6. through the hub ---
 sent = []

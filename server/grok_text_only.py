@@ -17,7 +17,9 @@ standing without the others:
 5. A tripwire: any tool event ends the process, and nothing of that try reaches the reader. The
    question is asked once more with a stricter line; a second trip ends in a notice for the owner.
 
-A build with no `--deny` flag cannot give layer 1, so the turn stops with a request to update Grok.
+A build with no `--deny` flag cannot give layer 1, so the turn stops with a request to update Grok. So
+does one that refuses these rules. If it refuses only the catch-all '*', which xAI's page does not
+spell out, the turn runs with every named class denied.
 The flags, names and variables follow xAI's published docs and source (September 2026); they have
 not been measured on a signed-in CLI.
 """
@@ -29,6 +31,7 @@ import contextlib
 import copy
 import hashlib
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -54,6 +57,11 @@ _SWITCHED_OFF = {
     'GROK_SUBAGENTS': '0',
 }
 _SESSIONS_KEPT_S = 24 * 3600.0
+# How a CLI words its refusal of a flag value. Matching too much only costs a retry or a hand-over.
+_RULE_REFUSED = re.compile(
+    r"(invalid|unknown|unrecogni[sz]ed|unexpected|unsupported|parse).{0,120}(--deny|\brules?\b|\bpattern\b|'\*')",
+    re.I | re.S,
+)
 _RULE = (
     '\n\n# === TOOLS IN THIS CHAT ===\n{again}You have no tools here. Do not try to read files, '
     'search, open the web or run commands: reaching for a tool ends the turn without an answer. '
@@ -69,7 +77,7 @@ def can_lock() -> bool:
     return grok_cli.co_co('--deny')
 
 
-def permission_flags() -> list:
+def permission_flags(catch_all: bool = True) -> list:
     """The CLI flags of layers 1 to 3."""
     import grok_cli
 
@@ -77,7 +85,7 @@ def permission_flags() -> list:
     flags: list = []
     if has('--permission-mode') and has('dontAsk'):
         flags += ['--permission-mode', 'dontAsk']
-    for rule in DENIED:
+    for rule in DENIED if catch_all else DENIED[1:]:
         flags += ['--deny', rule]
     if has('--disallowed-tools'):
         flags += ['--disallowed-tools', _HIDDEN_TOOLS]
@@ -146,6 +154,16 @@ def _signed_out(events) -> bool:
     )
 
 
+def _rules_refused(events) -> bool:
+    """Whether the CLI ended without an answer because it would not take a deny rule."""
+    if any(event.get('type') in ('text', 'delta', 'final') for event in events):
+        return False
+    return any(
+        event.get('type') == 'error' and _RULE_REFUSED.search(str(event.get('content') or ''))
+        for event in events
+    )
+
+
 def _cannot_lock_text() -> str:
     return localefmt.chu(
         'Bản Grok CLI trên máy chưa có cờ chặn công cụ (`--deny`), thứ Naota cần để trả lời khách '
@@ -197,12 +215,13 @@ def _tripped_text(step: str) -> str:
     )
 
 
-async def _one_try(cli, prompt: str, environment: dict, again: bool) -> tuple:
+async def _one_try(cli, prompt: str, environment: dict, again: bool, catch_all: bool) -> tuple:
     """(events, tripped step) of one run in its own empty folder."""
     turn = copy.copy(cli)
     turn.text_only, turn.locked = False, True
     turn.session_id, turn.extra_args, turn.tripped = None, [], ''
     turn.environment = environment
+    turn.deny_all = catch_all
     turn.instructions = str(cli.instructions or '') + _RULE.format(again=_AGAIN if again else '')
     # The system temp folder, not Naota's state folder: that one may sit inside a git clone whose
     # project files the CLI would read as rules.
@@ -221,9 +240,16 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         return
     environments = await asyncio.to_thread(_environments, cli)
     step = ''
+    catch_all = True
     for again in (False, True):
         while True:
-            events, step = await _one_try(cli, prompt, environments[0], again)
+            events, step = await _one_try(cli, prompt, environments[0], again, catch_all)
+            if not step and _rules_refused(events):
+                if not catch_all:
+                    yield {'type': 'error', 'content': _cannot_lock_text()}
+                    return
+                catch_all = False
+                continue
             if step or len(environments) == 1 or not _signed_out(events):
                 break
             environments.pop(0)

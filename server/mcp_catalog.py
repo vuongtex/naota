@@ -36,9 +36,12 @@ WRITE_HINTS = (
 # Whole words in a tool's name that make it 'danger' unless the connector declares that exact tool:
 # what they do reaches other people, costs money, destroys something or runs code.
 DANGER_WORDS = frozenset(
-    'send resend reply forward broadcast trash delete destroy erase purge wipe truncate pay payout '
-    'purchase buy checkout refund withdraw transfer publish unpublish deploy execute'.split()
+    'send sendmail resend reply forward broadcast trash delete destroy erase purge wipe truncate pay payout '
+    'purchase buy checkout refund withdraw transfer publish unpublish deploy execute '
+    'exec'.split()
 )
+# The same, except when the name also holds a reading verb: get_post reads, create_post posts.
+_DANGER_UNLESS_READING = frozenset('post tweet charge'.split())
 # Verbs that read, for `reads_by_name`.
 _READING_WORDS = frozenset(
     'get list search find read fetch query lookup show view count stat stats statistic statistics '
@@ -809,6 +812,13 @@ def _name_words(name) -> set:
     }
 
 
+def _sounds_dangerous(tool) -> bool:
+    words = _name_words(tool)
+    return bool(
+        words & DANGER_WORDS or (words & _DANGER_UNLESS_READING and not words & _READING_WORDS)
+    )
+
+
 def _listed(name, patterns) -> bool:
     return any(fnmatch(name, str(p).lower()) for p in (patterns or []))
 
@@ -834,7 +844,7 @@ def classify(connector, tool, args=None):
     declared, by_rule = _declared_class(con, tool, args)
     if _declares_exactly(con, tool) or call_rule(con, tool) is not None:
         return declared
-    if _name_words(tool) & DANGER_WORDS:
+    if _sounds_dangerous(tool):
         return 'danger'
     return declared if by_rule else _raise_by_hints(con, tool, declared)
 
@@ -917,7 +927,7 @@ def reads_by_name(connector, tool, args=None) -> bool:
         or (con.get('server_hints') or {}).get('readOnlyHint') is False
     )
     words = _name_words(tool)
-    if described or words & DANGER_WORDS or not words & _READING_WORDS:
+    if described or _sounds_dangerous(tool) or not words & _READING_WORDS:
         return False
     return not any(hint in name for hint in WRITE_HINTS)
 
@@ -961,10 +971,12 @@ def _how_to_allow(perm, mode, kind) -> str:
     if PERM_RANK[own] >= PERM_RANK[needed]:
         # The connection allows it; the job, or the bot, that is running does not.
         return 'Kết nối này đã cho phép, mức chặn là của việc nền hay bot đang chạy: sửa quyền ở chính việc hay bot đó'
+    job_allows = PERM_RANK[effective_perm('full', mode)] >= PERM_RANK[needed]
     label = 'Viết nháp' if needed == 'safe' else 'Được làm hết'
     return (
         "Muốn cho phép, người dùng mở trang Kết nối dữ liệu, bấm vào tên tài khoản của kết nối này, "
         f"chọn 'Sửa quyền' rồi chọn '{label}'"
+        + ('' if job_allows else '. Việc nền hay bot đang chạy cũng cần mức đó')
     )
 
 

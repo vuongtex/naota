@@ -9,22 +9,21 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ## [1.174.1] - 2026-12-23
 ### Bảo mật
 - **Kết nối Gmail ở mức Viết nháp không còn gửi được thư thật.** Gửi, trả lời, chuyển tiếp, bỏ vào thùng rác và báo thư rác giờ chỉ chạy ở mức Được làm hết. Chữ giới thiệu trên thẻ Gmail cũng được viết lại cho đúng.
-- **Google Ads ở mức Chỉ xem không còn đổi được từ khoá phủ định hay nhãn.** Tool nào Google thêm về sau, NAOTA cũng xếp vào mức Được làm hết cho tới khi kiểm xong.
+- **Google Ads ở mức Chỉ xem không còn đổi được từ khoá phủ định.** Tool nào Google thêm về sau, NAOTA cũng xếp vào mức Được làm hết cho tới khi kiểm xong.
 - **Google Keep, Search Console, NotebookLM, Google Sheets và Google Workspace được rà lại từng tool** theo danh sách của chính bên làm ra. Xóa trang khỏi Search Console, thay cả danh sách trong Keep, đăng Google Form và hẹn giờ Apps Script giờ phải ở mức Được làm hết.
 - **Tool mà NAOTA chưa biết thì không còn được coi là chỉ đọc.** Kết nối nào cũng vậy, kể cả kết nối bạn tự thêm.
 - **Tool có chữ gửi, trả lời, xóa, trả tiền, đăng bài... trong tên luôn cần mức Được làm hết**, trừ khi NAOTA đã kiểm đúng tool đó.
 - **Slack, WhatsApp, Discord, Lark và bot Zalo của riêng bạn chặn người lạ ngay từ cửa.** Người chưa được bạn cho phép thì lệnh, tệp và ghi âm của họ không được đọc tới, họ chỉ nhận mã để bạn duyệt.
 - **Mỗi cuộc chat luôn có thư mục riêng của nó.** Xóa một cuộc chat không thể đụng tới dữ liệu khác của NAOTA.
-- **Bot khách chạy bằng Grok Build chỉ trả lời bằng chữ.** Trong các lượt đó Grok không mở được file, không chạy lệnh, không lên web trên máy bạn.
+- **Bot khách chạy bằng Grok Build chỉ trả lời bằng chữ**, trừ bot bạn đã mở Toàn quyền. Trong các lượt đó Grok không mở được file, không chạy lệnh, không lên web trên máy bạn.
 - **Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối**, và báo vào hộp thư để bạn cập nhật Grok. Không có model nào khác thì khách chưa nhận được câu trả lời.
-- **Xem thử trang HTML chỉ lấy ảnh, tiếng, kiểu chữ, CSS và JS** ở cùng thư mục lớn với trang hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được tệp nào của bạn. Thiếu tệp nào, có một dòng nói rõ ngay phía trên.
+- **Xem thử trang HTML chỉ lấy ảnh, tiếng, kiểu chữ, CSS và JS** ở cùng thư mục lớn với trang hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được tệp nào của bạn. Thiếu tệp nào, có một dòng nói rõ ngay phía trên. Link chia sẻ của trang nằm trong inbox hay memory cũng theo luật này: trang của bạn thì chuyển sang thư mục khác rồi chia sẻ lại.
 
 ### Cải thiện
 - **Lúc bị chặn quyền, NAOTA chỉ đúng chỗ để mở:** trang Kết nối dữ liệu, bấm vào tên tài khoản, chọn Sửa quyền.
-- **Botcake và Google Lịch ở mức Chỉ xem đọc được đủ phần cần đọc**: khách, tag, flow, từ khoá của Botcake, và tìm sự kiện trong lịch.
 
 ### Bạn có thể phải bấm một lần
-- **Muốn NAOTA gửi thư Gmail thật**: nâng kết nối Gmail lên Được làm hết. Muốn NAOTA sửa nhãn hay từ khoá phủ định Google Ads cũng vậy.
+- **Muốn NAOTA gửi thư Gmail thật**: nâng kết nối Gmail lên Được làm hết. Muốn NAOTA sửa từ khoá phủ định Google Ads cũng vậy.
 - **Kết nối bạn tự thêm đang ở mức Chỉ xem mà không đọc được dữ liệu nữa**: nâng lên Viết nháp. Việc nền hay bot khách đang ở mức Chỉ đọc mà cần dữ liệu từ kết nối đó thì nâng mức của việc hay bot ấy.
 - **Kết nối cài từ Kho mà báo thiếu quyền đọc**: vào Kho, cập nhật gói đó lên bản mới trước. Vẫn thiếu thì mới nâng mức quyền.
 

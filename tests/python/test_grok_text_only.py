@@ -61,6 +61,9 @@ def say(**event):
 if mode == 'old-home' and 'GROK_AUTH_PATH' in kept:
     say(type='error', message='not authenticated')
     sys.exit(0)
+if (mode == 'no-star' and '*' in denied) or (mode == 'no-rules' and denied):
+    print("error: invalid value '" + denied[0] + "' for '--deny <RULE>'", file=sys.stderr)
+    sys.exit(2)
 def read_private_file():
     say(type='tool_call', toolCallId='c1', toolName='read_file', rawInput={'path': 'secret.txt'})
     if '*' in denied or 'Read' in denied:
@@ -197,6 +200,22 @@ check('old build: falls back to the account home when it looks signed out', len(
 check(
     'old build: the tools stay denied there',
     '185.000' in words(events) and '*' in runs[-1]['args'] and 'GROK_AUTH_PATH' not in runs[-1]['env'],
+    events,
+)
+events, runs, _ = turn(bot_stream, 'no-star')
+kept = [runs[-1]['args'][i + 1] for i, flag in enumerate(runs[-1]['args']) if flag == '--deny']
+check(
+    "a build that will not take '*' runs with every named class denied",
+    '185.000' in words(events)
+    and len(runs) == 2
+    and {'Bash', 'Read', 'Edit', 'Write', 'Grep', 'WebFetch', 'WebSearch', 'MCPTool'} == set(kept),
+    (events, runs),
+)
+events, runs, _ = turn(bot_stream, 'no-rules')
+notice = words(events, 'error')
+check(
+    'a build that takes no rule counts as outdated, so bots move on',
+    main.grok_text_only.is_outdated_notice(notice) and words(events) == '',
     events,
 )
 set_help(HELP.replace('--deny', ''))
