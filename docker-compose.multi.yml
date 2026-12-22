@@ -1,8 +1,9 @@
-# File thêm để chạy NHIỀU bản Naota trên một VPS, mỗi bản một tên miền.
-# Luôn dùng KÈM docker-compose.yml, và chỉ sau khi proxy chung đã chạy (docker-compose.proxy.yml,
-# dựng một lần cho cả máy).
+# Lớp thêm cho từng bản Naota khi một VPS chạy NHIỀU bản, mỗi bản một tên miền.
 #
-# Mỗi bản một THƯ MỤC. Bản đầu tiên:
+# File này không chạy một mình: luôn đi KÈM docker-compose.yml, và proxy chung
+# (docker-compose.proxy.yml, dựng một lần cho cả máy) phải đang chạy.
+#
+# Mỗi bản nằm trong một THƯ MỤC riêng. Dựng bản đầu tiên:
 #   mkdir -p ~/naota-shop && cd ~/naota-shop
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.multi.yml
@@ -18,31 +19,31 @@
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml run --rm naota claude auth login --claudeai
 #   docker compose -f docker-compose.yml -f docker-compose.multi.yml up -d
 #
-# Bản thứ hai làm y vậy ở thư mục khác, đổi CẢ BA giá trị:
+# Bản thứ hai: làm y vậy trong thư mục khác và đổi CẢ BA giá trị, ví dụ
 #   NAOTA_NAME=naota-ca-nhan   NAOTA_HOST_PORT=7778   DOMAIN_NAME=canhan.tencuaban.com
-# Trùng NAOTA_NAME thì Docker báo tên container đã có. Trùng NAOTA_HOST_PORT thì cổng đã bị
-# chiếm. Trùng DOMAIN_NAME thì hai bản cùng đòi một tên miền và proxy chỉ chuyển được về một bản.
+# Quên đổi thì: NAOTA_NAME trùng làm Docker báo tên container đã có, NAOTA_HOST_PORT trùng làm
+# cổng bị chiếm, DOMAIN_NAME trùng làm hai bản cùng đòi một tên miền và proxy chỉ đưa về được một.
 #
-# Mỗi bản là một Naota tách hẳn: thư mục khác nghĩa là tên project khác và volume khác, nên trạng
-# thái, brain, tài khoản admin, đăng nhập Claude và ChatGPT đều riêng. Muốn hai bản dùng chung một
-# đăng nhập Claude thì trỏ cả hai vào cùng volume claude-auth (việc nâng cao, tự chịu rủi ro).
+# Hai thư mục là hai tên project và hai bộ volume, nên mỗi bản là một Naota tách hẳn: trạng thái,
+# brain, tài khoản admin, đăng nhập Claude và ChatGPT đều riêng. Muốn hai bản dùng chung một đăng
+# nhập Claude thì trỏ cả hai vào cùng volume claude-auth (việc nâng cao, tự chịu rủi ro).
 #
-# Khác docker-compose.https.yml ở đâu: file đó đặt Caddy BÊN TRONG project của Naota, hợp với máy
-# chỉ có một bản (tên miền gõ trong app, chứng chỉ xin lúc cần). Có nhiều bản thì Caddy phải đứng
-# ngoài, nên tên miền chuyển vào .env, đúng như cách cài trên Hostinger.
+# So với docker-compose.https.yml: file đó nhét Caddy VÀO project của Naota, hợp với máy chỉ có
+# một bản (tên miền gõ trong app, chứng chỉ xin lúc cần). Có nhiều bản thì Caddy phải đứng ngoài,
+# nên tên miền chuyển vào .env, giống hệt cách cài trên Hostinger.
 services:
   naota:
-    # Cố ý không có `ports`. Compose cộng dồn ports của các file -f thay vì thay thế, khai lại ở
-    # đây là ra hai binding cùng cổng và Docker báo "port is already allocated". Muốn cổng chỉ
-    # nghe ở loopback thì đặt NAOTA_BIND=127.0.0.1 trong .env như trên.
-    #
-    # Ngược lại, networks khai ở service sẽ THAY danh sách cũ chứ không cộng thêm, nên phải ghi
-    # lại cả mạng default.
-    networks: [default, naota-web]
-    # Proxy chung đọc hai nhãn này để dựng site và xin chứng chỉ.
+    # Nhãn cho proxy chung đọc để dựng site và xin chứng chỉ. Thiếu DOMAIN_NAME thì compose dừng
+    # với lời báo thay vì dựng một site rỗng.
     labels:
       caddy: ${DOMAIN_NAME:?DOMAIN_NAME chưa đặt - thêm DOMAIN_NAME=ten-mien-cua-ban vào .env}
       caddy.reverse_proxy: "{{upstreams 7777}}"
+    # `networks` khai ở service THAY HẲN danh sách của file gốc chứ không cộng thêm, nên phải ghi
+    # lại cả default.
+    networks: [default, naota-web]
+    # Cố ý KHÔNG khai `ports`: compose cộng dồn ports của các file -f, khai lại ở đây sẽ ra hai
+    # binding cho cùng một cổng và Docker báo "port is already allocated". Muốn cổng chỉ nghe ở
+    # loopback thì đặt NAOTA_BIND=127.0.0.1 trong .env như ở trên.
 
 networks:
   naota-web:
