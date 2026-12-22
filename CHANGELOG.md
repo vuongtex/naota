@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.176.0] - 2026-12-23
+### Cải thiện
+- Đang làm: lấy Strangers on the owner's channels are turned away before commands and files.
+
 ## [1.174.0] - 2026-12-22
 ### Thêm mới
 - **Tự bật tắt từng luật có sẵn của bot.** Trong ô sửa bot có mục mới "Luật bot luôn theo": trả lời theo tiếng của khách, không xen chuyện riêng trên Zalo cá nhân, không xen chuyện phiếm trong nhóm, báo bạn khi khách cần người thật, gửi ảnh, chia tin ngắn, thả cảm xúc... Mặc định luật nào cũng bật, bot cũ chạy y như trước.

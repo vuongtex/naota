@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.176.0] - 2026-12-23
+### Improved
+- In progress: porting Strangers on the owner's channels are turned away before commands and files.
+
 ## [1.174.0] - 2026-12-22
 ### Added
 - **Switch each built-in bot rule on or off.** The bot form has a new "Rules the bot always follows" part: reply in the customer's language, stay out of private chats on personal Zalo, stay out of group small talk, tell you when a customer needs a person, send pictures, split long replies, react with emoji... Every rule is on by default, so existing bots work as before.
