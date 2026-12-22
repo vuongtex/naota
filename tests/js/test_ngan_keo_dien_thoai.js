@@ -1,14 +1,14 @@
 // Ngăn kéo menu trên điện thoại.
 //
-//     node tests/js/test_ngan_keo_dien_thoai.js
+// Chạy:  node tests/js/test_ngan_keo_dien_thoai.js
 //
-// Lỗi đã gặp (iPhone): "đang mở menu thì nó tắt luôn và hiện màn hình tối hơn, không mở được menu cứ
-// hiện rồi tắt luôn". Ngăn kéo trượt ra rồi biến mất, chỉ còn nền mờ. Ba chốt:
-//   1. Ngăn kéo không dùng backdrop-filter trên điện thoại: Safari có lúc thôi vẽ một khung vừa làm mờ, vừa trượt, vừa
-//      cuộn. Nó nằm trên nền mờ rồi nên không cần làm mờ, dùng nền đặc.
-//   2. Nền mờ chỉ hiện theo trạng thái của ngăn kéo (body.nav-open), không theo thuộc tính `hidden` riêng: hai thứ lệch
-//      nhau là màn hình tối mà không có menu.
-//   3. Một chạm thành hai cú bấm (iPhone) không được đóng ngay ngăn kéo vừa mở.
+// Lỗi gặp trên iPhone: "đang mở menu thì nó tắt luôn và hiện màn hình tối hơn, không mở được menu cứ
+// hiện rồi tắt luôn". Ngăn kéo trượt ra rồi mất, chỉ còn lớp nền mờ. Ba điều được giữ:
+//   1. Trên điện thoại ngăn kéo không dùng backdrop-filter. Một khung vừa làm mờ, vừa trượt, vừa cuộn thì có lúc
+//      Safari thôi không vẽ. Ngăn kéo đã nằm trên lớp mờ rồi, nên dùng nền đặc là đủ.
+//   2. Lớp nền mờ chỉ bật theo trạng thái ngăn kéo (body.nav-open), không theo một thuộc tính `hidden` riêng. Hai thứ
+//      mà lệch nhau thì ra màn hình tối không có menu.
+//   3. Trên iPhone một lần chạm có thể thành hai cú bấm; cú thứ hai không được đóng ngăn kéo vừa mở.
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');

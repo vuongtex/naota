@@ -1,15 +1,15 @@
-/* Bộ lọc của Hộp thư hội thoại: phần thuần chạy thật dưới node, phần vẽ canh bằng cấu trúc mã.
+/* Bộ lọc của Hộp thư hội thoại. Phần thuần chạy thật dưới node, phần vẽ thì canh theo cấu trúc mã.
 
        node tests/js/test_hoi_thoai_bo_loc.js
 
-   Nhiều bot thì hộp thư lẫn vào nhau, cần lọc mà không tốn diện tích. Since Chatbot v5
-   (chatbot-v5-spec section 6) the controls are the channel picker (tick several nicks
-   and Pages), the quick "who is handling it" filters and the two-level Filter menu. Three things are guarded:
-     1. `conversations-filters.js` runs for real: odd values become "no filter", a broken or blocked browser store still
-        works, an old saved status moves to the matching quick filter, the query is built right and escaped.
-     2. `conversations.js`: the list head (picker, search + Filter, quick filters, chips), popovers that the 5-second
-        refresh never redraws, filters saved then reloaded, "opened from elsewhere" clears what could hide the chat.
-     3. Dictionary: every `ib.*` key used by the inbox has vi and en; no orphan `ht.f_*` key.
+   Nhiều bot thì hộp thư lẫn vào nhau, cần lọc mà không tốn chỗ. Từ Chatbot v5 (chatbot-v5-spec mục 6) có ba thứ:
+   ô chọn kênh (tick được nhiều nick và nhiều Page), các nút lọc nhanh "ai đang lo", và menu Lọc hai tầng.
+   File này giữ ba phần:
+     1. `conversations-filters.js` chạy thật: giá trị lạ coi như không lọc; kho của trình duyệt hỏng hay bị chặn vẫn
+        chạy; trạng thái cũ đã lưu được đổi sang nút lọc nhanh tương ứng; câu truy vấn dựng đúng và có thoát ký tự.
+     2. `conversations.js`: đầu danh sách (ô chọn, tìm kiếm + Lọc, lọc nhanh, chip); popup không bị nhịp làm mới
+        5 giây vẽ lại; bộ lọc lưu rồi nạp lại; mở từ chỗ khác thì gỡ những lọc có thể che mất cuộc chat.
+     3. Từ điển: khoá `ib.*` nào hộp thư dùng cũng có vi và en; không còn khoá `ht.f_*` mồ côi.
 */
 const fs = require('fs');
 const path = require('path');

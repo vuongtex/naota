@@ -1,10 +1,10 @@
-/* Browser page input and layout helpers (dashboard/browser-panel.js), and its wiring into the dashboard.
+/* Bàn phím và bố cục của khung trình duyệt (dashboard/browser-panel.js), cùng chỗ nó nối vào dashboard.
 
-       node tests/js/test_browser_panel_input.js
+   Chạy:  node tests/js/test_browser_panel_input.js
 
-   The page types through a hidden text box: every change of that box is turned into "erase n, insert text", so
-   Vietnamese input methods and phone keyboards (which rewrite a word as you type) reach the page as typed. The
-   picture is scaled to fit and pinch zoomed on a phone; a tap must land on the same spot of the page. */
+   Chữ gõ đi qua một ô ẩn. Mỗi lần ô đó đổi, ta tính ra "xoá n ký tự rồi chèn chữ này", nhờ vậy bộ gõ tiếng Việt và
+   bàn phím điện thoại (hay viết lại cả từ khi đang gõ) vẫn tới trang đúng như người gõ. Ảnh trang được thu cho vừa
+   khung, trên điện thoại thì chụm hai ngón để phóng; chạm vào đâu thì phải trúng đúng chỗ đó trên trang. */
 const fs = require('fs');
 const path = require('path');
 
@@ -19,10 +19,11 @@ function check(name, cond) {
   console.log((cond ? 'ok   ' : 'FAIL ') + name);
   if (!cond) fails.push(name);
 }
-const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Hai kết quả bằng nhau khi chuỗi JSON của chúng bằng nhau.
+const eq = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const S = B.SENT;
 
-// ---- typing
+// ---- gõ chữ
 check('plain typing inserts', eq(B.diffInput(S, S + 'a'), { back: 0, text: 'a' }));
 check('backspace erases one', eq(B.diffInput(S + 'ab', S + 'a'), { back: 1, text: '' }));
 check(

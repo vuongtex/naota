@@ -1,10 +1,10 @@
-// The assistant of a 1:1 chat reacts to the owner's message: read-only chips under the owner's bubble.
+// Trợ lý trong chat 1:1 thả cảm xúc vào tin của chủ: hàng chip chỉ để xem, nằm dưới bong bóng của chủ.
 //
-//     python tests/run.py --js dm_agent_reactions_ui -v
+// Chạy riêng:  python tests/run.py --js dm_agent_reactions_ui -v
 //
-// chat-reactions.js with a minimal fake DOM: the chip row (same chips as the Team chat), the `chat_agent_reaction` frame
-// finding the owner bubble by id or right before the answer of the same turn, and the kept copy (convo) getting the chips
-// so a reload draws them again. Plus the wiring in app.js, style.css and index.html.
+// Dùng chat-reactions.js trên một DOM giả thật gọn. Kiểm: hàng chip giống chip của Team chat; khung
+// `chat_agent_reaction` tìm ra bong bóng của chủ theo id, hoặc bong bóng ngay trước câu trả lời cùng lượt; bản lưu
+// (convo) cũng nhận chip để tải lại trang vẫn vẽ ra. Thêm phần nối trong app.js, style.css và index.html.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +23,7 @@ function check(name, cond, extra) {
   if (!cond) fails++;
 }
 
-// ───────────── a tiny DOM ─────────────
+// DOM giả nhỏ nhất đủ cho chat-reactions.js: lớp, con, cha, anh em liền trước.
 function node(cls) {
   const el = {
     dataset: {},

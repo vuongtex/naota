@@ -1,13 +1,13 @@
-/* "New file" and "Rename" in the dashboard never replace another file.
+/* "New file" và "Rename" trên dashboard không bao giờ đè lên một file khác.
 
-       node tests/js/test_new_file_no_overwrite.js
+   Chạy:  node tests/js/test_new_file_no_overwrite.js
 
-   The Files page and the Vault tree created a file by sending an EMPTY save to /files/write: a name already taken lost
-   its content without a question. The server half is tests/python/test_files_create_no_overwrite.py; this file holds the
-   dashboard half of the contract, read from the source (CI has node only):
-     - every "new file" path sends create=1, so the server can refuse a taken name;
-     - a refusal is shown to the person and the flow stops, instead of reloading the list as if it worked;
-     - renaming the open file stops on a refusal instead of opening the OTHER file that owns the name. */
+   Trước đây trang Files và cây Vault tạo file bằng cách gửi một lần lưu RỖNG tới /files/write, nên trùng tên với
+   file có sẵn là file đó mất sạch nội dung mà không hỏi. Nửa phía server nằm ở
+   tests/python/test_files_create_no_overwrite.py; file này giữ nửa phía dashboard, đọc thẳng từ mã nguồn (CI chỉ có node):
+     - đường nào tạo file mới cũng gửi create=1 để server từ chối được tên đã có;
+     - bị từ chối thì báo cho người dùng và dừng, không tải lại danh sách như thể đã xong;
+     - đổi tên file đang mở mà bị từ chối thì dừng, không mở sang file KHÁC đang giữ tên đó. */
 const fs = require('fs');
 const path = require('path');
 

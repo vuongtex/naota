@@ -1,10 +1,11 @@
-/* Chatbot page, compact layout: on a computer smaller type,
-   a "who" dropdown instead of four wrapping chips, the three modes in the chat head, Info closed until asked; on a phone
-   icon-only tabs, a full-screen chat, the mode as a chip opening a sheet, a one-row composer.
+/* Trang Chatbot bố cục gọn.
+   Máy tính: chữ nhỏ hơn, một ô thả "ai lo" thay cho bốn chip bị xuống dòng, ba chế độ nằm ở đầu khung chat,
+   panel Thông tin đóng tới khi được mở. Điện thoại: tab chỉ có icon, khung chat toàn màn hình, chế độ là một chip
+   mở bảng từ dưới lên, ô soạn chỉ một hàng.
 
-       node tests/js/test_inbox_compact.js
+   Chạy:  node tests/js/test_inbox_compact.js
 
-   inbox-v5.js runs for real under node; conversations.js and inbox-compact.css are guarded by their structure.
+   inbox-v5.js chạy thật dưới node; conversations.js và inbox-compact.css được canh theo cấu trúc.
 */
 const fs = require('fs');
 const path = require('path');

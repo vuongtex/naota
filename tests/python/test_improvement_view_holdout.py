@@ -6,12 +6,14 @@ fingerprint under a new name, no current effective view may use it, while histor
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import json
-import unittest
+import json, unittest
 from contextlib import closing
 from unittest.mock import patch
 
+# Mã server được kiểm
 from improvement_cases import CaseStore
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_sources as sources
 import test_improvement_view_reservations as reservations
 

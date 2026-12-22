@@ -16,25 +16,16 @@ if AS_WORKER:
     sys.path.insert(0, str(TESTS_DIR))
 from _paths import ROOT, SERVER  # noqa: F401,E402
 
-import asyncio
-import copy
-import gzip
-import hashlib
-import http.server
-import io
-import json
-import os
-import shutil
-import subprocess
-import tempfile
-import time
-import unittest
+import asyncio, copy, gzip, hashlib, http.server, io, json, os, shutil, subprocess, tempfile, time, unittest
 from unittest.mock import patch
 
-import improvement_claude as native
-import improvement_worker as worker
-from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
+# Mã server được kiểm
 from improvement_store import _hash, _json
+from improvement_sandbox import FixtureBroker, TrialWorkspace, trial_system_prompt
+import improvement_worker as worker
+import improvement_claude as native
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_runtime_qualification as runtime
 
 CLI_ENV = 'NAOTA_TEST_NATIVE_QUALIFICATION_CLI'
@@ -287,9 +278,11 @@ def _revisions(assets):
 
 
 if not AS_WORKER:
+    # The worker child never needs these suites; only the parent test run loads them, in this order.
     import test_improvement_view_sources as sources
     import test_improvement_view_materialization as materialization
     import test_improvement_host_snapshots as host_fixtures
+    # Single names: the real subprocess entry points and the qualification folder helper.
     from test_improvement_experiment_execution import _REAL_RUN, _REAL_POPEN
     from test_improvement_role_qualification import qualification_directory
 

@@ -1,12 +1,12 @@
-/* Phone composer: model, Effort and the plan ring are three chips as on a computer, and each opens
-   the sheet from the bottom with ITS panel only. A computer keeps its three popovers.
+/* Ô soạn trên điện thoại: mô hình, Effort và vòng mức dùng gói là ba chip như trên máy tính; chip nào cũng mở bảng
+   từ dưới lên nhưng chỉ chứa phần của chính nó. Máy tính vẫn giữ ba popup.
 
-       node tests/js/test_phone_model_sheet.js
+   Chạy:  node tests/js/test_phone_model_sheet.js
 
-Owner, 11/11/2026: "Ở điện thoại anh muốn sắp xếp lại mức suy luận và lựa chọn mô hình cũng như hiển thị mức dùng của gói
-được gọn hơn", with the Claude app's "Fable 5.2 High" chip and its Select model sheet as the reference.
-"ở điện thoại có đủ không gian để hiển thị để ấn thành 3 nút trên máy tính rồi, với cho text nhỏ hơn
-một chút ở điện thoại để có thêm thông tin", and the Effort frame "đang bị lệch" (an empty "Recommended" row under it).
+   Anh Vương 11/11/2026: "Ở điện thoại anh muốn sắp xếp lại mức suy luận và lựa chọn mô hình cũng như hiển thị mức
+   dùng của gói được gọn hơn", lấy chip "Fable 5.2 High" và bảng Select model của app Claude làm mẫu. Thêm: "ở điện
+   thoại có đủ không gian để hiển thị để ấn thành 3 nút trên máy tính rồi, với cho text nhỏ hơn một chút ở điện thoại
+   để có thêm thông tin", và khung Effort "đang bị lệch" (thừa một dòng "Recommended" trống bên dưới).
 */
 'use strict';
 const fs = require('fs');

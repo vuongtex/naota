@@ -1,10 +1,10 @@
-/* Zoom and pan for diagrams and pictures (a wide diagram on the phone cannot be zoomed,
-   desktop and phone alike).
+/* Phóng to và kéo cho sơ đồ, ảnh (trước đây sơ đồ rộng trên điện thoại không phóng được; giờ máy tính và
+   điện thoại như nhau).
 
-       node tests/js/test_pan_zoom.js
+   Chạy:  node tests/js/test_pan_zoom.js
 
-   The math in dashboard/pan-zoom.js runs for real under node; the wiring into the artifact viewer (chat-render.js), the
-   editor picture (console.js), the CSS and index.html are guarded by their structure.
+   Phần tính toán trong dashboard/pan-zoom.js chạy thật dưới node. Chỗ nối vào khung xem artifact (chat-render.js),
+   ảnh trong trình sửa (console.js), CSS và index.html được canh theo cấu trúc.
 */
 const fs = require('fs');
 const path = require('path');

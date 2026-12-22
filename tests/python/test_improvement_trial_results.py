@@ -7,16 +7,15 @@ result can never appear.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import copy
-import importlib.util
-import json
-import sqlite3
-import unittest
+import copy, importlib.util, json, sqlite3, unittest
 from unittest.mock import patch
 
+# Dữ liệu mẫu mượn từ các file test khác, nạp TRƯỚC mã server vì nó trỏ thư mục trạng thái sang chỗ tạm
 import test_improvement_trials as fixtures
-import improvement_store as IM
+
+# Mã server được kiểm
 import improvement_evaluation as EVAL
+import improvement_store as IM
 
 if importlib.util.find_spec('improvement_trial_results'):
     import improvement_trial_results as RESULTS

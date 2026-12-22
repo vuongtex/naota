@@ -6,13 +6,7 @@ used as sample request bodies by the trial API tests, so both names stay.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import copy
-import importlib.util
-import json
-import os
-import tempfile
-import unittest
+import asyncio, copy, importlib.util, json, os, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -142,15 +136,16 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
 
     def request(self, raw, *, fragments=None, content_length=None, receive_error=None):
         """A Starlette request that streams `raw` (or `fragments`) and counts every receive."""
-        pending = [raw] if fragments is None else list(fragments)
+        chunks = list(fragments) if fragments is not None else [raw]
         self.received = 0
 
         async def receive():
+            # Count first, so a receive that fails is still seen by the assertions.
             self.received += 1
-            if receive_error is not None:
+            if receive_error:
                 raise receive_error
-            body = pending.pop(0) if pending else b''
-            return {'type': 'http.request', 'body': body, 'more_body': bool(pending)}
+            body = chunks.pop(0) if chunks else b''
+            return {'type': 'http.request', 'more_body': len(chunks) > 0, 'body': body}
 
         headers = [(b'content-type', b'application/json')]
         if content_length is not None:

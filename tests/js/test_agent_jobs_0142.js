@@ -1,9 +1,10 @@
-// (bổ sung sau review đầy đủ): tab Công việc của trợ lý.
-// Lọc nguồn + phân trang, thẻ có thời gian cập nhật và bước kế tiếp, bốn vai, form Giao việc hai bước (tiêu chí, nơi
-// nhận kết quả, kiểu Kiểm chứng), Giao kiểm chứng từ thẻ, Tiếp tục / Huỷ kèm revision, Ưu tiên của nhóm, đồng bộ trực
-// tiếp (nghe sự kiện, gộp nhịp, gỡ khi rời), huy hiệu việc trên thẻ trợ lý.
+// Tab Công việc trên trang trợ lý (phần thêm sau đợt review). File này giữ cho chạy đúng:
+// - bộ lọc theo nguồn và chia trang; mỗi thẻ ghi lúc cập nhật và việc làm tiếp theo; đủ bốn vai;
+// - form Giao việc qua hai bước (tiêu chí, chỗ nhận kết quả, kiểu Kiểm chứng) và nút Giao kiểm chứng ngay trên thẻ;
+// - Tiếp tục / Huỷ gửi kèm revision, mức Ưu tiên của nhóm, huy hiệu số việc trên thẻ trợ lý;
+// - tự đồng bộ: nghe sự kiện, gộp nhiều nhịp thành một lần tải, rời trang thì gỡ hết.
 //
-//     python tests/run.py --js agent_jobs_0142 -v
+// Chạy riêng:  python tests/run.py --js agent_jobs_0142 -v
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -51,10 +52,11 @@ global.window = {
     return true;
   },
 };
-global.document = { activeElement: null, hidden: false };
-global.confirm = () => true;
+// Hẹn giờ giả: test tự gọi tới lượt, không chờ đồng hồ thật.
 const timers = [];
 let intervals = [];
+global.confirm = () => true;
+global.document = { hidden: false, activeElement: null };
 global.setTimeout = (fn, ms) => {
   const h = { fn, ms, cleared: false };
   timers.push(h);

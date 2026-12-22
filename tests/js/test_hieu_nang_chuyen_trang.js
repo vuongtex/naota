@@ -266,9 +266,10 @@ async function partnerChat() {
     src.indexOf('\tasync function openChat('),
     src.indexOf('\tfunction showError('),
   );
+  // Ghi lại thứ tự gọi và các yêu cầu đã gửi; `current` là phiên đang mở.
+  const reqs = [];
   const order = [];
   let current = null;
-  const reqs = [];
   const ctx = {
     openTicket: 0,
     chatUsable: false,

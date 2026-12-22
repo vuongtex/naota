@@ -74,11 +74,14 @@ const rgbaOf = (node) => Html.toRgba(node.css.color);
 
 // ---------- A. CSS cascade ----------
 
-const varsDoc = parseStyled(`<html><head><style>
-  :root{--brand:#8b5cf6;--main:var(--brand)}
-  h1{color:var(--main);font-size:clamp(20px,5vw,60px)}
-  p{color:var(--khong-co,#123456);width:calc(100% - 48px)}
-</style></head><body><h1>a</h1><p>b</p></body></html>`);
+// Biến lồng biến, biến thiếu thì lấy giá trị dự phòng, clamp() và calc() giữ nguyên.
+const varsDoc = parseStyled(
+  '<html><head><style>' +
+    'p{color:var(--khong-co,#123456);width:calc(100% - 48px)}' +
+    ':root{--brand:#8b5cf6;--main:var(--brand)}' +
+    'h1{color:var(--main);font-size:clamp(20px,5vw,60px)}' +
+    '</style></head><body><h1>a</h1><p>b</p></body></html>',
+);
 const varsH1 = firstTag(varsDoc, 'h1');
 const varsP = firstTag(varsDoc, 'p');
 check(

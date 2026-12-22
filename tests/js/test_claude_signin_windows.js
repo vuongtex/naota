@@ -157,10 +157,11 @@ function bootCard(answers) {
     acctLine: () => '',
     acctNameField: () => '',
     saveSetting: async () => ({ ok: true }),
-    setTimeout: () => 0,
+    // Hẹn giờ và sự kiện của trình duyệt: không cần chạy thật trong test này.
     clearTimeout: () => {},
-    window: { addEventListener() {}, removeEventListener() {} },
-    document: { hidden: false, addEventListener() {}, removeEventListener() {} },
+    setTimeout: () => 0,
+    document: { removeEventListener() {}, addEventListener() {}, hidden: false },
+    window: { removeEventListener() {}, addEventListener() {} },
     FormData: class {
       append(key, value) {
         this[key] = value;

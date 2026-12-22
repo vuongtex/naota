@@ -1,10 +1,10 @@
-/* A custom MCP connection signed in with OAuth can be edited again, without moving its sign-in to another server.
+/* Kết nối MCP tự thêm, đăng nhập bằng OAuth, vẫn sửa lại được mà phần đăng nhập không bị dời sang server khác.
 
-       node tests/js/test_custom_oauth_mcp_edit.js
+   Chạy:  node tests/js/test_custom_oauth_mcp_edit.js
 
-   PR #1204: after OAuth sign-in the account menu hid "Edit configuration", so changing the endpoint's query (for
-   example which tools the server exposes) meant deleting the connection and signing in again. The edit form already
-   kept auth=oauth on save; the menu now offers it, and the form refuses a different origin for an OAuth connection. */
+   Từ PR #1204: đăng nhập OAuth xong thì menu tài khoản giấu mất "Edit configuration", muốn đổi query của endpoint
+   (ví dụ chọn công cụ nào server mở ra) phải xoá kết nối rồi đăng nhập lại. Form sửa vốn đã giữ auth=oauth khi lưu;
+   nay menu hiện lại nút đó, và form từ chối đổi sang origin khác với một kết nối OAuth. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');

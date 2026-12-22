@@ -8,20 +8,19 @@ raise, which proves the service never shells out to an engine, a login flow or a
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import hashlib
-import importlib.metadata
-import importlib.util
-import os
-import sys
-import types
-import unittest
+import hashlib, importlib.metadata, importlib.util, os, sys, types, unittest
 from unittest.mock import patch
 
+# Dữ liệu mẫu mượn từ các file test khác, nạp TRƯỚC mã server vì nó trỏ thư mục trạng thái sang chỗ tạm
 import test_improvement_trial_dashboard as fixtures
+
+# Thư viện ngoài
 from cryptography.fernet import Fernet
-from improvement_assets import capture_source
-from improvement_blobs import RevisionBlobs
+
+# Mã server được kiểm: kho cải tiến trước, rồi phần lưu tệp và nguồn, cuối cùng là kho mục tiêu
 from improvement_store import ImprovementStore
+from improvement_blobs import RevisionBlobs
+from improvement_assets import capture_source
 from resonance_store import GoalStore
 
 SERVICE_MODULE = 'improvement_trial_service'

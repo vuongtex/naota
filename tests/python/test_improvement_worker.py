@@ -10,19 +10,7 @@ sleeping child, prints that child's pid and exits immediately, orphaning the chi
 
 from _paths import SERVER  # noqa: F401
 
-import asyncio
-import hashlib
-import importlib
-import importlib.util
-import io
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import threading
-import time
-import unittest
+import asyncio, hashlib, importlib, importlib.util, io, json, os, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -141,11 +129,12 @@ class ScriptedWorkerProcess:
         self.returncode = None
         self.stdin, self.stdout, self.stderr = io.BytesIO(), io.BytesIO(stdout_bytes), io.BytesIO()
 
-    def poll(self):
-        return self.returncode
-
     def wait(self, timeout=None):
+        # The fake child ends cleanly the moment anyone waits on it.
         self.returncode = 0
+        return 0
+
+    def poll(self):
         return self.returncode
 
 

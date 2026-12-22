@@ -317,10 +317,14 @@ const fakeTimers = () => new ManualClock();
   tr.enter('team:tm_a', 21, '');
   T.advance(10000);
   check('tab đang ẩn: không tính thời gian, không báo', posts.length === 0);
-  tr.setVisible(true);
-  T.advance(1000);
-  tr.setVisible(false);
-  T.advance(10000);
+  // Hiện một giây rồi ẩn lại: mười giây ẩn sau đó không được tính.
+  [
+    [true, 1000],
+    [false, 10000],
+  ].forEach(([shown, ms]) => {
+    tr.setVisible(shown);
+    T.advance(ms);
+  });
   check('tab ẩn giữa chừng: hẹn giờ dừng, không báo', posts.length === 0);
   tr.setVisible(true);
   T.advance(1500 + SEEN.FLUSH_MS);

@@ -1,8 +1,9 @@
-// a bell card's title read "Anh ơi, 20:00 tối nay là [Naota K8 Buổi 2](https://www.
-// google.com/calendar/event?eid=a2E4dTM4...". The raw markdown link printed as text, and its unbroken URL ran past the
-// card's right edge. The server now keeps a link's words only (server/notice_text.py plain_links), but notices already
-// in the bell still carry the raw link, so the card does the same, and the card wraps any long word it still meets.
-//   node tests/js/test_bell_link_words.js
+// Thẻ thông báo ở cái chuông từng hiện nguyên văn link markdown, kiểu
+// "Anh ơi, 20:00 tối nay là [Naota K8 Buổi 2](https://www.google.com/calendar/event?eid=...", và cái URL dài
+// không có chỗ ngắt nên tràn ra ngoài mép phải. Phía server đã chỉ giữ chữ của link (server/notice_text.py,
+// plain_links). Thông báo cũ trong chuông vẫn còn link thô, nên thẻ cũng tự bỏ link và tự ngắt từ quá dài.
+//
+// Chạy:  node tests/js/test_bell_link_words.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

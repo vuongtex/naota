@@ -5,14 +5,15 @@ No native query runs: the dummy executable is only read and hashed, never starte
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import hashlib
+import hashlib, tempfile, unittest
 from pathlib import Path
-import tempfile
-import unittest
 from unittest.mock import patch
 
+# Mã server được kiểm
 import improvement_trial_selection as selection
 import improvement_views as view_module
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_sources as sources
 
 

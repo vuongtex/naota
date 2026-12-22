@@ -6,16 +6,17 @@ stay self-contained and only lean on ``SourceFixture`` plus module-level helpers
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import threading
-import unittest
+import asyncio, threading, unittest
 from contextlib import closing
 from unittest.mock import patch, AsyncMock
 
-import improvement_store as IM
+# Mã server được kiểm
 from improvement_claude import ClaudeTrialAdapter
 from improvement_experiment_service import ExperimentService
+import improvement_store as IM
 from improvement_trial_service import OwnerTrialService
+
+# Dữ liệu mẫu mượn từ các file test khác
 import test_improvement_view_sources as sources
 
 DEFAULT_ADMISSION_KEY = 'view-next-owner-admission'

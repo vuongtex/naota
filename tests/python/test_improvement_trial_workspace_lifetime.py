@@ -7,19 +7,15 @@ store fixture directly to check crash recovery and the cross-process locks.
 
 from _paths import SERVER
 
-import asyncio
-import json
-import queue
-import subprocess
-import sys
-import threading
-import time
-import unittest
+import asyncio, json, queue, subprocess, sys, threading, time, unittest
 from contextlib import closing
 from unittest.mock import patch
 
+# Dữ liệu mẫu mượn từ các file test khác, nạp TRƯỚC mã server vì nó trỏ thư mục trạng thái sang chỗ tạm
 import test_improvement_trial_runner as fixtures
 import test_improvement_trials as store_fixtures
+
+# Mã server được kiểm
 from improvement_trial_service import recover_trials
 
 SYNTHETIC_ARTIFACT = b'{"value":"synthetic"}\r\n'
