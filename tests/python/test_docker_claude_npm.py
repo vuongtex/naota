@@ -436,6 +436,19 @@ with scene() as (work, start):
     box = start(OLD, NAOTA_CLAUDE_NEED_NPM_MB=huge, NAOTA_CLAUDE_NEED_FILE_MB='1')
     expect('room for the single file only: that way is taken', (box.settled(), box.says()) == ('ok', OLD), box.note())
 with scene() as (work, start):
+    # A network drive whose `df` always says 0 MB free.
+    odd = work / 'odd'
+    odd.mkdir()
+    (odd / 'df').write_text('#!/bin/sh\necho Filesystem\necho "//nas/share 0 0 0 0% /data"\n')
+    (odd / 'df').chmod(0o755)
+    box = start(OLD, PATH=f'{odd}:{NODE_BIN}:/usr/bin:/bin')
+    expect('a drive that reports 0 MB free but takes a file is not full', box.settled() == 'ok', box.note())
+    (odd / 'dd').write_text('#!/bin/sh\nexit 1\n')
+    (odd / 'dd').chmod(0o755)
+    box = start(NEW, PATH=f'{odd}:{NODE_BIN}:/usr/bin:/bin')
+    box.settled()
+    expect('... a drive that takes nothing is', box.note()[3] == 'nospace', box.note())
+with scene() as (work, start):
     box = start(OLD)
     box.settled()
     Registry.mode = 'lost'

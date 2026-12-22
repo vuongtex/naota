@@ -49,7 +49,8 @@ def this_job_comes_back() -> None:
 
 def waiting(engine) -> bool:
     """True when this Claude engine cannot run yet, but the container goes on getting Claude Code."""
-    if not getattr(type(engine), '_waits_for_install', False):
+    # Read from the object, not its type: a plan card with several accounts wraps its engine.
+    if not getattr(engine, '_waits_for_install', False):
         return False  # not a Claude engine
     if getattr(engine, 'trial_profile', None) is not None:
         return False  # a qualified trial names its own binary
@@ -65,6 +66,21 @@ class _Waiter:
 
     async def interrupt(self) -> None:
         self.stopped.set()
+
+
+def comes_back() -> bool:
+    """True inside a job that is put off rather than kept waiting."""
+    return _COMES_BACK.get()
+
+
+def needs_claude(engine) -> bool:
+    """True when nothing but the missing Claude Code could answer for this engine. A chain of brains
+    needs it only when no other link is ready."""
+    links = engine._all() if hasattr(type(engine), '_ordered_links') else [engine]
+    waits = [waiting(link) for link in links]
+    return any(waits) and not any(
+        link.is_available() for link, waits_here in zip(links, waits) if not waits_here
+    )
 
 
 async def arrived(limit: float | None = None, waiter: _Waiter | None = None) -> bool:

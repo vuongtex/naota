@@ -3105,7 +3105,7 @@ def _draft_order_bell(text, cid):
 
 
 def _claude_install_notice(text):
-    """One notice for all jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
+    """The notices about jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
     asyncio.get_running_loop().create_task(_notify_owner(
         "", text, kind="system", source="reminder", level="act",
         label=localefmt.chu("Đang đợi Claude Code", "Waiting for Claude Code")))
