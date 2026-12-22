@@ -1564,8 +1564,8 @@ class TaskStore:
             db.commit()
 
     def move(self, task_id: str, status: str, reason: str = 'operator') -> bool:
-        if status not in VALID_STATUS:
-            return False
+        if status not in VALID_STATUS or status == 'running':
+            return False  # only `claim` makes a job running, together with its worker and lease
         # A manual move also drops any parking time: the owner wants it NOW, even while Naota waits for a
         # plan's limit to reset.
         sql = f'UPDATE tasks SET status=?, {_NO_BLOCK}, {_RELEASE}, not_before=0, updated_at=? WHERE id=?'

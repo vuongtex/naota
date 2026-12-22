@@ -2999,7 +2999,7 @@ class TasksFeature:
             problem = None
             if not await self._job_on_board(id, board):
                 problem = missing
-            elif status not in VALID_STATUS:
+            elif status not in VALID_STATUS or status == 'running':
                 problem = ('status không hợp lệ', 'invalid status')
             elif not await asyncio.to_thread(self.store.move, id, status):
                 problem = ('không thể chuyển task đang chạy', 'cannot move a running task')
