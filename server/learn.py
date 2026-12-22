@@ -733,6 +733,7 @@ class LearnFeature:
     def __init__(self, deps: LearnDeps) -> None:
         self.deps: LearnDeps = deps
         state_dir = Path(deps.state_dir)
+        self._good_config = '{}'  # the settings file as last read well, as JSON text
         self.config_path = state_dir / 'learn_config.json'
         self.DEFAULT = {
             'enabled': True,  # learning is ON out of the box
@@ -845,27 +846,55 @@ class LearnFeature:
         """The saved configuration laid over a deep copy of DEFAULT (one level of sections merged), with
         any migration not yet applied applied now and saved."""
         merged = json.loads(json.dumps(self.DEFAULT))
-        with contextlib.suppress(Exception):
-            saved = (
-                json.loads(self.config_path.read_text(encoding='utf-8'))
-                if self.config_path.exists()
-                else {}
-            )
-            for key, value in (saved or {}).items():
-                section = merged.get(key)
-                if isinstance(value, dict) and isinstance(section, dict):
-                    section.update(value)
-                else:
-                    merged[key] = value
+        saved, usable = self._saved_config()
+        for key, value in saved.items():
+            section = merged.get(key)
+            if isinstance(value, dict) and isinstance(section, dict):
+                section.update(value)
+            else:
+                merged[key] = value
         applied = merged.setdefault('_migrations', {})
         pending = [name for name in self._MIGRATIONS if not applied.get(name)]
         for name in pending:
             section_name, option, value = self._MIGRATIONS[name]
             merged.setdefault(section_name, {})[option] = value
             applied[name] = True
-        if pending:
+        if pending and usable:
             self.write_config(merged)
         return merged
+
+    def _saved_config(self) -> tuple[Record, bool]:
+        """(what is saved, whether the file may be written). A file that is only locked right now must not be
+        replaced by the defaults; a damaged one is set aside first. Either way the last good read stands in."""
+        path = self.config_path
+        try:
+            saved = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+            if not isinstance(saved, dict):
+                raise ValueError('not an object')
+        except ValueError as exc:
+            _warn('learn config damaged, set aside', exc)
+            with contextlib.suppress(OSError):
+                path.replace(path.with_name(f'{path.name}.damaged-{int(time.time())}'))
+                return json.loads(self._good_config), True
+            return json.loads(self._good_config), False
+        except OSError as exc:
+            _warn('learn config read', exc)
+            return json.loads(self._good_config), False
+        self._good_config = json.dumps(saved)
+        return saved, True
+
+    def _save_round(self, conf: Record) -> None:
+        """Store what a round learned about itself: counters, last result, the curator's marks. A round takes
+        minutes and `conf` is from its start, so everything else keeps what the owner has set since."""
+        now = self.read_config()
+        now.update((key, conf[key]) for key in self._ROUND_KEYS if key in conf)
+        mine = conf.get('curator') or {}
+        now.setdefault('curator', {}).update(
+            (key, mine[key]) for key in ('last_run', 'state') if key in mine
+        )
+        self.write_config(now)
+
+    _ROUND_KEYS = ('_state', 'last_run', 'last_summary', 'last_status')
 
     def write_config(self, conf: Record) -> None:
         text = json.dumps(conf, ensure_ascii=False, indent=2)
@@ -2852,7 +2881,7 @@ class LearnFeature:
         if not reply or reply.startswith('__ERROR__'):
             if card:
                 card.fail(job_scorecard.CAUSE_OTHER, 'phiên học không chạy được')
-            self.write_config(conf)  # the failed session's tokens still count for today
+            self._save_round(conf)  # the failed session's tokens still count for today
             kept = self._give_back(self.TRIES_ENGINE)
             self._log(
                 brain,
@@ -2869,6 +2898,7 @@ class LearnFeature:
         if not manifest:
             if card:
                 card.fail(job_scorecard.CAUSE_MODEL, 'trả lời không đúng khuôn JSON')
+            self._save_round(conf)
             kept = self._give_back(self.TRIES_ANSWER)
             self._log(
                 brain,
@@ -2925,7 +2955,7 @@ class LearnFeature:
             'auto-ghi' if allow_write else ('dry-run' + (f' ({why_not})' if why_not else ''))
         )
         conf.update(last_run=time.time(), last_summary=summary[:500], last_status=status)
-        self.write_config(conf)
+        self._save_round(conf)
         self._log_batch(brain, reason, status, report, summary)
         if card:
             card.ok()
@@ -3063,7 +3093,7 @@ class LearnFeature:
                 mark['last_scan'] = stamp
                 if scope['mode'] == 'full':
                     mark['last_full'] = stamp
-            self.write_config(conf)
+            self._save_round(conf)
             log_body = f'{note}\n\n**Wiki:** {scope["reason"]}.'
             if advice:
                 log_body = f'{log_body}\n\n**Wiki LINT (đề xuất, chưa sửa):**\n{advice}'
@@ -3316,7 +3346,7 @@ class LearnFeature:
             if curator_enabled is not None:
                 updated.setdefault('curator', {})['enabled'] = _truthy_form(curator_enabled)
             if brain:
-                updated['brains'] = list({*(updated.get('brains') or ['brain']), brain})
+                updated['brains'] = list(dict.fromkeys([*(updated.get('brains') or ['brain']), brain]))
             self.write_config(updated)
             return {'ok': True, 'config': updated}
 
@@ -3326,7 +3356,7 @@ class LearnFeature:
             outcome = git_brain.ensure_git_repo(self._root(brain))
             updated = self.read_config()
             updated['enabled'] = True
-            updated['brains'] = list({*(updated.get('brains') or []), brain})
+            updated['brains'] = list(dict.fromkeys([*(updated.get('brains') or []), brain]))
             self.write_config(updated)
             if outcome.get('ok'):
                 note = localefmt.chu(
