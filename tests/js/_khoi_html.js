@@ -23,4 +23,17 @@ function khoiTheoId(html, id) {
   return '';
 }
 
-module.exports = { khoiTheoId };
+/* Các thẻ <option> trong một khối HTML, theo đúng thứ tự: mỗi mục là { attrs, text }. Thuộc tính đọc theo
+   tên chứ không theo vị trí, nên test không phụ thuộc thứ tự viết thuộc tính hay cách xuống dòng. */
+function cacLuaChon(block) {
+  const found = [];
+  const tag = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+  for (let hit = tag.exec(block); hit; hit = tag.exec(block)) {
+    const attrs = {};
+    for (const a of hit[1].matchAll(/([\w-]+)(?:\s*=\s*"([^"]*)")?/g)) attrs[a[1].toLowerCase()] = a[2] === undefined ? '' : a[2];
+    found.push({ attrs, text: hit[2].trim() });
+  }
+  return found;
+}
+
+module.exports = { khoiTheoId, cacLuaChon };

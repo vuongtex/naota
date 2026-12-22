@@ -471,10 +471,10 @@
                 <div class="nhanh-truong">
                   <label class="nhanh-nhan2" for="giongMay" data-i18n="settings.vc_engine">Đường gọi</label>
                   <select class="nhap-o" id="giongMay">
-                    <option value="auto" data-i18n="settings.vc_engine_auto">Tự động</option>
+                    <option data-i18n="settings.vc_engine_auto" value="auto">Tự động</option>
                     <option value="chatgpt">ChatGPT Live</option>
-                    <option value="api" data-i18n="settings.vc_engine_api">Live qua API key</option>
-                    <option value="basic" data-i18n="settings.vc_engine_basic">Cơ bản</option>
+                    <option data-i18n="settings.vc_engine_api" value="api">Live qua API key</option>
+                    <option data-i18n="settings.vc_engine_basic" value="basic">Cơ bản</option>
                   </select>
                 </div>
                 <!-- Bộ não trả lời nhanh: chỉ có tác dụng ở đường Cơ bản. ChatGPT Live và Live qua API tự
@@ -527,14 +527,14 @@
               <!-- Danh sách gốc bảy giọng Edge. Người dùng chọn ở #giongGiong; app.js đọc và ghi giọng Edge qua ô
                    ẩn này (localStorage naota.voice). -->
               <select id="voiceSel" name="voice" hidden aria-hidden="true" tabindex="-1">
-                <option value="en-US-EmmaMultilingualNeural" data-i18n="qs.voice_opt_emma">Emma · Nữ, vui tươi rõ chữ · đa ngôn ngữ</option>
-                <option value="vi-VN-HoaiMyNeural" data-i18n="qs.voice_opt_hoaimy">Hoài My · Nữ, tự nhiên ấm áp</option>
-                <option value="vi-VN-NamMinhNeural" data-i18n="qs.voice_opt_namminh">Nam Minh · Nam, trầm</option>
-                <option value="en-US-AvaMultilingualNeural" data-i18n="qs.voice_opt_ava">Ava · Nữ, dịu và biểu cảm · đa ngôn ngữ</option>
-                <option value="en-US-AndrewMultilingualNeural" data-i18n="qs.voice_opt_andrew">Andrew · Nam, ấm và tự tin · đa ngôn ngữ</option>
-                <option value="en-US-BrianMultilingualNeural" data-i18n="qs.voice_opt_brian">Brian · Nam, gần gũi đời thường · đa ngôn ngữ</option>
-                <option value="en-AU-WilliamMultilingualNeural" data-i18n="qs.voice_opt_william">William · Nam, thân thiện giọng Úc · đa ngôn ngữ</option>
-                <option value="auto" data-i18n="qs.voice_opt_auto">Tự động theo thứ tiếng · Hoài My, Emma hoặc giọng bản xứ</option>
+                <option data-i18n="qs.voice_opt_emma" value="en-US-EmmaMultilingualNeural">Emma · Nữ, vui tươi rõ chữ · đa ngôn ngữ</option>
+                <option data-i18n="qs.voice_opt_hoaimy" value="vi-VN-HoaiMyNeural">Hoài My · Nữ, tự nhiên ấm áp</option>
+                <option data-i18n="qs.voice_opt_namminh" value="vi-VN-NamMinhNeural">Nam Minh · Nam, trầm</option>
+                <option data-i18n="qs.voice_opt_ava" value="en-US-AvaMultilingualNeural">Ava · Nữ, dịu và biểu cảm · đa ngôn ngữ</option>
+                <option data-i18n="qs.voice_opt_andrew" value="en-US-AndrewMultilingualNeural">Andrew · Nam, ấm và tự tin · đa ngôn ngữ</option>
+                <option data-i18n="qs.voice_opt_brian" value="en-US-BrianMultilingualNeural">Brian · Nam, gần gũi đời thường · đa ngôn ngữ</option>
+                <option data-i18n="qs.voice_opt_william" value="en-AU-WilliamMultilingualNeural">William · Nam, thân thiện giọng Úc · đa ngôn ngữ</option>
+                <option data-i18n="qs.voice_opt_auto" value="auto">Tự động theo thứ tiếng · Hoài My, Emma hoặc giọng bản xứ</option>
               </select>
             </div>
 
@@ -1080,13 +1080,11 @@
        window.naotaTheme là đăng ký hụt và canvas kẹt ở màu tối. -->
   <script src="/static/theme.js?v=5"></script>
   <script src="/static/ui-sound.js?v=2"></script>
-  <!-- Giọng nói: bộ điều phối lượt nói (thuần) trước voice.js và app.js. -->
-  <script src="/static/voice-turn.js?v=3"></script>
-  <script src="/static/voice-turn-policy.js?v=1"></script>
-  <script src="/static/voice-adaptive.js?v=1"></script>
-  <script src="/static/voice-adaptive-ui.js?v=2"></script>
-  <script src="/static/voice-attention.js?v=2"></script>
-  <script src="/static/audio-devices.js?v=1"></script>
+  <!-- Giọng nói, nạp trước voice.js và app.js. Hai thẻ một dòng theo cặp việc: điều phối lượt nói
+       và luật của nó; nhịp nghe tự chỉnh (lõi rồi phần giao diện); rào nghe và chọn mic, loa. -->
+  <script src="/static/voice-turn.js?v=3"></script> <script src="/static/voice-turn-policy.js?v=1"></script>
+  <script src="/static/voice-adaptive.js?v=1"></script> <script src="/static/voice-adaptive-ui.js?v=2"></script>
+  <script src="/static/voice-attention.js?v=2"></script> <script src="/static/audio-devices.js?v=1"></script>
   <script src="/static/mic-test.js?v=2" defer></script>
   <script src="/static/voice-chunker.js?v=2"></script>
   <script src="/static/voice-lang.js?v=2"></script>
