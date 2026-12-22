@@ -192,9 +192,11 @@ A worker is a **headless** AI session: no screen, no asking you questions while 
 | `code` | The file tools plus Bash (changing and testing code) | Reading web pages, web search |
 | `external-write` | The file tools plus MCP, but see the rule just below | Bash, web search |
 
-The most important rule: an `external-write` job (sending a message, publishing, creating an order, booking a calendar slot, changing anything outside) **only runs when the execution_mode is `full`**. Without that level, the job is blocked at once with the reason that the task needs an outside action and only a mode=full worker may carry it out. The specification step does not give out `full` easily either: it only keeps `full` when your own words in the goal clearly give permission to act (phrases like "full power", "send it yourself", "publish it yourself", "no need to ask"). Without such permission it lowers it to `auto`, and the core then blocks it.
+The most important rule: an `external-write` job (sending a message, publishing, creating an order, booking a calendar slot, changing anything outside) **only runs when the execution_mode is `full`**. Without that level, the job is blocked at once with the reason that the task needs an outside action and only a mode=full worker may carry it out. The level is set when the work is handed over. A job **made on this page** is `auto`. A job **handed over in chat** is `full`, unless you ask for something lighter ("only write a draft", "only read and suggest").
 
-In other words: by default Naota does **not** spend money, send messages or publish anything from the work queue. If you want it to, you have to say so clearly in the goal.
+For a job that is not `full`, the specification step does not give out that level easily: it only keeps `full` when your own words in the goal clearly give permission to act (phrases like "full power", "send it yourself", "publish it yourself", "no need to ask"). Without such permission it lowers it to `auto`, and the core then blocks it.
+
+In other words: a job made on this page does **not** spend money, send messages or publish anything by default; Naota stops and asks you. A job you hand over in chat **really does it**, just as when you ask Naota in the chat itself. If you do not want that yet, say so when you hand it over.
 
 A worker also cannot see source code folders outside the brain, and cannot do anything that needs the owner to sign in (cookies, OTP, scanning a QR code, changing a password).
 
@@ -212,7 +214,7 @@ Who gets it, and where:
 
 - **Handed over in the dashboard chat** → the result appears as a message from Naota **in that same conversation**. The server writes it into the conversation history before sending it, so if you close the tab or reload and come back, it is still there. If you are looking at another conversation, the message waits in the original one, and that conversation moves up in the **History** list.
 - **Handed over in a Telegram chat** → it goes to the person who wrote (the job carries their chat id).
-- **No clear owner** (created by hand outside chat) → it goes to the **first Telegram ID** on the allowed list; if the bot is off, that step is skipped and the job still runs normally. See [The Telegram channel](11-telegram.md).
+- **No clear owner** (created by hand outside chat) → it goes to the **Naota Core** chat of that brain, to the bell, and to your Telegram when it is connected. See [The Telegram channel](11-telegram.md).
 
 > There used to be only the Telegram route. Anyone who handed over work on the web without Telegram set up heard nothing afterwards: no status, no reply. Now web chat is a real reporting channel and Telegram is no longer needed.
 
@@ -264,9 +266,9 @@ Naota **tells you this when you hand it over**: if the board is **Off** or on **
 
 This works on **every brain** through the `naota_task` tool. Before, only Claude Code and ChatGPT/Codex could hand over work from chat, because the only way was an HTTP call through a machine command that only those two engines could run. The API engines (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) accepted the request, then did nothing and reported no error. If you ever had "I asked for a job and the board stayed empty", this bug was the likely cause.
 
-There are two things the tool refuses on purpose:
+Two things to know about this tool:
 
-- **It cannot create work at the `full` level.** The full level lets a job really act outside (creating orders, spending money, running ads, sending messages), and that cannot be undone. Naota only creates `suggest` or `auto`; to get full, you raise it yourself on this page, where you can see clearly what you are allowing.
+- **Work handed over in chat is `full` by default.** The full level lets a job really act outside (creating orders, spending money, running ads, sending messages), and that cannot be undone. For something lighter, say so when you hand it over: "only write a draft" is `auto`, "only read and suggest" is `suggest`.
 - **It does not move cards between columns or approve work waiting for approval.** Those need you to see the board, so they stay on this page. You can ask in chat to cancel a job ("cancel the report job"): Naota cancels it exactly like the Cancel task button here, a running job stops at once, and the reason you give is written in the job's log.
 
 ## Work suggested by the Memory page
@@ -298,7 +300,7 @@ More in [Self-learning](22-self-learning.md).
 | How often the dispatcher checks | Every 5 seconds, and straight away when new work arrives |
 | Job lease / heartbeat | 90 seconds / 20 seconds |
 | Time limit for the specification step | 3 minutes |
-| Time limit for one worker run | 15 minutes |
+| Time limit for one worker run | None. Set one with the environment variable `NAOTA_BG_MAX_WALL_S` (seconds) |
 | Most retries | 3 |
 | How much of the result is kept | 20,000 characters |
 | How often the screen refreshes | 3 seconds |
@@ -351,7 +353,7 @@ The worker found a decision missing where guessing could do harm. Just answer th
 A running job cannot change state. Click **Stop task** first, wait for the card to leave the **Active** panel, then try again.
 
 **A job finished, but no report showed up anywhere.**
-Work handed over in web chat needs the chat's session id for the result to come back to that box. Naota adds it when you hand work over in chat; work created by hand on this page, or with a curl command, has no session id and only goes to Telegram. If Telegram stays quiet too: the bot is off, there is no chat id on the allowed list, or the job has no clear owner so the message went to the first Telegram ID instead of the account you expected. See [The Telegram channel](11-telegram.md).
+Work handed over in web chat needs the chat's session id for the result to come back to that box. Naota adds it when you hand work over in chat; work created by hand on this page, or with a curl command, has no session id, so its result goes to the brain's Naota Core chat and to the bell. If Telegram stays quiet: the bot is off, or there is no chat id on the allowed list. See [The Telegram channel](11-telegram.md).
 
 **Naota promised "I will wait for the jobs to finish then summarise" and never did.**
 That is an empty promise and is not allowed: Naota's turn ends the moment it stops speaking, and nothing wakes it up later to summarise. Background work only sends its **raw** result back to the chat box. If you want a summary, hand over one more job just for summarising (with `deps` pointing at the earlier jobs), or write again once the results are in.

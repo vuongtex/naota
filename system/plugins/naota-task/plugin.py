@@ -24,8 +24,8 @@ truyền mode="auto" (ghi nháp) hoặc "suggest" (chỉ đọc). Hai luật cò
 ĐÚNG brain và báo ĐÚNG người, không phải chuyện quyền:
 * vault_root rỗng thì báo lỗi rõ, không bao giờ lặng lẽ dùng Brain Default (việc chạy trên dữ
   liệu của người khác).
-* chat_id rỗng thì câu trả lời mang CẢNH BÁO: kết quả sẽ về ID Telegram đầu whitelist, chưa nối
-  Telegram là mất hẳn. Model phải lấy id phiên ở khối "KÊNH HỘI THOẠI HIỆN TẠI".
+* chat_id rỗng thì câu trả lời nói rõ kết quả không về khung chat đang hỏi mà vào khung chat Naota
+  Core của brain và chuông. Model nên lấy id phiên ở khối "KÊNH HỘI THOẠI HIỆN TẠI".
 
 Các op
 ======
@@ -343,9 +343,9 @@ def _them(args, ctx) -> str:
         f"Người nhận kết quả: tự gắn khung chat đang hỏi ({chat_id})." if tu_gan else "",
         # Lý do số một của "giao rồi mà chẳng thấy gì", nên không nuốt.
         "" if chat_id else (
-            "CẢNH BÁO: chưa gắn người nhận (chat_id), nên kết quả sẽ về ID Telegram đầu tiên "
-            "trong whitelist - máy chưa đấu Telegram thì mất hút. Lần sau hãy truyền chat_id "
-            "lấy từ khối KÊNH HỘI THOẠI HIỆN TẠI."
+            "CẢNH BÁO: chưa gắn người nhận (chat_id), nên kết quả KHÔNG về khung chat đang hỏi mà "
+            "vào khung chat Naota Core của brain này và chuông (kèm Telegram của chủ nếu đã nối). "
+            "Lần sau hãy truyền chat_id lấy từ khối KÊNH HỘI THOẠI HIỆN TẠI."
         ),
     )
     ra += [line for line in optional if line]
