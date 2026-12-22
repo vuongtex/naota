@@ -18,7 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from hashlib import sha256
+import hashlib
 
 from evidence_store import redact
 from improvement_blobs import MAX_ASSET_BYTES, check_ancestry
@@ -102,7 +102,7 @@ class WorkspaceCleanupError(RuntimeError):
 
 
 def _bytes_hash(content: bytes) -> str:
-    return sha256(content).hexdigest()
+    return hashlib.sha256(content).hexdigest()
 
 
 def _is_identity(value) -> bool:

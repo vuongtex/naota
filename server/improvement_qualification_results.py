@@ -7,11 +7,11 @@ Nothing is executed in this module; running belongs to the trial runner and the 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from contextlib import closing
 from dataclasses import asdict, dataclass
-from hashlib import sha256
 from pathlib import Path
 
 import improvement_store as IM
@@ -379,7 +379,7 @@ def _write(assets, principal, value):
     encoded = _canonical(value)
     step = MAX_ASSET_BYTES
     pieces = [encoded[offset : offset + step] for offset in range(0, len(encoded), step)]
-    digest = sha256(encoded).hexdigest()
+    digest = hashlib.sha256(encoded).hexdigest()
     stored = [assets.blobs.write(principal.brain_id, piece) for piece in pieces]
     return {'version': 1, 'content_hash': digest, 'blob_hashes': stored}
 
@@ -393,7 +393,7 @@ def _read(assets, principal, envelope):
     for value in (envelope['content_hash'], *parts):
         _digest(value)
     joined = b''.join(assets.blobs.read(principal.brain_id, part) for part in parts)
-    if sha256(joined).hexdigest() != envelope['content_hash']:
+    if hashlib.sha256(joined).hexdigest() != envelope['content_hash']:
         raise AssetUnavailable('qualification_evidence_changed')
     if _canonical(_parse(joined)) != joined:
         raise AssetUnavailable('qualification_evidence_changed')
@@ -586,7 +586,7 @@ def _authenticate(assets, principal, connection, stage, *, terminal):
         'attempt': attempt,
         'input_hash': stage['workspace']['input_hash'],
     }
-    if sha256(_control_json(ack_identity)).hexdigest() != start_ack['ack_identity_hash']:
+    if hashlib.sha256(_control_json(ack_identity)).hexdigest() != start_ack['ack_identity_hash']:
         raise AssetUnavailable('qualification_ack_changed')
     return packets
 
@@ -688,7 +688,7 @@ def _preflight_trace_intact(assets, principal, record, expected, proof, read_dec
     trace_bytes = b''.join(
         assets.blobs.read(principal.brain_id, part) for part in record['blob_hashes']
     )
-    if sha256(trace_bytes).hexdigest() != proof['trace_hash']:
+    if hashlib.sha256(trace_bytes).hexdigest() != proof['trace_hash']:
         return False
     packets = _parse(trace_bytes)
     runtimes = [

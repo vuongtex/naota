@@ -8,8 +8,8 @@ snapshot_version is not offered. Nothing here runs tools or writes to the filesy
 
 from __future__ import annotations
 
+import hashlib
 import errno
-from hashlib import sha256
 import os
 from pathlib import Path
 import stat
@@ -141,7 +141,7 @@ def _windows_acl_hash(path):
     )
     if not filled or size.value > len(descriptor):
         raise OSError('brain_file_acl_unavailable')
-    return sha256(descriptor.raw[: size.value]).hexdigest()
+    return hashlib.sha256(descriptor.raw[: size.value]).hexdigest()
 
 
 def _linux_acl_hash(path):
@@ -154,7 +154,7 @@ def _linux_acl_hash(path):
                 raise
             observed[attribute] = 'absent'
         else:
-            observed[attribute] = sha256(blob).hexdigest()
+            observed[attribute] = hashlib.sha256(blob).hexdigest()
     return IM._hash(observed)
 
 
@@ -283,7 +283,7 @@ class BrainFileFixtures:
             'projection': lineage,
             'metadata': checked,
         }
-        content_hash = sha256(data).hexdigest()
+        content_hash = hashlib.sha256(data).hexdigest()
         entry = dict(checked)
         entry.update(
             source_ref=source_ref,

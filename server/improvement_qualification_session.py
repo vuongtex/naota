@@ -13,7 +13,7 @@ import tempfile
 import time
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import asdict, dataclass
-from hashlib import sha256
+import hashlib
 from pathlib import Path
 
 from cryptography.fernet import Fernet
@@ -374,7 +374,7 @@ class QualificationSession:
         scope_blob = stored['blob_hash']
         _digest(scope_blob)
         scope_bytes = self.assets.blobs.read(brain_id, scope_blob)
-        same_run = sha256(scope_bytes).hexdigest() == self.run_hash
+        same_run = hashlib.sha256(scope_bytes).hexdigest() == self.run_hash
         if not (same_run and scope_bytes == _canonical(self._scope)):
             raise AssetUnavailable(_CHANGED)
         return _parse(scope_bytes)

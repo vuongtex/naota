@@ -8,8 +8,8 @@ own. Text written by a solver is never treated as an instruction here.
 
 from __future__ import annotations
 
-from hashlib import sha256
 from pathlib import Path
+import hashlib
 
 from improvement_blobs import MAX_ASSET_BYTES
 from improvement_cases import (
@@ -150,7 +150,7 @@ def _equal(identifier, expected, actual, reason):
 
 
 def _sha256_text(text):
-    return sha256(text.encode('utf-8')).hexdigest()
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
 def _allowed_tools(manifest):
