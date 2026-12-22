@@ -1,12 +1,12 @@
+slug: meta-pages-graph
 name: Facebook Trang (Graph API)
 name_en: "Facebook Pages (Graph API)"
-slug: meta-pages-graph
-version: 1.1.0
-description: Quản lý Trang/Fanpage Facebook qua Graph API - liệt kê Trang, đọc bài, bình luận, bài đang chờ đăng và số liệu Trang/bài (chỉ đọc), đăng hoặc hẹn giờ bài/ảnh/album, đăng video, sửa chữ, xoá bài và trả lời bình luận (toàn quyền). Dùng Fanpage đã nối ở thẻ Facebook Messenger (trang Kết nối), hoặc kết nối "Facebook Trang" trong Kho nếu có.
-description_en: "Manages Facebook Pages through the Graph API: list Pages, read posts, comments, scheduled posts and Page or post insights (read-only), publish or schedule posts, photos and albums, publish videos, edit text, delete posts and reply to comments (full access). Uses the Pages connected on the Facebook Messenger card (Connections page), or the store's Facebook Pages connection when present."
 author: Naota (bundled)
+version: 1.1.0
 enabled: true
 min_mode: full
+description: Làm việc với Fanpage Facebook qua Graph API. Phần chỉ đọc gồm danh sách Trang, bài đã đăng, bình luận, bài hẹn giờ và số liệu của Trang hay từng bài. Phần cần toàn quyền gồm đăng bài, ảnh, album (đăng ngay hoặc hẹn giờ), đăng video, sửa chữ bài, xoá bài và trả lời bình luận. Trang lấy từ thẻ Facebook Messenger ở trang Kết nối, hoặc từ kết nối "Facebook Trang" trong Kho khi đã cài.
+description_en: "Works with Facebook Pages over the Graph API. Read-only: the list of Pages, published posts, comments, scheduled posts and insights for a Page or a single post. Full access: publish posts, photos and albums (now or at a set time), publish videos, edit a post's text, delete posts and reply to comments. Pages come from the Facebook Messenger card on the Connections page, or from the store's Facebook Pages connection once installed."
 tools:
   - fb_pages_list
   - fb_page_posts
