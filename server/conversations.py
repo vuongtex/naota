@@ -1435,9 +1435,11 @@ def khach_dang_cho(item: dict, hesitant=None):
     """A customer is waiting for the OWNER right now ("Needs you"): the customer wrote last and
     nobody answered (`can_tra_loi`), the owner has not opened the chat since (it is unread; a
     visit or a reply removes it until the customer writes again), and it is more than a
-    friend-request notice."""
+    friend-request notice. A private chat the owner has taken over counts too: the bot is quiet
+    there, so nobody else will answer. A taken-over group does not, its members write all day."""
+    taken_over = item.get('mode') == 'human' and item.get('chat_type') != 'group'
     return (
-        can_tra_loi(item, hesitant)
+        can_tra_loi(dict(item, mode='ai') if taken_over else item, hesitant)
         and int(item.get('unread_count') or 0) > 0
         and not la_tin_ket_ban(item.get('last_message'))
     )
