@@ -46,6 +46,7 @@ import time
 import uuid
 from pathlib import Path
 
+import child_env
 import npx_cache
 import winproc
 
@@ -371,7 +372,7 @@ async def run(
 ) -> tuple[int | None, str | None, str]:
     """Run one sub-command with HOME set to the Zalo session. Gives `(exit code, stdout, stderr)`,
     or `(None, None, reason)` when time ran out."""
-    child = await _spawn(argv, {**os.environ, 'HOME': home, 'USERPROFILE': home})
+    child = await _spawn(argv, {**child_env.for_mcp(), 'HOME': home, 'USERPROFILE': home})
     outputs = await _collect(child, timeout)
     if outputs is None:
         return None, None, f'quá {timeout} {TIMEOUT_MARK}'

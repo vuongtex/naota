@@ -28,7 +28,7 @@ import base64, io, json, os, re, shutil, subprocess, threading, time, uuid  # no
 from contextlib import suppress
 from pathlib import Path
 
-import localefmt, mcp_catalog, mcp_store, winproc  # noqa: E401
+import child_env, localefmt, mcp_catalog, mcp_store, winproc  # noqa: E401
 from config import STATE_DIR
 
 # The first run also downloads the package, hence more time than Zalo's 180 seconds.
@@ -314,7 +314,9 @@ def _session_home(connector_id: str, label, session_id: str) -> Path:
 
 
 def _launch(command_line, home: str):
-    environment = dict(os.environ)
+    # A pack's command is someone else's code: it gets what its MCP server would get, without the
+    # server's own credentials.
+    environment = child_env.for_mcp()
     environment['HOME'] = home
     environment['USERPROFILE'] = home
     # No console window on Windows. Elsewhere a separate process group, so `winproc.kill_tree`

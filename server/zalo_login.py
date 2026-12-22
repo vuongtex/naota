@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 
+import child_env
 import localefmt
 import mcp_store
 import winproc
@@ -677,7 +678,8 @@ def _launch(command, home):
         text=True,
         encoding='utf-8',
         errors='replace',
-        env={**os.environ, 'HOME': home, 'USERPROFILE': home},
+        # The package gets the environment an MCP server gets: none of Naota's own credentials.
+        env={**child_env.for_mcp(), 'HOME': home, 'USERPROFILE': home},
         **(winproc.kwargs_no_window() or dict(start_new_session=True)),
     )
 
