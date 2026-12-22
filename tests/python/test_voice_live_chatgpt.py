@@ -393,14 +393,9 @@ check(
     not any('song công' in entry['label'].lower() for entry in catalog.values()),
 )
 
-
-def has_real_sample(voice):
-    sample = ROOT / 'dashboard' / 'voices' / f'{voice}.mp3'
-    return sample.exists() and sample.stat().st_size >= 5000
-
-
-missing_samples = [voice for voice in voice_live.CHATGPT_VOICES if not has_real_sample(voice)]
-check('đủ mẫu nghe thử cho 9 giọng ChatGPT Live (dashboard/voices)', not missing_samples)
+# The preview is spoken on demand (test_voice_sample.py): no recording of a voice may ship.
+shipped = [path.name for path in (ROOT / 'dashboard').rglob('*.mp3')]
+check('không kèm file tiếng nào trong dashboard', not shipped)
 
 if failures:
     print('\nFAIL:', len(failures), failures)

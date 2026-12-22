@@ -46,7 +46,6 @@ names are unchanged, so no Reserved Font Name is affected. `fonts.css` is NAOTA'
 |---|---|---|---|
 | Model provider marks | `dashboard/provider-logos.js` | LobeHub Icons (`@lobehub/icons-static-svg` 1.102.0): MIT, Copyright (c) 2023 LobeHub. OpenRouter mark: Simple Icons 16.36.0, CC0 1.0 | The licence notice is also kept at the top of that file |
 | Service logos | `dashboard/logos/` | Trademarks of their owners; see the table below | Shown only to name the service a card connects to |
-| Voice previews | `dashboard/voices/` | See "Voice previews" below | Played by "Nghe thử" for ChatGPT Live |
 | Language flags | `docs/assets/flags/*.svg` | [flag-icons](https://github.com/lipis/flag-icons): MIT, Copyright (c) 2013 Panayiotis Lipiridis | Used unchanged in the README language bar |
 
 ### Service logos, one by one
@@ -80,33 +79,6 @@ the icon the company serves from its own website, cropped, resized or re-encoded
 The other files in `dashboard/logos/` (Asana, Google Calendar, Higgsfield, Hostinger, Lark, n8n,
 Shopify, Substack) were not part of this rebuild; they are likewise trademarks of their owners,
 used only to name the service.
-
-### Voice previews
-
-`dashboard/voices/<voice>.mp3` holds one short clip per ChatGPT Live voice. The Voice card plays
-the clip when the owner presses "Nghe thử" with ChatGPT Live selected, so no live call has to be
-opened just to hear a voice. The nine voices are the ones Realtime v3 offers on a ChatGPT plan
-(`CHATGPT_VOICES` in `server/voice_live.py`), one clip named after each. All clips are MP3,
-mono, 24 kHz, about 60 kbit/s:
-
-| File | Length (s) | Size (bytes) |
-|---|---|---|
-| `arbor.mp3` | 4.22 | 32,136 |
-| `breeze.mp3` | 4.50 | 32,136 |
-| `cove.mp3` | 4.45 | 31,800 |
-| `ember.mp3` | 3.98 | 31,272 |
-| `juniper.mp3` | 4.22 | 31,560 |
-| `maple.mp3` | 4.23 | 32,232 |
-| `sol.mp3` | 3.63 | 28,248 |
-| `spruce.mp3` | 4.92 | 35,208 |
-| `vale.mp3` | 4.52 | 34,920 |
-
-Origin not confirmed: these clips have been in the repository since 1.0.0 and nobody wrote down
-who recorded them or under which terms. To record them again from the owner's own ChatGPT plan, run
-`python tools/record_chatgpt_voice_samples.py` on a machine where Codex is signed in. It goes
-through the same `codex app-server` path as a real call, keeps every file name, cuts each clip
-to about 4 seconds and never reads or prints a login token. These voice names do not exist on
-the OpenAI API, so an API key cannot make them.
 
 ## Loaded from a CDN at run time (not stored in the repository)
 

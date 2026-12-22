@@ -13182,6 +13182,13 @@ ${sectionIcons}
 		quota: 'settings.vc_detail_quota',
 		locked: 'settings.vc_detail_locked',
 	};
+	// Vì sao chưa nghe thử được giọng ChatGPT Live, ngoài các lý do ở trên.
+	const SAMPLE_PROBLEM = {
+		busy: 'settings.vc_try_wait',
+		in_call: 'settings.vc_try_in_call',
+		timeout: 'settings.vc_try_timeout',
+		failed: 'settings.vc_try_failed',
+	};
 
 	async function renderVoiceCard() {
 		const generation = _renderGen;
@@ -13321,7 +13328,7 @@ ${sectionIcons}
 		$('giongGiongDuoi').textContent = simple
 			? t('settings.vc_voice_sub_basic')
 			: t('settings.vc_voice_sub_live', { engine: engineLabel });
-		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không có mẫu thu sẵn
+		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không nghe thử được
 		$('giongGiongGhi').hidden = !(simple && readSel.value.startsWith('edge:'));
 		$('giongRateHang').hidden = !simple; // tốc độ đọc chỉ áp cho giọng đọc của đường Cơ bản
 		$('giongOpenaiGhi').hidden = !!ttsCfg.openai_key_set;
@@ -13417,17 +13424,37 @@ ${sectionIcons}
 		};
 		if (!simple) readSel.onchange = () => pickReading(readSel.value);
 		capNhatNghe();
-		// Nghe thử: ChatGPT Live phát mẫu thu sẵn (dashboard/voices/<giọng>.mp3, không mở phiên
-		// realtime nào); đường Cơ bản đọc một câu bằng giọng đang chọn (app.js NaotaVoiceSample).
+		// Nghe thử: ChatGPT Live đọc một câu bằng gói ChatGPT của chính người dùng, chỉ lần đầu cho mỗi
+		// giọng, sau đó phát lại bản đã giữ trên máy (voice-sample.js); đường Cơ bản đọc một câu bằng
+		// giọng đang chọn (app.js NaotaVoiceSample).
+		const hearLiveVoice = async () => {
+			const note = $('giongSampleNote');
+			const say = (text, bad) => {
+				note.textContent = text;
+				note.classList.toggle('bad', !!bad);
+				note.hidden = !text;
+			};
+			say('');
+			retryBtn.disabled = true;
+			retryBtn.textContent = t('settings.vc_try_busy');
+			try {
+				await window.NaotaLiveSample.play(voiceSel.value, {
+					onFetch: () => say(t('settings.vc_try_first')),
+				});
+				say('');
+			} catch (err) {
+				const why = (err && err.code) || 'failed';
+				const text = CHATGPT_DETAIL[why] || SAMPLE_PROBLEM[why] || SAMPLE_PROBLEM.failed;
+				say(t(text) + (why === 'failed' && err && err.detail ? ' (' + err.detail + ')' : ''), true);
+			} finally {
+				retryBtn.disabled = false;
+				retryBtn.textContent = t('qs.test_voice');
+			}
+		};
 		retryBtn.onclick = () => {
 			try {
-				if (window._vcSample) window._vcSample.pause();
-				if (callCfg.engine === 'chatgpt') {
-					window._vcSample = new Audio(
-						'/static/voices/' + encodeURIComponent(voiceSel.value) + '.mp3',
-					);
-					window._vcSample.play().catch(() => {});
-				} else if (window.NaotaVoiceSample) window.NaotaVoiceSample();
+				if (callCfg.engine === 'chatgpt') return hearLiveVoice();
+				if (window.NaotaVoiceSample) window.NaotaVoiceSample();
 			} catch {}
 		};
 		$('giongDocThu2').onclick = () => {

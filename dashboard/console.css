@@ -3766,7 +3766,7 @@ body.aa-crop-open { overflow: hidden; }
   opacity: 0; transition: opacity var(--dur-base); }
 
 #voiceCard .giong-daluu.on { opacity: 1; }
-#voiceCard .giong-daluu.bad { color: var(--red); }
+#voiceCard :is(.giong-daluu, #giongSampleNote).bad { color: var(--red); }
 #voiceCard .giong-mismatch {
   display: flex; flex-wrap: wrap; gap: var(--gap-md) var(--gap-xl); align-items: center;
   margin: 4px 0 10px; padding: var(--pad-lg-xl); font-size: var(--fs-md); line-height: 1.45;

@@ -16,7 +16,7 @@ thư viện đó, và được dịch ngược phần cần thiết để gỡ l
 
 Giấy phép của phần bên thứ ba nằm ở các file sau:
 
-- dashboard/vendor/LICENSES.md: thư viện, bộ icon, logo dịch vụ, mẫu giọng và cờ
+- dashboard/vendor/LICENSES.md: thư viện, bộ icon, logo dịch vụ và cờ
   trong docs/assets/flags, kèm toàn văn từng giấy phép.
 - dashboard/fonts/OFL.txt: phông chữ (SIL Open Font License 1.1).
 - server/data_phien_am/LICENSE-cmudict: từ điển phát âm CMU.
@@ -33,8 +33,8 @@ Nothing in the NAOTA terms restricts the rights a third-party component's licenc
 For libraries under the LGPL (for example edge-tts) you may replace or modify that library,
 and reverse-engineer as needed to debug such modifications.
 
-Third-party licence files: dashboard/vendor/LICENSES.md (libraries, icons, service logos, voice
-previews, flags, with every full text), dashboard/fonts/OFL.txt (fonts),
+Third-party licence files: dashboard/vendor/LICENSES.md (libraries, icons, service logos,
+flags, with every full text), dashboard/fonts/OFL.txt (fonts),
 server/data_phien_am/LICENSE-cmudict (CMU dictionary), tests/js/vendor/acorn-LICENSE (acorn,
 tests only), the LICENSE file in each folder under third_party/, and each package listed in
 requirements.txt.
