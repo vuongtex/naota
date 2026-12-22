@@ -78,7 +78,7 @@
 		if (s == null || isNaN(s)) return '-';
 		if (s < 60) return t('ib.st_sec', { n: Math.round(s) });
 		if (s < 3600) return t('ib.st_min', { n: Math.round(s / 60) });
-		return t('ib.st_hour', { n: Math.round(s / 360) / 10 });
+		return t('ib.st_hour', { n: fmtNum(Math.round(s / 360) / 10) });
 	}
 
 	// Change against the period before. `lowerBetter`: for a wait, shorter is the good news.
@@ -102,11 +102,13 @@
 	function savedText(ai) {
 		var minutes = Math.max(0, Number(ai) || 0) * MIN_PER_ANSWER;
 		if (minutes < 60) return t('ib.st_min', { n: minutes });
-		return t('ib.st_hour', { n: Math.round(minutes / 6) / 10 });
+		return t('ib.st_hour', { n: fmtNum(Math.round(minutes / 6) / 10) });
 	}
 
+	// 12.345 in Vietnamese, 12,345 in English: as the language picked in the dashboard writes it.
 	function fmtNum(n) {
-		return Number(n || 0).toLocaleString('vi-VN');
+		var i18n = window.NaotaI18n;
+		return Number(n || 0).toLocaleString((i18n && i18n.locale()) || 'vi-VN');
 	}
 
 	// "+12% vs the period before", or only "nothing the period before" (never "... vs the period before" twice).
