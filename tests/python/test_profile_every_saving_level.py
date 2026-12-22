@@ -27,16 +27,15 @@ What is checked, for each level in `main.RUNTIME_PRESETS`:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-profile-levels-')
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+with contextlib.suppress(Exception):
+    sys.stdout.reconfigure(encoding='utf-8')  # Vietnamese labels on a cp1252 console
 
 import context_compiler  # noqa: E402
 import main  # noqa: E402

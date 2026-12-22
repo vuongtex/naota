@@ -29,18 +29,24 @@ from bot_gateway import RE_TEN_TOOL
 from telegram_bot import TelegramBot
 import bot_gateway  # noqa: E402
 
-# Several checks look at the tool trail and the status message, which only appear while the
-# owner's switch (settings.chat.tool_trace, off by default) is on.
-bot_gateway.set_trace_source(lambda: True)
-
 failures = []
 
 
 def check(name, cond, detail=''):
-    shown = f'  [{detail!r}]' if detail and not cond else ''
-    print(('ok   ' if cond else 'FAIL ') + name + shown)
     if not cond:
         failures.append(name)
+    suffix = f'  [{detail!r}]' if detail and not cond else ''
+    print(('ok   ' if cond else 'FAIL ') + name + suffix)
+
+
+def _trace_switch_on():
+    """Stand-in for settings.chat.tool_trace: the owner's switch, forced on for this test."""
+    return True
+
+
+# Several checks look at the tool trail and the status message, which only appear while the
+# owner's switch (settings.chat.tool_trace, off by default) is on.
+bot_gateway.set_trace_source(_trace_switch_on)
 
 
 # Part 1: pulling the tool name out of exactly the three shapes main.py emits.
