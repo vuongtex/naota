@@ -5,7 +5,7 @@ Run with: python tests/run.py hub_cold_install_cross_provider
 
 All brains talk to MCP connectors through one hub, each through its own entrance:
   - Claude Code, Codex, Grok, Antigravity post to /hub/mcp with a Bearer token and their own
-    X-Naota-Mode (a chat turn sends "full", a Codex background job its own level such as "suggest");
+    X-Naota-Mode (a chat turn sends "full", a Codex background job its own level such as "auto");
   - the API engines (OpenRouter, Anthropic API...) call `mcp_hub.discover_all(mode)` in process.
 Every entrance keeps a separate tool-list cache entry, so just after a restart all of them start
 discovery of the same cold source over ONE pooled session. That is how an `npx -y` connector was
@@ -68,7 +68,7 @@ SLOW_SOURCE = {
     'internal': '',
     'secrets': {},
     'config': {},
-    'perm': 'readonly',
+    'perm': 'safe',  # nobody declared this server's tools, so they count as writes
     'deny_tools': [],
     'is_default': True,
     'enabled': True,
@@ -83,7 +83,7 @@ BEARER = {'Authorization': f'Bearer {mcp_hub.hub_token()}'}
 # Headers exactly as each engine sends them (the mcp_hub config writers and aux_engine).
 HTTP_ENGINES = {
     'claude-code chat': {'X-Naota-Mode': 'full', 'X-Naota-Engine': 'claude'},
-    'codex background job': {'X-Naota-Mode': 'suggest'},
+    'codex background job': {'X-Naota-Mode': 'auto'},
     'grok / antigravity job': {'X-Naota-Mode': 'auto'},
 }
 API_ENGINE = 'api engine (in-process)'

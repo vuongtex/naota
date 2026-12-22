@@ -216,27 +216,25 @@ def _paging_of(schema: dict, args: dict, forced: str = '') -> tuple:
 def is_plain_read(ent: dict, args: dict) -> bool:
     """True when Naota may run this call again BY ITSELF (paging, replaying a recipe).
 
-    This asks more than the hub's permission class does. `mcp_catalog.classify` calls any
-    undescribed tool without a write word in its name a read (`trigger_workflow`,
-    `apply_migration`, `checkout`): fine for one call a model makes while the owner watches,
-    wrong for a call Naota repeats unattended. So the read must also be DECLARED: the catalogue
-    lists the tool or this argument value as a read, or the tool's own name says it reads (get,
-    list, search, report...)."""
+    This is not the permission check, which the hub still makes on every call. The read must be
+    DECLARED (the catalogue lists the tool or this argument value as a read) or, for a tool nobody
+    described, told by its own name (get, list, search, report...) with no writing word in it."""
     connection = ent.get('conn')
     tool_name = str(ent.get('tool') or '')
     if not connection or not tool_name:
         return False
     try:
-        return _declared_read(connection, tool_name, args)
+        return _declared_read(ent, connection, tool_name, args)
     except Exception:  # noqa: BLE001 - a read that cannot be proven is refused
         return False
 
 
-def _declared_read(connection: dict, tool_name: str, args: dict) -> bool:
+def _declared_read(ent: dict, connection: dict, tool_name: str, args: dict) -> bool:
     import mcp_catalog
 
     connector = mcp_catalog.get(connection.get('connector_id')) or {}
-    if mcp_catalog.classify(connector, tool_name, args) != 'read':
+    connector = mcp_catalog.with_server_hints(connector, ent.get('hints'))
+    if not mcp_catalog.reads_by_name(connector, tool_name, args):
         return False
     read_patterns = (connector.get('tool_meta') or {}).get('read') or []
     lowered = tool_name.lower()

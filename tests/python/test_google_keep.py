@@ -24,6 +24,7 @@ find get_note create_note create_list update_note add_list_item update_list_item
 set_note_color pin_note archive_note trash_note restore_note delete_note list_labels create_label
 delete_label add_label_to_note remove_label_from_note list_note_collaborators add_note_collaborator
 remove_note_collaborator list_note_media
+move_list_item reorder_list_items replace_list_items download_media
 """.split()
 
 
@@ -100,11 +101,11 @@ check(
 unsafe_env = mcp_catalog.build_env(keep, {**login, 'unsafe_mode': 'true'})
 check('gõ true vào ô unsafe -> env có UNSAFE_MODE=true', unsafe_env.get('UNSAFE_MODE') == 'true')
 
-# === tool_meta phủ đúng 23 tool, không thừa không thiếu ===
+# === tool_meta phủ đúng 27 tool, không thừa không thiếu ===
 meta = keep.get('tool_meta') or {}
 declared = [tool for group in ('read', 'write', 'danger') for tool in meta.get(group) or []]
 check('không tool nào bị khai hai lần', len(declared) == len(set(declared)))
-check('phủ đủ 23 tool mà keep-mcp công bố', sorted(declared) == sorted(OFFICIAL_TOOLS))
+check('phủ đủ 27 tool mà keep-mcp công bố', sorted(declared) == sorted(OFFICIAL_TOOLS))
 
 
 # === Lớp chặn cứng theo mức quyền ===
