@@ -91,9 +91,9 @@ def _visible(vault_root) -> bool:
     """Có nên hiện tool không. Trong lượt: lượt phải thuộc một agent đang bật. Ngoài lượt (danh sách
     chung của hub): brain có ít nhất một agent bật. Không tạo kho chỉ để trả lời câu này."""
     try:
-        import turn_context
         import resonance as R
         import resonance_store as RS
+        import turn_context
 
         if not vault_root or not _store_exists():
             return False
@@ -212,10 +212,10 @@ def _turn(vault_root):
     (store, agent, session_id, msg_id, user_text, authority_seq) hoặc một chuỗi lỗi. Agent và phiên
     không bao giờ lấy từ tham số model gửi. Lời người dùng đọc từ sổ lượt theo ĐÚNG khoá của ngữ cảnh
     (web:<phiên>, id tin), tức đúng bản lời host đã dùng cho lượt này."""
-    import turn_context
     import luot_dang_chay
-    import resonance_store as RS
     import resonance as R
+    import resonance_store as RS
+    import turn_context
 
     turn = turn_context.current()
     if turn is None:
