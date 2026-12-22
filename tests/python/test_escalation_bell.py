@@ -17,12 +17,7 @@ answered stayed invisible. What is checked:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bell-')
@@ -31,9 +26,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import chatbot_runtime, chatbot_store, conversations  # noqa: E401,E402
 
 failures = []
 

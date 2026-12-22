@@ -28,11 +28,12 @@ path. Pay in tokens, never in an empty answer.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
-from capability_registry import CapabilityRegistry
-from capability_resolver import ActorPolicy, DeterministicResolver
-from context_compiler import ContextCompiler
-from context_runtime import ObserveRuntime
+# The turn's planning pieces, wired by hand below so no engine or network is needed.
 from fast_path_runtime import FastIntentClassifier, FastPathCanary
+from capability_resolver import DeterministicResolver, ActorPolicy
+from capability_registry import CapabilityRegistry
+from context_runtime import ObserveRuntime
+from context_compiler import ContextCompiler
 
 DUANMAU_ARTICLE_REQUEST = (
     'viết cho tôi bài viết chuyên sâu với tiêu đề " Cà Phê Muối Là Gì? Tìm Hiểu Đặc Điểm Và '

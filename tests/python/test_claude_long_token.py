@@ -21,14 +21,7 @@ Sections below:
      catching the token even when it wraps, and a refused code.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import json
-import os
-import stat
-import sys
-import tempfile
-import time
+import _paths, asyncio, json, os, stat, sys, tempfile, time  # noqa: E401,E402
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,9 +31,7 @@ try:
 except Exception:
     pass
 
-import claude_auth  # noqa: E402
-import claude_setup_token  # noqa: E402
-import config as cfgmod  # noqa: E402
+import claude_auth, claude_setup_token, config as cfgmod  # noqa: E401,E402
 
 # If this machine had a login that can use connectors, claude_auth.login_first
 # would prefer it. Everything here is about the token alone, so point the login
@@ -259,8 +250,7 @@ check(
 )
 
 # Section 5: `claude auth status` and the engine light.
-import claude_cli  # noqa: E402
-import connect_health  # noqa: E402
+import claude_cli, connect_health  # noqa: E401,E402
 
 connect_health.probe_engines = original_probe_engines
 connect_health.engine_reconnected = original_engine_reconnected
@@ -363,9 +353,7 @@ SIGN_IN_URL = 'https://claude.ai/oauth/authorize?client=naota-test&state=Qp42'
 GOOD_CODE = 'good#state'
 PRINTED_TOKEN = 'sk-ant-oat01-' + ''.join(f'Lt{n:02d}x' for n in range(14)) + '-q7'
 STAND_IN_SCRIPT = r"""#!/usr/bin/env python3
-import os
-import sys
-import time
+import os, sys, time  # noqa: E401
 
 ESC = "\x1b"
 

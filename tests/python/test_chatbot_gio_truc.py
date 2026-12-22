@@ -15,11 +15,7 @@ every message it would have answered still goes into the inbox for the morning s
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile  # noqa: E401
 from datetime import datetime, timezone
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-giotruc-')
@@ -27,10 +23,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import localefmt  # noqa: E402
+import chatbot_runtime, chatbot_store, conversations, localefmt  # noqa: E401,E402
 
 failures = []
 

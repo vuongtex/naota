@@ -10,12 +10,7 @@ reply but never arrived on the owner's Telegram. Separately, voice notes must us
 `voice.rate` setting; voice_note._edge used to ignore it and always ask for "+0%".
 """
 
-import _paths  # noqa: F401
-import asyncio
-import os
-import sys
-import tempfile
-import types
+import _paths, asyncio, os, sys, tempfile, types  # noqa: E401,E402
 from pathlib import Path
 
 for env_name, prefix in (('NAOTA_STATE_DIR', 'turnfiles'), ('BRAINS_DIR', 'turnfiles-brains')):
@@ -25,10 +20,7 @@ try:
 except Exception:
     pass
 
-import fast_path_runtime  # noqa: E402
-import main  # noqa: E402
-import voice_note  # noqa: E402
-import config  # noqa: E402
+import fast_path_runtime, main, voice_note, config  # noqa: E401,E402
 
 failures = []
 

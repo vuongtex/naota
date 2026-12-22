@@ -13,18 +13,11 @@ finish the moment you stop. Offline: every model below is a fake. Locked in:
     when the main brain is Gemini, transcribed through gemini_nghe.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import contextlib
-import os
-import tempfile
+import _paths, asyncio, contextlib, os, tempfile  # noqa: E401,E402
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-quick-'))
 
-import main  # noqa: E402
-import stt  # noqa: E402
-import transcript_fix  # noqa: E402
-import voice_ear  # noqa: E402
+import main, stt, transcript_fix, voice_ear  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')

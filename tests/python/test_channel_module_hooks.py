@@ -10,19 +10,13 @@ chatbot_runtime side it pins `webhook_active`, `naota_bot_id` and `_defer_delive
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import json
-import os
-import tempfile
+import json, os, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-chan-hooks-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
-import main  # noqa: E402
-import packs  # noqa: E402
-import channels  # noqa: E402
-import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import main, packs, channels, channel_accounts, chatbot_runtime  # noqa: E401,E402
 from plugins_host import _digest_thu_muc  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -11,11 +11,7 @@ page without a text layer is reported as image-only.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import io
-import os
-import sys
-import tempfile
-import zipfile
+import io, os, sys, tempfile, zipfile  # noqa: E401
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-doc-xlsx-'))
@@ -24,8 +20,7 @@ try:
 except Exception:
     pass
 
-import doc_text  # noqa: E402
-import team_docs  # noqa: E402
+import doc_text, team_docs  # noqa: E401,E402
 
 failures = []
 

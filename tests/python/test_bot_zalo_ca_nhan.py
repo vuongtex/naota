@@ -21,22 +21,13 @@ Because every message goes out under THE OWNER'S NAME, the guard rails below mat
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpbot-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channel_accounts, channels, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E401,E402
 
 failures = []
 

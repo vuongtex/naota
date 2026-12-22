@@ -5,18 +5,13 @@ turn look like a thread past its limit, so only the most recent root request is
 allowed to count toward rotation.
 """
 
-import _paths  # noqa: F401
-import tempfile
-import unittest
+import _paths, tempfile, unittest  # noqa: E401,E402
 from contextlib import closing
 from pathlib import Path
 
 from claude_agent_sdk import AssistantMessage
 
-import claude_cli
-import claude_sdk_engine
-import compaction
-import sessions
+import claude_cli, claude_sdk_engine, compaction, sessions  # noqa: E401
 
 ENGINE = 'claude-code'
 ONE_REQUEST = 160000

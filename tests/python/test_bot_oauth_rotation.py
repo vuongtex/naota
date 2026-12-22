@@ -4,26 +4,13 @@ Offline: no network, no real Zalo traffic, no real credentials.
     python tests/python/test_bot_oauth_rotation.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import contextlib
-import json
-import os
-import stat
-import tempfile
-import time
+import asyncio, base64, contextlib, json, os, stat, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-oauth-state-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-bot-oauth-brain-')
 
-import bot_oauth_rotation as R  # noqa: E402
-import engine  # noqa: E402
-import openai_oauth  # noqa: E402
-import plan_accounts  # noqa: E402
-import model_routing  # noqa: E402
-import config  # noqa: E402
-import turn_context  # noqa: E402
+import bot_oauth_rotation as R, engine, openai_oauth, plan_accounts, model_routing, config, turn_context  # noqa: E401,E402
 
 failed = []
 

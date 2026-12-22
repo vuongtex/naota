@@ -23,10 +23,7 @@ travelled only as a mild note placed BEFORE the customer's words, while the syst
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-lenhchu-')
@@ -35,8 +32,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
+import chatbot_runtime, chatbot_store  # noqa: E401,E402
 
 failed = []
 

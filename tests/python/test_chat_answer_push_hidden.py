@@ -17,17 +17,11 @@ What must hold:
   behaviour and push nothing.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import os
-import tempfile
+import _paths, asyncio, os, tempfile  # noqa: E401,E402
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-answer-push-')
 
-import inbox  # noqa: E402
-import main  # noqa: E402
-import notify_policy  # noqa: E402
-import webpush  # noqa: E402
+import inbox, main, notify_policy, webpush  # noqa: E401,E402
 
 failed = []
 captured = []

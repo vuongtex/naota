@@ -15,10 +15,7 @@ Stats tabs.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-cbv5c-')
@@ -31,9 +28,7 @@ try:
 except Exception:
     pass
 
-import channel_accounts  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
+import channel_accounts, chatbot_store, conversations  # noqa: E401,E402
 
 failures = []
 
@@ -50,8 +45,7 @@ if STATE_DIR not in str(conversations.DB_PATH):
     sys.exit(1)
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import routes.channels  # noqa: E402
+import main, routes.channels  # noqa: E401,E402
 
 restarted = []
 stopped = []

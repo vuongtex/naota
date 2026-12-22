@@ -2,29 +2,34 @@
 
     python tests/run.py channel_token_form
 
-No server. Calls `channels._token_form` on stand-in modules, then reads conversations.js for the wiring.
+Runs without a server: `channels._token_form` is fed made-up channel modules, and conversations.js
+is read as text to check the dashboard side.
 
-Guarded here:
-1. A well-formed form keeps its fields, labels resolve to one language, `webhook_params` only names real fields.
-7. `webhook_params` (a GET query string) never names a secret: password, generated or credential-looking fields.
-2. Option URLs must be /ext/ plugin routes: a core route, an absolute URL or a traversal drops that field.
-3. Bad keys, unknown field types and odd attributes are dropped field by field; no fields = no form.
-4. A broken TOKEN_FORM never takes the channel list down.
-5. The dashboard draws the declared form on both the Add and Edit forms and posts ONE JSON token.
-6. `generate` is kept only as exactly true on a text or password field.
-8. `open_connections` (a select listing Connections-page accounts) is kept only as exactly true, and the dashboard
-   draws an Open Connections button for it, like the personal Zalo card.
-9. The plain token row hides when a declared form replaces it: `.bot-hang` is a flex row, so `[hidden]` alone lost.
-10. A declared form's select looks like the fields around it (no raw browser box), its row lines up at 44px, and on a
-    phone the select takes the whole row with the list-filling button above it; the channel's how-to sits behind an
-    (i) on the label instead of under the fields.
+What must hold:
+1. A correct form comes through with all its fields, each label in a single language, and
+   `webhook_params` pointing only at fields that exist.
+2. A choice list may only load from an /ext/ plugin route. A core route, a full URL or a path
+   with `..` costs that field its place.
+3. Unknown keys, unknown field kinds and stray attributes are removed one field at a time; a
+   form left with no field is no form at all.
+4. However broken a TOKEN_FORM is, the list of channels still loads.
+5. Both the Add and the Edit form on the dashboard draw the declared fields and send one token,
+   written as JSON.
+6. `generate` survives only when it is literally true and sits on a text or password field.
+7. `webhook_params` travels in a GET query, so it may never name a secret (a password, a
+   generated value or anything that looks like a credential).
+8. `open_connections` (a choice list of accounts from the Connections page) survives only when
+   literally true, and the dashboard then adds an Open Connections button, as the personal
+   Zalo card has.
+9. When a declared form takes over, the plain token row goes away. `.bot-hang` is a flex row,
+   so the `[hidden]` attribute by itself did not hide it.
+10. The choice list in a declared form matches the other inputs (no bare browser widget) at a
+    44px row height; on a phone it fills the row, with the fill-the-list button above it, and
+    the channel's instructions open from an (i) next to the label rather than below the fields.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import os
-import re
-import tempfile
-import types
+import os, re, tempfile, types  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-token-form-'))
 

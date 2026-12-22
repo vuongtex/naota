@@ -15,18 +15,11 @@ exact sub-command; (3) tool search keeps the full description for the top result
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-composio-doc-'))
 
-import config  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
+import config, mcp_catalog, mcp_client, mcp_hub, mcp_store  # noqa: E401,E402
 
 misses = []
 

@@ -18,15 +18,11 @@ of the ChatGPT and Codex desktop apps, on the sign-in Naota already holds). Pinn
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-gpt-ear-'))
 
-import main  # noqa: E402
-import stt  # noqa: E402
-import voice_ear  # noqa: E402
+import main, stt, voice_ear  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')

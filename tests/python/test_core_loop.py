@@ -20,17 +20,12 @@ No network, no engine.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-core-loop-'))
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
 
-import core_loop as cl  # noqa: E402
-import job_scorecard as sc  # noqa: E402
+import core_loop as cl, job_scorecard as sc  # noqa: E401,E402
 
 failures = []
 
@@ -192,9 +187,9 @@ check('one broken rule does not stop the others', healthy['value'] == 1)
 
 # cool-downs and holds are stored, so they outlive a restart
 healthy_before = healthy['value']
+for remembered in (cl._last_move, cl._held):
+    remembered.clear()  # forget what this process knows; only the table may bring it back
 cl._loaded[0] = False
-cl._last_move.clear()
-cl._held.clear()
 cl._ensure_table()
 check(
     'after a restart a rule still cannot redo a move the owner undid, nor move twice in a day',
@@ -207,10 +202,7 @@ cl.on_change = None
 # ============================================================
 # 2. The first real knob: turns required before a learning batch
 # ============================================================
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
-import job_tune  # noqa: E402
-import memory_control  # noqa: E402
+import main, config as cfgmod, job_tune, memory_control  # noqa: E401,E402
 
 learner = main.learn_feature
 check(

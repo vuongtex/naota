@@ -12,17 +12,11 @@ SDK 0.2.172.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-exitreason-'))
 
-import claude_agent_sdk  # noqa: E402
-import claude_exit_reason  # noqa: E402
-import claude_sdk_engine  # noqa: E402
-import claude_warm  # noqa: E402
-import localefmt  # noqa: E402
+import claude_agent_sdk, claude_exit_reason, claude_sdk_engine, claude_warm, localefmt  # noqa: E401,E402
 from claude_cli import claude_engine  # noqa: E402
 from claude_sdk_engine import ClaudeSDK  # noqa: E402
 

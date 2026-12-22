@@ -17,11 +17,7 @@ The mistakes this file is here to catch:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import urllib.robotparser
+import asyncio, os, sys, tempfile, urllib.robotparser  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botshield-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-botshield-brains-')
@@ -29,10 +25,11 @@ os.environ.pop('NAOTA_BLOCK_BOTS', None)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+# FastAPI re-exports the same Starlette classes; only the bare app and Route come from Starlette.
+from fastapi.responses import PlainTextResponse, StreamingResponse  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
-from starlette.responses import PlainTextResponse, StreamingResponse  # noqa: E402
 from starlette.routing import Route  # noqa: E402
-from starlette.testclient import TestClient  # noqa: E402
 
 import bot_shield as bs  # noqa: E402
 

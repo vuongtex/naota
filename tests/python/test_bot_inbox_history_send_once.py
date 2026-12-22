@@ -18,23 +18,14 @@ tool call or send path delivered to a chat, by what its arguments name, and the 
 """
 
 import _paths  # noqa: F401  (adds server/ to sys.path)
-import asyncio
-import contextlib
-import os
-import shutil
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, shutil, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-send-once-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import delivery_ledger  # noqa: E402
+import chatbot_runtime, chatbot_store, conversations, delivery_ledger  # noqa: E401,E402
 
 failed = []
 
@@ -501,9 +492,7 @@ check(
     leftover_files('P2', turn_start, [RED]) == [RED],
 )
 
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
+import mcp_catalog, mcp_client, mcp_hub  # noqa: E401,E402
 
 tool_class = {'value': 'write'}
 

@@ -20,22 +20,13 @@ What this file guards:
 """
 
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sys, tempfile, time  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-doituong-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_cuoc_chat  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import zalo_personal_channel  # noqa: E402
+import chatbot_cuoc_chat, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel  # noqa: E401,E402
 
 failed = []
 

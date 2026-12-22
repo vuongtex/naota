@@ -19,22 +19,12 @@ Run:
 """
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
-import asyncio
-import importlib.util
-import json
-import tempfile
-import time
+import asyncio, importlib.util, json, tempfile, time  # noqa: E401
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-import bot_jobs  # noqa: E402
-import my_tasks  # noqa: E402
-import reminders  # noqa: E402
-import self_improve  # noqa: E402
-import task_stats  # noqa: E402
-import turn_context  # noqa: E402
-import work_log  # noqa: E402
+import bot_jobs, my_tasks, reminders, self_improve, task_stats, turn_context, work_log  # noqa: E401,E402
 from task_store import TaskStore  # noqa: E402
 
 failed = []

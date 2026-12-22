@@ -26,18 +26,10 @@ behaviour are guarded:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import asyncio
-import io
-import json
-import shutil
-import sys
-import tempfile
-import zipfile
+import asyncio, io, json, shutil, sys, tempfile, zipfile  # noqa: E401
 from pathlib import Path
 
-import mcp_catalog
-import pack_install
-import packs
+import mcp_catalog, pack_install, packs  # noqa: E401
 
 _failed_names = []
 

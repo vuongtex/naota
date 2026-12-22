@@ -21,15 +21,7 @@ load the profile.
     python tests/run.py codex_hub_tool_approval
 """
 
-import _paths  # noqa: F401
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
-import tomllib
+import _paths, json, os, shutil, subprocess, sys, tempfile, time, tomllib  # noqa: E401,E402
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-codex-approval-'))
@@ -43,10 +35,7 @@ for folder in ('state', 'home'):
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_context  # noqa: E402
-import codex_steer  # noqa: E402
-import mcp_hub  # noqa: E402
-import plan_accounts  # noqa: E402
+import channel_context, codex_steer, mcp_hub, plan_accounts  # noqa: E401,E402
 
 failures = []
 

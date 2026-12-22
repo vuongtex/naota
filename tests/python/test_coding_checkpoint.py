@@ -13,12 +13,7 @@ Four promises:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
+import os, shutil, subprocess, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-checkpoint-')

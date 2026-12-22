@@ -18,22 +18,14 @@ own partner. Covered here:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-partner-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime as rt  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import inbox_agent_chat as iac  # noqa: E402
-import chatbot_reply_policy  # noqa: E402
+import chatbot_runtime as rt, chatbot_store, conversations, inbox_agent_chat as iac, chatbot_reply_policy  # noqa: E401,E402
 
 failures = []
 

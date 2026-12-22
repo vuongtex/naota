@@ -2,24 +2,24 @@
 
     python tests/run.py chatbot_v5_state      (no network)
 
-Pins the server side of the new Chatbot page:
-  1. `chatbot_store.chat_allowed` / `allow_patch`: switching the bot on or off in ONE chat keeps the audience as it is
-     (lists for chats the audience does not cover, `blocked` for chats it does).
-  2. The live turn stays silent with code `chat_tat` in a blocked chat.
-  3. `inbox_state.state`: every who / who_code case.
-  4. The inbox store: "draft" is a mode, drafts are saved, replaced and cleared, "need reply" counts a draft-mode chat,
-     and the list filters by several accounts, by ids and by tags any / none.
-  5. Draft mode in the live turn: the reply is kept on the conversation, nothing is sent or recorded as the bot's words.
-  6. Routes: the list carries who fields and who_counts and filters by `who` and `account_ids`; POST /ai switches one
-     chat; /mode leaving draft drops the draft; /draft discard and send; /ai-reply passes the owner's instruction.
+What the server behind the new Chatbot page must keep doing:
+  1. Turning the bot off or on for a single chat (`chatbot_store.chat_allowed`, `allow_patch`)
+     leaves the audience setting alone: it writes to the lists when the audience does not
+     already cover that chat, and to `blocked` when it does.
+  2. In a blocked chat the live turn says nothing and reports the code `chat_tat`.
+  3. `inbox_state.state` gives the right who / who_code for each case.
+  4. Inbox store: "draft" is one of the modes; a draft can be saved, overwritten and cleared; a
+     chat in draft mode counts as needing a reply; the list can be narrowed to several
+     accounts, to given ids, and to tags (any of them or none).
+  5. A live turn in draft mode only stores the reply on the conversation: nothing goes out and
+     nothing is logged as something the bot said.
+  6. Routes: the list returns the who fields plus who_counts and filters on `who` and
+     `account_ids`; POST /ai flips one chat; leaving draft through /mode throws the draft away;
+     /draft can discard or send; /ai-reply forwards the owner's instruction.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-cbv5-')
@@ -30,10 +30,7 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import inbox_state  # noqa: E402
+import chatbot_runtime, chatbot_store, conversations, inbox_state  # noqa: E401,E402
 
 _fails = []
 
@@ -274,8 +271,7 @@ check(
 
 # ---- 6. routes -----------------------------------------------------------------------------------------------------
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import routes.conversations as conv_routes  # noqa: E402
+import main, routes.conversations as conv_routes  # noqa: E401,E402
 
 cl = TestClient(main.app)
 r = cl.get('/conversations?limit=50').json()
