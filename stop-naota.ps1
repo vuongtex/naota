@@ -28,6 +28,6 @@ if (-not $stoppedAny) { Write-Host '  (Khong co server nao dang chay)' }
 # ngay sau buoc tat cua chinh no, nen bat lai bang start-naota.vbs khong lam watchdog im luon.
 $markerDir = if ($env:NAOTA_STATE_DIR) { $env:NAOTA_STATE_DIR } else { Join-Path $PSScriptRoot "server" }
 try {
-  Set-Content -Path (Join-Path $markerDir "stopped-on-purpose") -Value (Get-Date -Format s) -Encoding ASCII -ErrorAction Stop
+  Set-Content -LiteralPath (Join-Path $markerDir "stopped-on-purpose") -Value (Get-Date -Format s) -Encoding ASCII -ErrorAction Stop
 } catch { }
 exit 0
