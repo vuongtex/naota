@@ -11,7 +11,8 @@ not import mcp_client or mcp_hub: they import it, and the reverse would be a cyc
 
 import asyncio, base64, contextlib, hashlib, ipaddress, json, os, re  # noqa: E401
 import secrets as _secrets
-import sys, time, urllib.parse, httpx, ip_safety, mcp_store, localefmt, secrets_store  # noqa: E401
+import sys, threading, time, urllib.parse  # noqa: E401
+import httpx, ip_safety, mcp_store, localefmt, secrets_store, store_guard  # noqa: E401
 from config import STATE_DIR
 
 _STORE_PATH = STATE_DIR / '.oauth_mcp.json'
@@ -20,24 +21,45 @@ _sign_ins_in_flight: dict = {}
 _IN_FLIGHT_SECONDS = 600
 
 
+# Held from reading the store to writing it back.
+_STORE_LOCK = threading.RLock()
+
+
 def _load():
-    """Every saved sign-in keyed by connection id; {} when the file is missing or unreadable."""
-    with contextlib.suppress(Exception):
-        if _STORE_PATH.exists():
-            text = _STORE_PATH.read_text(encoding='utf-8')
-            return json.loads(text) if text else {}
-    return {}
+    """Every saved sign-in keyed by connection id; {} when there is none.
+
+    A damaged file is moved aside by store_guard. While the file cannot be opened the answer is an
+    empty stand-in `_save` refuses: saving over it would sign every other connection out."""
+    with _STORE_LOCK:
+        try:
+            return store_guard.read_json(_STORE_PATH) or {}
+        except store_guard.StoreLocked:
+            return store_guard.Held()
 
 
 def _save(d):
-    _STORE_PATH.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    """Replace the store whole, so a save cut off half way leaves the previous sign-ins."""
+    staging = _STORE_PATH.with_name(f'{_STORE_PATH.name}.{os.getpid()}.tmp')
+    with _STORE_LOCK:
+        store_guard.refuse_held(_STORE_PATH, d)
+        try:
+            staging.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+            os.replace(staging, _STORE_PATH)
+        finally:
+            with contextlib.suppress(OSError):
+                staging.unlink(missing_ok=True)
 
 
 def _keep_entry(conn_id, ent):
     """Write one connection's entry back into a freshly read store."""
-    saved = _load()
-    saved[conn_id] = ent
-    _save(saved)
+    with _STORE_LOCK:
+        saved = _load()
+        saved[conn_id] = ent
+        _save(saved)
+
+
+# What a refresh writes into an entry.
+_TOKEN_FIELDS = ('access_token', 'refresh_token', 'expires_at', 'scopes')
 
 
 def _entry(conn_id) -> dict:
@@ -908,8 +930,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
     if not target:
         return _error('Kết nối không tồn tại', 'Connection does not exist')
     auth = (target.get('connector') or {}).get('auth') or {}
-    saved = _load()
-    ent = saved.get(conn_id) or {}
+    ent = _entry(conn_id)
     declared = bool(auth.get('authorize_url') and auth.get('token_url'))
     if declared:
         plan, refusal = _declared_plan(conn_id, auth, redirect_uri)
@@ -969,8 +990,12 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         ent['resource'] = plan['resource']
     else:
         ent.pop('resource', None)
-    saved[conn_id] = ent
-    _save(saved)
+    # The provider took its time to answer, and a token may have been refreshed meanwhile: only this
+    # entry is written, with the tokens now in the store. A single-use refresh token put back in its
+    # old form signs the account out.
+    current = _entry(conn_id)
+    ent.update({name: current[name] for name in _TOKEN_FIELDS if name in current})
+    _keep_entry(conn_id, ent)
     link = plan['authorize_endpoint'] + '?' + urllib.parse.urlencode(query)
     return {'ok': True, 'url': link, 'paste': True} if plan['paste'] else {'ok': True, 'url': link}
 
@@ -1189,6 +1214,15 @@ async def handle_callback(state, code, error='', error_description=''):
 # ---- keeping the token fresh --------------------------------------------------------------------
 
 
+def _keep_refreshed(conn_id, ent):
+    """Save a refreshed token; when the store is held the new token still serves this call."""
+    try:
+        _keep_entry(conn_id, ent)
+    except OSError as e:
+        print(f'[oauth refresh] not saved: {e}', file=sys.stderr)
+    return ent
+
+
 async def _refresh(conn_id, ent):
     if ent.get('provider') == 'meta':
         # Facebook has NO refresh token: the current access token itself is exchanged again through
@@ -1204,8 +1238,7 @@ async def _refresh(conn_id, ent):
             access_token=secrets_store.encrypt(renewed['access_token']),
             expires_at=time.time() + float(renewed.get('expires_in') or 5184000),
         )
-        _keep_entry(conn_id, ent)
-        return ent
+        return _keep_refreshed(conn_id, ent)
     refresh_token = secrets_store.decrypt(ent.get('refresh_token', ''))
     if not (refresh_token and ent.get('token_endpoint') and ent.get('client_id')):
         return None
@@ -1240,8 +1273,7 @@ async def _refresh(conn_id, ent):
         ent['scopes'] = str(token['scope'])
     if token.get('refresh_token'):
         ent['refresh_token'] = secrets_store.encrypt(token['refresh_token'])
-    _keep_entry(conn_id, ent)
-    return ent
+    return _keep_refreshed(conn_id, ent)
 
 
 # One refresh at a time per connection. Discovery, the health sweep and parallel tool calls all ask for
@@ -1427,8 +1459,9 @@ def status(conn_id):
 
 
 def forget(conn_id):
-    saved = _load()
-    if conn_id in saved:
-        del saved[conn_id]
-        _save(saved)
+    with _STORE_LOCK:
+        saved = _load()
+        if conn_id in saved:
+            del saved[conn_id]
+            _save(saved)
     return {'ok': True}
