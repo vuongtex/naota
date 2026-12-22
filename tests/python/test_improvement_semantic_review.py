@@ -481,11 +481,13 @@ class SemanticReviewTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SemanticDependencyTests(unittest.IsolatedAsyncioTestCase):
-    factory = SemanticReviewTests.factory
-    prepare = SemanticReviewTests.prepare
-    adapter = SemanticReviewTests.adapter
-    service = SemanticReviewTests.service
-    review = SemanticReviewTests.review
+    # The fixture builders of SemanticReviewTests, borrowed without inheriting its test methods.
+    vars().update(
+        {
+            helper: SemanticReviewTests.__dict__[helper]
+            for helper in ('factory', 'prepare', 'adapter', 'service', 'review')
+        }
+    )
 
     def setUp(self):
         import test_improvement_host_snapshots as host_fixtures

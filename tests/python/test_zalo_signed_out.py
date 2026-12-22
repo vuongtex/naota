@@ -17,6 +17,7 @@ opened a key form without any field, and scanning the same account again from Ad
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
+import contextlib
 import asyncio
 import json
 import os
@@ -24,10 +25,8 @@ import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-out-')
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import connect_health  # noqa: E402
 import localefmt  # noqa: E402

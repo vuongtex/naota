@@ -20,6 +20,7 @@ HOME. Checks:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import asyncio
 import json
 import os
@@ -31,10 +32,8 @@ import threading
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo2-')
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import mcp_client  # noqa: E402
 import mcp_hub  # noqa: E402

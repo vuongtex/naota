@@ -25,6 +25,7 @@ swapped for a function that returns ready-made bytes.
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
+import contextlib
 import os
 import tempfile
 
@@ -81,20 +82,18 @@ class FakeResponse:
         return self._body
 
 
-class FakeGroqClient:
-    """Replaces httpx.AsyncClient inside stt.py and keeps each request so its fields can be checked."""
+class FakeGroqClient(contextlib.AbstractAsyncContextManager):
+    """Replaces httpx.AsyncClient inside stt.py and keeps each request so its fields can be checked.
+    `async with` hands back the client itself (from the base class) and never swallows an error."""
 
     requests = []
     answer = (200, {})
 
-    def __init__(self, *a, **k):
-        pass
+    def __init__(self, *args, **kwargs):
+        self.client_options = kwargs
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        return False
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
 
     async def post(self, url, headers=None, data=None, files=None):
         FakeGroqClient.requests.append(

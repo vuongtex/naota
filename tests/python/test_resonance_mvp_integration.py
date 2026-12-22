@@ -62,19 +62,18 @@ def check(name, cond):
 class FakeEngine:
     """Engine giả: chờ `delay` giây rồi phát lần lượt `events`; đếm số lần bị gọi."""
 
+    max_wall_s = None
+
     def __init__(self, events, available=True, delay=0.0):
-        self.events = events
-        self.available = available
-        self.delay = delay
+        self.events, self.available, self.delay = events, available, delay
         self.queries = 0
-        self.max_wall_s = None
 
     def is_available(self):
         return self.available
 
     async def query(self, prompt):
         self.queries += 1
-        if self.delay:
+        if self.delay > 0:
             await asyncio.sleep(self.delay)
         for event in self.events:
             yield event

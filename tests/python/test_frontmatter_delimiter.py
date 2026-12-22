@@ -13,6 +13,7 @@ failed or got truncated, and the last steps disappeared without any error. Pinne
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path)
+import contextlib
 import os
 import sys
 import tempfile
@@ -20,10 +21,8 @@ from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-fm-state-'))
 
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import fastyaml  # noqa: E402
 import share_bundle  # noqa: E402

@@ -58,10 +58,9 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parent))
 import _e2e_pilot_guard as G  # noqa: E402
 
-CHAT_LIMIT = 2
-STORE_CEILING = 0
-TOKEN_MIN_S = 600
-TURN_WALL_S = 900
+# Pilot limits: chat turns allowed, store rows allowed to stay behind, seconds of token life
+# required before starting, wall clock of one turn.
+CHAT_LIMIT, STORE_CEILING, TOKEN_MIN_S, TURN_WALL_S = 2, 0, 600, 900
 PORT = int(os.environ.get('NAOTA_RESONANCE_A4_PORT', '7792'))
 SLUG = 'tro-ly-tom-tat'
 DELIVERABLE = 'Inbox/tom-tat-hop.md'

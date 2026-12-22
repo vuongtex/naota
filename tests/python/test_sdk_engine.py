@@ -314,26 +314,26 @@ finally:
 
 
 def fake_client(stream=None, boom=None):
+    """A ClaudeSDKClient class; with `boom`, connect() and receive_response() raise it."""
+
+    def fail_if_asked():
+        if boom is not None:
+            raise boom
+
     class FakeClient:
         def __init__(self, options=None):
-            pass
+            self.options = options
+
+        async def _no_op(self, *args):
+            return None
+
+        query = interrupt = disconnect = _no_op
 
         async def connect(self):
-            if boom is not None:
-                raise boom
-
-        async def query(self, prompt):
-            pass
-
-        async def interrupt(self):
-            pass
-
-        async def disconnect(self):
-            pass
+            fail_if_asked()
 
         def receive_response(self):
-            if boom is not None:
-                raise boom
+            fail_if_asked()
             return stream()
 
     return FakeClient

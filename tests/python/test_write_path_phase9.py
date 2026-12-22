@@ -161,8 +161,8 @@ def build_rig(tmp_path, settings=None, tools=None, routes=None, calls=None):
     )
     executor = CapabilityExecutor(registry, runtime, store)
 
-    async def discover(mode, root):
-        return tools, routes
+    async def discover(_mode, _brain):
+        return tools, routes  # the rig's own inventory, whatever the mode
 
     canary = WritePathCanary(
         registry,

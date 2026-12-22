@@ -401,12 +401,13 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
             if publisher_id is None
             else Principal('owner', publisher_id, self.owner.brain_id)
         )
-        result = await self.compose(subject, owner=publisher)
-        self.assertEqual(result['status'], 'candidate_staged', result)
-        self.candidate = self.rows('improvement_skill_candidates')[-1]
-        self.assertEqual(self.candidate['ordinal'], 3)
-        self.plans = self.execution.plans
-        return subject, result
+        staged = await self.compose(subject, owner=publisher)
+        self.assertEqual(staged['status'], 'candidate_staged', staged)
+        # The composed candidate is the newest row and the third arm of the experiment.
+        newest = self.rows('improvement_skill_candidates')[-1]
+        self.assertEqual(newest['ordinal'], 3)
+        self.candidate, self.plans = newest, self.execution.plans
+        return subject, staged
 
     def generation(self):
         record = self.plans.records.get(self.owner, self.saved['experiment_id'])
@@ -683,13 +684,14 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
     async def test_fresh_semantic_exact_view_and_actual_attempt_run_ownership_preserve_typed_three_cold_lineage(
         self,
     ):
+        await self.published()
         from improvement_claude import ClaudeTrialAdapter
         from improvement_comparison_schedule import ComparisonSchedule
         from improvement_view_admission import ViewExperimentAdmission
         from improvement_view_lineage import load_view_lineage
 
-        await self.published()
         bound = self.bind(self.exact_diff())
+        self.assertEqual(bound['ordinal'], 3)
         frozen = self.frozen(bound)
         comparison_id = frozen['comparison_id']
         experiment_id = self.saved['experiment_id']

@@ -72,12 +72,12 @@ captured = {}
 class RecordingCli:
     """Stands in for the Claude CLI engine; records the prompt it is given."""
 
+    # Knobs the runner may set on a CLI engine; class defaults until it does.
+    max_wall_s = mcp_config = disallowed_tools = None
+    mcp_strict = False
+
     def __init__(self, **kwargs):
         self.kw = kwargs
-        self.max_wall_s = None
-        self.mcp_config = None
-        self.mcp_strict = False
-        self.disallowed_tools = None
 
     def is_available(self):
         return True

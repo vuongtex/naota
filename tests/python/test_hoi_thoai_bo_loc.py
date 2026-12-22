@@ -11,6 +11,7 @@ một ô chọn bot bị ẩn khi có dưới hai bot. Bản này canh phía ser
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import os
 import sys
 import tempfile
@@ -18,10 +19,8 @@ import tempfile
 _STATE = tempfile.mkdtemp(prefix='naota-htloc-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import time  # noqa: E402
 
