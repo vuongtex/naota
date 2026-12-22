@@ -70,9 +70,9 @@ def _ledger_claims(registry: Path, root: Path, kind: str, slug: str, path: Path)
         item = None if entry is None else entry.get('items', {}).get(f'{kind}s/{slug}')
         claimed = item is not None
         expected = path.parent if kind == 'skill' else path
-        if claimed and (
-            not isinstance(item, dict) or Path(str(item.get('duong') or '')).resolve() != expected
-        ):
+        # `duong` is absolute in ledgers of 1.175 and before, relative to the brain root after.
+        placed = root / str(item.get('duong') or '') if isinstance(item, dict) else None
+        if claimed and (placed is None or placed.resolve() != expected):
             raise SourceError('ownership_unavailable')
     except _LEDGER_FAILURES as error:
         raise SourceError('ownership_unavailable') from error

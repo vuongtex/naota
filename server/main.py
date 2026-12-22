@@ -84,7 +84,7 @@ import mcp_hub   # noqa: E402
 # Connection health and its plain-language errors, purge (the one owner of cleanup when a connection goes), pack
 # assistants getting a model, every brain's Naota/index.md kept current, plugins (tools and hooks for every engine
 # through the hub), CSRF and DNS-rebinding rules, and the account security log.
-import connect_health, purge, pack_vault, plugins_host, web_security, security_log   # noqa: E401,E402
+import connect_health, purge, pack_content_glue, plugins_host, web_security, security_log   # noqa: E401,E402
 # Image generation on the ChatGPT plan (image_generation through Codex Responses), the media cache pruner (attachments/ and inbox/), and the
 # Browser page's downloads in attachments/browser/, which that pruner leaves alone.
 import media_gc, browser_downloads   # noqa: E401,E402
@@ -967,12 +967,12 @@ from engine_streams import (  # noqa: E402,F401  (test và module khác đọc m
     _api_stream_raw as _api_stream_goc, _trim_history, _hub_enabled, _API_TOOL_PROVIDERS,
     _owner_turn_context as _coding_ctx_luot, _RETRIED_TOOL_LOOPS,
 )
-# An assistant a Store pack copies into the brain gets its model right away (pack_vault.cai).
+# An assistant a Store pack copies into the brain gets its model right away (pack_content_glue).
 def _pack_agent_model_hook(path, keep):
     return _apply_auto_agent_model(path, keep=keep)
 
 
-pack_vault.AGENT_MODEL_HOOK = _pack_agent_model_hook
+pack_content_glue.AGENT_MODEL_HOOK = _pack_agent_model_hook
 
 
 async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=None,

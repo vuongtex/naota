@@ -90,10 +90,10 @@ def _error(vi: str, en: str, status: int, **extra) -> JSONResponse:
 
 
 def _vault():
-    # Imported on use: a broken pack_vault must only break the calls that need it.
-    import pack_vault
+    # Imported on use: if the brain-content wiring breaks, only the calls that need it break.
+    import pack_content_glue
 
-    return pack_vault
+    return pack_content_glue
 
 
 def _catalog_parts():
@@ -175,7 +175,7 @@ def _gone_from_brain(pid: str, hang: dict, g: dict) -> bool:
     if not any(provides.get(kind) for kind in _BRAIN_KINDS):
         return False
     try:
-        return _vault().con_lai(pid)['present'] == 0
+        return _vault().content().status(pid)['con'] == 0
     except Exception:
         return False
 
@@ -187,7 +187,7 @@ def _items_brain(pid: str, brain: str) -> dict:
     """
     try:
         root = _DEPS.brain_root(str(brain)) if brain else ''
-        return _vault().brain_of(pid, root)
+        return _vault().seen_from(pid, root)
     except Exception:  # noqa: BLE001
         return dict(_EMPTY_BRAIN_INFO, names=[])
 
@@ -206,7 +206,7 @@ async def _agents_changed(root: str) -> None:
 def _pack_brains(pid: str) -> list:
     """Every brain folder holding items of pack `pid` (a pack can sit in several)."""
     try:
-        return _vault().brains(pid)
+        return _vault().holders(pid)
     except Exception:  # noqa: BLE001
         return []
 
@@ -411,7 +411,7 @@ def _build_router() -> APIRouter:
                 404,
             )
         root = _DEPS.brain_root(str(body.get('brain') or 'brain'))
-        place = _vault().cai
+        place = _vault().content().install
         report = await asyncio.to_thread(place, pid, pack_dir, root)
         if any(report.get(key) for key in ('them', 'cap_nhat', 'doi_ten')):
             _DEPS.lam_moi_hub()

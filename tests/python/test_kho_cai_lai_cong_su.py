@@ -22,7 +22,7 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-kho-cai-lai-')
 
-import pack_install, pack_vault  # noqa: E402
+import pack_install  # noqa: E402
 from routes import packs as packs_route  # noqa: E402
 
 failures = []

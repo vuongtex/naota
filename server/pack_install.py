@@ -577,7 +577,7 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
 
 
 def _brain_step(work, complaint: str, fallback):
-    """Run a `pack_vault` step; a failure is logged and `fallback(exc)` is returned instead.
+    """Run a brain-content step; a failure is logged and `fallback(exc)` is returned instead.
 
     The brain part never blocks an install: the pack folder is the part that has to be right.
     """
@@ -592,9 +592,9 @@ def _vault_contents(folder):
     """What the pack would write into a brain; {} when that module fails, which never blocks install."""
 
     def listing():
-        import pack_vault
+        import pack_content_glue
 
-        return pack_vault.liet_ke(folder)
+        return pack_content_glue.carried(folder)
 
     return _brain_step(listing, 'không đọc được năng lực brain của gói', lambda exc: {})
 
@@ -603,9 +603,9 @@ def _write_to_brain(pack_id: str, pack_dir: Path, brain_root: str) -> dict:
     """Copy the pack's agents, workflows and skills into the brain; failures come back under 'loi'."""
 
     def placing():
-        import pack_vault
+        import pack_content_glue
 
-        return pack_vault.cai_moi_brain(pack_id, pack_dir, brain_root)
+        return pack_content_glue.content().install(pack_id, pack_dir, brain_root)
 
     return _brain_step(placing, 'ghi năng lực vào brain', lambda exc: {'loi': [str(exc)]})
 
@@ -951,9 +951,10 @@ def _take_over_one(old_id: str, old_row: dict, pid: str, new_plugins: list, resu
     _attempt(errors, unload_old, lambda exc: f'unload {old_id}: {exc}')
 
     def move_record():
-        import pack_vault
+        import pack_content_glue
 
-        old_record, new_record = pack_vault._so_path(old_id), pack_vault._so_path(pid)
+        old_record = pack_content_glue.ledger_file(old_id)
+        new_record = pack_content_glue.ledger_file(pid)
         if old_record.is_file() and not new_record.exists():
             old_record.replace(new_record)
 
@@ -1108,9 +1109,9 @@ def ke_hoach_go(pid: str) -> dict:
     )
     vault = {'xoa': [], 'giu': []}
     with contextlib.suppress(Exception):
-        import pack_vault
+        import pack_content_glue
 
-        vault = pack_vault.ke_hoach_go(pid)
+        vault = pack_content_glue.content().preview_removal(pid)
     return {
         'ok': True,
         'id': pid,
@@ -1205,9 +1206,9 @@ async def go(pid: str, *, purge_data: bool = False, purge_audit: bool = False) -
     # Remove the brain capabilities, and ONLY those still untouched. Whatever the owner edited is
     # kept and reported: the pack reinstalls in three seconds, what they wrote does not.
     def clean_brain():
-        import pack_vault
+        import pack_content_glue
 
-        report['vault'] = pack_vault.go(pid)
+        report['vault'] = pack_content_glue.content().remove(pid)
 
     _attempt(
         errors,

@@ -26,7 +26,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-model-pick-
 BR = Path(tempfile.mkdtemp(prefix='naota-agent-model-pick-brain-')).resolve()
 (BR / 'agents').mkdir()
 
-import main, agent_model_pick as amp, config as cfgmod, pack_vault  # noqa: E402
+import main, agent_model_pick as amp, config as cfgmod, pack_content_glue  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 fails: list[str] = []
@@ -500,18 +500,18 @@ AG = (
     "model: ''\nmodel_provider: ''\n---\nBạn review code.\n"
 )
 (PACK / 'agents' / 'agency-reviewer.md').write_text(AG, encoding='utf-8', newline='\n')
-rep = pack_vault.cai('naota.test-reviewer', PACK, B)
+rep = pack_content_glue.content().install('naota.test-reviewer', PACK, B)
 m = meta_of('agency-reviewer')
 check(
     'an assistant a Store pack installs gets a model that fits',
     m.get('model') == 'opus' and m.get('model_provider') == 'anthropic-cli',
     (rep, m),
 )
-item = pack_vault.doc_so_brain('naota.test-reviewer', BR).get('agents/agency-reviewer') or {}
+owners = pack_content_glue.content().placed_agents(B)
 check(
-    "the pack's ledger still sees the file as the pack's own (hash taken after the pick)",
-    item.get('hash') == pack_vault._hash(BR / 'agents' / 'agency-reviewer.md'),
-    item,
+    "the pack still sees the file as its own untouched one (the pick is not an owner edit)",
+    owners.get('agency-reviewer') == 'naota.test-reviewer',
+    owners,
 )
 cfgmod.update_settings(
     {
@@ -524,7 +524,7 @@ cfgmod.update_settings(
 (PACK / 'agents' / 'agency-reviewer.md').write_text(
     AG.replace('Bạn review code.', 'Bạn review code, bản mới.'), encoding='utf-8', newline='\n'
 )
-rep = pack_vault.cai('naota.test-reviewer', PACK, B)
+rep = pack_content_glue.content().install('naota.test-reviewer', PACK, B)
 m = meta_of('agency-reviewer')
 check(
     'a pack update brings the new text and keeps the model picked at install',
@@ -533,7 +533,7 @@ check(
     and m.get('model_provider') == 'anthropic-cli',
     (rep, m),
 )
-gone = pack_vault.go('naota.test-reviewer')
+gone = pack_content_glue.content().remove('naota.test-reviewer')
 check(
     'uninstalling the pack removes its assistant (it was never seen as edited by the owner)',
     not (BR / 'agents' / 'agency-reviewer.md').exists(),

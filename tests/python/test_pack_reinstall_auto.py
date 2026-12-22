@@ -26,7 +26,7 @@ BRAIN = Path(tempfile.mkdtemp(prefix='naota-pack-auto-brain-')).resolve()
 AGENTS = BRAIN / 'agents'
 AGENTS.mkdir()
 
-import main, agent_presence, pack_install, pack_vault, resonance_store as RS  # noqa: E402
+import main, agent_presence, pack_install, pack_content_glue, resonance_store as RS  # noqa: E402
 from routes import packs as packs_route  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -383,7 +383,7 @@ check(
 )
 
 # ---- 5. only an untouched pack file counts as belonging to the pack ------------------------
-slug_to_pack = pack_vault.agent_packs(str(BRAIN))
+slug_to_pack = pack_content_glue.content().placed_agents(str(BRAIN))
 check(
     'pack files map to their pack',
     slug_to_pack.get('plan') == TEAM and slug_to_pack.get('clean') == TEAM,
@@ -395,7 +395,7 @@ plan_file.write_text(
 )
 check(
     'once the owner edits a pack file it is the owner file',
-    'plan' not in pack_vault.agent_packs(str(BRAIN)),
+    'plan' not in pack_content_glue.content().placed_agents(str(BRAIN)),
 )
 partners()
 check(
@@ -403,7 +403,8 @@ check(
 )
 check(
     'a brain without any of the pack files maps nothing',
-    pack_vault.agent_packs(tempfile.mkdtemp(prefix='naota-pack-auto-other-')) == {},
+    pack_content_glue.content().placed_agents(tempfile.mkdtemp(prefix='naota-pack-auto-other-'))
+    == {},
 )
 check(
     'sync returns the changes it made',

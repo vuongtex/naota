@@ -23,7 +23,7 @@ from unittest import mock
 
 import yaml
 
-import pack_install, pack_vault, packs, plugins_host
+import pack_content_glue, pack_install, packs, plugins_host
 
 PACK_ID = 'naota.tinh-gia'
 TOOL = 'naota_tinh_gia_ban'
@@ -133,7 +133,7 @@ SCRATCH_TARGETS = (
     (pack_install, 'LEDGER', 'packs.json'),
     (pack_install, 'STAGING', 'packs-staging'),
     (plugins_host, '_STATE_PATH', 'plugins.json'),
-    (pack_vault, 'HIEU_UNG_DIR', 'packs-state'),
+    (pack_content_glue, 'DATA_DIR', ''),
 )
 
 failures = []
@@ -246,7 +246,7 @@ def check_clean_reinstall(archive, brain, skill_md):
     expect('a second install works', skill_md.is_file())
     uninstall()
     expect('an untouched skill is wiped on uninstall', not folder.exists())
-    ledger = pack_vault.HIEU_UNG_DIR / f'{PACK_ID}.json'
+    ledger = pack_content_glue.ledger_file(PACK_ID)
     expect('the effects ledger is cleaned up as well', not ledger.exists())
 
 

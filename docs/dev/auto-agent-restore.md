@@ -6,7 +6,7 @@ Mã nằm ở:
 
 - `server/agent_presence.py`;
 - `server/resonance_store.py`, các hàm `GoalStore.agent_restore`, `agent_set_origin`, `agent_origins`;
-- `pack_vault.agent_packs`.
+- `pack_content.PackContent.placed_agents`.
 
 Test đi kèm: `tests/python/test_pack_reinstall_auto.py` và `tests/js/test_pack_confirm_ui.js`.
 

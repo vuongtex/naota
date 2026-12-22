@@ -1,0 +1,104 @@
+{
+ "written_by": "server/pack_vault.py of origin/main (1.175.0), byte-identical to 1.174.0 (7cf7ad6d)",
+ "written_on": "nt",
+ "path_separator": "\\",
+ "pack_id": "naota.mau-ban-hang",
+ "ledger_text": "{\n \"brains\": {\n  \"<<SHOP>>\": {\n   \"items\": {\n    \"agents/ban-hang\": {\n     \"duong\": \"<<SHOP>>\\\\agents\\\\ban-hang.md\",\n     \"hash\": \"9ea152f0860089c9286b189fd91a1530c37d869b8a55cf82a8ec8ab67e3fa8af\",\n     \"loai\": \"agents\",\n     \"slug\": \"ban-hang\"\n    },\n    \"agents/cham-soc\": {\n     \"duong\": \"<<SHOP>>\\\\agents\\\\cham-soc-2.md\",\n     \"hash\": \"ebd5fbba2edefb8ee6718bc3c569f9b2025ec1b70464114509b36d4319f4d39f\",\n     \"loai\": \"agents\",\n     \"slug\": \"cham-soc-2\"\n    },\n    \"workflows/chot-don\": {\n     \"duong\": \"<<SHOP>>\\\\workflows\\\\chot-don.md\",\n     \"hash\": \"cb1669051ffc1e2c6b4a94b0b7b5ed569dfa1c6f58c9a663b8a24182fa50f671\",\n     \"loai\": \"workflows\",\n     \"slug\": \"chot-don\"\n    },\n    \"skills/bao-cao\": {\n     \"duong\": \"<<SHOP>>\\\\skills\\\\bao-cao\",\n     \"hash\": \"7e3b21e8c720ec2c83fa59f2f987c170365819b3c41c1a46ff520234e6f83518\",\n     \"loai\": \"skills\",\n     \"slug\": \"bao-cao\"\n    },\n    \"skills/tinh-gia\": {\n     \"duong\": \"<<SHOP>>\\\\skills\\\\tinh-gia\",\n     \"hash\": \"541059ac22533e6430866c921cdea85ade2df14119a50dd7cf786d6e6364f214\",\n     \"loai\": \"skills\",\n     \"slug\": \"tinh-gia\"\n    }\n   }\n  },\n  \"<<CA-NHAN>>\": {\n   \"items\": {\n    \"agents/ban-hang\": {\n     \"duong\": \"<<CA-NHAN>>\\\\Naota\\\\agents\\\\ban-hang.md\",\n     \"hash\": \"9ea152f0860089c9286b189fd91a1530c37d869b8a55cf82a8ec8ab67e3fa8af\",\n     \"loai\": \"agents\",\n     \"slug\": \"ban-hang\"\n    },\n    \"agents/cham-soc\": {\n     \"duong\": \"<<CA-NHAN>>\\\\Naota\\\\agents\\\\cham-soc.md\",\n     \"hash\": \"bcb0fe151fabdf986575334fe8607978db04ad4df05790a4ec1d6e42e8f5f970\",\n     \"loai\": \"agents\",\n     \"slug\": \"cham-soc\"\n    },\n    \"workflows/chot-don\": {\n     \"duong\": \"<<CA-NHAN>>\\\\workflows\\\\chot-don.md\",\n     \"hash\": \"cb1669051ffc1e2c6b4a94b0b7b5ed569dfa1c6f58c9a663b8a24182fa50f671\",\n     \"loai\": \"workflows\",\n     \"slug\": \"chot-don\"\n    },\n    \"skills/bao-cao\": {\n     \"duong\": \"<<CA-NHAN>>\\\\skills\\\\bao-cao\",\n     \"hash\": \"7e3b21e8c720ec2c83fa59f2f987c170365819b3c41c1a46ff520234e6f83518\",\n     \"loai\": \"skills\",\n     \"slug\": \"bao-cao\"\n    },\n    \"skills/tinh-gia\": {\n     \"duong\": \"<<CA-NHAN>>\\\\skills\\\\tinh-gia\",\n     \"hash\": \"541059ac22533e6430866c921cdea85ade2df14119a50dd7cf786d6e6364f214\",\n     \"loai\": \"skills\",\n     \"slug\": \"tinh-gia\"\n    }\n   }\n  }\n },\n \"brain\": \"<<SHOP>>\",\n \"items\": {\n  \"agents/ban-hang\": {\n   \"duong\": \"<<SHOP>>\\\\agents\\\\ban-hang.md\",\n   \"hash\": \"9ea152f0860089c9286b189fd91a1530c37d869b8a55cf82a8ec8ab67e3fa8af\",\n   \"loai\": \"agents\",\n   \"slug\": \"ban-hang\"\n  },\n  \"agents/cham-soc\": {\n   \"duong\": \"<<SHOP>>\\\\agents\\\\cham-soc-2.md\",\n   \"hash\": \"ebd5fbba2edefb8ee6718bc3c569f9b2025ec1b70464114509b36d4319f4d39f\",\n   \"loai\": \"agents\",\n   \"slug\": \"cham-soc-2\"\n  },\n  \"workflows/chot-don\": {\n   \"duong\": \"<<SHOP>>\\\\workflows\\\\chot-don.md\",\n   \"hash\": \"cb1669051ffc1e2c6b4a94b0b7b5ed569dfa1c6f58c9a663b8a24182fa50f671\",\n   \"loai\": \"workflows\",\n   \"slug\": \"chot-don\"\n  },\n  \"skills/bao-cao\": {\n   \"duong\": \"<<SHOP>>\\\\skills\\\\bao-cao\",\n   \"hash\": \"7e3b21e8c720ec2c83fa59f2f987c170365819b3c41c1a46ff520234e6f83518\",\n   \"loai\": \"skills\",\n   \"slug\": \"bao-cao\"\n  },\n  \"skills/tinh-gia\": {\n   \"duong\": \"<<SHOP>>\\\\skills\\\\tinh-gia\",\n   \"hash\": \"541059ac22533e6430866c921cdea85ade2df14119a50dd7cf786d6e6364f214\",\n   \"loai\": \"skills\",\n   \"slug\": \"tinh-gia\"\n  }\n }\n}",
+ "install_reports": {
+  "shop": {
+   "them": [
+    {
+     "khoa": "agents/ban-hang",
+     "duong": "<<SHOP>>\\agents\\ban-hang.md"
+    },
+    {
+     "khoa": "workflows/chot-don",
+     "duong": "<<SHOP>>\\workflows\\chot-don.md"
+    },
+    {
+     "khoa": "skills/bao-cao",
+     "duong": "<<SHOP>>\\skills\\bao-cao"
+    },
+    {
+     "khoa": "skills/tinh-gia",
+     "duong": "<<SHOP>>\\skills\\tinh-gia"
+    }
+   ],
+   "cap_nhat": [],
+   "bo_qua": [],
+   "doi_ten": [
+    {
+     "khoa": "agents/cham-soc",
+     "duong": "<<SHOP>>\\agents\\cham-soc-2.md",
+     "slug": "cham-soc-2",
+     "goc": "cham-soc",
+     "loai": "agents"
+    }
+   ],
+   "loi": [],
+   "brains_khac": []
+  },
+  "ca-nhan": {
+   "them": [
+    {
+     "khoa": "agents/ban-hang",
+     "duong": "<<CA-NHAN>>\\Naota\\agents\\ban-hang.md"
+    },
+    {
+     "khoa": "agents/cham-soc",
+     "duong": "<<CA-NHAN>>\\Naota\\agents\\cham-soc.md"
+    },
+    {
+     "khoa": "workflows/chot-don",
+     "duong": "<<CA-NHAN>>\\workflows\\chot-don.md"
+    },
+    {
+     "khoa": "skills/bao-cao",
+     "duong": "<<CA-NHAN>>\\skills\\bao-cao"
+    },
+    {
+     "khoa": "skills/tinh-gia",
+     "duong": "<<CA-NHAN>>\\skills\\tinh-gia"
+    }
+   ],
+   "cap_nhat": [],
+   "bo_qua": [],
+   "doi_ten": [],
+   "loi": []
+  }
+ },
+ "trees": {
+  "pack": {
+   "agents/ban-hang.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IELDoW4gaMOgbmcKc2x1ZzogYmFuLWhhbmcKLS0tCkLhuqFuIHTGsCB24bqlbiB2w6AgY2jhu5F0IMSRxqFuLiBC4bqjbmcgZ2nDoSBj4bqtcCBuaOG6rXQgMjAyNi0xMS0wMi4K",
+   "agents/cham-soc.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IENoxINtIHPDs2Mga2jDoWNoCnNsdWc6IGNoYW0tc29jCi0tLQpC4bqhbiBo4buPaSB0aMSDbSBraMOhY2ggc2F1IGtoaSBtdWEuCg==",
+   "skills/bao-cao/SKILL.md": "LS0tCm5hbWU6IGJhby1jYW8KZGVzY3JpcHRpb246IFZp4bq/dCBiw6FvIGPDoW8gYsOhbiBow6BuZyBjdeG7kWkgbmfDoHkKLS0tCkdvbSDEkcahbiB0cm9uZyBuZ8OgeSBy4buTaSB2aeG6v3QgYmEgZMOybmcuCg==",
+   "skills/tinh-gia/SKILL.md": "LS0tDQpuYW1lOiB0aW5oLWdpYQ0KZGVzY3JpcHRpb246IFTDrW5oIGdpw6EgYsOhbiB0aGVvIGLhuqNuZyBnacOhDQotLS0NCsSQ4buNYyB0YWktbGlldS9iYW5nLWdpYS5tZCBy4buTaSBjaOG6oXkgdGluaC5weS4gICANCg==",
+   "skills/tinh-gia/tai-lieu/bang-gia.md": "77u/IyBC4bqjbmcgZ2nDoQoKw4FwIGThu6VuZyB04burIDIwMjYtMTAtMDEuCi0gw4FvOiAyNTAuMDAwxJEK",
+   "skills/tinh-gia/tinh.py": "aW1wb3J0IHN5cwpwcmludChpbnQoc3lzLmFyZ3ZbMV0pICogMjUwMDAwKQo=",
+   "skills/tinh-gia/vi-du/hinh.png": "iVBORw0KGgoAAAANSUhEUv/+gIFlbmQ=",
+   "workflows/chot-don.md": "LS0tCm5hbWU6IENo4buRdCDEkcahbgpzdGF0dXM6IGFjdGl2ZQotLS0KQsaw4bubYyAxOiBiYW4taGFuZyBiw6FvIGdpw6EuCkLGsOG7m2MgMjogY2hhbS1zb2MgaOG7j2kgdGjEg20uCg=="
+  },
+  "shop": {
+   "agents/ban-hang.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IELDoW4gaMOgbmcKc2x1ZzogYmFuLWhhbmcKbW9kZWw6IG9wdXMKbW9kZWxfcHJvdmlkZXI6IGFudGhyb3BpYy1jbGkKLS0tCkLhuqFuIHTGsCB24bqlbiB2w6AgY2jhu5F0IMSRxqFuLiBC4bqjbmcgZ2nDoSBj4bqtcCBuaOG6rXQgMjAyNi0xMS0wMi4K",
+   "agents/cham-soc-2.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IENoxINtIHPDs2Mga2jDoWNoCnNsdWc6IGNoYW0tc29jLTIKbW9kZWw6IG9wdXMKbW9kZWxfcHJvdmlkZXI6IGFudGhyb3BpYy1jbGkKLS0tCkLhuqFuIGjhu49pIHRoxINtIGtow6FjaCBzYXUga2hpIG11YS4K",
+   "agents/cham-soc.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IENoxINtIHPDs2MgY+G7p2EgdMO0aQotLS0KVMO0aSB04buxIHZp4bq/dCB0cuG7oyBsw70gbsOgeSB0csaw4bubYyBraGkgY8OgaSBnw7NpLgo=",
+   "skills/bao-cao/SKILL.md": "LS0tCm5hbWU6IGJhby1jYW8KZGVzY3JpcHRpb246IFZp4bq/dCBiw6FvIGPDoW8gYsOhbiBow6BuZyBjdeG7kWkgbmfDoHkKLS0tCkdvbSDEkcahbiB0cm9uZyBuZ8OgeSBy4buTaSB2aeG6v3QgYmEgZMOybmcuCg==",
+   "skills/tinh-gia/SKILL.md": "LS0tDQpuYW1lOiB0aW5oLWdpYQ0KZGVzY3JpcHRpb246IFTDrW5oIGdpw6EgYsOhbiB0aGVvIGLhuqNuZyBnacOhDQotLS0NCsSQ4buNYyB0YWktbGlldS9iYW5nLWdpYS5tZCBy4buTaSBjaOG6oXkgdGluaC5weS4gICANCg==",
+   "skills/tinh-gia/tai-lieu/bang-gia.md": "77u/IyBC4bqjbmcgZ2nDoQoKw4FwIGThu6VuZyB04burIDIwMjYtMTAtMDEuCi0gw4FvOiAyNTAuMDAwxJEK",
+   "skills/tinh-gia/tinh.py": "aW1wb3J0IHN5cwpwcmludChpbnQoc3lzLmFyZ3ZbMV0pICogMjUwMDAwKQo=",
+   "skills/tinh-gia/vi-du/hinh.png": "iVBORw0KGgoAAAANSUhEUv/+gIFlbmQ=",
+   "workflows/chot-don.md": "LS0tCm5hbWU6IENo4buRdCDEkcahbgpzdGF0dXM6IGFjdGl2ZQotLS0KQsaw4bubYyAxOiBiYW4taGFuZyBiw6FvIGdpw6EuCkLGsOG7m2MgMjogY2hhbS1zb2MgaOG7j2kgdGjEg20uCg=="
+  },
+  "ca-nhan": {
+   "Naota/agents/ban-hang.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IELDoW4gaMOgbmcKc2x1ZzogYmFuLWhhbmcKbW9kZWw6IG9wdXMKbW9kZWxfcHJvdmlkZXI6IGFudGhyb3BpYy1jbGkKLS0tCkLhuqFuIHTGsCB24bqlbiB2w6AgY2jhu5F0IMSRxqFuLiBC4bqjbmcgZ2nDoSBj4bqtcCBuaOG6rXQgMjAyNi0xMS0wMi4K",
+   "Naota/agents/cham-soc.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IENoxINtIHPDs2Mga2jDoWNoCnNsdWc6IGNoYW0tc29jCm1vZGVsOiBvcHVzCm1vZGVsX3Byb3ZpZGVyOiBhbnRocm9waWMtY2xpCi0tLQpC4bqhbiBo4buPaSB0aMSDbSBraMOhY2ggc2F1IGtoaSBtdWEuCg==",
+   "Naota/agents/thu-ky.md": "LS0tCnR5cGU6IGFnZW50Cm5hbWU6IFRoxrAga8O9Ci0tLQpUcuG7oyBsw70gY8OzIHThu6sgdHLGsOG7m2MsIOG7nyBjaOG7lyBjxakuCg==",
+   "skills/bao-cao/SKILL.md": "LS0tCm5hbWU6IGJhby1jYW8KZGVzY3JpcHRpb246IFZp4bq/dCBiw6FvIGPDoW8gYsOhbiBow6BuZyBjdeG7kWkgbmfDoHkKLS0tCkdvbSDEkcahbiB0cm9uZyBuZ8OgeSBy4buTaSB2aeG6v3QgYmEgZMOybmcuCg==",
+   "skills/tinh-gia/SKILL.md": "LS0tDQpuYW1lOiB0aW5oLWdpYQ0KZGVzY3JpcHRpb246IFTDrW5oIGdpw6EgYsOhbiB0aGVvIGLhuqNuZyBnacOhDQotLS0NCsSQ4buNYyB0YWktbGlldS9iYW5nLWdpYS5tZCBy4buTaSBjaOG6oXkgdGluaC5weS4gICANCg==",
+   "skills/tinh-gia/tai-lieu/bang-gia.md": "77u/IyBC4bqjbmcgZ2nDoQoKw4FwIGThu6VuZyB04burIDIwMjYtMTAtMDEuCi0gw4FvOiAyNTAuMDAwxJEK",
+   "skills/tinh-gia/tinh.py": "aW1wb3J0IHN5cwpwcmludChpbnQoc3lzLmFyZ3ZbMV0pICogMjUwMDAwKQo=",
+   "skills/tinh-gia/vi-du/hinh.png": "iVBORw0KGgoAAAANSUhEUv/+gIFlbmQ=",
+   "workflows/chot-don.md": "LS0tCm5hbWU6IENo4buRdCDEkcahbgpzdGF0dXM6IGFjdGl2ZQotLS0KQsaw4bubYyAxOiBiYW4taGFuZyBiw6FvIGdpw6EuCkLGsOG7m2MgMjogY2hhbS1zb2MgaOG7j2kgdGjEg20uCg=="
+  }
+ }
+}

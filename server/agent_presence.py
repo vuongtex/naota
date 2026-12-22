@@ -23,9 +23,9 @@ ORIGIN_PACK = 'pack:'
 def pack_map(root: str) -> dict:
     """Trả {slug: id gói} cho các trợ lý của gói còn nguyên trong bộ não; {} khi sổ gói không đọc được."""
     try:
-        import pack_vault
+        import pack_content_glue
 
-        owners = pack_vault.agent_packs(root)
+        owners = pack_content_glue.content().placed_agents(root)
     except Exception as exc:  # noqa: BLE001 - sổ gói hỏng thì danh sách Auto vẫn phải hiện
         print(f'[agent presence] pack ledger: {type(exc).__name__}: {exc}', file=sys.stderr)
         owners = {}

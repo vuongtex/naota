@@ -21,6 +21,7 @@ và địa chỉ `/ext/<slug>/mcp` đã dán vào ChatGPT thôi chạy. Những 
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import io
+import json
 import os
 import zipfile
 from pathlib import Path
@@ -31,7 +32,7 @@ os.environ['NAOTA_ENABLE_USER_PLUGINS'] = 'true'
 
 import packs  # noqa: E402
 import pack_install  # noqa: E402
-import pack_vault  # noqa: E402
+import pack_content_glue  # noqa: E402
 import pack_updates  # noqa: E402
 import packs_store  # noqa: E402
 import plugins_host  # noqa: E402
@@ -200,13 +201,13 @@ check('địa chỉ mới vẫn chạy', ext_route(NEW_SLUG) is not None)
 check('đường không có thì vẫn không có', ext_route(OLD_SLUG, 'khong-co') is None)
 
 # 4. Năng lực trong brain đi theo gói mới.
-vault_book = pack_vault.doc_so(NEW_ID)
+vault_book = json.loads(pack_content_glue.ledger_file(NEW_ID).read_text(encoding='utf-8'))
 check(
     'sổ năng lực brain chuyển sang mã mới',
     'skills/tu-van' in (vault_book.get('items') or {}),
     vault_book,
 )
-check('sổ năng lực mã cũ không còn', not pack_vault._so_path(OLD_ID).exists())
+check('sổ năng lực mã cũ không còn', not pack_content_glue.ledger_file(OLD_ID).exists())
 skipped = (swap.get('vault') or {}).get('bo_qua', [])
 check(
     "skill không bị bỏ qua như 'của người khác'",

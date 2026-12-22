@@ -12,17 +12,17 @@ The 10/11/2026 fix only named that brain. Then on 16/11/2026 a community member 
 pack showed as installed in a second brain but could not be installed there, so the owner let a
 pack live in several brains: the card gains "Install in this brain", an update reaches every
 brain and uninstalling empties all of them (that half is in test_pack_multi_brain.py).
+
+The ledger scenarios of this file now run in test_pack_content_wiring.py; what stays here are the
+checks on the Store routes, screens and translations.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
 import os
 import tempfile
-from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-pack-brain-'))
-
-import pack_vault  # noqa: E402
 
 failures = []
 
@@ -32,80 +32,6 @@ def check(label, passed, detail=None):
     print(('ok   ' if passed else 'FAIL ') + label + suffix)
     if not passed:
         failures.append(label)
-
-
-PACK = 'naota.demo'
-HOME_BRAIN_NAME = 'Brain Trịnh Lan Anh'
-
-
-def seed_ledger(home_brain, agent_file):
-    item = {
-        'loai': 'agents',
-        'slug': 'tro-ly-mau',
-        'duong': str(agent_file),
-        'hash': pack_vault._hash(agent_file),
-    }
-    pack_vault._ghi_so(PACK, {'brain': str(home_brain), 'items': {'agents/tro-ly-mau': item}})
-
-
-def check_ledger_view(scratch):
-    home = scratch / HOME_BRAIN_NAME
-    elsewhere = scratch / 'Brain Phu'
-    elsewhere.mkdir()
-    agents_dir = home / 'agents'
-    agents_dir.mkdir(parents=True)
-    agent_file = agents_dir / 'tro-ly-mau.md'
-    agent_file.write_text('---\nname: Trợ lý Mẫu\n---\n', encoding='utf-8')
-    seed_ledger(home, agent_file)
-
-    seen = pack_vault.brain_of(PACK, str(home))
-    check(
-        "opened from the home brain: it is named and not marked 'other'",
-        seen['brain'] == str(home)
-        and seen['name'] == HOME_BRAIN_NAME
-        and seen['present'] == 1
-        and seen['here'] == 1
-        and seen['other'] is False,
-        seen,
-    )
-    seen = pack_vault.brain_of(PACK, str(elsewhere))
-    check(
-        'opened from a second brain: same name, marked as another brain',
-        seen['name'] == HOME_BRAIN_NAME and seen['present'] == 1 and seen['other'] is True,
-        seen,
-    )
-    check(
-        'no open brain passed in: nothing is marked',
-        pack_vault.brain_of(PACK)['other'] is False,
-    )
-    check(
-        'a trailing separator does not make it a different brain',
-        pack_vault.brain_of(PACK, str(home) + os.sep)['other'] is False,
-    )
-
-    agent_file.unlink()
-    seen = pack_vault.brain_of(PACK, str(elsewhere))
-    check(
-        "items deleted: no 'another brain' warning is left",
-        seen['present'] == 0 and seen['other'] is False,
-        seen,
-    )
-    seen = pack_vault.brain_of('naota.unknown', str(elsewhere))
-    check(
-        'a connector-only pack without a ledger is never marked',
-        seen['brain'] == '' and seen['present'] == 0 and seen['other'] is False,
-        seen,
-    )
-
-
-original_state_dir = pack_vault.HIEU_UNG_DIR
-scratch_root = Path(tempfile.mkdtemp(prefix='naota-pack-brain-fs-'))
-pack_vault.HIEU_UNG_DIR = scratch_root / 'packs-state'
-pack_vault.HIEU_UNG_DIR.mkdir(parents=True)
-try:
-    check_ledger_view(scratch_root)
-finally:
-    pack_vault.HIEU_UNG_DIR = original_state_dir
 
 
 def read(*parts):

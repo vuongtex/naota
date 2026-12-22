@@ -137,7 +137,7 @@ rules are the same on both paths:
 - **Packs.** `packs.py` loads extension packs from `STATE_DIR/packs/`, which lets connectors and
   plugins ship between releases. Install, download, the store index, and the agents and skills
   a pack writes into a brain are handled by `pack_install.py`, `packs_fetch.py` (HTTPS only, with
-  an SSRF guard), `packs_store.py` and `pack_vault.py`.
+  an SSRF guard), `packs_store.py` and `pack_content.py` (wired in by `pack_content_glue.py`).
 
 ## Background work
 
