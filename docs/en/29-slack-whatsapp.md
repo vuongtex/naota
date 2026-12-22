@@ -2,140 +2,141 @@
 
 *[Tiếng Việt](../29-slack-whatsapp.md) · **English***
 
-Slack and WhatsApp plug into Naota the same two ways Telegram and Zalo do:
+You can hook Slack and WhatsApp up to Naota in two ways. These are the same two ways that Telegram and Zalo work.
 
-- **As a control channel.** You talk to Naota itself, with your brain, your tools and your background work behind it. This is set up on the **Admin channels** page.
-- **As a customer bot.** A dedicated agent talks to your customers or your team. Every chat shows up in the shared inbox, and a person can take over at any time. This is set up on the **Chatbot** page.
+- **You talk to Naota.** The chat app becomes a remote control. You reach your own brain, its tools and its background work. Set this up on the **Admin channels** page.
+- **A bot talks to other people.** A separate agent answers your customers or your team. Every chat lands in one shared inbox. A person can step in at any moment. Set this up on the **Chatbot** page.
 
-How the two compare:
+The two apps side by side:
 
 | | Slack | WhatsApp |
 |---|---|---|
-| Who opens the connection | Naota, through Socket Mode, so **no domain is required** | Meta, which calls a webhook on Naota, so **an HTTPS domain is required** |
-| Group chats | Channels: Naota replies in the thread when someone mentions it | Not supported, one-to-one chats only |
-| Files | Pictures and documents in and out | Pictures and documents in and out |
-| Voice notes | Turned into text, provided one ear is available: a ChatGPT plan, a Groq/OpenAI/Gemini key or the offline ear | Turned into text, same condition |
-| Starting a conversation | Allowed at any time | Only within 24 hours after the person last wrote |
+| How it connects | Naota calls Slack (Socket Mode). **You do not need a domain.** | Meta calls Naota on a webhook. **You need a domain with HTTPS.** |
+| Groups | Yes, in channels. Mention the bot and it answers in the thread. | No. One-to-one chats only. |
+| Pictures and files | Both ways | Both ways |
+| Voice messages | Turned into text if Naota has an "ear": a ChatGPT plan, a Groq, OpenAI or Gemini key, or the offline ear | Same as Slack |
+| Writing first | Any time | Only within 24 hours of the person's last message |
 
 ---
 
 ## Slack
 
-### Step 1. Make a Slack app (one time, roughly 3 minutes)
+### Step 1. Create the Slack app
 
-1. Go to [api.slack.com/apps](https://api.slack.com/apps). Press **Create New App**, pick **From an app manifest** and select your workspace.
-2. Paste the manifest below (it is YAML) and press **Create**:
+You do this once. It takes about 3 minutes.
 
-```yaml
-display_information:
-  name: Naota
-features:
-  bot_user:
-    display_name: Naota
-    always_online: true
-  app_home:
-    messages_tab_enabled: true
-    messages_tab_read_only_enabled: false
-oauth_config:
-  scopes:
-    bot:
-      - app_mentions:read
-      - chat:write
-      - im:history
-      - im:read
-      - im:write
-      - channels:history
-      - channels:read
-      - groups:history
-      - groups:read
-      - mpim:history
-      - mpim:read
-      - files:read
-      - files:write
-      - users:read
-settings:
-  event_subscriptions:
-    bot_events:
-      - app_mention
-      - message.im
-      - message.channels
-      - message.groups
-      - message.mpim
-      - member_joined_channel
-      - channel_left
-      - group_left
-  socket_mode_enabled: true
-  org_deploy_enabled: false
-  token_rotation_enabled: false
+1. Open [api.slack.com/apps](https://api.slack.com/apps). Click **Create New App**, then **From an app manifest**, then pick your workspace.
+2. In the manifest box, switch to the **JSON** tab. Paste the text below and click **Create**.
+
+```json
+{
+  "display_information": { "name": "Naota" },
+  "features": {
+    "bot_user": { "display_name": "Naota", "always_online": true },
+    "app_home": {
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "app_mentions:read", "chat:write", "users:read",
+        "im:history", "im:read", "im:write",
+        "mpim:history", "mpim:read",
+        "channels:history", "channels:read",
+        "groups:history", "groups:read",
+        "files:read", "files:write"
+      ]
+    }
+  },
+  "settings": {
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false,
+    "org_deploy_enabled": false,
+    "event_subscriptions": {
+      "bot_events": [
+        "app_mention", "message.im", "message.mpim",
+        "message.channels", "message.groups",
+        "member_joined_channel", "channel_left", "group_left"
+      ]
+    }
+  }
+}
 ```
 
-**Your app was built from an earlier copy of this page?** Nothing breaks. If you also want channel names in the inbox, notices when people join or leave, and group DMs, open **App Manifest** in the app settings, paste the manifest above over the old one and save. Then go to **Install App → Reinstall to Workspace**. Your tokens do not change.
+**Did you make your app from an older version of this page?** It still works. The new manifest adds three things: channel names in the inbox, a note when the bot joins or leaves a channel, and group DMs. To get them, open **App Manifest** in your app's settings. Replace the old text with the manifest above and save. Then click **Install App → Reinstall to Workspace**. Your tokens stay the same.
 
-3. Under **Basic Information → App-Level Tokens → Generate Token and Scopes**, add the `connections:write` scope and generate. Copy the token, which begins with `xapp-`.
-4. Under **Install App → Install to Workspace**, install it and copy the **Bot User OAuth Token**, which begins with `xoxb-`.
+3. Go to **Basic Information → App-Level Tokens → Generate Token and Scopes**. Add the scope `connections:write` and generate the token. Copy it. It starts with `xapp-`.
+4. Go to **Install App → Install to Workspace**. Copy the **Bot User OAuth Token**. It starts with `xoxb-`.
 
-### Step 2a. Use it as your control channel
+### Step 2a. Slack as your remote control
 
-1. On the **Admin channels** page, open the **Slack** tab. Paste the bot token and the app token, then press **Save and turn on**.
-2. In Slack, find the app under **Apps** and send it anything. A request shows up on the Naota card with a 4-digit code. Make sure the code matches and press **Allow**. Nobody is on the list at the start, by design: no one gets to your brain until you let them in.
-3. After that, either message the bot directly, or invite it to a channel (`/invite @Naota`) and mention `@Naota` there. It answers inside the thread.
+1. Open the **Admin channels** page and pick the **Slack** tab. Paste the bot token and the app token. Click **Save and turn on**.
+2. In Slack, find your app under **Apps** and send it any message. Your name now shows on the Naota card with a 4-digit code. Check that the code is the same, then click **Allow**.
+3. The list of allowed people starts empty on purpose. Nobody can reach your brain until you let them in.
+4. From now on, message the bot directly. Or invite it to a channel with `/invite @Naota` and write `@Naota` there. It answers in the thread.
 
-Slack reserves `/` for its own commands, so Naota's bot commands begin with `!` there: `!stop`, `!new`.
+Slack keeps `/` for its own commands. So in Slack, Naota's commands start with `!` instead, for example `!stop` and `!new`.
 
-### Step 2b. Use it as a customer bot
+### Step 2b. Slack as a customer bot
 
-1. Make a **second** Slack app (do step 1 again under another name). That way a customer can never land in your control channel.
-2. On the **Chatbot** page, go to **Accounts** and add an account with channel **Slack**. Paste both tokens on one line **with a space between them**: `xoxb-... xapp-...`.
-3. Still on that page, create the bot and link it to the account.
+1. Create a **second** Slack app: repeat Step 1 with a different name. This keeps customers far away from your remote control.
+2. Open the **Chatbot** page and go to the **Channels** tab. Click **Connect a new channel** and choose **Slack**.
+3. Paste both tokens in the token box, on one line, **with one space between them**: `xoxb-... xapp-...`. Click **Check**, then **Save**.
+4. Now make the bot itself and tick this Slack channel under **Which channels the bot answers on**.
 
 ---
 
 ## WhatsApp
 
-Naota reaches WhatsApp only through Meta's official **WhatsApp Business Cloud API**. It will never sign in to a personal WhatsApp account: that goes against WhatsApp's terms and is a quick way to get a number banned.
+Naota only uses Meta's official **WhatsApp Business Cloud API**. It never logs in to a personal WhatsApp account. That breaks WhatsApp's rules, and the number can be banned fast.
 
-### What you need first
+### Before you start
 
-- Naota has to be reachable at **an HTTPS address on a domain**, for example a VPS with its own domain (see [DEPLOY.en.md](../../DEPLOY.en.md)). Meta rejects `http://` addresses and bare IP addresses.
-- If Naota has no login password, it only accepts domains it knows: your custom domain ([15 - Branding and domains](15-branding-and-domains.md)) or one listed in `NAOTA_ALLOWED_HOSTS`. Any other domain gets a 403 back, and Meta sees that.
-- Meta can bill for some conversations. Look at their pricing page for the current rates.
+- Naota must be online at **an HTTPS address with a domain name**. A VPS with its own domain works (see [DEPLOY.en.md](../../DEPLOY.en.md)). Meta does not accept `http://` or a bare IP address.
+- If Naota has no login password, it only answers on domains it trusts. That is your own domain ([15 - Branding and domains](15-branding-and-domains.md)) or a domain listed in `NAOTA_ALLOWED_HOSTS`. Other domains get an error 403, and Meta sees that error.
+- Meta may charge for some conversations. Check Meta's pricing page for today's prices.
 
-### Step 1. Make a Meta app (one time)
+### Step 1. Create the Meta app
 
-1. On [developers.facebook.com](https://developers.facebook.com), go to **My Apps → Create App**, choose the **Business** type and add the **WhatsApp** product.
-2. Under **WhatsApp → API Setup**, write down the **Phone number ID**. It is an ID, not the phone number itself. Meta's free test number can only send to 5 numbers that you verify on that page; for real use, add a real number.
-3. Get an access token that does not expire. In Business Settings, open **Users → System users**, add a system user, give it your app with full control, then press **Generate token** with the `whatsapp_business_messaging` and `whatsapp_business_management` permissions. The token shown on the API Setup page only lasts 24 hours, so do not use that one.
-4. Under **App settings → Basic**, reveal the **App secret** and copy it. Naota uses it to prove that each webhook call truly comes from Meta.
+You do this once.
 
-### Step 2a. Use it as your control channel
+1. On [developers.facebook.com](https://developers.facebook.com), go to **My Apps → Create App**. Choose the **Business** type. Add the **WhatsApp** product.
+2. Open **WhatsApp → API Setup** and note the **Phone number ID**. This is an ID number, not the phone number. Meta's free test number can only message 5 numbers that you confirm on that same page. For real customers, add a real number.
+3. Make a token that never expires. In Business Settings, open **Users → System users**. Add a system user and give it full control of your app. Click **Generate token** and tick `whatsapp_business_messaging` and `whatsapp_business_management`. Do not use the token on the API Setup page: it dies after 24 hours.
+4. Open **App settings → Basic**, show the **App secret** and copy it. Naota uses it to check that each webhook call really comes from Meta.
 
-1. On the **Admin channels** page, open the **WhatsApp** tab. Enter the Phone number ID, the Access token and the App secret, then press **Save and turn on**.
-2. The card now shows a **Callback URL** and a **Verify token**. In Meta, open **WhatsApp → Configuration → Webhook → Edit**, paste both values, press **Verify and save**, and subscribe to the **messages** field.
-3. From your own WhatsApp, send a message to the business number. Your request appears on the card with a code. Press **Allow**.
+### Step 2a. WhatsApp as your remote control
 
-### Step 2b. Use it as a customer bot
+1. Open the **Admin channels** page and pick the **WhatsApp** tab. Fill in the Phone number ID, the Access token and the App secret. Click **Save and turn on**.
+2. The card now shows a **Callback URL** and a **Verify token**. In Meta, open **WhatsApp → Configuration → Webhook → Edit**. Paste both, click **Verify and save**, then subscribe to the **messages** field.
+3. Send a message from your own WhatsApp to the business number. You show up on the card with a code. Click **Allow**.
 
-1. Pick a different number. One number serves one bot.
-2. On the **Chatbot** page, go to **Accounts** and add an account with channel **WhatsApp**. Paste the three values on one line **with spaces between them**: `<phone number id> <access token> <app secret>`.
-3. For the webhook, reuse the Callback URL and Verify token from the Admin channels page. A single URL handles every number; Naota looks at which number a message was sent to and passes it to the right bot.
+### Step 2b. WhatsApp as a customer bot
+
+1. Use a different number. Each number serves one bot.
+2. Open the **Chatbot** page and go to the **Channels** tab. Click **Connect a new channel** and choose **WhatsApp**.
+3. Paste the three values on one line, **with spaces between them**: `<phone number id> <access token> <app secret>`. Click **Check**, then **Save**.
+4. For the webhook, use the same Callback URL and Verify token as on the Admin channels page. One address serves every number. Naota sees which number got the message and hands it to the right bot.
 
 ### The 24-hour rule
 
-On WhatsApp a business may only send free-form messages for **24 hours** after the person's latest message. Past that point, only templates approved in advance are delivered. What that means for you:
+WhatsApp lets a business write freely for **24 hours** after the person's last message. After that, only templates that Meta approved beforehand get through. In practice:
 
-- Replies to incoming messages always go through.
-- A background result (a loop, a Kanban task, a reminder) that finishes more than 24 hours after your last message cannot be sent on WhatsApp. You still get it: every result is also placed in the dashboard inbox, under the bell. To open the window again, send the bot any message.
+- A reply to a message that just came in always goes out.
+- Background results (a loop, a Kanban task, a reminder) can arrive after the 24 hours are up. Then WhatsApp will not take them. Nothing is lost: every result also goes to the dashboard inbox, under the bell. Send the bot any message to open the window again.
 
 ---
 
-## Fixing common problems
+## When something goes wrong
 
-| What you see | Why, and what to do |
+| What you see | Cause and fix |
 |---|---|
-| Slack card: `invalid_auth` | The bot token is wrong or was revoked. Reinstall the app and copy the fresh `xoxb-` token. |
-| Slack card: app token refused | The `xapp-` token lacks `connections:write`, or Socket Mode is switched off. |
-| Slack: the bot stays silent in a channel | Invite it with `/invite @Naota`, then mention it. |
-| WhatsApp: Meta cannot verify the callback | The address is not HTTPS, the domain is not allowed, or the verify token has a typo. |
-| WhatsApp: messages never show up | The **messages** field is not subscribed, or the Phone number ID belongs to some other number. |
-| WhatsApp error 190 | The access token has expired. Use a System User token instead of the 24-hour one. |
-| WhatsApp error 131047 | The 24-hour window has closed; see the rule above. |
+| Slack card says `invalid_auth` | The bot token is wrong or was cancelled. Reinstall the app and copy the new `xoxb-` token. |
+| Slack card rejects the app token | The `xapp-` token is missing `connections:write`, or Socket Mode is off. |
+| The bot says nothing in a Slack channel | Invite it with `/invite @Naota`, then mention it. |
+| Meta cannot verify the callback | The address is not HTTPS, the domain is not trusted, or the verify token has a typo. |
+| WhatsApp messages never arrive | The **messages** field is not subscribed, or the Phone number ID is for a different number. |
+| WhatsApp error 190 | The access token ran out. Use a System User token, not the 24-hour one. |
+| WhatsApp error 131047 | The 24-hour window is closed. See the rule above. |
