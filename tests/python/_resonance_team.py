@@ -69,23 +69,27 @@ class Engine:
         return self.available
 
     def _take_reply(self, prompt):
-        last = len(self.script) - 1
-        reply = self.script[min(self.queries, last)]
-        self.queries += 1
+        """Note the prompt and hand out the next scripted answer (the last one sticks)."""
         self.prompts.append(prompt)
-        return reply
+        position, self.queries = self.queries, self.queries + 1
+        return self.script[-1] if position >= len(self.script) else self.script[position]
+
+    async def _run_hook(self):
+        # The hook (plain or async) lets a test look at or meddle with the engine mid-turn.
+        if self.hook is None:
+            return
+        outcome = self.hook(self)
+        if asyncio.iscoroutine(outcome):
+            await outcome
 
     async def query(self, prompt):
         reply = self._take_reply(prompt)
-        # The hook (plain or async) lets a test look at or meddle with the engine mid-turn.
-        hooked = self.hook(self) if self.hook is not None else None
-        if asyncio.iscoroutine(hooked):
-            await hooked
-        error = reply.get('error') if isinstance(reply, dict) else None
-        if error:
-            yield {'type': 'error', 'content': error}
-            return
-        yield {'type': 'final', 'content': reply, 'tokens_in': 1, 'tokens_out': 1}
+        await self._run_hook()
+        failure = isinstance(reply, dict) and reply.get('error')
+        if failure:
+            yield {'type': 'error', 'content': failure}
+        else:
+            yield {'type': 'final', 'content': reply, 'tokens_in': 1, 'tokens_out': 1}
 
 
 @dataclasses.dataclass(eq=False)
@@ -96,14 +100,13 @@ class Evidence:
     fail: bool = False
 
     def put(self, goal, label, text, meta):
+        """Store `text` under the next `ev_<n>` id and return that id."""
         if self.fail:
             raise OSError('kho bằng chứng hỏng')
-        event_id = f'ev_{len(self.items) + 1}'
-        self.items[event_id] = {
-            'text': text,
-            'content_hash': hashlib.sha256(text.encode('utf-8')).hexdigest(),
-        }
-        return event_id
+        digest = hashlib.sha256(text.encode('utf-8')).hexdigest()
+        new_id = 'ev_%d' % (len(self.items) + 1)
+        self.items[new_id] = {'text': text, 'content_hash': digest}
+        return new_id
 
     def valid(self, event_id):
         return self.items.get(event_id)
@@ -277,14 +280,17 @@ class Team:
     def run(self, g, n=12, step=0.0):
         """Keep waking the goal while work is due, for at most `n` rounds. With `step` set, a wake
         planned for later is reached by pushing the clock past it, so retry backoff can expire."""
-        for _round in range(n):
-            work = [item for item in self._of_goal('wakes', g) if item['kind'] == 'work']
-            if work and float(work[0]['due_at']) > self.clock():
+        rounds_left = n
+        while rounds_left > 0:
+            rounds_left -= 1
+            due = [float(w['due_at']) for w in self._of_goal('wakes', g) if w['kind'] == 'work']
+            if not due:
+                return
+            first_due = due[0]
+            if first_due > self.clock():
                 if not step:
                     return
-                self.clock.t = max(self.clock.t, float(work[0]['due_at']) + 1)
-            elif not work:
-                return
+                self.clock.t = max(self.clock.t, first_due + 1)
             self.wake(g)
 
     def _of_goal(self, store_method, g, **options):

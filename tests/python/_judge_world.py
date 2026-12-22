@@ -60,17 +60,20 @@ class FakeTeamEngine:
     calls: list = field(default_factory=list)
     script: dict = field(default_factory=dict)
 
+    def _next_text(self, key, role):
+        waiting = self.script.get((key, role))
+        return waiting.pop(0) if waiting else f'{key} {role} trả lời'
+
     def engine_for(self, team, key, role):
         async def reply(req):
             self.calls.append({'agent': key, 'role': role, 'prompt': req['prompt']})
-            queued = self.script.get((key, role)) or []
-            text = queued.pop(0) if queued else f'{key} {role} trả lời'
-            return {'text': text, 'tokens_in': 1, 'tokens_out': 1}
+            return {'text': self._next_text(key, role), 'tokens_in': 1, 'tokens_out': 1}
 
         return 'fake', 'fake-model', reply
 
     def roles(self, role):
-        return [call for call in self.calls if call['role'] == role]
+        """The recorded calls made for one role, in order."""
+        return list(filter(lambda call: call['role'] == role, self.calls))
 
 
 @dataclass(eq=False)
@@ -86,16 +89,18 @@ class FakeJudgeEngine:
     unavailable: bool = False
 
     async def ask(self, prompt, purpose, started):
+        # An absent engine fails before it counts as started; every other case starts first.
         if self.unavailable:
             raise judge_mod.EngineUnavailable('fake engine unavailable')
         started()
         self.prompts.append(prompt)
         if self.delay:
             await asyncio.sleep(self.delay)
-        if self.raise_exc:
-            raise self.raise_exc
-        decide = self.decide or _all_silent
-        return decide(prompt)
+        failure = self.raise_exc
+        if failure:
+            raise failure
+        answer = self.decide or _all_silent
+        return answer(prompt)
 
 
 def _all_silent(prompt):
@@ -274,7 +279,9 @@ class World:
         return self._settled(call)
 
     def drain(self):
-        asyncio.run(self.runner.wait_background())
+        """Wait for background work the runner still has going."""
+        runner = self.runner
+        asyncio.run(runner.wait_background())
 
     def decisions(self, agent_slug=None, kind=None):
         key = self.keys[agent_slug] if agent_slug else None
@@ -282,7 +289,10 @@ class World:
         return [row for row in rows if kind is None or row['kind'] == kind]
 
     def judge_calls(self):
-        return [row for row in self.ledger.rows() if row['purpose'] == 'judge_batch']
+        """Ledger rows of the batched judge calls."""
+        return [entry for entry in self.ledger.rows() if entry['purpose'] == 'judge_batch']
 
     def messages(self):
-        return self.ss.team_messages_after(self.team['session_id'], 0, 200)
+        """The first 200 messages of the team chat."""
+        chat = self.team['session_id']
+        return self.ss.team_messages_after(chat, 0, 200)

@@ -1,12 +1,13 @@
-"""A storage error in the skill registry must reach the caller of an unscoped lazy lookup.
+"""An unscoped lazy skill lookup lets a registry storage error through to its caller.
 
-The adaptive context treats an exception as the signal to fall back to the older skill router.
-If a brief `database is locked` were swallowed and turned into an empty pick, that turn would
-lose its entire skill index. Only lookups tied to a task scope may answer empty on a storage
-error, and those never read the disk in the first place.
+When the skill registry cannot be read, the adaptive context falls back to the older skill
+router, and it learns about the failure only through the exception. Turning a short-lived
+`database is locked` into an empty answer would leave that turn with no skill index at all.
+Lookups bound to a task scope are allowed to answer empty instead, because they never touch the
+registry file.
 """
 
-import _paths  # noqa: F401
+import _paths  # noqa: F401 - puts server/ on sys.path
 
 import sqlite3
 import tempfile
@@ -15,33 +16,40 @@ from pathlib import Path
 
 from lazy_skill_runtime import LazySkillSource
 
-SKILL_MARKDOWN = '---\nname: report\ndescription: Monthly report\n---\nBody.\n'
+
+def _busy_database(*_args, **_kwargs):
+    raise sqlite3.OperationalError('database is locked')
 
 
-class LockedRegistry:
-    """Stands in for a registry whose SQLite file is held by another writer."""
+class BusyRegistry:
+    """A registry whose SQLite file another writer is holding: every read fails."""
 
-    def _locked(self, *args, **kwargs) -> None:
-        raise sqlite3.OperationalError('database is locked')
-
-    refresh_skills = _locked
-    revision = _locked
-    search = _locked
+    def __getattr__(self, name):
+        if name in ('refresh_skills', 'revision', 'search'):
+            return _busy_database
+        raise AttributeError(name)
 
 
-class UnscopedLookupTests(unittest.TestCase):
+def _brain_with_one_skill(folder: str) -> str:
+    skill_file = Path(folder) / 'skills' / 'report' / 'SKILL.md'
+    skill_file.parent.mkdir(parents=True)
+    skill_file.write_text(
+        '---\nname: report\ndescription: Monthly report\n---\nBody.\n', encoding='utf-8'
+    )
+    return folder
+
+
+class RegistryErrorReachesCaller(unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.brain = scratch.name
-        skill_dir = Path(self.brain, 'skills', 'report')
-        skill_dir.mkdir(parents=True)
-        (skill_dir / 'SKILL.md').write_text(SKILL_MARKDOWN, encoding='utf-8')
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.brain = _brain_with_one_skill(folder.name)
 
-    def test_locked_registry_raises_so_the_caller_can_use_the_old_router(self) -> None:
-        source = LazySkillSource(LockedRegistry())
-        with self.assertRaises(sqlite3.Error):
-            source.resolve(self.brain, 'use the report skill')
+    def test_busy_registry_raises_so_the_old_router_takes_over(self) -> None:
+        lookup = LazySkillSource(BusyRegistry())
+        with self.assertRaises(sqlite3.Error) as caught:
+            lookup.resolve(self.brain, 'use the report skill')
+        self.assertIn('locked', str(caught.exception))
 
 
 if __name__ == '__main__':
