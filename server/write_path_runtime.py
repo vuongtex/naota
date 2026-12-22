@@ -15,20 +15,13 @@ Capabilities marked `dangerous` never take this path, whatever the settings.
 
 from __future__ import annotations
 
-import asyncio
-import fnmatch
-import hashlib
-import math
-import re
-import unicodedata
+import asyncio, fnmatch, hashlib, math, re, unicodedata
 from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from typing import Any, Optional
 
-import capability_resolver
-import context_compiler
-import context_runtime
-import fast_path_runtime
+# Same pipeline the read fast path uses: resolve the capability, compile context, observe, route.
+import capability_resolver, context_compiler, context_runtime, fast_path_runtime
 from capability_executor import CapabilityExecutor, CapabilityLease, arguments_hash
 from capability_executor import idempotency_key, resource_lock_key
 
@@ -240,13 +233,11 @@ class WritePathCanary:
         settings_reader: Callable[[], dict],
         discoverer: Discoverer,
     ):
-        self.registry = registry
-        self.resolver = resolver
-        self.compiler = compiler
-        self.runtime = runtime
-        self.executor = executor
-        self.settings_reader = settings_reader
-        self.discoverer = discoverer
+        # Lookup side: where capabilities live and how a request is matched to one.
+        self.registry, self.resolver, self.discoverer = registry, resolver, discoverer
+        # Run side: context building, tracing, the leased executor, and the live settings.
+        self.compiler, self.runtime = compiler, runtime
+        self.executor, self.settings_reader = executor, settings_reader
 
     # Plan builders ---------------------------------------------------------
 

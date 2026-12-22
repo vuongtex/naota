@@ -23,10 +23,7 @@ returns a dict with "pass" (bool), "score" (float) and "feedback" (str).
 
 from __future__ import annotations
 
-import hashlib
-import json
-import math
-import time
+import hashlib, json, math, time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
@@ -62,13 +59,16 @@ class Case:
 
 @dataclass
 class Rollout:
+    # Which version ran, on which case, and which repeat of that case this row is.
     version: str
     case_id: str
     repeat: int
     output: str
+    # Verdict of check(case, output) for this single attempt.
     passed: bool
     score: float
     feedback: str
+    # Wall time of the solve call; error marks an attempt that raised instead of answering.
     seconds: float
     error: bool = False
 

@@ -8,15 +8,10 @@ account settings or model input reaches this module.
 
 from __future__ import annotations
 
-import contextlib
-import ctypes
+import contextlib, ctypes, hashlib, os, re, threading
 from ctypes import wintypes
 from functools import lru_cache
-import hashlib
-import os
 from pathlib import Path
-import re
-import threading
 
 BOOL, DWORD, HANDLE, LONG, ULONG = (
     wintypes.BOOL,

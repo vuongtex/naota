@@ -7,11 +7,10 @@ input and recording the tuning exposure happen behind one final compare-and-set.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import time
+import hashlib, json, time
 from contextlib import closing
 
+# Sealed preparation records, the protocol for model input and the evidence readers.
 import improvement_cases as IC
 import improvement_generation_protocol as generation_protocol
 import improvement_preparation_lineage as lineage

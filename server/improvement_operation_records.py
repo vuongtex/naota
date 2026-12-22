@@ -5,13 +5,10 @@ module ever dispatches a native engine call."""
 
 from __future__ import annotations
 
-import json
-import secrets
-import time
+import json, secrets, time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_experiment_protocol import definition
 from improvement_experiments import ExperimentRecords, _generation, _identifier
 from improvement_operation_protocol import operation_request

@@ -41,9 +41,7 @@ All calls share the account's session (`zalo_cli.run_cli` with the connection's 
 
 from __future__ import annotations
 
-import asyncio
-import sys
-import time
+import asyncio, contextlib, sys, time
 from contextlib import suppress
 from typing import Any, Dict, List, Tuple
 
@@ -330,11 +328,12 @@ def start_round(conn: dict, now: float | None = None) -> bool:
     account, start one in its own task. Returns at once either way; True means one was started."""
     account = str(conn.get('id') or '')
     ready = account and not running(account) and due(account, now) and enabled_for(account)
-    if not ready:
-        return False
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
+    loop = None
+    if ready:
+        # Called from sync code too; with no event loop there is nowhere to run the round.
+        with contextlib.suppress(RuntimeError):
+            loop = asyncio.get_running_loop()
+    if loop is None:
         return False
     # The task itself sets the real next time when it finishes.
     _plan_next(account, _clock(now), wait=POLL_SECONDS)

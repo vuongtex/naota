@@ -15,12 +15,11 @@ authorization, which section was loaded, or that anything ran natively.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import re
+import hashlib, json, re
 
 import improvement_native_protocol as _protocol
 
+# An observation record may be as large as any private frame, and no larger.
 MAX_OBSERVATION_BYTES = _protocol.MAX_PRIVATE_BYTES
 
 _KINDS = ('trial', 'operation')

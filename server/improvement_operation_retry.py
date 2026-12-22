@@ -13,9 +13,11 @@ import improvement_store as store_mod
 from improvement_experiment_protocol import _digest as _require_digest
 from improvement_experiments import _generation as _require_generation
 from improvement_observation_history import is_observation2, validate_history
+# What a retry needs to launch again: adapter, execution owner and the original packet.
 from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_operation_execution import OperationExecution
 from improvement_operation_protocol import operation_packet
+# Reads back the trace of the attempt that failed.
 from improvement_trial_evidence import decode_trace
 from improvement_trial_records import _brain as _brain_of
 

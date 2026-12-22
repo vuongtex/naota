@@ -32,16 +32,7 @@ or duplicate. The API reports the spec's vocabulary via `spec_event_state` and
 
 from __future__ import annotations
 
-import contextlib
-import hashlib
-import json
-import os
-import shutil
-import sqlite3
-import sys
-import threading
-import time
-import uuid
+import contextlib, hashlib, json, os, shutil, sqlite3, sys, threading, time, uuid
 from pathlib import Path
 from typing import Iterable
 

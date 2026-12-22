@@ -8,21 +8,17 @@ which page was loaded, that the provider accepted the request, or that the model
 
 from __future__ import annotations
 
-import asyncio
+import asyncio, hashlib, inspect, secrets, subprocess, tempfile, time
 from contextlib import aclosing, closing, nullcontext
-import hashlib
-import inspect
 from pathlib import Path
-import secrets
-import subprocess
-import tempfile
-import time
 
+# Store and size limit first, then the native protocol pieces this boundary drives.
 import improvement_store as IM
 from improvement_blobs import MAX_ASSET_BYTES
 from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
-from improvement_native_protocol import _canonical, _digest, _fields, _parse
+from improvement_native_protocol import _digest, _fields, _parse, _canonical
 from improvement_native_release import qualified_launch
+# The guardian session and worker launch, plus the scrubbed environment handed to the worker.
 from improvement_native_transport import GuardianSessionV2, execute_worker_v2
 from improvement_sandbox import worker_environment
 
@@ -256,6 +252,7 @@ def _exited_cleanly(*codes):
 
 class NativeParentBoundary:
     def __init__(self, pin, assets, principal, *, scope_hash, current, lock=None):
+        # Only the real store class is accepted here; a look-alike or subclass is refused.
         if type(assets) is not IM.ImprovementStore:
             raise TypeError('concrete_native_parent_store_required')
         IM._brain(principal)
@@ -1003,6 +1000,7 @@ class NativeParentBoundary:
                 async for packet in packets:
                     self._keep_packets((packet,))
                     yield packet
+            # Imported late: the results module itself depends on this one.
             from improvement_qualification_results import _NativeCompletion
 
             await self._close_qualification()

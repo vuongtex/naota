@@ -32,15 +32,11 @@ already did elsewhere: reconcile receipts first.
 
 from __future__ import annotations
 
-import argparse
-import json
-import os
-import sys
-import time
+import argparse, json, os, sys, time
 from pathlib import Path
 
+# Run as a standalone script, so make the sibling server modules importable first.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import webhook_store  # noqa: E402
 
 # Hook fields an older build understands, copied as they are when present.

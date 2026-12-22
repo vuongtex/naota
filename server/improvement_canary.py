@@ -19,22 +19,18 @@ never stands in for a real observation window.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import math
-import re
-import secrets
-import time
+import hashlib, json, math, re, secrets, time
 from contextlib import closing
 from typing import Callable
 
 import improvement_store as IM
+# A canary is an activation with a partial share, so it reuses the activation helpers.
 from improvement_activation import Activations, apply_evidence, scope_hash, selector
 
-MIN_DAYS = 7
-MIN_CANARY_VERDICTS = 10
-FAIL_SESSIONS_TO_SUSPEND = 2
-DEFAULT_ALLOCATION = 10
+# Observation window (days, explicit canary verdicts) before a promotion is possible.
+MIN_DAYS, MIN_CANARY_VERDICTS = 7, 10
+# Failing sessions that suspend at once, and the share given when none is asked for.
+FAIL_SESSIONS_TO_SUSPEND, DEFAULT_ALLOCATION = 2, 10
 
 _ACTIVATION_ID = re.compile(r'iac_[0-9a-f]{32}')
 _GRANT_ID = re.compile(r'ias_[0-9a-f]{32}')
@@ -461,7 +457,8 @@ class Canaries:
 
         brain = IM._brain(principal)
         allocation(allocation_pct)
-        if type(agent_slug) is not str or not SR.valid_file_slug(agent_slug):
+        slug_ok = type(agent_slug) is str and SR.valid_file_slug(agent_slug)
+        if not slug_ok:
             raise ValueError('invalid_activation_agent')
         request = {
             'target_id': target_id,

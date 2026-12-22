@@ -20,16 +20,11 @@ Attribution (Q06, Q07) only reports on arms the owner already ran; it never runs
 
 from __future__ import annotations
 
-import json
-import re
-import secrets
-import sqlite3
-import sys
-import time
+import json, re, secrets, sqlite3, sys, time
 from contextlib import closing
 from pathlib import Path
 
-import improvement_store as IM
+import improvement_store as IM  # bundle and member pointer rows
 
 KINDS = ('skill', 'procedure')
 SKILL_SURFACES = ('dm',)  # surfaces where the M2E skill overlay is served

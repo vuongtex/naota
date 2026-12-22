@@ -19,18 +19,12 @@ comparison rejected is refused outright.
 
 from __future__ import annotations
 
-import contextvars
-import hashlib
-import json
-import re
-import secrets
-import sqlite3
-import sys
-import time
+import contextvars, hashlib, json, re, secrets, sqlite3, sys, time
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Callable
 
+# Store for activation rows and the blob error raised when overlay bytes are gone.
 import improvement_store as IM
 from improvement_blobs import AssetUnavailable
 

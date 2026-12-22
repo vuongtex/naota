@@ -25,19 +25,14 @@ refresh token, so it goes directly to the account store.
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import os
-import secrets
-import threading
-import time
+import base64, hashlib, os, secrets, threading, time
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
 import localefmt
-import zalo_oa_bot
+import zalo_oa_bot  # owns the token store this sign-in flow fills
 
 CALLBACK_PATH = '/zalo-oa/oauth/callback'
 PERMISSION_URL = os.getenv('NAOTA_ZALO_OA_PERMISSION', 'https://oauth.zaloapp.com/v4/oa/permission')

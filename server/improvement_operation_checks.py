@@ -1,4 +1,4 @@
-"""Pure checks of genuine role records; never semantic or live authority."""
+"""Checks over real role records that only look at the data: they grant no authority and judge no meaning."""
 
 from __future__ import annotations
 

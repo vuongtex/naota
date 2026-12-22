@@ -19,12 +19,7 @@
 
 from __future__ import annotations
 
-import json
-import math
-import re
-import secrets
-import sys
-import time
+import json, math, re, secrets, sys, time
 from contextlib import closing
 from typing import Callable
 

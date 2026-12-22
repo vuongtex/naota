@@ -31,6 +31,7 @@ from collections import deque
 from contextlib import aclosing, suppress
 from pathlib import Path
 
+# Process helpers and the shared field, ownership and hashing checks.
 import winproc
 from improvement_cases import _fields
 from improvement_claude import _settled_owned

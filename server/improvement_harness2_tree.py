@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache  # compiled surface patterns are reused
 from pathlib import Path
 
+# In-memory folder copy: relative POSIX path mapped to file text.
 Tree = dict[str, str]
 
 # A lowercase name piece: first a letter or digit, then letters, digits, underscores or hyphens.

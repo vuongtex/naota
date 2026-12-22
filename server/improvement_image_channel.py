@@ -54,9 +54,11 @@ class ImageChannelError(OSError):
 
 
 class ImageChannelCleanupError(ImageChannelError):
+    """Teardown could not be shown complete; `owner` is the channel left unsettled."""
+
     def __init__(self, owner):
-        super().__init__('image_channel_cleanup_unproven')
         self.owner = owner
+        super().__init__('image_channel_cleanup_unproven')
 
 
 def _fail(code):

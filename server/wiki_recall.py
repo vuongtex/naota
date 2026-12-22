@@ -28,20 +28,15 @@ fingerprint); the page and link tables are added here. A note is read again only
 
 from __future__ import annotations
 
-import contextlib
-import os
-import re
-import sqlite3
-import threading
-import unicodedata
+import contextlib, os, re, sqlite3, threading, unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 from typing import Optional
 
-import agent_recall as ar
-import graph_builder
+# Reuses the agent recall index for storage, and the graph builder to read wikilinks.
+import agent_recall as ar, graph_builder
 
 ENV_SWITCH = 'NAOTA_WIKI_RECALL'
 LINKS_SCHEMA = 'wiki-links-v1'
@@ -425,13 +420,23 @@ def scope_key_for(root: Path) -> str:
     return 'wiki::' + str(Path(root).resolve())
 
 
+# One row per indexed note (keyed by scope and file), plus one row per outgoing wikilink.
 _PAGE_TABLES = """
-    CREATE TABLE IF NOT EXISTS pages(
-        scope TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, page_key TEXT NOT NULL,
-        fingerprint TEXT NOT NULL, chars INTEGER NOT NULL, PRIMARY KEY(scope, source));
-    CREATE TABLE IF NOT EXISTS page_links(
-        scope TEXT NOT NULL, source TEXT NOT NULL, target_key TEXT NOT NULL,
-        PRIMARY KEY(scope, source, target_key));
+CREATE TABLE IF NOT EXISTS pages(
+    scope TEXT NOT NULL,
+    source TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    page_key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    chars INTEGER NOT NULL,
+    PRIMARY KEY(scope, source)
+);
+CREATE TABLE IF NOT EXISTS page_links(
+    scope TEXT NOT NULL,
+    source TEXT NOT NULL,
+    target_key TEXT NOT NULL,
+    PRIMARY KEY(scope, source, target_key)
+);
 """
 _TABLES = ('pages', 'page_links')
 _SCHEMA_META_KEY = 'wiki_links_schema'
@@ -450,13 +455,14 @@ def _rank_by_count(pair):
 
 class WikiRecall:
     def __init__(self, state_dir):
-        self.index = ar.RecallIndex(Path(state_dir) / DB_NAME)
-        self._lock = threading.RLock()
-        self._tables = False
+        db_path = Path(state_dir) / DB_NAME
+        self._lock, self._tables = threading.RLock(), False
+        self.index = ar.RecallIndex(db_path)
 
     def close(self):
-        self.index.close()
+        # The link tables must be re-checked after a reopen, so forget that they were ready.
         self._tables = False
+        self.index.close()
 
     def _ensure_tables(self, conn) -> None:
         with self.index._lock:

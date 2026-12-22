@@ -128,7 +128,8 @@ class Library:
 
     @property
     def dir(self) -> Path:
-        return Path(self.root) / domain_dir(self.domain)
+        # One subfolder per domain under the run root.
+        return Path(self.root).joinpath(domain_dir(self.domain))
 
     @property
     def index(self) -> Path:

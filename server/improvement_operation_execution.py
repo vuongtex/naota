@@ -3,23 +3,22 @@ call ledger: reserve a call, claim a lease, materialize inputs, start the engine
 
 from __future__ import annotations
 
-import hashlib
-import json
-import math
-import secrets
-import time
+import hashlib, json, math, secrets, time
 from contextlib import closing
 
 from agent_ledger import CallLedger
 import improvement_store as IM
+# Plan, identity and generation checks for the experiment an operation belongs to.
 from improvement_comparison_plans import ExperimentPlans
 from improvement_experiment_protocol import _id as _check_id, definition
 from improvement_experiments import _generation as _check_generation
+# The operation pieces: engine adapter, protocol, stored records, schema and workspace.
 from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_operation_protocol import operation_materialization
 from improvement_operation_records import OperationRecords
-from improvement_operation_schema import TERMINAL, assert_installed
+from improvement_operation_schema import assert_installed, TERMINAL
 from improvement_operation_workspace import OperationWorkspace
+# Brain resolution and the owner trial service that runs the attempt.
 from improvement_trial_records import _brain
 from improvement_trial_service import OwnerTrialService
 

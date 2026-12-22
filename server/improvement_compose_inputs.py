@@ -10,19 +10,22 @@ from __future__ import annotations
 import time
 from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
+import improvement_cases as IC, improvement_store as IM
 from improvement_blobs import AssetUnavailable
+# The plan and finished comparison the compose input is built from.
 from improvement_comparison_plans import ExperimentPlans
 from improvement_comparison_results import ComparisonResults
 from improvement_compose_protocol import render_compose_input
+# Fences and identifiers that pin the experiment generation being read.
 from improvement_experiment_lineage import current_fences
 from improvement_experiments import _identifier, _generation
 from improvement_generation_protocol import input_bytes
+# Packet projection shared with the improver, and the report and body checks.
 from improvement_improver_inputs import _bytes, project_packet
-from improvement_qualification_records import require_product_store
+from improvement_qualification_records import require_product_store  # refuse a non-product store
 from improvement_result_domain import require_product_report
 from improvement_skill_patch import body_layout
+# Child traces are decoded from the trial evidence store.
 from improvement_trial_evidence import decode_trace
 from improvement_trial_records import _brain
 

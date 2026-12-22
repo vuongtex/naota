@@ -30,17 +30,7 @@ prompt.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import ipaddress
-import json
-import re
-import secrets
-import socket
-import sqlite3
-import sys
-import threading
-import time
+import asyncio, hashlib, ipaddress, json, re, secrets, socket, sqlite3, sys, threading, time
 from collections import Counter
 from collections.abc import Callable
 from contextlib import suppress
@@ -55,19 +45,16 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 
-import localefmt
+import localefmt  # alert text in the owner's language
 
 CONDITIONS = ('change', 'contains', 'price_below')
 MIN_INTERVAL = 5  # minutes; checking more often annoys the site owner and invites a block
 MAX_INTERVAL = 10080  # one week
-DEFAULT_INTERVAL = 60
-MAX_FAILURES = 5
-MAX_BACKOFF_MIN = 60
-MAX_BYTES = 2 * 1024 * 1024
-MAX_LINES = 1500
-MAX_REDIRECTS = 4
-TICK_S = 30
-PARALLEL = 3
+DEFAULT_INTERVAL = MAX_BACKOFF_MIN = 60  # minutes: normal cadence, and the longest wait after errors
+MAX_FAILURES = 5  # consecutive errors before a watch pauses itself
+# Download limits per fetch: body size, extracted text lines, hops followed.
+MAX_BYTES, MAX_LINES, MAX_REDIRECTS = 2 << 20, 1500, 4
+TICK_S, PARALLEL = 30, 3  # scheduler wake-up in seconds, fetches allowed at once
 LIST_NEW, LIST_UPD, LIST_DEL = 8, 4, 4
 USER_AGENT = 'Mozilla/5.0 (compatible; NaotaWatch/1.0; +https://github.com/vuongtex/naota)'
 # With the owner's own sign-in (from the login vault) many sites drop the session or serve a bare
