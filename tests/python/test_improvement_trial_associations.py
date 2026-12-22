@@ -8,19 +8,13 @@ Other test modules reuse `AssociationTests` as a fixture: keep the attribute nam
 `count` helpers stable.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import importlib.util
-import json
-import os
-import sqlite3
-import tempfile
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
+import copy, importlib.util, json, os
 from pathlib import Path
+import sqlite3, tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='as-'))
 SANDBOX_LAYOUT = (
@@ -34,11 +28,11 @@ SANDBOX_LAYOUT = (
 for env_name, child in SANDBOX_LAYOUT:
     os.environ[env_name] = str(SANDBOX / child)
 
+from improvement_trial_file_sources import BrainFileFixtures
+from improvement_evaluation import EVALUATOR_PIN
 import test_improvement_host_snapshots as fixtures
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_evaluation import EVALUATOR_PIN
-from improvement_trial_file_sources import BrainFileFixtures
 
 if importlib.util.find_spec('improvement_trial_associations'):
     import improvement_trial_associations as A

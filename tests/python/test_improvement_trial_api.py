@@ -5,27 +5,21 @@ called. Every dependency the routes may reach is a method of the test that logs 
 thread, so each case can say exactly which ones were touched.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import asyncio
-import copy
-import importlib.util
-import json
-import subprocess
-import threading
-import unittest
+import asyncio, copy, importlib.util, json
 from pathlib import Path
+import subprocess, threading, unittest
 from unittest.mock import AsyncMock, patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import httpx
 from fastapi import FastAPI, Request
+import httpx
 from fastapi.responses import JSONResponse
 
 import test_improvement_host_snapshots as fixtures
-import test_improvement_trial_requests as requests_fixture
-import improvement_store as IM
 from improvement_trial_records import HostContextRecords
+import improvement_store as IM
 from improvement_trial_service import OwnerTrialService
+import test_improvement_trial_requests as requests_fixture
 
 API = (
     importlib.import_module('improvement_trial_api')

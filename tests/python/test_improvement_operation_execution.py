@@ -6,21 +6,17 @@ prepared) and its attributes (f, owner, assets, store, operation, data, trial_se
 shared interface; the module aliases US and UI are read from outside as well.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import importlib.util
-import json
-import time
-import unittest
+import importlib.util, json, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+import test_improvement_preparation as F
 import improvement_store as IM
 from improvement_operation_records import OperationRecords
 from improvement_trial_service import OwnerTrialService
-import test_improvement_operation_workspace as W
-import test_improvement_preparation as F
-import usage_store as US
 import usage_index as UI
+import usage_store as US
+import test_improvement_operation_workspace as W
 
 VERIFY_TARGET = 'improvement_operation_adapter.ClaudeOperationAdapter.verify'
 NATIVE_OK = {'supported': True, 'capability_hash': 'c' * 64}
@@ -79,9 +75,10 @@ def proposal_request(definition, input_blob):
 
 class OperationExecutionTests(unittest.TestCase):
     def setUp(self):
-        self.f = F.PreparationTests()
-        self.f.setUp()
-        self.addCleanup(self.f.doCleanups)
+        base = F.PreparationTests()
+        base.setUp()
+        self.addCleanup(base.doCleanups)
+        self.f = base
         self.enterContext(patch('subprocess.run', side_effect=acl_only(W._REAL_RUN)))
         self.enterContext(patch('subprocess.Popen', side_effect=acl_only(W._REAL_POPEN)))
         self.owner = self.f.owner

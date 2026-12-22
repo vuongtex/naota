@@ -5,14 +5,12 @@ tool result and the broker's own observation. Only an exact three-way match insi
 session counts as a proof. Everything here is synthetic; no SDK or model runs.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import copy, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import copy
-import unittest
-
-from improvement_skill_asset_broker import SkillAssetBroker
 from improvement_store import _hash, _json
 import test_improvement_skill_asset_broker as fixtures
+from improvement_skill_asset_broker import SkillAssetBroker
 
 # A missing correlator module is reported by the first test, not as an import crash of the file.
 try:

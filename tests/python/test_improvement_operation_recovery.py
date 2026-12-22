@@ -4,14 +4,11 @@ Recovery may refund and clean up an expired attempt, but it must leave alone an 
 lease is still fresh or whose execution lock is still held, and it keeps the audit rows.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import contextlib
-import importlib.util
-import time
-import unittest
+import contextlib, importlib.util
 from pathlib import Path
+import time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import test_improvement_operation_execution as execution_tests
 

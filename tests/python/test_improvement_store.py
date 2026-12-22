@@ -5,18 +5,12 @@ setUp may only assign attributes (root, rs, blobs, store, owner, other), and the
 module level names TEST_ROOT and RS.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import hashlib
-import os
-import sqlite3
-import tempfile
-import threading
-import time
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import hashlib, os
 from pathlib import Path
+import sqlite3, tempfile, threading, time, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 TEST_ROOT = Path(tempfile.mkdtemp(prefix='imp-store-'))
 # The environment must be ready before resonance_store is imported: it reads it at import time.
@@ -312,8 +306,8 @@ class ImprovementStoreTests(unittest.TestCase):
 
     def test_migration_can_repeat_and_refuses_a_newer_schema(self):
         self.capture()
-        IM.ensure(self.rs)
-        IM.ensure(self.rs)
+        for _ in range(2):  # a second run over an up-to-date file must be a no-op
+            IM.ensure(self.rs)
         self.assertEqual(len(self.store.events(self.owner)), 1)
         with self.rs._Tx(self.rs) as tx:
             tx.execute('UPDATE improvement_schema SET version=999 WHERE id=1')

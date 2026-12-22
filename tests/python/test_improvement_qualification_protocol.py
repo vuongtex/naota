@@ -4,16 +4,12 @@ Engineering checks only: no authority, no filesystem and no native call. ``start
 and ``digest`` are imported by other suites, so both keep their names and output.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import hashlib, importlib, importlib.util, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import hashlib
-import importlib
-import importlib.util
-import unittest
-
-import test_improvement_native_protocol as P
-import test_improvement_native_sdk as N
 from improvement_qualification_environment import dummy_environment
+import test_improvement_native_sdk as N
+import test_improvement_native_protocol as P
 
 ENDPOINT = 'http://127.0.0.1:15432'
 FIXTURE_HOME = r'C:\private\homes\fixture'

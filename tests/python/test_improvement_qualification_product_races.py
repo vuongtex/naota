@@ -6,20 +6,18 @@ qualification run and says nothing about a product, a native run or quality. Cas
 the authenticated engineering store live in the product_boundaries tests.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import json
-import unittest
 from contextlib import closing
+import json, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+import test_improvement_comparison_reports as comparison_report_tests
 from improvement_operation_execution import OperationExecution
 from improvement_operation_runner import OperationRunner
 from improvement_operation_tasks import OperationTasks
-from improvement_role_workflow import RoleWorkflow
 from improvement_trial_service import OwnerTrialService
-import test_improvement_comparison_reports as comparison_report_tests
+from improvement_role_workflow import RoleWorkflow
 
 ANCHOR_REQUIRED = 'qualification_store_anchor_required'
 RUN_HASH = 'a' * 64

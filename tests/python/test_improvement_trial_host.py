@@ -4,14 +4,9 @@ The host callbacks (context capture, target observer, fixture observer) are fake
 driven by this test, but the records they produce go through the real stores.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import importlib.util
-import json
-import sqlite3
-import unittest
 from concurrent.futures import ThreadPoolExecutor
+import copy, importlib.util, json, sqlite3, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import test_improvement_trials as fixtures
 import improvement_store as IM

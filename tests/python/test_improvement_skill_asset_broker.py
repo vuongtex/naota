@@ -1,19 +1,15 @@
 """Evidence of the broker on its own, with no SDK, engine or native receipt claims."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import copy, hashlib, importlib.util, json
 from pathlib import Path
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_sandbox as sandbox_mod
 import mcp_client
+import improvement_sandbox as sandbox_mod
 
 if importlib.util.find_spec('improvement_skill_asset_broker'):
     from improvement_skill_asset_broker import SkillAssetBroker

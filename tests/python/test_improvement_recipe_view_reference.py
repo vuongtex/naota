@@ -1,33 +1,23 @@
 """Real SQL, Fernet and source owners; synthetic fixtures say nothing about native readiness."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import importlib.util
-import json
-import sqlite3
-import subprocess
-import threading
-import time
-import types
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import copy, hashlib, importlib.util, json, sqlite3, subprocess, threading, time, types
+import unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store as improvement_store_mod
 from improvement_blobs import AssetUnavailable
-from improvement_trial_context import ContextSource, capture_context
 from improvement_trial_semantics import capture_semantics
-import test_improvement_host_snapshots as source_module
+from improvement_trial_context import ContextSource, capture_context
 import test_improvement_preparation as fixture_module
-import test_improvement_experiment_selection as selection_module
+import improvement_store as improvement_store_mod
 import test_improvement_improver_inputs as prepared_module
+import test_improvement_experiment_selection as selection_module
 from test_improvement_recipe_archive import semantic_capture, traced_selection_cells
-
-import test_improvement_view_sources as view_sources
+import test_improvement_host_snapshots as source_module
 import test_improvement_view_execution as view_execution
+import test_improvement_view_sources as view_sources
 
 
 class RecipeViewReferenceTests(view_sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
@@ -42,10 +32,10 @@ class RecipeViewReferenceTests(view_sources.SourceFixture, unittest.IsolatedAsyn
             view_sources.SourceFixture.setUp(self)
 
     async def finished_views(self):
-        import improvement_claude as native
-        from improvement_trial_runner import TrialRunner
         from improvement_comparison_results import ComparisonResults
+        import improvement_claude as native
         from improvement_recipe_archive import RecipeArchive
+        from improvement_trial_runner import TrialRunner
 
         svc, _ = self.owned_service()
         self.trials, self.executed, self.closed, self.workspaces = svc.trials, 0, 0, {}

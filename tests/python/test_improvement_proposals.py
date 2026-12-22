@@ -5,24 +5,17 @@ SDK engine, whose replies are scripted. A batch lands completely or leaves no tr
 for the same answer twice must be served from storage without calling the model again.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import copy
-import importlib.util
-import json
-import threading
-import unittest
 from contextlib import aclosing, closing
+import copy, importlib.util, json, threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_store
 import test_improvement_improver_inputs as improver_inputs
-import test_improvement_operation_runner as runner_cases
 from improvement_operation_execution import OperationExecution
-from improvement_operation_runner import OperationRunner
-from improvement_operation_tasks import OperationTasks
 from improvement_trial_service import OwnerTrialService
+import test_improvement_operation_runner as runner_cases
 
 PLAN_ID = 'association-experiment'
 ANCHOR = 'Retain owner rules.'
@@ -154,9 +147,12 @@ class ProposalTests(unittest.IsolatedAsyncioTestCase):
                 self.body = self.bodies.pop(0)
             return build_adapter(pin, **kwargs)
 
+        from improvement_operation_runner import OperationRunner
+        from improvement_operation_tasks import OperationTasks
+        from improvement_proposals import ProposalService
+
         self.runner = OperationRunner(self.execution, adapter_factory=adapter_with_next_reply)
         self.tasks = OperationTasks(self.execution, self.runner)
-        from improvement_proposals import ProposalService
 
         service = ProposalService(self.execution, self.tasks)
         self.addAsyncCleanup(service.close)

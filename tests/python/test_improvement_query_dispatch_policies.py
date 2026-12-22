@@ -1,12 +1,7 @@
 """Pure vectors for the inventory policy; no SDK, client, file or native process."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import hashlib
-import json
-import subprocess
-import unittest
+import copy, hashlib, json, subprocess, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from improvement_query_dispatch import validate_query_dispatch
 

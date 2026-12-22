@@ -1,9 +1,7 @@
 """A preparation request is a real baseline request, never a made-up comparison arm."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import unittest
+import copy, unittest
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_store as IM
 import improvement_preparation_protocol as P

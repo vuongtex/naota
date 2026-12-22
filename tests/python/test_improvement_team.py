@@ -5,12 +5,10 @@ Covers three ideas: two team pins are only comparable when exactly the declared 
 a recipe moved to a new target always starts out untested.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import sqlite3
-import unittest
 from contextlib import closing
+import sqlite3, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_store as IM
 import improvement_team as T
@@ -322,8 +320,8 @@ class TeamTrialStoreTests(ArchiveBackedCase):
         from fastapi.testclient import TestClient
         import improvement_activation_api as API
 
-        transfers = T.RecipeTransfers(self.assets)
         app = FastAPI()
+        transfers = T.RecipeTransfers(self.assets)
         deps = API.ActivationApiDeps(
             activations=lambda: None,
             resolve_brain=lambda value: self.owner.brain_id,

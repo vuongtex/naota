@@ -6,31 +6,27 @@ no trip through ordinary native admission. Pinning input version 1 keeps the tes
 alone, so no SDK, CLI, account or provider is ever started.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import functools
-import json
-import subprocess
-import unittest
 from contextlib import closing
+import copy, functools, json
 from pathlib import Path
+import subprocess, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import improvement_store
+import test_improvement_trial_associations as association_cases
+from improvement_trial_file_sources import BrainFileFixtures
 from improvement_assets import capture_source
 from improvement_cases import CaseStore
 from improvement_comparison_plans import ExperimentPlans
+from improvement_trial_host import HostContextStore
+import improvement_store
 from improvement_operation_execution import OperationExecution
 from improvement_operation_records import OperationRecords
 from improvement_operation_results import OperationResults
-from improvement_qualification_records import read_attempt
-from improvement_skill_candidates import SkillCandidates
-from improvement_trial_file_sources import BrainFileFixtures
-from improvement_trial_host import HostContextStore
 from improvement_trial_service import OwnerTrialService
+from improvement_qualification_records import read_attempt
 import test_improvement_qualification_session as session_cases
-import test_improvement_trial_associations as association_cases
+from improvement_skill_candidates import SkillCandidates
 
 # Captured at import, before any test swaps subprocess out.
 ORIGINAL_SUBPROCESS = {'run': subprocess.run, 'Popen': subprocess.Popen}

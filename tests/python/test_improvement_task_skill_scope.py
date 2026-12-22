@@ -5,26 +5,21 @@ Two other test files copy setUp, new_turn, reset_turns, close_scopes, open and e
 TaskSkillScopeTests and use them as plain functions. Those methods may therefore only call one
 another or module level helpers, and the attribute names they assign are part of the contract."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import contextvars
-import copy
-import hashlib
-import importlib
-import json
-from pathlib import Path
-import tempfile
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+import contextvars, copy, hashlib, importlib, json
+from pathlib import Path
+import tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 from cryptography.fernet import Fernet
+
+from improvement_blobs import AssetUnavailable, RevisionBlobs
 from capability_registry import CapabilityRegistry
 import context_runtime as CR
-import improvement_store as IM
-from improvement_blobs import AssetUnavailable, RevisionBlobs
 from resonance_store import GoalStore, Principal
+import improvement_store as IM
 import skill_router  # noqa: F401
 import turn_context as TC
 

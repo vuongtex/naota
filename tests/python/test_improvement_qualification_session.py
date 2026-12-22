@@ -7,18 +7,12 @@ QualificationSessionTests doubles as a fixture: the records and operation-bindin
 setUp() and open() to get a live Session.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import copy
-import importlib
-import importlib.util
-import json
-import sys
-import tempfile
-import unittest
 from contextlib import closing
+import copy, importlib, importlib.util, json
 from pathlib import Path
+import sys, tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_native_qualifications as qualifications
 import test_improvement_native_sdk as sdk_cases

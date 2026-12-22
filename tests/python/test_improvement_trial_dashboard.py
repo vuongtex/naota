@@ -5,21 +5,13 @@ without ever calling the live prompt builders. Every test runs against a throwaw
 brain, state folder and session database.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
-import atexit
-import contextlib
-import hashlib
-import importlib.util
-import json
-import os
-import sqlite3
-import sys
-import tempfile
-import unittest
+import atexit, contextlib
 from datetime import datetime, timezone
+import hashlib, importlib.util, json, os
 from pathlib import Path
+import sqlite3, sys, tempfile, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 # A temp folder under the user's home would pick up the real ~/.claude settings of
 # its ancestors. On Windows we therefore use a scratch folder at the drive root.
@@ -57,11 +49,11 @@ for _boot_store, _file_attr, _ours in _boot_stores:
     if _boot_store is not None and getattr(_boot_store, _file_attr) == _ours:
         atexit.register(_boot_store.close)
 import packs
-import turn_context
-from evidence_store import redact
-from resonance_store import Principal
-from improvement_trial_sql_context import SQLiteContextProjection, ExistingSQLiteSource
 from improvement_trial_plugins import PluginCapabilityProjection
+from resonance_store import Principal
+from evidence_store import redact
+from improvement_trial_sql_context import SQLiteContextProjection, ExistingSQLiteSource
+import turn_context
 
 if importlib.util.find_spec('improvement_trial_dashboard'):
     import improvement_trial_dashboard as D
@@ -490,8 +482,8 @@ class DashboardTests(unittest.TestCase):
                 self._capture(frozen=first)
 
     def test_capture_matches_the_real_prompt_builder_on_a_warmed_brain(self):
-        import workflow_runs
         from zoneinfo import ZoneInfo
+        import workflow_runs
 
         self.write(self.brain, 'rules/pinned.md', 'Pinned owner rule.')
         self._attach_file('file-1', 'rules/pinned.md', 'Pinned', 1)

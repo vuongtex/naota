@@ -5,28 +5,15 @@ candidate binary. Everything happens under a dummy HOME against a fake inference
 server on localhost, so no real account or billing is ever touched.
 """
 
-import asyncio
-import contextlib
-import gzip
-import hashlib
-import http.server
-import importlib.metadata
-import inspect
-import io
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import threading
-import time
-import unittest
+import asyncio, contextlib, gzip, hashlib, http.server, importlib.metadata, inspect, io
+import json, os
 from pathlib import Path
+import subprocess, sys, tempfile, threading, time, unittest
 from unittest.mock import AsyncMock, patch
 
 if '--qualification-worker' in sys.argv:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import ROOT, SERVER  # noqa: F401,E402
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import improvement_claude as native
 import improvement_worker as worker
@@ -189,8 +176,8 @@ def qualification_worker(root):
     if not version or version[0] != CANDIDATE_VERSION:
         raise ValueError('qualification_native_version_changed')
     _ambient(root)
-    import test_improvement_native as blackbox
     from claude_agent_sdk._internal.transport import subprocess_cli
+    import test_improvement_native as blackbox
 
     real_open = subprocess_cli.anyio.open_process
     launches = []
@@ -236,7 +223,8 @@ def qualification_worker(root):
 
 def _job_pids(group):
     """Process ids inside the worker's Windows job object."""
-    if getattr(group, '_guardian', None) is not None:
+    guardian = getattr(group, '_guardian', None)
+    if guardian is not None:
         return group.inventory()
     import ctypes
     from ctypes import wintypes

@@ -5,13 +5,11 @@ agent call ledger are the real stores. Every case holds one step behind a thread
 verifies that an accepted trial is never lost, run twice or silently dropped by the service.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import threading
-import unittest
 from contextlib import closing
+import threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import test_improvement_trial_associations as fixtures
 import improvement_store as IM

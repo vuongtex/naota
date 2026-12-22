@@ -4,18 +4,16 @@ Every later cell is a fixed link. The runner must have let go of the previous ce
 completely before the next one can be reserved, and no cell is ever reserved twice.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-
 import asyncio
-import threading
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import threading, unittest
 from unittest.mock import patch
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
+import test_improvement_preparation_execution as execution_tests
 import improvement_store
 from improvement_trial_runner import TrialRunner
-import test_improvement_preparation_execution as execution_tests
 
 # Row counts of the three tables (links, trials, agent calls) once one cell and once two
 # cells have been reserved.
