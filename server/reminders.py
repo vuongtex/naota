@@ -838,14 +838,15 @@ class RemindersFeature:
 
     @staticmethod
     def _trim(store: dict) -> None:
-        """Keep at most _KEEP_MAX records: live ones always, then finished ones, oldest first."""
+        """Keep about _KEEP_MAX records: every live one, then the newest finished ones."""
         everything = store['reminders']
         if len(everything) <= _KEEP_MAX:
             return
         everything.sort(key=lambda r: (r.get('status') not in _LIVE, float(r.get('created_at', 0))))
         live = [r for r in everything if r.get('status') in _LIVE]
         closed = [r for r in everything if r.get('status') not in _LIVE]
-        store['reminders'] = (live + closed)[:_KEEP_MAX]
+        room = max(0, _KEEP_MAX - len(live))
+        store['reminders'] = live + closed[len(closed) - min(room, len(closed)) :]
 
     def _view(self, rem: dict, tz=None) -> dict:
         """The public shape of one reminder. A caller rendering a whole list passes `tz` so the
