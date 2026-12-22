@@ -14,6 +14,7 @@ interface language; and the bot form only shows the switch when a personal Zalo 
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
+import contextlib
 import datetime
 import os
 import sys
@@ -21,10 +22,8 @@ import tempfile
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpkb-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channels  # noqa: E402,F401
 import chatbot_store  # noqa: E402

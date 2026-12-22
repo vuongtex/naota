@@ -36,7 +36,7 @@ import task_store  # noqa: E402
 import team_runner as TR  # noqa: E402
 import team_store  # noqa: E402
 
-fails = []
+fails: list[str] = []
 # Deadline for every Event wait: roomy enough for a slow machine, and a stuck case fails instead
 # of hanging the suite.
 WAIT = 10.0

@@ -524,17 +524,27 @@ if shutil.which('bash') and os.name != 'nt' and in_git:
         fake_gh = os.path.join(bindir, 'gh')
         with open(fake_gh, 'w') as fh:
             fh.write(r"""#!/usr/bin/env bash
-echo "$*" >> "$GH_STATE/calls.log"
-case "$1 $2" in
-  "release view")
-    [ -e "$GH_STATE/exists" ] || exit 1
-    case "$*" in *"--json assets"*) ls "$GH_STATE" | grep -v -e '^exists$' -e '^calls.log$' || true ;; esac ;;
-  "release download") cat "$GH_STATE/Naota-Setup.inputs" 2>/dev/null || exit 1 ;;
-  "release create") touch "$GH_STATE/exists" ;;
-  "release edit") ;;
-  "release upload") cp "$4" "$GH_STATE/" ;;
-  *) exit 2 ;;
-esac
+# The release is the folder $GH_STATE; the file "exists" in it means it was created.
+rel="$GH_STATE"
+printf '%s\n' "$*" >> "$rel/calls.log"
+verb="$1 $2"
+if [ "$verb" = "release view" ]; then
+  test -e "$rel/exists" || exit 1
+  if [[ "$*" == *"--json assets"* ]]; then
+    for asset in "$rel"/*; do
+      name=$(basename "$asset")
+      [ "$name" = exists ] || [ "$name" = calls.log ] || echo "$name"
+    done
+  fi
+elif [ "$verb" = "release download" ]; then
+  cat "$rel/Naota-Setup.inputs" 2>/dev/null || exit 1
+elif [ "$verb" = "release create" ]; then
+  touch "$rel/exists"
+elif [ "$verb" = "release upload" ]; then
+  cp "$4" "$rel/"
+elif [ "$verb" != "release edit" ]; then
+  exit 2
+fi
 """)
         os.chmod(fake_gh, 0o755)
 

@@ -23,6 +23,7 @@ What is proven here (spec of record: webhook-event-platform):
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import json
 import os
 import sqlite3
@@ -36,10 +37,8 @@ from pathlib import Path
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m2-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE)
 os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import webhook_rules as wr  # noqa: E402
 import webhook_store as ws  # noqa: E402
@@ -809,9 +808,8 @@ finally:
     ws.KEEP_IGNORED_PER_HOOK = oldk
 
 # ---- 8. v1 -> current upgrade in place ----
-s7 = Path(tempfile.mkdtemp(prefix='wh-m2-up-'))
-c = sqlite3.connect(str(s7 / 'e.sqlite3'))
-c.executescript("""
+# The store's schema as version 1 shipped it, before the later columns and tables.
+V1_SCHEMA = """
 CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE events(id TEXT PRIMARY KEY, hook_id TEXT NOT NULL, brain TEXT NOT NULL DEFAULT '', received_at REAL NOT NULL,
  content_type TEXT NOT NULL DEFAULT '', body BLOB NOT NULL, body_sha TEXT NOT NULL, idem_key TEXT NOT NULL DEFAULT '',
@@ -826,7 +824,10 @@ CREATE TABLE branches(event_id TEXT NOT NULL, action_id TEXT NOT NULL, kind TEXT
  status TEXT NOT NULL DEFAULT 'pending', tries INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL DEFAULT 0,
  dispatched_at REAL NOT NULL DEFAULT 0, finished_at REAL NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '',
  receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '', PRIMARY KEY(event_id, action_id));
-""")
+"""
+s7 = Path(tempfile.mkdtemp(prefix='wh-m2-up-'))
+c = sqlite3.connect(str(s7 / 'e.sqlite3'))
+c.executescript(V1_SCHEMA)
 c.execute("INSERT INTO meta(k, v) VALUES('schema_version', '1')")
 c.execute(
     "INSERT INTO events(id, hook_id, received_at, body, body_sha, status) VALUES('ev_old', 'wh_a', 1, x'', '', 'queued')"

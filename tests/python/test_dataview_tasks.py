@@ -40,25 +40,35 @@ main._brain_root = lambda brain: str(BRAIN)
 os.environ['NAOTA_HOST'] = '127.0.0.1'
 os.environ.pop('NAOTA_REQUIRE_LOGIN', None)
 
-NOTE = """---
-type: project
-tags: [duan, "quan-trong"]
-status: doing
----
-
-# Kế hoạch #q3
-
-- [ ] Gọi khách A 📅 2026-07-30 ⏫
-- [x] Chốt báo giá ✅ 2026-07-20
-- [ ] Việc thường không ngày
-
-```bash
-- [ ] task giả trong code fence, không được nhặt
-# than-phien-gia
-```
-
-Ghi chú #ban-hang cuối trang.
-"""
+# The project note, built from named parts so the checks below can quote them.
+CALL_TASK = 'Gửi mẫu vải cho chị Hằng'
+CALL_DUE = '2026-08-14'
+DONE_DAY = '2026-07-21'
+PLAIN_TASK = 'Dọn kho cuối tuần'
+FENCE = '`' * 3
+NOTE = '\n'.join(
+    [
+        '---',
+        'type: project',
+        'tags: [kho, "uu-tien"]',
+        'status: review',
+        '---',
+        '',
+        '# Lô hàng tháng 8 #thang8',
+        '',
+        f'- [ ] {CALL_TASK} 📅 {CALL_DUE} ⏫',
+        f'- [x] Đặt cọc xưởng in ✅ {DONE_DAY}',
+        f'- [ ] {PLAIN_TASK}',
+        '',
+        FENCE + 'sh',
+        '- [ ] dòng việc nằm trong khối mã, phải bị bỏ qua',
+        '# khong-nhat',
+        FENCE,
+        '',
+        'Nhắc lại #giao-hang ở cuối ghi chú.',
+        '',
+    ]
+)
 (BRAIN / PROJECT_NOTE).write_text(NOTE, encoding='utf-8')
 (BRAIN / 'note-khac.md').write_text('- [ ] việc lẻ ngoài thư mục', encoding='utf-8')
 
@@ -98,11 +108,11 @@ def status_of(resp):
 
 
 # Part 1: _md_task_fields.
-clean_text, fields = main._md_task_fields('Gọi khách A 📅 2026-07-30 ⏫')
-check('fields: the due date is read', fields.get('due') == '2026-07-30')
+clean_text, fields = main._md_task_fields(f'{CALL_TASK} 📅 {CALL_DUE} ⏫')
+check('fields: the due date is read', fields.get('due') == CALL_DUE)
 check('fields: high priority', fields.get('priority') == 1)
-check('fields: text without the emoji', clean_text == 'Gọi khách A')
-_, plain_fields = main._md_task_fields('Việc thường')
+check('fields: text without the emoji', clean_text == CALL_TASK)
+_, plain_fields = main._md_task_fields(PLAIN_TASK)
 check(
     'fields: default priority 3, no due date',
     plain_fields.get('priority') == 3 and 'due' not in plain_fields,
@@ -112,17 +122,17 @@ check(
 frontmatter, tags, tasks = main._scan_note_md(NOTE)
 check(
     'scan: frontmatter',
-    frontmatter.get('type') == 'project' and frontmatter.get('status') == 'doing',
+    frontmatter.get('type') == 'project' and frontmatter.get('status') == 'review',
 )
 check(
     'scan: frontmatter and inline tags merged',
-    '#duan' in tags and '#q3' in tags and '#ban-hang' in tags,
+    '#kho' in tags and '#thang8' in tags and '#giao-hang' in tags,
 )
-check('scan: no tag picked up inside a fence', '#than-phien-gia' not in tags)
+check('scan: no tag picked up inside a fence', '#khong-nhat' not in tags)
 check('scan: all 3 tasks (the fenced one skipped)', len(tasks) == 3)
 check(
     'scan: a done task carries its done date',
-    tasks[1]['checked'] and tasks[1].get('done') == '2026-07-20',
+    tasks[1]['checked'] and tasks[1].get('done') == DONE_DAY,
 )
 note_lines = NOTE.split('\n')
 check(
@@ -206,7 +216,7 @@ call_task = tasks[0]
 resp = tick(call_task['line'], 1, call_task['raw'].strip())
 check('taskcheck: tick succeeds', isinstance(resp, dict) and resp.get('ok'))
 ticked_line = project_line(call_task['line'])
-check('taskcheck: the line becomes [x]', '- [x] Gọi khách A' in ticked_line)
+check('taskcheck: the line becomes [x]', f'- [x] {CALL_TASK}' in ticked_line)
 check(
     'taskcheck: an obsidian task ticked done gets ✅ and the date',
     '✅ ' + main._today() in ticked_line,
@@ -216,7 +226,7 @@ tick(call_task['line'], 0, ticked_line.strip())
 unticked_line = project_line(call_task['line'])
 check(
     'taskcheck: unticking removes the ✅ date',
-    '- [ ] Gọi khách A' in unticked_line and '✅' not in unticked_line,
+    f'- [ ] {CALL_TASK}' in unticked_line and '✅' not in unticked_line,
 )
 
 # The file changed underneath (expect does not match) -> 409 and nothing is written.
@@ -224,13 +234,13 @@ resp = tick(call_task['line'], 1, '- [ ] dòng không tồn tại')
 check('taskcheck: a stale expect -> 409', status_of(resp) == 409)
 
 # Right expect but the wrong line (lines were inserted) -> found by content anyway.
-resp = tick(2, 1, '- [ ] Việc thường không ngày')
+resp = tick(2, 1, f'- [ ] {PLAIN_TASK}')
 body = project_text()
 check(
     'taskcheck: a shifted line still matches by expect',
-    isinstance(resp, dict) and resp.get('ok') and '- [x] Việc thường không ngày' in body,
+    isinstance(resp, dict) and resp.get('ok') and f'- [x] {PLAIN_TASK}' in body,
 )
-check('taskcheck: a plain checklist item gets NO ✅', 'Việc thường không ngày ✅' not in body)
+check('taskcheck: a plain checklist item gets NO ✅', f'{PLAIN_TASK} ✅' not in body)
 
 # Climbing out of the brain -> 400.
 resp = tick(1, 1, '', path='../../ngoai.md')

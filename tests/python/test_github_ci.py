@@ -43,15 +43,18 @@ def check(name, cond):
         failures.append(name)
 
 
-posted, turns = [], []
+# What the CI hook handed back to the app: chat notices as (session, text, ok) and fix turns
+# as (session, prompt). The hook always calls both positionally.
+posted: list[tuple] = []
+turns: list[tuple] = []
 
 
-async def notify(sid, text, ok):
-    posted.append((sid, text, ok))
+async def notify(*notice):
+    posted.append(notice)
 
 
-async def start_turn(sid, text):
-    turns.append((sid, text))
+async def start_turn(*turn_request):
+    turns.append(turn_request)
     return True
 
 

@@ -316,15 +316,17 @@ global.window = undefined;
       scrolled = o;
     },
   };
-  const realCreate = fakeDoc.createRange;
-  fakeDoc.createRange = function () {
-    const rr = realCreate();
-    rr.getBoundingClientRect = () => ({ top: 900, height: 20, width: 200 });
-    rr.startContainer = older.firstChild.firstChild;
-    return rr;
-  };
-  older.firstChild.firstChild.parentElement = older.firstChild;
-  older.firstChild.closest = () => null;
+  // Every range now starts inside the older bubble and sits below the fold (top 900).
+  const olderBubble = older.firstChild;
+  const olderText = olderBubble.firstChild;
+  const plainRange = fakeDoc.createRange;
+  fakeDoc.createRange = () =>
+    Object.assign(plainRange(), {
+      startContainer: olderText,
+      getBoundingClientRect: () => ({ width: 200, height: 20, top: 900 }),
+    });
+  Object.assign(olderText, { parentElement: olderBubble });
+  Object.assign(olderBubble, { closest: () => null });
   loads = 0;
   const found = await J.go({
     quote: 'đổi trả trong 7 ngày',

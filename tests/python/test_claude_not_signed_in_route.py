@@ -40,7 +40,7 @@ import connect_health  # noqa: E402
 import main  # noqa: E402
 import model_routing  # noqa: E402
 
-_fails = []
+_fails: list[str] = []
 CLAUDE = 'anthropic-cli'
 NOT_LOGGED_IN = 'Not logged in · Please run /login'
 FAKE_CLAUDE_PATH = '/opt/fake/claude'
@@ -534,25 +534,18 @@ def test_claude_not_signed_in_route(monkeypatch, tmp_path):
 
 if __name__ == '__main__':
 
-    class UndoablePatch:
-        """The slice of pytest's monkeypatch this file uses, for running without pytest."""
+    import contextlib
 
-        def __init__(self):
-            self._undo = []
+    class UndoablePatch(contextlib.ExitStack):
+        """The slice of pytest's monkeypatch this file uses, for running without pytest: each
+        setattr queues a restore of the old value, and leaving the block restores newest first."""
 
         def setattr(self, obj, name, value):
-            self._undo.append((obj, name, getattr(obj, name)))
+            self.callback(setattr, obj, name, getattr(obj, name))
             setattr(obj, name, value)
 
-        def undo(self):
-            for obj, name, old in reversed(self._undo):
-                setattr(obj, name, old)
-
-    patcher = UndoablePatch()
     scratch = Path(tempfile.mkdtemp(prefix='naota-claude-not-signed-in-run-'))
-    try:
+    with UndoablePatch() as patcher:
         main_test(patcher, scratch)
-    finally:
-        patcher.undo()
     print(('\nFAILED: ' + ', '.join(_fails)) if _fails else '\nAll passed')
     sys.exit(1 if _fails else 0)

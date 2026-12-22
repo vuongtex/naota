@@ -25,6 +25,7 @@ import math
 import os
 import tempfile
 import time
+from collections import defaultdict, deque
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-t1fix-')
@@ -111,19 +112,21 @@ class ScriptedEngines:
     """An answer is a string, a dict (text, commit...) or an async function returning either."""
 
     def __init__(self):
-        self.script = {}
+        self.script = defaultdict(deque)  # (agent, role) -> answers still queued
         self.calls = []
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.script[agent, role].extend(answers)
 
     def engine_for(self, team, agent_key, role):
+        queue_key = (agent_key, role)
+
         async def run(req):
             self.calls.append(req)
-            pending = self.script.get((agent_key, role)) or []
-            answer = pending.pop(0) if pending else f'{agent_key} {role} xong'
-            if callable(answer):
-                answer = await answer(req)
+            queued = self.script.get(queue_key)
+            answer = queued.popleft() if queued else f'{agent_key} {role} xong'
+            answer = await answer(req) if callable(answer) else answer
+            # A plain string is the reply text; a dict already carries text, commit and the rest.
             return answer if isinstance(answer, dict) else {'text': answer}
 
         return 'aux', 'fake-model', run

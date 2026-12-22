@@ -22,7 +22,7 @@ import unittest
 from unittest.mock import patch
 
 
-def pin():
+def pin() -> dict:
     """A complete, well-formed engine pin for the selected Claude CLI."""
     return {
         'version': 1,

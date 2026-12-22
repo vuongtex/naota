@@ -18,6 +18,7 @@ What this file pins down:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import base64
+import contextlib
 import os
 import re
 import struct
@@ -27,10 +28,8 @@ import time
 import zlib
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zaloqr-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import localefmt  # noqa: E402
 import mcp_hub  # noqa: E402

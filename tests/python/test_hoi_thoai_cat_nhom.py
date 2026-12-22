@@ -15,6 +15,7 @@ trước câu hỏi. Xoá tin thì không lấy lại được, nên các điể
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import os
 import sqlite3
 import sys
@@ -24,10 +25,8 @@ from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-catnhom-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402

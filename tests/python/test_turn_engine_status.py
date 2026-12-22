@@ -192,7 +192,10 @@ import localefmt  # noqa: E402
 import luot_dang_chay  # noqa: E402
 import nghe_sua  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).parent))
+# The pilot helpers sit next to this file; put the folder on the path once, not again per run.
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
 import _e2e_achieve_harness as harness  # noqa: E402
 import _e2e_pilot_guard as pilot_guard  # noqa: E402
 

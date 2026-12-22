@@ -24,6 +24,7 @@ import importlib.util
 import os
 import re
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-projlearn-')
@@ -38,7 +39,7 @@ import project_context as PC  # noqa: E402
 import sessions  # noqa: E402
 import turn_context  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
 def check(name, cond, extra=''):
@@ -51,32 +52,37 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-spec = importlib.util.spec_from_file_location(
-    'naota_project_plugin', ROOT / 'system' / 'plugins' / 'naota-project' / 'plugin.py'
-)
-plugin = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(plugin)
-regs = []
-
-
+@dataclass
 class Ctx:
-    def __init__(self, vault_root):
-        self.vault_root = vault_root
-        self.slug = 'naota-project'
+    """The part of the plugin context the project plugin uses; it keeps the tools it was given."""
 
-    def register_tool(self, *a, **kw):
-        regs.append((a, kw))
+    vault_root: str
+    slug: str = 'naota-project'
+    tools: list = field(default_factory=list)
 
-    def register_hook(self, *a, **k):
-        pass
+    def register_tool(self, *args, **options):
+        self.tools.append((args, options))
+
+    def register_hook(self, *_args, **_options):
+        return None
 
 
-plugin.register(Ctx(str(BR)))
-(name, desc, handler), kw = regs[0]
+def load_project_tool():
+    """Load the system plugin from disk and hand back its single tool: (name, desc, handler), opts."""
+    plugin_file = ROOT / 'system' / 'plugins' / 'naota-project' / 'plugin.py'
+    loader_spec = importlib.util.spec_from_file_location('naota_project_plugin', plugin_file)
+    module = importlib.util.module_from_spec(loader_spec)
+    loader_spec.loader.exec_module(module)
+    boot = Ctx(str(BR))
+    module.register(boot)
+    return boot.tools[0]
+
+
+(name, desc, handler), kw = load_project_tool()
 
 
 def call(args, root=BR):
-    return asyncio.new_event_loop().run_until_complete(handler(args, Ctx(str(root))))
+    return asyncio.run(handler(args, Ctx(str(root))))
 
 
 st = main.get_store()

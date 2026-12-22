@@ -136,11 +136,11 @@ class BloatedCodex:
     last_prompt = ''
 
     def __init__(self, **_options):
-        self.session_id = None
-        self.profile = None
-        self.extra_config = []
+        # Fresh engine: no thread to resume, no profile, no extra -c flags.
+        vars(self).update(session_id=None, profile=None, extra_config=[])
 
-    def is_available(self):
+    @staticmethod
+    def is_available():
         return True
 
     async def query(self, prompt):

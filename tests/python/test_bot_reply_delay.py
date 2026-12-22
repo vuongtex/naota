@@ -18,6 +18,7 @@ What is covered here:
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -26,10 +27,8 @@ import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reply-delay-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_log  # noqa: E402
 import chatbot_runtime as rt  # noqa: E402
