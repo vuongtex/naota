@@ -40,6 +40,9 @@ class Element {
 const file = new URL('../../dashboard/improvement-experiments.js', import.meta.url);
 assert.ok(fs.existsSync(file), 'Reachable actual experiment controller is absent');
 const source = fs.readFileSync(file, 'utf8');
+const EN_DICT = JSON.parse(
+  fs.readFileSync(new URL('../../dashboard/i18n/en.json', import.meta.url)),
+);
 const malicious = '<img src=x onerror=attack()> [x](javascript:attack())';
 async function fixture(lang = 'en', options = {}) {
   const dict = JSON.parse(
@@ -326,7 +329,7 @@ for (const lang of ['vi', 'en']) {
   await f.find('report').onclick();
   await f.find('read-report').onclick();
   assert.ok(f.text().includes('inconclusive'));
-  assert.ok(f.text().includes('Final qualification result'));
+  assert.ok(f.text().includes(EN_DICT['improve.final_result']));
   assert.ok(f.text().includes('unverified'));
   const keys = f.calls.filter(
     (x) =>

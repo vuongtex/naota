@@ -80,7 +80,7 @@ check(
 );
 check(
   'expiry: past',
-  LV.expiryText(Object.assign({}, base, { expires_at: NOW - 10 }), NOW) === 'Cookie đã quá hạn',
+  LV.expiryText(Object.assign({}, base, { expires_at: NOW - 10 }), NOW) === VI['lv.exp_past'],
 );
 check(
   'expiry: session cookies',
@@ -143,7 +143,7 @@ check('update form does not repeat the risk', !LV.pasteFormHtml(false).includes(
 h = LV.cardHtml(Object.assign({}, base, { allow_act: true, in_browser: true }), NOW);
 check(
   'card has a second switch for clicking and filling forms',
-  /data-act="toggle-act" checked/.test(h) && h.includes('Cho bấm và điền form'),
+  /data-act="toggle-act" checked/.test(h) && h.includes(VI['lv.allow_act']),
 );
 check("card says when the sign-in sits in Naota's browser", h.includes(VI['lv.in_browser']));
 h = LV.cardHtml(Object.assign({}, base, { allow_act: false }), NOW);

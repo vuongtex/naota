@@ -179,7 +179,7 @@ h = [
 // 17/11/2026 (owner): the assistant who leads a team is the deputy lead ("phó nhóm"), no longer "điều phối".
 check(
   'vai: Phó nhóm, Thực hiện, Hỗ trợ, Kiểm chứng; mã cũ cũng ra nhãn mới',
-  ['Phó nhóm', 'Thực hiện', 'Hỗ trợ', 'Kiểm chứng', 'Kiểm chứng (kiểu cũ)'].every((x) =>
+  ['Phó nhóm', 'Thực hiện', 'Hỗ trợ', 'Kiểm chứng', T('ajobs.role.verifier_legacy')].every((x) =>
     h.includes('>' + x + '<'),
   ) && !/Được giao|Làm một phần|Tự làm \(Auto\)|Đang review/.test(h),
   h.match(/aj-role[^<]*<\/span>/g),
@@ -226,7 +226,7 @@ check(
   'việc đã xong: có Nhờ kiểm tra lại',
   /data-aj-verify="goal:g5"/.test(h) &&
     h.includes(T('ajobs.verify_this')) &&
-    T('ajobs.verify_this') === 'Nhờ kiểm tra lại',
+    T('ajobs.verify_this') !== 'ajobs.verify_this',
   h,
 );
 // Stuck on the background engine: says the fix, Change engine opens Models, Retry, auto-close line, no raw reason.

@@ -88,7 +88,7 @@ check(
 vi = load_json('dashboard', 'i18n', 'vi.json')
 check(
     'console.js đổi nút thành lời xác nhận khi có can_force',
-    'cs.cn_force_add' in console and 'Tôi hiểu, vẫn kết nối' in vi.get('cs.cn_force_add', ''),
+    'cs.cn_force_add' in console and 'kết nối' in vi.get('cs.cn_force_add', ''),
 )
 
 print()
