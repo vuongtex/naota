@@ -662,7 +662,9 @@ class _Reader:
             ending = ''.join(tail)
             room = max(1, _VALUES_KEPT // max(1, len(results)))
             results = [start + value + ending for start in results for value in values[:room]]
-        if not self.survey.spend(sum(map(len, results))):
+        # Each extra word costs every judge time, however short it is: a list of 500 one-letter items
+        # used by thousands of commands is little text but a lot of work.
+        if not self.survey.spend(sum(map(len, results)) + 8 * (len(results) - 1)):
             return [_UNKNOWN]
         return results
 

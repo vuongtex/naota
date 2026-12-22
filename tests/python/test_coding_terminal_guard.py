@@ -8,6 +8,8 @@ everyday developer commands has to pass untouched. The last part starts a real P
 Windows only) with harmless commands in a temp folder.
 """
 
+import gc
+
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import base64
 import os
@@ -554,31 +556,85 @@ for _round in range(6000):
                 print(f'  {judge.__name__}({text!r}): {type(exc).__name__}: {exc}')
 check(f'6000 chuỗi rác không làm bộ xét lỗi ({crashes})', crashes == 0)
 
-slowest = (0.0, '')
-SIZE = 100_000
-WHOLE = [
-    *(piece * (SIZE // len(piece)) for piece in PIECES if piece.strip()),
-    *(piece * (SIZE // len(piece)) for piece in (
+# ---------------------------------------------------------------- cost
+# The check runs before every command, so its cost may grow with the length of the text and no
+# faster. What is compared is the same kind of text at 25 and at 100 KB on the same machine: four
+# times the time when the cost is linear, sixteen when it is quadratic; the bar is at six. A slow
+# machine does not trip it, and 50 against 100 KB, two against four, was too close on a busy one.
+def repeated(piece):
+    # An even count at both sizes, or an odd quote would turn one of them into another kind of text.
+    return lambda size: piece * (100_000 // len(piece) // 8 * (2 if size < 100_000 else 8))
+
+
+SHAPES = {piece: repeated(piece) for piece in PIECES if piece.strip()}
+SHAPES.update(
+    (piece, repeated(piece))
+    for piece in (
         '"$(', "'a' ", '{a,b}', 'a;', 'a|', '$a ', '$a$a', 'cd / ', 'env ', 'start ', 'x=$x$x;',
         '\\"', 'bash -c "', "eval '", 'find -exec ', 'rm a* ', '"`', '`"', '<<a ', '<<a\n',
         'a() {', 'for a in b;', 'case a in ', '${a:-', '$((', '%a%', '%i ', '/../', 'a,', '(a)',
         '{ ', 'a\n', '[[ ', '@"\n', '@(', 'bash|', 'cat|', 'echo x|', 'echo $(', 'd=/;',
         'rm -rf /x;', '((((1))))', '-exec rm {} \\; ',
-    )),
-    *('a=' + 'x' * 900 + ';' + '$a ' * 30_000, 'cd /; rm ' + 'e* ' * 30_000),
-    'cd /; rm ' + 'a ' * 48_000,
-    'for d in ' + 'a ' * 20_000 + '; do ' + 'rm $d/$d; ' * 5_000 + 'done',
-    'bash <<EOF\n' * 9_000, 'ls ' + "/" + 'a/' * 45_000, ' ' * SIZE + 'x',
-]  # fmt: skip
-for text in WHOLE:
+        'ls;', 'ls|', 'ls&&', '"a b" ', '"a"\'b\'', '`ls` ', '$(ls) ', '<(ls) ', 'cat <<E\na\nE\n',
+        'rm -rf build\n', 'f(){ ls; }; f\n', 'ls | xargs rm;', 'gci a | % { $_.Name }\n',
+    )
+)  # fmt: skip
+SHAPES |= {
+    'long "text"': lambda size: 'echo "' + 'x y ' * (size // 4) + '"',
+    "long 'text'": lambda size: "echo '" + 'a;b ' * (size // 4) + "'",
+    'many variables': lambda size: 'a=' + 'x' * 900 + ';' + '$a ' * (size // 3),
+    'nested $( )': lambda size: 'echo ' + '$(' * (size // 3) + 'ls' + ')' * (size // 3),
+    'nested ( )': lambda size: '(' * (size // 2) + 'ls' + ')' * (size // 2),
+    'nested for': lambda size: 'for i in a; do ' * (size // 21) + 'ls' + '; done' * (size // 21),
+    'here-document to a file': lambda size: 'cat > a <<E\n' + 'rm -rf / x\n' * (size // 11) + 'E',
+    'here-document to bash': lambda size: 'bash <<E\n' + 'ls -la\n' * (size // 7) + 'E',
+    'open here-documents': lambda size: 'bash <<EOF\n' * (size // 11),
+    'base64 text': lambda size: 'echo ' + 'QUJD' * (size // 4) + ' > a',
+    'base64 to bash': lambda size: 'echo ' + 'bHM7' * (size // 4) + ' | base64 -d | bash',
+    'base64 to PowerShell': lambda size: 'powershell -enc ' + 'bABzADsA' * (size // 8),
+    'many targets': lambda size: 'cd /; rm ' + 'a ' * (size // 2),
+    'many globs': lambda size: 'cd /; rm ' + 'e* ' * (size // 3),
+    'list in a loop': lambda size: 'for d in '
+    + 'a ' * (size // 5)
+    + '; do '
+    + 'rm $d/$d; ' * (size // 20)
+    + 'done',
+    'list used often': lambda size: 'a=('
+    + 'b ' * (size // 4)
+    + ');'
+    + 'rm ${a[@]};' * (size // 24),
+    'deep path': lambda size: 'ls /' + 'a/' * (size // 2),
+    'blanks': lambda size: ' ' * size + 'x',
+}
+
+
+def judged_in(text):
+    """CPU seconds of all judges together; they share one reading, so this is the worst case."""
     ct._survey.cache_clear()
+    gc.collect()
+    gc.disable()  # Python's own clean-up comes in lumps and would land on one size only
     began = time.process_time()
-    for judge in JUDGES:  # they share one reading, so together they are the worst case
+    for judge in JUDGES:
         judge(text)
-    slowest = max(slowest, (time.process_time() - began, repr(text[:30])))
-print(f'chậm nhất với 100 KB: {slowest[0]:.2f}s, {slowest[1]}')
-# Quadratic work would take minutes here; an honest pass on a busy machine takes two seconds.
-check('100 KB được xét dưới 5 giây', slowest[0] < 5)
+    spent = time.process_time() - began
+    gc.enable()
+    return spent
+
+
+slowest, steep = (0.0, ''), []
+for shape, make in SHAPES.items():
+    quarter, whole = make(25_000), make(100_000)
+    short, long = judged_in(quarter), judged_in(whole)
+    for _attempt in range(5):  # other programs only ever add time, so the best run counts
+        if long < 6 * short + 0.1:
+            break
+        short, long = min(short, judged_in(quarter)), min(long, judged_in(whole))
+    else:
+        steep.append(f'{shape!r}: {short:.2f}s -> {long:.2f}s')
+    slowest = max(slowest, (long, shape))
+print(f'chậm nhất với 100 KB: {slowest[0]:.2f}s, {slowest[1]!r}')
+check(f'thời gian xét tăng đều theo độ dài {steep}', not steep)
+check('100 KB không bao giờ quá 15 giây, kể cả máy rất chậm', slowest[0] < 15)
 
 # ---------------------------------------------------------------- what the model reads
 roots = [tempfile.mkdtemp(prefix='naota-guard-goc-')]
