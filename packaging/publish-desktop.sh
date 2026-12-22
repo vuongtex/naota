@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# ------------------------------------------------------------
 # NAOTA: put the two desktop installers on the GitHub release tagged "desktop".
-#
 #   bash packaging/publish-desktop.sh <folder holding Naota-Setup.exe and Naota-macOS.dmg>
-#
 # Called by the publish job in .github/workflows/desktop-installers.yml (needs gh + GH_TOKEN).
-#
 # The .dmg is uploaded every time. The .exe is NOT, and here is why. It is not code-signed yet,
 # so Edge, SmartScreen and antivirus engines recognise it only by its file hash. Every new
 # file starts with no reputation: the browser warns that it "isn't commonly downloaded" and
@@ -14,13 +10,11 @@
 # smoke tests need but which are not inside the .exe (it only packs bootstrap.ps1, the icon
 # and the wizard images). On 2026-11-12 customers had the download blocked right after such
 # a pointless swap. So the .exe goes up only when something packed into it changed.
-#
 # The release keeps a small file, Naota-Setup.inputs, saying what the live .exe came from:
 #   <fingerprint> <version>
 # FORCE=true (the "Run workflow" button) uploads the .exe no matter what.
 # SIGNED=true|false is part of the fingerprint, so the first signed build always replaces the
 # unsigned one.
-# ------------------------------------------------------------
 set -euo pipefail
 
 out="${1:?usage: publish-desktop.sh <folder with the two installers>}"

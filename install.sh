@@ -1,133 +1,111 @@
 #!/usr/bin/env bash
-# ----------------------------------------------------------------------------
-# NAOTA, native install on Linux or macOS (no Docker involved).
-#
-#     ./install.sh
-#
-# What it sets up, in this order:
-#   Python 3.10+  ->  git, ripgrep, ffmpeg  ->  Node 22 LTS  ->  the AI command-line tools
-#   (Claude Code, Codex, Antigravity, Grok)  ->  .venv + requirements  ->  .env with an
-#   admin account  ->  something that keeps Naota alive (LaunchAgent on a Mac, systemd on
-#   Linux, nohup as the fallback).
-#
-# Running more than one Naota on a machine: clone each one into its own folder and give it
-# a name and a port, e.g.
+# NAOTA installer for Linux and macOS, straight onto the machine (Docker is a separate path).
+#   ./install.sh
+# The run goes top to bottom and stops at the first hard failure:
+#   1 Python 3.10 or newer      2 git, ripgrep, ffmpeg      3 Node.js 22 LTS
+#   4 the AI CLIs (Claude Code, Codex, Antigravity, Grok)   5 .venv with requirements.txt
+#   6 .env                      7 questions, admin account, 2FA wish, Codex sandbox probe
+#   8 Claude sign-in hint       9 keep the server running (LaunchAgent, systemd or nohup)
+# Two or more copies on one machine: each lives in its own folder and gets its own name and
+# port, for example
 #     NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh
-# The name becomes the systemd unit (naota-shop.service). With neither variable set you get
-# naota.service on port 7777.
-# ----------------------------------------------------------------------------
+# NAOTA_NAME is the systemd unit (naota-shop.service). Leave both out for naota.service on 7777.
 set -euo pipefail
 
 CYAN='\033[0;36m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; RED='\033[0;31m'; NC='\033[0m'
-# One printer, four moods. err goes to stderr, the others to stdout.
-say()  { local colour="$1" mark="$2"; shift 2; echo -e "${colour}${mark}${NC} $*"; }
-log()  { say "$CYAN" "->" "$@"; }
-ok()   { say "$GREEN" "OK" "$@"; }
-warn() { say "$YELLOW" "!!" "$@"; }
-err()  { say "$RED" "xx" "$@" >&2; }
+# Every progress line is "<coloured mark> <text>"; only errors go to stderr.
+_line() { local paint="$1" tag="$2"; shift 2; echo -e "${paint}${tag}${NC} $*"; }
+log()  { _line "$CYAN" "->" "$@"; }
+ok()   { _line "$GREEN" "OK" "$@"; }
+warn() { _line "$YELLOW" "!!" "$@"; }
+err()  { _line "$RED" "xx" "$@" >&2; }
+# die LINE... prints each argument as an error line, then stops the install.
+die()  { local said; for said in "$@"; do err "$said"; done; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
 
-# This copy's own unit name and port. Both used to be constants, so installing a second copy
-# replaced the first one's /etc/systemd/system/naota.service and the two fought over 7777.
+# Unit name and port belong to this copy. When they were fixed values, a second copy wrote
+# over the first one's naota.service and both tried to listen on 7777.
 SVC="${NAOTA_NAME:-naota}"
 PORT="${NAOTA_PORT:-7777}"
-case "$SVC" in
-  *[!A-Za-z0-9._-]*)
-    err "NAOTA_NAME may only contain letters, digits, '.', '_' and '-' (got: $SVC)"
-    exit 1 ;;
-esac
+case "$SVC" in *[!A-Za-z0-9._-]*) die "NAOTA_NAME may only contain letters, digits, '.', '_' and '-' (got: $SVC)" ;; esac
 
+# Root needs no prefix; anyone else borrows sudo when the machine has it.
 SUDO=""
-[ "$(id -u)" -eq 0 ] || { have sudo && SUDO="sudo"; } || true
+if [ "$(id -u)" -ne 0 ] && have sudo; then SUDO="sudo"; fi
 
-# The package manager, decided once for the whole script.
-if have apt-get; then PKG=apt
-elif have dnf; then PKG=dnf
-elif have brew; then PKG=brew
-else PKG=none
-fi
+# apt, dnf, brew or none: looked up once, used by every step below.
+if have apt-get; then PKG=apt; elif have dnf; then PKG=dnf; elif have brew; then PKG=brew; else PKG=none; fi
 
-# ============================================================================
-# Step 1 - a Python that is at least 3.10 (with venv and pip)
-# ============================================================================
-# Why 3.10: the uvicorn version in requirements.txt no longer installs on 3.9.
-# Why not trust `python3`: on a Mac /usr/bin/python3 is 3.9 and sits before Homebrew in PATH.
-# The old check said "OK Python 3.9.6" and pip failed much later with "No matching
-# distribution found for uvicorn==0.51.0", which tells nobody anything. So every candidate
-# is asked what it really is.
-PY_MIN="3.10"
-py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3, 10) else 1)' >/dev/null 2>&1; }
+# ---------------------------------------------------------------------------- step 1
+# Python 3.10 or newer, with venv and pip.
+# 3.10 is the floor because the pinned uvicorn will not install on 3.9. A bare `python3` is
+# not trusted: macOS keeps a 3.9 in /usr/bin ahead of Homebrew, and that once looked fine here
+# and then broke pip with "No matching distribution found for uvicorn==0.51.0". So each
+# candidate below is run and asked for its version.
+PY_FLOOR="3.10"
+py_ok() { "$1" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
 
-# Candidates in the order we WANT them, which is not newest first: fastapi, cryptography,
-# uvloop, watchfiles and pydantic-core need prebuilt wheels, and a just-released Python often
-# has none yet, so pip would try to compile and fail on a machine without a compiler.
-# Homebrew's keg-only pythons never reach PATH, so their folders are listed explicitly (a glob
-# would sort 3.10 ahead of 3.12).
+# Preferred order, deliberately not newest first: fastapi, cryptography, uvloop, watchfiles and
+# pydantic-core ship compiled wheels, and a Python that came out last month may have none yet,
+# which sends pip into a source build that fails without a compiler. Homebrew's keg-only
+# interpreters are not on PATH, so their two folders are spelled out (a glob would put 3.10
+# before 3.12).
 python_candidates() {
-  local dir ver
+  local folder minor
   printf '%s\n' python3.12 python3.11 python3.13 python3.10 python3 python3.14 python
-  for dir in /opt/homebrew/bin /usr/local/bin; do
-    for ver in 3.12 3.11 3.13 3.10 3.14; do echo "$dir/python$ver"; done
+  for folder in /opt/homebrew/bin /usr/local/bin; do
+    for minor in 12 11 13 10 14; do printf '%s/python3.%s\n' "$folder" "$minor"; done
   done
 }
 
 PYTHON_BIN=""
-find_python() {
-  local cand
-  while read -r cand; do
-    if py_ok "$cand"; then PYTHON_BIN="$(command -v "$cand")"; return 0; fi
+pick_python() {
+  local candidate
+  while IFS= read -r candidate; do
+    py_ok "$candidate" && { PYTHON_BIN="$(command -v "$candidate")"; return 0; }
   done < <(python_candidates)
   return 1
 }
 
-install_python() {
+python_from_packages() {
   case "$PKG" in
     apt)  $SUDO apt-get update -qq && $SUDO apt-get install -y python3 python3-venv python3-pip ;;
     dnf)  $SUDO dnf install -y python3 python3-pip ;;
     brew) brew install python ;;
-    *)    err "Install Python $PY_MIN or newer manually, then re-run."; exit 1 ;;
+    *)    die "Install Python $PY_FLOOR or newer manually, then re-run." ;;
   esac
 }
 
-log "Checking Python >= $PY_MIN..."
-if ! find_python; then
-  log "No Python >= $PY_MIN found - installing..."
-  install_python
-  find_python || {
-    err "Still no Python >= $PY_MIN after install (found: $(python3 --version 2>&1 || echo none))."
-    err "Install it manually (macOS: brew install python), then re-run."
-    exit 1
-  }
+log "Checking Python >= $PY_FLOOR..."
+if ! pick_python; then
+  log "No Python >= $PY_FLOOR found - installing..."
+  python_from_packages
+  pick_python || die "Still no Python >= $PY_FLOOR after install (found: $(python3 --version 2>&1 || echo none))." \
+    "Install it manually (macOS: brew install python), then re-run."
 fi
-# Debian and Ubuntu ship venv as a separate package.
-if [ "$PKG" = apt ] && ! "$PYTHON_BIN" -m venv --help >/dev/null 2>&1; then
-  $SUDO apt-get install -y python3-venv
-fi
+# On Debian and Ubuntu the venv module is its own package.
+if [ "$PKG" = apt ] && ! "$PYTHON_BIN" -m venv --help >/dev/null 2>&1; then $SUDO apt-get install -y python3-venv; fi
 ok "$("$PYTHON_BIN" --version) ($PYTHON_BIN)"
 
-# ============================================================================
-# Step 2 - git, ripgrep, ffmpeg (useful, not required: failure is only a warning)
-# ============================================================================
+# ---------------------------------------------------------------------------- step 2
+# git, ripgrep and ffmpeg. Nice to have, so a failed install is only a warning.
 log "Installing system deps (git, ripgrep, ffmpeg)..."
 case "$PKG" in
-  apt)  sys_deps=($SUDO apt-get install -y git ripgrep ffmpeg curl) ;;
-  dnf)  sys_deps=($SUDO dnf install -y git ripgrep ffmpeg curl) ;;
-  brew) sys_deps=(brew install git ripgrep ffmpeg) ;;
-  *)    sys_deps=() ;;
+  apt)  extras=($SUDO apt-get install -y git ripgrep ffmpeg curl) ;;
+  dnf)  extras=($SUDO dnf install -y git ripgrep ffmpeg curl) ;;
+  brew) extras=(brew install git ripgrep ffmpeg) ;;
+  *)    extras=() ;;
 esac
-if [ "${#sys_deps[@]}" -gt 0 ]; then
-  "${sys_deps[@]}" >/dev/null 2>&1 || warn "some deps skipped"
-fi
+if [ "${#extras[@]}" -gt 0 ] && ! "${extras[@]}" >/dev/null 2>&1; then warn "some deps skipped"; fi
 
-# ============================================================================
-# Step 3 - Node.js 22 LTS (package manager first, the nodejs.org tarball last)
-# ============================================================================
-# Lowest safe release per supported line after the Node.js security release of 2026-10-21
-# (CVE-2026-111497, remote code execution through Brotli). server/node_security.py holds the
-# same table as PATCHED, and a test checks that both agree.
+# ---------------------------------------------------------------------------- step 3
+# Node.js 22 LTS: from the package manager when possible, else the nodejs.org tarball.
+# First safe release of each supported line since the Node.js security release of 2026-10-21
+# (CVE-2026-111497, remote code execution through Brotli). PATCHED in server/node_security.py
+# is the same table and a test compares the two.
 node_floor() {
   case "$1" in
     22) echo 22.23.4;;
@@ -135,67 +113,64 @@ node_floor() {
     26) echo 26.12.1;;
   esac
 }
-# "22.23.4" -> 2200230004, so two versions compare as plain integers.
-ver_num() {
-  local a b c
-  IFS=. read -r a b c <<< "$1"
-  printf '%d%04d%04d\n' "$((10#${a:-0}))" "$((10#${b:-0}))" "$((10#${c:-0}))"
+# Turns 22.23.4 into 2200230004 so versions compare with plain -lt.
+ver_key() {
+  local IFS=.
+  local -a part
+  read -r -a part <<< "$1"
+  printf '%d%04d%04d\n' "$((10#${part[0]:-0}))" "$((10#${part[1]:-0}))" "$((10#${part[2]:-0}))"
 }
-node_version() { local v; v="$(node -v)"; echo "${v#v}"; }
-node_major() { local v; v="$(node_version)"; echo "${v%%.*}"; }
+node_version() { local raw; raw="$(node -v)"; echo "${raw#v}"; }
+node_major() { local full; full="$(node_version)"; echo "${full%%.*}"; }
 
-# One word out: ok, outdated (supported line, patch missing), eol (line no longer fixed),
-# or missing.
+# Prints one word: ok, outdated (supported line without the fix), eol (line no longer
+# maintained) or missing.
 node_status() {
   have node || { echo missing; return; }
-  local full floor
+  local full major floor
   full="$(node_version)"
-  floor="$(node_floor "${full%%.*}")"
-  if [ -n "$floor" ]; then
-    if [ "$(ver_num "$full")" -ge "$(ver_num "$floor")" ]; then echo ok; else echo outdated; fi
-  elif [ "${full%%.*}" -gt 26 ]; then
-    echo ok
-  else
-    echo eol
-  fi
+  major="${full%%.*}"
+  floor="$(node_floor "$major")"
+  if [ -z "$floor" ]; then [ "$major" -gt 26 ] && echo ok || echo eol; return; fi
+  [ "$(ver_key "$full")" -lt "$(ver_key "$floor")" ] && echo outdated || echo ok
 }
 
-# Install 22 when Node is absent, below 22, or an unpatched 22. A 24 or 26 picked by the
-# owner is kept (only warned about below), because swapping it for 22 is a downgrade.
+# Yes when Node is missing, older than 22, or a 22 without the fix. An owner's 24 or 26 is
+# left in place and only warned about further down, since trading it for 22 is a downgrade.
 need_node() {
   local state
   state="$(node_status)"
-  [ "$state" = missing ] && return 0
-  [ "$state" = ok ] && return 1
-  [ "$(node_major)" -le 22 ]
+  [ "$state" != ok ] || return 1
+  [ "$state" = missing ] || [ "$(node_major)" -le 22 ]
 }
 
-# The fallback: the official build unpacked into ~/.naota/node, linked from ~/.local/bin.
-# A Mac without Homebrew lands here too (the desktop installer never adds brew), so the build
-# has to match the system, not just the CPU.
+# Last resort: the official build unpacked into ~/.naota/node with links in ~/.local/bin. A Mac
+# without Homebrew ends up here too (the desktop installer does not add brew), so the build is
+# chosen by operating system as well as by CPU.
 node_from_tarball() {
-  local na nos=linux feed=https://nodejs.org/dist/latest-v22.x name scratch home_node="$HOME/.naota/node" bin
+  local feed=https://nodejs.org/dist/latest-v22.x target="$HOME/.naota/node"
+  local nos=linux na build workdir tool
   case "$(uname -m)" in
     x86_64) na=x64 ;;
-    aarch64|arm64) na=arm64 ;;
-    *) err "unsupported arch $(uname -m)"; exit 1 ;;
+    aarch64 | arm64) na=arm64 ;;
+    *) die "unsupported arch $(uname -m)" ;;
   esac
-  case "$(uname -s)" in Darwin) nos=darwin ;; esac
-  name="$(curl -fsSL "$feed/" | grep -oE "node-v22\.[0-9]+\.[0-9]+-${nos}-${na}\.tar\.xz" | head -1)"
-  scratch="$(mktemp -d)"
-  curl -fsSL "$feed/$name" -o "$scratch/n.tar.xz"
-  tar xf "$scratch/n.tar.xz" -C "$scratch"
+  if [ "$(uname -s)" = Darwin ]; then nos=darwin; fi
+  build="$(curl -fsSL "$feed/" | grep -oE "node-v22\.[0-9]+\.[0-9]+-${nos}-${na}\.tar\.xz" | head -1)"
+  workdir="$(mktemp -d)"
+  curl -fsSL "$feed/$build" -o "$workdir/n.tar.xz"
+  tar xf "$workdir/n.tar.xz" -C "$workdir"
   mkdir -p "$HOME/.naota" "$HOME/.local/bin"
-  rm -rf "$home_node"
-  mv "$scratch"/node-v22* "$home_node"
-  rm -rf "$scratch"
-  for bin in node npm npx; do ln -sf "$home_node/bin/$bin" "$HOME/.local/bin/$bin"; done
+  rm -rf "$target"
+  mv "$workdir"/node-v22* "$target"
+  rm -rf "$workdir"
+  for tool in node npm npx; do ln -sf "$target/bin/$tool" "$HOME/.local/bin/$tool"; done
   export PATH="$HOME/.local/bin:$PATH"
 }
 
 if need_node; then
   log "Installing Node.js 22 LTS (patched)..."
-  # Only apt and Homebrew get a package attempt; everything else (dnf too) uses the tarball.
+  # apt tries NodeSource and Homebrew tries node@22; dnf and the rest go to the tarball.
   case "$PKG" in
     apt) curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO -E bash - >/dev/null 2>&1 && $SUDO apt-get install -y nodejs || true ;;
     *)   if have brew; then brew upgrade node@22 2>/dev/null || brew install node@22 || true; fi ;;
@@ -209,234 +184,217 @@ case "$(node_status)" in
   *)        warn "Node.js not found; Claude Code and Codex need it." ;;
 esac
 
-# ============================================================================
-# Step 4 - the AI command-line tools ("brains")
-# ============================================================================
-# Claude Code is the default brain, so it is the one tool whose failure ends the install.
+# ---------------------------------------------------------------------------- step 4
+# The AI command-line tools, one per brain on the Models page.
+# Claude Code is the default brain: if it cannot be installed, neither can Naota.
 if ! have claude; then
   log "Installing Claude Code CLI globally via npm..."
-  npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 || {
-    warn "global npm install needs sudo; retrying..."
-    $SUDO npm install -g @anthropic-ai/claude-code
-  }
+  npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 \
+    || { warn "global npm install needs sudo; retrying..."; $SUDO npm install -g @anthropic-ai/claude-code; }
 fi
 ok "Claude CLI $(claude --version 2>/dev/null || echo installed)"
 
-# Every other brain is optional. Missing one only hides that engine on the Models page, so a
-# failure warns and the script carries on.
-#
 # cai_them_cli <npm package> <binary> <label>
-# Codex is reinstalled every time: the model list comes from the CLI itself, and an old CLI
-# means an old list. Any other tool that is already present is left untouched.
+# The other brains are optional: without one, only that engine is missing from the Models
+# page, so a failure warns and the install goes on. Codex is installed again on every run
+# because its model list comes from the CLI and an old CLI shows an old list; any other tool
+# already on PATH is kept.
 cai_them_cli() {
   local pkg="$1" bin="$2" label="$3"
-  if [ "$bin" != "codex" ] && command -v "$bin" >/dev/null 2>&1; then return 0; fi
+  case "$bin" in
+    codex) ;;
+    *) command -v "$bin" >/dev/null 2>&1 && return 0 ;;
+  esac
   log "Installing $label globally via npm (best-effort)..."
-  if ! { npm install -g "$pkg" >/dev/null 2>&1 || $SUDO npm install -g "$pkg" >/dev/null 2>&1; }; then
+  npm install -g "$pkg" >/dev/null 2>&1 || $SUDO npm install -g "$pkg" >/dev/null 2>&1 || {
     warn "Could not install $label - that engine will not show on the Models page. Install it by hand: npm i -g $pkg"
     return 0
-  fi
+  }
   ok "$label $("$bin" --version 2>/dev/null || echo installed)"
 }
-# (Gemini CLI is gone: Google closed it to every personal account on 2026-06-18.)
+# Gemini CLI is not installed: Google shut it for all personal accounts on 2026-06-18.
 cai_them_cli @openai/codex@latest codex "Codex CLI"
 
 # cai_cli_script <binary> <label> <vendor install script URL>
-# Antigravity (Google) and Grok Build (xAI) are not on npm; each vendor ships a script. Doing
-# it here spares a non-technical owner from pasting two vendor commands into a terminal.
-# Those scripts can break for reasons outside our control, so any failure is a single warning.
-# Signing in is left to the owner, from the Models page.
+# Antigravity (Google) and Grok Build (xAI) come from the vendors' own scripts, not npm.
+# Running them here saves an owner from pasting vendor commands into a terminal. Their
+# scripts can fail for reasons on the vendor side, so a failure is one warning and nothing
+# more. Signing in happens later, from the Models page.
 cai_cli_script() {
-  local bin="$1" label="$2" url="$3" hint
-  hint="curl -fsSL $url | bash"
-  if have "$bin"; then ok "$label da co san"; return 0; fi
+  local bin="$1" label="$2" url="$3"
+  local by_hand="curl -fsSL $url | bash"
+  have "$bin" && { ok "$label da co san"; return 0; }
   log "Installing $label (best-effort, script cua nha cung cap)..."
   curl -fsSL "$url" | bash >/dev/null 2>&1 || {
-    warn "Could not install $label - that engine will not show on the Models page. Install it by hand: $hint"
+    warn "Could not install $label - that engine will not show on the Models page. Install it by hand: $by_hand"
     return 0
   }
   export PATH="$HOME/.local/bin:$PATH"
-  if have "$bin"; then ok "$label"; return 0; fi
-  warn "$label: the installer finished but binary '$bin' is not on PATH yet. Open a new terminal and retry: $hint"
+  have "$bin" && { ok "$label"; return 0; }
+  warn "$label: the installer finished but binary '$bin' is not on PATH yet. Open a new terminal and retry: $by_hand"
 }
 cai_cli_script agy "Antigravity CLI (Google)" https://antigravity.google/cli/install.sh
 cai_cli_script grok "Grok Build (xAI)" https://x.ai/cli/install.sh
 
-# ============================================================================
-# Step 5 - .venv and the Python packages
-# ============================================================================
+# ---------------------------------------------------------------------------- step 5
+# .venv and requirements.txt.
 log "Creating virtualenv (.venv)..."
-# A .venv from an earlier, failed run can still be on 3.9; reusing it would bring back the
-# exact uvicorn failure step 1 exists to avoid. Throw it away and build a fresh one.
-if [ -d .venv ] && ! py_ok ./.venv/bin/python; then
-  warn ".venv runs $(./.venv/bin/python --version 2>&1 || echo 'an unusable Python') - rebuilding with $PYTHON_BIN"
+# A .venv left by an older failed run may still be on 3.9, which brings back the uvicorn
+# failure step 1 is there to prevent. Such a .venv is removed and built again.
+venv_py=./.venv/bin/python
+if [ -d .venv ] && ! py_ok "$venv_py"; then
+  warn ".venv runs $("$venv_py" --version 2>&1 || echo 'an unusable Python') - rebuilding with $PYTHON_BIN"
   rm -rf .venv
 fi
-[ -d .venv ] || "$PYTHON_BIN" -m venv .venv
-VENV_PIP=./.venv/bin/pip
-"$VENV_PIP" install --upgrade pip -q
-"$VENV_PIP" install -r requirements.txt -q
+if [ ! -d .venv ]; then "$PYTHON_BIN" -m venv .venv; fi
+./.venv/bin/pip install --upgrade pip -q
+./.venv/bin/pip install -r requirements.txt -q
 ok "Python deps installed"
 
-# ============================================================================
-# Step 6 - .env (it will hold tokens, so it is readable by the owner only)
-# ============================================================================
-if [ ! -f .env ]; then
+# ---------------------------------------------------------------------------- step 6
+# .env will hold tokens, so only the owner may read it.
+if [ -f .env ]; then
+  chmod 600 .env 2>/dev/null || true
+  ok ".env exists"
+else
   cp env.example .env
   chmod 600 .env
   ok "Created .env from template"
-else
-  chmod 600 .env 2>/dev/null || true
-  ok ".env exists"
 fi
 
-# ============================================================================
-# Step 7 - questions, asked only when a person is at the keyboard
-# ============================================================================
-# Point OBSIDIAN_VAULT_PATH at the given folder, replacing the line or adding one.
+# ---------------------------------------------------------------------------- step 7
+# Questions. They are only asked when someone is at the keyboard.
+
+# Sets OBSIDIAN_VAULT_PATH, editing the existing line or appending one.
 set_vault_path() {
-  if ! grep -q '^OBSIDIAN_VAULT_PATH=' .env; then
-    echo "OBSIDIAN_VAULT_PATH=$1" >> .env
-    return
-  fi
+  grep -q '^OBSIDIAN_VAULT_PATH=' .env || { echo "OBSIDIAN_VAULT_PATH=$1" >> .env; return 0; }
   sed -i.bak "s|^OBSIDIAN_VAULT_PATH=.*|OBSIDIAN_VAULT_PATH=$1|" .env && rm -f .env.bak
 }
 if [ -t 0 ]; then
   read -rp "Vault path [blank = in-repo vault/]: " VP || true
-  [ -z "${VP:-}" ] || set_vault_path "$VP"
+  if [ -n "${VP:-}" ]; then set_vault_path "$VP"; fi
 fi
 grep -q '^NAOTA_HOST=' .env || echo "NAOTA_HOST=127.0.0.1" >> .env
 
-# --- 7b. Admin account, chosen right here ---
-#
-# The server guards a fresh install with a SETUP CODE that it prints to its log: whoever only
-# knows the URL must not be able to create the first admin. The price was that a new owner had
-# to SSH in and dig through logs before they could even log in. Whoever runs this script is
-# already on the box, so asking them costs nothing, and a server that boots with an admin in
-# .env never needs the code (setup_token_required() is false), so it never appears.
-#
-# The code itself is NOT removed. Installs made another way (own compose file, bare image)
-# still rely on it; without it /auth/setup would belong to the first visitor, and that visitor
-# would get Bash with full rights plus the owner's shop, ads and mail connections.
-_gen_pw() { python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20)))'; }
+# --- 7b. The admin account, set while the installer is still running ---
+# A server with no admin yet would hand the first visitor the owner's seat: Bash with full
+# rights, plus the shop, ads and mail the owner connects later. The person running this script
+# is already on the machine, so the account is created here and written to .env, and the
+# server boots with it in place (config.py reads NAOTA_ADMIN_USER / NAOTA_ADMIN_PASSWORD).
+# A generated password is 20 random letters and digits: nothing that Docker Compose's .env
+# parser could trip on.
+_gen_pw() {
+  python3 -c 'import secrets, string; pool = string.ascii_letters + string.digits; print("".join(secrets.choice(pool) for _ in range(20)))'
+}
 
-# _env_set KEY VALUE - write one entry into .env.
-# Python rather than sed, since a typed password may contain | & \ " ' and any of those breaks
-# a sed expression. The value arrives as an argument (the shell never parses it) and is stored
-# double-quoted and escaped, so python-dotenv returns exactly what was typed. The entry takes
-# the place of the first live line for KEY, later live copies are dropped, and commented-out
-# lines are never touched.
+# _env_set KEY VALUE stores one entry in .env.
+# This is done in Python, not sed: a typed password can hold | & \ " ' and each of those
+# breaks a sed expression. The value is passed as an argument, so the shell never reads it,
+# and it is written in double quotes with \ and " escaped, which python-dotenv reads back
+# unchanged. The first uncommented KEY line is replaced, later uncommented ones are removed,
+# commented lines stay as they are, and with no KEY line the entry goes at the end.
 _env_set() {
   python3 - "$1" "$2" <<'PY'
 import sys
 from pathlib import Path
 
-name, raw = sys.argv[1], sys.argv[2]
-entry = name + '="' + raw.replace('\\', '\\\\').replace('"', '\\"') + '"'
-path = Path('.env')
-lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+key, value = sys.argv[1], sys.argv[2]
+escaped = value.replace('\\', '\\\\').replace('"', '\\"')
+wanted = '%s="%s"' % (key, escaped)
+env_file = Path('.env')
+before = env_file.read_text(encoding='utf-8').splitlines() if env_file.exists() else []
 
-
-def defines_name(line):
-    if line.lstrip().startswith('#'):
-        return False
-    return line.split('=', 1)[0].strip() == name
-
-
-hits = [i for i, line in enumerate(lines) if defines_name(line)]
-kept = [line for line in lines if not defines_name(line)]
-kept.insert(hits[0] if hits else len(kept), entry)
-path.write_text('\n'.join(kept) + '\n', encoding='utf-8')
+after = []
+written = False
+for row in before:
+    commented = row.lstrip().startswith('#')
+    if commented or row.split('=', 1)[0].strip() != key:
+        after.append(row)
+    elif not written:
+        after.append(wanted)
+        written = True
+if not written:
+    after.append(wanted)
+env_file.write_text('\n'.join(after) + '\n', encoding='utf-8')
 PY
 }
 
-# _env_has KEY - true when .env gives KEY a real, non-empty value (comments do not count).
+# _env_has KEY succeeds when .env gives KEY a non-empty value on a line that is not a comment.
 _env_has() { grep -qE "^[[:space:]]*$1=[\"']?[^\"'[:space:]]" .env 2>/dev/null; }
 
-# Asks for a name and a password. An empty password (plain Enter) leaves ADMIN_PW empty,
-# which means "make one up".
+# Asks for a username and a password. Pressing Enter at the password leaves ADMIN_PW empty,
+# and the caller then generates one.
 ask_admin() {
+  local typed again
   echo ""
   log "Naota admin account (required: the AI brain runs with full rights on this machine):"
-  read -rp "  Username [admin]: " AU || true
-  ADMIN_USER="${AU:-admin}"
-  while :; do
-    read -rsp "  Password (Enter = generate a strong one): " AP || true
+  read -rp "  Username [admin]: " typed || true
+  ADMIN_USER="${typed:-admin}"
+  while true; do
+    typed=""
+    again=""
+    read -rsp "  Password (Enter = generate a strong one): " typed || true
     echo ""
-    [ -n "${AP:-}" ] || return 0
-    # Same 8-character floor as /auth/setup on the server, said while they type instead of at
-    # their first failed sign-in.
-    if [ "${#AP}" -lt 8 ]; then warn "  At least 8 characters."; continue; fi
-    read -rsp "  Repeat it: " AP2 || true
+    [ -n "$typed" ] || return 0
+    # The server's /auth/setup wants 8 characters too; better to hear it now than at sign-in.
+    if [ "${#typed}" -lt 8 ]; then warn "  At least 8 characters."; continue; fi
+    read -rsp "  Repeat it: " again || true
     echo ""
-    if [ "$AP" = "${AP2:-}" ]; then ADMIN_PW="$AP"; return 0; fi
+    [ "$typed" = "$again" ] && { ADMIN_PW="$typed"; return 0; }
     warn "  The two entries do not match, try again."
   done
 }
 
-ADMIN_PW_SINH=""   # filled only for a made-up password, which is then printed once at the very end
-if _env_has NAOTA_ADMIN_PASSWORD; then
-  ok "Admin account already set in .env - keeping it"
-else
+# Creates the account: asks when there is a keyboard, generates the password otherwise (curl |
+# bash, CI, another script calling this one). An empty password is never saved, since the
+# owner would then have no way to sign in.
+save_admin() {
   ADMIN_USER="admin"
   ADMIN_PW=""
-  # Without a keyboard (curl | bash, CI, a parent script) nothing is asked. A blank password
-  # is never stored: it would send the owner straight back to the read-the-log screen.
   if [ -t 0 ]; then ask_admin; fi
   if [ -z "$ADMIN_PW" ]; then ADMIN_PW="$(_gen_pw)"; ADMIN_PW_SINH="$ADMIN_PW"; fi
   _env_set NAOTA_ADMIN_USER "$ADMIN_USER"
   _env_set NAOTA_ADMIN_PASSWORD "$ADMIN_PW"
   chmod 600 .env
   ok "Admin account saved in .env"
-fi
+}
 
-# --- 7c. Two-factor sign-in: the wish is noted here, the setup happens in the browser ---
-#
-# Enrolling means scanning a QR code, and a QR code printed in a terminal is unreliable (font,
-# cell shape, dark or light theme). The owner opens the browser a minute later anyway, so the
-# Account page is where the code is shown. This flag only opens that screen; it protects
-# nothing by itself. Two-factor becomes active after the owner scans and enters one correct
-# code, never before, because enforcing it untested could lock them out of their own server.
+ADMIN_PW_SINH=""   # set only for a generated password, which is printed once at the very end
+if _env_has NAOTA_ADMIN_PASSWORD; then ok "Admin account already set in .env - keeping it"; else save_admin; fi
+
+# --- 7c. Two-factor sign-in: only the wish is written here, the setup is in the browser ---
+# Turning it on means scanning a QR code, and terminals draw QR codes badly (fonts, cell
+# shapes, light or dark themes). The browser opens a minute later anyway, so the Account page
+# shows the code. NAOTA_SETUP_2FA=1 only brings that screen up; it guards nothing by itself.
+# Two-factor starts to apply once the owner has scanned and typed one correct code, never
+# earlier, because an untested second factor could lock the owner out of the server.
 if [ -t 0 ] && ! _env_has NAOTA_SETUP_2FA; then
   read -rp "  Turn on two-factor sign-in (Google Authenticator)? [y/N]: " TFA || true
   case "${TFA:-}" in
-    [yY]*)
-      _env_set NAOTA_SETUP_2FA 1
-      ok "Noted - the first time you open the dashboard, the Account page will show the QR code to scan" ;;
-    *)
-      log "Skipped - you can turn it on any time under Dashboard → Account" ;;
+    [yY]*) _env_set NAOTA_SETUP_2FA 1
+           ok "Noted - the first time you open the dashboard, the Account page will show the QR code to scan" ;;
+    *)     log "Skipped - you can turn it on any time under Dashboard → Account" ;;
   esac
 fi
 
-# --- 7d. Can Codex start its own sandbox here? ---
-#
-# At the suggest and auto levels Codex wraps every file command of a background job in
-# bubblewrap, which needs unprivileged user namespaces. Ubuntu 24.04 (AppArmor) and many
-# hardened VPS kernels refuse them, and then every ChatGPT background job fails to read any
-# file (`bwrap: ...`), something the owner only learns from a footnote in a report. So Codex
-# is tried once. If its sandbox cannot start, .env gets NAOTA_CODEX_SANDBOX=off (what the
-# Docker image uses) and the trade-off is printed. An owner's own value is never overridden,
-# and any other kind of failure leaves .env alone.
+# --- 7d. Does Codex's own sandbox start on this machine? ---
+# For suggest and auto jobs Codex runs file commands inside bubblewrap, and bubblewrap needs
+# unprivileged user namespaces. Ubuntu 24.04 (AppArmor) and plenty of locked-down VPS kernels
+# say no, after which every ChatGPT background job fails to read files (`bwrap: ...`) and the
+# owner only finds out from a line at the bottom of a report. One trial run settles it: if the
+# sandbox will not start, .env gets NAOTA_CODEX_SANDBOX=off (the Docker image's setting) and
+# the cost is spelled out. A value the owner already set wins, and any other error leaves .env
+# untouched.
 codex_sandbox_probe() {
-  local tool said
+  local said
   [ "$(uname -s)" = "Linux" ] || return 0
-  if grep -qE '^[[:space:]]*NAOTA_CODEX_SANDBOX[[:space:]]*=' .env 2>/dev/null; then return 0; fi
-  for tool in codex timeout; do
-    command -v "$tool" >/dev/null 2>&1 || return 0
-  done
-  if said="$(timeout 60 codex sandbox -- true 2>&1)"; then
-    ok "Codex sandbox works on this machine"
-    return 0
-  fi
-  case "$said" in
-    *bwrap:* | *"Failed to make / slave"*) ;;
-    *) return 0 ;;
-  esac
-  {
-    echo ""
-    echo "# Set by install.sh: Codex (ChatGPT) cannot start its own sandbox on this machine (bubblewrap is blocked)."
-    echo "NAOTA_CODEX_SANDBOX=off"
-  } >> .env
+  grep -qE '^[[:space:]]*NAOTA_CODEX_SANDBOX[[:space:]]*=' .env 2>/dev/null && return 0
+  command -v codex >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 || return 0
+  said="$(timeout 60 codex sandbox -- true 2>&1)" && { ok "Codex sandbox works on this machine"; return 0; }
+  [[ "$said" == *bwrap:* || "$said" == *"Failed to make / slave"* ]] || return 0
+  printf '\n%s\n%s\n' \
+    "# Set by install.sh: Codex (ChatGPT) cannot start its own sandbox on this machine (bubblewrap is blocked)." \
+    "NAOTA_CODEX_SANDBOX=off" >> .env
   warn "Codex (ChatGPT) cannot start its own sandbox here (the system blocks user namespaces, common on Ubuntu 24.04)."
   warn "Wrote NAOTA_CODEX_SANDBOX=off to .env so ChatGPT background jobs can read and write files, as in Docker."
   warn "Trade-off: a ChatGPT job at the read-only level is no longer stopped from writing files. Money, orders,"
@@ -444,29 +402,29 @@ codex_sandbox_probe() {
 }
 codex_sandbox_probe
 
-# --- 8. The one-time Claude sign-in ---
+# --- 8. Claude needs one sign-in, done by the owner ---
 claude auth status >/dev/null 2>&1 || {
   warn "Claude CLI is not logged in. Run this ONCE (opens a browser-login URL):"
   echo "      claude auth login --claudeai"
 }
 
-# ============================================================================
-# Step 9 - keep Naota running
-# ============================================================================
-# Mac: a LaunchAgent (bin/naota-autostart.sh) starts the server at login, opens the dashboard,
-# and opens it once now. NAOTA_NO_AUTOSTART=1 opts out and falls back to nohup without opening
-# anything. A named second copy (NAOTA_NAME) also uses nohup, because the LaunchAgent label
-# com.naota.os is shared and two copies would clobber each other.
-# Linux: a systemd unit named after this copy. Anything else: nohup.
+# ---------------------------------------------------------------------------- step 9
+# Keep the server running.
+#   macOS: a LaunchAgent (bin/naota-autostart.sh) that starts Naota at login, opens the
+#          dashboard then, and opens it once right now. NAOTA_NO_AUTOSTART=1 skips it and uses
+#          nohup without opening anything. A named copy (NAOTA_NAME) uses nohup as well: the
+#          LaunchAgent label com.naota.os is shared, so two copies would overwrite each other.
+#   Linux: a systemd unit named after this copy.
+#   Anything else: nohup.
 PY="$APP_DIR/.venv/bin/python"
 
-run_with_launchagent() {
+start_launchagent() {
   log "Installing login auto-start (LaunchAgent, port $PORT)..."
   NAOTA_PORT="$PORT" bash "$APP_DIR/bin/naota-autostart.sh" install
   ok "Starts at login and opens the dashboard. Turn off: ./bin/naota-autostart.sh uninstall"
 }
 
-run_with_systemd() {
+start_systemd() {
   log "Installing systemd service ($SVC.service, port $PORT)..."
   $SUDO tee "/etc/systemd/system/$SVC.service" >/dev/null <<UNIT
 [Unit]
@@ -498,42 +456,37 @@ UNIT
   ok "Service installed. Logs: journalctl -u $SVC -f"
 }
 
-run_with_nohup() {
-  local logfile="$APP_DIR/server/naota.log"
+start_nohup() {
+  local out="$APP_DIR/server/naota.log"
   warn "systemd not available - starting under nohup..."
-  (
-    cd "$APP_DIR/server" &&
-      NAOTA_STATE_DIR="$APP_DIR/server" NAOTA_PORT="$PORT" \
-        nohup "$PY" -m uvicorn main:app --host 127.0.0.1 --port "$PORT" > "$logfile" 2>&1 &
-  )
-  ok "Started. Logs: $logfile"
+  # The whole cd-and-start list goes to the background inside a subshell, so this script
+  # neither waits for the server nor changes its own folder.
+  ( cd "$APP_DIR/server" && NAOTA_STATE_DIR="$APP_DIR/server" NAOTA_PORT="$PORT" \
+      nohup "$PY" -m uvicorn main:app --host 127.0.0.1 --port "$PORT" > "$out" 2>&1 & )
+  ok "Started. Logs: $out"
 }
 
-if [ "$(uname -s)" = "Darwin" ] && [ "${NAOTA_NO_AUTOSTART:-0}" != "1" ] && [ -z "${NAOTA_NAME:-}" ] && [ -f "$APP_DIR/bin/naota-autostart.sh" ]; then
-  run_with_launchagent
-elif command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
-  run_with_systemd
-else
-  run_with_nohup
+if [ "$(uname -s)" = "Darwin" ] && [ "${NAOTA_NO_AUTOSTART:-0}" != "1" ] && [ -z "${NAOTA_NAME:-}" ] && [ -f "$APP_DIR/bin/naota-autostart.sh" ]; then start_launchagent
+elif command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then start_systemd
+else start_nohup
 fi
 
 echo ""
 ok "NAOTA is up at: http://127.0.0.1:$PORT"
 log "Remote access (SSH tunnel): ssh -L $PORT:localhost:$PORT $(whoami)@<vps-ip>"
 
-# A generated password is shown here, once, and nowhere else: never in a service log, never
-# on a later run (.env, mode 600, keeps it). It comes after the start-up lines so it ends up
-# at the bottom of the screen, where the owner is still looking.
-show_generated_admin() {
-  local rule="=================================================================="
-  printf '\n%s\n' "$rule"
+# A generated password appears here and nowhere else: not in a service log, not on a later run
+# (.env, mode 600, keeps it). Printing it after the start-up lines leaves it at the bottom of
+# the screen, where the owner is looking.
+if [ -n "${ADMIN_PW_SINH:-}" ]; then
+  bar="=================================================================="
+  printf '\n%s\n' "$bar"
   echo "  ADMIN ACCOUNT (saved in .env, shown only ONCE):"
   echo "      Username:  ${ADMIN_USER:-admin}"
   echo "      Password:  $ADMIN_PW_SINH"
   echo "  Copy it somewhere safe now. You can change it later under Dashboard → Account."
-  echo "$rule"
-}
-[ -z "${ADMIN_PW_SINH:-}" ] || show_generated_admin
+  echo "$bar"
+fi
 
 echo ""
 log "Remote access through a Cloudflare Tunnel (no open port, HTTPS included):"

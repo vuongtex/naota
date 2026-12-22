@@ -1,17 +1,13 @@
-# ============================================================
 # naota-autostart.ps1: bat hoac tat viec NAOTA tu chay khi dang nhap Windows.
 # Ban Windows cua bin/naota-autostart.sh. Thuong goi qua naota-autostart.bat:
-#
 #   naota-autostart.bat install     ghi muc tu chay (install.ps1 goi buoc nay mac dinh)
 #   naota-autostart.bat uninstall   xoa muc tu chay
 #   naota-autostart.bat status      cho biet dang bat hay tat (mac dinh)
-#
 # Muc tu chay la gia tri "Naota" trong HKCU\...\CurrentVersion\Run, dung cho ma nut bat tat
 # trong dashboard dung, nen khong can quyen admin. Gia tri do chay start-naota.vbs /open: server
 # len nen roi dashboard tu mo trong cua so rieng.
 # Shortcut NAOTA.lnk trong thu muc Startup la cach cu: de ca hai thi luc dang nhap co hai ban
 # Naota tranh nhau cong 7777, nen install va uninstall deu xoa no.
-# ============================================================
 param([string]$Action = "status")
 
 $Name = "Naota"   # cung ten voi _AUTOSTART_NAME phia server

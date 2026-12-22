@@ -1,16 +1,12 @@
 #!/bin/bash
-# ------------------------------------------------------------
 # Builds dist/Naota-macOS.dmg: a disk with "NAOTA.app" next to a shortcut to Applications,
 # so installing is the familiar Mac move of dragging one onto the other.
-#
 #   bash packaging/macos/build-dmg.sh           # needs macOS (hdiutil)
 #   NO_DMG=1 bash packaging/macos/build-dmg.sh  # any system: only the .app folder (tests use this)
-#
 # The app is tiny (launcher.sh, bootstrap.sh, the icon). Its first launch clones the current
 # Naota into ~/Naota through bootstrap.sh, so a .dmg can never hand out stale code.
 # It carries no Apple Developer ID signature: macOS asks once, and the person allows it under
 # System Settings > Privacy & Security > Open Anyway (QUICKSTART shows the way).
-# ------------------------------------------------------------
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -35,26 +31,23 @@ assemble_app() {
   info_plist > "${c}/Info.plist"
 }
 
+# Info.plist, written from two lists: KEY=VALUE pairs that become <string> entries, then the
+# keys that are simply <true/> (a menu-bar style app with no Dock tile, sharp on Retina).
 info_plist() {
-  cat <<PLIST
+  local pair
+  cat <<'HEAD'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>ai.vuong.naota</string>
-    <key>CFBundleName</key><string>NAOTA</string>
-    <key>CFBundleDisplayName</key><string>NAOTA</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleExecutable</key><string>naota</string>
-    <key>CFBundleIconFile</key><string>naota</string>
-    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-    <key>CFBundleVersion</key><string>${VERSION}</string>
-    <key>LSMinimumSystemVersion</key><string>11.0</string>
-    <key>LSUIElement</key><true/>
-    <key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-PLIST
+HEAD
+  for pair in CFBundleIdentifier=ai.vuong.naota CFBundleName=NAOTA CFBundleDisplayName=NAOTA \
+    CFBundlePackageType=APPL CFBundleExecutable=naota CFBundleIconFile=naota \
+    "CFBundleShortVersionString=${VERSION}" "CFBundleVersion=${VERSION}" LSMinimumSystemVersion=11.0; do
+    printf '    <key>%s</key><string>%s</string>\n' "${pair%%=*}" "${pair#*=}"
+  done
+  printf '    <key>%s</key><true/>\n' LSUIElement NSHighResolutionCapable
+  printf '%s\n' '</dict>' '</plist>'
 }
 
 # ---- 2. ad-hoc seal ------------------------------------------
@@ -89,10 +82,9 @@ make_dmg() {
   echo "Built ${FINAL}"
 }
 
+# NO_DMG=1 stops after step 1: the bundle alone, which any system can build.
 assemble_app
-if [ "${NO_DMG:-0}" = "1" ]; then
-  echo "Assembled ${APP} (NO_DMG=1, no .dmg built)"
-  exit 0
-fi
-seal_app
-make_dmg
+case "${NO_DMG:-0}" in
+  1) echo "Assembled ${APP} (NO_DMG=1, no .dmg built)" ;;
+  *) seal_app; make_dmg ;;
+esac

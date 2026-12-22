@@ -1,9 +1,6 @@
 #!/bin/bash
-# ------------------------------------------------------------
 # NAOTA first run on a Mac. NAOTA.app opens Terminal on this file.
-#
 #   bash bootstrap.sh        # installs into ~/Naota; NAOTA_HOME picks another folder
-#
 # It adds only what the Mac lacks, and works without Homebrew (most Macs have none):
 #   A  Git, through Apple's Command Line Tools (macOS shows its own Install dialog).
 #   B  Python 3.10 or newer. macOS ships 3.9, so when nothing newer exists, uv (astral.sh)
@@ -14,7 +11,6 @@
 #   D  install.sh for the rest: Node (the nodejs.org build when brew is missing), the four AI
 #      command-line tools, .venv, .env, the admin account, start at login, then open Naota.
 # Running it again is harmless; whatever is already done gets skipped.
-# ------------------------------------------------------------
 set -u
 
 NAOTA_HOME="${NAOTA_HOME:-$HOME/Naota}"
@@ -23,11 +19,13 @@ BRANCH="${NAOTA_BRANCH:-main}"
 
 CYAN='\033[0;36m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; RED='\033[0;31m'; NC='\033[0m'
 step() { printf '\n'; echo -e "${CYAN}[$1]${NC} $2"; }
-ok()   { echo -e "    ${GREEN}OK${NC}  $*"; }
-warn() { echo -e "    ${YELLOW}[!]${NC} $*"; }
+# Lines under a step: four spaces, a coloured tag, a gap, then the text.
+_under() { local colour="$1" tag="$2" gap="$3"; shift 3; echo -e "    ${colour}${tag}${NC}${gap}$*"; }
+ok()   { _under "$GREEN" "OK" "  " "$@"; }
+warn() { _under "$YELLOW" "[!]" " " "$@"; }
 # Prints the problem plus how to carry on, then stops. A second run skips finished steps.
 fail() {
-  echo -e "    ${RED}[LOI]${NC} $*"
+  _under "$RED" "[LOI]" " " "$@"
   printf '\n%s\n%s\n' \
     "Cai dat chua xong. Sua xong thi mo lai NAOTA, cac buoc da xong se duoc bo qua." \
     "Setup did not finish. Fix the line above, then open NAOTA again."
