@@ -491,7 +491,7 @@ Hồ sơ được đọc nguyên văn, không bị cắt còn 900 ký tự như 
 
 Vì thế: **chỉ bật Toàn quyền cho bot mà chỉ bạn, hay người bạn tin tuyệt đối, nhắn được** (đặt mục **Bot trả lời ai** thành người được chọn). Ở chỗ ai cũng nhắn được thì đừng bật, dù Agent viết kỹ tới đâu.
 
-Bộ não Grok Build và Antigravity chỉ dùng được công cụ ở mức Toàn quyền. Ở mức Đọc tài liệu và Được ghi chúng trả lời không có công cụ, và thẻ bot cảnh báo rõ điều đó.
+Bộ não Grok Build và Antigravity chỉ dùng được công cụ ở mức Toàn quyền. Ở mức Đọc tài liệu và Được ghi chúng trả lời không có công cụ, và thẻ bot cảnh báo rõ điều đó. Riêng Grok Build, NAOTA chặn luôn cả công cụ đọc file, lệnh và tìm web có sẵn của CLI trong các lượt đó. Bản Grok quá cũ, chưa có cờ `--deny`, thì bot dừng và báo bạn cập nhật Grok.
 
 ### Cách nâng mức
 

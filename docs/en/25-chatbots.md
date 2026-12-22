@@ -321,7 +321,7 @@ At Read only that does not matter. However cleverly someone talks to it, the wor
 
 So: **switch on Full power only for a bot that just you, or people you trust completely, can message** (set **Who the bot answers** to chosen people). Where anyone can message it, do not, however carefully the Agent is written.
 
-The Grok Build and Antigravity brains only get tools at Full power. At Reads documents and Can write they answer without tools, and the card shows a warning about it.
+The Grok Build and Antigravity brains only get tools at Full power. At Reads documents and Can write they answer without tools, and the card shows a warning about it. On Grok Build, NAOTA also blocks the CLI's own file, command and web tools in those turns. A Grok version too old to have the `--deny` flag makes the bot stop and ask you to update Grok.
 
 ### How to raise it
 
