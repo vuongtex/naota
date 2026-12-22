@@ -15,7 +15,8 @@ So Naota runs `claude update` itself once a day, and offers a button to run it r
 
 The Docker build does NOT do this. There Claude Code is not in the image at all (Anthropic's terms
 do not allow redistributing it): `docker/entrypoint.sh` installs the version the image pins
-(NAOTA_CLAUDE_CLI_VERSION) into ~/.local at start. A new Claude Code therefore arrives with each
+(NAOTA_CLAUDE_CLI_VERSION) at start, into a folder of its own under
+`/data/home/.naota-claude/versions`, and switches to it once it has proven to run. A new Claude Code therefore arrives with each
 new Naota image (CI always asks npm for the latest when building, see
 `.github/workflows/docker-publish.yml`), the same rule as before the move."""
 

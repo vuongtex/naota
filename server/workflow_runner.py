@@ -33,6 +33,8 @@ import agent_rules
 import agent_runtime
 import agent_tags
 import aux_engine
+import claude_install_wait
+import cli_autoinstall
 import config as cfgmod
 import engine
 import feedback_projector
@@ -388,7 +390,7 @@ _TOOLKIT_RULES = (
     # with an undo code.
     + '\n- CHỦ bảo cải tiến (chính bạn, trợ lý khác, skill, quy trình, cả Naota): làm luôn bằng '
     '`naota_improve` (op=save có sao lưu cho file của bạn agents/<slug>.md, skill, workflow, '
-    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để máy lên bản mới), rồi '
+    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để biết có bản mới mà mời chủ bấm Cập nhật), rồi '
     'báo đổi gì và mã hoàn tác. Không ai yêu cầu thì không tự sửa, chỉ đề xuất.\n'
 )
 # "Two ways" holds while Resonance is off for the assistant. Once it is on a third way exists
@@ -1157,6 +1159,9 @@ async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tool
         yield {'type': 'error', 'content': localefmt.chu('Không tìm thấy hoặc không resume được task này.',
                                                          'This task was not found or cannot be resumed.')}
         return
+    if await asyncio.to_thread(_waits_for_claude, brain, slug, tools, mode):
+        yield {'type': 'error', 'content': cli_autoinstall.not_yet_text()}
+        return
     canary = host._get_workflow_canary(brain)
     helpers = host._workflow_agent_helpers(brain, tools, mode)
     events = asyncio.Queue()
@@ -1543,6 +1548,28 @@ _HALFWAY_STOP = (
 )
 
 
+def _waits_for_claude(brain, slug, tools, mode) -> bool:
+    """True when a scheduled run would reach a step, or a check of a step, that only Claude Code can
+    do while the container is still installing it.
+
+    Asked before the first step: a workflow that stops halfway cannot be put off without doing its
+    first steps again."""
+    if not (claude_install_wait.comes_back() and cli_autoinstall.claude_pending()):
+        return False
+    make_engine, agent_prompt = host._workflow_agent_helpers(brain, tools, mode)[:2]
+    for step in _workflow_meta(host._workflows_dir(brain) / f'{slug}.md').get('steps') or []:
+        for agent in (step.get('agent'), (step.get('verify_agent') or '').strip()):
+            if not agent:
+                continue
+            try:
+                _name, system_text, model, provider = agent_prompt(agent, 'workflow')
+                if claude_install_wait.needs_claude(make_engine(system_text, model, provider)):
+                    return True
+            except Exception as err:  # noqa: BLE001 - the run itself reports a step it cannot build
+                print(f'[workflow] {slug}/{agent}: {type(err).__name__}: {err}', file=sys.stderr)
+    return False
+
+
 async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id='', mode=None):
     """Run a multi-agent workflow one step at a time, YIELDING plain event dicts (no SSE framing).
 
@@ -1554,6 +1581,9 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
     source_file = host._workflows_dir(brain) / f'{slug}.md'
     if not source_file.exists():
         yield {'type': 'error', 'content': 'workflow not found'}
+        return
+    if await asyncio.to_thread(_waits_for_claude, brain, slug, tools, mode):
+        yield {'type': 'error', 'content': cli_autoinstall.not_yet_text()}
         return
     # The Phase 10 canary has allocation 0 by default, so the linear loop is usually the only path.
     # A failure on the graph path must not sink the run: the linear runner takes over.

@@ -4,24 +4,50 @@
 
 NAOTA release history. Newest first.
 
-## [1.175.0] - 2026-12-22
+## [1.175.0] - 2026-12-23
 ### Fixed
 - **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
+- **Going back to a restore point while coding no longer loses files.** NAOTA saves the present state first, then puts files back. A file that cannot go back safely is left alone and listed with the reason. A file another program has open keeps working, and a database in use is not touched, with the reason given.
+- **NAOTA no longer edits the wrong place in a file.** When the text to change does not match exactly, NAOTA stops and shows the closest passage instead of guessing.
 - **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
+- **Reading past messages and pictures of a Zalo group works again.** Zalo changed how messages are fetched, so this had been failing. Group messages can be read from the moment you connected Zalo here; Zalo does not hand out older ones, and NAOTA says so when some may be missing.
 - **A Zalo group you just joined now shows its name** instead of a number until the next restart.
 - **Declining the Zalo QR sign-in on the phone ends it at once** instead of leaving it waiting. A power cut no longer damages the list of signed-in accounts.
 
 ### Improved
-- **The Docker (VPS) version is about a third smaller.** Claude Code no longer comes inside it: the first time NAOTA starts after this update, it downloads Claude Code from Anthropic's official source. That takes a few minutes and needs the network. Your Claude sign-in is kept. Meanwhile, messages to Claude and scheduled work wait, then carry on by themselves. If the download fails halfway, NAOTA tries again on its own.
+- **The Docker (VPS) version is about a third smaller, and please read this before you press Update.** Claude Code no longer comes inside it: on the first start NAOTA downloads it from Anthropic's official source, which takes a few minutes and needs about 800 MB of free disk space. The server must be able to reach `registry.npmjs.org` or `downloads.claude.ai`; if both are blocked, Claude cannot be used until you open the network or follow the steps on the Claude Code card of the Models page. Your Claude sign-in is kept.
+- **Scheduled work is not lost while Claude is on its way.** Reminders, Kanban jobs and loops that need Claude step back and run by themselves once it is installed, each one once, and NAOTA tells you one time. Work that does not use Claude runs on time as usual.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
 - **Hear a ChatGPT Live voice on your own ChatGPT plan.** The first time you listen to each voice, ChatGPT reads one short sentence, which counts on your plan as a very short call. The browser keeps it, so listening again uses nothing. If ChatGPT is not signed in or the plan is used up, NAOTA says so.
 - **NAOTA now learns in smaller steps.** In each round it tries up to three fixes one after the other, each changing one thing, and keeps a fix only when it scores higher. Before, it wrote two versions and merged them. Earlier results can still be opened.
-- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.** The permission level on the Connections page always matches what NAOTA really allows.
-- **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
+- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.**
+- **The permission level on the Connections page always matches what NAOTA really allows.** A connection without a level follows the default of its service, usually View only. If a job says it may not write after this update, open the Connections page, click the account name and choose Edit access.
+- **The Zalo tool moves to version 1.13.2.** Accounts stay signed in, with no QR code to scan again.
 
 ### Security
-- **Strangers can no longer run commands on your own channels.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, somebody you had not allowed could still type commands such as /memory or /tasks and see your data. Now they only get a code to ask for access, and the files and voice notes they send are not downloaded. People you allowed, and the bots that answer customers, work as before.
-- **Deleting a chat deletes that chat only.** An odd chat id could once wipe the settings of the whole machine; that is now blocked.
+- **More dangerous commands are blocked while coding**, such as wiping a disk or a system folder, on Windows, Mac and Linux.
+- **Only a person pressing Update can put a new version on the machine.** Scheduled jobs, Kanban jobs and assistants now only say that a new version is out and where to press; they can no longer update by themselves.
+
+## [1.174.1] - 2026-12-23
+### Security
+- **A Gmail connection at Drafts only can no longer send real mail.** Sending, replying, forwarding, trashing and marking spam now run only at Can do everything. The text on the Gmail card is corrected too.
+- **Google Ads at View only can no longer change negative keywords.** Any tool Google adds later also needs Can do everything until NAOTA has checked it.
+- **Google Keep, Search Console, NotebookLM, Google Sheets and Google Workspace were checked tool by tool** against their makers' own lists. Removing a site from Search Console, replacing a whole Keep list, publishing a Google Form and scheduling Apps Script now need Can do everything.
+- **A tool NAOTA does not know is no longer treated as read-only.** That goes for every connection, including the ones you add yourself.
+- **A tool with a word like send, reply, delete, pay or publish in its name always needs Can do everything**, unless NAOTA has checked that very tool.
+- **Slack, WhatsApp, Discord, Lark and your own Zalo bot turn strangers away at the door.** Commands, files and voice notes from someone you have not allowed are never read. They only get a code for you to approve.
+- **Every chat keeps a folder of its own.** Deleting a chat cannot touch any other NAOTA data.
+- **Customer bots on Grok Build answer in text only**, except bots you gave Full power. At every other level Grok cannot open files, run commands or use the web on your machine.
+- **When Grok on your machine is too old, bots move to another connected model by themselves**, and your inbox asks you to update Grok. With no other model connected, customers get no answer until you do.
+- **An HTML preview only takes pictures, sound, fonts, CSS and JS** from the same top folder as the page or from the attachments folder. A page someone else sent you gets none of your files. A line above the preview names whatever was left out. Share links of pages in inbox or memory follow the same rule: if the page is yours, move it to another folder and share it again.
+
+### Improved
+- **When a level blocks something, NAOTA says exactly where to change it:** the Connections page, click the account name, choose Edit access.
+
+### You may have to click once
+- **To let NAOTA send real Gmail mail**: raise the Gmail connection to Can do everything. The same goes for changing Google Ads negative keywords.
+- **A connection you added yourself is at View only and no longer reads data**: raise it to Drafts only. If a background job or customer bot at the read-only level needs data from it, raise that job or bot.
+- **A connection from the Store says it may not read**: update that pack in the Store first. Raise its level only if that does not help.
 
 ## [1.174.0] - 2026-12-22
 ### Added

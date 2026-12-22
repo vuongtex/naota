@@ -8,7 +8,7 @@
 
 Made by **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https://naota.vuong.ai)
 
-Built by Hoàng Ngọc Vương; code written with AI (Claude).
+Built by Hoàng Ngọc Vương; code written with AI (Claude). It includes some open-source code used as its licences allow, listed in [LICENSE](LICENSE).
 
 [![GitHub stars](https://img.shields.io/github/stars/vuongtex/naota?style=flat&logo=github&label=stars)](https://github.com/vuongtex/naota/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/vuongtex/naota?color=f97316)](https://github.com/vuongtex/naota/commits/main)

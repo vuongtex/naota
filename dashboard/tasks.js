@@ -1479,9 +1479,10 @@
 		await refreshData();
 		draw();
 		queuePoll();
+		// `waiting`: the job had not started, and the server says what became of it.
 		if (okMsg)
 			notify(
-				okMsg,
+				(rec && rec.waiting && rec.message) || okMsg,
 				undo
 					? () => {
 							Promise.resolve(undo(rec))

@@ -55,6 +55,7 @@ import claude_cli, codex_models   # noqa: F401,E401,E402  (read as main.<name>)
 import config as cfgmod  # noqa: E402
 import chat_jobs  # noqa: F401,E402
 import cli_autoinstall  # noqa: E402
+import grok_text_only  # noqa: E402
 from update_state import (  # noqa: E402,F401
     ver_tuple as _ver_tuple, ver_newer as _ver_newer, read_state as _read_update_state,
     write_state as _write_update_state, record_boot_version as _record_boot_version,
@@ -3106,6 +3107,16 @@ def _draft_order_bell(text, cid):
                            label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
 
 
+def _claude_install_notice(text):
+    """The notices about jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
+    asyncio.get_running_loop().create_task(_notify_owner(
+        "", text, kind="system", source="reminder", level="act",
+        label=localefmt.chu("Đang đợi Claude Code", "Waiting for Claude Code")))
+
+
+cli_autoinstall.tell_owner = _claude_install_notice
+
+
 def _morning_report_notice(text, day):
     return _notify_owner("", text, kind="system", source="reminder",
                          label=localefmt.chu("Báo cáo sáng", "Morning report"))
@@ -3261,7 +3272,6 @@ from routes.app_update import host_platform as _host_platform  # noqa: E402,F401
 from routes.app_update import is_git_checkout as _is_git_checkout  # noqa: E402,F401
 from routes.app_update import latest_remote_version as _latest_remote_version  # noqa: E402,F401
 from routes.app_update import read_version as _read_version  # noqa: E402,F401
-from routes.app_update import self_upgrade_start as _self_upgrade_start  # noqa: E402,F401
 from routes.app_update import self_upgrade_versions as _self_upgrade_versions  # noqa: E402,F401
 from routes.app_update import watchtower_no_update_reason as _watchtower_no_update_reason  # noqa: E402,F401
 from routes.app_update import watchtower_post as _watchtower_post  # noqa: E402,F401
@@ -3313,11 +3323,7 @@ def _update_git_checkout(mode, current, newest):
     return {"ok": True, "mode": mode, "message": started}
 
 
-self_upgrade.wire(
-    start=_self_upgrade_start,
-    versions=_self_upgrade_versions,
-    turn_busy=luot_dang_chay.has_turn,
-)
+self_upgrade.wire(versions=_self_upgrade_versions)
 
 
 # Start with Windows (autostart): an HKCU Run entry that runs start-naota.vbs through wscript
@@ -4375,8 +4381,8 @@ def _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried):
 
     Reasons to move: the plan is out of quota, the card lost its sign-in, the provider stays overloaded. A customer
     bot moves on quota or overload only when the owner turned on `quota_fallback` for it (the same bot record, so its
-    Agent and access level follow); a lost sign-in always moves it, since its model cannot answer anyone until the
-    owner signs in again."""
+    Agent and access level follow); a lost sign-in or a Grok too old to be held to text always moves it, since its
+    model cannot answer anyone until the owner acts."""
     failed_account = _tg_turn_account(sess, prov)
     bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)
     reason = ""
@@ -4384,6 +4390,9 @@ def _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried):
         reason = "quota"
     elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=failed_account):
         reason = "signin"
+    elif bot and prov == "grok-cli" and grok_text_only.is_outdated_notice(out):
+        grok_text_only.tell_owner_outdated()
+        reason = "outdated"
     elif bot_may_hop and _tg_busy_out(out):
         reason = "overload"
     if reason:

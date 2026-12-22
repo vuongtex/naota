@@ -132,7 +132,7 @@ check(
     'listing: execute_sql is a read on the locked server',
     classify(pinned, 'execute_sql', None) == 'read',
 )
-check('listing: still a write elsewhere', classify(other, 'execute_sql', None) == 'write')
+check('listing: danger elsewhere, it runs any SQL', classify(other, 'execute_sql', None) == 'danger')
 for label, args, expected in (
     ('call: a SELECT is a read', {'query': 'select 1'}, 'read'),
     ('call: a write stays a write', {'query': 'delete from t'}, 'write'),

@@ -40,7 +40,7 @@ def expect(name, cond, detail=''):
         failures.append(name)
 
 
-if os.name == 'nt' or not all(map(shutil.which, ('node', 'npm', 'flock', 'timeout'))):
+if os.name == 'nt' or not all(map(shutil.which, ('node', 'npm', 'flock', 'timeout', 'curl'))):
     if os.name != 'nt' and os.environ.get('CI'):
         print('FAIL this test needs node, npm and flock on CI')
         raise SystemExit(1)
@@ -92,6 +92,7 @@ for version in (OLD, NEW, NEWER):
 
 class Registry(http.server.BaseHTTPRequestHandler):
     mode = 'ok'  # ok | lost (the program 404s) | slow (it stalls) | off
+    direct = False  # does downloads.claude.ai answer?
     downloads = []
     latest = NEW
 
@@ -105,8 +106,26 @@ class Registry(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         return self.wfile.write(body)
 
+    def release(self, parts):
+        if not Registry.direct:
+            self.connection.close()
+            return
+        body = f'#!/bin/sh\necho "{parts[0]} (Claude Code)"\n'.encode()
+        if parts == ['latest']:
+            self.reply(NEW.encode(), 'text/plain')
+        elif parts[-1] == 'manifest.json':
+            told = '0' * 64 if Registry.direct == 'tampered' else hashlib.sha256(body).hexdigest()
+            platforms = {name: {'checksum': told} for name in ('linux-x64', 'linux-arm64')}
+            self.reply(json.dumps({'platforms': platforms}).encode(), 'application/json')
+        else:
+            Registry.downloads.append('direct ' + parts[0])
+            self.reply(body)
+
     def do_GET(self):
         path = self.path.replace('%2f', '/').replace('%2F', '/')[1:]
+        if path.startswith('releases/'):
+            self.release(path.split('/')[1:])
+            return
         if Registry.mode == 'off':
             self.connection.close()
             return
@@ -164,7 +183,10 @@ class Container:
         self.volume = volume or Path(workdir) / 'data' / 'home'
         tools = self.root / 'tools'
         tools.mkdir()
-        (tools / 'curl').write_text('#!/bin/sh\nexit 6\n')  # agy and grok are not under test
+        # agy and grok are not under test: only this file's own server can be reached.
+        (tools / 'curl').write_text(
+            f'#!/bin/sh\ncase "$*" in *127.0.0.1*) exec {shutil.which("curl")} "$@" ;; esac\nexit 6\n'
+        )
         (tools / 'curl').chmod(0o755)
         self.env = {
             'HOME': str(self.home),
@@ -184,6 +206,9 @@ class Container:
             'npm_config_fetch_retries': '0',
             'NAOTA_CLAUDE_CLI_VERSION': pin,
             'NAOTA_CLAUDE_RETRY_DELAYS': retries,
+            # Anthropic's own download host, also served here; closed unless a scene opens it.
+            'NAOTA_CLAUDE_RELEASES': f'http://127.0.0.1:{PORT}/releases',
+            'NAOTA_CLAUDE_CHECK_PAUSE': '0',
             **extra,
         }
         entry = str(ROOT / 'docker' / 'entrypoint.sh')
@@ -211,6 +236,10 @@ class Container:
             time.sleep(0.1)
         return self.state()
 
+    def note(self):
+        """The whole state line: word, time, start, reason, hosts."""
+        return (self.volume / '.cli-auto-install' / 'claude').read_text().split()
+
     def says(self):
         """What `claude --version` answers on this container's PATH; '' when it does not run."""
         done = subprocess.run(
@@ -228,7 +257,7 @@ class Container:
 
 @contextlib.contextmanager
 def scene():
-    Registry.mode = 'ok'
+    Registry.mode, Registry.direct = 'ok', False
     Registry.downloads.clear()
     boxes = []
     with TemporaryDirectory() as workdir:
@@ -333,6 +362,100 @@ with scene() as (work, start):
     expect('the download cache is gone once the version is proven', not leftovers, leftovers)
     shared = volume / '.npm' / '_cacache'
     expect('... and nothing went into the shared npm cache', not shared.exists())
+
+# ---- npm cannot be reached ----
+with scene() as (work, start):
+    Registry.mode = 'off'
+    box = start(OLD)
+    word, _, _, why, hosts = (box.settled(), box.note())[1]
+    expect('nothing reachable: the reason and both addresses are written down', (word, why) == ('failed', 'network') and hosts.count('127.0.0.1') == 2, box.note())
+    Registry.direct = 'tampered'
+    box = start(OLD)
+    expect('a file that does not match the published checksum is refused', box.settled() == 'failed' and not versions_kept(box.volume), box.note())
+    Registry.direct = True
+    box = start(OLD)
+    expect("npm out of reach: the same version comes from Anthropic's own host", (box.settled(), box.says()) == ('ok', OLD), box.note())
+    expect('... once', Registry.downloads.count('direct ' + OLD) == 2, Registry.downloads)
+with scene() as (work, start):
+    mirror = f'http://user:secret@127.0.0.1:{PORT}/'
+    box = start(OLD, npm_config_registry='http://127.0.0.1:9/', NAOTA_NPM_REGISTRY=mirror)
+    expect('NAOTA_NPM_REGISTRY is used', (box.settled(), box.says()) == ('ok', OLD), box.note())
+    Registry.mode = 'off'
+    box = start(NEW, npm_config_registry='http://127.0.0.1:9/', NAOTA_NPM_REGISTRY=mirror)
+    box.settled()
+    expect('... and its password never reaches the state file', 'secret' not in ' '.join(box.note()), box.note())
+
+# ---- A busy server: `claude --version` fails once, or takes too long ----
+FLAKY = """#!/bin/sh
+if [ -e "{mark}" ]; then {trouble}; fi
+echo "{version} (Claude Code)"
+"""
+with scene() as (work, start):
+    box = start(OLD)
+    box.settled()
+    box.kill()
+    program = box.volume / '.naota-claude' / 'versions' / OLD / 'bin' / 'claude'
+    mark = work / 'trouble'
+    Registry.mode = 'off'
+    program.unlink()
+    program.write_text(FLAKY.format(mark=mark, trouble=f'rm "{mark}"; exit 1', version=OLD))
+    program.chmod(0o755)
+    mark.touch()
+    box = start(OLD)
+    expect('one failed answer does not cost a good version', (box.settled(), box.says()) == ('ok', OLD), box.note())
+    box.kill()
+    program.write_text(FLAKY.format(mark=mark, trouble='sleep 30', version=OLD))
+    mark.touch()
+    box = start(OLD, NAOTA_CLAUDE_CHECK_LIMITS='1 1')
+    box.settled()
+    mark.unlink()
+    expect('a version that is only slow stays in use', box.says() == OLD, box.note())
+    box.kill()
+    # An earlier build could take the mark away from a good version: it is asked again, offline.
+    (program.parent.parent / '.verified').unlink()
+    box = start(OLD)
+    expect('a version without its mark is proven again, with no network', (box.settled(), box.says()) == ('ok', OLD), box.note())
+    box.kill()
+    Registry.mode = 'ok'
+    broken = box.volume / '.naota-claude' / 'versions' / '2.1.399'
+    (broken / 'bin').mkdir(parents=True)
+    box = start(OLD)
+    box.settled()
+    expect('a leftover folder that holds no working version is cleaned away', wait_for(lambda: not broken.exists()), versions_kept(box.volume))
+
+# ---- Not enough room ----
+with scene() as (work, start):
+    huge = str(10**9)
+    box = start(OLD, NAOTA_CLAUDE_NEED_NPM_MB=huge, NAOTA_CLAUDE_NEED_FILE_MB=huge)
+    box.settled()
+    word, _, _, why, numbers = box.note()
+    need, _, free = numbers.partition(',')
+    expect('no room: nothing is downloaded', word == 'failed' and why == 'nospace' and not Registry.downloads, box.note())
+    expect('... and the numbers are written down', need == huge and free.isdigit(), numbers)
+    Registry.direct = True
+    box = start(OLD, NAOTA_CLAUDE_NEED_NPM_MB=huge, NAOTA_CLAUDE_NEED_FILE_MB='1')
+    expect('room for the single file only: that way is taken', (box.settled(), box.says()) == ('ok', OLD), box.note())
+with scene() as (work, start):
+    # A network drive whose `df` always says 0 MB free.
+    odd = work / 'odd'
+    odd.mkdir()
+    (odd / 'df').write_text('#!/bin/sh\necho Filesystem\necho "//nas/share 0 0 0 0% /data"\n')
+    (odd / 'df').chmod(0o755)
+    box = start(OLD, PATH=f'{odd}:{NODE_BIN}:/usr/bin:/bin')
+    expect('a drive that reports 0 MB free but takes a file is not full', box.settled() == 'ok', box.note())
+    (odd / 'dd').write_text('#!/bin/sh\nexit 1\n')
+    (odd / 'dd').chmod(0o755)
+    box = start(NEW, PATH=f'{odd}:{NODE_BIN}:/usr/bin:/bin')
+    box.settled()
+    expect('... a drive that takes nothing is', box.note()[3] == 'nospace', box.note())
+with scene() as (work, start):
+    box = start(OLD)
+    box.settled()
+    Registry.mode = 'lost'
+    box = start(NEW)
+    box.settled()
+    left = [name for name in ('.npm-cache', '.staging') if (box.volume / '.naota-claude' / name).exists()]
+    expect('a failed download gives its space back at once', not left, left)
 
 # ---- A native install of the owner's ----
 with scene() as (work, start):

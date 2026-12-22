@@ -88,6 +88,15 @@ For the Claude engine, Naota runs Claude Code with a **long-lived token** from t
 
 **The card says "Claude Code ... is too old"**, or sign-in never completes even though the code was right: the Claude Code on the machine is older than 2.1.126. Press **Link Claude** and Naota updates it before giving you the link (1 to 2 minutes). If the card says the update failed, open a terminal on the machine that runs Naota (PowerShell on Windows), run `claude update` (if it was installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then press **Link Claude** again. On the Docker build, update Naota: a new image pins a newer Claude Code, and the container installs that version when it starts.
 
+**Docker: the card says the server cannot reach `registry.npmjs.org`, or that the disk is nearly full.** Since version 1.175.0 the Docker image does not carry Claude Code, so the container has to download it once and needs about 800 MB of free space. On a server whose outgoing network is blocked, pick one:
+
+- Let the server reach `https://registry.npmjs.org` or `https://downloads.claude.ai`. One of the two is enough.
+- With an internal npm mirror, set `NAOTA_NPM_REGISTRY`. Behind a proxy, set `HTTPS_PROXY`. Add the line under `environment` of the Naota service in the compose file, then run `docker compose up -d` again.
+- Download the Linux `claude` file on another machine, mount it into the container, for example `- ./claude:/opt/claude:ro` under `volumes`, and set `NAOTA_CLAUDE_BIN=/opt/claude`.
+- Use another brain (ChatGPT, an API key...) on the **Models** page meanwhile.
+
+The Claude sign-in is kept. Scheduled work that needs Claude is kept too and runs once Claude is installed.
+
 If a machine still uses the old sign-in, the card shows a **Move to a long-lasting token** button. Press it so work is not interrupted. Naota stores the token, encrypted, in its own settings, so updates do not remove it. See also [Models and engines](10-models-and-engines.md).
 
 **The token is about to expire, or has expired.** Anthropic makes each token valid for one year. The Claude Code card always shows the expiry date and turns amber in the last two weeks; from one week before, Naota puts one notice a day in the bell. Press **Make a new token** on the card and sign in to claude.ai again for another year.

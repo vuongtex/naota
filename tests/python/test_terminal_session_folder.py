@@ -2,9 +2,8 @@
 
     python tests/run.py terminal_session_folder      (offline)
 
-The chat id comes from the address of the request. As ".." it named the state folder of the server, so
-deleting that "chat" deleted settings, sign-ins and history. Folders that already exist must keep their
-names, or the terminal of an old chat would forget where it was.
+The chat id comes from the address of the request, so it must never name any other folder. Folders that
+already exist must keep their names, or the terminal of an old chat would forget where it was.
 """
 
 from _paths import SERVER  # noqa: F401

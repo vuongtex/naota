@@ -6,24 +6,50 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
-## [1.175.0] - 2026-12-22
+## [1.175.0] - 2026-12-23
 ### Sửa lỗi
 - **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
+- **Nút "Quay lại mốc này" khi viết mã không còn làm mất file.** NAOTA cất tình trạng hiện tại trước rồi mới trả lại. File nào không trả lại an toàn được thì để yên, kèm tên và lý do. File đang được chương trình khác mở vẫn dùng tiếp được, còn cơ sở dữ liệu đang chạy thì NAOTA không đụng vào và nói rõ lý do.
+- **NAOTA không sửa nhầm chỗ trong file nữa.** Đoạn cần sửa không khớp đúng thì NAOTA dừng lại và chỉ ra đoạn gần giống nhất, thay vì đoán.
 - **Nút Xoá cuộc chat Zalo giờ xoá thật bên Zalo.** NAOTA vẫn hỏi lại trước khi xoá. Chỗ nào Zalo chưa cho xoá thì NAOTA nói rõ lý do và nên làm gì.
+- **Đọc lại tin và ảnh trong nhóm Zalo chạy được trở lại.** Zalo đổi cách lấy tin nên lệnh này hỏng một thời gian. Tin nhóm đọc được tính từ lúc bạn nối Zalo ở đây; tin trước đó Zalo không cho lấy, và NAOTA nói rõ khi có thể còn thiếu.
 - **Nhóm Zalo vừa vào giờ hiện đúng tên**, không còn là một dãy số cho tới lần khởi động sau.
 - **Bấm từ chối lúc quét mã QR đăng nhập Zalo thì dừng ngay**, không đứng chờ nữa. Máy tắt ngang vì mất điện cũng không làm hỏng danh sách tài khoản đã đăng nhập.
 
 ### Cải thiện
-- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba.** Claude Code không còn nằm sẵn bên trong: lần đầu bật sau khi cập nhật, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút và cần có mạng. Đăng nhập Claude của bạn vẫn giữ nguyên. Trong lúc đó, tin nhắn cho Claude và việc đã hẹn giờ đứng đợi rồi tự chạy tiếp. Tải hỏng giữa chừng thì NAOTA tự thử lại.
+- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba, và đọc kỹ dòng này trước khi bấm Cập nhật.** Claude Code không còn nằm sẵn bên trong: lần đầu bật lại, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút, cần khoảng 800 MB trống trên ổ đĩa. Máy chủ phải ra được `registry.npmjs.org` hoặc `downloads.claude.ai`; cả hai đều bị chặn thì Claude chưa dùng được cho tới khi bạn mở mạng, hoặc làm theo hướng dẫn trên thẻ Claude Code ở trang Chọn Models. Đăng nhập Claude của bạn vẫn giữ nguyên.
+- **Việc hẹn giờ không bị mất trong lúc đợi Claude.** Nhắc việc, việc Kanban và vòng lặp cần Claude thì lùi lại rồi tự chạy khi cài xong, mỗi việc một lần, và NAOTA báo bạn một lần. Việc không dùng Claude chạy đúng giờ như thường.
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
 - **Nghe thử giọng ChatGPT Live bằng chính gói ChatGPT của bạn.** Lần nghe đầu của mỗi giọng, ChatGPT đọc một câu ngắn và tính vào gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu đó nên nghe lại không tốn nữa. Chưa đăng nhập ChatGPT hay hết lượt thì NAOTA nói rõ.
 - **NAOTA tự học theo từng bước nhỏ hơn.** Mỗi vòng, NAOTA thử lần lượt tối đa ba cách sửa, mỗi lần chỉ sửa một chỗ, cách nào điểm cao hơn mới giữ. Trước đây NAOTA viết hai bản rồi trộn lại. Kết quả các lần cũ vẫn xem được.
-- **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.** Mức quyền hiện trên trang Kết nối cũng luôn đúng với mức NAOTA thật sự cho phép.
-- **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
+- **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.**
+- **Mức quyền hiện trên trang Kết nối dữ liệu luôn đúng với mức NAOTA thật sự cho phép.** Kết nối nào chưa có mức quyền thì theo mức mặc định của dịch vụ đó, thường là Chỉ xem. Nếu sau khi cập nhật một việc báo không được ghi, bạn mở trang Kết nối dữ liệu, bấm tên tài khoản, chọn Sửa quyền.
+- **Công cụ Zalo lên bản 1.13.2.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
 ### Bảo mật
-- **Người lạ không còn gõ lệnh được vào kênh riêng của bạn.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được bạn cho phép vẫn gõ được lệnh như /memory, /tasks và xem được dữ liệu. Giờ họ chỉ nhận một mã để xin phép. Tệp và tin thoại họ gửi cũng không bị tải về. Người bạn đã cho phép và bot trả lời khách dùng y như cũ.
-- **Xoá một cuộc chat chỉ xoá đúng cuộc chat đó.** Một mã chat lạ từng có thể làm mất dữ liệu cài đặt của cả máy, giờ đã chặn.
+- **Chặn thêm nhiều lệnh nguy hiểm khi viết mã**, như xoá sạch ổ đĩa hay thư mục hệ thống, trên cả Windows, Mac và Linux.
+- **Chỉ có người bấm nút Cập nhật mới đưa được bản mới vào máy.** Việc hẹn giờ, việc Kanban hay trợ lý chỉ báo có bản mới và chỉ bạn bấm ở đâu, không tự cập nhật được nữa.
+
+## [1.174.1] - 2026-12-23
+### Bảo mật
+- **Kết nối Gmail ở mức Viết nháp không còn gửi được thư thật.** Gửi, trả lời, chuyển tiếp, bỏ vào thùng rác và báo thư rác giờ chỉ chạy ở mức Được làm hết. Chữ giới thiệu trên thẻ Gmail cũng được viết lại cho đúng.
+- **Google Ads ở mức Chỉ xem không còn đổi được từ khoá phủ định.** Tool nào Google thêm về sau, NAOTA cũng xếp vào mức Được làm hết cho tới khi kiểm xong.
+- **Google Keep, Search Console, NotebookLM, Google Sheets và Google Workspace được rà lại từng tool** theo danh sách của chính bên làm ra. Xóa trang khỏi Search Console, thay cả danh sách trong Keep, đăng Google Form và hẹn giờ Apps Script giờ phải ở mức Được làm hết.
+- **Tool mà NAOTA chưa biết thì không còn được coi là chỉ đọc.** Kết nối nào cũng vậy, kể cả kết nối bạn tự thêm.
+- **Tool có chữ gửi, trả lời, xóa, trả tiền, đăng bài... trong tên luôn cần mức Được làm hết**, trừ khi NAOTA đã kiểm đúng tool đó.
+- **Slack, WhatsApp, Discord, Lark và bot Zalo của riêng bạn chặn người lạ ngay từ cửa.** Người chưa được bạn cho phép thì lệnh, tệp và ghi âm của họ không được đọc tới, họ chỉ nhận mã để bạn duyệt.
+- **Mỗi cuộc chat luôn có thư mục riêng của nó.** Xóa một cuộc chat không thể đụng tới dữ liệu khác của NAOTA.
+- **Bot khách chạy bằng Grok Build chỉ trả lời bằng chữ**, trừ bot bạn đã mở Toàn quyền. Ở các mức còn lại, Grok không mở được file, không chạy lệnh, không lên web trên máy bạn.
+- **Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối**, và báo vào hộp thư để bạn cập nhật Grok. Không có model nào khác thì khách chưa nhận được câu trả lời.
+- **Xem thử trang HTML chỉ lấy ảnh, tiếng, kiểu chữ, CSS và JS** ở cùng thư mục lớn với trang hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được tệp nào của bạn. Thiếu tệp nào, có một dòng nói rõ ngay phía trên. Link chia sẻ của trang nằm trong inbox hay memory cũng theo luật này: trang của bạn thì chuyển sang thư mục khác rồi chia sẻ lại.
+
+### Cải thiện
+- **Lúc bị chặn quyền, NAOTA chỉ đúng chỗ để mở:** trang Kết nối dữ liệu, bấm vào tên tài khoản, chọn Sửa quyền.
+
+### Bạn có thể phải bấm một lần
+- **Muốn NAOTA gửi thư Gmail thật**: nâng kết nối Gmail lên Được làm hết. Muốn NAOTA sửa từ khoá phủ định Google Ads cũng vậy.
+- **Kết nối bạn tự thêm đang ở mức Chỉ xem mà không đọc được dữ liệu nữa**: nâng lên Viết nháp. Việc nền hay bot khách đang ở mức Chỉ đọc mà cần dữ liệu từ kết nối đó thì nâng mức của việc hay bot ấy.
+- **Kết nối cài từ Kho mà báo thiếu quyền đọc**: vào Kho, cập nhật gói đó lên bản mới trước. Vẫn thiếu thì mới nâng mức quyền.
 
 ## [1.174.0] - 2026-12-22
 ### Thêm mới

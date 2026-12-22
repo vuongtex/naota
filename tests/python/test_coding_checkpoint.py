@@ -112,7 +112,7 @@ check('a file the model created is removed', not (project / 'moi.py').exists())
 check('a deleted file is restored', (project / 'b.py').read_text() == 'B1\n')
 check(
     'a file the user created after the model last worked is kept',
-    user_file.exists() and 'nguoi.py' in undo['giu_nguyen'],
+    user_file.exists() and any(kept.startswith('nguoi.py (') for kept in undo['giu_nguyen']),
 )
 check('the state is snapshotted before undoing', bool(undo['moc_truoc_khi_hoan_tac']))
 

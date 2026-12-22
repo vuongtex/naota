@@ -383,6 +383,8 @@ def _grok_sub_stream(model, messages, reasoning='off', *, brain=None, tag='chat'
     root = host._brain_root(brain) if brain else None
     grok = grok_cli.GrokCLI(cwd=root, tag=tag, model=model or None, instructions=system_text)
     grok.mode = mode or 'suggest'
+    # Without a brain nothing here needs a tool, and the words may be a customer's: text only.
+    grok.text_only = not brain
     if brain:
         host._apply_grok_hub(grok, host._brain_root(brain), mode=mode)
     return _cli_turn_events(grok, host._cli_do_sau_khac(grok, grok_cli, reasoning, prompt), model)

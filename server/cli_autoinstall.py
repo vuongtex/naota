@@ -3,7 +3,9 @@
 `docker/entrypoint.sh` installs Claude Code (`claude`), Antigravity CLI (`agy`) and Grok Build
 (`grok`) in the background when they are missing. None of the three may be redistributed inside a
 public image. For each one it leaves a single line in `<NAOTA_HOME_PERSIST>/.cli-auto-install/<bin>`:
-a word and a Unix time, and for Claude Code also when this install began and why it is stuck.
+a word and a Unix time, and for Claude Code also when this install began, why the last attempt
+failed (network, refused, cert, nospace, nowrite, other) and which hosts it could not
+use (for nospace: the MB needed and the MB free).
 
   installing  under way (Claude Code refreshes the time every 30 s while it is)
   ok          there, and for Claude Code: `claude --version` answered with the wanted version
@@ -26,8 +28,6 @@ import pathlib
 # manual command again.
 STUCK_AFTER_S = 900
 
-# How long the scheduler holds its rounds for a first Claude Code download (see claude_on_its_way).
-HOLD_JOBS_S = 300
 # How long one Claude turn waits for it (claude_install_wait). NAOTA_CLAUDE_INSTALL_WAIT_S changes it.
 WAIT_FOR_CLAUDE_S = 1200
 
@@ -74,10 +74,27 @@ def state(cli_name: str) -> str:
     return ''
 
 
+def _field(cli_name: str, index: int) -> str:
+    value = (_status_fields(cli_name)[index : index + 1] or [''])[0]
+    return '' if value == '-' else value
+
+
 def reason(cli_name: str) -> str:
-    """'nowrite' when the /data volume refuses writes, else ''."""
-    fields = _status_fields(cli_name)
-    return 'nowrite' if fields[3:4] == ['nowrite'] else ''
+    """Why the last attempt failed, one of the words above; '' when none did."""
+    return _field(cli_name, 3)
+
+
+def blocked_hosts(cli_name: str) -> str:
+    """The hosts the container could not download from, ready to show: "a, b"."""
+    return _field(cli_name, 4).replace(',', ', ')
+
+
+def space(cli_name: str) -> tuple[int, int]:
+    """(MB needed, MB free) when the reason is 'nospace', else (0, 0)."""
+    if reason(cli_name) != 'nospace':
+        return 0, 0
+    need, _, free = _field(cli_name, 4).partition(',')
+    return int(_number(need)), int(_number(free))
 
 
 def claude_there() -> bool:
@@ -91,19 +108,10 @@ def claude_missing_yet() -> bool:
     return state('claude') == 'installing' and not claude_there()
 
 
-def claude_on_its_way() -> bool:
-    """True while the container is still downloading its first Claude Code (no binary yet).
-
-    The first start of an image without Claude Code has a short gap before the download ends. The
-    scheduler skips its rounds meanwhile, so a due reminder or loop runs a little late instead of
-    failing with "Claude Code is not installed". Bounded by HOLD_JOBS_S, counted from the start of
-    the install: a slow download never stops the work of someone whose brain is not Claude. Work
-    that does need Claude after that waits inside its own turn (claude_install_wait)."""
-    fields = _status_fields('claude')
-    if state('claude') != 'installing' or len(fields) < 2:
-        return False
-    began = _number(fields[2]) if len(fields) > 2 else _number(fields[1])
-    return time.time() - began <= HOLD_JOBS_S and not claude_there()
+def claude_pending() -> bool:
+    """True when there is no Claude Code and the container goes on trying to get it: during the
+    install, and between the hourly attempts after a failed one. "Not there yet", never "not there"."""
+    return state('claude') in ('installing', 'failed') and not claude_there()
 
 
 def claude_wait_s() -> float:
@@ -111,9 +119,74 @@ def claude_wait_s() -> float:
     return _number(raw) if raw.replace('.', '', 1).isdigit() else float(WAIT_FOR_CLAUDE_S)
 
 
-def extra_time_s() -> float:
-    """Added to a job's own time limit, so waiting for the install does not use it up."""
-    return claude_wait_s() if claude_missing_yet() else 0.0
+# Reminders, Kanban jobs and loops that need Claude Code step aside and come back after these many
+# minutes, the last one repeated. Capped low: the work should start soon after Claude arrives, and an
+# attempt without Claude costs nothing.
+_COME_BACK_MIN = (2, 5, 10, 15)
+
+
+def come_back_s(times_put_off: int) -> float:
+    return 60.0 * _COME_BACK_MIN[min(max(0, int(times_put_off)), len(_COME_BACK_MIN) - 1)]
+
+
+# Set by main: sends one sentence to the owner.
+tell_owner = None
+# What the owner has been told since this server started: that work waits, and each reason why the
+# install gave up.
+_told: set[str] = set()
+
+
+def put_off(times_put_off: int) -> float:
+    """A job stepped aside because Claude Code is not there yet: the seconds until its next try. The
+    owner hears that work is waiting once for all jobs together, not once per job and try, and once
+    more when the install gives up, because only then is there a reason and something to do."""
+    stuck = 'stuck: ' + reason('claude') if state('claude') == 'failed' else ''
+    news = stuck or 'waiting'
+    if news not in _told:
+        _told.update((news, 'waiting'))
+        try:
+            if tell_owner is not None:
+                tell_owner(stuck_text() if stuck else put_off_text())
+        except Exception as exc:  # noqa: BLE001 - a notice must never cost the job
+            print(f'[claude install] owner notice failed: {type(exc).__name__}: {exc}')
+    return come_back_s(times_put_off)
+
+
+def blocked_text() -> str:
+    """What stands in the way and what the owner can do, or '' while nothing failed."""
+    import localefmt
+
+    why, hosts = reason('claude'), blocked_hosts('claude') or 'registry.npmjs.org'
+    if not why:
+        return ''
+    if why == 'nospace':
+        need, free = space('claude')
+        return localefmt.chu(
+            f'Ổ đĩa của máy chủ gần đầy: cần khoảng {need} MB trống, hiện còn {free} MB. Dọn bớt chỗ rồi khởi động lại Naota.',
+            f'The disk of the server is nearly full: about {need} MB must be free, {free} MB is left. Free some space, then restart Naota.',
+        )
+    if why == 'nowrite':
+        return localefmt.chu(
+            'Naota không ghi được vào ổ /data. Kiểm tra quyền ghi của ổ đó rồi khởi động lại Naota.',
+            'Naota cannot write to the /data volume. Check that it is writable, then restart Naota.',
+        )
+    causes = {
+        'network': (f'Máy chủ không kết nối được tới {hosts}.', f'The server cannot reach {hosts}.'),
+        'refused': (f'{hosts} từ chối máy chủ này.', f'{hosts} refused this server.'),
+        'cert': (
+            f'Máy chủ không tin chứng chỉ của {hosts}, thường do proxy của công ty chen vào.',
+            f'The server does not trust the certificate of {hosts}, usually because of a company proxy.',
+        ),
+    }
+    vi, en = causes.get(why, (f'Tải từ {hosts} không xong.', f'The download from {hosts} did not finish.'))
+    return localefmt.chu(
+        vi + ' Bạn có thể: mở mạng cho máy chủ tới địa chỉ đó; đặt NAOTA_NPM_REGISTRY hoặc HTTPS_PROXY'
+        ' nếu có kho npm hay proxy riêng; đặt NAOTA_CLAUDE_BIN trỏ tới một tệp claude có sẵn;'
+        ' hoặc dùng bộ não khác ở trang Chọn Models trong lúc chờ.',
+        en + ' You can: let the server reach that address; set NAOTA_NPM_REGISTRY or HTTPS_PROXY if you'
+        ' have an npm mirror or a proxy; set NAOTA_CLAUDE_BIN to a claude file you already have;'
+        ' or use another brain on the Models page meanwhile.',
+    )
 
 
 def waiting_text() -> str:
@@ -126,17 +199,44 @@ def waiting_text() -> str:
     )
 
 
-# Both sentences of not_yet_text start with one of these; reminders and Kanban look for them.
+# Both sentences of not_yet_text start with one of these; reminders, Kanban and loops look for them.
 _NOT_YET = ('Claude Code vẫn chưa cài xong trên máy chủ', 'Claude Code is still not ready on the server')
 
 
 def not_yet_text() -> str:
-    """Why a turn that waited for the install ends without an answer."""
+    """Why a turn ends without an answer: Claude Code is not there yet."""
+    import localefmt
+
+    blocked = blocked_text()
+    return localefmt.chu(
+        _NOT_YET[0] + '. ' + (blocked or 'Naota vẫn đang tải. Bạn thử lại sau ít phút, hoặc chọn bộ não khác ở trang Chọn Models.'),
+        _NOT_YET[1] + '. ' + (blocked or 'Naota is still downloading it. Try again in a few minutes, or pick another brain on the Models page.'),
+    )
+
+
+def put_off_text() -> str:
+    """The first notice about jobs that stepped aside, while the install is still going on."""
     import localefmt
 
     return localefmt.chu(
-        _NOT_YET[0] + '. Naota vẫn đang thử tải tiếp. Bạn thử lại sau ít phút, hoặc chọn bộ não khác ở trang Chọn Models.',
-        _NOT_YET[1] + '. Naota keeps trying to download it. Try again in a few minutes, or pick another brain on the Models page.',
+        'Vài việc hẹn giờ đang đợi Claude Code cài xong trên máy chủ. Cài xong thì chúng tự chạy, mỗi việc một lần, bạn không phải làm lại.',
+        'Some scheduled work is waiting for Claude Code to be installed on the server. It runs by itself once that is done, each job once, with nothing to redo.',
+    )
+
+
+def stuck_text() -> str:
+    """The second one: the install gave up for now, why, and what the owner can do."""
+    import localefmt
+
+    return ' '.join(
+        part for part in (
+            localefmt.chu('Máy chủ chưa cài được Claude Code.', 'The server could not install Claude Code.'),
+            blocked_text(),
+            localefmt.chu(
+                'Naota vẫn tự thử lại. Việc hẹn giờ cần Claude được giữ lại, có Claude là tự chạy.',
+                'Naota keeps trying. Scheduled work that needs Claude is kept and runs once Claude is there.',
+            ),
+        ) if part
     )
 
 

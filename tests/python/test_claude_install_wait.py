@@ -30,8 +30,6 @@ import claude_cli
 import claude_sdk_engine
 import claude_warm
 import cli_autoinstall
-import reminders
-import tasks
 
 failures = []
 
@@ -49,9 +47,9 @@ found = {'path': None}
 claude_cli.find_claude_cli = lambda: found['path']
 
 
-def state(word, began=None, reason='-'):
+def state(word, reason='-', where='-'):
     now = int(time.time())
-    (folder / 'claude').write_text(f'{word} {now} {began or now} {reason}\n')
+    (folder / 'claude').write_text(f'{word} {now} {now} {reason} {where}\n')
 
 
 async def fake_run(self, prompt):
@@ -106,7 +104,11 @@ state('installing')
 expect('the engine counts as available while the install runs', engine.is_available())
 expect('a chat turn does not take the warm road then', claude_warm._cold_reason_for(engine, 'k') == 'cli_installing' or claude_warm.ineligible_reason(engine))
 state('failed')
-expect('... but not once the install gave up', not engine.is_available())
+expect('... and between two attempts after a failed one', engine.is_available())
+events = asyncio.run(collect(engine.query('hi')))
+expect('a chat then hears at once that Claude is not there yet', [e['type'] for e in events] == ['error'] and 'Claude Code' in events[0]['content'], events)
+state('off')
+expect('... but not when the install is switched off', not engine.is_available())
 (folder / 'claude').unlink()
 expect('... nor on a machine without Docker', not engine.is_available())
 
@@ -117,19 +119,78 @@ expect('the wait has a limit and ends with a plain sentence', events[-1]['type']
 gave_up = events[-1]['content']
 del os.environ['NAOTA_CLAUDE_INSTALL_WAIT_S']
 
-# ---- Who retries when the limit is reached ----
-expect('a one-time reminder is tried again later', reminders.is_transient_error(gave_up))
-expect('a Kanban job is tried again later', tasks._looks_transient(gave_up))
-expect('"not installed" stays a lasting error', not reminders.is_transient_error('Claude CLI chưa cài'))
-expect("a job's own time limit does not run out while it waits", cli_autoinstall.extra_time_s() > 0)
+expect('the sentence is recognised as "not there yet"', cli_autoinstall.is_not_yet_text(gave_up))
+expect('... and "not installed" is not', not cli_autoinstall.is_not_yet_text('Claude CLI chưa cài'))
 
-# ---- Jobs, through their own code ----
-out, err = asyncio.run(turn_while_installing(lambda: reminders._collect(engine, 'remind')))
-expect('a reminder that waited delivers its answer', (out, err) == ('ANSWER remind', ''), (out, err))
-answer, error, _tools = asyncio.run(
-    turn_while_installing(lambda: tasks.TasksFeature._query(object(), engine, 'job'))
-)
-expect('a Kanban job that waited delivers its answer', (answer, error) == ('ANSWER job', ''), (answer, error))
+# ---- What stands in the way is named, with the ways out ----
+for why, where, needles in (
+    ('network', 'registry.npmjs.org,downloads.claude.ai', ('registry.npmjs.org, downloads.claude.ai', 'NAOTA_CLAUDE_BIN', 'NAOTA_NPM_REGISTRY')),
+    ('nospace', '800,312', ('800 MB', '312 MB')),
+    ('nowrite', '-', ('/data',)),
+):
+    state('failed', reason=why, where=where)
+    told = cli_autoinstall.not_yet_text()
+    expect(f'{why}: the message is exact', all(needle in told for needle in needles), told)
+
+# ---- Stop, while a turn waits and right before it starts ----
+runs = []
+
+
+async def counted_run(self, prompt):
+    runs.append(prompt)
+    yield {'type': 'final', 'content': 'RAN'}
+
+
+async def slow_start(self, prompt):
+    await asyncio.sleep(0.6)  # connecting: not in the list of running turns yet
+    runs.append(prompt)
+    yield {'type': 'final', 'content': 'RAN'}
+
+
+async def stopped_turn(make_stream, stop_tag, arrive_first):
+    found['path'] = None
+    state('installing')
+    runs.clear()
+    turn = asyncio.create_task(collect(make_stream()))
+    await asyncio.sleep(0.2)
+    if arrive_first:
+        arrive()
+        await asyncio.sleep(0.3)
+    count = claude_cli.cancel_all(stop_tag)
+    await asyncio.sleep(0.05)
+    if not arrive_first:
+        arrive()
+    events = await turn
+    await asyncio.sleep(0.7)
+    return count, events, list(runs)
+
+
+def engine_with(run, tag):
+    # The wrapper keeps the run it was put on with; hand it another one for these scenes.
+    claude_sdk_engine.ClaudeSDK._waits_for_install = False
+    claude_sdk_engine.ClaudeSDK.query = run
+    claude_install_wait.install()
+    return claude_cli.claude_engine(system_prompt='x', cwd=home.name, tag=tag)
+
+
+# Each surface stops its turn with cancel_all and one of these tags.
+for surface, tag, stop_tag in (
+    ('web chat', 'chat:abc', 'chat:abc'),
+    ('Telegram', 'telegram:5', 'telegram:5'),
+    ('a bot', 'telegram:bot-7:99', 'telegram:bot-7:99'),
+    ('a reminder', 'reminder:r1', 'reminder:r1'),
+    ('a loop', 'loop', 'loop'),
+    ('Kanban', 'dispatch:t1:execute', 'dispatch:t1'),
+):
+    for moment, run, arrive_first in (('while it waits', counted_run, False), ('right before it starts', slow_start, True)):
+        turn_engine = engine_with(run, tag)
+        count, events, ran = asyncio.run(stopped_turn(lambda: turn_engine.query('send'), stop_tag, arrive_first))
+        expect(f'{surface}: Stop {moment} ends the turn, nothing runs later', count == 1 and not ran and events[-1].get('stopped'), (count, events, ran))
+turn_engine = engine_with(counted_run, 'chat:warm')
+count, events, ran = asyncio.run(stopped_turn(lambda: claude_warm.query(turn_engine, 'send', 'warm-key'), 'chat:warm', False))
+expect('... on the warm path of the web chat too', count == 1 and not ran, (count, events, ran))
+expect('nothing stays behind in the list of running turns', not claude_sdk_engine._ACTIVE, claude_sdk_engine._ACTIVE)
+engine = engine_with(fake_run, 'test')
 
 
 # ---- Another brain that can run goes first ----
@@ -159,12 +220,26 @@ state('installing')
 events = asyncio.run(collect(chain(engine, Other()).query('x')))
 expect('a backup brain that can run is used instead of waiting', [e.get('content') for e in events] == ['OTHER'], events)
 
-# ---- The scheduler's short hold counts from the start of the install, not from the last sign of life ----
-state('installing', began=int(time.time()) - cli_autoinstall.HOLD_JOBS_S - 5)
-expect('a long download does not hold the scheduler', not cli_autoinstall.claude_on_its_way())
-expect('... while a Claude turn still knows it is coming', cli_autoinstall.claude_missing_yet())
-state('installing')
-expect('a fresh one holds it', cli_autoinstall.claude_on_its_way())
+
+
+class Broken(Other):
+    def __init__(self, after_tool):
+        self.after_tool = after_tool
+
+    async def query(self, prompt):
+        if self.after_tool:
+            yield {'type': 'tool_call', 'name': 'send'}
+        yield {'type': 'error', 'content': 'boom'}
+
+
+def chain_error(after_tool):
+    aux_engine._SIDELINED.clear()  # both scenes use the same made-up brain
+    with claude_install_wait.may_come_back():
+        return asyncio.run(collect(chain(engine, Broken(after_tool)).query('x')))[-1]['content']
+
+
+expect('no brain ran: the job may come back', cli_autoinstall.is_not_yet_text(chain_error(False)))
+expect('another brain had already acted: the job must not run again', not cli_autoinstall.is_not_yet_text(chain_error(True)))
 
 # ---- State words ----
 for word in ('ok', 'kept', 'off', 'failed'):
@@ -190,55 +265,6 @@ expect('... and so does the chat engine', str(options.cli_path) == str(own), opt
 del os.environ['NAOTA_CLAUDE_BIN']
 new_engine()
 expect('... until it is taken away', os.environ.get('NAOTA_CLAUDE_CLI', '') != str(own))
-
-# The two waits in a row: the scheduler holds its rounds first, then a reminder that came due waits
-# inside its own turn while the rounds go on. Real ticks, real waits; only the turn is a stand-in.
-import claude_install_wait  # noqa: E402
-
-found['path'] = None
-row = {'id': 'r1', 'mode': 'task', 'status': 'pending', 'due_at': 1.0, 'text': 'report'}
-feature = reminders.RemindersFeature.__new__(reminders.RemindersFeature)
-feature._load = lambda brain: {'reminders': [row]}
-feature._dang_chay, feature._started, feature._background = set(), {}, set()
-answers = []
-
-
-async def one_firing(brain, rem):
-    async with feature.lock:
-        if await claude_install_wait.arrived():
-            answers.append(rem['id'])
-            row['status'] = 'done'
-
-
-feature._fire = one_firing
-claude_install_wait.POLL_S = 0.02
-
-
-async def rounds(count):
-    for _ in range(count):
-        if not cli_autoinstall.claude_on_its_way():
-            await feature._tick_brain('brain')
-        await asyncio.sleep(0.01)
-
-
-async def first_start():
-    feature._io, feature.lock, feature.script_lock = asyncio.Lock(), asyncio.Lock(), asyncio.Lock()
-    state('installing')
-    await rounds(5)
-    held = (list(answers), set(feature._dang_chay))
-    state('installing', began=int(time.time()) - cli_autoinstall.HOLD_JOBS_S - 5)
-    await rounds(10)
-    waiting = (list(answers), set(feature._dang_chay))
-    arrive()
-    await rounds(10)
-    await feature.cho_viec_nen()
-    return held, waiting
-
-
-held, waiting_now = asyncio.run(first_start())
-expect('while the scheduler holds, a due reminder is left alone, still pending', held == ([], set()), held)
-expect('after that it starts once and waits, whatever the later rounds see', waiting_now == ([], {'r1'}), waiting_now)
-expect('it runs exactly once when Claude arrives: not twice, not lost', answers == ['r1'] and row['status'] == 'done', (answers, row))
 
 home.cleanup()
 if failures:

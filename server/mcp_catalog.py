@@ -19,25 +19,35 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).parent.parent
 CATALOG_PATH = ROOT / 'system' / 'mcp-catalog.json'
 
-# Tool-name fragments that suggest a WRITE, used when a connector declares no tool_meta (a custom
-# one, say). This is a heuristic denylist: an unusual connector can still slip a write tool past it
-# under an odd name. Catalog connectors always declare tool_meta; for custom ones deny_tools is the
-# advice.
+# Tool-name fragments that suggest a WRITE. They never decide a permission: a tool its connector does
+# not declare is a write whatever its name (see `classify`). They only keep `reads_by_name` from
+# taking a tool with a harmless-looking name for a read.
 WRITE_HINTS = (
     'create', 'update', 'delete', 'add', 'remove', 'edit', 'send', 'set',
     'cancel', 'refund', 'pay', 'post', 'write', 'upsert', 'order', 'purchase', 'transaction',
     'reply', 'accept', 'invite', 'join', 'approve', 'deploy', 'publish', 'upload',
     'execute', 'submit', 'launch', 'react', 'block', 'kick',
-    # Security fix: these verbs used to count as reads and so ran at Read only (forwarding mail,
-    # sharing a file, trashing, moving money). Blocking a read tool of a hand-added connector by
-    # mistake beats letting an action through; catalog connectors declare tool_meta and are unaffected.
     'forward', 'share', 'trash', 'transfer', 'move', 'archive', 'assign', 'withdraw', 'revoke',
     'grant', 'rename', 'insert', 'patch', 'replace', 'merge', 'subscribe', 'enable', 'disable',
     'notify', 'restore', 'import',
-    # Supabase's apply_migration, reset_branch, rebase_branch and pause_project were taken for reads,
-    # so a custom connection at Read only could migrate a database.
     'apply', 'migrat', 'reset', 'rebase', 'pause', 'rollback', 'drop', 'truncate', 'purge', 'wipe',
 )  # fmt: skip
+
+# Whole words in a tool's name that make it 'danger' unless the connector declares that exact tool:
+# what they do reaches other people, costs money, destroys something or runs code.
+DANGER_WORDS = frozenset(
+    'send sendmail resend reply forward broadcast trash delete destroy erase purge wipe truncate pay payout '
+    'purchase buy checkout refund withdraw transfer publish unpublish deploy execute '
+    'exec'.split()
+)
+# The same, except after a verb that only reads: get_post reads, create_post and post_report post.
+_DANGER_UNLESS_READING = frozenset('post posts tweet tweets charge charges'.split())
+_PLAIN_READS = frozenset('get list search find read fetch query lookup'.split())
+# Verbs that read, for `reads_by_name`.
+_READING_WORDS = frozenset(
+    'get list search find read fetch query lookup show view count stat stats statistic statistics '
+    'analytics describe report summary export check browse history'.split()
+)
 
 PERM_RANK = {'readonly': 0, 'safe': 1, 'full': 2}
 # "gated" (team_gate.py): a Team step whose outside actions wait for the owner's approval. It is
@@ -788,27 +798,91 @@ def with_server_read_only(connector, conn):
     return {**(connector or {}), 'sql_read_tools': ['execute_sql']} if locked else connector
 
 
+def with_server_hints(connector, hints):
+    """`connector` plus the annotations its server gave this ONE tool at tools/list. They come from
+    the other side, so `classify` only lets them make a class stricter."""
+    if not isinstance(hints, dict) or not hints:
+        return connector
+    return {**(connector or {}), 'server_hints': hints}
+
+
+def _name_words(name) -> list:
+    """The words of a tool name, lowercased: snake_case, kebab-case, camelCase and dotted names."""
+    return [
+        word.lower() for word in re.findall(r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+', str(name or ''))
+    ]
+
+
+def _sounds_dangerous(tool) -> bool:
+    words = _name_words(tool)
+    if not DANGER_WORDS.isdisjoint(words):
+        return True
+    acts = next((at for at, word in enumerate(words) if word in _DANGER_UNLESS_READING), None)
+    if acts is None:
+        return False
+    return 'and' in words or _PLAIN_READS.isdisjoint(words[:acts])
+
+
+def _listed(name, patterns) -> bool:
+    return any(fnmatch(name, str(p).lower()) for p in (patterns or []))
+
+
+def _declares_exactly(connector, tool) -> bool:
+    """Whether the connector names this very tool, not merely a pattern it falls under."""
+    meta = connector.get('tool_meta') or {}
+    named = [x for level in _MUC for x in (meta.get(level) or [])]
+    return _matches_any(str(tool or ''), named + list(connector.get('sql_read_tools') or []))
+
+
 def classify(connector, tool, args=None):
     """'read' | 'write' | 'danger' for ONE tool call (the ORIGINAL name, no namespace).
 
-    With args=None (at tools/list) a multi-action tool counts as 'read' for now so it can still be
-    LISTED; the real block happens at tools/call, once the args are there."""
+    A tool the connector does not declare is a write, never a read, however harmless its name. A name
+    holding one of DANGER_WORDS is danger unless the connector declares that exact tool, so a
+    pattern such as `*label*` cannot let through a tool the vendor added later. The server's own
+    hints (`with_server_hints`) can only raise the class.
+
+    With args=None (at tools/list) a gateway tool gets the lightest class its rules can give, so it
+    can still be LISTED; the real block happens at tools/call, once the args are there."""
     con = connector or {}
+    declared, by_rule = _declared_class(con, tool, args)
+    if _declares_exactly(con, tool) or call_rule(con, tool) is not None:
+        return declared
+    if _sounds_dangerous(tool):
+        return 'danger'
+    return declared if by_rule else _raise_by_hints(con, tool, declared)
+
+
+def _raise_by_hints(connector, tool, declared) -> str:
+    """The declared class, made stricter by what the server says of the tool."""
+    hints = connector.get('server_hints') or {}
+    if declared == 'read' and hints.get('readOnlyHint') is False:
+        return 'write'
+    if declared == 'write' and hints.get('destructiveHint') is True:
+        if hints.get('readOnlyHint') is True:
+            return declared  # the protocol gives destructiveHint no meaning on a read-only tool
+        # Servers mark nearly every edit as destructive, so a write pattern of the connector, which
+        # was checked against the vendor's list, stands.
+        writes = (connector.get('tool_meta') or {}).get('write') or []
+        if not _listed(str(tool or '').lower(), [p for p in writes if p != '*']):
+            return 'danger'
+    return declared
+
+
+def _declared_class(con, tool, args) -> tuple:
+    """(class from the connector's own lists and rules, whether an `arg_rules` value decided it)."""
     meta = con.get('tool_meta') or {}
     name = (tool or '').lower()
     has_args = isinstance(args, dict)
 
-    def listed(patterns):
-        return any(fnmatch(name, str(p).lower()) for p in (patterns or []))
-
-    if listed(meta.get('read')):
-        return 'read'
-    if name in [str(x).lower() for x in (con.get('sql_read_tools') or [])]:
+    if _listed(name, meta.get('read')):
+        return 'read', False
+    if _matches_any(name, con.get('sql_read_tools') or []):
         # Listed only when the server itself runs read-only (see `with_server_read_only`): listing it
         # is safe, and a call is a read only for one plain SELECT. Any other query keeps the old
         # class, so Read only still blocks it.
         plain_select = not has_args or is_read_only_sql(args.get('query', args.get('sql')))
-        return 'read' if plain_select else 'write'
+        return ('read' if plain_select else 'write'), False
 
     # A GATEWAY tool (e.g. COMPOSIO_MULTI_EXECUTE_TOOL) runs a BATCH of sub-actions, each named in
     # the args (tools[].tool_slug). Classing it by the gateway's own name leaves two bad choices:
@@ -817,24 +891,50 @@ def classify(connector, tool, args=None):
     # EACH sub-action and takes the heaviest; while LISTING (no args) the lightest possible counts.
     rule = call_rule(con, tool)
     if rule is not None:
-        return _class_by_call_rule(rule, args) if has_args else call_rule_floor(rule)
+        return (_class_by_call_rule(rule, args) if has_args else call_rule_floor(rule)), False
+
+    # '*' among the dangerous means "anything not named elsewhere", so it is read after the writes.
+    dangerous = meta.get('danger') or []
+    catch_all = '*' in dangerous
+    is_danger = _listed(name, [p for p in dangerous if p != '*'])
+    is_write = _listed(name, [p for p in (meta.get('write') or []) if p != '*'])
 
     arg_rules = con.get('arg_rules') or {}
     param = arg_rules.get('param')
-    # args=None (tools/list) falls through to the STATIC class (danger/write lists + heuristic). A
-    # multi-action tool that wants listing at readonly has its schema checked by the hub (see
-    # discover_all). A dict of args WITHOUT the param falls through as well (fail closed: pos_order
-    # with no action is danger).
+    # args=None (tools/list) falls through to the STATIC class. A multi-action tool that wants
+    # listing at readonly has its schema checked by the hub (see `_list_class`). A dict of args
+    # WITHOUT the param falls through as well (fail closed: pos_order with no action is danger).
     if param and has_args and args.get(param) is not None:
-        return _class_by_arg(arg_rules, str(args.get(param)).lower(), listed(meta.get('danger')))
+        heavy = is_danger or (catch_all and not is_write)
+        return _class_by_arg(arg_rules, str(args.get(param)).lower(), heavy), True
 
-    if listed(meta.get('danger')):
-        return 'danger'
-    if listed(meta.get('write')):
-        return 'write'
-    if param and not has_args:
-        return 'read'  # multi-action with no args yet: see the docstring
-    return 'write' if any(hint in name for hint in WRITE_HINTS) else 'read'
+    if is_danger or (catch_all and not is_write):
+        return 'danger', False
+    return 'write', False
+
+
+def reads_by_name(connector, tool, args=None) -> bool:
+    """Whether a call most likely changes nothing: a declared read, or a tool nobody described whose
+    name has a reading verb and no writing one.
+
+    NEVER use this to allow a call. It is for bookkeeping after the permission check has passed:
+    whether a background job must avoid repeating the call, whether a turn has acted outside."""
+    if classify(connector, tool, args) == 'read':
+        return True
+    con = connector or {}
+    name = str(tool or '').lower()
+    lists = con.get('tool_meta') or {}
+    described = (
+        call_rule(con, tool) is not None
+        or _listed(name, (lists.get('write') or []) + (lists.get('danger') or []))
+        or (con.get('arg_rules') or {}).get('param') in (args or {})
+        or (con.get('server_hints') or {}).get('readOnlyHint') is False
+    )
+    words = set(_name_words(tool))
+    acting = words & _DANGER_UNLESS_READING or _sounds_dangerous(tool)
+    if described or acting or not words & _READING_WORDS:
+        return False
+    return not any(hint in name for hint in WRITE_HINTS)
 
 
 def _class_by_arg(arg_rules, action, dangerous) -> str:
@@ -869,6 +969,22 @@ def _blocked_sub_actions(rule, args, effective) -> list:
     return names
 
 
+def _how_to_allow(perm, mode, kind) -> str:
+    """Where the owner raises the level that blocked a call, in the words of the screen."""
+    needed = 'safe' if kind == 'write' else 'full'
+    own = perm if perm in PERM_RANK else 'full'
+    if PERM_RANK[own] >= PERM_RANK[needed]:
+        # The connection allows it; the job, or the bot, that is running does not.
+        return 'Kết nối này đã cho phép, mức chặn là của việc nền hay bot đang chạy: sửa quyền ở chính việc hay bot đó'
+    job_allows = PERM_RANK[effective_perm('full', mode)] >= PERM_RANK[needed]
+    label = 'Viết nháp' if needed == 'safe' else 'Được làm hết'
+    return (
+        "Muốn cho phép, người dùng mở trang Kết nối dữ liệu, bấm vào tên tài khoản của kết nối này, "
+        f"chọn 'Sửa quyền' rồi chọn '{label}'"
+        + ('' if job_allows else '. Việc nền hay bot đang chạy cũng cần mức đó')
+    )
+
+
 def allowed(connector, perm, mode, tool, args=None):
     """(ok, reason for the block, in Vietnamese). A HARD layer that does not depend on any prompt."""
     effective = effective_perm(perm, mode)
@@ -896,10 +1012,9 @@ def allowed(connector, perm, mode, tool, args=None):
                 still_runs = 'Lệnh đọc vẫn chạy được ở mức này'
             return False, (
                 f'Lệnh {", ".join(blocked[:8])} qua \'{tool}\' bị chặn: thao tác {action} trong khi '
-                f'{why} (mức hiệu lực: {effective}). {still_runs}. Muốn sửa/gửi/xoá thì bảo '
-                f'người dùng nâng quyền ở trang Kết nối.'
+                f'{why} (mức hiệu lực: {effective}). {still_runs}. {_how_to_allow(perm, mode, kind)}.'
             )
     return False, (
         f"Tool '{tool}' bị chặn: thao tác {action} trong khi {why} (mức hiệu lực: {effective}). "
-        f'Nâng quyền ở trang Kết nối nếu thật sự cần.'
+        f'{_how_to_allow(perm, mode, kind)}.'
     )

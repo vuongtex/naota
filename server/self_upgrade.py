@@ -20,16 +20,14 @@ What the `naota_improve` tool (system/plugins/naota-improve) contributes is the 
    watches CI and merges when green, exactly as for any repository, and the Release workflow gives
    the version number. That needs a GitHub account allowed to push there (the maintainers); every
    other install gets a prefilled issue link instead (`report_url`, 2026-11-20).
-   `schedule_update` triggers the same update as the Update button once the release exists, and
-   only after the current turn is over, so the answer is stored before the restart. If the new
-   version does not come up healthy the updater rolls back by itself.
+   Installing that version is the owner's press on the Update button: nothing here can start it.
 
 Everything here is a plain function with explicit inputs; main.py plugs in the update hooks
 (`wire`). No model is called from this module."""
 
 from __future__ import annotations
 
-import asyncio, contextlib, difflib, hashlib, json, os, re, threading, time  # noqa: E401
+import contextlib, difflib, hashlib, json, os, re, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable
 
@@ -45,7 +43,6 @@ MAX_CHARS = 200_000
 DIFF_LINES = 60
 HISTORY_KEEP = 300
 SKILL_DESC_MAX = 1024  # matches skill_router.SKILL_DESC_MAX (the Agent Skills standard)
-UPDATE_WAIT_S = 180.0  # how long the update may wait for the running turn to end
 
 # Brain folders an improvement may write to, by their leading path parts, and the file kind of each.
 _AREA_KINDS = {
@@ -60,7 +57,7 @@ _DENY_NAMES = {'learning.json', 'forgotten.json'}
 _DEFINITION_KINDS = ('agent', 'workflow', 'loop')
 
 _LEDGER_LOCK = threading.RLock()
-_UPDATE: dict = {'start': None, 'versions': None, 'turn_busy': None, 'task': None}
+_UPDATE: dict = {'versions': None}
 
 
 class ImproveError(ValueError):
@@ -629,17 +626,11 @@ def attach_source(sid: str, brain_root: str) -> dict:
 # Updating this install ----------------------------------------------------------------------
 
 
-def wire(
-    start: Callable[[], Awaitable[dict]] | None = None,
-    versions: Callable[[], Awaitable[tuple]] | None = None,
-    turn_busy: Callable[[str], bool] | None = None,
-) -> None:
-    """main.py calls this. `start()` is what the Update button runs (it returns that JSON),
-    `versions()` returns (current, latest), and `turn_busy(chat_id)` tells whether that chat still
-    has a turn running. Passing None for one keeps whatever was wired before."""
-    for name, hook in (('start', start), ('versions', versions), ('turn_busy', turn_busy)):
-        if hook is not None:
-            _UPDATE[name] = hook
+def wire(versions: Callable[[], Awaitable[tuple]] | None = None) -> None:
+    """main.py calls this: `versions()` returns (current, latest). There is no hook to start an
+    update on purpose."""
+    if versions is not None:
+        _UPDATE['versions'] = versions
 
 
 def _version_key(version) -> tuple:
@@ -660,83 +651,3 @@ async def versions() -> tuple:
     except Exception:  # noqa: BLE001
         return '', ''
     return str(current or ''), str(latest or '')
-
-
-async def _wait_for_turn(chat_id, wait_s, poll_s, sleep) -> None:
-    """Sleep one interval, then poll until the chat's turn is over or `wait_s` runs out. A busy
-    check that raises is taken as "finished"."""
-    busy = _UPDATE.get('turn_busy')
-    elapsed = 0.0
-    await sleep(poll_s)
-    while busy is not None and chat_id and elapsed < wait_s:
-        try:
-            running = busy(chat_id)
-        except Exception:  # noqa: BLE001
-            running = False
-        if not running:
-            return
-        await sleep(poll_s)
-        elapsed += poll_s
-
-
-async def schedule_update(
-    chat_id: str = '',
-    *,
-    wait_s: float = UPDATE_WAIT_S,
-    poll_s: float = 2.0,
-    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
-) -> dict:
-    """Run the update once a newer release is out and the turn in `chat_id` has ended (so its
-    answer is saved before the server restarts). Answers at once with what is going to happen; the
-    update runs in the background."""
-    if _UPDATE.get('start') is None:
-        return {
-            'ok': False,
-            'error': _say('Máy chủ chưa nối đường cập nhật.', 'The update path is not wired.'),
-        }
-    current, latest = await versions()
-    if not latest:
-        return {
-            'ok': False,
-            'error': _say(
-                'Chưa đọc được bản mới nhất trên GitHub, thử lại sau ít phút.',
-                'Could not read the latest release from GitHub, try again in a few minutes.',
-            ),
-        }
-    if not _newer(latest, current):
-        return {
-            'ok': False,
-            'current': current,
-            'latest': latest,
-            'error': _say(
-                f'Máy đang ở bản mới nhất v{current}. Thay đổi vừa merge chưa thành bản phát hành: '
-                'workflow Release thường ra số mới vài phút sau merge, rồi image Docker đóng gói '
-                'thêm 2 đến 5 phút. Thử lại sau.',
-                f'This install is on the latest release v{current}. The merged change is not '
-                'released yet: the Release workflow numbers it a few minutes after the merge, and '
-                'the Docker image takes 2 to 5 more minutes. Try again later.',
-            ),
-        }
-    reply = {'ok': True, 'current': current, 'latest': latest}
-    pending = _UPDATE.get('task')
-    if pending is not None and not pending.done():
-        return {**reply, 'already': True}
-
-    async def launch():
-        await _wait_for_turn(chat_id, wait_s, poll_s, sleep)
-        try:
-            result = await _UPDATE['start']()
-        except Exception as error:  # noqa: BLE001
-            result = {'ok': False, 'error': f'{type(error).__name__}: {error}'}
-        _UPDATE['last'] = result
-        if not (result or {}).get('ok'):
-            problem = (result or {}).get('error')
-            print(f'[self_upgrade] update did not start: {problem}', flush=True)
-        return result
-
-    _UPDATE['task'] = asyncio.ensure_future(launch())
-    return reply
-
-
-def last_update() -> dict | None:
-    return _UPDATE.get('last')

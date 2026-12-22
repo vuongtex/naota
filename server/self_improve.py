@@ -68,7 +68,7 @@ from fastapi import APIRouter, Form, Query
 
 from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
-import job_scorecard, turn_context  # noqa: E401
+import claude_install_wait, cli_autoinstall, job_scorecard, turn_context  # noqa: E401
 import verify_rubric  # the checklist every independent check uses
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
@@ -775,6 +775,7 @@ class LoopFeature:
             or entry.get('auto_paused_reason')
             or _quiet_at(loop['quiet_hours'], hour)
             or self._daily_cap_reached(loop, entry)
+            or now_ts < float(entry.get('not_before') or 0)  # put off, see _put_off
         )
         if blocked:
             return None
@@ -1143,16 +1144,18 @@ class LoopFeature:
                 True,
             )
         if not engine.is_available():
-            return {
-                'ok': False,
-                'error': localefmt.chu('Claude CLI chưa cài', 'Claude CLI is not installed'),
-            }
+            why = localefmt.chu('Claude CLI chưa cài', 'Claude CLI is not installed')
+            return self._put_off(brain, slug, why, cli_autoinstall.come_back_s)
         # Same wall-clock ceiling as every other background job (Kanban, reminders); without it
         # a stuck round would stay stuck until the server stops.
         with contextlib.suppress(Exception):
             engine.max_wall_s = aux_engine.bg_max_wall_s()
 
-        summary = await self._collect_answer(engine, prompt)
+        with claude_install_wait.may_come_back():
+            summary = await self._collect_answer(engine, prompt)
+        if summary.startswith(_ERROR_PREFIX) and cli_autoinstall.is_not_yet_text(summary):
+            why = summary[len(_ERROR_PREFIX) :].strip()
+            return self._put_off(brain, slug, why, cli_autoinstall.put_off)
         if assistant and summary and not summary.startswith(_ERROR_PREFIX):
             summary = self._as_assistant_output(brain, slug, assistant, loop, summary)
 
@@ -1160,6 +1163,16 @@ class LoopFeature:
         failed = verify_failed or not summary or summary.startswith(_ERROR_PREFIX)
         _grade_round(verify_failed, failed, verify_line, summary)
         return close(summary or f'{_ERROR_PREFIX} fork không phản hồi', verify_line, failed)
+
+    def _put_off(self, brain: str, slug: str, why: str, gap: Callable[[int], float]) -> dict:
+        """The round could not start because there is no Claude Code (yet). It counts as neither a run
+        nor a failure, and the loop steps back for a while: left as due, it stayed the most overdue one
+        and was picked on every tick, so no other loop ever ran."""
+        times = int(self.read_state(brain).get(slug, {}).get('put_off') or 0)
+        self._update_state(
+            brain, slug, put_off=times + 1, not_before=time.time() + gap(times), last_summary=why
+        )
+        return {'ok': False, 'error': why}
 
     def _as_assistant_output(self, brain: str, slug: str, assistant: str, loop: dict, summary):
         """The round's answer after the assistant's run log took its NAOTA_LESSON lines."""
@@ -1203,7 +1216,10 @@ class LoopFeature:
         try:
             async for event in engine.query(prompt):
                 if event['type'] == 'error':
-                    answer = f'{_ERROR_PREFIX} ' + event['content'][:200]
+                    said = event['content']
+                    # "Claude is not there yet" is read by the caller, wherever it stands in the text.
+                    whole = cli_autoinstall.is_not_yet_text(said)
+                    answer = f'{_ERROR_PREFIX} ' + (said if whole else said[:200])
                 elif event['type'] == 'final':
                     answer = event.get('content', '') or answer
         except Exception as exc:
@@ -1258,6 +1274,8 @@ class LoopFeature:
             runs_today=same_day_runs + 1,
             day=day,
             fail_streak=streak,
+            put_off=0,
+            not_before=0,
         )
         paused_now = streak >= 3 and not before.get('auto_paused_reason')
         notes = [summary]

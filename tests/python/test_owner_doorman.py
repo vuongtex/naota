@@ -2,12 +2,8 @@
 
     python tests/run.py owner_doorman      (offline)
 
-Slack, WhatsApp, Discord, Lark and the owner's Zalo bot answer an unknown person with a pairing code.
-That used to be decided only when a turn was about to start, and slash commands are not turns: anybody
-who found the bot could type /memory, /tasks or /usage and read the owner's data. Pictures, files and
-voice notes had been downloaded by then too.
-
-The doorman now stands at the entry of each transport. For all five, with events shaped like the
+Slack, WhatsApp, Discord, Lark and the owner's Zalo bot answer an unknown person with a pairing code
+and nothing else. The doorman stands at the entry of each transport. For all five, with events shaped like the
 platform sends them, this file checks that
   - a stranger's command, /stop, plain message and attachment reach no command, turn or download, and
     that one notice goes out, in the thread they wrote in;
