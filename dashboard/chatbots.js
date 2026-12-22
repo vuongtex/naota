@@ -488,6 +488,7 @@
 		return (
 			'<div class="bot-phu cb-tt">' +
 			`<span class="bot-tt-chu">${ic('users')} <b>${escHtml(window.t('cb2.tra_loi'))}</b> ${escHtml(audienceLine(bot))}${policyNote}</span>` +
+			rulesOffChip(bot) +
 			'</div>'
 		);
 	}
@@ -1526,24 +1527,29 @@
 		);
 	}
 
+	// ---- bot rules (start)
 	// Telling customers they talk to an AI (Vietnam AI Law 134/2025) and the shop's data policy link.
-	// The sentence is on by default; switching it off shows, in plain words, that the law asks for it.
+	// The wording box is the sentence of the locked "ai_truth" rule: the shop may rewrite it, never
+	// remove it. The server checks the wording and falls back to the sample when it is not valid.
 	function formHonestySection(bot) {
-		const on = !bot || bot.ai_disclosure !== false;
 		const own = (bot && bot.ai_disclosure_text) || '';
 		const shop = (bot && bot.name) || window.t('cb.ai_shop_word');
 		const sample = window.t('cb.ai_text_default', { shop: shop });
+		const problem = (bot && bot.ai_disclosure_text_problem) || '';
+		const problemLine = problem ? window.t('cb.ai_text_problem', { ly_do: problem }) : '';
 		return (
 			'<div class="bot-sec">' +
 			withTrailing(sectionHeader('bot', 'cb.s_ai_honest')) +
 			infoPanel(escHtml(window.t('cb.hint_ai_honest'))) +
-			`<label class="bot-gio-truc" for="cbAiDisclose"><input type="checkbox" id="cbAiDisclose"${on ? ' checked' : ''}> ${escHtml(window.t('cb.ai_disclose'))}</label>` +
-			`<div class="bot-nhac bot-canh" id="cbAiOffWarn"${on ? ' hidden' : ''}>${escHtml(window.t('cb.ai_off_warn'))}</div>` +
-			'<div class="bot-gio-truc">' +
+			'<div class="bot-gio-truc cb-cot">' +
 			`<label for="cbAiText">${escHtml(window.t('cb.ai_text'))}</label>` +
-			`<textarea id="cbAiText" rows="2" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
 			'</div>' +
-			'<div class="bot-gio-truc">' +
+			`<textarea id="cbAiText" rows="2" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
+			'<div class="cb-ai-lam">' +
+			`<button type="button" class="s-btn-ghost" id="cbAiReset">${ic('undo-2')} ${escHtml(window.t('cb.ai_text_reset'))}</button>` +
+			'</div>' +
+			`<div class="bot-nhac bot-canh" id="cbAiCheck" role="status"${problemLine ? '' : ' hidden'}>${escHtml(problemLine)}</div>` +
+			'<div class="bot-gio-truc cb-cot">' +
 			`<label for="cbPrivacyLink">${escHtml(window.t('cb.privacy_link'))}${infoToggle()}</label>` +
 			`<input type="url" id="cbPrivacyLink" maxlength="300" placeholder="${escHtml(window.t('cb.privacy_link_ph'))}" value="${escHtml((bot && bot.privacy_link) || '')}">` +
 			'</div>' +
@@ -1552,14 +1558,139 @@
 		);
 	}
 
-	function wireHonestySection(box) {
-		const tick = box.querySelector('#cbAiDisclose');
-		const warn = box.querySelector('#cbAiOffWarn');
-		if (!tick || !warn) return;
-		tick.addEventListener('change', () => {
-			warn.hidden = tick.checked;
+	// Built-in rules every customer bot follows, in display order. Each can be switched off per bot
+	// except "ai_truth": the AI law binds the maker of the software, so that one stays on and only
+	// its wording (the box above) can change. Ids must match GET /chatbots/rules on the server.
+	const BOT_RULES = [
+		{ id: 'ai_truth', locked: true },
+		{ id: 'ai_first_message' },
+		{ id: 'reply_language' },
+		{ id: 'zalo_personal_quiet' },
+		{ id: 'group_quiet' },
+		{ id: 'call_owner' },
+		{ id: 'honest_delivery' },
+		{ id: 'send_images' },
+		{ id: 'split_messages' },
+		{ id: 'reactions' },
+	];
+	const SWITCHABLE_RULES = BOT_RULES.filter((rule) => !rule.locked).map((rule) => rule.id);
+
+	// The OFF ids of a bot, limited to rules the page knows. A locked rule is never off.
+	function rulesOffOf(bot) {
+		const list = (bot && Array.isArray(bot.rules_off) && bot.rules_off) || [];
+		return SWITCHABLE_RULES.filter((id) => list.indexOf(id) >= 0);
+	}
+
+	function ruleRowHtml(rule, off) {
+		const key = 'cb.rule_' + rule.id;
+		const name = `<b class="cb-luat-ten">${escHtml(window.t(key))}</b>`;
+		const control = rule.locked
+			? `<span class="cb-luat-khoa">${ic('lock')} ${escHtml(window.t('cb.rule_locked'))}</span>`
+			: `<input type="checkbox" id="cbRule_${rule.id}" data-rule="${rule.id}"${off ? '' : ' checked'}>`;
+		const marker = rule.locked
+			? ''
+			: `<span class="cb-luat-tat" data-rule-off="${rule.id}"${off ? '' : ' hidden'}>${escHtml(window.t('cb.rule_off_mark'))}</span>`;
+		const head = rule.locked
+			? `<div class="cb-luat-dong">${name}${control}${infoToggle()}</div>`
+			: `<label class="cb-luat-dong" for="cbRule_${rule.id}">${control} ${name}${marker}${infoToggle()}</label>`;
+		return (
+			`<div class="cb-luat${off ? ' is-off' : ''}${rule.locked ? ' is-locked' : ''}" data-rule-row="${rule.id}">` +
+			head +
+			`<div class="bot-nhac">${escHtml(window.t(key + '_sub'))}</div>` +
+			infoPanel(escHtml(window.t(key + '_info'))) +
+			'</div>'
+		);
+	}
+
+	function formRulesSection(bot) {
+		const off = rulesOffOf(bot);
+		return (
+			'<div class="bot-sec" id="cbRules">' +
+			withTrailing(sectionHeader('list-checks', 'cb.s_rules')) +
+			infoPanel(escHtml(window.t('cb.hint_rules'))) +
+			BOT_RULES.map((rule) => ruleRowHtml(rule, off.indexOf(rule.id) >= 0)).join('') +
+			'</div>'
+		);
+	}
+
+	// Switching a rule off asks first, with that rule's own risk; Cancel puts the switch back on.
+	// Switching back on needs no question.
+	function wireRulesSection(box, ask) {
+		const confirmOff = ask || ((text) => confirm(text));
+		box.querySelectorAll('input[data-rule]').forEach((tick) => {
+			tick.addEventListener('change', () => {
+				const id = tick.getAttribute('data-rule');
+				if (!tick.checked) {
+					const text =
+						window.t('cb.rule_' + id + '_off') + '\n\n' + window.t('cb.rule_off_ask');
+					if (!confirmOff(text)) tick.checked = true;
+				}
+				const row = box.querySelector(`[data-rule-row="${id}"]`);
+				const marker = box.querySelector(`[data-rule-off="${id}"]`);
+				if (row) row.classList.toggle('is-off', !tick.checked);
+				if (marker) marker.hidden = tick.checked;
+			});
 		});
 	}
+
+	// The full list of OFF ids, sent on every save ("[]" means all on).
+	function readRulesOff(box) {
+		const off = [];
+		box.querySelectorAll('input[data-rule]').forEach((tick) => {
+			const id = tick.getAttribute('data-rule');
+			if (!tick.checked && SWITCHABLE_RULES.indexOf(id) >= 0) off.push(id);
+		});
+		return off;
+	}
+
+	// Card marker: "2 rules off", or '' when every rule is on.
+	function rulesOffChip(bot) {
+		const count = rulesOffOf(bot).length;
+		if (!count) return '';
+		return `<span class="bot-canh cb-luat-tat-the" title="${escHtml(window.t('cb.rules_off_tip'))}">${ic('list-checks')} ${escHtml(window.t('cb.rules_off_count', { count }))}</span>`;
+	}
+
+	// The wording box: "Use the sample" empties it, and each pause in typing asks the server whether
+	// the sentence still says it is an AI. Only the latest answer is shown.
+	function wireHonestySection(box, post) {
+		const text = box.querySelector('#cbAiText');
+		const note = box.querySelector('#cbAiCheck');
+		const reset = box.querySelector('#cbAiReset');
+		if (!text || !note) return;
+		const send = post || ((fields) => postForm('/chatbots/ai-wording-check', fields));
+		let timer = null;
+		let asked = 0;
+		const show = (line) => {
+			note.textContent = line;
+			note.hidden = !line;
+		};
+		const check = async () => {
+			const value = text.value.trim();
+			const mine = ++asked;
+			if (!value) return show('');
+			try {
+				const answer = await send({ text: value });
+				if (mine !== asked) return;
+				const bad = answer && answer.valid === false;
+				show(bad ? window.t('cb.ai_text_bad', { ly_do: answer.reason || '' }) : '');
+			} catch (err) {
+				// A failed check says nothing; the server checks again on save.
+				if (mine === asked) show('');
+			}
+		};
+		text.addEventListener('input', () => {
+			clearTimeout(timer);
+			timer = setTimeout(check, 400);
+		});
+		if (reset)
+			reset.addEventListener('click', () => {
+				clearTimeout(timer);
+				text.value = '';
+				asked++;
+				show('');
+			});
+	}
+	// ---- bot rules (end)
 
 	// The whole dialog. The bot answers each customer in the language they write, so there is no
 	// language picker (and no "Advanced" fold, which only held that picker).
@@ -1587,6 +1718,7 @@
 			formExceptionsSection() +
 			formStaffSection() +
 			formHonestySection(bot) +
+			formRulesSection(bot) +
 			'</div>' +
 			'<div class="bot-phieu-lam">' +
 			'<button class="s-btn-ghost" id="cbLui" type="button"></button>' +
@@ -2348,6 +2480,7 @@
 		agentPicker.draw();
 		wireLevelPicker(form);
 		wireHonestySection(form.box);
+		wireRulesSection(form.box);
 		const labels = createLabelFilter(form);
 		const chatPicker = createChatPicker(form);
 		const exceptions = createExceptionEditor(form);
@@ -2703,8 +2836,8 @@
 		const link = field('#cbPrivacyLink');
 		if (link && !/^https?:\/\/\S+$/i.test(link)) return alert(window.t('cb.privacy_link_sai'));
 		const honesty = {
-			ai_disclosure: flag(tickOf('#cbAiDisclose')),
 			ai_disclosure_text: field('#cbAiText'),
+			rules_off: JSON.stringify(readRulesOff(box)),
 			privacy_link: link,
 		};
 		try {

@@ -6,7 +6,13 @@ NAOTA release history. Newest first.
 
 ## [1.174.0] - 2026-12-22
 ### Added
-- **Turn each customer-bot rule on or off.** (in progress)
+- **Switch each built-in bot rule on or off.** The bot form has a new "Rules the bot always follows" part: reply in the customer's language, stay out of private chats on personal Zalo, stay out of group small talk, tell you when a customer needs a person, send pictures, split long replies, react with emoji... Every rule is on by default, so existing bots work as before.
+- **Turning a rule off asks first and says what can go wrong.** A rule that is off shows "Off", and the bot card in the list says how many rules are off.
+- **"I am the AI assistant" when a customer asks "person or machine?" is always on and cannot be switched off**, because Vietnamese law makes the maker of the software tell people they are talking to a machine. You can rewrite the sentence in your shop's voice, and "Use the sample" brings the original back.
+
+### Fixed
+- **Your own sentence cannot be saved if it loses the "this is an AI" meaning**, and NAOTA says why. A saved sentence that lacks it is replaced by the sample.
+- **A few German labels on the shared buttons** (Save, Cancel, Close, Delete, Edit) are reworded in NAOTA's own words.
 
 ## [1.173.0] - 2026-12-22
 ### Improved

@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
 import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
+import bot_rules
 import bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
 # Channels and transports.
@@ -690,8 +691,11 @@ def build_bot_prompt(bot: BotRecord) -> str:
     blocks = [f'Bạn là **{title}**.' + (' ' + role if role else '')]
     # This prompt never passes through CLAUDE.md or the context compiler, so the language line lives here.
     # Since 2026-11-15 the bot follows the customer's language; a fixed one belongs in the Agent file.
-    blocks.append('\nNGÔN NGỮ: trả lời bằng ĐÚNG ngôn ngữ khách đang nhắn.')
-    if channel == 'zalo_personal':
+    # Each built-in rule below has a per-bot switch (bot_rules.py); the AI truth rule at the end has none.
+    rule_on = lambda rule_id: bot_rules.is_on(b, rule_id)  # noqa: E731
+    if rule_on('reply_language'):
+        blocks.append('\nNGÔN NGỮ: trả lời bằng ĐÚNG ngôn ngữ khách đang nhắn.')
+    if channel == 'zalo_personal' and rule_on('zalo_personal_quiet'):
         # Naota's default goes first; the owner's Agent text comes later and wins.
         blocks.append(_CAU_ZALO_CA_NHAN)
         labels = _zalo_labels_line(b)
@@ -727,19 +731,20 @@ def build_bot_prompt(bot: BotRecord) -> str:
     plugin_lines = b.get('_ngu_canh_plugin')
     if plugin_lines:
         blocks.append(_NGU_CANH_PLUGIN.format(khoi=plugin_lines))
-    if level in chatbot_store.MUC_NANG:
+    if level in chatbot_store.MUC_NANG and rule_on('honest_delivery'):
         blocks.append(send_receipt.PROMPT_RULE)  # report sends only as the delivery line says
-    if bot_images.channel_sends_files(channel):
+    if bot_images.channel_sends_files(channel) and rule_on('send_images'):
         blocks.append(bot_images.PROMPT_HINT)
     wants_split = b.get('_split')
     if wants_split is None:
         wants_split = bot_split.splits(channel)
-    if wants_split:
+    if wants_split and rule_on('split_messages'):
         blocks.append(bot_split.PROMPT_HINT)
-    if channel in bot_reaction.CHANNELS:
+    if channel in bot_reaction.CHANNELS and rule_on('reactions'):
         blocks.append(bot_reaction.PROMPT_HINT)
-    blocks.append(bot_need_human.PROMPT_HINT)
-    if b.get('_tu_dong'):
+    if rule_on('call_owner'):
+        blocks.append(bot_need_human.PROMPT_HINT)
+    if b.get('_tu_dong') and rule_on('group_quiet'):
         group_rule = _CAU_NHOM_TU_DONG
         if reads_docs:
             # The bot may open documents itself, so "the documents above" is not all it has.
@@ -3650,7 +3655,8 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             )
             return _quiet()
         _compose_started(on_compose)
-        split_here = bot_split.splits(channel, chat_id)
+        # The owner may switch splitting off (bot_rules.py); the reply then goes as one message.
+        split_here = bot_split.splits(channel, chat_id) and bot_rules.is_on(cfg, 'split_messages')
         cfg.update(
             _kenh_luot=channel,
             _split=split_here,
@@ -3737,6 +3743,12 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         out, reply, need_human, reaction, private_text = _take_markers(
             out, reply, failure, decision, channel, meta
         )
+        # Rules the owner switched off for this bot: the marker is already out of the text, so it only
+        # loses its effect (no bell to the owner, no reaction).
+        if not bot_rules.is_on(cfg, 'call_owner'):
+            need_human = None
+        if not bot_rules.is_on(cfg, 'reactions'):
+            reaction = None
         key = (bot_id, chat_id)
 
         def files_now():

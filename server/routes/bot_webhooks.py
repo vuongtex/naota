@@ -28,6 +28,8 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
+import bot_disclosure
+import bot_rules
 import brain_ident
 import channel_accounts
 import channels
@@ -1430,6 +1432,19 @@ def _held_account(account: dict, holder: dict) -> dict:
         'bot_name': holder.get('name') or '',
         'bot_brain': holder.get('brain') or '',
     }
+
+
+@chatbots_router.get('/chatbots/rules')
+def chatbots_rules():
+    """NAOTA's built-in bot rules in display order; the locked one (the AI sentence) has no switch."""
+    return {'ok': True, 'rules': bot_rules.catalog()}
+
+
+@chatbots_router.post('/chatbots/ai-wording-check')
+async def chatbots_ai_wording_check(text: str = Form('')):
+    """Live check of the owner's AI sentence: it must still say it is an AI (bot_disclosure)."""
+    reason = bot_disclosure.wording_reason(bot_disclosure.wording_problem(text))
+    return {'ok': True, 'valid': not reason, 'reason': reason}
 
 
 @chatbots_router.get('/chatbots')

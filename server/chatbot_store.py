@@ -18,6 +18,7 @@ import json, os, re, threading, time, uuid  # noqa: E401
 from typing import Any
 
 import bot_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
+import bot_rules  # per-bot switches for NAOTA's built-in bot rules
 import brain_ident  # the same brain may be written several ways
 import channel_accounts  # token accounts: a bot points at them and never holds a token itself
 import channels  # the channel registry decides which channels can carry a bot
@@ -978,6 +979,12 @@ def _public(b: dict[str, Any]) -> dict[str, Any]:
     view['ai_disclosure'] = bot_disclosure.is_on(view)
     view['ai_disclosure_text'] = bot_disclosure.clean_text(view.get('ai_disclosure_text'))
     view['privacy_link'] = bot_disclosure.clean_link(view.get('privacy_link'))
+    # Rules the owner switched off (bot_rules.py); a bot saved before 1.174.0 has every rule on.
+    view['rules_off'] = bot_rules.off_list(view)
+    # A wording saved before 1.174.0 may no longer say it is an AI: the bot uses the default instead.
+    view['ai_disclosure_text_problem'] = bot_disclosure.wording_reason(
+        bot_disclosure.wording_problem(view['ai_disclosure_text'])
+    )
     view['channel'] = _clean_kenh(view.get('channel'))  # older bots were always Telegram
     view['ngon_ngu'] = _clean_ngon_ngu(view.get('ngon_ngu'))
     view['audience'] = _audience_of(view)
@@ -1423,8 +1430,9 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             # "I am the shop's AI assistant" in the first message of a chat (bot_disclosure.py). ON unless the
             # owner switches it off: Vietnam's AI Law asks for it.
             'ai_disclosure': clean_ai_disclosure(field('ai_disclosure')),
-            'ai_disclosure_text': bot_disclosure.clean_text(field('ai_disclosure_text')),
+            'ai_disclosure_text': bot_disclosure.own_text({'ai_disclosure_text': field('ai_disclosure_text')}),
             'privacy_link': bot_disclosure.clean_link(field('privacy_link')),
+            'rules_off': [],
             'handoff_to': str(field('handoff_to') or '').strip(),
             'created_at': _stamp(),
             'updated_at': _stamp(),
@@ -1512,6 +1520,8 @@ _PATCHABLE = (
     'ai_disclosure',
     'ai_disclosure_text',
     'privacy_link',
+    # After `ai_disclosure`: the rule list also carries the first-message switch, and it wins.
+    'rules_off',
 )
 # `channel` is left out on purpose. Moving a saved bot to another channel makes it a DIFFERENT bot: another token,
 # another identity, other customers, and every stored group id instantly means nothing. Editing it in place would
@@ -1696,6 +1706,7 @@ _FIELD_SETTERS = {
     'ai_disclosure': _set_with('ai_disclosure', lambda value: clean_ai_disclosure(value)),
     'ai_disclosure_text': _set_with('ai_disclosure_text', lambda value: bot_disclosure.clean_text(value)),
     'privacy_link': _set_with('privacy_link', lambda value: bot_disclosure.clean_link(value)),
+    'rules_off': lambda record, value, patch: bot_rules.apply_off(record, value),
     'quiet_wait_s': _clearable('quiet_wait_s', clean_quiet_wait),
     'reply_delay_s': _clearable('reply_delay_s', clean_reply_delay),
     'skip_labels': _set_with('skip_labels', clean_skip_labels),
@@ -1743,6 +1754,13 @@ def _check_patch(bot_id: str, patch: dict) -> tuple:
         if can_xac_nhan_ngoai_le(exceptions, stored, patch.get('xac_nhan_ngoai_le')):
             return None, _loi(LOI_CHUA_XAC_NHAN_NGOAI_LE)
         prepared['ngoai_le'] = exceptions
+    if 'ai_disclosure_text' in patch:
+        # The AI sentence is the provider's duty (bot_rules.LOCKED): a wording that drops "AI" is refused.
+        reason = bot_disclosure.wording_reason(
+            bot_disclosure.wording_problem(patch.get('ai_disclosure_text'))
+        )
+        if reason:
+            return None, reason
     if 'account_ids' in patch:
         accounts, problem = _validated_account_ids(patch.get('account_ids'), skip_bot=bot_id)
         if problem:
