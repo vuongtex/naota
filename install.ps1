@@ -114,7 +114,7 @@ function Refresh-Path {
 # packaging/windows/bootstrap.ps1 has its own copy, since it runs before this repo is cloned.
 function Invoke-Capped {
   param([string]$File, [string]$Arguments, [int]$Minutes = 20, [switch]$Quiet)
-  $sinks = if ($Quiet) { 1, 2 | ForEach-Object { [IO.Path]::GetTempFileName() } }
+  $sinks = if ($Quiet) { 1, 2 | ForEach-Object { New-SpillFile } }
   $spec = @{ FilePath = $File; ArgumentList = $Arguments; NoNewWindow = $true; PassThru = $true }
   if ($sinks) { $spec.RedirectStandardOutput, $spec.RedirectStandardError = $sinks }
   $code = Wait-Capped $spec $File $Minutes
@@ -132,6 +132,21 @@ function Wait-Capped($spec, $File, $Minutes) {
   & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
   Warn "Da dung buoc nay vi chay qua $Minutes phut: $File"
   -2
+}
+
+# A temp file for -Quiet output. Windows PowerShell 5.1 reads -RedirectStandardOutput and
+# -RedirectStandardError as wildcard patterns, escaped or not, so a temp folder with brackets
+# (a user name such as a[1]) makes Start-Process fail. Such a temp file is swapped for one in
+# the Windows temp folder, then Public, then ProgramData. Any other temp file is used as before.
+function New-SpillFile {
+  $file = [IO.Path]::GetTempFileName()
+  if ([Management.Automation.WildcardPattern]::Escape($file) -eq $file) { return $file }
+  foreach ($dir in "$env:SystemRoot\Temp", $env:PUBLIC, $env:ProgramData) {
+    if (-not $dir -or [Management.Automation.WildcardPattern]::Escape($dir) -ne $dir) { continue }
+    $spot = Join-Path $dir ('naota-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try { [IO.File]::WriteAllText($spot, ''); Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue; return $spot } catch { }
+  }
+  $file
 }
 
 # Start-Process with brackets in the folder name. Windows PowerShell 5.1 reads -WorkingDirectory,

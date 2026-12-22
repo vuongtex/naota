@@ -45,7 +45,7 @@ $ProgressPreference = "SilentlyContinue"
 function Invoke-Quietly([scriptblock]$Work) { try { & $Work } catch { } }
 Invoke-Quietly { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 Invoke-Quietly { $Host.UI.RawUI.WindowTitle = 'NAOTA - cai dat' }
-if ($LogFile) { Invoke-Quietly { Start-Transcript -Path $LogFile -Force | Out-Null } }
+if ($LogFile) { Invoke-Quietly { Start-Transcript -LiteralPath $LogFile -Force | Out-Null } }
 
 # One printer for every kind of line. The wizard matches the "[A]", "[B]" and "[LOI]" marks,
 # so those prefixes stay exactly as they are.
@@ -81,7 +81,7 @@ function Update-Path {
 function Invoke-Capped {
   param([string]$File, [string]$Arguments, [switch]$Quiet, [int]$Minutes = 20)
   $how = @{ FilePath = $File; ArgumentList = $Arguments; PassThru = $true; NoNewWindow = $true }
-  $spill = @(if ($Quiet) { 1..2 | ForEach-Object { [IO.Path]::GetTempFileName() } })
+  $spill = @(if ($Quiet) { 1..2 | ForEach-Object { New-SpillFile } })
   if ($spill.Count) { $how.RedirectStandardOutput, $how.RedirectStandardError = $spill }
   try {
     $p = Start-InFolder $how
@@ -98,6 +98,21 @@ function Invoke-Capped {
     $spill | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue }
   }
   $code
+}
+
+# A temp file for -Quiet output. Windows PowerShell 5.1 reads -RedirectStandardOutput and
+# -RedirectStandardError as wildcard patterns, escaped or not, so a temp folder with brackets
+# (a user name such as a[1]) makes Start-Process fail. Such a temp file is swapped for one in
+# the Windows temp folder, then Public, then ProgramData. Any other temp file is used as before.
+function New-SpillFile {
+  $file = [IO.Path]::GetTempFileName()
+  if ([Management.Automation.WildcardPattern]::Escape($file) -eq $file) { return $file }
+  foreach ($dir in "$env:SystemRoot\Temp", $env:PUBLIC, $env:ProgramData) {
+    if (-not $dir -or [Management.Automation.WildcardPattern]::Escape($dir) -ne $dir) { continue }
+    $spot = Join-Path $dir ('naota-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try { [IO.File]::WriteAllText($spot, ''); Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue; return $spot } catch { }
+  }
+  $file
 }
 
 # Start-Process with brackets in the current folder name. Windows PowerShell 5.1 reads
