@@ -118,7 +118,8 @@ check(
 )
 check(
     'tài liệu mô tả wizard mới',
-    all(phrase in DOC for phrase in ('Lưu & kiểm tra', 'Sao chép biến')),
+    # The guide names the two buttons with their exact screen labels.
+    all(f'**{VI[key]}**' in DOC for key in ('qs.domain_save', 'brand.copy_env')),
 )
 
 if failures:

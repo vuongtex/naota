@@ -150,9 +150,9 @@ check(
     and all(bool(table.get('models.mp_default_cli')) for table in (VI, EN)),
 )
 check(
-    "the text 'mặc định ({m})' exists in both languages",
+    "the text 'theo mặc định ({m})' exists in both languages",
     (VI.get('models.mp_default_is'), EN.get('models.mp_default_is'))
-    == ('mặc định ({m})', 'default ({m})'),
+    == ('theo mặc định ({m})', 'the default ({m})'),
 )
 account_hint = VI.get('models.pacct_label_ph', '')
 check(
