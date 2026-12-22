@@ -3,20 +3,24 @@ the owner can revoke. Nothing in here trusts a claim made by trial JSON."""
 
 from __future__ import annotations
 
+from contextlib import closing
+from datetime import datetime, timezone
 import hashlib
 import inspect
 import json
 import secrets
 import time
-from contextlib import closing
-from datetime import datetime, timezone
 
-import improvement_cases as IC
-import improvement_store as IM
 from evidence_store import redact
 from improvement_blobs import MAX_ASSET_BYTES
+import improvement_cases as IC
 from improvement_claude import ClaudeTrialAdapter
-from improvement_trial_records import HostContextRecords, MAX_BINDING_BYTES, _brain
+import improvement_store as IM
+from improvement_trial_records import (
+    MAX_BINDING_BYTES,
+    HostContextRecords,
+    _brain,
+)
 
 TARGET_FIELDS = (
     'id',

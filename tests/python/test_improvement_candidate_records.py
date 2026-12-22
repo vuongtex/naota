@@ -8,12 +8,12 @@ import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import concurrent.futures
 import hashlib
-import importlib.util
 import json
 import sqlite3
-import threading
 import unittest
 from contextlib import closing
+from importlib.util import find_spec
+from threading import Barrier
 from unittest import mock
 
 import improvement_case_schema as case_schema
@@ -23,7 +23,7 @@ import test_improvement_trial_host as host_fixtures
 
 # Both stay None on a tree without candidate support, and the tests then fail with a message.
 candidate_records = candidate_schema = None
-if importlib.util.find_spec('improvement_candidate_records'):
+if find_spec('improvement_candidate_records'):
     import improvement_candidate_records as candidate_records
     import improvement_candidate_schema as candidate_schema
 
@@ -128,11 +128,11 @@ class CandidateRecordTests(unittest.TestCase):
         # A real store holding encrypted host bindings, case sets, a contract, the call ledger and
         # a reserved trial, every row written by the schema 3 code.
         with mock.patch.object(improvement_store, 'ensure', side_effect=install_released_schema):
-            self.h = host_fixtures.HostContextTests()
-            self.h.setUp()
-            self.context = self.h.create()
-            self.f = self.h.f
-            self.request = self.h.request(self.context)
+            fixture = host_fixtures.HostContextTests()
+            fixture.setUp()
+            self.context = fixture.create()
+            self.h, self.f = fixture, fixture.f
+            self.request = fixture.request(self.context)
             self.trial = self.f.trials.reserve(
                 self.f.owner, self.request, event_key='legacy-reserved-trial'
             )
@@ -229,7 +229,7 @@ class CandidateRecordTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(backup.read_bytes()).hexdigest(), digest_before)
 
     def test_two_racing_upgrades_take_each_backup_once(self):
-        start_together = threading.Barrier(2)
+        start_together = Barrier(2)
         backups_taken = []
         backup_before = self.rs._backup_before
 

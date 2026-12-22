@@ -11,8 +11,8 @@ from contextlib import closing
 
 import improvement_store as IM
 from improvement_claude import ClaudeTrialAdapter
-from improvement_comparison_plans import ExperimentPlans
 from improvement_comparison_schedule import ComparisonSchedule
+from improvement_comparison_plans import ExperimentPlans
 from improvement_experiment_protocol import (
     _digest,
     comparison_hash,
@@ -21,14 +21,14 @@ from improvement_experiment_protocol import (
     matrix_cell,
 )
 from improvement_experiments import _generation, _identifier
-from improvement_trial_admission import AdmittedTrial
-from improvement_trial_records import _brain
 from improvement_trials import _request
-from improvement_view_trial_protocol import validate_request_v4
+from improvement_trial_admission import AdmittedTrial
 from improvement_views import EffectiveViews
+from improvement_view_trial_protocol import validate_request_v4
+from improvement_trial_records import _brain
 
-_OPERATION = 'experiment_admit_view_slot'
 _REPLAY_CHANGED = 'view_admission_replay_changed'
+_OPERATION = 'experiment_admit_view_slot'
 _NATIVE_UNAVAILABLE = 'trial_native_unavailable'
 # Errors from binding or probing native authority; all of them mean "not available".
 _NATIVE_FAILURES = (ValueError, OSError, RuntimeError)
@@ -90,18 +90,15 @@ class ViewExperimentAdmission:
             _same_store(plans, views, schedule),
             TypeError('concrete_same_store_view_admission_required'),
         )
-        self.plans = plans
-        self.views = views
-        self.schedule = schedule
-        self.host = plans.host
-        self.assets = plans.assets
-        self.store = plans.store
+        self.plans, self.views, self.schedule = plans, views, schedule
+        self.host, self.assets, self.store = plans.host, plans.assets, plans.store
         self.trials = plans.admission.trials
+        # Kept as a call-time import so loading this module stays light.
         from improvement_view_qualification import ViewQualification
 
         self.qualification = ViewQualification(plans, views)
-        self.host.bind_views(views)
-        self.trials.bind_views(views)
+        for owner in (self.host, self.trials):
+            owner.bind_views(views)
 
     # ----- replay of an admission already recorded under this event key -----
 

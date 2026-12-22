@@ -3,9 +3,14 @@ không là một cổng kiểm riêng, không nằm ở đây."""
 
 import improvement_store as IM
 from improvement_blobs import AssetUnavailable
-from improvement_experiment_lineage import _comparison_proof, _row, _same, current_fences
-from improvement_view_history import load_history
+from improvement_experiment_lineage import (
+    _comparison_proof,
+    _row,
+    _same,
+    current_fences,
+)
 from improvement_view_trial_protocol import validate_request_v4
+from improvement_view_history import load_history
 
 # dữ liệu lưu bị hỏng (JSON lỗi, thiếu khoá, sai kiểu...) đều được báo là tài sản không dùng được
 _CORRUPTION = (TypeError, ValueError, KeyError, UnicodeError, RecursionError)

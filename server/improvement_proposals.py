@@ -6,14 +6,18 @@ import time
 from contextlib import closing
 
 import improvement_store as IM
-from improvement_experiments import _generation, _identifier
-from improvement_generation_protocol import input_bytes, parse_generation_output
-from improvement_improver_inputs import ImproverInputs
-from improvement_operation_adapter import ClaudeOperationAdapter
-from improvement_operation_schema import TERMINAL, assert_installed
 from improvement_trial_records import _brain
-from improvement_trial_runner import _settled_call
+from improvement_experiments import _generation, _identifier
+
+# The role run itself: workflow rows, the native operation adapter and its settled call.
+from improvement_operation_schema import TERMINAL, assert_installed
 from improvement_role_workflow import RoleWorkflow
+from improvement_operation_adapter import ClaudeOperationAdapter
+from improvement_trial_runner import _settled_call
+
+# What the improver reads in and how its answer is parsed.
+from improvement_improver_inputs import ImproverInputs
+from improvement_generation_protocol import input_bytes, parse_generation_output
 
 _GENERATE = 'proposal_generate'
 _GENERATE_START = 'proposal_generate_start'
@@ -36,6 +40,13 @@ _BUMP_GENERATION = (
 )
 # What a malformed generation output can raise while it is parsed.
 _UNPARSEABLE = (ValueError, TypeError, PermissionError, KeyError, UnicodeError, RecursionError)
+
+
+def _check_event_key(event_key):
+    """An idempotency key is a string of 8 to 160 characters."""
+    usable = type(event_key) is str and 8 <= len(event_key) <= 160
+    if not usable:
+        raise ValueError('invalid_event_key')
 
 
 def _product_query(table: str) -> str:
@@ -496,9 +507,8 @@ class ProposalService(RoleWorkflow):
         _brain(principal)
         _identifier(experiment_id)
         _generation(expected_generation)
-        if type(event_key) is not str or not 8 <= len(event_key) <= 160:
-            raise ValueError('invalid_event_key')
-        payload = {'experiment_id': experiment_id, 'expected_generation': expected_generation}
+        _check_event_key(event_key)
+        payload = dict(experiment_id=experiment_id, expected_generation=expected_generation)
 
         def factory():
             return self._generate(principal, payload, event_key)

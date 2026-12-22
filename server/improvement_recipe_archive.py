@@ -8,32 +8,36 @@ while every source and every piece of evidence it cites is still exactly what wa
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import math
 import secrets
 import time
-from contextlib import closing
 
 from cryptography.fernet import InvalidToken
 
-import improvement_store as IM
 from evidence_store import redact
+import improvement_store as IM
 from improvement_blobs import AssetUnavailable
-from improvement_recipe_sources import owner_rule_hash
+from improvement_experiments import _generation, _identifier
+from improvement_trial_records import _brain
+
+# The finished experiment a recipe is written from: plans, comparisons and per-trial results.
 from improvement_comparison_plans import ExperimentPlans
 from improvement_comparison_results import ComparisonResults
-from improvement_experiments import _generation, _identifier
-from improvement_harness2_context import assert_tree_has_no_grader_verdicts
+from improvement_trial_results import TrialResults
 from improvement_improver_inputs import ImproverInputs
+from improvement_tuning_history import sealed_history
+
+# Fences re-checked before publishing: evidence, captured sources and product reports.
+from improvement_harness2_context import assert_tree_has_no_grader_verdicts
+from improvement_trial_evidence import decode_trace
+from improvement_trial_semantics import validate_capture
+from improvement_trial_file_sources import BrainFileFixtures
+from improvement_recipe_sources import owner_rule_hash
 from improvement_qualification_records import require_product_store
 from improvement_result_domain import require_product_report
-from improvement_trial_evidence import decode_trace
-from improvement_trial_file_sources import BrainFileFixtures
-from improvement_trial_records import _brain
-from improvement_trial_results import TrialResults
-from improvement_trial_semantics import validate_capture
-from improvement_tuning_history import sealed_history
 
 # Sources older than 30 days no longer support a recipe.
 _SOURCE_LIFETIME_SECONDS = 2592000
@@ -206,15 +210,15 @@ def _trace_matches(report, result, records) -> bool:
 
 
 class RecipeArchive:
+    """Owner decisions on finished candidates, and the encrypted recipes they publish."""
+
     def __init__(self, plans):
-        if type(plans) is not ExperimentPlans:
+        concrete = type(plans) is ExperimentPlans
+        if not concrete:
             raise TypeError('concrete_recipe_plans_required')
         self.plans = plans
-        self.host = plans.host
-        self.authoring = plans.authoring
-        self.assets = plans.assets
-        self.store = plans.store
-        self.blobs = plans.blobs
+        self.host, self.authoring = plans.host, plans.authoring
+        self.assets, self.store, self.blobs = plans.assets, plans.store, plans.blobs
         self.inputs = ImproverInputs(plans)
         self.comparisons = ComparisonResults(plans)
         self.results = TrialResults(plans.admission.trials)
@@ -940,10 +944,10 @@ class RecipeArchive:
         from resonance_store import GoalStore
 
         brain = _brain(principal)
-        for identifier in (experiment_id, candidate_id):
-            _identifier(identifier)
-        for expected in (expected_generation, expected_context_generation):
-            _generation(expected)
+        _identifier(experiment_id)
+        _identifier(candidate_id)
+        _generation(expected_generation)
+        _generation(expected_context_generation)
         decision = _normalized_decision(decision)
         payload = {
             'experiment_id': experiment_id,

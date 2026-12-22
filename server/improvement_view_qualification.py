@@ -6,12 +6,12 @@ import time
 
 import improvement_store as istore
 from improvement_cases import CaseStore
-from improvement_comparison_plans import ExperimentPlans
 from improvement_comparison_results import ComparisonResults
+from improvement_comparison_plans import ExperimentPlans
 from improvement_experiments import _generation, _identifier
-from improvement_trial_records import _brain
-from improvement_views import EffectiveViews
 from improvement_view_schema import assert_installed
+from improvement_views import EffectiveViews
+from improvement_trial_records import _brain
 from improvement_view_qualification_history import (
     OPERATION,
     families,
@@ -103,8 +103,10 @@ class ViewQualification:
     def __init__(self, plans, views):
         if not _same_store(plans, views):
             raise TypeError('concrete_same_store_qualification_required')
-        self.plans, self.views = plans, views
-        self.assets, self.store, self.blobs = plans.assets, plans.store, plans.blobs
+        self.plans = plans
+        self.views = views
+        for name in ('assets', 'store', 'blobs'):
+            setattr(self, name, getattr(plans, name))
         self.cases = plans.admission.trials.cases
 
     @staticmethod

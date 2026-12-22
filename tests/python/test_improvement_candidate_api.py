@@ -8,9 +8,9 @@ write run to the end.
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import asyncio
-import importlib.util
 import threading
 import unittest
+from importlib.util import find_spec
 from unittest import mock
 
 import fastapi
@@ -22,7 +22,7 @@ import test_improvement_skill_candidates as scaffolds
 
 # Imported only when present, so a tree without the module fails with a readable message.
 candidate_api = None
-if importlib.util.find_spec('improvement_candidate_api'):
+if find_spec('improvement_candidate_api'):
     import improvement_candidate_api as candidate_api
 
 EXPERIMENT = 'experiment-owner'

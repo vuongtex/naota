@@ -1,12 +1,15 @@
-"""Immutable view SQL/blob history only; no host, authoring or native backedges."""
+"""Read-only history of prompt views, taken from SQL rows and stored blobs.
+
+This module never reaches back into the host, the authoring side or native authority.
+"""
 
 import hashlib
 import json
 
 import improvement_store as IM
-from improvement_experiment_lineage import _row, _same
 from improvement_experiment_protocol import comparison_hash
 from improvement_view_protocol import view_manifest
+from improvement_experiment_lineage import _row, _same
 
 # Stored JSON blobs are small records; anything larger was not written by us.
 _BLOB_LIMIT = 1024 * 1024

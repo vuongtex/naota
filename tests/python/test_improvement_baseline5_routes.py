@@ -4,9 +4,9 @@ import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import asyncio
 import copy
-import hashlib
 import time
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from unittest import mock
 
@@ -233,7 +233,7 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
         join['dispatch']['environment_hash'] = content_hash(environment)
         join['dispatch_hash'] = content_hash(join['dispatch'])
         hashed_part = {k: v for k, v in image.items() if k not in IMAGE_HASH_EXCLUDED}
-        digest = hashlib.sha256(captures.G.canonical(hashed_part, ascii=True)).hexdigest()
+        digest = sha256(captures.G.canonical(hashed_part, ascii=True)).hexdigest()
         join['observation_hash'] = image['observation_hash'] = digest
 
     async def test_actual_parent_keeps_four_durable_allows_and_original_closing_callback(self):

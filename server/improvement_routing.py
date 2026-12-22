@@ -21,18 +21,18 @@ negative or competing case that was correct into a wrong or unneeded pick.
 
 from __future__ import annotations
 
+from contextlib import closing
 import json
+from pathlib import Path
 import re
 import secrets
 import sqlite3
 import sys
 import time
-from contextlib import closing
-from pathlib import Path
 
-import skill_router as SR
 from improvement_comparison_results import _statistics
 import improvement_store as IM
+import skill_router as SR
 
 KINDS = ('positive', 'negative', 'competing')
 LABELS = ('correct', 'missed', 'wrong_skill', 'unnecessary', 'deferred')

@@ -8,12 +8,12 @@ owner may change the policy, the sources or the targets while a trial is waiting
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import math
 import secrets
 import time
-from contextlib import closing
 
 from agent_ledger import CallLedger
 import improvement_cases as IC
@@ -219,6 +219,7 @@ class TrialStore:
         self._native_host = native_host
 
     def bind_views(self, views):
+        """Attach the view resolver once; it must share this store and trial workspace."""
         from improvement_views import EffectiveViews, _retired
 
         usable = (

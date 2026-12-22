@@ -4,7 +4,7 @@ from _paths import ROOT, SERVER  # noqa: F401
 
 import asyncio
 import unittest
-from unittest.mock import patch
+from unittest import mock
 
 from fastapi.testclient import TestClient
 import test_improvement_trial_service as fixtures
@@ -42,8 +42,10 @@ class CandidateRoutesInMainTests(unittest.TestCase):
         self.case.setUp()
         self.addCleanup(self.case.doCleanups)
         stack = self.case.stack
-        stack.enter_context(patch.object(self.main, '_IMPROVEMENT_CANDIDATE_OPERATIONS', None))
-        stack.enter_context(patch.object(self.main, '_IMPROVEMENT_CANDIDATE_SHUTTING_DOWN', False))
+        stack.enter_context(mock.patch.object(self.main, '_IMPROVEMENT_CANDIDATE_OPERATIONS', None))
+        stack.enter_context(
+            mock.patch.object(self.main, '_IMPROVEMENT_CANDIDATE_SHUTTING_DOWN', False)
+        )
         self.client = TestClient(self.main.app)
 
     def candidate_routes(self):
@@ -60,13 +62,13 @@ class CandidateRoutesInMainTests(unittest.TestCase):
         routes = self.candidate_routes()
         self.assertEqual(len(routes), 9)
         with (
-            patch.object(self.main.cfgmod, 'gate_active', return_value=True),
-            patch.object(self.main.cfgmod, 'valid_session', return_value=False),
-            patch.object(self.main, '_token_ok', return_value=True),
-            patch.object(
+            mock.patch.object(self.main.cfgmod, 'gate_active', return_value=True),
+            mock.patch.object(self.main.cfgmod, 'valid_session', return_value=False),
+            mock.patch.object(self.main, '_token_ok', return_value=True),
+            mock.patch.object(
                 API, 'SkillCandidates', side_effect=AssertionError('Denied before source')
             ),
-            patch.object(
+            mock.patch.object(
                 self.main, '_resonance_store', side_effect=AssertionError('Denied before store')
             ),
         ):
@@ -86,9 +88,9 @@ class CandidateRoutesInMainTests(unittest.TestCase):
             return cookie == 'owner-cookie'
 
         with (
-            patch.object(self.main.cfgmod, 'gate_active', return_value=True),
-            patch.object(self.main.cfgmod, 'valid_session', side_effect=owner_cookie_only),
-            patch.object(self.main, '_token_ok', return_value=False),
+            mock.patch.object(self.main.cfgmod, 'gate_active', return_value=True),
+            mock.patch.object(self.main.cfgmod, 'valid_session', side_effect=owner_cookie_only),
+            mock.patch.object(self.main, '_token_ok', return_value=False),
         ):
             self.assertEqual(self.client.get('/improvement-candidates').status_code, 401)
             post_paths = [path for path, method in self.candidate_routes() if method == 'POST']
@@ -105,16 +107,16 @@ class CandidateRoutesInMainTests(unittest.TestCase):
 
     def test_cold_reads_build_no_store_operations_or_trial_engine(self):
         with (
-            patch.object(self.main.cfgmod, 'gate_active', return_value=False),
-            patch.object(
+            mock.patch.object(self.main.cfgmod, 'gate_active', return_value=False),
+            mock.patch.object(
                 self.main, '_resonance_store', side_effect=AssertionError('No store initialization')
             ),
-            patch.object(
+            mock.patch.object(
                 API,
                 'CandidateOperations',
                 side_effect=AssertionError('No operation owner initialization'),
             ),
-            patch.object(
+            mock.patch.object(
                 self.main.improvement_trial_service,
                 'dashboard_host',
                 side_effect=AssertionError('No engine capture'),
@@ -141,7 +143,7 @@ class CandidateRoutesInMainTests(unittest.TestCase):
                 await allow_close.wait()
                 await real_close()
 
-            with patch.object(owner, 'close', side_effect=slow_close):
+            with mock.patch.object(owner, 'close', side_effect=slow_close):
                 shutdown = asyncio.create_task(self.main._shutdown_improvement_candidates())
                 await asyncio.wait_for(close_started.wait(), 5)
                 for _ in range(2):
@@ -168,13 +170,13 @@ class CandidateRoutesInMainTests(unittest.TestCase):
         main = self.main
         unrelated = recorder('other')
         with (
-            patch.object(main, '_shutdown_improvement_candidates', new=recorder('candidates')),
-            patch.object(main, '_shutdown_improvement_trials', new=recorder('trials')),
-            patch.object(main.tasks_feature, 'shutdown', new=unrelated),
-            patch.object(main.zalo_personal_channel, 'stop'),
-            patch.object(main.owner_channels, 'ALL', []),
-            patch.object(main.mcp_client.pool, 'close_all', new=unrelated),
-            patch.object(main.terminal.KHO, 'dong_het'),
+            mock.patch.object(main, '_shutdown_improvement_candidates', new=recorder('candidates')),
+            mock.patch.object(main, '_shutdown_improvement_trials', new=recorder('trials')),
+            mock.patch.object(main.tasks_feature, 'shutdown', new=unrelated),
+            mock.patch.object(main.zalo_personal_channel, 'stop'),
+            mock.patch.object(main.owner_channels, 'ALL', []),
+            mock.patch.object(main.mcp_client.pool, 'close_all', new=unrelated),
+            mock.patch.object(main.terminal.KHO, 'dong_het'),
         ):
             asyncio.run(main._shutdown_mcp_pool())
         self.assertEqual(order[:3], ['candidates', 'trials', 'other'])
