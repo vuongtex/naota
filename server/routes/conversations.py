@@ -467,7 +467,12 @@ async def owner_reply(
 def _comment_of(c: dict, message_id: int) -> Optional[dict]:
     """Customer comment `message_id` of comment thread `c` as {"id", "name", "text"}, for a Reply under
     it; None when this is no comment thread, the id is missing, or it is not a customer comment."""
-    wanted = int(message_id or 0)
+    # An id that is not a number names no comment: the reply then goes under the thread, and the
+    # send itself must never fail over it.
+    try:
+        wanted = int(message_id or 0)
+    except (TypeError, ValueError):
+        return None
     if not wanted or not conversations.is_comment_chat(c):
         return None
     # With no comment found, the reply simply goes under the thread itself.
