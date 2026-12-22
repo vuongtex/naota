@@ -9,6 +9,7 @@ const {
   fromScope,
   parseTasksQuery,
 } = require('../../dashboard/dataview.js');
+const VI = require('../../dashboard/i18n/vi.json');
 
 let fails = 0;
 function check(name, cond) {
@@ -192,7 +193,7 @@ check(
 );
 
 h = execQuery(parseQuery('LIST FROM "khong-ton-tai"'), FILES);
-check('rỗng: báo không có kết quả', h.includes('Không có kết quả'));
+check('rỗng: báo không có kết quả', h.includes(VI['dview.rong_khong_khop']));
 
 // ---- ngôn ngữ obsidian-tasks (khối ```tasks) ----
 let tq = parseTasksQuery('not done\ndue before today\nsort by due\nlimit 20');

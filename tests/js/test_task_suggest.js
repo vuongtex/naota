@@ -7,6 +7,8 @@
  * the quick dates (today, tomorrow, the weekend, next week).
  */
 const { tsDateOptions, tsTaskStart } = require('../../dashboard/task-suggest.js');
+// Option labels are dictionary words: look them up by key so a rewording does not break the dates.
+const VI = require('../../dashboard/i18n/vi.json');
 
 let failureCount = 0;
 function check(label, passed) {
@@ -37,15 +39,15 @@ function datesFrom(year, monthIndex, day) {
 
 // 2026-07-28 is a Tuesday.
 const tuesday = datesFrom(2026, 6, 28);
-check('date: today', tuesday.byLabel['Hôm nay'].date === '2026-07-28');
-check('date: tomorrow', tuesday.byLabel['Ngày mai'].date === '2026-07-29');
+check('date: today', tuesday.byLabel[VI['cs.uz_today']].date === '2026-07-28');
+check('date: tomorrow', tuesday.byLabel[VI['tsug.ngay_mai']].date === '2026-07-29');
 check(
   'date: the weekend is the coming Saturday',
-  tuesday.byLabel['Cuối tuần (thứ 7)'].date === '2026-08-01',
+  tuesday.byLabel[VI['tsug.cuoi_tuan']].date === '2026-08-01',
 );
 check(
   'date: next week is the following Monday',
-  tuesday.byLabel['Tuần sau (thứ 2)'].date === '2026-08-03',
+  tuesday.byLabel[VI['tsug.tuan_sau']].date === '2026-08-03',
 );
 check(
   'date: there is an entry to pick a date by hand',
@@ -56,13 +58,13 @@ check(
 const saturday = datesFrom(2026, 7, 1);
 check(
   'date: on a Saturday the weekend jumps a week',
-  saturday.byLabel['Cuối tuần (thứ 7)'].date === '2026-08-08',
+  saturday.byLabel[VI['tsug.cuoi_tuan']].date === '2026-08-08',
 );
 // On a Monday (2026-08-03) "next week" is the Monday after.
 const monday = datesFrom(2026, 7, 3);
 check(
   'date: on a Monday next week jumps a week',
-  monday.byLabel['Tuần sau (thứ 2)'].date === '2026-08-10',
+  monday.byLabel[VI['tsug.tuan_sau']].date === '2026-08-10',
 );
 
 console.log('');

@@ -217,7 +217,7 @@ function typeInto(box, text, composing) {
   const grid = host.innerHTML;
   check(
     "filtering really ran: 'cl' matches no pack",
-    grid.indexOf('Khong co muc nao khop') !== -1 || grid.indexOf('Không có mục nào khớp') !== -1,
+    grid.indexOf(require('../../dashboard/i18n/vi.json')['store.empty_filter']) !== -1,
   );
 
   // ---- 3. Vietnamese input methods: no redraw while a syllable is being composed ----
