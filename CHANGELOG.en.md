@@ -10,7 +10,7 @@ NAOTA release history. Newest first.
 - **Clearer screen text.** Many sentences were rewritten to read more plainly, wrong page names were fixed, and warnings stay firm.
 
 ### Fixed
-- **Installing and updating on Windows is sturdier.** The installer now works when a folder or user name contains `[ ]`, and with PowerShell 7. When you press Update, old system files the new version no longer ships are moved to the brain's trash; files you edited yourself are kept.
+- **Installing and updating are sturdier.** The Windows installer now works when a folder or user name contains `[ ]`, and with PowerShell 7. When you press Update, old system files the new version no longer ships are moved to the brain's trash; files you edited yourself are kept.
 - **A manual reply in the chat inbox no longer gets stuck on "composing".** Plus two small fixes: the canary panel shown when reviewing a skill edit no longer appears twice after a refresh, and the channel tab name reads right in screen readers.
 
 ## [1.169.0] - 2026-12-22

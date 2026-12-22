@@ -12,7 +12,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Chữ trên giao diện rõ hơn.** Nhiều câu được viết lại cho dễ hiểu, tên trang bị gọi sai đã sửa, câu cảnh báo vẫn giữ giọng chắc chắn.
 
 ### Sửa lỗi
-- **Cài và cập nhật trên Windows chắc hơn.** Bộ cài chạy được khi thư mục hay tên người dùng có dấu `[ ]`, và chạy được với PowerShell 7. Khi bấm Cập nhật, file hệ thống cũ mà bản mới không còn dùng được dời vào thùng rác của bộ não; file bạn đã tự sửa thì giữ nguyên.
+- **Cài đặt và cập nhật gọn hơn.** Bộ cài Windows chạy được khi thư mục hay tên người dùng có dấu `[ ]`, và chạy được với PowerShell 7. Khi bấm Cập nhật, file hệ thống cũ mà bản mới không còn dùng được dời vào thùng rác của bộ não; file bạn đã tự sửa thì giữ nguyên.
 - **Trả lời tay trong Hộp thư chat không còn kẹt ở "đang soạn".** Kèm hai lỗi nhỏ: khung canary lúc duyệt một bản sửa kỹ năng không còn hiện đôi khi tải lại, và tên tab kênh đọc đúng với trình đọc màn hình.
 
 ## [1.169.0] - 2026-12-22
