@@ -175,6 +175,28 @@ check('no link to their History chats is left', not any('u-lan' in k for k in te
 kept_links = (Path(STATE) / 'bot_chat_sessions.jsonl').read_text(encoding='utf-8')
 check('the link file forgets them and keeps others', 'u-lan' not in kept_links and 'u-minh' in kept_links, kept_links)
 
+# ---- words and file names that somebody else used too
+import customer_traces  # noqa: E402
+
+asked = 'cho em hỏi áo khoác xanh còn size M không ạ'
+real_lookup = conversations.customer_texts_between
+conversations.customer_texts_between = lambda _start, _end: ['Chào shop, ' + asked + ' với giá bao nhiêu']
+words = customer_traces.Words([{'text': asked, 'created_at': 1000.0, 'sender_type': 'customer'}])
+check(
+    'a longer question of somebody else that holds the same words stays in History',
+    not words.own_exchange('Chào shop, ' + asked + ' với giá bao nhiêu', 1010.0, 'Dạ còn ạ'),
+)
+conversations.customer_texts_between = real_lookup
+seen = []
+real_names, conversations.names_file = conversations.names_file, lambda name: seen.append(name) or False
+check(
+    'a file is looked up by its whole path, not by a name many phones use',
+    not any(map(conversations.names_file, customer_rights._spellings('D:/kho/zalo/1/image.jpg')))
+    and all(name.endswith('image.jpg') and len(name) > len('image.jpg') for name in seen),
+    seen,
+)
+conversations.names_file = real_names
+
 print()
 if failed:
     print(f'FAILED {len(failed)}: {failed}')

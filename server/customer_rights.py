@@ -278,6 +278,13 @@ def _forget_copies(plan: dict, brain_dirs: list) -> None:
     _step('voice words', lambda: customer_traces.forget_voice_words(plan['messages']))
 
 
+def _spellings(path: str) -> set:
+    """One path as a message may write it. The whole path counts, not the file name: phones send
+    everybody's photo as image.jpg."""
+    text = str(path)
+    return {text, text.replace('\\', '/'), text.replace('/', '\\')}
+
+
 def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Optional[dict]:
     """Erase the customer of chat `conversation_id`. `brain_dirs_of(chat)` gives the brain folders
     tied to the chat (the media roots). Returns counts, or None when the chat does not exist."""
@@ -300,7 +307,7 @@ def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Option
     candidates = {
         path
         for path in named_paths(plan['messages'])
-        if not conversations.names_file(re.split(r'[\\/]', path)[-1])
+        if not any(map(conversations.names_file, _spellings(path)))
     }
     for gone_chat in plan['deleted_chats']:
         candidates.update(str(path) for path in _chat_folders(gone_chat, brain_dirs))

@@ -70,13 +70,13 @@ class Words:
         return bool(head) and any(head in told or told[:40] in _plain(answer) for told, _at in self._told)
 
     def _said_by_others(self, text: str, at: float) -> bool:
-        """Somebody still in the inbox wrote the same words around then."""
+        """Somebody still in the inbox wrote these words around then, alone or in a longer message."""
         import conversations
 
         key = (text, at)
         if key not in self._shared:
             self._shared[key] = any(
-                _plain(other) == text
+                text[:400] in _plain(other)
                 for other in conversations.customer_texts_between(at - LATE_S, at + LATE_S)
             )
         return self._shared[key]
