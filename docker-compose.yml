@@ -1,151 +1,140 @@
-# ============================================================================
-# NAOTA - docker compose (PRODUCTION: pull image dựng sẵn từ GHCR)
+# NAOTA chạy bằng docker compose trên một VPS, kéo ảnh dựng sẵn từ GHCR.
 #
-# CÀI TRÊN HOSTINGER: dùng file RIÊNG cho Hostinger (1 container, deploy là chạy, không kén hạ tầng):
+# Cài trên VPS bất kỳ (DigitalOcean, Vultr...; HTTPS bằng Caddy, xem DEPLOY.md):
+#   docker compose run --rm naota claude auth login --claudeai    (đăng nhập Claude, một lần)
+#   docker compose up -d
+#
+# Trên Hostinger thì nên dùng file riêng, gọn hơn và có sẵn nhãn Traefik:
 #   https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
-#   (Docker Manager → Compose → URL. Cách gắn TÊN MIỀN + HTTPS ghi trong chú thích cuối file đó / DEPLOY.md.)
-#   File NÀY cũng chạy trên Hostinger được, nhưng file kia gọn hơn và có sẵn nhãn Traefik.
+#   (Docker Manager > Compose > URL; gắn tên miền và HTTPS: đọc cuối file đó hoặc DEPLOY.md).
+#   File này vẫn chạy được trên Hostinger, chỉ là không có sẵn những thứ kia.
 #
-# CÀI TRÊN VPS BẤT KỲ (DigitalOcean/Vultr... - HTTPS bằng Caddy, xem DEPLOY.md):
-#   1) docker compose run --rm naota claude auth login --claudeai   # ĐĂNG NHẬP CLAUDE 1 LẦN
-#   2) docker compose up -d
+# Bảo mật: nghe ở 0.0.0.0 là app tự bật NAOTA_REQUIRE_LOGIN. Mở app ra sẽ gặp màn tạo tài khoản
+# hoặc đăng nhập, chưa có mật khẩu thì không ai điều khiển được Claude.
 #
-# ⚠️ BẢO MẬT: chạy public (0.0.0.0) tự BẬT NAOTA_REQUIRE_LOGIN → mở app ra là màn TẠO TÀI KHOẢN
-#    / ĐĂNG NHẬP, không ai vào điều khiển Claude được khi chưa có mật khẩu.
+# Tự build từ mã nguồn thay vì kéo ảnh: docker compose -f docker-compose.build.yml up -d --build
 #
-# Muốn build từ source thay vì pull image:  docker compose -f docker-compose.build.yml up -d --build
-#
-# NHIỀU BẢN NAOTA TRÊN CÙNG MỘT VPS (mỗi bản một tên miền riêng): xem
-#   docker-compose.multi.yml + docker-compose.proxy.yml (và mục "Nhiều bản" trong DEPLOY.md).
-#   Tóm tắt: mỗi bản chạy ở THƯ MỤC RIÊNG với .env riêng đặt NAOTA_NAME + NAOTA_HOST_PORT khác nhau.
-# ============================================================================
+# Nhiều bản NAOTA trên một VPS, mỗi bản một tên miền: mỗi bản một thư mục với .env riêng, đặt
+# NAOTA_NAME và NAOTA_HOST_PORT khác nhau. Chi tiết ở docker-compose.multi.yml,
+# docker-compose.proxy.yml và mục "Nhiều bản" của DEPLOY.md.
 services:
   naota:
     image: ghcr.io/vuongtex/naota:latest
-    # Tên container LẤY TỪ BIẾN, không đóng cứng: hai bản Naota trên cùng một VPS mà cùng tên
-    # container là con thứ hai chết ngay lúc `up` ("name is already in use"), kể cả khi đã chạy ở
-    # thư mục khác - Docker đặt tên container theo phạm vi TOÀN MÁY chứ không theo project.
-    container_name: ${NAOTA_NAME:-naota}
-    restart: unless-stopped
     pull_policy: always
+    restart: unless-stopped
+    # Tên container đọc từ biến. Docker đặt tên container cho cả máy chứ không theo project, nên
+    # hai bản cùng tên thì bản thứ hai chết ngay khi `up` ("name is already in use"), dù mỗi bản
+    # nằm một thư mục.
+    container_name: ${NAOTA_NAME:-naota}
     environment:
-      # Các mặc định cổng/state/brain đã nằm trong Docker image; compose chỉ giữ
-      # token thật sự cần chia sẻ giữa app và Watchtower.
-      WATCHTOWER_TOKEN: ${WATCHTOWER_TOKEN:-naota-update}   # để nút "Cập nhật" gọi được Watchtower
-      # Tài khoản quản trị đặt SẴN lúc deploy. Điền hai dòng này vào file `.env` nằm cạnh
-      # compose là xong: server boot lên đã có admin, không còn khoảng trống nào.
-      # Bỏ trống thì lần đầu mở app sẽ ra màn tạo tài khoản, và trên server public ai mở link
-      # trước sẽ tạo được admin - phải tạo ngay sau khi deploy. Vào được rồi nên bật 2FA.
+      # Cổng, chỗ lưu trạng thái, brain đã có mặc định trong ảnh. Ở đây chỉ còn token dùng chung
+      # với Watchtower (để nút "Cập nhật" gọi được nó) và tài khoản quản trị.
+      WATCHTOWER_TOKEN: ${WATCHTOWER_TOKEN:-naota-update}
+      # Tài khoản quản trị dựng sẵn khi deploy: điền hai biến này vào `.env` cạnh file compose,
+      # server lên là đã có admin. Để trống thì lần đầu mở app là màn tạo tài khoản, và trên máy
+      # công khai ai mở link trước người đó thành admin, nên phải tạo ngay sau deploy. Vào được
+      # rồi thì bật 2FA.
       NAOTA_ADMIN_USER: ${NAOTA_ADMIN_USER:-}
       NAOTA_ADMIN_PASSWORD: ${NAOTA_ADMIN_PASSWORD:-}
     ports:
-      # Cổng MÁY CHỦ lấy từ biến (trong container vẫn luôn là 7777). Bản thứ hai đặt
-      # NAOTA_HOST_PORT=7778 là hết đụng cổng.
-      #
-      # NAOTA_BIND = địa chỉ nghe trên máy chủ. Mặc định 0.0.0.0 (y như trước: mở ra Internet, vào
-      # được bằng http://<ip>:<cổng>). Chạy sau proxy chung thì đặt NAOTA_BIND=127.0.0.1 để chỉ
-      # proxy vào được, còn cổng này thành lối gỡ rối qua SSH tunnel.
-      #
-      # Vì sao là BIẾN chứ không phải một dòng ports trong file override: compose NỐI CHỒNG danh
-      # sách ports của các file -f chứ không thay thế, nên khai lại ở override là ra hai binding
-      # cùng một cổng và Docker báo "port is already allocated".
+      # Trong container luôn là 7777; cổng phía máy chủ đọc từ NAOTA_HOST_PORT (bản thứ hai đặt
+      # 7778 là hết đụng). NAOTA_BIND là địa chỉ nghe trên máy chủ: mặc định 0.0.0.0, vào thẳng
+      # bằng http://<ip>:<cổng> như xưa nay. Đứng sau proxy chung thì đặt 127.0.0.1, chỉ proxy vào
+      # được và cổng này thành lối gỡ rối qua SSH tunnel.
+      # Dùng biến chứ không khai lại ports ở file override, vì compose cộng dồn danh sách ports của
+      # các file -f: khai hai lần là hai binding cùng cổng, Docker báo "port is already allocated".
       - "${NAOTA_BIND:-0.0.0.0}:${NAOTA_HOST_PORT:-7777}:7777"
     volumes:
-      - naota-data:/data                       # state: settings/mật khẩu/sessions/loop (có secret → KHÔNG git)
-      - naota-brains:/brains                   # MỌI second brain (kiến thức của bạn) - bền qua mọi update
-      # ↑ Muốn BACKUP brain lên GitHub: đổi dòng trên thành bind-mount thư mục thật trên VPS, vd:
-      #     - ./brains:/brains
-      #   rồi 1 lần cấp quyền cho user non-root của container:  sudo chown -R 10001:10001 ./brains
-      #   Sau đó: cd brains && git init && git add -A && git commit -m backup && git push
-      - claude-auth:/home/naota/.claude        # token đăng nhập Claude (giữ qua mọi update!)
-      - codex-auth:/home/naota/.codex          # token đăng nhập ChatGPT/Codex (codex login - giữ qua update)
+      # Trạng thái: cài đặt, mật khẩu, phiên, vòng lặp. Có bí mật, không đưa lên git.
+      - naota-data:/data
+      # Mọi second brain, tức kiến thức của bạn; còn nguyên qua mọi lần cập nhật.
+      # Muốn sao lưu brain lên GitHub: thay dòng dưới bằng bind-mount một thư mục thật, ví dụ
+      # `- ./brains:/brains`, cấp quyền một lần cho user của container
+      # (`sudo chown -R 10001:10001 ./brains`), rồi trong brains/ chạy git init, add, commit, push.
+      - naota-brains:/brains
+      # Đăng nhập Claude và đăng nhập ChatGPT/Codex (codex login), giữ qua mọi lần cập nhật.
+      - claude-auth:/home/naota/.claude
+      - codex-auth:/home/naota/.codex
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,os,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.getenv('NAOTA_PORT','7777')+'/health',timeout=4).status==200 else 1)"]
+      start_period: 25s
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 25s
 
-  # (Tùy chọn, cho VPS KHÔNG phải Hostinger) Cloudflare Tunnel → URL HTTPS, không cần mở port:
-  #   docker compose --profile tunnel up -d  &&  docker compose logs tunnel | grep trycloudflare
+  # Tuỳ chọn, cho VPS không phải Hostinger: Cloudflare Tunnel cấp một URL HTTPS mà không phải mở
+  # cổng nào. Bật: docker compose --profile tunnel up -d
+  # Xem URL: docker compose logs tunnel | grep trycloudflare
+  # Muốn URL cố định: tạo named tunnel trong Cloudflare Zero Trust, đưa TUNNEL_TOKEN vào env và
+  # đổi command thành `tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}`.
   tunnel:
     image: cloudflare/cloudflared:latest
     container_name: ${NAOTA_NAME:-naota}-tunnel
-    restart: unless-stopped
     profiles: ["tunnel"]
-    depends_on:
-      - naota
-    # `naota` ở đây là TÊN SERVICE trong compose, không phải tên container - mỗi project có mạng
-    # riêng nên tên này không đụng nhau giữa các bản, giữ nguyên là đúng.
+    restart: unless-stopped
+    depends_on: [naota]
+    # `naota` là tên service, không phải tên container. Mỗi project có mạng riêng nên tên này
+    # không đụng giữa các bản; để nguyên.
     command: tunnel --no-autoupdate --url http://naota:7777
-    # URL cố định: tạo named tunnel ở Cloudflare Zero Trust → TUNNEL_TOKEN env → đổi command thành:
-    #   command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
 
-  # Cập nhật 1-CLICK từ UI (nút "Cập nhật ngay"). BẬT SẴN.
-  #
-  # Trước đó nó nằm trong `profiles: ["update"]`, tức `docker compose up -d` quen tay KHÔNG bật
-  # nó. Hệ quả đo được: máy này có nút cập
-  # nhật, máy kia không, không ai đoán ra vì sao - và một cái nút chỉ hiện trên số ít máy thì
-  # coi như không có. Nay mặc định BẬT: cài mới là cập nhật được ngay, khỏi nhớ thêm lệnh nào.
-  #
-  # Đổi lại, Watchtower cần quyền Docker (socket). Host nào không cho là nó khởi động lại liên
-  # tục và Docker Manager báo stack "Partially running" - CONTAINER NAOTA VẪN CHẠY BÌNH THƯỜNG,
-  # chỉ mất cái nút, và trang Cập nhật sẽ nói thẳng là phải cập nhật tay. Không muốn có nó:
-  #   docker compose up -d --scale watchtower=0
-  #
-  # Image là bản fork còn bảo trì, KHÔNG phải `containrrr/watchtower`: bản đó đã archive và mặc
-  # định nói Docker API 1.25, Docker Engine mới từ chối ("client version 1.25 is too old") nên
-  # nó Restarting mãi - lý do thật của cảnh "máy mới không cập nhật được". Bản fork
-  # tự thương lượng phiên bản API. Ghim major `:1`, xem giải thích trong docker-compose.hostinger.yml.
+  # Nút "Cập nhật ngay" trong app gọi service này. Nó chạy sẵn, không nằm sau profile nào.
+  # Hồi còn phải bật bằng profile, lệnh `docker compose up -d` quen tay bỏ sót nó: máy có nút,
+  # máy không, chẳng ai biết vì sao. Nút chỉ hiện trên vài máy thì coi như không có.
+  # Watchtower cần Docker socket. Máy nào không cho thì nó khởi động lại liên tục và Docker
+  # Manager báo stack "Partially running"; Naota vẫn chạy bình thường, chỉ mất nút, và trang Cập
+  # nhật sẽ nói phải cập nhật tay. Không muốn nó: docker compose up -d --scale watchtower=0
+  # Ảnh là bản fork còn được bảo trì. Bản containrrr gốc đã ngừng (archive), mặc định nói Docker
+  # API 1.25 nên Docker Engine mới từ chối ("client version 1.25 is too old") và nó khởi động lại
+  # mãi, chính là lý do máy mới không cập nhật được. Bản fork tự thương lượng phiên bản API. Ghim
+  # bản chính 1, lý do ghi trong docker-compose.hostinger.yml.
   watchtower:
     image: ghcr.io/nicholas-fedor/watchtower:1
     container_name: ${NAOTA_NAME:-naota}-watchtower
     restart: unless-stopped
+    # Chỉ theo dõi container của chính bản này. Để trống hay ghi cứng "naota" thì trên VPS nhiều
+    # bản, nó sẽ đi cập nhật và khởi động lại container của bản khác.
+    command: ${NAOTA_NAME:-naota}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      WATCHTOWER_HTTP_API_ENDPOINTS: update                 # nhận lệnh cập nhật từ nút bấm
+      # Nhận lệnh cập nhật từ nút bấm, có token.
+      WATCHTOWER_HTTP_API_ENDPOINTS: update
       WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN:-naota-update}
-      # TỰ đi tìm bản mới theo chu kỳ, KHÔNG chờ ai bấm nút. Mặc định TẮT có chủ ý: bật lên là
-      # Naota tự khởi động lại bất cứ lúc nào có image mới, cắt ngang việc nền và phiên chat
-      # đang chạy. Muốn hoàn toàn tự động thì đặt trong .env:  NAOTA_AUTO_UPDATE=true
-      # (chu kỳ mặc định 24h, đổi bằng NAOTA_AUTO_UPDATE_INTERVAL tính bằng GIÂY).
+      # Tự đi tìm bản mới theo chu kỳ, không chờ bấm nút. Cố ý TẮT: bật lên là Naota khởi động lại
+      # bất cứ lúc nào có ảnh mới, cắt ngang việc nền và phiên chat. Muốn tự động hẳn thì đặt
+      # NAOTA_AUTO_UPDATE=true trong .env; chu kỳ mặc định 24 giờ, đổi bằng
+      # NAOTA_AUTO_UPDATE_INTERVAL (tính bằng giây).
       WATCHTOWER_HTTP_API_PERIODIC_POLLS: ${NAOTA_AUTO_UPDATE:-false}
       WATCHTOWER_POLL_INTERVAL: ${NAOTA_AUTO_UPDATE_INTERVAL:-86400}
-      WATCHTOWER_CLEANUP: "true"                            # dọn image cũ sau khi update
-      # One update from the button may take this long: pulling the image AND removing the old
-      # container. Watchtower's default is 10 minutes; on a VPS with a slow disk it ran out while
-      # Docker was still deleting the old container, Watchtower gave up without creating the new
-      # one, and Naota was gone (404) until a Redeploy (owner report 2026-11-13). See `guard`.
+      # Xoá ảnh cũ sau khi cập nhật.
+      WATCHTOWER_CLEANUP: "true"
+      # Thời gian tối đa cho một lần cập nhật từ nút: kéo ảnh và xoá container cũ. Mặc định của
+      # Watchtower là 10 phút; trên VPS đĩa chậm nó hết giờ khi Docker còn đang xoá container cũ,
+      # Watchtower bỏ cuộc mà chưa tạo container mới, và Naota mất hẳn (404) tới khi Redeploy
+      # (chủ máy báo 2026-11-13). Xem thêm service guard.
       WATCHTOWER_HTTP_API_UPDATE_TIMEOUT: 30m
-    # Theo dõi ĐÚNG container của bản này. Để trống hay ghi cứng "naota" thì trên VPS nhiều bản,
-    # Watchtower của bản này sẽ đi cập nhật (và restart) container của bản khác.
-    command: ${NAOTA_NAME:-naota}
 
-  # Brings Naota back when an update leaves it gone or stopped (owner report 2026-11-13).
-  #
-  # Watchtower replaces Naota by stopping it, removing it, then creating the new one. If the stop or
-  # the removal returns an error (a timeout on a slow disk), it gives up and never creates the new
-  # one, while Docker often finishes the removal anyway: no Naota container at all, the domain answers
-  # 404. The guard keeps a copy of how Naota was created and, after 2 minutes of that state, creates
-  # it again (on the new image Watchtower already pulled) or starts it again. A Naota you stop by hand
-  # is left alone. Logs: docker logs naota-guard
-  #
-  # Same Docker socket as Watchtower, but no network at all (network_mode: none). The code is
-  # docker/guard.py, copied in below by tools/sync_guard.py: edit that file, not this block.
-  # Do not want it: docker compose up -d --scale guard=0
+  # Lính gác: đưa Naota trở lại khi một lần cập nhật bỏ dở (chủ máy báo 2026-11-13).
+  # Watchtower thay Naota theo ba bước: dừng, xoá, tạo mới. Bước dừng hay xoá báo lỗi (hết giờ
+  # trên đĩa chậm) là nó bỏ, không tạo mới, trong khi Docker thường vẫn xoá xong: không còn
+  # container Naota nào và tên miền trả 404. Lính gác giữ bản chụp cách Naota được tạo; tình trạng
+  # đó kéo dài 2 phút thì nó tạo lại (trên ảnh mới Watchtower đã kéo về) hoặc khởi động lại. Naota
+  # do chủ máy tự dừng thì để yên. Xem log: docker logs naota-guard
+  # Dùng chung Docker socket với Watchtower nhưng không có mạng (network_mode: none).
+  # Đoạn mã bên dưới là bản rút gọn của docker/guard.py, do tools/sync_guard.py chép vào: sửa
+  # file đó, đừng sửa ở đây. Không muốn nó: docker compose up -d --scale guard=0
   guard:
     image: python:3.12-alpine
     container_name: ${NAOTA_NAME:-naota}-guard
     restart: unless-stopped
     network_mode: none
-    depends_on:
-      - naota          # `docker compose down` stops the guard first, so it never sees Naota "vanish"
+    # Nhờ phụ thuộc này, `docker compose down` dừng lính gác trước, nên nó không thấy Naota "biến mất".
+    depends_on: [naota]
+    environment:
+      NAOTA_NAME: ${NAOTA_NAME:-naota}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - guard-data:/guard
-    environment:
-      NAOTA_NAME: ${NAOTA_NAME:-naota}
     entrypoint: ["python", "-u", "-c"]
     command:
       - |
