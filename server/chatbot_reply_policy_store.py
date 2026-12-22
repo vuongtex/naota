@@ -1189,6 +1189,58 @@ def forget(bot_id: str, chat_id: str = '', keep_log: bool = False) -> dict:
         return _forget_bot(db, str(bot_id), keep_log)
 
 
+def _same_words(kept: Any, said: set) -> bool:
+    """Whether `kept` (a stored copy, maybe cut short) is one of the messages in `said`."""
+    words = ' '.join(str(kept or '').split())
+    if not words:
+        return False
+    cut = len(words) >= 190  # the change log keeps 200 characters, a case 400
+    return words in said or (cut and any(text.startswith(words) for text in said))
+
+
+def forget_person(own_chats, group_chats, sender_id: str, texts) -> int:
+    """Erase ONE customer from this store, whatever bot judged them; returns how many rows went.
+
+    `own_chats`: ids of their private chats, dropped whole. `group_chats`: ids of the groups of the
+    same channel account, where only what `sender_id` wrote goes (and cases or change-log lines that
+    quote one of `texts`, their removed messages). Thresholds and lessons of a group are shared by
+    everyone in it and stay."""
+    if not _store_exists():
+        return 0
+    own = {str(chat) for chat in own_chats or [] if str(chat or '')}
+    groups = {str(chat) for chat in group_chats or [] if str(chat or '')} - own
+    who = str(sender_id or '')
+    said = {' '.join(str(text or '').split()) for text in texts or []} - {''}
+    gone = 0
+    with _session() as db:
+        for chat in own:
+            for table in ('decisions', 'cases', 'watches', 'open_questions', 'threshold_offsets'):
+                gone += db.execute(f'DELETE FROM {table} WHERE chat_id=?', (chat,)).rowcount
+        for chat in groups if who else ():
+            theirs = [
+                row['id']
+                for row in db.execute(
+                    'SELECT id FROM decisions WHERE chat_id=? AND sender_id=?', (chat, who)
+                )
+            ]
+            for decision_id in theirs:
+                db.execute('DELETE FROM cases WHERE decision_id=?', (decision_id,))
+                db.execute('DELETE FROM watches WHERE decision_id=?', (decision_id,))
+                gone += db.execute('DELETE FROM decisions WHERE id=?', (decision_id,)).rowcount
+            db.execute('DELETE FROM open_questions WHERE chat_id=? AND addressee=?', (chat, who))
+            for case in db.execute('SELECT id, text FROM cases WHERE chat_id=?', (chat,)).fetchall():
+                if _same_words(case['text'], said):
+                    gone += db.execute('DELETE FROM cases WHERE id=?', (case['id'],)).rowcount
+        for row in db.execute("SELECT * FROM changes WHERE target LIKE 'case:%'").fetchall():
+            change = _change_row(row)
+            for side in (change['before'], change['after']):
+                chat = str(side.get('chat_id') or '') if isinstance(side, dict) else ''
+                if chat in own or (chat in groups and _same_words(side.get('text'), said)):
+                    gone += db.execute('DELETE FROM changes WHERE id=?', (change['id'],)).rowcount
+                    break
+    return gone
+
+
 def delete_bot(bot_id: str) -> None:
     """Xoá sạch mọi dữ liệu của bot; gọi khi bot bị xoá."""
     with _session() as db:

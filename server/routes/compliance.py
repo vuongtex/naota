@@ -21,6 +21,7 @@ from fastapi import APIRouter, Form
 from fastapi.responses import JSONResponse
 
 import customer_rights
+import inbox_agent_chat
 import localefmt
 import promo_gate
 
@@ -56,6 +57,7 @@ async def erase_customer(conv_id: int, confirm: str = ''):
             },
             status_code=400,
         )
+    await inbox_agent_chat.stop_and_wait(int(conv_id))
     result = await asyncio.to_thread(customer_rights.erase, int(conv_id), _brain_dirs)
     if result is None:
         return JSONResponse(

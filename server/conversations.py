@@ -4063,8 +4063,8 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
     went, for the caller to clear files and side stores, or None when the chat does not exist:
 
         {'customer_id', 'account_key', 'external_user_id', 'deleted_chats': [{id, external_chat_id,
-         channel_account_id, bot_id, chat_type}], 'trimmed_chats': [ids], 'messages': [{text,
-         metadata}], 'deleted_messages': n}
+         channel_account_id, bot_id, chat_type, metadata}], 'trimmed_chats': [ids], 'messages':
+         [{text, metadata}], 'deleted_messages': n}
 
     `messages` holds the removed rows' text and metadata only so the caller can find downloaded
     files they name; nothing of it is stored anywhere."""
@@ -4073,7 +4073,7 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
         with _write_txn(db):
             row = db.execute(
                 'SELECT c.id, c.channel_account_id, c.external_chat_id, c.customer_id, c.bot_id,'
-                ' c.chat_type, k.external_user_id FROM conversations c'
+                ' c.chat_type, c.metadata_json, k.external_user_id FROM conversations c'
                 ' LEFT JOIN customers k ON k.id=c.customer_id WHERE c.id=?',
                 (chat,),
             ).fetchone()
@@ -4085,7 +4085,7 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
             sender = str(row['external_user_id'] or '')
             if customer:
                 linked = db.execute(
-                    'SELECT id, channel_account_id, external_chat_id, bot_id, chat_type'
+                    'SELECT id, channel_account_id, external_chat_id, bot_id, chat_type, metadata_json'
                     ' FROM conversations WHERE customer_id=?',
                     (customer,),
                 ).fetchall()
@@ -4144,6 +4144,8 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
                 db.execute('DELETE FROM customers WHERE id=?', (customer,))
             db.commit()
     _insights_cache.clear()
+    for item in whole:
+        item['metadata'] = _loads(item.pop('metadata_json', '{}'), {})
     return {
         'customer_id': customer,
         'account_key': account,
@@ -4156,6 +4158,53 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
         ],
         'deleted_messages': gone,
     }
+
+
+def group_chat_ids(account_key: str) -> list[str]:
+    """Platform ids of every group or comment thread of one channel account."""
+    with _session() as db:
+        found = db.execute(
+            "SELECT external_chat_id FROM conversations WHERE channel_account_id=? AND chat_type='group'",
+            (str(account_key),),
+        ).fetchall()
+    return [str(row[0]) for row in found]
+
+
+def remove_own_messages(account_key: str, external_chat_id: str, prefix: str) -> int:
+    """Delete the messages this account sent into one chat that start with `prefix` (a question to the
+    staff about an erased customer), and the list line when it quotes one. Returns how many went."""
+    start = str(prefix or '')
+    if not start:
+        return 0
+    with _session() as db:
+        chat = db.execute(
+            'SELECT id, last_message FROM conversations WHERE channel_account_id=? AND external_chat_id=?',
+            (str(account_key), str(external_chat_id)),
+        ).fetchone()
+        if chat is None:
+            return 0
+        gone = db.execute(
+            "DELETE FROM messages WHERE conversation_id=? AND sender_type!='customer'"
+            ' AND substr(text, 1, ?)=?',
+            (chat['id'], len(start), start),
+        ).rowcount
+        if gone:
+            _refresh_after_removal(db, int(chat['id']))
+        db.commit()
+    return int(gone or 0)
+
+
+def _refresh_after_removal(db, chat: int) -> None:
+    """After messages left a chat that stays: its count, and the list line shows the newest one left."""
+    newest = db.execute(
+        f'SELECT text FROM messages WHERE conversation_id=? ORDER BY {ORDER_KEY} DESC, id DESC LIMIT 1',
+        (chat,),
+    ).fetchone()
+    db.execute(
+        'UPDATE conversations SET last_message=?,'
+        ' message_count=(SELECT COUNT(*) FROM messages WHERE conversation_id=?) WHERE id=?',
+        (str(newest['text'] or '') if newest else '', chat, chat),
+    )
 
 
 def chats_quiet_since(cutoff: float, limit: int = 100) -> list[dict[str, Any]]:

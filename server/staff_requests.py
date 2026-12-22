@@ -282,6 +282,27 @@ def delete_bot(bot_id: str) -> int:
         )
 
 
+def forget_customer(account_id: str, chat_ids, user_id: str = '') -> List[dict]:
+    """Delete every request of one erased customer on this channel account: asked in one of their own chats
+    (`chat_ids`) or by them inside a group (`user_id`). Returns {code, staff_chat_id} of each, so the copy in the
+    staff chat can go too. An open one goes as well: a late staff answer must not write to an erased customer."""
+    chats = {str(c) for c in chat_ids or [] if str(c or '')}
+    who = str(user_id or '')
+    if not db_path().exists() or not (chats or who):
+        return []
+    with _lock, _conn() as con:
+        rows = con.execute(
+            'SELECT id, code, staff_chat_id, customer_chat_id, customer_user_id FROM staff_requests '
+            'WHERE account_id=?',
+            (str(account_id),),
+        ).fetchall()
+        gone = [
+            r for r in rows if r['customer_chat_id'] in chats or (who and r['customer_user_id'] == who)
+        ]
+        con.executemany('DELETE FROM staff_requests WHERE id=?', [(r['id'],) for r in gone])
+    return [{'code': r['code'], 'staff_chat_id': r['staff_chat_id']} for r in gone]
+
+
 # ============================================================
 # Matching a staff message to a request
 # ============================================================
