@@ -16,7 +16,7 @@ import unittest
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-auxcool-'))
 
 import aux_engine  # noqa: E402
-import model_routing  # noqa: E402
+import routing_book  # noqa: E402
 import plan_limits  # noqa: E402
 
 DONE = {'type': 'final', 'content': 'ok'}
@@ -186,7 +186,7 @@ class PlanLimitTests(FreshCooldowns):
         try:
             run_chain(claude_link, StubLink('openrouter', events=[DONE]))
         finally:
-            model_routing.clear_rest('anthropic-cli', 'acc2')
+            routing_book.wake('anthropic-cli', 'acc2')
         self.assertIn('het', plan_limits.doc().get('claude') or {})
 
     def test_plain_grok_quota_words_count(self):

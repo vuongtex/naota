@@ -27,7 +27,7 @@ import connect_health
 import engine
 import inbox
 import localefmt
-import model_routing
+import routing_book
 import muse
 import naota_core
 import plan_accounts
@@ -159,7 +159,7 @@ def _provider_key(mcfg, d):
     field = d.get('key_field')
     if not field:
         return ''
-    current = model_routing.active_account(mcfg, d['id'], field)
+    current = routing_book.key_in_turn(mcfg, d['id'], field)
     return current['key'] if current else (mcfg.get(field, '') or '')
 
 
@@ -185,7 +185,7 @@ def _route_ready(mcfg, prov):
         return adv_keys.active(mcfg, prov) is not None
     field = spec.get('key_field')
     if field and spec['id'] not in host._ROUTING_SINGLE_KEY:
-        return bool(model_routing.usable_accounts(mcfg, prov, field))
+        return bool(routing_book.ready_keys(mcfg, prov, field))
     return bool(_provider_key(mcfg, spec))
 
 
@@ -226,7 +226,7 @@ def _first_ready_card(mcfg, skip, model):
         if card == skip or (signed_in is not None and card not in signed_in):
             continue
         if host._route_ready(mcfg, card):
-            return card, model_routing.profile(mcfg, card)['model']
+            return card, routing_book.card(mcfg, card)['model']
     return skip, model
 
 
@@ -236,11 +236,11 @@ def _first_ready_card(mcfg, skip, model):
 def _chat_reasoning(mcfg, prov):
     """Effort of card `prov` in a chat turn. Each card keeps its own level; MAIN's is mirrored in
     `model.reasoning`, and settings without that mirror use the card's own level."""
-    if prov == model_routing.main_provider(mcfg):
+    if prov == routing_book.head(mcfg):
         mirror = (mcfg or {}).get('reasoning')
         if mirror in engine.REASONING_LEVELS:
             return mirror
-    return model_routing.level_or_default(model_routing.profile(mcfg, prov).get('reasoning'))
+    return routing_book.level(routing_book.card(mcfg, prov).get('reasoning'))
 
 
 def _session_reasoning(mcfg, row, prov):
@@ -310,7 +310,7 @@ def _card_model(model_cfg, prov, head):
     if prov == head.get('provider'):
         chosen = head.get('model')
     else:
-        chosen = model_routing.profile(model_cfg, prov).get('model')
+        chosen = routing_book.card(model_cfg, prov).get('model')
     chosen = str(chosen or '').strip() or host._default_model_name(model_cfg, prov)
     if prov == 'openrouter' and not chosen:
         chosen = str(model_cfg.get('openrouter_model') or '').strip()
@@ -336,7 +336,7 @@ def _agent_model_cards(cfg=None):
             provider=prov,
             model=_card_model(model_cfg, prov, head),
             models=list(usable[prov].get('models') or []),
-            picks=dict(model_routing.background_picks(model_cfg, prov)),
+            picks=dict(routing_book.picks(model_cfg, prov)),
         ))
     return picked
 
@@ -426,7 +426,7 @@ def _note_pin_limit(engine_hint, reset_epoch=0.0, now=None, account=None):
     # `account` is the failing turn's; without it the last account any turn used stands in.
     try:
         tired = account or _PLAN_ACCOUNT_LAST.get(card, plan_accounts.MAIN)
-        model_routing.mark_rest(card, tired, until=until, persist=True)
+        routing_book.rest(card, tired, until=until, stated=True)
         # (Claude on an API key has no second account to switch to.)
         if _other_account_runs(card, now):
             return
@@ -443,7 +443,7 @@ def _plan_main_signed_in(provider):
     quick refusal, spec 6.4), and the next loss is worth telling again. Then Claude Code may take
     back MAIN, or a Claude Code that cannot run may step down."""
     try:
-        model_routing.clear_rest(provider, plan_accounts.MAIN)
+        routing_book.wake(provider, plan_accounts.MAIN)
     except Exception as exc:  # noqa: BLE001 - a sign-in never fails over this
         _warn(f'[plan accounts] clear rest {provider}', exc)
     for marks in (_PIN_LIMITED, _SIGNED_OUT, _SIGNED_OUT_TOLD):
@@ -469,7 +469,7 @@ def _clear_pin_limit(provider, lift_lock=True):
         settings = _model_settings()
         if not (plan_accounts.in_use(key) and plan_accounts.has_extra(settings, key)):
             # A single account: its rest is the card's rest.
-            model_routing.clear_rest(key, plan_accounts.MAIN)
+            routing_book.wake(key, plan_accounts.MAIN)
     except Exception as exc:  # noqa: BLE001 - lifting a mark never fails the owner's click
         _warn(f'[routing] clear limit {key}', exc)
     if lift_lock and plan_pause.chosen(key):  # seen the lock notice and chose the card anyway
@@ -580,7 +580,7 @@ def _routing_main_stand_aside(cfg):
     Claude Code's own error. Other plan cards are MAIN by the owner's choice only and keep the
     reroute of a refused turn (`_chat_next_route`)."""
     model_cfg = cfg.setdefault('model', {})
-    top = model_routing.main_provider(model_cfg)
+    top = routing_book.head(model_cfg)
     if top != 'anthropic-cli' or not _claude_not_signed_in(model_cfg):
         return False
     signed_in = host._routing_connected_ids(cfg)
@@ -588,8 +588,8 @@ def _routing_main_stand_aside(cfg):
                      if card != top and card in signed_in and host._route_ready(model_cfg, card)), None)
     if stand_in is None:
         return False
-    old_order = model_routing.stored_order(model_cfg)
-    model_routing.promote(model_cfg, stand_in)
+    old_order = routing_book.saved_cards(model_cfg)
+    routing_book.lift(model_cfg, stand_in)
     host._sync_legacy_engine(model_cfg)
     model_cfg['main_stood_aside'] = top
     model_cfg['main_stood_aside_order'] = old_order
@@ -618,7 +618,7 @@ def _routing_main_return(cfg, signed_in=False):
     stepped = str(model_cfg.get('main_stood_aside') or '')
     if not stepped:
         return False
-    if stepped not in model_routing.stored_order(model_cfg):
+    if stepped not in routing_book.saved_cards(model_cfg):
         _routing_forget_stood_aside(model_cfg)
         return True
     try:
@@ -627,12 +627,12 @@ def _routing_main_return(cfg, signed_in=False):
         back = False
     if not back:
         return False
-    whole = _restored_order(model_cfg, model_routing.stored_order(model_cfg), stepped)
+    whole = _restored_order(model_cfg, routing_book.saved_cards(model_cfg), stepped)
     if whole is not None:
-        model_routing.set_order(model_cfg, whole)
+        routing_book.reorder(model_cfg, whole)
         host._sync_legacy_engine(model_cfg)
-    elif model_routing.main_provider(model_cfg) != stepped:
-        model_routing.promote(model_cfg, stepped)
+    elif routing_book.head(model_cfg) != stepped:
+        routing_book.lift(model_cfg, stepped)
         host._sync_legacy_engine(model_cfg)
     _routing_forget_stood_aside(model_cfg)
     print(f'[routing] {stepped} is signed in: it is MAIN again', file=sys.stderr)
@@ -657,7 +657,7 @@ def _claude_word_worth_asking():
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     aside = model_cfg.get('main_stood_aside') == 'anthropic-cli'
-    if not aside and model_routing.main_provider(model_cfg) != 'anthropic-cli':
+    if not aside and routing_book.head(model_cfg) != 'anthropic-cli':
         return False
     if _claude_own_credential(settings) or not host.find_claude_cli() \
             or claude_cli.last_signed_in(max_age=claude_cli.SIGNIN_WORD_MAX_AGE / 3) is not None:
@@ -796,7 +796,7 @@ def _note_signin_lost(provider, account=None, now=None, text=''):
         if plan_accounts.in_use(card):
             settings = _model_settings()
             if plan_accounts.has_extra(settings, card):
-                model_routing.mark_rest(card, refused, until=until)
+                routing_book.rest(card, refused, until=until)
                 if plan_accounts.usable(settings, card, now):
                     return
     except Exception as exc:  # noqa: BLE001
@@ -834,9 +834,7 @@ def _note_api_limit(mcfg, prov, key, raw='', seconds=0.0):
                     host._PROV_MODELS_CACHE.pop(prov, None)
             return
         field = (host._provider_def(prov) or {}).get('key_field') or ''
-        found = model_routing.account_for_key(mcfg or {}, prov, key, field)
-        if found:
-            model_routing.mark_rest(prov, found['id'], seconds=rest_for)
+        routing_book.rest_holder(mcfg or {}, prov, key, field, seconds=rest_for)
     except Exception as exc:  # noqa: BLE001
         _warn(f'[routing] rest {prov}', exc)
 
@@ -882,7 +880,7 @@ def _route_account_no(mcfg, prov, key=''):
             at = _index_where(entries, lambda entry: entry['id'] == ref)
             return (0, '') if at is None else (at + 1, entries[at]['label'])
         field = (host._provider_def(prov) or {}).get('key_field') or ''
-        entries = model_routing.accounts(mcfg, prov, field)
+        entries = routing_book.keys(mcfg, prov, field)
         at = _index_where(entries, lambda entry: bool(key) and entry.get('key') == key)
         return (0, '') if at is None else (at + 1, entries[at].get('label') or '')
     except Exception:  # noqa: BLE001 - no number, a shorter status line
@@ -892,8 +890,8 @@ def _route_account_no(mcfg, prov, key=''):
 def _route_model(mcfg, prov):
     """Model a rerun uses on `prov` once another route ran out: MAIN's for MAIN, else the card's
     own (OpenRouter's fallback)."""
-    model = model_routing.profile(mcfg, prov).get('model') or ''
-    if prov == model_routing.main_provider(mcfg):
+    model = routing_book.card(mcfg, prov).get('model') or ''
+    if prov == routing_book.head(mcfg):
         model = host._effective_main({'model': mcfg}).get('model') or model
     if prov == 'openrouter':
         model = model or mcfg.get('openrouter_model')
@@ -1021,16 +1019,16 @@ def _chat_next_route(mcfg, failed, failed_key='', tried=(), failed_account=None,
 
 def _agent_chat_key(brain, slug):
     """Key of one assistant's chat pins in `model.agent_chats`: normalised brain plus slug."""
-    return model_routing.agent_chat_key(host._brain_key(brain or 'brain'), slug)
+    return routing_book.agent_slot(host._brain_key(brain or 'brain'), slug)
 
 
 def _agent_chat_pin(mcfg, brain, slug):
     """{'provider','model'} the owner pinned for chatting with this assistant, or {}."""
-    return model_routing.agent_chat_pin(mcfg or {}, _agent_chat_key(brain, slug))
+    return routing_book.agent_pin(mcfg or {}, host._brain_key(brain or 'brain'), slug)
 
 
 def _write_agent_chat(brain, slug, change, clearing):
-    """Apply `change(model_section, key)` to one assistant's chat pins and save. Only
+    """Apply `change(model_section, brain key, slug)` to one assistant's chat pins and save. Only
     `model.agent_chats` moves (not the assistant file, the Models page or background work).
     Blocking: call from a worker."""
     pin_key = _agent_chat_key(brain, slug)
@@ -1038,7 +1036,7 @@ def _write_agent_chat(brain, slug, change, clearing):
         model_cfg = settings.setdefault('model', {})
         if clearing and pin_key not in (model_cfg.get('agent_chats') or {}):
             return  # nothing to clear, no write
-        change(model_cfg, pin_key)
+        change(model_cfg, host._brain_key(brain or 'brain'), slug)
         cfgmod.write_settings(settings)
 
 
@@ -1046,7 +1044,7 @@ def _set_agent_chat_pin(brain, slug, provider, model):
     """Set (empty provider: clear) one assistant's chat model pin; its effort pin stays."""
     _write_agent_chat(
         brain, slug,
-        lambda model_cfg, pin_key: model_routing.set_agent_chat_pin(model_cfg, pin_key, provider, model),
+        lambda model_cfg, home, who: routing_book.pin_agent(model_cfg, home, who, provider, model),
         clearing=not provider)
 
 
@@ -1054,7 +1052,7 @@ def _set_agent_chat_reasoning(brain, slug, level):
     """Set (empty: clear) one assistant's chat effort pin; its model pin stays."""
     _write_agent_chat(
         brain, slug,
-        lambda model_cfg, pin_key: model_routing.set_agent_chat_reasoning(model_cfg, pin_key, level),
+        lambda model_cfg, home, who: routing_book.pin_agent_level(model_cfg, home, who, level),
         clearing=not level)
 
 
@@ -1062,9 +1060,9 @@ def _clear_agent_chat_pins(brain, slug):
     """Drop both chat pins of an assistant so it follows its settings again (also on delete, so a
     recreated assistant starts clean)."""
 
-    def wipe(model_cfg, pin_key):
-        model_routing.set_agent_chat_pin(model_cfg, pin_key, '', '')
-        model_routing.set_agent_chat_reasoning(model_cfg, pin_key, '')
+    def wipe(model_cfg, home, who):
+        routing_book.pin_agent(model_cfg, home, who, '', '')
+        routing_book.pin_agent_level(model_cfg, home, who, '')
 
     _write_agent_chat(brain, slug, wipe, clearing=True)
 
@@ -1080,8 +1078,8 @@ def _agent_chat_level(mcfg, row):
     slug = _partner_slug(row)
     if slug is None:
         return ''
-    pin_key = _agent_chat_key((row or {}).get('brain') or 'brain', slug)
-    return model_routing.agent_chat_reasoning(mcfg or {}, pin_key)
+    home = host._brain_key((row or {}).get('brain') or 'brain')
+    return routing_book.agent_level(mcfg or {}, home, slug)
 
 
 def _heal_agent_chat_pin(row, mcfg, brain, model):
@@ -1216,10 +1214,10 @@ def _route_rest_until(mcfg, prov, now=None):
         if spec.get('kind') == 'api':
             if prov in adv_keys.PROVIDERS:
                 return 0.0
-            entries = model_routing.accounts(mcfg or {}, prov, spec.get('key_field') or '')
+            entries = routing_book.keys(mcfg or {}, prov, spec.get('key_field') or '')
         else:
             entries = plan_accounts.accounts(mcfg or {}, prov) if plan_accounts.supported(prov) else []
-        ahead = [model_routing.resting_until(prov, entry.get('id'), now)
+        ahead = [routing_book.resting(prov, entry.get('id'), now)
                  for entry in entries if entry.get('id')]
         ahead = [moment for moment in ahead if moment > now]
         return float(min(ahead)) if ahead else 0.0
@@ -1270,7 +1268,7 @@ def _route_view(mcfg, row, run=None, now=None):
         'reasoning': host._session_reasoning(mcfg or {}, row, running) if running else 'off',
     }
     limited, signed_out, locked = {}, [], []
-    for card in _uniq_ids([chosen['provider'], *model_routing.order(mcfg or {})]):
+    for card in _uniq_ids([chosen['provider'], *routing_book.cards(mcfg or {})]):
         if plan_pause.paused(card):
             locked.append(card)  # paused after a lock: a sign-in would not bring it back
         elif _signed_out_until(card, now):
@@ -1363,7 +1361,7 @@ def _telegram_pin(mcfg, chat_key=''):
     """{'provider','model'} pinned for ONE Telegram chat, {} while it follows MAIN. Old-layout
     settings carry one shared Telegram pin, which then holds for every chat."""
     if chat_key:
-        own = model_routing.telegram_pin(mcfg, chat_key)
+        own = routing_book.chat_pin(mcfg, chat_key)
         if own:
             return own
     shared = (mcfg or {}).get('telegram') or {}

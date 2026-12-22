@@ -117,7 +117,7 @@ _DEFAULT = {
         # as 'web:<sid>', a Telegram chat_id or 'zalo:<id>'.
         'bao_cao_tuan': '',
         # Thinking depth for chat: off | low | medium | high, mapped per engine. 'high' matches
-        # model_routing.DEFAULT_LEVEL; 'off' answered badly for people who never opened it.
+        # routing_book.DEFAULT_LEVEL; 'off' answered badly for people who never opened it.
         'reasoning': 'high',
         'fast': False,  # composer bolt: quicker, costs more
         # How the Claude Code card signs in: 'subscription' leaves login to the `claude` binary
@@ -476,7 +476,7 @@ _SECRET_PATHS = (
     'model.anthropic_compat_key',
     'model.muse_key',
     'model.claude_oauth_token',  # runs the owner's Claude plan for a year
-    'model.account_keys.*',  # per-account keys of provider cards (model_routing)
+    'model.account_keys.*',  # per-account keys of provider cards (routing_book)
     'model.openai_oauth.access_token',
     'model.openai_oauth.refresh_token',
     'model.openai_oauth.id_token',

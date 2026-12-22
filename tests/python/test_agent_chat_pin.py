@@ -56,7 +56,7 @@ for brain_dir in (BRAIN_DIR, OTHER_BRAIN_DIR):
     write_profile(brain_dir / 'agents' / 'lan.md', LAN_PROFILE)
 write_profile(BRAIN_DIR / 'agents' / 'minh.md', MINH_PROFILE)
 
-import main, config as cfgmod, naota_core, model_routing  # noqa: E402
+import main, config as cfgmod, naota_core, routing_book  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []
@@ -150,13 +150,11 @@ def delete_lan():
 
 
 def chat_pin(slug='lan', brain=BRAIN):
-    return model_routing.agent_chat_pin(model_settings(), main._agent_chat_key(brain, slug))
+    return routing_book.agent_pin(model_settings(), main._brain_key(brain), slug)
 
 
 def pinned_level(slug='lan', brain=BRAIN):
-    return main.model_routing.agent_chat_reasoning(
-        model_settings(), main._agent_chat_key(brain, slug)
-    )
+    return main.routing_book.agent_level(model_settings(), main._brain_key(brain), slug)
 
 
 def as_pin(pair):

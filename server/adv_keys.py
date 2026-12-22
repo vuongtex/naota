@@ -15,7 +15,7 @@ browser), and the gateway in use is COPIED into those older fields. Every existi
 working and only ever sees one gateway, the active one.
 
 Rotation works like the other API cards (spec 6.4): a gateway out of quota rests
-(model_routing.mark_rest) and the next enabled gateway that is not resting takes over. A machine
+(routing_book.rest) and the next enabled gateway that is not resting takes over. A machine
 set up before lists existed, with one gateway in the older fields only, reads it as gateway 1.
 """
 
@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib, time
 from urllib.parse import urlparse
 
-import model_routing
+import routing_book
 
 OPENAI = 'openai-compat'
 ANTHROPIC = 'anthropic-compat'
@@ -144,7 +144,7 @@ def active(settings: dict, card: str, now: float = None):
         (
             g
             for g in gateways(settings, card)
-            if g['enabled'] and not model_routing.resting_until(card, g['id'], now)
+            if g['enabled'] and not routing_book.resting(card, g['id'], now)
         ),
         None,
     )
@@ -171,9 +171,9 @@ def _mirror(settings: dict, card: str, gateway) -> bool:
     catalog = settings.setdefault('catalog', {}) if (offered or moved) else None
     if offered:
         catalog[card] = list(offered)
-        chosen = model_routing.profile(settings, card).get('model')
+        chosen = routing_book.card(settings, card).get('model')
         if chosen and chosen not in offered:
-            model_routing.set_profile(settings, card, model=offered[0])
+            routing_book.set_card(settings, card, model=offered[0])
     elif moved:
         # A different seller: its model list is fetched live again.
         catalog.pop(card, None)
@@ -255,7 +255,7 @@ def update(
 
 def save_list(settings: dict, card: str, items: list, removed=()) -> None:
     """Apply order, on/off and names from the page. A gateway the page left out (a stale page)
-    stays unless `removed` names it, the rule model_routing uses for accounts."""
+    stays unless `removed` names it, the rule the provider book uses for accounts."""
     known = {g['id']: g for g in gateways(settings, card)}
     dropped = set(removed or ())
     ordered = []
@@ -303,7 +303,7 @@ def rest_and_rotate(settings: dict, card: str, key: str, seconds: float) -> bool
         spent = holders[0]
     if spent is None:
         return False
-    model_routing.mark_rest(card, spent['id'], seconds=max(1.0, float(seconds or 0)))
+    routing_book.rest(card, spent['id'], seconds=max(1.0, float(seconds or 0)))
     successor = active(settings, card)
     if not successor or successor['id'] == spent['id']:
         return False
@@ -335,7 +335,7 @@ def view(settings: dict, card: str, now: float = None) -> list:
             'key': _masked(g['key']),
             'models': g['models'],
             'enabled': g['enabled'],
-            'resting_until': model_routing.resting_until(card, g['id'], now),
+            'resting_until': routing_book.resting(card, g['id'], now),
         }
         for g in gateways(settings, card)
     ]

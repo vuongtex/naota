@@ -10,7 +10,7 @@ before this module existed. Every extra account owns a private config folder at
 `GROK_HOME` or `CLAUDE_CONFIG_DIR`, and the CLI stores and refreshes its own login in that folder.
 
 Accounts are tried in order: the first that is switched on, signed in and not resting runs. Once
-its quota is spent it rests (model_routing.mark_rest) and the next one steps in; when the rest
+its quota is spent it rests (routing_book.rest) and the next one steps in; when the rest
 ends it is back at the front. A card exhausts all its accounts before the next card in the usage
 order gets a turn. Chat turns, background work, team turns and workflow steps all choose this
 way. (Team turns and workflow steps only since 10/11/2026; before that they always took account
@@ -31,7 +31,7 @@ from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
-import config as cfgmod, model_routing, plan_pause  # noqa: E401
+import config as cfgmod, routing_book, plan_pause  # noqa: E401
 
 MAIN = 'main'
 # Provider id -> the CLI family whose config folder an account owns.
@@ -394,7 +394,7 @@ def accounts(m: dict, provider: str) -> list[dict]:
 def _ready(provider: str, account: dict, now) -> bool:
     if not account['enabled']:
         return False
-    resting = model_routing.resting_until(provider, account['id'], now)
+    resting = routing_book.resting(provider, account['id'], now)
     return not resting and bool(signed_in(provider, account['id']))
 
 
@@ -457,7 +457,7 @@ def save(m: dict, provider: str, items: list, removed: Iterable | None = None) -
     m.setdefault('accounts', {})[provider] = ordered
     for account_id in deleted:
         remove_folder(provider, account_id)
-        model_routing.clear_rest(provider, account_id)
+        routing_book.wake(provider, account_id)
     # A locked account that is now off or gone no longer holds the card back (plan_pause).
     switched_off = [entry['id'] for entry in ordered if not entry['enabled']]
     plan_pause.turned_off(provider, switched_off + sorted(deleted))
@@ -574,7 +574,7 @@ def _view_row(provider: str, account: dict, locked) -> dict:
         'enabled': account['enabled'],
         'main': account_id == MAIN,
         'signed_in': signed_in(provider, account_id),
-        'resting_until': model_routing.resting_until(provider, account_id),
+        'resting_until': routing_book.resting(provider, account_id),
         'locked': account_id in locked,
     }
     if row['signed_in']:

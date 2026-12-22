@@ -33,7 +33,7 @@ import grok_cli
 import lang as lang_mod
 import mcp_hub
 import mcp_store   # the owner's MCP servers, used directly when the hub is off
-import model_routing
+import routing_book
 
 
 class ReasoningDeps(NamedTuple):
@@ -84,13 +84,13 @@ def _api_label(prov: str) -> str:
 
 def _reasoning_level(mcfg) -> str:
     """The main chat's level from the model settings, or the shared default."""
-    return model_routing.level_or_default((mcfg or {}).get('reasoning'))
+    return routing_book.level((mcfg or {}).get('reasoning'))
 
 
 # An assistant keeps its own level in its frontmatter (`reasoning`) for its chat and team turns.
 # One that never chose runs at this default, not at whatever the main chat uses. Workflow steps
 # follow a stricter rule, see `_agent_own_reasoning`.
-AGENT_REASONING_DEFAULT = model_routing.DEFAULT_LEVEL
+AGENT_REASONING_DEFAULT = routing_book.DEFAULT_LEVEL
 
 
 def _declared_reasoning(frontmatter) -> str:

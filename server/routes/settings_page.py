@@ -33,7 +33,7 @@ import engine
 import grok_cli
 import lang_registry
 import localefmt
-import model_routing
+import routing_book
 import muse
 import nghe_sua
 import owner_channels
@@ -122,11 +122,11 @@ def _pooled_keys(stored_model: dict) -> dict:
     """Each multi-key card's accounts, every key cut down to its masked tail."""
     pools = {}
     for pid, key_field in _DEPS.routing_key_fields().items():
-        listed = model_routing.accounts(stored_model, pid, key_field)
+        listed = routing_book.keys(stored_model, pid, key_field)
         if listed:
             pools[pid] = [{"id": acct["id"], "label": acct["label"], "enabled": acct["enabled"],
                            'key': _masked_tail(acct['key']),
-                           'resting_until': model_routing.resting_until(pid, acct['id'])}
+                           'resting_until': routing_book.resting(pid, acct['id'])}
                           for acct in listed]
     return pools
 
@@ -236,7 +236,7 @@ def _default_model_name(mcfg, prov: str) -> str:
 
 def _background_in_use(mcfg, signed_in) -> dict | None:
     """The first step of the background chain whose card is signed in and ready, or None."""
-    chain = model_routing.background_chain(mcfg, signed_in, once=_DEPS.plan_providers())
+    chain = routing_book.chain(mcfg, signed_in, once=_DEPS.plan_providers())
     for step in chain:
         if step['provider'] in signed_in and _DEPS.route_ready(mcfg, step['provider']):
             return {"provider": step["provider"], "model": step["model"], "step": step["step"]}
@@ -250,7 +250,7 @@ def _routing_view(mcfg, providers) -> dict:
     It works from the provider list this response already holds, so no CLI is asked again."""
     signed_in = [card['id'] for card in providers
                  if card.get('configured') and card.get('cli_found') is not False]
-    ordered = model_routing.order(mcfg, signed_in)
+    ordered = routing_book.cards(mcfg, signed_in)
     chat_card = next((pid for pid in ordered if _DEPS.route_ready(mcfg, pid)), '')
     try:
         background_card = _background_in_use(mcfg, signed_in)
@@ -262,10 +262,10 @@ def _routing_view(mcfg, providers) -> dict:
         until = _DEPS.pin_limited_until(pid)
         if until:
             resting[pid] = int(until)
-    background = model_routing.background_spec(mcfg)
+    background = routing_book.background(mcfg)
     if background.get("auto"):
         # Automatic shows two models: one for Naota's own work, a light one for handed-over jobs.
-        background["light"] = model_routing.background_spec(mcfg, "light")["model"]
+        background["light"] = routing_book.background(mcfg, "light")["model"]
     defaults = {}
     for card in providers:
         shown = _default_model_name(mcfg, card['id'])
@@ -273,7 +273,7 @@ def _routing_view(mcfg, providers) -> dict:
             defaults[card['id']] = shown
     return {
         'order': ordered,
-        'profiles': {pid: model_routing.profile(mcfg, pid) for pid in ordered},
+        'profiles': {pid: routing_book.card(mcfg, pid) for pid in ordered},
         'limited': resting,
         'background': background,
         'chat_in_use': chat_card,
@@ -357,7 +357,7 @@ def _model_pick_main(cfg, mcfg, choice) -> None:
     provider, model = choice.get("provider"), choice.get("model")
     if not (_DEPS.provider_def(provider) and model):
         return
-    before = model_routing.main_provider(mcfg)
+    before = routing_book.head(mcfg)
     _DEPS.set_main_model(cfg, provider, model)
     _clear_pin_limit(provider)
     if provider != before:
@@ -370,7 +370,7 @@ def _model_disconnect(cfg, mcfg, target) -> None:
         # Muse only leaves the usage order. Its accounts, gateway address and key stay, so
         # connecting again takes one paste at most (see /provider/muse/connect).
         mcfg['muse_on'] = False
-        model_routing.drop_from_order(mcfg, muse.PROVIDER)
+        routing_book.leave(mcfg, muse.PROVIDER)
     else:
         card = _DEPS.provider_def(target)
         if not (card and card.get('key_field')):
@@ -379,8 +379,8 @@ def _model_disconnect(cfg, mcfg, target) -> None:
         mcfg[key_field] = ''
         # Every key of the card goes and the card leaves the order, so the next one becomes MAIN.
         if pid not in _DEPS.single_key_providers():
-            model_routing.save_accounts(mcfg, pid, [], key_field)
-        model_routing.drop_from_order(mcfg, pid)
+            routing_book.save_keys(mcfg, pid, [], key_field)
+        routing_book.leave(mcfg, pid)
         if target in adv_keys.PROVIDERS:
             adv_keys.forget(mcfg, target)  # with every gateway the card held
             if target == 'openai-compat':
@@ -400,7 +400,7 @@ def _model_save_auxiliary(mcfg, request) -> None:
         aux["provider"] = wanted if _DEPS.provider_def(wanted) else aux_engine.CLAUDE
         aux["auto"] = False  # Automatic never replaces a model picked by hand
     if request.get("auto") is True:
-        aux["auto"] = True  # back to Automatic (model_routing.background_spec)
+        aux["auto"] = True  # back to Automatic (routing_book.background)
     if 'reasoning' in request:
         aux['reasoning'] = _effort(request['reasoning'])
 
@@ -410,14 +410,14 @@ def _model_reorder(mcfg, requested) -> None:
     order = [pid for pid in requested if _DEPS.provider_def(str(pid or ''))]
     if not order:
         return
-    before = model_routing.main_provider(mcfg)
+    before = routing_book.head(mcfg)
     aside = mcfg.get('main_stood_aside')
-    stored = model_routing.stored_order(mcfg)
+    stored = routing_book.saved_cards(mcfg)
     if aside and aside not in order and order[0] == before and aside in stored:
         # The page leaves out a Claude Code that is signed out. Moving the lower cards must not
         # drop it, so that it can take the top again once it is signed back in.
         order.insert(min(stored.index(aside), len(order)), aside)
-    model_routing.set_order(mcfg, order)
+    routing_book.reorder(mcfg, order)
     _DEPS.sync_legacy_engine(mcfg)
     if order[0] != before:
         _clear_pin_limit(order[0])  # a card moved to the top on purpose gets tried, not skipped
@@ -431,8 +431,8 @@ def _model_save_profile(mcfg, request) -> None:
         return
     model = request.get("model") if "model" in request else None
     effort = _effort(request.get('reasoning')) if 'reasoning' in request else None
-    model_routing.set_profile(mcfg, pid, model=model, reasoning=effort)
-    if model_routing.main_provider(mcfg) == pid:
+    routing_book.set_card(mcfg, pid, model=model, reasoning=effort)
+    if routing_book.head(mcfg) == pid:
         _DEPS.sync_legacy_engine(mcfg)
 
 
@@ -442,7 +442,7 @@ def _kept_key_accounts(entries: list, known: dict) -> list:
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        account_id = str(entry.get('id') or '') or model_routing.new_account_id()
+        account_id = str(entry.get('id') or '') or routing_book.new_id()
         key = str(entry.get('key') or '').strip()
         if not _fresh_secret(key):
             key = ''  # the masked tail stands for the key saved before
@@ -469,15 +469,15 @@ def _model_save_accounts(mcfg, request) -> None:
         plan_accounts.save(mcfg, pid, entries, removed=request.get("removed"))
     if not key_field:
         return
-    known = {acct['id']: acct for acct in model_routing.accounts(mcfg, pid, key_field)}
+    known = {acct['id']: acct for acct in routing_book.keys(mcfg, pid, key_field)}
     kept = _kept_key_accounts(entries, known)
     if entries and not kept:
         return  # a list with nothing usable in it must never wipe the card
-    model_routing.save_accounts(mcfg, pid, kept, key_field)
+    routing_book.save_keys(mcfg, pid, kept, key_field)
     if kept:
-        model_routing.add_to_order(mcfg, pid)
+        routing_book.join(mcfg, pid)
     else:
-        model_routing.drop_from_order(mcfg, pid)
+        routing_book.leave(mcfg, pid)
 
 
 def _model_save_keys(mcfg, patch) -> None:
@@ -544,7 +544,7 @@ def _save_model_settings(cfg, patch):
         # composer's effort chip is the effort of MAIN's card.
         level = patch['reasoning']
         mcfg['reasoning'] = level if level in engine.REASONING_LEVELS else 'off'
-        model_routing.set_profile(mcfg, model_routing.main_provider(mcfg), reasoning=mcfg['reasoning'])
+        routing_book.set_card(mcfg, routing_book.head(mcfg), reasoning=mcfg['reasoning'])
     if isinstance(patch.get('order'), list):
         _model_reorder(mcfg, patch['order'])
     if isinstance(patch.get('adv_keys'), dict):

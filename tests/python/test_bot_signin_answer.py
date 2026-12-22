@@ -19,7 +19,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-sign
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, main, model_routing, signin_loss  # noqa: E401,E402
+import chatbot_runtime, chatbot_store, main, routing_book, signin_loss  # noqa: E401,E402
 from telegram_bot import TelegramBot  # noqa: E402
 
 failures = []
@@ -58,7 +58,7 @@ class AttributePatcher:
 
 
 def clear_routing_marks():
-    model_routing.clear_rest(CLAUDE_PROV, 'main')
+    routing_book.wake(CLAUDE_PROV, 'main')
     for marks in (main._PIN_LIMITED, main._SIGNED_OUT, main._SIGNED_OUT_TOLD):
         marks.clear()
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio, sys
 
-import config as cfgmod, localefmt, model_routing, openai_oauth, plan_accounts, plan_pause, turn_context
+import config as cfgmod, localefmt, routing_book, openai_oauth, plan_accounts, plan_pause, turn_context
 
 PROVIDER = 'openai-oauth'
 
@@ -115,7 +115,7 @@ async def _on_account(factory, account: str, creds: dict, rotation: _Rotation):
 
             rotation.quota_event = dict(event)
             rest_for = cooldown_for(event.get('content')) or COOLDOWN_QUOTA_S
-            model_routing.mark_rest(PROVIDER, account, seconds=rest_for)
+            routing_book.rest(PROVIDER, account, seconds=rest_for)
             _log(f'account {account} quota exhausted; rotating')
             rotation.move_on = True
             break
@@ -129,7 +129,7 @@ async def _on_account(factory, account: str, creds: dict, rotation: _Rotation):
         elif verdict == 'auth':
             # Same model, another credential; no point retrying a bad token three times.
             # The access token itself is never printed.
-            model_routing.mark_rest(PROVIDER, account, seconds=_AUTH_REST_S)
+            routing_book.rest(PROVIDER, account, seconds=_AUTH_REST_S)
             _log(f'account {account} authentication failed; rotating')
             rotation.move_on = True
             break

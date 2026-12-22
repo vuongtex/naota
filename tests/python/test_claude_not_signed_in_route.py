@@ -29,7 +29,7 @@ from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-claude-not-signed-in-'))
 
-import claude_cli, config as cfgmod, connect_health, main, model_routing  # noqa: E401,E402
+import claude_cli, config as cfgmod, connect_health, main, routing_book  # noqa: E401,E402
 
 _fails: list[str] = []
 CLAUDE = 'anthropic-cli'
@@ -108,7 +108,7 @@ def post_model(payload):
 
 
 def top_card():
-    return model_routing.main_provider(model_settings())
+    return routing_book.head(model_settings())
 
 
 def card_order():
@@ -265,7 +265,7 @@ def check_stand_aside(mp):
     model = model_settings()
     check(
         'aside: OpenRouter is MAIN, as the Models page shows',
-        model_routing.main_provider(model) == 'openrouter'
+        routing_book.head(model) == 'openrouter'
         and model.get('order') == ['openrouter', CLAUDE],
         str(model.get('order')),
     )
@@ -321,15 +321,15 @@ def check_stand_aside(mp):
     model = model_settings()
     check(
         'return: signed in -> Claude Code is MAIN again',
-        model_routing.main_provider(model) == CLAUDE
+        routing_book.head(model) == CLAUDE
         and model.get('order') == [CLAUDE, 'openrouter']
         and not model.get('main_stood_aside'),
         str(model.get('order')),
     )
     check(
         'return: OpenRouter keeps its model',
-        model_routing.profile(model, 'openrouter').get('model') == 'openai/gpt-5.6',
-        str(model_routing.profile(model, 'openrouter')),
+        routing_book.card(model, 'openrouter').get('model') == 'openai/gpt-5.6',
+        str(routing_book.card(model, 'openrouter')),
     )
 
     # The CLI's word alone brings it back too (signed in from a terminal, noticed by the next

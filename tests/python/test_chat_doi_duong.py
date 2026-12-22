@@ -29,7 +29,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-doiduong
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main, model_routing, plan_accounts  # noqa: E401,E402
+import main, routing_book, plan_accounts  # noqa: E401,E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -135,8 +135,8 @@ def sign_in_second_account() -> None:
 
 
 def clear_rests() -> None:
-    model_routing.clear_rest('openai-oauth', 'main')
-    model_routing.clear_rest('openai-oauth', 'acc2')
+    routing_book.wake('openai-oauth', 'main')
+    routing_book.wake('openai-oauth', 'acc2')
     main._PIN_LIMITED.pop('openai-oauth', None)
 
 
@@ -238,7 +238,7 @@ def main_test(patcher, tmp) -> None:
         == [('user', QUESTION), ('assistant', SECOND_ACCOUNT_ANSWER)],
         str([(msg['role'], msg['content'][:30]) for msg in history]),
     )
-    check('account 1 is resting', model_routing.resting_until('openai-oauth', 'main') > 0)
+    check('account 1 is resting', routing_book.resting('openai-oauth', 'main') > 0)
     check(
         'the ChatGPT card is not counted as out of quota (account 2 is left)',
         not main._pin_limited_until('openai-oauth'),
@@ -344,7 +344,7 @@ def main_test(patcher, tmp) -> None:
     main._PIN_LIMITED.pop('openai-oauth', None)
 
     # Part 5: Telegram recognises a quota answer and rests that account.
-    model_routing.clear_rest('groq', '-')
+    routing_book.wake('groq', '-')
     groq_settings = {'groq_api_key': 'gsk_test'}
     check(
         "Telegram: an API provider's 429 counts as out of quota",

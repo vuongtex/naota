@@ -35,7 +35,7 @@ with contextlib.suppress(Exception):
 
 import aux_engine  # noqa: E402
 import main  # noqa: E402
-import model_routing  # noqa: E402
+import routing_book  # noqa: E402
 
 _fails = []
 CLAUDE = 'anthropic-cli'
@@ -114,7 +114,7 @@ def check_routing_order(mp):
     use_saved_settings(mp)
     check(
         'CANARY: the saved order alone never had Antigravity',
-        AGY not in model_routing.order(SAVED_MODEL),
+        AGY not in routing_book.cards(SAVED_MODEL),
     )
     walked = main._routing_order(SAVED_MODEL, SIGNED_IN_NOW)
     check(

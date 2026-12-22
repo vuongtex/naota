@@ -22,7 +22,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-quot
 import chatbot_store  # noqa: E402
 import main  # noqa: E402
 import grok_text_only  # noqa: E402
-import model_routing  # noqa: E402
+import routing_book  # noqa: E402
 
 failures = []
 
@@ -57,7 +57,7 @@ def swap(owner, attr, replacement):
 
 
 def forget_rests():
-    model_routing.clear_rest(AGY, 'main')
+    routing_book.wake(AGY, 'main')
     for marks in (main._PIN_LIMITED, main._SIGNED_OUT, main._SIGNED_OUT_TOLD):
         marks.clear()
 

@@ -26,7 +26,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-auto-bg-
 # Keep the real scheduler from running its own tick while the test drives it.
 os.environ['NAOTA_AUTO_BACKGROUND_PAUSED'] = '1'
 
-import main, config, auto_background, aux_engine, model_routing, plan_limits  # noqa: E402
+import main, config, auto_background, aux_engine, routing_book, plan_limits  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -205,7 +205,7 @@ check(
     not is_due({'retry_at': now + 600}, now) and is_due({'retry_at': now - 1}, now),
 )
 
-# ==== Part 2: model_routing (Automatic, the two tiers, a manual choice) ====
+# ==== Part 2: the provider book (Automatic, the two tiers, a manual choice) ====
 TERRA_OFF = {'model': 'gpt-9-terra', 'reasoning': 'off'}
 MAIN_ONLY = {
     'order': ['openai-oauth'],
@@ -215,7 +215,7 @@ MAIN_ONLY = {
 
 
 def is_auto(auxiliary):
-    return model_routing.background_auto(dict(MAIN_ONLY, auxiliary=auxiliary))
+    return routing_book.automatic(dict(MAIN_ONLY, auxiliary=auxiliary))
 
 
 check('no background model set means Automatic', is_auto({'model': ''}))
@@ -241,7 +241,7 @@ AUTO_ROUTING = dict(
     auxiliary={'auto': True, 'reasoning': 'low'},
     auto_background={'openai-oauth': {'light': 'gpt-9-luna', 'mid': 'gpt-9-vela', 'sig': 's'}},
 )
-spec_of = model_routing.background_spec
+spec_of = routing_book.background
 check(
     "Automatic for handed-over work: MAIN's provider with the mid pick",
     spec_of(AUTO_ROUTING)
@@ -397,7 +397,7 @@ def reset_model_settings(**overrides):
 
 
 def current_picks():
-    return model_routing.background_picks(config.read_settings()['model'], 'openai-oauth')
+    return routing_book.picks(config.read_settings()['model'], 'openai-oauth')
 
 
 def auxiliary_auto():

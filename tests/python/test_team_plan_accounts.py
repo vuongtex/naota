@@ -28,7 +28,7 @@ for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main, config as cfgmod, model_routing as R, plan_accounts as P, team_engine  # noqa: E402
+import main, config as cfgmod, routing_book as R, plan_accounts as P, team_engine  # noqa: E402
 import team_runner as TR  # noqa: E402
 
 fails: list[str] = []
@@ -75,12 +75,12 @@ def use_claude_plan(extra_account: bool):
 
 
 def resting():
-    return {account: bool(R.resting_until(CLAUDE, account)) for account in ACCOUNTS}
+    return {account: bool(R.resting(CLAUDE, account)) for account in ACCOUNTS}
 
 
 def wake_all():
     for account in ACCOUNTS:
-        R.clear_rest(CLAUDE, account)
+        R.wake(CLAUDE, account)
     main._PIN_LIMITED.clear()
 
 
@@ -172,7 +172,7 @@ check(
 # ---- 2. The customer's case: account 1 already resting, the team turn starts on the other ----
 use_claude_plan(extra_account=True)
 wake_all()
-R.mark_rest(CLAUDE, 'main', seconds=3600)  # chat or background work found it out of quota earlier
+R.rest(CLAUDE, 'main', seconds=3600)  # chat or background work found it out of quota earlier
 turn = team_turn({'main': LIMIT_FINAL})
 check(
     'account 1 resting: the team turn runs on the account that still has quota',
@@ -303,7 +303,7 @@ wake_all()
 settings = cfgmod.read_settings()
 settings['model']['claude_auth'] = 'api_key'
 cfgmod.write_settings(settings)
-R.mark_rest(CLAUDE, 'main', seconds=3600)
+R.rest(CLAUDE, 'main', seconds=3600)
 turn = team_turn({})
 check(
     'Claude Code on an API key: the engine is left as it is (the key pays, no plan account is picked)',

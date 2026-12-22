@@ -10,7 +10,7 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-oauth-state-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-bot-oauth-brain-')
 
-import bot_oauth_rotation as R, engine, openai_oauth, plan_accounts, model_routing, config, turn_context  # noqa: E401,E402
+import bot_oauth_rotation as R, engine, openai_oauth, plan_accounts, routing_book, config, turn_context  # noqa: E401,E402
 
 failed = []
 
@@ -308,7 +308,7 @@ def main():
         patched(plan_accounts, has_extra=lambda models, provider: provider == 'openai-oauth'),
         patched(plan_accounts, usable=usable_accounts),
         patched(openai_oauth, valid_creds_for=fake_creds),
-        patched(model_routing, mark_rest=note_rest),
+        patched(routing_book, rest=note_rest),
     ):
         check_rotation()
         check_mcp_wrapper()

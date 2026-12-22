@@ -220,7 +220,7 @@ expect(
 expect(
     'Codex self-heal writes the main model only when ChatGPT IS the main model, else only its own card',
     '_effective_main(settings)["provider"] == "openai-oauth"' in ws_src[heal_at - 200 : heal_at]
-    and 'model_routing.set_profile(settings.setdefault("model", {}), "openai-oauth", model=model)'
+    and 'routing_book.set_card(settings.setdefault("model", {}), "openai-oauth", model=model)'
     in ws_src[heal_at : heal_at + 400],
 )
 

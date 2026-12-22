@@ -26,7 +26,7 @@ try:
 except Exception:
     pass
 
-import config as cfgmod, model_routing as R, plan_accounts as P  # noqa: E402
+import config as cfgmod, routing_book as R, plan_accounts as P  # noqa: E402
 
 OPENAI = 'openai-oauth'
 CLAUDE = 'anthropic-cli'
@@ -185,7 +185,7 @@ def sign_in_state(codex_b):
 
 def rotation(plan):
     check('account 1 is tried first', P.pick(plan, OPENAI)['id'] == 'main')
-    R.mark_rest(OPENAI, 'main', seconds=600)
+    R.rest(OPENAI, 'main', seconds=600)
     check(
         'account 1 out of quota: the next signed-in account takes over',
         P.pick(plan, OPENAI)['id'] == 'acc_b',
@@ -194,11 +194,11 @@ def rotation(plan):
         'an account whose sign-in is unfinished is passed over',
         all(account['id'] != 'acc_c' for account in P.usable(plan, OPENAI)),
     )
-    R.mark_rest(OPENAI, 'acc_b', seconds=600)
+    R.rest(OPENAI, 'acc_b', seconds=600)
     check('all accounts resting: nothing is picked', P.pick(plan, OPENAI) is None)
-    R.clear_rest(OPENAI, 'main')
+    R.wake(OPENAI, 'main')
     check('account 1 recovered: it is first again', P.pick(plan, OPENAI)['id'] == 'main')
-    R.clear_rest(OPENAI, 'acc_b')
+    R.wake(OPENAI, 'acc_b')
 
     def owner_order():
         return [row('acc_b', 'Plus phụ'), row('main', enabled=False)]
@@ -312,9 +312,9 @@ def background_links():
     aux_engine._FallbackChain._rest(links[1], '429 usage limit reached')
     check(
         'a quota error in the background rests that account for chat as well',
-        R.resting_until(OPENAI, 'acc_b') > 0,
+        R.resting(OPENAI, 'acc_b') > 0,
     )
-    R.clear_rest(OPENAI, 'acc_b')
+    R.wake(OPENAI, 'acc_b')
     single = aux_engine._per_account(GROK, BareEngine(), {'model': {}}, BareEngine)
     check(
         'a card with one account behaves as before: one link, no account attached',
@@ -358,13 +358,13 @@ def antigravity_links():
         )
         check(
             'an exhausted Antigravity account rests until the reset time it was given, not 5 minutes',
-            R.resting_until(AGY, 'acc_g2') > time.time() + 100 * 3600,
+            R.resting(AGY, 'acc_g2') > time.time() + 100 * 3600,
         )
         check(
             'the following job starts on the account that has quota left',
             [getattr(link, 'account_id', '') for link in links(settings)] == ['main'],
         )
-        R.clear_rest(AGY, 'acc_g2')
+        R.wake(AGY, 'acc_g2')
     else:
         check(
             "outside Linux Antigravity keeps a single link on the machine's login",
@@ -385,7 +385,7 @@ def chat_runs_out_last():
     main._note_pin_limit('codex')
     check(
         'account 1 hits its quota and rests, yet the card is not pinned away while account 2 can work',
-        R.resting_until(OPENAI, 'main') > 0 and not main._pin_limited_until(OPENAI),
+        R.resting(OPENAI, 'main') > 0 and not main._pin_limited_until(OPENAI),
     )
     check(
         'the following chat turn runs on account 2',
@@ -396,8 +396,8 @@ def chat_runs_out_last():
     check(
         'account 2 exhausted as well: now the card is out of quota', out_of_quota(model_cfg, OPENAI)
     )
-    R.clear_rest(OPENAI, 'main')
-    R.clear_rest(OPENAI, 'acc_b')
+    R.wake(OPENAI, 'main')
+    R.wake(OPENAI, 'acc_b')
     main._PIN_LIMITED.clear()
 
     # Fixes from code review: rest the account the failing turn used, not whichever was picked last.
@@ -405,7 +405,7 @@ def chat_runs_out_last():
     main._note_pin_limit('codex', account='main')  # while this failing turn was on account 1
     check(
         'the account the failing turn used is the one that rests',
-        R.resting_until(OPENAI, 'main') > 0 and not R.resting_until(OPENAI, 'acc_b'),
+        R.resting(OPENAI, 'main') > 0 and not R.resting(OPENAI, 'acc_b'),
     )
     next_route = main._chat_next_route(model_cfg, OPENAI, failed_account='main')
     check(
@@ -413,7 +413,7 @@ def chat_runs_out_last():
         bool(next_route) and next_route['route'][0] == OPENAI and '2' in next_route['status'],
         str(next_route.get('status')),
     )
-    R.clear_rest(OPENAI, 'main')
+    R.wake(OPENAI, 'main')
     main._PIN_LIMITED.clear()
 
 
@@ -436,7 +436,7 @@ def account_added_after_running_out():
         'the chat turn goes to the account just added',
         main._plan_account_apply(BareEngine(), OPENAI, model_cfg) == 'acc_b',
     )
-    R.clear_rest(OPENAI, 'main')
+    R.wake(OPENAI, 'main')
     main._PIN_LIMITED.clear()
 
 
@@ -455,13 +455,13 @@ def main_account_signs_in_again():
         main._note_pin_limit(engine_hint, account='main')
         check(
             f'{provider}: account 1 exhausted, the card is out of quota',
-            main._pin_limited_until(provider) > 0 and R.resting_until(provider, 'main') > 0,
+            main._pin_limited_until(provider) > 0 and R.resting(provider, 'main') > 0,
         )
         main._plan_main_signed_in(provider)
         check(
             f'{provider}: a new sign-in on account 1 clears both the mark and the rest',
             not main._pin_limited_until(provider)
-            and not R.resting_until(provider, 'main')
+            and not R.resting(provider, 'main')
             and main._route_ready(model_cfg, provider),
         )
 
@@ -507,7 +507,7 @@ def main_account_signs_in_again():
     check('Grok account 1 finished signing in: the mark is gone', not main._pin_limited_until(GROK))
 
     for provider in (OPENAI, GROK, CLAUDE):
-        R.clear_rest(provider, 'main')
+        R.wake(provider, 'main')
     main._PIN_LIMITED.clear()
     cfgmod.write_settings(settings_with(accounts_before))
 
@@ -517,21 +517,21 @@ def review_followups():
     aux_engine._FallbackChain._rest(engine, 'model_not_found: gpt-x is not available on this plan')
     check(
         "a background 'model not found' leaves the plan account free for chat",
-        not R.resting_until(OPENAI, 'acc_b'),
+        not R.resting(OPENAI, 'acc_b'),
     )
     aux_engine._FallbackChain._rest(engine, "You've hit your usage limit")
-    check('a background quota error does rest it', R.resting_until(OPENAI, 'acc_b') > 0)
-    R.clear_rest(OPENAI, 'acc_b')
+    check('a background quota error does rest it', R.resting(OPENAI, 'acc_b') > 0)
+    R.wake(OPENAI, 'acc_b')
     aux_engine._COOLDOWN.clear()
 
     main_switched_off = {'accounts': {OPENAI: [row('main', enabled=False), row('acc_b')]}}
-    R.mark_rest(OPENAI, 'acc_b', seconds=600)
+    R.rest(OPENAI, 'acc_b', seconds=600)
     check(
         'nothing usable and account 1 off: account 2 still runs and reports its own quota',
         P.apply(BareEngine(), OPENAI, main_switched_off) == 'acc_b'
         and P.fallback(main_switched_off, OPENAI)['id'] == 'acc_b',
     )
-    R.clear_rest(OPENAI, 'acc_b')
+    R.wake(OPENAI, 'acc_b')
 
     claude_main = P.default_home(CLAUDE)
     claude_main.mkdir(parents=True, exist_ok=True)

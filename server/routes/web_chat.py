@@ -41,7 +41,7 @@ import limit_resume
 import localefmt
 import mcp_hub
 import memory_receipt
-import model_routing
+import routing_book
 import openai_oauth
 import sessions
 import signin_loss
@@ -748,7 +748,7 @@ async def _codex_heal_model(t, model):
             if host._effective_main(settings)["provider"] == "openai-oauth":
                 host._set_main_model(settings, "openai-oauth", model)
             else:   # ChatGPT only stands in for a resting card: fix that card, never make it the main one
-                model_routing.set_profile(settings.setdefault("model", {}), "openai-oauth", model=model)
+                routing_book.set_card(settings.setdefault("model", {}), "openai-oauth", model=model)
             cfgmod.write_settings(settings)
         await t.send({"type": "system", "content": localefmt.chu(
             f"⚠ Model '{t.api_model}' không chạy được qua Codex (tài khoản ChatGPT) - đã tự đổi sang '{model}'. Đổi model khác ở trang Models nếu muốn.",

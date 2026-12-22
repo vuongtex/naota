@@ -47,7 +47,7 @@ import localefmt
 import mcp_catalog
 import mcp_hub
 import mcp_store
-import model_routing
+import routing_book
 import npm_latest
 import openai_oauth
 import packs
@@ -266,7 +266,7 @@ def disconnect_chatgpt():
     current = cfgmod.read_settings()
     model = current["model"]
     # Leaving the usage order hands the main seat to the next card, if this one held it.
-    model_routing.drop_from_order(model, "openai-oauth")
+    routing_book.leave(model, "openai-oauth")
     if host.effective_main(current).get("provider") == "openai-oauth":
         # Nothing else was connected, so Claude Code CLI becomes main again.
         host.set_main_model(current, "anthropic-cli", model.get("claude_model") or "opus")
@@ -581,13 +581,13 @@ def _migrate_routing_settings() -> None:
     host = _main()
     with _locked_settings() as settings:
         migrated = host.routing_migrate(settings)
-        lifted = model_routing.raise_default_reasoning(settings.setdefault("model", {}))
+        lifted = routing_book.raise_old_levels(settings.setdefault("model", {}))
         if migrated or lifted:
             cfgmod.write_settings(settings)
         if migrated:
             _log("[routing] settings moved to the usage order")
         if lifted:
-            _log(f"[routing] default reasoning raised to {model_routing.DEFAULT_LEVEL} once")
+            _log(f"[routing] default reasoning raised to {routing_book.DEFAULT_LEVEL} once")
     # Only a remembered CLI answer is used here; the health round asks the CLI later.
     host.routing_main_fix()
 
@@ -839,7 +839,7 @@ def _finish_plan_login(provider, account_id) -> dict:
     plan_accounts.mark_signed_in(provider, plan_accounts.home(provider, account_id))
     with _locked_settings() as settings:
         plan_accounts.add(settings["model"], provider, account_id, started.get("label", ""))
-        model_routing.clear_rest(provider, account_id)
+        routing_book.wake(provider, account_id)
         cfgmod.write_settings(settings)
     return _ok(connected=True, account_id=account_id)
 
@@ -966,7 +966,7 @@ async def start_extra_account_signin(request: Request):
     provider = str(body.get("provider") or "")
     if not plan_accounts.supported(provider):
         return _plan_error(*_TEXT["no_extra_account"], 400)
-    account_id = str(body.get("account_id") or "") or model_routing.new_account_id()
+    account_id = str(body.get("account_id") or "") or routing_book.new_id()
     if account_id == plan_accounts.MAIN:
         return _plan_error(*_TEXT["account_one_on_top"], 400)
     kind = plan_accounts.KIND[provider]
@@ -1155,8 +1155,8 @@ def _grok_leaves_order() -> None:
     """Take Grok out of the usage order; if it was main, the next card takes the seat."""
     with _locked_settings() as settings:
         model = settings["model"]
-        if "grok-cli" in model_routing.stored_order(model):
-            model_routing.drop_from_order(model, "grok-cli")
+        if "grok-cli" in routing_book.saved_cards(model):
+            routing_book.leave(model, "grok-cli")
             _main().sync_legacy_engine(model)
             cfgmod.write_settings(settings)
 
@@ -1181,7 +1181,7 @@ def _take_card_out(provider: str) -> None:
     host = _main()
     with _locked_settings() as settings:
         model = settings["model"]
-        model_routing.drop_from_order(model, provider)
+        routing_book.leave(model, provider)
         if host.effective_main(settings).get("provider") == provider:
             host.set_main_model(settings, "anthropic-cli", model.get("claude_model") or "opus")
         else:

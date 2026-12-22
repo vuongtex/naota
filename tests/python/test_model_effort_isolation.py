@@ -50,7 +50,7 @@ def minh_on(model, provider):
 write_agent('lan', 'Lan', 'Bán hàng', 'high')
 minh_on('gpt-5.5', 'openai-oauth')
 
-import main, aux_engine, config as cfgmod, model_routing  # noqa: E402
+import main, aux_engine, config as cfgmod, routing_book  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []
@@ -166,7 +166,7 @@ check(
     now['order'] == saved_order
     and now['main']['provider'] == 'anthropic-cli'
     and now.get('reasoning') == 'medium'
-    and model_routing.profile(now, 'openai-oauth')['reasoning'] == 'xhigh',
+    and routing_book.card(now, 'openai-oauth')['reasoning'] == 'xhigh',
     now,
 )
 bogus = set_effort(window_a, 'bogus')

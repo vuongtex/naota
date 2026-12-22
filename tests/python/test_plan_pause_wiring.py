@@ -15,7 +15,7 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plan-pause-')
 
 import config, inbox, plan_accounts, plan_breaker, plan_pause  # noqa: E402
-import aux_engine, bot_oauth_rotation, main, model_routing, openai_oauth, turn_context  # noqa: E402
+import aux_engine, bot_oauth_rotation, main, routing_book, openai_oauth, turn_context  # noqa: E402
 import codex_realtime, image_gen, image_vision, signin_loss, stt, voice_brain, voice_live  # noqa: E402
 
 AGY, GPT, CLAUDE = 'antigravity-cli', 'openai-oauth', 'anthropic-cli'
@@ -376,7 +376,7 @@ def a_refused_chat_turn_pauses_only_on_an_engine_error():
     fresh()
     expect("the provider's sentence moves a turn on, like a lost sign-in", main._signin_lost_text(AGY, GOOGLE_BAN))
     main._note_signin_lost(AGY, account='a2', text=GOOGLE_BAN)
-    expect('the card pauses on the account that ran', plan_pause.banned(AGY) == {'a2'} and not model_routing.resting_until(AGY, 'a2'))
+    expect('the card pauses on the account that ran', plan_pause.banned(AGY) == {'a2'} and not routing_book.resting(AGY, 'a2'))
     fresh()
     main._note_signin_lost(GPT, account='main', text=SIGNED_OUT)
     expect('a plain lost sign-in pauses nothing', not plan_pause.paused(GPT))

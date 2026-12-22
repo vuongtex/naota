@@ -55,7 +55,7 @@ from contextlib import suppress
 import httpx
 
 import aux_engine
-import model_routing
+import routing_book
 import nghe_sua
 
 # Word-level pass --------------------------------------------------------------------------
@@ -205,7 +205,7 @@ def pick_model(cfg: dict):
     model_cfg = (cfg or {}).get('model') or {}
     if model_cfg.get('groq_api_key'):
         return _endpoint_pick('groq', model_cfg['groq_api_key'])
-    background = model_routing.background_spec(model_cfg)
+    background = routing_book.background(model_cfg)
     vendor = background.get('provider') or ''
     key = _key_for(model_cfg, vendor) if vendor in _ENDPOINTS else ''
     if not key:

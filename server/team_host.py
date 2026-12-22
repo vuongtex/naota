@@ -39,7 +39,7 @@ import limit_learner
 import localefmt
 import mcp_hub
 import mcp_store
-import model_routing
+import routing_book
 import naota_core
 import openai_oauth
 import plan_accounts
@@ -340,7 +340,7 @@ def _stand_in_card(models, conf, main_card, tools):
     for card in host._routing_order(models, connected):
         usable = card != main_card and card in connected and fits(card)
         if usable and host._route_ready(models, card):
-            return {'provider': card, 'model': model_routing.profile(models, card).get('model') or ''}
+            return {'provider': card, 'model': routing_book.card(models, card).get('model') or ''}
     return None
 
 

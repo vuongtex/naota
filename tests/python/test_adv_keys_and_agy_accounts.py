@@ -21,7 +21,7 @@ from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-adv-')
 
-import config as cfgmod, model_routing, adv_keys, plan_accounts, main  # noqa: E402
+import config as cfgmod, routing_book, adv_keys, plan_accounts, main  # noqa: E402
 
 CLAUDE_ROUTE = adv_keys.ANTHROPIC
 OPENAI_ROUTE = adv_keys.OPENAI
@@ -141,7 +141,7 @@ def cards_stay_apart(cfg, kimi, minimax):
         "a keyless gateway is found by the 'none' key the route sends",
         adv_keys.account_no(cfg, OPENAI_ROUTE, 'none') == (2, 'Local'),
     )
-    model_routing.clear_rest(OPENAI_ROUTE, nvidia['id'])
+    routing_book.wake(OPENAI_ROUTE, nvidia['id'])
     adv_keys.forget(cfg, OPENAI_ROUTE)
     check(
         'Disconnect on OpenAI Compatible forgets its gateways only',
@@ -154,7 +154,7 @@ def cards_stay_apart(cfg, kimi, minimax):
 
 def quota_rotation(cfg, kimi, minimax):
     """An exhausted gateway rests, the next takes over, and the card's model follows it."""
-    model_routing.set_profile(cfg, CLAUDE_ROUTE, model='kimi-k2')
+    routing_book.set_card(cfg, CLAUDE_ROUTE, model='kimi-k2')
     moved = adv_keys.rest_and_rotate(cfg, CLAUDE_ROUTE, 'sk-kimi-4c1e', 600)
     check(
         'quota on Kimi switches to MiniMax',
@@ -164,7 +164,7 @@ def quota_rotation(cfg, kimi, minimax):
     )
     check(
         "the card's model moves to a model MiniMax lists",
-        model_routing.profile(cfg, CLAUDE_ROUTE)['model'] == 'MiniMax-M2',
+        routing_book.card(cfg, CLAUDE_ROUTE)['model'] == 'MiniMax-M2',
     )
     check(
         'the resting gateway shows until when',
@@ -176,7 +176,7 @@ def quota_rotation(cfg, kimi, minimax):
         adv_keys.active(cfg, CLAUDE_ROUTE) is None,
     )
     for gateway in (kimi, minimax):
-        model_routing.clear_rest(CLAUDE_ROUTE, gateway['id'])
+        routing_book.wake(CLAUDE_ROUTE, gateway['id'])
 
 
 def page_list_edits(cfg, kimi, minimax):

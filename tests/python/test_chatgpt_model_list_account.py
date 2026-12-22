@@ -37,7 +37,7 @@ except Exception:
 
 import codex_models  # noqa: E402
 import config  # noqa: E402
-import model_routing  # noqa: E402
+import routing_book  # noqa: E402
 import openai_oauth  # noqa: E402
 import plan_accounts  # noqa: E402
 
@@ -182,7 +182,7 @@ check(
 
 # --- 4. Plus is resting after running out of quota: the list follows whichever account answers now
 model_cfg = arrange_accounts(main_on=True, plus_on=True, order=('acc_plus', 'main'))
-model_routing.mark_rest(PROVIDER, 'acc_plus', seconds=3600)
+routing_book.rest(PROVIDER, 'acc_plus', seconds=3600)
 queried_homes.clear()
 check(
     'Plus resting, account 1 on: list and chat both on account 1',
@@ -190,7 +190,7 @@ check(
     and chat_account(model_cfg) == 'main'
     and queried_homes == [None],
 )
-model_routing.clear_rest(PROVIDER, 'acc_plus')
+routing_book.wake(PROVIDER, 'acc_plus')
 
 # --- 5. every account off: the same answer as chat gives (account 1, which reports its own error)
 model_cfg = arrange_accounts(main_on=False, plus_on=False)

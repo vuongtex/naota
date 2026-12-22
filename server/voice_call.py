@@ -15,7 +15,7 @@ auto must not quietly swap the voice and provider they are used to.
 from __future__ import annotations
 
 # The three engines this picker chooses between, each queried for readiness.
-import codex_realtime, model_routing, voice_brain
+import codex_realtime, routing_book, voice_brain
 
 ENGINES = ('auto', 'chatgpt', 'api', 'basic')
 API_PROVIDERS = ('gemini', 'openai', 'gpt-live')
@@ -77,7 +77,7 @@ def chatgpt_account(cfg: dict):
 
     Without this check a spent plan kept opening ChatGPT Live, which failed on the usage limit and stayed failed,
     instead of moving on to the next account or the next path. An account that runs dry in a call or a chat rests
-    until its reset time (model_routing.mark_rest), and plan_accounts.pick skips it."""
+    until its reset time (routing_book.rest), and plan_accounts.pick skips it."""
     model = _section(cfg, 'model')
     try:
         import plan_accounts
@@ -96,7 +96,7 @@ def chatgpt_in_use_order(cfg: dict) -> bool:
     ChatGPT connected on the Models page. The stored ``order`` list is not enough on its own, because an OAuth
     sign-in does not write it while the Models page still lists the card."""
     model = _section(cfg, 'model')
-    if model_routing.main_provider(model) == PLAN:
+    if routing_book.head(model) == PLAN:
         return True
     tokens = model.get('openai_oauth') or {}
     if tokens.get('access_token') or tokens.get('refresh_token'):

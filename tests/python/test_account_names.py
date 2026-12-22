@@ -24,7 +24,7 @@ try:
 except Exception:
     pass
 
-import config as cfg_mod, model_routing, plan_accounts, main  # noqa: E402
+import config as cfg_mod, routing_book, plan_accounts, main  # noqa: E402
 
 failed = []
 
@@ -49,7 +49,7 @@ def model_cfg():
 
 # Case 1: an API card's first key arrives together with its name.
 post_patch({'groq_api_key': 'gsk_first_1111', 'key_label': '  Groq công việc  '})
-account_list = model_routing.accounts(model_cfg(), 'groq', 'groq_api_key')
+account_list = routing_book.keys(model_cfg(), 'groq', 'groq_api_key')
 record(
     'the first key is saved under the typed name, trimmed',
     len(account_list) == 1 and account_list[0]['label'] == 'Groq công việc',
@@ -59,14 +59,14 @@ record(
     'the key itself is saved and the card joins the usage order',
     account_list
     and account_list[0]['key'] == 'gsk_first_1111'
-    and 'groq' in model_routing.stored_order(model_cfg()),
+    and 'groq' in routing_book.saved_cards(model_cfg()),
     model_cfg().get('order'),
 )
 
 
 # Case 2: no name typed, so the old default "Key 1" stays.
 post_patch({'deepseek_api_key': 'sk-ds-2222'})
-account_list = model_routing.accounts(model_cfg(), 'deepseek', 'deepseek_api_key')
+account_list = routing_book.keys(model_cfg(), 'deepseek', 'deepseek_api_key')
 record(
     'no name typed: the key reads as Key 1, as before',
     len(account_list) == 1 and account_list[0]['label'] == 'Key 1',
@@ -76,7 +76,7 @@ record(
 
 # Case 3: an overlong name is cut to the limit instead of being rejected.
 post_patch({'openrouter_key': 'sk-or-3333', 'key_label': 'x' * 200})
-account_list = model_routing.accounts(model_cfg(), 'openrouter', 'openrouter_key')
+account_list = routing_book.keys(model_cfg(), 'openrouter', 'openrouter_key')
 record(
     'a name longer than 60 characters is cut to 60',
     account_list and len(account_list[0]['label']) == 60,

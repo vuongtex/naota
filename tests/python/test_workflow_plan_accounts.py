@@ -29,7 +29,7 @@ for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main, config as cfgmod, model_routing as R, plan_accounts as P  # noqa: E402
+import main, config as cfgmod, routing_book as R, plan_accounts as P  # noqa: E402
 
 failed_labels = []
 PROVIDER = 'anthropic-cli'
@@ -85,12 +85,12 @@ def configure(second_account: bool, api_key: bool = False):
 
 
 def resting():
-    return {account: bool(R.resting_until(PROVIDER, account)) for account in ACCOUNTS}
+    return {account: bool(R.resting(PROVIDER, account)) for account in ACCOUNTS}
 
 
 def wake_everyone():
     for account in ACCOUNTS:
-        R.clear_rest(PROVIDER, account)
+        R.wake(PROVIDER, account)
     main._PIN_LIMITED.clear()
 
 
@@ -226,7 +226,7 @@ expect(
 # Part 2: account 1 is already resting, so each step begins on the account that has quota.
 configure(second_account=True)
 wake_everyone()
-R.mark_rest(PROVIDER, 'main', seconds=3600)
+R.rest(PROVIDER, 'main', seconds=3600)
 run = run_demo({'main': OUT_OF_QUOTA})
 expect(
     'account 1 resting: both steps use the second account and the run completes',
@@ -365,7 +365,7 @@ expect(
 # Part 8: Claude Code on an API key has no plan accounts to rotate between.
 configure(second_account=True, api_key=True)
 wake_everyone()
-R.mark_rest(PROVIDER, 'main', seconds=3600)
+R.rest(PROVIDER, 'main', seconds=3600)
 run = run_demo({})
 expect(
     'Claude Code with an API key: the engine is not touched',

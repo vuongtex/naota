@@ -75,7 +75,7 @@ import terminal   # noqa: E402  (the Code tab's real terminal: pty on POSIX, pip
 import coding_store, antigravity_cli, grok_cli, totp, claude_auth, aux_engine   # noqa: F401,E401,E402  (read as main.<name>)
 # Provider order and accounts per card, a fitting model for a new assistant, the 5-hour and weekly meters, several
 # accounts on one plan card, a locked account pausing its card, the gateway key lists, and Muse.
-import model_routing, plan_accounts   # noqa: F401,E401,E402  (read as main.<name>)
+import routing_book, plan_accounts   # noqa: F401,E401,E402  (read as main.<name>)
 
 # ---- Connections, plugins and security ----
 import mcp_store, mcp_client   # noqa: E401,E402

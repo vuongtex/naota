@@ -44,7 +44,7 @@ import engine
 import limit_learner
 import localefmt
 import model_limits
-import model_routing
+import routing_book
 import muse
 import ollama_catalog
 import ollama_local
@@ -192,7 +192,7 @@ def _turn_muse_card_off() -> None:
         whole = cfgmod.read_settings()
         model = whole.setdefault('model', {})
         model['muse_on'] = False
-        model_routing.drop_from_order(model, muse.PROVIDER)
+        routing_book.leave(model, muse.PROVIDER)
         if _deps.effective_main(whole).get('provider') == muse.PROVIDER:
             _deps.set_main_model(whole, 'anthropic-cli', model.get('claude_model') or 'opus')
         cfgmod.write_settings(whole)

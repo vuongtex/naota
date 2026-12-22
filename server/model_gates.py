@@ -11,7 +11,7 @@ from typing import Callable, NamedTuple
 
 import config as cfgmod
 import engine
-import model_routing
+import routing_book
 import naota_core
 
 
@@ -97,7 +97,7 @@ def chat_model(sid: str) -> dict:
     return {
         'provider': view['selected_provider'], 'model': view['selected_model'],
         'name': view['selected_name'], 'pinned': pinned,
-        'effort': view.get('reasoning') or model_routing.DEFAULT_LEVEL,
+        'effort': view.get('reasoning') or routing_book.DEFAULT_LEVEL,
         'effort_pinned': bool(str(chat.get('pinned_reasoning') or '').strip()),
         'runs_on': runs_on, 'note': view.get('content') or '',
     }

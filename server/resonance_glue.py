@@ -39,7 +39,7 @@ import config as cfgmod
 import core_loop
 import job_scorecard
 import localefmt
-import model_routing
+import routing_book
 import naota_core
 import next_prompt
 import resonance
@@ -386,14 +386,14 @@ async def _auto_background_tick(force=False) -> dict:
         return {'ok': False, 'reason': 'busy'}
     settings = cfgmod.read_settings()
     mcfg = settings.get('model') or {}
-    automatic = model_routing.background_auto(mcfg)
+    automatic = routing_book.automatic(mcfg)
     if 'auto' not in (mcfg.get('auxiliary') or {}):
         # Saved once, so later reads no longer depend on a comparison with the first config.
         settings.setdefault('model', {}).setdefault('auxiliary', {})['auto'] = automatic
         cfgmod.write_settings(settings)
     if not automatic:
         return {'ok': True, 'reason': 'manual'}
-    return await _refresh_model_picks(mcfg, model_routing.main_provider(mcfg), force, notify=True)
+    return await _refresh_model_picks(mcfg, routing_book.head(mcfg), force, notify=True)
 
 
 async def _agent_picks_tick(force=False) -> dict:
@@ -406,9 +406,9 @@ async def _agent_picks_tick(force=False) -> dict:
     if _AUTO_BG_BUSY[0]:
         return {'ok': False, 'reason': 'busy'}
     mcfg = cfgmod.read_settings().get('model') or {}
-    if model_routing.background_auto(mcfg):
+    if routing_book.automatic(mcfg):
         return {'ok': True, 'reason': 'auto'}
-    provider = model_routing.main_provider(mcfg)
+    provider = routing_book.head(mcfg)
     wanted = (bool(provider) and provider != 'anthropic-cli'
               and provider in _main().agent_providers())
     if not wanted:
@@ -422,7 +422,7 @@ async def _choose_picks(m: dict, prov: str, catalog: list):
         return None
     try:
         vendor = (_provider_def(prov) or {}).get('label') or prov
-        current = model_routing.profile(m, prov)['model']
+        current = routing_book.card(m, prov)['model']
         return await auto_background.choose(vendor, catalog, current,
                                             lambda text: _main().auto_background_ask(text))
     except Exception as exc:  # noqa: BLE001 - engine offline, signed out or slow: next round retries
@@ -435,7 +435,7 @@ async def _refresh_model_picks(m: dict, prov: str, force: bool, notify: bool):
     """Redo one card's light and mid picks when its model list changed (auto_background.py).
 
     With `notify` (Automatic mode only) the owner hears that the background model moved."""
-    previous = dict(model_routing.background_picks(m, prov))
+    previous = dict(routing_book.picks(m, prov))
     now = time.time()
     if not prov or not (force or auto_background.due(previous, now)):
         return {'ok': True, 'reason': 'not_due'}
@@ -464,7 +464,7 @@ async def _refresh_model_picks(m: dict, prov: str, force: bool, notify: bool):
             'sig': signature, 'checked': now, 'at': now,
         })
         if notify and (chosen['light'] or chosen['mid']) and auto_background.changed(previous, chosen):
-            text = _auto_background_notice(prov, chosen, model_routing.profile(m, prov)['model'])
+            text = _auto_background_notice(prov, chosen, routing_book.card(m, prov)['model'])
             await _notify_owner('', text, kind='system', source='models', level='info',
                                 group='cost', dedup=f'auto-background:{prov}:{signature}')
         return {'ok': True, 'reason': 'picked', 'picks': chosen}

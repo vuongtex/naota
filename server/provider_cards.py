@@ -21,7 +21,7 @@ import cli_autoinstall
 import deploy_info
 import grok_cli
 import localefmt
-import model_routing
+import routing_book
 import muse
 import plan_limits
 import usage_saving
@@ -154,7 +154,7 @@ def _provider_def(pid):
     return next((card for card in PROVIDER_DEFS if card['id'] == pid), None)
 
 
-# ---- Usage order of the cards (model_routing.py) --------------------------------------------------
+# ---- Usage order of the cards (routing_book.py) ----------------------------------------------------
 def _routing_key_fields() -> dict:
     """Provider id -> legacy key field, for API cards that keep a list of keys."""
     return {card['id']: card['key_field'] for card in PROVIDER_DEFS
@@ -172,11 +172,11 @@ def _routing_defaults() -> dict:
     """The settings every card starts with (spec 2.4.2).
 
     An API card starts on the first model shipped for it. All start at
-    model_routing.DEFAULT_LEVEL; a model without reasoning levels still runs as "off"."""
+    routing_book.DEFAULT_LEVEL; a model without reasoning levels still runs as "off"."""
     defaults = {}
     for card in PROVIDER_DEFS:
         defaults[card['id']] = {"model": _starting_model(card),
-                                "reasoning": model_routing.DEFAULT_LEVEL}
+                                "reasoning": routing_book.DEFAULT_LEVEL}
     return defaults
 
 
@@ -200,7 +200,7 @@ def _routing_order(mcfg, connected=None) -> list:
     signed out and only Antigravity signed in, bots and background jobs never reached
     Antigravity, because only adding an API key grows the saved order and `agy` signs in
     outside Naota. Without a known signed-in list the saved order is used as it is."""
-    return model_routing.order(mcfg or {}, connected or None)
+    return routing_book.cards(mcfg or {}, connected or None)
 
 
 def _routing_telegram_chat_keys(cfg) -> list:
@@ -218,11 +218,11 @@ def _routing_telegram_chat_keys(cfg) -> list:
 def _routing_migrate(cfg) -> bool:
     """Move old settings to the current routing layout once; True when cfg changed."""
     mcfg = cfg.setdefault('model', {})
-    if int(mcfg.get('routing_version') or 0) >= model_routing.ROUTING_VERSION:
+    if routing_book.moved(mcfg):
         return False
-    return model_routing.migrate(mcfg, connected_ids=_main().routing_connected_ids(cfg),
+    return routing_book.move_old(mcfg, signed_in=_main().routing_connected_ids(cfg),
                                  defaults=_routing_defaults(), key_fields=_routing_key_fields(),
-                                 telegram_chat_keys=_routing_telegram_chat_keys(cfg))
+                                 known_chats=_routing_telegram_chat_keys(cfg))
 
 
 def _effective_main(cfg):
@@ -395,7 +395,7 @@ def _tg_dat_model(cfg, provider, model, chat_key):
     """A model picked inside Telegram pins that one chat (spec 2.5).
 
     MAIN, the web and every other Telegram chat keep following MAIN."""
-    model_routing.set_telegram_pin(cfg['model'], chat_key, provider, model)
+    routing_book.pin_chat(cfg['model'], chat_key, provider, model)
 
 
 # Providers whose legacy `engine` value is their own id. The rest (Claude Code, and anything
@@ -420,7 +420,7 @@ def _set_main_model(cfg, provider, model):
                              f'Đổi bộ não sang {model or provider}')
     # MAIN is the first card of the usage order: choosing a provider anywhere (composer chip,
     # Telegram fallbacks, disconnects) lifts its card to the top, the rest keep their order.
-    model_routing.promote(mcfg, provider, model)
+    routing_book.lift(mcfg, provider, model)
     mcfg['main'] = {'provider': provider, 'model': model}
     engine = provider if provider in _SAME_NAME_ENGINES else 'cli'
     mcfg['engine'] = engine
@@ -451,17 +451,18 @@ def _routing_key_saved(m, key_field, label: str = '') -> None:
     name = str(label or '').strip()[:60]
     if pid not in _ROUTING_SINGLE_KEY:
         key = m[key_field]
-        accounts = model_routing.accounts(m, pid, key_field)
+        first_key = not (m.get('accounts') or {}).get(pid)  # no list saved yet for this card
+        accounts = routing_book.keys(m, pid, key_field)
         if not accounts:
-            first = {'id': model_routing.new_account_id(), 'label': 'Key 1',
+            first = {'id': routing_book.new_id(), 'label': 'Key 1',
                      'enabled': True, 'key': key}
             accounts = [first]
         elif accounts[0]['key'] != key:
             accounts[0] = {**accounts[0], 'key': key, 'enabled': True}
-        if name:
-            accounts[0] = {**accounts[0], 'label': name}
-        model_routing.save_accounts(m, pid, accounts, key_field)
-    model_routing.add_to_order(m, pid)
+        if name or (first_key and not accounts[0]['label']):
+            accounts[0] = {**accounts[0], 'label': name or 'Key 1'}
+        routing_book.save_keys(m, pid, accounts, key_field)
+    routing_book.join(m, pid)
 
 
 # ---- Background work on the side model -------------------------------------------------------------

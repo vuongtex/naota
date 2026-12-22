@@ -31,7 +31,7 @@ os.environ.pop('CODEX_HOME', None)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import codex_realtime, limit_learner, model_routing, plan_accounts, voice_call, voice_live  # noqa: E402
+import codex_realtime, limit_learner, routing_book, plan_accounts, voice_call, voice_live  # noqa: E402
 
 failed = []
 
@@ -56,7 +56,7 @@ def realtime_error(message):
 
 
 def rest_for_an_hour(account):
-    model_routing.mark_rest(PROVIDER, account, until=time.time() + ONE_HOUR)
+    routing_book.rest(PROVIDER, account, until=time.time() + ONE_HOUR)
 
 
 # ---- reading the limit text ----
@@ -158,7 +158,7 @@ async def check_provider():
 def check_rotation():
     codex_realtime.realtime_available = lambda cfg: (True, '')
     single = {'model': {'openai_oauth': {'refresh_token': 'r'}}, 'voice': {}}
-    model_routing.clear_rest(PROVIDER, plan_accounts.MAIN)
+    routing_book.wake(PROVIDER, plan_accounts.MAIN)
     check(
         'ChatGPT available: the call goes through ChatGPT Live',
         voice_call.select_call_engine(single)['engine'] == 'chatgpt',
@@ -216,12 +216,12 @@ def check_rotation():
         picked['engine'] != 'chatgpt' and picked['detail'] == 'quota',
         picked,
     )
-    model_routing.clear_rest(PROVIDER, plan_accounts.MAIN)
+    routing_book.wake(PROVIDER, plan_accounts.MAIN)
     check(
         'account 1 recovered after its reset: the call goes back to account 1',
         voice_live._chatgpt_account(two_accounts) == {},
     )
-    model_routing.clear_rest(PROVIDER, 'acc2')
+    routing_book.wake(PROVIDER, 'acc2')
     return single, folder
 
 
@@ -291,7 +291,7 @@ async def check_app_servers(folder):
 def check_quick_reply_brain(single):
     import voice_brain
 
-    model_routing.clear_rest(PROVIDER, plan_accounts.MAIN)
+    routing_book.wake(PROVIDER, plan_accounts.MAIN)
     voice_brain._AUTO_CACHE['at'] = 0.0
     check(
         'ChatGPT available: the quick-reply brain is allowed to use it',
@@ -300,18 +300,18 @@ def check_quick_reply_brain(single):
     voice_brain._rest_chatgpt_main({'raw': 'context_length_exceeded: too many tokens'})
     check(
         'running out of context rests no account',
-        not model_routing.resting_until(PROVIDER, plan_accounts.MAIN),
+        not routing_book.resting(PROVIDER, plan_accounts.MAIN),
     )
     voice_brain._rest_chatgpt_main({'content': LIMIT_TEXT})
     check(
         'hitting the plan limit rests account 1',
-        model_routing.resting_until(PROVIDER, plan_accounts.MAIN) > time.time(),
+        routing_book.resting(PROVIDER, plan_accounts.MAIN) > time.time(),
     )
     check(
         'while account 1 rests the quick-reply brain leaves ChatGPT alone',
         not voice_brain.plan_brain_available('codex', single),
     )
-    model_routing.clear_rest(PROVIDER, plan_accounts.MAIN)
+    routing_book.wake(PROVIDER, plan_accounts.MAIN)
 
 
 # ---- the server route and the page ----

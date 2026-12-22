@@ -808,12 +808,12 @@ def codex_default_model() -> str:
 
 def _chatgpt_main_resting() -> bool:
     """True while ChatGPT account 1 cannot be used: resting after running out of quota
-    (model_routing), or paused after a lock (plan_pause), when every turn would be refused locally.
+    (routing_book), or paused after a lock (plan_pause), when every turn would be refused locally.
     The quick-reply brain only has account 1's token, so the Basic call path must skip it then."""
     try:
-        import model_routing, plan_pause  # noqa: E401
+        import routing_book, plan_pause  # noqa: E401
 
-        resting = bool(model_routing.resting_until('openai-oauth', 'main'))
+        resting = bool(routing_book.resting('openai-oauth', 'main'))
         return resting or bool(plan_pause.paused('openai-oauth'))
     except Exception:  # noqa: BLE001
         return False
@@ -824,7 +824,7 @@ def _rest_chatgpt_main(ev: dict) -> None:
     reset time the provider gave) in the store chat and ChatGPT Live share, so the next call moves
     on instead of trying again."""
     try:
-        import limit_learner, model_routing  # noqa: E401
+        import limit_learner, routing_book  # noqa: E401
 
         message = ' '.join(str(ev.get(field) or '') for field in ('raw', 'content', 'message'))
         limit = limit_learner.parse_subscription_limit(message, 'codex')
@@ -832,7 +832,7 @@ def _rest_chatgpt_main(ev: dict) -> None:
             return  # a context or rate limit, not the plan running out: nothing rests
         reset_at = float(getattr(limit, 'reset_epoch', 0) or 0)
         how_long = {'until': reset_at} if reset_at > time.time() else {'seconds': 3600}
-        model_routing.mark_rest('openai-oauth', 'main', persist=True, **how_long)
+        routing_book.rest('openai-oauth', 'main', stated=True, **how_long)
         _AUTO_CACHE['at'] = 0.0  # the automatic brain choice must look again
     except Exception as exc:  # noqa: BLE001 - resting an account must never break a voice turn
         print(f'[voice brain] rest chatgpt: {type(exc).__name__}: {exc}', file=sys.stderr)

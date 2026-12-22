@@ -593,9 +593,9 @@ async def generate_chatgpt(
             break
         # Out of quota and nothing was drawn, so the next signed-in account can safely try.
         try:
-            import model_routing
+            import routing_book
 
-            model_routing.mark_rest('openai-oauth', account_key, seconds=300)
+            routing_book.rest('openai-oauth', account_key, seconds=300)
         except Exception:
             pass
 

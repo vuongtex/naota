@@ -2,7 +2,7 @@
 
 Background jobs used to run on the provider's default model, which on a plan is the strongest and
 priciest one. With `model.auxiliary.auto` switched on, each provider gets two picks instead (see
-model_routing.background_spec): `light` for work Naota starts by itself and `mid` for work the
+routing_book.background): `light` for work Naota starts by itself and `mid` for work the
 owner handed over.
 
 This file deliberately has no table of model names. Names change faster than Naota releases; a
@@ -14,7 +14,7 @@ MAIN's own model just as it did before this file existed.
 
 It runs again only when the provider's list changes (a new model, a plan that unlocks more, a
 model withdrawn), which `signature` detects. A pick the owner made by hand is never overwritten;
-that decision belongs to `model_routing.background_auto`, not to this module.
+that decision belongs to `routing_book.automatic`, not to this module.
 
 Everything here is a pure helper except one coroutine. The host (main.py) supplies how to fetch a
 list and how to ask the main brain, so tests need neither network nor engine.

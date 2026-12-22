@@ -17,7 +17,7 @@ import aux_engine
 import chat_recall
 import config as cfgmod
 import github_work
-import model_routing
+import routing_book
 import resonance
 
 
@@ -167,14 +167,14 @@ def reviewer_spec(provider: str, settings: dict = None) -> dict:
     (404)."""
     conf = cfgmod.read_settings() if settings is None else settings
     cards = conf.get('model', {}) or {}
-    background = model_routing.background_spec(cards)
+    background = routing_book.background(cards)
     if background.get('provider') == provider and background.get('model'):
         model, effort = background['model'], background.get('reasoning')
     else:
-        card = model_routing.profile(cards, provider)
+        card = routing_book.card(cards, provider)
         model, effort = card.get('model') or '', card.get('reasoning')
     return {'provider': provider, 'model': model,
-            'reasoning': model_routing.level_or_default(effort)}
+            'reasoning': routing_book.level(effort)}
 
 
 def reviewer_label(provider: str, model: str = '') -> str:
@@ -247,8 +247,8 @@ def reviewers() -> list:
     cards = conf.get('model', {}) or {}
     try:
         # After the chat's own engine, the background model is the one picked for unattended work.
-        order = [model_routing.background_spec(cards)['provider']]
-        order += [item for item in (model_routing.stored_order(cards) or []) if isinstance(item, str)]
+        order = [routing_book.background(cards)['provider']]
+        order += [item for item in (routing_book.saved_cards(cards) or []) if isinstance(item, str)]
     except Exception:
         order = []
     order += [aux_engine.CLAUDE, aux_engine.CODEX, *aux_engine.API_PROVIDERS]

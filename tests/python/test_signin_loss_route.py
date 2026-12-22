@@ -30,7 +30,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-signin-l
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main, model_routing, plan_accounts, signin_loss, team_runner  # noqa: E402
+import main, routing_book, plan_accounts, signin_loss, team_runner  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -145,8 +145,8 @@ def _login_second_account():
 
 
 def _forget_marks():
-    model_routing.clear_rest(CHATGPT, 'main')
-    model_routing.clear_rest(CHATGPT, 'acc2')
+    routing_book.wake(CHATGPT, 'main')
+    routing_book.wake(CHATGPT, 'acc2')
     main._PIN_LIMITED.clear()
     main._SIGNED_OUT.clear()
     main._SIGNED_OUT_TOLD.clear()
@@ -274,7 +274,7 @@ def _web_turns(mp, folder):
         history == [('user', "Summarise this week's revenue"), ('assistant', ACC2_TEXT)],
         str([(role, text[:30]) for role, text in history]),
     )
-    check('web: account 1 rests', model_routing.resting_until(CHATGPT, 'main') > 0)
+    check('web: account 1 rests', routing_book.resting(CHATGPT, 'main') > 0)
     check(
         'web: the card is not marked signed out while account 2 can run',
         not main._signed_out_until(CHATGPT),
@@ -307,7 +307,7 @@ def _web_turns(mp, folder):
             'one account: the card is marked signed out',
             main._signed_out_until(CHATGPT) > time.time(),
         )
-        rested = model_routing.resting_until(CHATGPT, 'main') or main._pin_limited_until(CHATGPT)
+        rested = routing_book.resting(CHATGPT, 'main') or main._pin_limited_until(CHATGPT)
         check('one account: nothing rests as if out of quota', not rested)
     finally:
         mp.setattr(plan_accounts, 'has_extra', _REAL_HAS_EXTRA)

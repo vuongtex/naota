@@ -5131,7 +5131,7 @@ ${sectionIcons}
 		};
 		const cardOpen = (entry, order) =>
 			`<div class="nguon-the3${(order ? order.idx === 0 : entry.is_main) ? ' main' : ''}${order ? ' ord-card' : ''}${chatLive(entry, order) ? ' ord-inuse' : ''}"${order ? ` data-dnd="prov" data-p="${esc(entry.id)}"` : ` data-offp="${esc(entry.id)}"`}>`;
-		// The account a provider runs on now: the first one switched on and not resting (model_routing.active_account).
+		// The account a provider runs on now: the first one switched on and not resting (routing_book.key_in_turn).
 		const nowS = Date.now() / 1000;
 		const acctReady = (acct) => acct.enabled && !(acct.resting_until > nowS);
 		const ST_IC = { ready: 'circle-check', rest: 'clock', off: 'pause' };

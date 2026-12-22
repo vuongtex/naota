@@ -42,7 +42,7 @@ from collections.abc import AsyncIterator
 import claude_install_wait
 import cli_autoinstall
 import config as cfgmod
-import model_routing
+import routing_book
 import plan_pause
 
 CLAUDE = 'anthropic-cli'
@@ -233,7 +233,7 @@ async def pick_openrouter_free(key: str = '') -> str:
 
 # Jobs Naota starts by itself. On an Automatic background model they take the LIGHT pick; anything
 # the owner handed over (reminder, loop, Kanban dispatch, workflow, ingest) takes the MID pick.
-# See model_routing.background_spec.
+# See routing_book.background.
 LIGHT_TAGS = (
     'next-prompt',
     'learn',
@@ -266,11 +266,11 @@ def _rung_model(model_cfg: dict, provider: str, tier: str, start_model: str) -> 
     try:
         import job_scorecard
 
-        picks = model_routing.background_picks(model_cfg, provider).get('ladder') or []
+        picks = routing_book.picks(model_cfg, provider).get('ladder') or []
         ladder = [name for name in picks if name]
         if not ladder:
             return start_model  # nothing picked yet
-        own_model = model_routing.profile(model_cfg, provider)['model']
+        own_model = routing_book.card(model_cfg, provider)['model']
         full_ladder = [*ladder] if own_model in ladder else [*ladder, own_model]
         job_scorecard.remember_ladder(provider, full_ladder)
         card = job_scorecard.active()
@@ -356,7 +356,7 @@ def read_spec(settings: dict | None = None, tag: str | None = None) -> dict:
     that spends while nobody is watching is lowered."""
     current = _settings_or_read(settings)
     tier = tier_for_tag(tag)
-    picked = model_routing.background_spec(current.get('model', {}) or {}, tier)
+    picked = routing_book.background(current.get('model', {}) or {}, tier)
     spec = {'provider': picked.get('provider') or CLAUDE, 'model': picked.get('model') or ''}
     if picked.get('auto'):
         spec['model'] = _rung_model(
@@ -1190,7 +1190,7 @@ class _FallbackChain:
         if not (key and seconds):
             return
         _COOLDOWN[key] = time.monotonic() + seconds
-        # A quota error on one API key rests that ACCOUNT for chat as well (model_routing), so the
+        # A quota error on one API key rests that ACCOUNT for chat as well (routing_book), so the
         # next chat turn and the next job start on key 2 instead of paying for the dead key again.
         account = getattr(link, 'account_id', '')
         plan = _text_attr(link, 'account_provider')
@@ -1206,9 +1206,9 @@ class _FallbackChain:
         # as in chat, so later jobs start on the next account rather than retrying every 5 minutes.
         wakes = _stated_reset(error) if plan else 0.0
         if wakes:
-            model_routing.mark_rest(provider, account, until=wakes, persist=True)
+            routing_book.rest(provider, account, until=wakes, stated=True)
         else:
-            model_routing.mark_rest(provider, account, seconds=seconds)
+            routing_book.rest(provider, account, seconds=seconds)
 
     @classmethod
     def _trip_if_locked(cls, link, error) -> None:
@@ -1864,10 +1864,10 @@ def _links_for_step(
             if provider in _SINGLE_ENDPOINT:
                 accounts = []
             else:
-                accounts = model_routing.usable_accounts(
+                accounts = routing_book.ready_keys(
                     model_cfg, provider, _KEY_FIELD.get(provider, '')
                 )
-            depth = step_level if step_level in model_routing.LEVELS else 'off'
+            depth = step_level if step_level in routing_book.LEVELS else 'off'
 
             def api(key='', account=''):
                 return _api_link(cli, provider, target['model'], mode, tag, depth, key, account)
@@ -1899,10 +1899,10 @@ def _chain_of(members: list):
 
 def _first_step(sp: dict, spec, model_cfg: dict) -> dict:
     asked = sp.get('reasoning')
-    if asked in model_routing.LEVELS:
+    if asked in routing_book.LEVELS:
         depth = asked
     elif spec is None:
-        depth = model_routing.background_spec(model_cfg)['reasoning']
+        depth = routing_book.background(model_cfg)['reasoning']
     else:
         depth = 'off'
     return {
@@ -1913,12 +1913,12 @@ def _first_step(sp: dict, spec, model_cfg: dict) -> dict:
 
 
 def _card_order(model_cfg: dict, s: dict):
-    """The card order to walk, or None to let model_routing use the saved one as is."""
-    saved = model_routing.stored_order(model_cfg)
+    """The card order to walk, or None to let the provider book use the saved one as is."""
+    saved = routing_book.saved_cards(model_cfg)
     if not saved:
         # Settings never migrated have no saved order: MAIN plus every API card holding a key,
         # which is exactly what the migration will store.
-        head = [model_routing.main_provider(model_cfg)]
+        head = [routing_book.head(model_cfg)]
         return head + [p for p in API_PROVIDERS if api_key_for(p, s)]
     if CONNECTED_IDS is None:
         return None
@@ -1961,7 +1961,7 @@ def swap(
         links, claude_used = [], []
         # A plan's quota belongs to the account, not the model: a second Claude step after Claude ran
         # dry would only cost another failed call, so each plan provider appears once.
-        for step in model_routing.background_chain(
+        for step in routing_book.chain(
             model_cfg, order, first=first, once=_PLAN_PROVIDERS
         ):
             links.extend(_links_for_step(step, cli, mode, tag, codex_profile, current, claude_used))
@@ -1971,9 +1971,9 @@ def swap(
         if (
             spec is None
             and first['provider'] in _PLAN_PROVIDERS
-            and model_routing.background_auto(model_cfg)
+            and routing_book.automatic(model_cfg)
         ):
-            main_model = model_routing.profile(model_cfg, first['provider'])['model']
+            main_model = routing_book.card(model_cfg, first['provider'])['model']
             if (main_model or '') != (first['model'] or ''):
                 last_step = {
                     'provider': first['provider'],

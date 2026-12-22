@@ -9,7 +9,7 @@ import asyncio, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-image-rotation-')
 
-import config, image_gen, model_routing, openai_oauth, plan_accounts  # noqa: E402
+import config, image_gen, routing_book, openai_oauth, plan_accounts  # noqa: E402
 
 failed_labels = []
 
@@ -96,7 +96,7 @@ openai_oauth.valid_creds_for = creds_for_login
 plan_accounts.usable = usable_logins
 image_gen.host_model_candidates = lambda catalog=None: ['gpt-image-host']
 image_gen.save_png_b64 = fake_saved_png
-model_routing.mark_rest = record_rest
+routing_book.rest = record_rest
 
 # The first login runs out of quota: the second one is tried, and only the first is rested.
 outcome = make_image('pink-haired fashion stylist', quota_on_main)
