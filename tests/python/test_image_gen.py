@@ -18,6 +18,7 @@ import zlib
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-imgtest-')
 
 import config  # noqa: E402
+import drawing_wire  # noqa: E402
 import image_gen  # noqa: E402
 import openai_oauth  # noqa: E402
 
@@ -70,11 +71,13 @@ for size_name, pixels in (
     ('landscape', '1536x1024'),
     ('portrait', '1024x1536'),
 ):
-    check('size ' + size_name, image_gen.resolve_size(size_name) == pixels)
-check('an unknown size name falls back to square', image_gen.resolve_size('weird') == '1024x1024')
+    check('size ' + size_name, drawing_wire.frame_for(size_name) == (size_name, pixels))
+check('an unknown size name falls back to square', drawing_wire.frame_for('weird') == ('square', '1024x1024'))
 
 # Step 2: the request body for the image_generation tool.
-payload = image_gen.build_payload('con mèo', '1024x1024', 'medium')
+payload = drawing_wire.drawing_request(
+    'con mèo', '1024x1024', 'medium', host_model='gpt-x', image_model=image_gen.IMAGE_MODEL
+)
 image_tool = payload['tools'][0]
 check('payload is streamed', payload['stream'] is True)
 check('payload declares the image_generation tool', image_tool['type'] == 'image_generation')
@@ -91,12 +94,15 @@ completed_event = {
     'type': 'response.completed',
     'response': {'output': [{'type': 'image_generation_call', 'result': TINY_PNG_B64}]},
 }
-extract = image_gen.extract_image_b64
+extract = drawing_wire.finished_picture
 check('extracted from response.completed', extract(completed_event) == TINY_PNG_B64)
-check('extracted from a partial event', extract({'partial_image_b64': 'ABC'}) == 'ABC')
+check('a preview is never the result', extract({'partial_image_b64': 'ABC'}) is None)
 check('an event without an image gives None', extract({'type': 'response.created'}) is None)
 # generate_chatgpt walks many events and keeps the newest base64, so the last match wins here too.
-check('extracted from a list of events', extract([{'x': 1}, {'partial_image_b64': 'Z'}]) == 'Z')
+check(
+    'the last picture in a list wins',
+    extract([completed_event, {'type': 'image_generation_call', 'result': 'Z'}]) == 'Z',
+)
 
 # Step 4: where save_png_b64 writes, and what the branding does to the bytes.
 vault = tempfile.mkdtemp(prefix='naota-vault-')

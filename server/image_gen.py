@@ -10,32 +10,31 @@ The ordinary ChatGPT chat path (`engine.responses_with_mcp`) only ever sends fun
 the built-in image tool, so pictures need this separate door.
 
 Finished pictures go to <vault>/attachments/ so a chat can embed them as
-![](attachments/<name>.png); the dashboard serves them through /files/raw. Payload building, result
-extraction, size lookup and saving are plain functions, testable without a network.
+![](attachments/<name>.png); the dashboard serves them through /files/raw. The request body, the size
+table and the reading of the reply live in `drawing_wire.py`, testable without a network.
 """
 
 from __future__ import annotations
 
 import base64
-import json
 import os
 import re
 import time
 import uuid
 from pathlib import Path
-from typing import Any
 
 import httpx
 
+import drawing_wire
 import localefmt
 import openai_oauth
 from wire_lines import wire_lines
 
 CODEX_RESPONSES_URL = 'https://chatgpt.com/backend-api/codex/responses'
 
-# The "host" chat model only drives the tool call; IMAGE_MODEL draws the picture. Setting the env
-# variable pins one host model and nothing else is tried. Unset, HOST_MODEL is merely the first
-# guess (see host_model_candidates): some ChatGPT plans refuse it, for instance "The 'gpt-5.5' model
+# Two models take part: a chat model of the plan receives the request, and IMAGE_MODEL makes the
+# picture. Setting the env variable pins the chat model and nothing else is tried. Unset, HOST_MODEL
+# is merely the first guess (see host_model_candidates): some ChatGPT plans refuse it, for instance "The 'gpt-5.5' model
 # is not supported when using Codex with a ChatGPT account", and Naota then moves on through the
 # account's own model list instead of giving up.
 _HOST_ENV = os.getenv('NAOTA_IMAGE_HOST_MODEL', '').strip()
@@ -60,13 +59,6 @@ _REFUSAL_PHRASES = (
     'invalid model',
 )
 IMAGE_MODEL = os.getenv('NAOTA_IMAGE_MODEL', 'gpt-image-2')
-INSTRUCTIONS = (
-    'You are an assistant that must fulfill image generation and image editing requests by using '
-    'the image_generation tool when provided.'
-)
-
-_SIZE_BY_ASPECT = {'landscape': '1536x1024', 'square': '1024x1024', 'portrait': '1024x1536'}
-_QUALITY_LEVELS = {'low', 'medium', 'high'}
 # Matches 'attachments', 'Attachments' and numbered variants such as '07 - attachments'.
 _ATTACHMENTS_NAME = r'^(\d+\s*[-_.]\s*)?attachments$'
 
@@ -75,11 +67,6 @@ _MIB = 1024 * 1024
 
 
 # ---- pure helpers -----------------------------------------------------------------------------
-
-
-def resolve_size(aspect_ratio: str | None) -> str:
-    wanted = (aspect_ratio or 'square').strip().lower()
-    return _SIZE_BY_ASPECT.get(wanted, _SIZE_BY_ASPECT['square'])
 
 
 # Limits on reference pictures sent along with a request. They travel inside the request body as
@@ -223,66 +210,6 @@ def model_rejected(status: int, text: str) -> bool:
     if 'model' not in lowered:
         return False
     return any(phrase in lowered for phrase in _REFUSAL_PHRASES)
-
-
-def build_payload(
-    prompt: str, size: str, quality: str, images: list | None = None, model: str = ''
-) -> dict:
-    """Responses request body for a single image_generation call.
-
-    `images` holds data URLs of reference pictures. With any present this becomes an edit or a
-    picture built from those images: the model sees the real picture instead of a description.
-    """
-    parts = [{'type': 'input_text', 'text': prompt}]
-    parts.extend({'type': 'input_image', 'image_url': url} for url in images or [])
-    image_tool = {
-        'type': 'image_generation',
-        'model': IMAGE_MODEL,
-        'size': size,
-        'quality': quality,
-        'output_format': 'png',
-        'background': 'opaque',
-        'partial_images': 1,
-    }
-    payload = {
-        'model': model or HOST_MODEL,
-        'store': False,
-        'instructions': INSTRUCTIONS,
-        'input': [{'type': 'message', 'role': 'user', 'content': parts}],
-        'tools': [image_tool],
-        'tool_choice': {
-            'type': 'allowed_tools',
-            'mode': 'required',
-            'tools': [{'type': 'image_generation'}],
-        },
-        'stream': True,
-    }
-    return payload
-
-
-def extract_image_b64(value: Any, *, include_partial: bool = True) -> str | None:
-    """Search one SSE event payload, at any depth, for the newest picture: an
-    image_generation_call result or, if allowed, a partial_image_b64. Searching the whole tree
-    keeps this working when the backend reshapes its events."""
-    latest = None
-    if isinstance(value, list):
-        children = value
-    elif isinstance(value, dict):
-        final = value.get('result')
-        if value.get('type') == 'image_generation_call' and isinstance(final, str) and final:
-            latest = final
-        preview = value.get('partial_image_b64')
-        if include_partial and isinstance(preview, str) and preview:
-            latest = preview
-        children = list(value.values())
-    else:
-        return None
-    # A later find, deeper or further along, wins over an earlier one.
-    for child in children:
-        nested = extract_image_b64(child, include_partial=include_partial)
-        if nested:
-            latest = nested
-    return latest
 
 
 def _default_vault() -> str:
@@ -467,12 +394,6 @@ def _image_quota_error(status: int, error: str | None) -> bool:
     return 'usage_limit_reached' in lowered or 'quota_exceeded' in lowered
 
 
-def _one_of(value, default: str, allowed) -> str:
-    """Lower-cased `value` if it is one of `allowed`, otherwise `default`."""
-    picked = (value or default).strip().lower()
-    return picked if picked in allowed else default
-
-
 def _credentials_for(account_key: str):
     try:
         if account_key == 'main':
@@ -501,7 +422,9 @@ async def _draw_on_account(account_key, headers, prompt, size, quality, refs, ti
             break
         host = pending.pop(0)
         tried.append(host)
-        request = build_payload(prompt, size, quality, refs, model=host)
+        request = drawing_wire.drawing_request(
+            prompt, size, quality, refs, host_model=host, image_model=IMAGE_MODEL
+        )
         picture, error, http_status = await _mot_luot(request, headers, timeout_s)
         if picture:
             _host_ok[0] = host
@@ -531,8 +454,8 @@ async def generate_chatgpt(
     prompt = prompt.strip() if prompt else ''
     if prompt == '':
         return _refuse('Thiếu mô tả ảnh (prompt).', 'Missing image description (prompt).')
-    aspect = _one_of(aspect_ratio, 'square', _SIZE_BY_ASPECT)
-    quality = _one_of(quality, 'medium', _QUALITY_LEVELS)
+    aspect, image_size = drawing_wire.frame_for(aspect_ratio)
+    quality = drawing_wire.effort_for(quality)
 
     order = _image_account_order()
     if not order:
@@ -568,7 +491,6 @@ async def generate_chatgpt(
         # The card is paused after a lock: none of its accounts is asked, the locked one included.
         return {'ok': False, 'error': paused}
 
-    image_size = resolve_size(aspect)
     picture = None
     error = None
     tried: list = []
@@ -655,31 +577,7 @@ async def _live_models(account_key: str) -> list:
     return _clean_models(fetched)
 
 
-_FAILURE_EVENTS = ('response.failed', 'error', 'response.error', 'response.incomplete')
-
-
-def _sse_event(line) -> Any:
-    """Decode one SSE line: the JSON object it carries, 'DONE' for the end marker, else None."""
-    text = (line or '').strip()
-    if not text.startswith('data:'):
-        return None
-    body_text = text[5:].strip()
-    if body_text == '[DONE]':
-        return 'DONE'
-    if body_text == '':
-        return None
-    try:
-        event = json.loads(body_text)
-    except json.JSONDecodeError:
-        return None
-    return event if isinstance(event, dict) else None
-
-
-def _failure_text(event: dict, kind) -> str:
-    detail = (event.get('response') or {}).get('error') or event.get('error') or {}
-    message = detail.get('message') if isinstance(detail, dict) else str(detail)
-    if message:
-        return message
+def _unfinished_text(kind) -> str:
     return localefmt.chu(
         f'ChatGPT không hoàn tất tạo ảnh ({kind}).',
         f'ChatGPT did not finish creating the image ({kind}).',
@@ -702,24 +600,9 @@ async def _mot_luot(body: dict, request_headers: dict, timeout_s: float):
                     raw_body = await response.aread()
                     snippet = raw_body.decode('utf-8', 'replace')[:300]
                     return None, f'ChatGPT {code}: {snippet}', code
-                async for line in wire_lines(response):
-                    event = _sse_event(line)
-                    if event == 'DONE':
-                        break
-                    if event is None:
-                        continue
-                    kind = event.get('type')
-                    if kind in _FAILURE_EVENTS:
-                        error = _failure_text(event, kind)
-                        break
-                    # Partial previews are not the result: only an image_generation_call result counts.
-                    found = extract_image_b64(event, include_partial=False)
-                    if found:
-                        picture = found
-                    # Finish on the SSE completion event rather than waiting for the connection to
-                    # close; it can stay open for minutes with heartbeats, so no read timeout fires.
-                    if kind == 'response.completed':
-                        break
+                picture, error = await drawing_wire.follow_drawing(
+                    wire_lines(response), _unfinished_text
+                )
     except Exception as exc:
         return (
             None,

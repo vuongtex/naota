@@ -267,14 +267,15 @@ that first. Below, one line per module, grouped by topic.
 - `claude_cli.py`: the engine factory, `CodexCLI`, helpers for Claude auth, and the
   cancel-by-tag registry.
 - `grok_cli.py`, `antigravity_cli.py`: the Grok Build and Antigravity CLI engines.
-- `engine.py`: every API provider, with tools and without.
+- `engine.py`: every API provider, with tools and without. `wire_lines.py`, `answer_only.py` and
+  `cache_marks.py` read its streams, hide inline reasoning and place prompt-cache marks.
 - `aux_engine.py`: the engine background work runs on.
 - `claude_auth.py` together with `claude_models.py`, `claude_token_gate.py` and `codex_models.py`,
   `openai_oauth.py`, `ollama_catalog.py`, `ollama_local.py`: auth, live model lists, and
   serialising token refreshes.
 - `compaction.py` together with `limit_learner.py`, `limit_resume.py` and `model_limits.py`,
   `quota_scheduler.py`: compressing long histories, learning rate limits, a shared TPM ledger.
-- `image_gen.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
+- `image_gen.py`, `drawing_wire.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
   images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe
   them, acting as the eyes of engines that cannot see images.
 
