@@ -4,6 +4,15 @@
 
 NAOTA release history. Newest first.
 
+## [1.170.0] - 2026-12-22
+### Improved
+- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.
+- **Clearer screen text.** Many sentences were rewritten to read more plainly, wrong page names were fixed, and warnings stay firm.
+
+### Fixed
+- **Installing and updating on Windows is sturdier.** The installer now works when a folder or user name contains `[ ]`, and with PowerShell 7. When you press Update, old system files the new version no longer ships are moved to the brain's trash; files you edited yourself are kept.
+- **A manual reply in the chat inbox no longer gets stuck on "composing".** Plus two small fixes: the canary panel shown when reviewing a skill edit no longer appears twice after a refresh, and the channel tab name reads right in screen readers.
+
 ## [1.169.0] - 2026-12-22
 ### Added
 - **The bot no longer quotes a wrong price.** The Chatbot page has a new **Check prices before sending** box (off by default). When on, every amount the bot is about to say (450,000 VND, 450k, 1tr2...) is compared with its documents, price sheets, POS results and earlier messages.

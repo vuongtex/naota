@@ -6,6 +6,15 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.170.0] - 2026-12-22
+### Cải thiện
+- **Mã của NAOTA được viết lại thêm một lượt bằng lời riêng**: máy chủ, giao diện, plugin, tài liệu, bộ kiểm và script cài đặt. Bạn dùng y như cũ. Không đổi tên nút hay khung nào, nên file `theme.css` tự làm vẫn chạy như trước.
+- **Chữ trên giao diện rõ hơn.** Nhiều câu được viết lại cho dễ hiểu, tên trang bị gọi sai đã sửa, câu cảnh báo vẫn giữ giọng chắc chắn.
+
+### Sửa lỗi
+- **Cài và cập nhật trên Windows chắc hơn.** Bộ cài chạy được khi thư mục hay tên người dùng có dấu `[ ]`, và chạy được với PowerShell 7. Khi bấm Cập nhật, file hệ thống cũ mà bản mới không còn dùng được dời vào thùng rác của bộ não; file bạn đã tự sửa thì giữ nguyên.
+- **Trả lời tay trong Hộp thư chat không còn kẹt ở "đang soạn".** Kèm hai lỗi nhỏ: khung canary lúc duyệt một bản sửa kỹ năng không còn hiện đôi khi tải lại, và tên tab kênh đọc đúng với trình đọc màn hình.
+
 ## [1.169.0] - 2026-12-22
 ### Thêm mới
 - **Bot không báo sai giá cho khách.** Trang Chatbot có ô mới **Kiểm giá trước khi gửi** (tắt sẵn). Bật lên thì mỗi số tiền bot định nói (450.000đ, 450k, 1tr2...) được so với tài liệu, bảng giá, kết quả POS và tin nhắn trước đó.

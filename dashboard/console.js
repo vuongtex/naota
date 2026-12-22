@@ -10602,7 +10602,7 @@ ${sectionIcons}
 		// Only a problem is worth a banner here. The green "your engine uses the Connections store"
 		// notes were noise on every visit.
 		if (primary.provider !== 'openai-oauth' && !MCP_PROVIDERS.includes(primary.provider)) {
-			warning = `<div class="theg" style="border:1px solid var(--warn-ink);background:rgba(185,130,31,.10);max-width:740px;margin-bottom:14px"><div class="theg-phu" style="opacity:1">${WARN_ICON} ${esc(window.t('cs.cn_w_notool_a'))} <b>${esc(mainLabel)}</b> ${esc(window.t('cs.cn_w_notool_b'))} <b>Models</b>.</div></div>`;
+			warning = `<div class="theg" style="border:1px solid var(--warn-ink);background:rgba(185,130,31,.10);max-width:740px;margin-bottom:14px"><div class="theg-phu" style="opacity:1">${WARN_ICON} ${esc(window.t('cs.cn_w_notool_a'))} <b>${esc(mainLabel)}</b> ${esc(window.t('cs.cn_w_notool_b'))} <b>${esc(window.t('page.models.label'))}</b>.</div></div>`;
 		}
 		const clusters = {};
 		conns.forEach((conn) => {
