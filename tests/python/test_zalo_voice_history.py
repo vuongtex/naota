@@ -10,16 +10,12 @@ downloaded; through the hub, internal callers see the raw result and only a mode
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-zvoice-'))
 
-import zalo_attachments  # noqa: E402
-import zalo_voice_history as zv  # noqa: E402
+import zalo_attachments, zalo_voice_history as zv  # noqa: E402
 
 failures = []
 
@@ -135,8 +131,7 @@ check('a non-history string passes through', asyncio.run(zv.enrich('ERROR: boom'
 check('a non-string passes through', asyncio.run(zv.enrich({'a': 1})) == {'a': 1})
 
 # Via the hub: an internal caller sees the raw result, a model's turn sees the transcript.
-import mcp_hub  # noqa: E402
-import tool_result_shaper  # noqa: E402
+import mcp_hub, tool_result_shaper  # noqa: E402
 
 raw_history = history_payload([voice_note(400)])
 

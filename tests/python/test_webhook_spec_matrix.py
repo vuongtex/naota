@@ -17,19 +17,7 @@ docs/webhook-platform/staging-pilot-pack.md.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import hashlib
-import hmac
-import json
-import os
-import random
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+import asyncio, base64, hashlib, hmac, json, os, random, sqlite3, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-matrix-'))
@@ -47,13 +35,7 @@ except Exception:
 
 import httpx  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
-import webhook_actions as wa  # noqa: E402
-import webhook_auth as wau  # noqa: E402
-import webhook_rollback as rb  # noqa: E402
-import webhook_rules as wr  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
-import webhook_worker as ww  # noqa: E402
+import webhook_actions as wa, webhook_auth as wau, webhook_rollback as rb, webhook_rules as wr, webhook_store as ws, webhook_triggers as wt, webhook_worker as ww  # noqa: E402
 
 fails = []
 JSON = 'application/json'
@@ -187,9 +169,7 @@ async def drain(f, rounds=15):
 
 # Child processes: the hook, token, body and key travel in MX_* variables, so the scripts are fixed.
 CHILD_PRELUDE = """
-import asyncio
-import json
-import os
+import asyncio, json, os
 from pathlib import Path
 
 import webhook_triggers as wt

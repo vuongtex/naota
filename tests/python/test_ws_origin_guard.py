@@ -9,20 +9,21 @@ web_security.WebSocketGuard, which shuts a cross-origin handshake before any rou
 """
 
 import _paths  # noqa: F401 - puts server/ on sys.path and turns on the test switches
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-wsguard-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import web_security as ws  # noqa: E402
+
+# server side: a bare app with one socket route
 from starlette.applications import Starlette  # noqa: E402
 from starlette.routing import WebSocketRoute  # noqa: E402
+
+# client side: the sync test client, and the error a refused handshake raises
 from starlette.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
-
-import web_security as ws  # noqa: E402
 
 broken = []
 

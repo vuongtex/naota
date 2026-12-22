@@ -3,35 +3,32 @@ trace.
 
     python tests/run.py webhook_rules_m2      (no network, no model: every runner is a fake)
 
-What is proven here (spec of record: webhook-event-platform):
-  1. rules are data: no eval, no regex on values, no format-string attribute access; bad rules are refused when saved
-     (at most 100 filter nodes, `[*]` needs a quantifier, comparisons need the right type);
-  2. strict types (spec §5): `1` is not `"1"`, a missing field is missing (never null, 0 or ""), `contains` on an
-     array names any/all, an object is never stringified; a rule that cannot apply quarantines the event (it never
-     reads as match-all); each failing condition has a reason code; the STORED trace holds no values;
-  3. the spec's POSCake example filter works as written (status 1 and an item named "TRỢ LÝ AI NAOTA", any case);
-  4. business keys (spec §6.2): the typed tuple of several paths, serialised then hashed (`1+23` vs `12+3` and `1`
-     vs `"1"` differ), only the hash stored, a missing part quarantines by default, TTL 7 days by default, the hook's
-     own key space unless a namespace is shared on purpose, never across brains;
-  5. rules run AFTER the commit (the 202 does not wait for them): triage decides ignored / quarantined / run in one
-     transaction, with the business key and the deliveries; a crash inside that transaction keeps neither;
-  6. the payload never changes the level, target or instruction; mapped fields reach the run inside the DATA fence;
-  7. simulation stores nothing, runs nothing, sends nothing, holds no key; it shows the values it saw; it can replay
-     a logged event's own body;
-  8. a v1 store (M1) upgrades in place to the current schema and keeps its events.
+What this file pins down (the spec of record is webhook-event-platform):
+  1. a rule is plain data. Nothing is eval'd, no value is matched as a regex, no format string can reach an
+     attribute. Saving refuses a broken rule: more than 100 filter nodes, a `[*]` with no quantifier, or a
+     comparison against the wrong type.
+  2. types are strict (spec §5). `1` and `"1"` differ; an absent field stays absent and never turns into null, 0
+     or ""; `contains` over an array must say any or all; objects are not turned into strings. When a rule
+     cannot be applied the event goes to quarantine instead of counting as a match, every failed condition
+     carries a reason code, and the trace that gets STORED keeps no values.
+  3. the POSCake filter from the spec runs unchanged: status 1 plus an item called "TRỢ LÝ AI NAOTA", case
+     ignored.
+  4. business keys (spec §6.2) are a typed tuple over several paths, serialised and then hashed, so `1+23` is not
+     `12+3` and `1` is not `"1"`. Only the hash is kept. A missing part sends the event to quarantine unless told
+     otherwise, the default TTL is 7 days, each hook has its own key space unless a namespace is shared on
+     purpose, and keys never cross from one brain to another.
+  5. rules are applied only AFTER the commit, so the 202 never waits on them. Triage settles ignored,
+     quarantined or run, the business key and the deliveries in a single transaction; if that transaction
+     crashes, none of it is kept.
+  6. nothing in the payload can change the level, the target or the instruction; mapped fields arrive inside the
+     DATA fence.
+  7. a simulation saves nothing, runs nothing, sends nothing and keeps no key, but it does show the values it
+     looked at, and it can replay the body of an event already in the log.
+  8. a store still on schema v1 (M1) is upgraded where it lies to the current schema without losing events.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import json
-import os
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+import asyncio, contextlib, json, os, sqlite3, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m2-'))
@@ -40,29 +37,27 @@ os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import webhook_rules as wr  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import webhook_rules as wr, webhook_store as ws, webhook_triggers as wt  # noqa: E402
 
 fails = []
 
 
 def check(name, cond, them=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(them) + ']') if them and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    extra = f'  [{them}]' if them else ''
+    print('FAIL ' + name + extra)
+    fails.append(name)
 
 
 def refused(rules) -> str:
+    """The reason the validator gives for refusing `rules`; empty when they are accepted."""
     try:
         wr.validate(rules)
-        return ''
-    except wr.RuleError as e:
-        return str(e) or 'refused'
+    except wr.RuleError as err:
+        return str(err) or 'refused'
+    return ''
 
 
 def ev(rules, payload, ct='application/json', reveal=False):
@@ -577,19 +572,19 @@ wr.evaluate(
 check('a 100 KiB body with a [*] scan is evaluated quickly', time.perf_counter() - t0 < 0.5)
 
 
-# ---- 5. triage after the commit, business keys in the store ----
+# ---- 5. triage once committed; business keys live in the store ----
 def triage(st, rules, now=None):
-    """What the worker does: the rules of each received event, then one transaction."""
-    out = []
-    for r in st.triage_candidates(1000, now=(now or time.time()) + 1):
-        pre = wr.evaluate(wr.validate(rules), bytes(r['body']), r['content_type'])
-        plan = (
-            [{'action_id': 'main', 'kind': 'ai', 'delivery_id': f"dlv_{r['id']}"}]
-            if pre['decision'] == 'run'
-            else []
-        )
-        out.append(st.triage_commit(r['id'], pre, plan, now=now))
-    return out
+    """Play the worker's part: evaluate each received event, then commit the outcome in one go."""
+    checked = wr.validate(rules)
+    horizon = (now or time.time()) + 1
+    outcomes = []
+    for row in st.triage_candidates(1000, now=horizon):
+        verdict = wr.evaluate(checked, bytes(row['body']), row['content_type'])
+        plan = []
+        if verdict['decision'] == 'run':
+            plan.append({'action_id': 'main', 'kind': 'ai', 'delivery_id': f"dlv_{row['id']}"})
+        outcomes.append(st.triage_commit(row['id'], verdict, plan, now=now))
+    return outcomes
 
 
 H1 = {'id': 'wh_1', 'brain': '/b1', 'name': '1'}
@@ -809,22 +804,67 @@ finally:
 
 # ---- 8. v1 -> current upgrade in place ----
 # The store's schema as version 1 shipped it, before the later columns and tables.
-V1_SCHEMA = """
-CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
-CREATE TABLE events(id TEXT PRIMARY KEY, hook_id TEXT NOT NULL, brain TEXT NOT NULL DEFAULT '', received_at REAL NOT NULL,
- content_type TEXT NOT NULL DEFAULT '', body BLOB NOT NULL, body_sha TEXT NOT NULL, idem_key TEXT NOT NULL DEFAULT '',
- hook_snapshot TEXT NOT NULL DEFAULT '{}', source TEXT NOT NULL DEFAULT 'http', status TEXT NOT NULL,
- tries INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL DEFAULT 0, lease_owner TEXT NOT NULL DEFAULT '',
- lease_until REAL NOT NULL DEFAULT 0, fence INTEGER NOT NULL DEFAULT 0, dispatched_at REAL NOT NULL DEFAULT 0,
- finished_at REAL NOT NULL DEFAULT 0, notified_at REAL NOT NULL DEFAULT 0, notify_tries INTEGER NOT NULL DEFAULT 0,
- result TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '');
-CREATE TABLE dedup(hook_id TEXT NOT NULL, idem_key TEXT NOT NULL, event_id TEXT NOT NULL, created_at REAL NOT NULL,
- PRIMARY KEY(hook_id, idem_key));
-CREATE TABLE branches(event_id TEXT NOT NULL, action_id TEXT NOT NULL, kind TEXT NOT NULL, delivery_id TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'pending', tries INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL DEFAULT 0,
- dispatched_at REAL NOT NULL DEFAULT 0, finished_at REAL NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '',
- receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '', PRIMARY KEY(event_id, action_id));
-"""
+def _v1_table(name, *columns):
+    return f"CREATE TABLE {name}(\n    " + ",\n    ".join(columns) + "\n);\n"
+
+
+_NUM0 = 'REAL NOT NULL DEFAULT 0'
+_INT0 = 'INTEGER NOT NULL DEFAULT 0'
+_TXT0 = "TEXT NOT NULL DEFAULT ''"
+V1_SCHEMA = ''.join(
+    [
+        _v1_table('meta', 'k TEXT PRIMARY KEY', 'v TEXT NOT NULL'),
+        _v1_table(
+            'events',
+            'id TEXT PRIMARY KEY',
+            'hook_id TEXT NOT NULL',
+            f'brain {_TXT0}',
+            'received_at REAL NOT NULL',
+            f'content_type {_TXT0}',
+            'body BLOB NOT NULL',
+            'body_sha TEXT NOT NULL',
+            f'idem_key {_TXT0}',
+            "hook_snapshot TEXT NOT NULL DEFAULT '{}'",
+            "source TEXT NOT NULL DEFAULT 'http'",
+            'status TEXT NOT NULL',
+            f'tries {_INT0}',
+            f'next_at {_NUM0}',
+            f'lease_owner {_TXT0}',
+            f'lease_until {_NUM0}',
+            f'fence {_INT0}',
+            f'dispatched_at {_NUM0}',
+            f'finished_at {_NUM0}',
+            f'notified_at {_NUM0}',
+            f'notify_tries {_INT0}',
+            f'result {_TXT0}',
+            f'error {_TXT0}',
+        ),
+        _v1_table(
+            'dedup',
+            'hook_id TEXT NOT NULL',
+            'idem_key TEXT NOT NULL',
+            'event_id TEXT NOT NULL',
+            'created_at REAL NOT NULL',
+            'PRIMARY KEY(hook_id, idem_key)',
+        ),
+        _v1_table(
+            'branches',
+            'event_id TEXT NOT NULL',
+            'action_id TEXT NOT NULL',
+            'kind TEXT NOT NULL',
+            'delivery_id TEXT NOT NULL',
+            "status TEXT NOT NULL DEFAULT 'pending'",
+            f'tries {_INT0}',
+            f'next_at {_NUM0}',
+            f'dispatched_at {_NUM0}',
+            f'finished_at {_NUM0}',
+            f'detail {_TXT0}',
+            "receipt TEXT NOT NULL DEFAULT '{}'",
+            f'result {_TXT0}',
+            'PRIMARY KEY(event_id, action_id)',
+        ),
+    ]
+)
 s7 = Path(tempfile.mkdtemp(prefix='wh-m2-up-'))
 c = sqlite3.connect(str(s7 / 'e.sqlite3'))
 c.executescript(V1_SCHEMA)
@@ -1103,10 +1143,10 @@ async def main():
         and len(sent) == 2,
     )
 
-    from fastapi import FastAPI
     import httpx
+    from fastapi import FastAPI
 
-    app = FastAPI()
+    app = FastAPI()  # only the webhook routes, mounted on a bare app
     app.include_router(f.router)
     cl = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://t')
     r = await cl.post(

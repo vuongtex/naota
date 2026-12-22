@@ -14,10 +14,7 @@ tags (Gia đình, Bạn bè, Công ty...). What this file pins:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-labels-')
@@ -26,9 +23,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E402
 
 failures = []
 

@@ -5,9 +5,7 @@ status code at the end of the line, has to reach the log exactly as uvicorn wrot
 """
 
 from _paths import SERVER  # noqa: F401
-import logging
-import unittest
-import voice_privacy
+import logging, unittest, voice_privacy
 
 CLIENT_IP = '127.0.0.1'
 ACCESS_LOGGER = 'uvicorn.access'

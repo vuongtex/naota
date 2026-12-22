@@ -12,11 +12,7 @@ replaced by a scripted engine.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,10 +29,7 @@ for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main  # noqa: E402
-import config as cfgmod  # noqa: E402
-import model_routing as R  # noqa: E402
-import plan_accounts as P  # noqa: E402
+import main, config as cfgmod, model_routing as R, plan_accounts as P  # noqa: E402
 
 failed_labels = []
 PROVIDER = 'anthropic-cli'

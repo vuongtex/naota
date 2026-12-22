@@ -15,10 +15,7 @@ Zalo app can read it. Covered here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import base64
-import os
-import sys
-import tempfile
+import base64, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-e2ee-')
 try:
@@ -26,9 +23,7 @@ try:
 except Exception:
     pass
 
-import conversations  # noqa: E402
-import zalo_e2ee  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import conversations, zalo_e2ee, zalo_personal_channel as zc  # noqa: E402
 
 failures = []
 

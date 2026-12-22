@@ -6,17 +6,14 @@ node that already finished is not re-run after a restart, and a write node never
 
 from _paths import SERVER  # noqa: E402,F401
 
-import asyncio
-import copy
-import json
-import re
+import asyncio, copy, json, re
 from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-import workflow_graph as wg
 from context_runtime import ObserveRuntime
 from workflow_runtime import WorkflowCanary, WorkflowPolicy
+import workflow_graph as wg
 
 DASHBOARD = Path(__file__).resolve().parents[2] / 'dashboard'
 
@@ -436,8 +433,8 @@ def defaults_with_canary(**workflow_overrides):
 def test_repo_defaults_admit_no_workflow(tmp_path):
     settings = repo_defaults()
     policy = WorkflowPolicy.from_settings(settings)
-    assert policy.allocation_basis_points == 0
-    assert policy.allowed_slugs == ()
+    # nothing is admitted: no share of traffic, no slug on the list, no write nodes
+    assert (policy.allocation_basis_points, policy.allowed_slugs) == (0, ())
     assert policy.allow_write_nodes is False
     admitted, _bucket, reason = policy.admits('demo', 'bất kỳ session nào')
     assert not admitted and reason == 'mode_not_canary'

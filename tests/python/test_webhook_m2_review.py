@@ -17,16 +17,7 @@ P3   business_key.field went unchecked, long keys were cut, the TTL could end be
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import decimal
-import json
-import os
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, contextlib, decimal, json, os, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 from unittest import mock
 
@@ -37,9 +28,7 @@ os.environ['NAOTA_WH_NO_NETWORK'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import webhook_rules as wr  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import webhook_rules as wr, webhook_store as ws, webhook_triggers as wt  # noqa: E402
 
 failures = []
 JSON = 'application/json'

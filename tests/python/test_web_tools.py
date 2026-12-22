@@ -13,20 +13,14 @@ Offline: every request goes through httpx.MockTransport. What must hold:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-web-')
 for key_name in ('TAVILY_API_KEY', 'BRAVE_API_KEY', 'BRAVE_SEARCH_API_KEY', 'SEARXNG_URL'):
     os.environ.pop(key_name, None)
 
-import httpx  # noqa: E402
-import mcp_hub  # noqa: E402
-import web_tools as w  # noqa: E402
+import httpx, mcp_hub, web_tools as w  # noqa: E402
 
 _fails = []
 WEB_TOOLS = {'naota_web_search', 'naota_web_fetch'}
@@ -39,13 +33,25 @@ def check(name, cond, detail=''):
         _fails.append(name)
 
 
-DDG = (
-    '<div class="result"><a rel="nofollow" class="result__a" '
-    'href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fvnexpress.net%2Fgia-vang&amp;rut=abc">Giá <b>vàng</b> hôm nay</a>'
-    '<a class="result__snippet" href="x">SJC tăng 500 nghìn đồng mỗi lượng.</a></div>'
-    '<div class="result"><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Quảng cáo</a></div>'
-    '<div class="result"><a class="result__a" href="https://example.org/b">Bài B</a>'
-    '<a class="result__snippet">đoạn B</a></div>'
+def _ddg_hit(anchor_attrs, title, snippet=''):
+    """One DuckDuckGo HTML result card: the title link, then an optional snippet link."""
+    return f'<div class="result"><a {anchor_attrs}>{title}</a>{snippet}</div>'
+
+
+_GOLD_REDIRECT = '//duckduckgo.com/l/?uddg=https%3A%2F%2Fvnexpress.net%2Fgia-vang&amp;rut=abc'
+DDG = ''.join(
+    [
+        # an organic hit behind DuckDuckGo's redirect link, with its snippet
+        _ddg_hit(
+            f'rel="nofollow" class="result__a" href="{_GOLD_REDIRECT}"',
+            'Giá <b>vàng</b> hôm nay',
+            '<a class="result__snippet" href="x">SJC tăng 500 nghìn đồng mỗi lượng.</a>',
+        ),
+        # a sponsored card (y.js link), which the parser must skip
+        _ddg_hit('class="result__a" href="https://duckduckgo.com/y.js?ad=1"', 'Quảng cáo'),
+        # a plain direct link
+        _ddg_hit('class="result__a" href="https://example.org/b"', 'Bài B', '<a class="result__snippet">đoạn B</a>'),
+    ]
 )
 LONG_PAGE = (
     '<html><head><title>Tài liệu A</title></head><body><nav>menu rác</nav><main><h1>Tiêu đề</h1>'

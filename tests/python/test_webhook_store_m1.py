@@ -21,15 +21,7 @@ Proven against a real temporary SQLite file and real child processes:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import threading
-import time
+import asyncio, json, os, sqlite3, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m1-'))
@@ -40,8 +32,7 @@ try:
 except Exception:
     pass
 
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import webhook_store as ws, webhook_triggers as wt  # noqa: E402
 
 failures = []
 
@@ -413,10 +404,13 @@ def crash_after_dispatch_script(hook_id, token):
         'from pathlib import Path\n'
         "S = Path(os.environ['NAOTA_STATE_DIR'])\n"
         'async def run_task(b, t, l):\n'
-        "    (S / 'effects.txt').open('a').write('ran\\n')\n"
+        "    with open(S / 'effects.txt', 'a') as effects:\n"
+        "        effects.write('ran\\n')\n"
         "    return 'ok', ''\n"
-        "async def nop(*a, **k): return '', '', False\n"
-        "async def send(*a, **k): return True, ''\n"
+        'async def nop(*_args, **_kwargs):\n'
+        "    return '', '', False\n"
+        'async def send(*_args, **_kwargs):\n'
+        "    return True, ''\n"
         'f = wt.WebhookFeature(wt.WebhookDeps(state_dir=lambda: S, run_task=run_task, run_workflow=nop, send=send,'
         " base_url=lambda r: ''))\n"
         'async def go():\n'

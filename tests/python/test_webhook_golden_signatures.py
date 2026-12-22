@@ -10,12 +10,7 @@ Systeme.io delivery takes its place. Every fixture also travels the real receive
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import json
-import os
-import sys
-import tempfile
+import asyncio, contextlib, json, os, sys, tempfile
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-golden-'))
@@ -25,9 +20,7 @@ os.environ['NAOTA_WH_NO_NETWORK'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import webhook_rules as wr  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
-import webhook_verify as wv  # noqa: E402
+import webhook_rules as wr, webhook_triggers as wt, webhook_verify as wv  # noqa: E402
 from starlette.datastructures import Headers  # noqa: E402
 
 failures = []

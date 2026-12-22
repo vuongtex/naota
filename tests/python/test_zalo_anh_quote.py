@@ -18,23 +18,14 @@ Pinned:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, contextlib, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-anhquote-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime as cr  # noqa: E402
-import conversations  # noqa: E402
-import image_vision  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import chatbot_runtime as cr, conversations, image_vision, zalo_personal_channel as zc  # noqa: E402
 from channels.zalo_personal import Transport  # noqa: E402
 
 failures = []

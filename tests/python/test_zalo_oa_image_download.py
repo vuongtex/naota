@@ -16,10 +16,7 @@ Offline: the CDN is a scripted fake, and `zalo_oa_bot._sleep` is swapped so wait
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-oa-img-')
@@ -29,8 +26,7 @@ try:
 except Exception:
     pass
 
-import vision_input  # noqa: E402
-import zalo_oa_bot as zo  # noqa: E402
+import vision_input, zalo_oa_bot as zo  # noqa: E402
 
 failures = []
 

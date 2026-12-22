@@ -10,11 +10,7 @@ Run:
 """
 
 from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-webhooks-state-'))

@@ -1,17 +1,12 @@
 """The trimmed-down Zalo Agent MCP integration: catalog entry, removed listener, docs and QR login."""
 
-import io
-import json
-import os
-import tempfile
+import io, json, os, tempfile
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-zalo-mcp-'))
 
-import mcp_catalog  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_login  # noqa: E402
+import mcp_catalog, zalo_cli, zalo_login  # noqa: E402
 
 
 failed = []

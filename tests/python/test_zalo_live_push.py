@@ -23,13 +23,7 @@ What must hold:
 """
 
 from _paths import ROOT
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
-import types
+import asyncio, json, os, sys, tempfile, time, types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpush-')
 os.environ.pop('NAOTA_ZALO_PUSH', None)
@@ -39,10 +33,7 @@ try:
 except Exception:
     pass
 
-import mcp_client  # noqa: E402
-import mcp_store  # noqa: E402
-import zalo_push  # noqa: E402
-import zalo_personal_channel as channel  # noqa: E402
+import mcp_client, mcp_store, zalo_push, zalo_personal_channel as channel  # noqa: E402
 
 failed_labels = []
 

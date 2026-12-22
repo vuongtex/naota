@@ -19,12 +19,7 @@ Four things are guarded:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpjoin-')
@@ -32,12 +27,7 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import chatbot_tu_dong  # noqa: E402
-import conversations  # noqa: E402
-import zalo_cli  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import chatbot_runtime, chatbot_store, chatbot_tu_dong, conversations, zalo_cli, zalo_personal_channel as zc  # noqa: E402
 from channels import zalo_personal  # noqa: E402
 
 failures = []

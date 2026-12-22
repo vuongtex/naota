@@ -10,24 +10,18 @@ hand-off between those layers; this one does.
 """
 
 import _paths  # noqa: F401  - puts server/ on sys.path before the imports below
-import asyncio
-import json
-import os
+import asyncio, json, os
 
 # The tool loop normally streams. A fake client.post that returns plain JSON is simpler, so
 # the non-stream fallback is used here; streaming is covered in test_api_stream_vong.py.
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
-import sys
-import tempfile
+import sys, tempfile
 from pathlib import Path
 
 SANDBOX = tempfile.mkdtemp(prefix='naota-e2e-code-')
 os.environ['NAOTA_STATE_DIR'] = SANDBOX
 
-import coding_checkpoint  # noqa: E402
-import coding_terminal  # noqa: E402
-import engine  # noqa: E402
-import mcp_hub  # noqa: E402
+import coding_checkpoint, coding_terminal, engine, mcp_hub  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 SESSION_ID = 'e2e'
