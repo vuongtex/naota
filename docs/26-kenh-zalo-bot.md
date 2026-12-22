@@ -12,7 +12,7 @@ Naota có ba chỗ liên quan tới Zalo. Đọc qua một lần là khỏi ph�
 
 - **Kênh Zalo Bot** (trang này): nằm ở trang Kênh, là một bot riêng, để **bạn** nhắn cho Naota.
 - [Chatbot](25-chatbot.md): nằm ở trang Chatbot, là một bot riêng mang tên một Agent, để **khách** nhắn cho Naota.
-- [Zalo Agent MCP](12-zalo.md): nằm ở trang Kết nối, dùng chính tài khoản Zalo của bạn, để Naota **làm thay bạn**.
+- [Zalo Agent MCP](12-zalo.md): nằm ở trang Kết nối dữ liệu, dùng chính tài khoản Zalo của bạn, để Naota **làm thay bạn**.
 
 Hai chỗ đầu dùng API chính thức, an toàn, nhưng chỉ thấy những gì người ta nhắn thẳng cho bot. Chỗ thứ ba đăng nhập bằng tài khoản thật của bạn, nên đọc được hội thoại và nhắn được cho bất kỳ ai, đổi lại tài khoản có thể bị hạn chế hay bị khoá.
 
@@ -29,13 +29,13 @@ Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Za
 
 ## Bật kênh
 
-1. Mở dashboard, vào nhóm **Kết nối**, chọn **Kênh**.
+1. Mở dashboard, vào nhóm **Các kết nối**, chọn **Kênh của tôi**.
 2. Kéo xuống thẻ **Zalo**.
-3. Tick **Bật bot Zalo**, dán token vào ô Bot token.
-4. **Để trống ô "Chat ID được phép dùng".** Bấm **Lưu & bật**.
+3. Tick **Bật bot Zalo**, dán token vào ô Token của bot.
+4. **Để trống ô "Các ID được dùng".** Bấm **Lưu rồi bật kênh**.
 5. Mở Zalo trên điện thoại, tìm đúng bot vừa tạo, nhắn cho nó một câu bất kỳ.
 6. Bot trả lời kèm một **mã ghép nối** 4 chữ số.
-7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Đang chờ bạn cho phép**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Cho phép**.
+7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Người đang đợi bạn duyệt**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Đồng ý**.
 8. Nhắn lại cho bot. Lần này Naota trả lời thật.
 
 ### Vì sao phải đi đường vòng như thế
@@ -50,7 +50,7 @@ Mã ghép nối giúp bạn chắc đang cho phép đúng người khi có hai n
 
 Bên [Telegram](11-telegram.md), để trống ô Chat ID nghĩa là ai tìm ra bot cũng dùng được, nên tài liệu phải dặn đừng để trống. Bên Zalo, để trống nghĩa là **chưa ai được phép**, ai nhắn tới cũng vào hàng chờ.
 
-Nếu không làm vậy, chính các bước hướng dẫn ở trên sẽ tạo ra một bot mà ai cũng chạm được vào brain của bạn, trong quãng từ lúc bật bot tới lúc bạn bấm Cho phép.
+Nếu không làm vậy, chính các bước hướng dẫn ở trên sẽ tạo ra một bot mà ai cũng chạm được vào brain của bạn, trong quãng từ lúc bật bot tới lúc bạn bấm Đồng ý.
 
 ## Qua Zalo dùng được những gì
 
@@ -64,7 +64,7 @@ Kết quả việc nền và nhắc hẹn đặt từ Zalo sẽ **tự quay về
 
 Giữ nút micro trong Zalo, nói, rồi thả tay. Naota chép câu đó thành chữ và làm y như bạn gõ.
 
-**Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Có thể là gói ChatGPT đã nối ở trang **Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Models**, hoặc **Bộ nghe offline** cài ở trang **Công cụ**. Chưa có bộ nào mà gửi tin thoại thì Naota nói rõ là cần bộ nghe, không im lặng. Có rồi là dùng ngay, không cần tắt bật lại bot.
+**Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Có thể là gói ChatGPT đã nối ở trang **Chọn Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Chọn Models**, hoặc **Bộ nghe offline** cài ở trang **Công cụ**. Chưa có bộ nào mà gửi tin thoại thì Naota nói rõ là cần bộ nghe, không im lặng. Có rồi là dùng ngay, không cần tắt bật lại bot.
 
 Đây là **chung các bộ nghe với kênh Telegram**: cài một lần, cả hai kênh đều nghe được.
 
@@ -104,15 +104,15 @@ Nói trước để bạn không tưởng là lỗi.
 
 ## Nút Gửi test
 
-Bấm **Gửi test** để gửi một tin thử tới mọi ID đã cho phép. Nó cho thấy token và Chat ID đúng, **không** cho thấy bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Bot đang nhận tin**.
+Bấm **Gửi thử** để gửi một tin thử tới mọi ID đã cho phép. Nó cho thấy token và Chat ID đúng, **không** cho thấy bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Bot đang nhận tin**.
 
 ## Khi gặp trục trặc
 
 **Dán token xong thì báo "Token không hợp lệ (Zalo từ chối)".** Xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token khác nhau hoàn toàn.
 
-**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Đang chờ bạn cho phép**: rất có thể bạn chưa bấm Cho phép cho chính mình.
+**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Người đang đợi bạn duyệt**: rất có thể bạn chưa bấm Đồng ý cho chính mình.
 
-**Bot cứ trả lời một câu xin mã ghép nối.** Đúng là bạn chưa được cho phép. Vào dashboard bấm Cho phép rồi nhắn lại.
+**Bot cứ trả lời một câu xin mã ghép nối.** Đúng là bạn chưa được cho phép. Vào dashboard bấm Đồng ý rồi nhắn lại.
 
 **Bot báo lỗi hạn mức.** Zalo chưa công bố con số hạn mức nào. Gặp lỗi 429 thì Naota tự nghỉ một phút rồi thử lại, và hiện lỗi ở dòng trạng thái.
 

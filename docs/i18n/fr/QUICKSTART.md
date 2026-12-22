@@ -53,9 +53,9 @@ Si le téléchargement par le navigateur a été bloqué :
 4. Appuyez sur **Deploy** et patientez 1 à 3 minutes. Le bouton **Open** (ou `https://<DOMAIN_NAME>`) ouvre ensuite l'application.
 5. Le premier écran vous demande de créer un compte administrateur. Ensuite, connectez Claude Code une fois depuis le terminal du conteneur : `claude auth login --claudeai`.
 
-Sur un VPS sous **Ubuntu 26**, ou sur un système de base sans le Traefik d'Hostinger, collez la même adresse et laissez `DOMAIN_NAME` vide si vous le souhaitez. **Open** vous envoie alors vers `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, et **Paramètres → Domaine** vous indique quand cette adresse est en ligne. Le conteneur `naota-gateway` de la stack obtient un certificat HTTPS pour `DOMAIN_NAME` tant que les ports 80 et 443 sont libres : ouvrez-les donc tous les deux dans le pare-feu.
+Sur un VPS sous **Ubuntu 26**, ou sur un système de base sans le Traefik d'Hostinger, collez la même adresse et laissez `DOMAIN_NAME` vide si vous le souhaitez. **Open** vous envoie alors vers `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, et **Préférences → Domaine** vous indique quand cette adresse est en ligne. Le conteneur `naota-gateway` de la stack obtient un certificat HTTPS pour `DOMAIN_NAME` tant que les ports 80 et 443 sont libres : ouvrez-les donc tous les deux dans le pare-feu.
 
-Mise à jour : appuyez sur **⬆ Mettre à jour maintenant** dans la page Mises à jour de l'application, ou sur **Redeploy** dans Docker Manager (l'image est `:latest` avec `pull_policy: always`). Dans les deux cas, les données du cerveau restent dans leur volume.
+Mise à jour : appuyez sur **⬆ Mettre à jour maintenant** dans la page Versions de l'application, ou sur **Redeploy** dans Docker Manager (l'image est `:latest` avec `pull_policy: always`). Dans les deux cas, les données du cerveau restent dans leur volume.
 
 ## Option 2 - Docker sur n'importe quel ordinateur ou VPS
 
@@ -77,8 +77,8 @@ Ouvrez ensuite http://localhost:7777. Ajoutez `-f docker-compose.https.yml` à l
 
 - **Choisissez un moteur et un modèle** sur la page **Modèles** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Connectez vos données** (caisse, publicité, agenda, Zalo...) sur la page **Connexions**, pour que les comptes rendus reposent sur de vrais chiffres. Voir [docs/09](../../../docs/en/09-connections-and-business-data.md).
-- **Sauvegardez le cerveau sur GitHub** depuis la page **Auto-apprentissage**, pour ne perdre aucune donnée. Voir [docs/18](../../../docs/en/18-github-backup.md).
-- **Surveillez votre consommation de jetons** sur la page **Consommation**. Voir [docs/23](../../../docs/en/23-usage-and-cost.md).
+- **Sauvegardez le cerveau sur GitHub** depuis la page **Mémoire**, pour ne perdre aucune donnée. Voir [docs/18](../../../docs/en/18-github-backup.md).
+- **Surveillez votre consommation de jetons** dans l'onglet **Consommation** des **Préférences**. Voir [docs/23](../../../docs/en/23-usage-and-cost.md).
 
 ## Tous les guides
 

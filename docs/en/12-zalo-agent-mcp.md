@@ -39,20 +39,20 @@ follows its regular npm releases. Naota uses this build in place of the third-pa
 
 ## Linking with a QR code
 
-1. Go to **Connections**, find **Zalo Agent MCP** and press **Connect**.
-2. Read the warning about the risk, enter a name you will recognise if you like, and press **Show QR code**.
+1. Go to **Connections**, find **Zalo Agent MCP** and press **Link up**.
+2. Read the warning about the risk, enter a name you will recognise if you like, and press **Show me the QR code**.
 3. On your phone, open the QR scanner in the Zalo app and scan the code shown on the dashboard.
-4. Once the account card appears under **Connected**, the link is working.
-5. For another account, press **＋ Add account**. Every account has a session folder of its own,
+4. Once the account card appears under **Linked**, the link is working.
+5. For another account, press **＋ Link another account**. Every account has a session folder of its own,
    so accounts never overwrite each other.
 
-The **Guide on GitHub** button on the Zalo card always opens this page:
+The **Read the guide on GitHub** button on the Zalo card always opens this page:
 
 <https://github.com/vuongtex/naota/blob/main/docs/en/12-zalo-agent-mcp.md>
 
 ## Bringing older messages into the Inbox
 
-Straight after you link Zalo, the Inbox only contains messages from the moment **Record conversations** was turned on. To fetch earlier ones, go to the Chatbot page, Bots tab, find the Zalo account card under Channels without a bot and press **Import old messages**. If the Zalo account already has a bot, press the Zalo chip on that bot's card instead.
+Straight after you link Zalo, the Inbox only contains messages from the moment **Save chats** was turned on. To fetch earlier ones, go to the Chatbots page, Bot list tab, find the Zalo account card under Channels without a bot and press **Bring in past messages**. If the Zalo account already has a bot, press the Zalo chip on that bot's card instead.
 
 - Naota uses the messages naota-zalo receives every time it connects. That is roughly the last **2 weeks**, because Zalo does not go back further. Up to 5,000 messages are taken per run.
 - A chat **with no messages yet** gets everything. A chat that **already has messages** only gets the ones **older than its first stored message**, slotted in above it in time order. (Earlier releases skipped such chats.)
@@ -109,7 +109,7 @@ From naota-zalo 1.2.0, for groups where joining needs approval:
 - **A dedicated bot never approves anyone by itself.** Join requests are not passed to bots.
 - The Zalo account you scanned has to be the group's **owner or a deputy**, otherwise Zalo says no.
   Approving changes who belongs to the group, so it is a dangerous action and the Zalo connection
-  must be at Full access.
+  must be at Can do everything.
 
 ## When someone new joins a group
 
@@ -141,7 +141,7 @@ never use Zalo do not have to carry them:
   screen. The screen lists every code file, and the "run now" switch is already on because you have
   just linked Zalo yourself. Press Install and all the tools are ready.
 - **On a machine where Zalo was linked earlier**, the Connections page shows a reminder with an
-  **Install companion pack** button. Naota never installs a code pack without asking you.
+  **Install the pack it needs** button. Naota never installs a code pack without asking you.
 - The Zalo connection, the Inbox and the Zalo chatbot are part of the app and work without the pack.
   Without it you only lack the extra tools.
 
@@ -179,7 +179,7 @@ pack. It sends from the same Zalo account you scanned the QR code with.
 
 | Tool | Purpose | Action level |
 |---|---|---|
-| `zalo_send_image` | Sends a picture or a file together with a message | Dangerous (Full power level) |
+| `zalo_send_image` | Sends a picture or a file together with a message | Dangerous (Can do everything level) |
 
 Say it in the chat, for example "send this image to the Sales group" or "send the July report to
 Nam over Zalo".
@@ -228,10 +228,10 @@ Since `zalo_send_message` sends only text, it cannot tag anybody, and the Zalo M
 | Tool | Purpose | Action level |
 |---|---|---|
 | `zalo_group_members` | Lists the members of a group (id and name), or finds one person by name | Read |
-| `zalo_send_mention` | Sends a message to a group and tags the right people | Dangerous (Full power level) |
-| `zalo_create_note` | Creates a note in the group, optionally pinned | Dangerous (Full power level) |
-| `zalo_create_reminder` | Creates a reminder that appears inside Zalo, with a time and a repeat (daily, weekly, monthly) | Dangerous (Full power level) |
-| `zalo_create_poll` | Creates a poll for the group: several answers allowed, anonymous, with a closing time | Dangerous (Full power level) |
+| `zalo_send_mention` | Sends a message to a group and tags the right people | Dangerous (Can do everything level) |
+| `zalo_create_note` | Creates a note in the group, optionally pinned | Dangerous (Can do everything level) |
+| `zalo_create_reminder` | Creates a reminder that appears inside Zalo, with a time and a repeat (daily, weekly, monthly) | Dangerous (Can do everything level) |
+| `zalo_create_poll` | Creates a poll for the group: several answers allowed, anonymous, with a closing time | Dangerous (Can do everything level) |
 
 Ask in the chat, for example "message the Sales group and tag @vuong: meeting at 9am" or "create a poll in the Naota class group: what for lunch".
 
@@ -268,15 +268,15 @@ is involved.
 
 ## Permission levels
 
-A new connection starts at **Full power**, so that `zalo_send_message` is usable.
+A new connection starts at **Can do everything**, so that `zalo_send_message` is usable.
 
-- **Read only**: just the five reading tools.
-- **Draft writes**: adds `zalo_mark_read`, but sending stays blocked.
-- **Full power**: sending is allowed (`zalo_send_message`, `zalo_send_image`), and so are the tools for tagging people and creating notes, reminders and polls.
+- **View only**: just the five reading tools.
+- **Drafts only**: adds `zalo_mark_read`, but sending stays blocked.
+- **Can do everything**: sending is allowed (`zalo_send_message`, `zalo_send_image`), and so are the tools for tagging people and creating notes, reminders and polls.
 
 Change the level from the menu of the account chip on the **Connections** page. Background work
 that runs at a lower level is still kept from sending by the MCP Hub, even if the account itself is
-at Full power.
+at Can do everything.
 
 ## What changed compared with the old Zalo integration
 
@@ -292,7 +292,7 @@ messages, ask Naota. Through MCP it can use `zalo_get_messages` for buffered mes
 
 - **No QR code shows up**: make sure `node --version` reports 20 or higher and that the machine can
   reach npm and GitHub (`codeload.github.com`).
-- **The QR code has expired**: close the connection window and press **Connect** to get a new code.
+- **The QR code has expired**: close the connection window and press **Link up** to get a new code.
 - **A chat cannot be found**: try `zalo_search_threads`. For older messages use `zalo_get_history`
   instead of relying on `zalo_get_messages` alone.
 - **Sending is blocked**: open the account chip menu and raise the level to **Full

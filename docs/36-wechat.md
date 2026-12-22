@@ -31,18 +31,18 @@ Những điều cần biết về Official Account:
 
 ## Bước 2: Lấy địa chỉ và Token từ Naota
 
-1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Bot**, bấm **Thêm kênh**, chọn **WeChat**.
-2. Form hiện hai dòng: **Địa chỉ webhook** (dạng `https://<tên miền>/wechat/webhook`) và **Mã xác minh**. Mã này chính là ô **Token** bên WeChat. Naota tạo nó một lần cho cả máy, và dùng nó để kiểm chữ ký của từng tin.
+1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Các bot**, bấm **Nối thêm kênh**, chọn **WeChat**.
+2. Form hiện hai dòng: **Địa chỉ nhận webhook** (dạng `https://<tên miền>/wechat/webhook`) và **Mã để xác minh**. Mã này chính là ô **Token** bên WeChat. Naota tạo nó một lần cho cả máy, và dùng nó để kiểm chữ ký của từng tin.
 
 ## Bước 3: Cài đặt bên WeChat
 
 Vào [mp.weixin.qq.com](https://mp.weixin.qq.com), mục **Cài đặt và Phát triển**, chọn **Cấu hình cơ bản** (设置与开发, 基本配置). Không thấy mục này thì có thể WeChat đã dời nó sang trang dành cho nhà phát triển, tên các ô vẫn như bên dưới.
 
 1. Chép **AppID**. Tạo rồi chép **AppSecret** (WeChat chỉ hiện AppSecret đúng một lần).
-2. Ở **IP whitelist** (IP白名单), thêm IP ra ngoài của máy chạy Naota. Chưa biết IP nào thì cứ làm tiếp, lúc bấm Kiểm tra Naota sẽ báo đúng IP cần thêm.
+2. Ở **IP whitelist** (IP白名单), thêm IP ra ngoài của máy chạy Naota. Chưa biết IP nào thì cứ làm tiếp, lúc bấm Thử xem Naota sẽ báo đúng IP cần thêm.
 3. Ở **Cấu hình máy chủ** (服务器配置), bấm sửa rồi điền:
-   - **URL**: dán Địa chỉ webhook của Naota.
-   - **Token**: dán Mã xác minh của Naota.
+   - **URL**: dán Địa chỉ nhận webhook của Naota.
+   - **Token**: dán Mã để xác minh của Naota.
    - **EncodingAESKey**: bấm tạo ngẫu nhiên, rồi chép lại.
    - **Cách mã hoá tin**: chọn **Chế độ an toàn** (安全模式, Safe mode).
 4. Bấm **Gửi**. WeChat gọi thử vào Naota ngay lúc đó, Token đúng thì báo thành công. Sau đó bấm **Bật** (启用).
@@ -51,9 +51,9 @@ Tài khoản thử nghiệm không có ô EncodingAESKey. Chỉ điền URL và 
 
 ## Bước 4: Thêm tài khoản WeChat trong Naota
 
-1. Ở ô Token của form **Thêm kênh**, **WeChat**, dán `<AppID> <AppSecret> <EncodingAESKey>`, ngăn nhau bằng dấu cách. Thứ tự nào cũng được, Naota nhận ra từng cái theo hình dạng. Chạy Chế độ văn bản thường thì bỏ EncodingAESKey.
-2. Bấm **Kiểm tra**. Naota xin thử một access token. Qua được là AppID, AppSecret đúng và IP đã có trong whitelist.
-3. Bấm **Lưu**, rồi vào **Chatbot**, **Bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
+1. Ở ô Token của form **Nối thêm kênh**, **WeChat**, dán `<AppID> <AppSecret> <EncodingAESKey>`, ngăn nhau bằng dấu cách. Thứ tự nào cũng được, Naota nhận ra từng cái theo hình dạng. Chạy Chế độ văn bản thường thì bỏ EncodingAESKey.
+2. Bấm **Thử xem**. Naota xin thử một access token. Qua được là AppID, AppSecret đúng và IP đã có trong whitelist.
+3. Bấm **Lưu lại**, rồi vào **Chatbot**, **Các bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
 
 ## Vì sao nên dùng Chế độ an toàn
 
@@ -77,6 +77,6 @@ Naota còn siết thêm hai điều: yêu cầu có thời điểm cũ hơn 15 p
 - **Lỗi 40125 hoặc 40001:** AppSecret sai hoặc đã bị đặt lại. Sửa kênh, dán AppSecret mới.
 - **Lỗi 45015:** khách đã hơn 48 giờ không nhắn.
 - **Lỗi 45047:** đã gửi hết số tin WeChat cho phép sau tin của khách. Đợi khách nhắn tiếp.
-- **WeChat báo "Token xác minh thất bại" khi bấm Gửi:** URL phải đúng y địa chỉ Naota hiện, Token đúng y Mã xác minh, và Naota phải mở được từ Internet.
+- **WeChat báo "Token xác minh thất bại" khi bấm Gửi:** URL phải đúng y địa chỉ Naota hiện, Token đúng y Mã để xác minh, và Naota phải mở được từ Internet.
 - **Thẻ bot báo "WeChat đang gửi tin chưa mã hoá":** bạn đã khai EncodingAESKey trong Naota nhưng bên WeChat vẫn ở Chế độ văn bản thường. Chuyển WeChat sang Chế độ an toàn, hoặc bỏ EncodingAESKey trong Naota.
 - **Khách thấy "tài khoản đang gặp sự cố":** Naota không trả lời WeChat kịp. Kiểm tra máy chủ Naota còn chạy không và tên miền còn trỏ đúng không.

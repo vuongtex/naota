@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/22-self-learning.md)*
 
-Lần trò chuyện nào cũng có vài điều đáng giữ lại: một sự thật về công việc của bạn, một khái niệm vừa được giảng, một quy trình vừa làm xong. Trang **Tự học** bật vòng nhặt những điều đó và ghi vào brain, để lần sau Naota không phải hỏi lại.
+Lần trò chuyện nào cũng có vài điều đáng giữ lại: một sự thật về công việc của bạn, một khái niệm vừa được giảng, một quy trình vừa làm xong. Trang **Ghi nhớ** bật vòng nhặt những điều đó và ghi vào brain, để lần sau Naota không phải hỏi lại.
 
 Bài này chỉ cách bật tự học, chọn mức mạnh tay, hiểu nó học gì và chặn gì, và cách hoàn tác khi nó học sai.
 
@@ -21,7 +21,7 @@ Sau cùng, Naota chỉ cho ghi vào đúng các thư mục `memory/`, `Memory/`,
 
 ## Mở trang ở đâu
 
-Ở thanh điều hướng bên trái, mở nhóm **Bộ não**, bấm **Tự học** (biểu tượng 🧠). Đầu trang có tiêu đề **Tự học** và dòng phụ "Rewire Memory · Wiki · Skill (an toàn, undo được)".
+Ở thanh điều hướng bên trái, mở mục **Kiến thức**, bấm **Ghi nhớ** (biểu tượng 🧠). Đầu trang có tiêu đề **Ghi nhớ** và dòng phụ "Học thêm vào Ghi nhớ, Tài liệu kiến thức và Kỹ năng (an toàn, hoàn tác được)".
 
 Trang làm việc trên **brain đang chọn**. Đổi brain ở đầu màn hình rồi quay lại đây thì mọi chỉ số, commit và nhật ký đổi theo brain mới.
 
@@ -29,12 +29,12 @@ Trang làm việc trên **brain đang chọn**. Đổi brain ở đầu màn hì
 
 ### Bước 1. Bật tự học
 
-Ở ô **Bật tự học**, bấm nút trạng thái. Nút đổi qua lại giữa hai nhãn:
+Ở ô **Cho tự học**, bấm nút trạng thái. Nút đổi qua lại giữa hai nhãn:
 
-- `● Đang bật`: Naota tự học sau mỗi vài lượt chat.
-- `○ Đang tắt`: không học gì, dù bạn chat nhiều tới đâu.
+- `● Đã bật`: Naota tự học sau mỗi vài lượt chat.
+- `○ Chưa bật`: không học gì, dù bạn chat nhiều tới đâu.
 
-Lần đầu bật, nút hiện "Đang git-init..." một lát. Naota đang biến thư mục brain thành một kho git trên máy. Việc này chỉ làm một lần và **không đưa gì lên mạng**. Có git thì mỗi lần học là một commit, nên xem lại được và hoàn tác được bằng một nút.
+Lần đầu bật, nút hiện "Đang tạo git..." một lát. Naota đang biến thư mục brain thành một kho git trên máy. Việc này chỉ làm một lần và **không đưa gì lên mạng**. Có git thì mỗi lần học là một commit, nên xem lại được và hoàn tác được bằng một nút.
 
 Xong thì dòng ghi chú dưới nút hiện kết quả thật, ví dụ "Đã git-init brain → auto-write an toàn/undo được.". Máy chưa cài git thì dòng đó bắt đầu bằng "⚠ Chưa git được (thiếu git?)". Câu này còn nói "auto sẽ tự hạ dry-run", nhưng đó là chữ cũ. Từ bản hiện tại, tự học **vẫn ghi file bình thường khi không có git**, chỉ mất nút hoàn tác một chạm và mất đường sao lưu. Xem mục "Máy chưa cài git thì sao" ở dưới.
 
@@ -42,28 +42,28 @@ Bấm lần nữa để tắt. Trạng thái tắt được lưu ngay, không c�
 
 ### Bước 2. Chọn chế độ ghi
 
-Ô **Chế độ ghi** có ba nút. Bấm nút nào thì dòng mô tả bên dưới đổi theo.
+Ô **Cách ghi** có ba nút. Bấm nút nào thì dòng mô tả bên dưới đổi theo.
 
-- **Chạy thử** (trên màn hình: "Chỉ ghi nhật ký 'sẽ học gì' - KHÔNG đụng file. An toàn nhất."). Vẫn phân tích và ghi vào Nhật ký học, nhưng không tạo file nào trong brain.
-- **Đề xuất** ("Như chạy thử, để bạn xem trước khi cho ghi."). Về file thì y như Chạy thử: liệt kê thứ định học, không ghi.
-- **Tự ghi** ("Ghi thẳng vào Memory/Wiki - git-commit + undo được."). Chế độ duy nhất thật sự ghi file. Có git thì kèm một commit.
+- **Thử trước** (trên màn hình: "Liệt kê vào nhật ký 'định học gì', file KHÔNG đổi. An toàn nhất."). Vẫn phân tích và ghi vào khối Những lần đã học, nhưng không tạo file nào trong brain.
+- **Gợi ý** ("Giống Thử trước, nhưng bạn duyệt xong nó mới lưu."). Về file thì y như Thử trước: liệt kê thứ định học, không ghi.
+- **Ghi luôn** ("Ghi luôn vào Ghi nhớ và Tài liệu kiến thức. Lịch sử được giữ lại nên muốn hoàn tác vẫn được."). Chế độ duy nhất thật sự ghi file. Có git thì kèm một commit.
 
-**Bản cài mới mặc định là Tự ghi.** Muốn xem vài ngày trước khi cho Naota đụng vào brain, chuyển sang Chạy thử rồi đọc Nhật ký học một thời gian.
+**Bản cài mới mặc định là Ghi luôn.** Muốn xem vài ngày trước khi cho Naota đụng vào brain, chuyển sang Thử trước rồi đọc khối Những lần đã học một thời gian.
 
 ### Bước 3. Chọn học cái gì
 
-Ô **Học cái gì** có sáu công tắc. Chấm đặc `●` là bật, chấm rỗng `○` là tắt. Bấm để đổi.
+Ô **Học những gì** có sáu công tắc. Chấm đặc `●` là bật, chấm rỗng `○` là tắt. Bấm để đổi.
 
-- **Ký ức (Memory)**, mặc định bật. Học sự thật lâu dài về bạn và doanh nghiệp của bạn, ghi thành file trong `memory/facts/` và thêm một dòng vào `MEMORY.md`.
-- **Tri thức (Wiki)**, mặc định bật. Học khái niệm, framework, quy trình dùng lại được, ghi thành note trong thư mục Wiki của brain.
-- **Kỹ năng (Skill)**, mặc định **tắt**. Học quy trình nhiều bước Naota vừa tự làm và thấy lặp lại được, ghi thành `skills/<slug>/SKILL.md`. Skill đã có mà vừa lộ chỗ sai thì **sửa ngay trong file đó**, không đẻ bản sao. Mặc định tắt từ 11/2026, vì học skill mở thêm một lượt phản biện mỗi mẻ và kéo theo phần chấm điểm skill chạy ngầm, là chỗ tốn hạn mức nhất. Máy đã cài trước đó cũng được tắt một lần. Cần thì bật lại ở đây.
-- **Vai (Agent)**, mặc định **tắt**. Học vai chuyên môn bạn nhờ đi nhờ lại, ghi thành `agents/<slug>.md`. Vai đã có mà cần sửa thì **sửa ngay trong file đó**.
-- **Chuỗi bước (Workflow)**, mặc định **tắt**. Học chuỗi từ 2 bước nhiều vai mà bạn làm lặp lại, ghi thành `workflows/<slug>.md` ở trạng thái tắt để bạn xem trước rồi tự bật. Chuỗi đã có mà thiếu bước, thừa bước hay sai thứ tự thì **sửa ngay trong file đó**.
-- **Việc (Kanban)**, mặc định **tắt**. Đề xuất việc nền, đưa vào bảng ở trang **Việc**.
+- **Ghi nhớ**, mặc định bật. Học sự thật lâu dài về bạn và doanh nghiệp của bạn, ghi thành file trong `memory/facts/` và thêm một dòng vào `MEMORY.md`.
+- **Tài liệu kiến thức**, mặc định bật. Học khái niệm, framework, quy trình dùng lại được, ghi thành note trong thư mục Wiki của brain.
+- **Kỹ năng**, mặc định **tắt**. Học quy trình nhiều bước Naota vừa tự làm và thấy lặp lại được, ghi thành `skills/<slug>/SKILL.md`. Skill đã có mà vừa lộ chỗ sai thì **sửa ngay trong file đó**, không đẻ bản sao. Mặc định tắt từ 11/2026, vì học skill mở thêm một lượt phản biện mỗi mẻ và kéo theo phần chấm điểm skill chạy ngầm, là chỗ tốn hạn mức nhất. Máy đã cài trước đó cũng được tắt một lần. Cần thì bật lại ở đây.
+- **Cộng sự**, mặc định **tắt**. Học vai chuyên môn bạn nhờ đi nhờ lại, ghi thành `agents/<slug>.md`. Vai đã có mà cần sửa thì **sửa ngay trong file đó**.
+- **Quy trình**, mặc định **tắt**. Học chuỗi từ 2 bước nhiều vai mà bạn làm lặp lại, ghi thành `workflows/<slug>.md` ở trạng thái tắt để bạn xem trước rồi tự bật. Chuỗi đã có mà thiếu bước, thừa bước hay sai thứ tự thì **sửa ngay trong file đó**.
+- **Bảng việc**, mặc định **tắt**. Đề xuất việc nền, đưa vào bảng ở trang **Việc cần làm**.
 
-Dòng gợi ý dưới các nút ghi: "Wiki/Skill nên bật sau khi đã quen với Ký ức (lộ trình Phase 2/3). Việc = học xong đề xuất task nền vào bảng Việc (Kanban) - chỉ tạo thật ở chế độ Tự ghi, và task luôn chờ bạn duyệt."
+Phần giải thích (nút ⓘ) cạnh ô Học những gì ghi: "Đợi quen với Ghi nhớ rồi hãy bật Tài liệu kiến thức và Kỹ năng. [...] Bảng việc là học xong thì đề xuất một việc nền ở trang Việc cần làm. Việc chỉ được tạo thật khi chọn Ghi luôn, và lúc nào cũng chờ bạn duyệt."
 
-Riêng công tắc **Việc**: nó mặc định tắt, và Naota **tự tắt lại một lần** cho những máy đã bật từ trước. Lý do rất thực tế: soi bảng việc thật thì hầu như mọi việc trong đó do máy tự nghĩ ra, mà phần lớn worker nền không làm nổi (cần đăng nhập, cần gửi tin ra ngoài, cần chờ người khác duyệt, cần đụng mã nguồn ngoài brain). Từ đó, việc chỉ được tạo khi bạn **bảo thẳng** trong chat. Công tắc vẫn để đây cho ai muốn bật lại.
+Riêng công tắc **Bảng việc**: nó mặc định tắt, và Naota **tự tắt lại một lần** cho những máy đã bật từ trước. Lý do rất thực tế: soi bảng việc thật thì hầu như mọi việc trong đó do máy tự nghĩ ra, mà phần lớn worker nền không làm nổi (cần đăng nhập, cần gửi tin ra ngoài, cần chờ người khác duyệt, cần đụng mã nguồn ngoài brain). Từ đó, việc chỉ được tạo khi bạn **bảo thẳng** trong chat. Công tắc vẫn để đây cho ai muốn bật lại.
 
 #### Naota sửa skill, vai và chuỗi đã có thế nào
 
@@ -81,25 +81,25 @@ Vòng học chỉ được đổi phần chuyên môn. Tên hiển thị, nhóm,
 3. **Giữ nguyên phần của bạn:** tên hiển thị bạn đặt, trạng thái bật/tắt, model bạn chọn cho agent, và mọi dòng lạ bạn tự thêm ở phần đầu file. Sửa một chuỗi không bao giờ làm nó tự bật hay tự tắt.
 4. **Bạn khoá được từng file.** Thêm dòng `learn_lock: true` vào phần đầu file (frontmatter) là tự học không bao giờ đụng file đó nữa.
 
-Mỗi lần sửa, Naota thêm một dòng ngày tháng kèm lý do vào mục `## Lịch sử (tự học)` ở cuối thân file, giữ 10 dòng gần nhất. Phần bạn viết tay ngoài mục đó không bao giờ bị đụng. Và vì mỗi mẻ học vẫn có git-commit, sửa nhầm thì bấm **Hoàn tác lần học gần nhất** là xong.
+Mỗi lần sửa, Naota thêm một dòng ngày tháng kèm lý do vào mục `## Lịch sử (tự học)` ở cuối thân file, giữ 10 dòng gần nhất. Phần bạn viết tay ngoài mục đó không bao giờ bị đụng. Và vì mỗi mẻ học vẫn có git-commit, sửa nhầm thì bấm **Lùi lại lần học mới nhất** là xong.
 
-**Nên bật dần theo thứ tự:** bật riêng Ký ức trước, chạy vài ngày rồi mở `MEMORY.md` xem Naota nhớ đúng chưa. Ổn thì bật thêm Tri thức Wiki. Quen rồi mới bật Kỹ năng, vì skill sai làm lệch cả cách Naota làm việc về sau. Vai (Agent) và Chuỗi bước (Workflow) cũng mặc định tắt, vì chúng tạo ra thứ hiện thẳng trong Studio. Chỉ bật khi bạn muốn Naota tự dựng vai, dựng chuỗi từ những việc bạn nhờ lặp lại. Giống skill, chúng qua một lượt kiểm thứ hai độc lập trước khi ghi. Với một mục sửa, lượt đó soi kỹ hơn: lý do sửa có căn cứ thật không, bản mới có giữ được phần đang đúng không. Workflow luôn được tạo ở trạng thái tắt. Công tắc Việc để sau cùng, và chỉ bật khi bạn thật sự muốn Naota tự tạo việc nền.
+**Nên bật dần theo thứ tự:** bật riêng Ghi nhớ trước, chạy vài ngày rồi mở `MEMORY.md` xem Naota nhớ đúng chưa. Ổn thì bật thêm Tài liệu kiến thức. Quen rồi mới bật Kỹ năng, vì skill sai làm lệch cả cách Naota làm việc về sau. Vai (Agent) và Chuỗi bước (Workflow) cũng mặc định tắt, vì chúng tạo ra thứ hiện thẳng trong Studio. Chỉ bật khi bạn muốn Naota tự dựng vai, dựng chuỗi từ những việc bạn nhờ lặp lại. Giống skill, chúng qua một lượt kiểm thứ hai độc lập trước khi ghi. Với một mục sửa, lượt đó soi kỹ hơn: lý do sửa có căn cứ thật không, bản mới có giữ được phần đang đúng không. Workflow luôn được tạo ở trạng thái tắt. Công tắc Việc để sau cùng, và chỉ bật khi bạn thật sự muốn Naota tự tạo việc nền.
 
 ### Bước 4. Bật Curator nếu muốn dọn dẹp định kỳ
 
-Ô **Curator (bảo trì định kỳ)** có một nút `● Bật` / `○ Tắt`, **mặc định tắt**. Curator làm gì thì xem mục "Curator" bên dưới.
+Ô **Dọn dẹp định kỳ** (Curator) có một nút `● Có` / `○ Không`, **mặc định tắt**. Curator làm gì thì xem mục "Curator" bên dưới.
 
 ### Bước 5. Lưu cấu hình
 
-Bấm **💾 Lưu cấu hình**. Nút đổi thành "Đang lưu..." rồi "✓ Đã lưu" chừng một giây rưỡi, rồi trở lại như cũ.
+Bấm **💾 Lưu thiết lập**. Nút đổi thành "Đang ghi..." rồi "✓ Lưu xong" chừng một giây rưỡi, rồi trở lại như cũ.
 
 Chế độ ghi, các công tắc và Curator **chỉ có tác dụng sau khi bấm Lưu**. Riêng nút Bật/tắt tự học thì lưu ngay lúc bấm.
 
 ### Bước 6. Bấm Học ngay để thử một lượt
 
-Bấm **▶ Học ngay**. Naota tự lưu cấu hình đang có, rồi chạy một lượt học trên brain đang chọn. Nút hiện "Đang học..." chừng 2,5 giây rồi tự tải lại các khối bên dưới.
+Bấm **▶ Học luôn**. Naota tự lưu cấu hình đang có, rồi chạy một lượt học trên brain đang chọn. Nút hiện "Đang tự học..." chừng 2,5 giây rồi tự tải lại các khối bên dưới.
 
-Lưu ý: **Học ngay vẫn theo chế độ ghi**. Đang ở Chạy thử thì bấm Học ngay cũng không tạo file, chỉ ra nhật ký.
+Lưu ý: **Học luôn vẫn theo cách ghi**. Đang ở Thử trước thì bấm Học luôn cũng không tạo file, chỉ ra nhật ký.
 
 Nếu chưa có lượt chat nào đang chờ, Naota lấy phiên hội thoại mới nhất của brain đó để học. Hội thoại quá ngắn thì nó lặng lẽ bỏ qua, không có mục nhật ký nào. Vì vậy thấy Nhật ký học không có gì mới thì thường là brain đó chưa có cuộc chat đủ dài để học.
 
@@ -124,7 +124,7 @@ Mỗi mẻ đọc đúng **các lượt mới kể từ mẻ trước** của t�
 
 ### Naota học cả từ việc nó tự làm
 
-Hàng chờ ở trên không chỉ nghe khung chat. Mỗi **việc nền ở trang Việc** chạy tới nơi cũng được xếp vào đó, kèm tên việc, yêu cầu và kết quả:
+Hàng chờ ở trên không chỉ nghe khung chat. Mỗi **việc nền ở trang Việc cần làm** chạy tới nơi cũng được xếp vào đó, kèm tên việc, yêu cầu và kết quả:
 
 - Việc **bị chặn** vào nhóm ưu tiên, được học sau chừng 3 phút yên lặng, vì lý do bị chặn thường chỉ đúng chỗ hệ thống còn thiếu (chưa nối MCP, thiếu quyền, quy trình sai bước).
 - Việc chạy xong bình thường thì nằm chờ như một lượt chat, học chung mẻ.
@@ -159,7 +159,7 @@ Mỗi lúc chỉ có một mẻ học chạy. Tự học, Curator và các tiế
 - `description` dài quá **150 ký tự** thì bị chặn (bộ định tuyến cắt đúng ở đó, phần dư mất lặng lẽ). Mở đầu bằng cụm sáo rỗng kiểu "Kích hoạt khi..." cũng bị chặn.
 - **Không bao giờ ghi đè skill đã có**, và **không làm sống lại skill bạn đã tắt**.
 
-**Việc (Kanban), khi bạn bật công tắc đó:**
+**Bảng việc, khi bạn bật công tắc đó:**
 
 - Tối đa 3 việc mỗi mẻ, độ tự tin từ 2 trở lên.
 - Có một cửa gác chặn thẳng những việc worker nền chắc chắn không làm nổi: việc dính đăng nhập, cookie, OTP, mã QR, đổi mật khẩu, 2FA; việc gửi hay đăng ra ngoài (Zalo, Telegram, email, fanpage, bình luận); việc chỉ ngồi chờ người khác duyệt; và việc đụng mã nguồn ngoài brain. Lý do bị chặn được ghi vào nhật ký.
@@ -168,22 +168,22 @@ Thứ gì bị chặn cũng hiện trong Nhật ký học, ở phần **Bị ch�
 
 ## Giữ cho tự học không ăn hết hạn mức
 
-Tự học chạy bằng **model việc nền**, không phải model chính. Bạn chọn model đó ở trang **Models** (nhóm **Kết nối**), khối "◆ Model việc nền", có ghi rõ nó lo "loop · việc Kanban · nhắc hẹn · tự học · tiêu hoá nguồn". Chọn model rẻ ở đó là tự học rẻ theo.
+Tự học chạy bằng **model việc nền**, không phải model chính. Bạn chọn model đó ở trang **Chọn Models** (nhóm **Cấu hình**), khối "◆ Model chạy ngầm", có ghi rõ nó lo "việc lặp lại · bảng việc · lời nhắc · tự học". Chọn model rẻ ở đó là tự học rẻ theo.
 
 Từ 11/2026, Naota **không đặt mức tối đa theo ngày**: người dùng nhiều, người dùng ít, một con số chung không hợp với ai. Thứ giữ cho tự học không tốn là nhịp ở trên (mỗi cuộc trò chuyện một mẻ, khi bạn nhắn lại sau lúc nghỉ), cộng hai điều sau:
 
 - **Hai mẻ cách nhau ít nhất 90 giây.** Mẻ tới sớm hơn thì không được ghi file.
 - **Gói thuê bao sắp hết hạn mức** (đã dùng từ 80% cửa sổ 5 giờ): mẻ tự động chờ tới lúc hạn mức mở lại, để phần còn lại dành cho chat của bạn.
 
-Hai chỉ số "mẻ hôm nay" và "token hôm nay" ở dòng Chỉ số vẫn được đếm (token là số THẬT engine báo về, có cả phần đọc cache), nhưng chỉ để xem, không còn chặn gì.
+Hai chỉ số "mẻ hôm nay" và "token hôm nay" ở dòng Con số vẫn được đếm (token là số THẬT engine báo về, có cả phần đọc cache), nhưng chỉ để xem, không còn chặn gì.
 
 Khi mẻ tự động phải chờ vì hạn mức gói, nhật ký có một dòng "tạm nghỉ học tự động" kèm lý do, và các lượt chat vẫn nằm trong hàng chờ.
 
-Bấm **▶ Học ngay** thì chạy luôn, không chờ bạn nhắn lại, không bị hạn mức gói giữ lại, vì đó là bạn chủ động. Hàng chờ trống thì nó học cuộc trò chuyện mới nhất của bạn, không bao giờ lấy hội thoại của khách với chatbot.
+Bấm **▶ Học luôn** thì chạy luôn, không chờ bạn nhắn lại, không bị hạn mức gói giữ lại, vì đó là bạn chủ động. Hàng chờ trống thì nó học cuộc trò chuyện mới nhất của bạn, không bao giờ lấy hội thoại của khách với chatbot.
 
 ## Curator: bảo trì định kỳ, không xoá gì
 
-Nút **Curator (bảo trì định kỳ)** bật một vòng dọn dẹp chạy mỗi **24 giờ**. Trên màn hình ghi: "Dọn index, LINT Wiki (chỉ đề xuất), nén MEMORY.md. Không xoá."
+Nút **Dọn dẹp định kỳ** (Curator) bật một vòng dọn dẹp chạy mỗi **24 giờ**. Trên màn hình ghi: "Sắp lại index, soi Wiki xem có lỗi không (chỉ góp ý), làm MEMORY.md gọn lại. Không xoá thứ gì."
 
 Curator làm bốn việc:
 
@@ -205,34 +205,34 @@ Curator có mấy cách tiết kiệm đáng biết:
 - **Cứ 30 ngày quét toàn bộ một lần**, để bắt các lỗi liên trang tích dần.
 - **Brain im lặng quá 14 ngày thì bỏ qua.** Danh sách brain của tự học chỉ thêm chứ không bớt, nên không lọc thì 24 giờ một lần Curator lại chạy cả trên những brain bạn đã bỏ từ lâu.
 
-Muốn chạy một vòng ngay thì bấm **🧹 Curator ngay**. Nút hiện "Đang dọn..." rồi tự tải lại.
+Muốn chạy một vòng ngay thì bấm **🧹 Dọn ngay**. Nút hiện "Đang dọn dẹp..." rồi tự tải lại.
 
 ## Các nút trên trang
 
-- `● Đang bật` / `○ Đang tắt` (ô Bật tự học): bật lần đầu thì git-init brain rồi lưu ngay. Tắt cũng lưu ngay.
-- `Chạy thử` / `Đề xuất` / `Tự ghi` (ô Chế độ ghi): chọn mức ghi. Chỉ Tự ghi mới tạo file.
-- `● Ký ức (Memory)` … `○ Việc (Kanban)` (ô Học cái gì): sáu công tắc chọn loại tri thức được học.
-- `● Bật` / `○ Tắt` (ô Curator): bật vòng bảo trì 24 giờ.
-- **💾 Lưu cấu hình**: lưu chế độ, công tắc và Curator. Hiện "Đang lưu..." rồi "✓ Đã lưu".
-- **▶ Học ngay**: lưu cấu hình rồi chạy một mẻ học trên brain đang chọn.
-- **🧹 Curator ngay**: chạy một vòng bảo trì ngay.
-- **■ Dừng**: huỷ mẻ học và vòng Curator đang chạy.
-- **↶ Hoàn tác lần học gần nhất** (chữ cam): hỏi lại "Hoàn tác (git revert) lần học gần nhất?" rồi git revert commit học cuối.
+- `● Đã bật` / `○ Chưa bật` (ô Cho tự học): bật lần đầu thì git-init brain rồi lưu ngay. Tắt cũng lưu ngay.
+- `Thử trước` / `Gợi ý` / `Ghi luôn` (ô Cách ghi): chọn mức ghi. Chỉ Ghi luôn mới tạo file.
+- `● Ghi nhớ` … `○ Bảng việc` (ô Học những gì): sáu công tắc chọn loại tri thức được học.
+- `● Có` / `○ Không` (ô Dọn dẹp định kỳ): bật vòng bảo trì 24 giờ.
+- **💾 Lưu thiết lập**: lưu cách ghi, công tắc và Curator. Hiện "Đang ghi..." rồi "✓ Lưu xong".
+- **▶ Học luôn**: lưu cấu hình rồi chạy một mẻ học trên brain đang chọn.
+- **🧹 Dọn ngay**: chạy một vòng bảo trì ngay.
+- **■ Ngưng**: huỷ mẻ học và vòng Curator đang chạy.
+- **↶ Lùi lại lần học mới nhất** (chữ cam): hỏi lại "Lùi lại lần học mới nhất (git revert)?" rồi git revert commit học cuối.
 
-## Dòng "Chỉ số"
+## Dòng "Con số"
 
 Ngay dưới hàng nút là một dòng tóm tắt sức khoẻ bộ não, dạng:
 
-`Chỉ số · Ký ức: 87 · Wiki: 174 · MEMORY.md: 18363B · Fork hôm nay: 3 · Token ước tính: 41200 · Commit học: 26`
+`Con số · Điều đã nhớ: 87 · Wiki: 174 · MEMORY.md: 18363B · Lượt học hôm nay: 3 · Token ước chừng: 41200 · Lần đã lưu: 26`
 
 Từng ô nghĩa là:
 
-- **Ký ức**: số file trong `memory/facts/`.
+- **Điều đã nhớ**: số file trong `memory/facts/`.
 - **Wiki**: số note trong thư mục Wiki (không tính `index`, `log` và file bắt đầu bằng gạch dưới).
 - **MEMORY.md**: dung lượng mục lục bộ nhớ, tính bằng byte. Con số này được nạp vào mọi lượt chat, nên càng nhỏ càng rẻ.
-- **Fork hôm nay**: số mẻ học đã ghi được trong ngày (chỉ để xem).
-- **Token ước tính**: token tự học đã tiêu trong ngày, số thật engine báo về (chỉ để xem).
-- **Commit học**: số commit học tìm thấy trong lịch sử git của brain (đếm trong 50 commit gần nhất).
+- **Lượt học hôm nay**: số mẻ học đã ghi được trong ngày (chỉ để xem).
+- **Token ước chừng**: token tự học đã tiêu trong ngày, số thật engine báo về (chỉ để xem).
+- **Lần đã lưu**: số commit học tìm thấy trong lịch sử git của brain (đếm trong 50 commit gần nhất).
 
 ## Khối "Naota đã tự học gì (commit gần nhất)"
 
@@ -240,9 +240,9 @@ Khối này liệt kê tối đa 12 commit học gần nhất của brain. Mỗi
 
 Tiêu đề commit có dạng `learn: +2 fact +1 wiki +0 skill (2026-07-29)` với mẻ học, và `curator: reindex memory (2026-07-29)` với vòng bảo trì. Chỉ hai tiền tố này được tính là "commit học", nên commit nền Naota tạo lúc khởi tạo kho không lọt vào đây, cũng không bị nút Hoàn tác đụng tới.
 
-Chưa có gì thì khối hiện "Chưa có commit học nào.". Brain chưa là kho git thì khối hiện dòng cam "Brain chưa phải git repo - bật Tự học để git-init (mới xem/undo được commit)."
+Chưa có gì thì khối hiện "Chưa có lần học nào được commit.". Brain chưa là kho git thì khối hiện dòng cam "Bộ não này chưa có lịch sử git. Bật tự học thì Naota sẽ tạo, có rồi mới xem lại và hoàn tác được."
 
-**Hoàn tác:** bấm **↶ Hoàn tác lần học gần nhất**, đồng ý, Naota chạy `git revert` trên commit học cuối. Được thì hiện hộp "Đã hoàn tác:" kèm tiêu đề commit. Ba lý do không được hay gặp:
+**Hoàn tác:** bấm **↶ Lùi lại lần học mới nhất**, đồng ý, Naota chạy `git revert` trên commit học cuối. Được thì hiện hộp "Đã lùi lại:" kèm tiêu đề commit. Ba lý do không được hay gặp:
 
 - "Brain chưa phải git repo"
 - "Không có commit học nào để undo"
@@ -250,15 +250,15 @@ Chưa có gì thì khối hiện "Chưa có commit học nào.". Brain chưa là
 
 Một điều yên tâm: git ở đây chỉ theo dõi **tri thức đã chắt lọc** (ký ức, Wiki, skill, `MEMORY.md`). Log thô, nhật ký học, nhật ký loop, log hội thoại, thư mục `attachments/` và `inbox/` đều nằm ngoài, nên hoàn tác luôn sạch, không đụng file cá nhân.
 
-## Khối "Nhật ký học"
+## Khối "Những lần đã học"
 
 Khối cuối trang hiện tối đa 10 mục gần nhất, lấy từ ba file nhật ký mới nhất trong `Naota/learn-log/` của brain (mỗi ngày một file `YYYY-MM-DD.md`).
 
 Mỗi mục có: giờ, loại (`learn` hoặc `curator`), lý do chạy (`auto` khi tự chạy, `manual` khi bạn bấm nút), trạng thái (`auto-ghi` hoặc `dry-run` kèm lý do bị hạ), danh sách thứ đã học dạng `fact=[...] wiki=[...] skill=[...]`, và mã commit nếu có. Thân mục là câu tóm tắt tiếng Việt của mẻ học, kèm mục **Bị chặn** liệt kê từng thứ bị cửa lọc giữ lại và vì sao.
 
-Chưa có gì thì khối hiện "Chưa có nhật ký học.".
+Chưa có gì thì khối hiện "Nhật ký học còn trống.".
 
-Nhật ký là file markdown thường. Muốn đọc đủ, không chỉ 10 mục cuối, thì mở ở trang **Tệp tin** (nhóm **Bộ não**).
+Nhật ký là file markdown thường. Muốn đọc đủ, không chỉ 10 mục cuối, thì mở ở trang **Tài liệu** (mục **Kiến thức**).
 
 ## Đồng bộ brain với GitHub
 
@@ -266,11 +266,11 @@ Giữa trang còn khối **⇅ Đồng bộ brain với GitHub (2 chiều)**. N�
 
 ## Máy chưa cài git thì sao
 
-Tự học **vẫn chạy và vẫn ghi file** bình thường. Ô Chế độ ghi hiện thêm dòng: "ℹ Máy chưa có `git`: Tự học VẪN chạy bình thường, chỉ là chưa có hoàn tác 1-chạm/backup lên GitHub. Cài git để bật undo + sao lưu brain."
+Tự học **vẫn chạy và vẫn ghi file** bình thường. Ô Cách ghi hiện thêm dòng "ℹ Máy này chưa cài `git`", bấm ⓘ cạnh đó thì đọc: "Thiếu git, tự học VẪN chạy đều. Bạn chỉ thiếu nút lùi lại và bản cất trên GitHub. Cài git là đủ cả hai."
 
 Không có git thì bạn mất:
 
-- nút **↶ Hoàn tác lần học gần nhất**;
+- nút **↶ Lùi lại lần học mới nhất**;
 - khối "Naota đã tự học gì", nên không xem lại được mỗi lần học đã đổi file nào;
 - đồng bộ brain lên GitHub.
 
@@ -281,22 +281,22 @@ Cài git xong thì tắt tự học rồi bật lại một lần để Naota gi
 ## Mẹo dùng
 
 - **Muốn Naota chắc chắn nhớ một điều, nói thẳng "ghi nhớ ..." trong chat.** Câu có "ghi nhớ", "nhớ giúp", "lưu lại", "nhớ là" được đánh dấu gấp và học ngay lượt đó, không chờ bạn nhắn lại sau lúc nghỉ.
-- **Kiểm Naota học đúng chưa bằng chính `MEMORY.md`.** Vào trang **Tệp tin**, mở `memory/MEMORY.md`. Mỗi dòng là một ký ức. Dòng nào sai thì sửa hoặc xoá ngay đó, nhanh hơn hoàn tác cả một commit.
+- **Kiểm Naota học đúng chưa bằng chính `MEMORY.md`.** Vào trang **Tài liệu**, mở `memory/MEMORY.md`. Mỗi dòng là một ký ức. Dòng nào sai thì sửa hoặc xoá ngay đó, nhanh hơn hoàn tác cả một commit.
 - **Giữ `MEMORY.md` gọn.** File này được nạp vào mọi lượt chat. Quá chừng 150 dòng là lúc nên gộp các ký ức vụn thành một ký ức lớn hơn.
 - **Muốn Wiki tốt thì nói ra nguồn.** Điều chỉ do Naota tự suy ra không được vào Wiki. Bạn khẳng định hoặc dẫn nguồn có tên thì mới được ghi.
-- **Chạy thử vài ngày rồi hãy mở Tự ghi**, nếu brain đã có nhiều ghi chú viết tay và bạn muốn chắc Naota không làm loạn cách đặt tên.
-- **Đổi model việc nền sang model rẻ** ở trang **Models** nếu thấy tự học tốn nhiều hạn mức. Tự học không cần model mạnh nhất.
+- **Để Thử trước vài ngày rồi hãy mở Ghi luôn**, nếu brain đã có nhiều ghi chú viết tay và bạn muốn chắc Naota không làm loạn cách đặt tên.
+- **Đổi model việc nền sang model rẻ** ở trang **Chọn Models** nếu thấy tự học tốn nhiều hạn mức. Tự học không cần model mạnh nhất.
 
 ## Gặp trục trặc
 
 **Đã bật tự học, chat cả buổi mà chẳng thấy học gì.**
-Kiểm lần lượt: chế độ ghi có phải **Tự ghi** không (Chạy thử và Đề xuất đều không tạo file); các lượt chat có đủ nội dung không (chào hỏi, "ok", "cảm ơn" bị bỏ); bạn đã nhắn lại sau một lúc nghỉ chưa (Naota chỉ học khi bạn đang chat); và gói thuê bao có sắp hết hạn mức 5 giờ không (khi đó mẻ tự động chờ tới lúc hạn mức mở lại). Nhật ký học luôn có câu trả lời đúng.
+Kiểm lần lượt: chế độ ghi có phải **Ghi luôn** không (Thử trước và Gợi ý đều không tạo file); các lượt chat có đủ nội dung không (chào hỏi, "ok", "cảm ơn" bị bỏ); bạn đã nhắn lại sau một lúc nghỉ chưa (Naota chỉ học khi bạn đang chat); và gói thuê bao có sắp hết hạn mức 5 giờ không (khi đó mẻ tự động chờ tới lúc hạn mức mở lại). Nhật ký học luôn có câu trả lời đúng.
 
 **Nhật ký ghi đã học mà không thấy file mới.**
 Đọc mục **Bị chặn** ngay trong mục nhật ký đó. Lý do hay gặp: ký ức trùng file đã có nên không đè; note Wiki bị loại vì Naota tự nói mà không có nguồn; note trùng khái niệm đã có; skill trùng tên hoặc `description` dài quá 150 ký tự.
 
-**Bấm Học ngay mà không thấy gì đổi.**
-Đang có một mẻ học hay vòng Curator chạy dở thì lượt mới bị từ chối. Chờ mẻ đó xong (tối đa 240 giây) rồi bấm lại, hoặc bấm **■ Dừng** trước.
+**Bấm Học luôn mà không thấy gì đổi.**
+Đang có một mẻ học hay vòng Curator chạy dở thì lượt mới bị từ chối. Chờ mẻ đó xong (tối đa 240 giây) rồi bấm lại, hoặc bấm **■ Ngưng** trước.
 
 **Bấm Hoàn tác thì báo "Các file học đang bị sửa dở".**
 Bạn đang sửa dở đúng file nằm trong commit học đó. Lưu lại hoặc bỏ chỉnh sửa trước, rồi bấm lại. Naota cố ý không hoàn tác đè lên chỉnh sửa tay của bạn.

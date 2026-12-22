@@ -260,22 +260,22 @@ Die ganze Anleitung steht in [DEPLOY.en.md](../../../DEPLOY.en.md).
 Beim ersten Öffnen führt Sie ein kurzer Einrichtungsassistent durch vier Schritte, in der Sprache Ihres Browsers:
 
 1. **Admin-Konto.** Auf einem öffentlichen Server Pflicht, damit Fremde draußen bleiben.
-2. **Gehirn wählen.** Einmal mit einem Abo anmelden oder einen API-Schlüssel einfügen. Die Karte Claude Code hat einen Schalter **Runs on** (läuft mit): Ihr angemeldetes Abo oder ein Anthropic-API-Schlüssel.
+2. **Gehirn wählen.** Einmal mit einem Abo anmelden oder einen API-Schlüssel einfügen. Die Karte Claude Code hat einen Schalter **Powered by** (läuft mit): Ihr angemeldetes Abo oder ein Anthropic-API-Schlüssel.
 3. **Modell wählen.** Sie können den Anbieter später wechseln und behalten jede Funktion.
 4. **Verbindungen hinzufügen**, wenn Sie möchten. Öffnen Sie **Connections**, wählen Sie einen Dienst und fügen Sie einen Schlüssel ein oder scannen Sie einen QR-Code. Ab dann berichtet NAOTA mit echten Zahlen daraus.
 
 ## Sich zurechtfinden
 
-Die Seiten sind links auf dem Bildschirm in **6 Gruppen** geordnet. Die seltener genutzten (Terminal, Plugins, Integrations, Cookies, Share links) liegen unter **Advanced** im Kontomenü ganz unten. Zu jeder Seite gibt es eine Anleitung in [docs/en/](../../en/README.md).
+Die Seiten sind links auf dem Bildschirm in **6 Gruppen** geordnet. Die seltener genutzten (Terminal, Plugins, Integrations, Saved logins, Geteilte Links) liegen unter **Erweitert** im Kontomenü ganz unten. Zu jeder Seite gibt es eine Anleitung in [docs/en/](../../en/README.md).
 
 | Gruppe | Seiten | Mehr lesen |
 |---|---|---|
-| **Brain** | Brain map, Chat, Files, Self-learning | [Chat und Sprache](../../en/02-chat-and-voice.md) · [Wissensgraph](../../en/03-knowledge-graph.md) · [Sitzungen](../../en/04-sessions.md) · [Dateien](../../en/05-file-manager.md) · [Selbstlernen](../../en/22-self-learning.md) |
-| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [Agenten und Workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Kundengespräche](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) · [Browser](../../en/38-browser.md) |
-| **Work** | Tasks, Office | [Aufgaben](../../en/21-kanban-work.md) · [Wiederkehrende Aufgaben und Erinnerungen](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, Admin channels | [Verbindungen und Geschäftsdaten](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Login-Tresor](../../en/33-login-vault.md) |
-| **System** | Models, Settings, Account | [Modelle und Engines](../../en/10-models-and-engines.md) · [Erste Schritte](../../en/01-getting-started.md) · [Sicherheit und Konten](../../en/14-security-and-accounts.md) · [Verbrauch und Kosten](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Gehirn** | Brain map, Chat, Dateien, Selbstlernen | [Chat und Sprache](../../en/02-chat-and-voice.md) · [Wissensgraph](../../en/03-knowledge-graph.md) · [Sitzungen](../../en/04-sessions.md) · [Dateien](../../en/05-file-manager.md) · [Selbstlernen](../../en/22-self-learning.md) |
+| **Kompetenzen** | Assistants, Team chats, Chatbots, Skills, Web browser | [Agenten und Workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Kundengespräche](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) · [Browser](../../en/38-browser.md) |
+| **Arbeit** | Tasks, Office | [Aufgaben](../../en/21-kanban-work.md) · [Wiederkehrende Aufgaben und Erinnerungen](../../en/08-recurring-jobs.md) |
+| **Verbindungen** | Connections, Naota Store, Admin-Kanäle | [Verbindungen und Geschäftsdaten](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **Erweitert** | Terminal, Plugins, Integrations, Saved logins, Geteilte Links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Login-Tresor](../../en/33-login-vault.md) |
+| **System** | Models, Einstellungen, Konto | [Modelle und Engines](../../en/10-models-and-engines.md) · [Erste Schritte](../../en/01-getting-started.md) · [Sicherheit und Konten](../../en/14-security-and-accounts.md) · [Verbrauch und Kosten](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
 
 Auch interessant: [Second Brain: Gedächtnis, Wiki und INGEST](../../en/13-second-brain.md) · [GitHub-Backup](../../en/18-github-backup.md) · [Aufgaben und Dataview in Notizen](../../en/19-tasks-and-dataview.md) · [Eigene Marke und Domain](../../en/15-branding-and-domains.md) · [Fehlerbehebung](../../en/17-troubleshooting.md)
 
@@ -316,7 +316,7 @@ Eine Sicherheitslücke gefunden? Bitte folgen Sie [SECURITY.md](../../../SECURIT
 
 ## Updates
 
-Drücken Sie in der App auf die Versionsnummer unten links, um **Updates** zu öffnen, dann auf **Update now**. Sie sehen einen Fortschrittsbalken und können zurückgehen, wenn die neue Version Probleme macht. Auf einem VPS: `cd naota && ./update.sh` holt das neue Image und startet neu. Ihre Daten in den Volumes bleiben erhalten.
+Drücken Sie in der App auf die Versionsnummer unten links, um **Updates** zu öffnen, dann auf **Update right away**. Sie sehen einen Fortschrittsbalken und können zurückgehen, wenn die neue Version Probleme macht. Auf einem VPS: `cd naota && ./update.sh` holt das neue Image und startet neu. Ihre Daten in den Volumes bleiben erhalten.
 
 ## Wenn etwas schiefgeht
 
@@ -349,7 +349,7 @@ naota/
 
 | Bereich | Sprachen |
 |---|---|
-| **Antworten von NAOTA** | Jede Sprache. Es antwortet in der Sprache, in der Sie schreiben, oder in der, die Sie in Settings festlegen |
+| **Antworten von NAOTA** | Jede Sprache. Es antwortet in der Sprache, in der Sie schreiben, oder in der, die Sie in Einstellungen festlegen |
 | **Oberfläche und Servermeldungen** | 🇬🇧 English · 🇻🇳 Tiếng Việt, je Gerät gewählt, bis Sie eine festlegen |
 | **Verbindungsliste, Plugins, Startdateien eines neuen Gehirns** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Diese Seite und der Schnellstart** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

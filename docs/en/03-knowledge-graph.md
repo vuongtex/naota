@@ -4,7 +4,7 @@
 
 The knowledge graph draws the notes of a brain as a living web. A glowing dot stands for one Markdown file. A line between two dots is a `[[...]]` wikilink from one note to the other.
 
-Drawing happens on a plain 2D canvas: no WebGL, and nothing is fetched from the internet. Notes without any link still appear. You can replay how the brain grew, and you can turn the whole graph off in Settings.
+Drawing happens on a plain 2D canvas: no WebGL, and nothing is fetched from the internet. Notes without any link still appear. You can replay how the brain grew, and you can turn the whole graph off in Preferences.
 
 Where the notes come from is covered in [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
 
@@ -19,7 +19,7 @@ Where the notes come from is covered in [Second Brain: memory, Wiki, INGEST](13-
 ## Where to find it
 
 1. Open the dashboard. Unless you changed it, the address is `http://<machine-address>:7777`.
-2. In the rail on the left, open the **Brain** group and choose **Brain map**.
+2. In the rail on the left, choose **Brain map** at the top.
 3. The graph fills the centre of the screen.
 
 The graph stops moving while you are on another page or have the note editor open. It starts again when you come back or close the editor.
@@ -28,10 +28,10 @@ If the screen is narrower than 860px, Naota switches to its light layout and goe
 
 ## Switching the graph off and on
 
-1. Go to **System → Settings**.
-2. Open the **Interface & Brain** section.
-3. Look for the **Brain graph** card.
-4. Press **Disable graph** or **Enable graph**.
+1. Go to **Setup → Preferences**.
+2. Open the **Look & brain** section.
+3. Look for the **Brain map** card.
+4. Press **Hide the map** or **Show the map**.
 
 With the graph off, Naota skips building it and opens on **Chat**. The setting is saved on the server, not in the browser.
 
@@ -67,7 +67,7 @@ When the motion settles, Naota zooms so the whole web fits on screen.
 3. Read it, change it or download it.
 4. Close with ✕ or the Esc key, and the graph comes back to life.
 
-A `.md` file can be shown in **Edit** mode or **Source** mode. The toolbar holds:
+A `.md` file can be shown in **Change** mode or **Raw text** mode. The toolbar holds:
 
 | Button | Purpose |
 |---|---|
@@ -116,7 +116,7 @@ You will see something like:
 - **notes**: the number of notes on screen, unlinked ones included.
 - **connections**: how many working wikilinks join those notes.
 
-Instead of the counts you may see **Loading...**, **Error: ...**, or a notice that the graph library failed to load.
+Instead of the counts you may see **One moment...**, **Something broke: ...**, or a notice that the graph library failed to load.
 
 ## Live updates
 
@@ -145,8 +145,8 @@ If that live connection breaks, Naota connects again by itself. A scan every so 
 
 - **Few dots, or none**: make sure the right brain is selected and that its source really holds `.md` files.
 - **The graph library fails to load**: refresh the page. The library comes from the Naota server itself, so this nearly always means the page loaded only partly or the server is not handing out its static files.
-- **The counter says "Error"**: a folder you added may have been moved, or Naota can no longer read it.
-- **Nothing moves**: you may be on another page, have the editor open, be on a narrow screen, or have turned the graph off in Settings.
+- **The counter says "Something broke:"**: a folder you added may have been moved, or Naota can no longer read it.
+- **Nothing moves**: you may be on another page, have the editor open, be on a narrow screen, or have turned the graph off in Preferences.
 - **Naota always opens on Chat**: either the screen is narrow or the graph is switched off.
 - **A new note has no dot yet**: give the live connection a moment to come back, or switch to another brain and back to reload.
 

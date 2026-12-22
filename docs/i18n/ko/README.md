@@ -265,22 +265,22 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 NAOTA를 처음 열면 짧은 설정 안내가 브라우저 언어로 네 단계를 보여 줍니다.
 
 1. **관리자 계정.** 공개 서버에서는 꼭 필요합니다. 모르는 사람이 들어오지 못하게 합니다.
-2. **두뇌 고르기.** 요금제로 한 번 로그인하거나 API 키를 붙여 넣으세요. Claude Code 카드에는 **Runs on**(실행 방식) 스위치가 있어서, 로그인한 요금제와 Anthropic API 키 중 고를 수 있습니다.
+2. **두뇌 고르기.** 요금제로 한 번 로그인하거나 API 키를 붙여 넣으세요. Claude Code 카드에는 **Powered by**(실행 방식) 스위치가 있어서, 로그인한 요금제와 Anthropic API 키 중 고를 수 있습니다.
 3. **모델 고르기.** 나중에 제공자를 바꿔도 기능은 그대로입니다.
 4. **연결 추가**(원할 때). **Connections**(연결)를 열고 서비스를 고른 뒤 키를 붙여 넣거나 QR 코드를 스캔하세요. 그때부터 NAOTA는 거기서 나온 진짜 숫자로 보고합니다.
 
 ## 화면 둘러보기
 
-페이지는 화면 왼쪽에 **6개 그룹**으로 나뉩니다. 덜 쓰는 페이지(Terminal, Plugins, Integrations, Cookies, Share links)는 아래쪽 계정 메뉴의 **Advanced**(고급)에 있습니다. 페이지마다 [docs/en/](../../en/README.md)에 안내서가 있습니다.
+페이지는 화면 왼쪽에 **6개 그룹**으로 나뉩니다. 덜 쓰는 페이지(Command line, Plugins, Integrations, Saved logins, Shared links)는 아래쪽 계정 메뉴의 **Advanced**(고급)에 있습니다. 페이지마다 [docs/en/](../../en/README.md)에 안내서가 있습니다.
 
 | 그룹 | 들어 있는 페이지 | 더 읽기 |
 |---|---|---|
-| **Brain** | Brain map, Chat, Files, Self-learning | [채팅과 음성](../../en/02-chat-and-voice.md) · [지식 그래프](../../en/03-knowledge-graph.md) · [세션](../../en/04-sessions.md) · [파일](../../en/05-file-manager.md) · [스스로 배우기](../../en/22-self-learning.md) |
-| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [에이전트와 워크플로](../../en/07-agents-and-workflows.md) · [챗봇](../../en/25-chatbots.md) · [고객 대화](../../en/28-customer-conversations.md) · [스킬](../../en/06-skills.md) · [브라우저](../../en/38-browser.md) |
-| **Work** | Tasks, Office | [작업](../../en/21-kanban-work.md) · [반복 작업과 알림](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, Admin channels | [연결과 비즈니스 데이터](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [터미널](../../en/27-code-terminal.md) · [플러그인](../../en/20-plugins.md) · [로그인 보관함](../../en/33-login-vault.md) |
-| **System** | Models, Settings, Account | [모델과 엔진](../../en/10-models-and-engines.md) · [시작하기](../../en/01-getting-started.md) · [보안과 계정](../../en/14-security-and-accounts.md) · [사용량과 비용](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Your brain** | Brain map, Chat, Documents, Memory | [채팅과 음성](../../en/02-chat-and-voice.md) · [지식 그래프](../../en/03-knowledge-graph.md) · [세션](../../en/04-sessions.md) · [파일](../../en/05-file-manager.md) · [스스로 배우기](../../en/22-self-learning.md) |
+| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [에이전트와 워크플로](../../en/07-agents-and-workflows.md) · [챗봇](../../en/25-chatbots.md) · [고객 대화](../../en/28-customer-conversations.md) · [스킬](../../en/06-skills.md) · [브라우저](../../en/38-browser.md) |
+| **Jobs** | Tasks, Office | [작업](../../en/21-kanban-work.md) · [반복 작업과 알림](../../en/08-recurring-jobs.md) |
+| **Connections** | Connections, Naota Store, My channels | [연결과 비즈니스 데이터](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [터미널](../../en/27-code-terminal.md) · [플러그인](../../en/20-plugins.md) · [로그인 보관함](../../en/33-login-vault.md) |
+| **Setup** | Models, Preferences, My account | [모델과 엔진](../../en/10-models-and-engines.md) · [시작하기](../../en/01-getting-started.md) · [보안과 계정](../../en/14-security-and-accounts.md) · [사용량과 비용](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
 
 함께 볼 만한 것: [Second Brain: 기억, Wiki, INGEST](../../en/13-second-brain.md) · [GitHub 백업](../../en/18-github-backup.md) · [노트 속 작업과 Dataview](../../en/19-tasks-and-dataview.md) · [브랜딩과 내 도메인](../../en/15-branding-and-domains.md) · [문제 해결](../../en/17-troubleshooting.md)
 
@@ -321,7 +321,7 @@ NAOTA를 처음 열면 짧은 설정 안내가 브라우저 언어로 네 단계
 
 ## 업데이트
 
-앱 왼쪽 아래의 버전 번호를 눌러 **Updates**(업데이트)를 열고 **Update now**(지금 업데이트)를 누르세요. 진행 막대가 보이고, 새 버전에 문제가 있으면 되돌릴 수 있습니다. VPS에서는 `cd naota && ./update.sh`가 새 이미지를 받아 다시 시작합니다. 볼륨 안의 데이터는 그대로 남습니다.
+앱 왼쪽 아래의 버전 번호를 눌러 **Releases**(릴리스)를 열고 **Update right away**(지금 업데이트)를 누르세요. 진행 막대가 보이고, 새 버전에 문제가 있으면 되돌릴 수 있습니다. VPS에서는 `cd naota && ./update.sh`가 새 이미지를 받아 다시 시작합니다. 볼륨 안의 데이터는 그대로 남습니다.
 
 ## 문제가 생겼을 때
 
@@ -354,7 +354,7 @@ naota/
 
 | 부분 | 언어 |
 |---|---|
-| **NAOTA의 답** | 어떤 언어든. 내가 쓴 언어나 Settings에서 정한 언어로 답합니다 |
+| **NAOTA의 답** | 어떤 언어든. 내가 쓴 언어나 Preferences에서 정한 언어로 답합니다 |
 | **화면과 서버 메시지** | 🇬🇧 English · 🇻🇳 Tiếng Việt, 직접 고르기 전까지 기기마다 정해짐 |
 | **연결 목록, 플러그인, 새 두뇌의 시작 파일** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **이 페이지와 빠른 시작** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

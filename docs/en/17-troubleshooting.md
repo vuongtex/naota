@@ -26,14 +26,14 @@ Lots of errors go away after one of these, so do them before you worry:
 | **Port 7777 is taken** and the new version will not start | Stop the old process BEFORE starting again. Windows: run `stop-naota.bat`, or `taskkill /F /PID <pid>` using the PID that holds the port. Docker: `docker compose down` and then `docker compose up -d`. |
 | **Hostinger cannot pull the image** | Make the GHCR package **Public** (on GitHub: the repo, Packages, choose `naota`, Package settings, Visibility = Public). Then let the GitHub Action build finish (the repo's Actions tab) and Deploy again. |
 | A public server opens on the **create-admin screen** | There is no admin yet, so the first person to open the link can make one. Create the account straight away (password of 8 characters or more), or next time set `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD` when deploying and sign in directly. Turn on 2FA once you are in. |
-| **Claude says it is not signed in** (Naota gives no answer) | Connect the Claude "brain" once. In the app, open **Models**, press **Connect Claude** on the Claude Code card, open the link, paste the code if the page gives you one and press **Confirm code**. As a fallback you can run `claude auth login --claudeai` (on Docker, in the App terminal), but that kind of sign-in can expire in the middle of work. |
-| **The Claude token is about to expire, or has expired** | The long-lived Claude token lasts one year. Open **Models**, press **Get a new token** on the Claude Code card and sign in to claude.ai again for another year. |
-| **The Files page fails at "Loading..."** | The server does not have the Files endpoint yet (a 404). **Restart the server** so it loads, then press **Ctrl+Shift+R**. |
+| **Claude says it is not signed in** (Naota gives no answer) | Connect the Claude "brain" once. In the app, open **Models**, press **Link Claude** on the Claude Code card, open the link, paste the code if the page gives you one and press **Send the code**. As a fallback you can run `claude auth login --claudeai` (on Docker, in the App terminal), but that kind of sign-in can expire in the middle of work. |
+| **The Claude token is about to expire, or has expired** | The long-lived Claude token lasts one year. Open **Models**, press **Make a new token** on the Claude Code card and sign in to claude.ai again for another year. |
+| **The Documents page fails at "One moment..."** | The server does not have the Documents endpoint yet (a 404). **Restart the server** so it loads, then press **Ctrl+Shift+R**. |
 | Old conversations show a grey **Image expired** box instead of a picture | That is intended: `attachments/` and `inbox/` are a cache, and files older than 30 days (or beyond the 300MB limit) are cleared. "Old images and files disappear" below explains how to keep them or stop the clearing. |
 | Voice or the microphone will not switch on | Browsers only allow the microphone over **HTTPS** (or on localhost). Opening `http://<ip>:7777` is always blocked. Use an `https://` address (Hostinger `*.hstgr.cloud`, Cloudflare Tunnel, or your own domain with SSL). See [Branding and custom domains](15-branding-and-domains.md). |
 | You updated in the app but **the version number stayed the same** | Give it a little longer. If it still shows the old version, look at the update log: `update.log` in the state folder (`server/update.log` on a normal install, `/data/state/update.log` on Docker), or `docker compose logs`. |
-| **`naota` answers 401** or "invalid token" | The token is wrong or was revoked. Make a new one under **Integrations > API tokens** and run `naota login <address>` again. See [The Naota CLI](24-cli.md). |
-| **`naota task add` or `naota brain ls` answer 403** | Your token is the **chat only** kind. These commands need a **full power** token; make one under Integrations > API tokens. |
+| **`naota` answers 401** or "invalid token" | The token is wrong or was revoked. Make a new one under **Integrations > Existing API tokens** and run `naota login <address>` again. See [The Naota CLI](24-cli.md). |
+| **`naota task add` or `naota brain ls` answer 403** | Your token is the **chat access only** kind. These commands need a **can do everything** token; make one under Integrations > API token to use the CLI. |
 | **`naota up` says it cannot find a Naota install** | It means exactly that: the CLI package does NOT include the server. Set `NAOTA_HOME` to the Naota folder, run the command from inside that folder, or use `naota login <address>` to talk to a Naota running somewhere else. |
 
 Each row is explained in more detail below.
@@ -72,7 +72,7 @@ When Naota runs in public (Docker/VPS/Hostinger) and no admin exists yet, the fi
 
 1. **Set the admin when you deploy (best)**: put the two variables `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD` in the compose file or in `.env`. Opening the app then goes straight to the sign-in screen.
 2. **If you did not set them**: create the account immediately after deploying, with a password of at least 8 characters.
-3. **Once you are in**: switch on two-factor authentication (2FA) on the **Account** page.
+3. **Once you are in**: switch on two-factor authentication (2FA) on the **My account** page.
 
 Security details and setting a password: [Security and accounts](14-security-and-accounts.md).
 
@@ -80,23 +80,23 @@ Security details and setting a password: [Security and accounts](14-security-and
 
 For the Claude engine, Naota runs Claude Code with a **long-lived token** from the Claude Code card. You connect once and it lasts a year, through every restart and update, without being signed out in the middle of work. If Naota does not answer, or says it is not signed in:
 
-1. **From the interface:** open **Models** (in the **System** group of the left rail). The Claude Code card says **○ Not signed in**. Press **Connect Claude** and the app shows a link; open it and sign in to claude.ai. If the page gives you a code, paste it into the box and press **Confirm code** (on a machine with a browser there may be no code, and the card completes on its own after a few seconds). When it is done, the status changes to **● Connected**. **↻ Check again** refreshes the status.
-2. **With a token made on another machine:** run `claude setup-token` on any computer (on Windows this is the way to get a long-lived token, in PowerShell). Then press **Paste a token** on the Claude Code card, paste the token (it starts with `sk-ant-oat01-`) and press **Save token**.
+1. **From the interface:** open **Models** (in the **Setup** group of the left rail). The Claude Code card says **○ Not logged in**. Press **Link Claude** and the app shows a link; open it and sign in to claude.ai. If the page gives you a code, paste it into the box and press **Send the code** (on a machine with a browser there may be no code, and the card completes on its own after a few seconds). When it is done, the status changes to **● Linked**. **↻ Look again** refreshes the status.
+2. **With a token made on another machine:** run `claude setup-token` on any computer (on Windows this is the way to get a long-lived token, in PowerShell). Then press **Paste the token** on the Claude Code card, paste the token (it starts with `sk-ant-oat01-`) and press **Save the token**.
 3. **Fallback with a command:** run `claude auth login --claudeai` once (on Docker, in the **App terminal**), open the link and paste the code. This is the older kind of sign-in and it can run out in the middle of work.
 
-**Connect Claude says "This machine cannot get the token automatically"** (on Windows): update Naota. Since that was fixed, the button does the whole claude.ai sign-in on Windows instead of running `setup-token`.
+**Link Claude says "This machine cannot get the token automatically"** (on Windows): update Naota. Since that was fixed, the button does the whole claude.ai sign-in on Windows instead of running `setup-token`.
 
-**The card says "Claude Code ... is too old"**, or sign-in never completes even though the code was right: the Claude Code on the machine is older than 2.1.126. Press **Connect Claude** and Naota updates it before giving you the link (1 to 2 minutes). If the card says the update failed, open a terminal on the machine that runs Naota (PowerShell on Windows), run `claude update` (if it was installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then press **Connect Claude** again. On the Docker build, update Naota.
+**The card says "Claude Code ... is too old"**, or sign-in never completes even though the code was right: the Claude Code on the machine is older than 2.1.126. Press **Link Claude** and Naota updates it before giving you the link (1 to 2 minutes). If the card says the update failed, open a terminal on the machine that runs Naota (PowerShell on Windows), run `claude update` (if it was installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then press **Link Claude** again. On the Docker build, update Naota.
 
-If a machine still uses the old sign-in, the card shows a **Switch to a long-lived token** button. Press it so work is not interrupted. Naota stores the token, encrypted, in its own settings, so updates do not remove it. See also [Models and engines](10-models-and-engines.md).
+If a machine still uses the old sign-in, the card shows a **Move to a long-lasting token** button. Press it so work is not interrupted. Naota stores the token, encrypted, in its own settings, so updates do not remove it. See also [Models and engines](10-models-and-engines.md).
 
-**The token is about to expire, or has expired.** Anthropic makes each token valid for one year. The Claude Code card always shows the expiry date and turns amber in the last two weeks; from one week before, Naota puts one notice a day in the bell. Press **Get a new token** on the card and sign in to claude.ai again for another year.
+**The token is about to expire, or has expired.** Anthropic makes each token valid for one year. The Claude Code card always shows the expiry date and turns amber in the last two weeks; from one week before, Naota puts one notice a day in the bell. Press **Make a new token** on the card and sign in to claude.ai again for another year.
 
-## The Files page fails at "Loading..."
+## The Documents page fails at "One moment..."
 
-If you open **Files** (in the **Brain** group) and get an error instead of the file list, the server is usually running an older version that has no Files endpoint (a 404). The page tells you this itself: **restart the server** (Windows: `stop-naota.bat` then `start-naota.vbs`) and **reload the page** with Ctrl+Shift+R.
+If you open **Documents** (in the **Your brain** group) and get an error instead of the file list, the server is usually running an older version that has no Documents endpoint (a 404). The page tells you this itself: **restart the server** (Windows: `stop-naota.bat` then `start-naota.vbs`) and **reload the page** with Ctrl+Shift+R.
 
-If it says your session expired (a 401), reload the page and sign in again. The full Files guide is in [File manager](05-file-manager.md).
+If it says your session expired (a 401), reload the page and sign in again. The full Documents guide is in [File manager](05-file-manager.md).
 
 ## Old images and files disappear (the grey "Image expired" box)
 
@@ -128,14 +128,14 @@ If you use GitHub sync: `attachments/` and `inbox/` ARE synced, so whatever is c
 
 Free plans from API providers (Groq most of all) limit **four separate things at once**, and each needs a different reaction. Naota reads the error and sorts it, so the notice in the chat tells you which limit you reached:
 
-- **Tokens per minute, and this one turn is too big.** Naota trims the context itself and sends again. If it still does not fit, choose the **Optimised** level at the top of the Usage page, or ask a shorter question.
+- **Tokens per minute, and this one turn is too big.** Naota trims the context itself and sends again. If it still does not fit, choose the **Optimised** level at the top of the Usage stats page, or ask a shorter question.
 - **Tokens per minute, and the minute is already full.** Earlier turns still count. Naota waits the exact number of seconds the provider gives and sends again. A shorter question does not help.
 - **Requests per minute.** Too many calls too quickly. Wait a moment and ask again.
 - **A DAILY limit** (tokens or requests). Today's allowance is used up, and a shorter question will not help at all. Wait for the next day, switch to another brain for now on the **Models** page, or move to a bigger plan with the provider.
 
 When Naota cannot tell which one it is, it shows the **provider's own error message unchanged** instead of guessing. Putting that exact sentence in a bug report makes it much easier to track down.
 
-To run into this far less: choose the **Optimised** or **Ultra-saving** level at the top of the **Usage** page (new machines start on Ultra-saving). After the first refusal, Naota remembers that account's real limits (as the provider itself states them) and keeps later turns under them, without you setting anything.
+To run into this far less: choose the **Optimised** or **Ultra-saving** level at the top of the **Usage stats** page (new machines start on Ultra-saving). After the first refusal, Naota remembers that account's real limits (as the provider itself states them) and keeps later turns under them, without you setting anything.
 
 ### When the provider trips once, Naota simply asks again
 
@@ -152,9 +152,9 @@ If all three tries fail, Naota shows the provider's error unchanged with the not
 
 It depends on what you want to see:
 
-1. **Naota's background work log**: in the **Work** group on the left rail, open **Tasks**, go to the recurring jobs list and scroll down to **Recent log**. Every time Naota wakes up to do a job it is written here, and you can filter by loop. See [Recurring jobs and reminders](08-recurring-jobs.md).
-2. **The self-learning log**: the **Self-learning** page (in the **Brain** group) has two panels, **What Naota taught itself (latest commit)** and **Learning log**. See [Self-learning](22-self-learning.md).
-3. **The Updates page** (in the **System** group; its title is **Update log**): shows the version you are running and what each release added. There is no separate "Logs" or "Activity log" page any more; the `logs` entry in the rail is this page.
+1. **Naota's background work log**: in the **Jobs** group on the left rail, open **Tasks**, go to the **Repeating** list and scroll down to **Recent log**. Every time Naota wakes up to do a job it is written here, and you can filter by loop. See [Recurring jobs and reminders](08-recurring-jobs.md).
+2. **The self-learning log**: the **Memory** page (in the **Your brain** group) has two panels, **What Naota taught itself (latest commit)** and **What it learned**. See [Self-learning](22-self-learning.md).
+3. **The Releases page** (in the **Setup** group; its title is **Update history**): shows the version you are running and what each release added. There is no separate "Logs" or "Activity log" page any more; the `logs` entry in the rail is this page.
 4. **The server's technical log**, for digging into an error:
    - Windows, running hidden through `start-naota.vbs`: the log is `server\naota.log`.
    - Docker / VPS: `docker compose logs naota` (add `-f` to keep watching: `docker compose logs -f`).
@@ -165,17 +165,17 @@ It depends on what you want to see:
 
 ### Do I lose data when I update?
 
-Not on Docker. All notes, brains, settings and even the Claude login token are kept in **Docker volumes** (`naota-data`, `claude-auth`), separate from the image. An update (pressing **⬆ Update now** on the **Updates** page, a Redeploy on Hostinger, or `./update.sh` on a VPS) replaces the image but leaves the volumes alone, so **nothing** is lost. On a direct install the data lives in the repo's `brains/` folder, which `git pull` does not delete either.
+Not on Docker. All notes, brains, settings and even the Claude login token are kept in **Docker volumes** (`naota-data`, `claude-auth`), separate from the image. An update (pressing **⬆ Update right away** on the **Releases** page, a Redeploy on Hostinger, or `./update.sh` on a VPS) replaces the image but leaves the volumes alone, so **nothing** is lost. On a direct install the data lives in the repo's `brains/` folder, which `git pull` does not delete either.
 
 ### How does updating from the app work?
 
-Open **System → Settings → Updates**. The **NAOTA** card shows the version you run and checks GitHub for a newer one. If there is one, the status line says **🆕 New version available** with a **What's new** panel, and the **⬆ Update now** button appears when your setup allows it. Press it and confirm. The app then goes through the 6 steps on the progress bar (Prepare, Download code, Install libraries, Restart, Health check, Done) and reloads the page. If the new version is broken, Naota **goes back to the old one by itself** and shows **↩ The new build failed, rolled back**. Under the card is a timeline of released versions.
+Open **Setup → Preferences → New versions**. The **NAOTA** card shows the version you run and checks GitHub for a newer one. If there is one, the status line says **🆕 A new version is out** with a **New in this version:** panel, and the **⬆ Update right away** button appears when your setup allows it. Press it and confirm. The app then goes through the 6 steps on the progress bar (Getting ready, Getting the new code, Setting up libraries, Starting up again, Making sure it runs, All finished) and reloads the page. If the new version is broken, Naota **goes back to the old one by itself** and shows **↩ The new version broke, so Naota went back to the previous one**. Under the card is a timeline of released versions.
 
 A direct install (Windows, Linux, macOS) can always update itself. The Docker build only updates in place when the **Watchtower** container is running.
 
 Watchtower **is included by default** in both the VPS compose file and the Hostinger one, so a new install has the button. If it is missing, the stack was started from an older compose file: Watchtower used to be under `profiles: ["update"]` (which `docker compose up -d` does not start), and the Hostinger stack did not include it. The fix is to get the new compose file and bring the stack up again. On a VPS, run `curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml` and then `docker compose up -d --pull always`; on Hostinger, press **Redeploy** in Docker Manager. Not ready to replace the file? `docker compose --profile update up -d` starts Watchtower on its own. The Updates panel tells you which situation your machine is in.
 
-**The stack says "Partially running" after you changed the compose file**: nearly always the `<name>-watchtower` container cannot reach the host's Docker socket (this has happened on Hostinger). The Naota app itself is fine: it is a separate container and keeps running. You only lose the "Update now" button and go back to using Redeploy. The real reason is in the log: `docker logs naota-watchtower`.
+**The stack says "Partially running" after you changed the compose file**: nearly always the `<name>-watchtower` container cannot reach the host's Docker socket (this has happened on Hostinger). The Naota app itself is fine: it is a separate container and keeps running. You only lose the "Update right away" button and go back to using Redeploy. The real reason is in the log: `docker logs naota-watchtower`.
 
 **After an update the domain gives 404 and the Naota container is gone from Docker**: Watchtower stops Naota, removes the old container and only then creates the new one. On a VPS with a slow disk, removing can take longer than Watchtower's time limit (the `naota-watchtower` log shows `Failed to remove container ... context deadline exceeded`). Watchtower then gives up without creating the new container, while Docker still finishes removing the old one. Since the release that added the `naota-guard` container, this repairs itself: when Naota has been missing or half-stopped for 2 minutes, `naota-guard` creates it again (on the new version) or starts it again; `docker logs naota-guard` shows what it did. A machine without `naota-guard` needs one **Redeploy** (on a VPS: get the new compose file as above, then `docker compose up -d --pull always`), which brings back Naota and adds `naota-guard` for the future. Data is in the volumes, so nothing is lost.
 
@@ -192,7 +192,7 @@ Watchtower **is included by default** in both the VPS compose file and the Hosti
 Yes. Naota keeps several brains in the `brains/` folder. From the brain dropdown in the interface you can:
 
 1. Make a new brain: press the add-brain button and give it a name when asked.
-2. Switch brains: choose another one in the dropdown; the Files page, the graph and the memory all follow the selected brain.
+2. Switch brains: choose another one in the dropdown; the Documents page, the graph and the memory all follow the selected brain.
 3. Delete a brain: select it and press the delete button. To guard against accidents, you have to **type the brain's name exactly** to confirm. The **default brain** cannot be deleted.
 
 More in [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
@@ -227,4 +227,4 @@ Browsers only allow the microphone over **HTTPS** (except on localhost). Opening
 1. Get the server log (see "Where to find the logs" above) to find the exact error.
 2. Try, in this order: restart the server, then Ctrl+Shift+R.
 3. Check that the environment variables in `.env` are right; see [.env configuration](16-env-configuration.md).
-4. Check that the "brain" is still signed in (on **Models**, the card of the engine you use must say **● Connected**).
+4. Check that the "brain" is still signed in (on **Models**, the card of the engine you use must say **● Linked**).

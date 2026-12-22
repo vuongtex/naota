@@ -20,7 +20,7 @@ The real copy is `skills/<slug>/SKILL.md`. That is what the dashboard shows and 
 
 ## Rules for `description` (read this before making a skill)
 
-People often get stuck here without knowing why. When you press **💾 Save**, the server checks `description` and **will not save** the skill if either rule is broken:
+People often get stuck here without knowing why. When you press **💾 Save changes**, the server checks `description` and **will not save** the skill if either rule is broken:
 
 **1. No more than 1,024 characters** (the Agent Skills standard; the limit used to be 150). Naota reads the whole description when looking for a skill, so only text past the limit is ignored. Skills from Anthropic or another store that follow this standard work without changes.
 
@@ -70,7 +70,7 @@ What to do: switch off the skills you do not use, so the 20 places in the router
 
 Naota has two kinds of skill:
 
-- **System skills** (cards marked "system"): the standard NAOTA abilities, seven at the moment:
+- **System skills** (cards marked "Built-in"): the standard NAOTA abilities, seven at the moment:
 
   | Slug | What it does |
   |---|---|
@@ -85,7 +85,7 @@ Naota has two kinds of skill:
   The originals sit in the app's installation folder, not in the brain. So they **exist in every brain** and **are updated whenever you update NAOTA**. You cannot delete them from the dashboard (deleting the files by hand just makes them come back at the next start). To stop using one, **switch it off** like any other skill; that choice survives every update.
 - **Your own skills**: made with + Skill, through chat, imported from a `.zip`, or suggested by the Self-learning page. They are part of the brain's data, so a different brain means a different set of skills, and app updates never touch them.
 
-You can still **Edit** a system skill. Once you do, the copy in the brain is yours: Naota keeps your changes and no longer updates over them. To go back to the standard version with automatic updates, delete that skill's folder from the brain's `skills/` (on the Files page) and restart; the latest system version is installed fresh.
+You can still **Change** a system skill. Once you do, the copy in the brain is yours: Naota keeps your changes and no longer updates over them. To go back to the standard version with automatic updates, delete that skill's folder from the brain's `skills/` (on the Files page) and restart; the latest system version is installed fresh.
 
 ## Skill or Plugin?
 
@@ -102,29 +102,29 @@ How to decide: when you need **instructions** for using tools that already exist
 
 ## How to get there
 
-Open the dashboard (port 7777 by default). In the left rail, open the **Capabilities** group and click **Skills**.
+Open the dashboard (port 7777 by default). In the left rail, open the **Your team** group and click **Know-how**.
 
-The page title is **Skills**, with a status line like "3/5 enabled · source `skills/`". It tells you how many skills are switched on out of the total, and reminds you that they come from the current brain's `skills/` folder.
+The page title is **Know-how**, with a status line like "3/5 enabled · source `skills/`". It tells you how many skills are switched on out of the total, and reminds you that they come from the current brain's `skills/` folder.
 
-To the right of the title are two buttons: **⤒ Import** (bring in a skill package from outside) and **+ Skill** (make a new one).
+To the right of the title are two buttons: **Bring in a pack** (bring in a skill package from outside) and **+ Make a skill** (make a new one).
 
-If the brain has no skills yet, the page says "This brain has no skills. Click + Skill to create one (saved into `skills/` and grouped)".
+If the brain has no skills yet, the page says "This brain has no skills yet. Press + Skill to make your first; it saves into skills/ and lands in a group by itself.".
 
-## How the Skills page is laid out
+## How the Know-how page is laid out
 
 Once there are skills, the page has two parts:
 
-- **Groups (left column):** first **All**, then every group in alphabetical order, each with the number of skills in it. Click a group to show only its skills.
-- **Skill list (right):** at the top, the current group's title, how many skills are shown, and a **Find a skill…** box. Below that, the skill cards.
+- **Groups (left column):** first **Show all**, then every group in alphabetical order, each with the number of skills in it. Click a group to show only its skills.
+- **Skill list (right):** at the top, the current group's title, how many skills are shown, and a **Search skills…** box. Below that, the skill cards.
 
 Each card shows:
 
 1. A tick box at the start for switching it on or off.
-2. The skill name (with a 🧩 icon). System skills also have a **system** badge.
+2. The skill name (with a 🧩 icon). System skills also have a **Built-in** badge.
 3. The `description` line.
 4. A last line: 📂 group name · slug. Skills that come from the `.agents` folder add a ".agents" note. Usage information ends the line (see below).
 
-Switched-off skills look faded. Pointing at a card shows its buttons on the right: **Edit**, **⤓ Export**, **Delete**. **System** skills only have **Edit** (they cannot be exported or deleted). On screens narrower than 860px, the buttons always show at the bottom of the card, because a phone cannot hover.
+Switched-off skills look faded. Pointing at a card shows its buttons on the right: **Change**, **⤓ Save as .zip**, **Remove**. **Built-in** skills only have **Change** (they cannot be exported or deleted). On screens narrower than 860px, the buttons always show at the bottom of the card, because a phone cannot hover.
 
 ### "used N times" and "no usage seen"
 
@@ -139,11 +139,11 @@ The numbers are kept in `Naota/skill-usage.json` in the brain, apart from `SKILL
 
 ## Searching for a skill
 
-Type in the **Find a skill…** box above the list. The list filters as you type, matching your words against the name, description and slug. The search works inside the group you have selected: with a particular group open, it only searches that group. Click **All** first to search everything.
+Type in the **Search skills…** box above the list. The list filters as you type, matching your words against the name, description and slug. The search works inside the group you have selected: with a particular group open, it only searches that group. Click **Show all** first to search everything.
 
 ## Switching one skill on or off
 
-1. Open the **Skills** page.
+1. Open the **Know-how** page.
 2. Find the skill.
 3. Click the tick box at the start of its card. Ticked means on, empty means off.
 
@@ -155,22 +155,22 @@ If something goes wrong, Naota tells you the state could not be changed and why.
 
 ## Adding a skill, step by step
 
-1. On the **Skills** page, press **+ Skill**.
+1. On the **Know-how** page, press **+ Make a skill**.
 2. Fill in the form:
-   - **Skill name**: something easy to remember, such as "Write sales emails".
-   - **Group**: type a group name, such as "Marketing". The box suggests groups you already use; click one to stay consistent. Do not leave it empty, or the skill goes to "Chung".
-   - **Description (decides when the skill activates)**: one sentence saying what the skill does, **no longer than 1,024 characters**, and not starting with "Activate when..." (see the rules for `description` above). If you break the rules, the server refuses and nothing is saved.
-   - **Content (SKILL.md, the instructions for the AI)**: write the detailed instructions the AI should follow (steps, templates, rules). This is also where the `## When to use` section with full trigger examples belongs. If you leave it empty, Naota writes a minimal body from the name and description.
-3. Press **💾 Save**. To give up, press **Cancel**.
+   - **What the skill is called**: something easy to remember, such as "Write sales emails".
+   - **By group**: type a group name, such as "Marketing". The box suggests groups you already use; click one to stay consistent. Do not leave it empty, or the skill goes to "Chung".
+   - **About**: one sentence saying what the skill does, **no longer than 1,024 characters**, and not starting with "Activate when..." (see the rules for `description` above). If you break the rules, the server refuses and nothing is saved.
+   - **Guide text**: write the detailed instructions the AI should follow (steps, templates, rules). This is also where the `## When to use` section with full trigger examples belongs. If you leave it empty, Naota writes a minimal body from the name and description.
+3. Press **💾 Save changes**. To give up, press **Cancel**.
 
 When you save, Naota makes the **slug** from the name: lower case, Vietnamese accents removed, spaces turned into hyphens ("Viết email" becomes `viet-email`). A plain ASCII slug without accents makes loading the skill more reliable on every engine. The `skills/<slug>/SKILL.md` folder is created for you; you never make files by hand.
 
 ## Editing a skill
 
-1. Point at the skill's card and press **Edit**.
+1. Point at the skill's card and press **Change**.
 2. The form opens with what the skill holds now (name, group, description, SKILL.md content).
 3. Change what you need.
-4. Press **💾 Save**.
+4. Press **💾 Save changes**.
 
 Editing keeps the slug and the folder and only rewrites `SKILL.md`. This is where you sharpen `description` so the skill fires more accurately, or add a step to its instructions.
 
@@ -178,28 +178,28 @@ If the skill was **switched off**, it stays off after you save; Naota does not s
 
 ## Moving a skill to another group
 
-The easiest way is to press **Edit**, change the **Group** box and press **💾 Save**. The group is just a label in the frontmatter. Changing it only moves the skill to another place in the group column; it does not change whether the skill gets loaded.
+The easiest way is to press **Change**, change the **By group** box and press **💾 Save changes**. The group is just a label in the frontmatter. Changing it only moves the skill to another place in the group column; it does not change whether the skill gets loaded.
 
 ## Deleting a skill
 
-1. Point at the skill's card and press **Delete**.
-2. Naota asks you to confirm: `Delete skill "<name>"? The whole skills/<slug> folder will be removed.`
+1. Point at the skill's card and press **Remove**.
+2. Naota asks you to confirm: `Delete the skill "<name>"? Its skills/<slug> folder will be deleted as well.`
 3. Agree, and it is deleted.
 
-This cannot be undone: the whole skill folder is removed from disk, with no recycle bin. If you only want to stop using it for a while, **switch it off** instead. System skills have no Delete button.
+This cannot be undone: the whole skill folder is removed from disk, with no recycle bin. If you only want to stop using it for a while, **switch it off** instead. System skills have no Remove button.
 
 ## Exporting and importing skills
 
-- **⤓ Export** (on each skill card) downloads that skill as a `.zip` you can give to someone else. **System** skills do not have it, since every brain already has them.
-- **⤒ Import** (at the top of the page, beside + Skill) lets you choose a file to bring into the selected brain. It takes a `.zip` (a Naota package), a single `.md`, or a Claude `.skill` package (Naota finds the `SKILL.md` inside and puts it in the right place). Naota first asks: "If an agent/skill/workflow with the SAME NAME exists, OVERWRITE it with the new one?" Press OK to overwrite, or Cancel to keep the existing ones and only add what is missing. Afterwards Naota lists what was imported and what was skipped.
+- **⤓ Save as .zip** (on each skill card) downloads that skill as a `.zip` you can give to someone else. **Built-in** skills do not have it, since every brain already has them.
+- **Bring in a pack** (at the top of the page, beside + Make a skill) lets you choose a file to bring into the selected brain. It takes a `.zip` (a Naota package), a single `.md`, or a Claude `.skill` package (Naota finds the `SKILL.md` inside and puts it in the right place). Naota first asks: "If an agent/skill/workflow with the SAME NAME exists, OVERWRITE it with the new one?" Press OK to overwrite, or Cancel to keep the existing ones and only add what is missing. Afterwards Naota lists what was imported and what was skipped.
 
 A skill is a set of instructions the AI will follow, so only import packages from people you trust. How to package skills together with what they depend on is explained in [Agents & Workflows](07-agents-and-workflows.md).
 
-## The Recommended tab in the Naota Store
+## The Suggested tab in the Naota Store
 
-The first tab of the **Naota Store** is **Recommended**. It holds skills copied **exactly as written** from the author's own GitHub repo (for example Remotion's official skills, or Lemo-Opuscar for short films made with code). Nothing is translated or changed, so you read exactly the author's words.
+The first tab of the **Naota Store** is **Suggested**. It holds skills copied **exactly as written** from the author's own GitHub repo (for example Remotion's official skills, or Lemo-Opuscar for short films made with code). Nothing is translated or changed, so you read exactly the author's words.
 
-- Every card has an **Updated from the author** line that links to the GitHub repo and shows the date the newest version was taken.
+- Every card has an **Follows the author's updates** line that links to the GitHub repo and shows the date the newest version was taken.
 - Once a day the store compares them with the original repo. When the author changes a skill, the pack gets a new version, Naota tells you through the bell, and you press **Update** (with the usual confirmation screen).
 - Any skill you edited yourself is kept on update and never overwritten.
 - When a skill comes with its own files (`scripts/`, `references/`...), Naota gives the model the skill's folder when it loads the skill, so it can find those files.
@@ -218,17 +218,17 @@ On the **Assistants** page, when you create or edit an agent, there is a **Skill
 
 | What you see | What it means or does |
 |---|---|
-| **⤒ Import** | Brings a `.zip` / `.md` / `.skill` package into the selected brain |
-| **+ Skill** | Opens the form for a new skill |
+| **Bring in a pack** | Brings a `.zip` / `.md` / `.skill` package into the selected brain |
+| **+ Make a skill** | Opens the form for a new skill |
 | Tick box on the card | Ticked = on; empty = off (moved into or out of `.disabled`) |
-| **Edit** | Opens the editing form |
-| **⤓ Export** | Downloads the skill as a `.zip` to share (not on system skills) |
-| **Delete** | Removes the whole skill folder (asks first; not on system skills) |
-| **💾 Save** | Saves the skill (new or changed) |
+| **Change** | Opens the editing form |
+| **⤓ Save as .zip** | Downloads the skill as a `.zip` to share (not on system skills) |
+| **Remove** | Removes the whole skill folder (asks first; not on system skills) |
+| **💾 Save changes** | Saves the skill (new or changed) |
 | **Cancel** | Closes the form without saving |
-| The **Find a skill…** box | Filters by name, description and slug |
-| The **Group** column / **All** | Shows only one group's skills, or all of them |
-| The **system** badge | A skill that comes with the app and is in every brain; it can be switched off but not deleted |
+| The **Search skills…** box | Filters by name, description and slug |
+| The **By group** column / **Show all** | Shows only one group's skills, or all of them |
+| The **Built-in** badge | A skill that comes with the app and is in every brain; it can be switched off but not deleted |
 | A faded card | The skill is switched off |
 | The "x/y enabled" line | x skills are on out of y |
 | "used N times, last on …" | The skill was loaded through `naota_use_skill` N times |
@@ -240,20 +240,20 @@ On the **Assistants** page, when you create or edit an agent, there is a **Skill
 - Put long examples and lists of situations in `## When to use` in the body. Naota reads that section too when looking for a skill.
 - Make each skill do one clear job. A skill that tries to cover too much fires on the wrong requests; it is easier to split it and keep the parts in one group.
 - Switch on as many skills as you like: the router names every one of them, and on each turn only the few that fit are sent with their full description.
-- Keep group names consistent. In the **Group** box, pick a suggestion rather than inventing a new name, so the group column does not split into many small groups.
+- Keep group names consistent. In the **By group** box, pick a suggestion rather than inventing a new name, so the group column does not split into many small groups.
 - When you are not sure about a skill, make it and **switch it off** when you are not using it, instead of deleting it and making it again.
 - When you need to be sure a particular skill is used, call it yourself with `/slug` rather than hoping it fires.
 
 ## Common problems
 
-- **You pressed 💾 Save but the skill is not in the list:** most likely `description` broke a rule (over 1,024 characters, or starting with "Activate when..."). The server refused to save, and the page just went back to the list without showing the error. Press **+ Skill** again, keep the description under 1,024 characters, drop the empty opening and save again.
+- **You pressed 💾 Save changes but the skill is not in the list:** most likely `description` broke a rule (over 1,024 characters, or starting with "Activate when..."). The server refused to save, and the page just went back to the list without showing the error. Press **+ Skill** again, keep the description under 1,024 characters, drop the empty opening and save again.
 - **You made a skill but Naota never uses it:** check three things in this order. First, is it **switched on** (the card is not faded and the box is ticked)? Second, does `description` clearly say what the skill does? Third, are more than 20 skills switched on in the brain? If so, yours may be outside the router; switch some others off, or call it yourself with `/slug`.
 - **The list is empty although you made skills:** check that you are in the right brain. Skills come from the selected brain's `skills/`, so a different brain shows a different list.
 - **Switching on or off says the state could not be changed:** usually a folder permission problem or a locked folder. See [Troubleshooting & FAQ](17-troubleshooting.md).
 - **A skill says "no usage seen" although you know it is used:** that is expected. Naota only counts loads through `naota_use_skill`; Claude Code's native loading is not counted. Do not delete a skill because of that label.
-- **A skill card has no Delete button:** it is a system skill. Switch it off if you do not want it.
+- **A skill card has no Remove button:** it is a system skill. Switch it off if you do not want it.
 - **You deleted a skill by mistake:** deleting is final and cannot be undone from the dashboard. Next time, switch a skill off instead of deleting it when you only want a break from it.
-- **The skill landed in "Chung":** the Group box was empty when you saved. Press **Edit** and fill it in.
+- **The skill landed in "Chung":** the By group box was empty when you saved. Press **Change** and fill it in.
 
 ## See also
 

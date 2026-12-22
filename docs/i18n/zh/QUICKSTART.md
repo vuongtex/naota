@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. 按 **Deploy**，等 1 到 3 分钟。然后点 **Open** 按钮（或打开 `https://<DOMAIN_NAME>`）就能进入应用。
 5. 第一个画面会让你创建管理员账号。之后在容器终端里给 Claude Code 登录一次：`claude auth login --claudeai`。
 
-如果 VPS 装的是 **Ubuntu 26**，或者是没有 Hostinger Traefik 的纯净系统，同样粘贴这个地址，`DOMAIN_NAME` 想留空也可以。这时 **Open** 会带你去 `https://naota.srvXXXX.hstgr.cloud` 或 `https://srvXXXX.hstgr.cloud`，**Settings → Domain** 会告诉你这个地址什么时候可以访问。只要 80 和 443 端口空着，stack 里的 `naota-gateway` 容器就会为 `DOMAIN_NAME` 拿到 HTTPS 证书，所以请在防火墙里把这两个端口都打开。
+如果 VPS 装的是 **Ubuntu 26**，或者是没有 Hostinger Traefik 的纯净系统，同样粘贴这个地址，`DOMAIN_NAME` 想留空也可以。这时 **Open** 会带你去 `https://naota.srvXXXX.hstgr.cloud` 或 `https://srvXXXX.hstgr.cloud`，**Preferences → Domain** 会告诉你这个地址什么时候可以访问。只要 80 和 443 端口空着，stack 里的 `naota-gateway` 容器就会为 `DOMAIN_NAME` 拿到 HTTPS 证书，所以请在防火墙里把这两个端口都打开。
 
-更新：在应用的 Updates 页面点 **⬆ Update now**，或在 Docker Manager 里点 **Redeploy**（镜像是 `:latest`，并设置了 `pull_policy: always`）。两种方式下，大脑的数据都留在它的 volume 里。
+更新：在应用的 Releases 页面点 **⬆ Update right away**，或在 Docker Manager 里点 **Redeploy**（镜像是 `:latest`，并设置了 `pull_policy: always`）。两种方式下，大脑的数据都留在它的 volume 里。
 
 ## 方式 2 - 在任意电脑或 VPS 上用 Docker
 
@@ -77,8 +77,8 @@ docker compose -f docker-compose.yml up -d
 
 - 在 **Models** 页面**选择引擎和模型**（Claude Code、ChatGPT/Codex、Antigravity CLI、OpenRouter、OpenAI、Google Gemini、Anthropic API、Groq、DeepSeek、Ollama）。
 - 在 **Connections** 页面**接入你的数据**（POS、广告、日历、Zalo...），让汇报用上真实数字。参见 [docs/09](../../en/09-connections-and-business-data.md)。
-- 在 **Self-learning** 页面**把大脑备份到 GitHub**，数据就不会丢。参见 [docs/18](../../en/18-github-backup.md)。
-- 在 **Usage** 页面**留意 token 用量**。参见 [docs/23](../../en/23-usage-and-cost.md)。
+- 在 **Memory** 页面**把大脑备份到 GitHub**，数据就不会丢。参见 [docs/18](../../en/18-github-backup.md)。
+- 在 **Preferences** 的 **Amount used** 标签页**留意 token 用量**。参见 [docs/23](../../en/23-usage-and-cost.md)。
 
 ## 全部指南
 

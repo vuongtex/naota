@@ -20,20 +20,20 @@ Mỗi việc là một dòng markdown bình thường:
 - [x] Duyệt mẫu bao bì mới
 ```
 
-Trước kia các ô này chỉ để nhìn. Muốn tick phải mở chế độ Nguồn rồi tự đổi `[ ]` thành `[x]`. Bây giờ chỉ cần bấm vào ô vuông. Dấu tick hiện ra, chữ bị gạch ngang, và **file được lưu luôn**. Không phải bấm nút 💾 Lưu.
+Trước kia các ô này chỉ để nhìn. Muốn tick phải mở chế độ Mã gốc rồi tự đổi `[ ]` thành `[x]`. Bây giờ chỉ cần bấm vào ô vuông. Dấu tick hiện ra, chữ bị gạch ngang, và **file được lưu luôn**. Không phải bấm nút 💾 Lưu.
 
 ### Bấm tick được ở những chỗ nào
 
 | Chỗ | Bấm được không |
 |---|---|
-| **Trang Tệp tin** (nhóm **Bộ não** ở thanh bên trái), mở file `.md` ở chế độ **Sửa** (bản đã render, là chế độ mặc định) | Được, tick xong tự lưu |
-| **Khung sửa file mở ra từ chat** (bấm vào link file trong câu trả lời của Naota) | Được, giống hệt trang Tệp tin |
+| **Trang Tài liệu** (mục **Kiến thức** ở thanh bên trái), mở file `.md` ở chế độ **Chỉnh** (bản đã render, là chế độ mặc định) | Được, tick xong tự lưu |
+| **Khung sửa file mở ra từ chat** (bấm vào link file trong câu trả lời của Naota) | Được, giống hệt trang Tài liệu |
 | **Tin nhắn trong chat** | Không. Tin chat không gắn với file nào nên không có chỗ để ghi |
 | **Kết quả của khối dataview** | Được. Naota ghi thẳng vào file gốc chứa việc đó (xem Phần 2) |
 
 ### Gõ việc nhanh nhờ menu gợi ý
 
-Ở chế độ **Sửa**, Naota có một menu gợi ý giống plugin Tasks, nhưng ít mục hơn cho dễ dùng:
+Ở chế độ **Chỉnh**, Naota có một menu gợi ý giống plugin Tasks, nhưng ít mục hơn cho dễ dùng:
 
 1. Đầu dòng gõ `- [ ]` rồi **bấm phím cách**. Dòng đó thành việc thật, có ô tick. Nếu đang ở trong danh sách gạch đầu dòng thì chỉ cần gõ `[ ]` rồi bấm cách.
 2. Đặt con trỏ ở **cuối dòng việc** rồi bấm phím cách. Menu hiện 6 mục: 📅 hạn chót, ⏳ ngày dự kiến, 🛫 ngày bắt đầu, và 3 mức ưu tiên ⏫🔼🔽.
@@ -170,13 +170,13 @@ Mỗi dòng là một điều kiện. Các dòng cộng với nhau theo kiểu V
 
 Gặp dòng chưa hiểu (ví dụ `filter by function`), khối hiện cảnh báo nói rõ dòng nào bị bỏ qua. Các dòng khác vẫn chạy.
 
-### Nút "+ Việc": thêm việc ngay trên khối
+### Nút "+ Thêm việc": thêm việc ngay trên khối
 
-Khối nào ra danh sách việc (` ```tasks ` hoặc `TASK`) cũng có nút **+ Việc** ở góc phải phía trên. Bấm vào sẽ hiện ô gõ nội dung và ô chọn hạn (không bắt buộc). Bấm Enter hoặc nút Thêm là xong.
+Khối nào ra danh sách việc (` ```tasks ` hoặc `TASK`) cũng có nút **+ Thêm việc** ở góc phải phía trên. Bấm vào sẽ hiện ô gõ nội dung và ô chọn hạn (không bắt buộc). Bấm Enter hoặc nút Thêm là xong.
 
 Việc mới được ghi vào file **`Task Inbox.md`** trong thư mục dashboard của brain. Nếu bạn chọn ngày thì có thêm `📅 hạn`. Mọi khối trên trang tự làm mới ngay. Hãy coi Task Inbox như hộp thư việc: ghi nhanh vào đó, lúc rảnh thì chuyển về đúng sổ Daily hoặc Weekly.
 
-File này **chỉ sinh ra ở lần đầu bạn thêm việc**. Không bao giờ bấm "+ Việc" thì file không có, nên thư mục Dashboard không bị một file rỗng nằm đó.
+File này **chỉ sinh ra ở lần đầu bạn thêm việc**. Không bao giờ bấm "+ Thêm việc" thì file không có, nên thư mục Dashboard không bị một file rỗng nằm đó.
 
 Naota **tự tìm** thư mục dashboard chứ không cố định một tên. Thư mục cấp 1 nào của brain tên là `dashboard` thì được chọn. Không phân biệt hoa thường, và được có số thứ tự phía trước như `00 - Dashboard`, `01 - dashboard`, `02_Dashboard`. Chỉ khi brain chưa có thư mục nào như vậy, Naota mới tạo `00 - Dashboard`.
 
@@ -184,7 +184,7 @@ Naota **tự tìm** thư mục dashboard chứ không cố định một tên. T
 
 Thư mục dashboard thuộc cấu trúc chuẩn của brain. Brain mới có sẵn `00 - Dashboard` và một file mẫu là `Dashboard.md`. File này chứa các khối tasks: việc quá hạn, việc hôm nay, việc sắp tới, việc chưa có hạn. Brain cũ chưa có thì banner cấu trúc vault có nút để tạo thêm. File mẫu chỉ tạo khi chưa có. Bạn sửa gì, Naota giữ nguyên.
 
-`Task Inbox.md` **không** thuộc bộ file mẫu. Nó chỉ xuất hiện khi bạn bấm "+ Việc" lần đầu. Brain cũ đã có file này mà bạn không dùng thì cứ xoá, Naota sẽ không tạo lại.
+`Task Inbox.md` **không** thuộc bộ file mẫu. Nó chỉ xuất hiện khi bạn bấm "+ Thêm việc" lần đầu. Brain cũ đã có file này mà bạn không dùng thì cứ xoá, Naota sẽ không tạo lại.
 
 ### Những gì chưa có
 
@@ -213,8 +213,8 @@ Giới hạn hiện có:
 
 ## Gặp trục trặc
 
-- **Bấm ô tick không được.** Xem bạn đang ở chế độ **Sửa** (bản render) hay **Nguồn**. Trong chat thì ô tick vốn chỉ để xem. Nếu vẫn không được, có thể server đang chạy bản cũ: cập nhật rồi tải lại trang (Ctrl+Shift+R).
-- **Khối dataview cứ hiện "Đang chạy truy vấn…".** Server bản cũ chưa có API `/files/mdindex`. Cập nhật Naota rồi khởi động lại server.
+- **Bấm ô tick không được.** Xem bạn đang ở chế độ **Chỉnh** (bản render) hay **Mã gốc**. Trong chat thì ô tick vốn chỉ để xem. Nếu vẫn không được, có thể server đang chạy bản cũ: cập nhật rồi tải lại trang (Ctrl+Shift+R).
+- **Khối dataview cứ hiện "Đang lấy dữ liệu…".** Server bản cũ chưa có API `/files/mdindex`. Cập nhật Naota rồi khởi động lại server.
 - **Kết quả trống dù chắc chắn có việc.** Xem lại `FROM`. Tên thư mục phải đúng từng chữ, có dấu, có số thứ tự (viết `"05 - Việc"`, đừng viết `"Việc"`). Tag phải có dấu `#`.
 - **Hiện "File đã thay đổi - tải lại rồi tick lại".** File gốc vừa bị sửa ở chỗ khác, do bạn hoặc do Naota. Tải lại trang để khối chạy lại với dữ liệu mới, rồi tick lại.
 

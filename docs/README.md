@@ -6,26 +6,26 @@
 
 > Lần đầu dùng? Đọc phần [Cài đặt trong README](i18n/vi/README.md#-cài-đặt) trước, sau đó sang trang [01 - Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md).
 
-Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ não · Năng lực · Việc · Kết nối · Hệ thống. Mục lục bên dưới cũng chia theo cách đó.
+Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ não của bạn · Đội ngũ · Công việc · Các kết nối · Cấu hình. Mục lục bên dưới cũng chia theo cách đó.
 
 ## Mục lục
 
 ### Bước đầu tiên
 
-- [01 - Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md): tạo tài khoản quản trị, đăng nhập bộ não, chọn engine và model, trang Cài đặt.
+- [01 - Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md): tạo tài khoản quản trị, đăng nhập bộ não, chọn engine và model, trang Tuỳ chỉnh.
 
-### Việc dùng mỗi ngày (nhóm Trợ lý và Bộ não)
+### Việc dùng mỗi ngày (nhóm Trợ lý và Bộ não của bạn)
 
 - [02 - Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md): chat, nói không cần tay, lệnh bắt đầu bằng dấu gạch chéo, nút trả lời nhanh, gửi file, tạo ảnh.
 - [03 - Đồ thị tri thức](03-do-thi-tri-thuc.md): wikilink, màu theo danh mục, xem đồ thị lớn dần theo thời gian, các công tắc của đồ thị.
 - [04 - Phiên hội thoại](04-phien-hoi-thoai.md): lưu, mở lại, đổi tên, xoá, tìm trong mọi cuộc chat, nén cuộc chat dài.
 - [05 - Quản lý tệp tin](05-quan-ly-tep-tin.md): xem file trong brain, tìm theo tên hay nội dung, sửa thẳng file .md và .txt, tải lên và tải về.
 
-### Dòng lệnh (nhóm Năng lực)
+### Dòng lệnh (nhóm Nâng cao)
 
 - [27 - Terminal](27-tab-code-terminal.md): dòng lệnh thật của máy đang chạy Naota, mở ngay trên dashboard, không cần SSH.
 
-### Thêm năng lực (nhóm Năng lực)
+### Thêm năng lực (nhóm Đội ngũ)
 
 - [06 - Skills](06-skills.md): chia nhóm, tìm, bật tắt, thêm, sửa, xoá, nhập và xuất skill.
 - [07 - Agents & Workflows](07-agents-va-workflows.md): tạo trợ lý chuyên một việc và nối thành chuỗi nhiều bước tự chạy.
@@ -33,21 +33,21 @@ Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ 
 - [25 - Chatbot (Bot chuyên trách)](25-chatbot.md): cho Agent ra tiếp khách qua bot Telegram hay Zalo riêng, có brain riêng, bí thì chuyển cho nhân viên.
 - [28 - Hội thoại khách (Hộp thư)](28-hoi-thoai-khach.md): đọc ở một chỗ mọi cuộc chat khách nhắn cho bot và cho Zalo cá nhân, cần người thật thì vào tiếp.
 - [29 - Slack và WhatsApp](29-slack-whatsapp.md): chat với Naota và đặt bot tiếp khách trên Slack (không cần tên miền) và WhatsApp (API chính thức của Meta).
-- [30 - Discord và Lark/Feishu](30-discord-lark.md): chat với Naota từ Discord và Lark/Feishu, cài ở trang Kênh Admin, không cần tên miền.
+- [30 - Discord và Lark/Feishu](30-discord-lark.md): chat với Naota từ Discord và Lark/Feishu, cài ở trang Kênh của tôi, không cần tên miền.
 - [31 - Messenger](31-messenger.md): đặt bot tiếp khách trả lời hộp thư Fanpage Facebook (API chính thức của Meta, cần tên miền HTTPS).
   - [Nối Messenger từng bước](31-messenger-tung-buoc.md): chỉ từng cú bấm trên trang Meta, cho người làm lần đầu.
 - [36 - WeChat](36-wechat.md): đặt bot tiếp khách trả lời người theo dõi WeChat Official Account (API chính thức, cần tên miền và tài khoản đã xác minh).
 - [32 - Theo dõi trang web](32-theo-doi-trang.md): canh giá, canh một cụm chữ hay mọi thay đổi trên một trang, chạy theo lịch, không tốn token.
-- [33 - Cookies](33-kho-dang-nhap.md): cất phiên đăng nhập (cookie) riêng để Naota đọc và canh được những trang phải đăng nhập.
-- [38 - Trình duyệt](38-trinh-duyet.md): lướt web bằng Chromium thật trên máy chạy Naota, ngay trong dashboard. Đăng nhập rồi lưu phiên vào Cookies, file tải về nằm trong brain.
+- [33 - Phiên đăng nhập (cookie)](33-kho-dang-nhap.md): cất phiên đăng nhập (cookie) riêng để Naota đọc và canh được những trang phải đăng nhập.
+- [38 - Lướt web](38-trinh-duyet.md): lướt web bằng Chromium thật trên máy chạy Naota, ngay trong dashboard. Đăng nhập rồi lưu phiên vào Phiên đăng nhập, file tải về nằm trong brain.
 
-### Việc chạy nền (nhóm Việc và Bộ não)
+### Việc chạy nền (nhóm Công việc và Bộ não của bạn)
 
 - [08 - Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): nhiều vòng lặp chạy nền, nhắc hẹn theo giờ hoặc theo cron.
 - [21 - Việc (Kanban)](21-viec-kanban.md): giao mục tiêu bằng lời, AI tự viết rõ việc rồi chạy ngầm.
 - [22 - Tự học](22-tu-hoc.md): sau mỗi cuộc chat, Naota tự rút ký ức, viết Wiki và kỹ năng, hoàn tác được.
 
-### Kết nối và kênh (nhóm Kết nối)
+### Kết nối và kênh (nhóm Các kết nối)
 
 - [09 - Kết nối & số liệu kinh doanh](09-mcp-va-so-lieu.md): kho dịch vụ ngoài, nhiều tài khoản, phân quyền, báo cáo bằng số thật.
 - [11 - Kênh Telegram](11-telegram.md): hỏi Naota bằng điện thoại, gửi và nhận file.
@@ -63,7 +63,7 @@ Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ 
 - [18 - Sao lưu brain lên GitHub](18-sao-luu-github.md): đồng bộ hai chiều với repo riêng, khôi phục khi mất máy hay mất VPS.
 - [19 - Task & Dataview trong note](19-task-va-dataview.md): tick ô việc là tự lưu như Obsidian, khối ```dataview chạy thật.
 
-### Tài khoản, thương hiệu, cấu hình (nhóm Hệ thống)
+### Tài khoản, thương hiệu, cấu hình (nhóm Cấu hình)
 
 - [10 - Models & engine](10-models-va-engine.md): đổi bộ não giữa Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Gemini, Anthropic, Groq, Ollama mà không mất chức năng nào; mức suy nghĩ; model việc nền.
 - [14 - Bảo mật & tài khoản](14-bao-mat-tai-khoan.md): bắt buộc đăng nhập, mật khẩu, giới hạn số lần thử, mã hoá khoá bí mật.

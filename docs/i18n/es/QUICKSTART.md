@@ -53,9 +53,9 @@ Si el navegador bloqueó la descarga:
 4. Pulsa **Deploy** y espera de 1 a 3 minutos. Después, el botón **Open** (o `https://<DOMAIN_NAME>`) abre la app.
 5. La primera pantalla te pide crear una cuenta de administrador. A continuación, inicia sesión en Claude Code una vez desde el terminal del contenedor: `claude auth login --claudeai`.
 
-En un VPS con **Ubuntu 26**, o en un sistema limpio sin el Traefik de Hostinger, pega la misma dirección y, si quieres, deja `DOMAIN_NAME` vacío. **Open** te llevará entonces a `https://naota.srvXXXX.hstgr.cloud` o a `https://srvXXXX.hstgr.cloud`, y **Settings → Domain** te avisa cuando esa dirección ya funciona. El contenedor `naota-gateway` de la stack obtiene un certificado HTTPS para `DOMAIN_NAME` siempre que los puertos 80 y 443 estén libres, así que ábrelos los dos en el cortafuegos.
+En un VPS con **Ubuntu 26**, o en un sistema limpio sin el Traefik de Hostinger, pega la misma dirección y, si quieres, deja `DOMAIN_NAME` vacío. **Open** te llevará entonces a `https://naota.srvXXXX.hstgr.cloud` o a `https://srvXXXX.hstgr.cloud`, y **Preferences → Domain** te avisa cuando esa dirección ya funciona. El contenedor `naota-gateway` de la stack obtiene un certificado HTTPS para `DOMAIN_NAME` siempre que los puertos 80 y 443 estén libres, así que ábrelos los dos en el cortafuegos.
 
-Para actualizar: pulsa **⬆ Update now** en la página Updates de la app, o **Redeploy** en Docker Manager (la imagen es `:latest` con `pull_policy: always`). En cualquiera de los dos casos, los datos del cerebro se quedan en su volumen.
+Para actualizar: pulsa **⬆ Update right away** en la página Releases de la app, o **Redeploy** en Docker Manager (la imagen es `:latest` con `pull_policy: always`). En cualquiera de los dos casos, los datos del cerebro se quedan en su volumen.
 
 ## Opción 2 - Docker en cualquier ordenador o VPS
 
@@ -77,8 +77,8 @@ Luego abre http://localhost:7777. Para tener HTTPS mediante Caddy, añade `-f do
 
 - **Elige un motor y un modelo** en la página **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Conecta tus datos** (TPV, anuncios, calendario, Zalo...) en la página **Connections**, para que los informes usen cifras reales. Consulta [docs/09](../../en/09-connections-and-business-data.md).
-- **Haz una copia de seguridad del cerebro en GitHub** desde la página **Self-learning**, para no perder datos. Consulta [docs/18](../../en/18-github-backup.md).
-- **Vigila el consumo de tokens** en la página **Usage**. Consulta [docs/23](../../en/23-usage-and-cost.md).
+- **Haz una copia de seguridad del cerebro en GitHub** desde la página **Memory**, para no perder datos. Consulta [docs/18](../../en/18-github-backup.md).
+- **Vigila el consumo de tokens** en la pestaña **Amount used** de **Preferences**. Consulta [docs/23](../../en/23-usage-and-cost.md).
 
 ## Todas las guías
 

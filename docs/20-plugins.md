@@ -47,8 +47,8 @@ sẵn**. Việc bạn cần đã có MCP lo rồi thì đừng viết plugin.
 
 ## Tìm trang Plugins ở đâu
 
-Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, bấm nhóm **Năng lực** cho nó mở ra, rồi bấm
-**Plugins**. Đầu trang có tiêu đề **Plugins** và dòng phụ "Tool/hook native cho mọi engine".
+Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở menu tài khoản ở chân thanh bên, phần **Nâng cao**, rồi bấm
+**Plugin**. Đầu trang có tiêu đề **Plugin** và dòng phụ "Công cụ và hook chạy ngay trong Naota, model AI nào cũng gọi được".
 
 Dưới tiêu đề có ba khối giới thiệu:
 
@@ -98,7 +98,7 @@ Plugin không chạy thì thẻ hiện mờ. Plugin bị lỗi thì lý do lỗi
 
 ### Bước 1: Xem plugin nào đang chạy
 
-Vào **Năng lực > Plugins** và nhìn trạng thái ở bên phải mỗi thẻ. Chỉ thẻ ghi **● đang chạy** mới thật
+Vào **Nâng cao > Plugin** và nhìn trạng thái ở bên phải mỗi thẻ. Chỉ thẻ ghi **● đang chạy** mới thật
 sự đưa tool tới engine. Thẻ mờ là lúc này không dùng được.
 
 ### Bước 2: Bật hay tắt một plugin
@@ -135,7 +135,7 @@ trang nào để nối.
 
 | Tên trên thẻ | slug | Tool | Quyền tối thiểu | Mặc định |
 |---|---|---|---|---|
-| Thời gian & ngày (múi giờ chọn ở Cài đặt) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
+| Thời gian & ngày (múi giờ chọn ở Tuỳ chỉnh) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
 | Đặt việc định kỳ & nhắc hẹn | `naota-schedule` | `naota_schedule` | ghi (safe) | Bật |
 | Giao việc Kanban | `naota-task` | `naota_task` | ghi (safe) | Bật |
 | Quản lý nhóm chat | `naota-team` | `naota_team` | ghi (safe), chỉ chủ | Bật |
@@ -167,22 +167,22 @@ Mỗi plugin làm được gì:
   **giao một việc cho Team có sẵn** (op `dispatch`) và đọc lại trạng thái cùng kết quả nghiệm thu của
   việc đó (op `job`). Kết quả tự báo về khung chat đã giao việc.
 - **Đấu thêm MCP.** Nhờ Naota trong chat nối một nguồn MCP mới, và nguồn đó **hiện ra ở trang Kết
-  nối**, khu "Đã kết nối", giống tài khoản bạn tự thêm tay, mọi bộ não dùng chung. Trước khi có plugin
+  nối dữ liệu**, khu "Đã nối", giống tài khoản bạn tự thêm tay, mọi bộ não dùng chung. Trước khi có plugin
   này, Naota không có cách nào ghi vào kho kết nối nên chỉ biết chạy `claude mcp add`. Server khi đó
-  nằm trong cấu hình riêng của Claude Code, sáu bộ não còn lại không thấy. Trên trang Kết nối nó cũng
-  không nằm ở "Đã kết nối" mà rơi xuống khu gập "Kết nối sẵn của Claude Code và Codex" (mặc định đóng),
+  nằm trong cấu hình riêng của Claude Code, sáu bộ não còn lại không thấy. Trên trang Kết nối dữ liệu nó cũng
+  không nằm ở "Đã nối" mà rơi xuống khu gập "Nguồn Claude Code và Codex đã nối sẵn" (mặc định đóng),
   nên nhìn vào cứ tưởng chưa có gì được thêm. Plugin có ba lớp an toàn. Một: mức quyền mặc định là
-  **chỉ đọc**; muốn cho ghi thì bạn tự nâng ở trang Kết nối. Hai: nguồn chạy bằng **lệnh trên máy**
+  **chỉ đọc**; muốn cho ghi thì bạn tự nâng ở trang Kết nối dữ liệu. Hai: nguồn chạy bằng **lệnh trên máy**
   (stdio) được thêm ở trạng thái **tắt**, để bạn đọc lệnh trước rồi mới bật. Ba: dịch vụ đã có trong
   Kho kết nối (Gmail, Lịch, POS...) thì Naota chỉ bạn sang đúng thẻ của nó, không tự khai thêm một bản
-  song song. Thử kết nối mà hỏng thì mục đó **vẫn ở lại** trang Kết nối kèm lý do, không biến mất lặng
+  song song. Thử kết nối mà hỏng thì mục đó **vẫn ở lại** trang Kết nối dữ liệu kèm lý do, không biến mất lặng
   lẽ.
 - **Zalo mở rộng (gói `naota.zalo` trên Naota Store).** Các tool Zalo bù cho phần MCP chuẩn còn thiếu
   nay không còn đi sẵn trong app, để ai không dùng Zalo thì không phải mang theo. Gói này có: gửi ảnh
   và file (`zalo_send_image`); tag đúng người, ghi chú, nhắc hẹn, bình chọn trong nhóm
   (`zalo_group_members`, `zalo_send_mention`, `zalo_create_note`, `zalo_create_reminder`,
   `zalo_create_poll`); và đọc ảnh trong nhóm (`zalo_read_images`). Quét QR Zalo xong là Naota mời cài
-  gói. Máy đã dùng Zalo từ trước thì trang Kết nối có nút cài. Chi tiết ở [Zalo](12-zalo.md).
+  gói. Máy đã dùng Zalo từ trước thì trang Kết nối dữ liệu có nút cài. Chi tiết ở [Zalo](12-zalo.md).
 - **Thời gian & ngày (VN).** Cho Naota biết hôm nay ngày mấy, mấy giờ, thứ mấy theo giờ Việt Nam
   (UTC+7), và tính được ngày tương đối ("3 ngày nữa", "tuần trước"). Chỉ dùng thư viện chuẩn, không cần
   mạng. Đây cũng là plugin mẫu dễ đọc nhất nếu bạn muốn tự viết plugin.
@@ -192,7 +192,7 @@ Mỗi plugin làm được gì:
   [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
 - **Tạo ảnh (ChatGPT).** Tạo ảnh từ lời mô tả bằng chính **gói ChatGPT** bạn đã đăng nhập (OAuth),
   không cần khoá API của OpenAI. Ảnh được lưu vào `attachments/` của brain rồi chèn thẳng vào câu trả
-  lời. Phải kết nối ChatGPT ở trang **Models** trước. Chưa kết nối thì tool trả về câu "Chưa kết nối ChatGPT (OAuth). Vào trang Model đăng nhập ChatGPT rồi thử lại...".
+  lời. Phải kết nối ChatGPT ở trang **Chọn Models** trước. Chưa kết nối thì tool trả về câu "Chưa kết nối ChatGPT (OAuth). Vào trang Model đăng nhập ChatGPT rồi thử lại...".
 - **Đọc video YouTube.** Dán link video vào chat rồi nhờ tóm tắt. Plugin lấy **phụ đề thật** của video
   (cùng đường mà trình phát YouTube dùng), nên Naota đọc được lời nói trong video chứ không đoán theo
   tiêu đề. Không cần khoá API, không cần đăng nhập YouTube, chạy được trên **mọi engine**, kể cả engine
@@ -205,33 +205,33 @@ Mỗi plugin làm được gì:
   [Kênh Zalo](12-zalo.md).
 - **Meta Ads (Graph API).** Đọc số liệu quảng cáo Facebook và Instagram: danh sách tài khoản quảng
   cáo, chiến dịch, hiệu quả. **Chỉ đọc, không tiêu tiền.** Phải nối kết nối "Meta Ads (Facebook &
-  Instagram)" ở trang Kết nối trước.
+  Instagram)" ở trang Kết nối dữ liệu trước.
 - **Facebook Trang (Graph API).** Quản lý Trang (Fanpage). Đọc danh sách Trang, bài viết và bình luận
   là việc chỉ đọc. Còn đăng bài, đăng ảnh, đăng album, đăng video, sửa chữ, xoá bài, trả lời bình luận
   là hành động **thật, công khai**, cần mức toàn quyền. Plugin dùng Fanpage đã nối ở thẻ Facebook
-  Messenger trên trang Kết nối (hoặc kết nối "Facebook Trang" trong Kho, nếu bạn đã cài từ trước).
+  Messenger trên trang Kết nối dữ liệu (hoặc kết nối "Facebook Trang" trong Kho, nếu bạn đã cài từ trước).
 - **Theo dõi Facebook (Apify).** Theo dõi các Trang và Nhóm **công khai** để tìm bài được chia sẻ
   nhiều, qua dịch vụ Apify. Chỉ đọc, không đụng tới tài khoản cá nhân, chạy được trên VPS. Phải dán
   Personal API token của apify.com vào kết nối "Theo dõi Facebook (Apify)".
 - **Nhật ký dùng tool.** Đếm xem **từng** tool được engine gọi bao nhiêu lần (qua hook
   `post_tool_call`), rồi cho xem tool nào hay dùng nhất. Plugin này để minh hoạ cách hook chạy, nên mặc
-  định tắt. Muốn thử thì bật ở trang Plugins, chat vài lượt có gọi tool, rồi hỏi Naota "tool nào hay
+  định tắt. Muốn thử thì bật ở trang Plugin, chat vài lượt có gọi tool, rồi hỏi Naota "tool nào hay
   dùng nhất".
 
 Về cột "Quyền tối thiểu": đó là mức khai cho **cả plugin**, cũng là mức hiện trên thẻ. Từng tool bên
-trong vẫn có mức riêng. Ví dụ thẻ `meta-pages-graph` ghi "toàn quyền", nhưng ba tool đọc bài và bình
+trong vẫn có mức riêng. Ví dụ thẻ `meta-pages-graph` ghi "được làm hết", nhưng ba tool đọc bài và bình
 luận của nó chỉ cần chỉ đọc. Chỉ các tool đăng và xoá mới cần toàn quyền.
 
 ## Plugin đi theo một Gói
 
-Một **Gói** cài ở trang **Năng lực > Kho cài đặt** có thể mang theo plugin, tức là mang theo cả công cụ
-mới, chứ không chỉ dịch vụ kết nối. Thẻ của các plugin này hiện trên trang Plugins với nhãn nguồn
-**Từ gói**.
+Một **Gói** cài ở trang **Các kết nối > Chợ ứng dụng** có thể mang theo plugin, tức là mang theo cả công cụ
+mới, chứ không chỉ dịch vụ kết nối. Thẻ của các plugin này hiện trên trang Plugin với nhãn nguồn
+**Thuộc gói**.
 
 Chúng khác ba nguồn kia ở ba điểm:
 
-- **Bật, tắt và gỡ đều làm ở Kho cài đặt**, không làm ở trang này. Plugin đi cùng cả gói, tách ra bật
-  lẻ chỉ dễ nhầm. Thẻ trên trang này có nút dẫn thẳng sang Kho cài đặt.
+- **Bật, tắt và gỡ đều làm ở Chợ ứng dụng**, không làm ở trang này. Plugin đi cùng cả gói, tách ra bật
+  lẻ chỉ dễ nhầm. Thẻ trên trang này có nút dẫn thẳng sang Chợ ứng dụng.
 - **Biến môi trường `NAOTA_ENABLE_USER_PLUGINS` không áp cho gói.** Gói phải qua trình cài: bạn đã xem
   màn hình liệt kê từng tệp mã rồi mới bấm đồng ý, và chữ ký mã được kiểm lại mỗi lần nạp.
 - **Mã trong gói bị khoá theo nội dung.** Lúc cài, Naota ghi lại dấu vân tay của toàn bộ mã trong gói.
@@ -263,12 +263,12 @@ cao nhất được phép. Tool chỉ chạy khi mức cao nhất của lượt 
 
 | Mức tối thiểu của tool (nhãn trên thẻ) | Nghĩa là | Chạy được ở chế độ |
 |---|---|---|
-| `readonly` - "chỉ đọc" | Chỉ đọc hoặc tính toán, không thay đổi gì | Mọi chế độ |
-| `safe` - "ghi (safe)" | Có ghi file hoặc tiêu hạn mức | Tự làm an toàn và Toàn quyền |
-| `full` - "toàn quyền" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Toàn quyền |
+| `readonly` - "chỉ xem" | Chỉ đọc hoặc tính toán, không thay đổi gì | Mọi chế độ |
+| `safe` - "được ghi file" | Có ghi file hoặc tiêu hạn mức | Viết nháp và Được làm hết |
+| `full` - "được làm hết" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Được làm hết |
 
 Khung chat bạn tự gõ chạy ở mức đầy đủ, nên gọi được cả ba loại. Còn một
-[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Đề xuất** thì chỉ gọi được tool chỉ đọc. Gặp tool
+[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Chỉ gợi ý** thì chỉ gọi được tool chỉ đọc. Gặp tool
 cần mức cao hơn, nó trả về `ERROR: tool '<tên>' cần mức quyền cao hơn (...)` và dừng lại chứ không làm
 liều. Đây là chốt chặn cứng nằm trong mã, không phải lời dặn trong prompt, nên model không thể "nói
 khéo" để lách qua.
@@ -280,7 +280,7 @@ khéo" để lách qua.
 Có hai chỗ, tuỳ bạn muốn plugin dùng chung hay dùng riêng:
 
 - **Toàn cục** (nên chọn): `<NAOTA_STATE_DIR>/plugins/<slug>/`. Brain nào cũng thấy plugin này, engine
-  nào cũng gọi được. Đường dẫn thật đã hiện sẵn ở dòng chỉ đường trên trang Plugins, cứ chép từ đó.
+  nào cũng gọi được. Đường dẫn thật đã hiện sẵn ở dòng chỉ đường trên trang Plugin, cứ chép từ đó.
   Mặc định `NAOTA_STATE_DIR` là thư mục `server/` của dự án; trên Docker hay VPS thường là
   `/data/state`.
 - **Riêng một brain**: `<brain>/plugins/<slug>/`. Chỉ brain đó dùng được. Hợp khi plugin gắn chặt với
@@ -394,8 +394,8 @@ Trước hết Naota tự chọn loại năng lực cho hợp: nếu chỉ cần
 dữ liệu sẵn thì nó khuyên nối MCP. Nó cũng kiểm xem brain đã có thứ giống vậy chưa, rồi mới ghi thư
 mục plugin. Tạo xong, nó báo tên file và nhắc bạn rằng plugin đang ở trạng thái tắt.
 
-Sau đó bạn tự làm 3 việc. Một: mở `plugin.py` đọc lại mã (dùng trang **Tệp tin** nếu plugin nằm trong
-brain). Hai: kiểm máy này không đặt `NAOTA_ENABLE_USER_PLUGINS=false`. Ba: vào **Plugins** bấm **Bật**.
+Sau đó bạn tự làm 3 việc. Một: mở `plugin.py` đọc lại mã (dùng trang **Tài liệu** nếu plugin nằm trong
+brain). Hai: kiểm máy này không đặt `NAOTA_ENABLE_USER_PLUGINS=false`. Ba: vào **Plugin** bấm **Bật**.
 
 ## Hook: chạy quanh mỗi lần gọi tool
 
@@ -528,7 +528,7 @@ công cụ Naota đã có, cửa này còn có thêm những công cụ chỉ AI
   hay ghi brain ở cửa Gate (file, ghi chép, việc, nhắc hẹn...) nhận thêm tham số `brain` tuỳ chọn. Giá
   trị là tên brain (không phân biệt hoa thường, có dấu hay không) hoặc đường dẫn, và chỉ khớp với brain
   có thật trên máy; tên lạ bị từ chối kèm danh sách tên đúng. Không đưa `brain` thì dùng **Brain mặc
-  định cho Naota Gate** mà chủ chọn ở thẻ Naota Gate trên trang Kết nối. Nếu chủ để "Brain dùng gần
+  định cho Naota Gate** mà chủ chọn ở thẻ Naota Gate trên trang Kết nối dữ liệu. Nếu chủ để "Brain dùng gần
   nhất" thì như cũ, tức brain của cuộc chat vừa đụng tới. Kết quả ghi nào cũng nói đã ghi vào brain
   nào, và lời dặn của cửa Gate bảo AI hỏi chủ chọn brain trước khi ghi nếu máy có nhiều brain. Luật nằm
   ở `server/gate_brain.py`.
@@ -570,14 +570,14 @@ trên máy, xong thì báo lại. Không phải gõ lệnh, không phải chép 
 nó "bật Naota Sync".
 
 - Tool đó tạo một token loại **chỉ lưu hội thoại**. Token này chỉ vào được đúng `/chat/external`,
-  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API**,
+  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API để dùng CLI**,
   tên "Naota Sync (Claude Code)", và thu hồi cũng ở đó.
-- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Cài đặt**
+- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Tuỳ chỉnh**
   (hoặc `DOMAIN_NAME`). Chưa đặt thì AI tự lấy từ địa chỉ Gate nó đang nối.
 - Máy đó cần Python 3.8 trở lên. Phiên đang mở sẽ nhận hook sau khi khởi động lại Claude Code hoặc
   Codex.
 
-Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API**, rồi chạy:
+Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API để dùng CLI**, rồi chạy:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/tools/naota-sync/naota_sync.py
@@ -607,7 +607,7 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
 | Nhãn **Có sẵn** / **Toàn cục** / **Brain này** | Plugin đến từ đâu (app / thư mục chung cho mọi brain / một brain) |
 | Chip **🔧 tên** | Một tool của plugin; engine gọi đúng tên này |
 | Chip **🪝 tên** | Một hook plugin đã đăng ký (`pre_tool_call`, `post_tool_call` hoặc `chatbot_turn_context`) |
-| "quyền tối thiểu: chỉ đọc / ghi (safe) / toàn quyền" | Mức quyền thấp nhất để tool của plugin được chạy |
+| "cần quyền: chỉ xem / được ghi file / được làm hết" | Mức quyền thấp nhất để tool của plugin được chạy |
 | Nút **Bật** | Bật plugin (khi thẻ đang tắt) |
 | Nút **Tắt** | Tắt plugin (khi thẻ đang bật) |
 | Thẻ hiện mờ | Plugin không chạy |
@@ -625,7 +625,7 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
 - Tắt bớt plugin không dùng cũng làm danh sách tool đưa cho model gọn hơn, giúp model chọn tool đúng
   hơn.
 - Muốn biết Naota đang thấy những năng lực nào (agent, skill, workflow, loop, plugin) thì mở file
-  `Naota/index.md` trong brain bằng trang **Tệp tin**. File này tự dựng lại mỗi lần bạn bật tắt plugin.
+  `Naota/index.md` trong brain bằng trang **Tài liệu**. File này tự dựng lại mỗi lần bạn bật tắt plugin.
 
 ## Sự cố hay gặp
 
@@ -654,7 +654,7 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
   đó là việc định kỳ thì nâng chế độ của việc (xem [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md)). Nếu
   là plugin của bạn thì xem lại `min_mode` đã khai trong `register_tool`.
 - **Tool trả về "Chưa kết nối ...".** Plugin cần một kết nối bạn chưa nối. Làm theo câu hướng dẫn trong
-  lỗi, thường là vào trang **Kết nối** (hoặc **Models** với plugin tạo ảnh).
+  lỗi, thường là vào trang **Kết nối dữ liệu** (hoặc **Chọn Models** với plugin tạo ảnh).
 - **Bấm Bật mà báo "không tìm thấy plugin".** Danh sách trên màn hình đã cũ so với trên đĩa (bạn vừa xoá
   hay đổi tên thư mục). Tải lại trang.
 - **Bấm Bật mà báo "ghi manifest lỗi".** Naota không ghi được vào `plugin.yaml`, thường vì quyền thư mục,

@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/14-security-and-accounts.md)*
 
-Trang này kể NAOTA tự bảo vệ ra sao khi bạn đưa nó lên mạng, và cách dùng trang **Tài khoản** trong dashboard để đặt mật khẩu, đăng xuất, tắt đăng nhập và đổi tên workspace.
+Trang này kể NAOTA tự bảo vệ ra sao khi bạn đưa nó lên mạng, và cách dùng trang **Tài khoản của bạn** trong dashboard để đặt mật khẩu, đăng xuất, tắt đăng nhập và đổi tên workspace.
 
 ## Vì sao cần bảo mật
 
@@ -11,7 +11,7 @@ Bộ não AI của Naota có **toàn quyền trên máy hay VPS** của bạn: n
 Naota chặn chuyện đó bằng 7 lớp:
 
 1. **Chạy công khai là tự bắt đăng nhập.** Khi máy chủ nghe ra ngoài (không chỉ riêng máy này), Naota khoá mọi chức năng cho tới khi bạn đăng nhập. Chạy trên máy cá nhân (localhost) thì không bắt, dùng thẳng như cũ.
-2. **Có admin sớm, rồi bật xác thực 2 lớp.** Màn chạy lần đầu chỉ hỏi tên đăng nhập và mật khẩu, nên trên máy chủ công khai **ai mở link trước khi có admin thì tạo được admin**. Hãy đặt sẵn admin bằng biến môi trường (hoặc tạo tài khoản ngay khi deploy xong), rồi bật 2FA (TOTP) ở trang **Tài khoản**.
+2. **Có admin sớm, rồi bật xác thực 2 lớp.** Màn chạy lần đầu chỉ hỏi tên đăng nhập và mật khẩu, nên trên máy chủ công khai **ai mở link trước khi có admin thì tạo được admin**. Hãy đặt sẵn admin bằng biến môi trường (hoặc tạo tài khoản ngay khi deploy xong), rồi bật 2FA (TOTP) ở trang **Tài khoản của bạn**.
 3. **Chống dò mật khẩu.** Sai nhiều lần thì địa chỉ IP bị khoá tạm; mỗi lần sai còn bị làm chậm.
 4. **Không cho trang web lạ sai khiến Naota (CSRF), không cho tên miền lạ trỏ về máy bạn (DNS-rebinding).** Xem phần riêng bên dưới.
 5. **Mã hoá khoá bí mật trong `settings.json`.** API key, token Telegram, token GitHub... không nằm dạng chữ trần trên ổ đĩa.
@@ -20,21 +20,21 @@ Naota chặn chuyện đó bằng 7 lớp:
 
 ## Mở ở đâu
 
-Mọi việc về tài khoản nằm ở mục **Tài khoản**, nhóm **Hệ thống** trên thanh bên trái. Trang **Cài đặt** có một khối rút gọn làm được ba việc hay dùng nhất (đổi mật khẩu, đăng xuất, tắt đăng nhập) và một dòng trạng thái xác thực 2 lớp; bật 2 lớp và xem lịch sử đăng nhập thì vào tab **Bảo mật** của trang **Tài khoản**. Token API cho CLI và script nằm ở trang **Tích hợp** (nhóm **Việc**), tab **Token API**.
+Mọi việc về tài khoản nằm ở mục **Tài khoản của bạn**, nhóm **Cấu hình** trên thanh bên trái. Trang **Tuỳ chỉnh** có một khối rút gọn làm được ba việc hay dùng nhất (đổi mật khẩu, đăng xuất, tắt đăng nhập) và một dòng trạng thái xác thực 2 lớp; bật 2 lớp và xem lịch sử đăng nhập thì vào tab **An toàn** của trang **Tài khoản của bạn**. Token API cho CLI và script nằm ở trang **Tích hợp** (mục **Nâng cao** trong menu tài khoản ở chân thanh bên trái), tab **Token API để dùng CLI**.
 
-Trang **Tài khoản** có 2 tab.
+Trang **Tài khoản của bạn** có 2 tab.
 
 Tab **Tài khoản** gồm:
 
-- **Workspace**: đổi tên workspace hiển thị.
-- **Tài khoản đăng nhập**: đặt mật khẩu, đăng xuất, tắt đăng nhập.
+- **Tên NAOTA**: đổi tên workspace hiển thị.
+- **Thông tin đăng nhập**: đặt mật khẩu, đăng xuất, tắt đăng nhập.
 
-Tab **Bảo mật** gồm:
+Tab **An toàn** gồm:
 
 - **Tổng quan**: 2FA đã bật chưa, mấy thiết bị đang đăng nhập, lần đăng nhập gần nhất (giờ, IP, thiết bị), số lần đăng nhập sai trong 7 ngày, số token API. Có dòng đỏ khi file cài đặt từng bị sửa từ ngoài Naota, dòng vàng khi `NAOTA_ADMIN_PASSWORD` hay `NAOTA_RESET_2FA` còn nằm trong biến môi trường.
-- **Xác thực 2 lớp**: bật, tắt, tạo lại mã khôi phục.
-- **Thiết bị đang đăng nhập**: mỗi trình duyệt một dòng (thiết bị, IP, lần hoạt động cuối). Đăng xuất từng cái, hoặc bấm **Đăng xuất mọi thiết bị khác** mà không phải đổi mật khẩu.
-- **Lịch sử đăng nhập và bảo mật**: mọi lần đăng nhập đúng và sai, đăng xuất, đổi tên hay mật khẩu, bật tắt 2FA, tạo token, đặt lại bằng biến môi trường, file cài đặt bị sửa từ ngoài, những lần trợ lý AI bị chặn khi định đụng vào file bí mật. Lọc được theo Đăng nhập, Thay đổi, Cảnh báo.
+- **Xác minh 2 bước**: bật, tắt, tạo lại mã khôi phục.
+- **Những thiết bị đang đăng nhập**: mỗi trình duyệt một dòng (thiết bị, IP, lần hoạt động cuối). Đăng xuất từng cái, hoặc bấm **Thoát tài khoản trên mọi máy khác** mà không phải đổi mật khẩu.
+- **Nhật ký đăng nhập và bảo mật**: mọi lần đăng nhập đúng và sai, đăng xuất, đổi tên hay mật khẩu, bật tắt 2FA, tạo token, đặt lại bằng biến môi trường, file cài đặt bị sửa từ ngoài, những lần trợ lý AI bị chặn khi định đụng vào file bí mật. Lọc được theo Lần đăng nhập, Chỉnh sửa, Cần để ý.
 
 ## Khi nào Naota bắt đăng nhập
 
@@ -42,7 +42,7 @@ Naota chọn có bắt đăng nhập hay không theo cách máy chủ đang ch�
 
 - **Chạy trên máy cá nhân**, nghe `127.0.0.1` / `localhost` (hoặc `::1`): không bắt, trừ khi bạn đã tự đặt mật khẩu.
 - **Chạy công khai** (Docker, VPS, Hostinger), nghe `0.0.0.0`, `::` hoặc IP mạng LAN: có, tự bật.
-- **Đã đặt mật khẩu** ở trang Tài khoản: có, ở mọi chế độ.
+- **Đã đặt mật khẩu** ở trang Tài khoản của bạn: có, ở mọi chế độ.
 
 Muốn ép hẳn thì dùng biến môi trường `NAOTA_REQUIRE_LOGIN`:
 
@@ -71,36 +71,36 @@ Mở dashboard lần đầu trên máy chủ công khai mà chưa có admin thì
 2. Ở màn tạo tài khoản, gõ tên tài khoản và mật khẩu (**ít nhất 8 ký tự**).
 3. Bấm nút tạo tài khoản. Naota tạo admin và đăng nhập cho bạn luôn.
 
-Cách nào cũng vậy, đăng nhập lần đầu xong thì **bật xác thực 2 lớp (2FA)** ở trang **Tài khoản**.
+Cách nào cũng vậy, đăng nhập lần đầu xong thì **bật xác thực 2 lớp (2FA)** ở trang **Tài khoản của bạn**.
 
 ### B. Đặt mật khẩu (đang chạy máy cá nhân, chưa có mật khẩu)
 
 Bạn chạy Naota ở nhà và muốn khoá lại trước khi đưa lên VPS:
 
-1. Vào **Tài khoản** trên thanh bên trái.
-2. Ở khối **Tài khoản đăng nhập**, gõ **Tài khoản** (để trống thì dùng `admin`).
-3. Gõ **Mật khẩu**.
-4. Bấm **Đặt mật khẩu**.
+1. Vào **Tài khoản của bạn** trên thanh bên trái.
+2. Ở khối **Thông tin đăng nhập**, gõ **Tên đăng nhập** (để trống thì dùng `admin`).
+3. Gõ **Mật khẩu đăng nhập**.
+4. Bấm **Tạo mật khẩu**.
 5. Naota lưu tài khoản và cấp phiên đăng nhập cho bạn ngay (không tự khoá bạn ra ngoài).
 
 Mật khẩu phải có ít nhất **8 ký tự**, và giao diện chặn đúng ở con số đó trước khi gửi đi, nên bạn không phải bấm Lưu rồi mới biết mình gõ ngắn.
 
 ### C. Đổi mật khẩu hay tên đăng nhập
 
-Đã có mật khẩu thì khối **Tài khoản đăng nhập** hiện dòng "🔒 Đã đặt mật khẩu · tài khoản: <tên của bạn>", có thêm ô **Mật khẩu hiện tại**, và nút đổi tên thành **Đổi mật khẩu**.
+Đã có mật khẩu thì khối **Thông tin đăng nhập** hiện dòng "🔒 Đã có mật khẩu · tài khoản: <tên của bạn>", có thêm ô **Mật khẩu đang dùng**, và nút đổi tên thành **Thay mật khẩu**.
 
-1. Vào **Tài khoản** trên thanh bên trái (hoặc khối **Tài khoản đăng nhập** trong trang **Cài đặt**, hai chỗ làm được như nhau).
-2. Gõ **Mật khẩu hiện tại**. Bắt buộc, kể cả khi đang đăng nhập sẵn: một máy mở dashboard bỏ đó không được đổi mật khẩu rồi khoá chính chủ ra ngoài.
-3. Gõ **Mật khẩu mới** (từ 8 ký tự). Chỉ muốn đổi tên đăng nhập thì để trống ô này và chỉ sửa ô **Tài khoản**.
-4. Bấm **Đổi mật khẩu**.
+1. Vào **Tài khoản của bạn** trên thanh bên trái (hoặc khối **Thông tin đăng nhập** trong trang **Tuỳ chỉnh**, hai chỗ làm được như nhau).
+2. Gõ **Mật khẩu đang dùng**. Bắt buộc, kể cả khi đang đăng nhập sẵn: một máy mở dashboard bỏ đó không được đổi mật khẩu rồi khoá chính chủ ra ngoài.
+3. Gõ **Mật khẩu mới của bạn** (từ 8 ký tự). Chỉ muốn đổi tên đăng nhập thì để trống ô này và chỉ sửa ô **Tên đăng nhập**.
+4. Bấm **Thay mật khẩu**.
 
 Đổi xong thì **mọi phiên đăng nhập khác bị huỷ** (máy khác, trình duyệt khác, điện thoại), còn máy bạn vừa thao tác được cấp phiên mới ngay nên không bị văng ra. Xác thực 2 lớp và bộ mã khôi phục giữ nguyên, không phải quét QR lại.
 
 Chỉ đổi tên đăng nhập thì các phiên khác vẫn còn, vì mật khẩu chưa đổi.
 
-**Quên mật khẩu hiện tại** thì trong dashboard không có lối tắt nào, phải làm trên máy chạy Naota. Ngay dưới nút **Đổi mật khẩu** có dòng **Quên mật khẩu hiện tại?** chỉ đúng cách cho máy của bạn:
+**Quên mật khẩu hiện tại** thì trong dashboard không có lối tắt nào, phải làm trên máy chạy Naota. Ngay dưới nút **Thay mật khẩu** có dòng **Không nhớ mật khẩu đang dùng?** chỉ đúng cách cho máy của bạn:
 
-- **Windows và Mac, đang dùng Naota trên chính máy đó:** bấm dòng này thì Naota mở thư mục cài đặt và chọn sẵn file **`reset-auth.bat`** (Mac: **`reset-auth.command`**). Bấm đúp file đó. Mật khẩu cũ bị xoá hẳn, cùng xác thực 2 lớp, và mọi thiết bị bị đăng xuất. Mở lại Naota, vào **Tài khoản** rồi đặt mật khẩu mới như lần đầu. Naota chỉ mở thư mục chứ không tự chạy file, để một máy đang đăng nhập bỏ đó không xoá được mật khẩu khi không có ai ngồi trước máy.
+- **Windows và Mac, đang dùng Naota trên chính máy đó:** bấm dòng này thì Naota mở thư mục cài đặt và chọn sẵn file **`reset-auth.bat`** (Mac: **`reset-auth.command`**). Bấm đúp file đó. Mật khẩu cũ bị xoá hẳn, cùng xác thực 2 lớp, và mọi thiết bị bị đăng xuất. Mở lại Naota, vào **Tài khoản của bạn** rồi đặt mật khẩu mới như lần đầu. Naota chỉ mở thư mục chứ không tự chạy file, để một máy đang đăng nhập bỏ đó không xoá được mật khẩu khi không có ai ngồi trước máy.
 - **Mở Naota từ máy khác (điện thoại, qua tunnel):** dòng này hiện cách làm trong nút (i): ra máy tính đang chạy Naota rồi bấm đúp file như trên.
 - **Docker, Hostinger, VPS:** dòng này hiện các bước đặt lại bằng biến môi trường bên dưới.
 
@@ -120,8 +120,8 @@ Bỏ bước 3 thì trang tạo tài khoản **không mở cho thiết bị khá
 
 ### D. Đăng xuất
 
-1. Vào **Tài khoản**.
-2. Bấm **Đăng xuất**.
+1. Vào **Tài khoản của bạn**.
+2. Bấm **Thoát ra**.
 3. Naota xoá phiên hiện tại và tải lại trang. Lần sau vào phải đăng nhập lại.
 
 Đăng xuất chỉ kết thúc phiên trên trình duyệt này, không xoá mật khẩu.
@@ -130,18 +130,18 @@ Bỏ bước 3 thì trang tạo tài khoản **không mở cho thiết bị khá
 
 Chỉ làm khi chạy máy cá nhân, tuyệt đối không làm trên VPS.
 
-1. Vào **Tài khoản**.
-2. Bấm **Tắt đăng nhập**.
-3. Đồng ý ở hộp thoại "Tắt đăng nhập? Ai mở dashboard cũng dùng được."
+1. Vào **Tài khoản của bạn**.
+2. Bấm **Bỏ đăng nhập**.
+3. Đồng ý ở hộp thoại "Bỏ bước đăng nhập thật nhé? Khi đó trên máy này hễ ai mở trang là vào. 2FA không mất đâu, có mật khẩu lại thì nó tự chạy tiếp."
 4. Naota xoá mật khẩu và **đăng xuất mọi phiên** đang mở.
 
 Nếu máy chủ vẫn chạy công khai (hoặc bạn đặt `NAOTA_REQUIRE_LOGIN=1`), xoá mật khẩu **không** làm dashboard mở toang, mà quay về màn bắt tạo tài khoản mới. Đăng nhập chỉ tắt thật khi máy chủ nghe localhost và không bị ép đăng nhập.
 
 ### F. Đổi tên workspace
 
-1. Vào **Tài khoản**.
-2. Ở khối **Workspace**, sửa **Tên workspace**.
-3. Bấm **Lưu**. Tên mới hiện ngay trên đầu dashboard.
+1. Vào **Tài khoản của bạn**.
+2. Ở khối **Tên NAOTA**, sửa **Tên NAOTA của bạn**.
+3. Bấm **Lưu lại**. Tên mới hiện ngay trên đầu dashboard.
 
 ## Nhật ký bảo mật và báo động
 
@@ -169,11 +169,11 @@ Lớp này chặn yêu cầu thẳng, không phải bức tường: mã chạy c
 
 ## Khi nghi bị chiếm quyền
 
-Dấu hiệu: tên đăng nhập lạ, gõ đúng mật khẩu mà báo sai, mã 2FA của bạn không còn đúng, có báo động "file cài đặt bị sửa từ ngoài", hoặc thiết bị lạ trong tab Bảo mật. Làm lần lượt:
+Dấu hiệu: tên đăng nhập lạ, gõ đúng mật khẩu mà báo sai, mã 2FA của bạn không còn đúng, có báo động "file cài đặt bị sửa từ ngoài", hoặc thiết bị lạ trong tab An toàn. Làm lần lượt:
 
 1. **Lấy lại tài khoản.** Trên Hostinger: thêm `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` (mật khẩu MỚI) vào ô Environment rồi Redeploy. Naota đặt lại tài khoản, giữ 2FA và đăng xuất mọi phiên cũ.
 2. **2FA không phải của bạn?** Thêm luôn `NAOTA_RESET_2FA=1` ở bước 1. Naota gỡ 2FA đúng một lần khi khởi động. Biến này chỉ có tác dụng một lần cho mỗi giá trị; lần sau cần nữa thì đặt giá trị khác, ví dụ ngày hôm đó (`NAOTA_RESET_2FA=2026-11-09`).
-3. **Đăng nhập, mở Tài khoản > Bảo mật.** Xem lịch sử đăng nhập (IP, thiết bị, giờ) và bấm **Đăng xuất mọi thiết bị khác**.
+3. **Đăng nhập, mở Tài khoản của bạn > An toàn.** Xem lịch sử đăng nhập (IP, thiết bị, giờ) và bấm **Thoát tài khoản trên mọi máy khác**.
 4. **Bật lại 2FA** bằng điện thoại của bạn, cất 8 mã khôi phục vào chỗ an toàn.
 5. **Xoá `NAOTA_ADMIN_PASSWORD` và `NAOTA_RESET_2FA` khỏi ô Environment** rồi Redeploy. Tài khoản không bị ảnh hưởng. Mật khẩu nằm ở ô đó dạng chữ thường nên đừng để lâu.
 6. **Tìm đường kẻ lạ đã vào.** Ai sửa được file cài đặt là đã vào được máy chủ: xem có SSH key lạ không (`cat /root/.ssh/authorized_keys`), đổi mật khẩu root (`passwd`), đổi mật khẩu và bật 2FA cho tài khoản Hostinger, chặn cổng 7777 ở tường lửa nếu đã có tên miền HTTPS.
@@ -196,7 +196,7 @@ Naota chặn cả hai đường bằng một cổng gác đứng trước cả c
 - Chương trình không phải trình duyệt (không gửi `Origin`, ví dụ CLI, curl, MCP): cho qua.
 - Host là một địa chỉ IP: bỏ qua bước kiểm Host.
 
-Danh sách cho phép gồm `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, tên miền riêng bạn đã đặt ở **Cài đặt → Tên miền & SSL**, và mọi tên trong biến môi trường `NAOTA_ALLOWED_HOSTS` (nhiều tên thì cách nhau bằng dấu phẩy).
+Danh sách cho phép gồm `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, tên miền riêng bạn đã đặt ở **Tuỳ chỉnh → ĐỊA CHỈ WEB & SSL**, và mọi tên trong biến môi trường `NAOTA_ALLOWED_HOSTS` (nhiều tên thì cách nhau bằng dấu phẩy).
 
 Khi nào phải đụng tới: bạn chạy Naota sau một reverse proxy với tên miền chưa khai trong app, mà lại **chưa** đặt mật khẩu. Lúc đó Naota coi tên miền ấy là lạ và trả 403. Cách sửa: đặt mật khẩu (bật cổng đăng nhập là bước kiểm Host tự bỏ qua), hoặc thêm tên miền vào `NAOTA_ALLOWED_HOSTS`.
 
@@ -220,7 +220,7 @@ Lớp này chỉ bắt bot TỰ KHAI tên. Bot giả làm Chrome thì vẫn ch�
 
 ## Token API: cửa cho CLI và script
 
-Cookie đăng nhập chỉ hợp với trình duyệt. Muốn [Naota CLI](24-cli-terminal.md) hay một script gọi được Naota thì cần một loại chìa khác: **token API**, tạo ở **Tích hợp > Token API (cho CLI)** (nhóm Việc, chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota).
+Cookie đăng nhập chỉ hợp với trình duyệt. Muốn [Naota CLI](24-cli-terminal.md) hay một script gọi được Naota thì cần một loại chìa khác: **token API**, tạo ở **Tích hợp > Token API để dùng CLI** (mục Nâng cao trong menu tài khoản ở chân thanh bên trái, chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota).
 
 Điều quan trọng nhất: **không có token nào sẵn**. Chưa tự bấm tạo thì không có token nào, và ngoài trình duyệt không còn cửa nào vào. Mở thêm một cửa ra Internet phải là việc bạn làm có chủ ý.
 
@@ -266,7 +266,7 @@ Hệ quả khi vận hành, phải nhớ:
 - **Phiên đăng nhập:** cấp qua cookie `naota_session`, loại `httponly` (JavaScript không đọc được), `samesite=lax`.
 - **Hết hạn phiên:** mỗi phiên sống tối đa **30 ngày** rồi tự hết, phải đăng nhập lại.
 - **Phiên qua khởi động lại:** phiên được lưu ra file, nên **khởi động lại máy chủ không làm bạn bị đăng xuất**.
-- **Chống dò mật khẩu:** đếm số lần sai theo IP. Sai liên tiếp đủ 8 lần thì bị khoá tạm chừng 5 phút; mỗi lần sai còn bị làm chậm nửa giây. Khi bị khoá, Naota báo "Quá nhiều lần sai - thử lại sau ít phút."
+- **Chống dò mật khẩu:** đếm số lần sai theo IP. Sai liên tiếp đủ 8 lần thì bị khoá tạm chừng 5 phút; mỗi lần sai còn bị làm chậm nửa giây. Khi bị khoá, Naota báo "Bạn nhập sai nhiều lần quá - đợi vài phút rồi thử lại."
 - **Cookie an toàn khi có HTTPS:** vào qua **tên miền riêng** đã bật HTTPS (Caddy On-Demand TLS) thì cookie được gắn `secure` (chỉ gửi qua HTTPS).
 - **CORS:** chỉ mở cho `localhost` / `127.0.0.1` / `::1` (tiện khi phát triển). Trang web khác không đọc được API qua trình duyệt.
 - **Cổng gác CSRF:** chặn request ghi từ nguồn gốc khác, và chặn Host lạ khi chưa bật đăng nhập (xem phần riêng ở trên).
@@ -277,38 +277,38 @@ Về cookie `secure`: mặc định Naota **không** ép cookie `secure`, để 
 
 ## Tra nhanh nút và dòng chữ
 
-- **Đặt mật khẩu** (Tài khoản → Tài khoản đăng nhập, khi chưa có mật khẩu): tạo tài khoản admin và cấp phiên cho bạn ngay.
-- **Đổi mật khẩu** (cùng chỗ, khi đã có mật khẩu): đổi mật khẩu, tên đăng nhập, hoặc cả hai. Phải gõ mật khẩu hiện tại; đổi xong mọi phiên khác bị đăng xuất.
-- **Đăng xuất** (Tài khoản → Tài khoản đăng nhập): xoá phiên của trình duyệt này, tải lại trang.
-- **Tắt đăng nhập** (Tài khoản → Tài khoản đăng nhập): xoá mật khẩu và đăng xuất mọi phiên (có hỏi lại trước).
-- **Lưu** (Tài khoản → Workspace): đổi tên workspace hiển thị.
-- "🔒 Đã đặt mật khẩu · tài khoản: ..." (Tài khoản đăng nhập): đã có admin, tên đăng nhập hiện ngay sau dấu hai chấm.
-- "Chưa đặt mật khẩu - ai mở dashboard cũng dùng được. Đặt mật khẩu nếu đưa lên VPS." (Tài khoản đăng nhập): chưa có admin.
-- "✅ Đã lưu tài khoản." (Tài khoản đăng nhập): đặt mật khẩu thành công.
-- "⚠ Mật khẩu tối thiểu 8 ký tự." (Tài khoản đăng nhập): giao diện chặn trước khi gửi lên máy chủ, cùng ngưỡng với máy chủ.
-- "⚠ Sai mật khẩu hiện tại." (Tài khoản đăng nhập): ô **Mật khẩu hiện tại** gõ sai, chưa có gì bị đổi.
-- **Quên mật khẩu?** (màn đăng nhập): bấm vào để xem cách chạy `reset-auth.bat` (Mac: `reset-auth.command`), hoặc đổi `NAOTA_ADMIN_PASSWORD` trên máy chủ.
-- **Quên mật khẩu hiện tại?** (Tài khoản, dưới nút Đổi mật khẩu): Windows và Mac thì mở thư mục và chọn sẵn file reset; máy chủ thì hiện các bước trong nút (i).
+- **Tạo mật khẩu** (Tài khoản của bạn → Thông tin đăng nhập, khi chưa có mật khẩu): tạo tài khoản admin và cấp phiên cho bạn ngay.
+- **Thay mật khẩu** (cùng chỗ, khi đã có mật khẩu): đổi mật khẩu, tên đăng nhập, hoặc cả hai. Phải gõ mật khẩu hiện tại; đổi xong mọi phiên khác bị đăng xuất.
+- **Thoát ra** (Tài khoản của bạn → Thông tin đăng nhập): xoá phiên của trình duyệt này, tải lại trang.
+- **Bỏ đăng nhập** (Tài khoản của bạn → Thông tin đăng nhập): xoá mật khẩu và đăng xuất mọi phiên (có hỏi lại trước).
+- **Lưu lại** (Tài khoản của bạn → Tên NAOTA): đổi tên workspace hiển thị.
+- "🔒 Đã có mật khẩu · tài khoản: ..." (Thông tin đăng nhập): đã có admin, tên đăng nhập hiện ngay sau dấu hai chấm.
+- "Chưa có mật khẩu nên Dashboard đang mở cho mọi người. Định chạy trên VPS thì đặt mật khẩu trước." (Thông tin đăng nhập): chưa có admin.
+- "✅ Tài khoản đã được lưu." (Thông tin đăng nhập): đặt mật khẩu thành công.
+- "⚠ Mật khẩu cần dài từ 8 ký tự trở lên." (Thông tin đăng nhập): giao diện chặn trước khi gửi lên máy chủ, cùng ngưỡng với máy chủ.
+- "⚠ Sai mật khẩu hiện tại." (Thông tin đăng nhập): ô **Mật khẩu đang dùng** gõ sai, chưa có gì bị đổi.
+- **Không nhớ mật khẩu?** (màn đăng nhập): bấm vào để xem cách chạy `reset-auth.bat` (Mac: `reset-auth.command`), hoặc đổi `NAOTA_ADMIN_PASSWORD` trên máy chủ.
+- **Không nhớ mật khẩu đang dùng?** (Tài khoản của bạn, dưới nút Thay mật khẩu): Windows và Mac thì mở thư mục và chọn sẵn file reset; máy chủ thì hiện các bước trong nút (i).
 
 ## Mẹo
 
 - **Luôn có admin trước khi công khai.** Chắc nhất là đặt `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` khi deploy, để máy chủ không lúc nào thiếu admin.
 - **Mật khẩu phải đủ dài.** Ít nhất 8 ký tự; nên dùng một cụm dài, khó đoán.
 - **Vào từ xa thì đi qua HTTPS.** Dùng tên miền riêng (ví dụ Hostinger `*.hstgr.cloud`) hoặc Cloudflare Tunnel, đừng phơi thẳng cổng 7777 ra Internet. Cách trỏ tên miền và bật HTTPS xem [Thương hiệu & tên miền riêng](15-thuong-hieu-ten-mien.md).
-- **Localhost mà tự chạy tunnel thì bật `NAOTA_REQUIRE_LOGIN=1`.** Máy chỉ nghe localhost nhưng bạn tự chạy tunnel (cloudflared, ngrok...) bên ngoài Naota thì Naota không biết mình đang công khai, nên hãy ép đăng nhập bằng tay. Dùng mục **Truy cập từ xa** trong Cài đặt thì khỏi: Naota biết tunnel đang bật, tự bắt đăng nhập và chỉ chạy khi đã có mật khẩu.
+- **Localhost mà tự chạy tunnel thì bật `NAOTA_REQUIRE_LOGIN=1`.** Máy chỉ nghe localhost nhưng bạn tự chạy tunnel (cloudflared, ngrok...) bên ngoài Naota thì Naota không biết mình đang công khai, nên hãy ép đăng nhập bằng tay. Dùng mục **VÀO TỪ NƠI KHÁC** trong Tuỳ chỉnh thì khỏi: Naota biết tunnel đang bật, tự bắt đăng nhập và chỉ chạy khi đã có mật khẩu.
 - **Bật xác thực 2 lớp (2FA) ngay sau lần đăng nhập đầu.** Lộ mật khẩu thì kẻ lạ vẫn thiếu mã TOTP trên điện thoại của bạn.
 - **Sao lưu `.secret_key` cùng `settings.json`.** Thiếu một trong hai là phải nhập lại hết API key.
 
 ## Khi gặp trục trặc
 
-- **Bấm Đổi mật khẩu mà báo "Đã có tài khoản - hãy đăng nhập."** Đây là lỗi của các bản trước, đã sửa. Trang đang mở còn giữ bản cũ trong bộ nhớ đệm của trình duyệt thì tải lại bằng Ctrl+F5 (máy Mac là Cmd+Shift+R) rồi làm lại theo mục C.
+- **Bấm Thay mật khẩu mà báo "Tài khoản đã có sẵn - bạn đăng nhập nhé."** Đây là lỗi của các bản trước, đã sửa. Trang đang mở còn giữ bản cũ trong bộ nhớ đệm của trình duyệt thì tải lại bằng Ctrl+F5 (máy Mac là Cmd+Shift+R) rồi làm lại theo mục C.
 - **Đổi mật khẩu xong thì điện thoại (hay máy khác) đòi đăng nhập lại.** Đúng như thiết kế. Đổi mật khẩu huỷ mọi phiên cũ để người đang mượn máy bạn không dùng tiếp được; đăng nhập lại bằng mật khẩu mới là xong.
 - **Gõ đúng tên và mật khẩu mà vẫn quay về màn đăng nhập (kẹt vòng đăng nhập).** Thường do cookie `secure` đang bật trong khi bạn vào qua HTTP (nhiều proxy phục vụ HTTP dạng `http://host/PORT/`). Đừng bật `NAOTA_SECURE_COOKIE` nếu không chắc HTTPS từ đầu tới cuối. Lỡ bật rồi thì gỡ biến này và khởi động lại máy chủ.
-- **Bị báo "Quá nhiều lần sai - thử lại sau ít phút."** Bạn (hay ai đó cùng IP) đã gõ sai mật khẩu quá số lần cho phép. Chờ chừng 5 phút rồi thử lại. Khởi động lại máy chủ cũng xoá bộ đếm này.
-- **Thao tác nào cũng trả 403 "host không được phép".** Bạn đang vào Naota bằng một tên miền Naota chưa biết, lúc chưa đặt mật khẩu. Thêm tên miền đó vào `NAOTA_ALLOWED_HOSTS`, hoặc nhập nó ở **Cài đặt → Tên miền & SSL**, hoặc đơn giản là đặt mật khẩu.
+- **Bị báo "Bạn nhập sai nhiều lần quá - đợi vài phút rồi thử lại."** Bạn (hay ai đó cùng IP) đã gõ sai mật khẩu quá số lần cho phép. Chờ chừng 5 phút rồi thử lại. Khởi động lại máy chủ cũng xoá bộ đếm này.
+- **Thao tác nào cũng trả 403 "host không được phép".** Bạn đang vào Naota bằng một tên miền Naota chưa biết, lúc chưa đặt mật khẩu. Thêm tên miền đó vào `NAOTA_ALLOWED_HOSTS`, hoặc nhập nó ở **Tuỳ chỉnh → ĐỊA CHỈ WEB & SSL**, hoặc đơn giản là đặt mật khẩu.
 - **Thao tác nào cũng báo 403 "cross-origin request bị chặn".** Bạn đang gọi API Naota từ một trang khác (script, tiện ích, iframe của bên thứ ba). Lớp chống CSRF đang làm đúng việc của nó. Nếu đó là công cụ của chính bạn thì thêm hostname của nó vào `NAOTA_ALLOWED_HOSTS`.
-- **Quên mật khẩu.** Trên Windows và Mac, thư mục cài Naota có sẵn **`reset-auth.bat`** (Windows) và **`reset-auth.command`** (Mac). Bấm đúp là mật khẩu cũ bị xoá; mở lại Naota rồi vào Tài khoản đặt mật khẩu mới. Đang đăng nhập sẵn thì vào **Tài khoản**, bấm **Quên mật khẩu hiện tại?** để Naota mở đúng thư mục. Không dùng được script thì sửa hoặc xoá phần `auth` trong `settings.json` ở thư mục state (Docker: `/data/state`) rồi khởi động lại; hoặc đặt lại admin bằng `NAOTA_ADMIN_PASSWORD` sau khi đã xoá phần `auth` cũ. Xoá tay mà không đặt `NAOTA_ADMIN_PASSWORD` thì chỉ trình duyệt trên chính máy chạy Naota tạo được tài khoản mới (xem mục C).
-- **Đổi máy hay khôi phục bản sao lưu xong thì mọi API key trống trơn.** Bạn chép `settings.json` mà không chép `.secret_key` đi cùng. Không có cách lấy lại: nhập lại key ở trang Models, Kênh và Cài đặt. Lần sau nhớ mang cả hai file.
+- **Quên mật khẩu.** Trên Windows và Mac, thư mục cài Naota có sẵn **`reset-auth.bat`** (Windows) và **`reset-auth.command`** (Mac). Bấm đúp là mật khẩu cũ bị xoá; mở lại Naota rồi vào Tài khoản của bạn đặt mật khẩu mới. Đang đăng nhập sẵn thì vào **Tài khoản của bạn**, bấm **Không nhớ mật khẩu đang dùng?** để Naota mở đúng thư mục. Không dùng được script thì sửa hoặc xoá phần `auth` trong `settings.json` ở thư mục state (Docker: `/data/state`) rồi khởi động lại; hoặc đặt lại admin bằng `NAOTA_ADMIN_PASSWORD` sau khi đã xoá phần `auth` cũ. Xoá tay mà không đặt `NAOTA_ADMIN_PASSWORD` thì chỉ trình duyệt trên chính máy chạy Naota tạo được tài khoản mới (xem mục C).
+- **Đổi máy hay khôi phục bản sao lưu xong thì mọi API key trống trơn.** Bạn chép `settings.json` mà không chép `.secret_key` đi cùng. Không có cách lấy lại: nhập lại key ở trang Chọn Models, Kênh của tôi và Tuỳ chỉnh. Lần sau nhớ mang cả hai file.
 - **Đã tắt đăng nhập mà vẫn bị hỏi tài khoản.** Vì máy chủ vẫn đang công khai (hoặc `NAOTA_REQUIRE_LOGIN=1`). Ở chế độ này Naota không cho tắt hẳn đăng nhập, mà bắt tạo lại tài khoản. Muốn dùng không mật khẩu thì máy chủ phải nghe thuần localhost.
 
 ## Đọc thêm
