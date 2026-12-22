@@ -493,6 +493,10 @@ def _reach_hint(task: Job) -> str:
     )
 
 
+# Workflow events that mean a step has done something.
+_WORKFLOW_WORKED = ('step_done', 'step_tool', 'step_verify')
+
+
 def _fold_workflow_event(state: dict, step: dict) -> None:
     """Apply one workflow event to the run state (result, error, wait, limit)."""
     kind = step.get('type')
@@ -1436,16 +1440,17 @@ class TasksFeature:
             **options,
         )
 
-    async def _put_off(self, task: Job, lease_id: str) -> Job | None:
+    async def _put_off(self, task: Job, lease_id: str, why: str) -> Job | None:
         """Claude Code is not installed yet, so nothing of this job ran: back to ready for a later
-        time, without using up an attempt, for as long as it takes."""
+        time, without using up an attempt, for as long as it takes. `why` is the run's own error; it
+        names a backup brain that broke, too."""
         times = int((task.get('metadata') or {}).get(TIMES_PUT_OFF) or 0)
         meta = {**(task.get('metadata') or {}), TIMES_PUT_OFF: times + 1}
         return await self._park(
             str(task['id']),
             lease_id,
             'transient',
-            cli_autoinstall.not_yet_text(),
+            why,
             transient=True,
             keep_attempt=True,
             not_before=time.time() + cli_autoinstall.put_off(times),
@@ -1458,7 +1463,7 @@ class TasksFeature:
             self._specify(task), timeout=SPECIFIER_TIMEOUT_SECONDS
         )
         if cli_autoinstall.is_not_yet_text(error):
-            outcome['task'] = await self._put_off(task, lease_id)
+            outcome['task'] = await self._put_off(task, lease_id, error)
             return
         quota = self._het_luot(error, '') if error else None
         if quota:
@@ -1531,7 +1536,7 @@ class TasksFeature:
             return
         if cli_autoinstall.is_not_yet_text(error):
             _settle_score(score, None)
-            outcome['task'] = await self._put_off(task, lease_id)
+            outcome['task'] = await self._put_off(task, lease_id, error)
             return
         quota = self._het_luot(error, '' if error else result) or self._limit_from_meta(metadata)
         if quota or error:
@@ -2027,11 +2032,23 @@ class TasksFeature:
                 yield event
 
         state = {'result': '', 'error': '', 'wait': {}, 'limit': {}}
+        under_way = False
         try:
             async for event in events():
+                under_way = under_way or event.get('type') in _WORKFLOW_WORKED
                 _fold_workflow_event(state, event)
         except Exception as err:
             state['error'] = f'{type(err).__name__}: {err}'
+        if under_way and cli_autoinstall.is_not_yet_text(state['error']):
+            # Claude went missing halfway. Coming back later would do the finished steps a second
+            # time, so this one is the owner's to rerun.
+            state['error'] = localefmt.chu(
+                'Quy trình đã làm được một phần rồi dừng vì máy chủ chưa có Claude Code. Naota không tự'
+                ' chạy lại để tránh làm hai lần. Có Claude rồi thì bạn chạy lại việc này.',
+                'The workflow did part of its work, then stopped because the server has no Claude Code.'
+                ' Naota does not rerun it by itself, to avoid doing the work twice. Rerun this job once'
+                ' Claude is there.',
+            )
         wait = state['wait']
         # A resume that stops at the same step again reports no code; the code is derived from job and
         # step, so keep the earlier one, or every later approval would mismatch.

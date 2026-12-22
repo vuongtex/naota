@@ -408,7 +408,19 @@ claude_clean() {   # [how many earlier versions to keep]
 # single file. Megabytes.
 claude_need_npm="${NAOTA_CLAUDE_NEED_NPM_MB:-800}"
 claude_need_file="${NAOTA_CLAUDE_NEED_FILE_MB:-450}"
-claude_free_mb() { df -Pm "$claude_store" 2>/dev/null | awk 'NR == 2 { print $4 }'; }
+claude_free_mb() {   # empty when nobody can tell
+    left="$(df -Pm "$claude_store" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+    case "$left" in
+        '' | *[!0-9]*) return ;;
+        0)
+            # Some network drives always report 0. A disk that takes 8 MB is not full.
+            probe="$claude_store/.room"
+            if dd if=/dev/zero of="$probe" bs=1048576 count=8 2>/dev/null && sync "$probe" 2>/dev/null; then left=""; fi
+            rm -f "$probe" 2>/dev/null
+            ;;
+    esac
+    echo "$left"
+}
 claude_room() {   # <MB>: true when that much is free, or when df cannot tell
     free="$(claude_free_mb)"
     [ -z "$free" ] || [ "$free" -ge "$1" ]

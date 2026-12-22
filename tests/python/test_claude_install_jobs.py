@@ -290,6 +290,67 @@ expect('Claude arrives: the job is done', row['status'] in ('done', 'review'), r
 expect('... after exactly one working run', sum(tag.endswith(':execute') for tag in ran) == 1, ran)
 expect('all of it cost the owner one notice', len(owner_notices) == 1, owner_notices)
 
+# ---- What the owner hears, and when ----
+cli_autoinstall._told.clear()
+owner_notices.clear()
+
+
+def state_line(word, why, where):
+    now = int(time.time())
+    (work / '.cli-auto-install' / 'claude').write_text(f'{word} {now} {now} {why} {where}\n')
+
+
+found['path'] = None
+state_line('installing', '-', '-')
+for _ in range(50):
+    cli_autoinstall.put_off(0)
+expect('while it installs: one notice, that work waits', len(owner_notices) == 1 and 'registry' not in owner_notices[0], owner_notices)
+state_line('failed', 'network', 'registry.npmjs.org,downloads.claude.ai')
+for _ in range(50):
+    cli_autoinstall.put_off(3)
+expect('the install gives up: one more, with the address and the ways out', len(owner_notices) == 2 and all(word in owner_notices[1] for word in ('registry.npmjs.org', 'downloads.claude.ai', 'NAOTA_CLAUDE_BIN')), owner_notices)
+state_line('failed', 'nospace', '800,120')
+for _ in range(50):
+    cli_autoinstall.put_off(3)
+expect('another reason is news again', len(owner_notices) == 3 and '120 MB' in owner_notices[2], owner_notices)
+
+# ---- A backup brain that is broken ----
+import aux_engine
+
+calls = []
+
+
+class WrongKey:
+    provider, model, api_key = 'openrouter', 'some/model', 'sk-wrong'
+
+    def is_available(self):
+        return True
+
+    async def query(self, prompt):
+        calls.append(self.api_key)
+        yield {'type': 'error', 'content': 'openrouter: 401 invalid api key'}
+
+
+backup = WrongKey()
+
+
+def with_backup(*args, **kwargs):
+    return aux_engine._FallbackChain([claude_cli.claude_engine(system_prompt='x', cwd=str(brain), tag='dispatch'), backup])
+
+
+board._base_cli = with_backup
+job = board.store.enqueue(str(brain), 'Two brains', 'write it', capability='files', status='ready')
+job_id = job['id'] if isinstance(job, dict) else job
+for _ in range(4):
+    row = asyncio.run(work_on(job_id))
+    aux_engine._COOLDOWN.clear()  # an ordinary rest only moves a link to the back, it is still asked
+expect('its own error is what the card shows first', str(row['block_reason']).startswith('openrouter: 401'), row['block_reason'])
+expect('... the job is kept all the same', row['status'] == 'ready' and int(row['attempts']) == 0, row)
+expect('... and it is not asked again on every try', calls == ['sk-wrong'], calls)
+backup.api_key = 'sk-right'
+row = asyncio.run(work_on(job_id))
+expect('a corrected key is tried at once', calls == ['sk-wrong', 'sk-right'], calls)
+
 if failures:
     print(f'\nĐỎ {len(failures)} mục: ' + ', '.join(failures))
     raise SystemExit(1)
