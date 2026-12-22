@@ -24,6 +24,7 @@ import antigravity_cli
 import aux_engine
 import change_receipt
 import channel_context
+import chat_sorting
 import claude_auth
 import claude_cli
 import claude_warm
@@ -1558,16 +1559,13 @@ async def _turn_receipts(t):
     except Exception as exc:  # noqa: BLE001
         print(f"[change receipt] {type(exc).__name__}: {exc}", file=sys.stderr)
     try:
-        # "Tự xếp chat vào dự án": a chat in no project goes into the one it clearly belongs to (Undo), or gets one
-        # "may belong to" line with a button
-        import project_match
-        matched = await asyncio.to_thread(project_match.after_turn, t.store, _project_brain_root(t.brain),
-                                          host._same_project_brain, t.sid)
-        if matched:
-            await push_to_chat(t.sid, project_match.receipt_text(matched),
-                               nho=project_match.receipt_block(matched, host._brain_key(t.brain)))
+        # With the owner's switch on, a chat in no project is filed (Undo) or gets one suggestion with a button
+        notice = await asyncio.to_thread(chat_sorting.sorter.after_turn, t.sid, _project_brain_root(t.brain),
+                                         host._brain_key(t.brain))
+        if notice:
+            await push_to_chat(t.sid, notice.text, nho=notice.block)
     except Exception as exc:  # noqa: BLE001
-        print(f"[project match] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[chat sorting] {type(exc).__name__}: {exc}", file=sys.stderr)
     # A background command the engine left (render, build...) is taken over and announced. This runs before the
     # empty-promise check: with real work behind it, "xong em gửi" is no longer an empty promise.
     try:

@@ -5128,6 +5128,7 @@ pulse_glue.register_judge_routes(app, _JUDGE_LABELS)
 
 # Learning inside the team (T3 part L; design 4.4, 6.4, 8, 9; team-chat-t3-learn): the hooks the
 # wires below call live in learned_tab.py, which reads this module's names the same way.
+import chat_sorting  # noqa: E402
 import learned_tab  # noqa: E402
 
 learned_tab.wire(globals())
@@ -5156,6 +5157,7 @@ agent_review.wire(learned_tab.review_host())
 agent_review.register_with_pulse()
 memory_chat.wire(learned_tab.memory_chat_deps())
 project_context.wire(learned_tab.project_context_deps())
+chat_sorting.wire(lambda: get_store(), lambda stored, root: _same_project_brain(stored, root))
 
 # Learning routes are registered AFTER the last route so the existing route table keeps its order.
 agent_review.register_routes(app, learned_tab.learn_route_deps())

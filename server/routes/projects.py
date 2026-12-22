@@ -13,6 +13,7 @@ from typing import Any, Callable, NamedTuple
 from fastapi import APIRouter, Form, Query
 from fastapi.responses import JSONResponse
 
+import chat_sorting
 import localefmt
 import sessions
 from routes.chat_sessions import (
@@ -90,8 +91,6 @@ def projects_list(
     `channel` and `bots` narrow the counts to ONE history column of the Partners page, the same
     pair `GET /sessions` takes, so a project's number matches what that assistant's column lists
     once the project is chosen."""
-    import project_match
-
     store = _store()
     hidden = unread_skip(skip)
     column = (channel or "").strip() or None
@@ -103,7 +102,7 @@ def projects_list(
     listed = store.list_projects(brain=brain, **scope)
     outside = store.count_unread(brain=_deps().brain_keys(brain), project="none", **scope)
     answer = {"projects": listed, "ungrouped_unread": outside}
-    answer.update({"auto_project": project_match.auto_on()})
+    answer["auto_project"] = chat_sorting.sorter.auto_enabled()
     return answer
 
 

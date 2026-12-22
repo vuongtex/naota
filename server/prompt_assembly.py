@@ -125,7 +125,7 @@ def _project_learned_block(project_id: str) -> str:
 
 
 def same_project_brain(brain, root: str) -> bool:
-    """Whether a stored brain name means the brain at `root` (project_match). A brain whose
+    """Whether a stored brain name means the brain at `root` (chat_sorting). A brain whose
     folder is gone belongs to nobody."""
     resolved = _or(None, project_brain_root, str(brain or "brain"))
     return resolved is not None and resolved == root

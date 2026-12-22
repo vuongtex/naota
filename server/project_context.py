@@ -59,7 +59,7 @@ OPS = (
 )
 # Operations that change nothing, so they never count as a write of the turn.
 READ_OPS = ('get', 'suggest_chats')
-# Sorting chats into projects (the work is done by project_match).
+# Sorting chats into projects (the work is done by chat_sorter).
 CHAT_OPS = ('suggest_chats', 'assign_chat')
 # The subset that also applies to an assistant or a team.
 DOC_OPS = ('get', 'add_file', 'add_link', 'describe', 'remove_file', 'remove_link')
@@ -708,78 +708,90 @@ def _op_set_instructions(store, project: dict, args: dict) -> str:
     return _cap_output(reply)
 
 
-def _suggest_chats(deps: Deps, store, root: str, ref: str, args: dict, same) -> str:
-    import project_match
+def _suggest_chats(deps: Deps, root: str, ref: str, args: dict) -> str:
+    from chat_sorting import sorter
 
-    project_id = ''
+    only = ''
     if ref:
         project, error = _find_project(deps, root, ref)
         if error:
             return error
-        project_id = project['id']
-    try:
-        limit = int(args.get('limit') or 20)
-    except (TypeError, ValueError):
-        limit = 20
-    proposals = project_match.suggest(store, root, same, project_id=project_id, limit=limit)
-    if not proposals:
-        return 'Không có cuộc chat chưa xếp nào khớp rõ với project nào của brain này.'
-    lines = [
-        'Gợi ý xếp chat vào project (sure = chắc, maybe = có thể; hỏi người dùng trước khi xếp):'
+        only = project['id']
+    rows = sorter.suggest(root, project_id=only, limit=args.get('limit'))
+    if not rows:
+        return 'Không có cuộc chat chưa xếp nào hợp với project của brain này.'
+    listed = [
+        f'- [{row.level}] "{row.chat_title or "(chưa có tên)"}" (session_id {row.chat_id}) -> '
+        f'"{row.project_name}" (điểm {row.score}/99; từ khớp: {row.reason})'
+        for row in rows
     ]
-    for item in proposals:
-        title = item['title'] or '(chưa có tên)'
-        lines.append(
-            f'- [{item["tier"]}] "{title}" (session_id {item["session_id"]}) -> '
-            f'"{item["project"]}" (điểm {item["score"]}; khớp: {item["reason"]})'
+    return _cap_output(
+        '\n'.join(
+            [
+                'Các cuộc chat chưa xếp và project hợp nhất (sure = chắc, maybe = có thể). Chưa đổi '
+                'gì cả, hỏi người dùng rồi mới xếp:',
+                *listed,
+                'Để xếp: naota_project op=assign_chat session_id=... project=...',
+            ]
         )
-    lines.append('Xếp: naota_project op=assign_chat session_id=... project=...')
-    return _cap_output('\n'.join(lines))
+    )
 
 
-def _assign_chat(deps: Deps, store, root: str, ref: str, args: dict, same) -> str:
-    import project_match
+# What the engine is told for each refusal of the sorter.
+_FILING_REFUSALS = {
+    'no_chat': 'không có cuộc chat này.',
+    'other_brain': 'cuộc chat này thuộc brain khác, không xếp từ đây được.',
+    'no_project': 'brain này không có project đó.',
+    'not_saved': 'chưa lưu được, cuộc chat vẫn ở chỗ cũ. Thử lại sau.',
+}
 
-    session_id = str(args.get('session_id') or args.get('id') or '').strip() or deps.turn_session()
-    if not session_id:
-        return 'ERROR: chưa biết cuộc chat nào; truyền session_id.'
+
+def _filing_refusal(outcome) -> str:
+    if outcome.code != 'in_other_project':
+        return 'ERROR: ' + _FILING_REFUSALS.get(outcome.code, 'không xếp được.')
+    where = f'project "{outcome.previous_name}"' if outcome.previous_name else 'một project khác'
+    return (
+        f'ERROR: cuộc chat đang ở {where}. Hỏi người dùng có muốn chuyển không; họ đồng ý thì gọi '
+        'lại với force=true.'
+    )
+
+
+def _assign_chat(deps: Deps, root: str, ref: str, args: dict) -> str:
+    from chat_sorting import sorter
+
+    chat_id = str(args.get('session_id') or args.get('id') or '').strip() or deps.turn_session()
+    if not chat_id:
+        return 'ERROR: thiếu session_id, và lượt này không gắn với cuộc chat nào.'
     if not ref:
-        return 'ERROR: truyền project (id hoặc tên), hoặc project=none để gỡ cuộc này khỏi project.'
-    project = None
-    if ref.lower() != 'none':
+        return 'ERROR: thiếu project (id hoặc tên; project=none là gỡ cuộc chat ra khỏi project).'
+    if ref.lower() == 'none':
+        outcome = sorter.unfile_chat(chat_id, root, by='assistant')
+    else:
         project, error = _find_project(deps, root, ref)
         if error:
             return error
-    result = project_match.assign(
-        store, root, same, session_id, project, force=bool(args.get('force')), by='assistant'
-    )
-    if not result.get('ok'):
-        if result.get('error') == 'already in another project':
-            return (
-                'ERROR: cuộc này đang ở một project khác. Chỉ chuyển khi người dùng nói rõ, rồi '
-                'gọi lại với force=true.'
-            )
-        return 'ERROR: không xếp được (' + str(result.get('error') or '') + ').'
-    if result.get('unchanged'):
-        return 'Cuộc này đã ở đúng chỗ đó rồi.'
-    where = f'project "{project["name"]}"' if project else 'ngoài mọi project'
-    previous = result.get('before')
-    undo = f'project={result["before"]} force=true' if previous else 'project=none'
-    return (
-        f'Đã xếp cuộc chat {session_id} vào {where}. '
-        f'Hoàn tác: naota_project op=assign_chat session_id={session_id} {undo}.'
-    )
+        outcome = sorter.file_chat(
+            chat_id, project['id'], root, by='assistant', move=bool(args.get('force'))
+        )
+    if not outcome.ok:
+        return _filing_refusal(outcome)
+    if not outcome.changed:
+        return 'Cuộc chat đã ở đúng chỗ đó, không có gì đổi.'
+    if outcome.project_id:
+        done = f'Đã xếp cuộc chat {chat_id} vào project "{outcome.project_name}".'
+    else:
+        done = f'Đã gỡ cuộc chat {chat_id} ra khỏi project.'
+    # A project deleted in the meantime has no name left, and nothing can go back into it.
+    back = f'project={outcome.previous_id} force=true' if outcome.previous_name else 'project=none'
+    if not outcome.project_id and not outcome.previous_name:
+        return done
+    return f'{done} Hoàn tác: naota_project op=assign_chat session_id={chat_id} {back}.'
 
 
-def _op_chats(deps: Deps, store, root: str, op: str, args: dict) -> str:
-    """suggest_chats / assign_chat over chats and projects of THIS brain (via project_match)."""
-
-    def same(brain, other_root):
-        return _same_root(deps, brain, other_root)
-
+def _op_chats(deps: Deps, root: str, op: str, args: dict) -> str:
+    """suggest_chats / assign_chat over the chats and projects of THIS brain."""
     ref = str(args.get('project') or '').strip()
-    handler = _suggest_chats if op == 'suggest_chats' else _assign_chat
-    return handler(deps, store, root, ref, args, same)
+    return (_suggest_chats if op == 'suggest_chats' else _assign_chat)(deps, root, ref, args)
 
 
 def _target(deps: Deps, store, root: str, args: dict):
@@ -854,7 +866,7 @@ def run(args: dict, vault_root: str) -> str:
         return 'ERROR: chưa biết đang ở brain nào nên không đụng được project.'
     store = deps.store()
     if op in CHAT_OPS:
-        reply = _op_chats(deps, store, root, op, args)
+        reply = _op_chats(deps, root, op, args)
         _record_write(deps, root, op, reply)
         return reply
     target, project, error = _target(deps, store, root, args)

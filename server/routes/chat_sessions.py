@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse
 import brain_label
 import channel_context
 import chat_delete_files
+import chat_sorting
 import chatbot_store
 import config as cfgmod
 import engine
@@ -1380,6 +1381,8 @@ def sessions_set_project(
         return _bad(404, "project không tồn tại", "project does not exist", ok_field=False)
     if not store.set_project(session_id, target, brain=_optional_brain_key(brain)):
         return _not_found()
+    # The owner decided where this chat lives, so the automatic filing leaves it alone from now on.
+    chat_sorting.sorter.owner_touched(session_id)
     return {"ok": True}
 
 

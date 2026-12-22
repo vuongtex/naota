@@ -245,6 +245,9 @@ that first. Below, one line per module, grouped by topic.
 - Text tests that used to read `main.py` read the whole "main family" through
   `main_family_source()` (`tests/python/_paths.py`, `tests/js/_main_source.js`): `main.py` plus
   every split module in `MAIN_PARTS`. A new split adds its file there.
+- `chat_sorter.py`, `chat_sorter_text.py`: which project a chat belongs to. The first files, moves
+  and suggests, with the log and the "already told" book; the second only weighs words.
+  `chat_sorting.py` connects the one sorter to the session store and the settings.
 - `share_store.py`, `share_render.py`: public share links (`/s/<token>/`), rendered on the
   server.
 - `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: Naota updating itself, with

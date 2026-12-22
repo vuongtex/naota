@@ -388,6 +388,18 @@ def _peel_prefix_blocks(raw: str) -> tuple[str, str]:
     return rest, attachment
 
 
+# One of the blocks above cut off before its closing bracket, as in an 80-character preview.
+_CUT_BLOCK = re.compile(
+    r'^\s*\[(?:File đính kèm|FILE ĐANG MỞ|NGỮ CẢNH GIAO DIỆN:|CHẾ ĐỘ KẾ HOẠCH:|MỤC TIÊU:|GỬI QUA NAOTA GATE:)[^\]]*$'
+)
+
+
+def typed_text(msg: str | None) -> str:
+    """What the owner typed in a message or a preview, without the machine blocks in front."""
+    typed = _peel_prefix_blocks(msg or '')[0]
+    return _CUT_BLOCK.sub('', typed).replace(_AUTO_PROMPT, ' ').strip()
+
+
 def _attachment_title(block: str) -> str:
     names = []
     for listed in _ATTACHED_PATH.findall(block):
@@ -2161,6 +2173,14 @@ class SessionStore:
         label = (project_id or '').strip() or None
         self._changed('UPDATE sessions SET project_id = ? WHERE id = ?', (label, session_id))
         return True
+
+    def file_if_unfiled(self, session_id: ChatId, project_id: str) -> bool:
+        """File an existing chat only while it sits in no project, in one statement, so a chat the owner has just
+        dragged somewhere is never pulled away. True when it was filed."""
+        return bool(project_id) and 0 < self._changed(
+            "UPDATE sessions SET project_id = ? WHERE id = ? AND COALESCE(project_id, '') = ''",
+            (project_id, session_id),
+        )
 
     def set_pinned_model(
         self,
