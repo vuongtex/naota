@@ -19,6 +19,8 @@ FROM python:3.12-slim
 LABEL org.opencontainers.image.title="NAOTA" \
       org.opencontainers.image.description="AI operating layer: chat + voice + second brain + tự động hoá, xây trên CLI của nhà cung cấp AI (Claude Code, ChatGPT/Codex)." \
       org.opencontainers.image.licenses="LicenseRef-Proprietary" \
+      org.opencontainers.image.authors="Hoàng Ngọc Vương" \
+      org.opencontainers.image.vendor="vuong.ai" \
       org.opencontainers.image.url="https://github.com/vuongtex/naota" \
       org.opencontainers.image.source="https://github.com/vuongtex/naota" \
       org.opencontainers.image.documentation="https://github.com/vuongtex/naota/blob/main/docs/README.md" \

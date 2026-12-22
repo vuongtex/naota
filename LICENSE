@@ -9,4 +9,20 @@ tại https://vuong.ai/terms.
 Các thư viện bên thứ ba đi kèm (trong thư mục third_party và các gói cài qua
 requirements.txt) giữ giấy phép riêng của chúng.
 
+Giấy phép của phần bên thứ ba nằm ở các file sau:
+
+- dashboard/vendor/LICENSES.md: thư viện, bộ icon, logo dịch vụ, mẫu giọng và cờ
+  trong docs/assets/flags, kèm toàn văn từng giấy phép.
+- dashboard/fonts/OFL.txt: phông chữ (SIL Open Font License 1.1).
+- server/data_phien_am/LICENSE-cmudict: từ điển phát âm CMU.
+- tests/js/vendor/acorn-LICENSE: acorn, chỉ dùng khi chạy test.
+- third_party/: file LICENSE trong từng thư mục con.
+- requirements.txt: mỗi gói Python tự mang giấy phép của nó.
+
 Copyright (c) 2026 Hoang Ngoc Vuong (vuong.ai). All rights reserved.
+
+Third-party licences: dashboard/vendor/LICENSES.md (libraries, icons, service logos, voice
+previews, flags, with every full text), dashboard/fonts/OFL.txt (fonts),
+server/data_phien_am/LICENSE-cmudict (CMU dictionary), tests/js/vendor/acorn-LICENSE (acorn,
+tests only), the LICENSE file in each folder under third_party/, and each package listed in
+requirements.txt.

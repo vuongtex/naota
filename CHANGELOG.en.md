@@ -19,21 +19,21 @@ NAOTA release history. Newest first.
 
 ### Fixed
 - **Your own sentence cannot be saved if it loses the "this is an AI" meaning**, and NAOTA says why. A saved sentence that lacks it is replaced by the sample.
-- **A few German labels on the shared buttons** (Save, Cancel, Close, Delete, Edit) are reworded in NAOTA's own words.
+- **A few German labels on the shared buttons** (Save, Cancel, Close, Delete, Edit) are reworded to read more naturally.
 
 ## [1.173.0] - 2026-12-22
 ### Improved
-- **The last rewrite round: all of NAOTA's code is now NAOTA's own.** Server, dashboard, plugins, system skills, docs and tests. Everything works as before.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, system skills, docs and tests. Everything works as before.
 - **Screen text rewritten to read more easily**, in both Vietnamese and English. Every button stays in the same place and does the same thing.
 - **Update copes with a future move of the code repository.** If the repository history is ever started over, your machine still gets new versions as usual, no reinstall needed.
 
 ## [1.172.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, tests, docs and tools. Everything works as before, no button or text changed.
 
 ## [1.171.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: plugins, system skills, installers, tests and the command line tool. Everything works as before.
+- **Code rewritten to be tidier and easier to maintain**: plugins, system skills, installers, tests and the command line tool. Everything works as before.
 - **Clearer screen text.** Over a thousand short strings were rewritten. Two buttons that do the same thing (connect a new channel) now share one name, and the finished background job notice uses the same words as its card.
 
 ### Fixed
@@ -44,7 +44,7 @@ NAOTA release history. Newest first.
 
 ## [1.170.0] - 2026-12-22
 ### Improved
-- **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.
+- **Code rewritten to be tidier and easier to maintain**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.
 - **Clearer screen text.** Many sentences were rewritten to read more plainly, wrong page names were fixed, and warnings stay firm.
 
 ### Fixed
@@ -59,7 +59,7 @@ NAOTA release history. Newest first.
 
 ## [1.168.0] - 2026-12-22
 ### Improved
-- **The dashboard's inner names were rewritten in NAOTA's own words.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
+- **The dashboard's inner names were renamed to be tidier and easier to maintain.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
 - If you made your own `theme.css` to restyle Naota: colour changes through variables (the `:root{--...}` lines) keep working. Rules that target a specific button or panel by name need updating to the new names.
 
 ## [1.166.0] - 2026-12-22
@@ -125,7 +125,7 @@ NAOTA release history. Newest first.
 
 ## [1.158.0] - 2026-12-18
 ### Improved
-- **NAOTA source code rewritten in its own house style.** Nothing changes for you: every feature works exactly as before.
+- **Code reformatted to be tidier and easier to read.** Nothing changes for you: every feature works exactly as before.
 
 ## [1.157.0] - 2026-12-18
 ### Added

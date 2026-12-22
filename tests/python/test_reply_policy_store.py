@@ -334,18 +334,18 @@ check(
     str(st.db_path()).startswith(os.environ['NAOTA_STATE_DIR']),
 )
 
-# ---- #1286: one-time clean-up of labels written before the labeler fix ----------------------------------------
+# ---- one-time clean-up of labels written before the labeler fix ----------------------------------------
 import sqlite3  # noqa: E402
 
 with st._conn() as _c:
     check(
-        '#1286 a store opened by this version is marked as cleaned once',
+        'a store opened by this version is marked as cleaned once',
         _c.execute(
             "SELECT 1 FROM tuning WHERE bot_id='' AND key=?", (st.REPAIR_1286_KEY,)
         ).fetchone()
         is not None,
     )
-    check('#1286 a second run changes nothing', st._repair_inferred_labels(_c) == {})
+    check('a second run changes nothing', st._repair_inferred_labels(_c) == {})
 
 RB = 'R86'
 _heart = st.log_decision(
@@ -429,45 +429,45 @@ with st._conn() as _c:
         "DELETE FROM tuning WHERE bot_id='' AND key=?", (st.REPAIR_1286_KEY,)
     )  # a store from before the fix
     _res = st._repair_inferred_labels(_c, now=NOW)
-check('#1286 clean-up reports what it changed', _res == {'demoted': 2, 'cleared': 3}, _res)
+check('clean-up reports what it changed', _res == {'demoted': 2, 'cleared': 3}, _res)
 _src = {c['id']: c['source'] for c in st.list_cases(RB, 100)}
 check(
-    "#1286 a case inferred from an owner's message no longer counts as owner-taught",
+    "a case inferred from an owner's message no longer counts as owner-taught",
     _src.get(c_inferred) == 'auto' and _src.get(c_inferred_ok) == 'auto',
     _src,
 )
 check(
-    "#1286 a real thumb, an explicit stop and a lesson taught in chat stay the owner's",
+    "a real thumb, an explicit stop and a lesson taught in chat stay the owner's",
     _src.get(c_thumb) == 'owner' and _src.get(c_stop) == 'owner' and _src.get(c_taught) == 'owner',
     _src,
 )
 check(
-    '#1286 a `missed` label on a reaction line is removed, in both languages',
+    'a `missed` label on a reaction line is removed, in both languages',
     st.get_decision(_heart)['label'] is None
     and st.get_decision(_heart_en)['label'] is None
     and st.get_decision(_other)['label'] is None,
 )
-check('#1286 the case built from that label is gone', c_heart not in _src, _src)
+check('the case built from that label is gone', c_heart not in _src, _src)
 check(
-    '#1286 a `missed` label on a real message is kept', st.get_decision(_real)['label'] == 'missed'
+    'a `missed` label on a real message is kept', st.get_decision(_real)['label'] == 'missed'
 )
 check(
-    '#1286 another bracketed note (a photo) is not mistaken for a reaction',
+    'another bracketed note (a photo) is not mistaken for a reaction',
     st.get_decision(_brack)['label'] == 'missed',
 )
 check(
-    "#1286 the chat's threshold gets back what the two labels took (-0.17 + 0.10)",
+    "the chat's threshold gets back what the two labels took (-0.17 + 0.10)",
     abs(st.get_offset(RB, 'g1', NOW) - (-0.07)) < 1e-6,
     st.get_offset(RB, 'g1', NOW),
 )
 check(
-    '#1286 the repair never lifts a threshold above zero',
+    'the repair never lifts a threshold above zero',
     st.get_offset(RB, 'g2', NOW) == 0.0,
     st.get_offset(RB, 'g2', NOW),
 )
 with st._conn() as _c:
     check(
-        '#1286 the clean-up is not run a second time', st._repair_inferred_labels(_c, now=NOW) == {}
+        'the clean-up is not run a second time', st._repair_inferred_labels(_c, now=NOW) == {}
     )
 
 print()

@@ -6,7 +6,7 @@ version = "1.0.0"
 description = "Naota CLI - hỏi NAOTA ngay trong terminal"
 readme = "README.md"
 license = { text = "Proprietary" }
-authors = [{ name = "NAOTA" }]
+authors = [{ name = "Hoàng Ngọc Vương" }]
 keywords = ["naota", "cli", "terminal", "ai", "agent", "second-brain"]
 requires-python = ">=3.9"
 

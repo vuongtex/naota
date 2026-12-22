@@ -31,7 +31,7 @@ from improvement_improver_inputs import ImproverInputs
 from improvement_tuning_history import sealed_history
 
 # Fences re-checked before publishing: evidence, captured sources and product reports.
-from improvement_harness2_context import assert_tree_has_no_grader_verdicts
+from improvement_tree_guard import assert_tree_has_no_grader_verdicts
 from improvement_trial_evidence import decode_trace
 from improvement_trial_semantics import validate_capture
 from improvement_trial_file_sources import BrainFileFixtures
@@ -140,7 +140,7 @@ def _check_owner_text(text, limit):
     if size > limit:
         raise ValueError('recipe_text_too_large')
     # The raw owner text is inspected first: redaction or JSON encoding could otherwise hide a
-    # credential, or a grader marker copied in from upstream.
+    # credential, or a grader marker copied in from another tree.
     if redact(text) != text:
         raise ValueError('recipe_contains_credentials')
     assert_tree_has_no_grader_verdicts({'procedure.md': text})

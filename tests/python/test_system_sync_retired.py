@@ -39,7 +39,7 @@ def manifest(brain: Path) -> dict:
     return json.loads((brain / system_sync.MANIFEST_REL).read_text(encoding='utf-8'))['files']
 
 
-# The real entry: the upstream LICENSE.txt dropped from security-audit in g6.
+# The real entry: the LICENSE.txt of an older security-audit copy, dropped in December 2026.
 LICENSE_KEY = 'skills/security-audit/LICENSE.txt'
 check('LICENSE.txt cũ của security-audit có trong RETIRED_HASHES',
       bool(system_sync.RETIRED_HASHES.get(LICENSE_KEY)))

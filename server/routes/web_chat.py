@@ -425,7 +425,7 @@ class _ChatTurn:
                 self.trace, self.message, _brain_root(self.brain), self.sid,
                 self.store.get_messages(self.sid), "dashboard", route_provider,
                 route_model, route_kind, base,
-                stable_system=stable,   # #1329: the compiled prompt stays the same between new chats too
+                stable_system=stable,   # the compiled prompt stays the same between new chats too
                 lang="" if self.lang.theo_nguoi_dung else self.lang.lang,   # a pin only, so the cache holds
             )
         except Exception as exc:   # noqa: BLE001 - the chat turn goes on with the plain prompt
@@ -1382,7 +1382,7 @@ async def _turn_lane_claude(t):
     if stable:
         prompt = _cli_do_sau(cli, t.reasoning, t.message)
         facts = host._turn_facts_header(t.brain, t.sid or "", t.lang.lang, first=not cli.session_id)
-        prompt, instructions = _with_turn_context(cli, plan, prompt, instructions)   # #1329
+        prompt, instructions = _with_turn_context(cli, plan, prompt, instructions)
         prompt = _with_skills(await t.skills_head(plan), prompt)   # every turn of a thread
         prompt = _with_skills(facts, prompt, "\n")
     else:

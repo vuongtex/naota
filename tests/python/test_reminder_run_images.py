@@ -1,5 +1,5 @@
 """When a scheduled `task` reminder runs, the pictures that run produced are sent
-to the chat that asked for it (#1285).
+to the chat that asked for it.
 
 A report rendered as an image (an ads summary on a fixed template) arrived in the
 owner's Zalo bot as text alone. Chat replies already pushed images through

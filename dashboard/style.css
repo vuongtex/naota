@@ -2400,7 +2400,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
     z-index: 60; height: 38px; padding-left: 12px; }
 }
 
-/* 0.64.48: background-work strip text raised from 11-13px to 14-16px so it reads on a phone. */
+/* Background-work strip text raised from 11-13px to 14-16px so it reads on a phone. */
 /* Attachment chips */
 .dinh-thanh {
   display: flex; flex-wrap: wrap; gap: var(--gap-md); max-height: 0;
@@ -5532,7 +5532,7 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
   stroke: var(--pet-face, var(--c-orange)); stroke-width: 8;
   filter: drop-shadow(0 0 5px var(--pet-face, var(--c-orange))); }
 .thucung-rig { transform-origin: 160px 160px; }
-/* Quiet rest (pet.js, 0.418.0): the JS drawing loop stops and the eyes glance with a transition.
+/* Quiet rest (pet.js): the JS drawing loop stops and the eyes glance with a transition.
    The transition uses steps(10): changing the transform of an SVG group makes the browser relayout
    EVERY frame, measured at 17% busy versus 14% with only 10 changes per glance (each step moves
    less than 1px, so the eye sees no jumps). The ring no longer spins on a CSS animation here

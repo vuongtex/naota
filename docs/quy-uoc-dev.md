@@ -55,17 +55,16 @@ mọi việc đã xong.
 
 ## Làm giao diện: đọc `docs/dev/design-style.md` trước
 
-File `docs/dev/design-style.md` gom lại các lần sửa giao diện ở bản nguồn: chữ, điện thoại, màu,
-bố cục, nút, câu chữ, trang của gói Store và cách làm việc. File có danh sách kiểm trước khi gửi
-và bảng ghi những lần đổi ý. Luật riêng của NAOTA đứng trên file đó, ví dụ không tự bỏ tính năng
-và dùng màu thương hiệu.
+File `docs/dev/design-style.md` gom luật giao diện của NAOTA: chữ, điện thoại, màu, bố cục, nút,
+câu chữ, trang của gói Store và cách làm việc. File có danh sách kiểm trước khi gửi và bảng các
+chỗ hay bị làm ngược. Hai luật luôn đứng đầu: không tự bỏ tính năng, và giữ màu thương hiệu.
 
 - Việc có giao diện (dashboard, trang HTML của một gói trong `naota-store`): đọc file đó trước khi
   vẽ, và chạy mục 0 "Kiểm trước khi gửi" trước khi báo xong.
 - Màn mới hoặc vẽ lại một màn: làm bản HTML cho chủ duyệt trước rồi mới viết mã, trừ khi chủ bảo
   làm thẳng.
-- Chủ chốt thêm luật thiết kế nào thì ghi vào file đó, đúng mục, kèm ngày và lời chủ, trong cùng
-  PR với thay đổi.
+- Chủ chốt thêm luật thiết kế nào thì ghi vào file đó, đúng mục, viết thành luật bằng lời thường,
+  trong cùng PR với thay đổi.
 
 ## Chữ hiện lên màn hình
 
@@ -128,11 +127,11 @@ chữ lấy từ `page.<id>.title` và `page.<id>.sub`). Vì vậy:
 - Nói chung là tiết kiệm chỗ: phần tổng quan đầu trang chỉ cao một hàng. Thứ gì phải bấm mới cần
   thì mở trong popup, không xổ xuống đẩy cả trang.
 
-## Khung chat: sửa một chỗ là rà và đồng bộ mọi màn (từ 2026-11-05)
+## Khung chat: sửa một chỗ là rà và đồng bộ mọi màn
 
-Chủ repo chốt ngày 05/11/2026: "từ lần sau các thay đổi về giao diện khung chat là phải rà soát lại
-toàn bộ các màn khác để đồng bộ cùng". Chuyện xảy ra trước đó: nút mic đổi sang kiểu máy ghi âm
-nhưng chỉ ở ô chat chính, chủ phải nhắc thêm một lượt nữa cho trang Nhóm và trang Hội thoại.
+Đổi giao diện khung chat ở một màn thì rà lại mọi màn có khung chat và đồng bộ luôn. Lý do: sửa
+nút mic ở ô chat chính mà quên trang Nhóm và trang Hội thoại thì các màn lệch nhau, và chủ lại phải
+nhắc thêm một lượt.
 
 - Thay đổi nào về hình dáng hay cách chạy của khung chat (ô nhập, nút mic, nút gửi, đính kèm, phím
   Enter, trích dẫn, thẻ tin nhắn...) thì **trong cùng PR** phải làm luôn cho mọi màn có khung chat
@@ -148,10 +147,10 @@ nhưng chỉ ở ô chat chính, chủ phải nhắc thêm một lượt nữa c
 
 ## Tool Zalo mới đặt trong plugin `zalo-extras`, không mở plugin mới
 
-Lời chủ: "nếu mà update tính năng mới thì cho vào trong plugin của Zalo luôn chứ đừng tạo một
-plugin mới". Trước đây mỗi tính năng Zalo lại sinh thêm một plugin (gửi ảnh, nhóm, đọc ảnh, kết
-bạn). Trang Plugin vì vậy có bốn mục cho một thứ mà chủ xem là một. Gói `naota.zalo` 2.0.0 (trong
-kho `naota-store`) đã gộp cả bốn lại thành MỘT plugin.
+Tính năng Zalo mới thì cho vào plugin Zalo đang có, không tạo plugin mới. Trước đây mỗi tính năng
+Zalo lại sinh thêm một plugin (gửi ảnh, nhóm, đọc ảnh, kết bạn). Trang Plugin vì vậy có bốn mục
+cho một thứ mà chủ xem là một. Gói `naota.zalo` 2.0.0 (trong kho `naota-store`) đã gộp cả bốn
+lại thành MỘT plugin.
 
 - Tool Zalo mới mà MCP của naota-zalo chưa có thì viết trong gói `naota.zalo` của `naota-store`,
   ở plugin `packs/naota.zalo/plugins/zalo-extras/`. Thêm hàm vào module đúng mảng

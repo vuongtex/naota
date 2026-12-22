@@ -215,7 +215,7 @@ def _contains_phrase(normalized: str, phrases: List[str]) -> bool:
     return any(f' {phrase} ' in haystack for phrase in phrases if phrase)
 
 
-# A re-ask phrase must read as a re-ask, not as an everyday word (#1286): "up" in "up ảnh giúp em"
+# A re-ask phrase must read as a re-ask, not as an everyday word: "up" in "up ảnh giúp em"
 # (post the photos) and "hỏi lại" inside a long instruction were taken for "nobody answered me", and
 # the bot's earlier silence got labelled missed. So a one-word phrase counts only when it is the whole
 # message ("up", "up up"), a two-word phrase only in a short message, and anything longer ("sao khong
@@ -1353,7 +1353,7 @@ def assign_label(
     overlap = jaccard(msg_words, set(tokens_of_text(decision.get('text'))))
 
     if decision.get('verdict') == 'silent':
-        # A reaction says nothing about an earlier silence (#1286). Its line quotes the message it sits
+        # A reaction says nothing about an earlier silence. Its line quotes the message it sits
         # on, so the owner's heart on a customer question looked like "the owner answered the same
         # topic", and two hearts in a row from one person looked like a re-ask (same template). 21 of
         # 23 `missed` labels of one group bot came from this, each one lowering that chat's threshold.
@@ -1531,8 +1531,8 @@ def observe(
 
         # `owner` is reserved for what the owner SAID to the bot (an explicit "stop" in the chat, a
         # thumb in the log). An owner case weighs 100 times an automatic one and is never purged
-        # (store), so a `missed` or `correct` label merely inferred from an owner message stays `auto`
-        # (#1286); it used to reach self-review as "the owner marked this missed" with nobody pressing
+        # (store), so a `missed` or `correct` label merely inferred from an owner message stays `auto`.
+        # It used to reach self-review as "the owner marked this missed" with nobody pressing
         # anything.
         source = 'owner' if label == 'intruded' and ev.sender_role == 'owner' else 'auto'
         if apply_label(

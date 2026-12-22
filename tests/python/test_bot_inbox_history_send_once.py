@@ -360,18 +360,18 @@ store('f1', 'ai', 'Dạ.')
 store('f1', 'human', 'Pin chưa về trạm, nhờ khách liên hệ nhà hàng')
 store('f1', 'customer', 'Sao rồi em?', mid='f1-c')
 question = catch_up('f1-c', 'Sao rồi em?')
-check('#2073 the turn hears the staff message', 'Pin chưa về trạm' in question, question)
+check('the turn hears the staff message', 'Pin chưa về trạm' in question, question)
 store('f1', 'customer', 'Em ơi?', mid='f1-d')  # that turn failed: no reply reached the inbox
 question = catch_up('f1-d', 'Em ơi?')
 check(
-    '#2073 after a failed turn the staff message is shown again',
+    'after a failed turn the staff message is shown again',
     'Pin chưa về trạm' in question and 'Sao rồi em?' in question,
     question,
 )
 store('f1', 'ai', 'Dạ pin chưa về trạm ạ.')
 store('f1', 'customer', 'Cảm ơn', mid='f1-e')
 question = catch_up('f1-e', 'Cảm ơn')
-check('#2073 once a reply went out, nothing is repeated', question == 'Cảm ơn', question)
+check('once a reply went out, nothing is repeated', question == 'Cảm ơn', question)
 # The label sits right before the question, after the note, in a group and with nothing new too.
 store('f1', 'ai', 'Dạ không có gì ạ.')
 store('f1', 'human', 'Khách quen, tặng thêm quà')

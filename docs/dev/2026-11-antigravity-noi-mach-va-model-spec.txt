@@ -193,7 +193,7 @@ câu mới. Mạch mới thì mồi bằng transcript. Khi `--resume` lỗi mà 
   M9. Chạy `agy update` xong thì id cũ còn nối được không.
 
   Chỉ viết mã khi M1, M2, M3 ra đúng. Nếu M2 không nhớ, hoặc M3 in câu trả lời bừa mà không báo lỗi,
-  thì DỪNG LẠI, ghi vào mục 9 và báo chủ repo rằng nối mạch chưa an toàn trên bản agy này.
+  thì DỪNG LẠI, ghi vào mục 9 và báo chủ NAOTA rằng nối mạch chưa an toàn trên bản agy này.
 
 3.3 Thiết kế (theo khuôn Grok, thêm một lưới an toàn mà Grok chưa có)
 
@@ -213,7 +213,7 @@ câu mới. Mạch mới thì mồi bằng transcript. Khi `--resume` lỗi mà 
      * Có id: gán `acli.session_id = id`, prompt CHỈ gồm câu mới (`_a_cur`). System prompt vẫn gửi
        qua `instructions` như Grok, vì nó đổi theo từng lượt (giờ, kênh, ký ức). Nếu M7 hoặc M8 cho
        thấy gửi lại system prompt làm mạch phình nhanh, thì ghi số liệu và đề xuất cách gọn hơn cho
-       chủ repo. KHÔNG tự đổi trong PR này.
+       chủ NAOTA. KHÔNG tự đổi trong PR này.
      * Không có id: giữ như cũ, mồi bằng `bootstrap_prompt`.
      * Lượt nối mạch lỗi mà không ra chữ nào (nhận ra theo dấu hiệu của M3): xoá id rồi CHẠY LẠI
        NGAY trong chính lượt đó theo cách cũ (mạch mới cộng bootstrap), để người dùng không nhận một
@@ -252,7 +252,7 @@ câu mới. Mạch mới thì mồi bằng transcript. Khi `--resume` lỗi mà 
   * Không lượt nào trả về rỗng vì mạch hỏng (nhờ lưới an toàn ở 3.3 b).
 
 
-## 4. Việc có liên quan: PR vuongtex/naota#1761 (đã xong, còn một điểm phải đo)
+## 4. Việc có liên quan: hub báo MCP tự thêm cho Antigravity (đã xong, còn một điểm phải đo)
 
 PR đó cho hub báo với Antigravity về các MCP người dùng tự thêm trong
 `~/.gemini/config/mcp_config.json`. Hiện Naota đang gọi chúng là "tool của MCP '<tên>'", vì CHƯA
@@ -270,7 +270,7 @@ Antigravity dùng đúng mẫu đó, kèm test.
   * Không đổi cách xoay mạch của Codex hay của Grok.
 
 
-## 6. Báo lại cho chủ repo (ngắn, đọc vừa màn điện thoại)
+## 6. Báo lại cho chủ NAOTA (ngắn, đọc vừa màn điện thoại)
 
   * Việc A thật ra do nghi vấn nào (từ H1 tới H6), kèm bằng chứng đo.
   * Bảng đo M8, trước và sau.

@@ -1,6 +1,7 @@
 /* chat-card.js - interactive cards drawn inside a Naota answer.
 
-   Borrowed from OpenMausBot's chat widgets. An answer can carry hidden blocks
+   The idea of cards inside an answer comes from OpenMausBot's chat widgets; this is NAOTA's own
+   format and drawing code. An answer can carry hidden blocks
        <!-- NAOTA_CARD: {"type": "chart" | "stats" | "buttons", ...} -->
    which the chat draws where they stand:
      chart    {"title", "kind": "bar"|"line", "labels": [..], "series": [{"name", "data": [numbers]}]}

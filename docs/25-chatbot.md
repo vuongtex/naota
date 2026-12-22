@@ -209,10 +209,10 @@ Chế độ này cũng chạy với nhóm Telegram nếu bạn đã tắt chế 
 **Bạn vừa nhắn tay mà 10 phút sau chưa trả lời khách thì bot trả lời thay** (chat riêng).
 
 - Bot vẫn nhường 10 phút sau khi bạn tự nhắn vào cuộc chat. Nhưng tin khách gửi trong quãng đó không còn bị bỏ: Naota giữ lại. Bạn trả lời (gõ trên điện thoại hay gửi từ Hộp thư) thì thôi.
-- Đủ 10 phút tính từ **tin nhắn tay cuối cùng của bạn** mà bạn không nhắn thêm, bot trả lời một lần cho tất cả. Mốc này áp dụng từ 0.172.0; ở 0.136.0 mốc là tin đầu tiên của khách.
+- Đủ 10 phút tính từ **tin nhắn tay cuối cùng của bạn** mà bạn không nhắn thêm, bot trả lời một lần cho tất cả. Trước đây mốc là tin đầu tiên của khách.
 - Bot được báo là khách đã chờ và khách gửi kèm gì (tên file, ảnh). Nhờ vậy tin chỉ có file hay ảnh không chữ cũng được đáp hợp lý, ví dụ báo đã nhận và sẽ phản hồi. Bot không mở được nội dung file.
-- Trước 0.136.0 các tin này không bao giờ được trả lời, vì hết 10 phút thì tin đã cũ hơn 3 phút.
-- Bot chưa đặt số phút nhường (ô để trống) thì luật này không áp cho nhóm. Trong quãng nhường bot im hẳn ở nhóm như trước 0.172.0, vì ở nhóm mà trả lời tin của mười phút trước thì dễ lạc đề. Bot đã đặt số phút thì xem đoạn dưới.
+- Lúc đầu các tin này không bao giờ được trả lời, vì hết 10 phút thì tin đã cũ hơn 3 phút.
+- Bot chưa đặt số phút nhường (ô để trống) thì luật này không áp cho nhóm. Trong quãng nhường bot im hẳn ở nhóm như trước đây, vì ở nhóm mà trả lời tin của mười phút trước thì dễ lạc đề. Bot đã đặt số phút thì xem đoạn dưới.
 - Naota khởi động lại giữa chừng thì tin đang giữ bị quên. Tệ nhất là có một tin không được trả lời thay, chứ không bao giờ trả lời hai lần.
 
 **Giờ trực và múi giờ.** Mục **Giờ làm việc** của form bot có ô **Bắt đầu**, **Kết thúc** và **Giờ theo vùng**. Để trống cả hai ô giờ thì bot trực cả ngày. Ngoài giờ trực bot im, tin khách vẫn vào Hộp thư. Ô **Giờ theo vùng** mặc định là **Lấy theo máy chủ**, tức múi giờ bạn chọn trong Tuỳ chỉnh, và đổi theo khi bạn đổi ở đó. Chỉ chọn múi khác khi khách của bot ở nơi khác. Ví dụ bot bán cho khách ở Nhật thì chọn Asia/Tokyo, để 08:00 là 08:00 giờ Nhật.

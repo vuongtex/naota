@@ -4,7 +4,7 @@ CLAUDE.md rule 9 (the owner's call, 2026-09-14) says the way Naota addresses som
 that person; nothing is fixed. The model already honours a user who picked "em" or "anh", but
 some text is assembled by the server alone (a line under the answer, a push into the chat, an
 inbox entry), and that text always said "mình", which made Naota look as if it had forgotten
-the choice. In 0.551.1 the background-job note opened with "Mình đang theo dõi việc chạy nền
+the choice. The background-job note once opened with "Mình đang theo dõi việc chạy nền
 của lượt này:", listed the job (`java 300`) and closed with "Xong là mình tự báo về đây, không
 cần hỏi lại."
 

@@ -1,5 +1,5 @@
 SPEC: TRÌNH DUYỆT NGAY TRÊN MÀN NAOTA
-Viết ngày 2026-12-04, khi Naota đang ở bản 0.695.1. Tình trạng: toàn bộ đã xong trong một PR (xem mục 11). Những chỗ thực tế đi khác thiết kế được ghi ở mục 14. Ngay hôm đó chủ đã trả lời các câu hỏi mở (mục 13), đồng thời yêu cầu thêm phần xem lại và dọn file tải về (4.9). Bản HTML để chủ duyệt nằm ở docs/design/browser-page.html.
+Ghi chép thiết kế của NAOTA. Tình trạng: toàn bộ đã xong trong một PR (xem mục 11). Những chỗ thực tế đi khác thiết kế được ghi ở mục 14. Chủ đã trả lời các câu hỏi mở (mục 13), đồng thời yêu cầu thêm phần xem lại và dọn file tải về (4.9). Bản HTML để chủ duyệt nằm ở docs/design/browser-page.html.
 Ai làm cũng được, chỉ cần một phiên Claude Code. Máy thường là đủ; nếu máy có sẵn Chromium thì chạy thêm được bộ test dùng trình duyệt thật.
 
 ====================================================================================================
@@ -12,7 +12,7 @@ Các luật bắt buộc của repo:
 - Tên mới đặt trong mã đều bằng tiếng Anh. File tests/python/test_english_identifiers.py sẽ bắt lỗi nếu sai.
 - Chữ hiển thị cho người dùng phải qua t("...") phía dashboard, hoặc qua localefmt.chu(vi, en) phía server. Câu giải thích dài quá chừng 100 ký tự thì cho vào nút (i).
 - Chữ, chú thích và tài liệu đều không được có ký tự gạch ngang dài.
-- Lời của chủ repo không được trích vào bất kỳ thứ gì đưa lên GitHub.
+- Không trích nguyên lời chủ vào bất kỳ thứ gì đưa lên GitHub.
 
 ====================================================================================================
 1. CHỖ VƯỚNG VÀ ĐÍCH ĐẾN
@@ -33,7 +33,7 @@ Mục tiêu:
 2. NHỮNG ĐIỀU ĐÃ QUYẾT
 ====================================================================================================
 
-Ngày 2026-12-04, chủ repo chốt D1, D2 và D3. Từ D4 tới D8 là các quyết định thiết kế đi theo, đều đã được chạy thử (mục 7).
+Chủ đã chốt D1, D2 và D3. Từ D4 tới D8 là các quyết định thiết kế đi theo, đều đã được chạy thử (mục 7).
 
 D1. Trình duyệt ở trang này là một trình duyệt RIÊNG, không dính tới trình duyệt Playwright của AI. Không sửa kết nối Playwright, cũng không sửa optional_tools.py, mcp_store.py, mcp_hub.py hay browser_login.py. Phía AI vẫn chạy ngầm như trước, chủ không phải xem trình duyệt của AI.
 
@@ -231,7 +231,7 @@ Toạ độ: dashboard quy đổi điểm trên canvas ra toạ độ CSS của 
 - Dashboard gửi "resize" {w, h, dpr, mode} vào ba lúc: lúc mở, lúc đổi cỡ (ResizeObserver, gộp trong 200 ms), và lúc đổi chế độ.
 - Chế độ máy tính: Emulation.setDeviceMetricsOverride({width: w, height: h, deviceScaleFactor: dsf, mobile: false}). Nếu đang ở điện thoại mà chọn chế độ này: width giữ cố định 1280, height tính theo tỉ lệ khung, rồi dashboard thu nhỏ cho vừa màn (4.3).
 - Chế độ điện thoại: mobile: true, cùng Emulation.setTouchEmulationEnabled({enabled: true, maxTouchPoints: 5}). Thêm Emulation.setUserAgentOverride với chuỗi Chrome Android mang đúng số phiên bản lấy từ Browser.getVersion. Khi xem chế độ này trên màn máy tính, trang rộng tối đa 412 và dashboard đặt nó vào giữa.
-- Trên máy tính dsf luôn bằng 1. Chế độ điện thoại lấy min(dpr, 2). Lý do: khung chỉ rộng chừng 390px, ảnh 1x mờ tới mức khó đọc chữ, còn 2x thì số điểm ảnh cũng chỉ ngang một khung máy tính. Không có lựa chọn ảnh nét hơn. Ngày 2026-12-04 chủ repo đã chốt: trang này để đăng nhập và làm việc cơ bản, ảnh hơi kém cũng được, nên ưu tiên tốn ít băng thông.
+- Trên máy tính dsf luôn bằng 1. Chế độ điện thoại lấy min(dpr, 2). Lý do: khung chỉ rộng chừng 390px, ảnh 1x mờ tới mức khó đọc chữ, còn 2x thì số điểm ảnh cũng chỉ ngang một khung máy tính. Không có lựa chọn ảnh nét hơn. Đã chốt: trang này để đăng nhập và làm việc cơ bản, ảnh hơi kém cũng được, nên ưu tiên tốn ít băng thông.
 - Naota đang sáng hay tối thì trang cũng theo y vậy, nhờ Emulation.setEmulatedMedia với prefers-color-scheme.
 - Cỡ màn chỉ áp cho tab đang xem. Tab khác được áp cỡ lúc người dùng chuyển sang.
 
@@ -418,7 +418,7 @@ Kiểm bằng tay trước khi báo xong (chụp ảnh thật, theo mục 0 củ
 ====================================================================================================
 
 Bước 0. Làm bản HTML để chủ duyệt (mục 0 của design-style) tại docs/design/browser-page.html, đủ máy tính và điện thoại, sáng và tối. Bản này phải có các trạng thái: đang xem một trang, chế độ máy tính trên điện thoại, menu "...", popup lưu đăng nhập, lưu xong, Tệp đã tải (có hỏi lại trước khi xoá), Dọn dẹp, danh sách tab và lúc đã đủ 6 tab, hộp thoại do trang bật, chưa có trình duyệt, đang mở trên thiết bị khác. Chưa được chủ duyệt thì chưa code. Chủ muốn sửa gì thì sửa trên bản HTML trước, sau đó chỉnh mục 4 cho khớp.
-Bước 1, gói trong một PR (chủ chốt ngày 2026-12-04, sau khi đã duyệt bản HTML), gồm: phần lướt web (cdp_client.py, browser_panel.py, routes/browser.py, browser-panel.js, mục trên thanh bên, i18n, biến môi trường); nạp và lưu phiên (5.8); các nút trên trang Cookies (4.7); lưu ngược lúc tắt; tải file, bảng Tệp đã tải, Dọn dẹp và tự dọn (4.9, 5.9); test; tài liệu 38 và phần sửa tài liệu 33. Kèm một mảnh changelog.d, merge theo docs/quy-uoc-dev.md.
+Bước 1, gói trong một PR (chủ chốt sau khi đã duyệt bản HTML), gồm: phần lướt web (cdp_client.py, browser_panel.py, routes/browser.py, browser-panel.js, mục trên thanh bên, i18n, biến môi trường); nạp và lưu phiên (5.8); các nút trên trang Cookies (4.7); lưu ngược lúc tắt; tải file, bảng Tệp đã tải, Dọn dẹp và tự dọn (4.9, 5.9); test; tài liệu 38 và phần sửa tài liệu 33. Kèm một mảnh changelog.d, merge theo docs/quy-uoc-dev.md.
 Ước tính lúc đầu: chừng 1.050 dòng Python, 950 dòng JS, 200 dòng CSS và 750 dòng test.
 
 ====================================================================================================
@@ -443,7 +443,7 @@ Những rủi ro đã thấy trước:
 - Bàn phím trên điện thoại có rất nhiều loại; thuật toán so textarea cần thử trên máy thật (mục 10).
 - RAM trên VPS 1 GB.
 - Nếu chủ không dọn, file tải về cứ tích dần trong brain. Bảng Tệp đã tải hiện tổng dung lượng ngay dòng đầu, và đã có sẵn công tắc tự dọn.
-Các câu hỏi chủ đã chốt ngày 2026-12-04:
+Các câu hỏi chủ đã chốt:
 1. File tải về nằm trong brain, ở attachments/browser/<ngày>/, có chỗ xem lại, dọn và xoá khi hết cần (4.9, D9).
 2. Máy tìm kiếm mặc định là Google.
 3. Để tiết kiệm: rảnh 10 phút thì tắt, mở tối đa 6 tab.
@@ -451,7 +451,7 @@ Các câu hỏi chủ đã chốt ngày 2026-12-04:
 5. Có bản HTML cho chủ xem trước rồi mới code (mục 11, bước 0).
 
 ====================================================================================================
-14. GHI LẠI KHI LÀM (những chỗ lệch bản thiết kế, 2026-12-04)
+14. GHI LẠI KHI LÀM (những chỗ lệch bản thiết kế)
 ====================================================================================================
 
 1. Gộp lại thành một PR, không chia hai (mục 11). Vì chủ đã duyệt bản HTML và cần có trọn luồng đăng nhập ngay.
@@ -467,6 +467,6 @@ Các câu hỏi chủ đã chốt ngày 2026-12-04:
 11. Ô địa chỉ bôi đen toàn bộ chữ ngay khi nhận focus, không chờ setTimeout. Chờ thì phím đầu tiên người dùng gõ sẽ bị mất.
 12. Đăng nhập được nạp và lưu theo từng trang. Khi bật, mỗi trang chỉ nhận cookie của chính nó, lấy từ đăng nhập đã được chọn cho trang đó. Lý do: một đăng nhập giữ nhiều trang có thể được chọn cho trang này mà không cho trang kia; nạp nguyên bộ thì cookie nạp sau sẽ đè lên tài khoản của đăng nhập khác. Lưu ngược và nút Cập nhật cũng chỉ thay cookie của những trang được gắn hoặc được chọn; cookie của các trang còn lại trong đăng nhập giữ nguyên.
 13. Page.navigate chạy tách riêng, không làm nghẽn vòng nhận gói tin của người xem. Nhờ vậy khi trang chậm, các lệnh Dừng, đổi tab, trả lời hộp thoại và ack khung vẫn đi qua được. Sau 20 giây trang chưa trả lời thì không hiện lỗi thô; thanh tải của trang tự cho biết tình hình.
-14. Trần 600 cookie khi gộp (từ sau 0.696.0). Bấm Cập nhật mà gộp với cookie các trang khác của đăng nhập vượt 600 thì bị từ chối, kèm lời khuyên lưu thành một đăng nhập mới. Còn lưu ngược lúc tắt thì bỏ qua lượt đó và giữ bản đang có trong kho. Cookie của trang chủ không chọn thì không bao giờ bị cắt bớt.
-15. Windows (từ sau 0.696.0): ngay sau Popen, Chromium được đưa vào một Job object có cờ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (winproc.job_kill_on_close). Handle của job do Naota giữ, nên dù Naota chết theo cách nào, Windows cũng đóng handle đó và giết luôn tiến trình trình duyệt chính. Job bật silent breakaway, nên các tiến trình con của Chromium (renderer, GPU, network) không thuộc job này. Lý do: Chromium tự nhốt chúng vào job riêng có giới hạn UI, và Windows không cho lồng job đó dưới một job khác. Khi tiến trình chính mất, chúng tự thoát theo. Khi tắt bình thường, _teardown kill xong mới đóng job, và gỡ job ra khỏi run trước, để không có handle nào bị đóng hai lần. Trên CI Windows, test_browser_panel_smoke.py chạy với Chrome thật để bảo đảm trang vẫn mở được khi nằm trong job. Linux và macOS không cần làm vậy, vì đường ống DevTools đóng là trình duyệt tự thoát. Ngoài ra, trên Windows Naota đợi file DevToolsActivePort theo đồng hồ, tối đa DEVTOOLS_WAIT_S = 30 giây. Lý do: lần bật đầu tiên với hồ sơ mới, khi trình diệt virus quét từng file, từng tốn hơn 10 giây trên máy CI. Trình duyệt thoát sớm, hoặc hết giờ mà vẫn chưa có cổng, đều trả về lỗi start_failed có lời giải thích và phần cuối của stderr, thay cho CdpError trơ trọi như trước.
+14. Trần 600 cookie khi gộp. Bấm Cập nhật mà gộp với cookie các trang khác của đăng nhập vượt 600 thì bị từ chối, kèm lời khuyên lưu thành một đăng nhập mới. Còn lưu ngược lúc tắt thì bỏ qua lượt đó và giữ bản đang có trong kho. Cookie của trang chủ không chọn thì không bao giờ bị cắt bớt.
+15. Windows: ngay sau Popen, Chromium được đưa vào một Job object có cờ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (winproc.job_kill_on_close). Handle của job do Naota giữ, nên dù Naota chết theo cách nào, Windows cũng đóng handle đó và giết luôn tiến trình trình duyệt chính. Job bật silent breakaway, nên các tiến trình con của Chromium (renderer, GPU, network) không thuộc job này. Lý do: Chromium tự nhốt chúng vào job riêng có giới hạn UI, và Windows không cho lồng job đó dưới một job khác. Khi tiến trình chính mất, chúng tự thoát theo. Khi tắt bình thường, _teardown kill xong mới đóng job, và gỡ job ra khỏi run trước, để không có handle nào bị đóng hai lần. Trên CI Windows, test_browser_panel_smoke.py chạy với Chrome thật để bảo đảm trang vẫn mở được khi nằm trong job. Linux và macOS không cần làm vậy, vì đường ống DevTools đóng là trình duyệt tự thoát. Ngoài ra, trên Windows Naota đợi file DevToolsActivePort theo đồng hồ, tối đa DEVTOOLS_WAIT_S = 30 giây. Lý do: lần bật đầu tiên với hồ sơ mới, khi trình diệt virus quét từng file, từng tốn hơn 10 giây trên máy CI. Trình duyệt thoát sớm, hoặc hết giờ mà vẫn chưa có cổng, đều trả về lỗi start_failed có lời giải thích và phần cuối của stderr, thay cho CdpError trơ trọi như trước.
 16. Trang mở đầu, và bỏ đầu trang: trang Trình duyệt không dùng phần đầu trang chung (lớp cview-brw đặt trên #cview), để phần chiều cao đó cho trang web. Tab trống hiện .bw-home, là một ô nhập thật của dashboard đặt giữa khung chứ không phải trang HTML bên trong Chromium. Vì thế bàn phím điện thoại, phím Đi và việc tắt tự sửa chữ hoạt động như ở ô địa chỉ thường, còn chạm hay cuộn trên ô này không truyền xuống trang. Ô hiện khi đủ ba điều: tab đang xem trống (about:blank); tab do Naota mở (Tab.own: Tab mới, tab đầu tiên, tab vừa được đánh thức; cửa sổ trống mà trang mở bằng window.open thì không bị che, vì trang có thể đã viết nội dung vào); và tab đó chưa vừa gửi đi địa chỉ nào (showsHome, có test JS). Địa chỉ đang chờ và chữ đã gõ được giữ riêng theo từng tab, nên chữ của tab này không chạy sang tab khác. Cờ own đi theo mọi tin nav. Tab mới của Naota được gắn vào trước khi Target.createTarget trả lời, nên own được quyết ngay lúc gắn, và trang mở đầu không bị tắt rồi bật lại trong khoảng giữa nav và danh sách tab. Bấm Tab mới khi trang mở đầu đang hiện: ô được xoá trắng và nhận phím ngay; chữ gõ trong lúc chờ thuộc về tab mới (bấm Tab mới nhiều lần liên tiếp thì thuộc về tab cuối cùng, và máy chủ không kéo màn hình về tab trước nếu tab đó gắn muộn); bấm Đi sớm thì địa chỉ đợi tab mới có mặt rồi mới gửi, không lỡ mở vào tab cũ. Kết nối rớt giữa chừng thì sau hello tab mới vẫn nhận được chữ và lệnh Đi. Gửi địa chỉ từ bất kỳ ô nào cũng làm ô ẩn đi ngay, nhường chỗ cho thanh tải của trang. Nếu địa chỉ bị từ chối, hoặc tải xong mà trang vẫn trống (do là lượt tải xuống), ô hiện lại cùng chữ đã gõ. Trên máy tính, con trỏ tự vào ô; trên điện thoại thì chỉ sau khi bấm Tab mới, để bàn phím không tự bật lên che màn hình mỗi lần mở trang. Đi kèm thay đổi này: [hidden] luôn thắng display riêng của từng phần (trước đó nút chìa khoá, chip Lưu đăng nhập và dải tab trên điện thoại vẫn hiện dù đã bị ẩn), và tab trống mang tên Tab mới thay cho about:blank.

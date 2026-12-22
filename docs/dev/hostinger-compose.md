@@ -5,13 +5,13 @@ stay small.
 
 ## Why the comments in the file are so short
 
-The compose editor in hPanel will not Deploy a file longer than 32,768 characters (reported by the
-owner on 2026-11-14). Hostinger never says what it counts. It could be characters, bytes, or the
+The compose editor in hPanel will not Deploy a file longer than 32,768 characters (seen on a real
+deploy). Hostinger never says what it counts. It could be characters, bytes, or the
 text after it is encoded for sending.
 
 That last case hurt first. Once encoded, each non-ASCII letter takes six characters, so the old
 Vietnamese comments blew the size up. On disk the file was 28,386 characters; encoded it was
-35,485. This came to light on 2026-11-21: the Hostinger link failed again while
+35,485. This came to light when the Hostinger link failed again while
 `docker-compose.yml` deployed without trouble.
 
 It hurt a second time with an installer who was setting up a domain. The same 32,768 message
@@ -48,7 +48,7 @@ Environment form, and no one has a reason to change this token. Watchtower's por
 published, so only containers in the same stack can talk to it. An installer who wants a private
 token can use `docker-compose.yml`, which takes `WATCHTOWER_TOKEN` from the environment.
 
-**The published port (security incident of 2026-11-09).** Port `7777` is the way in of last
+**The published port (closed after a security incident).** Port `7777` is the way in of last
 resort: the hPanel Open button, and `http://<ip>:7777`. As soon as `DOMAIN_NAME` has a value, the
 port binds to `127.0.0.1` only. Traefik talks to Naota over the Docker network and the Caddy
 gateway talks to it over `127.0.0.1`, so HTTPS still works. What closes is plain
@@ -59,7 +59,7 @@ A second instance needs a different host port (`NAOTA_HOST_PORT=7778`).
 
 **Traefik labels and the Open button.** The Open button in hPanel follows the literal `Host(...)`
 rule found in the labels. Old versions wrote `Host(`localhost`)` when `DOMAIN_NAME` was empty, so
-Open sent people to localhost on their own computer (owner report, 2026-10-24). Now an empty
+Open sent people to localhost on their own computer. Now an empty
 `DOMAIN_NAME` leaves both `traefik.enable` and the router rule empty. Traefik ignores the
 container, there is no route for "localhost", and hPanel falls back to the published port,
 `http://<vps-ip>:7777`. In compose, `${VAR:+text}` outputs the text only when the variable is set.
@@ -67,12 +67,12 @@ container, there is no route for "localhost", and hPanel falls back to the publi
 ## The `watchtower` service
 
 This service is what makes the **Update now** button inside the app work. It has been part of the
-file since 0.55.56.
+file for a long time.
 
-Some history, because it explains why the block was gone for a while. The 2026-07-18 version added
+Some history, because it explains why the block was gone for a while. An earlier version added
 it and then pulled it out again: on Docker Manager the Watchtower container kept restarting and the
 stack showed "Partially running". The guess back then was "it cannot reach the Docker socket", and
-that guess was wrong. Measured again on a Hostinger VPS on 2026-10-01, the real log said:
+that guess was wrong. Measured again on a Hostinger VPS, the real log said:
 
 ```
 client version 1.25 is too old. Minimum supported API version is 1.40
@@ -105,7 +105,7 @@ Settings worth knowing:
 
 ## The `gateway` service
 
-This answers an owner question from 2026-10-24. Hostinger's "Ubuntu 24 + Docker" template comes
+This answers a common question. Hostinger's "Ubuntu 24 + Docker" template comes
 with Traefik on ports 80 and 443 and gets SSL through the `traefik.*` labels. The plain Ubuntu 26
 template has no Traefik. Before the gateway existed, pasting the compose link on Ubuntu 26 gave a
 working Naota, but `DOMAIN_NAME` never got HTTPS because nothing read the labels, and the installer

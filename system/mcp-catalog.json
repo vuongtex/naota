@@ -200,7 +200,7 @@
         "mcp", "start"
       ]
     }],
-    "ngoai_le_ban_chinh_thuc": "Zalo KHÔNG đi theo bản gốc nữa. Naota chạy CLI riêng naota-zalo (github.com/vuongtex/naota-zalo), cài từ tarball của một tag phát hành. Chỉ thư viện zca-js nằm dưới là lấy bản chính thức trên npm. Phải ghim đúng tag vì ba chỗ đọc thẳng định dạng của bản đó: đăng nhập QR (zalo_login.py), gửi ảnh, tag và ghi chú nhóm (zalo_cli.py), và gói naota.zalo. Ba chỗ ghim (file này, zalo_cli.py, zalo_login.py) luôn cùng một tag. Có --prefer-offline vì tag không bao giờ đổi, khỏi hỏi GitHub mỗi lần khởi động.",
+    "ngoai_le_ban_chinh_thuc": "Zalo KHÔNG chạy bản chính thức trên npm nữa. Naota chạy CLI riêng naota-zalo (github.com/vuongtex/naota-zalo), cài từ tarball của một tag phát hành. Chỉ thư viện zca-js nằm dưới là lấy bản chính thức trên npm. Phải ghim đúng tag vì ba chỗ đọc thẳng định dạng của bản đó: đăng nhập QR (zalo_login.py), gửi ảnh, tag và ghi chú nhóm (zalo_cli.py), và gói naota.zalo. Ba chỗ ghim (file này, zalo_cli.py, zalo_login.py) luôn cùng một tag. Có --prefer-offline vì tag không bao giờ đổi, khỏi hỏi GitHub mỗi lần khởi động.",
     "requires": {"node": ">=20"}, "isolate_home": true,
     "auth": {
       "type": "qr", "fields": [],

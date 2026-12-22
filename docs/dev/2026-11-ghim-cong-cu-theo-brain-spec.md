@@ -1,7 +1,7 @@
 # Mỗi brain tự ghim những công cụ nó hay dùng
 
-Spec ngày 10/11/2026. Đây là bước tiếp theo của `2026-11-vong-cai-tien-naota-core-spec.md`, mục 6.3. Chủ repo đã
-chốt: "Nên làm ngay: ghim sẵn công cụ hay dùng theo từng brain".
+Ghi chép thiết kế này là bước tiếp theo của `2026-11-vong-cai-tien-naota-core-spec.md`, mục 6.3: ghim sẵn công cụ
+hay dùng theo từng brain, và làm ngay.
 
 ## 1. Chuyện cần giải quyết
 

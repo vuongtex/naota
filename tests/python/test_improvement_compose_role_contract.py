@@ -151,7 +151,7 @@ class ComposeRoleContractTests(unittest.TestCase):
         with self.assertRaises((ValueError, PermissionError)):
             area.validate({**receipt, 'purpose': 'improve_propose'})
 
-    def test_actual_profile_renders_unchanged_upstream_method_and_preserves_exact_authorized_projection(
+    def test_actual_profile_renders_unchanged_round_method_and_preserves_exact_authorized_projection(
         self,
     ):
         source = compose.ComposeProtocolTests()
@@ -159,9 +159,9 @@ class ComposeRoleContractTests(unittest.TestCase):
         self.addCleanup(source.doCleanups)
         data = copy.deepcopy(source.data)
         manifest = {'version': 2, 'request': self.request(data), 'data': data}
-        import improvement_harness2_compose as upstream
+        import improvement_round_text as round_mod
 
-        with patch.object(upstream, 'compose_round', wraps=upstream.compose_round) as round_spy:
+        with patch.object(round_mod, 'compose_round', wraps=round_mod.compose_round) as round_spy:
             prompt = json.loads(profile.operation_user_prompt(manifest))
         round_spy.assert_called_once()
         self.assertEqual(round_spy.call_args.kwargs, {'t': 1, 'k': 1})

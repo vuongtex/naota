@@ -305,7 +305,7 @@ Every card remembers its own model and Effort, so changing the order never loses
 
 **How it links to the chat box.** The chat box works as before: choosing a model on the model chip under the chat fixes it for that session and also changes the main model. Choosing a model from **another provider** there moves that provider's card **to the top** as MAIN; the other cards keep their order and the old MAIN becomes Fallback 1. The chat box's model list now **shows connected providers only**.
 
-**Plan provider cards** (Claude Code, ChatGPT, Grok Build, Antigravity) keep their connection buttons inside the card: **Link Claude**, **Make a new token**, **Paste the token** and **↻ Get the latest Claude Code** on the Claude card, **Re-check**, **Unlink** and so on, as in sections A, B, B1a and B1b. Since 0.353.0, the ChatGPT, Grok Build and Claude Code cards accept several accounts (see section D1), while Antigravity accepts extra Google accounts only on Linux machines, with its own risk (section D1). API provider cards accept several keys (see section C).
+**Plan provider cards** (Claude Code, ChatGPT, Grok Build, Antigravity) keep their connection buttons inside the card: **Link Claude**, **Make a new token**, **Paste the token** and **↻ Get the latest Claude Code** on the Claude card, **Re-check**, **Unlink** and so on, as in sections A, B, B1a and B1b. The ChatGPT, Grok Build and Claude Code cards accept several accounts (see section D1), while Antigravity accepts extra Google accounts only on Linux machines, with its own risk (section D1). API provider cards accept several keys (see section C).
 
 If no provider is signed in yet, the block says "No provider is signed in yet. Press Connect another provider below."
 

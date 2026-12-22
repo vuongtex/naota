@@ -19,8 +19,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from improvement_harness2_context import assert_tree_has_no_grader_verdicts as _refuse_graded
-from improvement_harness2_tree import SurfaceSpec, Tree, always_on_text, read_tree, write_tree
+from improvement_tree_guard import assert_tree_has_no_grader_verdicts as _refuse_graded
+from improvement_tree_surface import SurfaceSpec, Tree, always_on_text, read_tree, write_tree
 
 # Kept as an escape so this source holds no long dash, while the written files still do.
 _DASH = '\u2014'

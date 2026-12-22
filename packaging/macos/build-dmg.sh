@@ -43,7 +43,8 @@ info_plist() {
 HEAD
   for pair in CFBundleIdentifier=ai.vuong.naota CFBundleName=NAOTA CFBundleDisplayName=NAOTA \
     CFBundlePackageType=APPL CFBundleExecutable=naota CFBundleIconFile=naota \
-    "CFBundleShortVersionString=${VERSION}" "CFBundleVersion=${VERSION}" LSMinimumSystemVersion=11.0; do
+    "CFBundleShortVersionString=${VERSION}" "CFBundleVersion=${VERSION}" LSMinimumSystemVersion=11.0 \
+    "NSHumanReadableCopyright=© 2026 Hoàng Ngọc Vương"; do
     printf '    <key>%s</key><string>%s</string>\n' "${pair%%=*}" "${pair#*=}"
   done
   printf '    <key>%s</key><true/>\n' LSUIElement NSHighResolutionCapable

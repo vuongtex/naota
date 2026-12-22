@@ -21,21 +21,21 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ### Sửa lỗi
 - **Câu tự viết mà làm mất ý "đây là AI" thì không lưu được**, NAOTA nói rõ vì sao. Câu cũ đã lưu mà thiếu ý đó thì bot tự dùng câu mẫu.
-- **Vài chữ tiếng Đức trên các nút chung** (Lưu, Hủy, Đóng, Xóa, Sửa) được viết lại theo cách của NAOTA.
+- **Vài chữ tiếng Đức trên các nút chung** (Lưu, Hủy, Đóng, Xóa, Sửa) được sửa cho tự nhiên hơn.
 
 ## [1.173.0] - 2026-12-22
 ### Cải thiện
-- **Lượt viết lại cuối cùng: toàn bộ mã của NAOTA giờ là của riêng NAOTA.** Máy chủ, giao diện, plugin, kỹ năng hệ thống, tài liệu và bộ kiểm. Bạn dùng y như cũ.
+- **Mã được viết lại cho gọn và dễ bảo trì hơn**: máy chủ, giao diện, plugin, kỹ năng hệ thống, tài liệu và bộ kiểm. Bạn dùng y như cũ.
 - **Chữ trên màn hình được viết lại cho dễ đọc hơn**, cả tiếng Việt lẫn tiếng Anh. Nút nào vẫn nằm đúng chỗ đó, làm đúng việc đó.
 - **Nút Cập nhật chịu được việc kho mã chuyển nhà sau này.** Nếu lịch sử kho mã được làm lại từ đầu, máy của bạn vẫn nhận bản mới như thường, không phải cài lại.
 
 ## [1.172.0] - 2026-12-22
 ### Cải thiện
-- **Mã của NAOTA được viết lại thêm một lượt nữa**: máy chủ, giao diện, plugin, bộ kiểm, tài liệu và công cụ. Bạn dùng y như cũ, không nút hay chữ nào đổi.
+- **Mã được viết lại cho gọn và dễ bảo trì hơn**: máy chủ, giao diện, plugin, bộ kiểm, tài liệu và công cụ. Bạn dùng y như cũ, không nút hay chữ nào đổi.
 
 ## [1.171.0] - 2026-12-22
 ### Cải thiện
-- **Mã của NAOTA được viết lại thêm một lượt nữa**: plugin, kỹ năng hệ thống, bộ cài, bộ kiểm và công cụ dòng lệnh. Bạn dùng y như cũ.
+- **Mã được viết lại cho gọn và dễ bảo trì hơn**: plugin, kỹ năng hệ thống, bộ cài, bộ kiểm và công cụ dòng lệnh. Bạn dùng y như cũ.
 - **Chữ trên giao diện rõ hơn.** Hơn một nghìn câu ngắn được viết lại. Hai nút cùng làm một việc (kết nối kênh mới) giờ cùng một tên, thông báo việc chạy nền xong nói đúng như thẻ của nó.
 
 ### Sửa lỗi
@@ -46,7 +46,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.170.0] - 2026-12-22
 ### Cải thiện
-- **Mã của NAOTA được viết lại thêm một lượt bằng lời riêng**: máy chủ, giao diện, plugin, tài liệu, bộ kiểm và script cài đặt. Bạn dùng y như cũ. Không đổi tên nút hay khung nào, nên file `theme.css` tự làm vẫn chạy như trước.
+- **Mã được viết lại cho gọn và dễ bảo trì hơn**: máy chủ, giao diện, plugin, tài liệu, bộ kiểm và script cài đặt. Bạn dùng y như cũ. Không đổi tên nút hay khung nào, nên file `theme.css` tự làm vẫn chạy như trước.
 - **Chữ trên giao diện rõ hơn.** Nhiều câu được viết lại cho dễ hiểu, tên trang bị gọi sai đã sửa, câu cảnh báo vẫn giữ giọng chắc chắn.
 
 ### Sửa lỗi
@@ -61,7 +61,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.168.0] - 2026-12-22
 ### Cải thiện
-- **Bên trong giao diện được viết lại bằng tên riêng của NAOTA.** Hơn 3.000 tên dùng để tô màu và sắp xếp các nút, bảng, hộp thoại đã được đặt lại. Màn hình nhìn và bấm y hệt bản trước, ở cả nền sáng, nền tối và trên điện thoại.
+- **Tên bên trong giao diện được đặt lại cho gọn và dễ bảo trì.** Hơn 3.000 tên dùng để tô màu và sắp xếp các nút, bảng, hộp thoại đã được đặt lại. Màn hình nhìn và bấm y hệt bản trước, ở cả nền sáng, nền tối và trên điện thoại.
 - Ai đã tự làm file `theme.css` riêng để đổi giao diện: phần đổi màu bằng biến (dòng `:root{--...}`) vẫn chạy như cũ. Phần nào nhắm thẳng vào tên của từng nút hay từng khung thì cần sửa lại theo tên mới.
 
 ## [1.166.0] - 2026-12-22
@@ -127,7 +127,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.158.0] - 2026-12-18
 ### Cải thiện
-- **Mã nguồn NAOTA được viết lại theo cách trình bày riêng.** Bạn dùng không thấy gì khác: mọi tính năng chạy y như cũ.
+- **Mã được trình bày lại cho gọn và dễ đọc hơn.** Bạn dùng không thấy gì khác: mọi tính năng chạy y như cũ.
 
 ## [1.157.0] - 2026-12-18
 ### Thêm mới
