@@ -86,9 +86,14 @@ REFUSED = [
     *('dirs=(/etc /usr); rm -rf "${dirs[@]}"', 'find / | while read f; do rm -rf "$f"; done'),
     # find and pipes.
     *('find / -delete', 'find /etc -type f -exec rm -rf {} \\;', 'ls / | xargs rm -rf'),
-    *('echo /etc | xargs rm -rf', 'find ~ -name "*.pyc" -delete', 'find -L / -execdir rm {} +'),
+    *('echo /etc | xargs rm -rf', 'find ~ -name "*.pdf" -delete', 'find -L / -execdir rm {} +'),
     *('ls / | xargs -I{} rm -rf /{}', "find / -exec sh -c 'rm -rf {}' \\;"),
     *('cd / && find . -delete',),
+    # Near misses of the clean-up that is allowed in one's own folders.
+    *('find ~ -delete -name "*.pyc"', 'find ~ ! -name "*.pyc" -delete', 'find ~ -delete'),
+    *('find ~ -name "*.pyc" -o -name "*" -delete', 'find ~ -name "*" -exec rm {} +'),
+    *('find / -name "*.pyc" -delete', 'find ~ /etc -name "*.pyc" -delete'),
+    *('chown -R me /', 'chown -R me /etc', 'chown -R me /home', 'chown -R me ~ /usr'),
     # PowerShell and cmd.
     *('Remove-Item -Recurse -Force C:\\', 'ri C:\\* -r -fo', 'Remove-Item C:\\proj,C:\\ -Recurse'),
     *("Remove-Item -LiteralPath 'C:\\Windows' -Rec", 'rm -r -fo $env:USERPROFILE'),
@@ -117,7 +122,7 @@ REFUSED = [
     # Mirroring over a root, or changing its owner.
     *('rsync -a --delete src/ /etc/', 'rsync -a --delete-after x/ /', 'rsync --delete a/ ~/ -v'),
     *('robocopy C:\\empty C:\\ /MIR', 'robocopy empty C:\\Users /mir /r:1', 'chmod -R 777 /'),
-    *('chown -R me:me /usr', 'chown -hR me ~', 'cd / && chmod -R 755 .'),
+    *('chown -R me:me /usr', 'chmod -R 777 ~', 'cd / && chmod -R 755 .'),
     *('chmod --recursive 700 /etc/*',),
     # Disks.
     *('Format-Volume -DriveLetter D', 'format D: /q', 'FORMAT.COM D:', 'diskpart /s x.txt'),
@@ -232,6 +237,9 @@ PASSED = [
     *('sfdisk -l /dev/sda', 'parted /dev/sda print', 'wipefs /dev/sdb', 'sgdisk -p /dev/sda'),
     *('echo x > /dev/null', 'cat /dev/sda1 | head -c 10', 'mke2fs disk.img', 'cp /dev/sda1 a.img'),
     *('rsync -a --delete src/ /srv/app/www/', 'rsync -a src/ /etc/', 'robocopy C:\\a D:\\b /MIR'),
+    *('find ~ -name "*.pyc" -delete', 'find ~ -type d -name __pycache__ -exec rm -rf {} +'),
+    *('find /srv -name "*.pyc" -print0 | xargs -0 rm', 'chown -R x /srv', 'chown -hR me ~'),
+    *('sudo_user=me; chown -R $sudo_user:me /home/me', 'cd ~ && find . -name "*.tmp" -delete'),
     *('chmod -R 755 ./dist', 'chown -R me:me /srv/app', 'chmod 644 /etc/hosts', 'chmod -x /'),
     *('walk() { for f in "$1"/*; do walk "$f"; done; }; walk .', 'systemctl status reboot.target'),
     *('powershell -enc ' + ENCODED_LIST, 'Get-Process node | Stop-Process'),

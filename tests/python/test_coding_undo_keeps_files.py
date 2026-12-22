@@ -9,7 +9,7 @@ then looks at the disk. Two rules are checked everywhere:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, shutil, subprocess, sys, tempfile, threading  # noqa: E401
+import json, os, shutil, subprocess, sys, tempfile, threading  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-undo-')
@@ -485,6 +485,103 @@ out = ws.undo(point)
 cc._LAST_ACTIVE[ws.sid] = 0.0  # long ago: only the record of what Undo wrote speaks for the file
 cc.khoi_phuc(ws.sid, out['moc_truoc_khi_hoan_tac'])
 check('the button can undo its own Undo', ws.files() == {'a.txt': b'2', 'moi.txt': b'moi'})
+
+# ---- a restart or an update of the server between the work and the Undo
+
+
+def later_process(code):
+    """Run `code` in a fresh Python on the same state folder, the way a restarted server would."""
+    start = 'import sys, json, coding_checkpoint as cc; '
+    done = subprocess.run(
+        [sys.executable, '-c', start + code],
+        capture_output=True,
+        env={**os.environ, 'PYTHONPATH': str(SERVER), 'PYTHONIOENCODING': 'utf-8'},
+        text=True,
+        encoding='utf-8',
+    )
+    if done.returncode:
+        print(done.stderr[-600:])
+    return json.loads(done.stdout or '{}')
+
+
+def undo_after_restart(folder, mark):
+    call = f'cc.khoi_phuc({folder.sid!r}, {mark!r})'
+    return later_process(f'sys.stdout.write(json.dumps({call}))')
+
+
+for record in ('kept', 'missing', 'broken'):
+    ws = Folder('restart-' + record)
+    ws.put('a.txt', b'1')
+    ws.put('b.txt', b'1')
+    ws.put('nguoi.txt', b'1')
+    ws.put('mat.txt', b'1')
+    point = ws.mark()
+    cc.ghi_nhan_hoat_dong(ws.sid, ws.put('a.txt', b'2'))
+    ws.put('b.txt', b'2')  # by a command, so only the time speaks for it
+    (ws.path / 'mat.txt').unlink()
+    cc.ghi_nhan_hoat_dong(ws.sid)
+    later = cc._LAST_ACTIVE[ws.sid] + 60
+    os.utime(ws.put('nguoi.txt', b'nguoi sua'), (later, later))
+    if record == 'missing':  # what a server of version 1.174.0 leaves behind
+        cc._activity_file(ws.sid).unlink()
+    if record == 'broken':
+        cc._activity_file(ws.sid).write_bytes(b'{"active"')
+    out = undo_after_restart(ws, point)
+    left = ws.files()
+    check(f'{record} record: the user edit stays', left['nguoi.txt'] == b'nguoi sua')
+    check(f'{record} record: a deleted file comes back', left.get('mat.txt') == b'1')
+    if record == 'kept':
+        check('Undo works after a restart', left['a.txt'] == b'1' and left['b.txt'] == b'1')
+        redo = undo_after_restart(ws, out['moc_truoc_khi_hoan_tac'])
+        check('and so does undoing it after another one', ws.files()['a.txt'] == b'2')
+    else:
+        check(f'{record} record: changed files stay', left['a.txt'] == b'2')
+        reasons = [entry for entry in out['giu_nguyen'] if 'không còn ghi chép' in entry]
+        check(f'{record} record: the answer says it does not know', len(reasons) == 3)
+ws_file = cc._activity_file('restart-kept')
+cc.don_phien('restart-kept')
+check('the record goes with the session', not ws_file.exists())
+
+# ---- the same answers for an owner who reads English
+import re  # noqa: E402
+
+import localefmt  # noqa: E402
+
+VIETNAMESE = re.compile('[À-ỹ]')
+ws = Folder('english')
+ws.put('a.txt', b'1')
+ws.put('big.csv', BIG)
+ws.put('grow.csv', SMALL)
+ws.put('.gitignore', b'.env\n')
+ws.put('.env', b'k')
+ws.put('late.txt', b'1')
+point = ws.mark()
+ws.put('big.csv', SMALL)
+ws.put('grow.csv', BIG)
+ws.put('.gitignore', b'x\n')
+ws.put('new.bin', BIG)
+cc.ghi_nhan_hoat_dong(ws.sid, ws.put('a.txt', b'2'))
+later = cc._LAST_ACTIVE[ws.sid] + 60
+os.utime(ws.put('late.txt', b'2'), (later, later))
+real_language, localefmt.ngon_ngu_giao_dien = localefmt.ngon_ngu_giao_dien, lambda *args: 'en'
+answers = [str(cc.thay_doi(ws.sid, point)['file']), cc.diff_file(ws.sid, point, 'big.csv')]
+answers.append(cc.diff_file(ws.sid, point, 'a.txt'))
+cc._git = broken_git
+answers.append(ws.undo(point)['loi'])
+cc._git = real_git
+out = cc.khoi_phuc(ws.sid, point)
+answers += out['giu_nguyen']
+answers += [cc.danh_sach(ws.sid)[0]['ly_do'], cc._quet(str(Path.home()))[2]]
+localefmt.ngon_ngu_giao_dien = real_language
+said = [text.replace('đĩa đầy', '') for text in answers]
+check('nothing Vietnamese is left in English answers', not any(map(VIETNAMESE.search, said)))
+check('every untouched file has its reason', len(out['giu_nguyen']) == 5)
+check('Vietnamese stays Vietnamese', 'quá lớn' in cc.thay_doi(ws.sid, point)['file'][-1]['vi_sao'])
+pairs = [*cc._NOT_HELD.values(), *cc._CANNOT_SAVE.values(), cc._CHANGED_LATER, cc._NO_RECORD]
+check(
+    'every reason exists in both languages',
+    all(VIETNAMESE.search(vi) and not VIETNAMESE.search(en) for vi, en in [*pairs, cc._OLD_POINT]),
+)
 
 # ---- the second tool call of a turn waits for the point
 ws = Folder('waits')
