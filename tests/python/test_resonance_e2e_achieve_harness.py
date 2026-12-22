@@ -16,12 +16,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
+TESTS_DIR = Path(__file__).parent
+if str(TESTS_DIR) not in sys.path:
+    sys.path.insert(0, str(TESTS_DIR))
 import _e2e_achieve_harness as H  # noqa: E402
 import _e2e_pilot_guard as G  # noqa: E402
 
 failures = []
-RUNNER = Path(__file__).parent / 'test_resonance_mvp_e2e_achieve.py'
+RUNNER = TESTS_DIR / 'test_resonance_mvp_e2e_achieve.py'
 
 
 def check(name, cond):
@@ -31,11 +33,13 @@ def check(name, cond):
 
 
 def raises_gate(fn):
+    """True only when `fn` is stopped by the harness gate (any other error still propagates)."""
+    closed = False
     try:
         fn()
     except H.GateClosed:
-        return True
-    return False
+        closed = True
+    return closed
 
 
 def temp_dir(prefix):
@@ -46,12 +50,13 @@ class IdleProcess:
     """Tiến trình giả: luôn đang chạy, giết hay chờ đều trả về ngay."""
 
     pid = 0
+    returncode = None
 
     def poll(self):
-        return None
+        return self.returncode
 
     def kill(self):
-        pass
+        return None
 
     def wait(self, timeout=None):
         return 0
@@ -59,12 +64,14 @@ class IdleProcess:
 
 def harness():
     """Bộ kiểm và Server của harness với tiến trình giả; trả thêm danh sách trần của từng lần dựng."""
-    checks = H.Checks(echo=lambda *_: None)
     ceilings = []
 
     def popen(*args, **kw):
+        # Each launch records the call ceiling handed to the child server.
         ceilings.append(kw['env']['NAOTA_RESONANCE_CALL_CEILING'])
         return IdleProcess()
+
+    checks = H.Checks(echo=lambda *_: None)
 
     server = H.Server(
         root=ROOT,
