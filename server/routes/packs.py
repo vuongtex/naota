@@ -335,12 +335,24 @@ def _build_router() -> APIRouter:
         # which every brain shares), so they go into the brain open when Install was
         # pressed. People keep work and personal brains apart and want them that way.
         root = _DEPS.brain_root(str(body.get('brain') or 'brain'))
+        staging_id = str(body.get('staging_id') or '')
+        consent = str(body.get('consent_sha256') or '')
+        license_ack = body.get('license_ack') is True
+        # A pack may download its files from their official source, which takes as long as the
+        # network does: in a worker thread, or chat, bots and /health all stop answering meanwhile.
+        fetched = await asyncio.to_thread(
+            pack_install.fetch_files, staging_id, consent, license_ack=license_ack
+        )
+        if not fetched.get('ok'):
+            return _ok_or(fetched, 400)
         result = pack_install.cai(
-            str(body.get('staging_id') or ''),
-            str(body.get('consent_sha256') or ''),
+            staging_id,
+            consent,
             enable=bool(body.get('enable')),
             nguon=source,
             brain_root=root,
+            license_ack=license_ack,
+            fetched=fetched,
         )
         if result.get('ok'):
             _DEPS.lam_moi_hub()
@@ -504,7 +516,14 @@ def _build_router() -> APIRouter:
             url = packs_fetch.url_zip_github(str(body.get('url') or ''))
             payload = await packs_fetch.tai(url)
         except packs_fetch.LoiTai as exc:
-            failure = {'ok': False, 'stage': 'download', 'error': str(exc)}
+            # `status` is the file host's HTTP status (None when it never answered): on a 404 the
+            # page asks the Store for a fresh catalog, since the zip may have been replaced.
+            failure = {
+                'ok': False,
+                'stage': 'download',
+                'status': getattr(exc, 'status', None),
+                'error': str(exc),
+            }
             return JSONResponse(failure, status_code=400)
         result = pack_install.soi(payload, url.rsplit('/', 1)[-1] or 'goi.zip')
         # When the Store published a fingerprint, compare at once: a different file means

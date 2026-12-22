@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Form, Query
 
-import aux_engine, channel_context, job_scorecard  # noqa: E401
+import aux_engine, channel_context, claude_install_wait, cli_autoinstall, job_scorecard  # noqa: E401
 import limit_learner  # same "plan quota is used up" patterns the chat uses
 import limit_resume  # borrow the chat's grace and max-wait numbers instead of a second set
 import localefmt  # times shown in the owner's time zone, not the server's
@@ -38,6 +38,8 @@ HEARTBEAT_SECONDS = 20  # a running worker renews its claim this often
 DISPATCH_INTERVAL_SECONDS = 5  # an idle dispatcher looks for work this often
 MAX_RESULT_CHARS = 20_000  # longest report stored per job
 SPECIFIER_TIMEOUT_SECONDS = 180  # time allowed for the specifier pass
+# metadata key: how often a job stepped aside because Claude Code was not installed yet
+TIMES_PUT_OFF = 'put_off'
 WORKER_TIMEOUT_SECONDS = 900  # floor of the time limit of one run
 ARCHIVE_TERMINAL_AFTER_DAYS = 3.0  # finished jobs older than this are archived (still searchable)
 
@@ -1376,6 +1378,7 @@ class TasksFeature:
         # Whatever settles the job writes it here, so the wrap-up below can report it.
         outcome: dict = {}
         lane = task.get('capability') or 'auto'
+        claude_install_wait.this_job_comes_back()
         try:
             if lane == 'auto':
                 # Not specified yet: this pass only fills the spec and puts the job back as ready.
@@ -1433,9 +1436,30 @@ class TasksFeature:
             **options,
         )
 
+    async def _put_off(self, task: Job, lease_id: str) -> Job | None:
+        """Claude Code is not installed yet, so nothing of this job ran: back to ready for a later
+        time, without using up an attempt, for as long as it takes."""
+        times = int((task.get('metadata') or {}).get(TIMES_PUT_OFF) or 0)
+        meta = {**(task.get('metadata') or {}), TIMES_PUT_OFF: times + 1}
+        return await self._park(
+            str(task['id']),
+            lease_id,
+            'transient',
+            cli_autoinstall.not_yet_text(),
+            transient=True,
+            keep_attempt=True,
+            not_before=time.time() + cli_autoinstall.put_off(times),
+            metadata=meta,
+        )
+
     async def _specify_stage(self, task: Job, lease_id: str, outcome: dict) -> None:
         job_id = str(task['id'])
-        spec, error = await asyncio.wait_for(self._specify(task), timeout=SPECIFIER_TIMEOUT_SECONDS)
+        spec, error = await asyncio.wait_for(
+            self._specify(task), timeout=SPECIFIER_TIMEOUT_SECONDS
+        )
+        if cli_autoinstall.is_not_yet_text(error):
+            outcome['task'] = await self._put_off(task, lease_id)
+            return
         quota = self._het_luot(error, '') if error else None
         if quota:
             outcome['task'] = self._hoan_vi_het_luot(job_id, lease_id, quota)
@@ -1504,6 +1528,10 @@ class TasksFeature:
         began = time.monotonic()
         result, error, needs_input, metadata, score = await self._timed_run(task, job_key)
         if await self._park_on_unknown_effects(job_key, job_id, lease_id, outcome, result=result):
+            return
+        if cli_autoinstall.is_not_yet_text(error):
+            _settle_score(score, None)
+            outcome['task'] = await self._put_off(task, lease_id)
             return
         quota = self._het_luot(error, '' if error else result) or self._limit_from_meta(metadata)
         if quota or error:

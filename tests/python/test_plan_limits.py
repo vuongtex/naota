@@ -215,7 +215,7 @@ check(
     'gemini-cli' not in json.load(open(os.path.join(_TMP, 'plan_limits.json'))),
 )
 
-# 8b. Issue 1334: a report measured AFTER the refusal that shows the plan usable again lifts the refusal. Before,
+# 8b. A report measured AFTER the refusal that shows the plan usable again lifts the refusal. Before,
 #     nothing ever cleared `het`: the owner reset the plan on the provider's site, later reports said "allowed"
 #     with a low number, and the ring still stayed red at 100% (and Naota's own work paused) until the old reset.
 pl.ghi_het('claude-code', NOW + 9000, now=NOW + 100)

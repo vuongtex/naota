@@ -591,7 +591,7 @@ class ReadonlyOrchestrator:
             hard_max_input_tokens=rule['hard_max_input_tokens'],
             reserved_output_tokens=rule['reserved_output_tokens'],
             execution_mode='canary',
-            # #1349: only the answer round renders the owner profile; planning and argument
+            # Only the answer round renders the owner profile; planning and argument
             # rounds skip it.
             profile=context_compiler.owner_profile(),
         )

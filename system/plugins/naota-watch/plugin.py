@@ -27,7 +27,7 @@ _TEN_DK = {
     "contains": "xuất hiện cụm chữ",
     "price_below": "có giá dưới ngưỡng",
 }
-_STATE_WORDS = {"active": "đang canh", "paused": "tạm dừng", "stopped": "đã dừng"}
+_STATE_WORDS = {"active": "đang canh", "paused": "tạm dừng"}
 _CONTROLS = ("pause", "resume", "check_now", "delete")
 _MAX_LISTED = 40
 

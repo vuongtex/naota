@@ -168,7 +168,7 @@ check(
 )
 check(
     'after install a renamed item is named on screen',
-    'announceRenames(d, result)' in packs_script
+    'announceResult(d, result)' in packs_script
     and "tw('store.installed_renamed.row'" in packs_script,
 )
 check(

@@ -208,6 +208,21 @@ def _by_id(store, cid):
     return next((conn for conn in store['connections'] if conn.get('id') == cid), None)
 
 
+def _starting_perm(template):
+    """The level a connection of this kind has until its owner picks one."""
+    suggested = (template or {}).get('default_perm')
+    return suggested if suggested in mcp_catalog.PERM_RANK else 'full'
+
+
+def _perm_of(conn, template=None):
+    """The level this connection works at. The Connections page, the hub and plugins that hold a
+    token all get this one answer: a row without a level was once shown and run as "full" while its
+    pack treated it as read only."""
+    if conn.get('perm') in mcp_catalog.PERM_RANK:
+        return conn['perm']
+    return _starting_perm(template or mcp_catalog.get(conn.get('connector_id')))
+
+
 def _for_dashboard(conn):
     """What the dashboard may know of a connection: names of secrets, never their values."""
     shown = dict(id=conn.get('id'), connector_id=conn.get('connector_id', _CUSTOM))
@@ -216,7 +231,7 @@ def _for_dashboard(conn):
     for key in ('transport', 'url', 'auth'):
         shown[key] = conn.get(key)
     shown['enabled'] = bool(conn.get('enabled'))
-    shown['perm'] = conn.get('perm') or 'full'
+    shown['perm'] = _perm_of(conn)
     shown['deny_tools'] = conn.get('deny_tools') or []
     shown['is_default'] = bool(conn.get('is_default'))
     shown['command'] = conn.get('command', '')
@@ -355,7 +370,7 @@ def add_connection(connector_id, data):
     given_args = data.get('args')
     args = list(spec.get('args') or []) if given_args is None else given_args
     perm = data.get('perm')
-    perm = perm if perm in mcp_catalog.PERM_RANK else spec.get('default_perm') or 'full'
+    perm = perm if perm in mcp_catalog.PERM_RANK else _starting_perm(spec)
     # A url_template (a self-hosted server) beats the fixed url of the template.
     url = data.get('url') or mcp_catalog.build_url(template, fields) or spec.get('url') or ''
     taken_slugs = {conn['slug'] for conn in siblings}
@@ -866,7 +881,7 @@ def _hub_spec(conn, template, secrets, headers, namespace, command, args):
     out['inject_args'] = mcp_catalog.build_inject_args(template, secrets)
     out['secrets'] = secrets if spec.get('internal') else {}
     out['config'] = conn.get('config') or {}
-    out['perm'] = conn.get('perm') or 'full'
+    out['perm'] = _perm_of(conn, template)
     out['deny_tools'] = conn.get('deny_tools') or []
     out['is_default'] = bool(conn.get('is_default'))
     out['auth'] = conn.get('auth')

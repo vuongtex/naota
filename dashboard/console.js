@@ -5409,9 +5409,37 @@ ${sectionIcons}
 					: p.auth_mode === 'api_key'
 						? 'models.cliw_off_key'
 						: 'models.cliw_off';
-				const how = p.docker
+				// Claude Code is no longer inside the Docker image: the container installs it at start
+				// (`tu_cai` says how that went). Codex still ships in the image and has no `tu_cai`.
+				// The server cannot get at the source: name the address and every way out. The usual npm
+				// command is left out, it would run into the same wall.
+				const wall = ['network', 'refused', 'cert'].indexOf(p.tu_cai_ly_do) >= 0 ? p.tu_cai_ly_do : '';
+				const full = p.tu_cai_ly_do === 'nospace';
+				if (p.docker && (wall || full)) {
+					const host = p.tu_cai_nguon || 'registry.npmjs.org';
+					const [need, free] = p.tu_cai_cho_trong || [0, 0];
+					const ways = (full ? ['space', 'bin', 'other'] : ['open', 'mirror', 'bin', 'other'])
+						.map((way) => `<li>${esc(t('models.cliw_way_' + way, { host, need }))}</li>`)
+						.join('');
+					const head = full
+						? t('models.cliw_wall_nospace', { need, free })
+						: t('models.cliw_wall_' + wall, { host });
+					return `<div class="nguon-ghi warn" id="cliWarn-${label}">
+            <div>${WARN_ICON} <b>${esc(head)}</b></div>
+            <div>${esc(t('models.cliw_ways'))}</div>
+            <ul>${ways}</ul>
+            <div>${esc(t('models.cliw_retry'))}</div>
+          </div>`;
+				}
+				if (p.docker && p.tu_cai === 'installing') {
+					return `<div class="nguon-ghi warn" id="cliWarn-${label}">
+            <div>${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.cli_auto_installing', { ten: p.label || label }))}</div>
+          </div>`;
+				}
+				const autoDocker = p.docker && typeof p.tu_cai === 'string';
+				const how = p.docker && !autoDocker
 					? `<div>${esc(t('models.cliw_docker'))}</div>`
-					: `<div>${esc(t('models.cliw_manual'))}</div>
+					: `<div>${esc(t(autoDocker ? (p.tu_cai_ly_do === 'nowrite' ? 'models.cliw_docker_nowrite' : p.tu_cai === 'off' ? 'models.cliw_docker_off' : 'models.cliw_docker_failed') : 'models.cliw_manual'))}</div>
              <div class="nguon-lenh"><code>${esc(p.cai_lenh || '')}</code></div>
              <div>${esc(t(p.kind === 'cli' ? 'models.cliw_after' : 'models.cliw_after_plain'))}</div>
              <details class="nguon-giup"><summary>${esc(t('models.cliw_help_q'))}</summary>
@@ -8722,7 +8750,7 @@ ${sectionIcons}
 			'</button></div>'
 		);
 	}
-	// #2289: the provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
+	// The provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
 	function openOauthPaste(node, info) {
 		if (!info || !info.paste) return false;
 		window.NaotaNapCham.goi('oauthpaste', () =>
@@ -13174,6 +13202,13 @@ ${sectionIcons}
 		quota: 'settings.vc_detail_quota',
 		locked: 'settings.vc_detail_locked',
 	};
+	// Vì sao chưa nghe thử được giọng ChatGPT Live, ngoài các lý do ở trên.
+	const SAMPLE_PROBLEM = {
+		busy: 'settings.vc_try_wait',
+		in_call: 'settings.vc_try_in_call',
+		timeout: 'settings.vc_try_timeout',
+		failed: 'settings.vc_try_failed',
+	};
 
 	async function renderVoiceCard() {
 		const generation = _renderGen;
@@ -13313,7 +13348,7 @@ ${sectionIcons}
 		$('giongGiongDuoi').textContent = simple
 			? t('settings.vc_voice_sub_basic')
 			: t('settings.vc_voice_sub_live', { engine: engineLabel });
-		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không có mẫu thu sẵn
+		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không nghe thử được
 		$('giongGiongGhi').hidden = !(simple && readSel.value.startsWith('edge:'));
 		$('giongRateHang').hidden = !simple; // tốc độ đọc chỉ áp cho giọng đọc của đường Cơ bản
 		$('giongOpenaiGhi').hidden = !!ttsCfg.openai_key_set;
@@ -13409,17 +13444,37 @@ ${sectionIcons}
 		};
 		if (!simple) readSel.onchange = () => pickReading(readSel.value);
 		capNhatNghe();
-		// Nghe thử: ChatGPT Live phát mẫu thu sẵn (dashboard/voices/<giọng>.mp3, không mở phiên
-		// realtime nào); đường Cơ bản đọc một câu bằng giọng đang chọn (app.js NaotaVoiceSample).
+		// Nghe thử: ChatGPT Live đọc một câu bằng gói ChatGPT của chính người dùng, chỉ lần đầu cho mỗi
+		// giọng, sau đó phát lại bản đã giữ trên máy (voice-sample.js); đường Cơ bản đọc một câu bằng
+		// giọng đang chọn (app.js NaotaVoiceSample).
+		const hearLiveVoice = async () => {
+			const note = $('giongSampleNote');
+			const say = (text, bad) => {
+				note.textContent = text;
+				note.classList.toggle('bad', !!bad);
+				note.hidden = !text;
+			};
+			say('');
+			retryBtn.disabled = true;
+			retryBtn.textContent = t('settings.vc_try_busy');
+			try {
+				await window.NaotaLiveSample.play(voiceSel.value, {
+					onFetch: () => say(t('settings.vc_try_first')),
+				});
+				say('');
+			} catch (err) {
+				const why = (err && err.code) || 'failed';
+				const text = CHATGPT_DETAIL[why] || SAMPLE_PROBLEM[why] || SAMPLE_PROBLEM.failed;
+				say(t(text) + (why === 'failed' && err && err.detail ? ' (' + err.detail + ')' : ''), true);
+			} finally {
+				retryBtn.disabled = false;
+				retryBtn.textContent = t('qs.test_voice');
+			}
+		};
 		retryBtn.onclick = () => {
 			try {
-				if (window._vcSample) window._vcSample.pause();
-				if (callCfg.engine === 'chatgpt') {
-					window._vcSample = new Audio(
-						'/static/voices/' + encodeURIComponent(voiceSel.value) + '.mp3',
-					);
-					window._vcSample.play().catch(() => {});
-				} else if (window.NaotaVoiceSample) window.NaotaVoiceSample();
+				if (callCfg.engine === 'chatgpt') return hearLiveVoice();
+				if (window.NaotaVoiceSample) window.NaotaVoiceSample();
 			} catch {}
 		};
 		$('giongDocThu2').onclick = () => {

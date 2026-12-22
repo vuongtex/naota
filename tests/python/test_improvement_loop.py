@@ -9,6 +9,8 @@ from _paths import ROOT, SERVER  # noqa: F401
 import unittest
 
 from improvement_loop import (
+    AREAS,
+    IMPROVER_ATTEMPTS,
     Case,
     EngineUnavailable,
     Loop,
@@ -90,17 +92,72 @@ def make_loop(solver=solve, improver=None, case_list=None, **options):
     return Loop(case_list, solve=solver, improve=improver, check=check, **options)
 
 
+class RuleByRule:
+    """Adds the next line of `lines` to whatever text it is given, one per call."""
+
+    def __init__(self, *lines):
+        self.seen, self.lines = [], list(lines)
+
+    def __call__(self, instructions):
+        self.seen.append(instructions)
+        return f'<skill>{current_skill(instructions)}\n{self.lines.pop(0)}</skill>'
+
+
+def partial_cases():
+    """Half of every split needs RULE-A, the other half RULE-B."""
+    return [
+        Case(f'{split[0]}{n}', f'{split}{n}', split, f'{split} {n} needs RULE-{"AB"[n % 2]}', 'A')
+        for split, size in (('tuning', 4), ('qualification', 8))
+        for n in range(size)
+    ]
+
+
+def solve_named_rule(skill, prompt):
+    return 'A' if prompt.split()[-1] in skill else '?'
+
+
 class LoopTests(unittest.TestCase):
-    def test_sequential_shape_and_choice(self):
+    def test_changes_that_help_pile_up_and_the_others_are_dropped(self):
+        improver = RuleByRule('RULE-A', 'Useless line.', 'RULE-B')
+        loop = make_loop(solve_named_rule, improver, partial_cases())
+        result = loop.run(BASE, k=1, qualification_repeats=2)
+        self.assertEqual(result.tuning, {'base': 0.0, 'v1': 0.5, 'v2': 0.5, 'v3': 1.0})
+        self.assertEqual(result.versions['v3'], f'{BASE}\nRULE-A\nRULE-B')
+        self.assertEqual((result.chosen, result.report['verdict']), ('v3', 'helped'))
+        # Never more than what the owner was told before the start.
+        self.assertEqual(result.calls, {'solve': 4 * 4 + 8 * 2 * 2, 'improve': 3})
+        # Every try looks at its own area and can read how the earlier ones scored.
+        for prompt, (_, ask) in zip(improver.seen, AREAS, strict=True):
+            self.assertIn(ask, prompt)
+        self.assertIn('v2: tuning score 0.50', improver.seen[2])
+
+    def test_a_tie_between_new_versions_keeps_the_first_one(self):
+        improver = RuleByRule('RULE-A', 'Useless line.', 'Another one.')
+        for _ in range(2):
+            improver.lines = ['RULE-A', 'Useless line.', 'Another one.']
+            result = make_loop(solve_named_rule, improver, partial_cases()).run(BASE, k=1)
+            self.assertEqual((len(result.tuning), result.chosen), (4, 'v1'))
+
+    def test_more_rounds_keep_climbing_under_fresh_names(self):
+        improver = RuleByRule('One.', 'Two.', 'Three.', 'RULE-A', 'RULE-B')
+        result = make_loop(solve_named_rule, improver, partial_cases()).run(BASE, k=2)
+        self.assertEqual(list(result.tuning), ['base', 'v1', 'v2', 'v3', 'v4', 'v5'])
+        self.assertEqual(result.versions[result.chosen], f'{BASE}\nRULE-A\nRULE-B')
+
+    def test_owner_words_reach_the_improver(self):
+        spy = Improver()
+        make_loop(improver=spy, context='- Always add the shipping fee.').run(BASE, k=1)
+        self.assertIn('- Always add the shipping fee.', spy.seen[0])
+
+    def test_the_run_ends_once_every_tuning_case_is_right(self):
         result = make_loop(width=2).run(BASE, k=1, qualification_repeats=2)
-        self.assertEqual(list(result.tuning), ['base', 'inv1', 'dom1', 'c1'])
-        # Each candidate beats the baseline by the same margin, and ties favour the composition.
-        self.assertEqual(result.chosen, 'c1')
+        self.assertEqual(list(result.tuning), ['base', 'v1'])
+        self.assertEqual(result.chosen, 'v1')
         self.assertEqual(result.report['verdict'], 'helped')
         self.assertEqual(result.report['outcomes'], {'win': 6, 'tie': 0, 'loss': 0})
-        tuning_solves = 4 * 4
+        tuning_solves = 4 * 2
         sealed_solves = 6 * 2 * 2
-        self.assertEqual(result.calls, {'solve': tuning_solves + sealed_solves, 'improve': 3})
+        self.assertEqual(result.calls, {'solve': tuning_solves + sealed_solves, 'improve': 1})
 
     def test_improver_never_sees_qualification(self):
         spy = Improver()
@@ -119,9 +176,25 @@ class LoopTests(unittest.TestCase):
     def test_broken_improver_output_retries_then_falls_back(self):
         result = make_loop(improver=Improver(broken=10)).run(BASE, k=1)
         self.assertTrue(all(note.startswith('fell_back') for note in result.notes.values()))
-        self.assertEqual(result.versions['c1'], BASE)
-        # Three stages times one attempt plus one retry each.
-        self.assertEqual(result.calls['improve'], 6)
+        self.assertEqual(list(result.versions), ['base', 'v1', 'v2', 'v3'])
+        self.assertEqual(set(result.versions.values()), {BASE})
+        self.assertEqual(result.calls['improve'], len(AREAS) * IMPROVER_ATTEMPTS)
+        # The same words are not scored a second time.
+        self.assertEqual(result.calls['solve'], 4)
+
+    def test_a_refused_reply_is_asked_again_with_the_reason(self):
+        spy = Improver(broken=1)
+        result = make_loop(improver=spy).run(BASE, k=1)
+        self.assertEqual((result.notes['v1'], result.calls['improve']), ('changed', 2))
+        self.assertNotIn('skill_not_returned', spy.seen[0])
+        self.assertIn('skill_not_returned', spy.seen[1])
+
+    def test_stop_between_two_attempts(self):
+        spy = Improver(broken=10)
+        loop = make_loop(improver=spy, stop=lambda: len(spy.seen) >= 1)
+        with self.assertRaises(LoopStopped):
+            loop.run(BASE, k=1)
+        self.assertEqual(len(spy.seen), 1)
 
     def test_engine_errors_drop_the_pair_and_too_many_fail_the_run(self):
         def first_sealed_case_times_out(skill, prompt):
@@ -146,7 +219,7 @@ class LoopTests(unittest.TestCase):
         # One timeout while scoring tuning is treated as unknown: neither a miss nor fatal.
         result = make_loop(single_tuning_timeout).run(BASE, k=1)
         self.assertEqual(result.tuning['base'], 0.0)
-        self.assertEqual(result.chosen, 'c1')
+        self.assertEqual(result.chosen, 'v1')
 
         def not_signed_in(skill, prompt):
             raise ConnectionError('not signed in')

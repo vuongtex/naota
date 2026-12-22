@@ -1,8 +1,8 @@
 """Remember which files and links a conversation mentions, so they are read once (added 2026-11-12).
 
 `GET /sessions/{id}/assets` feeds a team's Info tab and a chat's documents drawer. It used to
-re-read every message and run the path and link patterns over all of them on each call. Since
-0.518.0 a team opens on its Info tab, so a wide screen paid that cost on every open. On a team
+re-read every message and run the path and link patterns over all of them on each call. A team
+opens on its Info tab, so a wide screen paid that cost on every open. On a team
 with 3,000 messages (9 million characters) it took 1.5 s per call, and because the scan is pure
 Python holding the interpreter, the first page of messages slowed from 7 ms to 370 ms meanwhile.
 Customers saw it as "Team loads very slowly".

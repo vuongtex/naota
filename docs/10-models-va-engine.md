@@ -85,7 +85,7 @@ Không gộp thành một lần đăng nhập được, vì Anthropic chỉ cho 
 **Claude Code cũ được tự cập nhật lúc đăng nhập.** Đăng nhập trên thẻ cần Claude Code bản **2.1.126** trở lên (bản đầu tiên nhận mã dán vào khi đăng nhập). Máy còn bản cũ hơn thì thẻ hiện dòng vàng "Claude Code ... của bạn cũ quá", và bấm **Nối Claude** là Naota chạy `claude update` trước (1 tới 2 phút) rồi mới đưa link, dù công tắc **Tự cập nhật Claude Code mỗi ngày** đang tắt. Việc cập nhật chạy nền, thẻ tự hỏi lại vài giây một lần nên không bị đứt giữa chừng. Không cập nhật được (Claude Code cài bằng Homebrew, npm thiếu quyền, máy đặt `NAOTA_CLAUDE_AUTO_UPDATE=0`) thì phần đăng nhập claude.ai dừng lại và thẻ ghi đúng lệnh cần gõ; riêng phần lấy token dài hạn vẫn chạy tiếp, vì `setup-token` dùng được trên bản cũ.
 
 1. Vào **Models**, tìm thẻ **Claude Code** (chưa kết nối thì nó nằm sau nút **Thêm nhà cung cấp khác** ở cuối trang).
-2. Chưa kết nối thì thẻ báo **○ Chưa vào tài khoản**, có ô **Tên tài khoản** và các nút **Nối Claude**, **Dán mã token**, **↻ Kiểm lại**. Máy chạy Naota chưa có lệnh `claude` thì thẻ báo **○ Máy chưa có Claude Code**, hiện khung hướng dẫn cài (bản Docker: cập nhật Naota; bản cài tay: một lệnh để chép) và chỉ có nút **↻ Kiểm lại**.
+2. Chưa kết nối thì thẻ báo **○ Chưa vào tài khoản**, có ô **Tên tài khoản** và các nút **Nối Claude**, **Dán mã token**, **↻ Kiểm lại**. Máy chạy Naota chưa có lệnh `claude` thì thẻ báo **○ Máy chưa có Claude Code**, hiện khung hướng dẫn cài (bản Docker: Naota tự cài Claude Code từ nguồn chính thức của Anthropic lúc khởi động, thẻ báo đang cài; cài không xong thì thẻ đưa một lệnh để chép; bản cài tay: một lệnh để chép) và chỉ có nút **↻ Kiểm lại**.
 3. Đặt một cái tên ở ô **Tên tài khoản** (ví dụ "Gmail công việc") để về sau khỏi lẫn, rồi bấm **Nối Claude**. Thẻ hiện "**Bước 1/2: vào tài khoản claude.ai**" kèm đường link.
 4. Mở link đó, đăng nhập tài khoản claude.ai của bạn.
 5. Trang có hiện **một mã** thì dán mã vào ô "Mã nhận được dán vào đây" rồi bấm **Gửi mã**. Trên máy có trình duyệt, trang có thể không hiện mã: cứ quay lại Naota, thẻ tự chuyển sau vài giây. Mã bị từ chối thì bấm **Xin link mới** để làm lại.
@@ -286,7 +286,7 @@ Mỗi thẻ nhớ model và Mức nghĩ riêng, nên đổi thứ tự không l�
 
 **Liên quan tới khung chat.** Khung chat vẫn chạy như cũ: chọn model ở chip model dưới khung chat là ghim cho phiên đó và đổi luôn model chính. Chọn model của **một nhà khác** ở đó thì thẻ nhà ấy **tự lên đầu** thành MAIN, các thẻ còn lại giữ thứ tự, MAIN cũ thành Thay thế 1. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
 
-**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Từ bản 0.353.0, thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
+**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
 
 Khi chưa nhà nào đăng nhập, khối này ghi "Bạn chưa đăng nhập nhà cung cấp nào. Hãy chọn một nơi bên dưới để bắt đầu."
 
@@ -556,7 +556,7 @@ Thẻ ChatGPT và việc nền:
 - **Banner đỏ "⚠ Bộ não claude mất đăng nhập" trên máy chưa từng cài Claude**: đã sửa. Đèn báo não giữ trạng thái trong RAM và không ai dọn, nên đèn đỏ bật hồi Claude còn là Main Model cứ treo mãi sau khi bạn đổi sang OpenRouter. Nay đèn chỉ tính những bộ não bạn THẬT SỰ chọn (Main Model, và model việc nền khi có đặt rõ nhà cung cấp), và tự tắt ngay khi bạn đổi sang nhà khác, không phải chờ vòng quét 10 phút.
 - **Bấm Gỡ (hay gỡ key cuối) của nhà đang là MAIN**: nhà đó rời Dùng theo thứ tự và thẻ kế lên làm MAIN để chat không bị đứt. Đây là cố ý, không phải lỗi.
 - **Chat trả lời bằng một nhà khác MAIN**: MAIN đang hết lượt (hoặc mọi key của nó đang nghỉ), nên lượt đó chạy thẻ dự phòng, và thẻ đó có nhãn **ĐANG CHẠY**. Lượt sau Naota lại thử MAIN trước.
-- **ChatGPT OAuth báo chưa cài Codex CLI**: kênh này cần Codex CLI trên máy. Hai engine CLI npm (Claude Code, Codex) đều được cài sẵn lúc cài Naota (bản Docker, `install.sh` lẫn `setup.bat`), nên báo thiếu thường là do bản cài cũ: **cập nhật Naota** một lần là có. Cài tay cũng được: `npm i -g @openai/codex`.
+- **ChatGPT OAuth báo chưa cài Codex CLI**: kênh này cần Codex CLI trên máy. Hai engine CLI npm (Claude Code, Codex) đều được cài lúc cài Naota (`install.sh` lẫn `setup.bat`; bản Docker có sẵn Codex, còn Claude Code thì container tự cài lúc khởi động), nên báo thiếu thường là do bản cài cũ: **cập nhật Naota** một lần là có. Cài tay cũng được: `npm i -g @openai/codex`.
 
 ## Đọc thêm
 

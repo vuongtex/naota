@@ -247,7 +247,7 @@ check(
     ],
     steps,
 )
-# Issue 1334: a fallback step took the provider's starting config, and since 0.350.0 that is an empty model for
+# A fallback step took the provider's starting config, and that config is now an empty model for
 # every plan card, so the model picked on the card was ignored and the CLI ran its own default (usually its most
 # expensive one). A fallback now runs the card's model and effort; the starting config only when the card has none.
 check(

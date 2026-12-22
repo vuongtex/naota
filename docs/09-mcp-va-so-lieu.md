@@ -52,7 +52,7 @@ Sàn dropship.thitruongsi.com **không cấp API key**, nên thẻ này đăng n
 
 Ba điều nên biết trước:
 
-- **Token sống khoảng 3 ngày.** Naota đọc hạn ghi ngay trên token nên báo trước khi sắp hết. Khi hết, Naota nói rõ phải dán lại, chứ không lặng lẽ trả số liệu sai. Ô thứ ba "Địa chỉ gia hạn token" cứ để trống: sàn chưa công bố địa chỉ đó, khi nào điền được thì Naota mới tự gia hạn.
+- **Token sống khoảng 3 ngày, và Naota tự gia hạn** nếu bạn đã dán ô thứ hai (refresh token), y như trang web của sàn vẫn làm. Không dán ô đó thì cứ 3 ngày phải chép lại một lần. Token hỏng hay bạn đã đăng xuất khỏi sàn thì Naota nói rõ phải dán lại, chứ không lặng lẽ trả số liệu sai. Ô thứ ba "Địa chỉ gia hạn token" cứ để trống: Naota đã biết sẵn địa chỉ đó.
 - **Sàn không cho sửa đơn đã tạo.** Vì vậy các tool lên đơn, huỷ đơn và đánh giá đều bắt **xác nhận hai bước**: lần gọi đầu chỉ trả bản xem trước (khách, hàng, giá, phí ship, lãi ước tính), xác nhận xong Naota mới tạo thật. Đây là chốt nằm trong mã, không phải lời nhắc.
 - **Không có đường rút tiền.** Gói chỉ đọc được biểu phí rút. Muốn rút thì vào ví trên web của sàn.
 

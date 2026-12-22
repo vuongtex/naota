@@ -50,6 +50,8 @@
  "cs.fm_err_404": "error: không tải được danh sách file",
  "cs.oc_wa_need_https": "error: địa chỉ webhook không phải HTTPS",
  "models.cli_auto_failed": "error: tự cài CLI không thành",
+ "models.cliw_docker_failed": "error: bản Docker tự cài Claude Code không thành",
+ "models.cliw_docker_nowrite": "error: ổ /data không ghi được nên chưa cài được Claude Code",
  "push.err_khong_https": "error: không bật được thông báo đẩy khi chạy http",
  "settings.v2_last_error": "error: lần hỏng gần nhất của đường giọng nói nhanh",
  "cs.si_body_ph": "placeholder: ô soạn nội dung vòng lặp",

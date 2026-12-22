@@ -59,9 +59,8 @@ parse_ads*.ps1
 Thumbs.db
 desktop.ini
 
-# Âm thanh: bỏ hết, trừ 9 giọng nghe thử của ChatGPT Live vì đó là một phần của app
+# Âm thanh: bỏ hết, app không kèm file tiếng nào
 *.mp3
-!dashboard/voices/*.mp3
 test_output*.mp3
 
 

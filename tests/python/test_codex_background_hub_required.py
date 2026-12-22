@@ -215,7 +215,7 @@ def check_timed_lanes():
                 sorted(hub),
             )
             check(
-                f'{tag}/{level}: the required hub may take 45 s, not the profile 20 s (#1306)',
+                f'{tag}/{level}: the required hub may take 45 s, not the profile 20 s',
                 hub.get('startup_timeout_sec') == 45,
             )
             check(f'{tag}/{level}: ChatGPT apps are off', apps_flag(config).get('apps') is False)
@@ -379,7 +379,7 @@ def last_text(events):
     return str(events[-1].get('content', '')) if events else ''
 
 
-# The retry from #1306 is tested below; a test has no reason to sit through the real 30 s.
+# The slow-hub retry is tested below; a test has no reason to sit through the real 30 s.
 aux_engine.HUB_RETRY_WAIT_S = 0
 
 # Stderr captured from codex-cli 0.161.0 in the isolated preflight probe, where the hub never
@@ -461,7 +461,7 @@ def check_chain_stops_on_dead_hub():
         'dead required hub: the Codex line itself survives (naota, 20s timeout)',
         'naota: timed out handshaking with MCP server after 20s' in last_text(events),
     )
-    # #1306: one more attempt for a hub that is only slow, then give up.
+    # One more attempt for a hub that is only slow, then give up.
     check(
         'a hub that fails twice means exactly two runs of that link (one retry)',
         codex.ran == 2,

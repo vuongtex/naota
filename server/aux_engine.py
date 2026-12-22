@@ -39,6 +39,8 @@ import sys
 import time
 from collections.abc import AsyncIterator
 
+import claude_install_wait
+import cli_autoinstall
 import config as cfgmod
 import model_routing
 import plan_ban
@@ -1139,8 +1141,12 @@ class _FallbackChain:
         """Links in chain order, resting ones moved to the back (the soonest awake first)."""
         now = time.monotonic()
         awake, resting = [], []
+        installing = []  # Claude Code is still on its way: any other link that can run goes first
         for link in self._all():
-            (resting if _resting(link, now) else awake).append(link)
+            if claude_install_wait.waiting(link):
+                installing.append(link)
+            else:
+                (resting if _resting(link, now) else awake).append(link)
         resting.sort(key=lambda link: _resting(link, now))
         for link in resting:
             left = int(_resting(link, now) - now)
@@ -1148,7 +1154,7 @@ class _FallbackChain:
                 f'[aux router] {_link_label(link)} rests {left} more s after its last error: tried last.',
                 file=sys.stderr,
             )
-        return awake + resting
+        return awake + installing + resting
 
     @staticmethod
     def _rest(link, error) -> None:
@@ -1212,6 +1218,7 @@ class _FallbackChain:
 
     async def query(self, prompt: str) -> AsyncIterator[dict]:
         fail = 'chuỗi engine việc nền rỗng'
+        not_yet = ''
         # The error of the FIRST link that really ran: usually the one that explains the most.
         first_error = ''
         links = self._all()
@@ -1239,6 +1246,9 @@ class _FallbackChain:
                     if kind == 'tool_call':
                         used_tool = True
                     elif kind == 'error':
+                        if event.get('stopped'):
+                            yield event  # Stop was pressed: no other link takes over
+                            return
                         error = event.get('content') or f'{name} trả error'
                         lock_text = str(error)
                         hub_down = _required_hub_failed(error)
@@ -1294,6 +1304,12 @@ class _FallbackChain:
                         )[:240]
                     self._remember(outcome)
                     return
+                if cli_autoinstall.is_not_yet_text(error):
+                    # Claude Code is not installed yet: this link never ran, so it is neither rested
+                    # nor blamed. The sentence is kept apart from the other errors: the caller reads
+                    # it as "nothing ran, come back later", which is wrong once another link did run.
+                    not_yet = str(error)
+                    continue
                 fail = error or f'{name} kết thúc mà không có final'
                 if is_primary and not primary_error:
                     primary_error = str(fail)
@@ -1334,6 +1350,8 @@ class _FallbackChain:
         # postpone to when the plan reopens (tasks._het_luot reads that sentence).
         last = str(fail)
         summary = last if (not first_error or first_error == last) else f'{first_error} | {fail}'
+        if not_yet:
+            summary = f'{not_yet} | {first_error}' if first_error else not_yet
         self._remember(
             self._failure_record(
                 last_ran,
@@ -1642,6 +1660,7 @@ def _make_text_only(link) -> bool:
     import grok_cli
 
     if isinstance(link, grok_cli.GrokCLI):
+        link.text_only = True
         grok_cli.ghi_mcp_settings(link.cwd, None)
         return True
     return False
@@ -1660,8 +1679,8 @@ def strip_tools(engine, base):
     - Codex: `claude_cli.codex_text_only` removes the `-p` profile (home of the hub entry), sets
       `mcp_servers={}`, turns off its shell, web and file tools and uses a read-only sandbox.
       Wiping only the MCP used to leave a judge turn on Codex with a shell.
-    - Grok: its MCP file sits in the working directory (the empty sandbox folder), so the hub entry
-      is removed there.
+    - Grok: `text_only` denies every tool class, native ones included, runs in an empty folder and
+      stops at any tool event (`grok_text_only`); the hub entry of the working folder goes too.
     - Antigravity (`agy`) and anything unknown: dropped. `agy` reads MCP servers from a shared HOME
       file that also serves the owner's chats, so the hub cannot be removed for one turn.
 

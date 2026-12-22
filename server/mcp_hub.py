@@ -1182,7 +1182,8 @@ def _connection_entry(item, health, hidden, skipped) -> dict:
         entry['tool_bi_an_do_quyen'] = sorted(concealed['tools'])[:15]
         entry['cach_mo'] = (
             "Các tool này CÓ THẬT nhưng bị ẩn vì kết nối đang ở mức '%s'. Muốn dùng thì bảo user "
-            'tự nâng mức ở trang Kết nối - Naota KHÔNG tự nâng quyền.' % concealed.get('perm')
+            "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Sửa quyền'. Naota KHÔNG tự "
+            'nâng quyền.' % concealed.get('perm')
         )
     return entry
 

@@ -478,7 +478,7 @@ def _repair_inferred_labels(db: sqlite3.Connection, now: Optional[float] = None)
     )
     if demoted or cleared:
         _warn(
-            f'#1286 clean-up: {demoted} inferred case(s) no longer count as'
+            f'Label clean-up: {demoted} inferred case(s) no longer count as'
             f' owner-taught, {cleared} wrong `missed` label(s) on reactions removed.'
         )
     return {'demoted': demoted, 'cleared': cleared}

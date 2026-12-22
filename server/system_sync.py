@@ -903,7 +903,7 @@ _legacy(
     'skills/ingest-source',
     # also the copy before contextual retrieval
     '313675bc61ad2aae69b282e9289a1a126ce89eb7688e1e2bfa3cfa409428878d',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '4524eb7c5a7783bff3644a7ee70e1283dc7483334f770e36cffffd6896a75e34',
 )
 _legacy(
@@ -920,7 +920,7 @@ _legacy(
     '886c8abf0fbc02bf7d605cc398ae75e2e5e1505d3f9333679abf6ea0a7f5b8e2',
     # before the plugin section switched to the naota_plugin tool
     '614d78decdd8501f983bbb1fc14a7de491f1bdbc28817b062c87a3dfaaec8b8e',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '2d278f7b81c00ea61ffc508a5f8fed02330d98de204878881b654b5e1bfc6895',
 )
 _legacy(
@@ -928,9 +928,9 @@ _legacy(
     'd12ab25e78405804c378af7ffb13c136d5fd6639cd5140b17231a533704b8bc8',
     # before it started from naota_wiki op=map
     '68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '50689096e6d626a0a5594de32208fcbf19777a0c4f3780481d95cd8bedd7c480',
-    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), older wording
     '348557d70b3bb3e1cc8c06f8db99f9b5584a7ec316f93a3d3d9eef03fd8b39ce',
     '638e238d8bc0501d3b7153ad7c37cbddb842b032523953f6d39e0c088d867957',
 )
@@ -939,142 +939,144 @@ _legacy(
     'de1f90fb9094ea7ab66fef95b62f0c8627058599165bb0ba1ae99e40163eb261',
     # before it searched with naota_wiki instead of reading wiki/index.md
     'e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '0fda471fdc8d29bab8d46e475bdec2a1e5abc66fbc5be3d3c92dc29992f153e5',
-    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), older wording
     'e97d5f4909b6d0ad8f9bd25b3195a052bc9d4fb5806448046273a2a01a3507bd',
     '27e7d69e1023e8beb059642ef6843369d788d3303352548a28cb82545ea6523a',
 )
 _legacy(
     'skills/notes',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '1859ac62a878788b25011f6ff2f3142751b2ccb44b34298d5a2b5c19f267c60d',
-    # copies shipped up to 1.170.0 (commits 4c0e91e0), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 4c0e91e0), older wording
     '35311b9b4bf6a3ea0aee41c3c6e0ccd37c24a5f659f36f4638f4621b84f40456',
 )
 _legacy(
     'skills/html-to-webcake',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     'cea3d4dd55ffbe342583a0727b878d8de7a742cf7e39e290fe7a408d9f69aecf',
-    # copy shipped up to 1.172.0, before the g10 rewrite of the frontmatter descriptions
+    # copy shipped up to 1.172.0, older frontmatter descriptions
     'a1b96b5c2109a4b9cd05ef7920dac5a7b5adbf7f294b923aaeabf555a7095357',
 )
 _legacy(
     'skills/html-to-webcake/examples/sample.html',
-    # before the g4/g5 rewrite of the wording (December 2026)
+    # older wording (December 2026)
     '5988580c8f598e66c5a86aca5bf2d3db04ed38a3087426485b4dd1a92b26bbfa',
 )
 
 _legacy(
     'skills/security-audit',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'fae384a2a60a601d89d9efb7ece0eef41a4c3cad37e5e415f2971ecf677360f6',
+    # copy shipped up to 1.174.0, before the source credit line
+    '8424c9ad65daae4bbf7256c30391439d4489a42510d2cd2bcf66be3b41c548ac',
 )
 _legacy(
     'skills/security-audit/AI-AND-LLM.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '7335a95c43554eadefcf03ece639291bb0e038c398a179299e3887ffe06bd2ef',
 )
 _legacy(
     'skills/security-audit/ATTACK-CLASSES.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'a7ee3ba35d6bf076d0312bbb434f23262947bc5ecc270fc747ebbe3954f28a11',
 )
 _legacy(
     'skills/security-audit/CLIENT-SIDE.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '613f6b98f86083e045525c5b60154ffdab122bac35f1e05eb17488e6e453370c',
 )
 _legacy(
     'skills/security-audit/CLOUD-AND-DEPLOYMENT.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '3c80f3088be22345e07b057c056d6ed99fe2b0304f794398964f7ccd5a496ca3',
 )
 _legacy(
     'skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '307dcb3e24d292715c4a041190e7bb135646a37eb6187619ae01d000a634a4ad',
 )
 _legacy(
     'skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '58eae8ee0ca6a46611c501ec5a3ab47fdff88dd7db0d8d74789bbf8bb19d8cb2',
 )
 _legacy(
     'skills/security-audit/HUNTING.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'bb699b77c80b733c1dd34cd65bc75b4e3f9d158f668e4636757f00c35810526e',
 )
 _legacy(
     'skills/security-audit/MEMORY-SAFETY-AND-BINARY.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '7c8b0dccfb35315cca2455509674d49632b2fe37e1f3aac16c1a496a7e9924a7',
 )
 _legacy(
     'skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '8b73816fa5b3697c9c40977f0c836b40f01d6e81929ff2720fe83ce089e9a619',
 )
 _legacy(
     'skills/security-audit/RECONNAISSANCE.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '5c5f5d02c1f051a4c90ab35c6ce78ab91580bfce275913e56d12801c9a6e3fbe',
 )
 _legacy(
     'skills/security-audit/report-schema.json',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '6575c9de4a62255699ea052ebf9a49ebfb373a32891bcd89af6f55cc84b35519',
-    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 6d400b24), older wording
     '8d5ec0eade2245884209bc21041057671833e68ca96515a4ab04e1bcfb407e1c',
 )
 _legacy(
     'skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '4326fab5c92a0b4c420a70196254040105cd794026562130b59bf1a6db3e4baa',
 )
 _legacy(
     'skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'f372e919940e335468ba1ae09f99026c3986a345f7fe26f8068f132e199f52a5',
 )
 _legacy(
     'skills/security-audit/validate-coverage-ledger.cjs',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '2eb280bd2e33c002916f86db9b29f9edfedb6454e5db973c766290465b868ac8',
-    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 6d400b24), older wording
     'd80373f2a477b88901a20d495e4b7ba15699f6412d4f90fa42998f0fc94457a2',
 )
 _legacy(
     'skills/security-audit/validate-coverage-ledger.test.cjs',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'cfb9df26b03469a4279a70e7664a2a5434dd6f8c2c204e91f9b0aeb9dd71e648',
 )
 _legacy(
     'skills/security-audit/validate-findings.cjs',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283',
-    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 6d400b24), older wording
     'd688133c91a52022eb9a19d55812070ee57de3ddcf85f97bd6e26988aedfc210',
 )
 _legacy(
     'skills/security-audit/validate-findings.test.cjs',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'b92001117a92c4161d43777a0ba2fa182a8a4d97f2304cc8c0cee5331497b73b',
 )
 _legacy(
     'skills/security-audit/VALIDATION-AND-REPORTING.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     'b963a4f25986c5dc2b0c66068f4f0f537749e06b2a5c22788f987c0025511091',
 )
 _legacy(
     'skills/security-audit/WEB-PROTOCOL-AND-AUTH.md',
-    # before the g6 rewrite in NAOTA's own words (December 2026)
+    # older wording (December 2026)
     '4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c',
 )
 
 _legacy(
     'skills/html-to-webcake/tools/webcake-from-html.js',
-    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), older wording
     '72301bb100090292b1a654a0bd0b78dd1f547db6f4eefb91f4891580d5927a33',
     'a8fb33f136b2ee42055123e1039e4c7bd57ef19b9cb5300ff91e4c54ee152e5a',
     'db7582670674d0862a92040ed473bf8e37bb3bfd34cce3baae16e9c6370db8cb',
@@ -1082,7 +1084,7 @@ _legacy(
 
 _legacy(
     'skills/html-to-webcake/tools/webcake-html.js',
-    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), older wording
     '41e689f7ba572cc5e376809d02c380d655109267d77786af8d79bda2661d1d6d',
     '412444ec38ed11dd356a5c137655dc856bd9a52a3a8d91fb709fc3d0589f78fe',
     '7ff8890e89a70fc2979abbdb19e42e4864d82dff3bfc0c148f46f22413cae5b1',
@@ -1090,14 +1092,14 @@ _legacy(
 
 _legacy(
     'skills/html-to-webcake/tools/webcake-pke.js',
-    # copies shipped up to 1.170.0 (commits 3ffe5810, 8b2c2888), before the g8 rewrite
+    # copies shipped up to 1.170.0 (commits 3ffe5810, 8b2c2888), older wording
     '70deede8f22c8ca1502f22125399d7be73b513797450520ac35dd4223713a39a',
     '953a3440e4cfacd868b57c4b2c8e5789d5145efd1ae3ddb787d8e15264f6a090',
 )
 
 _legacy(
     'skills/html-to-webcake/tools/webcake-preview.js',
-    # copy shipped up to 1.172.0, before the g10 rewrite of its imports and canvas table
+    # copy shipped up to 1.172.0, older imports and canvas table
     '91b6d10f958d37a92111ef050deb8bf6c4e0765f27308290a06ad252bcfd1539',
 )
 
@@ -1106,7 +1108,7 @@ _legacy(
 
 _retired(
     'skills/security-audit/LICENSE.txt',
-    # the upstream licence file, dropped by the g6 rewrite in NAOTA's own words (6d400b24)
+    # licence file of an older copy, dropped in December 2026 (6d400b24)
     'e598e694aa506650c7192d5ea3be0e50aca0d356ea00551c53429f0b01eb6391',
 )
 

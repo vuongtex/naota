@@ -1544,8 +1544,8 @@ class NaotaVoice {
 
 	// What Naota HAS SAID ALOUD in this reading: finished chunks plus the played share of the
 	// current one, cut at a word boundary. Used on a real interruption so the next message
-	// carries "ngat_loi=" and the model does not start over: it knows where the listener
-	// stopped hearing.
+	// carries "ngat_loi=" and the model does not start over (same idea as LiveKit agents'
+	// synchronized transcript).
 	lastSpokenPrefix() {
 		const said = (this._finishedChunks || []).slice();
 		try {

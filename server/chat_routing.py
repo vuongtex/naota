@@ -903,8 +903,8 @@ def _route_model(mcfg, prov):
 def _same_card_route(mcfg, failed, spec, failed_key, failed_account, reason):
     """Another account or key of the card that just ran out, as ((prov, kind, key, ref), mcfg), else
     (None, mcfg). The settings returned are fresher than `mcfg` when a gateway rotated on disk."""
-    if reason == 'overload':
-        return None, mcfg  # every account of a card hits the same busy servers
+    if reason in ('overload', 'outdated'):
+        return None, mcfg  # every account of a card hits the same busy servers, or the same CLI
     if plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) \
             and host._route_ready(mcfg, failed):
         other = plan_accounts.pick(mcfg, failed)
@@ -958,6 +958,9 @@ def _next_card_status(to_name, from_name, reason):
     if reason == 'overload':
         return localefmt.chu(f'Đang dùng {to_name} vì {from_name} đang quá tải.',
                              f'Using {to_name} because {from_name} is overloaded.')
+    if reason == 'outdated':
+        return localefmt.chu(f'Đang dùng {to_name} vì {from_name} trên máy đã cũ.',
+                             f'Using {to_name} because {from_name} on this machine is too old.')
     return localefmt.chu(f'Đang dùng {to_name} vì {from_name} hết lượt.',
                          f'Using {to_name} because {from_name} is out of quota.')
 
@@ -967,7 +970,8 @@ def _chat_next_route(mcfg, failed, failed_key='', tried=(), failed_account=None,
 
     `reason='signin'` (2026-11-12): the card lost its sign-in (`_note_signin_lost` marked it); the
     route is chosen the same way, only the status line differs. `reason='overload'`: the provider
-    stayed busy through the engine's retries, so only another CARD is tried. The failing account
+    stayed busy through the engine's retries, so only another CARD is tried; `reason='outdated'`
+    (a CLI too old to answer customers safely) likewise. The failing account
     already rests, so `_route_ready` and the pickers pass it over: the same card first while it
     has a runnable account, then the usage order without the cards tried this turn. Returns
     {'route': (prov, kind, key, model), 'status': str, 'tried': [...]}. Naota changes nothing saved."""

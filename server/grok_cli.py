@@ -62,6 +62,10 @@ FALLBACK_MODELS = ['grok-4.6', 'grok-4.5']
 INSTALL_COMMAND_UNIX = 'curl -fsSL https://x.ai/cli/install.sh | bash'
 INSTALL_COMMAND_WINDOWS = 'irm https://x.ai/cli/install.ps1 | iex'
 
+# Carries the running turn's hub key into one `grok` process (see `hub_entry`). The name avoids the
+# endings _KEY and _TOKEN, which one build was reported to leave unexpanded.
+TURN_VARIABLE = 'NAOTA_TURN'
+
 # Naota permission level -> Grok `--deny` rules (see `permission_cho_mode`).
 #
 # These must be GROK tool names. A copy of Claude Code's list once carried `NotebookEdit(*)`, which
@@ -342,11 +346,18 @@ def _read_toml_for_write(path: Path) -> tuple:
 
 # ---- MCP: point the brain's own .grok/config.toml at Naota's hub -----------------------------
 def hub_entry(url: str, headers: Optional[dict] = None) -> dict:
-    """One HTTP MCP entry in the shape Grok reads (`url`, optional `headers`)."""
+    """One HTTP MCP entry in the shape Grok reads (`url`, optional `headers`).
+
+    Entries with headers also say whose turn is calling (turn_context). The file is shared by every
+    `grok` running in the brain, a customer bot's included, so it only names a variable: Grok fills
+    in `${VAR:-default}` from its OWN environment, where `_pump` puts the key of its own turn."""
     # Made here beside the engine, not by hand in main.py: each CLI names the key differently (agy
     # `serverUrl`, Gemini `httpUrl`) and a wrong key is ignored silently, leaving no Naota tools.
-    extra = {'headers': dict(headers)} if headers else {}
-    return {'url': url, **extra}
+    if not headers:
+        return {'url': url}
+    import turn_context
+
+    return {'url': url, 'headers': {**headers, turn_context.HEADER: f'${{{TURN_VARIABLE}:-}}'}}
 
 
 def mcp_config_path(vault_root) -> Path:
@@ -1018,6 +1029,15 @@ def _looks_signed_out(message: str) -> bool:
     return any(s in lowered for s in ('xai_api_key', 'not authenticated', 'unauthorized'))
 
 
+def signed_out_text() -> str:
+    return localefmt.chu(
+        'Grok CLI chưa đăng nhập. Mở trang Models bấm "Đăng nhập", '
+        'hoặc chạy `grok login --device-auth` trong terminal.',
+        'Grok CLI is not signed in. Open the Models page and click "Sign in", '
+        'or run `grok login --device-auth` in a terminal.',
+    )
+
+
 _DONE_STATUSES = frozenset(('completed', 'success', 'failed', 'error'))
 
 
@@ -1051,6 +1071,13 @@ class GrokCLI:
     effort = None
     # Folder of an extra plan account (plan_accounts.use); None means ~/.grok.
     grok_home = None
+    # True: the model may only answer in text, no tool runs (grok_text_only.py).
+    text_only = False
+    # Set by grok_text_only on its own copy of the engine: the locked flags and environment, and
+    # the tool the model reached for, which ends the run.
+    locked = False
+    environment: Optional[dict] = None
+    tripped = ''
 
     def turn_cap(self) -> float:
         """Seconds this turn may really run, 0 for no limit."""
@@ -1059,6 +1086,8 @@ class GrokCLI:
         configured = self.timeout
         if configured and configured > 0:
             return float(configured)
+        if self.locked:
+            return NO_PERMISSION_FLAG_CAP  # no blanket approval here, so never wait forever
         return 0.0 if co_co('--permission-mode') else NO_PERMISSION_FLAG_CAP
 
     def is_available(self) -> bool:
@@ -1075,7 +1104,12 @@ class GrokCLI:
         argv = [self.cli_path]
         if self.model and co_co('--model'):
             argv.extend(['--model', self.model])
-        argv.extend(permission_cho_mode(self.mode))
+        if self.locked:
+            import grok_text_only
+
+            argv.extend(grok_text_only.permission_flags())
+        else:
+            argv.extend(permission_cho_mode(self.mode))
         argv.extend(co_effort(self.effort))
         if self.max_turns and co_co('--max-turns'):
             argv.extend(['--max-turns', str(int(self.max_turns))])
@@ -1107,6 +1141,12 @@ class GrokCLI:
                 ),
             }
             return
+        if self.text_only:
+            import grok_text_only
+
+            async for event in grok_text_only.run(self, prompt):
+                yield event
+            return
         # Headless Grok has no separate system prompt, so it goes in front, as for Codex.
         full_prompt = f'{self.instructions.strip()}\n\n{prompt}' if self.instructions else prompt
         prompt_path = _write_prompt_file(full_prompt)
@@ -1121,6 +1161,8 @@ class GrokCLI:
         async for event in self._mot_lan(argv, pieces, diag, xoa_tep=prompt_path):
             failed = failed or event.get('type') == 'error'
             yield event
+        if self.tripped:
+            return
         answer = ''.join(pieces).strip()
 
         # No text came back. Two very different causes hide behind that:
@@ -1141,6 +1183,8 @@ class GrokCLI:
             async for event in self._mot_lan(retry_argv, retry_pieces, retry_diag):
                 failed = failed or event.get('type') == 'error'
                 yield event
+            if self.tripped:
+                return
             answer = ''.join(retry_pieces).strip() or self._vot_chu(retry_diag)
             if not answer:
                 # The error message then covers the event types of both attempts.
@@ -1167,6 +1211,11 @@ class GrokCLI:
         exit code and stderr: what `_loi_trong` needs to tell the truth.
         """
         chan['args'] = _flags_for_display(args)
+        # Asked for here, inside the turn: the worker thread below has no turn of its own.
+        import turn_context
+
+        # A text-only run (a customer's words) has no tools, so it gets no name to call them with.
+        turn_key = '' if self.locked else turn_context.issue_key() or ''
         loop = asyncio.get_running_loop()
         inbox: asyncio.Queue = asyncio.Queue()
         finished = object()
@@ -1176,7 +1225,7 @@ class GrokCLI:
 
         threading.Thread(
             target=self._pump,
-            args=(args, chan, post, finished, xoa_tep),
+            args=(args, chan, post, finished, xoa_tep, turn_key),
             name=f'naota-grok-{self.tag}',
             daemon=True,
         ).start()
@@ -1185,6 +1234,13 @@ class GrokCLI:
 
         after_tool = False  # set by a tool call: the next text starts a new paragraph
         while (event := await inbox.get()) is not finished:
+            if self.locked:
+                import grok_text_only
+
+                self.tripped = grok_text_only.native_step(event)
+                if self.tripped:
+                    await self._stop_run(chan, inbox, finished)
+                    return
             start = len(cac_manh)
             for out in self._doi_su_kien(event, cac_manh, chan):
                 after_tool = after_tool or out.get('type') == 'tool_call'
@@ -1200,12 +1256,32 @@ class GrokCLI:
             for piece in filter(None, cac_manh[start:]):
                 yield {'type': 'delta', 'content': piece}
 
-    def _pump(self, argv, diag, post, finished, prompt_path) -> None:
+    @staticmethod
+    async def _stop_run(diag: dict, inbox: asyncio.Queue, finished) -> None:
+        """End the process and everything it started, then let the reader thread finish."""
+        from claude_cli import _kill_tree
+
+        proc = diag.get('proc')
+        if proc is not None:
+            await asyncio.to_thread(_kill_tree, proc)
+
+        async def drain():
+            while await inbox.get() is not finished:
+                pass
+
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(drain(), 10)
+
+    def _pump(self, argv, diag, post, finished, prompt_path, turn_key='') -> None:
         """Worker thread: run the process, push each stdout line, then one closing marker."""
         proc = None
         watchdog = None
         timed_out = threading.Event()
         try:
+            env = _mark_env(_grok_env(self.grok_home), self.tag)
+            env.update(self.environment or {})
+            # Always set, empty outside a turn: an inherited value must not speak for anyone.
+            env[TURN_VARIABLE] = turn_key
             proc = subprocess.Popen(
                 argv,
                 stdin=subprocess.DEVNULL,
@@ -1217,9 +1293,10 @@ class GrokCLI:
                 errors='replace',
                 bufsize=1,
                 creationflags=_no_window(),
-                env=_mark_env(_grok_env(getattr(self, 'grok_home', None)), self.tag),
+                env=env,
                 start_new_session=(os.name != 'nt'),
             )
+            diag['proc'] = proc
             # Commands that Grok leaves running get followed up once the turn is over.
             with contextlib.suppress(Exception):
                 import tien_trinh_nen
@@ -1374,13 +1451,7 @@ class GrokCLI:
         if code == 0 and not message:
             return []
         if _looks_signed_out(message):
-            hint = localefmt.chu(
-                'Grok CLI chưa đăng nhập. Mở trang Models bấm "Đăng nhập", '
-                'hoặc chạy `grok login --device-auth` trong terminal.',
-                'Grok CLI is not signed in. Open the Models page and click "Sign in", '
-                'or run `grok login --device-auth` in a terminal.',
-            )
-            return [{'type': 'error', 'content': hint}]
+            return [{'type': 'error', 'content': signed_out_text()}]
         message = message or localefmt.chu(
             f'Grok CLI thoát với mã {code}.', f'Grok CLI exited with code {code}.'
         )

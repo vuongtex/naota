@@ -483,7 +483,7 @@ class PlanRotation:
 
 
 # Step events that do not yet tell whether the step can run.
-UNDECIDED_STEP_EVENTS = ('session', 'retry')
+UNDECIDED_STEP_EVENTS = ('session', 'retry', 'status')
 
 
 def _still_unclear(kind, written):

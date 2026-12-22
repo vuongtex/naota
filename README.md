@@ -10,6 +10,8 @@ Trợ lý AI chạy trên máy bạn hoặc VPS riêng, đổi được bộ nã
 
 Làm bởi **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https://naota.vuong.ai)
 
+NAOTA do Hoàng Ngọc Vương làm ra, AI (Claude) viết mã. Có dùng một số phần mã nguồn mở được phép dùng, ghi ở [LICENSE](LICENSE).
+
 [Hướng dẫn đầy đủ](docs/i18n/vi/README.md) · [Cài nhanh](QUICKSTART.md) · [Lên VPS](DEPLOY.md) · [Tài liệu](docs/README.md) · [English](README.en.md)
 
 </div>

@@ -4,7 +4,7 @@ Run with: python tests/run.py hostinger_compose_size
 
 History, all from owner reports:
 - 2026-11-14: Deploy was refused, even after changing one line. The file had reached 33,167
-  characters while hPanel stops at 32,768, because the `guard` service (0.557.1) embedded the whole
+  characters while hPanel stops at 32,768, because the new `guard` service embedded the whole
   of docker/guard.py, docstrings and comments included. A trimmed copy (tools/sync_guard.py) fixed
   it.
 - 2026-11-21: the Hostinger link broke again although docker-compose.yml deployed. At 28,386

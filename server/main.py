@@ -54,6 +54,8 @@ from claude_cli import (  # noqa: F401,E402  (read as main.<name>)
 import claude_cli, codex_models   # noqa: F401,E401,E402  (read as main.<name>)
 import config as cfgmod  # noqa: E402
 import chat_jobs  # noqa: F401,E402
+import cli_autoinstall  # noqa: E402
+import grok_text_only  # noqa: E402
 from update_state import (  # noqa: E402,F401
     ver_tuple as _ver_tuple, ver_newer as _ver_newer, read_state as _read_update_state,
     write_state as _write_update_state, record_boot_version as _record_boot_version,
@@ -514,8 +516,8 @@ def build_system_prompt(
     # whose descriptions are matched against what was just typed and route best in it.
     decided, lang_code = _turn_language(lang)
     memory = _memory_index_text(brain)
-    # 0.188.0: the person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
-    # on a conflict. #1349: whatever `include_memory` says. Token-saving levels build without the memory
+    # The person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
+    # on a conflict, and it is there whatever `include_memory` says. Token-saving levels build without the memory
     # index to recall memories selectively, and the profile used to vanish with it, so a rule saved on
     # the Profile page reached the model only with saving off. It is a contract on behaviour (4,000
     # characters at most), like project instructions.
@@ -3102,6 +3104,16 @@ def _draft_order_bell(text, cid):
                            label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
 
 
+def _claude_install_notice(text):
+    """One notice for all jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
+    asyncio.get_running_loop().create_task(_notify_owner(
+        "", text, kind="system", source="reminder", level="act",
+        label=localefmt.chu("Đang đợi Claude Code", "Waiting for Claude Code")))
+
+
+cli_autoinstall.tell_owner = _claude_install_notice
+
+
 def _morning_report_notice(text, day):
     return _notify_owner("", text, kind="system", source="reminder",
                          label=localefmt.chu("Báo cáo sáng", "Morning report"))
@@ -4371,8 +4383,8 @@ def _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried):
 
     Reasons to move: the plan is out of quota, the card lost its sign-in, the provider stays overloaded. A customer
     bot moves on quota or overload only when the owner turned on `quota_fallback` for it (the same bot record, so its
-    Agent and access level follow); a lost sign-in always moves it, since its model cannot answer anyone until the
-    owner signs in again."""
+    Agent and access level follow); a lost sign-in or a Grok too old to be held to text always moves it, since its
+    model cannot answer anyone until the owner acts."""
     failed_account = _tg_turn_account(sess, prov)
     bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)
     reason = ""
@@ -4380,6 +4392,9 @@ def _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried):
         reason = "quota"
     elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=failed_account):
         reason = "signin"
+    elif bot and prov == "grok-cli" and grok_text_only.is_outdated_notice(out):
+        grok_text_only.tell_owner_outdated()
+        reason = "outdated"
     elif bot_may_hop and _tg_busy_out(out):
         reason = "overload"
     if reason:
@@ -4678,6 +4693,7 @@ def restart_zalo_bot():
         _ZALO_BOT = zalo_bot.ZaloBot(token, "", _zalo_answer, _zalo_command, download_dir=_zalo_inbox_dir,
                                      download_ok_fn=_zalo_download_ok, stt_fn=_stt_nghe,
                                      precheck_fn=_zalo_precheck)
+        _ZALO_BOT.doorman = _zalo_doorman
         _ZALO_BOT.start()
         _release_admin_token("zalo")
     return _ZALO_BOT is not None
@@ -4737,6 +4753,7 @@ from routes.owner_chat_channels import (  # noqa: E402,F401
     prune_pairing_queue as _zalo_don_cho,
     zalo_answer as _zalo_answer,
     zalo_command as _zalo_command,
+    zalo_doorman as _zalo_doorman,
     zalo_download_ok as _zalo_download_ok,
     zalo_inbox_dir as _zalo_inbox_dir,
     zalo_precheck as _zalo_precheck,

@@ -823,7 +823,7 @@ async def connect_oauth_callback(state: str = Query(''), code: str = Query(''),
 
 @app.post("/connect/oauth/paste")
 async def connect_oauth_paste(request: Request):
-    """Complete a sign-in that the provider sent back to the loopback address (oauth_mcp.loopback_redirect, #2289).
+    """Complete a sign-in that the provider sent back to the loopback address (oauth_mcp.loopback_redirect).
 
     That page never loads in the browser, so the owner copies its address and pastes it here. The `state` in it is
     unguessable and must belong to a sign-in this Naota started and is still waiting for."""

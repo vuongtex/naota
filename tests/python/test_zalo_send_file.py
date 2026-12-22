@@ -235,6 +235,8 @@ def zalo_connector(node):
 # v1.9.1 replays messages into the live feed after a short drop; one bad message no longer loses its frame.
 # v1.10.0 is live push: naota-zalo wakes Naota when a message arrives (zalo_push.py), no timed reads.
 # v1.11.0 lets zalo_send_message take replyToMsgId (quote-replying one earlier text message).
+# v1.13.2 names a group joined after start-up (1.12.0) and makes `group rename`, `conv delete` and
+# `group history` really work.
 EARLIER_PINS = (
     'v1.3.0',
     'v1.4.0',
@@ -246,6 +248,7 @@ EARLIER_PINS = (
     'v1.9.0',
     'v1.9.1',
     'v1.10.0',
+    'v1.11.0',
 )
 
 
@@ -258,13 +261,13 @@ def pins_and_catalog():
         'CANARY: all three naota-zalo pins match and are v1.4.0 or newer (the first with zalo_send_file)',
         Z.CLI_PACKAGE == zalo_login._CLI_PACKAGE
         and Z.CLI_PACKAGE in zalo['args']
-        and Z.CLI_PACKAGE.endswith('/v1.11.0'),
+        and Z.CLI_PACKAGE.endswith('/v1.13.2'),
         (Z.CLI_PACKAGE, zalo_login._CLI_PACKAGE, zalo['args']),
     )
     old_args = [arg for command in zalo['lenh_cu'] for arg in (command.get('args') or [])]
     check(
         'earlier pins are listed as old commands so existing connections move to the new one',
-        all(Z.CLI_PACKAGE.replace('v1.11.0', version) in old_args for version in EARLIER_PINS),
+        all(Z.CLI_PACKAGE.replace('v1.13.2', version) in old_args for version in EARLIER_PINS),
     )
     dangerous = zalo['tool_meta']['danger']
     check(

@@ -137,6 +137,36 @@ FakeClient.answer = lambda url, headers: (
 body, error = download('https://gitlab.com/example/naota-store/-/raw/main/dist/x.zip')
 check('a 403 with a GitLab token is asked again without it', body == b'GL', error)
 
+# Case: the zip is gone from the Store. The page needs the 404 itself, not only a sentence, to know
+# that a fresh catalog is worth asking for (dashboard/packs.js installFromUrl).
+from fastapi import FastAPI  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from routes import packs as packs_routes  # noqa: E402
+
+packs_routes._session_refusal = lambda request: None
+app = FastAPI()
+app.include_router(packs_routes._build_router())
+use_tokens()
+with TestClient(app) as client:
+    FakeClient.answer = lambda url, headers: FakeResponse(404)
+    gone = client.post('/packs/install-url', json={'url': GITHUB_ZIP})
+    FakeClient.answer = lambda url, headers: FakeResponse(500)
+    broken = client.post('/packs/install-url', json={'url': GITHUB_ZIP})
+check(
+    'a missing zip reaches the page as a download failure with status 404',
+    gone.status_code == 400
+    and gone.json()['stage'] == 'download'
+    and gone.json()['status'] == 404
+    and bool(gone.json()['error']),
+    gone.json(),
+)
+check(
+    'any other failure does not look like a missing file',
+    broken.status_code == 400 and broken.json()['status'] != 404,
+    broken.json(),
+)
+
+
 if failed_labels:
     print('\nFAILED:', ', '.join(failed_labels))
     sys.exit(1)

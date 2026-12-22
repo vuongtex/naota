@@ -100,8 +100,15 @@ async def small_and_rules():
     advance()
     await keeper.tick()
     check('small prefix not worth a ping', tiny.calls == 0)
-    warm_cases = [((1000, 50), True), ((1000, 500), False), ((0, 0), False)]
-    check('warm rule', all(bool(ck.ping_was_warm(*args)) == want for args, want in warm_cases))
+    warm_cases = [
+        ((60000, 50), True),
+        ((1000, 50), True),
+        ((1, 0), True),
+        ((1000, 500), False),
+        ((0, 0), False),
+        ((0, 60000), False),
+    ]
+    check('warm rule', all(bool(ck.cache_survived(*args)) == want for args, want in warm_cases))
     report = keeper.status()
     check('status reports', report['enabled'] is True and isinstance(report['recent'], list))
 

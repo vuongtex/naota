@@ -19,36 +19,36 @@ The checklist costs no extra model call; it travels with checks that already run
 from __future__ import annotations
 
 # (name, what to look at), numbered in this order inside the prompt block
-CRITERIA: tuple[tuple[str, str], ...] = (
+# The order follows what costs an owner most: believing something happened when it did not, then
+# deciding on a wrong number. Every check pays for these words, so each point stays short.
+CRITERIA = (
     (
-        'Asked-for output',
-        'what the task asked for is there, in the requested form and place (a file, a message, a '
-        'report), and it keeps to what the task said about scope, format, language, length and '
-        'audience.',
+        'Claims have proof',
+        'what the work says was sent, posted, saved or changed left a trace where you can look (the file, '
+        'the record, the tool result).',
     ),
     (
-        'Figures match their sources',
-        'each number, name, date or quote taken from data agrees with where it came from (a tool '
-        'result, a file, the brain). Open the sources the work names or that you can reach, and '
-        'compare.',
+        'Numbers match the source',
+        'open the data the work used and compare the figures, dates and names that matter.',
     ),
     (
-        'Sums and agreement',
-        'totals equal their parts, percentages and changes against an earlier period are worked '
-        'out right, and no two statements clash. Redo the sums you can.',
+        'It adds up',
+        'recompute totals, percentages and comparisons; no part says the opposite of another.',
     ),
     (
-        'Ready to use',
-        'anything meant to be used works as handed over: links and paths lead to something real, '
-        'files open, a draft can be sent as it is, code or a command is complete.',
+        'Follows the request',
+        'the kind of result asked for, in the right language and place, and nothing touched that was '
+        'not part of the job.',
     ),
     (
-        'Nothing left hanging',
-        'no placeholder, TODO, "will do later", skipped step, or half-done work passed off as '
-        'done.',
+        'Can be used now',
+        'links, paths and images open; no placeholder, sample text or unfinished part is left.',
+    ),
+    (
+        'Gaps are told',
+        'missing data, guesses, skipped parts and steps left to the owner are said plainly, not hidden.',
     ),
 )
-
 SHOW_RULE = (
     'Fail only on a problem you can show: quote the figure and the source it contradicts, give the sum you '
     'recomputed, quote the two lines that disagree, or quote the placeholder. What you cannot check is not a '
@@ -65,7 +65,7 @@ CUT_NOTE = (
 
 def clip(text: str, limit: int) -> str:
     """Shorten `text` to `limit` characters for a checker and say that it was shortened, so a report ending in
-    the middle of a table is not mistaken for unfinished work (the Nothing left hanging criterion)."""
+    the middle of a table is not mistaken for unfinished work (the "Can be used now" criterion)."""
     whole = str(text or '')
     if len(whole) <= limit:
         return whole

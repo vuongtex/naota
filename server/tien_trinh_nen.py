@@ -33,7 +33,7 @@ Những giới hạn biết trước
   file mới trong thư mục làm việc, là thứ người dùng thật sự cần.
 - Mỗi việc chỉ được theo dõi tối đa `TRAN_THEO_DOI` giây, sau đó báo "vẫn chạy, ngừng theo dõi"
   (một dev server bị bỏ lại sẽ không bao giờ tự thoát). Lúc đó sổ ghi dấu từng tiến trình của
-  nhóm (pid và thời điểm khởi động) để sau này vẫn dừng được đúng nhóm ấy (issue 2139), không
+  nhóm (pid và thời điểm khởi động) để sau này vẫn dừng được đúng nhóm ấy, không
   dừng nhầm một nhóm khác tình cờ dùng lại mã nhóm cũ.
 - Chuỗi lượt nối tiếp có trần `TRAN_NOI_TIEP`: một lượt nối tiếp lại bật việc nền là chuyện
   thường (render xong thì ghép tiếng), nhưng không được thành vòng lặp không dứt.

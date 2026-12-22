@@ -750,8 +750,8 @@ class LoginVault:
             None,
             [],
             _bilingual(
-                f"Trang Cookies chưa có đăng nhập nào cho {host or 'địa chỉ này'}.",
-                f"The Cookies page has no sign-in for {host or 'this address'}.",
+                f"Trang Phiên đăng nhập chưa có đăng nhập nào cho {host or 'địa chỉ này'}.",
+                f"The Saved logins page has no sign-in for {host or 'this address'}.",
             ),
         )
 
@@ -762,8 +762,8 @@ class LoginVault:
                 None,
                 [],
                 _bilingual(
-                    f"Không có đăng nhập nào tên '{login}' trong trang Cookies.",
-                    f"No sign-in named '{login}' on the Cookies page.",
+                    f"Không có đăng nhập nào tên '{login}' ở trang Phiên đăng nhập.",
+                    f"No sign-in named '{login}' on the Saved logins page.",
                 ),
             )
         label = row['name']
@@ -794,10 +794,10 @@ class LoginVault:
     def _read_only_text(row: dict) -> str:
         label = row['name']
         return _bilingual(
-            f"Đăng nhập '{label}' đang ở mức chỉ đọc. Chủ bật 'Cho bấm và điền form' ở thẻ đó "
-            'trong trang Cookies thì Naota mới thao tác được.',
+            f"Đăng nhập '{label}' đang ở mức chỉ đọc. Chủ bật 'Cho Naota bấm nút, điền form' ở thẻ đó "
+            'trên trang Phiên đăng nhập thì Naota mới thao tác được.',
             f"The sign-in '{label}' is read-only. The owner turns on 'Let Naota click and fill "
-            "forms' on its card on the Cookies page before Naota can act with it.",
+            "forms' on its card on the Saved logins page before Naota can act with it.",
         )
 
     def pick_per_site(self) -> dict:
@@ -857,8 +857,8 @@ class LoginVault:
         if self.store.find_name(label):
             raise VaultError(
                 _bilingual(
-                    f"Đã có đăng nhập tên '{label}'. Đặt tên khác, hoặc bấm Cập nhật ở thẻ đó.",
-                    f"A sign-in named '{label}' exists. Pick another name or press Update on it.",
+                    f"Đã có đăng nhập tên '{label}'. Đặt tên khác, hoặc bấm Làm mới ở thẻ đó.",
+                    f"A sign-in named '{label}' exists. Pick another name, or press Refresh on its card.",
                 )
             )
         stamp = time.time()

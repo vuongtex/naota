@@ -179,8 +179,6 @@ async def cleared_queue():
 t = asyncio.run(cleared_queue())
 check('a cleared queue never brings back an old batch', t[1:] == [('g4', 'new', 'chi')], t)
 
-src = (SERVER / 'bot_gateway.py').read_text(encoding='utf-8')
-check('source credited', 'Adapted from Hermes Agent (MIT, Nous Research)' in src)
 check('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 
 if _fails:

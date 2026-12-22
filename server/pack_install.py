@@ -45,11 +45,11 @@ and the owner confirms; nothing is removed silently.
 
 from __future__ import annotations
 
-import contextlib, hashlib, json, os, shutil, stat, sys, time  # noqa: E401
+import asyncio, contextlib, hashlib, json, os, shutil, stat, sys, threading, time  # noqa: E401
 import zipfile  # the only archive format accepted (tar would follow symlinks on extract)
 from pathlib import Path
 
-import packs, localefmt  # noqa: E401
+import packs, localefmt, pack_fetch  # noqa: E401
 from config import STATE_DIR
 
 LEDGER = STATE_DIR / 'packs.json'
@@ -528,6 +528,20 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
 
     valid = report['ok']
     problem = report['error']
+    # Licence terms the owner must accept, and files this machine will fetch from the official
+    # source at install time (pack_fetch). Both are refused here when malformed, so the consent
+    # screen never shows a half-understood pack.
+    terms, terms_problem = pack_fetch.license_terms(manifest)
+    fetch, fetch_problem = pack_fetch.fetch_spec(manifest)
+    unusable = terms_problem or fetch_problem or _fetch_without_terms(terms, fetch)
+    if unusable:
+        shutil.rmtree(wrapper_dir, ignore_errors=True)
+        return _failure('validate', unusable)
+    vault = _vault_contents(pack_dir)
+    if fetch and fetch['kind'] == 'github' and not (vault or {}).get('skills'):
+        # The skills arrive at install time: list the ones the manifest promises.
+        vault = dict(vault or {})
+        vault['skills'] = [str(name) for name in (manifest.get('provides') or {}).get('skills') or []]
     return {
         'ok': bool(valid),
         'stage': 'validate' if not valid else '',
@@ -551,7 +565,9 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
         # Agents, workflows and skills are written into the owner's BRAIN, not the pack folder, so
         # they show on the consent screen more plainly than connectors: they are the only part of a
         # pack that reaches where the owner writes their own things.
-        'vault': _vault_contents(pack_dir),
+        'vault': vault,
+        'license_terms': terms,
+        'fetch': fetch,
         'py_files': code_files,
         'size': len(du_lieu),
         'da_cai': _installed_before(ledger.get(pack_id), replaced, ledger),
@@ -677,6 +693,67 @@ def _ledger_row(installed: dict, enabled: bool, sha: str, source, pack_dir: Path
     return row
 
 
+def _fetch_without_terms(terms, fetch) -> str:
+    if terms or not fetch:
+        return ''
+    return _say(
+        'gói tải từ nguồn ngoài thì phải khai license_terms để người dùng đồng ý trước',
+        'a pack that fetches from an outside source must declare license_terms for the owner to accept',
+    )
+
+
+# Packs being fetched right now, so a second press of Install does not start a second download.
+_FETCHING: set = set()
+_FETCHING_LOCK = threading.Lock()
+
+
+def fetch_files(staging_id: str, consent_sha256: str, *, license_ack: bool = False) -> dict:
+    """First half of an install: download what the pack fetches into its staging folder.
+
+    It can take minutes, so the route runs it in a worker thread and only then calls `cai` with the
+    result on the event loop, where every other change to the ledger happens too. {'ok': True} at
+    once for a pack that fetches nothing."""
+    sha = str(staging_id or '').strip()
+    staged_dir, _wrapper, refusal = _staged_pack(sha, consent_sha256)
+    if refusal:
+        return _failure('commit', refusal)
+    manifest = _manifest(staged_dir)
+    terms, terms_problem = pack_fetch.license_terms(manifest)
+    fetch, fetch_problem = pack_fetch.fetch_spec(manifest)
+    unusable = terms_problem or fetch_problem or _fetch_without_terms(terms, fetch)
+    if unusable:
+        return _failure('validate', unusable)
+    if terms and not license_ack:
+        # The licence box on the consent screen is mandatory: no tick, no install.
+        return {
+            **_failure(
+                'consent',
+                _say(
+                    f'Giấy phép của gói này: {terms["name"]}. Đọc điều khoản và tick ô đồng ý trước khi cài.',
+                    f'Licence of this pack: {terms["name"]}. Read the terms and tick the box before installing.',
+                ),
+            ),
+            'code': 'license_ack_required',
+        }
+    if not fetch:
+        return {'ok': True}
+    with _FETCHING_LOCK:
+        if sha in _FETCHING:
+            busy = _say('Gói này đang được tải, chờ chút nhé.', 'This pack is already being downloaded, please wait.')
+            return {**_failure('fetch', busy), 'code': 'fetch_busy'}
+        _FETCHING.add(sha)
+    try:
+        # Downloaded HERE, on the owner's machine, from the official source: NAOTA never hands
+        # out these files (their licences do not allow it).
+        fetched = pack_fetch.run(fetch, staged_dir)
+    finally:
+        with _FETCHING_LOCK:
+            _FETCHING.discard(sha)
+    if not fetched.get('ok'):
+        return {**_failure('fetch', fetched.get('error') or ''), 'code': 'fetch_failed'}
+    return fetched
+
+
 def cai(
     staging_id: str,
     consent_sha256: str,
@@ -684,8 +761,12 @@ def cai(
     enable: bool = False,
     nguon: dict = None,
     brain_root: str = '',
+    license_ack: bool = False,
+    fetched: dict = None,
 ) -> dict:
-    """Shelve an inspected pack. All or nothing: whichever step fails, things stay as they were."""
+    """Shelve an inspected pack. All or nothing: whichever step fails, things stay as they were.
+
+    `fetched`: what `fetch_files` returned for this pack; without it the download happens in here."""
     sha = str(staging_id or '').strip()
     staged_dir, wrapper_dir, refusal = _staged_pack(sha, consent_sha256)
     if refusal:
@@ -698,6 +779,13 @@ def cai(
     recheck = packs._nap_mot(staged_dir, set())
     if not recheck['ok']:
         return _failure('validate', recheck['error'])
+    staged_manifest = _manifest(staged_dir)
+    terms, _ = pack_fetch.license_terms(staged_manifest)
+    fetch, _ = pack_fetch.fetch_spec(staged_manifest)
+    if fetched is None or (terms and not license_ack):
+        fetched = fetch_files(sha, consent_sha256, license_ack=license_ack)
+    if not fetched.get('ok'):
+        return fetched
 
     packs.PACKS_DIR.mkdir(parents=True, exist_ok=True)
     pack_dir = packs.PACKS_DIR / pack_id
@@ -714,6 +802,8 @@ def cai(
 
     error = _swap_in(staged_dir, pack_dir, _trash_path(pack_id), keep_old)
     if error:
+        if fetched.get('added'):
+            pack_fetch.remove_claude_plugin(fetched['plugin'])
         return _failure('commit', error)
     shutil.rmtree(wrapper_dir, ignore_errors=True)
 
@@ -757,6 +847,15 @@ def cai(
     for old in takeover['ids']:
         ledger.pop(old, None)
     ledger[pack_id] = _ledger_row(installed, enabled, sha, nguon, pack_dir, takeover)
+    if terms:
+        ledger[pack_id]['license_ack'] = {'name': terms['name'], 'url': terms['url'], 'at': _now()}
+    if fetch:
+        ledger[pack_id]['fetched_from'] = fetch['url']
+    if fetched.get('plugin'):
+        # `added` survives an update of the pack: by then the plugin is there because of Naota.
+        before = (previous_row or {}).get('claude_plugin') or {}
+        added = bool(fetched.get('added') or (before.get('id') == fetched['plugin'] and before.get('added')))
+        ledger[pack_id]['claude_plugin'] = {'id': fetched['plugin'], 'added': added}
     _ghi_so(ledger)
     return {
         'ok': True,
@@ -766,8 +865,19 @@ def cai(
         'tier': installed.get('tier', 'data'),
         'connectors': installed.get('connectors') or [],
         'vault': vault_report,
-        'warning': installed.get('error') or '',
+        'warning': installed.get('error') or _left_out_note(fetched.get('left_out')),
     }
+
+
+def _left_out_note(files) -> str:
+    """Which files of the source were not installed (code Naota would load, keys, links)."""
+    if not files:
+        return ''
+    shown = ', '.join(files[:5]) + ('...' if len(files) > 5 else '')
+    return _say(
+        f'Bỏ {len(files)} tệp của nguồn vì lý do an toàn: {shown}',
+        f'Left out {len(files)} files of the source for safety: {shown}',
+    )
 
 
 def _manifest(thu_muc: Path) -> dict:
@@ -1011,7 +1121,15 @@ def ke_hoach_go(pid: str) -> dict:
         'bytes': _folder_bytes(pack_dir),
         'plugin_data': plugin_data,
         'vault': vault,
+        # Named only when Naota added it: a plugin the owner had before stays.
+        'claude_plugin': _added_plugin(doc_so().get(pid)),
     }
+
+
+def _added_plugin(row) -> str:
+    """The Claude Code plugin this ledger row brought in, or ''."""
+    plugin = (row or {}).get('claude_plugin') or {}
+    return str(plugin.get('id') or '') if plugin.get('added') else ''
 
 
 async def go(pid: str, *, purge_data: bool = False, purge_audit: bool = False) -> dict:
@@ -1100,8 +1218,15 @@ async def go(pid: str, *, purge_data: bool = False, purge_audit: bool = False) -
     )
 
     ledger = doc_so()
-    ledger.pop(pid, None)
+    row = ledger.pop(pid, None) or {}
     _ghi_so(ledger)
+
+    # The Claude Code plugin this pack brought in goes with it, unless the owner had it before.
+    plugin = _added_plugin(row)
+    if plugin:
+        problem = await asyncio.to_thread(pack_fetch.remove_claude_plugin, plugin)
+        if problem:
+            errors.append(problem)
 
     def forget_previous():
         import pack_rollback
