@@ -288,6 +288,7 @@ jobs:
           docker run -d --name khong-mang --network none -e NAOTA_CLAUDE_RETRY_DELAYS= "$anh"
           cho_server khong-mang
           cho_cai khong-mang failed
+          docker exec khong-mang cat /data/home/.cli-auto-install/claude | tee /dev/stderr | grep -q " network registry.npmjs.org,downloads.claude.ai$"
           docker rm -f khong-mang
           # Hai bản thật trên npm: bản mới nhất và bản ngay trước nó.
           moi=$(npm view @anthropic-ai/claude-code@latest version)
@@ -329,5 +330,11 @@ jobs:
           cho_cai dung-lai ok
           phai_la dung-lai "$moi"
           docker rm -f dung-lai
-          echo "7. Chạy thẳng một lệnh claude trên máy mới (docker compose run ... claude auth login)."
+          echo "7. Bị chặn npm: cùng số bản đó tải từ downloads.claude.ai của Anthropic."
+          docker run -d --name chan-npm --add-host registry.npmjs.org:127.0.0.1 -e NAOTA_CLAUDE_CLI_VERSION="$moi" "$anh"
+          cho_cai chan-npm ok
+          phai_la chan-npm "$moi"
+          docker exec chan-npm grep "from anthropic" /data/home/.cli-auto-install/install.log
+          docker rm -f chan-npm
+          echo "8. Chạy thẳng một lệnh claude trên máy mới (docker compose run ... claude auth login)."
           docker run --rm "$anh" claude --version

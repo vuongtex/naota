@@ -40,6 +40,7 @@ import time
 from collections.abc import AsyncIterator
 
 import claude_install_wait
+import cli_autoinstall
 import config as cfgmod
 import model_routing
 import plan_ban
@@ -1217,6 +1218,7 @@ class _FallbackChain:
 
     async def query(self, prompt: str) -> AsyncIterator[dict]:
         fail = 'chuỗi engine việc nền rỗng'
+        not_yet = ''
         # The error of the FIRST link that really ran: usually the one that explains the most.
         first_error = ''
         links = self._all()
@@ -1244,6 +1246,9 @@ class _FallbackChain:
                     if kind == 'tool_call':
                         used_tool = True
                     elif kind == 'error':
+                        if event.get('stopped'):
+                            yield event  # Stop was pressed: no other link takes over
+                            return
                         error = event.get('content') or f'{name} trả error'
                         lock_text = str(error)
                         hub_down = _required_hub_failed(error)
@@ -1299,6 +1304,12 @@ class _FallbackChain:
                         )[:240]
                     self._remember(outcome)
                     return
+                if cli_autoinstall.is_not_yet_text(error):
+                    # Claude Code is not installed yet: this link never ran, so it is neither rested
+                    # nor blamed. The sentence is kept apart from the other errors: the caller reads
+                    # it as "nothing ran, come back later", which is wrong once another link did run.
+                    not_yet = str(error)
+                    continue
                 fail = error or f'{name} kết thúc mà không có final'
                 if is_primary and not primary_error:
                     primary_error = str(fail)
@@ -1339,6 +1350,8 @@ class _FallbackChain:
         # postpone to when the plan reopens (tasks._het_luot reads that sentence).
         last = str(fail)
         summary = last if (not first_error or first_error == last) else f'{first_error} | {fail}'
+        if not_yet:
+            summary = f'{not_yet} | {first_error}' if first_error else not_yet
         self._remember(
             self._failure_record(
                 last_ran,

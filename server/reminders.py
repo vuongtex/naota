@@ -36,7 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine, channel_context, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
+import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -225,8 +225,6 @@ def is_transient_error(err: str) -> bool:
     """True when a failed run's error reads like a short network outage (DNS, refused or reset
     connection, unreachable host), so the same run a few minutes later may well succeed."""
     message = str(err or '')
-    if cli_autoinstall.is_not_yet_text(message):
-        return True  # Claude Code was still being installed (claude_install_wait)
     if not _NETWORK_ERROR.search(message):
         return False
     return not _LASTING_ERROR.search(message)
@@ -564,6 +562,7 @@ class _Outcome:
     failed: bool = False  # nothing usable came out of the run itself
     stopped: bool = False  # the owner pressed stop
     retry_at: float = 0.0  # > 0: the same firing runs again then
+    put_off: bool = False  # nothing ran: Claude Code is not installed yet (cli_autoinstall)
 
 
 _TASK_FAILED = ('⚠ Nhắc hẹn chưa chạy được nhiệm vụ: ', '⚠ The reminder could not run its task: ')
@@ -1246,15 +1245,16 @@ class RemindersFeature:
         else:
             state = 'ok'
         title = rem.get('label') or rem.get('text', '')
-        work_log.append(
-            str(self.deps.brain_root(brain)),
-            'reminder',
-            str(rem.get('id') or ''),
-            title,
-            state,
-            seconds=_now() - started,
-            mode=mode,
-        )
+        if not (outcome.put_off and rem.get('put_off')):  # one line for the wait, not one per try
+            work_log.append(
+                str(self.deps.brain_root(brain)),
+                'reminder',
+                str(rem.get('id') or ''),
+                title,
+                state,
+                seconds=_now() - started,
+                mode=mode,
+            )
         async with self._io:
             store = self._load(brain)
             rec = self._record(store, rem.get('id'))
@@ -1300,7 +1300,8 @@ class RemindersFeature:
             )
             run_token = _RUN_RID.set(rid)
             try:
-                body, err = await self._scored_task_run(brain, rem, text, level, job, options)
+                with claude_install_wait.may_come_back():
+                    body, err = await self._scored_task_run(brain, rem, text, level, job, options)
             finally:
                 _RUN_RID.reset(run_token)
                 turn_context.reset(turn)
@@ -1311,6 +1312,13 @@ class RemindersFeature:
             self._stopped.discard(rid)
             outcome.stopped = True
             outcome.error = localefmt.chu('đã dừng theo lệnh của bạn', 'stopped by you')
+        elif outcome.failed and cli_autoinstall.is_not_yet_text(err):
+            # Kept for as long as it takes, on the slot it was due at: repeating jobs come back as
+            # one run, and the once-only key stays the same.
+            outcome.put_off = True
+            outcome.post = False
+            outcome.retry_at = _now() + cli_autoinstall.put_off(int(rem.get('put_off') or 0))
+            return outcome
         elif err and outcome.failed:
             outcome.retry_at, reason = self._plan_retry(rem, err, attempt, job)
             if reason:
@@ -1544,10 +1552,15 @@ class RemindersFeature:
             # Same slot (and so the same once-only key) as the firing it repeats.
             rec.update(
                 retry_of=slot,
-                retry_count=attempt + 1,
+                # A run put off never started, so it uses up no network retry.
+                retry_count=attempt if outcome.put_off else attempt + 1,
                 due_at=float(outcome.retry_at),
                 status='pending',
             )
+            if outcome.put_off:
+                rec['put_off'] = int(rec.get('put_off') or 0) + 1
+            else:
+                rec.pop('put_off', None)
             return
         _drop_retry(rec)
         rec['last_slot'] = slot  # an incident retry reruns this firing under the same key
@@ -2139,6 +2152,7 @@ def _hit(done: bool) -> dict:
 def _drop_retry(rem: dict) -> None:
     rem.pop('retry_of', None)
     rem.pop('retry_count', None)
+    rem.pop('put_off', None)
 
 
 def _decode(raw) -> str:

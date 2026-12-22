@@ -84,15 +84,10 @@ def check_models_card():
                 'npm' not in told and 'Claude Code' in told,
                 told,
             )
-            expect('scheduled work waits for that download', cli_autoinstall.claude_on_its_way())
-            claude_cli.find_claude_cli = lambda: '/usr/bin/claude'
-            expect('... but not when a Claude Code is there', not cli_autoinstall.claude_on_its_way())
-            claude_cli.find_claude_cli = lambda: None
-            long_ago = int(time.time()) - cli_autoinstall.HOLD_JOBS_S - 5
-            (folder / 'claude').write_text(f'installing {long_ago}\n')
-            expect('... and never for long', not cli_autoinstall.claude_on_its_way())
-            (folder / 'claude').write_text(f'failed {int(time.time())}\n')
-            expect('a failed download holds nothing back', not cli_autoinstall.claude_on_its_way())
+            (folder / 'claude').write_text('failed 1 1 network registry.npmjs.org\n')
+            told = claude_cli.cau_thieu_cli('claude', 'Claude')
+            expect('a blocked server is told which address, not a command that is blocked too', 'registry.npmjs.org' in told and '--prefix' not in told, told)
+            (folder / 'claude').write_text('failed 1 1 other -\n')
             told = claude_cli.cau_thieu_cli('claude', 'Claude')
             expect('after a failure the command targets ~/.local', '--prefix ~/.local' in told, told)
             deploy_info.deploy_mode = lambda: 'native'

@@ -3014,9 +3014,6 @@ def _spawn_background_ticks() -> None:
 
 
 async def _scheduler_round() -> None:
-    # First start of a Docker image: due work waits for the Claude Code download instead of failing.
-    if await asyncio.to_thread(cli_autoinstall.claude_on_its_way):
-        return
     # The parts are read anew on every round, so a step replaced while the server runs is used.
     for label, step in (("loop tick", _tick_loops), ("learn tick", learn_feature.curator_tick),
                         ("kanban tick", tasks_feature.tick), ("reminders tick", _tick_reminders),
@@ -3104,6 +3101,16 @@ def _chatbot_describe(paths, caption, chat_id=""):
 def _draft_order_bell(text, cid):
     return _bo_vao_hom_thu("", text, kind="system", source="chatbot",
                            label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
+
+
+def _claude_install_notice(text):
+    """One notice for all jobs that wait for the container's Claude Code (cli_autoinstall.put_off)."""
+    asyncio.get_running_loop().create_task(_notify_owner(
+        "", text, kind="system", source="reminder", level="act",
+        label=localefmt.chu("Đang đợi Claude Code", "Waiting for Claude Code")))
+
+
+cli_autoinstall.tell_owner = _claude_install_notice
 
 
 def _morning_report_notice(text, day):

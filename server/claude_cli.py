@@ -606,6 +606,9 @@ def cau_thieu_cli(ten: str, nhan: str = '') -> str:
                 'Naota is downloading Claude Code from the official source, usually a few minutes. '
                 'Wait a moment and try again, there is nothing else to do.',
             )
+        if cli_autoinstall.reason('claude') not in ('', 'other'):
+            # Typing the npm command would run into the same wall.
+            return cli_autoinstall.not_yet_text()
         command = command.replace('install -g', 'install -g --prefix ~/.local')
     label = nhan or ten
     vi = [f'{label} CLI chưa cài']
