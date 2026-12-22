@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.174.0] - 2026-12-22
+### Added
+- **Turn each customer-bot rule on or off.** (in progress)
+
 ## [1.173.0] - 2026-12-22
 ### Improved
 - **The last rewrite round: all of NAOTA's code is now NAOTA's own.** Server, dashboard, plugins, system skills, docs and tests. Everything works as before.
