@@ -16,14 +16,14 @@ instead of writing a file with a missing icon (a missing icon is invisible and e
 
 from __future__ import annotations
 
-import io
-import json
-import re
-import sys
-import tarfile
-import urllib.error
-import urllib.request
 from pathlib import Path
+import urllib.request
+import urllib.error
+import tarfile
+import sys
+import re
+import json
+import io
 
 ROOT = Path(__file__).resolve().parent.parent
 _DASHBOARD = ROOT / 'dashboard'

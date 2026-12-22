@@ -236,9 +236,9 @@ Providers where you type your own address (OpenAI Compatible, Anthropic Compatib
 Where to get a key:
 
 - **OpenRouter**: openrouter.ai (one key for many models from many companies).
-- **Anthropic (API)**: console.anthropic.com.
-- **OpenAI (ChatGPT API)**: platform.openai.com.
-- **Google Gemini (API)**: a Gemini API key from aistudio.google.com.
+- **Anthropic (API)**: create the key at console.anthropic.com.
+- **OpenAI (ChatGPT API)**: create it at platform.openai.com.
+- **Google Gemini (API)**: aistudio.google.com issues the Gemini API key.
 
 ### C1. Connecting an Anthropic Compatible gateway (a key bought from a reseller)
 

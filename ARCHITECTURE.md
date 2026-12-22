@@ -22,28 +22,28 @@ prompt Naota assembled, the tools it allowed and the brain folder it used.
 
 ```mermaid
 flowchart LR
-  subgraph IN["Ways in"]
-    D["Dashboard (browser)<br/>WebSocket /ws"]
-    TG["Owner channels<br/>Telegram, Zalo Bot"]
-    CLI["naota CLI<br/>POST /chat, /chat/stream"]
-    BOT["Dedicated chatbots<br/>talking to customers"]
+  subgraph ENTRY["Where a message comes from"]
+    WEB["Browser dashboard<br/>socket at /ws"]
+    OWN["Owner channels<br/>Telegram, Zalo Bot"]
+    TERM["naota CLI<br/>POST /chat and /chat/stream"]
+    CUST["Customer-facing bots<br/>(dedicated chatbots)"]
   end
-  D --> M
-  TG --> M
-  CLI --> M
-  BOT --> M
-  M["FastAPI server<br/>server/main.py"] --> P["build_system_prompt<br/>CLAUDE.md + MEMORY.md + skills + channel block"]
-  P --> R{"Engine router<br/>_chat_provider_for_session"}
-  R -->|"kind cli / oauth"| S["Subscription CLIs<br/>Claude Agent SDK, Codex,<br/>Grok Build, Antigravity"]
-  R -->|"kind api"| A["API engines<br/>server/engine.py"]
-  S -->|"one MCP server named naota<br/>HTTP /hub/mcp"| H["MCP Hub<br/>server/mcp_hub.py"]
-  A -->|"in process, discover_all()"| H
-  H --> X["External MCP connections<br/>POS, ads, calendar, Zalo..."]
-  H --> PL["Plugins<br/>system/plugins + user plugins"]
-  H --> VT["Vault file tools + skills"]
-  M --> V[("Brain vaults<br/>BRAINS_DIR")]
-  M --> ST[("Runtime state<br/>NAOTA_STATE_DIR")]
-  BG["Background work<br/>Kanban, loops, reminders,<br/>self-learning"] --> R
+  WEB --> SRV
+  OWN --> SRV
+  TERM --> SRV
+  CUST --> SRV
+  SRV["server/main.py<br/>(FastAPI)"] --> PR["build_system_prompt joins<br/>CLAUDE.md, MEMORY.md, skills, channel block"]
+  PR --> PICK{"_chat_provider_for_session<br/>picks the engine"}
+  PICK -->|"cli or oauth kind"| SUB["Plan-based CLIs<br/>Claude Agent SDK, Codex,<br/>Grok Build, Antigravity"]
+  PICK -->|"api kind"| API["server/engine.py<br/>(API engines)"]
+  SUB -->|"single MCP server called naota<br/>over HTTP /hub/mcp"| HUB["server/mcp_hub.py<br/>(MCP Hub)"]
+  API -->|"same process, discover_all()"| HUB
+  HUB --> EXT["Connected MCP servers<br/>POS, ads, calendar, Zalo..."]
+  HUB --> PLG["system/plugins<br/>and user plugins"]
+  HUB --> VLT["Skills and vault file tools"]
+  SRV --> BR[("BRAINS_DIR<br/>brain vaults")]
+  SRV --> STATE[("NAOTA_STATE_DIR<br/>runtime state")]
+  JOBS["Work in the background<br/>Kanban, loops, reminders,<br/>self-learning"] --> PICK
 ```
 
 ### The path of a single chat turn
@@ -515,9 +515,11 @@ MCP servers, and at least one brain: a signed-in `claude` CLI, or an API key pas
 Models page.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements.txt
-cd server && python main.py        # http://127.0.0.1:7777
+cd server
+python main.py    # then open http://127.0.0.1:7777
 ```
 
 Set `NAOTA_HOST` and `NAOTA_PORT` to change where it listens. `install.sh`, `setup.bat` and the

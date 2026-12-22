@@ -20,19 +20,19 @@ local, engine giả)."""
 
 from __future__ import annotations
 
-import argparse
-import contextlib
-import json
-import os
-import platform
-import sqlite3
-import statistics
-import sys
-import threading
-import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
+import urllib.request
+import urllib.parse
+import time
+import threading
+import sys
+import statistics
+import sqlite3
+import platform
+import os
+import json
+import contextlib
+import argparse
 
 # Mỗi kho SQLite trong thư mục state và các bảng cần đếm dòng.
 STORES = {

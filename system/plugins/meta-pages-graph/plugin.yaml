@@ -6,18 +6,20 @@ author: Naota (bundled)
 min_mode: full
 enabled: true
 tools:
+  # read-only level
   - fb_pages_list
-  - fb_page_posts
-  - fb_page_comments
-  - fb_page_scheduled
   - fb_page_insights
+  - fb_page_posts
+  - fb_page_scheduled
+  - fb_page_comments
+  # full level: publish, change, remove, answer
   - fb_page_post
+  - fb_page_reply
   - fb_page_photo
-  - fb_page_album
   - fb_page_video
+  - fb_page_album
   - fb_page_edit
   - fb_page_delete
-  - fb_page_reply
 hooks: []
 description: >-
   Quản lý Fanpage Facebook bằng Graph API. Ở mức chỉ đọc: xem danh sách Trang, bài đã lên, bình

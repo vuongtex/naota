@@ -21,14 +21,14 @@ phrased in the skill's own language as the skill description asks.
 
 from __future__ import annotations
 
-import argparse
-import json
-import os
-import re
-import statistics
-import sys
-import time
 from pathlib import Path
+import time
+import sys
+import statistics
+import re
+import os
+import json
+import argparse
 
 ROOT = Path(__file__).resolve().parent.parent
 for _extra in ('server', 'tools'):

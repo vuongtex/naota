@@ -212,11 +212,11 @@ A bot **skips** the Optimised and Ultra-saving levels on the Usage page. That is
 
 Measured on a sample brain, the fixed cost of each turn:
 
-| Route | Fixed tokens |
+| Where the turn runs | Fixed tokens per turn |
 |---|---|
-| Dashboard chat, Full level | ~8,900 |
-| Dashboard chat, Ultra-saving | ~460 |
-| **A dedicated bot** | **~20** |
+| Dashboard chat at the Full level | ~8,900 |
+| Dashboard chat at Ultra-saving | ~460 |
+| **Dedicated bot** | **~20** |
 
 The rest of a bot turn is the documents it looked up, and those are the answer, not overhead. A bot is already lighter than the strongest saving level, so sending it through those layers would only make it **heavier**.
 

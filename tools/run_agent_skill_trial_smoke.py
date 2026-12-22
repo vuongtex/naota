@@ -14,21 +14,21 @@ own; a dry run proves nothing about authentication or isolation.
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import contextlib
-import hashlib
 import io
-import inspect
 import json
 import os
 import re
 import stat
-import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+import sqlite3
+import hashlib
+import inspect
+import contextlib
+import asyncio
+import argparse
 from pathlib import Path
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
 SURFACE = 'controlled_synthetic_engine_feasibility'
@@ -194,15 +194,17 @@ def _prepare_root(root):
 
 
 def _selection_module():
-    import improvement_trial_selection
+    """The trial selection module, imported only when a run needs it."""
+    import improvement_trial_selection as selection
 
-    return improvement_trial_selection
+    return selection
 
 
 def _adapter_type():
-    from improvement_claude import ClaudeTrialAdapter
+    """The real Claude adapter class; tests pass their own factory instead."""
+    import improvement_claude
 
-    return ClaudeTrialAdapter
+    return improvement_claude.ClaudeTrialAdapter
 
 
 # ---------- report pieces ----------
@@ -440,18 +442,21 @@ def _run_one(
     options, pin, capability, *, selected_engine, adapter_factory, synthetic_no_inference=False
 ):
     """Trusted harness entry point. Test adapters come in only from code, never from the CLI."""
+    # Stores the run writes into.
     import improvement_store as IM
-    from improvement_assets import capture_source
-    from improvement_blobs import RevisionBlobs
     from improvement_cases import CaseStore
-    from improvement_evaluation import EVALUATOR_PIN
-    from improvement_telemetry import NativeUsageRecorder
+    from improvement_trials import TrialStore
+    from improvement_blobs import RevisionBlobs
+    from resonance_store import GoalStore, Principal
+    from improvement_trial_host import HostContextStore, TARGET_FIELDS
+    # What gets captured from the brain before the trial.
+    from improvement_assets import capture_source
     from improvement_trial_context import ContextSource, capture_context
     from improvement_trial_file_sources import BrainFileFixtures
-    from improvement_trial_host import HostContextStore, TARGET_FIELDS
+    # Running and scoring the trial.
     from improvement_trial_runner import TrialRunner
-    from improvement_trials import TrialStore
-    from resonance_store import GoalStore, Principal
+    from improvement_evaluation import EVALUATOR_PIN
+    from improvement_telemetry import NativeUsageRecorder
 
     root = options.output_root
     brain = root / 'brain'

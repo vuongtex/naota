@@ -32,17 +32,17 @@ copy that file and fill it with real questions and the facts a good answer has t
 
 from __future__ import annotations
 
-import argparse
-import contextlib
-import json
-import os
-import statistics
-import sys
-import time
-import unicodedata
-import uuid
-from pathlib import Path
 from urllib.parse import urlparse
+from pathlib import Path
+import uuid
+import unicodedata
+import time
+import sys
+import statistics
+import os
+import json
+import contextlib
+import argparse
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SET = ROOT / 'tools' / 'eval' / 'sample_set.json'

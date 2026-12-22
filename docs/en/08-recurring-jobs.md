@@ -191,11 +191,11 @@ The log is also kept as real files in the brain: `Naota/loop-log/YYYY-MM-DD.md`,
 
 You do not need this list at all. Tell Naota in [Chat](02-chat-and-voice.md) or on Telegram, for example:
 
-- "Create a job that scans new orders every 2 hours and summarises them."
-- "Remind me every day at 7am to check yesterday's revenue."
-- "Remind me in 30 minutes to call the customer."
-- "Is anything still running?"
-- "Cancel the order scanning job."
+- "Every 2 hours, look for new orders and send me a summary."
+- "At 7am each day, remind me to look at yesterday's revenue."
+- "In 30 minutes, remind me to call the customer back."
+- "Is any job running right now?"
+- "Stop the order scanning job."
 
 Naota uses the `naota_schedule` tool (a plugin that comes with Naota) to put the job in the right place: anything on an interval becomes a file in `Naota/loops/`; fixed repeating times and one-offs go to the reminder store. The tool gives it a proper slug and **refuses duplicate names**: if a job with that name already exists, it says so and tells you to change the old one instead of making a copy.
 

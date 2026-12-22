@@ -26,20 +26,20 @@ Test T4 dùng lại `install_guards(main)` và `FakeModels` ở đây để có 
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import json
-import os
-import platform
-import re
-import sqlite3
-import statistics
-import subprocess
-import sys
-import tempfile
-import threading
-import time
 from pathlib import Path
+import time
+import threading
+import tempfile
+import sys
+import subprocess
+import statistics
+import sqlite3
+import re
+import platform
+import os
+import json
+import asyncio
+import argparse
 
 REPO_DIR = Path(__file__).resolve().parents[1]
 
@@ -146,10 +146,9 @@ class FakeModels:
 
     def __init__(self, delay: float = 0.0):
         self.delay = delay
-        self.team_calls = 0
-        self.judge_calls = 0
-        self.scan_calls = 0
-        self.review_calls = 0
+        # One counter per kind of call, all guarded by _counter_lock.
+        self.team_calls = self.judge_calls = 0
+        self.scan_calls = self.review_calls = 0
         self.judge_verdict = 'silent'
         self.team_text = None
         self.team_error = None

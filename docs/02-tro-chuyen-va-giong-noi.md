@@ -712,12 +712,8 @@ việc nền).
 
 Đường Cơ bản nghe bằng trình duyệt và đọc bằng giọng bạn chọn. Câu nói thường được một bộ não giọng trả
 lời nhanh trong 1 tới 2 giây ("làn nhanh"). Naota tự lấy bộ não đầu tiên sẵn sàng trong các gói bạn đã
-đăng nhập, theo thứ tự:
-
-1. Antigravity CLI
-2. ChatGPT (qua Codex)
-3. Claude Code
-4. Grok Build
+đăng nhập. Thứ tự dò là Antigravity CLI trước, rồi tới ChatGPT (qua Codex), Claude Code, cuối cùng là
+Grok Build.
 
 Không có cái nào thì lượt nói đi thẳng tới bộ não chính. Câu cần số liệu, file hay việc vẫn được giao
 cho bộ não chính, tất cả trong cùng một hội thoại. Muốn tự chọn thì đổi ô **Bộ não trả lời nhanh** ở

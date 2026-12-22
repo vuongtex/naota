@@ -19,20 +19,20 @@ Passing here does not make any adapter "production verified".
 
 from __future__ import annotations
 
-import argparse
-import contextlib
-import json
-import os
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import time
+import threading
+import tempfile
+import sys
+import subprocess
 import sqlite3
 import socket
-import subprocess
-import sys
 import shutil
-import tempfile
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+import os
+import json
+import contextlib
+import argparse
 
 import httpx
 
@@ -243,11 +243,13 @@ class Host:
         self.start()
 
     def stop(self) -> None:
-        if not self.proc or self.proc.poll() is not None:
+        """Ask the host to exit; after 15 seconds of no answer, kill it hard."""
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
             return
-        self.proc.terminate()
+        proc.terminate()
         try:
-            self.proc.wait(timeout=15)
+            proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
             self.kill9()
 

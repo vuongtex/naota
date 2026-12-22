@@ -449,12 +449,7 @@ Without ChatGPT Live, Naota uses **Gemini Live**, **OpenAI Realtime** or **OpenA
 
 ### The Basic way and quick replies
 
-The Basic way listens through the browser and speaks with the voice you chose. Ordinary spoken turns get a quick reply in 1 to 2 seconds from a voice brain (the "fast lane"). Naota uses the first voice brain it can find on a plan you are already signed in to, in this order:
-
-1. Antigravity CLI
-2. ChatGPT (via Codex)
-3. Claude Code
-4. Grok Build
+The Basic way listens through the browser and speaks with the voice you chose. Ordinary spoken turns get a quick reply in 1 to 2 seconds from a voice brain (the "fast lane"). Naota uses the first voice brain it can find on a plan you are already signed in to, trying Antigravity CLI first, then ChatGPT (via Codex), then Claude Code, and Grok Build last.
 
 If there is none, spoken turns go to the main brain. Questions that need data, files or tasks still go to the main brain, all in the same conversation. To choose yourself, change **Quick-reply brain** under **Advanced**; a brain you chose in an older version is kept.
 

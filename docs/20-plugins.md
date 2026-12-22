@@ -293,10 +293,10 @@ hợp lệ".
 ### Bước 2: Viết plugin.yaml
 
 ```yaml
-name: Tính tiền ship
 slug: tinh-tien-ship
+name: Tính tiền ship
+description: Báo phí ship của một đơn, dựa vào số ký và vùng giao trong bảng giá riêng của shop.
 version: 1.0.0
-description: Tính phí giao hàng theo cân nặng và khu vực theo bảng giá của shop.
 author: Bạn
 enabled: false            # tạo ra thì để TẮT; đọc lại mã xong mới tự bật
 min_mode: readonly        # một trong: readonly, safe, full

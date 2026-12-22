@@ -186,12 +186,7 @@ Each brain's `attachments/` and `inbox/` folders are a **cache**, not a place to
 These rules **have no box in Settings**. To change them, open `settings.json` in the state folder (your own computer: `server/settings.json`; Docker: `/data/state/settings.json`) and change the `media` block:
 
 ```json
-"media": {
-  "enabled": true,
-  "max_age_days": 30,
-  "max_mb": 300,
-  "staging_days": 3
-}
+"media": {"enabled": true, "max_mb": 300, "max_age_days": 30, "staging_days": 3}
 ```
 
 | Key | What it does | Default |
