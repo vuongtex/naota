@@ -18,7 +18,7 @@ from typing import AsyncIterator
 
 import httpx
 
-import answer_only, fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
+import answer_only, cache_marks, fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
 import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
 from wire_lines import wire_lines
 
@@ -879,69 +879,10 @@ async def thu_lai_khi_tam_thoi(tao_stream, *, so_lan=3, nhan='') -> AsyncIterato
         await asyncio.sleep(wait)
 
 
-def _cache_tagged(content, marker, copy):
-    """`content` with `marker` set as cache_control on its last block. A string becomes a one-block
-    list; a list is tagged in place, or on a copy when `copy` is set. Anything else is returned as is."""
-    if isinstance(content, str) and content:
-        return [{'type': 'text', 'text': content, 'cache_control': marker}]
-    if not isinstance(content, list) or not content:
-        return content
-    if copy:
-        content = list(content)
-        if isinstance(content[-1], dict):
-            content[-1] = {**content[-1], 'cache_control': marker}
-    elif isinstance(content[-1], dict):
-        content[-1]['cache_control'] = marker
-    return content
-
-
-def _apply_anthropic_cache(payload: dict, cache_ttl: str = '5m') -> None:
-    """Prompt caching for the Messages API ("system and last three"): cache_control on the
-    system prompt and the three latest messages, so later turns read them at a tenth of the
-    price. Prompts below Anthropic's minimum are simply not cached, no error."""
-    marker: dict = (
-        {'type': 'ephemeral', 'ttl': '1h'} if cache_ttl == '1h' else {'type': 'ephemeral'}
-    )
-    if payload.get('system'):
-        payload['system'] = _cache_tagged(payload['system'], marker, copy=False)
-    for message in (payload.get('messages') or [])[-3:]:
-        if message.get('content'):
-            message['content'] = _cache_tagged(message['content'], marker, copy=False)
-
-
-def _anthropic_mark_last(conv: list) -> list:
-    """A copy of `conv` whose final message carries cache_control on its last block, for the MCP
-    tool loop. The original list is left alone so markers never pile up across rounds (Anthropic
-    allows four breakpoints; tools, system and this one make three). The final message is always
-    the user's (a question or tool results), and both block kinds accept the marker."""
-    if not conv:
-        return conv
-    tail = dict(conv[-1])
-    content = tail.get('content')
-    tagged = _cache_tagged(content, {'type': 'ephemeral'}, copy=True)
-    if tagged is not content:
-        tail['content'] = tagged
-    return [*conv[:-1], tail]
-
-
 def _is_claude_model(model) -> bool:
     """Whether an OpenRouter model is a Claude one (only those pass cache_control through)."""
     name = (model or '').lower()
     return name.startswith('anthropic/') or 'claude' in name
-
-
-def _or_mark_system(messages: list) -> list:
-    """A copy of `messages` with cache_control on the first system message (OpenRouter's
-    OpenAI-style format). Naota's system prompt is long and fixed for the session, so it is the
-    best thing to cache. The input list lives across turns and must not be changed."""
-    result = list(messages)
-    for pos, message in enumerate(result):
-        body = message.get('content')
-        if message.get('role') == 'system' and isinstance(body, str) and body:
-            block = {'type': 'text', 'text': body, 'cache_control': {'type': 'ephemeral'}}
-            result[pos] = {**message, 'content': [block]}
-            break
-    return result
 
 
 OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -1758,7 +1699,7 @@ async def _anthropic_stream_once(
     payload.update(fast_body)
     if system_text:
         payload['system'] = system_text
-    _apply_anthropic_cache(payload)
+    payload = cache_marks.mark_chat_request(payload)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0)) as client:
             request = _observed_stream(client, 'POST', url, headers=headers, json=payload)
@@ -2027,7 +1968,7 @@ async def _openrouter_stream_once(
 ) -> AsyncIterator[dict]:
     headers = {**_bearer_headers(api_key), **_OPENROUTER_EXTRA_HEADERS}
     if _is_claude_model(model):
-        messages = _or_mark_system(messages)  # cache the long system prompt on Claude models
+        messages = cache_marks.mark_openrouter_system(messages)  # cache the long system prompt on Claude models
     payload = {
         'model': model or 'openai/gpt-4o-mini',
         'messages': messages,
@@ -2995,7 +2936,7 @@ async def _cc_tool_loop(
     `tools` field, so muse.ToolTextTransport writes tools into the prompt and parses calls back,
     and this loop sees a normal endpoint. Such rounds are never streamed."""
     tools = _openai_tool_specs(mcp_tools)
-    history = _or_mark_system(messages) if cache_system else list(messages)
+    history = cache_marks.mark_openrouter_system(messages) if cache_system else list(messages)
     tokens_in = tokens_out = 0
     thinking_on = thinking_fallback is not None
     guard = _LapGuard()
@@ -3843,7 +3784,7 @@ async def anthropic_chat_with_mcp(
             payload = {
                 'model': model or 'claude-sonnet-4-6',
                 'max_tokens': 4096,
-                'messages': _anthropic_mark_last(turns),
+                'messages': cache_marks.mark_newest_turn(turns),
                 'tools': tools,
                 'stream': False,
             }

@@ -3,9 +3,9 @@
     python tests/run.py engine_cache
 
 No API key and no network: only the cache_control marking logic is exercised.
-- _anthropic_mark_last copies before marking, leaves the original conversation alone, and does
+- mark_newest_turn copies before marking, leaves the original conversation alone, and does
   not let markers pile up across tool rounds (Anthropic allows 4 breakpoints per request).
-- _or_mark_system marks the OpenRouter system message (Claude models) without touching or_messages.
+- mark_openrouter_system marks the OpenRouter system message (Claude models) without touching or_messages.
 - _is_claude_model recognises the Claude family.
 """
 
@@ -13,12 +13,8 @@ from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, s
 import json
 import sys
 
-from engine import (
-    _anthropic_mark_last,
-    _apply_anthropic_cache,  # noqa: E402
-    _is_claude_model,
-    _or_mark_system,
-)
+from cache_marks import mark_chat_request, mark_newest_turn, mark_openrouter_system  # noqa: E402
+from engine import _is_claude_model  # noqa: E402
 
 failed_checks = []
 
@@ -57,16 +53,16 @@ def tool_round(call_id, tool_name='tool_a'):
     ]
 
 
-# Part 1: _anthropic_mark_last on string content.
+# Part 1: mark_newest_turn on string content.
 conversation = [{'role': 'user', 'content': 'câu hỏi'}]
-marked = _anthropic_mark_last(conversation)
+marked = mark_newest_turn(conversation)
 check('string: the last message gets a marker', count_markers(marked) == 1)
 check('string: the original conversation is NOT changed', count_markers(conversation) == 0)
 check('string: the text is preserved', marked[-1]['content'][0]['text'] == 'câu hỏi')
 
-# Part 2: _anthropic_mark_last on list content (tool_result).
+# Part 2: mark_newest_turn on list content (tool_result).
 conversation = [{'role': 'user', 'content': 'hỏi'}, *tool_round('t1', tool_name='f')]
-marked = _anthropic_mark_last(conversation)
+marked = mark_newest_turn(conversation)
 check('list: exactly one marker', count_markers(marked) == 1)
 check(
     'list: the marker sits on the last block of the last message',
@@ -81,7 +77,7 @@ tools[-1]['cache_control'] = dict(EPHEMERAL)  # anthropic_chat_with_mcp marks th
 conversation = [{'role': 'user', 'content': 'hỏi'}]
 for round_no in range(5):  # five tool rounds in a row
     payload = {
-        'messages': _anthropic_mark_last(conversation),
+        'messages': mark_newest_turn(conversation),
         'tools': tools,
         'system': [{'type': 'text', 'text': system_text, 'cache_control': dict(EPHEMERAL)}],
     }
@@ -98,13 +94,13 @@ check(
 )
 check('the payload serializes to JSON', bool(json.dumps(payload)))
 
-# Part 4: _or_mark_system.
+# Part 4: mark_openrouter_system.
 or_messages = [
     {'role': 'system', 'content': 'sys dài'},
     {'role': 'user', 'content': 'hỏi'},
     {'role': 'assistant', 'content': 'đáp'},
 ]
-result = _or_mark_system(or_messages)
+result = mark_openrouter_system(or_messages)
 check(
     'openrouter: the system message is marked',
     isinstance(result[0]['content'], list) and 'cache_control' in result[0]['content'][0],
@@ -120,7 +116,7 @@ check(
 )
 check(
     'openrouter: no system message means nothing changes',
-    count_markers(_or_mark_system([{'role': 'user', 'content': 'x'}])) == 0,
+    count_markers(mark_openrouter_system([{'role': 'user', 'content': 'x'}])) == 0,
 )
 
 # Part 5: _is_claude_model.
@@ -129,7 +125,7 @@ check('a name containing claude', _is_claude_model('claude-opus-4-8'))
 check('gpt is not Claude', not _is_claude_model('openai/gpt-4o-mini'))
 check('None is handled safely', not _is_claude_model(None))
 
-# Part 6: _apply_anthropic_cache on a plain chat (the old behaviour is unchanged).
+# Part 6: mark_chat_request on a plain chat.
 payload = {
     'system': 'sys',
     'messages': [
@@ -138,9 +134,24 @@ payload = {
         {'role': 'user', 'content': 'c'},
     ],
 }
-_apply_anthropic_cache(payload)
+source, payload = payload, mark_chat_request(payload)
+check('plain chat: the request passed in is not changed', count_markers(source) == 0)
 check('plain chat: system becomes a marked block', 'cache_control' in payload['system'][0])
 check('plain chat: total breakpoints <= 4', count_markers(payload) <= ANTHROPIC_BREAKPOINT_LIMIT)
+check(
+    'plain chat: system and the three latest messages are marked',
+    all('cache_control' in m['content'][-1] for m in payload['messages']),
+)
+photo = {'type': 'image', 'source': {}}
+pictured = mark_chat_request(
+    {'messages': [{'role': 'user', 'content': [photo, {'type': 'text', 'text': ''}]}]}
+)
+check(
+    'an empty text block is never marked, the picture before it is',
+    'cache_control' in pictured['messages'][0]['content'][0] and count_markers(pictured) == 1,
+)
+busy = {'tools': [dict(t, cache_control=dict(EPHEMERAL)) for t in tools], **source}
+check('markers already there are counted in the limit', count_markers(mark_chat_request(busy)) == 4)
 
 if failed_checks:
     print(f'\nFAIL - {len(failed_checks)} test: {failed_checks}')
