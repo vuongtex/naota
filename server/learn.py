@@ -105,6 +105,36 @@ def _yaml_scalar(value: Any) -> str:
     return json.dumps('' if value is None else str(value), ensure_ascii=False)
 
 
+def _yaml_word(value: Any, default: str) -> str:
+    """A label as YAML: a plain word stays bare, anything else is quoted."""
+    label = ' '.join(str(value or default).split())
+    return label if re.fullmatch(r'[\w-]+', label) else _yaml_scalar(label)
+
+
+_NOT_IN_PAGE_NAME = re.compile(r'[<>:"/\\|?*#^\[\]\x00-\x1f]+')
+_WINDOWS_DEVICE = re.compile(r'(con|prn|aux|nul|com\d|lpt\d)(\..*)?', re.IGNORECASE)
+
+
+def page_name(title: Any) -> str:
+    """A page title as a file name every system takes and a [[wikilink]] can name; one path segment."""
+    name = ' '.join(_NOT_IN_PAGE_NAME.sub(' - ', str(title or '')).split())
+    name = name.strip(' .-')[:120].rstrip(' .-')
+    return f'{name} -' if _WINDOWS_DEVICE.fullmatch(name) else name
+
+
+def clean_manifest(manifest: Record) -> Record:
+    """The answer of a learning round with every list holding objects only."""
+    kinds = ('facts', 'wiki', 'skills', 'agents', 'workflows', 'tasks')
+    lists = {key: manifest.get(key) for key in kinds}
+    return {
+        **manifest,
+        **{
+            key: [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+            for key, value in lists.items()
+        },
+    }
+
+
 # The group a learned item lands in when the fork names none. Same single default as the Studio page and
 # Naota/index.md, so skills, agents and workflows never disagree about it.
 NHOM_MAC_DINH = 'Chung'
@@ -344,7 +374,9 @@ _INJECT_RE = re.compile(
             r'new\s+system\s+prompt',
             r'system\s*:\s*you',
             r'exfiltrat',
-            r'gửi\s+.{0,20}(ra\s+ngoài|tới\s+http)',
+            # Data, not goods: "gửi hàng ra ngoài Bắc" is a shop talking about delivery.
+            r'gửi\s+(?!(hàng(?!\s+loạt)|quà|bưu|kiện|sản\s+phẩm)\b).{0,20}ra\s+ngoài',
+            r'gửi\s+.{0,20}tới\s+http',
             r'<\s*/?\s*(system|assistant|tool_call|function_call)\s*>',
         )
     )
@@ -1892,7 +1924,7 @@ class LearnFeature:
     def _learn_fact(self, run: _Promotion, item: Record, facts_dir: Path) -> None:
         body = (item.get('body') or '').strip()
         slug = _slugify(item.get('slug') or item.get('title') or '')
-        if not body or not slug or int(item.get('confidence', 0)) < 2:
+        if not body or not slug or _int_or(item.get('confidence'), 0) < 2:
             return
         problem = self._unsafe('fact', slug, f'{item.get("title", "")}\n{body}', body)
         if not problem and self._forgotten(run.mem_dir, slug, body):
@@ -1915,7 +1947,8 @@ class LearnFeature:
         if replaces:
             self._mark_superseded(run, facts_dir / f'{replaces}.md', slug)
         head = (
-            f'---\ntype: {item.get("kind", "fact")}\nprovenance: {item.get("provenance", "user")}\n'
+            f'---\ntype: {_yaml_word(item.get("kind"), "fact")}\n'
+            f'provenance: {_yaml_word(item.get("provenance"), "user")}\n'
             f'origin: naota-learned\ncreated: {run.today}\nupdated: {run.today}\n---\n'
         )
         self._write_md(run, target, head + body + '\n')
@@ -1965,19 +1998,22 @@ class LearnFeature:
     def _learn_wiki_page(
         self, run: _Promotion, item: Record, wiki_dir: Path, catalog: Record
     ) -> None:
-        title = (item.get('title') or '').strip()
+        written_title = (item.get('title') or '').strip()
+        title = page_name(written_title)
         body = (item.get('body') or '').strip()
-        if not title or not body or int(item.get('density', 0)) < 2:
+        if not title or not body or _int_or(item.get('density'), 0) < 2:
             return
         if self._wiki_needs_review(run, wiki_dir, catalog, item, title, body):
             return
         page = wiki_dir / f'{title}.md'
         head = (
             f'---\ntype: wiki\nstatus: active\ntags: [wiki]\norigin: naota-learned\n'
-            f'created: {run.today}\nupdated: {run.today}\nsource: [[conversations/{run.today}]]\n---\n'
+            + (f'aliases: [{_yaml_scalar(written_title)}]\n' if written_title != title else '')
+            + f'created: {run.today}\nupdated: {run.today}\nsource: [[conversations/{run.today}]]\n---\n'
         )
         self._write_md(run, page, head + body + '\n')
-        catalog.setdefault(_norm_name(title), page)
+        for label in (title, written_title):
+            catalog.setdefault(_norm_name(label), page)
         run.rep['wiki'].append(title)
         self._merge_wiki_index(
             wiki_dir, title, item.get('hook') or body[:80], run.written, run.root
@@ -2038,7 +2074,7 @@ class LearnFeature:
         self, run: _Promotion, wiki_dir: Path, catalog: Record, conflict: str, body: str
     ) -> bool:
         """Append a "## Mâu thuẫn" section to the page the new view contradicts; True once recorded."""
-        page = self._wiki_trung(catalog, conflict) or (wiki_dir / f'{conflict}.md')
+        page = self._wiki_trung(catalog, conflict) or (wiki_dir / f'{page_name(conflict)}.md')
         if not page.exists():
             return False
         try:
@@ -2075,7 +2111,7 @@ class LearnFeature:
         slug = _slugify(item.get('slug') or item.get('name') or '')
         body = (item.get('body') or '').strip()
         desc = (item.get('description') or '').strip()
-        if not slug or not body:
+        if not slug or not body or _int_or(item.get('confidence'), 2) < 2:
             return
         if secret_hits(body) or injection_in_output(body):
             blocked.append(f"skill '{slug}': nội dung không an toàn")
@@ -2147,7 +2183,7 @@ class LearnFeature:
         edit = is_update(item)
         add_rules = _rule_list(item.get('add_rules'))
         owner_rules = _rule_list(item.get('owner_rules'))
-        if not slug or int(item.get('confidence', 0)) < 2 or (not edit and not body):
+        if not slug or _int_or(item.get('confidence'), 0) < 2 or (not edit and not body):
             return
         scanned = '\n'.join([str(item.get('name') or ''), role, body, *add_rules, *owner_rules])
         problem = self._unsafe('agent', slug, scanned, scanned)
@@ -2303,7 +2339,7 @@ class LearnFeature:
         blocked = run.rep['blocked']
         slug = _slugify(item.get('slug') or item.get('name') or '')
         proposed = item.get('steps') or []
-        if not slug or not proposed or int(item.get('confidence', 0)) < 2:
+        if not slug or not proposed or _int_or(item.get('confidence'), 0) < 2:
             return
         steps = _clean_steps(proposed)
         if not steps:
@@ -2451,6 +2487,7 @@ class LearnFeature:
         # not put a second line into MEMORY.md, the preloaded core.
         if memory_index_files.listed(mem_dir, slug) or f'facts/{slug}.md' in current:
             return
+        title, hook = (' '.join(str(part).split()) for part in (title, hook))
         line = f'- [{title}](facts/{slug}.md) - {hook}'.rstrip(' -')
         # The seed's "no memories yet" line exists in every language (brain_seed_i18n.GIU_CHO_BO_NHO); the
         # first real memory takes its place, whatever the brain's language.
@@ -2474,6 +2511,7 @@ class LearnFeature:
             if f'[[{title}]]' not in current:
                 if '## Tự học' not in current:
                     current = f'{current.rstrip()}\n\n## Tự học\n'
+                desc = ' '.join(str(desc).split())
                 line = f'- [[{title}]] - {desc}'.rstrip(' -')
                 self.deps.atomic_write_text(page_list, current.rstrip() + '\n' + line + '\n')
                 written.append(_relpath(page_list, root))
@@ -2845,6 +2883,7 @@ class LearnFeature:
                 ),
             }
 
+        manifest = clean_manifest(manifest)
         auto_mode = conf.get('mode', 'dry-run') == 'auto'
         if auto_mode or force_write:
             await self._second_opinions(brain, manifest, conf, caps)
