@@ -15,6 +15,7 @@ Four tools live here:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import threading
 from collections.abc import Callable
@@ -54,12 +55,10 @@ async def run_io(fn: Callable, *args, undo: Callable[[Any], Any] | None = None, 
     job = asyncio.ensure_future(asyncio.to_thread(fn, *args, **kwargs))
     if await _wait_through_cancels(job) == 0:
         return job.result()
-    succeeded = job.exception() is None
-    if succeeded and undo is not None:
-        try:
+    if undo is not None and job.exception() is None:
+        # Best effort: whatever happens here, the cancel below is what the caller must see.
+        with contextlib.suppress(asyncio.CancelledError, Exception):
             await run_io(undo, job.result())
-        except (asyncio.CancelledError, Exception):
-            pass  # best effort: the cancel below is what the caller must see
     raise asyncio.CancelledError()
 
 
@@ -69,10 +68,10 @@ async def run_io_quiet(fn: Callable, *args, **kwargs) -> Any:
     Meant for tidy-up steps on a failure or cancel path (giving a slot back, for example): the
     write still completes, and the caller stays free to re-raise the error it was handling.
     """
-    try:
-        return await run_io(fn, *args, **kwargs)
-    except asyncio.CancelledError:
-        return None
+    value = None
+    with contextlib.suppress(asyncio.CancelledError):
+        value = await run_io(fn, *args, **kwargs)
+    return value
 
 
 def _runs_on_loop(hook: Any) -> bool:
@@ -87,21 +86,17 @@ async def call_hook(fn: Callable, *args, **kwargs) -> Any:
     Async callbacks are awaited directly. Sync ones usually touch disk or network, so they run on
     a worker thread; should a sync callback return an awaitable, that is awaited here as well.
     """
-    if _runs_on_loop(fn):
-        return await fn(*args, **kwargs)
-    value = await run_io(fn, *args, **kwargs)
-    if inspect.isawaitable(value):
-        return await value
-    return value
+    # Either way `produced` may be awaitable: the coroutine of an async hook, or whatever a sync
+    # hook handed back.
+    produced = fn(*args, **kwargs) if _runs_on_loop(fn) else await run_io(fn, *args, **kwargs)
+    return (await produced) if inspect.isawaitable(produced) else produced
 
 
 async def _let_write_finish(job: asyncio.Future) -> None:
     """Hold on until ``job`` is done, swallowing both further cancels and its failure."""
     while not job.done():
-        try:
+        with contextlib.suppress(asyncio.CancelledError, Exception):
             await asyncio.shield(job)
-        except (asyncio.CancelledError, Exception):
-            continue
 
 
 class LoopMarker:
@@ -119,22 +114,20 @@ class LoopMarker:
         self._write = write
         self.marked = False
         self._future: asyncio.Future | None = None
-        try:
+        self._loop = None
+        with contextlib.suppress(RuntimeError):
             self._loop = asyncio.get_running_loop()
-        except RuntimeError:
-            self._loop = None
         self._loop_thread = threading.get_ident() if self._loop is not None else None
 
     def _on_loop_thread(self) -> bool:
         return self._loop is not None and threading.get_ident() == self._loop_thread
 
     def __call__(self) -> None:
-        if self.marked:
-            return
+        first_time = not self.marked
         self.marked = True
-        if self._on_loop_thread():
+        if first_time and self._on_loop_thread():
             self._future = self._loop.run_in_executor(None, self._write)
-        else:
+        elif first_time:
             self._write()
 
     async def wait(self) -> None:
@@ -144,12 +137,15 @@ class LoopMarker:
         write to end, then propagates.
         """
         job = self._future
-        if job is None:
-            return
+        if job is not None:
+            await _await_mark(job)
+
+
+async def _await_mark(job: asyncio.Future) -> None:
+    # A lost mark must not block the settle, so a failed write is dropped here.
+    with contextlib.suppress(Exception):
         try:
             await asyncio.shield(job)
         except asyncio.CancelledError:
             await _let_write_finish(job)
             raise
-        except Exception:  # noqa: BLE001 - a lost mark must not block the settle
-            pass

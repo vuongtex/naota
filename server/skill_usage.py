@@ -19,6 +19,7 @@ work continues; this file must never be the reason a skill call fails.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -45,12 +46,11 @@ def read_usage(brain_root) -> dict:
     """The file as {slug: record}. Missing, unreadable or not a JSON object gives {}.
 
     Never raises."""
-    try:
+    found = None
+    with contextlib.suppress(Exception):
         path = usage_path(brain_root)
-        data = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else None
-    except Exception:
-        return {}
-    return data if isinstance(data, dict) else {}
+        found = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else None
+    return found if isinstance(found, dict) else {}
 
 
 def _replace_file(target: Path, text: str) -> None:
@@ -68,19 +68,17 @@ def _replace_file(target: Path, text: str) -> None:
             os.fsync(stream.fileno())
         os.replace(temp_name, target)
     except Exception:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(temp_name)
-        except OSError:
-            pass
         raise
 
 
 def _count_of(record: dict) -> int:
     """``use_count`` as an int; junk such as the string "abc" reads as 0."""
-    try:
-        return int(record.get('use_count', 0) or 0)
-    except (TypeError, ValueError):
-        return 0
+    count = 0
+    with contextlib.suppress(TypeError, ValueError):
+        count = int(record.get('use_count', 0) or 0)
+    return count
 
 
 def _fresh_record(now: float, created_by: str) -> dict:
@@ -139,10 +137,8 @@ def is_stale(rec: dict, skill_md_mtime: float | None, now: float | None = None) 
       with neither there is nothing to judge by and the answer is False.
     A corrupt use_count reads as 0 and the age rule decides as normal."""
     record = rec if isinstance(rec, dict) else {}
-    if record.get('pinned') or _count_of(record) > 0:
-        return False
     born = record.get('created_at') or skill_md_mtime
-    if not born:
-        return False
+    never_used = not record.get('pinned') and _count_of(record) <= 0
     clock = time.time() if now is None else now
-    return clock - float(born) > SKILL_STALE_AFTER_DAYS * _SECONDS_PER_DAY
+    limit = SKILL_STALE_AFTER_DAYS * _SECONDS_PER_DAY
+    return bool(never_used and born) and clock - float(born) > limit

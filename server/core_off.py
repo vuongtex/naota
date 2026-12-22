@@ -29,6 +29,7 @@ rather than quietly dialled with default permissions.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import threading
@@ -49,11 +50,9 @@ _cache: dict = {'sig': None, 'data': {}}
 
 def _file_signature():
     """(mtime_ns, size) of the store file, or None when it cannot be stat'ed."""
-    try:
+    with contextlib.suppress(OSError):
         info = STORE.stat()
-    except OSError:
-        return None
-    return info.st_mtime_ns, info.st_size
+        return info.st_mtime_ns, info.st_size
 
 
 def _clean_ids(raw) -> list:
@@ -97,11 +96,13 @@ def signature():
 
 def da_go(loai: str) -> set:
     """Ids removed for the kind ``loai``."""
-    return set(_doc().get(loai) or ())
+    removed = _doc().get(loai)
+    return set(removed) if removed else set()
 
 
 def la_da_go(loai: str, cid: str) -> bool:
-    return str(cid) in da_go(loai)
+    removed = da_go(loai)
+    return str(cid) in removed
 
 
 def _write_file(contents: dict) -> None:
@@ -132,20 +133,14 @@ def dat(loai: str, cid: str, off: bool) -> bool:
         contents = {kind: list(current.get(kind) or []) for kind in LOAI}
         for kind, ids in current.items():
             contents.setdefault(kind, list(ids))
-        chosen = set(contents[loai])
-        if off:
-            chosen.add(target)
-        else:
-            chosen.discard(target)
-        contents[loai] = sorted(chosen)
+        others = set(contents[loai]) - {target}
+        contents[loai] = sorted(others | {target} if off else others)
         _write_file(contents)
         # Forget the cached copy; the next read goes back to disk.
         _cache['sig'], _cache['data'] = None, {}
         # mcp_catalog trusts its last check for CHECK_S seconds, so nudge it.
-        try:
+        with contextlib.suppress(Exception):
             import mcp_catalog
 
             mcp_catalog.invalidate()
-        except Exception:
-            pass
         return off

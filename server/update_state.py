@@ -5,6 +5,7 @@ Module này không quyết định KHI NÀO cập nhật: việc đó chỉ bắ
 chỉ có các hàm tính toán và lưu trạng thái, không đụng FastAPI hay main, nên cả main.py lẫn
 updater.py cùng dùng được."""
 
+import contextlib
 import json
 import re
 
@@ -19,30 +20,26 @@ def ver_tuple(s):
 
     Chỉ xét ba khúc đầu (tách theo dấu chấm hoặc gạch), khúc nào không phải số thì bỏ, thiếu thì
     bù 0. Giá trị không phải chuỗi (không gọi được .strip) cho ra None."""
-    try:
+    numbers = None
+    with contextlib.suppress(Exception):
         chunks = _SEPARATORS.split((s or '').strip().lstrip('vV'))[:3]
         numbers = [int(chunk) for chunk in chunks if chunk.isdigit()]
-    except Exception:
-        return None
-    numbers.extend([0] * (3 - len(numbers)))
-    return tuple(numbers)
+    return numbers if numbers is None else tuple(numbers + [0] * (3 - len(numbers)))
 
 
 def ver_newer(latest, cur) -> bool:
     """`latest` mới hơn hẳn `cur` hay không. Một trong hai đọc không được thì coi là không, để
     máy đang chạy bản đi trước hoặc ghi phiên bản sai kiểu khỏi bị báo nhầm là có bản mới."""
     newer, older = ver_tuple(latest), ver_tuple(cur)
-    if newer is None or older is None:
-        return False
-    return newer > older
+    return newer is not None and older is not None and newer > older
 
 
 def read_state() -> dict:
     """Trạng thái đã lưu. File chưa có, hỏng hay đọc lỗi đều cho ra dict rỗng."""
-    try:
-        return json.loads(STATE_FILE.read_text(encoding='utf-8'))
-    except Exception:
-        return {}
+    saved = {}
+    with contextlib.suppress(Exception):
+        saved = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+    return saved
 
 
 def write_state(patch: dict) -> dict:
@@ -50,11 +47,10 @@ def write_state(patch: dict) -> dict:
 
     Ghi đĩa lỗi thì bỏ qua, người gọi vẫn nhận bản đã gộp."""
     merged = {**read_state(), **patch}
-    try:
+    with contextlib.suppress(Exception):
+        text = json.dumps(merged, ensure_ascii=False, indent=2)
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding='utf-8')
-    except Exception:
-        pass
+        STATE_FILE.write_text(text, encoding='utf-8')
     return merged
 
 
@@ -64,11 +60,9 @@ def record_boot_version(current: str) -> dict:
     Luôn ghi `current` làm last_good_version. Nếu bản đang chạy mới hơn last_good cũ (vừa lên bản)
     thì bản cũ đó thành previous_version, để chế độ cài nào cũng biết lùi về đâu."""
     before = read_state().get('last_good_version')
-    patch = {}
-    if before and before != current and ver_newer(current, before):
-        patch['previous_version'] = before
-    patch['last_good_version'] = current
-    return write_state(patch)
+    moved_up = bool(before) and before != current and ver_newer(current, before)
+    extra = {'previous_version': before} if moved_up else {}
+    return write_state({**extra, 'last_good_version': current})
 
 
 def update_outcome(health_ok: bool, current: str, old: str, target=None) -> str:
@@ -77,8 +71,8 @@ def update_outcome(health_ok: bool, current: str, old: str, target=None) -> str:
     - health hỏng: 'need_rollback';
     - health ổn và đã tới bản đích (hoặc mới hơn bản cũ): 'success';
     - health ổn nhưng phiên bản không đổi như mong đợi: 'version_mismatch'."""
-    if not health_ok:
-        return 'need_rollback'
     running, wanted = ver_tuple(current), ver_tuple(target)
     reached = bool(target) and running is not None and wanted is not None and running >= wanted
-    return 'success' if reached or ver_newer(current, old) else 'version_mismatch'
+    if health_ok:
+        return 'success' if reached or ver_newer(current, old) else 'version_mismatch'
+    return 'need_rollback'

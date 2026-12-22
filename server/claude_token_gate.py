@@ -38,6 +38,7 @@ queues, and Naota works as it always has.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import threading
@@ -71,11 +72,10 @@ def _oauth_block() -> dict | None:
     """The ``claudeAiOauth`` object of the credentials file, or None if it cannot be read.
 
     Callers below look only at ``expiresAt`` and at whether a token field is non-empty."""
-    try:
+    block = None
+    with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
         parsed = json.loads(duong_cred().read_text(encoding='utf-8')) or {}
         block = parsed.get('claudeAiOauth') or {}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return None
     return block if isinstance(block, dict) else None
 
 
@@ -84,13 +84,10 @@ def han_token() -> float:
 
     Only ``expiresAt`` is consulted. accessToken and refreshToken are never used or sent anywhere,
     the same line connect_health holds."""
-    block = _oauth_block()
-    if block is None:
-        return 0.0
-    try:
+    block = _oauth_block() or {}
+    millis = 0.0
+    with contextlib.suppress(TypeError, ValueError):
         millis = float(block.get('expiresAt') or 0)
-    except (TypeError, ValueError):
-        return 0.0
     # The file stores milliseconds (13 digits).
     return millis / 1000.0 if millis > 0 else 0.0
 
@@ -98,9 +95,7 @@ def han_token() -> float:
 def con_dang_nhap() -> bool:
     """Whether the file still holds a login. This is what separates a race from a real sign-out:
     the value of the token is never looked at, only that the field is filled."""
-    block = _oauth_block()
-    if block is None:
-        return False
+    block = _oauth_block() or {}
     return bool(block.get('accessToken') or block.get('refreshToken'))
 
 

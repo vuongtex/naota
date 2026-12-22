@@ -128,18 +128,19 @@ class KeepWarm:
 
     def note_turn(self, key: str, engine: Any, prefix_tokens: int = 0) -> None:
         """A real turn just finished on the subscription engine: (re)open that chat's window."""
-        if not key or engine is None:
-            return
-        self.limited_until_real = False
-        self.windows[key] = _Window(
-            key=key,
-            engine=engine,
-            last_real_at=self.now(),
-            prefix_tokens=int(prefix_tokens or 0),
-        )
+        if key and engine is not None:
+            # A real message is also what lifts a usage-limit pause.
+            self.limited_until_real = False
+            self.windows[key] = _Window(
+                key=key,
+                engine=engine,
+                last_real_at=self.now(),
+                prefix_tokens=int(prefix_tokens or 0),
+            )
 
     def forget(self, key: str) -> None:
-        self.windows.pop(key, None)
+        if key in self.windows:
+            del self.windows[key]
 
     def _window_seconds(self) -> int:
         minutes = int(self.window_min() or DEFAULT_WINDOW_MIN)
@@ -148,17 +149,17 @@ class KeepWarm:
 
     def due(self) -> list:
         """Windows to ping right now. Live windows whose time is up are dropped along the way."""
-        if not self.enabled() or self.limited_until_real:
-            return []
+        ready: list = []
+        if self.limited_until_real or not self.enabled():
+            return ready
         clock = self.now()
         limit = self._window_seconds()
-        ready = []
-        live = [chat for chat in self.windows.values() if not chat.stopped]
-        for chat in live:
-            if clock - chat.last_real_at > limit:
-                self.windows.pop(chat.key, None)
+        for slot, chat in list(self.windows.items()):
+            if chat.stopped:
                 continue
-            if (
+            if clock - chat.last_real_at > limit:
+                del self.windows[slot]
+            elif (
                 chat.worth_pinging()
                 and chat.quiet_for(clock) >= PING_AFTER_S
                 and not self.busy(chat.key)
@@ -187,8 +188,8 @@ class KeepWarm:
             chat.last_ping_at = self.now()
             chat.pings += 1
             self._log_ping(chat, outcome)
-            if chat.apply(outcome):
-                self.limited_until_real = True
+            hit_limit = chat.apply(outcome)
+            self.limited_until_real = self.limited_until_real or hit_limit
         return len(targets)
 
     def last_warm(self, key: str) -> float:
@@ -200,9 +201,7 @@ class KeepWarm:
         being kept warm never gets rotated.
         """
         chat = self.windows.get(key)
-        if chat is None:
-            return 0.0
-        return max(chat.last_real_at, chat.last_warm_at)
+        return max(chat.last_real_at, chat.last_warm_at) if chat is not None else 0.0
 
     def status(self) -> dict:
         return {
