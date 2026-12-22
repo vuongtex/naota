@@ -22,7 +22,7 @@ NAOTA release history. Newest first.
 - And many smaller faults in the Office, Store, Kanban, note graph, Telegram and the naota command.
 
 ### Improved
-- **Search chats without typing accents.** "hop dong" finds "hợp đồng". Several words find the chats that hold all of them. On machines with a very large number of chats this stays off, so that starting is not slow.
+- **Search chats without typing accents.** Vietnamese words are found when typed as plain letters. Several words find the chats that hold all of them. On machines with a very large number of chats this stays off, so that starting is not slow.
 - **Renaming a chat no longer moves it to the top of the list.**
 - **A team set to ask for approval asks only before really doing something**; looking up figures just runs.
 
