@@ -276,7 +276,14 @@ def fetch_claude_plugin(spec: dict) -> dict:
         )}
     argv = [binary, 'plugin', 'install', spec['plugin'], '--marketplace', spec['marketplace'], '--scope', 'user']
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT_S, stdin=subprocess.DEVNULL)
+        done = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_S,
+            stdin=subprocess.DEVNULL,
+            creationflags=claude_cli._no_window(),
+        )
     except Exception as exc:
         return {'ok': False, 'error': f'{type(exc).__name__}: {exc}'}
     if done.returncode != 0:
