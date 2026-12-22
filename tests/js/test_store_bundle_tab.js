@@ -131,7 +131,7 @@ async function renderTab(kind) {
     withUpdate.includes('data-kho-moi="bundle"'),
   );
 
-  // Catalog without any bundle: no tab, and asking for Bundle lands on Skill.
+  // Catalog without any bundle: no tab, and asking for Bundle lands on All.
   useCatalog([skillPack, toolPack]);
   const noBundle = await renderTab('bundle');
   check(
@@ -139,8 +139,8 @@ async function renderTab(kind) {
     !noBundle.includes('data-kho-loai="bundle"'),
   );
   check(
-    'asking for the Bundle tab then falls back to Skill',
-    /class="kho-the22 on" data-kho-loai="skill"/.test(noBundle),
+    'asking for the Bundle tab then gives the All tab',
+    /class="kho-the22 on" data-kho-loai="all"/.test(noBundle),
   );
 
   // A pack with an empty kind goes to Bundle instead of disappearing.
