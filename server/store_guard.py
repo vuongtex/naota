@@ -95,13 +95,14 @@ def read_json(path, valid=_is_object, tell: tuple = ()):
     return None
 
 
-def set_aside(path) -> Path:
+def set_aside(path, ext: str | None = None) -> Path:
     """Move a damaged store to <name>.broken-<time><ext> in the same folder and return that path.
-    Raises StoreLocked when it cannot be moved, so it is not overwritten in place."""
+    `ext` defaults to the file's own extension; pass another where a folder scan would pick the
+    kept file up again. Raises StoreLocked when it cannot be moved, so it is not overwritten."""
     path = Path(path)
     stamp = int(time.time())
     while True:
-        target = path.with_name(f'{path.stem}.broken-{stamp}{path.suffix}')
+        target = path.with_name(f'{path.stem}.broken-{stamp}{path.suffix if ext is None else ext}')
         if not target.exists():
             break
         stamp += 1

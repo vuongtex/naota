@@ -148,7 +148,49 @@ def _lock_down(cli):
 
 # Frontmatter layout: ---\n<yaml>\n---\n<body>
 _FM_RE = re.compile(r'^---\s*\n(.*?)\n---\s*\n?(.*)$', re.DOTALL)
+# A top-level "key:" line of a frontmatter; what follows up to the next one belongs to it.
+_FM_KEY = re.compile(r'^([^\s#\-?:{\[&*!|>%@`][^:]*?)\s*:(?:\s|$)')
+# Written only when set, so a default loop file stays plain.
+_OPTIONAL_KEYS = ('ambient_mcp', 'bot_id', 'agent')
 _QUIET_SPEC = re.compile(r'^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$')
+
+
+def _dump_yaml(data: dict) -> str:
+    return yaml.safe_dump(
+        data, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000
+    ).strip()
+
+
+def _edit_frontmatter(text: str, changed: dict, dropped) -> str:
+    """The frontmatter `text` with the keys of `changed` set and those of `dropped` removed.
+
+    Everything else stays as the owner wrote it: their own fields, comments and order. When the
+    lines cannot be followed safely (unusual YAML) the whole block is written again from its values,
+    which loses comments but no field."""
+    wanted = {k: v for k, v in (fastyaml.safe_load(text) or {}).items() if k not in dropped}
+    wanted.update(changed)
+    blocks: List[Tuple[str, List[str]]] = [('', [])]
+    for line in text.split('\n'):
+        found = _FM_KEY.match(line)
+        if found:
+            blocks.append((found.group(1).strip('"\''), []))
+        elif line.startswith('#') and blocks[-1][0]:
+            blocks.append(('', []))  # a comment stands on its own, it outlives the key above
+        blocks[-1][1].append(line)
+    left = dict(changed)
+    lines: List[str] = []
+    for key, block in blocks:
+        if key in left:
+            lines.append(_dump_yaml({key: left.pop(key)}))
+        elif not key or (key not in changed and key not in dropped):
+            lines.extend(block)
+    if left:
+        lines.append(_dump_yaml(left))
+    edited = '\n'.join(lines)
+    with contextlib.suppress(yaml.YAMLError):
+        if fastyaml.safe_load(edited) == wanted:
+            return edited
+    return _dump_yaml(wanted)
 
 
 def _quiet_at(spec: str, hour: int) -> bool:
@@ -489,7 +531,7 @@ class LoopFeature:
         """One loop file as a normalized loop, or None (with the reason on stderr)."""
         problem = ''
         try:
-            parts = _FM_RE.match(path.read_text(encoding='utf-8'))
+            parts = _FM_RE.match(path.read_text(encoding='utf-8-sig'))  # Notepad may add a BOM
             meta = fastyaml.safe_load(parts.group(1)) if parts is not None else None
             if parts is None:
                 problem = 'no frontmatter'
@@ -506,12 +548,14 @@ class LoopFeature:
         return next((item for item in self.list_loops(brain) if item['slug'] == slug), None)
 
     def save_loop(self, brain: str, loop: dict) -> dict:
-        """Write the definition file; the server renders the frontmatter so its layout is stable.
+        """Write the definition file. A new one gets the full frontmatter; in an existing one only
+        the values that changed are rewritten, so what the owner added in Obsidian stays.
 
         The identity is the file name: a slug naming a file that exists (a free-form or
         Vietnamese stem from Obsidian included) overwrites that very file, and only a new loop
         gets a fresh ASCII slug. Otherwise toggling or editing such a loop would fork an ASCII
-        copy while the original kept running.
+        copy while the original kept running. A file of that name that is not a readable loop is
+        set aside, never overwritten. Raises OSError when the file cannot be read or written.
         """
         requested = str(loop.get('slug') or loop.get('name') or 'loop').strip()
         existing = self._loop_path(brain, requested)
@@ -533,21 +577,43 @@ class LoopFeature:
             'notify': bool(clean.get('notify', True)),
             'updated': _today_str(),
         }
-        # Optional keys are written only when set, so a default loop file stays plain.
-        if clean.get('ambient_mcp'):
-            header['ambient_mcp'] = True
-        for key in ('bot_id', 'agent'):  # which chatbot made it / which assistant it runs as
+        for key in _OPTIONAL_KEYS:
             if clean.get(key):
                 header[key] = clean[key]
-        rendered = yaml.safe_dump(
-            header, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000
-        ).strip()
+        rendered = self._merged_frontmatter(brain, slug, clean, header) or _dump_yaml(header)
         folder = self._loops_dir(brain)
         folder.mkdir(parents=True, exist_ok=True)
         # Old textareas and configs sent CRLF; the .md file is plain LF.
         text = clean['body'].replace('\r\n', '\n')
         self.deps.atomic_write_text(folder / f'{slug}.md', f'---\n{rendered}\n---\n\n{text}\n')
         return clean
+
+    def _merged_frontmatter(self, brain: str, slug: str, clean: dict, header: dict) -> str:
+        """The frontmatter of the existing file with the new values put in; '' for a new loop."""
+        path = self._loops_dir(brain) / f'{slug}.md'
+        if not path.exists():
+            return ''
+        parts = _FM_RE.match(path.read_text(encoding='utf-8-sig', errors='replace'))
+        meta = None
+        if parts is not None:
+            with contextlib.suppress(yaml.YAMLError):
+                meta = fastyaml.safe_load(parts.group(1))
+        if not isinstance(meta, dict):
+            kept_at = store_guard.set_aside(path, '.md.txt')
+            print(f'[loops] {path.name} is not a readable loop, kept as {kept_at.name}', file=sys.stderr)
+            return ''
+        before = self._norm_loop(meta, '', slug)
+        changed = {
+            key: value
+            for key, value in header.items()
+            if key not in meta or before.get(key, meta[key]) != value or key == 'slug'
+        }
+        dropped = [
+            key
+            for key in _OPTIONAL_KEYS
+            if key in meta and key not in header and before[key] != clean[key]
+        ]
+        return _edit_frontmatter(parts.group(1), changed, dropped)
 
     def delete_loop(self, brain: str, slug: str) -> bool:
         target = self._loop_path(brain, slug)  # only a file directly inside loops/
@@ -1508,22 +1574,28 @@ class LoopFeature:
             brain: str = Form('brain'),
         ):
             self.ensure_migrated()
-            return self._save_from_form(
-                brain,
-                name=name,
-                slug=slug,
-                enabled=enabled,
-                goal=goal,
-                mode=mode,
-                interval_min=interval_min,
-                workspace=workspace,
-                tools_profile=tools_profile,
-                quiet_hours=quiet_hours,
-                max_runs_per_day=max_runs_per_day,
-                owner_chat=owner_chat,
-                notify=notify,
-                body=body,
-            )
+            try:
+                return self._save_from_form(
+                    brain,
+                    name=name,
+                    slug=slug,
+                    enabled=enabled,
+                    goal=goal,
+                    mode=mode,
+                    interval_min=interval_min,
+                    workspace=workspace,
+                    tools_profile=tools_profile,
+                    quiet_hours=quiet_hours,
+                    max_runs_per_day=max_runs_per_day,
+                    owner_chat=owner_chat,
+                    notify=notify,
+                    body=body,
+                )
+            except OSError as exc:
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(f'Chưa lưu được: {exc}', f'Not saved: {exc}'),
+                }
 
         @router.post('/loops/toggle')
         async def loops_toggle(slug: str = Form(...), brain: str = Form('brain')):
@@ -1715,6 +1787,7 @@ class LoopFeature:
                 'body': form['body'],
                 'bot_id': old['bot_id'] if old else '',
                 'agent': old['agent'] if old else '',
+                'ambient_mcp': bool(old and old['ambient_mcp']),
             },
         )
         self.register_brain(brain)
