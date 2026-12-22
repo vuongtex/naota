@@ -72,7 +72,13 @@ def clean_file_name(name) -> str:
     """A bare name that is safe to write: no folder part, odd characters become "_"."""
     base = os.path.basename(name or '').strip()
     cleaned = re.sub(r'[^\w\-. ()À-ỹ]', '_', base, flags=re.UNICODE)
-    return cleaned or 'file'
+    # Windows drops dots and spaces at the end by itself, and names such as CON or AUX are devices there. A
+    # brain moves between machines, so this holds on every system.
+    cleaned = cleaned.rstrip('. ')
+    return _WINDOWS_DEVICE.sub(r'\1_\2', cleaned) or 'file'
+
+
+_WINDOWS_DEVICE = re.compile(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$', re.IGNORECASE)
 
 
 def free_path(folder, name) -> str:

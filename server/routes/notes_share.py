@@ -339,7 +339,12 @@ async def files_mkdir(brain: str = Form('brain'), path: str = Form(''), name: st
     folder = _resolved(host.safe_path, brain, rel)
     if isinstance(folder, JSONResponse):
         return folder
-    folder.mkdir(parents=True, exist_ok=True)
+    if folder.exists():
+        return _name_in_use()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return _refuse(500, ok=False, error=str(exc))
     return {'ok': True}
 
 
