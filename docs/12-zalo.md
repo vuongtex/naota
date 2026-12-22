@@ -182,10 +182,10 @@ Tin có định dạng được gửi bằng lệnh `naota-zalo msg send --style
 
 Nói tự nhiên là được:
 
-- “Tìm nhóm Kinh doanh trên Zalo.”
-- “Đọc 20 tin gần nhất của nhóm Kinh doanh.”
-- “Có tin Zalo nào mới không?”
-- “Gửi nhóm Kinh doanh: 9 giờ sáng mai họp nhé.”
+- “Trên Zalo có nhóm Kinh doanh không, tìm giúp anh.”
+- “Nhóm Kinh doanh mới nhắn gì, đọc 20 tin cuối.”
+- “Zalo có ai nhắn gì mới không?”
+- “Nhắn nhóm Kinh doanh: mai 9 giờ sáng họp nhé.”
 
 Khi gửi tin, nên nói rõ tên hay `threadId`, nội dung, và đó là một người hay một nhóm. Kết quả tìm có nhiều cuộc chat trùng tên thì Naota phải hỏi lại chứ không tự đoán. Chỉ có đúng một kết quả khớp thì Naota gửi luôn bằng `zalo_send_message`: không phải bật listener, không cần người nhận nhắn trước, và không dựa vào danh sách theo dõi nào.
 

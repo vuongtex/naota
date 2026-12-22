@@ -23,15 +23,17 @@ none). The compose files embed this file inline, where a dollar sign would be re
 so the code never uses one. Keep docker-compose.yml and docker-compose.hostinger.yml in step by
 running: python tools/sync_guard.py"""
 
-import http.client
 import json
 import os
-import signal
-import socket
 import sys
 import time
-import urllib.parse
 from contextlib import suppress
+import signal
+
+# Talking to the Docker socket and to the app's health URL.
+import socket
+import http.client
+import urllib.parse
 
 
 def _setting(key, fallback):

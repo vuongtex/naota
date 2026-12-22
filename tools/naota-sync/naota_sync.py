@@ -696,10 +696,12 @@ def cmd_install(argv: list) -> int:
     want_claude = '--claude' in argv or '--codex' not in argv
     want_codex = '--codex' in argv or '--claude' not in argv
     report = ['Connected to %s. Script and settings saved in %s' % (url, HOME)]
+    installed = []
     if want_claude:
-        report.append(install_claude())
+        installed.append(install_claude())
     if want_codex:
-        report.append(install_codex(cfg))
+        installed.append(install_codex(cfg))
+    report.extend(installed)
     write_json(CONFIG, cfg, private=True)
     report.append(
         'Done. From the next answer on, each Claude Code / Codex turn appears in Naota History as '

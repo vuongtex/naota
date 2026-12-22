@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import time
 
+import chatbot_reply_policy_store as st
 import chatbot_reply_policy as rp
 import chatbot_reply_policy_review as rv
-import chatbot_reply_policy_store as st
 
 READ_TOOL = "naota_reply_policy"
 TUNE_TOOL = "naota_reply_policy_tune"
@@ -71,9 +71,9 @@ def _since(days: int) -> float:
 
 def _bots() -> list:
     try:
-        import chatbot_store
+        from chatbot_store import list_bots
 
-        return chatbot_store.list_bots()
+        return list_bots()
     except Exception:
         return []
 

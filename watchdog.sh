@@ -96,13 +96,10 @@ write_agent_plist() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$AGENT</string>
-  <key>ProgramArguments</key><array>
-    <string>/bin/bash</string>
-    <string>$PWD/watchdog.sh</string>
-    <string>check</string>
-  </array>
-  <key>StartInterval</key><integer>60</integer>
   <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>60</integer>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$PWD/watchdog.sh</string><string>check</string></array>
   <key>StandardOutPath</key><string>$WLOG</string>
   <key>StandardErrorPath</key><string>$WLOG</string>
 </dict></plist>

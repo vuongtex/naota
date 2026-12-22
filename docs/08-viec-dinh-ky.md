@@ -183,11 +183,11 @@ Nhật ký còn được ghi thành file thật trong brain: `Naota/loop-log/YYY
 
 Bạn không bắt buộc phải vào trang này. Nói thẳng với Naota trong [Trò chuyện](02-tro-chuyen-va-giong-noi.md) hoặc qua Telegram cũng được. Ví dụ:
 
-- "Tạo cho anh việc mỗi 2 tiếng quét đơn mới rồi tổng hợp."
-- "7h sáng nào cũng nhắc anh xem doanh thu hôm qua."
-- "30 phút nữa nhắc anh gọi khách."
-- "Còn việc gì đang chạy không?"
-- "Huỷ việc quét đơn đi."
+- "Cứ 2 tiếng quét đơn mới một lần, gom lại báo anh."
+- "Sáng nào 7 giờ cũng nhắc anh coi doanh thu hôm trước."
+- "Nhắc anh gọi lại cho khách sau 30 phút nữa."
+- "Hiện có việc nào đang chạy không?"
+- "Bỏ việc quét đơn đi."
 
 Naota dùng công cụ `naota_schedule` (một plugin đi kèm app) để tự chọn đúng chỗ lưu. Lịch lặp theo khoảng cách thì ghi file vào `Naota/loops/`. Giờ cố định có lặp, hoặc hẹn một lần, thì vào kho nhắc hẹn. Công cụ tự đặt slug đúng chuẩn và **chặn trùng tên**: đã có việc cùng tên thì nó báo lỗi và bảo bạn sửa việc cũ, không đẻ thêm bản sao.
 

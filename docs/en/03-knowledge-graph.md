@@ -152,10 +152,9 @@ If that live connection breaks, Naota connects again by itself. A scan every so 
 
 ## See also
 
-- [Chat & voice](02-chat-and-voice.md)
-- [Second Brain: memory, Wiki, INGEST](13-second-brain.md)
-- [File manager](05-file-manager.md)
+- [Second Brain: memory, Wiki, INGEST](13-second-brain.md), the notes this graph draws
+- [File manager](05-file-manager.md) to open and edit those notes
+- [Chat & voice](02-chat-and-voice.md) and [Skills](06-skills.md)
 - [Agents & Workflows](07-agents-and-workflows.md)
-- [Skills](06-skills.md)
 - [Backing the brain up to GitHub](18-github-backup.md)
 - [Troubleshooting & FAQ](17-troubleshooting.md)

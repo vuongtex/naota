@@ -23,17 +23,17 @@ Run it as:
 
 from __future__ import annotations
 
-import argparse
-import itertools
-import json
-import random
-import shutil
-import subprocess
-import sys
-import tempfile
-import threading
-import time
 from pathlib import Path
+import time
+import threading
+import tempfile
+import sys
+import subprocess
+import shutil
+import random
+import json
+import itertools
+import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'server'))
@@ -43,20 +43,20 @@ CARRIER_SENDERS = ('GHTK COD', 'GHN COD', 'Viettel Post COD')
 CUSTOMER_NAMES = tuple('Lan Minh Hoa Tuan Mai Khang Thu Long Nga Phuc Vy Son Ha Quang'.split())
 RESULT_FIELDS = ('da_khop', 'chua_thanh_toan', 'lech_tien', 'giao_dich_la')
 
-BASE_SKILL = """# Doi soat don hang voi giao dich ngan hang
+BASE_SKILL = """# Khop don hang voi giao dich ngan hang
 
-Muc tieu: cho danh sach don hang va danh sach giao dich ngan hang, xac dinh don nao da duoc thanh toan.
+Viec can lam: co danh sach don hang va danh sach giao dich ngan hang, tim ra don nao da tra tien.
 
-Cach lam:
-1. Voi moi giao dich, tim ma don hang trong noi dung chuyen khoan.
-2. Neu tim thay ma don va so tien bang so tien don: don do da khop.
-3. Neu tim thay ma don nhung so tien khac: ghi vao lech tien.
-4. Don khong co giao dich nao: chua thanh toan.
-5. Giao dich khong khop don nao: giao dich la.
+Quy tac:
+1. Doc noi dung chuyen khoan cua tung giao dich de lay ma don.
+2. Co ma don va so tien dung bang tien cua don: don do da khop.
+3. Co ma don nhung so tien lech: dua vao lech tien.
+4. Don khong gap giao dich nao: chua thanh toan.
+5. Giao dich khong ung voi don nao: giao dich la.
 
-Tra ve DUY NHAT mot JSON:
+Chi tra ve MOT JSON duy nhat:
 {"da_khop": [ma don], "chua_thanh_toan": [ma don], "lech_tien": [{"ma": ma don, "can_thu": so, "da_nhan": so}], "giao_dich_la": [ma giao dich]}
-So tien la so nguyen VND, khong dau cham.
+So tien ghi bang so nguyen VND, khong co dau cham.
 """
 
 

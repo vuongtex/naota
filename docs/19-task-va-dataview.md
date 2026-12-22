@@ -136,7 +136,7 @@ Truy vấn dài thì xuống dòng cho dễ đọc. Ví dụ bảng các dự á
 
 ````markdown
 ```dataview
-TABLE status AS "Trạng thái", deadline AS "Hạn"
+TABLE deadline AS "Hạn", status AS "Trạng thái"
 FROM "03 - Projects"
 WHERE status != "done"
 SORT file.mtime DESC

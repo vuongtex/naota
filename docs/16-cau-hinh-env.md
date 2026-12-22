@@ -197,12 +197,7 @@ Thư mục `attachments/` và `inbox/` của mỗi brain là **chỗ để tạm
 Luật dọn này **chưa có ô nào trong Cài đặt**. Muốn đổi thì mở `settings.json` trong thư mục state (máy cá nhân: `server/settings.json`; Docker: `/data/state/settings.json`) rồi sửa khối `media`:
 
 ```json
-"media": {
-  "enabled": true,
-  "max_age_days": 30,
-  "max_mb": 300,
-  "staging_days": 3
-}
+"media": {"enabled": true, "max_mb": 300, "max_age_days": 30, "staging_days": 3}
 ```
 
 Các khoá trong khối:

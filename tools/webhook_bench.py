@@ -25,17 +25,17 @@ imports `run()` directly.
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import json
-import os
-import socket
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import time
 from pathlib import Path
+import time
+import tempfile
+import sys
+import subprocess
+import sqlite3
+import socket
+import os
+import json
+import asyncio
+import argparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'server'

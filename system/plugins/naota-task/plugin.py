@@ -49,11 +49,11 @@ trang Nhiệm vụ vì cần nhìn cả bảng; mô tả tool nói thẳng đi�
 
 from __future__ import annotations
 
-import time
-from pathlib import Path
-
 import tasks as tasks_mod
 import workflow_graph
+
+import time
+from pathlib import Path
 
 
 # Kết quả tool đi thẳng vào lượt chat (engine API còn cắt ở 8000 ký tự), nên chỉ kể tối đa chừng
@@ -357,7 +357,7 @@ def _them(args, ctx) -> str:
     if _dieu_phoi_chay(muc):
         ra.append("Việc chạy nền. Kết quả tự về, tiến độ xem ở trang Nhiệm vụ.")
     else:
-        ra.append(_CANH_BAO_DIEU_PHOI.format(muc=muc))
+        ra += [_CANH_BAO_DIEU_PHOI.format(muc=muc)]
     return "\n".join(ra)
 
 

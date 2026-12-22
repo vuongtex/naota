@@ -12,8 +12,8 @@ a plain error rather than a peek at some other brain's history.
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
+from datetime import datetime
 
 import localefmt
 import workflow_runs

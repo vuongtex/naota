@@ -1,12 +1,13 @@
 """Bộ câu đo tai nghe: tiếng Việt thuần, tiếng Anh thuần, và câu Việt pha Anh kiểu ra lệnh cho Naota.
 
-Mỗi câu là các đoạn (ngôn ngữ, chữ): "v" tiếng Việt, "e" tiếng Anh. `terms` là thuật ngữ phải
-nghe ĐÚNG thì lệnh mới chạy được (tên công cụ, tên người, số liệu quảng cáo).
+Một câu gồm nhiều đoạn, mỗi đoạn là cặp (mã tiếng, chữ) với "v" là tiếng Việt, "e" là tiếng Anh.
+Danh sách `terms` ghi những chữ mà tai nghe sai một chút là lệnh hỏng: tên công cụ, tên người,
+các số liệu quảng cáo.
 
-Câu pha sinh hai bản (synth.py):
-  a - cả câu đọc bằng giọng Việt: từ tiếng Anh mang âm Việt, gần cách người Việt nói nhất.
-  b - đoạn nào đọc bằng giọng tiếng đó rồi ghép lại: tiếng Anh chuẩn bản xứ.
-Câu thuần chỉ có bản a.
+synth.py làm ra hai bản âm thanh cho câu pha:
+  a - một giọng Việt đọc hết câu, chữ tiếng Anh cũng phát âm kiểu Việt, giống người Việt nói thật.
+  b - mỗi đoạn do giọng của tiếng đó đọc rồi nối lại, nên phần tiếng Anh là giọng bản xứ.
+Câu chỉ có một thứ tiếng thì chỉ có bản a.
 
 Đổi bộ câu là đổi mốc so sánh: thêm câu mới thì giữ câu cũ, để số đo các lần trước còn so được.
 """

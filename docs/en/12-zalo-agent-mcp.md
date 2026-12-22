@@ -255,10 +255,10 @@ Formatted messages are sent with `naota-zalo msg send --style`. If that command 
 
 Use everyday language:
 
-- "Find the Sales group on Zalo."
-- "Read the 20 most recent messages in the Sales group."
-- "Any new Zalo messages?"
-- "Send the Sales group: meeting at 9am tomorrow."
+- "Is there a Sales group on Zalo? Find it for me."
+- "Show me the last 20 messages in the Sales group."
+- "Has anyone written to me on Zalo?"
+- "Tell the Sales group: we meet at 9am tomorrow."
 
 When you want something sent, give the name or `threadId` clearly, the content, and whether it is
 a person or a group. If the search finds several chats with the same name, Naota has to ask you
