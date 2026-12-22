@@ -5,10 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bàn với Agent</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
 <style>
+/* Phông Be Vietnam Pro bốn độ đậm; không có mạng thì rơi về Segoe UI / Arial trong --font. */
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
 /*
   Bản mẫu trang Hội thoại để chủ duyệt: bên trái là cuộc chat với khách, bên phải là cột có hai tab
   (Thông tin, Bàn với Agent). Bấm thử được. Dưới khung là các điểm cần duyệt, đánh số khớp số tròn cam.
@@ -1115,19 +1114,16 @@ h2 {
     overflow-x: auto;
   }
 }
+/* Máy rất hẹp: thẻ chế độ chỉ còn biểu tượng, tab chỉ còn chữ. */
 @media (max-width: 420px) {
-  .mode-chip .lbl { display: none; }
-  .tab { padding: 7px 8px; }
+  .mode-chip .lbl,
   .tab .i { display: none; }
+  .tab { padding: 7px 8px; }
 }
+/* Người dùng xin bớt chuyển động: cột phải, thông báo, ô soạn đứng yên; ba chấm "đang gõ" hiện tĩnh. */
 @media (prefers-reduced-motion: reduce) {
-  .side,
-  .toast,
-  .compose { transition: none; }
-  .dots i {
-    animation: none;
-    opacity: .7;
-  }
+  .side, .toast, .compose { transition: none; }
+  .dots i { opacity: .7; animation: none; }
 }
 </style>
 </head>
@@ -1136,13 +1132,13 @@ h2 {
 <div class="wrap">
   <header class="intro">
     <div class="intro-tt">
-      <span class="eyebrow">Bản mẫu chờ duyệt · trang Hội thoại</span>
-      <h1>Bàn với Agent ngay trong cuộc chat</h1>
-      <p>Đang xem một khách, bấm sang tab <b>Bàn với Agent</b> để hỏi cách xử lý, nhờ soạn tin chốt hoặc dạy bot một quy tắc mới. Agent đã đọc sẵn cuộc chat, khách không thấy phần này.</p>
+      <span class="eyebrow">Trang Hội thoại · bản mẫu để anh duyệt</span>
+      <h1>Hỏi Agent ngay bên cạnh cuộc chat với khách</h1>
+      <p>Đang mở chat của một khách, chuyển sang tab <b>Bàn với Agent</b> để hỏi nên trả lời thế nào, nhờ viết sẵn tin chốt đơn, hay dạy bot thêm một quy tắc. Agent đã đọc cuộc chat rồi; phần bàn này khách không nhìn thấy.</p>
     </div>
     <div class="intro-ctl">
-      <label for="coToggle" class="toggle"><input id="coToggle" type="checkbox" checked> Hiện số chú thích</label>
-      <span class="muted">Bản mẫu bấm thử được. Tên khách là tên mẫu.</span>
+      <label class="toggle"><input type="checkbox" id="coToggle" checked> Hiện số chú thích</label>
+      <span class="muted">Bấm thử được mọi nút. Tên khách trong bản mẫu là tên bịa.</span>
     </div>
   </header>
 
