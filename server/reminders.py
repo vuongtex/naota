@@ -283,7 +283,11 @@ class NotifyNotReady(ValueError):
     input, and the owner may still choose to create the job (its result then stays in Naota)."""
 
     def __init__(self, reason: str):
-        self.reason = reason
+        super().__init__(self._explain(reason))
+        self.reason = reason  # the missing piece alone, for the endpoint's JSON
+
+    @staticmethod
+    def _explain(reason: str) -> str:
         vi = (
             f'Chưa gửi được kết quả về đâu: {reason}. Vào trang Kênh đấu bot Telegram '
             '(dán bot token + Chat ID) rồi tạo lại. Nếu vẫn muốn tạo, đặt allow_no_channel=true '
@@ -294,7 +298,7 @@ class NotifyNotReady(ValueError):
             'Channels page (paste the bot token + Chat ID), then create it again. To create it '
             'anyway, set allow_no_channel=true - it will run but nobody will be notified.'
         )
-        super().__init__(localefmt.chu(vi, en))
+        return localefmt.chu(vi, en)
 
 
 SILENT_MARK = '[SILENT]'
@@ -341,11 +345,13 @@ def _bell_notice(outcome: str, name: str, text: str, meta: dict, at: str = '') -
 
 
 def _now() -> float:
+    """Epoch seconds; every clock read of this module goes through here."""
     return time.time()
 
 
 def _vnow() -> datetime:
-    return datetime.now(VN_TZ())
+    """The same moment as _now(), on the Vietnam wall clock."""
+    return datetime.fromtimestamp(_now(), VN_TZ())
 
 
 def previous_result_text(result: str, cap: int = PREVIOUS_RESULT_CAP) -> str:
@@ -636,20 +642,19 @@ _QUIET_RULE = (
 class RemindersFeature:
     def __init__(self, deps: RemindersDeps):
         self.deps = deps
-        # One task run at a time (each may run an engine for up to an hour).
-        self.lock = asyncio.Lock()
-        # Scripts queue on their own lock: they call no model and end within the script timeout,
-        # so they should not wait behind an hour-long task. They still run one at a time, since two
-        # scripts may share state files.
-        self.script_lock = asyncio.Lock()
-        self._io = asyncio.Lock()  # one writer of reminders.json at a time
-        # Ids of task/script reminders running in the background, so a tick does not fire them
-        # twice; their start times (the Office page shows them); the asyncio tasks themselves, so
-        # a shutdown can wait for them; and ids the owner stopped mid-run.
-        self._dang_chay: set = set()
-        self._started: dict = {}
-        self._background: set = set()
-        self._stopped: set = set()
+        # Three locks, each guarding one thing:
+        # - lock: one task run at a time (each may run an engine for up to an hour);
+        # - script_lock: scripts call no model and end within the script timeout, so they queue
+        #   apart from hour-long tasks, still one at a time since two may share state files;
+        # - _io: one writer of reminders.json at a time.
+        self.lock, self.script_lock, self._io = asyncio.Lock(), asyncio.Lock(), asyncio.Lock()
+        # Background runs of task/script reminders: ids in flight (a tick must not fire one twice),
+        # when each started (shown on the Office page), the asyncio tasks (a shutdown waits on
+        # them) and the ids the owner stopped mid-run.
+        self._dang_chay: set[str] = set()
+        self._started: dict[str, float] = {}
+        self._background: set[asyncio.Task] = set()
+        self._stopped: set[str] = set()
         self.router = self._make_router()
 
     # ---- storage ----
@@ -1159,11 +1164,17 @@ class RemindersFeature:
         return chosen
 
     async def tick(self) -> None:
-        for brain in self._tick_brains():
+        """Fire what is due in every brain this machine schedules; one broken brain skips only itself."""
+        brains = self._tick_brains()
+        for brain in brains:
             try:
                 await self._tick_brain(brain)
-            except Exception as exc:
-                print(f'[reminders tick {brain}] {type(exc).__name__}: {exc}', file=sys.stderr)
+            except Exception as exc:  # noqa: BLE001
+                self._tick_failed(brain, exc)
+
+    @staticmethod
+    def _tick_failed(brain: str, exc: Exception) -> None:
+        print(f'[reminders tick {brain}] {type(exc).__name__}: {exc}', file=sys.stderr)
 
     async def _tick_brain(self, brain: str) -> None:
         now = _now()
