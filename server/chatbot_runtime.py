@@ -2844,6 +2844,7 @@ def record_customer_message(cfg: BotRecord, meta: Optional[TurnMeta], text: str)
         metadata={'username': handle},
         conversation_metadata=turn.get('conversation_metadata')
         or {},  # e.g. the post a comment sits under
+        created_at=turn.get('sent_at'),  # set only on a message picked up after a restart
     )
     conversations.ghi_su_kien(event)
 
@@ -5043,7 +5044,8 @@ def _start_one(bot_id: str, cfg: BotRecord, account: dict, token: str, label: st
         'event_fn': _make_event_fn(bot_id),  # joined, kicked, group id upgraded
         'giau_trang_thai': True,  # a customer must never see Naota's status lines
     }
-    if channel == 'telegram':
+    keeps_updates = channel == 'telegram'
+    if keeps_updates:
         options['callback_fn'] = None
     elif channel == 'zalo_personal':
         # Reads the live config (group reply mode) to know whether to wait before answering an untagged message.
@@ -5065,6 +5067,8 @@ def _start_one(bot_id: str, cfg: BotRecord, account: dict, token: str, label: st
     poller.quiet_wait_fn = lambda chat, meta, _b=bot_id, _a=account_id: chatbot_store.quiet_wait_of(
         chatbot_store.get_bot(_b) or {}, {'chat_id': str(chat), **(meta or {}), 'account_id': _a}
     )
+    if keeps_updates:
+        poller.keep_updates(account_id)  # a restart must not lose what customers wrote
     try:
         poller.start()
     except ValueError as e:  # a transport may refuse a bad account mapping: skip that account
