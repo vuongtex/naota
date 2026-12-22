@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# ============================================================
-# NAOTA - upload the two desktop installers to the release tagged "desktop".
+# ------------------------------------------------------------
+# NAOTA: put the two desktop installers on the GitHub release tagged "desktop".
 #
-#   bash packaging/publish-desktop.sh <folder with Naota-Setup.exe and Naota-macOS.dmg>
+#   bash packaging/publish-desktop.sh <folder holding Naota-Setup.exe and Naota-macOS.dmg>
 #
-# The publish job of .github/workflows/desktop-installers.yml runs this (gh and GH_TOKEN needed).
+# Called by the publish job in .github/workflows/desktop-installers.yml (needs gh + GH_TOKEN).
 #
-# Why the .exe is not simply replaced every time: it has no code signature yet, so Edge,
-# SmartScreen and antivirus engines know it only by its file hash. A new file starts from zero:
-# the browser says it "isn't commonly downloaded", and any antivirus vendor's approval (after a
-# false-positive report) is gone. The workflow also runs when install.ps1, install.sh or the
-# start scripts change. The smoke tests use those, but the .exe does not contain them (it holds
-# bootstrap.ps1, the icon and the wizard pictures only), and on 2026-11-12 customers saw the
-# download blocked while the file was being swapped for such changes. So the .exe is uploaded
-# only when something inside it changed.
+# The .dmg is uploaded every time. The .exe is NOT, and here is why. It is not code-signed yet,
+# so Edge, SmartScreen and antivirus engines recognise it only by its file hash. Every new
+# file starts with no reputation: the browser warns that it "isn't commonly downloaded" and
+# any approval an antivirus vendor gave after a false-positive report no longer applies. The
+# workflow also fires for changes to install.ps1, install.sh and the start scripts, which the
+# smoke tests need but which are not inside the .exe (it only packs bootstrap.ps1, the icon
+# and the wizard images). On 2026-11-12 customers had the download blocked right after such
+# a pointless swap. So the .exe goes up only when something packed into it changed.
 #
-# Naota-Setup.inputs, stored on the release, records what the live .exe was built from:
+# The release keeps a small file, Naota-Setup.inputs, saying what the live .exe came from:
 #   <fingerprint> <version>
-# FORCE=true (the "Run workflow" button) uploads the .exe regardless.
-# SIGNED=true|false is part of the fingerprint, so the first signed build always goes out.
-# ============================================================
+# FORCE=true (the "Run workflow" button) uploads the .exe no matter what.
+# SIGNED=true|false is part of the fingerprint, so the first signed build always replaces the
+# unsigned one.
+# ------------------------------------------------------------
 set -euo pipefail
 
 out="${1:?usage: publish-desktop.sh <folder with the two installers>}"
@@ -27,55 +28,52 @@ exe="$out/Naota-Setup.exe"
 dmg="$out/Naota-macOS.dmg"
 fp_file="$out/Naota-Setup.inputs"
 version="$(tr -d ' \r\n' < VERSION)"
+TAG=desktop
 
+# Nothing is uploaded unless both installers are really there.
 for installer in "$exe" "$dmg"; do
-  if [ ! -f "$installer" ]; then echo "missing: $installer" >&2; exit 1; fi
+  [ -f "$installer" ] || { echo "missing: $installer" >&2; exit 1; }
 done
 
-# The fingerprint is built from the git blob ids of every file naota-setup.iss packs. Those ids
-# are the same on any runner, whatever the line endings or checkout time, while an Inno build
-# itself is not byte-for-byte repeatable.
+# The fingerprint hashes the git blob ids of everything naota-setup.iss packs. Blob ids are
+# the same on every runner whatever the line endings or checkout time, whereas an Inno Setup
+# build is not reproducible byte for byte.
 fingerprint() {
-  local listing tab=$'\t' need
+  local listing tab=$'\t' f
   listing="$(git ls-tree -r HEAD -- packaging/windows/naota-setup.iss packaging/windows/bootstrap.ps1 packaging/assets | grep -v '\.icns$')"
-  # If one of these moved, the listing would quietly shrink to a value that never changes and
-  # the .exe would never be published again. Stop instead.
-  for need in packaging/windows/naota-setup.iss packaging/windows/bootstrap.ps1 packaging/assets/naota.ico; do
-    if ! grep -q "${tab}${need}\$" <<< "$listing"; then
-      echo "installer input not found in git: $need" >&2
-      return 1
-    fi
+  # Should one of these move, the listing would silently shrink to something that never
+  # changes, and the .exe would never be published again. Better to stop here.
+  for f in packaging/windows/naota-setup.iss packaging/windows/bootstrap.ps1 packaging/assets/naota.ico; do
+    grep -q "${tab}${f}\$" <<< "$listing" || { echo "installer input not found in git: $f" >&2; return 1; }
   done
   printf '%s\nsigned=%s\n' "$listing" "${SIGNED:-false}" | git hash-object --stdin
 }
 want="$(fingerprint)"
 
-# What the release holds now.
-release_exists=0
-live_fp=""
-live_version=""
-live_has_exe=0
-if gh release view desktop >/dev/null 2>&1; then
+# ---- what the release holds right now
+release_exists=0 live_fp="" live_version="" live_has_exe=0
+if gh release view "$TAG" >/dev/null 2>&1; then
   release_exists=1
-  record="$(gh release download desktop --pattern Naota-Setup.inputs --output - 2>/dev/null | head -n 1 || true)"
+  record="$(gh release download "$TAG" --pattern Naota-Setup.inputs --output - 2>/dev/null | head -n 1 || true)"
   live_fp="${record%% *}"
   live_version="${record#* }"
-  if gh release view desktop --json assets --jq '.assets[].name' | grep -qx 'Naota-Setup.exe'; then
-    live_has_exe=1
-  fi
+  gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'Naota-Setup.exe' && live_has_exe=1
 fi
 
-# Keep the live .exe only if nobody forced it, its fingerprint matches, and it is really there.
-replace_exe=1
-exe_version="$version"
+# ---- keep the live .exe? Only when nobody forced it, the fingerprint matches, and it exists.
+keep_exe=0
 if [ "${FORCE:-false}" != "true" ] && [ -n "$live_fp" ] && [ "$live_fp" = "$want" ] && [ "$live_has_exe" = 1 ]; then
-  replace_exe=0
+  keep_exe=1
+fi
+if [ "$keep_exe" = 1 ]; then
   exe_version="$live_version"
   echo "Naota-Setup.exe: nothing inside it changed since ${exe_version}, keeping the published file (same hash)"
 else
+  exe_version="$version"
   echo "Naota-Setup.exe: publishing the build from ${version}"
 fi
 
+# ---- release text
 notes="Desktop installers for NAOTA. They install the newest Naota on first run.
 
 - Windows 10/11: Naota-Setup.exe (built from ${exe_version})
@@ -83,25 +81,25 @@ notes="Desktop installers for NAOTA. They install the newest Naota on first run.
 
 Steps: QUICKSTART.md (Tiếng Việt) or QUICKSTART.en.md (English)."
 if [ "$release_exists" = 1 ]; then
-  gh release edit desktop --notes "$notes"
+  gh release edit "$TAG" --notes "$notes"
 else
-  gh release create desktop --title "NAOTA - Windows & macOS installers" --notes "$notes" --latest=false
+  gh release create "$TAG" --title "NAOTA - Windows & macOS installers" --notes "$notes" --latest=false
 fi
 
+# ---- uploads: the .dmg always; the .exe and then its record only when replaced
 gh release upload desktop "$dmg" --clobber
-if [ "$replace_exe" = 1 ]; then
+if [ "$keep_exe" = 0 ]; then
   gh release upload desktop "$exe" --clobber
-  # The record goes up last, after the .exe. If the .exe upload fails, no new record may tell
-  # the next run to keep the old file.
+  # The record is written after the .exe is up. Should that upload fail, no fresh record may
+  # tell the next run to keep the old file.
   printf '%s %s\n' "$want" "$version" > "$fp_file"
   gh release upload desktop "$fp_file" --clobber
 fi
 
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  if [ "$replace_exe" = 1 ]; then
-    summary="Published both installers from ${version}"
-  else
-    summary="Published the macOS installer from ${version}; kept the Windows installer from ${exe_version} (unchanged)"
-  fi
-  echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+# ---- one line for the job summary on GitHub
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] || exit 0
+if [ "$keep_exe" = 0 ]; then
+  echo "Published both installers from ${version}" >> "$GITHUB_STEP_SUMMARY"
+else
+  echo "Published the macOS installer from ${version}; kept the Windows installer from ${exe_version} (unchanged)" >> "$GITHUB_STEP_SUMMARY"
 fi
