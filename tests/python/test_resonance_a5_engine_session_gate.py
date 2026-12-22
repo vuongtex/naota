@@ -37,7 +37,7 @@ import main, aux_engine  # noqa: E402
 from plugins_host import PLUGIN_SERVER, granted_plugin_tools, plugin_tools  # noqa: E402
 from resonance import REVIEW_SYSTEM  # noqa: E402
 from sessions import SessionStore  # noqa: E402
-from workflow_chat import persona_cua_phien  # noqa: E402
+from workflow_chat_glue import partner_of  # noqa: E402
 import claude_agent_sdk  # noqa: E402
 from claude_agent_sdk import PermissionResultDeny, ResultMessage  # noqa: E402
 import claude_cli  # noqa: E402
@@ -298,11 +298,11 @@ check(
 agent_row = reopened.get_session(agent_session) or {}
 check(
     'phiên agent cũ vẫn ra đúng danh tính agent (nguồn danh tính A5)',
-    persona_cua_phien(agent_row) == ('agent', 'nguoi-lam-tom-tat')
+    partner_of(agent_row) == ('agent', 'nguoi-lam-tom-tat')
     and agent_row.get('brain') == 'Brain Default',
 )
 web_row = reopened.get_session(web_session) or {}
-check('phiên web không thành phiên agent', persona_cua_phien(web_row) is None)
+check('phiên web không thành phiên agent', partner_of(web_row) is None)
 
 reopened.set_cli_session_id(agent_session, 'cli-moi-2')
 with sqlite3.connect(old_db) as db:

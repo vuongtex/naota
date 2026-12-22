@@ -54,7 +54,7 @@ import ui_targets
 import voice_brain
 import voice_turn_protocol
 import warm_pool
-import workflow_chat
+import workflow_chat_glue
 
 
 class ChatSocketDeps(NamedTuple):
@@ -389,7 +389,7 @@ async def _chat_socket(ws):
                 # it, with a link to reopen this one (the workflow rule).
                 if origin_chat:
                     row_now = await asyncio.to_thread(store.get_session, conv_sid)
-                    persona = workflow_chat.persona_cua_phien(row_now or {})
+                    persona = workflow_chat_glue.partner_of(row_now or {})
                     if persona:
                         try:
                             await _bao_ve_khung_goc(origin_chat, brain, persona[0], persona[1],
@@ -494,7 +494,8 @@ async def _chat_socket(ws):
                 kind = type(failure).__name__
                 _CONTEXT_RUNTIME.note_error(runtime_trace, kind)
                 _CONTEXT_RUNTIME.finish(runtime_trace, 'FAILED', kind)
-                notice = workflow_chat.tin_loi(None, '', f'{kind}: {failure}')
+                notice = workflow_chat_glue.crash_reply(
+                    f'{kind}: {failure}', workflow_chat_glue.runs_in_chat(conv_sid))
                 await quietly(_persist_turn(store, conv_sid, brain, user_message, notice))
                 # The calling chat hears about a failure too, or it would wait for nothing.
                 await quietly(_bao_ve_khung_goc(origin_chat, brain, 'workflow', slug, conv_sid,
@@ -1164,7 +1165,7 @@ async def _chat_socket(ws):
                     # and reports back to the same chat.
                     chat_sid = str(payload.get('session_id') or '')
                     chat_row = store.get_session(chat_sid) or {}
-                    persona = workflow_chat.persona_cua_phien(chat_row)
+                    persona = workflow_chat_glue.partner_of(chat_row)
                     if not (persona and persona[0] == 'workflow'):
                         refusal = localefmt.chu('Phiên này không phải phiên quy trình.',
                                                 'This session is not a workflow session.')
@@ -1391,7 +1392,7 @@ async def _chat_socket(ws):
                     lambda _t, _d, _s=conv_sid, _b=brain: _start_followup_turn(_s, _t, _b, _d))
                 # The main chat CALLED this partner with a "/" command (the page sends it with each
                 # message). It counts only in a partner's chat, never pointing at the chat itself.
-                persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
+                persona = workflow_chat_glue.partner_of(store.get_session(conv_sid) or {})
                 origin_chat = str(payload.get("origin_chat") or '').strip()
                 if origin_chat == conv_sid or not persona:
                     origin_chat = ''
@@ -1408,22 +1409,22 @@ async def _chat_socket(ws):
                     # cut steps" became the brief, ran 640 seconds and returned an unrelated
                     # article review, on the plan's quota. The Run button sends `wf_run`, so it
                     # always runs and is never second-guessed.
-                    wf_choice, wf_message = workflow_chat.quyet_dinh_luot(
-                        user_message, ep_chay=bool(payload.get("wf_run")))
-                    if wf_choice == 'tra_loi':
-                        wf_name, wf_block = _khoi_quy_trinh_mo(brain, persona[1])
+                    wf_name, wf_block = _khoi_quy_trinh_mo(brain, persona[1])
+                    wf_decision = workflow_chat_glue.route(
+                        user_message, wf_name, bool(payload.get("wf_run")))
+                    if not wf_decision.run:
                         # Say AT ONCE that no run starts: the right column still shows the last
                         # run, and silence would leave the owner waiting for one that never comes.
                         await send_raw({'type': 'system', 'session_id': conv_sid,
-                                        'content': workflow_chat.tin_khong_chay(wf_name)})
+                                        'content': workflow_chat_glue.not_run_notice(wf_decision)})
                         task = asyncio.create_task(run_turn(
-                            conv_sid, wf_block + '\n\n' + wf_message, brain, turn_tag,
+                            conv_sid, wf_block + '\n\n' + wf_decision.task, brain, turn_tag,
                             runtime_trace, has_attachments, goc_chat=origin_chat,
                             user_mid=stored_mid,
                             user_text=nghe_sua.split_ui_context(user_message)[1]))
                     else:
                         task = asyncio.create_task(run_workflow_turn(
-                            conv_sid, wf_message, brain, turn_tag, runtime_trace, persona[1],
+                            conv_sid, wf_decision.task, brain, turn_tag, runtime_trace, persona[1],
                             goc_chat=origin_chat))
                     _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, **ticket)
                     if voice_receipt:

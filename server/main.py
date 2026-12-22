@@ -144,7 +144,7 @@ import tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: F4
 import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: F401,E401,E402  (read as main.<name>)
 # Assistants: tags, the Docker container's own agy/grok install, attached documents and links, memory loaded by
 # search, and the agent: and workflow: channels that change how _do_turn runs a turn.
-import agent_tags, agent_recall, workflow_chat   # noqa: E401,E402
+import agent_tags, agent_recall, workflow_chat_glue   # noqa: E401,E402
 # Naota Core, the pure prompt and attachment templates (no live reads), memory controls with the Learned tab and
 # naota_memory (agent lessons too), what was learnt about a project (2026-11-13) and the "Đã nhớ · Hoàn tác" receipt.
 import naota_core, main_prompt_rendering, main_attachment_rendering   # noqa: F401,E401,E402
@@ -3677,7 +3677,7 @@ async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None
     result = {"ok": True, "pinned_provider": chosen or None, "pinned_model": (model or "").strip() or None}
     if not (row and agent_pin):
         return result
-    persona = workflow_chat.persona_cua_phien(row)
+    persona = workflow_chat_glue.partner_of(row)
     if not persona or persona[0] != "agent":
         return result
     agent_brain = row.get("brain") or brain or "brain"

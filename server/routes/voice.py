@@ -52,7 +52,7 @@ import voice_ear
 import voice_live
 import voice_persona
 import voice_sample
-import workflow_chat
+import workflow_chat_glue
 from routes.provider_models import antigravity_models as _agy_models
 
 
@@ -721,7 +721,7 @@ def _voice_agent(conv_sid, brain):
         return None
     try:
         row = get_store().get_session(conv_sid) or {}
-        persona = workflow_chat.persona_cua_phien(row)
+        persona = workflow_chat_glue.partner_of(row)
         if persona and persona[0] == 'agent':
             root = _brain_root(brain)
             found = _agent_md_path(root, persona[1])

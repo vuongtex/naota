@@ -98,7 +98,7 @@ turn_code = main_source[
 ]
 check(
     '_do_turn doc persona tu phien',
-    't.persona = workflow_chat.persona_cua_phien(t.row)' in turn_code,
+    't.persona = workflow_chat_glue.partner_of(t.row)' in turn_code,
 )
 check(
     '_legacy_system_prompt dung prompt tro ly',

@@ -34,7 +34,7 @@ import plan_accounts
 import plan_pause
 import plan_limits
 import signin_loss
-import workflow_chat
+import workflow_chat_glue
 
 
 class MainGlobals:
@@ -260,7 +260,7 @@ def _session_reasoning(mcfg, row, prov):
     own = str(row.get('pinned_reasoning') or '').strip()
     if own in engine.REASONING_LEVELS:
         return own
-    who = workflow_chat.persona_cua_phien(row) if row else None
+    who = workflow_chat_glue.partner_of(row) if row else None
     if who and who[0] == 'agent':
         return _agent_chat_level(mcfg, row) or _assistant_file_reasoning(row.get('brain') or 'brain', who[1])
     if naota_core.is_core_channel(row.get('channel')):
@@ -1071,7 +1071,7 @@ def _clear_agent_chat_pins(brain, slug):
 
 def _partner_slug(row):
     """Slug of the assistant whose chat `row` is; None for every other chat."""
-    who = workflow_chat.persona_cua_phien(row or {})
+    who = workflow_chat_glue.partner_of(row or {})
     return who[1] if who and who[0] == 'agent' else None
 
 

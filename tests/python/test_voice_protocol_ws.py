@@ -107,7 +107,7 @@ class VoiceProtocolWS(unittest.IsolatedAsyncioTestCase):
                         REGISTRY=types.SimpleNamespace(cancel=lambda job_sid: False)
                     ),
                     _CONTEXT_RUNTIME=types.SimpleNamespace(start_turn=lambda *a: None),
-                    workflow_chat=types.SimpleNamespace(persona_cua_phien=lambda r: None),
+                    workflow_chat_glue=types.SimpleNamespace(partner_of=lambda r: None),
                     voice_brain=types.SimpleNamespace(config_from_settings=lambda s: None),
                     _bao_lan_nhanh_bo_qua=lambda *a: None,
                     asyncio=asyncio,

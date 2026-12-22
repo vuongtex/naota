@@ -26,7 +26,7 @@ import inbox_agent_chat
 import memory_control
 import sessions
 import voice_turn_protocol
-import workflow_chat
+import workflow_chat_glue
 
 
 class _MainNamespace:
@@ -140,34 +140,13 @@ def configure(deps):
 
 
 def _open_workflow_block(brain, slug):
-    """(workflow name, "[QUY TRÌNH ĐANG MỞ...]" block) for an ANSWER turn in a workflow chat.
+    """(workflow name, block for the main model) of the workflow whose chat the owner is in.
 
-    The name and steps come from the workflow file. If it cannot be read (missing file, broken
-    frontmatter) the block still names the slug and path: the brain can open the file itself, but
-    without the block it would not know which workflow the person means. The name is returned too,
-    so the "answering, not running" line reads the file only once."""
+    The socket asks for it before deciding whether a message runs the workflow: the name helps
+    that guess, and the block goes in front of a message that is answered instead of run."""
     path = host._workflows_dir(brain) / f"{slug}.md"
-    title, steps = slug, []
-    try:
-        meta = host._read_md(path)[0] or {}
-        title = str(meta.get("name") or slug)
-        steps = list(meta.get("steps") or [])
-    except Exception as exc:
-        print(f"[open workflow block] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return title, workflow_chat.khoi_quy_trinh_dang_mo(title, slug, str(path), len(steps), steps)
-
-
-def _workflow_reply_text(outcome: dict, runs_store, conv_sid, seconds: int) -> str:
-    """The chat message that closes a workflow run: finished, waiting for approval, or failed."""
-    state = outcome["trang_thai"]
-    if state == "done":
-        run_number = runs_store.dem_theo_phien(conv_sid) or 1
-        return workflow_chat.tin_xong(run_number, outcome["so_buoc"], seconds, outcome["ket_qua"])
-    if state == "waiting":
-        pause = outcome["wait"] or {}
-        return workflow_chat.tin_cho_duyet(str(pause.get("node") or ""), str(pause.get("prompt") or ""))
-    failure = outcome["loi"] or {}
-    return workflow_chat.tin_loi(failure.get("i"), failure.get("agent", ""), failure.get("content", ""))
+    workflow = workflow_chat_glue.open_workflow(path, slug, host._read_md)
+    return workflow.name, workflow_chat_glue.talk_block(workflow)
 
 
 async def _workflow_chat_turn(store, conv_sid, user_message, brain, slug, emit, resume=None) -> str:
@@ -185,14 +164,15 @@ async def _workflow_chat_turn(store, conv_sid, user_message, brain, slug, emit, 
         previous_output = (runs_store.lay(latest[0]["id"]) or {}).get("output", "") if latest else ""
         # The session block is appended last and kept out of the stored `input`: the history column
         # shows the first 60 characters of it, which should be the person's request.
-        workflow_input = workflow_chat.ghep_dau_vao(user_message, previous_output)
+        workflow_input = workflow_chat_glue.brief_with_previous(user_message, previous_output)
         events = host.execute_workflow(brain, slug, workflow_input + _session_block(conv_sid),
                                        session_id=conv_sid, source="web", input_luu=workflow_input)
     else:
         step = (resume["task_id"], resume["node"], resume["code"])
         events = host.execute_workflow_resume(brain, slug, *step, session_id=conv_sid, source="web")
-    outcome = await workflow_chat.chay(events, emit)
-    reply = _workflow_reply_text(outcome, runs_store, conv_sid, int(time.time() - started))
+    outcome = await workflow_chat_glue.follow(events, emit)
+    run_number = runs_store.dem_theo_phien(conv_sid)
+    reply = workflow_chat_glue.reply(outcome, run_number, time.time() - started)
     await emit({"type": "stream", "content": reply})
     await _persist_turn(store, conv_sid, brain, user_message, reply, turn_started=started)
     return reply

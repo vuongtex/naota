@@ -2941,7 +2941,7 @@ let partnerScriptLoad = null;
 
 // `opts.wfRun`: this message came from the RUN button on the Partners page. The
 // server uses the flag to skip re-guessing intent (see
-// workflow_chat.quyet_dinh_luot): pressing Run means run, even if the input text
+// workflow_chat.decide): pressing Run means run, even if the input text
 // sounds like it is discussing the workflow itself.
 function sendMessage(txt, options) {
 	if (window.NaotaWorkspace && !window.NaotaWorkspace.canSend()) return;

@@ -29,7 +29,7 @@ from starlette.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 import naota_core  # noqa: E402
 import share_bundle  # noqa: E402
-import workflow_chat  # noqa: E402
+import workflow_chat_glue  # noqa: E402
 
 SLUG = 'naota-core'
 CHANNEL = 'agent:' + SLUG
@@ -306,8 +306,8 @@ def part_e_prompt(core_sid):
     old_key = main._brain_key(str(OLD))
     check(
         'E: its channel is not treated as a persona chat, unlike a normal agent',
-        workflow_chat.persona_cua_phien({'channel': CHANNEL}) is None
-        and workflow_chat.persona_cua_phien({'channel': 'agent:viet-bai'}) == ('agent', 'viet-bai'),
+        workflow_chat_glue.partner_of({'channel': CHANNEL}) is None
+        and workflow_chat_glue.partner_of({'channel': 'agent:viet-bai'}) == ('agent', 'viet-bai'),
     )
     web_sid = store.create_session(brain=old_key, channel='web')
     with_core = main.build_system_prompt(str(OLD), session_id=core_sid)

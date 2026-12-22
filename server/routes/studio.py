@@ -43,7 +43,7 @@ import share_render
 import skill_router
 import system_sync
 import voice_live
-import workflow_chat
+import workflow_chat_glue
 
 
 class StudioDeps(NamedTuple):
@@ -245,7 +245,7 @@ def _turn_block(store, conv_sid, brain, user_text) -> str:
     session = None
     if store is not None and conv_sid:
         session = store.get_session(conv_sid)
-    persona = workflow_chat.persona_cua_phien(session)
+    persona = workflow_chat_glue.partner_of(session)
     if not persona or persona[0] != 'agent':
         return ''
     query = recall_query(store, conv_sid, user_text)

@@ -47,7 +47,7 @@ import resonance_store
 import tool_pins
 import transcript_fix
 import turn_context
-import workflow_chat
+import workflow_chat_glue
 from provider_cards import _effective_main, _provider_def, _side_work_paused
 
 
@@ -710,7 +710,7 @@ def _resonance_turn_provider(brain: Any) -> str:
 def _agent_of_session(conv_sid, brain, get_session):
     """(session row, ("agent", slug) or another persona or None) for chat `conv_sid`."""
     row = get_session(conv_sid) or {}
-    return row, workflow_chat.persona_cua_phien(row)
+    return row, workflow_chat_glue.partner_of(row)
 
 
 def _session_assistant(conv_sid, brain, get_session: Callable) -> str:

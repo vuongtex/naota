@@ -310,8 +310,8 @@ that first. Below, one line per module, grouped by topic.
 
 **Work that runs in the background**: `tasks.py`, `task_store.py`, `self_improve.py`, `reminders.py`,
 plus `cron_util.py`, `inbox.py`, `webpush.py`, `background_status.py` and `tien_trinh_nen.py`,
-`luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` (talking with an agent or a workflow
-on the Collaborators page), `chat_runtime.py`, `job_recipes.py` (once two runs of a recurring
+`luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` with `workflow_chat_glue.py` (the chat box
+of a workflow: run the message or answer it, then report the run), `chat_runtime.py`, `job_recipes.py` (once two runs of a recurring
 reminder on different days agree, it replays its own chain of reads before the model starts).
 
 **Learning, memory and the brain**

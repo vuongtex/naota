@@ -55,6 +55,9 @@ ALLOWED = {
     ('main.py', 'kết thúc phần của mình'): (
         'TEAM_GITHUB_NOTE prompt for team members, reflexive use ("their part")'
     ),
+    ('workflow_chat.py', 'chị|mình|tôi'): (
+        "word lists that recognise what the owner typed; never shown to anyone"
+    ),
 }
 
 FORBIDDEN_DASHES = ('\u2014', '\u2013')
@@ -168,13 +171,15 @@ report(
 from localefmt import bo_ngon_ngu_yeu_cau, dat_ngon_ngu_yeu_cau  # noqa: E402
 from background_status import promise_note  # noqa: E402
 from memory_receipt import claim_note  # noqa: E402
-from workflow_chat import tin_khong_chay  # noqa: E402
+import workflow_chat_glue  # noqa: E402
 
 language_token = dat_ngon_ngu_yeu_cau('vi')
 try:
     promise_text = promise_note('off')
     memory_text = claim_note()
-    skipped_run_text = tin_khong_chay('Viết bài')
+    skipped_run_text = workflow_chat_glue.not_run_notice(
+        workflow_chat_glue.route('sửa quy trình đi')
+    )
 finally:
     bo_ngon_ngu_yeu_cau(language_token)
 
@@ -195,9 +200,9 @@ report(
     memory_text,
 )
 report(
-    'workflow skipped-run line: pronoun-free, still says it replied rather than ran',
+    'workflow skipped-run line: pronoun-free, still says nothing ran and how to force a run',
     pronoun_free(skipped_run_text)
-    and contains_every(skipped_run_text, 'trả lời thay vì chạy', 'chạy:'),
+    and contains_every(skipped_run_text, 'Chưa chạy gì', 'chạy:'),
     skipped_run_text,
 )
 

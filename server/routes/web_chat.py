@@ -51,7 +51,7 @@ import turn_plan
 import usage_store
 import vision_input
 import voice_turn_protocol
-import workflow_chat
+import workflow_chat_glue
 
 # main.py names this module calls by their bare name: stand-ins from chat_turn (see its
 # docstring). The three constants are copied by chat_turn.configure, which main.py calls
@@ -489,7 +489,7 @@ async def _turn_pick_route(t):
     # The session row comes before the provider: the chat may have pinned its own model.
     t.row = await asyncio.to_thread(t.store.get_session, t.sid) or {}
     # A Partners-page chat (channel agent:<slug>) speaks with that assistant's prompt; read once, asked everywhere.
-    t.persona = workflow_chat.persona_cua_phien(t.row)
+    t.persona = workflow_chat_glue.partner_of(t.row)
     if t.agent_chat and not (host._agents_dir(t.brain) / f"{t.persona[1]}.md").exists():
         slug = t.persona[1]
         await t.send({"type": "error", "content": localefmt.chu(

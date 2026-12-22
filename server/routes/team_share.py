@@ -38,7 +38,7 @@ import resonance_store
 import sessions
 import system_sync
 import team_api
-import workflow_chat
+import workflow_chat_glue
 from team_host import failure_logged, report_failure, resonance_db_present
 
 router = APIRouter()
@@ -254,7 +254,7 @@ def dm_reaction_author(sess: dict) -> tuple:
     without one the assistant gets a durable key (Auto stays off) and the session is pinned to it,
     as a team does for its members. Naota's main chat, a missing assistant file or a session of an
     old key give ("", 0)."""
-    persona = workflow_chat.persona_cua_phien(sess or {})
+    persona = workflow_chat_glue.partner_of(sess or {})
     if not persona or persona[0] != 'agent':
         return '', 0
     deps = _deps()

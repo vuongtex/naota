@@ -39,7 +39,7 @@ import session_assets_scan
 import sessions
 import skill_router
 import warm_pool
-import workflow_chat
+import workflow_chat_glue
 
 router = APIRouter()
 
@@ -110,7 +110,7 @@ def _nfc(text) -> str:
 
 def _assistant_of(chat: dict):
     """Slug of the assistant a chat talks to (an `agent:` persona), or None for any other chat."""
-    kind_and_slug = workflow_chat.persona_cua_phien(chat)
+    kind_and_slug = workflow_chat_glue.partner_of(chat)
     if kind_and_slug and kind_and_slug[0] == "agent":
         return kind_and_slug[1]
     return None

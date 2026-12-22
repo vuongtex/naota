@@ -29,7 +29,7 @@ import localefmt
 import memory_control
 import team_api
 import turn_context
-import workflow_chat
+import workflow_chat_glue
 from team_host import MainNames, forward
 
 host = MainNames()
@@ -774,7 +774,7 @@ def seen_resolve(ctx, ids, session_id):
     else:
         session_id = str(session_id or '')
     session = sessions.get_session(session_id) if session_id else None
-    persona_of = workflow_chat.persona_cua_phien(session or {}) if session else None
+    persona_of = workflow_chat_glue.partner_of(session or {}) if session else None
     if not persona_of or persona_of[0] != 'agent':
         return []
     agent_key = _session_agent_key(session_id, session, persona_of[1])

@@ -16,7 +16,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE
 os.environ['NAOTA_SESSIONS_DB'] = str(Path(STATE) / 'conv.db')
 
 import main  # noqa: E402
-import workflow_chat  # noqa: E402
+import workflow_chat_glue  # noqa: E402
 import workflow_runs  # noqa: E402
 
 failures = []
@@ -100,7 +100,7 @@ def send_turn(message, resume=None):
 reply, frames = send_turn('viết về A')
 check(
     'the reply has a header line followed by the result',
-    reply.startswith('Lần chạy #1 · 1 bước · ') and reply.endswith('\n\nBÀI 1'),
+    reply.startswith('Xong lần chạy thứ 1: 1 bước, ') and reply.endswith('\n\nBÀI 1'),
 )
 check(
     'frames: one status, wf_event, then stream (turn_done is the closure job)',
@@ -124,8 +124,10 @@ check(
 second_reply, _ = send_turn('sửa ngắn lại')
 check(
     'the second run carries the earlier result and counts the runs',
-    executions[1]['input'].startswith('sửa ngắn lại\n\n# Kết quả lần trước\nBÀI 1')
-    and second_reply.startswith('Lần chạy #2'),
+    executions[1]['input'].startswith('sửa ngắn lại\n\n')
+    and 'KẾT QUẢ LẦN CHẠY TRƯỚC' in executions[1]['input']
+    and executions[1]['input'].endswith('\nBÀI 1')
+    and second_reply.startswith('Xong lần chạy thứ 2'),
 )
 
 # Documents attached to the chat must REACH the engine but stay out of the text saved with the
@@ -197,7 +199,8 @@ main.execute_workflow = failing_execute
 error_reply, _ = send_turn('lại đi')
 check(
     'an error still becomes a chat message',
-    error_reply == 'Quy trình dừng ở bước 1 (Người viết): engine chết'
+    'dừng ở bước 1/1 (Người viết)' in error_reply
+    and error_reply.endswith('engine chết')
     and store.get_messages(session_id)[-1]['content'] == error_reply,
 )
 
@@ -213,7 +216,9 @@ main.execute_workflow = waiting_execute
 waiting_reply, waiting_frames = send_turn('đăng bài')
 check(
     'waiting for approval becomes a message, and the wf_event carries the code',
-    'chờ duyệt bước "dang"' in waiting_reply
+    'chờ bạn duyệt' in waiting_reply
+    and 'dang' in waiting_reply
+    and 'đăng?' in waiting_reply
     and any(
         frame['type'] == 'wf_event' and frame['event'].get('code') == 'ZZ'
         for frame in waiting_frames
@@ -328,10 +333,8 @@ def chat_outcome(events):
         for event in events:
             yield event
 
-    result = asyncio.run(workflow_chat.chay(replay(), ignore_frame))
-    error = result['loi'] or {}
-    text = workflow_chat.tin_loi(error.get('i'), error.get('agent', ''), error.get('content', ''))
-    return result['trang_thai'], text
+    result = asyncio.run(workflow_chat_glue.follow(replay(), ignore_frame))
+    return result.state, workflow_chat_glue.reply(result, 1, 1)
 
 
 def final(content):
@@ -370,7 +373,7 @@ state, chat_text = chat_outcome(limit_events)
 check('limit reached: the run ends as an ERROR, not as done', state == 'error')
 check(
     'limit reached: the chat message says which step and who ran it',
-    chat_text.startswith('Quy trình dừng ở bước 1 (Người viết): ') and 'Hết lượt' in chat_text,
+    'dừng ở bước 1/2 (Người viết)' in chat_text and 'Hết lượt' in chat_text,
 )
 
 # 2. The engine emits a real error event.

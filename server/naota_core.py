@@ -11,7 +11,7 @@ Where its words come from
 What a Naota Core turn is
     Not a persona. It is an ordinary Naota turn (CLAUDE.md, MEMORY.md, every tool) with one extra role
     block from `prompt_block`. Its chats sit on channel `agent:naota-core`, so pages that list agent chats
-    show them, and `workflow_chat.persona_cua_phien` finds no persona there. It has no account and no
+    show them, and `workflow_chat_glue.partner_of` finds no partner there. It has no account and no
     rights of its own: the turn that runs it decides what it may do.
 
 The default chat
