@@ -11,7 +11,7 @@
 > | Who is talking | You | A separate bot | A separate bot carrying an Agent's name |
 > | API | Unofficial (zca-js) | Official | Official |
 > | Account might get locked | Yes | No | No |
-> | Reads older conversations | Yes | Only what was sent to the bot | Only what was sent to the bot |
+> | Reads older conversations | Yes; groups only from the moment Zalo is connected here | Only what was sent to the bot | Only what was sent to the bot |
 > | Writes to people who never contacted the bot | Yes | No | No |
 > | Purpose | Naota working for you | **You** talking to Naota | **Customers** talking to Naota |
 >
@@ -32,7 +32,7 @@ and send messages.
 - A phone that is already signed in to the Zalo account you want to link.
 - Naota running, and you able to sign in to its dashboard.
 
-Naota locks `naota-zalo` to one release tag (at the moment `v1.2.0`) and installs it straight from
+Naota locks `naota-zalo` to one release tag (at the moment `v1.13.2`) and installs it straight from
 that tag's tarball on GitHub, so no npm account or Git is needed. Only the `zca-js` library inside
 follows its regular npm releases. Naota uses this build in place of the third-party
 `zalo-agent-cli` 1.6.2; connections that were signed in before move over without scanning a new QR code.
@@ -55,7 +55,8 @@ The **Read the guide on GitHub** button on the Zalo card always opens this page:
 Straight after you link Zalo, the Inbox only contains messages from the moment **Save chats** was turned on. To fetch earlier ones, go to the Chatbots page, Bot list tab, find the Zalo account card under Channels without a bot and press **Bring in past messages**. If the Zalo account already has a bot, press the Zalo chip on that bot's card instead.
 
 - Naota uses the messages naota-zalo receives every time it connects. That is roughly the last **2 weeks**, because Zalo does not go back further. Up to 5,000 messages are taken per run.
-- A chat **with no messages yet** gets everything. A chat that **already has messages** only gets the ones **older than its first stored message**, slotted in above it in time order. (Earlier releases skipped such chats.)
+- **Groups only have messages from the moment Zalo is connected here.** Zalo does not hand out older group messages.
+- A chat **with no messages yet** gets everything that can be fetched. A chat that **already has messages** only gets the ones **older than its first stored message**, slotted in above it in time order. (Earlier releases skipped such chats.)
 - The bot **does not reply** to imported messages, they **do not count as unread**, and groups still keep only their newest 1,000 messages as before.
 - After scanning the QR code, give Zalo a few minutes to finish sending old messages before you press the button. Pressing it again never creates duplicates.
 
@@ -64,8 +65,8 @@ Straight after you link Zalo, the Inbox only contains messages from the moment *
 | Tool | Purpose | Action level |
 |---|---|---|
 | `zalo_get_messages` | Reads new messages waiting in the buffer, with cursor support | Read |
-| `zalo_get_history` | Gets the history of one chat (groups included), page by page, with `replyTo` and `mentions` | Read |
-| `zalo_search_history` | Searches history in all chats by sender or by date range | Read |
+| `zalo_get_history` | Reads the earlier messages of one chat, page by page, with `replyTo` and `mentions`. Group messages can be read from the moment Zalo is connected here | Read |
+| `zalo_search_history` | Searches the stored messages of all chats by sender or by date range | Read |
 | `zalo_get_group_joins` | Shows who joined a group and when, filtered by group, person or dates | Read |
 | `zalo_list_join_requests` | Shows who is waiting to be let into a group that needs approval | Read |
 | `zalo_review_join_requests` | Accepts or turns down people waiting to join | Dangerous |

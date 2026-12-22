@@ -10,17 +10,19 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ### Sửa lỗi
 - **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
 - **Nút Xoá cuộc chat Zalo giờ xoá thật bên Zalo.** NAOTA vẫn hỏi lại trước khi xoá. Chỗ nào Zalo chưa cho xoá thì NAOTA nói rõ lý do và nên làm gì.
+- **Đọc lại tin và ảnh trong nhóm Zalo chạy được trở lại.** Zalo đổi cách lấy tin nên lệnh này hỏng một thời gian. Tin nhóm đọc được tính từ lúc bạn nối Zalo ở đây; tin trước đó Zalo không cho lấy, và NAOTA nói rõ khi có thể còn thiếu.
 - **Nhóm Zalo vừa vào giờ hiện đúng tên**, không còn là một dãy số cho tới lần khởi động sau.
 - **Bấm từ chối lúc quét mã QR đăng nhập Zalo thì dừng ngay**, không đứng chờ nữa. Máy tắt ngang vì mất điện cũng không làm hỏng danh sách tài khoản đã đăng nhập.
 
 ### Cải thiện
-- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba.** Claude Code không còn nằm sẵn bên trong: lần đầu bật sau khi cập nhật, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút và cần có mạng. Đăng nhập Claude của bạn vẫn giữ nguyên. Trong lúc đó, tin nhắn cho Claude và việc đã hẹn giờ đứng đợi rồi tự chạy tiếp. Tải hỏng giữa chừng thì NAOTA tự thử lại.
+- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba, và đọc kỹ dòng này trước khi bấm Cập nhật.** Claude Code không còn nằm sẵn bên trong: lần đầu bật lại, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút, cần khoảng 800 MB trống trên ổ đĩa. Máy chủ phải ra được `registry.npmjs.org` hoặc `downloads.claude.ai`; cả hai đều bị chặn thì Claude chưa dùng được cho tới khi bạn mở mạng, hoặc làm theo hướng dẫn trên thẻ Claude Code ở trang Chọn Models. Đăng nhập Claude của bạn vẫn giữ nguyên.
+- **Việc hẹn giờ không bị mất trong lúc đợi Claude.** Nhắc việc, việc Kanban và vòng lặp cần Claude thì lùi lại rồi tự chạy khi cài xong, mỗi việc một lần, và NAOTA báo bạn một lần. Việc không dùng Claude chạy đúng giờ như thường.
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
 - **Nghe thử giọng ChatGPT Live bằng chính gói ChatGPT của bạn.** Lần nghe đầu của mỗi giọng, ChatGPT đọc một câu ngắn và tính vào gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu đó nên nghe lại không tốn nữa. Chưa đăng nhập ChatGPT hay hết lượt thì NAOTA nói rõ.
 - **NAOTA tự học theo từng bước nhỏ hơn.** Mỗi vòng, NAOTA thử lần lượt tối đa ba cách sửa, mỗi lần chỉ sửa một chỗ, cách nào điểm cao hơn mới giữ. Trước đây NAOTA viết hai bản rồi trộn lại. Kết quả các lần cũ vẫn xem được.
 - **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.**
 - **Mức quyền hiện trên trang Kết nối dữ liệu luôn đúng với mức NAOTA thật sự cho phép.** Kết nối nào chưa có mức quyền thì theo mức mặc định của dịch vụ đó, thường là Chỉ xem. Nếu sau khi cập nhật một việc báo không được ghi, bạn mở trang Kết nối dữ liệu, bấm tên tài khoản, chọn Sửa quyền.
-- **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
+- **Công cụ Zalo lên bản 1.13.2.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
 ### Bảo mật
 - **Người lạ không còn gõ lệnh được vào kênh riêng của bạn.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được bạn cho phép vẫn gõ được lệnh như /memory, /tasks và xem được dữ liệu. Giờ họ chỉ nhận một mã để xin phép. Tệp và tin thoại họ gửi cũng không bị tải về. Người bạn đã cho phép và bot trả lời khách dùng y như cũ.

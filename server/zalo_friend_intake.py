@@ -32,7 +32,7 @@ Safeguards so the rest of the account is never harmed:
   seconds, doubled on each failure; after `MAX_FAILS` failures they are left alone until Naota
   restarts. People being skipped do not use up `MAX_PER_ROUND`, so one bad request neither blocks
   the newer ones nor costs a Zalo call every round forever.
-* Both CLI commands exist in every naota-zalo release from v1.0.0 (Naota pins v1.13.1, see
+* Both CLI commands exist in every naota-zalo release from v1.0.0 (Naota pins v1.13.2, see
   `zalo_cli.CLI_PACKAGE`). If the CLI still answers "unknown command", intake pauses for
   `UNSUPPORTED_WAIT`.
 

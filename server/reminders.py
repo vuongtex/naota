@@ -1076,6 +1076,30 @@ class RemindersFeature:
         self._stopped.add(rid)
         return {'ok': True, 'cancelled': cancel_all(f'reminder:{rid}')}
 
+    def _drop_waiting(self, rid: str) -> dict | None:
+        """Stop pressed on a run that was put off and waits for Claude Code: that run is given up. A
+        one-shot ends cancelled, a repeating one goes on with its next slot. None when no reminder
+        with this id waits."""
+        for brain in self._tick_brains():
+            rec = self._live_one(self._load(brain), rid)
+            if rec is None or not rec.get('put_off'):
+                continue
+            if self.skip(brain, rid).get('ok'):
+                note = localefmt.chu(
+                    'Nhắc này đang đợi Claude Code cài xong. Đã bỏ lần này, lần sau vẫn chạy đúng lịch.',
+                    'This reminder was waiting for Claude Code. This run is dropped, the next one keeps '
+                    'its time.',
+                )
+            elif self.cancel(brain, rid):
+                note = localefmt.chu(
+                    'Nhắc này đang đợi Claude Code cài xong. Đã huỷ, nó sẽ không chạy nữa.',
+                    'This reminder was waiting for Claude Code. It is cancelled and will not run.',
+                )
+            else:
+                continue
+            return {'ok': True, 'cancelled': 1, 'waiting': True, 'message': note}
+        return None
+
     def running_now(self, brain: str) -> dict:
         """{id: started_at} of this brain's reminders running right now."""
         mine = {str(r.get('id')) for r in self._load(brain).get('reminders', [])}
@@ -2096,7 +2120,10 @@ class RemindersFeature:
         @router.post('/reminders/stop')
         async def reminders_stop(id: str = Form(...)):
             """End the run going now (Tasks page stop button)."""
-            return self.stop(id)
+            stopped = self.stop(id)
+            if stopped['ok']:
+                return stopped
+            return await self._locked(self._drop_waiting, id) or stopped
 
         @router.post('/reminders/delete')
         async def reminders_delete(id: str = Form(...), brain: str = Form('brain')):

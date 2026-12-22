@@ -8,17 +8,19 @@ NAOTA release history. Newest first.
 ### Fixed
 - **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
 - **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
+- **Reading past messages and pictures of a Zalo group works again.** Zalo changed how messages are fetched, so this had been failing. Group messages can be read from the moment you connected Zalo here; Zalo does not hand out older ones, and NAOTA says so when some may be missing.
 - **A Zalo group you just joined now shows its name** instead of a number until the next restart.
 - **Declining the Zalo QR sign-in on the phone ends it at once** instead of leaving it waiting. A power cut no longer damages the list of signed-in accounts.
 
 ### Improved
-- **The Docker (VPS) version is about a third smaller.** Claude Code no longer comes inside it: the first time NAOTA starts after this update, it downloads Claude Code from Anthropic's official source. That takes a few minutes and needs the network. Your Claude sign-in is kept. Meanwhile, messages to Claude and scheduled work wait, then carry on by themselves. If the download fails halfway, NAOTA tries again on its own.
+- **The Docker (VPS) version is about a third smaller, and please read this before you press Update.** Claude Code no longer comes inside it: on the first start NAOTA downloads it from Anthropic's official source, which takes a few minutes and needs about 800 MB of free disk space. The server must be able to reach `registry.npmjs.org` or `downloads.claude.ai`; if both are blocked, Claude cannot be used until you open the network or follow the steps on the Claude Code card of the Models page. Your Claude sign-in is kept.
+- **Scheduled work is not lost while Claude is on its way.** Reminders, Kanban jobs and loops that need Claude step back and run by themselves once it is installed, each one once, and NAOTA tells you one time. Work that does not use Claude runs on time as usual.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
 - **Hear a ChatGPT Live voice on your own ChatGPT plan.** The first time you listen to each voice, ChatGPT reads one short sentence, which counts on your plan as a very short call. The browser keeps it, so listening again uses nothing. If ChatGPT is not signed in or the plan is used up, NAOTA says so.
 - **NAOTA now learns in smaller steps.** In each round it tries up to three fixes one after the other, each changing one thing, and keeps a fix only when it scores higher. Before, it wrote two versions and merged them. Earlier results can still be opened.
 - **Ordering through the TTS Dropship pack also works when you chat on Grok Build.**
 - **The permission level on the Connections page always matches what NAOTA really allows.** A connection without a level follows the default of its service, usually View only. If a job says it may not write after this update, open the Connections page, click the account name and choose Edit access.
-- **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
+- **The Zalo tool moves to version 1.13.2.** Accounts stay signed in, with no QR code to scan again.
 
 ### Security
 - **Strangers can no longer run commands on your own channels.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, somebody you had not allowed could still type commands such as /memory or /tasks and see your data. Now they only get a code to ask for access, and the files and voice notes they send are not downloaded. People you allowed, and the bots that answer customers, work as before.

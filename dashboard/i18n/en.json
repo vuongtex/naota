@@ -4251,7 +4251,7 @@
   "ht.n_hoi_thoai.other": "{count} chats",
   "ht.doc_luc": "seen at {luc}",
   "ht.nhap_cu": "Bring in past messages",
-  "ht.xn_nhap_cu": "Pull {ten}'s earlier messages into the Inbox?\n\nZalo lets Naota fetch only what it still keeps, roughly the past 2 weeks, never older. Where a chat already has Inbox messages, Naota fills in just the part before the first one, stacked on top. The bot won't reply to any of these, and none count as unread.\n\nFresh from signing in to Zalo? Give it a few minutes to load its history first.",
+  "ht.xn_nhap_cu": "Pull {ten}'s earlier messages into the Inbox?\n\nZalo lets Naota fetch only what it still keeps, roughly the past 2 weeks, never older. Groups only have messages from the moment Zalo was connected here. Where a chat already has Inbox messages, Naota fills in just the part before the first one, stacked on top. The bot won't reply to any of these, and none count as unread.\n\nFresh from signing in to Zalo? Give it a few minutes to load its history first.",
   "ht.dang_nhap_cu": "Bringing in...",
   "ht.da_nhap_cu": "{tin} messages were brought into {chat} chats.",
   "ht.khong_co_tin_cu": "Nothing older turned up; the Inbox has it all. Signed in to Zalo moments ago? Give it a few minutes, then press again.",

@@ -4250,7 +4250,7 @@
   "ht.n_hoi_thoai.other": "{count} cuộc trò chuyện",
   "ht.doc_luc": "đã xem lúc {luc}",
   "ht.nhap_cu": "Lấy tin cũ vào",
-  "ht.xn_nhap_cu": "Lấy tin cũ của {ten} về Hộp thư?\n\nZalo chỉ cho lấy tin còn giữ, tầm 2 tuần trở lại, xa hơn thì không. Cuộc chat nào Hộp thư có tin rồi thì Naota chỉ bù phần cũ hơn tin đầu tiên, xếp lên phía trên. Bot không trả lời những tin này, và chúng không tính là chưa đọc.\n\nMới đăng nhập Zalo xong? Chờ ít phút cho Zalo tải tin cũ về đã.",
+  "ht.xn_nhap_cu": "Lấy tin cũ của {ten} về Hộp thư?\n\nZalo chỉ cho lấy tin còn giữ, tầm 2 tuần trở lại, xa hơn thì không. Riêng nhóm chỉ có tin từ lúc Zalo được nối ở đây. Cuộc chat nào Hộp thư có tin rồi thì Naota chỉ bù phần cũ hơn tin đầu tiên, xếp lên phía trên. Bot không trả lời những tin này, và chúng không tính là chưa đọc.\n\nMới đăng nhập Zalo xong? Chờ ít phút cho Zalo tải tin cũ về đã.",
   "ht.dang_nhap_cu": "Đang lấy vào...",
   "ht.da_nhap_cu": "Đã đưa {tin} tin vào {chat} cuộc chat.",
   "ht.khong_co_tin_cu": "Hộp thư đã có hết, chẳng còn tin nào cũ hơn. Nếu bạn mới đăng nhập Zalo, chờ ít phút rồi nhấn lại.",
