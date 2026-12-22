@@ -34,10 +34,8 @@ from pathlib import Path
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-customer-avatar-'))
 os.environ['NAOTA_STATE_DIR'] = str(WORK_DIR / 'state')
 os.environ.pop('NAOTA_AVATAR_HINT', None)
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import borrowed_eyes  # noqa: E402
 import chatbot_runtime  # noqa: E402

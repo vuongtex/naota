@@ -83,12 +83,17 @@ check('.app bundle is only revealed', local_open.plan(app_bundle) == 'reveal')
 check('plain folder opens', local_open.plan(documents) == 'open')
 
 # The endpoint. Launching is replaced by a recorder, and the login gates are switched off.
-launched = []
-local_open.launch = lambda action, target: launched.append((action, target))
+launched: list[tuple] = []
+
+
+def record_launch(action, target):
+    launched.append((action, target))
+
+
+local_open.launch = record_launch
 main.Path.home = staticmethod(lambda: home)
-main.cfgmod.gate_active = lambda: False
-main.cfgmod.auth_enabled = lambda: False
-main.cfgmod.require_login = lambda: False
+for gate in ('gate_active', 'auth_enabled', 'require_login'):
+    setattr(main.cfgmod, gate, lambda: False)
 
 BASE = 'http://127.0.0.1:7777'
 this_machine = TestClient(main.app, base_url=BASE, client=('127.0.0.1', 50000))

@@ -38,12 +38,11 @@ def check(name, cond, extra=''):
 
 
 def raises(fn, exc):
+    """True only when fn raises exc; any other error, or none at all, is False."""
     try:
         fn()
-    except exc:
-        return True
-    except Exception:  # noqa: BLE001
-        return False
+    except Exception as err:  # noqa: BLE001
+        return isinstance(err, exc)
     return False
 
 

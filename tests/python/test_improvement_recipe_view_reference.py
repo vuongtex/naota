@@ -31,9 +31,11 @@ import test_improvement_view_execution as view_execution
 
 
 class RecipeViewReferenceTests(view_sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    owned_service = view_execution.ViewExecutionTests.owned_service
-    admit = view_execution.ViewExecutionTests.admit
-    view_adapter_factory = view_execution.ViewExecutionTests.view_adapter_factory
+    # Service, admission and native adapter come unchanged from the view execution suite.
+    _execution = view_execution.ViewExecutionTests
+    owned_service = _execution.owned_service
+    admit = _execution.admit
+    view_adapter_factory = _execution.view_adapter_factory
 
     def setUp(self):
         with patch.object(source_module.HostSnapshotTests, 'context_capture', semantic_capture):

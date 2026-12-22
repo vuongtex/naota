@@ -41,19 +41,26 @@ def check(label, passed, detail=''):
         failures.append(label)
 
 
-PACK_ID = 'acme.soul'
-MANIFEST = f"""format: naota-pack
-spec: 1
-id: {PACK_ID}
-version: 1.0.0
-name: {{vi: "Linh hồn", en: "Soul"}}
-description: {{vi: "Thử"}}
-compat: {{app: ">=0.1.0"}}
-provides:
-  agents: [vu]
-"""
-AGENT_MARKDOWN = '---\ntype: agent\nname: Linh Hồn Vũ\nslug: vu\nrole: CSKH\n---\nBạn là Vũ.\n'
-CATALOG_ENTRY = {'id': PACK_ID, 'kind': 'agent', 'provides': {'agents': ['vu']}}
+PACK_ID = 'acme.quay-thu-ngan'
+SLUG = 'thu-ngan'
+PACK_NAME = 'Thu Ngân Hạnh'
+# The manifest the Store ships, one key per line, written from a dict so each value reads plainly.
+MANIFEST_FIELDS = {
+    'format': 'naota-pack',
+    'spec': '1',
+    'id': PACK_ID,
+    'version': '2.3.1',
+    'name': '{vi: "Quầy thu ngân", en: "Cashier desk"}',
+    'description': '{vi: "Gói mẫu cho bài kiểm"}',
+    'compat': '{app: ">=0.2.0"}',
+}
+MANIFEST = ''.join(f'{key}: {value}\n' for key, value in MANIFEST_FIELDS.items())
+MANIFEST += f'provides:\n  agents: [{SLUG}]\n'
+AGENT_MARKDOWN = (
+    f'---\ntype: agent\nname: {PACK_NAME}\nslug: {SLUG}\nrole: Thu ngân\n---\n'
+    'Bạn đứng quầy thu ngân.\n'
+)
+CATALOG_ENTRY = {'id': PACK_ID, 'kind': 'agent', 'provides': {'agents': [SLUG]}}
 NEW_I18N_KEYS = (
     'store.removed_from_brain',
     'store.installed_renamed.title',
@@ -67,12 +74,12 @@ def build_pack_zip():
     archive_bytes = io.BytesIO()
     with zipfile.ZipFile(archive_bytes, 'w') as archive:
         archive.writestr(f'{PACK_ID}/naota-pack.yaml', MANIFEST)
-        archive.writestr(f'{PACK_ID}/agents/vu.md', AGENT_MARKDOWN)
+        archive.writestr(f'{PACK_ID}/agents/{SLUG}.md', AGENT_MARKDOWN)
     return archive_bytes.getvalue()
 
 
 def install_into(brain_dir):
-    inspection = pack_install.soi(build_pack_zip(), 'soul.zip')
+    inspection = pack_install.soi(build_pack_zip(), 'quay-thu-ngan.zip')
     assert inspection.get('ok'), inspection
     return pack_install.cai(
         inspection['staging_id'], inspection['sha256'], brain_root=str(brain_dir)
@@ -95,8 +102,8 @@ def vault_part(result):
 
 
 brain_dir = Path(tempfile.mkdtemp(prefix='naota-kho-brain-'))
-agent_file = brain_dir / 'agents' / 'vu.md'
-second_copy = brain_dir / 'agents' / 'vu-2.md'
+agent_file = brain_dir / 'agents' / f'{SLUG}.md'
+second_copy = brain_dir / 'agents' / f'{SLUG}-2.md'
 
 # --- Deleted in the app, then installed again ---
 result = install_into(brain_dir)
@@ -117,12 +124,12 @@ check(
 check('and the Store says installed again', store_shows_installed())
 
 # --- Renamed in the app, uninstalled, then installed again ---
-renamed_text = agent_file.read_text(encoding='utf-8').replace('name: Linh Hồn Vũ', 'name: Bống')
+renamed_text = agent_file.read_text(encoding='utf-8').replace(f'name: {PACK_NAME}', 'name: Chị Mơ')
 agent_file.write_text(renamed_text, encoding='utf-8')
 removal = uninstall_pack()
 check(
     'uninstall keeps the renamed copy',
-    agent_file.is_file() and vault_part(removal).get('giu_lai') == ['agents/vu'],
+    agent_file.is_file() and vault_part(removal).get('giu_lai') == [f'agents/{SLUG}'],
     removal,
 )
 check('and the Store no longer lists it as installed', PACK_ID not in pack_install.doc_so())
@@ -130,16 +137,16 @@ result = install_into(brain_dir)
 renamed_items = vault_part(result).get('doi_ten') or []
 check(
     "install again adds the pack's agent under a new name",
-    second_copy.is_file() and [item.get('slug') for item in renamed_items] == ['vu-2'],
+    second_copy.is_file() and [item.get('slug') for item in renamed_items] == [f'{SLUG}-2'],
     result.get('vault'),
 )
 check(
     "the user's renamed agent is untouched",
-    'name: Bống' in agent_file.read_text(encoding='utf-8'),
+    'name: Chị Mơ' in agent_file.read_text(encoding='utf-8'),
 )
 second_copy_text = second_copy.read_text(encoding='utf-8')
-check("the new copy is the pack's original", 'name: Linh Hồn Vũ' in second_copy_text)
-check('its frontmatter slug matches its file name', 'slug: vu-2' in second_copy_text)
+check("the new copy is the pack's original", f'name: {PACK_NAME}' in second_copy_text)
+check('its frontmatter slug matches its file name', f'slug: {SLUG}-2' in second_copy_text)
 check('the Store says installed', store_shows_installed())
 
 # --- Packs the brain check must leave alone ---

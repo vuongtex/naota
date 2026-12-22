@@ -23,7 +23,7 @@ import resonance as R  # noqa: E402
 import team_engine  # noqa: E402
 from claude_cli import CodexCLI, codex_is_text_only, codex_text_only  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
 def check(label, passed, extra=''):

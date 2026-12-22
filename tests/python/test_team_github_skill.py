@@ -15,6 +15,7 @@ import os
 import tempfile
 import re
 from pathlib import Path
+from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-gh-')
 BR = Path(tempfile.mkdtemp(prefix='naota-team-gh-brain-'))
@@ -36,7 +37,7 @@ import github_repos  # noqa: E402
 import github_work  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
 def check(name, cond, extra=''):
@@ -119,20 +120,15 @@ async def _fake_after(s, br, text=''):
     return []
 
 
-real_after = github_work.after_turn
-github_work.after_turn = _fake_after
-
-
 async def _done():
     main._team_job_done(team, {'id': 't_1', 'title': 'Sửa nút', 'intent': 'Sửa nút Mua ngay'})
-    await asyncio.sleep(0)
-    await asyncio.gather(*list(main._PUSH_TASKS), return_exceptions=True)
+    await asyncio.sleep(0)  # one tick so the scheduled push task gets going
+    pending = list(main._PUSH_TASKS)
+    await asyncio.gather(*pending, return_exceptions=True)
 
 
-try:
+with mock.patch.object(github_work, 'after_turn', _fake_after):
     asyncio.run(_done())
-finally:
-    github_work.after_turn = real_after
 check(
     "a team job done hands the team chat to github_work.after_turn, with the job's request",
     seen == [(sid, team['brain_id'], 'Sửa nút Mua ngay')],
