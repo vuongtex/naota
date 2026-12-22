@@ -83,6 +83,7 @@ class NenPhanHoi:
         self, app, minimum_size: int = MIN_SIZE, level: int = 5, skip_prefixes=('/static/',)
     ):
         self.app = app
+        # Bodies under minimum_size bytes are sent as they are; paths under skip_prefixes are never touched.
         self.minimum_size = minimum_size
         self.level = level
         self.skip_prefixes = tuple(skip_prefixes)

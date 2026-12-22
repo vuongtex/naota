@@ -27,23 +27,13 @@ On macOS, /usr/bin/git is a stub that pops up Apple's install dialog when starte
 treated as git only when `xcode-select -p` reports the developer tools, and it is never run to
 test it."""
 
-import contextlib
-import functools
-import hashlib
-import os
-import platform
-import re
-import shutil
-import subprocess
-import sys
-import threading
-import time
+import contextlib, functools, hashlib, os, platform, re  # noqa: E401
+import shutil, subprocess, sys, threading, time  # noqa: E401
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import localefmt
-import winproc
+import localefmt, winproc  # noqa: E401
 
 # On a slow line a package manager may need minutes; past this limit the step counts as failed.
 INSTALL_TIMEOUT = 20 * 60

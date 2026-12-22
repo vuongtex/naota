@@ -33,11 +33,7 @@ Hard limits:
 
 from __future__ import annotations
 
-import asyncio
-import os
-import re
-import sys
-import time
+import asyncio, os, re, sys, time  # noqa: E401
 from typing import Awaitable, Callable, Dict, List, Optional
 
 import conversations

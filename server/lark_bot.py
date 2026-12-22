@@ -27,20 +27,12 @@ LarkBot keeps the transport contract shared with TelegramBot and SlackBot (see `
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
-import re
-import sys
-import time
+import asyncio, contextlib, json, re, sys, time  # noqa: E401
 from collections import deque
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import httpx
-
-import localefmt
-import stt
+import httpx, localefmt, stt  # noqa: E401
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 DOMAINS = {'feishu': 'https://open.feishu.cn', 'lark': 'https://open.larksuite.com'}

@@ -25,20 +25,10 @@ How Discord differs from Slack:
   5. Writing to a user directly first requires a DM channel (POST /users/@me/channels). Background
      results reach an owner listed by user id that way."""
 
-import asyncio
-import contextlib
-import itertools
-import json
-import random
-import re
-import sys
-import time
+import asyncio, contextlib, itertools, json, random, re, sys, time  # noqa: E401
 from pathlib import Path
 
-import httpx
-
-import localefmt
-import stt
+import httpx, localefmt, stt  # noqa: E401
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 API = 'https://discord.com/api/v10'

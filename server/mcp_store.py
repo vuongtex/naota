@@ -11,14 +11,7 @@ from one of them. The whole store is the single file STATE_DIR/mcp_servers.json,
 - The legacy calls (list_servers, add_server, ..., servers_for_client, rebuild_config,
   disallowed_tools) remain for the old /mcp/* endpoints and for running without the hub."""
 
-import collections
-import contextlib
-import functools
-import itertools
-import json
-import os
-import re
-import sys
+import collections, contextlib, functools, itertools, json, os, re, sys  # noqa: E401
 from hashlib import sha256
 from pathlib import Path
 from shutil import rmtree
@@ -26,10 +19,7 @@ from threading import RLock
 from unicodedata import category, normalize
 from uuid import uuid4
 
-import config
-import localefmt
-import mcp_catalog
-import secrets_store
+import config, localefmt, mcp_catalog, secrets_store  # noqa: E401
 
 STATE_DIR = config.STATE_DIR
 
@@ -937,10 +927,12 @@ def update_server(sid, data):
 
 
 def delete_server(sid):
+    """Older name for delete_connection, still used by routes and packs."""
     return delete_connection(sid)
 
 
 def toggle_server(sid):
+    """Older name for toggle_connection."""
     return toggle_connection(sid)
 
 

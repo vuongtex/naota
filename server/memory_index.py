@@ -7,13 +7,7 @@ it never touches a memory file.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import re
-import sqlite3
-import threading
-import time
-import unicodedata
+import hashlib, json, re, sqlite3, threading, time, unicodedata  # noqa: E401
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -437,12 +431,13 @@ _TABLES = (
         scope TEXT NOT NULL, source_path TEXT NOT NULL, source_hash TEXT NOT NULL,
         record_count INTEGER NOT NULL, PRIMARY KEY(scope,source_path))""",
     """CREATE TABLE IF NOT EXISTS memory_records(
-        record_id TEXT PRIMARY KEY, scope TEXT NOT NULL, title TEXT NOT NULL,
-        content_ref TEXT NOT NULL, excerpt TEXT NOT NULL, normalized TEXT NOT NULL,
-        topics_json TEXT NOT NULL, entities_json TEXT NOT NULL,
-        valid_from TEXT, valid_to TEXT, confidence REAL NOT NULL,
-        importance REAL NOT NULL, source_refs_json TEXT NOT NULL,
-        source_hash TEXT NOT NULL, subject TEXT NOT NULL, always_on INTEGER NOT NULL,
+        record_id TEXT PRIMARY KEY, scope TEXT NOT NULL,
+        title TEXT NOT NULL, content_ref TEXT NOT NULL,
+        excerpt TEXT NOT NULL, normalized TEXT NOT NULL, topics_json TEXT NOT NULL,
+        entities_json TEXT NOT NULL, valid_from TEXT, valid_to TEXT,
+        confidence REAL NOT NULL, importance REAL NOT NULL,
+        source_refs_json TEXT NOT NULL, source_hash TEXT NOT NULL,
+        subject TEXT NOT NULL, always_on INTEGER NOT NULL,
         line_start INTEGER NOT NULL, line_end INTEGER NOT NULL)""",
     'CREATE INDEX IF NOT EXISTS idx_memory_records_scope ON memory_records(scope,always_on,subject)',
     """CREATE TABLE IF NOT EXISTS memory_source_stats(
@@ -468,14 +463,16 @@ _RECORD_COLUMNS = 18
 
 @dataclass(frozen=True)
 class MemoryRetrieval:
-    records: tuple[dict, ...]
+    """What a memory lookup found, how sure it is, and whether the caller should look elsewhere."""
+
+    records: tuple[dict, ...]  # the recalled rows
     confidence: float
     coverage: float
-    stages: tuple[str, ...]
+    stages: tuple[str, ...]  # names of the search stages that ran
     widened: bool
     fallback_required: bool
     fallback_reason: str
-    conflicts: tuple[tuple[str, str], ...]
+    conflicts: tuple[tuple[str, str], ...]  # pairs of record ids that disagree
     index_revision: str
 
     def context_items(self, chars_per_token: float = 3.0) -> tuple[ContextItem, ...]:

@@ -28,21 +28,14 @@ from a VPS could come later and would save into this same store.
 
 from __future__ import annotations
 
-import asyncio
-import json
-import os
-import re
-import secrets
-import sqlite3
-import threading
-import time
+import asyncio, json, os, re, secrets, sqlite3, threading, time  # noqa: E401
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Body, Request
 
 import localefmt
 
@@ -572,6 +565,7 @@ class Store:
         return changed
 
     def close(self):
+        """Close the vault file; later calls on this object fail."""
         with self._lock:
             self._db.close()
 

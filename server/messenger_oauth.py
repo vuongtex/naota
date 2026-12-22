@@ -25,17 +25,11 @@ changed (`NAOTA_FACEBOOK_WEB`) so tests can send the address somewhere else.
 
 from __future__ import annotations
 
-import html
-import os
-import secrets
-import threading
-import time
+import html, os, secrets, threading, time  # noqa: E401
 from typing import Any, Dict
 from urllib.parse import urlencode
 
-import httpx
-
-import localefmt
+import httpx, localefmt  # noqa: E401
 from messenger_bot import GRAPH, GRAPH_VERSION, _explain_error, appsecret_proof
 
 CALLBACK_PATH = '/messenger/oauth/callback'

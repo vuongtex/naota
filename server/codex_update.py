@@ -19,23 +19,13 @@ How the update is done depends on where the current Codex was installed:
 
 The card switch disables the automatic part; NAOTA_CODEX_AUTO_UPDATE=0 disables it permanently."""
 
-import contextlib
-import json
-import os
-import shutil
-import subprocess
-import threading
-import time
+import contextlib, json, os, shutil, subprocess, threading, time  # noqa: E401
 from collections.abc import Mapping
 from pathlib import Path
 
-import claude_cli
-import claude_update
+import claude_cli, claude_update  # noqa: E401
 import config as cfgmod
-import deploy_info
-import localefmt
-import npm_latest
-import winproc
+import deploy_info, localefmt, npm_latest, winproc  # noqa: E401
 
 PACKAGE = '@openai/codex'
 PERIOD_S = 24 * 60 * 60

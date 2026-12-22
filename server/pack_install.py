@@ -45,19 +45,11 @@ and the owner confirms; nothing is removed silently.
 
 from __future__ import annotations
 
-import contextlib
-import hashlib
-import json
-import os
-import shutil
-import stat
-import sys
-import time
-import zipfile
+import contextlib, hashlib, json, os, shutil, stat, sys, time  # noqa: E401
+import zipfile  # the only archive format accepted (tar would follow symlinks on extract)
 from pathlib import Path
 
-import packs
-import localefmt
+import packs, localefmt  # noqa: E401
 from config import STATE_DIR
 
 LEDGER = STATE_DIR / 'packs.json'

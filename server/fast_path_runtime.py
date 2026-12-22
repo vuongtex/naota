@@ -6,21 +6,13 @@ known hard quota, the turn goes back to the legacy path before any model call is
 
 from __future__ import annotations
 
-import fnmatch
-import hashlib
-import math
-import re
-import unicodedata
+import fnmatch, hashlib, math, re, unicodedata  # noqa: E401
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-import capability_resolver
-import context_compiler
-import context_runtime
+import capability_resolver, context_compiler, context_runtime  # noqa: E401
 import lang as lang_mod
-import lang_registry
-import lexicon
-import localefmt
+import lang_registry, lexicon, localefmt  # noqa: E401
 
 CANARY_POLICY_VERSION = 'fast-path-canary-v1'
 
@@ -356,10 +348,9 @@ class FastPathCanary:
         settings_reader: Callable[[], dict],
         classifier: FastIntentClassifier | None = None,
     ):
-        self.registry = registry
-        self.resolver = resolver
-        self.compiler = compiler
-        self.runtime = runtime
+        # The collaborators are injected so tests can swap any of them.
+        self.registry, self.resolver = registry, resolver
+        self.compiler, self.runtime = compiler, runtime
         self.settings_reader = settings_reader
         self.classifier = classifier or FastIntentClassifier()
 

@@ -23,19 +23,11 @@ container has neither the right nor any path to run an installer on the owner's 
 
 from __future__ import annotations
 
-import ipaddress
-import json
-import os
-import re
-import shutil
-import subprocess
+import ipaddress, json, os, re, shutil, subprocess  # noqa: E401
 from collections.abc import AsyncIterator
 from urllib.parse import urlparse
 
-import httpx
-
-import deploy_info
-import localefmt
+import httpx, deploy_info, localefmt  # noqa: E401
 import winproc  # child processes run silently on Windows, no black console flashing up
 
 # Ollama's documented default port. Only used to pre-fill and complete what the owner types.

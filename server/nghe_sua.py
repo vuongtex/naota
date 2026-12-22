@@ -35,9 +35,7 @@ extracts the vocabulary from settings for callers, so the three listening entry 
 mic, Telegram, Zalo) share one list.
 """
 
-import difflib
-import re
-import unicodedata
+import difflib, re, unicodedata  # noqa: E401
 
 # The assistant's name is always there. Owners add their own terms in settings
 # `voice.hotwords` (one string, separated by commas or new lines).
@@ -142,11 +140,12 @@ _SYLLABLE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?", re.U)
 # Hotwords are spelling hints, never permission to change a command or an amount.
 PROTECTED_WORDS = frozenset(
     """
-không chẳng chưa đừng chớ dừng hủy huỷ bật tắt mở đóng xóa xoá gửi chuyển
-thêm bớt tăng giảm mua bán đặt đọc ghi lưu sửa xong chỉ trừ trước sau
-một hai ba bốn tư năm sáu bảy tám chín mười mươi trăm nghìn ngàn triệu tỷ
-no not never don't stop cancel enable disable open close delete send transfer
-one two three four five six seven eight nine ten hundred thousand million
+không chẳng chưa đừng chớ   no not never don't
+dừng hủy huỷ bật tắt mở đóng xóa xoá   stop cancel enable disable open close delete
+gửi chuyển thêm bớt tăng giảm   send transfer
+mua bán đặt đọc ghi lưu sửa xong chỉ trừ trước sau
+một hai ba bốn tư năm sáu bảy tám chín mười mươi   one two three four five six seven eight nine ten
+trăm nghìn ngàn triệu tỷ   hundred thousand million
 """.split()
 )
 # Everyday Vietnamese function words, compared WITH tone marks (2026-11-13). A group of two or

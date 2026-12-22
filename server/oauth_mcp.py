@@ -9,25 +9,9 @@ Saved state lives in STATE_DIR/.oauth_mcp.json, tokens encrypted through secrets
 not import mcp_client or mcp_hub: they import it, and the reverse would be a cycle.
 """
 
-import asyncio
-import base64
-import contextlib
-import hashlib
-import ipaddress
-import json
-import os
-import re
+import asyncio, base64, contextlib, hashlib, ipaddress, json, os, re  # noqa: E401
 import secrets as _secrets
-import sys
-import time
-import urllib.parse
-
-import httpx
-
-import ip_safety
-import mcp_store
-import localefmt
-import secrets_store
+import sys, time, urllib.parse, httpx, ip_safety, mcp_store, localefmt, secrets_store  # noqa: E401
 from config import STATE_DIR
 
 _STORE_PATH = STATE_DIR / '.oauth_mcp.json'

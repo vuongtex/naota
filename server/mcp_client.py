@@ -12,28 +12,12 @@ an open connection instead of paying for a new handshake each time. Three kinds 
 When a call fails, the session is thrown away and rebuilt, and the call is tried exactly once
 more before the caller gets an "ERROR: ..." string back."""
 
-import asyncio
-import contextlib
-import hashlib
-import importlib
-import itertools
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-import time
+import asyncio, contextlib, hashlib, importlib, itertools, json  # noqa: E401
+import os, re, shutil, subprocess, sys, time  # noqa: E401
 from collections import deque
 from pathlib import Path
 
-import httpx
-
-import child_env
-import mcp_orphans
-import secret_redact
-import tool_images
-import winproc
+import httpx, child_env, mcp_orphans, secret_redact, tool_images, winproc  # noqa: E401
 
 PROTOCOL = '2025-06-18'
 

@@ -34,12 +34,7 @@ Only the standard library is used (no main, no FastAPI), so a temp folder is eno
 
 from __future__ import annotations
 
-import json
-import re
-import subprocess
-import threading
-import time
-import uuid
+import json, re, subprocess, threading, time, uuid  # noqa: E401
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 

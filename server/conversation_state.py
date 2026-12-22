@@ -157,7 +157,7 @@ class StructuredState:
 
     session_id: str
     brain_scope: str
-    revision: str
+    revision: str  # revision of the transcript it was built from
     source_hash: str
     goals: Items
     decisions: Items
