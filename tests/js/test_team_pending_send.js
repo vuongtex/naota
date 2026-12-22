@@ -153,8 +153,8 @@ check(
 );
 check('Remove puts the words back into an empty composer', /optIdx\.value = openDetails\.typed;/.test(teamsJs));
 check(
-  'a team switch empties the outbox; a pending bubble is not swiped',
-  /state\.outbox = \[\];\s*haltReveal\(\);/.test(teamsJs) &&
+  'a team switch shows only that team\'s own unsent messages (test_team_draft_kept.js); a pending bubble is not swiped',
+  /takeTeamDraft\(ident\);/.test(fnBody('selectTeam')) &&
     /!msg\.classList\.contains\('tm-msg-pending'\)/.test(teamsJs),
 );
 check(
