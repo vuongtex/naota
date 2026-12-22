@@ -9,7 +9,7 @@ Every provider has a plain streamer (`<provider>_stream`) and a tool loop
 main.py::_api_stream_mcp uses the tool loop by default. Both kinds yield the same event dicts as
 ClaudeCLI.query, e.g. {'type': 'text', 'content': ...} or {'type': 'error', 'content': ...}."""
 
-import asyncio, contextlib, contextvars, json, os, random, re, sys, threading, time, uuid  # noqa: E401
+import asyncio, contextlib, contextvars, json, os, random, re, sys, uuid  # noqa: E401
 import unicodedata as _unicodedata
 from datetime import datetime as _dt, timezone as _tz
 from hashlib import sha1 as _sha1
@@ -100,16 +100,38 @@ def _c(vi, en):
     return localefmt.chu(vi, en)
 
 
-# Some open-weight models stream lone UTF-16 surrogates. They cannot be encoded as UTF-8, which
-# breaks the conversation log on disk and gets escaped into requests some providers reject.
-_LONE_SURROGATE = re.compile(r'[\ud800-\udfff]')
+# Seconds (shortest, longest) to wait after failed send 1, 2, 3, and 4 or later.
+# No 'rate' value may pass 25: callers read a larger number as a provider's real reset time.
+_RESEND_WINDOWS = {
+    'network': ((1.0, 1.3), (2.0, 2.6), (4.0, 5.2), (8.0, 10.4)),
+    'busy': ((4.0, 5.2), (8.0, 10.4), (15.0, 19.5), (15.0, 19.5)),
+    'rate': ((5.0, 6.5), (10.0, 13.0), (20.0, 25.0), (20.0, 25.0)),
+}
+
+# Draws from the OS: thread safe, and independent of random.seed() in either direction.
+_resend_rng = random.SystemRandom()
+
+_SURROGATE = re.compile(r'[\ud800-\udfff]')
 
 
-def _sanitize_surrogates(text: str | None) -> str | None:
-    """Swap lone surrogates for U+FFFD; returns the input untouched when there are none."""
-    if text and _LONE_SURROGATE.search(text) is not None:
-        text = _LONE_SURROGATE.sub('\ufffd', text)
-    return text
+def resend_wait(attempt: int, pace: str = 'network') -> float:
+    """Seconds to wait after send number `attempt` (from 1) failed; the caller does the sleeping.
+
+    `pace` is 'network', 'busy' or 'rate'; anything else raises ValueError.
+    """
+    windows = _RESEND_WINDOWS.get(pace) if isinstance(pace, str) else None
+    if windows is None:
+        raise ValueError(f'unknown resend pace: {pace!r}')
+    shortest, longest = windows[min(max(attempt, 1), len(windows)) - 1]
+    # Float rounding may land a hair above the top of the window, so cap it.
+    return min(_resend_rng.uniform(shortest, longest), longest)
+
+
+def utf8_safe(text: str | None) -> str | None:
+    """Replace each lone surrogate with U+FFFD; clean text comes back as the same object."""
+    if not text or _SURROGATE.search(text) is None:
+        return text
+    return _SURROGATE.sub('\ufffd', text)
 
 
 # OpenAI wraps internal citation ids in Private Use characters (U+E200 open, U+E202 separator,
@@ -124,24 +146,6 @@ def strip_provider_markers(text: str | None) -> str | None:
     """Remove provider citation markers. Whole spans go first, then any half marker left behind
     because the stream split a span across two chunks."""
     return _CITATION_SCRAP.sub('', _CITATION_SPAN.sub('', text)) if text else text
-
-
-# A shared tick so parallel streams never compute the same jitter and retry in lockstep.
-_backoff_ticks = 0
-_backoff_guard = threading.Lock()
-
-
-def _jittered_backoff(
-    attempt: int, base: float = 1.0, max_delay: float = 8.0, jitter_ratio: float = 0.3
-) -> float:
-    """Seconds to wait before retry number `attempt` (1-based): doubling delay plus some jitter."""
-    global _backoff_ticks
-    with _backoff_guard:
-        _backoff_ticks += 1
-        tick = _backoff_ticks
-    wait = min(max_delay, base * 2 ** max(attempt - 1, 0))
-    rng = random.Random((time.time_ns() ^ (tick * 0x9E3779B9)) & 0xFFFFFFFF)
-    return wait + rng.uniform(0, wait * jitter_ratio)
 
 
 # 529 is the "Overloaded" status of Anthropic and OpenRouter.
@@ -384,7 +388,7 @@ async def _send_round(send, label='') -> httpx.Response:
             if attempt == _LAN_GUI_VONG:
                 broken._naota_da_thu = attempt
                 raise
-            pause = _jittered_backoff(attempt)
+            pause = resend_wait(attempt)
             _log_resend(f'vòng {label or "?"}', attempt, pause, broken)
             await asyncio.sleep(pause)
 
@@ -738,7 +742,7 @@ async def _stream_round(client_or_none, url, headers, payload, kieu) -> AsyncIte
             if shown or attempt >= _LAN_GUI_VONG:
                 broken._naota_da_thu = attempt
                 raise
-            pause = _jittered_backoff(attempt)
+            pause = resend_wait(attempt)
             _log_resend('vòng stream', attempt, pause, broken)
             await asyncio.sleep(pause)
 
@@ -748,10 +752,10 @@ def _retry_pause(attempt, failure):
     lasts minutes and an overloaded model needs several seconds, so neither gets the 1-2-4 s
     pace that only suits a network hiccup."""
     if failure.get('ma') == 429:
-        return _jittered_backoff(attempt, base=5.0, max_delay=20.0)
+        return resend_wait(attempt, 'rate')
     if _qua_tai(failure):
-        return _jittered_backoff(attempt, base=4.0, max_delay=15.0)
-    return _jittered_backoff(attempt)
+        return resend_wait(attempt, 'busy')
+    return resend_wait(attempt)
 
 
 def _final_failure(failure, attempt, wait):
@@ -2105,14 +2109,14 @@ async def _openrouter_stream_once(
                             finish = choice.get('finish_reason') or finish
                             delta = choice.get('delta', {}) or {}
                             if delta.get('content'):
-                                visible = _sanitize_surrogates(scrub.feed(delta['content']))
+                                visible = utf8_safe(scrub.feed(delta['content']))
                                 if visible:
                                     shown = True
                                     yield {'type': 'text', 'content': visible}
                             elif delta.get('reasoning'):
                                 # reasoning models (deepseek-v4...) write their text here
                                 thinking_text += delta['reasoning']
-                        leftover = _sanitize_surrogates(scrub.flush())
+                        leftover = utf8_safe(scrub.flush())
                         if leftover:
                             shown = True
                             yield {'type': 'text', 'content': leftover}
@@ -2132,7 +2136,7 @@ async def _openrouter_stream_once(
                             shown = True
                             yield {
                                 'type': 'text',
-                                'content': _sanitize_surrogates(thinking_text.strip()),
+                                'content': utf8_safe(thinking_text.strip()),
                             }
                         if finish and finish != 'stop':
                             yield {'type': 'text', 'content': '\n\n' + _finish_note(finish)}
@@ -2153,7 +2157,7 @@ async def _openrouter_stream_once(
                     ),
                 }
                 return
-            await asyncio.sleep(_jittered_backoff(attempt))
+            await asyncio.sleep(resend_wait(attempt))
             continue
         except Exception as exc:
             detail = _describe_exc(exc)
@@ -2165,7 +2169,7 @@ async def _openrouter_stream_once(
         if again:
             # the provider's Retry-After is better than a guess
             await asyncio.sleep(
-                provider_wait if provider_wait is not None else _jittered_backoff(attempt)
+                provider_wait if provider_wait is not None else resend_wait(attempt)
             )
 
 

@@ -396,7 +396,7 @@ class TeamUsageProjection(unittest.TestCase):
                 patch.object(mcp_hub, 'discover_all', AsyncMock(return_value=(tools, {}))),
                 patch.object(mcp_client, 'call_route', AsyncMock(return_value='fixture')),
                 patch.object(engine.httpx, 'AsyncClient', ScriptedHttp),
-                patch.object(engine, '_jittered_backoff', return_value=0),
+                patch.object(engine, 'resend_wait', return_value=0),
             ):
                 self.assertEqual(
                     drain_query(api_engine, 'Check the fixture')[-1]['content'], 'Verified'

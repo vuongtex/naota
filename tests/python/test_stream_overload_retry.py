@@ -71,7 +71,7 @@ check('a string error works too', stream_error('currently overloaded').get('tam_
 check('an empty error still says something', stream_error({})['content'].startswith('ChatGPT: '))
 
 # ---- 2. The retry wrapper ----
-engine._jittered_backoff = lambda _attempt, **_kw: 0.001  # no real waiting between tries
+engine.resend_wait = lambda _attempt, _pace=None: 0.001  # no real waiting between tries
 attempts = []
 
 

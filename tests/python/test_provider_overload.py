@@ -69,12 +69,12 @@ check(
 backoff_calls = []
 
 
-def record_backoff(attempt, **options):
-    backoff_calls.append(options)
+def record_backoff(attempt, pace='network'):
+    backoff_calls.append(pace)
     return 0.001
 
 
-engine._jittered_backoff = record_backoff
+engine.resend_wait = record_backoff
 
 
 def collect(make_stream):
@@ -103,7 +103,7 @@ check(
 )
 check(
     'between attempts an overload backs off by seconds, not one',
-    all(options.get('base') == 4.0 for options in backoff_calls),
+    backoff_calls and all(pace == 'busy' for pace in backoff_calls),
     backoff_calls,
 )
 names_provider = (

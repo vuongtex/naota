@@ -12,7 +12,7 @@ A 429 is TEMPORARY. The right move is to wait a beat and ask again, not to give 
 to the customer and wake a human.
 
 Where it went wrong: `engine.py` had the COMPLETE retry kit for a long time (`_RETRY_STATUS`,
-`_is_transient_body`, `_parse_retry_after`, `_jittered_backoff`), but only `openrouter_stream`
+`_is_transient_body`, `_parse_retry_after`, `resend_wait`), but only `openrouter_stream`
 used it. The seven other model paths and all four tool loops gave up at the first failure.
 Nobody noticed because on a clean machine a provider never returns 429.
 
@@ -67,12 +67,12 @@ def check(name, cond):
 backoff_requests = []
 
 
-def record_backoff(attempt, **kwargs):
-    backoff_requests.append((attempt, kwargs))
+def record_backoff(attempt, pace='network'):
+    backoff_requests.append((attempt, pace))
     return 0.001
 
 
-engine._jittered_backoff = record_backoff
+engine.resend_wait = record_backoff
 
 
 def drain(make_stream):
@@ -461,17 +461,17 @@ check(
 
 backoff_requests.clear()
 with_retry([[RATE_LIMITED]], [])
-bases_for_429 = [kwargs.get('base') for _, kwargs in backoff_requests]
+paces_for_429 = [pace for _, pace in backoff_requests]
 check(
     'a 429 waits at the quota pace, not the network-hiccup pace',
-    bases_for_429 and all(base and base >= 5.0 for base in bases_for_429),
+    paces_for_429 and all(pace == 'rate' for pace in paces_for_429),
 )
 
 backoff_requests.clear()
 with_retry([[engine.ev_loi_http('X', 502, 'bận')]], [])
 check(
     'a 5xx keeps the old fast pace (a second later it usually works)',
-    backoff_requests and all(not kwargs.get('base') for _, kwargs in backoff_requests),
+    backoff_requests and all(pace == 'network' for _, pace in backoff_requests),
 )
 
 # 5c. The last sentence goes straight to the OWNER's bot card. A JSON blob says nothing about
