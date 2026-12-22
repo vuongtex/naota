@@ -34,6 +34,9 @@ server/metrics_cache.json
 server/stt_models.json
 server/stt_gate/
 server/settings.json
+# Link chia sẻ do server ghi lúc chạy (share_store.py tự tạo khi thiếu), không vào repo.
+server/share_links.json
+server/share_links.json.tmp
 server/plugins.json
 server/plugins/
 server/plugin-data/

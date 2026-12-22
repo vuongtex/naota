@@ -38,7 +38,11 @@ the install date), trailing spaces go away; for loops the volatile keys above ar
 
 MAINTENANCE: when a release changes the text of a system file, add the hash of the OLD text to
 LEGACY_HASHES (run `python server/system_sync.py --hash` BEFORE editing to print current hashes).
-The manifest covers every brain that has synced at least once."""
+The manifest covers every brain that has synced at least once.
+
+When a release DROPS a system file, list its key and every hash it was shipped with in
+RETIRED_HASHES (`_retired(...)` near the bottom). An untouched copy in a brain is then moved to
+<brain>/.trash/naota-system/<date>/ (never deleted); a copy the owner edited is left in place."""
 
 from __future__ import annotations
 
@@ -701,11 +705,142 @@ def _sync_item(brain: Path, files: dict, item, result: dict) -> bool:
     return True
 
 
+# ---- retiring system files a release no longer ships ----
+#
+# Without this, a file dropped from the app stays in every brain forever: the sync only walks
+# what IS shipped. RETIRED_HASHES lists, per manifest key, the normalised hashes of every copy
+# that was ever shipped. A brain file still matching one of them (or the hash the manifest
+# recorded while it was managed) is an untouched seed: it is MOVED to the brain's .trash folder,
+# never deleted. A file the owner edited is theirs and stays where it is.
+RETIRED_HASHES: dict[str, set] = {}
+
+TRASH_REL = Path('.trash') / 'naota-system'
+
+
+def _retired(key: str, *hashes: str) -> None:
+    RETIRED_HASHES[key] = set(hashes)
+
+
+def _key_location(key: str):
+    """(kind, slug, path inside the skill) of a manifest key; None when it is not one."""
+    parts = key.split('/')
+    if len(parts) == 2 and parts[0] == 'loops' and parts[1]:
+        return 'loop', parts[1], f'{parts[1]}.md'
+    if len(parts) >= 2 and parts[0] == 'skills' and all(parts[1:]) and '..' not in parts:
+        return 'skill', parts[1], '/'.join(parts[2:]) or 'SKILL.md'
+    return None
+
+
+def _retired_candidates(brain: Path, kind: str, slug: str, rel: str) -> list:
+    """Where a retired file may sit in a brain: enabled and disabled copies for a skill."""
+    if kind == 'loop':
+        return [brain / 'Naota' / 'loops' / rel]
+    return list(_skill_paths(brain, slug, rel))
+
+
+def _remove_empty_dirs(start: Path, stop: Path) -> None:
+    """rmdir `start` and its parents up to (not including) `stop` while they are empty."""
+    folder = start
+    while folder != stop and stop in folder.parents:
+        try:
+            folder.rmdir()  # only succeeds on an empty folder: nothing of the owner's is lost
+        except OSError:
+            return
+        folder = folder.parent
+
+
+def _move_to_trash(brain: Path, path: Path, stamp: str) -> Path:
+    """Move one brain file under <brain>/.trash/naota-system/<date>/<same relative path>."""
+    rel = path.relative_to(brain)
+    target = brain / TRASH_REL / stamp / rel
+    if target.exists():
+        target = target.with_name(f'{target.stem}.{os.getpid()}-{id(path)}{target.suffix}')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(target))
+    return target
+
+
+def _retire_item(brain: Path, files: dict, key: str, shipped_keys: set, report: dict) -> bool:
+    """Retire one key in one brain. True when the manifest changed."""
+    if key in shipped_keys:
+        return False  # shipped again: the normal sync owns it
+    where = _key_location(key)
+    if where is None:
+        return False
+    kind, slug, rel = where
+    hasher = skill_hash if kind == 'skill' else loop_hash
+    known = files.get(key) or {}
+    managed_hash = known.get('hash') if known.get('status') == 'managed' else None
+    dirty = False
+
+    def untouched(path: Path) -> bool:
+        on_disk = hasher(path.read_text(encoding='utf-8'))
+        return on_disk in RETIRED_HASHES.get(key, set()) or bool(managed_hash and on_disk == managed_hash)
+
+    def trash(path: Path) -> None:
+        _move_to_trash(brain, path, _today_stamp())
+        if kind == 'skill':
+            _remove_empty_dirs(path.parent, path.parents[len(Path(rel).parts)])
+
+    for path in _retired_candidates(brain, kind, slug, rel):
+        if not path.is_file():
+            continue
+        if untouched(path):
+            trash(path)
+            report['retired'].append(key)
+        else:
+            on_disk = hasher(path.read_text(encoding='utf-8'))
+            report['kept_user'].append(key)
+            if known.get('status') != 'user-modified':
+                files[key] = {'hash': known.get('hash') or on_disk, 'status': 'user-modified'}
+                dirty = True
+            return dirty  # the owner's copy stays, and so does its mirror
+    if kind == 'skill' and rel != 'SKILL.md':
+        # extra files are mirrored verbatim, so the mirror copy can be matched the same way
+        # (SKILL.md is mirrored shortened: its mirror goes with the folder, see _retire_mirror)
+        mirrored = brain / '.claude' / 'skills' / slug / rel
+        if mirrored.is_file() and untouched(mirrored):
+            trash(mirrored)
+    if key in files:
+        del files[key]  # gone from the brain (or never there): nothing left to manage
+        dirty = True
+    return dirty
+
+
+def _retire_mirror(brain: Path, slugs: set) -> None:
+    """A retired skill whose canonical folder is gone leaves its derived mirror copy behind,
+    which Claude Code would still load. Move that mirror folder to the trash as well."""
+    for slug in sorted(slugs):
+        on_dir, off_dir = brain / 'skills' / slug, brain / 'skills' / '.disabled' / slug
+        mirror = brain / '.claude' / 'skills' / slug
+        if on_dir.exists() or off_dir.exists() or not mirror.is_dir():
+            continue
+        with _logged(f'[system sync] retire mirror {mirror}'):
+            _move_to_trash(brain, mirror, _today_stamp())
+
+
+def _retire_all(brain: Path, files: dict, shipped_keys: set, report: dict) -> bool:
+    dirty = False
+    slugs = set()
+    for key in sorted(RETIRED_HASHES):
+        try:
+            before = len(report['retired'])
+            dirty = _retire_item(brain, files, key, shipped_keys, report) or dirty
+            where = _key_location(key)
+            if len(report['retired']) > before and where and where[0] == 'skill':
+                slugs.add(where[1])
+        except Exception as e:
+            _say(f'[system sync] retire {key} @ {brain}: {type(e).__name__}: {e}')
+            report['ok'] = False
+    _retire_mirror(brain, slugs)
+    return dirty
+
+
 def sync_brain(brain_root) -> dict:
     """Bring the system abilities into one brain. Idempotent, safe to run any number of times.
-    Returns {"ok", "installed": [...], "updated": [...], "kept_user": [...]}."""
+    Returns {"ok", "installed": [...], "updated": [...], "kept_user": [...], "retired": [...]}."""
     brain = Path(brain_root)
-    report = {'ok': True, 'installed': [], 'updated': [], 'kept_user': []}
+    report = {'ok': True, 'installed': [], 'updated': [], 'kept_user': [], 'retired': []}
     with _LOCK:
         # 1. Move legacy .claude/skills into skills/ BEFORE installing system skills, so a
         #    system skill the user disabled (its .disabled tree moved too) is not re-enabled.
@@ -722,6 +857,9 @@ def sync_brain(brain_root) -> dict:
             except Exception as e:
                 _say(f'[system sync] {item[0]} @ {brain}: {type(e).__name__}: {e}')
                 report['ok'] = False
+        # 2b. Files a release stopped shipping: an untouched seed goes to .trash, an edit stays.
+        shipped_keys = {item[0] for item in shipped_items}
+        dirty = _retire_all(brain, tracked, shipped_keys, report) or dirty
         if dirty:
             with _logged(f'[system sync] writing manifest {brain}'):
                 _save_manifest(brain, manifest)
@@ -746,8 +884,10 @@ def ensure_synced(brain_root) -> dict | None:
         _say(f'[system sync] {brain_root}: {type(e).__name__}: {e}')
         return None
     added, refreshed = outcome.get('installed'), outcome.get('updated')
-    if added or refreshed:
-        _say(f'[system sync] {brain_root}: installed {len(added)}, updated {len(refreshed)}')
+    gone = outcome.get('retired') or []
+    if added or refreshed or gone:
+        _say(f'[system sync] {brain_root}: installed {len(added)}, updated {len(refreshed)}, '
+             f'retired {len(gone)}')
     return outcome
 
 
@@ -914,6 +1054,15 @@ _legacy(
     'skills/security-audit/WEB-PROTOCOL-AND-AUTH.md',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c',
+)
+
+# ---- RETIRED_HASHES data ----
+# Every hash a now-dropped file was ever shipped with (one per version of its text).
+
+_retired(
+    'skills/security-audit/LICENSE.txt',
+    # the upstream licence file, dropped by the g6 rewrite in NAOTA's own words (6d400b24)
+    'e598e694aa506650c7192d5ea3be0e50aca0d356ea00551c53429f0b01eb6391',
 )
 
 if __name__ == '__main__' and '--hash' in sys.argv:
