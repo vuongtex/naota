@@ -1,6 +1,6 @@
-// 19/11/2026: the Info tab of a team shows the newest few pictures, files and links with "See all"; "See all" opens the
-// storage view (Kho lưu trữ) in the same panel: three tabs, a search box, rows grouped by day, a pager. Owner: "phần file
-// với link trong nhóm cần phân trang ... zalo nó làm xem tất cả này xong ấn vào thì nó vào kho lưu trữ".
+// 19/11/2026: a team's Info tab lists only the latest pictures, files and links, each with "See all". That button
+// opens the storage view (Kho lưu trữ) inside the same panel, with three tabs, search, rows grouped per day and a
+// pager. The owner asked for paging here and pointed at how Zalo moves from "see all" into its storage screen.
 //
 //     node tests/js/test_team_storage.js
 'use strict';
@@ -134,10 +134,9 @@ check(
 );
 
 // ---- the storage view ----
-// Counted back from noon today, local time: from `now`, 0.1 and 1.2 days back crossed midnight whenever the run started
-// before 04:48 (CI 20/11/2026 at 04:10 UTC grouped "1.2 days ago" under the day before yesterday).
-const noon = new Date();
-noon.setHours(12, 0, 0, 0);
+// Ages are measured from today's local noon. Measuring from `now` broke for runs before 04:48: 0.1 and 1.2 days
+// back then fell across midnight (a CI run at 04:10 UTC on 20/11/2026 put "1.2 days ago" two days back).
+const noon = new Date(new Date().setHours(12, 0, 0, 0));
 const files = [0, 0.1, 1, 1.2, 9].map((d, i) => ({
   name: 'f' + i + '.md',
   path: 'f' + i + '.md',

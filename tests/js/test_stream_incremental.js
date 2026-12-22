@@ -8,9 +8,7 @@
 // tiny fake DOM. Three promises are pinned: settled text goes through the renderer once, the
 // bubble always ends up holding the whole answer in order, and a bubble redrawn by someone else
 // is rebuilt from scratch rather than mixing two states.
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const { streamCut, mdToHtml } = require('../../dashboard/chat-render.js');
 const source = fs.readFileSync('dashboard/app.js', 'utf8');
 

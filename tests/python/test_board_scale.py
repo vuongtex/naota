@@ -29,15 +29,7 @@ every kind of write, and the work no longer grows with the finished jobs:
 """
 
 import _paths  # noqa: F401  (adds server/ to sys.path)
-import contextlib
-import json
-import os
-import random
-import sqlite3
-import sys
-import tempfile
-import time
-import unicodedata
+import contextlib, json, os, random, sqlite3, sys, tempfile, time, unicodedata
 from pathlib import Path
 
 state_dir = Path(tempfile.mkdtemp(prefix='naota-board-scale-'))
@@ -47,12 +39,7 @@ os.environ['BRAINS_DIR'] = str(state_dir / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs  # noqa: E402
-import sessions  # noqa: E402
-import task_stats  # noqa: E402
-import task_store  # noqa: E402
-import tasks  # noqa: E402
-import team_store  # noqa: E402
+import agent_jobs, sessions, task_stats, task_store, tasks, team_store  # noqa: E402
 
 failed = []
 

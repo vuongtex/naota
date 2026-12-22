@@ -1,7 +1,8 @@
-/* Exercise the real Live controller with deterministic browser boundaries. No microphone/network. */
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+/* Drives the actual Live controller, with every browser edge replaced by a predictable fake.
+   Nothing here touches a microphone or the network. */
+const assert = require('node:assert/strict'),
+  fs = require('node:fs'),
+  vm = require('node:vm');
 const source = fs.readFileSync(
   require('node:path').join(__dirname, '../../dashboard/voice-live.js'),
   'utf8',
@@ -418,8 +419,9 @@ const cases = [
   ],
 ];
 let ran = 0;
-// A case that awaits a promise nothing will settle empties the event loop and node exits with code 0, silently: that
-// is how this file stayed green while running none of its cases. Count them, and fail when one never finished.
+// If a case waits on a promise that never resolves, the event loop runs dry and node quits with exit code 0 and no
+// message. That once kept this file green while none of its cases actually ran, so every finished case is counted
+// and the run fails when the count falls short.
 process.on('exit', () => {
   if (ran < cases.length) {
     console.error(`FAIL only ${ran} of ${cases.length} cases finished (one hung)`);

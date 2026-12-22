@@ -10,12 +10,7 @@ it and the authorize request, the code exchange and the refresh must all send it
 no scope parameter. The retired V1 server (https://mcp.asana.com/sse) must not come back."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import urllib.parse
+import asyncio, json, os, sys, tempfile, urllib.parse
 from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-asana-')
@@ -24,9 +19,7 @@ try:
 except Exception:
     pass
 
-import mcp_catalog  # noqa: E402
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
+import mcp_catalog, mcp_store, oauth_mcp  # noqa: E402
 
 _failures = []
 
@@ -119,7 +112,9 @@ record(
 # Part 2: the sign-in flow, run against a fake network.
 class FakeResp:
     def __init__(self, status=200, body=None):
-        self.status_code, self._body, self.headers = status, body or {}, {}
+        self.status_code = status
+        self.headers = {}
+        self._body = body or {}
 
     def json(self):
         return self._body

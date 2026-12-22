@@ -10,20 +10,13 @@ a new one, running-total usage)."""
 
 from _paths import ROOT, main_family_source  # noqa: F401
 
-import asyncio
-import json
-import os
-import sys
-import time
+import asyncio, json, os, sys, time
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-import agy_warm
-import antigravity_cli as agy
-import claude_cli
-import warm_pool
+import agy_warm, antigravity_cli as agy, claude_cli, warm_pool
 
 FAKE = str(Path(__file__).with_name('_fake_agy_stream.py'))
 

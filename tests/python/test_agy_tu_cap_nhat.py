@@ -10,20 +10,11 @@ one difference: this path also runs inside Docker, because `agy` lives in the ho
 user that runs Naota."""
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, subprocess, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agy-upd-')
 
-import agy_update as update_mod  # noqa: E402
-import antigravity_cli  # noqa: E402
-import claude_update  # noqa: E402
-import deploy_info  # noqa: E402
-import main  # noqa: E402
+import agy_update as update_mod, antigravity_cli, claude_update, deploy_info, main  # noqa: E402
 
 _failures = []
 

@@ -19,11 +19,7 @@ clock, a FAKE engine and a FAKE judge (plugged in through the `JudgeAdapter` int
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import tempfile
+import asyncio, json, os, re, tempfile
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,12 +28,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-selfrev-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-selfrev-w-'))
 
-import agent_budget as AB  # noqa: E402
-import agent_ledger as ALG  # noqa: E402
-import agent_lessons as ALS  # noqa: E402
-import agent_pulse as AP  # noqa: E402
-import agent_review as AR  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_budget as AB, agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import agent_pulse as AP, agent_review as AR, resonance_store as RS  # noqa: E402
 
 DAY = 86400.0
 EPOCH = 2_000_000_000.0
@@ -139,9 +131,8 @@ class StubEngine:
     of the request."""
 
     def __init__(self, store):
-        self.store = store
+        self.store, self.calls = store, []
         self.text = '{"changes": []}'
-        self.calls = []
 
     def engine_for(self, key, context_ref, purpose):
         async def run_turn(request):

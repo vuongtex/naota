@@ -1,6 +1,7 @@
-// Swipe to reply in the Team chat uses the main chat's gesture (dashboard/msg-swipe.js) instead of a hand-written copy:
-// the bubble follows the finger, the quote mark shows, vertical moves keep scrolling, a wide code block scrolls itself.
-// Own and assistant messages both reply, as before.
+// The Team chat no longer carries its own swipe-to-reply code: it borrows the gesture of the main chat
+// (dashboard/msg-swipe.js). Pinned here: the bubble tracks the finger and shows the quote marker, an up or down
+// drag still scrolls the list, a wide code block keeps scrolling sideways, and both the owner's and the assistants'
+// messages can still be replied to.
 //
 //     node tests/js/test_team_swipe.js
 'use strict';

@@ -18,18 +18,12 @@ The fake agy in _fake_agy_acp.py speaks the protocol as captured from agy 1.5.15
 
 from _paths import ROOT, main_family_source  # noqa: F401
 
-import asyncio
-import json
-import subprocess
-import sys
-import time
+import asyncio, json, subprocess, sys, time
 from pathlib import Path
 
 import pytest
 
-import agy_acp
-import antigravity_cli
-import warm_pool
+import agy_acp, antigravity_cli, warm_pool
 
 HERE = Path(__file__)
 FAKE_ACP = str(HERE.with_name('_fake_agy_acp.py'))
@@ -464,8 +458,7 @@ def test_a_tripped_tool_turn_is_not_rerun_without_tools(main_mod, monkeypatch):
 
 
 def test_tripped_notice_is_not_a_quota_busy_or_signin_error(main_mod):
-    import aux_engine
-    import localefmt
+    import aux_engine, localefmt
 
     main = main_mod
     for language in ('vi', 'en'):

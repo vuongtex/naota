@@ -1,11 +1,11 @@
-/* Saving on the Partners page: the session reopens after a save, an empty list locks the chat box,
-   and a save that fails says so instead of pretending it went through.
+/* What a save does on the Partners page: the chat session opens again afterwards, the chat box is locked while
+   the list is empty, and a failed save is reported as failed rather than shown as done.
 
        node tests/js/test_workspace_save.js */
-const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const path = require('path');
+const assert = require('assert'),
+  fs = require('fs'),
+  vm = require('vm'),
+  path = require('path');
 
 const repoRoot = path.join(__dirname, '../..');
 const readRepo = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');

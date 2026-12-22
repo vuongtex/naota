@@ -253,9 +253,10 @@ setTimeout(() => {
       ),
     );
 
-    // Soi giao diện A4 (trang Cộng sự): thẻ chat đang nhìn thấy và thẻ ngăn trợ lý (`rsa-card`, có thể đang ẩn, đứng
-    // SAU trong DOM) cùng một mục tiêu. Cho phép trên thẻ chat: thẻ chat phải đầy đủ và mang câu báo kết quả, không bị
-    // thu gọn "xem thẻ mới nhất bên dưới" trong khi câu báo rơi vào thẻ ẩn.
+    // Trang Cộng sự (A4) có hai thẻ cho cùng một mục tiêu: thẻ trong khung chat mà người dùng đang thấy, và thẻ
+    // ở ngăn trợ lý (`rsa-card`, nằm phía sau trong DOM, có khi đang ẩn). Bấm Cho phép trên thẻ chat thì chính thẻ
+    // chat phải hiện đủ và giữ câu báo kết quả; nó không được co lại thành "xem thẻ mới nhất bên dưới" còn câu báo
+    // thì lọt sang thẻ đang ẩn.
     function domEl(cls) {
       const cl = new Set(cls.split(' '));
       return {

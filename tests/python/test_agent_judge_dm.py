@@ -20,17 +20,13 @@ Real temp SQLite stores, a FAKE judge engine.
 
 import asyncio
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import json
-import os
-import re
+import json, os, re
 from dataclasses import dataclass, field
 
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
 from _judge_world import TEMP, check, finish  # noqa: E402
-import agent_judge as AJ  # noqa: E402
-import agent_judge_store as AJS  # noqa: E402
-import agent_ledger as AL  # noqa: E402
+import agent_judge as AJ, agent_judge_store as AJS, agent_ledger as AL  # noqa: E402
 import resonance_store as RS  # noqa: E402
 
 START_CLOCK = 1_800_000_000.0

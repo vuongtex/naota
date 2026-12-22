@@ -2,13 +2,13 @@
 
        node tests/js/test_voice_v2_day_noi.js
 
-   Chỗ hỏng LẶNG LẼ nhất của đợt này: quên cờ `voice` trong khung WS là làn nhanh không bao giờ
-   chạy mà không có lỗi nào; quên bọc onTranscript là Groq không bao giờ được hỏi. Test khoá:
-     1. app.js gửi `voice: _tuGiong`, cờ bật khi đạo diễn commit; nạp cài đặt giọng từ /settings.
-     2. voice.js ghi âm song song khi sttUpload, gửi /stt, bỏ đoạn dở khi mic tắt vì TTS.
-     3. voice-live.js: PCM16 16 kHz lên, phát 24 kHz, interrupted xả hàng đợi, có sendText.
-     4. app.js: chế độ live thì nút mic mở phiên Live, keep-alive không mở Web Speech.
-     5. console.js có thẻ Giọng nói đọc /voice/options và tự lưu section voice; i18n đủ; index.html nạp voice-live.js. */
+   Đợt này có hai cách hỏng mà không ai thấy: khung WS thiếu cờ `voice` thì làn nhanh không bao
+   giờ chạy và cũng chẳng báo lỗi; không bọc onTranscript thì Groq không bao giờ được gọi. Các điểm giữ:
+     1. app.js gửi kèm `voice: _tuGiong`, cờ được bật lúc đạo diễn commit; cài đặt giọng nạp từ /settings.
+     2. voice.js thu âm song song khi có sttUpload, gửi lên /stt, vứt đoạn chưa xong khi mic tắt vì TTS đang đọc.
+     3. voice-live.js đẩy PCM16 16 kHz lên, phát ra 24 kHz, xả hàng đợi khi bị interrupted, có hàm sendText.
+     4. app.js ở chế độ live: nút mic mở phiên Live, còn keep-alive thì không bật Web Speech.
+     5. console.js có thẻ Giọng nói lấy /voice/options và tự lưu section voice; i18n không thiếu khoá; index.html nạp voice-live.js. */
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');

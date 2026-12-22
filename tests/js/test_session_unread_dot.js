@@ -3,8 +3,9 @@
 
        node tests/js/test_session_unread_dot.js
 
-   The helpers that decide "read" run for real here, on a tiny fake page: a chat is read only while it is on a
-   visible screen, each chat is reported once per burst of events, and a read in another tab clears the dot. */
+   On a very small fake page this runs the real code that decides when a chat counts as read. Pinned: only a chat
+   shown on a screen the user can see becomes read; a flurry of events reports each chat a single time; reading
+   it in some other tab also removes the dot. */
 const fs = require('fs');
 const path = require('path');
 const R = path.join(__dirname, '..', '..');

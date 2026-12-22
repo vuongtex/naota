@@ -28,22 +28,14 @@ at the end. So the three remaining levers, by impact:
 
 from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-3db-')
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import compaction  # noqa: E402
-import config as cfg  # noqa: E402
-import context_runtime  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
+import compaction, config as cfg, context_runtime, engine, main  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 

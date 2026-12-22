@@ -11,22 +11,13 @@ port. The process kept running but refused every new connection until someone re
 """
 
 from _paths import ROOT, SERVER  # noqa: F401 - puts server/ on sys.path
-import asyncio
-import contextlib
-import dataclasses
-import inspect
-import io
-import os
-import sys
-import tempfile
-import threading
+import asyncio, contextlib, dataclasses, inspect, io, os, sys, tempfile, threading
 from asyncio import base_events, proactor_events
 from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-accepttest-')
 
-import accept_guard  # noqa: E402
-import grok_cli  # noqa: E402
+import accept_guard, grok_cli  # noqa: E402
 
 failed_labels = []
 
@@ -193,11 +184,11 @@ class FakeProactorLoop:
     def call_later(self, wait, callback):
         self.later.append((wait, callback))
 
-    def is_closed(self):
-        return False
-
     def _make_socket_transport(self, conn, protocol, extra=None, server=None):
         self.served.append(conn)
+
+    def is_closed(self):
+        return False
 
 
 def run_backoff_scenario():

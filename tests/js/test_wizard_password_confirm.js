@@ -1,9 +1,10 @@
-/* Welcome wizard (2026-11-11): the admin password is typed twice, and each box has an eye to read it back.
+/* First-run welcome popup (2026-11-11): the admin password has to be entered twice, and an eye button next to
+   each box shows what was typed.
 
        node tests/js/test_wizard_password_confirm.js
 
-Owner, 11/11/2026: "trong phần popup chào mừng tạo tài khoản em phải cho nhập lại mật khẩu 2 lần và có mắt ấn để mở ra
-xem mật khẩu".
+   Asked for by the owner on 11/11/2026: when the welcome popup creates the account, make the password go in
+   twice and let an eye reveal it.
 */
 'use strict';
 const fs = require('fs');

@@ -2,8 +2,9 @@
 //
 //     python tests/run.py --js resonance_a3_ui -v
 //
-// Hàng phản hồi chỉ có trên tin báo do host ghi (khoá báo cáo outbox:); request mang nonce; bấm lại đúng nút đang
-// sáng gửi `none` (luật của giao diện, API đặt giá trị); khoá từ điển nguyên văn, đủ ở hai thứ tiếng. Hàm thuần.
+// Toàn hàm thuần. Luật được ghim: chỉ tin báo do host viết (khoá báo cáo bắt đầu bằng outbox:) mới có hàng phản hồi;
+// mỗi request kèm nonce; bấm lần nữa vào nút đang sáng thì gửi `none` (giao diện tự quyết, API chỉ ghi giá trị);
+// khoá từ điển giữ đúng chữ và có ở cả hai ngôn ngữ.
 'use strict';
 const fs = require('fs');
 const path = require('path');

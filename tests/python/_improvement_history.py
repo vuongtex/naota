@@ -17,9 +17,7 @@ code. The ids keep the short commit names the tests already use."""
 
 from __future__ import annotations
 
-import hashlib
-import sys
-import types
+import hashlib, sys, types
 from pathlib import Path
 
 FIXTURE_DIR = Path(__file__).with_name('fixtures') / 'improvement_history'

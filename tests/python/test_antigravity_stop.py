@@ -2,17 +2,10 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import os
-import subprocess
-import sys
-import threading
-import time
+import asyncio, os, subprocess, sys, threading, time
 from unittest.mock import patch
 
-import antigravity_cli as agy_mod
-import claude_cli
-import pytest
+import antigravity_cli as agy_mod, claude_cli, pytest
 
 SLEEPER = 'import time; time.sleep(30)'
 

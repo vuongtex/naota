@@ -11,19 +11,11 @@ error result keeps waiting for the process exactly as it did before."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import json
-import subprocess
-import sys
-import threading
-import time
+import asyncio, json, subprocess, sys, threading, time
 from contextlib import ExitStack, suppress
 from unittest.mock import patch
 
-import antigravity_cli as agy_mod
-import claude_cli
-import pytest
-import tien_trinh_nen
+import antigravity_cli as agy_mod, claude_cli, pytest, tien_trinh_nen
 
 
 def step_update(index, state, step_type, **fields):
@@ -154,8 +146,7 @@ def _force_kill(pid):
     if sys.platform == 'win32':
         subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True)
         return
-    import os
-    import signal
+    import os, signal
 
     with suppress(OSError):
         os.kill(pid, signal.SIGKILL)

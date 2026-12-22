@@ -10,18 +10,14 @@ model, and an assistant that no longer exists, or one left on "Default" with no 
 stays on the background model as before."""
 
 import _paths  # noqa: F401  (adds server/ to sys.path)
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bg-assistant-'))
 
 import pytest  # noqa: E402
 
-import reminders  # noqa: E402
-import self_improve  # noqa: E402
-import verify_rubric  # noqa: E402
+import reminders, self_improve, verify_rubric  # noqa: E402
 
 MINH_SPEC = {'provider': 'openai-oauth', 'model': 'gpt-5.5', 'reasoning': 'low'}
 KNOWN_ASSISTANTS = ('minh', 'lan')
@@ -34,8 +30,7 @@ class StubEngine:
     model = None
 
     def __init__(self, system_prompt='', **_options):
-        self.system_prompt = system_prompt
-        self.via = None
+        self.via, self.system_prompt = None, system_prompt
 
     def is_available(self):
         return True

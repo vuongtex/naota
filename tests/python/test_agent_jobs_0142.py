@@ -8,9 +8,7 @@ model.
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
-import os
-import time
-import tempfile
+import os, time, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-jobs-')
@@ -23,21 +21,18 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh'), ('hoa', 'Hoa')):
         newline='\n',
     )
 
-import main  # noqa: E402
-import agent_jobs  # noqa: E402
+import main, agent_jobs  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 fails = []
 
 
 def check(name, cond, extra=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (f'  {str(extra)[:500]}' if extra and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    print('FAIL ' + name + (f'  {str(extra)[:500]}' if extra else ''))
+    fails.append(name)
 
 
 api = main._TEAM_API

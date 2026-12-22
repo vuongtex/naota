@@ -14,11 +14,7 @@ under the avatar's own name and served at `/avatars/full/<name>`. Guarded here:
 """
 
 import _paths  # noqa: F401  (adds server/ to sys.path)
-import contextlib
-import io
-import os
-import sys
-import tempfile
+import contextlib, io, os, sys, tempfile
 
 state_dir = tempfile.mkdtemp(prefix='naota-avatar-full-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
@@ -111,9 +107,9 @@ check(
 )
 
 # ---- 3 and 4: the routes, mounted on a bare app (none of the real app's jobs or engines) ----
-import main  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
 
 app = FastAPI()
 app.post('/avatars/upload')(main.avatar_upload_post)

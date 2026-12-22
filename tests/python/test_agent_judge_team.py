@@ -2,16 +2,19 @@
 
     python tests/run.py agent_judge_team -v
 
-Kho SQLite tạm thật, bộ chạy nhóm thật, engine lượt nhóm và engine phán xử đều GIẢ (không có đường tới model thật).
-- Lời gọi trực tiếp đi đường trả lời, không qua phán xử, ghi `address=certain`; không nằm trong prompt của lô.
-- Cổng code: không tín hiệu thì `silent`/`no_signal` không model; có tín hiệu thì vào lô.
-- MỘT lô (một lời gọi engine, một dòng `agent_calls` purpose `judge_batch`, agent_key rỗng, obligation 0, counted 1) mỗi tin;
-  mỗi quyết định trỏ `ledger_ref` về dòng đó.
-- K: điểm cao nhất tự lên tiếng (lượt `member_volunteer`, tự phát trong sổ lượt), không round-robin; K = 0 tắt.
-- Hồ sơ riêng từng agent (hăng hái khác nhau ra ngưỡng khác nhau).
-- Lỗi phán xử (lỗi engine, hết giờ, JSON sai, engine chưa sẵn sàng): ứng viên `silent` có lý do, lời gọi trực tiếp vẫn được
-  trả lời.
-- Trần `judge_daily`, trần chung của máy chủ, chế độ khi Cộng hưởng tắt (lọc code + lô / chỉ lọc code).
+Kho SQLite tạm và bộ chạy nhóm đều là đồ thật; engine trả lời lượt nhóm và engine phán xử là bản GIẢ, nên không có
+đường nào chạm tới model thật. Những điều được kiểm:
+- Tin gọi thẳng một agent đi luôn đường trả lời, không qua phán xử, sổ ghi `address=certain`, và agent ấy không có mặt
+  trong prompt của lô.
+- Cổng lọc bằng code: tin không có tín hiệu nào ra `silent`/`no_signal` mà không tốn lời gọi model; có tín hiệu mới vào lô.
+- Mỗi tin đúng MỘT lô: một lần gọi engine, một dòng `agent_calls` với purpose `judge_batch`, agent_key để trống,
+  obligation 0, counted 1; quyết định nào cũng có `ledger_ref` trỏ về dòng ấy.
+- K: các agent điểm cao nhất được tự lên tiếng (lượt `member_volunteer`, sổ lượt ghi là tự phát), không chia vòng tròn;
+  đặt K = 0 là tắt hẳn.
+- Mỗi agent một hồ sơ: độ hăng hái khác nhau thì ngưỡng khác nhau.
+- Phán xử hỏng (engine lỗi, quá giờ, JSON sai, engine chưa sẵn sàng): ứng viên thành `silent` kèm lý do, còn tin gọi
+  thẳng vẫn có câu trả lời.
+- Trần `judge_daily`, trần chung của cả máy chủ, và cách chạy khi Cộng hưởng tắt (lọc code cộng lô, hoặc chỉ lọc code).
 """
 
 import os

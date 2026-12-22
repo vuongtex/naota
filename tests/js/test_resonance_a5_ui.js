@@ -2,8 +2,9 @@
 //
 //     python tests/run.py --js resonance_a5_ui -v
 //
-// Hàm thuần chạy dưới node: ô chọn chỉ liệt kê trợ lý đã bật Cộng hưởng (không theo tag), dòng đội theo dữ liệu
-// `team` của goal view, hai nút của chủ dự án (Bật lại người review, Bỏ yêu cầu review) và request chúng gửi.
+// Gọi hàm thuần dưới node. Ghim: ô chọn chỉ đưa ra những trợ lý đã bật Cộng hưởng (tag không quyết định);
+// dòng đội đọc từ trường `team` của goal view; chủ dự án có hai nút, Bật lại người review và Bỏ yêu cầu review,
+// cùng request mà mỗi nút gửi đi.
 'use strict';
 const fs = require('fs');
 const path = require('path');

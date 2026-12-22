@@ -11,16 +11,13 @@ Runs on the real task store and the real Kanban router; no model is involved.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import inspect
-import tempfile
+import inspect, tempfile
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import agent_jobs
-import task_store
-import tasks
+import agent_jobs, task_store, tasks
 from tasks import TasksDeps, TasksFeature
 
 failing = []

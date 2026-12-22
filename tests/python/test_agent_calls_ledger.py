@@ -12,11 +12,7 @@ team runner with a FAKE engine (no model is ever called). Cases:
 - upgrade history, wake-reason claiming and release."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import threading
-import time
+import asyncio, os, tempfile, threading, time
 from contextlib import closing
 from pathlib import Path
 
@@ -24,12 +20,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-calls-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-agent-calls-w-'))
 
-import agent_ledger as ledger_mod  # noqa: E402
-import resonance_store as store_mod  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import agent_ledger as ledger_mod, resonance_store as store_mod, sessions, task_store  # noqa: E402
+import team_runner as TR, team_store  # noqa: E402
 
 fails = []
 
@@ -955,10 +947,12 @@ record(
     (rep_o, ledger_mod.CallLedger(gs_o).rows()),
 )
 gs_o2 = store_mod.GoalStore(d2 / 'resonance.sqlite3')
-with closing(gs_o2._conn()) as c:
-    m1 = c.execute("SELECT value FROM ceiling_state WHERE name='t2_migrated_at'").fetchone()[0]
-with closing(gs_o._conn()) as c:
-    m0 = c.execute("SELECT value FROM ceiling_state WHERE name='t2_migrated_at'").fetchone()[0]
+_stamps = []
+for _store in (gs_o2, gs_o):
+    with closing(_store._conn()) as c:
+        _row = c.execute("SELECT value FROM ceiling_state WHERE name='t2_migrated_at'").fetchone()
+    _stamps.append(_row[0])
+m1, m0 = _stamps
 record('mốc t2_migrated_at ghi một lần, mở lại kho không ghi đè', m0 == m1)
 ceiling(None)
 

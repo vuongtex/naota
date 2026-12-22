@@ -2,9 +2,9 @@
 
        node tests/js/test_usage_theo_gio.js
 
-   Số đúng hay sai do tests/python/test_muc_dung_theo_gio.py canh. Ở đây canh mấy chỗ dễ đứt
-   im lặng: quên gọi /usage/theo-gio thì cả phần không hiện mà không báo lỗi gì; thiếu khoá từ
-   điển thì màn hình in nguyên mã khoá. */
+   Còn con số có đúng không thì tests/python/test_muc_dung_theo_gio.py lo. File này giữ những
+   chỗ hỏng mà không ai hay: không gọi /usage/theo-gio là cả phần biến mất, chẳng có lỗi nào;
+   thiếu một khoá từ điển là màn hình hiện nguyên tên khoá. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');

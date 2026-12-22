@@ -2,16 +2,16 @@
 
        node tests/js/test_tasks_partners_draw_once.js
 
-   Owner: "Tối ưu tiếp trang Nhiệm vụ và Cộng sự". Measured in a real browser on a phone-speed CPU (4x slower), 170 tasks
-   and 28 assistants, the bundle and minifier on:
-   - Tasks drew its whole list (340 KB of HTML) twice on every opening, again on every poll (every 30 s, every 5 s
-     while a task runs) and on every letter typed in the search box, and built the wide and the phone layout each time:
-     0.45 s blocked per opening, a 0.37 s freeze per poll with nothing new;
-   - Partners drew the list of assistants five times per opening (the list, the default choice, then the Auto state,
-     the job counts and the unread marks) and measured every card's tags after each one: 260 layouts.
-   After: 0.08 s blocked for Tasks on a wide screen and none on a phone, no freeze on a poll with nothing new, one draw
-   and 66 layouts for Partners. The checks in a real browser (drawing, polling, ticking, search, resizing, choosing an
-   assistant, the Auto switch) are listed in the pull request; here the rules that make it so are pinned. */
+   The owner asked to keep speeding up the Tasks and Partners pages. Test bed: a real browser, CPU slowed 4x to phone
+   speed, 170 tasks, 28 assistants, bundle and minifier switched on. What was found:
+   - Tasks rebuilt its full list (about 340 KB of HTML) twice per opening, once more on each poll (30 s apart, 5 s
+     while something runs) and once per key pressed in search, each time making both the wide and the phone layout.
+     Cost: 0.45 s of blocked page per opening and a 0.37 s stall on a poll that brought nothing new.
+   - Partners painted its assistant list five times per opening (list, default pick, Auto state, job counts, unread
+     marks), measuring the tags of every card after each paint: 260 layouts in total.
+   Afterwards Tasks blocks for 0.08 s on a wide screen and not at all on a phone, an empty poll no longer stalls, and
+   Partners paints once with 66 layouts. The browser checks (draw, poll, tick, search, resize, pick an assistant,
+   Auto switch) are written up in the pull request; this file pins the code rules behind those numbers. */
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');

@@ -2,8 +2,8 @@
 //
 //     node tests/js/test_team_approval_reply.js
 //
-// The owner: "anh thấy cần phải trả lời được lại các yêu cầu này chứ không chỉ duyệt hoặc không duyệt ... rất nhiều lúc
-// anh muốn hỏi rõ về phần yêu cầu duyệt và muốn chỉnh sửa thì nó rất khó với việc fix cứng như này".
+// Why: with only Approve and Reject the owner could not ask what a request really meant or ask for a change, so
+// the card now takes a written reply as well.
 'use strict';
 const fs = require('fs');
 const path = require('path');

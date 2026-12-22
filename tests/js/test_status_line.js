@@ -3,13 +3,14 @@
        node tests/js/test_status_line.js
 
    the empty middle of the header becomes a status line like a phone's. Background work fills it,
-   a new notice slides over it (text only), an appointment about to start counts down on it. What this pins:
-     - which inbox items slide down (rule 1: unread and not filtered; rule 2: not the chat on screen; each judged once);
-     - three or more at once become one line (rule 3);
-     - the countdown picks the soonest appointment not started yet and rounds minutes up;
-     - the wiring: the line sits in the header, the pill is no longer above the composer, status-line.js loads lazily
-       and learns the inbox it missed, a reminder from "Mine" opens its task on the Tasks page;
-     - the words exist in both languages, with no long dash. */
+   a fresh notice slides across it as plain text, and an appointment that is close counts down there. Checked:
+     1. which inbox items get to slide in: unread and not filtered out (rule 1), not about the chat already on screen
+        (rule 2), and every item is decided only once;
+     2. rule 3: when three or more arrive together they fold into a single line;
+     3. the countdown takes the nearest appointment that has not begun and rounds the minutes upward;
+     4. wiring: the line lives in the header and the old pill above the composer is gone; status-line.js is loaded
+        lazily and catches up on inbox items it was not there for; a reminder under "Mine" opens its task on Tasks;
+     5. every phrase exists in both languages and none uses a long dash. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');

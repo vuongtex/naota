@@ -14,11 +14,7 @@ Guarded here:
 """
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
-import contextlib
-import io
-import os
-import sys
-import tempfile
+import contextlib, io, os, sys, tempfile
 
 state_dir = tempfile.mkdtemp(prefix='naota-avatar-up-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
@@ -27,8 +23,7 @@ os.environ['NAOTA_SESSIONS_DB'] = os.path.join(state_dir, 'sessions.db')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import avatar_upload  # noqa: E402
-import agent_avatar  # noqa: E402
+import avatar_upload, agent_avatar  # noqa: E402
 
 failed = []
 
@@ -128,9 +123,9 @@ check(
 )
 
 # ---- 4 and 5: the real routes on a bare app (no background jobs or engines) ----
-import main  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
 
 app = FastAPI()
 app.post('/avatars/upload')(main.avatar_upload_post)

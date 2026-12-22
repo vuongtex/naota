@@ -19,12 +19,7 @@ checks:
      brain."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-anhcodex-'))
