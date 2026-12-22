@@ -43,10 +43,10 @@ def record_swap(cli, **kw):
 
 
 class FakeCodex:
+    """Codex CLI stand-in: keeps the model and tag it was built with, plus the fast tier."""
+
     def __init__(self, cwd=None, tag=None, model=None, instructions=None):
-        self.model = model
-        self.tag = tag
-        self.extra_config = ['service_tier="fast"']
+        vars(self).update(model=model, tag=tag, extra_config=['service_tier="fast"'])
 
 
 settings = {'model': {'main': {}}}

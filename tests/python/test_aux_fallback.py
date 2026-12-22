@@ -28,22 +28,21 @@ class ScriptedEngine:
 
     def __init__(self, events=None, available=True, raise_exc=None, provider=None):
         self.events = list(events or [])
-        self.available = available
-        self.raise_exc = raise_exc
-        self.ran = 0
-        self.session_id = None
-        if provider:
+        self.available, self.raise_exc = available, raise_exc
+        # `ran` counts query() calls; the chain must leave a healthy spare at zero.
+        self.ran, self.session_id = 0, None
+        if provider:  # only some links name a provider; absent means "not OpenRouter"
             self.provider = provider
-
-    def is_available(self):
-        return self.available
 
     def reset_session(self):
         self.session_id = None
 
+    def is_available(self):
+        return self.available
+
     async def query(self, _prompt):
         self.ran += 1
-        if self.raise_exc:
+        if self.raise_exc is not None:
             raise self.raise_exc
         for event in self.events:
             yield event

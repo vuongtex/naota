@@ -19,10 +19,12 @@ thì nó lại thường bị sai". No network here, every model is a fake. What
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import random
 import tempfile
 import time
+import types
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-speed-'))
 
@@ -218,34 +220,28 @@ check(
 
 
 # An answer cut at the token limit is rejected.
-class CannedResponse:
-    def __init__(self, data):
-        self._data = data
-
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return self._data
+def canned_response(payload):
+    """Just enough of an httpx.Response: no HTTP error, and `payload` as the parsed JSON."""
+    return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload)
 
 
-class CannedHttpClient:
-    """httpx.AsyncClient stand-in: replies with `answer`, remembers the JSON it was sent."""
+class CannedHttpClient(contextlib.AbstractAsyncContextManager):
+    """httpx.AsyncClient stand-in: replies with `answer`, remembers the JSON it was sent.
+
+    `async with` returns the client itself (inherited __aenter__)."""
 
     answer = None
+    sent = None
 
-    def __init__(self, *a, **k):
-        pass
+    def __init__(self, *_args, **_kwargs):
+        super().__init__()
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        return False
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
 
     async def post(self, url, json=None, headers=None):
-        CannedHttpClient.sent = json
-        return CannedResponse(CannedHttpClient.answer)
+        type(self).sent = json
+        return canned_response(type(self).answer)
 
 
 def completion(content, finish_reason):

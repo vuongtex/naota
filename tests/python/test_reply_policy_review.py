@@ -11,10 +11,8 @@ import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-review-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_reply_policy as rp  # noqa: E402
 import chatbot_reply_policy_review as rv  # noqa: E402
@@ -41,41 +39,50 @@ CFG = {'id': 'A', 'name': 'Naota An'}
 def dec(
     bot, text, *, ts, verdict='silent', code='judge_silent', label=None, chat='g1', level='none'
 ):
-    i = st.log_decision(
-        {
-            'bot_id': bot,
-            'chat_id': chat,
-            'ts': ts,
-            'text': text,
-            'sender': 'Khách',
-            'verdict': verdict,
-            'candidate': code != 'addressed_other',
-            'silence_code': code if verdict == 'silent' else '',
-            'address_level': level,
-            'signals': {'question_score': 0.7},
-            'reason': 'r',
-            'score': 0.4,
-            'threshold': 0.6,
-        },
-        ts,
-    )
+    """Log one bot decision at `ts`; with `label`, the owner also marks it right after."""
+    row = {
+        'bot_id': bot,
+        'chat_id': chat,
+        'ts': ts,
+        'text': text,
+        'sender': 'Khách',
+        'verdict': verdict,
+        'candidate': code != 'addressed_other',
+        'silence_code': code if verdict == 'silent' else '',
+        'address_level': level,
+        'signals': {'question_score': 0.7},
+        'reason': 'r',
+        'score': 0.4,
+        'threshold': 0.6,
+    }
+    decision_id = st.log_decision(row, ts)
     if label:
-        st.force_label(i, label, 1.0, ts + 60)
-    return i
+        st.force_label(decision_id, label, 1.0, ts + 60)
+    return decision_id
+
+
+prompts_seen = []  # every prompt a fake reviewer was given, oldest first
 
 
 def fake(payload):
+    """A reviewer model that answers `payload`: text as is, a dict as JSON, an exception raised."""
+    if isinstance(payload, Exception):
+        answer = None
+    elif isinstance(payload, str):
+        answer = payload
+    else:
+        answer = json.dumps(payload, ensure_ascii=False)
+
     async def ask(prompt):
-        fake.last_prompt = prompt
-        if isinstance(payload, Exception):
+        prompts_seen.append(prompt)
+        if answer is None:
             raise payload
-        return payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+        return answer
 
     return ask
 
 
-def run(coro):
-    return asyncio.run(coro)
+run = asyncio.run
 
 
 # ---- nothing to review on an empty store ----
@@ -161,7 +168,7 @@ check('review time recorded', st.get_review_ts('A') == NOW)
 check('not due again right after', rv.due_bots(st, NOW + H) == [])
 check(
     'prompt fences chat and forbids obeying it',
-    '<chat_data>' in fake.last_prompt and 'bỏ qua' in fake.last_prompt,
+    '<chat_data>' in prompts_seen[-1] and 'bỏ qua' in prompts_seen[-1],
 )
 msg = rv.review_message(res)
 check('owner message lists the changes and how to undo', '2' in msg and res['review_id'] in msg)

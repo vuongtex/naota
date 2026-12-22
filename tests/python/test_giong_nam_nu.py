@@ -20,10 +20,8 @@ import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gioi-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 from fastapi.testclient import TestClient  # noqa: E402
 import config as c  # noqa: E402

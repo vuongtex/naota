@@ -31,10 +31,8 @@ import tempfile
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tkkn-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-tkkn-brains-')
 
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import config as cfgmod  # noqa: E402
 import fast_path_runtime  # noqa: E402

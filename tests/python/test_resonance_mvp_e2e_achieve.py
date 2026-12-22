@@ -49,12 +49,13 @@ import tempfile
 import time
 from pathlib import Path
 
-MODE = os.environ.get("NAOTA_RESONANCE_E2E_ACHIEVE", "").strip().lower()
-if MODE not in {"dry", "real"}:
+_RUN_MODES = {"dry": False, "real": True}  # mode -> does it call the real engine?
+MODE = (os.environ.get("NAOTA_RESONANCE_E2E_ACHIEVE") or "").strip().lower()
+if MODE not in _RUN_MODES:
     print("pilot achieve: bỏ qua (đặt NAOTA_RESONANCE_E2E_ACHIEVE=dry hoặc real để chạy)")
     print("\nOK")
     sys.exit(0)
-REAL = MODE == "real"
+REAL = _RUN_MODES[MODE]
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))

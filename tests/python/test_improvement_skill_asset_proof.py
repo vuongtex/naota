@@ -8,16 +8,18 @@ session counts as a proof. Everything here is synthetic; no SDK or model runs.
 from _paths import ROOT, SERVER  # noqa: F401
 
 import copy
-import importlib.util
 import unittest
 
 from improvement_skill_asset_broker import SkillAssetBroker
 from improvement_store import _hash, _json
 import test_improvement_skill_asset_broker as fixtures
 
-if importlib.util.find_spec('improvement_skill_asset_proof'):
+# A missing correlator module is reported by the first test, not as an import crash of the file.
+try:
     from improvement_skill_asset_proof import correlate_asset_reads
-else:
+except ModuleNotFoundError as missing:
+    if missing.name != 'improvement_skill_asset_proof':
+        raise
     correlate_asset_reads = None
 
 ASSET_TOOL = 'mcp__skill__skill_asset_read'

@@ -34,10 +34,8 @@ import tempfile
 STATE_DIR = tempfile.mkdtemp(prefix='naota-ngoaile-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402

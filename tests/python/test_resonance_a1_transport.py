@@ -38,9 +38,11 @@ import resonance_store as RS  # noqa: E402
 import turn_context  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
-RA.preapprove()  # A4: chủ dự án duyệt phạm vi ngay khi lập (D1), xem _resonance_agent.preapprove
 from chat_runtime import ChatRuntime  # noqa: E402
 from fastapi import WebSocketDisconnect  # noqa: E402
+
+# A4: the owner approves a goal's scope the moment it is set (D1); see _resonance_agent.preapprove.
+RA.preapprove()
 
 failures = []
 
@@ -156,26 +158,26 @@ class FakeProviderClient:
 
 
 class FakeSocket:
+    """A client that sends one frame and then hangs up; keeps every frame the server sends."""
+
     cookies = {}
 
     def __init__(self, payload):
-        self._pending = json.dumps(payload)
+        self.inbox = [json.dumps(payload)]
         self.sent = []
 
-    async def accept(self):
-        pass
+    async def _ignore(self, *args, **kwargs):
+        return None
 
-    async def close(self, code=None):
-        pass
+    accept = close = _ignore
+
+    async def receive_text(self):
+        if not self.inbox:
+            raise WebSocketDisconnect()
+        return self.inbox.pop(0)
 
     async def send_text(self, value):
         self.sent.append(json.loads(value))
-
-    async def receive_text(self):
-        if self._pending is None:
-            raise WebSocketDisconnect()
-        frame, self._pending = self._pending, None
-        return frame
 
 
 async def return_none(*args, **kwargs):

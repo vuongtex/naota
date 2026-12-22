@@ -618,13 +618,14 @@ class OperationRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(recovery['cleaned'], 1)
 
     async def _production_isolation(self, mode, *, semantic=False):
-        if semantic:
-            self._select_reviewer()
         import agent_lessons
         import learn
         import sessions
         from task_store import TaskStore
 
+        # The semantic variant swaps the proposer for a real reviewer before anything is stored.
+        if semantic:
+            self._select_reviewer()
         scratch_dir = self.f.store.path.parent
         session_store = sessions.SessionStore(scratch_dir / 'role-isolation-sessions.db')
         task_store = TaskStore(scratch_dir / 'role-isolation-jobs.db')

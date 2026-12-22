@@ -25,11 +25,19 @@ function check(name, passed, detail) {
 }
 
 const noClasses = () => ({ add() {}, remove() {}, contains: () => false });
+// The DOM surface the module may touch on a node but this test never looks at.
+const inertNode = () => ({
+  classList: noClasses(),
+  style: {},
+  querySelectorAll: () => [],
+  addEventListener() {},
+});
 
 // An element of the modal, built from what the current modal HTML says about that id.
 function modalElement(id, html) {
   const pressed = html.match(new RegExp('id="' + id + '"[^>]*aria-pressed="(\\w+)"'));
   return {
+    ...inertNode(),
     id,
     onclick: null,
     onchange: null,
@@ -38,17 +46,14 @@ function modalElement(id, html) {
     _pressed: pressed ? pressed[1] : 'false',
     disabled: new RegExp('id="' + id + '"[^>]*\\sdisabled[\\s>]').test(html),
     focus() {},
+    appendChild() {},
+    // Only aria-pressed is tracked: it is the state the Replace switch reads back.
     setAttribute(name, value) {
       if (name === 'aria-pressed') this._pressed = value;
     },
     getAttribute(name) {
       return name === 'aria-pressed' ? this._pressed : null;
     },
-    classList: noClasses(),
-    querySelectorAll: () => [],
-    addEventListener() {},
-    appendChild() {},
-    style: {},
   };
 }
 
@@ -57,9 +62,11 @@ function modalElement(id, html) {
 function makeDocument() {
   const handedOut = new Map();
   const modal = {
+    ...inertNode(),
     id: 'packModal',
     className: '',
     onclick: null,
+    querySelector: () => null,
     _html: '',
     set innerHTML(html) {
       this._html = html;
@@ -68,11 +75,6 @@ function makeDocument() {
     get innerHTML() {
       return this._html;
     },
-    classList: noClasses(),
-    querySelectorAll: () => [],
-    querySelector: () => null,
-    addEventListener() {},
-    style: {},
   };
   const doc = {
     getElementById(id) {

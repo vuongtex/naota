@@ -26,10 +26,8 @@ import urllib.robotparser
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botshield-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-botshield-brains-')
 os.environ.pop('NAOTA_BLOCK_BOTS', None)
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 from starlette.applications import Starlette  # noqa: E402
 from starlette.responses import PlainTextResponse, StreamingResponse  # noqa: E402

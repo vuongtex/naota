@@ -27,10 +27,8 @@ import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-priv-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import bot_private_reply as bpr  # noqa: E402
 import channel_accounts  # noqa: E402
