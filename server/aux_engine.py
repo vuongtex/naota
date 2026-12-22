@@ -1642,6 +1642,7 @@ def _make_text_only(link) -> bool:
     import grok_cli
 
     if isinstance(link, grok_cli.GrokCLI):
+        link.text_only = True
         grok_cli.ghi_mcp_settings(link.cwd, None)
         return True
     return False
@@ -1660,8 +1661,8 @@ def strip_tools(engine, base):
     - Codex: `claude_cli.codex_text_only` removes the `-p` profile (home of the hub entry), sets
       `mcp_servers={}`, turns off its shell, web and file tools and uses a read-only sandbox.
       Wiping only the MCP used to leave a judge turn on Codex with a shell.
-    - Grok: its MCP file sits in the working directory (the empty sandbox folder), so the hub entry
-      is removed there.
+    - Grok: `text_only` denies every tool class, native ones included, runs in an empty folder and
+      stops at any tool event (`grok_text_only`); the hub entry of the working folder goes too.
     - Antigravity (`agy`) and anything unknown: dropped. `agy` reads MCP servers from a shared HOME
       file that also serves the owner's chats, so the hub cannot be removed for one turn.
 

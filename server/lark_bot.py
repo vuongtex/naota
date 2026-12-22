@@ -655,6 +655,12 @@ class LarkBot(HangLuot):
                 ),
             )
             return
+        notice = self._stranger_notice(meta)
+        if notice is not None:
+            if notice:
+                self._reply_to[chat] = meta['message_id'] if group else None
+                await self._send(client, chat, notice)
+            return
         if self.giau_trang_thai:
             await self._resolve_names(client, meta)
         said = await self.message_text(client, event.get('message') or {}, meta)

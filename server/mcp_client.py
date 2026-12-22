@@ -1580,7 +1580,12 @@ def _add_connection_tools(catalog, conn, conn_spec, tools):
             namespace,
             name,
             tool,
-            {'spec': conn_spec, 'tool': name, 'conn': _route_conn(conn, namespace)},
+            {
+                'spec': conn_spec,
+                'tool': name,
+                'conn': _route_conn(conn, namespace),
+                'hints': tool.get('annotations') or {},
+            },
             {
                 'conn_id': conn['id'],
                 'connector_id': conn.get('connector_id', 'custom'),

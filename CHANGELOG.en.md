@@ -4,6 +4,27 @@
 
 NAOTA release history. Newest first.
 
+## [1.174.1] - 2026-12-23
+### Security
+- **A Gmail connection at Drafts only can no longer send real mail.** Sending, replying, forwarding, trashing and marking spam now run only at Can do everything. The text on the Gmail card is corrected too.
+- **Google Ads at View only can no longer change negative keywords.** Any tool Google adds later also needs Can do everything until NAOTA has checked it.
+- **Google Keep, Search Console, NotebookLM, Google Sheets and Google Workspace were checked tool by tool** against their makers' own lists. Removing a site from Search Console, replacing a whole Keep list, publishing a Google Form and scheduling Apps Script now need Can do everything.
+- **A tool NAOTA does not know is no longer treated as read-only.** That goes for every connection, including the ones you add yourself.
+- **A tool with a word like send, reply, delete, pay or publish in its name always needs Can do everything**, unless NAOTA has checked that very tool.
+- **Slack, WhatsApp, Discord, Lark and your own Zalo bot turn strangers away at the door.** Commands, files and voice notes from someone you have not allowed are never read. They only get a code for you to approve.
+- **Every chat keeps a folder of its own.** Deleting a chat cannot touch any other NAOTA data.
+- **Customer bots on Grok Build answer in text only**, except bots you gave Full power. At every other level Grok cannot open files, run commands or use the web on your machine.
+- **When Grok on your machine is too old, bots move to another connected model by themselves**, and your inbox asks you to update Grok. With no other model connected, customers get no answer until you do.
+- **An HTML preview only takes pictures, sound, fonts, CSS and JS** from the same top folder as the page or from the attachments folder. A page someone else sent you gets none of your files. A line above the preview names whatever was left out. Share links of pages in inbox or memory follow the same rule: if the page is yours, move it to another folder and share it again.
+
+### Improved
+- **When a level blocks something, NAOTA says exactly where to change it:** the Connections page, click the account name, choose Edit access.
+
+### You may have to click once
+- **To let NAOTA send real Gmail mail**: raise the Gmail connection to Can do everything. The same goes for changing Google Ads negative keywords.
+- **A connection you added yourself is at View only and no longer reads data**: raise it to Drafts only. If a background job or customer bot at the read-only level needs data from it, raise that job or bot.
+- **A connection from the Store says it may not read**: update that pack in the Store first. Raise its level only if that does not help.
+
 ## [1.174.0] - 2026-12-22
 ### Added
 - **Switch each built-in bot rule on or off.** The bot form has a new "Rules the bot always follows" part: reply in the customer's language, stay out of private chats on personal Zalo, stay out of group small talk, tell you when a customer needs a person, send pictures, split long replies, react with emoji... Every rule is on by default, so existing bots work as before.

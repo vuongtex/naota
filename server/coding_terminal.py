@@ -526,12 +526,23 @@ _EXIT_MEANINGS = {
 # Session state on disk
 # --------------------------------------------------------------------------------------------
 def _safe_sid(sid: str) -> str:
+    """One session's folder name. Existing folders keep theirs; only a name with a leading dot gets a
+    "_" before it, because "." and ".." are not names of a folder of their own."""
     fallback = 'khong-phien'
-    return re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
+    name = re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
+    return ('_' + name)[:80] if name.startswith('.') else name
+
+
+def _own_folder(sid: str) -> Path:
+    """The session's folder, checked to sit directly inside THU_MUC before anyone writes or deletes."""
+    folder = THU_MUC / _safe_sid(sid)
+    if folder.resolve().parent != THU_MUC.resolve():
+        raise ValueError(f'not a session folder: {sid!r}')
+    return folder
 
 
 def thu_muc_phien(sid: str) -> Path:
-    folder = THU_MUC / _safe_sid(sid)
+    folder = _own_folder(sid)
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
@@ -1196,7 +1207,7 @@ def don_phien(sid: str) -> None:
         with _JOBS_LOCK:
             _NEN.pop(job.id, None)
     try:
-        shutil.rmtree(THU_MUC / _safe_sid(sid), ignore_errors=True)
+        shutil.rmtree(_own_folder(sid), ignore_errors=True)
     except Exception:
         pass
 

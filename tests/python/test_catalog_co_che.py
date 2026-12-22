@@ -237,7 +237,7 @@ check(
 # Part 4: permission classes. The most important safety rule of the whole
 # connector layer: put a money-spending or data-deleting tool in the ordinary
 # write group by mistake, and the Draft-write level can run it on its own. Two
-# ways in: `tool_meta` DECLARED by the connector (wins), and a heuristic on the
+# ways in: `tool_meta` DECLARED by the connector, and a floor by whole words in the
 # tool name (covering servers that expose hundreds of tools the catalog cannot
 # list).
 PERMISSION_TEMPLATE = {
@@ -265,26 +265,12 @@ for tool, expected in EXPECTED_CLASSES.items():
     actual = mc.classify(PERMISSION_TEMPLATE, tool)
     check('classify ' + tool + ' -> ' + expected, actual == expected, actual)
 
-# A tool NOT declared in tool_meta falls to the name heuristic: signs of writing
-# mean "write", anything else "read". NO branch guesses "danger" on its own, and
-# that is the single most important thing to know about this layer: the DANGER
-# level only exists when the connector DECLARES it. A server exposing hundreds of
-# tools (Hostinger has over 330) mixes delete and spend tools in, and if the
-# template forgets to declare them they drop to ordinary write, which the Draft
-# level can run. Most templates live in the store repo, so the "is everything
-# declared" check belongs to `tools/kiem-tra.py` there. Here exactly one thing is
-# pinned: what the default behaviour is, so every reader knows they rely on the
-# declaration and not on magic.
+# A tool NOT declared in tool_meta is never a read: it is a write, or danger when its name holds a
+# word such as delete or send (mcp_catalog.DANGER_WORDS). More in test_connector_permission_floor.py.
 unknown_delete = mc.classify(PERMISSION_TEMPLATE, 'delete_dns_record')
-check(
-    'an unknown tool with signs of writing -> write (does NOT become danger by itself)',
-    unknown_delete == 'write',
-    unknown_delete,
-)
-check(
-    'an unknown tool with no signs -> read',
-    mc.classify(PERMISSION_TEMPLATE, 'list_domains') == 'read',
-)
+check('an unknown tool that deletes -> danger', unknown_delete == 'danger', unknown_delete)
+for name in ('list_domains', 'update_domain'):
+    check(f'an unknown {name} -> write', mc.classify(PERMISSION_TEMPLATE, name) == 'write')
 
 # Declaring by GLOB is the only way to cover hundreds of tools. Hostinger relies
 # on it entirely (`DNS_delete*V1`), so breaking it would fail silently on a large

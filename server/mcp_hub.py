@@ -625,6 +625,7 @@ def _guard(ent: dict, fn, mode):
     connector = mcp_catalog.with_server_read_only(
         mcp_catalog.get(conn.get('connector_id')), {'url': server_url}
     )
+    connector = mcp_catalog.with_server_hints(connector, ent.get('hints'))
 
     def _direct(call_args):
         return mcp_client.call_route({fn: {'spec': ent['spec'], 'tool': tool}}, fn, call_args)
@@ -661,7 +662,10 @@ def _guard(ent: dict, fn, mode):
             _audit_append(_audit_record(conn, tool, mode, cls, False, 0, why[:200], args))
             return 'ERROR: ' + why
         started = time.time()
-        if cls == 'read':
+        # Allowed by now. A tool nobody described is a write to the check above, but one that reads
+        # by its name must stay repeatable in a background job and not mark the turn as having acted.
+        only_reads = cls == 'read' or mcp_catalog.reads_by_name(connector, tool, args)
+        if only_reads:
             outcome = await _send(args)
         else:
             # outside action: mark the turn (turn_ledger), act once (once_ledger), note deliveries
@@ -677,7 +681,7 @@ def _guard(ent: dict, fn, mode):
                 conn, tool, mode, cls, not failed, elapsed_ms, as_text[:200] if failed else '', args
             )
         )
-        if cls == 'read' and not failed:
+        if only_reads and not failed:
             # product photos a read returns may be sent to a dedicated bot's chat (bot_images);
             # never links that came in through the arguments
             import bot_images as images_for_bot
@@ -1181,8 +1185,8 @@ def _connection_entry(item, health, hidden, skipped) -> dict:
     if concealed.get('tools'):
         entry['tool_bi_an_do_quyen'] = sorted(concealed['tools'])[:15]
         entry['cach_mo'] = (
-            "Các tool này CÓ THẬT nhưng bị ẩn vì kết nối đang ở mức '%s'. Muốn dùng thì bảo user "
-            'tự nâng mức ở trang Kết nối - Naota KHÔNG tự nâng quyền.' % concealed.get('perm')
+            "Các tool này CÓ THẬT nhưng bị ẩn vì đang chạy ở mức '%s'. Muốn dùng thì bảo user %s. "
+            'Naota KHÔNG tự nâng quyền.' % (concealed.get('perm'), _where_to_raise(concealed))
         )
     return entry
 
@@ -2404,6 +2408,14 @@ def _rank_tools(pool, query, top_k, index=None) -> list:
     return [spec for spec, _score in found['hits'][:top_k]]
 
 
+def _where_to_raise(info) -> str:
+    """Where the owner lifts the level that hides these tools: the connection, or the job or bot
+    that runs below what its connection allows."""
+    if info.get('by_job'):
+        return 'nâng mức của việc nền hay bot đang chạy (kết nối đã cho phép cao hơn)'
+    return "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Sửa quyền'"
+
+
 def _hidden_hint(hidden, only_ns=None) -> str:
     """A note about tools hidden by a connection's permission level ('' when none are).
 
@@ -2412,6 +2424,7 @@ def _hidden_hint(hidden, only_ns=None) -> str:
     if not hidden:
         return ''
     notes = []
+    ways = []
     for info in hidden.values():
         names = sorted(info.get('tools') or [])
         filtered_out = only_ns is not None and info.get('ns') not in only_ns
@@ -2420,13 +2433,15 @@ def _hidden_hint(hidden, only_ns=None) -> str:
         notes.append(
             '%s (mức %s): %s' % (info.get('ns') or '?', info.get('perm'), ', '.join(names[:8]))
         )
+        ways.append(_where_to_raise(info))
     if not notes:
         return ''
     return (
         'Đang bị mức quyền của kết nối ẩn khỏi danh sách - '
         + '; '.join(notes)
-        + '. Các tool này CÓ THẬT: bảo user nâng mức quyền ở trang Kết nối rồi làm lại, ĐỪNG kết '
-        'luận là nguồn không làm được hay kết nối hỏng.'
+        + '. Các tool này CÓ THẬT: bảo user '
+        + ' hoặc '.join(dict.fromkeys(ways))
+        + ' rồi làm lại, ĐỪNG kết luận là nguồn không làm được hay kết nối hỏng.'
     )
 
 
@@ -3134,12 +3149,16 @@ def _mcp_tools_for_mode(raw_tools, raw_route, mode, for_bot):
         connector = mcp_catalog.with_server_read_only(
             mcp_catalog.get(conn.get('connector_id')), {'url': server_url}
         )
+        connector = mcp_catalog.with_server_hints(connector, raw.get('hints'))
         level = mcp_catalog.effective_perm(conn.get('perm'), listing_mode)
         cls, multiplexed = _list_class(connector, raw, spec)
         if _hidden_by_level(level, cls):
+            by_job = not _hidden_by_level(mcp_catalog.effective_perm(conn.get('perm'), 'full'), cls)
             bucket = hidden.setdefault(
-                conn['id'], {'perm': level, 'ns': conn.get('namespace'), 'tools': []}
+                conn['id'],
+                {'perm': level, 'ns': conn.get('namespace'), 'tools': [], 'by_job': by_job},
             )
+            bucket['by_job'] = bucket['by_job'] and by_job
             bucket['tools'].append(raw['tool'])
             continue
         specs.append(spec)
@@ -3148,6 +3167,7 @@ def _mcp_tools_for_mode(raw_tools, raw_route, mode, for_bot):
             'call': _guard(raw, spec['fn'], mode),
             'conn': conn,
             'tool': raw['tool'],
+            'hints': raw.get('hints') or {},
             'source_type': 'mcp',
             'source_id': conn.get('id') or conn.get('namespace'),
             'effect': cls,
