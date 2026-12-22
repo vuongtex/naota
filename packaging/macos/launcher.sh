@@ -1,13 +1,11 @@
 #!/bin/bash
 # Runs when someone double-clicks NAOTA.app (the bundle inside Naota-macOS.dmg).
-#
 # Two cases:
 #   - Naota is installed: pass over to bin/naota-start.sh, which opens the window and starts
 #     the server only when it is not running. A running server is left alone.
 #   - Not installed yet: open Terminal on bootstrap.sh, which checks the Mac, fills in what is
 #     missing and starts Naota. Terminal is deliberate: the first install takes minutes and
 #     can ask for the Mac password once, so the person must be able to watch it.
-#
 # The bundle can live in /Applications; it reaches the code through NAOTA_HOME (default
 # ~/Naota). The NAOTA.app checked into the repo is another thing and only runs from the repo.
 NAOTA_HOME="${NAOTA_HOME:-$HOME/Naota}"

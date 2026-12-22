@@ -1,133 +1,123 @@
 #!/bin/bash
-# Start NAOTA every time this Mac user logs in (launchd LaunchAgent).
-#
-#   ./bin/naota-autostart.sh install      set it up (also the default with no argument)
-#   ./bin/naota-autostart.sh uninstall    take it away again
-#
-# The plist files are written at install time with this machine's real paths, so the repo
-# itself carries no hard-coded locations.
-#
-# Two agents are written:
-#   <label>.plist       the server, kept alive by launchd (KeepAlive)
-#   <label>.open.plist  runs once per login: waits for /health, then opens the dashboard
-# They are separate on purpose. Hanging the browser on the KeepAlive agent would open one more
-# tab every time launchd restarts the server (after an update, after a crash).
-# NAOTA_AUTOSTART_OPEN=0 writes only the server agent.
+# bin/naota-autostart.sh: Naota comes up by itself whenever this Mac user logs in.
+#   ./bin/naota-autostart.sh install     (or no argument) write and load the LaunchAgents
+#   ./bin/naota-autostart.sh uninstall   unload and delete them
+# Both property lists are written at install time from the real paths on this machine; the
+# repo holds no fixed locations.
+#   <label>.plist        the server; launchd restarts it whenever it stops (KeepAlive)
+#   <label>.open.plist   runs once per login: waits for /health, then opens the dashboard
+# The browser has its own agent on purpose. Tied to the KeepAlive agent it would open another
+# tab each time launchd restarts the server (an update, a crash).
+# NAOTA_AUTOSTART_OPEN=0 installs the server agent only.
 set -u
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVER_DIR="${APP_DIR}/server"
-PY="${APP_DIR}/.venv/bin/python"
-PORT="${NAOTA_PORT:-7777}"
-AGENTS="${HOME}/Library/LaunchAgents"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+server_dir="$root/server"
+python="$root/.venv/bin/python"
+port="${NAOTA_PORT:-7777}"
+agents_dir="$HOME/Library/LaunchAgents"
 
-# This label has to equal the default that server/updater.py and watchdog.sh look for
-# (com.naota.os). With any other label the updater would not see launchd, would kill the PID and
-# start nohup, and launchd's KeepAlive would then bring the old one back to fight for the port.
-LABEL="${NAOTA_LAUNCHD_LABEL:-com.naota.os}"
-OPEN_LABEL="${LABEL}.open"
-PLIST="${AGENTS}/${LABEL}.plist"
-OPEN_PLIST="${AGENTS}/${OPEN_LABEL}.plist"
+# server/updater.py and watchdog.sh look for this same label by default (com.naota.os). Under
+# another label the updater would miss launchd, kill the PID and start nohup, and KeepAlive
+# would then bring the old server back to fight over the port.
+label="${NAOTA_LAUNCHD_LABEL:-com.naota.os}"
+open_label="$label.open"
+server_plist="$agents_dir/$label.plist"
+open_plist="$agents_dir/$open_label.plist"
 
-# Text placed inside a plist <string> must not carry raw &, < or >.
-xml() {
-  local s="$1"
-  s="${s//&/&amp;}"
-  s="${s//</&lt;}"
-  printf '%s' "${s//>/&gt;}"
+# ---- writing property lists ----
+# Values go inside <string>, so &, < and > are turned into entities.
+esc() {
+  local text="${1//&/&amp;}"
+  text="${text//</&lt;}"
+  printf '%s' "${text//>/&gt;}"
 }
-
-plist_head() {
-  cat <<'HEAD'
+begin_plist() {
+  cat <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-HEAD
+XML
+}
+end_plist() { printf '%s\n' '</dict>' '</plist>'; }
+# key_string KEY VALUE   /   key_true KEY
+key_string() { printf '    <key>%s</key><string>%s</string>\n' "$1" "$(esc "$2")"; }
+key_true() { printf '    <key>%s</key><true/>\n' "$1"; }
+# program_args ARG...: the command launchd runs.
+program_args() {
+  local arg
+  printf '    <key>ProgramArguments</key>\n    <array>\n'
+  for arg in "$@"; do printf '        <string>%s</string>\n' "$(esc "$arg")"; done
+  printf '    </array>\n'
+}
+# environment NAME VALUE [NAME VALUE ...]
+environment() {
+  printf '    <key>EnvironmentVariables</key>\n    <dict>\n'
+  while [ "$#" -ge 2 ]; do
+    printf '        <key>%s</key><string>%s</string>\n' "$1" "$(esc "$2")"
+    shift 2
+  done
+  printf '    </dict>\n'
 }
 
-server_agent() {
-  local logfile path_list npm_bin=""
-  logfile="$(xml "${SERVER_DIR}/naota.log")"
-  # launchd starts with a bare PATH; the server must still find `claude` in npm's global bin.
-  if command -v npm >/dev/null 2>&1; then npm_bin="$(npm prefix -g 2>/dev/null)/bin"; fi
-  path_list="${npm_bin}:${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-  plist_head
-  cat <<BODY
-    <key>Label</key><string>$(xml "${LABEL}")</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>$(xml "${PY}")</string>
-        <string>-m</string><string>uvicorn</string><string>main:app</string>
-        <string>--host</string><string>127.0.0.1</string>
-        <string>--port</string><string>$(xml "${PORT}")</string>
-    </array>
-    <key>WorkingDirectory</key><string>$(xml "${SERVER_DIR}")</string>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>NAOTA_STATE_DIR</key><string>$(xml "${SERVER_DIR}")</string>
-        <key>PATH</key><string>$(xml "${path_list}")</string>
-    </dict>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-    <key>StandardOutPath</key><string>${logfile}</string>
-    <key>StandardErrorPath</key><string>${logfile}</string>
-</dict>
-</plist>
-BODY
+server_plist_text() {
+  local search_path npm_bin=""
+  # launchd hands its jobs a bare PATH, and the server still has to find `claude` in npm's
+  # global bin.
+  command -v npm >/dev/null 2>&1 && npm_bin="$(npm prefix -g 2>/dev/null)/bin"
+  search_path="$npm_bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+  begin_plist
+  key_string Label "$label"
+  program_args "$python" -m uvicorn main:app --host 127.0.0.1 --port "$port"
+  key_string WorkingDirectory "$server_dir"
+  environment NAOTA_STATE_DIR "$server_dir" PATH "$search_path"
+  key_true RunAtLoad
+  key_true KeepAlive
+  key_string StandardOutPath "$server_dir/naota.log"
+  key_string StandardErrorPath "$server_dir/naota.log"
+  end_plist
 }
 
-# Up to 60 seconds of waiting for /health, then the browser opens either way: an error page
-# tells the owner more than nothing appearing at all.
-opener_agent() {
-  local url="http://127.0.0.1:${PORT}" wait_then_open
-  wait_then_open="for i in \$(seq 1 60); do curl -sf -m 2 -o /dev/null ${url}/health && break; sleep 1; done; open ${url}"
-  plist_head
-  cat <<BODY
-    <key>Label</key><string>$(xml "${OPEN_LABEL}")</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/bin/sh</string><string>-c</string>
-        <string>$(xml "${wait_then_open}")</string>
-    </array>
-    <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-BODY
+# The opener polls /health for at most 60 seconds and opens the browser either way: an error
+# page tells the owner more than a login where nothing shows up.
+open_plist_text() {
+  local url="http://127.0.0.1:$port"
+  begin_plist
+  key_string Label "$open_label"
+  program_args /bin/sh -c "for i in \$(seq 1 60); do curl -sf -m 2 -o /dev/null $url/health && break; sleep 1; done; open $url"
+  key_true RunAtLoad
+  end_plist
 }
 
-remove_agents() {
-  local f
-  for f in "${PLIST}" "${OPEN_PLIST}"; do launchctl unload "$f" 2>/dev/null || true; done
-  rm -f "${PLIST}" "${OPEN_PLIST}"
+# ---- the two commands ----
+uninstall_agents() {
+  local plist
+  for plist in "$server_plist" "$open_plist"; do launchctl unload "$plist" 2>/dev/null || true; done
+  rm -f "$server_plist" "$open_plist"
   echo "NAOTA auto-start removed."
 }
 
-add_agents() {
-  if [ ! -x "${PY}" ]; then
-    echo "Missing venv at ${PY} - run ./install.sh first." >&2
-    exit 1
-  fi
-  mkdir -p "${AGENTS}"
+install_agents() {
+  [ -x "$python" ] || { echo "Missing venv at $python - run ./install.sh first." >&2; exit 1; }
+  mkdir -p "$agents_dir"
 
-  server_agent > "${PLIST}"
-  launchctl unload "${PLIST}" 2>/dev/null || true
-  launchctl load "${PLIST}"
-  echo "NAOTA auto-start installed -> http://127.0.0.1:${PORT}"
+  server_plist_text > "$server_plist"
+  launchctl unload "$server_plist" 2>/dev/null || true
+  launchctl load "$server_plist"
+  echo "NAOTA auto-start installed -> http://127.0.0.1:$port"
 
-  launchctl unload "${OPEN_PLIST}" 2>/dev/null || true
-  if [ "${NAOTA_AUTOSTART_OPEN:-1}" = "0" ]; then
-    rm -f "${OPEN_PLIST}"
-  else
-    opener_agent > "${OPEN_PLIST}"
-    # RunAtLoad means loading it runs it once right now, so the browser opens straight away.
-    launchctl load "${OPEN_PLIST}"
-    echo "Dashboard opens in the browser at every login (NAOTA_AUTOSTART_OPEN=0 to turn off)."
-  fi
+  launchctl unload "$open_plist" 2>/dev/null || true
+  case "${NAOTA_AUTOSTART_OPEN:-1}" in
+    0)
+      rm -f "$open_plist" ;;
+    *)
+      open_plist_text > "$open_plist"
+      # The agent has RunAtLoad, so loading it runs it once now: the browser opens right away.
+      launchctl load "$open_plist"
+      echo "Dashboard opens in the browser at every login (NAOTA_AUTOSTART_OPEN=0 to turn off)." ;;
+  esac
   echo "Remove with: ./bin/naota-autostart.sh uninstall"
 }
 
-case "${1:-install}" in
-  uninstall) remove_agents ;;
-  *)         add_agents ;;
-esac
+if [ "${1:-install}" = uninstall ]; then uninstall_agents; else install_agents; fi

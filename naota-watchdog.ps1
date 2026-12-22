@@ -1,29 +1,23 @@
-# ============================================================================
 # naota-watchdog.ps1: restarts NAOTA on Windows when it stops answering.
 # The Windows counterpart of watchdog.sh. People run it through naota-watchdog.bat; the
 # scheduled task runs it through naota-watchdog.vbs, so no window shows.
-#
 #   naota-watchdog.bat install     create the per-user task "Naota Watchdog" (no admin rights)
 #   naota-watchdog.bat uninstall   delete the task and keep it deleted (the server stops re-adding it)
 #   naota-watchdog.bat check       a single health check; this is what the task runs every minute
 #   naota-watchdog.bat status      task state, the current miss count and the newest log lines
 #   (remove)                       delete the task without opting out; the dashboard uses this
 #                                  when autostart is switched off
-#
 # Background: the server once died without a traceback or a crash event, and nothing on
 # Windows started it again, because the "Naota" Run key only fires at logon. Now /health is
 # asked once a minute. After NAOTA_WATCHDOG_FAILS misses in a row (3 by default) the watchdog
 # runs start-naota.vbs, which clears away whatever is left of the old server and starts a new one.
-#
 # The watchdog does nothing while:
 #   - Naota was stopped on purpose: stop-naota.bat leaves server\stopped-on-purpose behind.
 #     start-naota.vbs deletes it, and so does a check that finds /health green again;
 #   - an update runs: server\update_state.json shows an active phase and is under 15 minutes old.
-#
 # Settings come from the environment, else from .env beside this file: NAOTA_PORT (7777),
 # NAOTA_STATE_DIR (.\server), NAOTA_WATCHDOG_FAILS (3).
 # ASCII only: Windows PowerShell 5.1 reads a script that has no BOM in the ANSI code page.
-# ============================================================================
 param([string]$Action = "status")
 
 # The task name travels as a splat, so every scheduler call names the same task.
