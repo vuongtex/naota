@@ -1,27 +1,38 @@
-# Naota for a Hostinger VPS (Docker Manager), with HTTPS through Hostinger's Traefik or the bundled gateway.
-# 1) Docker Manager > Compose > URL: https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
-# 2) Environment: DOMAIN_NAME, NAOTA_ADMIN_USER, NAOTA_ADMIN_PASSWORD, NAOTA_AUTO_UPDATE (true = daily update).
-#    Free link: DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud (hostname under hPanel > VPS). Own domain:
-#    DOMAIN_NAME=example.com, its DNS A record on the VPS IP. Empty: open http://<ip>:7777 (no HTTPS).
-# 3) Deploy, wait 1-3 minutes, open https://<DOMAIN_NAME>. Naota > Settings > Domain shows the right line.
-# No Environment box: put the domain in the traefik.enable and ...rule labels below.
-# hPanel refuses a compose over 32,768 characters: keep comments short. Reasons, a second Naota on the
-# same VPS and a VPS without Traefik: docs/dev/hostinger-compose.md
+# NAOTA on a Hostinger VPS, deployed from Docker Manager. HTTPS comes from Hostinger's Traefik
+# when the VPS has it, otherwise from the gateway service at the end of this file.
+# Steps: Docker Manager > Compose > URL, paste
+#   https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
+# then fill Environment: DOMAIN_NAME, NAOTA_ADMIN_USER, NAOTA_ADMIN_PASSWORD, and NAOTA_AUTO_UPDATE
+# (true = update once a day). DOMAIN_NAME is either the free name naota.<vps-hostname>.hstgr.cloud
+# (hostname shown in hPanel > VPS) or your own domain with an A record on the VPS IP; left empty,
+# Naota answers on http://<ip>:7777 without HTTPS. Deploy, give it 1-3 minutes, open
+# https://<DOMAIN_NAME>; Settings > Domain inside Naota shows the exact line to use.
+# No Environment box on your panel? Write the domain straight into the traefik labels below.
+# hPanel will not deploy more than 32,768 characters, so comments stay short and ASCII. The long
+# story, a second Naota on one VPS, and a VPS without Traefik: docs/dev/hostinger-compose.md
 services:
   naota:
     image: ghcr.io/vuongtex/naota:latest
-    container_name: ${NAOTA_NAME:-naota}
-    restart: unless-stopped
     pull_policy: always
+    restart: unless-stopped
+    container_name: ${NAOTA_NAME:-naota}
     command: ["sh", "-c", "NAOTA_DEPLOY_TARGET=hostinger exec python -m uvicorn main:app --app-dir server --host 0.0.0.0 --port 7777"]
     environment:
       DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
       NAOTA_ADMIN_USER: ${NAOTA_ADMIN_USER:-admin}
       NAOTA_ADMIN_PASSWORD: ${NAOTA_ADMIN_PASSWORD:-}
-      WATCHTOWER_TOKEN: naota-update   # same as the watchtower service
+      # Must equal WATCHTOWER_HTTP_API_TOKEN of the watchtower service.
+      WATCHTOWER_TOKEN: naota-update
     ports:
-      # With DOMAIN_NAME set: 127.0.0.1 only. Locked out? Clear DOMAIN_NAME and Redeploy.
+      # Once DOMAIN_NAME is set the port listens on 127.0.0.1 only. Locked out: empty DOMAIN_NAME, Redeploy.
       - "${DOMAIN_NAME:+127.0.0.1:}${NAOTA_HOST_PORT:-7777}:7777"
+    volumes:
+      - naota-data:/data
+      - naota-brains:/brains
+      - claude-auth:/home/naota/.claude
+      - codex-auth:/home/naota/.codex
+      - gateway-status:/gateway:ro
+    # Docker Manager's Guide column reads the first four; Traefik reads the rest.
     labels:
       - org.opencontainers.image.documentation=https://github.com/vuongtex/naota/blob/main/docs/README.md
       - org.opencontainers.image.source=https://github.com/vuongtex/naota
@@ -33,51 +44,44 @@ services:
       - traefik.http.routers.${NAOTA_NAME:-naota}.tls.certresolver=letsencrypt
       - traefik.http.routers.${NAOTA_NAME:-naota}.service=${NAOTA_NAME:-naota}
       - traefik.http.services.${NAOTA_NAME:-naota}.loadbalancer.server.port=7777
-    volumes:
-      - naota-data:/data
-      - naota-brains:/brains
-      - claude-auth:/home/naota/.claude
-      - codex-auth:/home/naota/.codex
-      - gateway-status:/gateway:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,os,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.getenv('NAOTA_PORT','7777')+'/health',timeout=4).status==200 else 1)"]
+      start_period: 25s
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 25s
 
-  # "Update now" in the app.
+  # Runs the "Update now" button of the app.
   watchtower:
     image: ghcr.io/nicholas-fedor/watchtower:1
     container_name: ${NAOTA_NAME:-naota}-watchtower
     restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+    command: ${NAOTA_NAME:-naota}
     environment:
       WATCHTOWER_HTTP_API_ENDPOINTS: update
       WATCHTOWER_HTTP_API_TOKEN: naota-update
       WATCHTOWER_HTTP_API_PERIODIC_POLLS: ${NAOTA_AUTO_UPDATE:-false}
       WATCHTOWER_POLL_INTERVAL: 86400
-      WATCHTOWER_CLEANUP: "true"
       WATCHTOWER_HTTP_API_UPDATE_TIMEOUT: 30m
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     labels:
       - traefik.enable=false
-    command: ${NAOTA_NAME:-naota}
 
-  # Brings Naota back when an update leaves it gone or stopped. Compact copy of docker/guard.py,
-  # written by tools/sync_guard.py: edit that file.
+  # Restores Naota when an update stops halfway. The script is a compact copy of docker/guard.py
+  # put here by tools/sync_guard.py; change that file instead.
   guard:
     image: python:3.12-alpine
     container_name: ${NAOTA_NAME:-naota}-guard
     restart: unless-stopped
     network_mode: none
-    depends_on:
-      - naota
+    depends_on: [naota]
+    environment:
+      NAOTA_NAME: ${NAOTA_NAME:-naota}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - guard-data:/guard
-    environment:
-      NAOTA_NAME: ${NAOTA_NAME:-naota}
     labels:
       - traefik.enable=false
     entrypoint: ["python", "-u", "-c"]
@@ -343,7 +347,7 @@ services:
         if __name__ == '__main__':
           main()
 
-  # HTTPS with Caddy on a VPS without Hostinger's Traefik; idle when Traefik holds 80/443.
+  # Caddy for HTTPS on a VPS that has no Hostinger Traefik. It waits quietly while 80/443 are taken.
   gateway:
     image: caddy:2-alpine
     container_name: ${NAOTA_NAME:-naota}-gateway
@@ -407,11 +411,11 @@ services:
       - traefik.enable=false
 
 volumes:
-  guard-data:
-  gateway-status:
-  gateway-data:
-  gateway-config:
   naota-data:
   naota-brains:
   claude-auth:
   codex-auth:
+  guard-data:
+  gateway-status:
+  gateway-data:
+  gateway-config:
