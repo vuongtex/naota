@@ -70,7 +70,6 @@ _NO_BLOCK = "block_kind='', block_reason=''"
 _PRE_ACCEPTANCE = '.pre-acceptance'
 _SET_BOARD_MODE = 'UPDATE boards SET orchestration=?, updated_at=? WHERE brain_root=?'
 _BOARD_SETTINGS = 'SELECT orchestration, updated_at FROM boards WHERE brain_root=?'
-_BEAT_SQL = 'UPDATE tasks SET last_heartbeat_at=?, claim_expires_at=?, updated_at=? WHERE id=?'
 _KANBAN_STATE_SQL = "SELECT status, metadata_json FROM tasks WHERE id=? AND lane<>'team'"
 _SAVE_META_SQL = 'UPDATE tasks SET metadata_json=?, updated_at=? WHERE id=?'
 _MIGRATION_ROW = 'INTO task_migrations(migration_key, migrated_at) VALUES (?, ?)'
@@ -82,6 +81,19 @@ _BLOCKED_ONLY = ('team_blocked',)
 _RUNNING_ONLY = ('team_running',)
 _STATUSES_OF_BOARD = 'SELECT status FROM board_counts WHERE brain_root=?'
 _COUNTS_OF_BOARD = 'SELECT status, n FROM board_counts WHERE brain_root=?'
+
+# Endings of a run: how much text is kept, why a run was cut, which ends count as a good run.
+_CYCLE_RESULT_CHARS = 20_000
+_CYCLE_ERROR_CHARS = 4_000
+_CYCLE_REASON_CHARS = 2_000
+_CYCLE_LEASE_LOST = 'worker heartbeat expired'
+_CYCLE_RESTARTED = 'server restarted'
+_CYCLE_RUN_OK = frozenset({'done', 'review', 'ready'})
+# True for a dependency link `d` whose parent is missing or not finished.
+_CYCLE_PARENT_OPEN = (
+    'NOT EXISTS (SELECT 1 FROM tasks AS parent WHERE parent.id=d.depends_on_id '
+    "AND parent.status IN ('done','archived'))"
+)
 
 _TASKS_TABLE = [
     'id TEXT PRIMARY KEY',
@@ -838,20 +850,20 @@ class TaskStore:
     # ---- dependencies and housekeeping ----
 
     def promote_dependencies(self, brain_root: str) -> int:
-        """Jobs waiting in `todo` whose parents all finished well move on to `ready`."""
-        sql = """
-            SELECT t.id FROM tasks t WHERE t.brain_root=? AND t.status='todo'
-                AND EXISTS (SELECT 1 FROM task_dependencies d WHERE d.task_id=t.id)
-                AND NOT EXISTS (SELECT 1 FROM task_dependencies d LEFT JOIN tasks p ON p.id=d.depends_on_id
-                    WHERE d.task_id=t.id AND (p.id IS NULL OR p.status NOT IN ('done','archived')))"""
-        promote_sql = "UPDATE tasks SET status='ready', updated_at=? WHERE id=? AND status='todo'"
+        """Release the waiting jobs whose parents are all finished. Jobs without parents stay put."""
         with self._writing():
-            ready_ids = [str(job['id']) for job in self._rows(sql, brain_root)]
             stamp = now()
-            for job_id in ready_ids:
-                self._exec(promote_sql, stamp, job_id)
-                self._event(job_id, 'dependency_ready', 'all dependencies completed')
-            return len(ready_ids)
+            freed = self._rows(
+                "SELECT t.id FROM tasks AS t WHERE t.brain_root=? AND t.status='todo' "
+                'AND EXISTS (SELECT 1 FROM task_dependencies AS d WHERE d.task_id=t.id) '
+                'AND NOT EXISTS (SELECT 1 FROM task_dependencies AS d WHERE d.task_id=t.id '
+                f'AND {_CYCLE_PARENT_OPEN})',
+                brain_root,
+            )
+            for job in freed:
+                self._exec("UPDATE tasks SET status='ready', updated_at=? WHERE id=?", stamp, job['id'])
+                self._event(job['id'], 'dependency_ready', 'all dependencies completed')
+            return len(freed)
 
     def waiting_on(self, task_id: str) -> list[Job]:
         """Jobs stuck in `todo` because they depend on `task_id`.
@@ -870,56 +882,38 @@ class TaskStore:
     BOOT_REFUNDS = 2
 
     def reclaim_boot(self, brain_root: str) -> int:
-        """At process start no worker is alive, so every `running` job of the brain was cut by the restart
-        (owner, 16/11/2026: work in flight resumes by itself after an update). Each goes back to `ready` at
-        once rather than after its lease (`reclaim_stale`, up to 90 s) and gets back the attempt the dead run
-        used: a restart is not the job's fault, and on Windows each update is a hard kill, so three updates
-        during a long job used to fail it. once_ledger.py still guards the dead run's outside actions. Team
-        jobs (`team_running`) are left to the team runner."""
-        why = 'server restarted'
-        stamp = now()
-        cut_sql = """
-            SELECT id, attempts, current_run_id FROM tasks WHERE brain_root=? AND status='running'"""
-        earlier_sql = """
-            SELECT COUNT(*) AS n FROM task_runs WHERE task_id=? AND status='stale' AND error=?"""
-        back_sql = f"""
-            UPDATE tasks SET status='ready', {_RELEASE}, attempts=MAX(attempts-?, 0), updated_at=?
-            WHERE id=? AND status='running'"""
-        with self._writing():
-            cut = self._rows(cut_sql, brain_root)
-            for job in cut:
-                job_id = str(job['id'])
-                run_id = str(job['current_run_id'] or '')
-                earlier = self._one(earlier_sql, job_id, why)['n']
-                refund = 0 if int(earlier) >= self.BOOT_REFUNDS else 1
-                self._exec(back_sql, refund, stamp, job_id)
-                self._close_run(run_id, stamp, why)
-                self._event(job_id, 'reclaimed', why, run_id)
-            return len(cut)
+        """Hand back every running job after a server start, when no worker can still be alive.
 
-    def _close_run(self, run_id: str, stamp: float, why: str) -> None:
-        """Mark a still-running run stale with `why`; nothing when there is no run id."""
-        if run_id:
-            sql = "UPDATE task_runs SET status='stale', finished_at=?, error=? WHERE id=? AND status='running'"
-            self._exec(sql, stamp, why, run_id)
+        A restart is not the job's fault, so the attempt is refunded, but only for the first
+        `BOOT_REFUNDS` restarts: a job that brings the server down must run out of attempts.
+        """
+        with self._writing():
+            stamp = now()
+            cut_off = self._rows(
+                "SELECT id, current_run_id FROM tasks WHERE brain_root=? AND status='running'", brain_root
+            )
+            for job in cut_off:
+                # Counted before this run is closed, so only earlier restarts are seen.
+                earlier = self._one(
+                    "SELECT COUNT(*) FROM task_runs WHERE task_id=? AND status='stale' AND error=?",
+                    job['id'], _CYCLE_RESTARTED,
+                )[0]
+                self._cycle_hand_back(job, _CYCLE_RESTARTED, stamp, refund=earlier < self.BOOT_REFUNDS)
+            return len(cut_off)
 
     def reclaim_stale(self, brain_root: str, active_worker_ids: set[str]) -> int:
-        stamp = now()
-        why = 'worker heartbeat expired'
-        expired_sql = """
-            SELECT id, claimed_by, current_run_id FROM tasks
-            WHERE brain_root=? AND status='running' AND claim_expires_at > 0 AND claim_expires_at < ?"""
-        back_sql = f"UPDATE tasks SET status='ready', {_RELEASE}, updated_at=? WHERE id=? AND status='running'"
+        """Hand back the jobs whose worker went silent past its hold. The attempt still counts."""
         with self._writing():
-            expired = self._rows(expired_sql, brain_root, stamp)
-            orphans = [job for job in expired if str(job['claimed_by']) not in active_worker_ids]
-            for job in orphans:
-                job_id = str(job['id'])
-                run_id = str(job['current_run_id'] or '')
-                self._exec(back_sql, stamp, job_id)
-                self._close_run(run_id, stamp, why)
-                self._event(job_id, 'reclaimed', why, run_id)
-            return len(orphans)
+            stamp = now()
+            expired = self._rows(
+                "SELECT id, claimed_by, current_run_id FROM tasks WHERE brain_root=? AND status='running' "
+                'AND claim_expires_at>0 AND claim_expires_at<?',
+                brain_root, stamp,
+            )
+            silent = [job for job in expired if job['claimed_by'] not in active_worker_ids]
+            for job in silent:
+                self._cycle_hand_back(job, _CYCLE_LEASE_LOST, stamp, refund=False)
+            return len(silent)
 
     def archive_old_terminal(self, brain_root: str, age_days: float = 3.0) -> int:
         """Tidy the board: jobs finished (done/cancelled) more than `age_days` ago become `archived`.
@@ -1070,55 +1064,30 @@ class TaskStore:
                     break
         return self._task_from_row(chosen) if chosen else None
 
-    def claim(
-        self, task_id: str, worker_id: str, lease_seconds: int = 90, engine_provider: str = ''
-    ) -> Job | None:
-        """Take one chosen job for a worker, atomically."""
-        stamp = now()
-        run_id = f'run_{uuid4().hex[:14]}'
-        take_sql = f"""
-            UPDATE tasks SET status='running', attempts=attempts+1, claimed_by=?, claim_expires_at=?,
-                not_before=0, last_heartbeat_at=?, current_run_id=?, {_NO_BLOCK}, updated_at=?
-            WHERE id=? AND status IN ('triage','ready')"""
-        taken = False
+    def claim(self, task_id: str, worker_id: str, lease_seconds=90, engine_provider: str = '') -> Job | None:
+        """Give this exact job to `worker_id`, or return None when it cannot be taken now."""
         with self._writing():
-            job = self._one('SELECT * FROM tasks WHERE id=?', task_id)
-            if job and self._may_start(job, stamp):
-                expires = stamp + lease_seconds
-                taken = self._exec(take_sql, worker_id, expires, stamp, run_id, stamp, task_id) == 1
-            if taken:
-                board, engine = str(job['brain_root']), engine_provider or ''
-                self._open_run(run_id, task_id, board, worker_id, engine, stamp)
-                self._event(task_id, 'claimed', f'claimed by {worker_id}', run_id)
-        return self.get_task(task_id) if taken else None
-
-    def _may_start(self, job: sqlite3.Row, stamp: float) -> bool:
-        """Whether a waiting job can start now. A `ready` job with unfinished parents is parked in `todo`."""
-        if job['status'] not in ('triage', 'ready'):
-            return False
-        task_id, agent = job['id'], agent_prefix(job['idempotency_key'])
-        if agent and self._agent_busy(str(job['brain_root']), task_id, agent):
-            # The same assistant already runs a direct job, so this one waits its turn. Checked inside
-            # the claim transaction: two parallel claims can never start two turns for one assistant.
-            return False
-        if job['status'] == 'ready' and self._open_parents(task_id):
-            self._exec("UPDATE tasks SET status='todo', updated_at=? WHERE id=?", stamp, task_id)
-            self._event(task_id, 'waiting_dependency', 'unfinished dependency')
-            return False
-        return True
-
-    def _agent_busy(self, board: str, task_id: str, agent: str) -> bool:
-        sql = """
-            SELECT 1 FROM tasks WHERE brain_root=? AND status='running' AND id<>?
-                AND substr(idempotency_key, 1, ?)=? LIMIT 1"""
-        return self._one(sql, board, task_id, len(agent), agent) is not None
-
-    def _open_parents(self, task_id: str) -> int:
-        """How many jobs `task_id` still waits on (missing or not finished well)."""
-        sql = """
-            SELECT COUNT(*) AS n FROM task_dependencies d LEFT JOIN tasks p ON p.id=d.depends_on_id
-            WHERE d.task_id=? AND (p.id IS NULL OR p.status NOT IN ('done','archived'))"""
-        return self._one(sql, task_id)['n']
+            stamp = now()
+            job = self._one('SELECT brain_root, status, idempotency_key FROM tasks WHERE id=?', task_id)
+            if job is None or job['status'] not in ('triage', 'ready'):
+                return None
+            if self._cycle_agent_busy(task_id, job['brain_root'], job['idempotency_key']):
+                return None
+            # A triage run only clarifies the job, so it does not have to wait for the parents.
+            if job['status'] == 'ready' and self._cycle_waits(task_id):
+                self._exec("UPDATE tasks SET status='todo', updated_at=? WHERE id=?", stamp, task_id)
+                self._event(task_id, 'waiting_dependency', 'unfinished dependency')
+                return None
+            run_id = 'run_' + uuid4().hex[:14]
+            self._exec(
+                "UPDATE tasks SET status='running', attempts=attempts+1, claimed_by=?, claim_expires_at=?, "
+                "not_before=0, last_heartbeat_at=?, updated_at=?, current_run_id=?, block_kind='', "
+                "block_reason='' WHERE id=?",
+                worker_id, stamp + lease_seconds, stamp, stamp, run_id, task_id,
+            )
+            self._open_run(run_id, task_id, job['brain_root'], worker_id, engine_provider or '', stamp)
+            self._event(task_id, 'claimed', f'claimed by {worker_id}', run_id)
+        return self.get_task(task_id)
 
     def _open_run(
         self, run_id: str, task_id: str, board: str, worker_id: str, engine: str, stamp: float
@@ -1129,66 +1098,37 @@ class TaskStore:
             VALUES (?, ?, ?, ?, ?, 'running', ?, ?)"""
         self._exec(sql, run_id, task_id, board, worker_id, engine, stamp, stamp)
 
-    def _held_run(self, task_id: str, worker_id: str) -> sqlite3.Row | None:
-        """The `current_run_id` row of a job `worker_id` is running, or None."""
-        sql = "SELECT current_run_id FROM tasks WHERE id=? AND status='running' AND claimed_by=?"
-        return self._one(sql, task_id, worker_id)
-
-    def heartbeat(self, task_id: str, worker_id: str, lease_seconds: int = 90) -> bool:
-        stamp = now()
+    def heartbeat(self, task_id: str, worker_id: str, lease_seconds=90) -> bool:
+        """Extend the hold of `worker_id`. Writes no event: one per beat would bloat the table."""
         with self._writing():
-            held = self._held_run(task_id, worker_id)
-            if not held:
+            stamp = now()
+            held = self._cycle_held(task_id, worker_id)
+            if held is None:
                 return False
-            self._exec(_BEAT_SQL, stamp, stamp + lease_seconds, stamp, task_id)
-            run_id = held['current_run_id']
-            if run_id:
-                self._exec('UPDATE task_runs SET heartbeat_at=? WHERE id=?', stamp, run_id)
+            self._exec(
+                'UPDATE tasks SET last_heartbeat_at=?, updated_at=?, claim_expires_at=? WHERE id=?',
+                stamp, stamp, stamp + lease_seconds, task_id,
+            )
+            if held['current_run_id']:
+                self._exec('UPDATE task_runs SET heartbeat_at=? WHERE id=?', stamp, held['current_run_id'])
             return True
 
-    def _finish(
-        self, task_id: str, worker_id: str, status: str,
-        result: str = '',
-        error: str = '',
-        block_kind: str = '',
-        block_reason: str = '',
-        metadata: Extra = None,
-        artifacts: Files = None,
-        event_type: str = 'completed',
-        not_before: float = 0.0,
-        keep_attempt: bool = False,
-    ) -> Job | None:
-        """End the worker's run with `status`. `not_before`: epoch time before which the dispatcher leaves
-        the job alone (parked for a usage limit). `keep_attempt`: give back the attempt `claim` counted,
-        because hitting a limit is not the job's failure and three hits in one window would kill it."""
+    def _finish(self, task_id: str, worker_id: str, status: str, result: str = '', error: str = '',
+                block_kind: str = '', block_reason: str = '', metadata: Extra = None,
+                artifacts: Files = None, event_type: str = 'completed', not_before: float = 0.0,
+                keep_attempt: bool = False) -> Job | None:
+        """Common way out of a run: move the job to `status`, close the run, record the event."""
         if status not in VALID_STATUS:
             raise ValueError('invalid task status')
-        stamp = now()
-        meta_text = _json(metadata or {})
-        output = (result or '')[:20000]
-        job_sql = """
-            UPDATE tasks SET status=?, result=?, block_kind=?, block_reason=?, metadata_json=?,
-                artifacts_json=?, claimed_by='', claim_expires_at=0, not_before=?,
-                last_heartbeat_at=?, current_run_id='', updated_at=?
-            WHERE id=?"""
-        run_sql = """
-            UPDATE task_runs SET status=?, finished_at=?, heartbeat_at=?, error=?, result=?, metadata_json=?
-            WHERE id=?"""
         with self._writing():
-            held = self._held_run(task_id, worker_id)
-            if not held:
+            held = self._cycle_held(task_id, worker_id)
+            if held is None:
                 return None
-            run_id = str(held['current_run_id'] or '')
-            kind, reason = block_kind or '', (block_reason or '')[:2000]
-            later_cols = (_json(artifacts or []), float(not_before or 0.0), stamp, stamp, task_id)
-            self._exec(job_sql, status, output, kind, reason, meta_text, *later_cols)
-            if keep_attempt:
-                self._exec(f'UPDATE tasks SET {_REFUND} WHERE id=?', task_id)
-            if run_id:
-                outcome = 'completed' if status in ('done', 'review', 'ready') else status
-                failure = (error or block_reason or '')[:4000]
-                self._exec(run_sql, outcome, stamp, stamp, failure, output, meta_text, run_id)
-            self._event(task_id, event_type, block_reason or error or status, run_id, metadata)
+            self._cycle_settle(
+                held, status, result=result, error=error, block_kind=block_kind, block_reason=block_reason,
+                metadata=metadata, artifacts=artifacts, event_type=event_type, not_before=not_before,
+                keep_attempt=keep_attempt,
+            )
         return self.get_task(task_id)
 
     def complete(
@@ -1202,61 +1142,118 @@ class TaskStore:
         payload = {'result': result, 'metadata': metadata, 'artifacts': artifacts}
         return self._finish(task_id, worker_id, final, event_type='completed', **payload)
 
-    def prepared(
-        self, task_id: str, worker_id: str,
-        intent: str,
-        capability: str,
-        execution_mode: str,
-        metadata: Extra = None,
-    ) -> Job | None:
-        stamp = now()
-        meta_text = _json(metadata or {})
-        job_sql = f"""
-            UPDATE tasks SET status='ready', {_REFUND}, intent=?, capability=?, execution_mode=?,
-                metadata_json=?, {_RELEASE}, updated_at=?
-            WHERE id=?"""
-        run_sql = """
-            UPDATE task_runs SET status='specified', finished_at=?, heartbeat_at=?, result=?, metadata_json=?
-            WHERE id=?"""
+    def prepared(self, task_id: str, worker_id: str, intent: str, capability: str, execution_mode: str,
+                 metadata: Extra = None) -> Job | None:
+        """End a run that only clarified the job, and queue the real work. It costs no attempt."""
         with self._writing():
-            held = self._held_run(task_id, worker_id)
-            if not held:
+            stamp = now()
+            held = self._cycle_held(task_id, worker_id)
+            if held is None:
                 return None
-            run_id = str(held['current_run_id'] or '')
-            how = (capability or 'files', execution_mode or 'auto')
-            self._exec(job_sql, intent, *how, meta_text, stamp, task_id)
+            run_id = held['current_run_id']
+            extra = _json({} if metadata is None else metadata)
+            self._exec(
+                f"UPDATE tasks SET status='ready', {_REFUND}, intent=?, capability=?, "
+                f'execution_mode=?, metadata_json=?, {_RELEASE}, updated_at=? WHERE id=?',
+                intent, capability or 'files', execution_mode or 'auto', extra, stamp, task_id,
+            )
             if run_id:
-                self._exec(run_sql, stamp, stamp, intent[:20000], meta_text, run_id)
+                self._exec(
+                    "UPDATE task_runs SET status='specified', finished_at=?, heartbeat_at=?, result=?, "
+                    'metadata_json=? WHERE id=?',
+                    stamp, stamp, intent[:_CYCLE_RESULT_CHARS], extra, run_id,
+                )
             self._event(task_id, 'specified', f'capability={capability}', run_id, metadata)
         return self.get_task(task_id)
 
-    def block(
-        self, task_id: str, worker_id: str,
-        kind: str,
-        reason: str,
-        result: str = '',
-        transient: bool = False,
-        not_before: float = 0.0,
-        keep_attempt: bool = False,
-        metadata: Extra = None,
-    ) -> Job | None:
-        """Stop a run. `transient=True` sends the job back to ready while attempts remain; `not_before`
-        delays that retry, and `keep_attempt` does not count this stop (a plan limit with a known reset
-        time: waiting for it is the sure path, there is no reason to spend an attempt)."""
-        job = self.get_task(task_id)
-        if not job:
-            return None
-        attempts_left = keep_attempt or int(job['attempts']) < int(job['max_attempts'])
-        retry = bool(transient and attempts_left)
-        # The job's metadata (the specifier's acceptance criteria) and artifacts are carried over:
-        # `_finish` overwrites both columns, and passing nothing used to rerun the job with no criteria.
-        kept_meta = (job.get('metadata') or {}) if metadata is None else metadata
-        fields = dict(result=result, error=reason, block_kind=kind, block_reason=reason)
-        fields['event_type'] = 'retry_scheduled' if retry else 'blocked'
-        fields.update(metadata=kept_meta, artifacts=job.get('artifacts') or [])
-        fields['not_before'] = float(not_before or 0.0) if retry else 0.0
-        fields['keep_attempt'] = bool(keep_attempt and retry)
-        return self._finish(task_id, worker_id, 'ready' if retry else 'blocked', **fields)
+    def block(self, task_id: str, worker_id: str, kind: str, reason: str, result: str = '',
+              transient: bool = False, not_before: float = 0.0, keep_attempt: bool = False,
+              metadata: Extra = None) -> Job | None:
+        """End a run that had to stop: queue another try when that may help, otherwise park the job.
+
+        The job is read in the transaction that ends the run, so metadata saved by someone else
+        while the run was going on is carried over, never overwritten with an older copy.
+        """
+        with self._writing():
+            held = self._cycle_held(task_id, worker_id)
+            if held is None:
+                return None
+            retry = bool(transient and (keep_attempt or held['attempts'] < held['max_attempts']))
+            self._cycle_settle(
+                held, 'ready' if retry else 'blocked', result=result, error=reason, block_kind=kind,
+                block_reason=reason,
+                metadata=_loads(held['metadata_json'], {}) if metadata is None else metadata,
+                artifacts=_loads(held['artifacts_json'], []),
+                event_type='retry_scheduled' if retry else 'blocked',
+                not_before=not_before if retry else 0, keep_attempt=retry and keep_attempt,
+            )
+        return self.get_task(task_id)
+
+    def _cycle_held(self, task_id, worker_id):
+        """The job row if `worker_id` holds it. A hold that ran out counts until someone reclaims it."""
+        return self._one(
+            'SELECT id, current_run_id, attempts, max_attempts, metadata_json, artifacts_json FROM tasks '
+            "WHERE id=? AND status='running' AND claimed_by=?",
+            task_id, worker_id,
+        )
+
+    def _cycle_agent_busy(self, task_id, brain_root, key) -> bool:
+        """Whether the agent this job is addressed to already runs another one on the same board."""
+        prefix = agent_prefix(key)
+        if not prefix:
+            return False
+        # Compared here rather than with LIKE, which ignores case and treats % and _ as wildcards.
+        running = self._rows(
+            "SELECT idempotency_key FROM tasks WHERE brain_root=? AND status='running' AND id<>?",
+            brain_root, task_id,
+        )
+        return any(other['idempotency_key'].startswith(prefix) for other in running)
+
+    def _cycle_waits(self, task_id) -> bool:
+        """Whether at least one parent of the job is not finished (or no longer exists)."""
+        link = self._one(
+            f'SELECT 1 FROM task_dependencies AS d WHERE d.task_id=? AND {_CYCLE_PARENT_OPEN} LIMIT 1',
+            task_id,
+        )
+        return link is not None
+
+    def _cycle_hand_back(self, job, reason, stamp, refund) -> None:
+        """Return a running job to the queue without its worker, closing the run it left open."""
+        run_id = job['current_run_id']
+        attempts = f'{_REFUND}, ' if refund else ''
+        self._exec(
+            f"UPDATE tasks SET status='ready', {attempts}{_RELEASE}, updated_at=? WHERE id=?",
+            stamp, job['id'],
+        )
+        if run_id:
+            self._exec(
+                "UPDATE task_runs SET status='stale', finished_at=?, error=? WHERE id=? AND status='running'",
+                stamp, reason, run_id,
+            )
+        self._event(job['id'], 'reclaimed', reason, run_id)
+
+    def _cycle_settle(self, held, status, *, result, error, block_kind, block_reason, metadata, artifacts,
+                      event_type, not_before, keep_attempt) -> None:
+        """Write the end of a run on the job, on the run and in the event log."""
+        stamp = now()
+        run_id = held['current_run_id']
+        outcome = (result or '')[:_CYCLE_RESULT_CHARS]
+        extra = _json({} if metadata is None else metadata)
+        attempts = f'{_REFUND}, ' if keep_attempt else ''
+        self._exec(
+            f'UPDATE tasks SET status=?, {attempts}result=?, block_kind=?, block_reason=?, metadata_json=?, '
+            f'artifacts_json=?, {_RELEASE}, not_before=?, last_heartbeat_at=?, updated_at=? WHERE id=?',
+            status, outcome, block_kind or '', (block_reason or '')[:_CYCLE_REASON_CHARS], extra,
+            _json([] if artifacts is None else artifacts), not_before or 0, stamp, stamp, held['id'],
+        )
+        if run_id:
+            self._exec(
+                'UPDATE task_runs SET status=?, finished_at=?, heartbeat_at=?, error=?, result=?, '
+                'metadata_json=? WHERE id=?',
+                'completed' if status in _CYCLE_RUN_OK else status, stamp, stamp,
+                (error or block_reason or '')[:_CYCLE_ERROR_CHARS], outcome, extra, run_id,
+            )
+        self._event(held['id'], event_type, block_reason or error or status, run_id, metadata)
 
     def ask(
         self,
