@@ -37,6 +37,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from starlette.concurrency import run_in_threadpool
 
 import agent_tags
+import brain_paths
 import config
 import local_open
 import localefmt
@@ -1758,18 +1759,33 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
                         status: str = Form('active'), slug: str = Form(''), brain: str = Form('brain'),
                         group: str = Form(DEFAULT_GROUP)):
     host = _host()
+    is_new = not (slug or '').strip()
     slug = slug or host.ascii_slug(name)
     try:
         step_list = json.loads(steps)
     except Exception:
         step_list = []
     md = host.workflows_dir(brain) / f'{slug}.md'
+    exists = md.is_file()
+    if is_new and exists:
+        # Two workflows of one name share a file: the new one would silently replace the old one.
+        return _refuse(409, ok=False, code='slug_taken', error=localefmt.chu(
+            f'Đã có quy trình mang tên tệp {slug}. Đổi tên quy trình mới, hoặc sửa quy trình đang có.',
+            f'A workflow with file name {slug} already exists. Rename the new one, or edit the existing one.'))
+    if exists and brain_paths.header_unreadable(md):
+        return brain_paths.header_refusal()
     # Keys this form does not know (`pinned`...) survive the save, as they do for agents.
-    meta = dict(host.read_md(md)[0] or {}) if md.is_file() else {}
+    old_meta, old_body = host.read_md(md) if exists else ({}, '')
+    meta = dict(old_meta or {})
+    # The form does not show the body either: notes and the learning history below the description.
+    body = (old_body or '').strip()
+    shown = str(meta.get('description') or '').strip()
+    if body == shown or (shown and body.startswith(shown + '\n')):
+        body = description + body[len(shown):]
     meta.update(type='workflow', name=name, slug=slug, status=status,
                 group=(group or '').strip() or DEFAULT_GROUP, description=description,
                 steps=step_list, updated=host.today())
-    host.write_md(md, meta, description)
+    host.write_md(md, meta, body)
     return {'ok': True, 'slug': slug}
 
 
@@ -1779,6 +1795,8 @@ async def toggle_workflow(slug: str = Form(...), brain: str = Form('brain')):
     md = host.workflows_dir(brain) / f'{slug}.md'
     if not md.exists():
         return {'ok': False, 'error': 'not found'}
+    if brain_paths.header_unreadable(md):
+        return brain_paths.header_refusal()
     meta, body = host.read_md(md)
     # workflow_status normalises first, since a hand-written `status: off` is read as False.
     meta['status'] = 'off' if workflow_graph.workflow_status(meta) == 'active' else 'active'

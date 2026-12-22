@@ -88,6 +88,13 @@ def _rescue_plain_header(header: str) -> dict | None:
     return recovered or None
 
 
+def header_by_lines(path) -> dict | None:
+    """The header of a file whose YAML is broken, read one `key: value` line at a time; None when it has any
+    other shape."""
+    pieces = fastyaml.split_frontmatter(_text_or_none(Path(path)) or '')
+    return _rescue_plain_header(pieces[0]) if pieces else None
+
+
 def _read(raw: str) -> tuple[dict, str, str]:
     """Return (meta, body, state) for a memory file.
 

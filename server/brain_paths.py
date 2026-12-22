@@ -383,6 +383,33 @@ def write_note(path, meta, body) -> None:
     host._atomic_write_text(path, '---\n' + dumped + '\n---\n\n' + f'{body}\n')
 
 
+def header_unreadable(path) -> bool:
+    """True for a file that has frontmatter `read_note` could not read (YAML broken by hand). It gives {} for
+    such a file, and writing that back would drop every key."""
+    if read_note(path)[0]:
+        return False
+    text = ''
+    with suppress(OSError, UnicodeDecodeError):
+        text = Path(path).read_text(encoding='utf-8')
+    halves = fastyaml.split_frontmatter(text)
+    return bool(halves and halves[0].strip())
+
+
+def header_refusal():
+    """The answer when a save would lose an unreadable header."""
+    return JSONResponse(
+        {
+            'ok': False,
+            'code': 'frontmatter_unreadable',
+            'error': localefmt.chu(
+                'Phần đầu file (frontmatter) đang hỏng, chưa ghi gì. Sửa file trước rồi thử lại.',
+                'The file header (frontmatter) is broken; nothing was saved. Fix the file and try again.',
+            ),
+        },
+        status_code=422,
+    )
+
+
 def today_iso() -> str:
     return datetime.date.today().isoformat()
 
