@@ -19,18 +19,18 @@ Muốn biết dữ liệu này từ đâu ra, xem [Second Brain: bộ nhớ, Wik
 ## Mở đồ thị ở đâu
 
 1. Mở dashboard. Địa chỉ mặc định là `http://<địa-chỉ-máy>:7777`.
-2. Ở thanh bên trái, mở nhóm **Trợ lý**, chọn **Naota**.
+2. Ở thanh bên trái, chọn **Bản đồ bộ não** (mục đầu tiên).
 3. Đồ thị nằm ở giữa màn hình.
 
-Khi bạn sang trang khác hoặc mở trình soạn ghi chú, đồ thị tự dừng lại. Về trang **Naota** hoặc đóng trình soạn thì nó chạy tiếp.
+Khi bạn sang trang khác hoặc mở trình soạn ghi chú, đồ thị tự dừng lại. Về trang **Bản đồ bộ não** hoặc đóng trình soạn thì nó chạy tiếp.
 
-Màn hình hẹp dưới 860px thì Naota chọn giao diện nhẹ và mở thẳng trang **Trò chuyện**.
+Màn hình hẹp dưới 860px thì Naota chọn giao diện nhẹ và mở thẳng trang **Nói chuyện**.
 
 ## Bật, tắt đồ thị
 
-Vào **Hệ thống → Cài đặt**, mở nhóm **Giao diện & Brain** và tìm thẻ **Đồ thị não**. Trên thẻ có nút **Tắt đồ thị** (hoặc **Bật đồ thị** nếu đang tắt).
+Vào **Cấu hình → Tuỳ chỉnh**, mở nhóm **Giao diện và bộ não** và tìm thẻ **Sơ đồ bộ não**. Trên thẻ có nút **Ẩn sơ đồ** (hoặc **Hiện sơ đồ** nếu đang tắt).
 
-Khi tắt, Naota không vẽ đồ thị nữa mà mở thẳng trang **Trò chuyện**. Lựa chọn này được lưu trong cài đặt của server.
+Khi tắt, Naota không vẽ đồ thị nữa mà mở thẳng trang **Nói chuyện**. Lựa chọn này được lưu trong cài đặt của server.
 
 ## Chọn brain để xem
 
@@ -62,7 +62,7 @@ Khi các lực kéo đẩy đã yên, Naota tự chỉnh để cả tấm lướ
 3. Đọc, sửa hay tải file về như thường.
 4. Bấm ✕ hoặc phím Esc để đóng. Đồ thị chạy lại.
 
-File `.md` có hai chế độ: **Sửa** và **Nguồn**. Các nút trên thanh công cụ:
+File `.md` có hai chế độ: **Chỉnh** và **Mã gốc**. Các nút trên thanh công cụ:
 
 - **💾 Lưu**: ghi nội dung xuống file. Phím tắt `Ctrl+S`.
 - **✎**: đổi tên file.
@@ -123,7 +123,7 @@ Nếu đường theo dõi bị đứt, Naota tự nối lại. Ngoài ra còn c�
 ## Đồ thị phản ứng theo giọng nói
 
 - Khi bạn nói hoặc Naota đang đọc câu trả lời, các chấm phồng nhẹ theo độ to của âm thanh.
-- Khi Naota chuyển sang **ĐANG SUY NGHĨ**, nhịp của tấm lưới thay đổi.
+- Khi Naota chuyển sang **ĐANG NGHĨ**, nhịp của tấm lưới thay đổi.
 - Lúc nghỉ, các chấm "thở" nhẹ, mỗi chấm một nhịp lệch nhau.
 
 ## Naota dựng đồ thị thế nào
@@ -139,8 +139,8 @@ Nếu đường theo dõi bị đứt, Naota tự nối lại. Ngoài ra còn c�
 - **Đồ thị trống, hoặc có quá ít chấm.** Xem brain đang chọn có đúng không, và nguồn đó có file `.md` không.
 - **Không nạp được thư viện đồ thị.** Tải lại trang. Thư viện nằm ngay trên máy chủ Naota, nên lỗi này thường là do trang tải chưa xong, hoặc file tĩnh không được phục vụ.
 - **Dòng đếm số báo "Lỗi".** Nguồn ngoài có thể đã đổi đường dẫn, hoặc Naota không còn quyền đọc.
-- **Đồ thị đứng im.** Xem bạn có đang ở trang khác, đang mở trình soạn, đang dùng màn hình hẹp, hay đã tắt đồ thị trong Cài đặt.
-- **Vào trang Naota mà bị chuyển sang Trò chuyện.** Màn hình đang hẹp, hoặc đồ thị đã bị tắt.
+- **Đồ thị đứng im.** Xem bạn có đang ở trang khác, đang mở trình soạn, đang dùng màn hình hẹp, hay đã tắt đồ thị trong Tuỳ chỉnh.
+- **Vào Bản đồ bộ não mà bị chuyển sang Nói chuyện.** Màn hình đang hẹp, hoặc đồ thị đã bị tắt.
 - **Chấm mới chưa hiện.** Chờ đường theo dõi tự nối lại, hoặc đổi sang brain khác rồi chọn lại để tải mới.
 
 ## Đọc thêm

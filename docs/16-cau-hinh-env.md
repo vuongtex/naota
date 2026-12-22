@@ -15,7 +15,7 @@ Nếu bạn cài bằng **Docker Manager của Hostinger** thì không cần đ�
 Có 3 chỗ cấu hình khác nhau, đừng nhầm:
 
 - **File `.env`**: thiết lập của cả hệ thống, chỉ đọc một lần khi khởi động. Sửa xong phải khởi động lại Naota thì mới ăn.
-- **Bảng ⚙ Cài đặt trong app** (các trang Tài khoản, Models, Kênh...): thiết lập đổi ngay trên giao diện, lưu vào `settings.json`, không phải sửa file. Ví dụ: đổi model, khoá API OpenRouter, token Telegram, tên miền riêng, logo. Đọc thêm ở [Models & engine](10-models-va-engine.md), [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md), [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
+- **Bảng ⚙ Cài đặt trong app** (các trang Tài khoản của bạn, Chọn Models, Kênh của tôi...): thiết lập đổi ngay trên giao diện, lưu vào `settings.json`, không phải sửa file. Ví dụ: đổi model, khoá API OpenRouter, token Telegram, tên miền riêng, logo. Đọc thêm ở [Models & engine](10-models-va-engine.md), [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md), [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
 - **Vài khoá trong `settings.json` chưa có giao diện**: hiện chỉ có khối `media` (luật dọn ảnh và tệp tạm). Muốn đổi thì phải mở file ra sửa tay, xem mục riêng ở dưới.
 
 Tóm lại: `.env` lo chuyện "chạy ở đâu, ai được vào, dữ liệu để đâu". Bảng Cài đặt lo chuyện "dùng model nào, khoá nào, giọng nào". `settings.json` là chỗ hai bên gặp nhau, và vài khoá ít dùng chỉ sửa được ở đó.
@@ -63,21 +63,21 @@ Một điểm quan trọng về `NAOTA_HOST`: Naota theo nguyên tắc "mặc đ
 - `NAOTA_ALLOWED_HOSTS`: thêm tên máy được phép gọi Naota (chống CSRF và DNS-rebinding), nhiều tên thì cách nhau bằng dấu phẩy. Mặc định để trống. Dùng khi chạy sau reverse proxy với tên miền chưa khai trong app, chưa đặt mật khẩu, và bị báo 403 "host không được phép". Mặc định đã cho phép `localhost`, `127.0.0.1`, `::1` và tên miền bạn đặt trong Cài đặt.
 - `NAOTA_ENABLE_USER_PLUGINS`: công tắc tắt hẳn plugin do bạn cài; đặt `false` là không nạp. Mặc định bật. Plugin bạn cài được nạp sẵn, nhưng mỗi plugin chỉ chạy khi bạn bật nó trong app. Đặt `false` khi muốn chặn hẳn trên máy này (plugin của người dùng chạy CODE PYTHON THẬT trong tiến trình server). Tên cũ vẫn nhận: `NAOTA_ENABLE_VAULT_PLUGINS`. Plugin đi kèm app (bundled) không chịu công tắc này. Xem [Plugins](20-plugins.md).
 - `NAOTA_BLOCK_BOTS`: trả 403 cho bot AI, máy tìm kiếm, công cụ SEO và máy quét tự khai tên, để link quản trị lỡ lộ ra cũng không bị đọc hay lên Google. Webhook, cửa OAuth và link chia sẻ `/s/` thì không bao giờ bị chặn. `0`/`false`/`no`/`off` là tắt, mặc định bật. Tắt khi một dịch vụ bạn dùng bị chặn nhầm vì tên trùng danh sách. Tắt chỉ bỏ lớp 403; header `noindex` và `/robots.txt` vẫn còn. Xem [Chặn công cụ tìm kiếm và bot AI](14-bao-mat-tai-khoan.md#chặn-công-cụ-tìm-kiếm-và-bot-ai).
-- `NAOTA_TERMINAL`: công tắc tắt hẳn Terminal (nhóm Năng lực). `0`/`off`/`false`/`no` là tắt, mặc định bật. Dùng khi không muốn trình duyệt mở được bất kỳ dòng lệnh nào. Terminal vốn chỉ mở cho trình duyệt ĐÃ ĐĂNG NHẬP (token API không vào được), nhưng nhiều người vẫn muốn khoá cứng ngay ở máy chủ. Xem [Terminal](27-tab-code-terminal.md).
+- `NAOTA_TERMINAL`: công tắc tắt hẳn Dòng lệnh (nhóm Nâng cao). `0`/`off`/`false`/`no` là tắt, mặc định bật. Dùng khi không muốn trình duyệt mở được bất kỳ dòng lệnh nào. Terminal vốn chỉ mở cho trình duyệt ĐÃ ĐĂNG NHẬP (token API không vào được), nhưng nhiều người vẫn muốn khoá cứng ngay ở máy chủ. Xem [Terminal](27-tab-code-terminal.md).
 - `NAOTA_TERMINAL_SHELL`: shell mà Terminal chạy. Mặc định `$SHELL`, không có thì `bash` hoặc `sh`; trên Windows là `powershell.exe` rồi tới `cmd.exe`. Đổi khi muốn dùng shell khác (`zsh`, `fish`, `cmd.exe`).
-- `NAOTA_TERMINAL_CWD`: thư mục Terminal mở ra. Mặc định là HOME của user chạy Naota. Đổi khi muốn shell mở sẵn ở gốc brain hay một thư mục dự án khác.
+- `NAOTA_TERMINAL_CWD`: thư mục trang Dòng lệnh mở ra. Mặc định là HOME của user chạy Naota. Đổi khi muốn shell mở sẵn ở gốc brain hay một thư mục dự án khác.
 - `NAOTA_AUTO_INSTALL_CLIS`: bản Docker tự cài Antigravity CLI (`agy`) và Grok Build (`grok`) lúc khởi động nếu máy chưa có. Mặc định `1` (bật). Đặt `0` khi máy chủ không ra được Internet hoặc bạn không muốn có hai CLI này. Chỉ cài một lần và giữ qua mọi lần cập nhật; nhật ký cài nằm ở `/data/home/.cli-auto-install/install.log`.
 - `NAOTA_TERMINAL_REMOTE`: báo cho các CLI trong Terminal rằng người dùng đang ngồi ở MÁY KHÁC (đặt `SSH_CONNECTION`). Mặc định tự đoán: bật khi máy chủ không có màn hình (VPS, Docker), tắt trên Windows hay macOS chạy thẳng và Linux có màn hình. Bật (`1`) khi đăng nhập `agy`, `claude`, `codex`... in link rồi đứng im, vì chúng tưởng trình duyệt nằm cùng máy; bật lên thì chúng hỏi chỗ dán mã. Tắt (`0`) nếu máy chủ thật sự mở được trình duyệt cho bạn (ví dụ có X11 forwarding). Xem [Terminal](27-tab-code-terminal.md).
-- `NAOTA_BROWSER`: công tắc của trang Trình duyệt. `0` là tắt hẳn trên máy này, mặc định bật. Dùng khi máy yếu, hoặc không muốn dashboard mở được trình duyệt nào. Xem [Trình duyệt](38-trinh-duyet.md).
-- `NAOTA_BROWSER_PATH`: đường dẫn tới Chromium, Chrome hoặc Edge cho trang Trình duyệt. Mặc định dùng bản tải ở trang Công cụ, rồi tới Chrome hay Edge có sẵn. Đổi khi muốn dùng bản trình duyệt khác bản Naota tự tìm.
-- `NAOTA_BROWSER_IDLE_MIN`: số phút không ai xem trang Trình duyệt thì trình duyệt tự tắt. Mặc định `10`. Tăng để giữ lâu hơn, giảm để trả RAM sớm hơn.
-- `NAOTA_BROWSER_MAX_TABS`: số tab nhiều nhất của trang Trình duyệt. Mặc định `6`. Máy nhiều RAM thì tăng, máy yếu thì giảm.
-- `NAOTA_BROWSER_MAX_DOWNLOAD_MB`: cỡ lớn nhất của một file tải về từ trang Trình duyệt, tính bằng MB. Mặc định `200`. Tăng khi cần tải file lớn hơn vào brain.
+- `NAOTA_BROWSER`: công tắc của trang Lướt web. `0` là tắt hẳn trên máy này, mặc định bật. Dùng khi máy yếu, hoặc không muốn dashboard mở được trình duyệt nào. Xem [Trình duyệt](38-trinh-duyet.md).
+- `NAOTA_BROWSER_PATH`: đường dẫn tới Chromium, Chrome hoặc Edge cho trang Lướt web. Mặc định dùng bản tải ở trang Công cụ, rồi tới Chrome hay Edge có sẵn. Đổi khi muốn dùng bản trình duyệt khác bản Naota tự tìm.
+- `NAOTA_BROWSER_IDLE_MIN`: số phút không ai xem trang Lướt web thì trình duyệt tự tắt. Mặc định `10`. Tăng để giữ lâu hơn, giảm để trả RAM sớm hơn.
+- `NAOTA_BROWSER_MAX_TABS`: số tab nhiều nhất của trang Lướt web. Mặc định `6`. Máy nhiều RAM thì tăng, máy yếu thì giảm.
+- `NAOTA_BROWSER_MAX_DOWNLOAD_MB`: cỡ lớn nhất của một file tải về từ trang Lướt web, tính bằng MB. Mặc định `200`. Tăng khi cần tải file lớn hơn vào brain.
 - `NAOTA_BROWSER_SEARCH`: địa chỉ tìm kiếm của ô địa chỉ, `%s` là chỗ điền chữ cần tìm. Mặc định Google. Đổi khi muốn tìm bằng công cụ khác, ví dụ `https://duckduckgo.com/?q=%s`.
 
 Về tài khoản admin lần đầu: chạy công khai mà chưa có admin thì lần đầu mở app chỉ hỏi tên đăng nhập và mật khẩu, nghĩa là **ai mở link trước thì tạo được admin**. Vì thế nên đặt sẵn `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` (`install.sh` đã hỏi sẵn hai biến này) để server bật lên là có admin, hoặc tạo tài khoản ngay khi deploy xong. Đăng nhập xong thì bật xác thực 2 lớp (2FA). Xem thêm ở [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
 
-Về tên miền riêng và HTTPS: trên VPS dùng Caddy, bạn gõ tên miền ngay ở **Cài đặt → Chung → Tên miền & SSL** rồi bấm **Bật SSL**. Với Hostinger, trang hướng dẫn tạo sẵn biến `DOMAIN_NAME` để bạn chép sang Docker Manager rồi Redeploy. Khi bạn vào đúng tên miền qua HTTPS, server tự bật cookie Secure, nên không phải đặt `NAOTA_SECURE_COOKIE` bằng tay. Chi tiết ở [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
+Về tên miền riêng và HTTPS: trên VPS dùng Caddy, bạn gõ tên miền ngay ở **Tuỳ chỉnh → Cơ bản → ĐỊA CHỈ WEB & SSL** rồi bấm **Mở SSL**. Với Hostinger, trang hướng dẫn tạo sẵn biến `DOMAIN_NAME` để bạn chép sang Docker Manager rồi Redeploy. Khi bạn vào đúng tên miền qua HTTPS, server tự bật cookie Secure, nên không phải đặt `NAOTA_SECURE_COOKIE` bằng tay. Chi tiết ở [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
 
 ### Nhóm 4: Chỗ để dữ liệu (Second Brain và state)
 
@@ -88,7 +88,7 @@ Về tên miền riêng và HTTPS: trên VPS dùng Caddy, bạn gõ tên miền 
 - `SOURCES_PATH`: chỗ lưu file đính kèm từ chat (làm nguồn cho Second Brain). Mặc định `brain/01 - Sources/` trong dự án. Đổi khi muốn để thư mục nguồn ở chỗ khác.
 - `NAOTA_STATE_DIR`: chỗ Naota ghi trạng thái riêng: `settings.json`, phiên đăng nhập, cấu hình việc định kỳ, khoá mã hoá `.secret_key`, cơ sở dữ liệu hội thoại. Mặc định `server/` (Docker: `/data/state`). Trên Docker hay VPS phải trỏ vào một volume ghi được, vì mã nguồn trong container chỉ đọc. Máy cá nhân để trống là được.
 - `NAOTA_SESSIONS_DB`: đường dẫn tới file cơ sở dữ liệu lưu phiên hội thoại (`conversations.db`). Mặc định nằm trong `NAOTA_STATE_DIR`. Đổi khi muốn để lịch sử phiên ở chỗ khác. Xem [Phiên hội thoại](04-phien-hoi-thoai.md).
-- `NAOTA_FILES_ROOT`: giới hạn trên của trang Tệp tin (không bấm "Lên" quá chỗ này được). `brain` hoặc `vault` là khoá trong brain; `drive` hoặc `root` là cả ổ đĩa chứa brain; một `<đường dẫn>` là một thư mục cụ thể (phải chứa brain). Mặc định: chạy localhost thì cả ổ đĩa, nghe công khai thì khoá trong brain. Chạy công khai (VPS) mà vẫn muốn xem rộng thì đặt `drive` hay một thư mục cha; chạy local mà muốn khoá chặt trong brain thì đặt `brain`.
+- `NAOTA_FILES_ROOT`: giới hạn trên của trang Tài liệu (không bấm "Lên một cấp" quá chỗ này được). `brain` hoặc `vault` là khoá trong brain; `drive` hoặc `root` là cả ổ đĩa chứa brain; một `<đường dẫn>` là một thư mục cụ thể (phải chứa brain). Mặc định: chạy localhost thì cả ổ đĩa, nghe công khai thì khoá trong brain. Chạy công khai (VPS) mà vẫn muốn xem rộng thì đặt `drive` hay một thư mục cha; chạy local mà muốn khoá chặt trong brain thì đặt `brain`.
 
 Ghi chú về Second Brain: `BRAINS_DIR` mới là thư mục thật chứa các brain của bạn (không phải `brain/` ở gốc repo, đó là đường dẫn kiểu cũ). Để trống thì chạy được ngay với dữ liệu mẫu trong repo. Cách bộ nhớ vận hành xem ở [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) và [Đồ thị tri thức](03-do-thi-tri-thuc.md).
 
@@ -105,7 +105,7 @@ Hai biến TTS này chỉ áp cho giọng Edge TTS miễn phí mặc định. N�
 
 - `DOMAIN_NAME`: tên miền mà reverse proxy (Traefik của Hostinger) đưa về Naota. Naota đọc nó để so với tên miền bạn gõ trong app và biết có cần Redeploy không. Mặc định để trống (compose Hostinger đặt `localhost`). Deploy Hostinger thì đặt bằng tên miền của bạn trong Docker Manager rồi Redeploy; trang hướng dẫn trong app có nút **Sao chép biến** để chép sẵn dòng này.
 - `NAOTA_DEPLOY_TARGET`: nói rõ Naota đang chạy ở đâu: `hostinger`, `vps`, `native` hoặc `windows`. Mặc định tự đoán (hostname `.hstgr.cloud` là hostinger, chạy Docker là vps). Gần như không phải đặt tay, compose Hostinger đã đặt sẵn `hostinger`. Chỉ đặt khi Naota đoán sai và trang tên miền hiện sai hướng dẫn.
-- `WATCHTOWER_TOKEN`: token để nút "Cập nhật ngay" (trang **Cập nhật**) gọi Watchtower khi chạy Docker. Trong `docker-compose.yml` mặc định là `naota-update`; ngoài Docker thì để trống (không có biến thì Naota coi như Watchtower không chạy). Muốn chặt hơn thì đổi thành một chuỗi ngẫu nhiên và đặt cùng giá trị cho cả app lẫn service watchtower.
+- `WATCHTOWER_TOKEN`: token để nút "Cập nhật luôn" (trang **Có gì mới**) gọi Watchtower khi chạy Docker. Trong `docker-compose.yml` mặc định là `naota-update`; ngoài Docker thì để trống (không có biến thì Naota coi như Watchtower không chạy). Muốn chặt hơn thì đổi thành một chuỗi ngẫu nhiên và đặt cùng giá trị cho cả app lẫn service watchtower.
 - `NAOTA_AUTO_UPDATE`: cho Watchtower TỰ dò bản mới rồi dựng lại container, không phải bấm nút. Mặc định `false`, và tắt là có chủ ý: bật lên thì app tự khởi động lại bất kỳ lúc nào có bản mới, cắt ngang việc nền và phiên chat đang chạy. Đặt trong `.env` (Hostinger: ô Environment) rồi dựng lại stack.
 - `NAOTA_AUTO_UPDATE_INTERVAL`: Watchtower bao lâu dò bản mới một lần, tính bằng GIÂY. Mặc định `86400` (24 giờ). Chỉ có tác dụng khi `NAOTA_AUTO_UPDATE=true`. Đừng đặt quá ngắn, vì mỗi lần có bản mới là app khởi động lại một lần.
 - `NAOTA_RESUME_AFTER_RESTART`: việc đang dở lúc máy chủ khởi động lại (việc team, lượt chat, việc nền) tự chạy tiếp. Mặc định `1`. Đặt `0` để về cách cũ: việc bị cắt nằm chờ bạn bấm Làm tiếp hoặc Thử lại. Bước nào đã kịp làm một việc ra bên ngoài (gửi, đăng) thì luôn dừng lại hỏi, không tự làm lại.
@@ -178,12 +178,12 @@ Bộ nhớ và Wiki:
 - `NAOTA_MEMORY_INDEX_MAX`: số ký tự tối đa của chỉ mục bộ nhớ (`MEMORY.md`) nạp vào mọi lượt chat. Vượt thì Naota rút gọn dần phần mô tả chứ không bỏ ký ức. Mặc định `20000`. Bộ nhớ quá dày làm mỗi lượt chat tốn token; muốn siết thì hạ số này. Xem [Second Brain](13-second-brain-bo-nho-wiki.md).
 - `NAOTA_WIKI_RECALL`: công cụ `naota_wiki`: Naota tìm trong `wiki/` và `sources/` bằng chỉ mục (file `wiki_recall.db` trong thư mục state) thay vì đọc cả `wiki/index.md` rồi đọc nguyên từng trang. `0` là tắt, mặc định bật. Tắt nếu muốn Naota đọc Wiki kiểu cũ. Xoá `wiki_recall.db` thì lần hỏi sau nó tự lập lại. Xem [Second Brain](13-second-brain-bo-nho-wiki.md).
 
-Engine Claude, Mức dùng và tạo ảnh:
+Engine Claude, Lượng dùng và tạo ảnh:
 - `NAOTA_CLAUDE_ENGINE`: (đã cũ) engine Claude giờ luôn chạy qua Agent SDK chính chủ, biến này không còn tác dụng; đặt `cli` hay `sdk-loops` sẽ bị bỏ qua kèm một dòng log. Mặc định `sdk`. Không phải đụng. Engine Claude trục trặc thì báo lỗi kèm log của server.
 - `CLAUDE_CONFIG_DIR`: thư mục cấu hình của Claude Code (chỗ có `.credentials.json`). Đặt biến này là ĐÈ hẳn, giống cách Claude Code xử lý. Mặc định `~/.claude`. Đặt khi bạn đã tự đổi thư mục cấu hình của Claude Code.
-- `CLAUDE_CODE_OAUTH_TOKEN`: token dài hạn của Claude Code (tạo bằng `claude setup-token`). Claude Code đọc biến này trước cả phiên đăng nhập của nó. Mặc định để trống. Thường không phải đặt: bấm **Kết nối Claude** ở trang Models là Naota tự lấy token, lưu có mã hoá và đưa cho Claude Code. Chỉ đặt tay khi muốn mọi tiến trình `claude` trên máy dùng chung một token.
-- `NAOTA_CLAUDE_PROJECTS_DIR`: chỗ Naota đọc log phiên Claude Code để tính **Mức dùng**. Mặc định `~/.claude/projects`. Đặt khi log Claude Code nằm chỗ khác. Xem [Mức dùng: token & chi phí](23-muc-dung-token.md).
-- `NAOTA_CODEX_SESSIONS_DIR`: chỗ Naota đọc log phiên Codex để tính **Mức dùng**. Mặc định `~/.codex/sessions`. Đặt khi log Codex nằm chỗ khác.
+- `CLAUDE_CODE_OAUTH_TOKEN`: token dài hạn của Claude Code (tạo bằng `claude setup-token`). Claude Code đọc biến này trước cả phiên đăng nhập của nó. Mặc định để trống. Thường không phải đặt: bấm **Nối Claude** ở trang Chọn Models là Naota tự lấy token, lưu có mã hoá và đưa cho Claude Code. Chỉ đặt tay khi muốn mọi tiến trình `claude` trên máy dùng chung một token.
+- `NAOTA_CLAUDE_PROJECTS_DIR`: chỗ Naota đọc log phiên Claude Code để tính **Lượng dùng**. Mặc định `~/.claude/projects`. Đặt khi log Claude Code nằm chỗ khác. Xem [Mức dùng: token & chi phí](23-muc-dung-token.md).
+- `NAOTA_CODEX_SESSIONS_DIR`: chỗ Naota đọc log phiên Codex để tính **Lượng dùng**. Mặc định `~/.codex/sessions`. Đặt khi log Codex nằm chỗ khác.
 - `NAOTA_YOUTUBE_PROXY`: proxy RIÊNG cho phần đọc phụ đề YouTube, dạng `http://user:mat-khau@may-chu:cong`. Chỉ lưu lượng đi YouTube mới qua đây. Mặc định để trống (đi thẳng). Dùng khi Naota cứ báo "YouTube nghi máy chủ này là robot". Gốc của lỗi này là **uy tín của địa chỉ IP**: YouTube đánh dấu các dải IP của nhà cung cấp máy chủ (AWS, Google Cloud, Azure, VPS giá rẻ), nên cùng một đoạn mã chạy ở nhà thì êm mà chạy trên VPS thì bị hỏi giấy. Đi qua một proxy dân cư là đứng ở chỗ khác trên Internet. Đừng dùng `HTTPS_PROXY` của hệ thống cho việc này: nó đẩy **toàn bộ** lưu lượng của Naota qua đó, cả gọi model lẫn MCP, vừa chậm vừa lộ dữ liệu cho bên thứ ba. Xem [Trò chuyện](02-tro-chuyen-va-giong-noi.md).
 - `NAOTA_IMAGE_HOST_MODEL`: ghim cứng model chat "chủ" dùng để gọi tool tạo ảnh qua gói ChatGPT. Mặc định để trống, Naota tự chọn: `gpt-5.5` nếu gói có, không thì một model khác trong danh sách model ChatGPT của tài khoản. Đặt khi muốn ép đúng một model. Không đặt thì Naota tự đổi model khi gói báo "model is not supported".
 - `NAOTA_IMAGE_MODEL`: model thật sự vẽ ảnh. Mặc định `gpt-image-2`. Đặt khi muốn ép model, như trên.
@@ -206,11 +206,11 @@ Các khoá trong khối:
 - `max_mb`: dung lượng tối đa của vùng media trong mỗi brain, tính bằng MB. Đặt `0` hay số âm là tắt luật theo dung lượng. Mặc định `300`.
 - `staging_days`: hạn riêng cho thư mục stage tạm trong thư mục state. Mặc định `3`.
 
-Sửa xong phải khởi động lại Naota. Ảnh đã bị dọn mà hội thoại cũ còn nhắc tới thì hiện thành một ô xám báo ảnh đã hết hạn, không phải biểu tượng vỡ. Muốn giữ ảnh lâu dài thì nối một kho bên ngoài (ví dụ Drive) ở trang **Kết nối**, đừng để Naota ôm.
+Sửa xong phải khởi động lại Naota. Ảnh đã bị dọn mà hội thoại cũ còn nhắc tới thì hiện thành một ô xám báo ảnh đã hết hạn, không phải biểu tượng vỡ. Muốn giữ ảnh lâu dài thì nối một kho bên ngoài (ví dụ Drive) ở trang **Kết nối dữ liệu**, đừng để Naota ôm.
 
 ## Về ANTHROPIC_API_KEY
 
-Naota lấy chính **gói thuê bao** bạn đang trả làm bộ não (Claude Code cho gói Claude, Codex cho gói ChatGPT), nên **không cần** biến `ANTHROPIC_API_KEY` trong `.env`. MCP nào bạn đã cài vào Claude Code thì Naota tự dùng theo. Muốn dùng model qua nhà cung cấp API (OpenRouter, OpenAI API, Anthropic API, Google Gemini API, Groq API) thì nhập khoá trong app ở trang **Models**, không đặt trong `.env`. Khoá nhập ở đó được mã hoá trước khi lưu vào `settings.json`. Xem [Models & engine](10-models-va-engine.md).
+Naota lấy chính **gói thuê bao** bạn đang trả làm bộ não (Claude Code cho gói Claude, Codex cho gói ChatGPT), nên **không cần** biến `ANTHROPIC_API_KEY` trong `.env`. MCP nào bạn đã cài vào Claude Code thì Naota tự dùng theo. Muốn dùng model qua nhà cung cấp API (OpenRouter, OpenAI API, Anthropic API, Google Gemini API, Groq API) thì nhập khoá trong app ở trang **Chọn Models**, không đặt trong `.env`. Khoá nhập ở đó được mã hoá trước khi lưu vào `settings.json`. Xem [Models & engine](10-models-va-engine.md).
 
 ## Hai file .env mẫu
 
@@ -260,7 +260,7 @@ NAOTA_ALLOWED_HOSTS=naota.tencuaban.com
 
 **Trỏ OBSIDIAN_VAULT_PATH vào vault thật mà Naota không thấy dữ liệu.** Kiểm đường dẫn có đúng không, và Naota có quyền đọc thư mục đó không. Trên Docker thì phải gắn đúng volume vào đường dẫn bạn khai. Sửa xong thì khởi động lại và dựng lại đồ thị (xem [Đồ thị tri thức](03-do-thi-tri-thuc.md)).
 
-**Khôi phục bản sao lưu xong thì mọi API key trống trơn.** Bạn đã chép `settings.json` mà không chép `.secret_key` trong cùng thư mục. Không lấy lại được, phải nhập lại key ở trang Models và Kênh.
+**Khôi phục bản sao lưu xong thì mọi API key trống trơn.** Bạn đã chép `settings.json` mà không chép `.secret_key` trong cùng thư mục. Không lấy lại được, phải nhập lại key ở trang Chọn Models và Kênh của tôi.
 
 Còn vướng thì đọc thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 

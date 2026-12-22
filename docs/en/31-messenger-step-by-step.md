@@ -4,11 +4,11 @@
 
 Every click is written out here for someone doing this for the first time. Plan on about 20 minutes for the first Page; most of that time is spent preparing the app on Meta's site. Every Page after that takes only a few clicks.
 
-> **One connection, three uses:** the bot answers messages, the bot replies to comments, and Naota publishes on the Page, either when you ask or on a schedule. On the Naota side there is a single place for all of it: the **Facebook Messenger** card on the **Connections** page. After you connect, the Page is already listed as a channel on the Chatbot page, so you do not add it anywhere else.
+> **One connection, three uses:** the bot answers messages, the bot replies to comments, and Naota publishes on the Page, either when you ask or on a schedule. On the Naota side there is a single place for all of it: the **Facebook Messenger** card on the **Connections** page. After you connect, the Page is already listed as a channel on the Chatbots page, so you do not add it anywhere else.
 
 What you need before starting:
 
-- Naota reachable at an **HTTPS domain** (Settings, Remote access). Meta will not deliver messages to localhost or to an IP address.
+- Naota reachable at an **HTTPS domain** (Preferences, Use from anywhere). Meta will not deliver messages to localhost or to an IP address.
 - A Facebook account with **admin** rights on the Page.
 - Your own Meta app. If you do not have one, follow Part 0. If you do (for example the app you made for the Facebook Pages card in the store), use it again and skip Part 0. A single app can serve all your Pages.
 
@@ -33,7 +33,7 @@ What you need before starting:
 
 5. Put the app in Live mode and test
 
-If the Log in with Facebook button does not work for you, the [token path](#if-log-in-with-facebook-does-not-work-paste-a-token) near the end is the fallback.
+If the Sign in with Facebook button does not work for you, the [token path](#if-log-in-with-facebook-does-not-work-paste-a-token) near the end is the fallback.
 
 ---
 
@@ -50,7 +50,7 @@ The Meta app is the permission slip that lets Naota speak to Facebook for you. I
 
 The app exists now but has no powers yet. Part 1 gives it its permissions.
 
-**Where to find the Page ID:** on the Page, open **About, Page transparency**. The **Page ID** line holds a number. You only need it for the token path; with Log in with Facebook, Naota lists your Pages for you.
+**Where to find the Page ID:** on the Page, open **About, Page transparency**. The **Page ID** line holds a number. You only need it for the token path; with Sign in with Facebook, Naota lists your Pages for you.
 
 ---
 
@@ -81,10 +81,10 @@ You did it right when every permission says **Ready for testing**. Any permissio
 
 **2.1. Copy the two addresses from Naota**
 
-- Open Naota on its HTTPS domain, go to **Connections**, find the **Facebook Messenger** card and press **Connect**.
-- The form has two rows, each with a **Copy** button:
-  - **Redirect address**, which looks like `https://<your-naota-domain>/messenger/oauth/callback`
-  - **Privacy policy link**, which looks like `https://<your-naota-domain>/messenger/privacy`
+- Open Naota on its HTTPS domain, go to **Connections**, find the **Facebook Messenger** card and press **Link a Page**.
+- The form has two rows, each with a **Copy it** button:
+  - **Return URL**, which looks like `https://<your-naota-domain>/messenger/oauth/callback`
+  - **Link to the privacy page**, which looks like `https://<your-naota-domain>/messenger/privacy`
 - Keep this form open. You will return to it in Part 3.
 
 **2.2. Add the redirect address to Facebook Login**
@@ -92,16 +92,16 @@ You did it right when every permission says **Ready for testing**. Any permissio
 - In the Meta app, look for **Facebook Login** in the left menu. It may be named **Facebook Login for Business**. If you cannot find it, press **Add product** (or **Add use case**) and choose it.
 - Go into its **Settings**.
 - Make sure **Client OAuth login** and **Web OAuth login** are **On**. They normally are.
-- Paste the **Redirect address** into **Valid OAuth Redirect URIs**, exactly as it is.
+- Paste the **Return URL** into **Valid OAuth Redirect URIs**, exactly as it is.
 - Press **Save changes**.
 
-Skip this and Log in with Facebook will stop with "URL blocked".
+Skip this and Sign in with Facebook will stop with "URL blocked".
 
 **2.3. The app's basic details**
 
 Open **App settings, Basic**:
 
-- Paste Naota's **Privacy policy link** into both **Privacy Policy URL** and **User data deletion**. Naota hosts that page on your own domain.
+- Paste Naota's **Link to the privacy page** into both **Privacy Policy URL** and **User data deletion**. Naota hosts that page on your own domain.
 - For **Category** and **App icon**, choose whatever suits your shop.
 - Press **Save changes**.
 - Copy two values from this page for Part 3: the **App ID** and the **App secret** (press **Show**; it is 32 characters long).
@@ -113,20 +113,20 @@ Open **App settings, Basic**:
 Go back to the Facebook Messenger form in Naota that you opened in Part 2.1:
 
 1. Enter the **App ID** and **App secret**.
-2. Under **Page comments**, choose one option:
-   - **Show in the inbox, you reply** (the default): every top-level comment becomes a conversation in the inbox. You reply yourself or ask the bot for a draft.
-   - **The bot replies publicly**: the bot answers directly under the comment.
-   - **Off**: comments are not picked up.
-3. Press **Log in with Facebook**. Facebook opens in a new tab:
+2. Under **Comments on the Page**, choose one option:
+   - **Send to the inbox for you to answer** (the default): every top-level comment becomes a conversation in the inbox. You reply yourself or ask the bot for a draft.
+   - **The bot answers in public**: the bot answers directly under the comment.
+   - **Off, comments are skipped**: comments are not picked up.
+3. Press **Sign in with Facebook**. Facebook opens in a new tab:
    - Sign in with the account that administers the Page.
    - Press **Edit settings** (or **Choose Pages**) and tick the Pages you want to connect.
    - Accept **all** the permissions Facebook asks for. Do not turn any off.
    - The tab then says "Signed in with Facebook" and closes by itself.
-4. On the Naota tab you now see your Pages, all ticked. Untick any you do not want and press **Connect the ticked Pages**.
+4. On the Naota tab you now see your Pages, all ticked. Untick any you do not want and press **Link the Pages you ticked**.
 
-For every Page, Naota then handles the rest: a Page token that does not expire, the webhook in the Meta app, the subscriptions for messages and comments, and finally a checklist. Green means finished. Yellow is only a reminder and the bot works anyway. Red comes with its fix written underneath, or you can press **Repair** in the list of Pages.
+For every Page, Naota then handles the rest: a Page token that does not expire, the webhook in the Meta app, the subscriptions for messages and comments, and finally a checklist. Green means finished. Yellow is only a reminder and the bot works anyway. Red comes with its fix written underneath, or you can press **Auto fix** in the list of Pages.
 
-> If your browser blocks the new tab, a link called **Open the Facebook sign-in page** appears under the button. Click it.
+> If your browser blocks the new tab, a link called **Go to the Facebook sign-in page** appears under the button. Click it.
 
 ---
 
@@ -134,8 +134,8 @@ For every Page, Naota then handles the rest: a Page token that does not expire, 
 
 Without a bot that is switched on, Naota does not accept messages and the inbox stays empty.
 
-- Open **Chatbot, Bots**. Make a new bot, or press **Edit** on one you already have (such as the bot running on Zalo).
-- Tick the Messenger channel you just connected. It is already in the list, so there is no need for **Add channel**.
+- Open **Chatbots, Bot list**. Make a new bot, or press **Change** on one you already have (such as the bot running on Zalo).
+- Tick the Messenger channel you just connected. It is already in the list, so there is no need for **Add another channel**.
 - Press **Save** and turn the bot on.
 
 A single bot can work on several channels at once (several Pages, Zalo as well), with one Agent and one set of active hours. One bot can serve up to **100 Pages**; an Instagram account rides along with its Page and counts together with it. Other channels allow 20 accounts per bot.
@@ -164,7 +164,7 @@ Meta's documentation says that an app working only with your own Pages does not 
 - comments: `pages_read_engagement`, `pages_read_user_content` and `pages_manage_engagement`;
 - subscribing the Page: `pages_manage_metadata`.
 
-Open "App Review", press **Request permissions**, explain how you use them and record the demo video Meta asks for. Until then, the bot may **receive no messages from ordinary customers at all**. Meta only forwards messages from people with a role in the app or the Page, plus what the Page itself sends. Customers can still write to the Page; answer them in Meta Business Suite. If the Page writes to 3 or more people within 24 hours and not one of their messages arrives, Naota puts a warning on the bot card of the Chatbot page. The warning disappears once a message from an ordinary customer comes in.
+Open "App Review", press **Request permissions**, explain how you use them and record the demo video Meta asks for. Until then, the bot may **receive no messages from ordinary customers at all**. Meta only forwards messages from people with a role in the app or the Page, plus what the Page itself sends. Customers can still write to the Page; answer them in Meta Business Suite. If the Page writes to 3 or more people within 24 hours and not one of their messages arrives, Naota puts a warning on the bot card of the Chatbots page. The warning disappears once a message from an ordinary customer comes in.
 
 **Sample answer for `pages_messaging`** (put in your Page name):
 
@@ -183,7 +183,7 @@ Add **Business Verification** if Meta requests it. After approval the permission
 
 ## Connecting one more Page
 
-Press **Connect** on the Facebook Messenger card again, enter the App ID and App secret, press **Log in with Facebook** and tick the new Page. Parts 0 to 2 do not have to be repeated. Then tick the new channel on the bot, as in Part 4.
+Press **Link another Page** on the Facebook Messenger card again, enter the App ID and App secret, press **Sign in with Facebook** and tick the new Page. Parts 0 to 2 do not have to be repeated. Then tick the new channel on the bot, as in Part 4.
 
 ---
 
@@ -204,8 +204,8 @@ Use this when Part 3 fails and you cannot sort it out. You still need Parts 0, 1
 **B. Paste it into Naota**
 
 - On the Facebook Messenger form, enter the **App ID** and **App secret**.
-- Press **Paste a token instead**, enter the **Page ID** (Part 0 explains where it is) and paste the **token**.
-- Press **Connect and check**. Naota takes care of the rest, just as in Part 3.
+- Press **Skip login, paste a token**, enter the **Page ID number** (Part 0 explains where it is) and paste the **Access token**.
+- Press **Connect and test it**. Naota takes care of the rest, just as in Part 3.
 
 Then carry on with Parts 4 and 5.
 
@@ -213,14 +213,14 @@ Then carry on with Parts 4 and 5.
 
 ## When the checklist shows the webhook in red: set it up by hand
 
-Normally Naota registers the webhook itself. Only do this if the **App webhook** row or the **Page is subscribed to the app** row is still red after pressing **Repair**.
+Normally Naota registers the webhook itself. Only do this if the **App webhook** row or the **Page is subscribed to the app** row is still red after pressing **Auto fix**.
 
 In the Meta app, go to **Use cases, Messenger from Meta, Customize, Messenger API settings**.
 
-- **Configure webhooks (section 1):** paste the **Webhook address** into **Callback URL** and the **Verify token** into **Verify token**. Both are on the Facebook Messenger form with a Copy button each. Press **Verify and save**.
+- **Configure webhooks (section 1):** paste the **Webhook link** into **Callback URL** and the **Verify token** into **Verify token**. Both are on the Facebook Messenger form with a Copy button each. Press **Verify and save**.
 - **Subscribe the Page (section 2):** on the Page's row press **Add subscriptions**, tick exactly these 4 fields: `messages`, `messaging_postbacks`, `message_echoes`, `feed`, and press **Confirm**. `message_echoes` is what lets the bot see what staff send to customers from the Page inbox. Do not tick everything: the extra fields produce events Naota does not use.
 
-Then return to the Messenger card and press **Check** on that Page.
+Then return to the Messenger card and press **Test** on that Page.
 
 ---
 
@@ -231,9 +231,9 @@ Then return to the Messenger card and press **Check** on that Page.
 | Facebook shows "URL blocked" during login | The redirect address is not in Facebook Login | Do Part 2.2, copying the address exactly |
 | Facebook shows "Invalid Scopes" with a permission name | That permission was never added to the app | Do Part 1, add every permission, and log in again |
 | Naota says "The App ID or App secret is wrong" | A typo, or a secret from a different app | Copy both again from App settings, Basic |
-| Naota says the account manages no Page | No Page was ticked during login | Log in with Facebook again, press Edit settings and tick the right Pages |
+| Naota says the account manages no Page | No Page was ticked during login | Sign in with Facebook again, press Edit settings and tick the right Pages |
 | Connected, yet the bot ignores customers | There is no bot on the channel, or the app is still in development mode | Do Parts 4 and 5 |
-| Naota says it is not allowed to post yet | The Page was connected before 1.1.0, or `pages_manage_posts` was never added | Add it in Part 1.2, then press Log in with Facebook again on the Messenger card |
+| Naota says it is not allowed to post yet | The Page was connected before 1.1.0, or `pages_manage_posts` was never added | Add it in Part 1.2, then press Sign in with Facebook again on the Messenger card |
 | Messages work, comments never arrive | The comment permissions are missing, or Page comments is set to Off | Add the permissions in Part 1.2 and log in again, then change Page comments |
-| Comments show up in the inbox but the bot does not answer them | Page comments is set to "Show in the inbox" | Choose "The bot replies publicly" if you want the bot to answer |
+| Comments show up in the inbox but the bot does not answer them | Comments on the Page is set to "Send to the inbox for you to answer" | Choose "The bot answers in public" if you want the bot to answer |
 | The checklist shows the webhook in red | Naota could not register the webhook | Press Repair. If it stays red, set it up by hand as described in the section above |

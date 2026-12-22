@@ -20,8 +20,8 @@ Engines and models are covered in [Models & engines](10-models-and-engines.md); 
 ## Where to set it up
 
 1. Open the Naota dashboard (`http://localhost:7777` by default).
-2. In the left rail, open the **Connections** group and click **Admin channels**.
-3. There you find the **Telegram** card, with a switch for the bot, the Bot token, the allowed Chat IDs, and 2 buttons: **Save & enable** / **Send test**.
+2. In the left rail, open the **Connections** group and click **My channels**.
+3. There you find the **Telegram** card, with a switch for the bot, the Bot token, the allowed Chat IDs, and 2 buttons: **Save and switch on** / **Try sending**.
 
 ## Before you start: a Bot token and a Chat ID
 
@@ -47,12 +47,12 @@ To let others (a partner, staff...) use the same bot, each of them does those 2 
 
 ### Step 1: set up the bot and switch it on
 
-1. On the dashboard, open **Admin channels** (in the **Connections** group) and choose the **Telegram** tab.
-2. In **1. Connect the bot**, paste the token into **Bot token**. (When a token is already saved, "✓ saved" appears next to the label; leave the box empty to keep it.)
-3. In **2. Who can use it**, paste the Chat ID into **Allowed chat IDs**. For several people, separate the IDs with commas, for example `123456789, 987654321`.
-4. Press **Save and turn on** at the bottom of the tab.
+1. On the dashboard, open **My channels** (in the **Connections** group) and choose the **Telegram** tab.
+2. In **1. Link the bot**, paste the token into **Bot token**. (When a token is already saved, "✓ stored" appears next to the label; leave the box empty to keep it.)
+3. In **2. Who may use it**, paste the Chat ID into **Chat IDs that may use it**. For several people, separate the IDs with commas, for example `123456789, 987654321`.
+4. Press **Save and switch on** at the bottom of the tab.
 
-Naota saves the settings and starts the bot straight away (there is no separate restart button). The label beside the channel name says "Starting", then "Running" a few seconds later. To pause the bot later, flip the **switch** at the top of the tab. It works at once, without Save, and the token is kept.
+Naota saves the settings and starts the bot straight away (there is no separate restart button). The label beside the channel name says "Booting", then "Live" a few seconds later. To pause the bot later, flip the **switch** at the top of the tab. It works at once, without Save, and the token is kept.
 
 ### Step 2: make sure the bot is listening
 
@@ -72,7 +72,7 @@ Keep this in mind: a test that works does NOT mean the bot is listening. The tes
 
 ### Step 3: send a test message (if you like)
 
-1. Press **Send test**.
+1. Press **Try sending**.
 2. If the token and Chat ID are right, Naota sends your Telegram chat the message "✅ Naota Telegram connected. Send any question." The status line says "✅ Test message sent." (with several IDs, "✅ Test sent to 2/3 IDs." along with the error for the ID that failed).
 3. If the token and Chat ID have not been saved yet, the test button says what is missing. Press Save & enable first, then test again.
 
@@ -152,7 +152,7 @@ Ask Naota to "read it to me" or "send a voice note", or tick **Read it aloud** w
 
 - A voice message holds up to 1000 characters, read in the voice chosen under **Settings → Voice**.
 - The Naota server needs ffmpeg. The Docker image and the Linux and macOS installers already include it; the Windows install does not, so add ffmpeg there. Without ffmpeg, or if you turned voice messages off in Telegram's privacy settings, the bot sends an mp3 file instead.
-- Telegram does not play a voice message by itself when it arrives, and Telegram bots cannot make calls (a Telegram limit). To be woken by a real ringing sound, use the phone's alarm, or **Call me** while a Naota page is open.
+- Telegram does not play a voice message by itself when it arrives, and Telegram bots cannot make calls (a Telegram limit). To be woken by a real ringing sound, use the phone's alarm, or **Ring me like a call** while a Naota page is open.
 
 ### The bot sends files back to you
 
@@ -227,9 +227,9 @@ More about `/model`:
 
 ## Keeping the bot to yourself
 
-- The **Allowed Chat IDs** box is the guest list. Only Telegram accounts whose ID is on it can talk to the bot. Anyone else gets: "You are not allowed to use this Naota bot."
+- The **Chat IDs that may use it** box is the guest list. Only Telegram accounts whose ID is on it can talk to the bot. Anyone else gets: "You are not allowed to use this Naota bot."
 - If you leave the Chat ID box empty, anybody who finds the bot can use it. Do not leave it empty: the bot can reach your vault and your figures. Always put in at least 1 Chat ID.
-- To share one bot with more people, add their Chat IDs separated by commas and press **Save & enable**. **Send test** writes to ALL the IDs and tells you which failed (usually someone who has not pressed Start).
+- To share one bot with more people, add their Chat IDs separated by commas and press **Save and switch on**. **Try sending** writes to ALL the IDs and tells you which failed (usually someone who has not pressed Start).
 - Each person gets **their own conversation thread**: the context of each Chat ID is kept apart, and two people can write at the same time without waiting for each other. `/reset` and `/stop` only affect the sender's own session. Still, everyone shares **one vault and the same permissions** (anyone can read and change your data, figures and brain), so only add IDs you trust. To keep data completely separate too, run a separate Naota and bot for each person.
 
 ## Who gets the background notifications
@@ -255,7 +255,7 @@ Conversations belong to the **brain chosen for your Telegram session** (changed 
 
 ### Why Telegram chats are split into pieces
 
-On the dashboard you press "＋ New conversation" yourself, so a conversation never grows for ever. On Telegram hardly anyone types `/reset`, so each Chat ID would otherwise be stuck in one endless conversation that is slow to open. Naota starts a **new conversation** when:
+On the dashboard you press "＋ Start a conversation" yourself, so a conversation never grows for ever. On Telegram hardly anyone types `/reset`, so each Chat ID would otherwise be stuck in one endless conversation that is slow to open. Naota starts a **new conversation** when:
 
 - you have not written for more than **12 hours**, or
 - the current one is long enough (about **100 exchanges**), or
@@ -269,10 +269,10 @@ Telegram pieces older than **30 days** are archived so the list does not overflo
 
 There are two ways:
 
-1. On the dashboard: open **Admin channels** (in the **Connections** group) and read the status on the Telegram tab (explained in Step 2). This is the quickest and clearest way.
+1. On the dashboard: open **My channels** (in the **Connections** group) and read the status on the Telegram tab (explained in Step 2). This is the quickest and clearest way.
 2. In Telegram: type `/status`. The bot tells you the provider, model and brain in use, your session, and whether it is busy or free.
 
-The **System** group at the top of the **Settings** page also shows Telegram as "On" or "Off" at a glance, with a button that takes you to the **Admin channels** page, where the detailed settings are.
+The **Machine status** section at the top of the **Preferences** page also shows Telegram as "On" or "Off" at a glance, with a button that takes you to the **My channels** page, where the detailed settings are.
 
 ## Buttons and fields at a glance
 
@@ -286,7 +286,7 @@ The **System** group at the top of the **Settings** page also shows Telegram as 
 
 ## Tips
 
-- After changing the token or the Chat IDs, always press **Save & enable** again. Naota restarts the bot with the new settings, and nothing else is needed.
+- After changing the token or the Chat IDs, always press **Save and switch on** again. Naota restarts the bot with the new settings, and nothing else is needed.
 - Telegram splits very long answers into several messages in a row; they read normally.
 - To ask about something completely new without the old context, type `/reset` first.
 - If the bot goes off track or you asked the wrong thing, type `/stop` to cut it off, then `/retry` if you want the same question again.
@@ -297,15 +297,15 @@ The **System** group at the top of the **Settings** page also shows Telegram as 
 
 ## When something goes wrong
 
-**The status line says 🔴 409.** The same bot token is being used somewhere else (another copy of Naota, another machine, or a leftover webhook). A token can only run in 1 place. The Naota bot removes webhooks when it starts; if 409 keeps coming back, stop the other Naota or make a new bot token with BotFather. Then press **Save & enable** again.
+**The status line says 🔴 409.** The same bot token is being used somewhere else (another copy of Naota, another machine, or a leftover webhook). A token can only run in 1 place. The Naota bot removes webhooks when it starts; if 409 keeps coming back, stop the other Naota or make a new bot token with BotFather. Then press **Save and switch on** again.
 
-**Send test says the token or Chat ID is missing.** You have not saved both. Fill in the token and Chat ID, press **Save & enable**, then test.
+**Send test says the token or Chat ID is missing.** You have not saved both. Fill in the token and Chat ID, press **Save and switch on**, then test.
 
 **The test works but the bot does not answer your messages.** Testing and listening are different things. Check that the status line says 🟢 **Bot is receiving**. If it shows ⚪ or 🔴, do what that line says (switch it on again, or fix the 409).
 
 **Writing to the bot gives "You are not allowed to use this Naota bot."** The Chat ID in Naota is not the one of the account writing to it. Get the right Chat ID from @userinfobot, paste it into the Chat ID box and press Save & enable.
 
-**The "🤔 Naota is working…" message never changes.** That turn has not used a tool yet, so there is nothing to show, or the engine is waiting. When it is done it turns into a record line (`⚙ ...` or `✓ Answered directly`). If it stays on "🤔" and no answer follows, that turn failed; check the status on the **Admin channels** page.
+**The "🤔 Naota is working…" message never changes.** That turn has not used a tool yet, so there is nothing to show, or the engine is waiting. When it is done it turns into a record line (`⚙ ...` or `✓ Answered directly`). If it stays on "🤔" and no answer follows, that turn failed; check the status on the **My channels** page.
 
 **Typing `/skill-name` says the Claude CLI engine is needed.** You are on the OpenRouter engine. Type `/cli` to go back to Claude, then use the skill again.
 
@@ -319,17 +319,17 @@ The **System** group at the top of the **Settings** page also shows Telegram as 
 
 **An old picture in the conversation shows a grey "Image expired" box.** The media cache (`attachments/` and `inbox/`) cleaned up files older than 30 days or past the 300MB limit. Anything already turned into `.md` notes is untouched.
 
-**You changed the settings but the bot behaves as before.** Wait a few seconds and reload the **Admin channels** page so the status updates. If it still is not 🟢, see [Troubleshooting & FAQ](17-troubleshooting.md).
+**You changed the settings but the bot behaves as before.** Wait a few seconds and reload the **My channels** page so the status updates. If it still is not 🟢, see [Troubleshooting & FAQ](17-troubleshooting.md).
 
 ## Token saving works on Telegram too
 
-The level you choose on the Settings page (**Optimised** / **Ultra saving**) applies to the Telegram channel as well, not just to dashboard chat.
+The level you choose on the Preferences page (**Optimized** / **Ultra saving**) applies to the Telegram channel as well, not just to dashboard chat.
 
 Before, both levels were only connected to the dashboard, so even with them on, every Telegram turn still sent the whole of `CLAUDE.md` + `MEMORY.md`. No error showed; the token bill just did not go down on the channel most people use most.
 
 What the two levels do:
 
-- **Optimised**: replaces `CLAUDE.md` + `MEMORY.md` with the memories and skills chosen for the question you just asked.
+- **Optimized**: replaces `CLAUDE.md` + `MEMORY.md` with the memories and skills chosen for the question you just asked.
 - **Ultra saving**: for questions that need no lookup (ordinary questions, short calculations), it calls the model **exactly once** with a small package and no tool list loaded.
 
 Questions that need lookups, data sources or attached files go the full way as before; the shortcut only takes turns it is sure it can answer. If the shortcut fails (a subscription token running out, for example), it also falls back to the full way, so you still get an answer.

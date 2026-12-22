@@ -28,12 +28,12 @@ Cài xong là có lệnh `naota`. Gõ `naota --help` để kiểm tra.
 
 Máy chủ Naota không nhận lệnh từ bên ngoài khi chưa có token. **Không có sẵn token nào**: bạn chưa tự tạo thì cửa này vẫn đóng.
 
-1. Mở dashboard Naota, vào **Tích hợp** (nhóm **Việc** ở thanh bên trái), chọn tab **Token API (cho CLI)**. Nó chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota.
+1. Mở dashboard Naota, vào **Tích hợp** (mục **Nâng cao** trong menu tài khoản ở chân thanh bên trái), chọn tab **Token API để dùng CLI**. Nó chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota.
 2. Đặt một cái tên dễ nhớ, ví dụ "laptop của anh", để sau này thu hồi thì biết mình đang thu hồi cái nào.
 3. Chọn phạm vi:
-   - **Chỉ chat**: vào được `/chat`, `/version`, `/health`, `/sessions`. Đủ để hỏi đáp và xem lịch sử. Chọn cái này nếu bạn chỉ định hỏi.
-   - **Toàn quyền**: như đang đăng nhập bằng trình duyệt. Cần cho `naota task add`, `naota brain`, `naota loops`.
-4. Bấm **Tạo token**. Chuỗi hiện ra **chỉ hiện một lần duy nhất**: máy chủ băm nó trước khi lưu, nên không có cách nào xem lại. Chép ngay.
+   - **Chỉ để chat**: vào được `/chat`, `/version`, `/health`, `/sessions`. Đủ để hỏi đáp và xem lịch sử. Chọn cái này nếu bạn chỉ định hỏi.
+   - **Được làm hết**: như đang đăng nhập bằng trình duyệt. Cần cho `naota task add`, `naota brain`, `naota loops`.
+4. Bấm **Tạo token mới**. Chuỗi hiện ra **chỉ hiện một lần duy nhất**: máy chủ băm nó trước khi lưu, nên không có cách nào xem lại. Chép ngay.
 
 Mất token thì không xem lại được, chỉ có thể tạo cái mới rồi thu hồi cái cũ. Làm vậy là có chủ ý.
 
@@ -94,7 +94,7 @@ Cờ `-q` tắt hẳn dòng tiến độ. Khi thất bại, CLI thoát với mã
 
 ### Giao việc, xem brain, xem loop
 
-Các lệnh này cần token **toàn quyền**:
+Các lệnh này cần token **được làm hết**:
 
 - `naota task add "soạn bài đăng về sản phẩm mới"`: giao một việc Kanban. Thêm `--mode auto` để chọn mức quyền (suggest là mặc định, ngoài ra có auto và full), ví dụ `naota task add "chạy báo cáo tháng" --mode auto`.
 - `naota tasks`: xem các việc và cột chúng đang đứng.
@@ -102,7 +102,7 @@ Các lệnh này cần token **toàn quyền**:
 - `naota brain cat "Memory/MEMORY.md"`: in nội dung một file.
 - `naota loops`: xem loop nào đang bật và ở mức quyền nào.
 
-Việc đã giao chạy nền trên máy chủ. Kết quả tự về đúng nơi bạn giao. Xem tiến độ ở trang **Việc** trên dashboard, hoặc gõ lại `naota tasks`.
+Việc đã giao chạy nền trên máy chủ. Kết quả tự về đúng nơi bạn giao. Xem tiến độ ở trang **Việc cần làm** trên dashboard, hoặc gõ lại `naota tasks`.
 
 ### Bật Naota ngay trên máy này
 
@@ -114,9 +114,9 @@ Không tìm thấy bản cài thì nó nói thẳng: **`naota up` không có má
 
 ## Quản lý token
 
-Vào **Tích hợp > Token API** trong dashboard (nhóm Việc). Danh sách hiện tên, 12 ký tự đầu, phạm vi và **lần dùng cuối**. Thấy một token bạn không nhớ mà vẫn được dùng đều đặn thì đó là dấu hiệu nên thu hồi ngay.
+Vào **Tích hợp > Token API để dùng CLI** trong dashboard (mục Nâng cao). Danh sách hiện tên, 12 ký tự đầu, phạm vi và **lần dùng cuối**. Thấy một token bạn không nhớ mà vẫn được dùng đều đặn thì đó là dấu hiệu nên thu hồi ngay.
 
-Bấm **Thu hồi** là token mất hiệu lực tức thì, máy nào đang dùng nó mất kết nối ngay, và không hoàn tác được.
+Bấm **Huỷ token** là token mất hiệu lực tức thì, máy nào đang dùng nó mất kết nối ngay, và không hoàn tác được.
 
 Vài điều nên biết về cách Naota giữ token:
 
@@ -129,9 +129,9 @@ Vài điều nên biết về cách Naota giữ token:
 
 **"Chưa nối tới Naota nào"**: chạy `naota login <địa-chỉ>` trước.
 
-**Báo 401 hoặc "token không hợp lệ"**: token sai hoặc đã bị thu hồi. Tạo token mới ở Tích hợp > Token API rồi chạy lại `naota login`.
+**Báo 401 hoặc "token không hợp lệ"**: token sai hoặc đã bị thu hồi. Tạo token mới ở Tích hợp > Token API để dùng CLI rồi chạy lại `naota login`.
 
-**Báo 403 khi gõ `naota task add` hay `naota brain ls`**: token của bạn là loại **chỉ chat**. Tạo một token **toàn quyền** cho các lệnh này.
+**Báo 403 khi gõ `naota task add` hay `naota brain ls`**: token của bạn là loại **chỉ để chat**. Tạo một token **được làm hết** cho các lệnh này.
 
 **Bị chặn tạm thời**: đã sai token quá nhiều lần liền. Đợi 15 phút, hoặc khởi động lại máy chủ Naota.
 

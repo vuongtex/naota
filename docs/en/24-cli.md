@@ -32,12 +32,12 @@ You now have a `naota` command. Run `naota --help` to check.
 
 The server only listens to outside programs that show a token. **A new Naota has no tokens at all.** So nobody gets in this way until you make one.
 
-1. Open the account menu at the bottom of the left rail. Under **Advanced**, open **Integrations**. Pick the **API token (for the CLI)** tab. It sits next to webhooks, because both let another program talk to Naota.
+1. Open the account menu at the bottom of the left rail. Under **Advanced**, open **Integrations**. Pick the **API token to use the CLI** tab. It sits next to webhooks, because both let another program talk to Naota.
 2. Give the token a name you will know later, like "my laptop". If you ever turn it off, you will know which one it is.
-3. Pick the **Scope**:
+3. Pick **What it can do**:
    - **Just for chat**: the token can reach `/chat`, `/version`, `/health` and `/sessions`. That is enough to ask questions and read past chats. Pick this if you only want to ask.
-   - **Full access**: the same as being signed in on a browser. You need it for `naota task add`, `naota brain` and `naota loops`.
-4. Click **Create token**. Copy it right away. You see it **only once**. The server keeps only a scrambled fingerprint (a hash) of it, so it can never show it again.
+   - **Can do everything**: the same as being signed in on a browser. You need it for `naota task add`, `naota brain` and `naota loops`.
+4. Click **New token**. Copy it right away. You see it **only once**. The server keeps only a scrambled fingerprint (a hash) of it, so it can never show it again.
 
 Lost a token? Nobody can look it up. Make a new one and revoke the old one. This is on purpose.
 
@@ -120,7 +120,7 @@ You see the Naota version, whether a newer version is out, which brain engine is
 
 ### Queue work, look at the brain, list loops
 
-These need a **Full access** token.
+These need a **Can do everything** token.
 
 ```bash
 naota task add "draft a post about the new product"     # put one job on the Kanban board
@@ -154,9 +154,9 @@ If it finds no install, it says so clearly: **`naota up` has no server inside it
 
 ## Taking care of tokens
 
-Open **Integrations**, tab **API token (for the CLI)**. Each token shows its name, its first 12 characters, its scope and when it was **last used**. See a token you do not know that keeps being used? Revoke it now.
+Open **Integrations**, tab **API token to use the CLI**. Each token shows its name, its first 12 characters, its scope and when it was **last used**. See a token you do not know that keeps being used? Cancel it now.
 
-**Revoke** turns a token off at once. Every machine that uses it is cut off. You cannot undo this.
+**Cancel token** turns a token off at once. Every machine that uses it is cut off. You cannot undo this.
 
 How Naota keeps tokens safe:
 
@@ -171,7 +171,7 @@ How Naota keeps tokens safe:
 
 **Error 401 or "invalid token"**: the token is wrong or was revoked. Make a new one in Integrations and run `naota login` again.
 
-**Error 403 on `naota task add` or `naota brain ls`**: your token is **Just for chat**. These commands need **Full access**.
+**Error 403 on `naota task add` or `naota brain ls`**: your token is **Just for chat**. These commands need **Can do everything**.
 
 **Blocked for a while**: too many wrong tokens in a row. Wait 15 minutes, or restart the Naota server.
 

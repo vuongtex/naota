@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. **Deploy**를 누르고 1-3분 기다리세요. 그러면 **Open** 버튼(또는 `https://<DOMAIN_NAME>`)으로 앱이 열립니다.
 5. 첫 화면에서 관리자 계정을 만들라고 합니다. 그 뒤 컨테이너 터미널에서 Claude Code에 한 번 로그인하세요: `claude auth login --claudeai`.
 
-**Ubuntu 26**이 깔린 VPS나, Hostinger의 Traefik이 없는 깨끗한 시스템이어도 같은 주소를 붙여 넣으면 됩니다. `DOMAIN_NAME`은 비워 둬도 됩니다. 그러면 **Open**이 `https://naota.srvXXXX.hstgr.cloud`나 `https://srvXXXX.hstgr.cloud`로 보내 줍니다. 그 주소가 언제 열리는지는 **Settings → Domain**이 알려 줍니다. 스택 안의 `naota-gateway` 컨테이너는 80번과 443번 포트가 비어 있으면 `DOMAIN_NAME`용 HTTPS 인증서를 받아 옵니다. 그러니 방화벽에서 두 포트를 모두 여세요.
+**Ubuntu 26**이 깔린 VPS나, Hostinger의 Traefik이 없는 깨끗한 시스템이어도 같은 주소를 붙여 넣으면 됩니다. `DOMAIN_NAME`은 비워 둬도 됩니다. 그러면 **Open**이 `https://naota.srvXXXX.hstgr.cloud`나 `https://srvXXXX.hstgr.cloud`로 보내 줍니다. 그 주소가 언제 열리는지는 **Preferences → Domain**이 알려 줍니다. 스택 안의 `naota-gateway` 컨테이너는 80번과 443번 포트가 비어 있으면 `DOMAIN_NAME`용 HTTPS 인증서를 받아 옵니다. 그러니 방화벽에서 두 포트를 모두 여세요.
 
-업데이트하기: 앱의 Updates 페이지에서 **⬆ Update now**를 누르세요. 아니면 Docker Manager에서 **Redeploy**를 누르세요(이미지는 `:latest`이고 `pull_policy: always`입니다). 어느 쪽이든 두뇌의 데이터는 볼륨에 그대로 남습니다.
+업데이트하기: 앱의 Releases 페이지에서 **⬆ Update right away**를 누르세요. 아니면 Docker Manager에서 **Redeploy**를 누르세요(이미지는 `:latest`이고 `pull_policy: always`입니다). 어느 쪽이든 두뇌의 데이터는 볼륨에 그대로 남습니다.
 
 ## 방법 2 - Docker로 어떤 컴퓨터나 VPS에든
 
@@ -77,8 +77,8 @@ docker compose -f docker-compose.yml up -d
 
 - **Models** 페이지에서 **엔진과 모델을 고르세요** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Connections** 페이지에서 **내 데이터를 이으세요** (POS, 광고, 일정, Zalo...). 그래야 보고서가 진짜 숫자를 씁니다. [docs/09](../../../docs/en/09-connections-and-business-data.md)를 보세요.
-- **Self-learning** 페이지에서 **두뇌를 GitHub에 백업하세요**. 그러면 데이터를 잃지 않습니다. [docs/18](../../../docs/en/18-github-backup.md)을 보세요.
-- **Usage** 페이지에서 **토큰을 얼마나 쓰는지 살피세요**. [docs/23](../../../docs/en/23-usage-and-cost.md)을 보세요.
+- **Memory** 페이지에서 **두뇌를 GitHub에 백업하세요**. 그러면 데이터를 잃지 않습니다. [docs/18](../../../docs/en/18-github-backup.md)을 보세요.
+- **Preferences**의 **Amount used** 탭에서 **토큰을 얼마나 쓰는지 살피세요**. [docs/23](../../../docs/en/23-usage-and-cost.md)을 보세요.
 
 ## 안내서 모음
 

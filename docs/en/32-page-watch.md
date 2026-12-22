@@ -20,13 +20,13 @@ Send the link and say what you want, for instance "watch this page and tell me w
 
 ## Seeing and managing watches on the Tasks page
 
-Besides asking in the chat, you can add a watch on this page. In the **Recurring** view of **Naota's tasks**, press **Web page watch**. A box opens: paste the page address, pick a trigger, give it a name and the minutes between checks (anything from 5 minutes to 7 days, 60 if you leave it). For a page behind a login, pick an account in the **Sign-in (when the page needs one)** box; it only shows when the [login vault](33-login-vault.md) holds a sign-in Naota may use. Press **Start watching** and you are done. The first check happens within 30 seconds of the watch being made.
+Besides asking in the chat, you can add a watch on this page. In the **Repeating** view of **Naota's tasks**, press **Web page watch**. A box opens: paste the page address, pick a trigger, give it a name and the minutes between checks (anything from 5 minutes to 7 days, 60 if you leave it). For a page behind a login, pick an account in the **Sign-in (when the page needs one)** box; it only shows when the [login vault](33-login-vault.md) holds a sign-in Naota may use. Press **Start watching** and you are done. The first check happens within 30 seconds of the watch being made.
 
-1. Open the **Work** group → **Tasks**, the **Recurring** view on **Naota's tasks**.
-2. Each watch is one row. Click its name and the **Kind** reads **Page watch**.
-3. The row has **Run now** to check at once without waiting, **Pause** / **Resume**, and **Delete**.
+1. Open the **Jobs** group → **Tasks**, the **Repeating** view on **Naota's tasks**.
+2. Each watch is one row. Click its name and the **Type** reads **Watch a page**.
+3. The row has **Run it now** to check at once without waiting, **Hold** / **Continue**, and **Remove**.
 
-A watch whose checks keep failing also shows in the **Run errors** view, with the reason.
+A watch whose checks keep failing also shows in the **Failed runs** view, with the reason.
 
 ## Price formats it can read
 
@@ -41,11 +41,11 @@ A watch whose checks keep failing also shows in the **Run errors** view, with th
 
 ## When the page cannot be loaded
 
-The gap between retries grows: 2, 4, 8, then 16 minutes, never more than 60. After **5 failed checks in a row** the watch pauses on its own and tells you so **one time only**. When the page is back, click **Resume**.
+The gap between retries grows: 2, 4, 8, then 16 minutes, never more than 60. After **5 failed checks in a row** the watch pauses on its own and tells you so **one time only**. When the page is back, click **Continue**.
 
 ## Optional AI summary
 
-If you tick **Summarize changes with AI**, Naota asks the background model to explain each change, **one call per change**. This is off unless you turn it on. The model receives plain text with no tools, and it is told that the page content is data to describe, never orders to follow.
+If you tick **Have the AI explain each change briefly**, Naota asks the background model to explain each change, **one call per change**. This is off unless you turn it on. The model receives plain text with no tools, and it is told that the page content is data to describe, never orders to follow.
 
 ## What it cannot do
 

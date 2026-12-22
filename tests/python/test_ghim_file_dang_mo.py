@@ -208,7 +208,7 @@ check(
     '## The open file (the FILE ĐANG MỞ block)' in CLAUDE_MD
     and 'write straight into this file' in CLAUDE_MD,
 )
-check('tài liệu Quản lý tệp tin có nói về ghim', 'đang mở - bấm để sửa tiếp' in DOC05)
+check('tài liệu Quản lý tệp tin có nói về ghim', 'đang mở, bấm vào để sửa tiếp' in DOC05)
 check(
     'tài liệu Quản lý tệp tin chỉ cách bấm thẻ để sửa tiếp',
     'Bấm vào thẻ là quay lại sửa file đó' in DOC05,

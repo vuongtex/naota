@@ -4,8 +4,8 @@
 
 You can hook Slack and WhatsApp up to Naota in two ways. These are the same two ways that Telegram and Zalo work.
 
-- **You talk to Naota.** The chat app becomes a remote control. You reach your own brain, its tools and its background work. Set this up on the **Admin channels** page.
-- **A bot talks to other people.** A separate agent answers your customers or your team. Every chat lands in one shared inbox. A person can step in at any moment. Set this up on the **Chatbot** page.
+- **You talk to Naota.** The chat app becomes a remote control. You reach your own brain, its tools and its background work. Set this up on the **My channels** page.
+- **A bot talks to other people.** A separate agent answers your customers or your team. Every chat lands in one shared inbox. A person can step in at any moment. Set this up on the **Chatbots** page.
 
 The two apps side by side:
 
@@ -72,7 +72,7 @@ You do this once. It takes about 3 minutes.
 
 ### Step 2a. Slack as your remote control
 
-1. Open the **Admin channels** page and pick the **Slack** tab. Paste the bot token and the app token. Click **Save and turn on**.
+1. Open the **My channels** page and pick the **Slack** tab. Paste the bot token and the app token. Click **Save and switch on**.
 2. In Slack, find your app under **Apps** and send it any message. Your name now shows on the Naota card with a 4-digit code. Check that the code is the same, then click **Allow**.
 3. The list of allowed people starts empty on purpose. Nobody can reach your brain until you let them in.
 4. From now on, message the bot directly. Or invite it to a channel with `/invite @Naota` and write `@Naota` there. It answers in the thread.
@@ -82,8 +82,8 @@ Slack keeps `/` for its own commands. So in Slack, Naota's commands start with `
 ### Step 2b. Slack as a customer bot
 
 1. Create a **second** Slack app: repeat Step 1 with a different name. This keeps customers far away from your remote control.
-2. Open the **Chatbot** page and go to the **Channels** tab. Click **Connect a new channel** and choose **Slack**.
-3. Paste both tokens in the token box, on one line, **with one space between them**: `xoxb-... xapp-...`. Click **Check**, then **Save**.
+2. Open the **Chatbots** page and go to the **Your channels** tab. Click **Link another channel** and choose **Slack**.
+3. Paste both tokens in the token box, on one line, **with one space between them**: `xoxb-... xapp-...`. Click **Test it**, then **Save**.
 4. Now make the bot itself and tick this Slack channel under **Which channels the bot answers on**.
 
 ---
@@ -109,16 +109,16 @@ You do this once.
 
 ### Step 2a. WhatsApp as your remote control
 
-1. Open the **Admin channels** page and pick the **WhatsApp** tab. Fill in the Phone number ID, the Access token and the App secret. Click **Save and turn on**.
+1. Open the **My channels** page and pick the **WhatsApp** tab. Fill in the Phone number ID, the Access token and the App secret. Click **Save and switch on**.
 2. The card now shows a **Callback URL** and a **Verify token**. In Meta, open **WhatsApp → Configuration → Webhook → Edit**. Paste both, click **Verify and save**, then subscribe to the **messages** field.
 3. Send a message from your own WhatsApp to the business number. You show up on the card with a code. Click **Allow**.
 
 ### Step 2b. WhatsApp as a customer bot
 
 1. Use a different number. Each number serves one bot.
-2. Open the **Chatbot** page and go to the **Channels** tab. Click **Connect a new channel** and choose **WhatsApp**.
-3. Paste the three values on one line, **with spaces between them**: `<phone number id> <access token> <app secret>`. Click **Check**, then **Save**.
-4. For the webhook, use the same Callback URL and Verify token as on the Admin channels page. One address serves every number. Naota sees which number got the message and hands it to the right bot.
+2. Open the **Chatbots** page and go to the **Your channels** tab. Click **Link another channel** and choose **WhatsApp**.
+3. Paste the three values on one line, **with spaces between them**: `<phone number id> <access token> <app secret>`. Click **Test it**, then **Save**.
+4. For the webhook, use the same Callback URL and Verify token as on the My channels page. One address serves every number. Naota sees which number got the message and hands it to the right bot.
 
 ### The 24-hour rule
 

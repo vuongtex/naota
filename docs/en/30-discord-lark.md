@@ -2,9 +2,9 @@
 
 *[Tiếng Việt](../30-discord-lark.md) · **English***
 
-Naota can chat with you inside Discord and inside Lark (Feishu is the edition of Lark sold in mainland China). Both are **admin channels**. Whoever writes there is treated as you, with everything the dashboard can reach: your brain, your tools, your background work. Each one has its own tab on the **Admin channels** page.
+Naota can chat with you inside Discord and inside Lark (Feishu is the edition of Lark sold in mainland China). Both are **admin channels**. Whoever writes there is treated as you, with everything the dashboard can reach: your brain, your tools, your background work. Each one has its own tab on the **My channels** page.
 
-Bots that serve **customers** live elsewhere, on the **Chatbot** page. Lark can be used there (see [Customer bot on Lark](#customer-bot-on-lark)); Discord cannot yet.
+Bots that serve **customers** live elsewhere, on the **Chatbots** page. Lark can be used there (see [Customer bot on Lark](#customer-bot-on-lark)); Discord cannot yet.
 
 | | Discord | Lark / Feishu |
 |---|---|---|
@@ -31,10 +31,10 @@ You do not have to switch on **Message Content Intent** or any other privileged 
 
 ### Step 2. Link it to Naota
 
-1. On the **Admin channels** page, open the **Discord** tab, paste the token into **Bot token** and press **Save and turn on**.
-2. The status beside the channel name changes to **Running**.
+1. On the **My channels** page, open the **Discord** tab, paste the token into **Bot token** and press **Save and switch on**.
+2. The status beside the channel name changes to **Live**.
 3. Send the bot one direct message on Discord. You need to be in at least one server with it. The bot answers with a pairing code, and your name shows up on the Discord tab with the same code. Press **Allow**.
-4. Press **Send a test** to check that messages from Naota reach you as well.
+4. Press **Try sending** to check that messages from Naota reach you as well.
 
 In a server channel, write `@Naota your question`. The answer arrives just below, as a reply to you. Talk between people that does not @mention the bot is not read.
 
@@ -49,7 +49,7 @@ In a server channel, write `@Naota your question`. The answer arrives just below
 
 ## Setting up Lark or Feishu
 
-Lark (open.larksuite.com) and Feishu (open.feishu.cn) are two separate platforms. An app created on one does not exist on the other. Companies outside mainland China nearly always use **Lark**, which is why the **Platform** field starts on Lark.
+Lark (open.larksuite.com) and Feishu (open.feishu.cn) are two separate platforms. An app created on one does not exist on the other. Companies outside mainland China nearly always use **Lark**, which is why the **Lark edition** field starts on Lark.
 
 ### Step 1. Make the app (one time, roughly 5 minutes)
 
@@ -62,7 +62,7 @@ Lark (open.larksuite.com) and Feishu (open.feishu.cn) are two separate platforms
 
 Do these in order. The Lark console only lets you save the "persistent connection" option while a connection is actually open, so Naota has to be running first.
 
-1. On the **Admin channels** page, open the **Lark** tab. Pick the **Platform** (Lark or Feishu), paste the **App ID** and **App Secret**, and press **Save and turn on**. The status changes to **Running**.
+1. On the **My channels** page, open the **Lark** tab. Pick the **Lark edition** (Lark or Feishu), paste the **App ID** and **App Secret**, and press **Save and switch on**. The status changes to **Live**.
 2. Back in the console, under **Events & Callbacks**, select **Receive events through persistent connection** and save. Then press **Add Events** and add **Message received** (`im.message.receive_v1`).
 3. Under **Version Management & Release**, create a version and publish it. If your company has a Lark admin, they must approve it.
 4. In Lark, search for the bot by name and send it one direct message. It answers with a pairing code, and you appear on the Lark tab with that code. Press **Allow**.
@@ -71,16 +71,16 @@ To use it in a group, add the bot to the group and write `@Naota your question`.
 
 ### Customer bot on Lark
 
-A bot made on the **Chatbot** page can talk to customers on Lark or Feishu. Every chat appears in the shared **Inbox**, and a person can take over whenever needed.
+A bot made on the **Chatbots** page can talk to customers on Lark or Feishu. Every chat appears in the shared **Chats** tab, and a person can take over whenever needed.
 
 1. Give the customer bot an app **of its own** (do step 1 again under a new name). Do not share the admin channel's app: Lark hands out messages at random among all connections of the same app, and Naota will refuse that setup anyway.
 2. Besides the step 1 permissions, think about two more. Reading **all group messages** (not only @mentions) lets the bot follow a group by itself. Reading **user info** (contact) and **chat info** (`im:chat`) lets the Inbox show real customer and group names instead of `ou_...` ids. The bot runs fine without them; you just see ids.
-3. On the **Chatbot** page, go to **Accounts** and add an account with channel **Lark**. Paste the **App ID** and **App Secret** with a space between: `cli_... SECRET`. Naota works out whether the app belongs to Lark or Feishu. To fix the choice yourself, put the word `feishu` (or `lark`) at the end.
+3. On the **Chatbots** page, go to **Your channels** and add an account with channel **Lark**. Paste the **App ID** and **App Secret** with a space between: `cli_... SECRET`. Naota works out whether the app belongs to Lark or Feishu. To fix the choice yourself, put the word `feishu` (or `lark`) at the end.
 4. On the same page, create the bot, link the account and switch the bot on. Then finish step 2 above in the console: persistent connection, the `im.message.receive_v1` event, and a published version.
 
 ### When Lark misbehaves
 
-- **"Lark refused the App ID / App Secret"**: a character got lost while copying, or the platform is wrong (a Lark app with Platform set to Feishu, or the reverse).
-- **Running, yet nobody gets an answer**: the `im.message.receive_v1` event was not added, persistent connection was not selected, or permissions changed without a new release. Each change of permissions needs a fresh published version.
+- **"Lark refused the App ID / App Secret"**: a character got lost while copying, or the platform is wrong (a Lark app with Lark edition set to Feishu, or the reverse).
+- **Live, yet nobody gets an answer**: the `im.message.receive_v1` event was not added, persistent connection was not selected, or permissions changed without a new release. Each change of permissions needs a fresh published version.
 - **"Lark refused the connection ... too many connections"**: some other Naota is already connected with this app. Give each Naota its own app.
 - **The test fails with "this user cannot see the bot"**: the app is not made available to that person. Widen the user scope when you publish.

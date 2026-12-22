@@ -8,16 +8,16 @@ Cách làm rất đơn giản. Bạn đăng nhập một lần. Naota cất lạ
 
 Trang này không bắt buộc. Không cất phiên nào thì Naota vẫn chạy bình thường.
 
-Trang nằm trong nhóm **Nâng cao**, ở menu tài khoản dưới chân thanh bên. Giao diện tiếng Anh gọi trang này là **Cookies**.
+Trang nằm trong nhóm **Nâng cao**, ở menu tài khoản dưới chân thanh bên. Giao diện tiếng Anh gọi trang này là **Saved logins**.
 
 ## Cất một phiên đăng nhập
 
 ### Cách dễ nhất: đăng nhập ngay trong Naota
 
-1. Bấm **Thêm cookie**, rồi bấm **Mở Trình duyệt**.
-2. Trang [Trình duyệt](38-trinh-duyet.md) mở ra. Đây là một trình duyệt chạy ngay trên máy cài Naota.
+1. Bấm **Thêm cookie mới**, rồi bấm **Mở trang Lướt web**.
+2. Trang [Lướt web](38-trinh-duyet.md) mở ra. Đây là một trình duyệt chạy ngay trên máy cài Naota.
 3. Đăng nhập vào trang web như bạn vẫn làm trên Chrome.
-4. Bấm nút **Lưu đăng nhập**. Phiên được cất vào trang Phiên đăng nhập.
+4. Bấm nút **Giữ đăng nhập**. Phiên được cất vào trang Phiên đăng nhập.
 
 Không phải cài thêm tiện ích nào. Nếu Naota chạy trên VPS, trang web thấy đúng địa chỉ IP mà Naota sẽ dùng về sau. Nhờ vậy ít bị hỏi xác minh hơn.
 
@@ -25,39 +25,39 @@ Không phải cài thêm tiện ích nào. Nếu Naota chạy trên VPS, trang w
 
 1. Cài tiện ích **Cookie-Editor** vào Chrome hay Edge.
 2. Mở trang bạn đã đăng nhập. Bấm hình Cookie-Editor, chọn **Export**, rồi chọn **JSON**. Cookie được chép sẵn, chỉ việc dán.
-3. Trong Naota, mở trang **Phiên đăng nhập**, bấm **Thêm cookie**.
-4. Đặt một cái tên dễ nhớ, ví dụ "Shopee bán hàng". Dán cookie vào ô **Cookie đã xuất**.
-5. Đọc dòng cảnh báo rủi ro ngay trên nút lưu. Rồi bấm **Lưu và kiểm tra**.
+3. Trong Naota, mở trang **Phiên đăng nhập**, bấm **Thêm cookie mới**.
+4. Đặt một cái tên dễ nhớ, ví dụ "Shopee bán hàng". Dán cookie vào ô **Cookie bạn xuất ra**.
+5. Đọc dòng cảnh báo rủi ro ngay trên nút lưu. Rồi bấm **Lưu và thử ngay**.
 
 ### Cách thứ ba: dùng file cookie có sẵn
 
 Bạn có thể đã có file cookie: file JSON do Cookie-Editor xuất, hoặc file `cookies.txt` từ tiện ích Get cookies.txt LOCALLY. Có ba cách đưa file vào:
 
-- bấm **Tải file lên** ở đầu trang;
-- bấm **Chọn file** trong form;
+- bấm **Đưa file lên** ở đầu trang;
+- bấm **Lấy file** trong form;
 - hoặc kéo thả file vào ô dán.
 
-Naota đọc file ngay trên trình duyệt. Nếu ô **Tên** còn trống, Naota lấy tên file làm tên. File lớn nhất 1 MB.
+Naota đọc file ngay trên trình duyệt. Nếu ô **Tên gọi** còn trống, Naota lấy tên file làm tên. File lớn nhất 1 MB.
 
-Naota cũng nhận chữ trong file `cookies.txt` và chuỗi dạng `tên=giá trị; ...`. Với chuỗi này, bạn điền thêm ô **Trang web**, ví dụ `shopee.vn`.
+Naota cũng nhận chữ trong file `cookies.txt` và chuỗi dạng `tên=giá trị; ...`. Với chuỗi này, bạn điền thêm ô **Địa chỉ web**, ví dụ `shopee.vn`.
 
 ## Mỗi thẻ cho bạn biết gì
 
 Mỗi phiên đã cất là một thẻ. Trên thẻ có:
 
-- **Còn đăng nhập**: lần kiểm gần nhất, trang mở ra mà không bị đẩy về màn hình đăng nhập.
-- **Đã hết hạn**: trang đẩy về màn hình đăng nhập, hoặc báo lỗi 401, 403.
-- **Lỗi tải trang**: không mở được trang (mất mạng, trang sập). Chưa chắc là phiên đã hết hạn.
-- **Hạn tới** hoặc **Còn N ngày**: tính theo ngày hết hạn ghi trong cookie.
+- **Vẫn đăng nhập**: lần kiểm gần nhất, trang mở ra mà không bị đẩy về màn hình đăng nhập.
+- **Hết hạn rồi**: trang đẩy về màn hình đăng nhập, hoặc báo lỗi 401, 403.
+- **Trang không tải được**: không mở được trang (mất mạng, trang sập). Chưa chắc là phiên đã hết hạn.
+- **Dùng tới** hoặc **N ngày nữa hết**: tính theo ngày hết hạn ghi trong cookie.
 - Công tắc **Cho Naota dùng**: tắt đi thì AI và các mục theo dõi trang thôi dùng phiên này. Cookie vẫn được giữ.
-- Công tắc **Cho bấm và điền form**: bật thì Naota được thao tác thật bằng phiên này trong trình duyệt. Tắt thì Naota chỉ đọc.
+- Công tắc **Cho Naota bấm nút, điền form**: bật thì Naota được thao tác thật bằng phiên này trong trình duyệt. Tắt thì Naota chỉ đọc.
 - **Đang có trong trình duyệt của Naota**: phiên này đang nằm trong trình duyệt mà Naota điều khiển.
 
 Các nút trên thẻ:
 
-- **Kiểm tra**: mở trang kiểm tra bằng phiên đó. Mặc định là trang chủ của tên miền. Muốn kết quả đúng hơn, vào nút ba chấm, chọn **Trang kiểm tra**, rồi đặt một trang chỉ xem được khi đã đăng nhập (ví dụ trang đơn hàng).
-- **Cập nhật**: dán cookie mới khi phiên cũ hết hạn.
-- **Đăng nhập lại trong Trình duyệt**: Naota xoá cookie cũ và mở trang kiểm tra ở trang Trình duyệt. Bạn đăng nhập lại, bấm **Lưu đăng nhập**, thế là thẻ được cập nhật.
+- **Kiểm xem**: mở trang kiểm tra bằng phiên đó. Mặc định là trang chủ của tên miền. Muốn kết quả đúng hơn, vào nút ba chấm, chọn **Trang để kiểm**, rồi đặt một trang chỉ xem được khi đã đăng nhập (ví dụ trang đơn hàng).
+- **Làm mới**: dán cookie mới khi phiên cũ hết hạn.
+- **Mở trang Lướt web để đăng nhập lại**: Naota xoá cookie cũ và mở trang kiểm tra ở trang Lướt web. Bạn đăng nhập lại, bấm **Giữ đăng nhập**, thế là thẻ được cập nhật.
 
 ## Naota dùng phiên đăng nhập để làm gì
 
@@ -65,10 +65,10 @@ Các nút trên thẻ:
 
 **2. Theo dõi trang cần đăng nhập.** Một mục theo dõi trang có thể gắn một phiên đăng nhập (trường `login_id` của `POST /watch`). Có hai cách gắn:
 
-- Trên trang **Việc cần làm**, tab **Việc của Naota**, mục **Lặp lại**, bấm **Theo dõi trang web**. Chọn tài khoản ở ô **Đăng nhập (khi trang cần)**. Ô này chỉ hiện khi có ít nhất một phiên đang bật **Cho Naota dùng**, và chỉ liệt kê những phiên đó.
+- Trên trang **Việc cần làm**, tab **Việc của Naota**, mục **Việc lặp**, bấm **Theo dõi trang web**. Chọn tài khoản ở ô **Đăng nhập (khi trang cần)**. Ô này chỉ hiện khi có ít nhất một phiên đang bật **Cho Naota dùng**, và chỉ liệt kê những phiên đó.
 - Hoặc nói trong chat, kèm tên phiên. Tool `naota_watch` nhận `login`, là tên hoặc mã của phiên.
 
-Mục theo dõi có gắn phiên vẫn hiện ở mục **Lặp lại** như mọi mục khác. Phiên hết hạn thì mục đó tự tạm dừng và báo bạn một lần.
+Mục theo dõi có gắn phiên vẫn hiện ở mục **Việc lặp** như mọi mục khác. Phiên hết hạn thì mục đó tự tạm dừng và báo bạn một lần.
 
 **3. Bấm nút và điền form.** Ví dụ: "vào kênh người bán Shopee, điền form trả lời đánh giá này giúp anh". Naota nạp phiên vào trình duyệt, mở trang, rồi thao tác như một người thật.
 
@@ -79,7 +79,7 @@ Hai việc đầu chỉ tải trang về và lấy chữ. Trang dựng hoàn to�
 Cần đủ ba điều:
 
 1. **Đã nối Playwright** ở trang **Kết nối dữ liệu**. Playwright là trình duyệt mà Naota điều khiển. Chưa nối thì Naota nói thẳng là đang thiếu.
-2. Công tắc **Cho bấm và điền form** trên thẻ đang bật. Phiên mới cất thì bật sẵn. Phiên cất từ các bản cũ thì **tắt sẵn**, vì lúc đó Naota mới chỉ biết đọc. Khi bạn bật lên, Naota hỏi lại bạn một lần cho chắc.
+2. Công tắc **Cho Naota bấm nút, điền form** trên thẻ đang bật. Phiên mới cất thì bật sẵn. Phiên cất từ các bản cũ thì **tắt sẵn**, vì lúc đó Naota mới chỉ biết đọc. Khi bạn bật lên, Naota hỏi lại bạn một lần cho chắc.
 3. Lượt chạy ở mức **Toàn quyền**. Việc nền chạy ở mức nhẹ hơn (chỉ đọc, chỉ viết nháp) thì không được mở trình duyệt đã đăng nhập.
 
 Naota đưa cookie thẳng vào trình duyệt qua kết nối Playwright. Không có file cookie nào được ghi ra đĩa. Cũng không phải khởi động lại kết nối.
@@ -87,9 +87,9 @@ Naota đưa cookie thẳng vào trình duyệt qua kết nối Playwright. Khôn
 Những việc Naota tự lo cho bạn:
 
 - **Giữ phiên mới nhất.** Nhiều trang tự đổi cookie trong lúc bạn dùng. Lần mở sau, Naota chỉ thêm những cookie còn thiếu. Nó không lấy bản cũ đè lên bản mới trong trình duyệt. Mỗi lần vào trang thành công, bản mới được cất ngược về (vẫn mã hoá). Nhờ vậy việc đọc trang và theo dõi trang cũng dùng được phiên mới.
-- **Khi bạn bấm Cập nhật và dán cookie mới**, lần mở kế tiếp sẽ thay hẳn bản đang có trong trình duyệt.
+- **Khi bạn bấm Làm mới và dán cookie mới**, lần mở kế tiếp sẽ thay hẳn bản đang có trong trình duyệt.
 - **Hai tài khoản trên cùng một trang** (ví dụ hai shop Shopee): trình duyệt mỗi lúc chỉ giữ được một tài khoản. Bạn gọi tài khoản nào, Naota chuyển sang tài khoản đó.
-- **Khi bạn tắt công tắc hoặc bấm Xoá**, Naota gỡ phiên đó khỏi trình duyệt. Gỡ không được thì Naota báo ngay, để bạn tự đăng xuất trên trang web.
+- **Khi bạn tắt công tắc hoặc bấm Xoá đi**, Naota gỡ phiên đó khỏi trình duyệt. Gỡ không được thì Naota báo ngay, để bạn tự đăng xuất trên trang web.
 
 ## Giữ an toàn
 
@@ -107,7 +107,7 @@ Những việc Naota tự lo cho bạn:
 - Khi điều khiển trình duyệt đã đăng nhập, AI thấy mọi thứ trong phiên đó, giống một người đang ngồi trước máy của bạn.
 - Trang web có thể đòi xác minh, thậm chí khoá tài khoản, khi thấy có máy tự điều khiển. Nhiều nơi cấm việc này trong điều khoản sử dụng.
 - Facebook và Google hay đòi xác minh khi phiên được dùng từ một IP khác lúc đăng nhập (ví dụ Naota chạy trên VPS). Các trang nhỏ thường dễ tính hơn.
-- Phiên nào rồi cũng hết hạn. Lúc đó bấm **Đăng nhập lại trong Trình duyệt** trên thẻ. Hoặc đăng nhập lại trên trình duyệt của bạn, xuất cookie, rồi bấm **Cập nhật**.
+- Phiên nào rồi cũng hết hạn. Lúc đó bấm **Mở trang Lướt web để đăng nhập lại** trên thẻ. Hoặc đăng nhập lại trên trình duyệt của bạn, xuất cookie, rồi bấm **Làm mới**.
 - Trang nào có API hay MCP chính thức (Facebook Ads, Gmail, Lịch) thì nên đi đường đó. Đường đó bền và an toàn hơn cookie.
 
 ## Dành cho người viết code

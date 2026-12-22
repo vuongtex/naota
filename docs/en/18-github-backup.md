@@ -2,11 +2,11 @@
 
 *[Tiếng Việt](../18-sao-luu-github.md) · **English***
 
-This feature keeps **ALL brains in the brains folder** (notes, Wiki, memories, agents and workflows, every brain at once) in step with a **private** GitHub repo that you own. It works in BOTH directions: what changed on this machine goes up, and what changed on other machines comes down. You get two things out of it. Nothing is lost if a computer breaks or a VPS vanishes. And **you can use several machines side by side** (say, your home machine and a VPS), with the repo carrying changes between them.
+This feature keeps **EVERY brain inside the brains folder** (notes, Wiki, memories, agents and workflows, every brain at once) in step with a **private to you** GitHub repo that you own. It works in BOTH directions: what changed on this machine goes up, and what changed on other machines comes down. You get two things out of it. Nothing is lost if a computer breaks or a VPS vanishes. And **you can use several machines side by side** (say, your home machine and a VPS), with the repo carrying changes between them.
 
 > Keep **every brain inside the brains folder**. Brains made with the ➕ button go there by themselves. Sync treats the brains folder as one block, so a brain that lives elsewhere (an outside folder added with the 📁 button) is NOT included. Move it into brains if you want it synced.
 
-Where to find it: the **Self-learning** page (in the **Brain** group of the left rail). Scroll down to **⇅ Sync brain with GitHub (two-way)**.
+Where to find it: the **Memory** page (in the **Your brain** group of the left rail). Scroll down to **⇅ Sync NAOTA with GitHub (two-way)**.
 
 ## What it is good for
 
@@ -19,7 +19,7 @@ The brain holds everything Naota has learned about you and your work, and it liv
 
 ## What you need
 
-- **git** on the computer or VPS. If it is missing, the Sync section says "git is not installed on this machine". The official Docker image already includes git.
+- **git** on the computer or VPS. If it is missing, the Sync section says "this machine lacks git (no git, no sync)". The official Docker image already includes git.
 - A GitHub account.
 
 ## Setting it up in 3 steps
@@ -42,12 +42,12 @@ The brain holds everything Naota has learned about you and your work, and it liv
 
 ### Step 3 - Give it to Naota
 
-1. Open the **Self-learning** page and go to **⇅ Sync brain with GitHub (two-way)**.
-2. Fill in the **repo URL (https)** and the **GitHub token (fine-grained, Contents permission)**.
-3. Look at the **Branch** field. It says `main` unless you change it. If your repo's default branch has another name (`master`, for instance), correct it here; otherwise the push lands on the wrong branch.
-4. Press **🔌 Test connection**. It should answer "Connection OK".
-5. Press **⇅ Sync now** for the first round.
-6. To let it run by itself, switch **Automatic** on, choose **Auto-sync every (hours)** (6 by default) and press **💾 Save configuration**.
+1. Open the **Memory** page and go to **⇅ Sync NAOTA with GitHub (two-way)**.
+2. Fill in the **Repo address (https)** and the **GitHub token (fine-grained type, with Contents permission)**.
+3. Look at the **Git branch** field. It says `main` unless you change it. If your repo's default branch has another name (`master`, for instance), correct it here; otherwise the push lands on the wrong branch.
+4. Press **🔌 Try the connection**. It should answer "Connected: the token and the repo both work."
+5. Press **⇅ Sync right now** for the first round.
+6. To let it run by itself, switch **Auto sync** on, choose **Sync on its own every (hours)** (6 by default) and press **💾 Save these settings**.
 
 With several machines, repeat these 3 steps on EACH of them: the same repo and branch, with either the same token or one token per machine. Turn Automatic on everywhere, and the machines catch up with each other on every cycle.
 
@@ -55,14 +55,14 @@ With several machines, repeat these 3 steps on EACH of them: the same repo and b
 
 | Field / button | Purpose |
 |---|---|
-| **Repo URL (https)** | The private GitHub repo that receives the backup, in the form `https://github.com/<you>/<repo>`. |
-| **GitHub token (fine-grained, Contents permission)** | Used for pushing and pulling. Kept encrypted in the local `settings.json` and never sent to the repo. |
-| **Branch** | Which branch to push to, `main` by default. Saved as the `backup.branch` key in `settings.json`. |
-| **Auto-sync every (hours)** | How often the automatic run happens, 6 hours by default. |
-| **Automatic** | Turns the regular runs on or off. Shows **○ Off** while off. |
-| **🔌 Test connection** | Tries the repo and token without pushing anything. |
-| **⇅ Sync now** | Starts one complete sync right away. |
-| **💾 Save configuration** | Stores all the fields above, including the Automatic switch and the hour count. |
+| **Repo address (https)** | The private GitHub repo that receives the backup, in the form `https://github.com/<you>/<repo>`. |
+| **GitHub token (fine-grained type, with Contents permission)** | Used for pushing and pulling. Kept encrypted in the local `settings.json` and never sent to the repo. |
+| **Git branch** | Which branch to push to, `main` by default. Saved as the `backup.branch` key in `settings.json`. |
+| **Sync on its own every (hours)** | How often the automatic run happens, 6 hours by default. |
+| **Auto sync** | Turns the regular runs on or off. Shows **○ Off** while off. |
+| **🔌 Try the connection** | Tries the repo and token without pushing anything. |
+| **⇅ Sync right now** | Starts one complete sync right away. |
+| **💾 Save these settings** | Stores all the fields above, including the Auto sync switch and the hour count. |
 
 ## What a sync does
 
@@ -106,11 +106,11 @@ Fixing that afterwards means **rewriting the whole history** (`git filter-repo` 
 
 Use storage that keeps the **current state**: Google Drive, OneDrive, an external disk, a NAS. There, deleting truly deletes and frees the space, which is exactly what you want for pictures and video. The two kinds of tool split the job between them rather than competing: git keeps knowledge with its full history, and Drive keeps the heavy files as they are now.
 
-After each **⇅ Sync now**, if any media was skipped, Naota says so just below the status line, with the number of files and their total size in MB. Skipping quietly would let you believe one day that your pictures were safe, and you would only find out otherwise once the machine was gone.
+After each **⇅ Sync right now**, if any media was skipped, Naota says so just below the status line, with the number of files and their total size in MB. Skipping quietly would let you believe one day that your pictures were safe, and you would only find out otherwise once the machine was gone.
 
-### If you want pictures to travel too: the "Sync images too" switch
+### If you want pictures to travel too: the "Include images too" switch
 
-Some people really do need the pictures in their brain (screenshots, product photos of a few hundred KB) to follow the knowledge to the other machine. The sync section has an extra switch, **Sync images too**, which starts off. Turning it on means:
+Some people really do need the pictures in their brain (screenshots, product photos of a few hundred KB) to follow the knowledge to the other machine. The sync section has an extra switch, **Include images too**, which starts off. Turning it on means:
 
 - **jpg / png / gif / webp** files up to **10 MB** each (adjust with the `NAOTA_SYNC_ANH_MAX_MB` environment variable) go to the repo too, and sync both ways like text. Video, audio, PDFs and pictures above the size limit still never go, and neither does `inbox/`, which only holds files passing through a single chat.
 - On that machine Naota **no longer clears `attachments/`** (it still clears `inbox/`). If pictures that are backed up were removed by the age rule, the deletion would spread to every machine and the backup copies would vanish too, so these two settings have to go hand in hand.
@@ -123,11 +123,11 @@ Three points to think about BEFORE you turn it on:
 
 ### Media in the brain still expires as before
 
-While "Sync images too" is OFF, Naota treats `attachments/` and `inbox/` as a cache. Every 6 hours it deletes files older than **30 days**, and if the folder grows past **300 MB** it deletes the oldest files first until it is under that again. This rule is separate from syncing, but it explains why old pictures disappear from the machine. To keep something for the long run, copy what matters into an `.md` note, move the file to another folder of the brain, or relax or switch off the clean-up rule (the `media` key in `settings.json`). How to switch it off is in [Troubleshooting and FAQ](17-troubleshooting.md).
+While "Include images too" is OFF, Naota treats `attachments/` and `inbox/` as a cache. Every 6 hours it deletes files older than **30 days**, and if the folder grows past **300 MB** it deletes the oldest files first until it is under that again. This rule is separate from syncing, but it explains why old pictures disappear from the machine. To keep something for the long run, copy what matters into an `.md` note, move the file to another folder of the brain, or relax or switch off the clean-up rule (the `media` key in `settings.json`). How to switch it off is in [Troubleshooting and FAQ](17-troubleshooting.md).
 
 ## Getting the brain back on a new machine
 
-You do not need to touch git yourself. Install Naota, go to **Self-learning → ⇅ Sync brain with GitHub (two-way)**, fill in the repo, the token and the right branch, press **⇅ Sync now**, and every brain returns. (Running `git clone` straight into the brains folder, the old way, still works too.)
+You do not need to touch git yourself. Install Naota, go to **Memory → ⇅ Sync NAOTA with GitHub (two-way)**, fill in the repo, the token and the right branch, press **⇅ Sync right now**, and every brain returns. (Running `git clone` straight into the brains folder, the old way, still works too.)
 
 ## Dealing with .conflict-* files
 
@@ -147,15 +147,15 @@ If two machines change the same file between syncs, a second file appears next t
 
 | What you see | Why, and what to do |
 |---|---|
-| "git is not installed on this machine" | Go to **Connections** and press **Connect** (or **Install git**) on the GitHub card, and Naota installs git for you. You can also install it yourself on the machine or VPS. The official Docker image already has it. |
+| "this machine lacks git (no git, no sync)" | Go to **Connections** and press **Link** (or **Set up git**) on the GitHub card, and Naota installs git for you. You can also install it yourself on the machine or VPS. The official Docker image already has it. |
 | Test connection gives a 403 | The token does not have Contents: Read and write, or the repo was not selected for it. |
-| The push works, but GitHub shows nothing on the branch you expected | The **Branch** field does not match the repo's default branch (Naota assumes `main`). Change the Branch field, press Save configuration and sync again. |
+| The push works, but GitHub shows nothing on the branch you expected | The **Git branch** field does not match the repo's default branch (Naota assumes `main`). Change the Git branch field, press Save these settings and sync again. |
 | "the push keeps being overtaken" | Several machines are syncing at the same moment, over and over. Try again in a few minutes; the merge step will settle it. |
 | "applying the sync locally failed for N files" | Some files on the machine are locked or cannot be written (open in another program, for example). Nothing is pushed in this round, which keeps things safe. Close the program holding the file and sync again. |
 | Lots of `.conflict-*` files show up | Two machines often edit the same file between syncs. Make the Automatic cycle shorter, or divide the work so each machine has its own area. Deal with the conflict files as described above. |
-| The backup repo grows very quickly | Usually "Sync images too" is on in a brain full of pictures. Space already used in history cannot be recovered. From now on, add fewer new pictures or switch it off (old pictures stay in history). |
-| "Sync images too" is on, yet another machine has no pictures | That machine has the switch off and so receives no pictures. Turn it on for every machine that shares the repo. |
-| You want the automatic runs to stop | Switch Automatic off and press Save configuration. "Sync now" still works whenever you press it. |
+| The backup repo grows very quickly | Usually "Include images too" is on in a brain full of pictures. Space already used in history cannot be recovered. From now on, add fewer new pictures or switch it off (old pictures stay in history). |
+| "Include images too" is on, yet another machine has no pictures | That machine has the switch off and so receives no pictures. Turn it on for every machine that shares the repo. |
+| You want the automatic runs to stop | Switch Auto sync off and press Save these settings. "Sync right now" still works whenever you press it. |
 
 ---
 

@@ -4,7 +4,7 @@
 
 Bài này dành cho người làm lần đầu. Mỗi bước là một cú bấm. Lần đầu mất khoảng 20 phút, chủ yếu là cài đặt trên trang của Meta. Những lần sau, thêm một Fanpage mới chỉ còn vài cú bấm.
 
-> **Nối một lần, dùng cho ba việc:** bot trả lời tin nhắn, bot trả lời bình luận, và Naota đăng bài lên Fanpage (khi bạn nhờ, hoặc tự đăng theo lịch). Trong Naota, mọi thao tác nằm ở một chỗ: thẻ **Kết nối Meta** trên trang **Kết nối dữ liệu**. Nối xong, Fanpage tự có mặt trong danh sách kênh của trang **Chatbot**. Bạn không phải thêm lại ở đâu nữa.
+> **Nối một lần, dùng cho ba việc:** bot trả lời tin nhắn, bot trả lời bình luận, và Naota đăng bài lên Fanpage (khi bạn nhờ, hoặc tự đăng theo lịch). Trong Naota, mọi thao tác nằm ở một chỗ: thẻ **Nối với Meta** trên trang **Kết nối dữ liệu**. Nối xong, Fanpage tự có mặt trong danh sách kênh của trang **Chatbot**. Bạn không phải thêm lại ở đâu nữa.
 
 Bạn cần chuẩn bị:
 
@@ -26,14 +26,14 @@ Làm một lần trên trang của Meta:
 
 Làm trong Naota:
 
-- Phần 3. Bấm Đăng nhập Facebook, chọn Fanpage.
+- Phần 3. Bấm Vào bằng Facebook, chọn Fanpage.
 - Phần 4. Gắn bot vào kênh vừa nối.
 
 Mở cho khách thật:
 
 - Phần 5. Chuyển app sang Live, rồi thử.
 
-Nút Đăng nhập Facebook báo lỗi? Xem [cách dán token](#khi-nút-đăng-nhập-facebook-không-chạy-dán-token) ở cuối bài.
+Nút Vào bằng Facebook báo lỗi? Xem [cách dán token](#khi-nút-vào-bằng-facebook-không-chạy-dán-token) ở cuối bài.
 
 ---
 
@@ -50,7 +50,7 @@ App Meta giống một tấm giấy phép. Nó cho phép Naota nói chuyện v�
 
 Bây giờ bạn đã có app. Nhưng app chưa có quyền gì. Phần 1 sẽ thêm quyền.
 
-**Tìm Page ID của Fanpage:** mở Fanpage, vào **Giới thiệu**, rồi **Minh bạch về Trang**. Dãy số ở dòng **ID Trang** là Page ID. Đi đường Đăng nhập Facebook thì bạn không cần số này, vì Naota tự liệt kê các Trang.
+**Tìm Page ID của Fanpage:** mở Fanpage, vào **Giới thiệu**, rồi **Minh bạch về Trang**. Dãy số ở dòng **ID Trang** là Page ID. Đi đường Vào bằng Facebook thì bạn không cần số này, vì Naota tự liệt kê các Trang.
 
 ---
 
@@ -87,27 +87,27 @@ Làm đúng thì mỗi quyền hiện chữ **Sẵn sàng thử nghiệm**. Thi�
 
 **2.1. Lấy hai địa chỉ từ Naota**
 
-1. Mở Naota bằng tên miền HTTPS. Vào trang **Kết nối dữ liệu**, tìm thẻ **Kết nối Meta**, bấm **Nối một Fanpage** (nếu đã nối trước đó thì bấm **Thêm Fanpage**).
-2. Form **Nối Fanpage Facebook** hiện ra, có sẵn hai dòng. Mỗi dòng có nút **Chép**:
-   - **Địa chỉ quay về**, dạng `https://<tên-miền-Naota-của-bạn>/messenger/oauth/callback`;
-   - **Link chính sách quyền riêng tư**, dạng `https://<tên-miền-Naota-của-bạn>/messenger/privacy`.
+1. Mở Naota bằng tên miền HTTPS. Vào trang **Kết nối dữ liệu**, tìm thẻ **Nối với Meta**, bấm **Nối một Fanpage** (nếu đã nối trước đó thì bấm **Nối thêm Fanpage**).
+2. Form **Nối Fanpage Facebook** hiện ra, có sẵn hai dòng. Mỗi dòng có nút **Chép lại**:
+   - **Địa chỉ trả về**, dạng `https://<tên-miền-Naota-của-bạn>/messenger/oauth/callback`;
+   - **Link trang quyền riêng tư**, dạng `https://<tên-miền-Naota-của-bạn>/messenger/privacy`.
 3. Để form đó mở. Lát nữa bạn quay lại điền tiếp.
 
-**2.2. Dán Địa chỉ quay về vào Facebook Login**
+**2.2. Dán Địa chỉ trả về vào Facebook Login**
 
 1. Trong app Meta, tìm mục **Facebook Login** ở menu bên trái. Mục này có thể tên là **Facebook Login for Business** hoặc **Đăng nhập Facebook cho doanh nghiệp**. Chưa có thì bấm **Thêm sản phẩm** (hoặc **Thêm trường hợp sử dụng**) và chọn nó.
 2. Mở **Cài đặt** của Facebook Login.
 3. Xem hai công tắc **Đăng nhập OAuth ứng dụng khách** và **Đăng nhập OAuth trên web**. Cả hai phải **Bật**. Thường thì đã bật sẵn.
-4. Dán **Địa chỉ quay về** vào ô **URI chuyển hướng OAuth hợp lệ** (Valid OAuth Redirect URIs). Phải đúng từng chữ.
+4. Dán **Địa chỉ trả về** vào ô **URI chuyển hướng OAuth hợp lệ** (Valid OAuth Redirect URIs). Phải đúng từng chữ.
 5. Bấm **Lưu thay đổi**.
 
-Quên bước này thì khi bấm Đăng nhập Facebook, bạn sẽ gặp lỗi "URL bị chặn".
+Quên bước này thì khi bấm Vào bằng Facebook, bạn sẽ gặp lỗi "URL bị chặn".
 
 **2.3. Điền thông tin cơ bản của app**
 
 Mở **Cài đặt ứng dụng**, rồi **Thông tin cơ bản**:
 
-1. Dán **Link chính sách quyền riêng tư** của Naota vào hai ô: **URL chính sách quyền riêng tư** và **Hướng dẫn xoá dữ liệu người dùng**. Naota tự lo trang này trên tên miền của bạn.
+1. Dán **Link trang quyền riêng tư** của Naota vào hai ô: **URL chính sách quyền riêng tư** và **Hướng dẫn xoá dữ liệu người dùng**. Naota tự lo trang này trên tên miền của bạn.
 2. Chọn **Hạng mục** (Category) và **Biểu tượng ứng dụng** (App icon) cho hợp với shop.
 3. Bấm **Lưu thay đổi**.
 4. Chép lại hai thứ trên trang này, Phần 3 sẽ cần:
@@ -116,21 +116,21 @@ Mở **Cài đặt ứng dụng**, rồi **Thông tin cơ bản**:
 
 ---
 
-## Phần 3. Bấm Đăng nhập Facebook, chọn Fanpage
+## Phần 3. Bấm Vào bằng Facebook, chọn Fanpage
 
 Quay lại form trong Naota (form bạn để mở từ Phần 2.1):
 
 1. Điền **App ID** và **App secret**.
-2. Ở ô **Bình luận Fanpage**, chọn một trong ba cách:
-   - **Hiện ở Hộp thư, bạn trả lời** (mặc định): mỗi bình luận gốc thành một cuộc hội thoại trên trang Chatbot. Bạn tự trả lời, hoặc nhờ bot viết giúp.
-   - **Bot tự trả lời công khai**: bot trả lời ngay dưới bình luận, ai cũng thấy.
-   - **Tắt, không nhận bình luận**: Naota bỏ qua mọi bình luận.
-3. Bấm **Đăng nhập Facebook**. Một tab Facebook mở ra. Trong tab đó:
+2. Ở ô **Bình luận trên Fanpage**, chọn một trong ba cách:
+   - **Đưa vào Hộp thư để bạn trả lời** (mặc định): mỗi bình luận gốc thành một cuộc hội thoại trên trang Chatbot. Bạn tự trả lời, hoặc nhờ bot viết giúp.
+   - **Bot trả lời công khai luôn**: bot trả lời ngay dưới bình luận, ai cũng thấy.
+   - **Tắt, bỏ qua bình luận**: Naota bỏ qua mọi bình luận.
+3. Bấm **Vào bằng Facebook**. Một tab Facebook mở ra. Trong tab đó:
    - đăng nhập bằng tài khoản đang quản trị Fanpage;
    - bấm **Chỉnh sửa cài đặt** (hoặc **Chọn Trang**) và tick những Fanpage muốn nối;
    - đồng ý **hết** các quyền Facebook hỏi, đừng tắt quyền nào;
    - xong thì tab báo "Đã đăng nhập Facebook" và tự đóng.
-4. Quay về tab Naota. Danh sách Fanpage hiện ra, tất cả đã được tick. Bỏ tick Trang bạn không muốn nối. Bấm **Kết nối các Trang đã chọn**.
+4. Quay về tab Naota. Danh sách Fanpage hiện ra, tất cả đã được tick. Bỏ tick Trang bạn không muốn nối. Bấm **Nối các Trang bạn đã tick**.
 
 Phần còn lại Naota tự làm cho từng Trang:
 
@@ -143,9 +143,9 @@ Phần còn lại Naota tự làm cho từng Trang:
 
 - Dòng xanh: đã xong.
 - Dòng vàng: chỉ là lời nhắc, bot vẫn chạy.
-- Dòng đỏ: có cách sửa ngay bên dưới. Hoặc bấm **Sửa tự động** trong danh sách Fanpage.
+- Dòng đỏ: có cách sửa ngay bên dưới. Hoặc bấm **Tự sửa** trong danh sách Fanpage.
 
-> Trình duyệt chặn không cho mở tab mới? Dưới nút sẽ hiện link **Mở trang đăng nhập Facebook**. Bấm vào link đó.
+> Trình duyệt chặn không cho mở tab mới? Dưới nút sẽ hiện link **Mở trang để đăng nhập Facebook**. Bấm vào link đó.
 
 ---
 
@@ -153,15 +153,15 @@ Phần còn lại Naota tự làm cho từng Trang:
 
 Chưa có bot thì Naota chưa nhận tin của khách, và trang Chatbot cũng chưa có hội thoại nào.
 
-1. Mở trang **Chatbot**, tab **Bot**. Bấm **Tạo bot**, hoặc bấm **Sửa bot** ở một bot đang có (ví dụ bot đang trực Zalo).
-2. Tick kênh Messenger vừa nối. Kênh đã có sẵn trong danh sách, bạn không cần bấm **Kết nối kênh mới**.
-3. Bấm **Lưu**, rồi bật bot.
+1. Mở trang **Chatbot**, tab **Các bot**. Bấm **Tạo bot**, hoặc bấm **Chỉnh** ở một bot đang có (ví dụ bot đang trực Zalo).
+2. Tick kênh Messenger vừa nối. Kênh đã có sẵn trong danh sách, bạn không cần bấm **Nối thêm kênh**.
+3. Bấm **Lưu lại**, rồi bật bot.
 
 Một bot trực được nhiều kênh cùng lúc: nhiều Fanpage, cả Zalo. Các kênh dùng chung một Agent và một khung giờ trực. Mỗi bot trực được tối đa **100 Fanpage**. Instagram đi theo Trang, nên tính chung vào con số đó. Các kênh khác thì mỗi bot tối đa 20 tài khoản.
 
 **Đăng bài lên Fanpage:** không cần cài thêm gì. Cứ nhắn Naota, ví dụ "đăng bài này lên Fanpage kèm 3 ảnh", hay "mỗi sáng 8 giờ đăng một bài giới thiệu sản phẩm". Naota dùng chính kết nối này. Đăng và sửa bài là việc thật, ai cũng thấy, nên Naota chỉ làm khi đang ở mức **Toàn quyền**.
 
-Muốn đổi cách xử lý bình luận về sau: vào trang **Kết nối dữ liệu**, thẻ **Kết nối Meta**, bấm **Xem chi tiết**, rồi đổi ô **Bình luận Fanpage** của từng Trang.
+Muốn đổi cách xử lý bình luận về sau: vào trang **Kết nối dữ liệu**, thẻ **Nối với Meta**, bấm **Mở chi tiết**, rồi đổi ô **Bình luận trên Fanpage** của từng Trang.
 
 ---
 
@@ -180,7 +180,7 @@ Nhờ một người khác, hoặc dùng một nick Facebook **không có vai tr
 1. nhắn tin cho Fanpage;
 2. bình luận dưới một bài viết.
 
-Cả tin nhắn lẫn bình luận phải hiện ở tab **Hội thoại** của trang Chatbot. Nếu bot đang bật, bot phải trả lời được.
+Cả tin nhắn lẫn bình luận phải hiện ở tab **Tin nhắn** của trang Chatbot. Nếu bot đang bật, bot phải trả lời được.
 
 **5.3. Meta vẫn chặn: xin quyền nâng cao (Advanced Access)**
 
@@ -203,7 +203,7 @@ Naota có cảnh báo cho chuyện này. Khi Page đã nhắn cho từ 3 ngườ
 Video demo dài 1 đến 2 phút. Chỉ cần quay màn hình, không cần nói:
 
 1. Dùng một nick **không có vai trò** trong app. Mở Fanpage trên Messenger và gửi một câu hỏi.
-2. Chuyển sang Naota, mở tab **Hội thoại** của trang Chatbot. Tin của khách vừa hiện ra ở đó.
+2. Chuyển sang Naota, mở tab **Tin nhắn** của trang Chatbot. Tin của khách vừa hiện ra ở đó.
 3. Bot trả lời, hoặc nhân viên bấm trả lời ngay trong Naota.
 4. Quay lại Messenger của khách. Câu trả lời đã tới.
 
@@ -213,11 +213,11 @@ Meta đòi thì nộp thêm **Xác minh doanh nghiệp**. Duyệt xong, quyền 
 
 ## Thêm một Trang mới
 
-Trên thẻ **Kết nối Meta**, bấm **Thêm Fanpage**. Điền lại App ID và App secret, bấm **Đăng nhập Facebook**, rồi tick Trang mới. Không phải làm lại Phần 0 đến Phần 2. Xong thì tick kênh mới vào bot như ở Phần 4.
+Trên thẻ **Nối với Meta**, bấm **Nối thêm Fanpage**. Điền lại App ID và App secret, bấm **Vào bằng Facebook**, rồi tick Trang mới. Không phải làm lại Phần 0 đến Phần 2. Xong thì tick kênh mới vào bot như ở Phần 4.
 
 ---
 
-## Khi nút Đăng nhập Facebook không chạy: dán token
+## Khi nút Vào bằng Facebook không chạy: dán token
 
 Dùng cách này khi Phần 3 báo lỗi mà bạn không sửa được. Bạn vẫn phải làm Phần 0, Phần 1 và Phần 2.3. Riêng Phần 2.2 (Facebook Login) thì bỏ qua được.
 
@@ -234,8 +234,8 @@ Dùng cách này khi Phần 3 báo lỗi mà bạn không sửa được. Bạn 
 **B. Dán vào Naota**
 
 1. Trên form Nối Fanpage Facebook, điền **App ID** và **App secret**.
-2. Bấm **Dán token thay vì đăng nhập**. Điền **Page ID** (cách tìm ở cuối Phần 0) và dán **Token**.
-3. Bấm **Kết nối và kiểm tra**. Naota làm nốt phần còn lại, giống như ở Phần 3.
+2. Bấm **Không đăng nhập, dán token**. Điền **Mã Page (Page ID)** (cách tìm ở cuối Phần 0) và dán **Mã token**.
+3. Bấm **Nối vào và thử**. Naota làm nốt phần còn lại, giống như ở Phần 3.
 
 Sau đó làm tiếp Phần 4 và Phần 5.
 
@@ -243,27 +243,27 @@ Sau đó làm tiếp Phần 4 và Phần 5.
 
 ## Bảng kiểm tra báo webhook đỏ: tự khai bằng tay
 
-Thường thì Naota tự khai webhook được. Chỉ làm phần này khi dòng **Webhook của app** hoặc **Trang gắn với app** vẫn đỏ sau khi bạn đã bấm **Sửa tự động**.
+Thường thì Naota tự khai webhook được. Chỉ làm phần này khi dòng **Webhook của app** hoặc **Trang gắn với app** vẫn đỏ sau khi bạn đã bấm **Tự sửa**.
 
 Trong app Meta, mở **Trường hợp sử dụng**, chọn **Messenger from Meta**, bấm **Tùy chỉnh**, rồi mở **Cài đặt API Messenger**.
 
-1. **Cấu hình webhook (mục 1).** Dán **Địa chỉ webhook** vào ô **URL gọi lại**. Dán **Mã xác minh** vào ô **Xác minh mã**. Hai thứ này có trên form của Naota, mỗi dòng có nút **Chép**. Bấm **Xác minh và lưu**.
+1. **Cấu hình webhook (mục 1).** Dán **Link webhook** vào ô **URL gọi lại**. Dán **Mã kiểm tra** vào ô **Xác minh mã**. Hai thứ này có trên form của Naota, mỗi dòng có nút **Chép lại**. Bấm **Xác minh và lưu**.
 2. **Đăng ký sự kiện cho Trang (mục 2).** Ở dòng của Trang, bấm **Thêm đăng ký**. Chỉ tick đúng 4 trường: `messages`, `messaging_postbacks`, `message_echoes`, `feed`. Bấm **Confirm**.
    - `message_echoes` cho bot thấy những tin và file nhân viên gửi cho khách từ hộp thư của Trang.
    - Đừng tick hết. Các trường thừa gửi về những thứ Naota không dùng tới.
 
-Xong thì quay lại thẻ Kết nối Meta, bấm **Kiểm tra** ở Trang đó.
+Xong thì quay lại thẻ Nối với Meta, bấm **Kiểm lại** ở Trang đó.
 
 ---
 
 ## Lỗi hay gặp
 
-- **Facebook báo "URL bị chặn" khi đăng nhập.** Bạn chưa dán Địa chỉ quay về vào Facebook Login. Làm lại Phần 2.2, dán đúng từng chữ.
+- **Facebook báo "URL bị chặn" khi đăng nhập.** Bạn chưa dán Địa chỉ trả về vào Facebook Login. Làm lại Phần 2.2, dán đúng từng chữ.
 - **Facebook báo "Invalid Scopes" kèm tên một quyền.** App chưa có quyền đó. Làm Phần 1, thêm đủ quyền, rồi đăng nhập lại.
 - **Naota báo "App ID hoặc App secret không đúng".** Bạn chép nhầm, hoặc lấy App secret của app khác. Chép lại cả hai ở Cài đặt ứng dụng, Thông tin cơ bản.
 - **Naota báo tài khoản không quản lý Fanpage nào.** Lúc đăng nhập, bạn chưa tick Trang. Đăng nhập Facebook lại, bấm Chỉnh sửa cài đặt, tick đúng Trang.
 - **Nối rồi mà khách nhắn, bot vẫn im.** Chưa gắn bot, hoặc app vẫn ở chế độ phát triển. Làm Phần 4 và Phần 5.
-- **Naota báo chưa có quyền đăng bài.** Trang được nối từ trước bản 1.1.0, hoặc app chưa có quyền `pages_manage_posts`. Thêm quyền ở Phần 1.2, rồi bấm Đăng nhập Facebook lại trên thẻ Kết nối Meta.
-- **Tin nhắn về mà bình luận không về.** Thiếu quyền bình luận, hoặc ô Bình luận Fanpage đang tắt. Thêm quyền ở Phần 1.2 rồi đăng nhập lại, hoặc đổi ô Bình luận Fanpage.
-- **Bình luận về Naota mà bot không trả lời.** Ô Bình luận Fanpage đang chọn "Hiện ở Hộp thư, bạn trả lời". Muốn bot trả lời thì đổi sang "Bot tự trả lời công khai".
-- **Bảng kiểm tra báo webhook đỏ.** Naota chưa khai được webhook. Bấm Sửa tự động. Vẫn đỏ thì làm tay theo mục ngay phía trên.
+- **Naota báo chưa có quyền đăng bài.** Trang được nối từ trước bản 1.1.0, hoặc app chưa có quyền `pages_manage_posts`. Thêm quyền ở Phần 1.2, rồi bấm Vào bằng Facebook lại trên thẻ Nối với Meta.
+- **Tin nhắn về mà bình luận không về.** Thiếu quyền bình luận, hoặc ô Bình luận trên Fanpage đang tắt. Thêm quyền ở Phần 1.2 rồi đăng nhập lại, hoặc đổi ô Bình luận trên Fanpage.
+- **Bình luận về Naota mà bot không trả lời.** Ô Bình luận trên Fanpage đang chọn "Đưa vào Hộp thư để bạn trả lời". Muốn bot trả lời thì đổi sang "Bot trả lời công khai luôn".
+- **Bảng kiểm tra báo webhook đỏ.** Naota chưa khai được webhook. Bấm Tự sửa. Vẫn đỏ thì làm tay theo mục ngay phía trên.

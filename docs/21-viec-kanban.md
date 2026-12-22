@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/21-kanban-work.md)*
 
-Trang **Việc** là nơi bạn giao một mục tiêu ("goal") rồi để Naota tự làm ở nền. Bạn không phải ngồi canh khung chat. Bạn chỉ viết một câu nói việc cần xong. AI tự viết lại thành đặc tả, tự chọn loại worker, tự nhận việc và chạy. Xong việc, kết quả được gửi về đúng người đã giao.
+Trang **Việc cần làm** (tab **Việc của Naota**) là nơi bạn giao một mục tiêu ("goal") rồi để Naota tự làm ở nền. Bạn không phải ngồi canh khung chat. Bạn chỉ viết một câu nói việc cần xong. AI tự viết lại thành đặc tả, tự chọn loại worker, tự nhận việc và chạy. Xong việc, kết quả được gửi về đúng người đã giao.
 
 Điều hay bị hiểu nhầm nhất: đây **không phải bảng Trello kéo thả**. Bạn không kéo thẻ, cũng không bấm chạy từng thẻ. Màn hình này để **theo dõi hàng đợi và xử lý chỗ vướng**. Phần chạy là việc của dispatcher (bộ điều phối).
 
@@ -10,7 +10,7 @@ Trang **Việc** là nơi bạn giao một mục tiêu ("goal") rồi để Naot
 
 Naota coi hàng đợi việc là nơi AI làm việc. Mỗi việc đi qua các bước sau:
 
-1. **Bạn giao goal.** Giao ở trang Việc, nói trong chat, hoặc nhận đề xuất từ trang Tự học.
+1. **Bạn giao goal.** Giao ở trang Việc cần làm, nói trong chat, hoặc nhận đề xuất từ trang Ghi nhớ.
 2. **AI viết đặc tả (triage).** Model nền chạy một lượt ngắn, đọc goal thô rồi trả về JSON gồm:
    - ý định (intent) viết rõ ràng;
    - một **capability**: `files`, `research`, `mcp-read`, `code`, `external-write` hoặc `image`;
@@ -31,13 +31,13 @@ Worker dùng chung **engine nền** với các tính năng chạy ngầm khác. 
 
 Có ba thứ tên na ná nhau, đừng nhầm:
 
-- **Việc** (trang này): hàng đợi việc làm MỘT LẦN, AI tự chạy ở nền.
-- **Lặp lại** (mục trong trang **Việc cần làm**): loop chạy lặp theo chu kỳ, và nhắc hẹn theo giờ. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
+- **Việc của Naota** (trang này): hàng đợi việc làm MỘT LẦN, AI tự chạy ở nền.
+- **Việc lặp** (mục trong trang **Việc cần làm**): loop chạy lặp theo chu kỳ, và nhắc hẹn theo giờ. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
 - **Ô `- [ ]` trong note**: việc bạn tự tay tick trong file markdown. Xem [Task & Dataview trong note](19-task-va-dataview.md).
 
 ## Mở trang ở đâu
 
-Ở thanh bên trái, mở nhóm **Công việc** rồi bấm mục **Việc**. Trang có tiêu đề **Việc (Kanban)**, dòng phụ là "AI tự đặc tả, điều phối và chạy task nền".
+Ở thanh bên trái, bấm mục **Việc cần làm** (dòng phụ "Việc Naota làm và việc của bạn"), rồi mở tab **Việc của Naota**.
 
 Bảng thuộc về **brain đang chọn** ở đầu dashboard. Mỗi brain có hàng đợi riêng, đổi brain là đổi bảng.
 
@@ -70,7 +70,7 @@ Bấm **+ Giao goal** ở góc phải để mở form. Bấm lần nữa để �
 - **Ngữ cảnh và đầu ra mong muốn**: ô nhiều dòng, viết tự nhiên được. Nói rõ ở đây bạn muốn nhận gì: file gì, để ở đâu, dài bao nhiêu, số liệu lấy từ đâu. Để trống thì Naota dùng luôn nội dung ô Goal.
 - **Route**: để **AI tự chọn worker** (mặc định) thì AI tự quyết. Chọn một mục **Workflow: `<tên>`** thì việc buộc phải chạy qua đúng workflow đó. Danh sách workflow lấy từ brain đang chọn, xem [Agents & Workflows](07-agents-va-workflows.md).
 - **Ưu tiên**: **🔺 Cao**, **🔼 Vừa** (mặc định), **🔽 Thấp**. Khi hàng đợi đông, việc ưu tiên cao được nhận trước.
-- **Ngoại lệ**: ô tick **Duyệt kết quả sau khi làm xong**. Ô này KHÔNG bắt bạn duyệt trước khi chạy: tới lượt là việc vẫn chạy. Tick ô này thì làm xong việc không tự đóng, mà dừng ở trạng thái "Chờ duyệt kết quả" để bạn đọc rồi mới chốt.
+- **Ngoại lệ**: ô tick **Làm xong thì duyệt kết quả**. Ô này KHÔNG bắt bạn duyệt trước khi chạy: tới lượt là việc vẫn chạy. Tick ô này thì làm xong việc không tự đóng, mà dừng ở trạng thái "Chờ duyệt kết quả" để bạn đọc rồi mới chốt.
 
 Bấm **Giao cho AI** để tạo việc, hoặc **Huỷ** để đóng form.
 
@@ -122,7 +122,7 @@ Bấm vào thân thẻ, một ngăn chi tiết trượt ra từ cạnh màn hìn
 Tuỳ trạng thái, thẻ và ngăn chi tiết hiện các nút sau:
 
 - **✓ Duyệt kết quả**: hiện khi việc đang chờ duyệt. Bấm là chốt việc hoàn thành.
-- **Gửi trả lời**: hiện khi việc đang dừng để hỏi bạn (có ô trả lời). Việc quay lại hàng đợi và chạy tiếp với câu trả lời của bạn.
+- **Gửi câu trả lời**: hiện khi việc đang dừng để hỏi bạn (có ô trả lời). Việc quay lại hàng đợi và chạy tiếp với câu trả lời của bạn.
 - **↻ Thử lại**: hiện khi việc bị chặn hoặc chờ duyệt (trừ việc đang hỏi). Đẩy việc về hàng đợi để chạy lại.
 - **Dừng task**: hiện khi việc đang chạy. Huỷ worker đang chạy.
 - **Xóa khỏi bảng**: hiện với mọi việc không đang chạy. Việc được cất vào lưu trữ: rời khỏi bảng nhưng lịch sử vẫn còn.
@@ -135,8 +135,8 @@ Có chỗ chỉ bạn mới biết: gửi cho khách nào, giá đã gồm VAT c
 
 Bạn trả lời ở chỗ nào cũng được, kết quả như nhau:
 
-- Gõ vào ô ngay dưới câu hỏi trong khung chat web, rồi bấm **Gửi**.
-- Gõ vào ô trả lời trên thẻ việc ở trang Việc, rồi bấm **Gửi trả lời**.
+- Gõ vào ô ngay dưới câu hỏi trong khung chat web, rồi bấm **Gửi đi**.
+- Gõ vào ô trả lời trên thẻ việc ở trang Việc cần làm, rồi bấm **Gửi câu trả lời**.
 - Nhắn bình thường trong chat (Telegram, Zalo cũng được), nói rõ là trả lời cho việc nào. Naota tự chuyển câu trả lời vào đúng việc.
 
 Trả lời xong, việc tự về hàng đợi và chạy tiếp. Lần chạy sau đọc được câu hỏi, câu trả lời của bạn, và phần lần trước đã làm xong. Nó không làm lại từ đầu và không hỏi lại câu đã hỏi. Một lần hỏi và trả lời **không** bị tính thêm lượt thử. Việc nào hỏi nhiều lần thì ngăn chi tiết có mục **Hỏi đáp với bạn**, ghi đủ từng lượt.
@@ -162,8 +162,8 @@ Chữ trên viên trạng thái, kèm tên trạng thái trong máy và ý nghĩ
 - **AI đang đặc tả** (`triage`): việc mới, đang chờ hoặc đang được AI viết lại thành đặc tả chạy được.
 - **Chờ phụ thuộc** (`todo`): việc phải chờ các việc nó phụ thuộc làm xong.
 - **Trong hàng đợi** (`ready`): đã có đặc tả, đang chờ tới lượt một worker nhận.
-- **Đang chạy** (`running`): một worker đang giữ việc và làm.
-- **Chờ duyệt kết quả** (`review`): làm xong rồi, đang chờ bạn đọc và duyệt.
+- **Đang làm** (`running`): một worker đang giữ việc và làm.
+- **Chờ bạn duyệt kết quả** (`review`): làm xong rồi, đang chờ bạn đọc và duyệt.
 - **Cần xử lý** (`blocked`): bị chặn vì thiếu thông tin, thiếu quyền, hoặc lỗi mà đã hết lượt thử lại.
 - **Hoàn thành** (`done`): xong hẳn.
 - **Đã huỷ** (`cancelled`): bạn dừng, hoặc worker bị huỷ giữa chừng.
@@ -234,12 +234,12 @@ Ai nhận, nhận ở đâu:
 
 ### Việc nào làm chuông kêu
 
-Chuông **Thông báo** ở thanh trên chỉ hiện chấm đỏ (và chỉ đẩy thông báo ra ngoài trình duyệt) với việc **cần bạn ra tay**:
+Chuông **Tin báo** ở thanh trên chỉ hiện chấm đỏ (và chỉ đẩy thông báo ra ngoài trình duyệt) với việc **cần bạn ra tay**:
 
 | Việc kết thúc ở | Có tin trong khung chat | Có trong hòm thư | Chấm đỏ và thông báo đẩy |
 |---|---|---|---|
 | Bị chặn | có | có | **có** |
-| Chờ duyệt kết quả | có | có | **có** |
+| Chờ bạn duyệt kết quả | có | có | **có** |
 | Chạy xong suôn sẻ | có | có | không |
 
 Việc chạy xong vẫn nằm trong danh sách của chuông để bạn mở xem lại. Nó chỉ không gọi bạn, vì kết quả đã vào đúng khung chat nơi bạn giao việc rồi. Cách này được chọn vì trước đó chuông kêu liên tục ngay giữa lúc đang trò chuyện.
@@ -254,7 +254,7 @@ Ngay trên ô nhập của khung chat có một **dải việc nền**. Dải ch
 - **Vàng**: việc **đã giao mà không tự chạy**, vì chế độ dispatcher chưa phải **AI tự vận hành**. Dải nói luôn phải bật ở đâu.
 - **Xám**: chỉ còn loop hoặc nhắc hẹn đang chờ tới giờ.
 
-Dải gom cả ba nguồn: việc Kanban, [loop và nhắc hẹn](08-viec-dinh-ky.md). Việc giao từ chính cuộc trò chuyện đang mở có viền riêng và được đếm riêng ("2 việc đang chạy ngầm · 1 của hội thoại này"), vì "máy đang bận" và "việc của tôi đang chạy" là hai chuyện khác nhau. Bấm **Trang Việc** ở góc phải để mở bảng đầy đủ.
+Dải gom cả ba nguồn: việc Kanban, [loop và nhắc hẹn](08-viec-dinh-ky.md). Việc giao từ chính cuộc trò chuyện đang mở có viền riêng và được đếm riêng ("2 việc đang chạy ngầm · 1 của hội thoại này"), vì "máy đang bận" và "việc của tôi đang chạy" là hai chuyện khác nhau. Bấm **Mở Việc cần làm** ở góc phải để mở bảng đầy đủ.
 
 Dải tự hỏi lại server vài giây một lần, và hỏi ngay khi một lượt chat xong hoặc một việc nền vừa báo kết quả. Không có việc nào thì dải ẩn hẳn, không chiếm chỗ của khung chat.
 
@@ -285,7 +285,7 @@ Có hai điều tool này **cố ý không** làm:
 
 ## Việc do trang Tự học đề xuất
 
-Trang **Tự học** có một công tắc năng lực tên **Việc (Kanban)**, cho phép engine học tự đề xuất việc nền từ hội thoại. Ở bản hiện tại, công tắc này **mặc định tắt**. Lý do: khi soi một bảng thật, phần lớn việc máy tự đề ra là thứ worker không màn hình không làm nổi (cần cookie, cần gửi tin ra ngoài, chỉ ngồi chờ người khác duyệt, đụng tới repo ngoài brain). Giờ việc chỉ sinh ra khi bạn bảo thẳng.
+Trang **Ghi nhớ** có một công tắc năng lực tên **Bảng việc**, cho phép engine học tự đề xuất việc nền từ hội thoại. Ở bản hiện tại, công tắc này **mặc định tắt**. Lý do: khi soi một bảng thật, phần lớn việc máy tự đề ra là thứ worker không màn hình không làm nổi (cần cookie, cần gửi tin ra ngoài, chỉ ngồi chờ người khác duyệt, đụng tới repo ngoài brain). Giờ việc chỉ sinh ra khi bạn bảo thẳng.
 
 Nếu bạn tự bật lại, các rào chắn sau vẫn còn:
 
@@ -336,7 +336,7 @@ Hai endpoint dọn dẹp cuối bảng cố ý không có nút trên giao diện
 ## Mẹo dùng
 
 - Viết goal theo kiểu "cần ra cái gì", đừng viết "hãy suy nghĩ về". Ô **Ngữ cảnh và đầu ra mong muốn** nói càng rõ file đích, độ dài, nguồn số liệu thì điều kiện hoàn thành càng sát, và worker càng ít lạc hướng.
-- Việc quan trọng thì tick **Duyệt kết quả sau khi làm xong**. Bạn tốn thêm một lần bấm, nhưng chắc chắn được đọc kết quả trước khi coi là xong.
+- Việc quan trọng thì tick **Làm xong thì duyệt kết quả**. Bạn tốn thêm một lần bấm, nhưng chắc chắn được đọc kết quả trước khi coi là xong.
 - Muốn thử một việc ngay mà chưa muốn bật tự chạy: để chế độ **Quan sát**, giao việc, rồi bấm **Chạy nhịp ngay**.
 - Việc cần số liệu thật (doanh thu, lịch, quảng cáo) thì ghi rõ nguồn trong goal, ví dụ "lấy từ POS". Khi đó bước đặc tả chọn `mcp-read`, và worker mới được mở các kết nối. Xem [Kết nối & số liệu kinh doanh](09-mcp-va-so-lieu.md).
 - Bảng đầy việc hỏng do thử nghiệm thì đừng xoá từng thẻ. Bấm **Xóa khỏi bảng** cho vài thẻ cần giữ lịch sử, còn lại cứ để chúng tự vào lưu trữ sau 3 ngày.
@@ -372,7 +372,7 @@ Muốn kết quả về đúng khung chat web thì việc phải mang mã phiên
 Có ba khả năng, xếp theo mức hay gặp: bạn đang ở **brain khác** (đổi brain ở đầu dashboard), việc đã kết thúc quá 3 ngày nên tự vào lưu trữ, hoặc ai đó đã gọi endpoint dọn bảng.
 
 **Việc nền ăn hết hạn mức của bạn.**
-Mỗi việc là một phiên AI thật. Giảm số worker chạy cùng lúc bằng `NAOTA_KANBAN_MAX_WORKERS=1`, hoặc đặt chế độ về **Tắt** khi không cần. Theo dõi mức tiêu ở trang [Mức dùng](23-muc-dung-token.md), nơi tách riêng "Naota tự chạy" và "Bạn gõ tay".
+Mỗi việc là một phiên AI thật. Giảm số worker chạy cùng lúc bằng `NAOTA_KANBAN_MAX_WORKERS=1`, hoặc đặt chế độ về **Tắt** khi không cần. Theo dõi mức tiêu ở trang [Lượng dùng](23-muc-dung-token.md), nơi tách riêng "Naota (tự chạy)" và "Do bạn tự gõ".
 
 ## Đọc thêm
 

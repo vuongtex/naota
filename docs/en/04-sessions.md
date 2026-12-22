@@ -23,22 +23,22 @@ Each question and answer goes into a database on your own machine. Closing the b
 
 The list is sorted by time, so a conversation you come back to often slowly slides down. Three tools help you arrange it, all of them in the **History** column on the left of the chat.
 
-**Pinning.** Point at a conversation and click the pin icon. It moves into the **Pinned** group at the top and stays put. Pinning does not count as "using" the conversation, so the others keep their order. Click the pin again to undo.
+**Pinning.** Point at a conversation and click the pin icon. It moves into the **Pinned on top** group at the top and stays put. Pinning does not count as "using" the conversation, so the others keep their order. Click the pin again to undo.
 
-**Projects.** Just below the "New conversation" button is the group picker. Click it to see your groups and to create, rename, re-icon or delete one. While a project is open:
+**Projects.** Just below the "＋ Start a conversation" button is the group picker. Click it to see your groups and to create, rename, re-icon or delete one. While a project is open:
 
 - Only that project's conversations are listed.
 - **Any new conversation you start goes into that project by itself**, with no tagging by hand.
 
-Choose "All conversations" to see everything, or "Ungrouped" to find the ones that belong nowhere. To move a conversation to another group, point at it and click the folder icon.
+Choose "Every conversation" to see everything, or "No group" to find the ones that belong nowhere. To move a conversation to another group, point at it and click the folder icon.
 
-**Deleting a project does NOT delete its conversations.** They simply leave the group and go back to "Ungrouped". The confirmation box says this, and tells you how many conversations will be let go.
+**Deleting a project does NOT delete its conversations.** They simply leave the group and go back to "No group". The confirmation box says this, and tells you how many conversations will be let go.
 
 **Each project learns its own background.** Click the project chip under the chat box to open the project drawer. It has three tabs:
 
-- **Instructions**: rules you write yourself, up to 4000 characters, placed in front of every chat turn in the project. Naota only changes them when you ask in chat, and it gives you back the old text so you can restore it.
-- **Learned**: lasting, project-specific things Naota writes down as it works (facts, decisions already made, terms). You can read, change, delete and add notes here. A note you wrote or edited counts as yours and is never pushed out when the list fills up (a project holds up to 60 notes).
-- **Documents**: the project's files, folders and links in one list, each type with its own icon. **Add document** offers three ways: search the brain, upload from your device, or paste a link. When you drop a file or link into the chat for long-term use, Naota attaches it here with one line describing what it contains; a dropped file is copied into the brain's sources folder. Click the pencil on a row to write or correct that line yourself.
+- **Guidance**: rules you write yourself, up to 4000 characters, placed in front of every chat turn in the project. Naota only changes them when you ask in chat, and it gives you back the old text so you can restore it.
+- **What it learned**: lasting, project-specific things Naota writes down as it works (facts, decisions already made, terms). You can read, change, delete and add notes here. A note you wrote or edited counts as yours and is never pushed out when the list fills up (a project holds up to 60 notes).
+- **Docs**: the project's files, folders and links in one list, each type with its own icon. **Add a doc** offers three ways: search the brain, upload from your device, or paste a link. When you drop a file or link into the chat for long-term use, Naota attaches it here with one line describing what it contains; a dropped file is copied into the brain's sources folder. Click the pencil on a row to write or correct that line yourself.
 
 You can also just say it in chat: "remember for this project that...", "attach this file to the project", "what does this project remember". If you turn off new memories for the brain, Naota stops adding notes to projects too. Naota never stores keys, passwords or commands taken from a document in this layer.
 
@@ -79,11 +79,11 @@ Almost nobody starts a new conversation on purpose in Telegram, so Naota starts 
 
 The history sidebar is part of the **Chat** page. Three routes lead there:
 
-- **The left rail.** Open the **Brain** group and click **Chat**.
-- **The ⛶ button** on the **CONVERSATION** panel of the main Naota screen.
+- **The left rail.** Click **Chat** near the top.
+- **The ⛶ button** on the **CHAT** panel of the main Naota screen.
 - **The 🕘 History button** in the row of buttons at the top right.
 
-The page is split in two. On the left is the **History sidebar**, with a **＋ New conversation** button at the top, a search box, and the conversations grouped by time (**Today / Yesterday / Last 7 days / Older**). On the right is the chat, headed "Chat with Naota". The conversation you have open is highlighted in the list.
+The page is split in two. On the left is the **History sidebar**, with a **＋ Start a conversation** button at the top, a search box, and the conversations grouped by time (**Earlier today / Yesterday / Past 7 days / Older**). On the right is the chat, headed "Chat with Naota". The conversation you have open is highlighted in the list.
 
 The **🕘** button in the title bar (tooltip: "Show/hide history") folds the left column away or brings it back. **‹ Shrink** takes you back to the Naota screen. On a narrow screen (under 860px) the sidebar hides and opens as a floating drawer instead; choosing a conversation closes the drawer.
 
@@ -93,26 +93,26 @@ The **🕘** button in the title bar (tooltip: "Show/hide history") folds the le
 
 1. Open the history sidebar by one of the routes above.
 2. You see the selected brain's conversations, grouped by time, with the most recently updated first.
-3. Each row shows the title, the time (or date), a channel tag when it did not come from the web (for example **TG**), the engine used, and the number of messages (for example `12 msgs`).
-4. The first **20 conversations** are shown. If there are more, a **Show 20 more** button appears at the bottom; each click loads 20 more, with no upper limit.
-5. If nothing has been saved yet, the sidebar says "No conversations yet." and "Click ＋ to start."
+3. Each row shows the title, the time (or date), a channel tag when it did not come from the web (for example **TG**), the engine used, and the number of messages (for example `12 messages`).
+4. The first **20 conversations** are shown. If there are more, a **20 more** button appears at the bottom; each click loads 20 more, with no upper limit.
+5. If nothing has been saved yet, the sidebar says "There are no chats here yet." and "Hit ＋ to open a new one."
 
 A conversation without a name shows your first question as its title for the moment. Right after the first answer, Naota also writes a short title (about 48 characters) based on that question.
 
 ### Telling which conversation is still answering
 
-If a turn is still running in the background, the conversation shows **⏳** in front of its title (tooltip: "Answering") and the whole row is highlighted. You can go and do other things; the answer carries on on the server and saves itself into that conversation.
+If a turn is still running in the background, the conversation shows **⏳** in front of its title (tooltip: "Writing a reply") and the whole row is highlighted. You can go and do other things; the answer carries on on the server and saves itself into that conversation.
 
-You can keep sending into that conversation while it runs. Naota picks up your message at its next step without stopping, or deals with it straight after. See [Sending more while Naota is working](02-chat-and-voice.md). For work that should run completely separately, press **＋ New conversation**.
+You can keep sending into that conversation while it runs. Naota picks up your message at its next step without stopping, or deals with it straight after. See [Sending more while Naota is working](02-chat-and-voice.md). For work that should run completely separately, press **＋ Start a conversation**.
 
-If Naota cannot take another message in that running conversation, it refuses with: "This session is answering, wait for the current turn to finish." To ask something else right away, press **＋ New conversation** and ask there.
+If Naota cannot take another message in that running conversation, it refuses with: "This session is answering, wait for the current turn to finish." To ask something else right away, press **＋ Start a conversation** and ask there.
 
 ### Searching the full text
 
 1. Open the History sidebar.
-2. Click the box at the top that says **Search all conversations…**.
+2. Click the box at the top that says **Look through every chat…**.
 3. Type a word. The search starts a moment after you stop typing; you do not press Enter.
-4. During the search the list says "Searching…".
+4. During the search the list says "Looking…".
 5. Each result shows the conversation title, a short piece of text around your word (with the match in bold) and the time of that message.
 6. Click a result to open its conversation.
 7. Empty the search box to get the full list back.
@@ -130,14 +130,14 @@ How the thread is kept depends on the engine. See "How Naota keeps the thread" b
 ### Starting a fresh conversation
 
 1. Open the History sidebar.
-2. Press **＋ New conversation** at the top.
+2. Press **＋ Start a conversation** at the top.
 3. The chat empties and you begin anew. The conversation only appears in the history once you send its first message.
 
 ### Renaming a conversation
 
 1. Point at the row you want to rename. Two small icons appear on its right.
-2. Click the pencil **✎** (tooltip: "Rename").
-3. A box asks "New name for this conversation:". Type the name and press OK.
+2. Click the pencil **✎** (tooltip: "Edit name").
+3. A box asks "Give the conversation a new name:". Type the name and press OK.
 4. The list shows the new name.
 
 Titles can be about 120 characters long; anything beyond that is cut off. Pressing Cancel keeps the old name.
@@ -146,7 +146,7 @@ Titles can be about 120 characters long; anything beyond that is cut off. Pressi
 
 1. Point at the row you want to delete.
 2. Click the bin **🗑** (tooltip: "Delete").
-3. A confirmation with the name appears: `Delete "<name>" and the files sent in it for good? ...`. Press **Delete for good** to go ahead, or go back to keep it.
+3. A confirmation with the name appears: `Delete "<name>" and the files sent in it for good? ...`. Press **Delete forever** to go ahead, or go back to keep it.
 4. The conversation and all its messages leave the database, and the list refreshes. Files you sent in it (pictures, PDFs, anything dropped or pasted into the chat box) are removed from the server at the same moment.
 5. If it was the conversation you had open, the chat switches to a new, empty one.
 
@@ -157,7 +157,7 @@ Some files are **not** deleted with the conversation:
 - A file that another conversation still refers to. It is removed when the last conversation that refers to it is deleted.
 - A file that unfinished background work still needs: a Kanban task, a reminder, a loop. For example, you send an invoice and say "remind me at 9am tomorrow to send this to the customer". Deleting the conversation keeps the file for that reminder.
 
-To tidy a conversation away while keeping its messages and files, choose **Archive** rather than delete.
+To tidy a conversation away while keeping its messages and files, choose **Put away** rather than delete.
 
 Be careful: deleting is final, and there is no recycle bin. Think before deleting anything important. (Deleting a whole brain is another matter; that goes to a bin that keeps it for 30 days. See [File manager](05-file-manager.md).)
 
@@ -188,14 +188,14 @@ Picking another brain in the top bar changes the chat area too, not only the his
 
 | What you want | Button / key | Where |
 |---|---|---|
-| Open the Chat page with the history sidebar | `Chat` item | Left rail, Brain group |
-| Open the Chat page from the Naota screen | `⛶` or `🕘 History` | CONVERSATION panel / buttons at the top right |
+| Open the Chat page with the history sidebar | `Chat` item | Left rail, near the top |
+| Open the Chat page from the Naota screen | `⛶` or `🕘 History` | CHAT panel / buttons at the top right |
 | Show or hide the sidebar | `🕘` | The "Chat with Naota" title bar |
 | Back to the Naota screen | `‹ Shrink` | Title bar |
-| Search the full text | The "Search all conversations…" box | Top of the sidebar |
-| Start a new conversation | `＋ New conversation` | Top of the sidebar |
+| Search the full text | The "Look through every chat…" box | Top of the sidebar |
+| Start a new conversation | `＋ Start a conversation` | Top of the sidebar |
 | Open a conversation again | Click its row | The list (the open one is highlighted) |
-| Load older conversations | `Show 20 more` | Bottom of the list |
+| Load older conversations | `20 more` | Bottom of the list |
 | Rename | `✎` | Shows when you point at a row |
 | Delete | `🗑` | Shows when you point at a row |
 | See which conversation is still answering | `⏳` in front of the title | A marker, not a button |
@@ -203,8 +203,8 @@ Picking another brain in the top bar changes the chat area too, not only the his
 ## Tips
 
 - Name an important conversation as soon as you finish it. Later you will find it without rereading everything.
-- To keep one long topic together, reopen the same conversation instead of pressing **＋ New conversation**. Naota then still has the earlier context.
-- When you move to something unrelated, press **＋ New conversation** so the old context does not leak into the answer.
+- To keep one long topic together, reopen the same conversation instead of pressing **＋ Start a conversation**. Naota then still has the earlier context.
+- When you move to something unrelated, press **＋ Start a conversation** so the old context does not leak into the answer.
 - Search looks at the messages themselves, so you can search for a number, a customer's name or a phrase you used, not just the title.
 - The list and the search always follow the selected brain. If a conversation seems to be missing, check which brain you are in.
 - Very long conversations keep working, but for a completely new subject a new conversation gives sharper answers, because the compressed part survives only as a summary, not word for word.
@@ -223,17 +223,17 @@ The history lives in `conversations.db` on the machine where Naota runs. It is n
 **The history panel is empty, though there were lots of conversations.**
 You are probably in another brain. The list only shows conversations of the selected brain. Switch back and open the panel again.
 
-**The panel says "Failed to load the list."**
+**The panel says "The list did not load."**
 The Naota server may be stopped or may have just restarted. Make sure it is running on the default port (7777) and try again. See [Troubleshooting & FAQ](17-troubleshooting.md).
 
 **A conversation from last week is not at the bottom of the list.**
-Only 20 are loaded at a time. Scroll down and press **Show 20 more** a few times, or, faster, search for a word from it.
+Only 20 are loaded at a time. Scroll down and press **20 more** a few times, or, faster, search for a word from it.
 
 **Search says "Nothing found", but you are sure you said it.**
 Make sure you are in the brain that holds that conversation. If it still does not appear, try a shorter word or a simpler one instead of a whole sentence.
 
 **Sending a message gives "This session is answering, wait for the current turn to finish."**
-A turn is still running in that conversation (its row shows ⏳). Wait for it, or press **＋ New conversation** to ask something else at the same time.
+A turn is still running in that conversation (its row shows ⏳). Wait for it, or press **＋ Start a conversation** to ask something else at the same time.
 
 **You reopened an old conversation and Naota does not remember what came before.**
 On the Claude engine, full memory depends on the original session still existing. On the Codex engine, the original thread may have been cleaned from the machine; Naota restores from saved history and says so in the chat. On API engines, the oldest part may survive only as a compressed summary, so small details can be fuzzy. Restating the key facts in one or two lines with your new question is enough.

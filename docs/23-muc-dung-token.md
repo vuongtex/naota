@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/23-usage-and-cost.md)*
 
-Trang **Mức dùng** trả lời hai câu hỏi đi liền với nhau: *bạn đã tiêu bao nhiêu token*, và *làm sao tiêu ít hơn*. Naota tự đếm từ log thật trên máy, không xin số của nhà cung cấp. Nhờ vậy bạn thấy cả phần mà Claude hay ChatGPT không bao giờ cho xem: phần do chính Naota tự chạy nền tiêu mất.
+Trang **Lượng dùng** trả lời hai câu hỏi đi liền với nhau: *bạn đã tiêu bao nhiêu token*, và *làm sao tiêu ít hơn*. Naota tự đếm từ log thật trên máy, không xin số của nhà cung cấp. Nhờ vậy bạn thấy cả phần mà Claude hay ChatGPT không bao giờ cho xem: phần do chính Naota tự chạy nền tiêu mất.
 
 Đầu trang là khối **Chế độ tiết kiệm token** gồm ba nút. Trước đây khối này nằm ở một trang riêng tên "Tiết kiệm" trên thanh bên. Nay gộp về đây, vì để hai chỗ thì người ta đọc hết hoá đơn mà không bao giờ thấy công tắc.
 
@@ -21,9 +21,9 @@ Trên trang có: bộ lọc 8 kỳ và 4 nhà cung cấp; các thẻ tổng có 
 
 ## Mở trang ở đâu
 
-Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở nhóm **Hệ thống** (nhóm này ghim ở đáy thanh), rồi chọn **Cài đặt → Mức dùng**.
+Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở nhóm **Cấu hình** (nhóm này ghim ở đáy thanh), rồi chọn **Tuỳ chỉnh → Đã dùng bao nhiêu**.
 
-Tab **Mức dùng** có bộ lọc, số token và chi phí.
+Tab **Đã dùng bao nhiêu** có bộ lọc, số token và chi phí.
 
 ## Chế độ tiết kiệm token (khối đầu trang)
 
@@ -53,40 +53,40 @@ Nếu bạn **đã từng tự bấm chọn một mức**, Naota giữ chặt l�
 
 ### Bước 1. Mở trang, chờ lần quét đầu
 
-Vừa vào, trang hiện "Đang dựng chỉ số token...". Lần đầu mở, Naota **quét lại log** rồi mới vẽ, nên nếu bạn đã dùng nhiều tháng thì có thể chậm vài giây. Các lần đổi bộ lọc sau không quét nữa mà chỉ đọc lại chỉ mục, nên rất nhanh.
+Vừa vào, trang hiện "Đang tính số token...". Lần đầu mở, Naota **quét lại log** rồi mới vẽ, nên nếu bạn đã dùng nhiều tháng thì có thể chậm vài giây. Các lần đổi bộ lọc sau không quét nữa mà chỉ đọc lại chỉ mục, nên rất nhanh.
 
-Nếu trang báo "Không tải được số liệu token." thì server chưa trả được dữ liệu. Xem mục Gặp trục trặc.
+Nếu trang báo "Chưa lấy được số liệu token." thì server chưa trả được dữ liệu. Xem mục Gặp trục trặc.
 
 ### Bước 2. Chọn kỳ
 
-Hàng đầu có 8 nút kỳ: **Hôm nay**, **Hôm qua**, **Tuần này**, **Tuần trước**, **Tháng này**, **Tháng trước**, **3 tháng**, **Năm nay**. Nút đang chọn có màu nhấn. Mở trang ra là **Tháng này**.
+Hàng đầu có 8 nút kỳ: **Trong hôm nay**, **Hôm qua**, **Tuần hiện tại**, **Tuần vừa rồi**, **Tháng hiện tại**, **Tháng vừa rồi**, **3 tháng gần đây**, **Năm hiện tại**. Nút đang chọn có màu nhấn. Mở trang ra là **Tháng hiện tại**.
 
-Kỳ nào cũng tự so với kỳ tương đương ngay trước nó. Kết quả so hiện ngay dưới thẻ "Tổng token".
+Kỳ nào cũng tự so với kỳ tương đương ngay trước nó. Kết quả so hiện ngay dưới thẻ "Tất cả token".
 
 ### Bước 3. Lọc theo nhà cung cấp
 
 Bên phải dãy nút kỳ là cụm 4 nút: **Tất cả** (mặc định), **Claude Code**, **ChatGPT**, **API**. Bấm một nút để chỉ xem nguồn đó.
 
-Bộ lọc này áp cho thẻ tổng, đồ thị và các bảng tách. Riêng phần **Đề xuất** cuối trang luôn tính trên mọi nhà cung cấp, không theo bộ lọc.
+Bộ lọc này áp cho thẻ tổng, đồ thị và các bảng tách. Riêng phần **Gợi ý** cuối trang luôn tính trên mọi nhà cung cấp, không theo bộ lọc.
 
 ### Bước 4. Đọc các thẻ tổng
 
 Ngay dưới bộ lọc là một hàng thẻ:
 
-- **Tổng token**: tổng token trong kỳ, đã tính cả token đọc-cache. Dòng dưới ghi "▲ x%" hoặc "▼ x%" kèm chữ "vs kỳ trước". Kỳ trước không có số thì ghi "kỳ trước chưa có số".
+- **Tất cả token**: tổng token trong kỳ, đã tính cả token đọc-cache. Dòng dưới ghi "▲ x%" hoặc "▼ x%" kèm chữ "so kỳ trước". Kỳ trước không có số thì ghi "kỳ trước không có số để so".
 - **Token/ngày**: trung bình mỗi ngày trong kỳ. Dòng dưới: "trung bình trong kỳ".
 - **Cache hit**: bao nhiêu phần trăm token đầu vào là đọc lại cache. Dòng dưới: "tái dùng ngữ cảnh (cao = rẻ)".
-- **Phiên**: số phiên có tiêu token trong kỳ. Dòng dưới: "tb ... /phiên", tức trung bình token mỗi phiên.
+- **Phiên trò chuyện**: số phiên có tiêu token trong kỳ. Dòng dưới: "trung bình .../phiên", tức trung bình token mỗi phiên.
 - **Chi phí quy đổi**: tiền tính theo bảng giá API. Dòng dưới: "nếu tính giá API".
-- **OpenRouter còn**: số dư thật còn lại, chỉ hiện khi đã gắn khoá OpenRouter. Dòng dưới: "tiền thật đã dùng $...".
+- **OpenRouter còn lại**: số dư thật còn lại, chỉ hiện khi đã gắn khoá OpenRouter. Dòng dưới: "tiền thật đã dùng $...".
 
 Chú ý màu mũi tên: **▲ (tăng) màu đỏ, ▼ (giảm) màu xanh**. Ở trang này, tăng là tin xấu.
 
-Về **Cache hit**: "Tổng token" có cả token đọc-cache nên trông rất lớn. Cache hit cao nghĩa là phần lớn con số khổng lồ đó chỉ là đọc lại ngữ cảnh cũ, rất rẻ, chứ không phải nạp mới. Nên đọc hai thẻ này cùng lúc.
+Về **Cache hit**: "Tất cả token" có cả token đọc-cache nên trông rất lớn. Cache hit cao nghĩa là phần lớn con số khổng lồ đó chỉ là đọc lại ngữ cảnh cũ, rất rẻ, chứ không phải nạp mới. Nên đọc hai thẻ này cùng lúc.
 
 ### Bước 5. Xem đồ thị token theo ngày
 
-Mục **Token theo ngày** vẽ mỗi ngày một cột. Mỗi cột chồng ba màu theo nhà cung cấp, chú thích ở ngay dưới:
+Mục **Token từng ngày** vẽ mỗi ngày một cột. Mỗi cột chồng ba màu theo nhà cung cấp, chú thích ở ngay dưới:
 
 - **Claude**: màu nhấn của giao diện;
 - **ChatGPT**: xanh lá;
@@ -98,18 +98,18 @@ Trục ngang ghi ngày trong tháng. Rê chuột lên cột sẽ thấy chú th�
 
 Dưới đồ thị có ba biểu đồ cột ngang. Đây là phần quan trọng nhất của trang:
 
-- **Nguồn tiêu (bạn vs Naota)**: hai dòng, "Bạn gõ tay" và "Naota (tự chạy)".
-- **Hoạt động**: bốn dòng, "Chat", "Nền (loop/lịch)", "Subagent", "Thủ công".
+- **Nguồn tiêu (bạn vs Naota)**: hai dòng, "Do bạn tự gõ" và "Naota (tự chạy)".
+- **Việc đã chạy**: bốn dòng, "Chat", "Chạy ngầm (loop/lịch)", "Subagent", "Do bạn hỏi".
 - **Provider**: "Claude Code", "ChatGPT/Codex", "API (OpenRouter...)".
 
 Nghĩa của từng nhãn có ở mục [Nguồn tiêu và loại hoạt động](#nguồn-tiêu-và-loại-hoạt-động) bên dưới.
 
 Tiếp theo là hai bảng xếp hạng, mỗi bảng tối đa 8 dòng:
 
-- **Model ngốn nhất**: các cột Model, Token, Quy đổi. Tên model được rút gọn cho vừa chỗ (bỏ phần đầu `claude-` hay `gpt-`, cắt bớt đuôi dài). Model không có trong bảng giá thì cột Quy đổi hiện "-".
-- **Dự án ngốn nhất**: các cột Dự án, Token, Phiên. "Dự án" là tên brain khi Naota nhận ra phiên đó thuộc brain nào. Không nhận ra thì là tên thư mục làm việc.
+- **Model tốn nhất**: các cột Model, Token, Thành tiền. Tên model được rút gọn cho vừa chỗ (bỏ phần đầu `claude-` hay `gpt-`, cắt bớt đuôi dài). Model không có trong bảng giá thì cột Thành tiền hiện "-".
+- **Bộ não ngốn nhất**: các cột Bộ não / dự án, Token, Số phiên. "Bộ não / dự án" là tên brain khi Naota nhận ra phiên đó thuộc brain nào. Không nhận ra thì là tên thư mục làm việc.
 
-### Bước 7. Đọc phần Đề xuất
+### Bước 7. Đọc phần Gợi ý
 
 Khi số liệu chạm ngưỡng, cuối trang hiện các thẻ đề xuất. Thẻ ⚠️ viền cam là việc nên làm. Thẻ 💡 viền xanh là gợi ý. Các ngưỡng có ở mục [Các đề xuất tiết kiệm](#các-đề-xuất-tiết-kiệm).
 
@@ -119,16 +119,16 @@ Không có thẻ nào nghĩa là mọi chỉ số đang bình thường, không 
 
 Mọi mốc ngày tính theo giờ Việt Nam (UTC+7).
 
-- **Hôm nay**: so với hôm qua.
+- **Trong hôm nay**: so với hôm qua.
 - **Hôm qua**: so với hôm kia.
-- **Tuần này** (thứ Hai tới hôm nay): so với cùng đoạn đó của tuần trước.
-- **Tuần trước** (thứ Hai tới Chủ nhật tuần trước): so với tuần trước nữa.
-- **Tháng này** (mùng 1 tới hôm nay): so với cùng số ngày đầu của tháng trước.
-- **Tháng trước** (trọn tháng): so với trọn tháng trước nữa.
-- **3 tháng** (90 ngày gần nhất): so với 90 ngày liền trước đó.
-- **Năm nay** (1/1 tới hôm nay): so với 1/1 năm ngoái tới cùng ngày năm ngoái.
+- **Tuần hiện tại** (thứ Hai tới hôm nay): so với cùng đoạn đó của tuần trước.
+- **Tuần vừa rồi** (thứ Hai tới Chủ nhật tuần trước): so với tuần trước nữa.
+- **Tháng hiện tại** (mùng 1 tới hôm nay): so với cùng số ngày đầu của tháng trước.
+- **Tháng vừa rồi** (trọn tháng): so với trọn tháng trước nữa.
+- **3 tháng gần đây** (90 ngày gần nhất): so với 90 ngày liền trước đó.
+- **Năm hiện tại** (1/1 tới hôm nay): so với 1/1 năm ngoái tới cùng ngày năm ngoái.
 
-"Tuần này" và "Tháng này" cố ý so theo cách đó. Kỳ đang chạy dở chỉ so với **đúng đoạn tương ứng** của kỳ trước, không so với cả kỳ trọn vẹn. Nếu so cả kỳ thì cứ tới mùng 3 là trang báo giảm 90%.
+"Tuần hiện tại" và "Tháng hiện tại" cố ý so theo cách đó. Kỳ đang chạy dở chỉ so với **đúng đoạn tương ứng** của kỳ trước, không so với cả kỳ trọn vẹn. Nếu so cả kỳ thì cứ tới mùng 3 là trang báo giảm 90%.
 
 ## Nguồn tiêu và loại hoạt động
 
@@ -136,36 +136,36 @@ Mọi mốc ngày tính theo giờ Việt Nam (UTC+7).
 
 **Nguồn tiêu** chia làm hai:
 
-- **Bạn gõ tay**: phiên bạn tự mở `claude` trong terminal, không đi qua Naota.
+- **Do bạn tự gõ**: phiên bạn tự mở `claude` trong terminal, không đi qua Naota.
 - **Naota (tự chạy)**: phiên do Naota khởi động qua Agent SDK. Gồm chat trên dashboard, chat qua Telegram, việc nền và workflow.
 
-**Hoạt động** chia làm bốn:
+**Việc đã chạy** chia làm bốn:
 
 - **Chat**: lượt gắn với một phiên hội thoại có thật trong lịch sử của bạn. Kể cả những mạch cũ của phiên đó, từ trước khi Naota nén hội thoại dài sang mạch mới.
-- **Nền (loop/lịch)**: lượt Naota tự chạy, không gắn với phiên hội thoại nào. Gồm việc định kỳ, nhắc hẹn, việc Kanban, tiêu hoá nguồn, tự học.
+- **Chạy ngầm (loop/lịch)**: lượt Naota tự chạy, không gắn với phiên hội thoại nào. Gồm việc định kỳ, nhắc hẹn, việc Kanban, tiêu hoá nguồn, tự học.
 - **Subagent**: lượt của một agent con mà engine gọi ra để làm việc phụ.
-- **Thủ công**: lượt của phiên bạn tự gõ, ngoài Naota.
+- **Do bạn hỏi**: lượt của phiên bạn tự gõ, ngoài Naota.
 
 Trước đây, cứ mỗi lần hội thoại dài được nén sang mạch mới thì mạch cũ bị tính vào Nền, làm Nền phình to giả. Đo thật: 514,6 triệu trong 722,9 triệu token gọi là "nền" thật ra là chat. Bản cũ đã nhớ mọi mạch của một hội thoại, và quét lại chỉ mục một lần để chia lại cho đúng.
 
-Cột **Nền (loop/lịch)** to bất thường là dấu hiệu rõ nhất cho thấy có loop chạy quá dày. Xem lại chúng ở mục **Lặp lại** của trang **Việc cần làm** ([Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md)) hoặc trang **Việc** ([Việc / Kanban](21-viec-kanban.md)).
+Cột **Chạy ngầm (loop/lịch)** to bất thường là dấu hiệu rõ nhất cho thấy có loop chạy quá dày. Xem lại chúng ở mục **Việc lặp** của trang **Việc cần làm** ([Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md)) hoặc trang **Việc** ([Việc / Kanban](21-viec-kanban.md)).
 
 Một giới hạn cần biết: **cách chia này chỉ đúng hẳn với Claude Code.** Với ChatGPT/Codex, Naota chưa tách được nền ra khỏi chat, nên mọi lượt đều vào "Naota (tự chạy)" và "Chat". Nhánh API cũng thế.
 
 ## Chi phí quy đổi và tiền thật
 
-Thẻ **Chi phí quy đổi** và cột **Quy đổi** trong bảng model tính theo một bảng giá cố định đi kèm app (đô la Mỹ cho mỗi triệu token), nằm ở `server/usage_pricing.json`. Bảng đang có giá cho các dòng `claude-opus`, `claude-sonnet`, `claude-haiku`, `claude-fable`, `gpt-5`, `gpt-4o`. Model được khớp theo phần đầu tên dài nhất. **Model không có trong bảng thì chi phí tính bằng 0** và hiện dấu "-".
+Thẻ **Chi phí quy đổi** và cột **Thành tiền** trong bảng model tính theo một bảng giá cố định đi kèm app (đô la Mỹ cho mỗi triệu token), nằm ở `server/usage_pricing.json`. Bảng đang có giá cho các dòng `claude-opus`, `claude-sonnet`, `claude-haiku`, `claude-fable`, `gpt-5`, `gpt-4o`. Model được khớp theo phần đầu tên dài nhất. **Model không có trong bảng thì chi phí tính bằng 0** và hiện dấu "-".
 
 Vì vậy số quy đổi luôn chỉ là ước lượng, và sẽ thấp hơn thực tế nếu bạn dùng model chưa có trong bảng. Muốn sát hơn thì tự sửa file đó, rồi khởi động lại server.
 
-**Số dư của OpenRouter** là thứ duy nhất trên trang là tiền thật. Thẻ "OpenRouter còn" chỉ hiện khi bạn đã lưu khoá OpenRouter ở trang **Models** (nhóm Hệ thống). Naota hỏi thẳng OpenRouter đã nạp bao nhiêu, đã dùng bao nhiêu, rồi hiện phần còn lại kèm dòng "tiền thật đã dùng $...". Không có khoá thì không có thẻ này. Nhà cung cấp khác không cho lấy số tương tự.
+**Số dư của OpenRouter** là thứ duy nhất trên trang là tiền thật. Thẻ "OpenRouter còn lại" chỉ hiện khi bạn đã lưu khoá OpenRouter ở trang **Chọn Models** (nhóm Cấu hình). Naota hỏi thẳng OpenRouter đã nạp bao nhiêu, đã dùng bao nhiêu, rồi hiện phần còn lại kèm dòng "tiền thật đã dùng $...". Không có khoá thì không có thẻ này. Nhà cung cấp khác không cho lấy số tương tự.
 
 ## Các đề xuất tiết kiệm
 
 Danh sách này tự rút ra từ số của kỳ đang xem. Ngưỡng đặt trong `server/usage_index.py`:
 
 - ⚠️ **Cache hit thấp (x%)**: cache hit dưới 50%, và kỳ đủ lớn (từ 200.000 token đầu vào trở lên).
-- ⚠️ **Hoạt động ngầm chiếm x% token**: phần "Nền (loop/lịch)" chiếm từ 25% tổng token.
+- ⚠️ **Hoạt động ngầm chiếm x% token**: phần "Chạy ngầm (loop/lịch)" chiếm từ 25% tổng token.
 - 💡 **Opus chiếm x% token**: các model `claude-opus` chiếm từ 50% tổng token.
 - ⚠️ **Có phiên phình to (x token vào)**: một phiên nạp từ 1 triệu token đầu vào.
 - ⚠️ **Token/ngày tăng x% so kỳ trước**: token mỗi ngày của kỳ này gấp từ 1,5 lần kỳ trước.
@@ -196,7 +196,7 @@ Từ bản này, hub xử lý kết quả trước khi đưa model đọc, giố
 
 Kèm theo có ba tính năng:
 
-- **Trinh sát (`naota_scout`).** Model chính có thể giao việc đọc nhiều nguồn cho **model việc nền** bạn đã chọn ở trang Models. Trinh sát chỉ được đọc, và chỉ có kết luận quay về khung chat. Trinh sát không chạy được thì model chính tự làm như trước.
+- **Trinh sát (`naota_scout`).** Model chính có thể giao việc đọc nhiều nguồn cho **model chạy ngầm** bạn đã chọn ở trang Chọn Models. Trinh sát chỉ được đọc, và chỉ có kết luận quay về khung chat. Trinh sát không chạy được thì model chính tự làm như trước.
 - **Chạy code đọc dữ liệu (`naota_code`).** Model viết một đoạn Python ngắn, gọi nối tiếp nhiều tool đọc (lật trang, tra chi tiết từng đơn, ghép hai nguồn), tự tính, rồi chỉ in ra kết quả. Dữ liệu thô không đi qua khung chat. Đoạn code chạy trong một tiến trình riêng: không có khoá, không đọc file, không ra mạng, và chỉ gọi được tool đọc rõ ràng.
 - **Công thức cho việc định kỳ.** Một việc đã chạy giống hệt nhau hai lần ở hai ngày khác nhau thì lần sau Naota tự lấy sẵn dữ liệu trước khi model bắt đầu. Naota chỉ làm thế khi mọi cách hiểu ngày tháng đều ra cùng một kết quả trong hôm đó, còn không thì chạy như cũ. Chỉ lệnh đọc rõ ràng mới được lặp lại. Việc nào dùng kỳ không ở dạng `YYYY-MM-DD` (tháng `2026-11`, số tuần, `01/11/2026`) thì không bao giờ được ghi thành công thức. Đã có dữ liệu lấy sẵn mà model vẫn phải tự gọi lại nguồn thì sau hai lần, công thức bị bỏ. Mỗi công thức là một file trong `<brain>/Naota/recipes/`, xoá file là Naota quên.
 
@@ -209,7 +209,7 @@ Skill dài kiểu "thực đơn", mỗi yêu cầu chỉ cần một phần (nh�
 
 Việc chạy nền (việc Kanban, việc lặp, nhắc hẹn có làm việc) trên bộ não dùng **khoá API** mang **bộ luật việc nền ngắn** thay cho toàn bộ CLAUDE.md. Nhờ vậy phần cố định gửi đi ở mỗi lần gọi công cụ bớt chừng 60%. Bộ luật ngắn vẫn giữ mọi luật về hành động: làm đúng việc trong mức quyền, không bịa số, báo kết quả về đúng người giao, không hứa suông, không tự tạo thêm việc, plugin mới luôn tắt. Gói thuê bao (Claude Code, ChatGPT, Grok, Antigravity) vẫn mang bộ luật đầy đủ, vì gói không tính tiền theo token. Tính năng đang bật thử cho khoảng 10% việc chạy nền, và tắt theo mức **Tắt**. Xem biến `NAOTA_BG_LEAN_PROMPT` ở [Cấu hình .env](16-cau-hinh-env.md).
 
-Mục **Đề xuất** cuối trang có một dòng cho biết trong 7 ngày qua, kết quả tool đã được giữ ngoài hội thoại bao nhiêu phần trăm, tính cả hai cách trên. Muốn tắt thì chọn mức tiết kiệm **Tắt**, hoặc xem các biến `NAOTA_TOOL_RESULT_*`, `NAOTA_RESULT_REPEAT_REFS`, `NAOTA_SCOUT`, `NAOTA_RECIPES` ở [Cấu hình .env](16-cau-hinh-env.md).
+Mục **Gợi ý** cuối trang có một dòng cho biết trong 7 ngày qua, kết quả tool đã được giữ ngoài hội thoại bao nhiêu phần trăm, tính cả hai cách trên. Muốn tắt thì chọn mức tiết kiệm **Tắt**, hoặc xem các biến `NAOTA_TOOL_RESULT_*`, `NAOTA_RESULT_REPEAT_REFS`, `NAOTA_SCOUT`, `NAOTA_RECIPES` ở [Cấu hình .env](16-cau-hinh-env.md).
 
 ## Số liệu lấy từ đâu
 
@@ -226,43 +226,43 @@ Naota **quét tăng dần**: file nào chưa đổi kích thước và giờ s�
 
 Nhánh API không có log thô để đọc, nên chỉ có số **từ lúc bạn lên bản có tính năng này**. Claude và Codex thì có lịch sử từ ngày bạn bắt đầu dùng, vì log của chúng vốn đã nằm sẵn trên máy.
 
-Nếu bản cài không đọc được log thô (hay gặp nhất là bản Docker trên VPS, vì thư mục `~/.claude` của bạn không có trong container), Naota dựng số từ nhật ký nội bộ. Nhờ vậy trang vẫn có số, không còn báo 0 như trước. Ngày nào có cả hai nguồn thì lấy log thô, không đếm trùng. Cách nhận ra: trong bảng "Dự án ngốn nhất", dòng tên `(events)` là dòng dựng từ nhật ký nội bộ, dòng `(api)` là lượt chạy qua provider API.
+Nếu bản cài không đọc được log thô (hay gặp nhất là bản Docker trên VPS, vì thư mục `~/.claude` của bạn không có trong container), Naota dựng số từ nhật ký nội bộ. Nhờ vậy trang vẫn có số, không còn báo 0 như trước. Ngày nào có cả hai nguồn thì lấy log thô, không đếm trùng. Cách nhận ra: trong bảng "Bộ não ngốn nhất", dòng tên `(events)` là dòng dựng từ nhật ký nội bộ, dòng `(api)` là lượt chạy qua provider API.
 
 ## Bạn thấy gì trên trang, nghĩa là gì
 
-- **8 nút kỳ** (**Hôm nay** tới **Năm nay**): đổi kỳ đang xem. Nút sáng màu là kỳ đang chọn.
+- **8 nút kỳ** (**Trong hôm nay** tới **Năm hiện tại**): đổi kỳ đang xem. Nút sáng màu là kỳ đang chọn.
 - **Cụm Tất cả / Claude Code / ChatGPT / API**: lọc theo nhà cung cấp.
-- **↻ Làm mới**: quét lại log rồi vẽ lại. Lúc đang chạy, nút đổi thành "Đang quét...".
-- "Đang dựng chỉ số token...": đang tải lần đầu.
-- "Không tải được số liệu token.": không gọi được server.
-- "Chưa có dữ liệu.": ô đó không có số trong kỳ đang chọn.
-- "kỳ trước chưa có số": kỳ trước bằng 0 nên không tính được phần trăm.
+- **↻ Tải lại**: quét lại log rồi vẽ lại. Lúc đang chạy, nút đổi thành "Đang đếm...".
+- "Đang tính số token...": đang tải lần đầu.
+- "Chưa lấy được số liệu token.": không gọi được server.
+- "Chưa có số liệu nào.": ô đó không có số trong kỳ đang chọn.
+- "kỳ trước không có số để so": kỳ trước bằng 0 nên không tính được phần trăm.
 - ▲ đỏ hoặc ▼ xanh: tăng hoặc giảm so với kỳ trước.
 - Thẻ ⚠️ viền cam: đề xuất mức cảnh báo.
 - Thẻ 💡 viền xanh: đề xuất mức gợi ý.
 
 ## Mẹo dùng
 
-- Xem **Tháng này** trước để thấy xu hướng, rồi mới bấm **Hôm nay** để soi một ngày. Làm ngược lại dễ hoảng, vì một ngày lẻ lúc nào trông cũng bất thường.
-- Nghi loop chạy quá dày thì lọc **Claude Code**, rồi nhìn dòng "Nền (loop/lịch)" ở mục Hoạt động. Đây là con số duy nhất nói thẳng Naota tự tiêu bao nhiêu khi bạn không ngồi trước máy.
+- Xem **Tháng hiện tại** trước để thấy xu hướng, rồi mới bấm **Trong hôm nay** để soi một ngày. Làm ngược lại dễ hoảng, vì một ngày lẻ lúc nào trông cũng bất thường.
+- Nghi loop chạy quá dày thì lọc **Claude Code**, rồi nhìn dòng "Chạy ngầm (loop/lịch)" ở mục Việc đã chạy. Đây là con số duy nhất nói thẳng Naota tự tiêu bao nhiêu khi bạn không ngồi trước máy.
 - Cache hit thấp mà tổng token cao thì lỗi nằm ở phiên quá dài, không phải ở số lượt chat. Tách phiên là cách rẻ nhất để hạ số.
-- Dùng nhiều brain thì bảng "Dự án ngốn nhất" cho biết nhanh brain nào tốn nhất.
-- Chỉ bấm **↻ Làm mới** khi vừa chạy xong một việc lớn và muốn thấy số ngay. Bình thường, mở trang là đã tự quét.
+- Dùng nhiều brain thì bảng "Bộ não ngốn nhất" cho biết nhanh brain nào tốn nhất.
+- Chỉ bấm **↻ Tải lại** khi vừa chạy xong một việc lớn và muốn thấy số ngay. Bình thường, mở trang là đã tự quét.
 
 ## Gặp trục trặc
 
-- **Trang toàn số 0.** Thường là bản cài không đọc được log thô, hay gặp nhất trên Docker hoặc VPS, vì thư mục `~/.claude` và `~/.codex` của bạn không có trong container. Bản mới lấy nhật ký nội bộ làm nguồn dự phòng nên vẫn ra số, nhưng chỉ tính từ lúc bạn nâng cấp. Đã nâng cấp mà vẫn 0 nghĩa là từ đó tới giờ chưa có lượt chat nào được ghi. Chat vài câu rồi bấm **↻ Làm mới**.
-- **Số thấp hơn nhiều so với cảm giác.** Xem bạn có đang lọc một nhà cung cấp không, và đang chọn kỳ nào. Ngoài ra, "Bạn gõ tay" chỉ đếm được khi bạn chạy Claude Code trên **cùng máy** với Naota.
+- **Trang toàn số 0.** Thường là bản cài không đọc được log thô, hay gặp nhất trên Docker hoặc VPS, vì thư mục `~/.claude` và `~/.codex` của bạn không có trong container. Bản mới lấy nhật ký nội bộ làm nguồn dự phòng nên vẫn ra số, nhưng chỉ tính từ lúc bạn nâng cấp. Đã nâng cấp mà vẫn 0 nghĩa là từ đó tới giờ chưa có lượt chat nào được ghi. Chat vài câu rồi bấm **↻ Tải lại**.
+- **Số thấp hơn nhiều so với cảm giác.** Xem bạn có đang lọc một nhà cung cấp không, và đang chọn kỳ nào. Ngoài ra, "Do bạn tự gõ" chỉ đếm được khi bạn chạy Claude Code trên **cùng máy** với Naota.
 - **Đã gắn khoá Google Gemini mà cột API không đổi.** Lượt Gemini có ghi vào nhật ký nội bộ, nhưng bộ dựng chỉ mục hiện chỉ đưa OpenRouter, OpenAI và Anthropic vào cột API. Phần Gemini chưa lên đồ thị này.
-- **Không thấy thẻ "OpenRouter còn".** Thẻ chỉ hiện khi Cài đặt model có khoá OpenRouter và OpenRouter trả lời được. Vào trang **Models** (nhóm Hệ thống) để kiểm khoá, xem [Models & engine](10-models-va-engine.md).
-- **Trang hiện bảng đơn giản kiểu "Hôm nay / Tổng tích luỹ", không có bộ lọc kỳ.** Đó là giao diện dự phòng, hiện ra khi tệp giao diện mới chưa nạp được. Tải lại trang, cần thì xoá cache trình duyệt.
+- **Không thấy thẻ "OpenRouter còn lại".** Thẻ chỉ hiện khi Cài đặt model có khoá OpenRouter và OpenRouter trả lời được. Vào trang **Chọn Models** (nhóm Cấu hình) để kiểm khoá, xem [Models & engine](10-models-va-engine.md).
+- **Trang hiện bảng đơn giản kiểu "Trong hôm nay / Cộng dồn tới giờ", không có bộ lọc kỳ.** Đó là giao diện dự phòng, hiện ra khi tệp giao diện mới chưa nạp được. Tải lại trang, cần thì xoá cache trình duyệt.
 - **Chi phí quy đổi hiện "-" cho model đang dùng.** Model đó chưa có trong bảng giá `server/usage_pricing.json`. Bảng này sửa tay: thêm dòng cho model của bạn rồi khởi động lại server.
 - **Vừa nâng cấp Naota mà trang chưa đổi gì.** Trang có phần chạy ở backend, nên cập nhật xong phải **khởi động lại server** rồi mới tải lại trang.
 
 ## Đọc thêm
 
 - [Models & engine](10-models-va-engine.md): đổi model, gắn khoá OpenRouter, biết mỗi engine ghi số vào đâu.
-- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): chỗ tắt bớt loop khi dòng "Nền (loop/lịch)" quá to.
+- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): chỗ tắt bớt loop khi dòng "Chạy ngầm (loop/lịch)" quá to.
 - [Việc / Kanban](21-viec-kanban.md): việc chạy nền cũng tính vào phần "Naota (tự chạy)".
 - [Cấu hình .env](16-cau-hinh-env.md): biến `NAOTA_STATE_DIR` quyết định chỉ mục token nằm ở đâu.
 - [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md): các lỗi chung của dashboard.

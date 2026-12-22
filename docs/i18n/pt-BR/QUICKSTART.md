@@ -53,9 +53,9 @@ Quando o download pelo navegador foi bloqueado:
 4. Clique em **Deploy** e aguarde de 1 a 3 minutos. Depois o botão **Open** (ou `https://<DOMAIN_NAME>`) abre o app.
 5. A primeira tela pede que você crie uma conta de admin. Em seguida, faça login no Claude Code uma vez pelo terminal do container: `claude auth login --claudeai`.
 
-Numa VPS com **Ubuntu 26**, ou num sistema limpo sem o Traefik da Hostinger, cole o mesmo endereço e, se preferir, deixe `DOMAIN_NAME` vazio. O botão **Open** então leva você para `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, e **Settings → Domain** avisa quando esse endereço estiver no ar. O container `naota-gateway` da stack obtém um certificado HTTPS para o `DOMAIN_NAME` desde que as portas 80 e 443 estejam livres, então libere as duas no firewall.
+Numa VPS com **Ubuntu 26**, ou num sistema limpo sem o Traefik da Hostinger, cole o mesmo endereço e, se preferir, deixe `DOMAIN_NAME` vazio. O botão **Open** então leva você para `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, e **Preferences → Domain** avisa quando esse endereço estiver no ar. O container `naota-gateway` da stack obtém um certificado HTTPS para o `DOMAIN_NAME` desde que as portas 80 e 443 estejam livres, então libere as duas no firewall.
 
-Para atualizar: clique em **⬆ Update now** na página Updates do app, ou em **Redeploy** no Docker Manager (a imagem é `:latest` com `pull_policy: always`). Nos dois casos, os dados do cérebro continuam no volume dele.
+Para atualizar: clique em **⬆ Update right away** na página Releases do app, ou em **Redeploy** no Docker Manager (a imagem é `:latest` com `pull_policy: always`). Nos dois casos, os dados do cérebro continuam no volume dele.
 
 ## Opção 2 - Docker em qualquer computador ou VPS
 
@@ -77,8 +77,8 @@ Depois abra http://localhost:7777. Acrescente `-f docker-compose.https.yml` ao c
 
 - **Escolha um motor e um modelo** na página **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Conecte seus dados** (PDV, anúncios, agenda, Zalo...) na página **Connections**, para que os relatórios usem números reais. Veja [docs/09](../../../docs/en/09-connections-and-business-data.md).
-- **Faça backup do cérebro no GitHub** na página **Self-learning**, para não perder dados. Veja [docs/18](../../../docs/en/18-github-backup.md).
-- **Acompanhe o consumo de tokens** na página **Usage**. Veja [docs/23](../../../docs/en/23-usage-and-cost.md).
+- **Faça backup do cérebro no GitHub** na página **Memory**, para não perder dados. Veja [docs/18](../../../docs/en/18-github-backup.md).
+- **Acompanhe o consumo de tokens** na aba **Amount used** de **Preferences**. Veja [docs/23](../../../docs/en/23-usage-and-cost.md).
 
 ## Todos os guias
 

@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](../14-bao-mat-tai-khoan.md) · **English***
 
-This page explains how NAOTA protects itself once it is on a network, and how to use the dashboard's **Account** page to set a password, sign out, switch login off and rename the workspace.
+This page explains how NAOTA protects itself once it is on a network, and how to use the dashboard's **My account** page to set a password, sign out, switch login off and rename the workspace.
 
 ## Why it matters, and the layers of protection
 
@@ -11,7 +11,7 @@ Naota runs an AI brain with **full control of your computer or VPS**: it can rea
 Naota guards against this in 7 layers:
 
 1. **Login is switched on automatically when Naota is public.** When the server listens beyond this machine, Naota blocks everything until you sign in. On your own computer (localhost) nothing is forced, and you use it as before.
-2. **Make the admin early, then switch on two-step sign-in.** The first-run screen only asks for a username and password, so on a public server **the first person to open the link before an admin exists can make one**. Set the admin through environment variables (or create the account straight after deploying), then switch on 2FA (TOTP) on the **Account** page.
+2. **Make the admin early, then switch on two-step sign-in.** The first-run screen only asks for a username and password, so on a public server **the first person to open the link before an admin exists can make one**. Set the admin through environment variables (or create the account straight after deploying), then switch on 2FA (TOTP) on the **My account** page.
 3. **Protection against password guessing.** Too many wrong tries lock that IP address for a while, and every wrong try is slowed down.
 4. **Stopping other websites from giving Naota orders (CSRF), and stopping strange domains aimed at your machine (DNS rebinding).** See the section on this below.
 5. **Secret keys in `settings.json` are encrypted.** API keys, Telegram tokens, GitHub tokens and the like are not kept on disk as plain text.
@@ -20,21 +20,21 @@ Naota guards against this in 7 layers:
 
 ## Where to find it
 
-All account actions are under **Account** in the **System** group of the left rail. The **Settings** page has a short block with the three most common actions (change password, sign out, switch login off) and a line showing whether two-step sign-in is on; switching two-step sign-in on and the sign-in history are on the **Security** tab of the **Account** page. API tokens for the CLI and scripts are on the **Integrations** page (**Advanced** group), tab **API token**.
+All account actions are under **My account** in the **Setup** group of the left rail. The **Preferences** page has a short block with the three most common actions (change password, sign out, switch login off) and a line showing whether two-step sign-in is on; switching two-step sign-in on and the sign-in history are on the **Safety** tab of the **My account** page. API tokens for the CLI and scripts are on the **Integrations** page (**Advanced** group), tab **API token**.
 
-There are 2 tabs on the **Account** page.
+There are 2 tabs on the **My account** page.
 
-On the **Account** tab:
+On the **My account** tab:
 
 - **Workspace**: change the workspace name that is shown.
-- **Login account**: set a password, sign out, switch login off.
+- **Sign-in details**: set a password, sign out, switch login off.
 
-The **Security** tab:
+The **Safety** tab:
 
 - **Overview**: whether 2FA is on, which devices are signed in, the last sign-in (time, IP, device), failed sign-ins in the last 7 days, and API tokens. A red line if the settings file was ever changed outside Naota, an amber line while `NAOTA_ADMIN_PASSWORD` or `NAOTA_RESET_2FA` is still in the environment.
-- **Two-factor authentication**: switch on, switch off, make new recovery codes.
-- **Devices signed in**: one row per browser (device, IP, last activity). Sign one out, or press **Sign out all other devices** without changing the password.
-- **Sign-in and security history**: every sign-in that worked or failed, sign-out, username or password change, 2FA change, new token, reset from the environment, outside change to the settings file, and AI assistant call blocked near a secret file. Filter by Sign-ins, Changes, Warnings.
+- **Two-step sign-in**: switch on, switch off, make new recovery codes.
+- **Devices currently signed in**: one row per browser (device, IP, last activity). Sign one out, or press **Sign out everywhere else** without changing the password.
+- **Sign-in and security log**: every sign-in that worked or failed, sign-out, username or password change, 2FA change, new token, reset from the environment, outside change to the settings file, and AI assistant call blocked near a secret file. Filter by Logins, Edits, Alerts.
 
 ## When Naota insists on a login
 
@@ -44,7 +44,7 @@ Whether Naota insists on a login depends on how the server runs:
 |---|---|
 | On your own computer, listening on `127.0.0.1` / `localhost` (or `::1`) | No (unless you set a password yourself) |
 | In public (Docker/VPS/Hostinger), listening on `0.0.0.0`, `::` or a LAN IP | Yes, switched on automatically |
-| A password has been set on the Account page | Yes, in every case |
+| A password has been set on the My account page | Yes, in every case |
 
 You can override this either way with the `NAOTA_REQUIRE_LOGIN` environment variable:
 
@@ -70,39 +70,39 @@ The first time you open the dashboard on a public server without an admin, Naota
 **Way 2 - make the account straight after deploying:**
 
 1. Open the dashboard as soon as the deploy is done.
-2. On the create-account screen, type a username and a password (**at least 8 characters**).
+2. On the create-account screen, type a username and a password (**8 characters or more**).
 3. Press the create-account button. Naota makes the admin and signs you in right away.
 
-Either way, **switch on two-step sign-in (2FA)** on the **Account** page after your first sign-in.
+Either way, **switch on two-step sign-in (2FA)** on the **My account** page after your first sign-in.
 
 ### B. Setting a password (on your own computer, with no password yet)
 
 If you run Naota at home and want to lock it before moving to a VPS:
 
-1. Go to **Account** in the left rail.
-2. In the **Login account** block, type the **Username** (empty means `admin`).
-3. Type the **Password**.
-4. Press **Set password**.
+1. Go to **My account** in the left rail.
+2. In the **Sign-in details** block, type the **Login name** (empty means `admin`).
+3. Type the **Login password**.
+4. Press **Make a password**.
 5. Naota saves the account and gives you a session at once (it never locks you out).
 
 The password must be at least **8 characters**, and the page checks that exact number before sending, so you do not press Save only to find out it was too short.
 
 ### C. Changing your password or username
 
-Once a password exists, the **Login account** block shows "🔒 Password set · account: <your name>", adds a **Current password** box, and the button becomes **Change password**.
+Once a password exists, the **Sign-in details** block shows "🔒 Password in place · account: <your name>", adds a **Your current password** box, and the button becomes **Update password**.
 
-1. Go to **Account** in the left rail (or to the **Login account** block on the **Settings** page; both do the same).
-2. Type the **Current password**. It is needed even while you are signed in, so that a machine left with the dashboard open cannot change the password and lock the owner out.
-3. Type the **New password** (8 characters or more). To change only the username, leave this empty and change only the **Username** box.
-4. Press **Change password**.
+1. Go to **My account** in the left rail (or to the **Sign-in details** block on the **Preferences** page; both do the same).
+2. Type the **Your current password**. It is needed even while you are signed in, so that a machine left with the dashboard open cannot change the password and lock the owner out.
+3. Type the **Your new password** (8 characters or more). To change only the username, leave this empty and change only the **Login name** box.
+4. Press **Update password**.
 
 After that, **every other session is ended** (other machines, other browsers, phones), while the machine you are using gets a new session at once so you stay signed in. Two-step sign-in and the recovery codes stay as they were; there is no QR to scan again.
 
 Changing only the username leaves other sessions signed in, since the password did not change.
 
-**If you forget the current password**, there is no back door inside the dashboard: it is done on the machine that runs Naota. Just under **Change password**, a **Forgot your current password?** line shows the way for your install:
+**If you forget the current password**, there is no back door inside the dashboard: it is done on the machine that runs Naota. Just under **Update password**, a **Can't remember your current password?** line shows the way for your install:
 
-- **Windows and Mac, using Naota on that same computer:** clicking it opens the install folder with **`reset-auth.bat`** (Mac: **`reset-auth.command`**) already selected. Double-click that file. The old password is removed for good, two-step sign-in too, and every device is signed out. Open Naota again, go to **Account** and set a new password as you did the first time. Naota only opens the folder and never runs the file itself, so a signed-in machine left alone cannot lose its password unless someone is at the keyboard.
+- **Windows and Mac, using Naota on that same computer:** clicking it opens the install folder with **`reset-auth.bat`** (Mac: **`reset-auth.command`**) already selected. Double-click that file. The old password is removed for good, two-step sign-in too, and every device is signed out. Open Naota again, go to **My account** and set a new password as you did the first time. Naota only opens the folder and never runs the file itself, so a signed-in machine left alone cannot lose its password unless someone is at the keyboard.
 - **Naota opened from another device (a phone, through a tunnel):** the line explains the steps in its (i) popup: go to the computer that runs Naota and double-click the file as above.
 - **Docker, Hostinger, VPS:** the line lists the environment-variable steps given below.
 
@@ -118,7 +118,7 @@ If you skip step 3, the account form **stays closed to other devices**. On a mac
 
 ### D. Signing yourself out
 
-1. Open **Account**.
+1. Open **My account**.
 2. Press **Sign out**.
 3. Naota ends the current session and reloads the page. Next time you have to sign in again.
 
@@ -128,8 +128,8 @@ Signing out only ends the session in this browser; it does not remove the passwo
 
 Only do this on your own computer, never on a VPS.
 
-1. Open the **Account** page.
-2. Press **Turn login off**.
+1. Open the **My account** page.
+2. Press **Disable login**.
 3. Confirm in the box that warns that anyone opening the dashboard will be able to use it.
 4. Naota removes the password and **signs out every open session**.
 
@@ -137,7 +137,7 @@ Note: if the server is still public (or you set `NAOTA_REQUIRE_LOGIN=1`), removi
 
 ### F. Giving the workspace a new name
 
-1. Open the **Account** page.
+1. Open the **My account** page.
 2. In the **Workspace** block, change the **Workspace name**.
 3. Press **Save**. The new name appears at the top of the dashboard straight away.
 
@@ -163,15 +163,15 @@ It notices; it does not prevent: anyone who can write files on the server can st
 
 The assistant runs commands on the server and reads messages from outside (Zalo, Telegram, webhooks). A planted message could ask it to change the settings file. So at **every permission level**, Naota refuses a shell command or tool call that touches: `settings.json` in the state folder, `.secret_key`, the session and token files, the security log, `~/.claude/.credentials.json`, `~/.codex/auth.json`, `authorized_keys`. This covers Claude Code (refused before the tool runs) and the terminal of the API engines. Every refusal is logged. Codex, Grok Build and Antigravity run in their own sandboxes and do not have this layer yet.
 
-It stops an ordinary request; it is not a wall: code running as the same system user can still build the path bit by bit. To read or change those files, use the Account page or a real server terminal (SSH, hPanel).
+It stops an ordinary request; it is not a wall: code running as the same system user can still build the path bit by bit. To read or change those files, use the My account page or a real server terminal (SSH, hPanel).
 
 ## If you suspect a takeover
 
-Signs: a username you do not know, the right password reported as wrong, your 2FA codes no longer accepted, a "settings file changed outside Naota" alert, or an unknown device on the Security tab. Do this, in this order:
+Signs: a username you do not know, the right password reported as wrong, your 2FA codes no longer accepted, a "settings file changed outside Naota" alert, or an unknown device on the Safety tab. Do this, in this order:
 
 1. **Take the account back.** On Hostinger, add `NAOTA_ADMIN_USER` and `NAOTA_ADMIN_PASSWORD` (a NEW password) in the Environment box and redeploy. Naota resets the account, keeps 2FA and signs out every old session.
 2. **The 2FA is not yours?** Add `NAOTA_RESET_2FA=1` in the same step. Naota removes 2FA once as it starts. It works once per value; to use it again later, give it a different value, such as the date (`NAOTA_RESET_2FA=2026-11-09`).
-3. **Sign in and open Account > Security.** Read the sign-in history (IP, device, time) and press **Sign out all other devices**.
+3. **Sign in and open My account > Safety.** Read the sign-in history (IP, device, time) and press **Sign out everywhere else**.
 4. **Switch 2FA on again** with your phone, and keep the 8 recovery codes somewhere safe.
 5. **Remove `NAOTA_ADMIN_PASSWORD` and `NAOTA_RESET_2FA` from the Environment box** and redeploy. The account stays as it is. The password is written there as plain text, so do not leave it.
 6. **Find out how they got in.** Whoever changed the settings file had access to the server. Look for SSH keys you do not know (`cat /root/.ssh/authorized_keys`), change the root password (`passwd`), change your Hostinger account password and switch on its 2FA, and block port 7777 in the firewall once an HTTPS domain works.
@@ -196,7 +196,7 @@ Naota closes both routes with a check that sits in front of the login check itse
 | A client that is not a browser (no `Origin` sent, for example the CLI, curl, MCP) | Let through |
 | Host is an IP address | No Host check is done |
 
-The allowed list holds `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, the custom domain you set in **Settings → Domain and SSL**, and every name in the `NAOTA_ALLOWED_HOSTS` environment variable (separated by commas).
+The allowed list holds `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, the custom domain you set in **Preferences → Web address & SSL**, and every name in the `NAOTA_ALLOWED_HOSTS` environment variable (separated by commas).
 
 When you may need to change this: running Naota behind a reverse proxy on a domain that is not declared in the app, while **no** password is set. Naota then treats the domain as unknown and answers 403. The fix: set a password (with the login check on, the Host check steps aside), or add the domain to `NAOTA_ALLOWED_HOSTS`.
 
@@ -226,7 +226,7 @@ This layer only catches bots that GIVE their name. A bot pretending to be Chrome
 
 ## API tokens: the door for the CLI and scripts
 
-The login cookie only works in a browser. When you want [the Naota CLI](24-cli.md) or a script to call Naota, you need a different key: an **API token**, made at **Integrations > API token (for the CLI)** (Advanced group, the same page as webhooks: both are doors for another program to call Naota).
+The login cookie only works in a browser. When you want [the Naota CLI](24-cli.md) or a script to call Naota, you need a different key: an **API token**, made at **Integrations > API token to use the CLI** (Advanced group, the same page as webhooks: both are doors for another program to call Naota).
 
 The key point: **there are no tokens to begin with**. Until you create one yourself, no token exists and the only way in is the browser. Opening another door to the Internet has to be something you do on purpose.
 
@@ -234,7 +234,7 @@ How Naota handles tokens:
 
 | Rule | Reason |
 |---|---|
-| Two levels: **chat only** and **full power** | Chat only follows an ALLOWED list (`/chat`, `/version`, `/health`, `/sessions`). An allowed list, not a blocked list, because with a blocked list every new endpoint added to Naota would be open to the narrow token automatically. |
+| Two levels: **chat access only** and **can do everything** | Chat only follows an ALLOWED list (`/chat`, `/version`, `/health`, `/sessions`). An allowed list, not a blocked list, because with a blocked list every new endpoint added to Naota would be open to the narrow token automatically. |
 | Only a SHA-256 hash is kept on disk | Someone who can read the server's settings file still cannot get the token. The real string is shown exactly once, when it is made. |
 | Compared with `compare_digest` | A normal string comparison stops at the first different character, and that tiny time difference is enough to guess a token one character at a time. |
 | The token goes in the `Authorization` header, never in the query string | Query strings end up in the logs of every proxy on the way. |
@@ -291,31 +291,31 @@ About the `secure` cookie: by default Naota does **not** require it, so it works
 
 | Button or message | Where it is | Result |
 |---|---|---|
-| **Set password** | Account → Login account (when there is no password) | Makes the admin account and gives you a session at once |
-| **Change password** | The same place, once a password exists | Changes the password and/or the username. The current password is needed; afterwards every other session is signed out |
-| **Sign out** | Account → Login account | Ends this browser's session and reloads the page |
-| **Turn login off** | Account → Login account | Removes the password and signs out every session (asks you first) |
-| **Save** | Account → Workspace | Changes the workspace name that is shown |
-| 🔒 Password set · account: ... | Login account | An admin exists; the username comes right after the colon |
-| No password set, anyone opening the dashboard can use it. Set a password before putting it on a VPS. | Login account | There is no admin yet |
-| ✅ Account saved. | Login account | The password was set |
-| ⚠ Password must be at least 8 characters. | Login account | The page stops it before sending, at the same limit as the server |
-| ⚠ Current password is wrong. | Login account | The **Current password** was typed wrong, and nothing was changed |
-| **Forgot your password?** | Sign-in screen | Clicking it explains how to run `reset-auth.bat` (Mac: `reset-auth.command`), or how to change `NAOTA_ADMIN_PASSWORD` on a server |
-| **Forgot your current password?** | Account, below Change password | Windows/Mac: opens the folder with the reset file already selected. Server: explains the steps in the (i) popup |
+| **Make a password** | My account → Sign-in details (when there is no password) | Makes the admin account and gives you a session at once |
+| **Update password** | The same place, once a password exists | Changes the password and/or the username. The current password is needed; afterwards every other session is signed out |
+| **Sign out** | My account → Sign-in details | Ends this browser's session and reloads the page |
+| **Disable login** | My account → Sign-in details | Removes the password and signs out every session (asks you first) |
+| **Save** | My account → Workspace | Changes the workspace name that is shown |
+| 🔒 Password in place · account: ... | Sign-in details | An admin exists; the username comes right after the colon |
+| No password set, anyone opening the dashboard can use it. Set a password before putting it on a VPS. | Sign-in details | There is no admin yet |
+| ✅ Your account is saved. | Sign-in details | The password was set |
+| ⚠ The password needs 8 characters or more. | Sign-in details | The page stops it before sending, at the same limit as the server |
+| ⚠ Current password is wrong. | Sign-in details | The password in **Your current password** was typed wrong, and nothing was changed |
+| **Lost your password?** | Sign-in screen | Clicking it explains how to run `reset-auth.bat` (Mac: `reset-auth.command`), or how to change `NAOTA_ADMIN_PASSWORD` on a server |
+| **Can't remember your current password?** | My account, below Update password | Windows/Mac: opens the folder with the reset file already selected. Server: explains the steps in the (i) popup |
 
 ## Good habits
 
 - **Always make the admin before going public.** The surest way is to set `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` when you deploy, so the server is never without an admin.
 - **Use a password that is long enough.** At least 8 characters; a long phrase that is hard to guess is better.
 - **Use HTTPS when connecting from outside.** Use a custom domain (a Hostinger `*.hstgr.cloud` name, for example) or Cloudflare Tunnel instead of opening port 7777 to the Internet. How to point a domain and switch on HTTPS: [Branding and custom domains](15-branding-and-domains.md).
-- **Localhost with a tunnel you run yourself means setting `NAOTA_REQUIRE_LOGIN=1`.** When the machine only listens on localhost but you run a tunnel (cloudflared, ngrok...) outside Naota, Naota cannot tell it is public, so require login yourself. The **Remote access** section in Settings does not need this: Naota knows its own tunnel is on, requires login, and only starts it once a password is set.
+- **Localhost with a tunnel you run yourself means setting `NAOTA_REQUIRE_LOGIN=1`.** When the machine only listens on localhost but you run a tunnel (cloudflared, ngrok...) outside Naota, Naota cannot tell it is public, so require login yourself. The **Use from anywhere** section in Preferences does not need this: Naota knows its own tunnel is on, requires login, and only starts it once a password is set.
 - **Switch on two-step sign-in (2FA) right after your first sign-in.** If the password leaks, a stranger still does not have the TOTP code on your phone.
 - **Back up `.secret_key` together with `settings.json`.** If either is missing, you will have to type every API key in again.
 
 ## When something goes wrong
 
-**Pressing Change password says "an account already exists, please sign in".**
+**Pressing Update password says "an account already exists, please sign in".**
 This was a bug in earlier versions and is now fixed. If the open page still has the old version cached in the browser, reload with Ctrl+F5 (Cmd+Shift+R on a Mac) and repeat section C.
 
 **After changing the password, your phone (or another machine) asks you to sign in again.**
@@ -328,7 +328,7 @@ Usually the `secure` cookie is on while you connect over HTTP (many proxies serv
 You (or someone on the same IP) typed the wrong password too many times. Wait about 5 minutes and try again. Restarting the server also resets the count.
 
 **Everything answers 403 "host not allowed".**
-You are reaching Naota through a domain it does not know, and no password is set. Add that domain to `NAOTA_ALLOWED_HOSTS`, or enter it under **Settings → Domain and SSL**, or simply set a password.
+You are reaching Naota through a domain it does not know, and no password is set. Add that domain to `NAOTA_ALLOWED_HOSTS`, or enter it under **Preferences → Web address & SSL**, or simply set a password.
 
 **Everything answers 403 "cross-origin request blocked".**
 You are calling the Naota API from another page (a script, a browser extension, someone else's iframe). This is the CSRF layer doing its job. If it is your own tool, add its hostname to `NAOTA_ALLOWED_HOSTS`.
@@ -338,10 +338,10 @@ On Docker or Hostinger: change `NAOTA_ADMIN_PASSWORD` (and `NAOTA_ADMIN_USER` if
 
 On a VPS installed directly with `install.sh` (systemd): SSH in, change the `NAOTA_ADMIN_PASSWORD` line in the `.env` file in the Naota install folder to the new password (add it if it is not there), then run `sudo systemctl restart naota`. Naota resets the account to the new value, just as on Hostinger.
 
-On Windows and Mac, the Naota install folder comes with **`reset-auth.bat`** (Windows) and **`reset-auth.command`** (Mac). Double-click it and the old password is gone; open Naota again and set a new one on the Account page. Still signed in? Go to **Account** and press **Forgot your current password?** so Naota opens the right folder. If the script cannot be used: edit or delete the `auth` section of `settings.json` in the state folder (Docker: `/data/state`) and restart; or set the admin again with `NAOTA_ADMIN_PASSWORD` after deleting the old `auth` section. If you delete it by hand without `NAOTA_ADMIN_PASSWORD`, only a browser on the machine running Naota can create the new account (see section C).
+On Windows and Mac, the Naota install folder comes with **`reset-auth.bat`** (Windows) and **`reset-auth.command`** (Mac). Double-click it and the old password is gone; open Naota again and set a new one on the My account page. Still signed in? Go to **My account** and press **Can't remember your current password?** so Naota opens the right folder. If the script cannot be used: edit or delete the `auth` section of `settings.json` in the state folder (Docker: `/data/state`) and restart; or set the admin again with `NAOTA_ADMIN_PASSWORD` after deleting the old `auth` section. If you delete it by hand without `NAOTA_ADMIN_PASSWORD`, only a browser on the machine running Naota can create the new account (see section C).
 
 **Every API key is empty after moving to a new machine or restoring a backup.**
-You copied `settings.json` without `.secret_key`. They cannot be recovered: type the keys again on the Models page, the Admin channels page and Settings. Next time, bring both files.
+You copied `settings.json` without `.secret_key`. They cannot be recovered: type the keys again on the Models page, the My channels page and Preferences. Next time, bring both files.
 
 **Login is switched off but it still asks for an account.**
 The server is still public (or `NAOTA_REQUIRE_LOGIN=1` is set). In that case Naota does not let login go away completely; it makes you create the account again. To run without a password, the server must listen only on localhost.

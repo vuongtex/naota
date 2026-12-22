@@ -34,12 +34,12 @@ Click a box. Three things happen:
 
 | Place | Can you tick? |
 |---|---|
-| **Files** page (in the **Brain** group of the left rail), with the note open in **Edit** view | Yes, and it saves |
+| **Documents** page (in the **Your brain** group of the left rail), with the note open in **Edit** view | Yes, and it saves |
 | A file you open from chat, by clicking a file link in an answer | Yes, and it saves |
 | The results of a dataview block (part 2) | Yes. The change goes into the file the task comes from. |
 | A chat message | No. You can see the boxes, but chat text is not a file, so there is nothing to save. |
 
-In the **Source** view you see the raw text. There you change `[ ]` to `[x]` by hand.
+In the **Raw text** view you see the raw text. There you change `[ ]` to `[x]` by hand.
 
 ### Quick typing with the pop-up menu
 
@@ -49,7 +49,7 @@ In **Edit** view, Naota helps you type tasks:
 2. Put the cursor at the end of a task line and press space. A menu with 6 choices opens:
    - 📅 due date, ⏳ scheduled date, 🛫 start date;
    - three priority levels: ⏫ 🔼 🔽.
-3. Pick a date choice. A second menu opens: **Today**, **Tomorrow**, **This weekend**, **Next week** or **Pick a date…** (this one opens a calendar).
+3. Pick a date choice. A second menu opens: **Today**, **Tomorrow's date**, **Saturday (weekend)**, **Monday (next week)** or **Choose a day…** (this one opens a calendar).
 4. Naota writes the date into the line, for example `📅 2026-07-28`.
 
 Use the up and down arrows and Enter, or the mouse. Esc closes the menu. If you just keep typing, the menu goes away on its own.
@@ -272,8 +272,8 @@ Limits:
 
 ## Fixing problems
 
-- **Clicking a box does nothing.** Check that the note is in **Edit** view, not **Source**. In chat, boxes cannot be clicked on purpose. Still stuck? Your server may be old. Update Naota, then reload the page with Ctrl+Shift+R.
-- **A block says "Running query…" forever.** The server is too old and lacks `/files/mdindex`. Update Naota and restart the server.
+- **Clicking a box does nothing.** Check that the note is in **Edit** view, not **Raw text**. In chat, boxes cannot be clicked on purpose. Still stuck? Your server may be old. Update Naota, then reload the page with Ctrl+Shift+R.
+- **A block says "Fetching the data…" forever.** The server is too old and lacks `/files/mdindex`. Update Naota and restart the server.
 - **No results, but the tasks are there.** Check `FROM`. A folder name must match exactly, with accents and the number in front (`"05 - Việc"`, not `"Việc"`). A tag needs its `#`.
 - **"The file has changed - reload, then tick it again".** You or Naota just edited that file somewhere else. Reload the page, then tick again.
 

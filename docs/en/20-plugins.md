@@ -34,17 +34,17 @@ In a sentence: a skill is **know-how**, a plugin is **code that really runs**, a
 
 ## Where to find it
 
-Open the dashboard (port 7777 unless you changed it). In the left rail, open the **Advanced** group and click **Plugins**. The page title is **Plugins**, with the subtitle "Native tools/hooks for every engine".
+Open the dashboard (port 7777 unless you changed it). In the left rail, open the **Advanced** group and click **Plugins**. The page title is **Plugins**, with the subtitle "Tools and hooks that run inside Naota, callable by any engine".
 
 Just under the title there are three short blocks:
 
 1. A description: "Plugins add native **tools** (callable by engines) and **hooks** to Naota without touching the core, usable on EVERY engine (Claude Code, Codex, API) through the hub, respecting the 3 permission levels like any other tool."
-2. An orange warning (only when this machine blocks your own plugins): "**⚠ Plugins you installed are turned off on this machine.** This machine sets the environment variable `NAOTA_ENABLE_USER_PLUGINS=false` so global and brain plugins do not run. Remove it (or set it to true) and restart Naota. Bundled plugins keep running normally."
+2. An orange warning (only when this machine blocks your own plugins): "**⚠ This machine has your own plugins locked off.** This machine sets the environment variable `NAOTA_ENABLE_USER_PLUGINS=false` so global and brain plugins do not run. Remove it (or set it to true) and restart Naota. Bundled plugins keep running normally."
 3. A grey line telling you where to put plugins: "Drop a GLOBAL plugin (used by EVERY brain) into `<the real path on your machine>` · each plugin is `plugin.yaml` + `plugin.py`. Or tell Naota in the chat box: 'create a plugin ...'."
 
 The path on the third line is the **actual** path on the machine running Naota, so copy it from the screen instead of typing it from this page.
 
-Below come the plugin cards, sorted by where they come from: Bundled first, then Global, then This brain; inside each group, by name. If there are none at all, the page says "No plugins yet. Drop a plugin folder into `<path>` then reload."
+Below come the plugin cards, sorted by where they come from: Bundled first, then Global, then Current brain; inside each group, by name. If there are none at all, the page says "No plugins yet. Drop a plugin folder into `<path>` then reload."
 
 ## What a plugin card shows
 
@@ -56,15 +56,15 @@ Each plugin has a card. From top to bottom:
 |---|---|---|
 | **Bundled** (green) | Comes with the app, published by Naota, trusted | `system/plugins/<slug>/` in the install folder |
 | **Global** (blue) | One you added, shared by **every brain** | Naota's state folder, `<NAOTA_STATE_DIR>/plugins/<slug>/` |
-| **This brain** (orange) | One you added, for **one brain** only | `<brain>/plugins/<slug>/` (an older brain may have `<brain>/Naota/plugins/<slug>/`) |
+| **Current brain** (orange) | One you added, for **one brain** only | `<brain>/plugins/<slug>/` (an older brain may have `<brain>/Naota/plugins/<slug>/`) |
 
-If two have the same slug, the later source wins: a "This brain" plugin called `datetime-vn` takes the place of the "Bundled" one with that name.
+If two have the same slug, the later source wins: a "Current brain" plugin called `datetime-vn` takes the place of the "Bundled" one with that name.
 
 **Top line (right):** its current status (see the table in "Buttons and statuses at a glance").
 
 **Description:** what is written in the `description` field of `plugin.yaml`.
 
-**Details line:** separated by middle dots: "minimum level: ...", then the version (`v1.0.0`), then the author. For example: "minimum level: read only · v1.0.0 · Naota (bundled)".
+**Details line:** separated by middle dots: "needs permission: ...", then the version (`v1.0.0`), then the author. For example: "needs permission: view only · v1.0.0 · Naota (bundled)".
 
 **Chips:** each tool the plugin offers is a chip with a 🔧 icon and the tool's name; each hook is a 🪝 chip with the event's name. These are exactly the names the engine calls, so if you want Naota to use a certain tool, mention the name on its chip.
 
@@ -86,11 +86,11 @@ Go to **Advanced > Plugins** and look at the status on the right of each card. O
 
 For a **Bundled** plugin, Naota does not change the app's own files: your choice is saved in a `plugins.json` file in the state folder. That way, updating Naota to a new version **keeps** your choice.
 
-For **Global** and **This brain** plugins, Naota writes `enabled: true/false` directly into that plugin's `plugin.yaml`.
+For **Global** and **Current brain** plugins, Naota writes `enabled: true/false` directly into that plugin's `plugin.yaml`.
 
 The change works at once, with no restart: Naota refreshes the hub's cache so the tool appears or disappears at the next chat turn, and the brain's list of capabilities, `Naota/index.md`, is rebuilt as well.
 
-There is one exception: if you switch on a **Global/This brain** plugin on a machine that sets `NAOTA_ENABLE_USER_PLUGINS=false`, Naota shows a box saying the plugin is switched on in its manifest BUT this machine blocks plugins you installed, and that you need to remove the variable (or set it to true) and restart. The card then shows **⚠ off by env**.
+There is one exception: if you switch on a **Global/Current brain** plugin on a machine that sets `NAOTA_ENABLE_USER_PLUGINS=false`, Naota shows a box saying the plugin is switched on in its manifest BUT this machine blocks plugins you installed, and that you need to remove the variable (or set it to true) and restart. The card then shows **⚠ turned off on this machine**.
 
 ### Step 3: check the engine can see the tool
 
@@ -118,7 +118,7 @@ These come with the app (the **Bundled** label). All of them are on from the sta
 In more detail:
 
 - **Queue Kanban work**: puts a background job in the queue straight from chat (`op=add`) and shows how work in progress is going (`op=list`). The old way was `POST /kanban/task`, and calling it meant running machine commands, so only Claude Code and Codex could do it, even though the documentation said every brain could. This tool talks to the queue inside Naota directly and opens no extra HTTP door. Two firm rules: it **cannot create `full`-level jobs** (the level that spends money, creates orders and sends messages, which you have to set yourself on the Work page), and it starts at `suggest`. Moving cards between columns and approving waiting work still happen on the Work page; cancelling a job can also be done from chat (`op=cancel`).
-- **Attach another MCP**: lets Naota connect a new MCP source straight from chat, and it **shows up on the Connections page** under "Connected", like an account you added yourself, shared by every brain. Before this plugin, Naota could not write into the connection store, so all it could do was run `claude mcp add`; that server went into Claude Code's own settings, where the other six brains could not see it, and on the Connections page it did not appear under "Connected" but in the folded "Connections already in Claude Code and Codex" section (closed by default), so it looked as if nothing had been added. Three safety rules: the permission level starts at **read only** (raise it yourself on the Connections page if you want it to write); a source that runs a **local command** (stdio) is added **switched off**, so you can read the command before switching it on; and for a service that is already in the Connections catalogue (Gmail, Calendar, POS...), Naota points you to the right card instead of making a second, hand-written copy. If the connection test fails, the entry **stays** on the Connections page with the reason, instead of quietly disappearing.
+- **Attach another MCP**: lets Naota connect a new MCP source straight from chat, and it **shows up on the Connections page** under "Linked", like an account you added yourself, shared by every brain. Before this plugin, Naota could not write into the connection store, so all it could do was run `claude mcp add`; that server went into Claude Code's own settings, where the other six brains could not see it, and on the Connections page it did not appear under "Linked" but in the folded "Connections already in Claude Code and Codex" section (closed by default), so it looked as if nothing had been added. Three safety rules: the permission level starts at **read only** (raise it yourself on the Connections page if you want it to write); a source that runs a **local command** (stdio) is added **switched off**, so you can read the command before switching it on; and for a service that is already in the Connections catalogue (Gmail, Calendar, POS...), Naota points you to the right card instead of making a second, hand-written copy. If the connection test fails, the entry **stays** on the Connections page with the reason, instead of quietly disappearing.
 - **Zalo extras (the `naota.zalo` pack on Naota Store)**: the Zalo tools that fill the gaps in the standard MCP no longer come inside the app, so people who do not use Zalo do not have to carry them. The pack has sending images and files (`zalo_send_image`), tagging the right people, and notes, reminders and polls in a group (`zalo_group_members`, `zalo_send_mention`, `zalo_create_note`, `zalo_create_reminder`, `zalo_create_poll`), and reading images posted in a group (`zalo_read_images`). Naota offers it as soon as you scan the Zalo QR; on a machine that already used Zalo, the Connections page shows an install button. Details in [Zalo](12-zalo-agent-mcp.md).
 - **Time and date (VN)**: tells Naota today's date, the time and the day of the week in Vietnam time (UTC+7), and works out dates like "in 3 days" or "last week". It only uses Python's standard library and needs no network. It is also the simplest plugin to read if you want to write your own.
 - **Recurring jobs and reminders**: lets you create, list and cancel recurring jobs and reminders **with a sentence in chat**, without typing any YAML. Work that repeats and should last is written to `Naota/loops/<slug>.md` (you can edit it in Obsidian); one-off reminders or cron schedules go into the reminder store. Details in [Recurring jobs and reminders](08-recurring-jobs.md).
@@ -151,7 +151,7 @@ A package **may not** bring a plugin with the same name as one of Naota's bundle
 
 **Disable** keeps the card on the page; **Remove** takes it off the main list. Both take the plugin's tools away from every brain; the only difference is whether you still mean to use it.
 
-Removing **does not delete the files** from the install. Naota just notes your choice in the state folder, so updating Naota does not bring the plugin back, and putting it back takes one click in the **Removed** section at the bottom of the page (folded unless you open it).
+Removing **does not delete the files** from the install. Naota just notes your choice in the state folder, so updating Naota does not bring the plugin back, and putting it back takes one click in the **Uninstalled** section at the bottom of the page (folded unless you open it).
 
 This works for **Bundled** plugins that come with Naota too. It is how you tidy up the default set when you do not use one of them.
 
@@ -161,11 +161,11 @@ Every plugin tool states the lowest permission level it needs, and every Naota r
 
 | The tool's minimum (the card label) | What it means | Which modes can run it |
 |---|---|---|
-| `readonly` - "read only" | Only reads or calculates, changes nothing | Every mode |
-| `safe` - "write (safe)" | Writes files or uses up quota | Auto (drafts) and Full power |
-| `full` - "full power" | A real action outside (posting, deleting, sending) | Full power only |
+| `readonly` - "view only" | Only reads or calculates, changes nothing | Every mode |
+| `safe` - "can write files" | Writes files or uses up quota | Drafts only and Can do everything |
+| `full` - "can do everything" | A real action outside (posting, deleting, sending) | Can do everything only |
 
-The chat box you type in runs at the full level, so all three kinds can be used there. A [recurring job](08-recurring-jobs.md) set to **Suggest**, on the other hand, can only run read-only tools; when it meets a tool that needs more, it returns `ERROR: tool '<name>' needs a higher permission level (...)` and stops instead of taking a risk. This block is in the code, not just an instruction in the prompt, so no model can talk its way around it.
+The chat box you type in runs at the full level, so all three kinds can be used there. A [recurring job](08-recurring-jobs.md) set to **Suggest only**, on the other hand, can only run read-only tools; when it meets a tool that needs more, it returns `ERROR: tool '<name>' needs a higher permission level (...)` and stops instead of taking a risk. This block is in the code, not just an instruction in the prompt, so no model can talk its way around it.
 
 ## Adding your own plugin
 
@@ -255,7 +255,7 @@ You do not have to write the two files yourself. Open the chat box and say what 
 
 Naota first decides what kind of capability fits (if instructions are enough, it writes a skill; if it is a data source that already exists, it suggests connecting an MCP), checks that the brain does not already have something the same, and only then writes the plugin folder. When it is done, it tells you the file names and reminds you that the plugin is switched off and how to unlock it with the environment variable.
 
-Then you do 3 things yourself: open `plugin.py` and read the code (on the **Files** page if the plugin is inside a brain), set the environment variable if needed, then go to **Plugins** and press **Enable**.
+Then you do 3 things yourself: open `plugin.py` and read the code (on the **Documents** page if the plugin is inside a brain), set the environment variable if needed, then go to **Plugins** and press **Enable**.
 
 ## Hooks: code that runs around each tool call
 
@@ -330,7 +330,7 @@ def register(ctx):
 - **`public=True`**: no sign-in needed; the plugin checks callers itself (signature, token). Only for the methods listed.
 - **`no_cookie=True`** (only together with `public`): not subject to the CSRF block, and Naota removes every cookie before passing the request on.
 - **`register_well_known`**: GET only, public, no cookie. If two plugins want the same name, the one loaded first keeps it.
-- Put `page: ""` in `plugin.yaml` and the plugin's card gets an **Open page** button.
+- Put `page: ""` in `plugin.yaml` and the plugin's card gets a **Go to page** button.
 - Only bundled plugins, plugins from an installed package and global plugins can have web addresses. **A plugin inside a brain cannot**, because the model can write into the brain.
 
 ## Naota Gate: an outside AI posting into a chat
@@ -367,7 +367,7 @@ A coding agent busy writing code almost never calls `naota_chat_note` on its own
 **Setting it up: just connect the Gate.** As soon as Claude Code or Codex connects to Naota Gate, the Gate tells it to ask you once: "Turn on Naota Sync?". Say yes and it calls the `naota_sync_setup` tool, runs the install command on its machine and reports back. No command to type, no token to copy. To switch it on later, tell it "turn on Naota Sync".
 
 - That tool makes a **save-only** token: it can reach `/chat/external` and nothing else; it cannot run a chat turn and cannot read anything. It appears on the **Integrations** page, **API tokens** tab, named "Naota Sync (Claude Code)"; cancel it there.
-- It needs the Draft or Full level of the Gate door. Naota's address comes from the domain in **Settings** (or `DOMAIN_NAME`); if there is none, the AI uses the Gate address it connected to.
+- It needs the Draft or Full level of the Gate door. Naota's address comes from the domain in **Preferences** (or `DOMAIN_NAME`); if there is none, the AI uses the Gate address it connected to.
 - It needs Python 3.8 or newer on that machine. Sessions already open pick up the hook after Claude Code or Codex restarts.
 
 Setting it up by hand (on a machine not connected to the Gate): create a token on the **Integrations** page, **API tokens** tab, then:
@@ -388,14 +388,14 @@ python3 naota_sync.py install --url https://<your-naota-domain> --token jvs_...
 | What you see | What it means or does |
 |---|---|
 | **● running** (green) | Loaded, and the engine can use its tools |
-| **⚠ off by env** (orange) | You switched it on, but this machine sets `NAOTA_ENABLE_USER_PLUGINS=false` |
-| **⚠ error** (red) | The manifest is broken or the code failed to load; the reason is shown below the chips |
+| **⚠ turned off on this machine** (orange) | You switched it on, but this machine sets `NAOTA_ENABLE_USER_PLUGINS=false` |
+| **⚠ Failed** (red) | The manifest is broken or the code failed to load; the reason is shown below the chips |
 | **○ off** (grey) | The plugin is there but switched off, so it offers no tools |
-| **● enabled (not loaded)** (orange) | Rare: switched on but not loaded for some other reason. Reload the page; if it stays, look at the server log |
-| The **Bundled** / **Global** / **This brain** label | Where the plugin comes from (the app / the folder shared by every brain / one brain) |
+| **● on (never run yet)** (orange) | Rare: switched on but not loaded for some other reason. Reload the page; if it stays, look at the server log |
+| The **Bundled** / **Global** / **Current brain** label | Where the plugin comes from (the app / the folder shared by every brain / one brain) |
 | A **🔧 name** chip | A tool the plugin offers; the name the engine calls |
 | A **🪝 name** chip | One of the plugin's hooks (`pre_tool_call`, `post_tool_call` or `chatbot_turn_context`) |
-| "minimum level: read only / write (safe) / full power" | The lowest permission level at which the plugin's tools may run |
+| "needs permission: view only / can write files / can do everything" | The lowest permission level at which the plugin's tools may run |
 | The **Enable** button | Switches the plugin on (the card is off) |
 | The **Disable** button | Switches the plugin off (the card is on) |
 | A greyed card | The plugin is not running |
@@ -408,17 +408,17 @@ python3 naota_sync.py install --url https://<your-naota-domain> --token jvs_...
 - Use **Global** unless there is a clear reason to tie a plugin to one brain. Global does not depend on the brain, so it still works when you switch brains.
 - If you are not using a plugin, **switch it off** instead of deleting its folder, so switching it back on later takes one click.
 - Switching off plugins you do not use also shortens the list of tools given to the model, which helps it pick the right one.
-- To see which capabilities Naota currently sees (agents, skills, workflows, loops, plugins), open the brain's `Naota/index.md` on the **Files** page; it is rebuilt every time you switch a plugin on or off.
+- To see which capabilities Naota currently sees (agents, skills, workflows, loops, plugins), open the brain's `Naota/index.md` on the **Documents** page; it is rebuilt every time you switch a plugin on or off.
 
 ## When something goes wrong
 
-- **The card shows "⚠ off by env":** this machine sets `NAOTA_ENABLE_USER_PLUGINS=false`. Remove that line from `.env` (or set `true`) and restart Naota. The variable is only read at startup.
+- **The card shows "⚠ turned off on this machine":** this machine sets `NAOTA_ENABLE_USER_PLUGINS=false`. Remove that line from `.env` (or set `true`) and restart Naota. The variable is only read at startup.
 - **You set the environment variable and it is still blocked:** check that the `.env` file is in the project's top folder, that the line does not start with `#`, and that the value is `true` (or `1`/`yes`/`on`). On Docker, set the variable in the container's Environment section, not in a file on the host.
 - **A plugin you just added does not appear on the page:** the folder must be **directly** inside the plugins folder (not one level deeper) and must contain `plugin.py` (or `__init__.py`). Otherwise Naota does not treat it as a plugin. The folder name must also be a valid slug (lowercase, no accents).
-- **The card shows "⚠ error" with "plugin.py missing":** the folder only has `plugin.yaml`. Add the code file.
-- **The card shows "⚠ error" with "manifest error: ...":** `plugin.yaml` is not valid YAML. Most often, a description contains a colon without quotes around it.
-- **The card shows "⚠ error" with "no register(ctx) function":** `plugin.py` has no `register` function, or it has a different name. It must be called exactly `register` and take one parameter.
-- **The card shows "⚠ error" with the name of a Python error (`ModuleNotFoundError`, for example):** the plugin uses a library that is not installed in Naota's Python environment. Install it into the virtual environment Naota really runs in, then restart.
+- **The card shows "⚠ Failed" with "plugin.py missing":** the folder only has `plugin.yaml`. Add the code file.
+- **The card shows "⚠ Failed" with "manifest error: ...":** `plugin.yaml` is not valid YAML. Most often, a description contains a colon without quotes around it.
+- **The card shows "⚠ Failed" with "no register(ctx) function":** `plugin.py` has no `register` function, or it has a different name. It must be called exactly `register` and take one parameter.
+- **The card shows "⚠ Failed" with the name of a Python error (`ModuleNotFoundError`, for example):** the plugin uses a library that is not installed in Naota's Python environment. Install it into the virtual environment Naota really runs in, then restart.
 - **The plugin is running but the engine cannot see the tool:** most likely the tool's name **clashes** with an existing MCP or core tool. Naota does not let a plugin take a core tool's place, so it skips that tool and writes a line in the server log. Rename the tool in `plugin.py` (a prefix of your own is safest). Core names you cannot reuse: `naota_connections`, `naota_read_file`, `naota_list_dir`, `naota_write_file`, `naota_use_skill`.
 - **The tool returns `ERROR: tool '<name>' needs a higher permission level`:** the run has limited permissions. If it is a recurring job, raise that job's mode (see [Recurring jobs and reminders](08-recurring-jobs.md)); if it is your own plugin, check the `min_mode` given in `register_tool`.
 - **The tool returns "not connected ...":** the plugin needs a connection you have not set up. Do exactly what the error says, usually going to the **Connections** page (or **Models** for the image plugin).

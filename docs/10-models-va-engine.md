@@ -8,10 +8,10 @@ Mới bắt đầu thì đọc trước [Bắt đầu & thiết lập lần đ�
 
 ## Trang này làm gì
 
-Naota chạy được trên nhiều "engine" (nhà cung cấp AI). Các nhà đã kết nối nằm trong danh sách **Thứ tự dùng**: thẻ trên cùng là **MAIN** (model chính cho hội thoại), các thẻ sau là **Dự phòng 1, 2...**; thẻ trên hết lượt thì chat tự chuyển xuống thẻ dưới. Thêm hai thứ nữa:
+Naota chạy được trên nhiều "engine" (nhà cung cấp AI). Các nhà đã kết nối nằm trong danh sách **Dùng theo thứ tự**: thẻ trên cùng mang nhãn **Chính** (MAIN, model chính cho hội thoại), các thẻ sau là **Thay thế 1, 2...**; thẻ trên hết lượt thì chat tự chuyển xuống thẻ dưới. Thêm hai thứ nữa:
 
-- **Model việc nền**: một model rẻ hơn cho những việc Naota tự làm khi bạn không ngồi đó, gồm loop, việc Kanban, nhắc hẹn, tự học, tiêu hoá nguồn.
-- **Effort (mức suy nghĩ)**: model nghĩ kỹ cỡ nào trước khi trả lời. Mỗi thẻ nhà cung cấp có mức riêng, model việc nền cũng có mức riêng.
+- **Model chạy ngầm**: một model rẻ hơn cho những việc Naota tự làm khi bạn không ngồi đó, gồm loop, việc Kanban, nhắc hẹn, tự học, tiêu hoá nguồn.
+- **Mức nghĩ** (Effort, mức suy nghĩ): model nghĩ kỹ cỡ nào trước khi trả lời. Mỗi thẻ nhà cung cấp có mức riêng, model việc nền cũng có mức riêng.
 
 Điều quan trọng nhất: **đổi model KHÔNG làm Naota mất chức năng.** Nhà cung cấp nào cũng được cấp cùng một bộ đồ nghề qua trung tâm kết nối (MCP Hub) của Naota: gọi các kết nối đã nối, đọc và ghi file trong brain, chạy skill, giao việc Kanban (tool `naota_task`), tạo agent, workflow, loop, nhắc hẹn (tool `naota_schedule`).
 
@@ -20,7 +20,7 @@ Mỗi đường gọi được gì (cột cuối là **Chạy lệnh máy (Bash)
 - **Qua Claude Code** (nhà Claude Code): MCP gốc và skill gốc. Chạy lệnh máy: **có**.
 - **Qua Codex** (nhà OpenAI OAuth, tức ChatGPT): MCP qua hub (cả kết nối trên máy như Zalo, Webcake), cộng kho MCP GỐC của Codex (server bạn tự thêm bằng `codex mcp add`), và skill qua router (`naota_use_skill` hoặc đọc file trong `skills/`). Chạy lệnh máy: **có**.
 - **Qua Antigravity CLI** (nhà Google Antigravity CLI, lệnh `agy`): MCP qua hub (ghi vào `~/.gemini/config/mcp_config.json`, xem B1b) và skill qua router. Chạy lệnh máy: **có**.
-- **Gọi API thẳng**: OpenRouter, OpenAI (API), Anthropic (API), Google Gemini (API) (trang Kết nối cũng thôi báo nhầm), Groq (API), DeepSeek (API), Ollama Cloud. Tất cả có MCP qua hub, tool file của vault và skill qua router. Chạy lệnh máy: không.
+- **Gọi API thẳng**: OpenRouter, OpenAI (API), Anthropic (API), Google Gemini (API) (trang Kết nối dữ liệu cũng thôi báo nhầm), Groq (API), DeepSeek (API), Ollama Cloud. Tất cả có MCP qua hub, tool file của vault và skill qua router. Chạy lệnh máy: không.
 
 ### Engine API thiếu đúng bốn thứ
 
@@ -44,16 +44,16 @@ Nói gọn: **năng lực nằm ở Naota, không nằm ở model.** Ba engine C
 ## Mở ở đâu
 
 1. Mở dashboard Naota (mặc định ở cổng `7777`).
-2. Trên thanh bên trái, mở nhóm **Kết nối**, bấm mục **Models**.
-3. Tab **Cloud Model** có 2 khối theo thứ tự: **◆ Thứ tự dùng** ("nhà đã đăng nhập, thẻ trên cùng là MAIN") và **◆ Model việc nền** ("loop · việc Kanban · nhắc hẹn · tự học"). Cuối trang là nút **＋ Kết nối thêm nhà cung cấp (N)**, bấm vào mới hiện các nhà chưa kết nối. Lần đầu vào, khi chưa có nhà nào đăng nhập, nút này lên **trên cùng** và danh sách các nhà mở sẵn để bắt đầu ngay. Mỗi khối có nút (i) cạnh tên, bấm để đọc giải thích ngắn.
+2. Trên thanh bên trái, ở nhóm **Cấu hình**, bấm mục **Chọn Models**.
+3. Tab **Model trên mạng** có 2 khối theo thứ tự: **◆ Dùng theo thứ tự** ("các nhà cung cấp bạn đã đăng nhập · thẻ trên cùng là model chính") và **◆ Model chạy ngầm** ("loop · việc Kanban · nhắc hẹn · tự học"). Cuối trang là nút **Thêm nhà cung cấp khác**, bấm vào mới hiện các nhà chưa kết nối. Lần đầu vào, khi chưa có nhà nào đăng nhập, nút này lên **trên cùng** và danh sách các nhà mở sẵn để bắt đầu ngay. Mỗi khối có nút (i) cạnh tên, bấm để đọc giải thích ngắn.
 
-> **Trang Models đã gọn hơn.** Trước đây trang có 4 khối (**◆ Main Model**, **◆ Providers**, **◆ Model việc nền**, **◆ Suy nghĩ**) cộng một ô Model Telegram. Nay Main Model và Providers gộp thành **Thứ tự dùng**, mức Suy nghĩ chung được thay bằng chip **Effort** trên từng thẻ, còn Telegram đi theo MAIN (muốn ghim model cho riêng một cuộc trò chuyện thì dùng `/model`, xem [Telegram](11-telegram.md)).
+> **Trang Models đã gọn hơn.** Trước đây trang có 4 khối (**◆ Main Model**, **◆ Providers**, **◆ Model việc nền**, **◆ Suy nghĩ**) cộng một ô Model Telegram. Nay Main Model và Providers gộp thành **Dùng theo thứ tự**, mức Suy nghĩ chung được thay bằng chip **Mức nghĩ** trên từng thẻ, còn Telegram đi theo MAIN (muốn ghim model cho riêng một cuộc trò chuyện thì dùng `/model`, xem [Telegram](11-telegram.md)).
 
 ## Các nhà cung cấp có sẵn
 
-Nhà **đã kết nối** nằm trong khối **Thứ tự dùng** theo thứ tự bạn xếp. Nhà **chưa kết nối** được giấu đi cho đỡ rối: chúng nằm sau nút **＋ Kết nối thêm nhà cung cấp (N)** ở cuối trang (N là số nhà đang chờ), bấm vào là hiện thẻ của chúng kèm form đăng nhập hay ô dán key như thường. Kết nối xong, nhà đó vào **cuối** Thứ tự dùng.
+Nhà **đã kết nối** nằm trong khối **Dùng theo thứ tự** theo thứ tự bạn xếp. Nhà **chưa kết nối** được giấu đi cho đỡ rối: chúng nằm sau nút **Thêm nhà cung cấp khác** ở cuối trang (kèm tên vài nhà đang chờ), bấm vào là hiện thẻ của chúng kèm form đăng nhập hay ô dán key như thường. Kết nối xong, nhà đó vào **cuối** Dùng theo thứ tự.
 
-- **Claude Code**: bấm **Kết nối Claude** để lấy token dài hạn của gói Claude (dùng 1 năm), không cần key. Đủ MCP, skill, tool máy. Thường là thẻ MAIN mặc định.
+- **Claude Code**: bấm **Nối Claude** để lấy token dài hạn của gói Claude (dùng 1 năm), không cần key. Đủ MCP, skill, tool máy. Thường là thẻ MAIN mặc định.
 - **OpenAI OAuth (ChatGPT)**: đăng nhập gói ChatGPT bằng device code. Chạy qua Codex, nối các kết nối qua hub và dùng skill qua router.
 - **xAI Grok Build CLI**: đăng nhập **ngay trên trang Models** (device code), không cần key. Dùng gói **SuperGrok / X Premium+** sẵn có, chạy qua lệnh `grok`. Đủ MCP, skill, tool máy, nối lại được mạch hội thoại. Đây là thẻ CLI **duy nhất đăng nhập được khi Naota chạy trên VPS**, xem [B1a](#b1a-kết-nối-grok-build-cli-dùng-gói-supergrok--x-premium).
 - **Google Antigravity CLI**: gõ `agy` **một lần trong terminal**, không cần key. Là bản Google chỉ định thay Gemini CLI, chạy qua lệnh `agy`. Đủ MCP, skill, tool máy, và chọn được **đúng dàn model của Antigravity IDE** (có cả model không phải của Google).
@@ -62,12 +62,12 @@ Nhà **đã kết nối** nằm trong khối **Thứ tự dùng** theo thứ t�
 - **OpenAI (ChatGPT API)**: dán API key. MCP, tool file, skill qua hub.
 - **Google Gemini (API)**: dán API key. MCP, tool file, skill qua hub.
 - **Groq (API)**: dán API key. MCP, tool file, skill qua hub. Trả lời rất nhanh, hợp làm model việc nền. Key này còn mở khoá **ra lệnh bằng ghi âm trên Telegram và Zalo** (Whisper nghe giọng thành chữ), xem [Telegram](11-telegram.md) và [Kênh Zalo Bot](26-kenh-zalo-bot.md); chỉ cần nối key, không bắt buộc đổi model chính sang Groq.
-- **DeepSeek (API)**: dán API key lấy ở platform.deepseek.com. MCP, tool file, skill qua hub. Có model `deepseek-flash` (rẻ, nhận ảnh) và `deepseek-v4-pro`. Để Độ sâu suy nghĩ ở **Tắt** thì DeepSeek trả lời thẳng; bật lên thì nó nghĩ trước, và nếu cuộc trò chuyện cũ không hợp với chế độ đó thì Naota tự trả lời ở chế độ thường kèm một dòng báo.
+- **DeepSeek (API)**: dán API key lấy ở platform.deepseek.com. MCP, tool file, skill qua hub. Có model `deepseek-flash` (rẻ, nhận ảnh) và `deepseek-v4-pro`. Để **Mức nghĩ** ở **Không nghĩ** thì DeepSeek trả lời thẳng; bật lên thì nó nghĩ trước, và nếu cuộc trò chuyện cũ không hợp với chế độ đó thì Naota tự trả lời ở chế độ thường kèm một dòng báo.
 - **Ollama Cloud**: dán API key lấy ở ollama.com. MCP, tool file, skill qua hub. Là các model mã nguồn mở cỡ lớn (gpt-oss, qwen3-coder, deepseek) chạy trên máy chủ của Ollama.
 
-Mỗi thẻ nhà cung cấp có trạng thái **● Đã kết nối** hoặc **○ Chưa kết nối**, kèm số model dùng được, và một nhãn kiểu cạnh tên: **MCP/skill** (Claude Code), **Device code** (ChatGPT), **MCP Naota** (các nhà API). Trong Thứ tự dùng, thẻ trên cùng có nhãn **MAIN**, các thẻ sau ghi **Dự phòng 1**, **Dự phòng 2**... (xem mục D).
+Mỗi thẻ nhà cung cấp có trạng thái **● Kết nối xong** hoặc **○ Chưa nối**, kèm số model dùng được, và một nhãn cạnh tên cho biết thẻ chạy bằng gì: **Dùng gói Claude**, **Dùng gói ChatGPT**, **Dùng gói xAI**, **Dùng gói Google** (biết tên gói thì ghi tên gói), còn nhà API ghi số key, ví dụ **2 khoá**. Trong Dùng theo thứ tự, thẻ trên cùng có nhãn **Chính**, các thẻ sau ghi **Thay thế 1**, **Thay thế 2**... (xem mục D).
 
-> Nhãn của các nhà API trước đây ghi **chat**, làm nhiều người tưởng chúng chỉ biết chat suông. Sai: chúng gọi các kết nối, đọc ghi brain và chạy skill y như hai engine CLI. Nay nhãn ghi **MCP Naota** cho đúng.
+> Nhãn của các nhà API trước đây ghi **chat**, làm nhiều người tưởng chúng chỉ biết chat suông. Sai: chúng gọi các kết nối, đọc ghi brain và chạy skill y như hai engine CLI. Nay nhãn chỉ ghi thẻ chạy bằng gói hay bằng key.
 
 ## Làm từng bước
 
@@ -75,34 +75,34 @@ Mỗi thẻ nhà cung cấp có trạng thái **● Đã kết nối** hoặc **
 
 Đây là engine mặc định: dùng được toàn bộ công cụ, skill, bộ nhớ, và chạy thêm được lệnh máy. Không bắt buộc: không có gói Claude thì bỏ qua mục này, xuống thẳng mục B (ChatGPT) hoặc C (API key). Naota vẫn đủ chức năng như nhau, chỉ thiếu phần lệnh máy khi đi bằng API key.
 
-Bấm **Kết nối Claude** là Naota làm **2 bước nối tiếp**:
+Bấm **Nối Claude** là Naota làm **2 bước nối tiếp**:
 
 - **Bước 1, đăng nhập claude.ai đầy đủ** (`claude auth login`). Claude Code chạy bằng phiên này, và phiên mang theo Gmail, Lịch, Drive... mà bạn đã thêm trên claude.ai.
 - **Bước 2: token dài hạn để dự phòng** (`claude setup-token`). Phiên đăng nhập có thể hết hạn giữa chừng, báo đã hết thời hạn và không gia hạn được. Khi đó Naota tự chuyển sang token, bot và việc nền không bị dừng.
 
-Không gộp thành một lần đăng nhập được, vì Anthropic chỉ cho token dài hạn quyền chat, không mang theo được kết nối claude.ai. Tới bước 2 thì claude.ai đã đăng nhập sẵn, chỉ cần bấm **Authorize** rồi dán mã. Trên **Mac** (phiên đăng nhập nằm trong Keychain, Naota không đọc được), thẻ chỉ có một đường là token, như trước. Trên **Windows**, **Kết nối Claude** chỉ là bước 1 đăng nhập claude.ai đầy đủ, không có bước 2 vì Windows không tự chạy được `setup-token`; token dự phòng thì tự lấy bằng lệnh rồi bấm **Dán token** (xem dưới).
+Không gộp thành một lần đăng nhập được, vì Anthropic chỉ cho token dài hạn quyền chat, không mang theo được kết nối claude.ai. Tới bước 2 thì claude.ai đã đăng nhập sẵn, chỉ cần bấm **Authorize** rồi dán mã. Trên **Mac** (phiên đăng nhập nằm trong Keychain, Naota không đọc được), thẻ chỉ có một đường là token, như trước. Trên **Windows**, **Nối Claude** chỉ là bước 1 đăng nhập claude.ai đầy đủ, không có bước 2 vì Windows không tự chạy được `setup-token`; token dự phòng thì tự lấy bằng lệnh rồi bấm **Dán mã token** (xem dưới).
 
-**Claude Code cũ được tự cập nhật lúc đăng nhập.** Đăng nhập trên thẻ cần Claude Code bản **2.1.126** trở lên (bản đầu tiên nhận mã dán vào khi đăng nhập). Máy còn bản cũ hơn thì thẻ hiện dòng vàng "Claude Code bản ... đã cũ", và bấm **Kết nối Claude** là Naota chạy `claude update` trước (1 tới 2 phút) rồi mới đưa link, dù công tắc **Tự cập nhật Claude Code mỗi ngày** đang tắt. Việc cập nhật chạy nền, thẻ tự hỏi lại vài giây một lần nên không bị đứt giữa chừng. Không cập nhật được (Claude Code cài bằng Homebrew, npm thiếu quyền, máy đặt `NAOTA_CLAUDE_AUTO_UPDATE=0`) thì phần đăng nhập claude.ai dừng lại và thẻ ghi đúng lệnh cần gõ; riêng phần lấy token dài hạn vẫn chạy tiếp, vì `setup-token` dùng được trên bản cũ.
+**Claude Code cũ được tự cập nhật lúc đăng nhập.** Đăng nhập trên thẻ cần Claude Code bản **2.1.126** trở lên (bản đầu tiên nhận mã dán vào khi đăng nhập). Máy còn bản cũ hơn thì thẻ hiện dòng vàng "Claude Code ... của bạn cũ quá", và bấm **Nối Claude** là Naota chạy `claude update` trước (1 tới 2 phút) rồi mới đưa link, dù công tắc **Tự cập nhật Claude Code mỗi ngày** đang tắt. Việc cập nhật chạy nền, thẻ tự hỏi lại vài giây một lần nên không bị đứt giữa chừng. Không cập nhật được (Claude Code cài bằng Homebrew, npm thiếu quyền, máy đặt `NAOTA_CLAUDE_AUTO_UPDATE=0`) thì phần đăng nhập claude.ai dừng lại và thẻ ghi đúng lệnh cần gõ; riêng phần lấy token dài hạn vẫn chạy tiếp, vì `setup-token` dùng được trên bản cũ.
 
-1. Vào **Models**, tìm thẻ **Claude Code** (chưa kết nối thì nó nằm sau nút **＋ Kết nối thêm nhà cung cấp** ở cuối trang).
-2. Chưa kết nối thì thẻ báo **○ Chưa đăng nhập**, có ô **Tên tài khoản** và các nút **Kết nối Claude**, **Dán token**, **↻ Kiểm tra lại**. Máy chạy Naota chưa có lệnh `claude` thì thẻ báo **○ Chưa cài Claude Code**, hiện khung hướng dẫn cài (bản Docker: cập nhật Naota; bản cài tay: một lệnh để chép) và chỉ có nút **↻ Kiểm tra lại**.
-3. Đặt một cái tên ở ô **Tên tài khoản** (ví dụ "Gmail công việc") để về sau khỏi lẫn, rồi bấm **Kết nối Claude**. Thẻ hiện "**Bước 1/2: đăng nhập claude.ai**" kèm đường link.
+1. Vào **Models**, tìm thẻ **Claude Code** (chưa kết nối thì nó nằm sau nút **Thêm nhà cung cấp khác** ở cuối trang).
+2. Chưa kết nối thì thẻ báo **○ Chưa vào tài khoản**, có ô **Tên tài khoản** và các nút **Nối Claude**, **Dán mã token**, **↻ Kiểm lại**. Máy chạy Naota chưa có lệnh `claude` thì thẻ báo **○ Máy chưa có Claude Code**, hiện khung hướng dẫn cài (bản Docker: cập nhật Naota; bản cài tay: một lệnh để chép) và chỉ có nút **↻ Kiểm lại**.
+3. Đặt một cái tên ở ô **Tên tài khoản** (ví dụ "Gmail công việc") để về sau khỏi lẫn, rồi bấm **Nối Claude**. Thẻ hiện "**Bước 1/2: vào tài khoản claude.ai**" kèm đường link.
 4. Mở link đó, đăng nhập tài khoản claude.ai của bạn.
-5. Trang có hiện **một mã** thì dán mã vào ô "Dán mã vào đây" rồi bấm **Xác nhận mã**. Trên máy có trình duyệt, trang có thể không hiện mã: cứ quay lại Naota, thẻ tự chuyển sau vài giây. Mã bị từ chối thì bấm **Lấy link mới** để làm lại.
-6. Thẻ tự chuyển qua "**Bước 2/2: token dự phòng, dùng 1 năm**" kèm link mới. Mở link, bấm **Authorize**, rồi dán mã giống bước 5. Để làm sau thì bấm **Để sau**.
-7. Xong thì Naota lưu token (đã mã hoá). Thẻ đổi sang **● Đã kết nối**, bên dưới có dòng **Token ••••** kèm bốn ký tự cuối của token và dòng **Kết nối claude.ai đang bật**.
+5. Trang có hiện **một mã** thì dán mã vào ô "Mã nhận được dán vào đây" rồi bấm **Gửi mã**. Trên máy có trình duyệt, trang có thể không hiện mã: cứ quay lại Naota, thẻ tự chuyển sau vài giây. Mã bị từ chối thì bấm **Xin link mới** để làm lại.
+6. Thẻ tự chuyển qua "**Bước 2/2: token dự phòng, hạn 1 năm**" kèm link mới. Mở link, bấm **Authorize**, rồi dán mã giống bước 5. Để làm sau thì bấm **Lúc khác**.
+7. Xong thì Naota lưu token (đã mã hoá). Thẻ đổi sang **● Kết nối xong**, bên dưới có dòng **Mã ••••** kèm bốn ký tự cuối của token và dòng **Kết nối claude.ai đang bật**.
 
-Bấm **Để sau** ở bước 2 thì Claude Code vẫn chạy, nhưng thẻ hiện dòng vàng **Chưa có token dự phòng** kèm nút **Lấy token dự phòng**, và chừng 15 tới 25 phút sau Naota nhắc một lần trong chuông. Bước 1 hỏng (không lấy được link, phiên kết thúc, mã bị từ chối) thì cạnh lời báo lỗi có nút **Dùng token thay**: Claude Code chạy bằng token, chỉ thiếu kết nối claude.ai. Trên Mac, các bước 3 tới 7 chỉ có phần token: thẻ hiện "**1)** Mở link này, đăng nhập claude.ai để tạo token:". Trên Windows chỉ có bước 1, không có dòng "Bước 1/2".
+Bấm **Lúc khác** ở bước 2 thì Claude Code vẫn chạy, nhưng thẻ hiện dòng vàng **Chưa có token dự phòng** kèm nút **Lấy token phụ**, và chừng 15 tới 25 phút sau Naota nhắc một lần trong chuông. Bước 1 hỏng (không lấy được link, phiên kết thúc, mã bị từ chối) thì cạnh lời báo lỗi có nút **Chuyển qua dùng token**: Claude Code chạy bằng token, chỉ thiếu kết nối claude.ai. Trên Mac, các bước 3 tới 7 chỉ có phần token: thẻ hiện "**1)** Cần token? Bấm link này, vào tài khoản claude.ai là có:". Trên Windows chỉ có bước 1, không có dòng "Bước 1/2".
 
-Đã kết nối bằng token thì thẻ có các nút **Lấy token mới**, **Dán token** và **Ngắt**. Bấm **Ngắt** là ngắt kết nối và Naota quên luôn token. Nút **↻ Kiểm tra lại** chỉ có khi chưa kết nối, dùng khi bạn vừa làm gì đó trong terminal và muốn Naota xem lại.
+Đã kết nối bằng token thì thẻ có các nút **Làm token mới**, **Dán mã token** và **Gỡ**. Bấm **Gỡ** là ngắt kết nối và Naota quên luôn token. Nút **↻ Kiểm lại** chỉ có khi chưa kết nối, dùng khi bạn vừa làm gì đó trong terminal và muốn Naota xem lại.
 
-**Dán token làm ở chỗ khác.** Nút nhỏ **Dán token** nhận một token bạn đã tạo bằng lệnh `claude setup-token` trên bất kỳ máy nào (token bắt đầu bằng `sk-ant-oat01-`). Dán vào ô rồi bấm **Lưu token**. Trên **Windows** Naota không tự lấy được token: mở PowerShell trên chính máy đó, gõ `claude setup-token`, bấm **Authorize** trên trang vừa mở, chép token lệnh in ra rồi bấm **Dán token** trên thẻ. (Trước 30/11/2026 thẻ trên Windows vẫn có nút Kết nối Claude chạy `setup-token`, bấm vào chỉ báo "Máy này không chạy được bước lấy token tự động". Nay nút đó là đăng nhập claude.ai.)
+**Dán token làm ở chỗ khác.** Nút nhỏ **Dán mã token** nhận một token bạn đã tạo bằng lệnh `claude setup-token` trên bất kỳ máy nào (token bắt đầu bằng `sk-ant-oat01-`). Dán vào ô rồi bấm **Lưu mã token**. Trên **Windows** Naota không tự lấy được token: mở PowerShell trên chính máy đó, gõ `claude setup-token`, bấm **Authorize** trên trang vừa mở, chép token lệnh in ra rồi bấm **Dán mã token** trên thẻ. (Trước 30/11/2026 thẻ trên Windows vẫn có nút Nối Claude chạy `setup-token`, bấm vào chỉ báo "Máy này không chạy được bước lấy token tự động". Nay nút đó là đăng nhập claude.ai.)
 
-**Token dùng được 1 năm.** Anthropic cho mỗi token chạy một năm, Naota không đổi được. Thẻ hiện ngày hết hạn và số ngày còn lại, chuyển vàng trong hai tuần cuối, và từ một tuần trước Naota để một thông báo mỗi ngày trong chuông. Bấm **Lấy token mới** trên thẻ, đăng nhập claude.ai thêm một lần là có thêm một năm. Token vẫn chạy bằng gói Claude của bạn, nên lưu ý về chạy nền trên gói vẫn giữ nguyên.
+**Token dùng được 1 năm.** Anthropic cho mỗi token chạy một năm, Naota không đổi được. Thẻ hiện ngày hết hạn và số ngày còn lại, chuyển vàng trong hai tuần cuối, và từ một tuần trước Naota để một thông báo mỗi ngày trong chuông. Bấm **Làm token mới** trên thẻ, đăng nhập claude.ai thêm một lần là có thêm một năm. Token vẫn chạy bằng gói Claude của bạn, nên lưu ý về chạy nền trên gói vẫn giữ nguyên.
 
-**Máy còn chạy bằng đăng nhập kiểu cũ.** Máy đăng nhập trước đợt thay đổi này vẫn chạy bình thường cho tới khi phiên đó hết hạn. Thẻ của máy đó hiện **● Đã kết nối** kèm nút **Chuyển sang token dài hạn**: bấm vào là đi đúng các bước link và mã ở trên để lấy token dùng 1 năm.
+**Máy còn chạy bằng đăng nhập kiểu cũ.** Máy đăng nhập trước đợt thay đổi này vẫn chạy bình thường cho tới khi phiên đó hết hạn. Thẻ của máy đó hiện **● Kết nối xong** kèm nút **Đổi sang token dùng lâu**: bấm vào là đi đúng các bước link và mã ở trên để lấy token dùng 1 năm.
 
-**Muốn trả tiền theo lượt dùng bằng API key** thì dùng thẻ riêng **Anthropic (API)** (mục C). Thẻ Claude Code không còn lựa chọn **Chạy bằng** (gói hay API key). Chỉ máy nào trước đây đặt thẻ Claude chạy bằng API key mới còn thấy lựa chọn cũ đó, để chuyển về gói.
+**Muốn trả tiền theo lượt dùng bằng API key** thì dùng thẻ riêng **Anthropic (API)** (mục C). Thẻ Claude Code không còn lựa chọn **Đang dùng** (gói hay API key). Chỉ máy nào trước đây đặt thẻ Claude chạy bằng API key mới còn thấy lựa chọn cũ đó, để chuyển về gói.
 
 VPS không có màn hình cũng làm được theo cách này. Gõ `claude auth login --claudeai` trong terminal vẫn là một đường lui, có điều đó là kiểu đăng nhập cũ, dễ hết hạn giữa chừng.
 
@@ -112,27 +112,27 @@ Dùng gói ChatGPT Plus hay Pro của bạn thay cho API key. Cách này chạy 
 
 Thẻ **OpenAI OAuth (ChatGPT)** khi chưa kết nối có **hai** nút, ứng với hai đường đăng nhập.
 
-**Đường 1, nút "Đăng nhập ChatGPT" (device code, hợp với hầu hết mọi người):**
+**Đường 1, nút "Đăng nhập bằng ChatGPT" (device code, hợp với hầu hết mọi người):**
 
-1. Bấm **Đăng nhập ChatGPT**. Naota mở trang xác thực của OpenAI và hiện một dòng dạng "Mở &lt;đường link&gt; · nhập mã **XXXX-XXXX** - đang chờ…".
+1. Bấm **Đăng nhập bằng ChatGPT**. Naota mở trang xác thực của OpenAI và hiện một dòng dạng "Mở &lt;đường link&gt; · nhập mã **XXXX-XXXX** - đang chờ…".
 2. Ở trang vừa mở, gõ đúng mã đó.
-3. Naota tự chờ và kiểm. Xong thì hiện **✓ Đã kết nối!**, thẻ đổi sang **● Đã kết nối** kèm gói tài khoản.
-4. Naota chờ tối đa chừng 16 phút rồi bỏ cuộc với dòng "Hết hạn, thử lại." Khi đó bấm **Đăng nhập ChatGPT** lại để lấy mã mới.
+3. Naota tự chờ và kiểm. Xong thì hiện **✓ Đã kết nối!**, thẻ đổi sang **● Kết nối xong** kèm gói tài khoản.
+4. Naota chờ tối đa chừng 16 phút rồi bỏ cuộc với dòng "Đã hết hạn, bạn thử lại." Khi đó bấm **Đăng nhập bằng ChatGPT** lại để lấy mã mới.
 
-**Đường 2, nút "Qua trình duyệt" (khi workspace của bạn CHẶN device code):**
+**Đường 2, nút "Dùng trình duyệt" (khi workspace của bạn CHẶN device code):**
 
 Có workspace ChatGPT tắt đường device code, bấm nút thứ nhất là báo lỗi. Đừng tưởng hỏng, dùng nút này:
 
-1. Bấm **Qua trình duyệt**. Naota mở trang đăng nhập ChatGPT ở tab mới.
+1. Bấm **Dùng trình duyệt**. Naota mở trang đăng nhập ChatGPT ở tab mới.
 2. Đăng nhập xong, trình duyệt nhảy sang một địa chỉ **localhost** và rất có thể **báo không tải được trang, chuyện này bình thường**, vì Naota không thật sự mở cổng đó.
-3. **Chép nguyên đường dẫn trên thanh địa chỉ** (dạng `http://localhost:1455/auth/callback?code=…`), dán vào ô trong Naota, bấm **Xác nhận**.
+3. **Chép nguyên đường dẫn trên thanh địa chỉ** (dạng `http://localhost:1455/auth/callback?code=…`), dán vào ô trong Naota, bấm **Đồng ý**.
 4. Naota tách mã trong đường dẫn ra và đổi lấy token. Xong thì hiện **✓ Đã kết nối!**.
 
 Vì chỉ cần dán lại đường dẫn nên đường này chạy được cả khi Naota nằm trên VPS còn trình duyệt ở máy bạn.
 
-Kết nối xong, thẻ ChatGPT vào cuối **Thứ tự dùng**. Muốn chat bằng nó thì kéo thẻ lên đầu (hoặc bấm **⇅ Đảo**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ (xem mục D).
+Kết nối xong, thẻ ChatGPT vào cuối **Dùng theo thứ tự**. Muốn chat bằng nó thì kéo thẻ lên đầu (hoặc bấm **⇅ Đổi chỗ**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ (xem mục D).
 
-Muốn ngắt: bấm **Ngắt** trên thẻ. ChatGPT rời Thứ tự dùng; nếu nó đang là MAIN thì thẻ kế tiếp lên làm MAIN để chat không bị đứt.
+Muốn ngắt: bấm **Gỡ** trên thẻ. ChatGPT rời Dùng theo thứ tự; nếu nó đang là MAIN thì thẻ kế tiếp lên làm MAIN để chat không bị đứt.
 
 Lưu ý: đây là kênh thử nghiệm (chạy nền Codex). Cần ổn định nhất thì dùng Claude Code hoặc OpenRouter.
 
@@ -143,17 +143,17 @@ Lưu ý: đây là kênh thử nghiệm (chạy nền Codex). Cần ổn định
 1. Cài CLI một lần trên máy chạy Naota:
    - Linux, macOS: `curl -fsSL https://x.ai/cli/install.sh | bash`
    - Trên Windows, mở PowerShell rồi chạy `irm https://x.ai/cli/install.ps1 | iex`
-   - Bản Docker: **bỏ qua bước này**, Naota tự cài lúc khởi động. Đang cài thì thẻ hiện "Naota đang tự cài"; chừng một phút sau bấm **Kiểm tra lại**.
-2. Vào **Models**, bấm **＋ Kết nối thêm nhà cung cấp** ở cuối trang, tìm thẻ **xAI Grok Build CLI**, bấm **Đăng nhập**. Thẻ hiện một link và một mã. Mở link trên máy bạn (điện thoại cũng được), gõ mã, xác nhận. Thẻ tự đổi sang **● Đã đăng nhập**, không phải bấm thêm gì.
-3. Thẻ vừa đăng nhập vào cuối **Thứ tự dùng**. Kéo nó lên đầu (hoặc bấm **⇅ Đảo**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
+   - Bản Docker: **bỏ qua bước này**, Naota tự cài lúc khởi động. Đang cài thì thẻ hiện "Naota đang tự cài"; chừng một phút sau bấm **Kiểm lại**.
+2. Vào **Models**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ **xAI Grok Build CLI**, bấm **Vào**. Thẻ hiện một link và một mã. Mở link trên máy bạn (điện thoại cũng được), gõ mã, xác nhận. Thẻ tự đổi sang **● Đăng nhập rồi**, không phải bấm thêm gì.
+3. Thẻ vừa đăng nhập vào cuối **Dùng theo thứ tự**. Kéo nó lên đầu (hoặc bấm **⇅ Đổi chỗ**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
 
-**Cần gói gì:** Grok Build đi kèm **SuperGrok** hoặc **X Premium+**. Chỉ có API key `XAI_API_KEY` thì CLI vẫn chạy về mặt kỹ thuật, nhưng quyền dùng Grok Build gắn vào GÓI chứ không gắn vào key. Thẻ báo *"Tài khoản đăng nhập không có quyền dùng Grok Build"* tức là chuyện gói, không phải cấu hình sai. Bấm **Kiểm tra lại** là biết chắc: nút này chạy thử một lượt chat thật chứ không chỉ xem file.
+**Cần gói gì:** Grok Build đi kèm **SuperGrok** hoặc **X Premium+**. Chỉ có API key `XAI_API_KEY` thì CLI vẫn chạy về mặt kỹ thuật, nhưng quyền dùng Grok Build gắn vào GÓI chứ không gắn vào key. Thẻ báo *"Tài khoản đăng nhập không có quyền dùng Grok Build"* tức là chuyện gói, không phải cấu hình sai. Bấm **Kiểm lại** là biết chắc: nút này chạy thử một lượt chat thật chứ không chỉ xem file.
 
 **Chạy nền cả ngày đêm bằng gói cá nhân:** xAI chưa nói rõ chuyện này, nên rủi ro giống y như lời cảnh báo cho gói Anthropic. Muốn yên tâm thì trỏ model việc nền sang một nhà API.
 
 Mấy điều nên biết:
 
-- **Tool của Naota được nối vào `<brain>/.grok/config.toml`**, mục `[mcp_servers.naota]`. Grok đọc cấu hình theo **thư mục làm việc**, mà Naota luôn chạy nó với thư mục làm việc là gốc brain, nên mỗi brain một hub riêng, và Naota **không đụng vào `~/.grok/config.toml`** riêng của bạn. Kiểm trong 10 giây: bấm **Kiểm tra lại** trên thẻ; nó ghi lại cấu hình rồi **đọc lại đúng file đó**, và báo *tool của Naota đã đấu*, *chưa đấu được tool của Naota* hoặc *trung tâm kết nối đang tắt*.
+- **Tool của Naota được nối vào `<brain>/.grok/config.toml`**, mục `[mcp_servers.naota]`. Grok đọc cấu hình theo **thư mục làm việc**, mà Naota luôn chạy nó với thư mục làm việc là gốc brain, nên mỗi brain một hub riêng, và Naota **không đụng vào `~/.grok/config.toml`** riêng của bạn. Kiểm trong 10 giây: bấm **Kiểm lại** trên thẻ; nó ghi lại cấu hình rồi **đọc lại đúng file đó**, và báo *tool của Naota đã đấu*, *chưa đấu được tool của Naota* hoặc *trung tâm kết nối đang tắt*.
 - **File `config.toml` của bạn không bị ghi đè hỏng.** Naota giữ nguyên mọi mục khác trong file (`[models]`, `[tools]`...). File đang lỗi cú pháp tới mức Naota không đọc được thì Naota **không ghi đè**: thà chạy thiếu tool còn hơn xoá mất cấu hình của bạn; lúc đó thẻ báo "chưa đấu được tool của Naota" chứ không báo xanh giả.
 - **Nối lại được mạch hội thoại của CLI** (khác thẻ Antigravity). `grok` tự sinh mã phiên rồi phát ra trong luồng sự kiện, Naota chỉ đọc lại mã đó chứ không tự đặt, nên không có chuyện lưu nhầm rồi lượt sau nối vào một mạch không có thật. Mạch dài quá ngưỡng thì Naota tự mở mạch mới và mồi lại bằng lịch sử đã lưu.
 - **Naota ĐO các cờ của bản CLI đang cài, không đoán.** Trước mỗi lượt nó hỏi `grok --help` (nhớ trong 5 phút) rồi chỉ truyền những cờ mà chương trình tự khai. Bản cũ thiếu cờ nào thì chỉ mất đúng tính năng đó, không làm hỏng cả lượt chat vì "unknown flag".
@@ -169,12 +169,12 @@ Mấy điều nên biết:
 1. Cài CLI một lần trên máy chạy Naota:
    - Linux, macOS: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
    - Trên Windows, mở PowerShell rồi chạy `irm https://antigravity.google/cli/install.ps1 | iex`
-   - Bản Docker: **bỏ qua bước này**, Naota tự cài lúc khởi động. Đang cài thì thẻ hiện "Naota đang tự cài"; chừng một phút sau bấm **Kiểm tra lại**.
-2. Gõ `agy` một lần **trong terminal của máy chạy Naota** (chắc nhất là trang **Code** trong Naota, vì nó chạy đúng user của Naota). Máy để bàn có màn hình thì nó tự mở trình duyệt. Máy chủ không màn hình (VPS, Docker, kể cả Docker trên chính máy Mac của bạn) thì nó in ra một link: mở link đó bằng trình duyệt trên máy bạn, đăng nhập Google xong thì trình duyệt nhảy sang một địa chỉ `http://localhost:...` và **báo không mở được, đó là đúng bước**. Chép nguyên địa chỉ trên thanh URL, dán ngược vào terminal rồi Enter. Phiên được lưu trong keyring của hệ điều hành nên chỉ phải làm một lần.
+   - Bản Docker: **bỏ qua bước này**, Naota tự cài lúc khởi động. Đang cài thì thẻ hiện "Naota đang tự cài"; chừng một phút sau bấm **Kiểm lại**.
+2. Gõ `agy` một lần **trong terminal của máy chạy Naota** (chắc nhất là trang **Dòng lệnh** trong Naota, vì nó chạy đúng user của Naota). Máy để bàn có màn hình thì nó tự mở trình duyệt. Máy chủ không màn hình (VPS, Docker, kể cả Docker trên chính máy Mac của bạn) thì nó in ra một link: mở link đó bằng trình duyệt trên máy bạn, đăng nhập Google xong thì trình duyệt nhảy sang một địa chỉ `http://localhost:...` và **báo không mở được, đó là đúng bước**. Chép nguyên địa chỉ trên thanh URL, dán ngược vào terminal rồi Enter. Phiên được lưu trong keyring của hệ điều hành nên chỉ phải làm một lần.
 
    > Vì sao phải dán tay: `agy` nhận mã về qua một cổng loopback trên chính máy chạy nó. Trình duyệt của bạn ở máy khác nên không với tới cổng đó. Terminal của Naota tự khai đây là phiên từ xa (`SSH_CONNECTION`) để `agy` hỏi chỗ dán thay vì nằm chờ im lặng. Bản `agy` cũ không hỏi thì mở thêm một phiên terminal và chạy `curl "<địa chỉ localhost vừa chép>"` là xong. Cách bố trí lạ (X11 forwarding, máy để bàn có màn hình) muốn tắt hành vi này thì đặt `NAOTA_TERMINAL_REMOTE=0`.
-3. Trở lại trang **Models**, bấm **＋ Kết nối thêm nhà cung cấp** ở cuối trang, tìm thẻ **Google Antigravity CLI** rồi bấm **Kiểm tra lại** (nút này chạy thử một lượt chat thật). Thẻ đổi sang **● Đã đăng nhập**.
-4. Thẻ vừa đăng nhập vào cuối **Thứ tự dùng**. Kéo nó lên đầu (hoặc bấm **⇅ Đảo**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
+3. Trở lại trang **Models**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ **Google Antigravity CLI** rồi bấm **Kiểm lại** (nút này chạy thử một lượt chat thật). Thẻ đổi sang **● Đăng nhập rồi**.
+4. Thẻ vừa đăng nhập vào cuối **Dùng theo thứ tự**. Kéo nó lên đầu (hoặc bấm **⇅ Đổi chỗ**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
 
 Danh sách model **hỏi thẳng `agy models`**, Naota không giữ bảng chép tay, nên tài khoản bạn được cấp model nào thì thấy đúng model đó, và Google đổi tên model thì bảng chọn cũng không cũ. Model mới chỉ hiện khi chính `agy` đã lên bản biết model đó, nên Naota tự chạy `agy update` mỗi ngày một lần, cả trong bản Docker (tắt bằng biến môi trường `NAOTA_AGY_AUTO_UPDATE=0`). `agy` đã mới nhất mà vẫn không thấy một model thì tài khoản Google của bạn chưa được cấp model đó.
 
@@ -195,7 +195,7 @@ Mấy điều nói trước cho khỏi hiểu nhầm:
 
   Hệ quả cần biết: file HOME là **của bạn** và dùng chung với Antigravity IDE, nên IDE cũng sẽ thấy tool của Naota; và hai brain chạy `agy` cùng lúc thì brain sau ghi đè brain trước. Không muốn Naota đụng vào HOME thì đặt `NAOTA_AGY_MCP_HOME=0` (khi đó chỉ còn đường workspace, tức chỉ chạy trên bản `agy` đã vá issue #60). Muốn chỉ định file khác thì đặt `NAOTA_AGY_MCP_CONFIG=/đường/dẫn/mcp_config.json`. Bản `agy` của bạn từ chối cấu hình vì có khoá lạ thì đặt `NAOTA_AGY_MCP_KEY=serverUrl` (hoặc `=url` cho bản 1.0.x cũ) để Naota chỉ ghi đúng một khoá.
 
-  **Tự kiểm trong 10 giây:** vào **Models**, thẻ **Google Antigravity CLI**, bấm **Kiểm tra lại**. Nó ghi lại cấu hình rồi đọc lại đúng file đó, và báo một trong ba câu: *tool của Naota đã đấu*, *chưa đấu được tool của Naota*, hoặc *trung tâm kết nối đang tắt*. Muốn xem tận file: `cat ~/.gemini/config/mcp_config.json`, phải thấy một mục tên `naota` có `serverUrl` trỏ về `/hub/mcp`.
+  **Tự kiểm trong 10 giây:** vào **Models**, thẻ **Google Antigravity CLI**, bấm **Kiểm lại**. Nó ghi lại cấu hình rồi đọc lại đúng file đó, và báo một trong ba câu: *tool của Naota đã đấu*, *chưa đấu được tool của Naota*, hoặc *trung tâm kết nối đang tắt*. Muốn xem tận file: `cat ~/.gemini/config/mcp_config.json`, phải thấy một mục tên `naota` có `serverUrl` trỏ về `/hub/mcp`.
 - **Dấu tiếng Việt không còn vỡ dọc đường.** Triệu chứng cũ: chữ "gồm" thành `g<?><?>m`, mỗi ký tự tiếng Việt 3 byte thành đúng 3 dấu `<?>`. Đó là dấu hiệu của một bên đọc cắt mẩu dữ liệu giữa một ký tự rồi giải mã từng mẩu rời. Đã đo và loại trừ phía Naota (bộ đọc của nó giải mã dần, cắt byte giữa ký tự vẫn ghép lại đúng), nên chỗ vỡ nằm ở bộ đọc của `agy`. Naota không vá được CLI, nhưng chỉnh được chỗ mình cắt: nay nó đưa prompt theo từng mẩu kết thúc đúng biên ký tự, nên bên kia đọc kiểu gì cũng không vỡ. Chữ trả về vẫn có ký tự hỏng thì Naota tự đổi sang đường file rồi hỏi lại một lần; vẫn hỏng thì nó nói thẳng là lỗi nằm trong CLI.
 - **Model đã kèm sẵn mức nghĩ thì Naota không gửi thêm Độ sâu suy nghĩ.** `agy models` trả về tên kiểu `gemini-3.8-flash-medium`, tức chọn model cũng là chọn mức nghĩ, và `agy` không chịu chạy nếu nhận thêm mức nghĩ lần nữa: `invalid model selection ... conflicts with --effort=high`, thoát mã 1, mất trắng cả lượt chat chứ không phải chậm hay kém. Nay Naota nhận ra loại tên đó và bỏ phần gửi thừa, còn độ sâu bạn chọn thì chuyển thành một câu nhắc trong prompt. Bản `agy` nào từ chối vì lý do khác thì Naota đọc đúng câu lỗi đó rồi chạy lại ngay trong lượt, không kèm cờ.
 
@@ -203,21 +203,21 @@ Mấy điều nói trước cho khỏi hiểu nhầm:
 
 ### C. Kết nối nhà cung cấp bằng API key (OpenRouter / Anthropic API / OpenAI API / Gemini / Groq / DeepSeek)
 
-1. Vào **Models**, bấm **＋ Kết nối thêm nhà cung cấp** ở cuối trang, tìm thẻ của nhà đó.
-2. Dán API key vào ô có chữ "Dán API key để kết nối", rồi bấm **Kết nối**.
-3. Thẻ chuyển sang **● Đã kết nối** kèm số model, và vào cuối **Thứ tự dùng**. Muốn chat bằng nó thì kéo thẻ lên đầu (hoặc bấm **⇅ Đảo**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
+1. Vào **Models**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ của nhà đó.
+2. Dán API key vào ô có chữ "Kết nối bằng cách dán API key", rồi bấm **Nối vào**.
+3. Thẻ chuyển sang **● Kết nối xong** kèm số model, và vào cuối **Dùng theo thứ tự**. Muốn chat bằng nó thì kéo thẻ lên đầu (hoặc bấm **⇅ Đổi chỗ**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
 
 Ollama Cloud cũng kết nối đúng như vậy, key lấy ở ollama.com.
 
-**Nhiều API key cho một nhà.** Thẻ của nhà API trong Thứ tự dùng (OpenRouter, Anthropic API, OpenAI API, Gemini API, Groq, DeepSeek, Ollama Cloud) có một danh sách key đánh số 1, 2, 3...:
+**Nhiều API key cho một nhà.** Thẻ của nhà API trong Dùng theo thứ tự (OpenRouter, Anthropic API, OpenAI API, Gemini API, Groq, DeepSeek, Ollama Cloud) có một danh sách key đánh số 1, 2, 3...:
 
-- Dòng nào cũng có số thứ tự, tên key, 4 ký tự cuối của key, và một trong ba trạng thái **Sẵn sàng**, **Đã tắt**, **Hết lượt, mở lại HH:MM**.
-- Đổi thứ tự key bằng mũi tên lên, xuống hoặc kéo dòng. Nút **⋯** cuối dòng có **Tắt** / **Bật**, **Đổi key** (dán key mới rồi **Lưu**) và **Gỡ**.
-- **＋ Thêm key**: đặt tên cho dễ nhớ (ví dụ "Key dự án B"), dán key, bấm **Lưu**. Key mới vào cuối danh sách.
+- Dòng nào cũng có số thứ tự, tên key, 4 ký tự cuối của key, và một trong ba trạng thái **Dùng được ngay**, **Đang nghỉ**, **Đã hết lượt, HH:MM mở lại**.
+- Đổi thứ tự key bằng mũi tên lên, xuống hoặc kéo dòng. Nút **⋯** cuối dòng có **Tắt đi** / **Mở lên**, **Thay key** (dán key mới rồi **Lưu lại**) và **Bỏ đi**.
+- **＋ Thêm một key**: đặt tên cho dễ nhớ (ví dụ "Key dự án B"), dán key, bấm **Lưu lại**. Key mới vào cuối danh sách.
 - Naota dùng key **từ trên xuống**: key 1 chạy tới khi hết lượt thì sang key 2, key đang nghỉ thì bỏ qua ngay; dùng hết key của nhà này mới sang thẻ kế. Key 1 hồi lượt thì quay lại dùng nó trước.
-- Key đang chạy được tô nổi: xanh lá là **Chat đang dùng**, tím là **Việc nền đang dùng**.
-- Dòng trạng thái của thẻ ghi tóm tắt, ví dụ "Đã kết nối · 3 model · 2/2 key dùng được".
-- Gỡ key cuối cùng là ngắt nhà đó: Naota hỏi lại ("Đây là key cuối cùng: nhà này rời khỏi thứ tự dùng."), đồng ý thì thẻ rời Thứ tự dùng, và nếu nó đang là MAIN thì thẻ kế lên làm MAIN.
+- Key đang chạy được tô nổi: xanh lá là **Chat dùng cái này**, tím là **Việc nền dùng key này**.
+- Dòng trạng thái của thẻ ghi tóm tắt, ví dụ "Đã kết nối · 3 model · 2/2 key còn dùng được".
+- Gỡ key cuối cùng là ngắt nhà đó: Naota hỏi lại ("Không còn key nào khác, nên Naota sẽ không dùng nhà cung cấp này nữa."), đồng ý thì thẻ rời Dùng theo thứ tự, và nếu nó đang là MAIN thì thẻ kế lên làm MAIN.
 
 Riêng các cổng bạn tự khai địa chỉ (OpenAI Compatible, Anthropic Compatible, Ollama Local) thì vẫn là form cũ: một địa chỉ, một key (xem C1 và G).
 
@@ -235,17 +235,17 @@ Dùng khi bạn mua key Claude (hay model khác) của một bên bán lại, v�
 
 **Các bước nối:**
 
-1. Vào **Models**, tab **Cloud Model**, bấm **＋ Kết nối thêm nhà cung cấp** ở cuối trang, tìm thẻ **Anthropic Compatible**.
+1. Vào **Models**, tab **Model trên mạng**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ **Anthropic Compatible**.
 2. Điền lần lượt 3 ô: Base URL, tên model (nhiều model thì ngăn bằng dấu phẩy), API key.
-3. Bấm **Kết nối**. Naota gửi thử một tin rất ngắn tới bên bán để kiểm, xong thì thẻ hiện **● Đã kết nối** kèm số model.
-4. Đặt làm model chính như mục D: thẻ **Anthropic Compatible** vừa vào cuối Thứ tự dùng, kéo nó lên đầu (hoặc bấm **⇅ Đảo**) rồi chọn tên model bằng chip model trên thẻ. Chat thử một câu; dưới câu trả lời có dòng nhỏ "Anthropic Compatible · tên-model" là đã chạy đúng đường.
+3. Bấm **Nối vào**. Naota gửi thử một tin rất ngắn tới bên bán để kiểm, xong thì thẻ hiện **● Kết nối xong** kèm số model.
+4. Đặt làm model chính như mục D: thẻ **Anthropic Compatible** vừa vào cuối Dùng theo thứ tự, kéo nó lên đầu (hoặc bấm **⇅ Đổi chỗ**) rồi chọn tên model bằng chip model trên thẻ. Chat thử một câu; dưới câu trả lời có dòng nhỏ "Anthropic Compatible · tên-model" là đã chạy đúng đường.
 
 Naota chỉ lưu khi kiểm thành công, nên thấy báo lỗi tức là chưa lưu gì. Cần ô tên model vì đa số cổng kiểu này không trả danh sách model, Naota không tự biết bên bán có model nào. Cổng nào có danh sách thì Naota tự nạp thêm.
 
-**Bấm Kết nối mà báo lỗi:**
+**Bấm Nối vào mà báo lỗi:**
 
 - **API key không hợp lệ (HTTP 401) hoặc (HTTP 403)**: key sai, hết hạn hoặc bị khoá. Chép lại key (đừng thừa dấu cách), hoặc xin bên bán key mới.
-- **Cổng này không trả danh sách model**: chưa điền tên model. Điền tên model bên bán đưa rồi bấm Kết nối lại.
+- **Cổng này không trả danh sách model**: chưa điền tên model. Điền tên model bên bán đưa rồi bấm Nối vào thêm lần nữa.
 - **Không thấy API ở .../v1/messages**: Base URL chưa đúng. Hỏi lại bên bán địa chỉ cổng Anthropic; hay gặp nhất là lấy nhầm địa chỉ cổng OpenAI.
 - **Cổng trả HTTP 400 khi thử model ...**: thường là sai tên model, hoặc gói không có model đó. Xem lại chính tả tên model, hoặc hỏi bên bán tên đúng.
 - **Không gọi được ...**: máy chạy Naota không tới được địa chỉ đó. Xem lại Base URL, mạng, hoặc hỏi bên bán cổng còn chạy không.
@@ -254,41 +254,41 @@ Naota chỉ lưu khi kiểm thành công, nên thấy báo lỗi tức là chưa
 
 **Thêm vài điều:**
 
-- Đổi key: điền key mới vào ô API key rồi bấm **Lưu**. Để trống ô key thì Naota giữ key cũ.
-- Thêm bớt model: sửa ô tên model rồi bấm **Lưu**.
+- Đổi key: điền key mới vào ô API key rồi bấm **Lưu lại**. Để trống ô key thì Naota giữ key cũ.
+- Thêm bớt model: sửa ô tên model rồi bấm **Lưu lại**.
 - Đổi sang Base URL khác thì phải nhập lại key: Naota không bao giờ gửi key cũ sang một địa chỉ mới.
-- Thôi dùng: bấm **Ngắt** (xoá cả địa chỉ, key và tên model). Thẻ rời Thứ tự dùng; nếu nó đang là MAIN thì thẻ kế lên làm MAIN.
+- Thôi dùng: bấm **Gỡ** (xoá cả địa chỉ, key và tên model). Thẻ rời Dùng theo thứ tự; nếu nó đang là MAIN thì thẻ kế lên làm MAIN.
 - Naota gửi key theo cả hai kiểu xác thực (`x-api-key` và `Bearer`), nên bên bán đọc kiểu nào cũng nhận.
 - Cổng này có đủ MCP, đọc ghi brain, skill, agent, việc nền và chatbot như các engine API khác. Giống mọi engine API, nó không chạy lệnh máy (xem phần "Engine API thiếu đúng bốn thứ").
 
-### D. Thứ tự dùng: MAIN và các thẻ dự phòng
+### D. Dùng theo thứ tự: MAIN và các thẻ dự phòng
 
-Khối **◆ Thứ tự dùng** ở đầu tab Cloud Model chỉ chứa các nhà **đã đăng nhập hay đã kết nối**, xếp thành từng thẻ theo thứ tự dùng:
+Khối **◆ Dùng theo thứ tự** ở đầu tab Model trên mạng chỉ chứa các nhà **đã đăng nhập hay đã kết nối**, xếp thành từng thẻ theo thứ tự dùng:
 
-- **Thẻ trên cùng là MAIN** (nhãn **MAIN**): model chat của bạn.
-- Các thẻ sau ghi **Dự phòng 1**, **Dự phòng 2**... MAIN hết lượt, hoặc lỗi trước khi kịp làm gì, thì chat chuyển xuống thẻ kế. Thẻ dự phòng nào đang gánh chat lúc này có nhãn xanh **ĐANG DÙNG**.
+- **Thẻ trên cùng là MAIN** (nhãn **Chính**): model chat của bạn.
+- Các thẻ sau ghi **Thay thế 1**, **Thay thế 2**... MAIN hết lượt, hoặc lỗi trước khi kịp làm gì, thì chat chuyển xuống thẻ kế. Thẻ dự phòng nào đang gánh chat lúc này có nhãn xanh **ĐANG CHẠY**.
 - **Đã làm một bước rồi mới lỗi thì không chuyển.** Engine nào đã gọi công cụ (gửi tin, đăng bài, tạo đơn...) rồi mới hỏng thì Naota dừng lại và báo, không chạy lại bước đó ở nhà khác, để không gửi tin hay đăng bài hai lần.
 - Việc chuyển sang dự phòng chỉ đổi đường chạy của riêng lượt đó; thứ tự và model bạn đã lưu thì **giữ nguyên**.
 
 **Muốn đổi thứ tự:**
 
 - **Kéo thẻ**: trên máy tính, giữ chuột ở bất kỳ chỗ nào trên phần đầu thẻ rồi kéo. Trên điện thoại, giữ nút 6 chấm ở đầu thẻ, hoặc nhấn giữ thẻ chừng một phần ba giây rồi kéo.
-- Hay bấm nút **⇅ Đảo** ở giữa hai thẻ kề nhau để hai thẻ đổi chỗ.
+- Hay bấm nút **⇅ Đổi chỗ** ở giữa hai thẻ kề nhau để hai thẻ đổi chỗ.
 
 Thẻ lên đầu là thành MAIN liền, không cần bấm lưu.
 
-**Model và Effort riêng của mỗi thẻ.** Thẻ nào cũng có hai chip y như chip dưới khung chat:
+**Model và Mức nghĩ riêng của mỗi thẻ.** Thẻ nào cũng có hai chip y như chip dưới khung chat:
 
-- **Chip model** (chấm xanh, tên model, ▾): mở danh sách model của riêng nhà đó, có ô tìm ở trên. Dòng đầu **mặc định** nghĩa là dùng model mặc định của nhà; Naota biết đó là model nào thì ghi tên trong ngoặc, ví dụ **mặc định (llama-3.3-70b-versatile)**. Thẻ gói (Claude Code, ChatGPT, Grok, Antigravity) chưa đặt model thì do chính CLI tự chọn theo gói, trang ghi **mặc định của CLI (tự chọn theo gói)**. Danh sách nạp từ chính nhà cung cấp, nên mới đổi tên model là thấy ngay.
-- **Chip Effort** (mức, ▾): bật thanh trượt có 6 nấc **Off**, **Light**, **Medium**, **High**, **Extra**, **Ultra** (mục F nói rõ).
+- **Chip model** (chấm xanh, tên model, ▾): mở danh sách model của riêng nhà đó, có ô tìm ở trên. Dòng đầu **theo mặc định** nghĩa là dùng model mặc định của nhà; Naota biết đó là model nào thì ghi tên trong ngoặc, ví dụ **theo mặc định (llama-3.3-70b-versatile)**. Thẻ gói (Claude Code, ChatGPT, Grok, Antigravity) chưa đặt model thì do chính CLI tự chọn theo gói, trang ghi **để CLI tự chọn theo gói**. Danh sách nạp từ chính nhà cung cấp, nên mới đổi tên model là thấy ngay.
+- **Chip Mức nghĩ** (mức, ▾): bật thanh trượt có 6 nấc **Không nghĩ**, **Nhẹ**, **Vừa**, **Kỹ**, **Rất kỹ**, **Kỹ nhất** (mục F nói rõ).
 
-Mỗi thẻ nhớ model và Effort riêng, nên đổi thứ tự không làm mất lựa chọn của thẻ nào. Effort của thẻ MAIN chính là mức đang hiện trên chip Effort ở khung chat.
+Mỗi thẻ nhớ model và Mức nghĩ riêng, nên đổi thứ tự không làm mất lựa chọn của thẻ nào. Mức nghĩ của thẻ MAIN chính là mức đang hiện trên chip Mức nghĩ ở khung chat.
 
-**Liên quan tới khung chat.** Khung chat vẫn chạy như cũ: chọn model ở chip model dưới khung chat là ghim cho phiên đó và đổi luôn model chính. Chọn model của **một nhà khác** ở đó thì thẻ nhà ấy **tự lên đầu** thành MAIN, các thẻ còn lại giữ thứ tự, MAIN cũ thành Dự phòng 1. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
+**Liên quan tới khung chat.** Khung chat vẫn chạy như cũ: chọn model ở chip model dưới khung chat là ghim cho phiên đó và đổi luôn model chính. Chọn model của **một nhà khác** ở đó thì thẻ nhà ấy **tự lên đầu** thành MAIN, các thẻ còn lại giữ thứ tự, MAIN cũ thành Thay thế 1. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
 
-**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Kết nối Claude**, **Lấy token mới**, **Dán token** và **↻ Cập nhật Claude Code** của thẻ Claude, nút **Kiểm tra lại**, **Ngắt**... như các mục A, B, B1a, B1b. Từ bản 0.353.0, thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
+**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Từ bản 0.353.0, thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
 
-Khi chưa nhà nào đăng nhập, khối này ghi "Chưa có nhà nào đăng nhập. Bấm Kết nối thêm nhà cung cấp bên dưới."
+Khi chưa nhà nào đăng nhập, khối này ghi "Bạn chưa đăng nhập nhà cung cấp nào. Hãy chọn một nơi bên dưới để bắt đầu."
 
 Telegram cũng đi theo MAIN: đổi MAIN trên web thì các cuộc trò chuyện Telegram đổi theo, trừ cuộc trò chuyện bạn đã tự ghim bằng `/model` (xem [Telegram](11-telegram.md)).
 
@@ -298,29 +298,29 @@ Thẻ của ba nhà chạy bằng gói, **ChatGPT (Codex)**, **Grok Build** và 
 
 **Tài khoản 1** là đăng nhập có sẵn trên máy, đăng nhập bằng chính các nút ở phần trên của thẻ như mục A, B, B1a. Với nó không có gì thay đổi.
 
-**Cách thêm tài khoản.** Thẻ đã đăng nhập và đang ở trong Thứ tự dùng thì bên dưới phần đăng nhập có nút **＋ Thêm tài khoản**:
+**Cách thêm tài khoản.** Thẻ đã đăng nhập và đang ở trong Dùng theo thứ tự thì bên dưới phần đăng nhập có nút **＋ Thêm một tài khoản**:
 
-1. Bấm **＋ Thêm tài khoản**, gõ tên cho tài khoản (ví dụ "Gói Pro 2" hay "Gói Max 200").
-2. Đọc dòng cảnh báo nhẹ: "Nhiều tài khoản cho một gói có nguy cơ bị khoá, dù Naota chưa ghi nhận ca nào. Nếu gặp, hãy báo cho nhà phát triển qua mục Issues trên GitHub của Naota."
-3. Bấm **Lấy link đăng nhập**, mở link ở máy nào cũng được, và đăng nhập đúng tài khoản muốn thêm.
+1. Bấm **＋ Thêm một tài khoản**, gõ tên cho tài khoản (ví dụ "Gói Pro 2" hay "Gói Max 200").
+2. Đọc dòng cảnh báo nhẹ: "Một gói gắn nhiều tài khoản thì có nguy cơ bị khoá. Tới giờ Naota chưa ghi nhận người dùng nào gặp. Lỡ bị khoá, bạn vào mục Issues trên GitHub của Naota kể cho nhà phát triển biết."
+3. Bấm **Tạo link đăng nhập**, mở link ở máy nào cũng được, và đăng nhập đúng tài khoản muốn thêm.
    - **ChatGPT** và **Grok Build**: thẻ hiện link kèm một mã. Đăng nhập xong là tự xong: trang kiểm mỗi 3 giây, chờ tối đa 15 phút.
-   - **Claude Code**: thẻ hiện link. Đăng nhập xong, dán mã hiện ra vào ô trên thẻ rồi bấm **Xác nhận**. Tài khoản phụ cũng nhận **token dài hạn** như tài khoản 1 (Naota chạy `claude setup-token` riêng cho tài khoản đó), nên không bị đăng xuất giữa chừng. Token được lưu mã hoá trong thư mục của tài khoản; Gỡ tài khoản là xoá luôn token. Tài khoản phụ đăng nhập kiểu cũ vẫn chạy tới khi phiên hết hạn; bấm **Đăng nhập lại** là chuyển sang token.
-4. Bấm **Huỷ** nếu muốn bỏ một lần đăng nhập đang dở.
+   - **Claude Code**: thẻ hiện link. Đăng nhập xong, dán mã hiện ra vào ô trên thẻ rồi bấm **Đồng ý**. Tài khoản phụ cũng nhận **token dài hạn** như tài khoản 1 (Naota chạy `claude setup-token` riêng cho tài khoản đó), nên không bị đăng xuất giữa chừng. Token được lưu mã hoá trong thư mục của tài khoản; Gỡ tài khoản là xoá luôn token. Tài khoản phụ đăng nhập kiểu cũ vẫn chạy tới khi phiên hết hạn; bấm **Vào lại tài khoản** là chuyển sang token.
+4. Bấm **Thôi** nếu muốn bỏ một lần đăng nhập đang dở.
 
-**Danh sách Tài khoản.** Từ 2 tài khoản trở lên, thẻ có thêm khối **Tài khoản** với nút (i):
+**Danh sách Tài khoản.** Từ 2 tài khoản trở lên, thẻ có thêm khối **Các tài khoản** với nút (i):
 
-- Mỗi dòng đánh số 1, 2, 3... kèm trạng thái: **Đã đăng nhập**, **Chưa đăng nhập**, **Đã tắt**, **Hết lượt, mở lại HH:MM** hoặc **Bị khoá, đã tạm ngắt thẻ**. Tài khoản Claude chạy bằng token có thêm ngày hết hạn và số ngày còn lại; từ một tuần trước, chuông nhắc mỗi ngày một lần, kèm tên tài khoản.
-- Tài khoản nào đang chạy việc thì mang nhãn xanh **Chat đang dùng** hay nhãn tím **Việc nền đang dùng**.
+- Mỗi dòng đánh số 1, 2, 3... kèm trạng thái: **Đã vào tài khoản**, **Chưa vào tài khoản**, **Đang nghỉ**, **Đã hết lượt, HH:MM mở lại** hoặc **Bị khoá, thẻ tạm ngưng**. Tài khoản Claude chạy bằng token có thêm ngày hết hạn và số ngày còn lại; từ một tuần trước, chuông nhắc mỗi ngày một lần, kèm tên tài khoản.
+- Tài khoản nào đang chạy việc thì mang nhãn xanh **Chat dùng cái này** hay nhãn tím **Việc nền dùng key này**.
 - Đổi thứ tự bằng mũi tên lên, xuống, hoặc kéo dòng.
-- Nút **⋯** cuối dòng: **Tắt** / **Bật**; tài khoản khác tài khoản 1 có thêm **Đăng nhập lại** và **Gỡ**. Gỡ là xoá thư mục đăng nhập của tài khoản đó trên máy này. Tài khoản 1 không gỡ được ở đây.
-- Dòng trạng thái của thẻ có thêm cụm "x/y tài khoản dùng được".
+- Nút **⋯** cuối dòng: **Tắt đi** / **Mở lên**; tài khoản khác tài khoản 1 có thêm **Vào lại tài khoản** và **Bỏ đi**. Gỡ là xoá thư mục đăng nhập của tài khoản đó trên máy này. Tài khoản 1 không gỡ được ở đây.
+- Dòng trạng thái của thẻ có thêm cụm "x/y tài khoản còn dùng được".
 
 **Dùng lần lượt ra sao:**
 
 - Đi từ trên xuống: tài khoản nào báo hết lượt thì nghỉ tới giờ mở lại, tài khoản dưới nó chạy thay; có lượt lại thì nó được ưu tiên dùng trước.
-- Phải dùng hết tài khoản của một thẻ thì mới sang thẻ kế trong Thứ tự dùng. Một thẻ chỉ bị coi là hết lượt khi không tài khoản nào của nó còn chạy được.
+- Phải dùng hết tài khoản của một thẻ thì mới sang thẻ kế trong Dùng theo thứ tự. Một thẻ chỉ bị coi là hết lượt khi không tài khoản nào của nó còn chạy được.
 - Chat (web và Telegram) và việc nền đều theo cách này (mỗi tài khoản là một nấc dự phòng riêng).
-- **Tài khoản bị khoá thì không xoay tiếp.** Khi nhà cung cấp báo đã khoá một tài khoản (câu kiểu "disabled in this account for violation of Terms of Service" hay `account_deactivated`), Naota ngắt **cả thẻ**: không chạy tiếp bằng tài khoản kế của thẻ đó. Chat, chatbot, workflow và việc nền chuyển sang thẻ kế trong Thứ tự dùng, chuông báo một lần. Thẻ chạy lại khi bạn **Tắt** hoặc **Gỡ** tài khoản bị khoá (nút **⋯**), hoặc chọn lại thẻ làm model chính. Việc ngắt được nhớ qua lần khởi động lại. Với ChatGPT, cầu dao này giữ cả những đường gọi thẳng gói ChatGPT ngoài chat: đọc chữ từ giọng nói, xem ảnh, tạo ảnh và cuộc gọi ChatGPT Live. Khi thẻ đang bị ngắt, các đường đó không gọi tài khoản nào của thẻ mà chuyển sang cách kế (tai nghe khác, đường gọi khác) hoặc báo rõ thẻ đang tạm ngắt.
+- **Tài khoản bị khoá thì không xoay tiếp.** Khi nhà cung cấp báo đã khoá một tài khoản (câu kiểu "disabled in this account for violation of Terms of Service" hay `account_deactivated`), Naota ngắt **cả thẻ**: không chạy tiếp bằng tài khoản kế của thẻ đó. Chat, chatbot, workflow và việc nền chuyển sang thẻ kế trong Dùng theo thứ tự, chuông báo một lần. Thẻ chạy lại khi bạn **Tắt đi** hoặc **Bỏ đi** tài khoản bị khoá (nút **⋯**), hoặc chọn lại thẻ làm model chính. Việc ngắt được nhớ qua lần khởi động lại. Với ChatGPT, cầu dao này giữ cả những đường gọi thẳng gói ChatGPT ngoài chat: đọc chữ từ giọng nói, xem ảnh, tạo ảnh và cuộc gọi ChatGPT Live. Khi thẻ đang bị ngắt, các đường đó không gọi tài khoản nào của thẻ mà chuyển sang cách kế (tai nghe khác, đường gọi khác) hoặc báo rõ thẻ đang tạm ngắt.
 
 **Bên dưới.** Mỗi tài khoản thêm có thư mục đăng nhập riêng trên máy (trong thư mục trạng thái của Naota: `accounts/<id>/codex`, `accounts/<id>/grok` hoặc `accounts/<id>/claude`), và CLI được trỏ vào đó (`CODEX_HOME`, `GROK_HOME`, `CLAUDE_CONFIG_DIR`). Naota chép cài đặt của tài khoản 1 sang (cấu hình Codex và hồ sơ hub của Naota, `config.toml` của Grok, `settings.json` của Claude); thông tin đăng nhập thì không bao giờ được chép. Các thư mục này chỉ người dùng đang chạy Naota mở được (quyền 700 trên Linux và macOS), và `server/accounts/` không bao giờ vào git.
 
@@ -333,20 +333,20 @@ Thẻ của ba nhà chạy bằng gói, **ChatGPT (Codex)**, **Grok Build** và 
 - Máy nào trước đây đặt thẻ Claude Code chạy bằng API key Anthropic thì thẻ đó không có danh sách tài khoản. Muốn dùng nhiều key Anthropic thì thêm vào thẻ **Anthropic (API)** (mục C).
 - Trên macOS, một tài khoản Claude được tính là đã đăng nhập khi Naota thấy bước đăng nhập đã xong (token nằm trong Keychain).
 
-**Riêng Antigravity (rủi ro cao hơn).** Tài khoản Google phụ được thêm bằng một lệnh đăng nhập riêng chạy trong trang Terminal của Naota, và giữ token trong file ở thư mục riêng (`accounts/<id>/agy`). Trước khi thêm, nên biết:
+**Riêng Antigravity (rủi ro cao hơn).** Tài khoản Google phụ được thêm bằng một lệnh đăng nhập riêng chạy trong trang Dòng lệnh của Naota, và giữ token trong file ở thư mục riêng (`accounts/<id>/agy`). Trước khi thêm, nên biết:
 
 - FAQ của Google cho gói cá nhân ghi rằng tự xoay vòng tài khoản là không được hỗ trợ. Naota vẫn cho xoay vòng, nhưng đó là rủi ro bạn tự chọn.
 - Các tài khoản cùng chạy từ một máy, nên một tài khoản bị khoá thì các tài khoản kia dễ bị khoá theo. Vi phạm lần hai thì bị khoá hẳn.
 - Chỉ thêm tài khoản Google mà bạn chịu được việc mất quyền dùng Antigravity. Tài khoản chính đang giữ Gmail, Drive, ảnh thì đừng thêm.
-- Một tài khoản bị khoá thì Naota tự ngắt cả thẻ Antigravity (cầu dao ở trên), không chạy tiếp bằng tài khoản Google kế. Việc của bạn: gửi kháng nghị theo email của Google, rồi **Tắt** hoặc **Gỡ** tài khoản bị khoá. Muốn chắc hơn thì tắt luôn các tài khoản Google còn lại và chuyển việc nền sang thẻ API key trước khi mở lại thẻ.
+- Một tài khoản bị khoá thì Naota tự ngắt cả thẻ Antigravity (cầu dao ở trên), không chạy tiếp bằng tài khoản Google kế. Việc của bạn: gửi kháng nghị theo email của Google, rồi **Tắt đi** hoặc **Bỏ đi** tài khoản bị khoá. Muốn chắc hơn thì tắt luôn các tài khoản Google còn lại và chuyển việc nền sang thẻ API key trước khi mở lại thẻ.
 
 ### D2. Hết lượt ngay trong một lượt chat
 
-Đường đang chạy (một tài khoản hay một key) báo hết lượt **trước khi viết chữ nào hay gọi công cụ nào** thì Naota chạy lại ngay đúng câu hỏi đó bằng đường kế: tài khoản hay key kế của cùng thẻ trước, rồi tới thẻ kế trong Thứ tự dùng. Bạn không phải gửi lại.
+Đường đang chạy (một tài khoản hay một key) báo hết lượt **trước khi viết chữ nào hay gọi công cụ nào** thì Naota chạy lại ngay đúng câu hỏi đó bằng đường kế: tài khoản hay key kế của cùng thẻ trước, rồi tới thẻ kế trong Dùng theo thứ tự. Bạn không phải gửi lại.
 
 - Khung chat hiện một dòng nhạt, ví dụ "Đang dùng ChatGPT vì Claude Code hết lượt." hoặc "Đang dùng ChatGPT (tài khoản 2) vì tài khoản 1 hết lượt.", rồi câu trả lời của đường mới hiện bên dưới như thường.
 - Mỗi câu hỏi đổi đường tối đa 3 lần. Hết đường thì Naota báo hết lượt và hẹn tự chạy lại như trước.
-- **Hết lượt giữa chừng** (đã viết được một đoạn): câu trả lời dừng ở đó, kèm thẻ **Chạy lại ngay**. Bấm vào là hỏi lại câu đó bằng đường còn lượt, và câu trả lời dở được thay bằng câu mới. Naota không tự chạy lại trường hợp này.
+- **Hết lượt giữa chừng** (đã viết được một đoạn): câu trả lời dừng ở đó, kèm thẻ **Chạy lại liền**. Bấm vào là hỏi lại câu đó bằng đường còn lượt, và câu trả lời dở được thay bằng câu mới. Naota không tự chạy lại trường hợp này.
 - **Đã gọi công cụ rồi mới hết lượt**: Naota dừng và báo, không chạy lại ở đường khác, để không gửi tin hay đăng bài hai lần.
 - Telegram cũng tự đổi đường như vậy, dòng "Đang dùng..." hiện ở tin trạng thái. Bot chuyên trách nói với khách thì không đổi: nó luôn chạy model của Agent mà nó trỏ tới.
 - **Nhóm (Team) cũng xoay tài khoản của cùng thẻ.** Lượt của cộng sự trong nhóm bắt đầu trên tài khoản còn lượt; tài khoản đang chạy báo hết lượt trước khi gọi công cụ nào thì Naota cho nó nghỉ và chạy lại ngay bằng tài khoản kế của cùng gói, tin trả lời ghi thêm dòng "Đang dùng Claude Code (tài khoản 2) vì tài khoản 1 hết lượt." Lượt nhóm không nhảy sang thẻ khác: nó chạy model riêng của cộng sự hoặc MAIN. Mọi tài khoản của gói đều hết thì nhóm báo lỗi như trước, và bước của việc nhóm tự chờ tới giờ gói mở lại.
@@ -355,58 +355,58 @@ Thẻ của ba nhà chạy bằng gói, **ChatGPT (Codex)**, **Grok Build** và 
 
 ### E. Model cho việc nền
 
-Khối **◆ Model việc nền** quyết định model nào làm những việc Naota tự chạy khi bạn không ngồi trước máy: **loop · việc Kanban · nhắc hẹn · tự học · tiêu hoá nguồn**. Đây thường là chỗ đốt hạn mức âm thầm nhất, nên chọn model rẻ ở đây tiết kiệm thấy rõ.
+Khối **◆ Model chạy ngầm** quyết định model nào làm những việc Naota tự chạy khi bạn không ngồi trước máy: **loop · việc Kanban · nhắc hẹn · tự học · tiêu hoá nguồn**. Đây thường là chỗ đốt hạn mức âm thầm nhất, nên chọn model rẻ ở đây tiết kiệm thấy rõ.
 
-1. Ngay dưới Thứ tự dùng là khối **◆ Model việc nền**: dòng cam cỡ lớn là tên model, dòng nhỏ phía dưới là nhà cung cấp. Bên cạnh có chip **Effort** riêng của việc nền và nút **Đổi model ▾**.
-2. Bấm **Đổi model ▾**. Trên máy tính, một cửa sổ hai cột (nhà cung cấp | model) mở ra với tiêu đề **MODEL VIỆC NỀN**. Trên điện thoại (màn hình rộng tới 600px), nó mở một danh sách giống chip model của khung chat: ô tìm ở trên, tên nhà viết hoa bấm để mở hay thu, dấu ✓ ở model đang chọn. Cả hai **chỉ có nhà đã kết nối**.
+1. Ngay dưới Dùng theo thứ tự là khối **◆ Model chạy ngầm**: dòng cam cỡ lớn là tên model, dòng nhỏ phía dưới là nhà cung cấp. Bên cạnh có chip **Mức nghĩ** riêng của việc nền và nút **Thay model ▾**.
+2. Bấm **Thay model ▾**. Trên máy tính, một cửa sổ hai cột (nhà cung cấp | model) mở ra với tiêu đề **MODEL CHẠY NGẦM**. Trên điện thoại (màn hình rộng tới 600px), nó mở một danh sách giống chip model của khung chat: ô tìm ở trên, tên nhà viết hoa bấm để mở hay thu, dấu ✓ ở model đang chọn. Cả hai **chỉ có nhà đã kết nối**.
 3. Bấm chọn nhà cung cấp, sau đó chọn model.
-4. Chỉnh chip **Effort** bên cạnh nếu muốn việc nền nghĩ sâu hơn hay nhanh hơn.
+4. Chỉnh chip **Mức nghĩ** bên cạnh nếu muốn việc nền nghĩ sâu hơn hay nhanh hơn.
 
-Nút **Về mặc định** đã bỏ. Muốn quay về model mặc định của một nhà thì mở **Đổi model ▾** và chọn dòng **mặc định** của nhà đó.
+Nút **Về mặc định** đã bỏ. Muốn quay về model mặc định của một nhà thì mở **Thay model ▾** và chọn dòng **theo mặc định** của nhà đó.
 
 Mấy điều nên biết:
 
-- **Mặc định là Tự động (từ 11/2026).** Ở chế độ này model nền dùng nhà cung cấp của MAIN, và Naota chọn sẵn hai model trong danh sách của chính nhà đó: một model nhẹ cho việc Naota tự làm (tự học, gợi ý câu tiếp theo, chấm điểm) và một model bậc giữa cho việc bạn giao chạy nền (nhắc hẹn, loop, Kanban). Dòng lớn ghi **Tự động**, dòng nhỏ ghi tên hai model đang dùng. Naota chọn bằng cách cho model chính đọc danh sách model của nhà đó một lần, và chỉ chọn lại khi danh sách thay đổi (nhà ra model mới, bạn nâng gói); chưa chọn được thì dùng model của MAIN như trước. Mỗi lần chọn hay đổi, chuông có một thông báo ghi rõ hai model.
+- **Mặc định là Tự chọn (từ 11/2026).** Ở chế độ này model nền dùng nhà cung cấp của MAIN, và Naota chọn sẵn hai model trong danh sách của chính nhà đó: một model nhẹ cho việc Naota tự làm (tự học, gợi ý câu tiếp theo, chấm điểm) và một model bậc giữa cho việc bạn giao chạy nền (nhắc hẹn, loop, Kanban). Dòng lớn ghi **Tự chọn**, dòng nhỏ ghi tên hai model đang dùng. Naota chọn bằng cách cho model chính đọc danh sách model của nhà đó một lần, và chỉ chọn lại khi danh sách thay đổi (nhà ra model mới, bạn nâng gói); chưa chọn được thì dùng model của MAIN như trước. Mỗi lần chọn hay đổi, chuông có một thông báo ghi rõ hai model.
 - **Mỗi việc nền tự tìm model vừa đủ cho nó.** Hai model trên chỉ là điểm xuất phát. Một nhắc hẹn, một loop hay một loại việc Kanban hỏng vì model yếu thì lần chạy sau tự dùng model mạnh hơn một bậc; chạy tốt nhiều lần liền thì thử model nhẹ hơn, không được thì quay lại. Lỗi do hết hạn mức, mất đăng nhập hay đứt kết nối thì không làm đổi model. Mỗi lần đổi có một thông báo ở chuông ghi lý do.
 - **Muốn chỉnh thì nói với Naota, không có nút gạt.** Ví dụ "Tiết kiệm token giúp anh", "việc gửi báo cáo phải thật chắc", "báo cáo sáng nay sai rồi" hay "việc nền đang chạy model gì": Naota ghi lại ý bạn (cho mọi việc hoặc riêng một việc), chỉnh theo, và hoàn lại được một lần đổi khi bạn bảo.
-- **Tự chọn thì Naota thôi tự đổi.** Bấm **Đổi model ▾** và chọn một model cụ thể thì model nền giữ cố định ở đó, kể cả khi bạn đổi MAIN. Muốn về Tự động thì chọn dòng **Tự động (khuyên dùng)** ở đầu danh sách. Máy nâng từ bản cũ: model nền vẫn là cấu hình mặc định Naota đặt sẵn thì chuyển sang Tự động; bạn từng chọn model khác thì giữ nguyên.
+- **Tự chọn thì Naota thôi tự đổi.** Bấm **Thay model ▾** và chọn một model cụ thể thì model nền giữ cố định ở đó, kể cả khi bạn đổi MAIN. Muốn về Tự chọn thì chọn dòng **Tự chọn (nên dùng)** ở đầu danh sách. Máy nâng từ bản cũ: model nền vẫn là cấu hình mặc định Naota đặt sẵn thì chuyển sang Tự chọn; bạn từng chọn model khác thì giữ nguyên.
 - **Chọn được MỌI nhà bạn đã kết nối**, không chỉ Claude: Claude Code, ChatGPT/Codex, OpenRouter, OpenAI, Gemini, Anthropic API... Chọn nhà khác thì việc nền chạy bằng gói hay khoá của nhà đó, không ăn vào hạn mức Claude nữa.
-- **Hết lượt thì đi theo Thứ tự dùng.** Việc nền chạy model nền trước; model nền hết lượt thì lần lượt sang **Dự phòng 1, Dự phòng 2...**, **MAIN sau cùng**, mỗi nhà chạy cấu hình mặc định của nó (không phải model bạn chọn cho chat). Một nhà có nhiều API key thì thử từng key trước khi sang nhà kế, thẻ gói có nhiều tài khoản cũng thử từng tài khoản trước (xem mục D1). Naota không tự chen vào một nhà bạn chưa kết nối.
-- **Trang chỉ lên tiếng khi cần.** Chuỗi thứ tự trên không hiện thường xuyên. Chỉ khi model nền hết lượt mới có một dòng, ví dụ "Haiku 5.5 đang hết lượt, việc nền chạy tạm ChatGPT · GPT-5.5." Nhà của model nền chưa kết nối thì có dòng cảnh báo "Nhà cung cấp này chưa kết nối, việc nền bắt đầu từ Dự phòng 1." Không còn nhà nào chạy được thì báo "Không còn tài khoản nào chạy được việc nền."
+- **Hết lượt thì đi theo Dùng theo thứ tự.** Việc nền chạy model nền trước; model nền hết lượt thì lần lượt sang **Thay thế 1, Thay thế 2...**, **MAIN sau cùng**, mỗi nhà chạy cấu hình mặc định của nó (không phải model bạn chọn cho chat). Một nhà có nhiều API key thì thử từng key trước khi sang nhà kế, thẻ gói có nhiều tài khoản cũng thử từng tài khoản trước (xem mục D1). Naota không tự chen vào một nhà bạn chưa kết nối.
+- **Trang chỉ lên tiếng khi cần.** Chuỗi thứ tự trên không hiện thường xuyên. Chỉ khi model nền hết lượt mới có một dòng, ví dụ "Tạm thời việc nền nhờ ChatGPT · GPT-5.5, vì Haiku 5.5 cạn lượt rồi." Nhà của model nền chưa kết nối thì có dòng cảnh báo "Việc nền sẽ đi từ Dự phòng 1, vì bên này bạn chưa nối." Không còn nhà nào chạy được thì báo "Ngay lúc này, việc nền không có tài khoản nào để chạy."
 - **Một việc không bị làm hai lần.** Engine đã gọi công cụ (gửi tin, đăng bài, tạo đơn...) rồi mới hỏng thì việc dừng lại và báo lỗi, chứ không chạy lại bằng engine khác.
 - **Công cụ mỗi đường mỗi khác.** Claude Code và Codex đọc ghi file thẳng trong brain. Các model API (OpenRouter, OpenAI, Gemini, Anthropic API) đọc ghi qua công cụ vault của Naota và **không chạy được lệnh máy**, nên hợp với việc đọc, tổng hợp, ghi chép; việc nền nào cần chạy lệnh thì cứ để Claude.
 - Với đường API, công cụ ghi file tự khoá khi loop đang ở mức `suggest`, đúng như khi chạy bằng Claude.
 
 ### E1. Chỗ nào chạy model nào
 
-Naota có ba chỗ đặt model, và câu hay bị hỏi nhất là "cái nào thắng cái nào". Thứ tự: **model của Agent** (ô Model trong Cài đặt trợ lý) thắng **model chính**, còn **model việc nền** chỉ dùng cho các đường chạy nền.
+Naota có ba chỗ đặt model, và câu hay bị hỏi nhất là "cái nào thắng cái nào". Thứ tự: **model của Agent** (ô Model trong tab Thiết lập của trợ lý) thắng **model chính**, còn **model chạy ngầm** chỉ dùng cho các đường chạy nền.
 
-- **Chat thường trên dashboard hay Telegram**: thẻ MAIN của Thứ tự dùng, hết lượt thì xuống Dự phòng 1, 2... (hoặc model ghim riêng cho phiên web, hay cho đúng cuộc trò chuyện Telegram đã gõ `/model`).
-- **Chat với một trợ lý ở trang Cộng sự**: model của trợ lý đó; để **Mặc định** thì dùng model chính.
+- **Chat thường trên dashboard hay Telegram**: thẻ MAIN của Dùng theo thứ tự, hết lượt thì xuống Thay thế 1, 2... (hoặc model ghim riêng cho phiên web, hay cho đúng cuộc trò chuyện Telegram đã gõ `/model`).
+- **Chat với một trợ lý ở trang Trợ lý**: model của trợ lý đó; để **Mặc định** thì dùng model chính.
 - **Chatbot trả lời khách bên ngoài**: model của trợ lý mà bot trỏ tới; để **Mặc định** thì dùng model chính.
-- **Một bước trong quy trình (workflow)**: model của trợ lý ở bước đó; để **Mặc định** thì dùng **model việc nền**.
+- **Một bước trong quy trình (workflow)**: model của trợ lý ở bước đó; để **Mặc định** thì dùng **model chạy ngầm**.
 - **Loop, việc Kanban, nhắc hẹn, tự học, tiêu hoá nguồn**: model việc nền.
 
 Nhà mà trợ lý đã chọn bị gỡ key thì Naota lùi về model chính, chứ không để trợ lý hay bot câm luôn.
 
-Ô **Model** trong Cài đặt trợ lý dùng đúng bảng chọn của thanh model dưới khung chat: gõ để tìm, và nhà chưa có API key vẫn hiện kèm ổ khoá, bấm vào là sang trang Models để mở. (Riêng bảng chọn ở khung chat thì nay chỉ có nhà đã kết nối.)
+Ô **Model** trong tab Thiết lập của trợ lý dùng đúng bảng chọn của thanh model dưới khung chat: gõ để tìm, và nhà chưa có API key vẫn hiện kèm ổ khoá, bấm vào là sang trang Models để mở. (Riêng bảng chọn ở khung chat thì nay chỉ có nhà đã kết nối.)
 
 ### F. Mức suy nghĩ (Effort)
 
 Tăng mức này để model nghĩ kỹ hơn trước khi trả lời: chính xác hơn, nhưng chậm hơn và tốn token hơn.
 
-1. Trên thẻ nhà cung cấp trong **◆ Thứ tự dùng**, bấm chip **Effort** (việc nền thì bấm chip Effort trong khối **◆ Model việc nền**).
-2. Kéo thanh trượt về một nấc: **Off**, **Light**, **Medium**, **High**, **Extra** hoặc **Ultra**.
+1. Trên thẻ nhà cung cấp trong **◆ Dùng theo thứ tự**, bấm chip **Mức nghĩ** (việc nền thì bấm chip Mức nghĩ trong khối **◆ Model chạy ngầm**).
+2. Kéo thanh trượt về một nấc: **Không nghĩ**, **Nhẹ**, **Vừa**, **Kỹ**, **Rất kỹ** hoặc **Kỹ nhất**.
 
-Mỗi thẻ nhớ mức riêng đi cùng model của nó. Effort của thẻ MAIN là mức trên chip Effort ở khung chat, đổi ở chỗ này thì chỗ kia đổi theo. Trợ lý (agent) nào có mức riêng thì giữ mức của nó.
+Mỗi thẻ nhớ mức riêng đi cùng model của nó. Mức nghĩ của thẻ MAIN là mức trên chip Mức nghĩ ở khung chat, đổi ở chỗ này thì chỗ kia đổi theo. Trợ lý (agent) nào có mức riêng thì giữ mức của nó.
 
-**Mặc định là High**: thẻ mới nối vào, chat chính, việc nền, Naota Core và trợ lý chưa chọn mức đều chạy High. Trước đó mặc định là Off (trợ lý là Medium), nên nhiều người chưa từng mở chip này nhận câu trả lời kém. Lần cập nhật đó nâng một lần mọi mức Off đang lưu lên High; sau đó bạn chọn lại Off thì Naota giữ nguyên. Model không có mức suy nghĩ thì vẫn chạy như Off.
+**Mặc định là Kỹ**: thẻ mới nối vào, chat chính, việc nền, Naota Core và trợ lý chưa chọn mức đều chạy Kỹ. Trước đó mặc định là Không nghĩ (trợ lý là Vừa), nên nhiều người chưa từng mở chip này nhận câu trả lời kém. Lần cập nhật đó nâng một lần mọi mức Không nghĩ đang lưu lên Kỹ; sau đó bạn chọn lại Không nghĩ thì Naota giữ nguyên. Model không có mức suy nghĩ thì vẫn chạy như Không nghĩ.
 
 > **Ô Suy nghĩ chung đã bỏ.** Trước đây khối **◆ Suy nghĩ** có 4 nút Tắt, Thấp, Vừa, Cao áp cho mọi engine một lúc. Nay mỗi nhà một mức, nên đổi MAIN sang nhà khác không còn kéo theo một mức không hợp với model mới.
 
 Mấy điều nên biết:
 
-- **Off** nghĩa là không gửi tham số suy nghĩ. Model bắt buộc phải nghĩ thì tự chạy mức mặc định của nó; model không có phần suy nghĩ thì chạy như Off.
+- **Không nghĩ** nghĩa là không gửi tham số suy nghĩ. Model bắt buộc phải nghĩ thì tự chạy mức mặc định của nó; model không có phần suy nghĩ thì chạy như Không nghĩ.
 - Model không có đúng nấc bạn chọn thì chạy **nấc gần nhất** nó có (cách đều thì lấy nấc thấp hơn). Lựa chọn đã lưu không bị sửa, nên đổi lại model cũ là về đúng mức cũ.
 
 Mức này áp khác nhau tuỳ engine:
@@ -416,21 +416,21 @@ Mức này áp khác nhau tuỳ engine:
 - **Gemini**: chỉ có tác dụng với model 2.5 trở lên (và model có chữ "thinking"). Model cũ hơn thì Naota không gửi tham số này, tránh bị lỗi.
 - **Claude Code**: chèn gợi ý suy nghĩ vào câu hỏi (từ mức think tới ultrathink, sâu dần).
 
-### G. Local Model: Ollama chạy trên máy bạn hoặc trên VPS
+### G. Model trên máy: Ollama chạy trên máy bạn hoặc trên VPS
 
-Tab **Local Model** (cạnh tab Cloud Model trên trang Models) nối Naota với một Ollama do bạn tự chạy: model mã nguồn mở, chạy không cần mạng, không tốn lượt. Trong ô chọn model nó tên là **Ollama (Local)**, khác với **Ollama Cloud** ở tab Cloud (bản trả phí qua ollama.com).
+Tab **Model trên máy** (cạnh tab Model trên mạng trên trang Models) nối Naota với một Ollama do bạn tự chạy: model mã nguồn mở, chạy không cần mạng, không tốn lượt. Trong ô chọn model nó tên là **Ollama (Local)**, khác với **Ollama Cloud** ở tab Model trên mạng (bản trả phí qua ollama.com).
 
-**Naota chạy thẳng trên máy (Windows, Mac, Linux):** cài Ollama bằng lệnh có sẵn trên tab, bấm Kết nối với địa chỉ `http://127.0.0.1:11434` đã điền sẵn. Xong.
+**Naota chạy thẳng trên máy (Windows, Mac, Linux):** cài Ollama bằng lệnh có sẵn trên tab, bấm Nối vào với địa chỉ `http://127.0.0.1:11434` đã điền sẵn. Xong.
 
 **Naota chạy trong Docker hay VPS:** ba bước, làm qua SSH trên máy chủ thật, không phải terminal trong Naota (terminal đó nằm trong container, không có quyền root, và mọi thứ cài vào đó mất sạch ở lần cập nhật kế).
 
 1. Trên máy chủ, cài Ollama bằng `curl -fsSL https://ollama.com/install.sh | sh`.
-2. Cho Ollama nghe ở địa chỉ cầu nối Docker. Tab Local đã dò sẵn địa chỉ và sinh sẵn lệnh, chỉ cần chép. Lệnh đó ghi một file override cho systemd với `OLLAMA_HOST=<địa chỉ cầu nối>:11434` rồi restart. Gắn vào đúng địa chỉ này thì chỉ container trên máy đó gọi được, không lộ ra Internet, không cần tường lửa. Chỉ khi Naota không dò ra địa chỉ thì lệnh mới lùi về `0.0.0.0`; lúc đó bắt buộc chặn cổng 11434 ở tường lửa, vì Ollama không có mật khẩu.
-3. Địa chỉ đã điền sẵn, chỉ việc bấm **Kết nối**.
+2. Cho Ollama nghe ở địa chỉ cầu nối Docker. Tab Model trên máy đã dò sẵn địa chỉ và sinh sẵn lệnh, chỉ cần chép. Lệnh đó ghi một file override cho systemd với `OLLAMA_HOST=<địa chỉ cầu nối>:11434` rồi restart. Gắn vào đúng địa chỉ này thì chỉ container trên máy đó gọi được, không lộ ra Internet, không cần tường lửa. Chỉ khi Naota không dò ra địa chỉ thì lệnh mới lùi về `0.0.0.0`; lúc đó bắt buộc chặn cổng 11434 ở tường lửa, vì Ollama không có mật khẩu.
+3. Địa chỉ đã điền sẵn, chỉ việc bấm **Nối vào**.
 
 Làm đủ ba bước mà không nối được? Trên máy chủ chạy `ss -ltnp | grep 11434`: không ra dòng nào là Ollama chưa chạy (`systemctl status ollama`); ra dòng có `127.0.0.1` là bước 2 chưa ăn.
 
-**Chọn model:** phần Khuyến nghị xếp theo cấu hình máy. Máy không có GPU (VPS phổ thông) thì ưu tiên bản **instruct** (ví dụ `qwen3:4b-instruct`): trả lời thẳng. Các bản suy nghĩ dài (qwen3 thường, deepseek-r1) trên CPU có thể mất nhiều phút chỉ để "nghĩ" trước khi ra chữ đầu tiên, tab có ghi rõ ở từng thẻ. Tải xong thì bấm **Dùng làm model chính** ngay trong danh sách đã cài: thẻ **Ollama (Local)** lên đầu Thứ tự dùng thành MAIN, và ô chọn model dưới khung chat đổi theo luôn.
+**Chọn model:** phần **Nên dùng cho máy này** xếp theo cấu hình máy. Máy không có GPU (VPS phổ thông) thì ưu tiên bản **instruct** (ví dụ `qwen3:4b-instruct`): trả lời thẳng. Các bản suy nghĩ dài (qwen3 thường, deepseek-r1) trên CPU có thể mất nhiều phút chỉ để "nghĩ" trước khi ra chữ đầu tiên, tab có ghi rõ ở từng thẻ. Tải xong thì bấm **Đặt làm model chính** ngay trong danh sách đã cài: thẻ **Ollama (Local)** lên đầu Dùng theo thứ tự thành MAIN, và ô chọn model dưới khung chat đổi theo luôn.
 
 ## Bên dưới engine Claude là gì
 
@@ -444,14 +444,14 @@ Engine Claude của Naota chạy **chỉ qua Claude Agent SDK** (bộ thư việ
 Đây là chỗ dễ nhầm nhất:
 
 - **MAIN là Claude Code**: mạnh nhất. Đọc ghi file trực tiếp, chạy lệnh máy, gọi MCP, skill gốc, loop tự động, nối lại phiên. Đây là chế độ dùng hết sức NAOTA.
-- **MAIN là ChatGPT OAuth (Codex)**: gọi được mọi kết nối (hub tự đưa sang Codex, kể cả kết nối trên máy như Zalo), có tool file của Codex, và dùng skill qua router (Naota đưa danh sách skill vào system prompt cùng tool `naota_use_skill`; Codex chạy với thư mục làm việc là brain nên đọc thẳng `skills/<slug>/SKILL.md`). Codex còn nạp kho MCP GỐC của chính nó (server bạn tự thêm bằng `codex mcp add`, xem trong khối gập "◆ Kết nối sẵn của Claude Code và Codex" ở trang Kết nối), giống cách engine Claude dùng MCP gốc của Claude Code.
+- **MAIN là ChatGPT OAuth (Codex)**: gọi được mọi kết nối (hub tự đưa sang Codex, kể cả kết nối trên máy như Zalo), có tool file của Codex, và dùng skill qua router (Naota đưa danh sách skill vào system prompt cùng tool `naota_use_skill`; Codex chạy với thư mục làm việc là brain nên đọc thẳng `skills/<slug>/SKILL.md`). Codex còn nạp kho MCP GỐC của chính nó (server bạn tự thêm bằng `codex mcp add`, xem trong khối gập "◆ Kết nối sẵn của Claude Code và Codex" ở trang Kết nối dữ liệu), giống cách engine Claude dùng MCP gốc của Claude Code.
 - **MAIN là OpenRouter, OpenAI (API), Anthropic (API) hay Gemini**: từ bản 0.9 cả bốn gọi được các kết nối qua vòng gọi tool, có tool đọc ghi file trong vault và bật skill (`naota_use_skill`). **Việc nền cũng chạy được bằng các nhà này** (xem mục E). Chỗ còn khác so với Claude Code: không có tool chạy lệnh máy (Bash), không có WebFetch, và không nối lại được phiên CLI.
 
 Tóm lại: muốn Naota "làm việc" trọn vẹn nhất thì để thẻ **Claude Code** trên cùng (MAIN). Chuyển sang nhà API khi bạn muốn thử một model cụ thể của hãng khác, hay muốn đẩy việc nền sang gói rẻ hơn cho đỡ hạn mức Claude.
 
 ## Tiết kiệm token, áp cả cho gói thuê bao
 
-Khối **Chế độ tiết kiệm token** ở đầu trang **Mức dùng** (nhóm Hệ thống) cho Naota gửi ít chữ hơn mỗi lượt: chỉ nạp phần bộ nhớ liên quan tới câu hỏi, chỉ nạp skill khi cần thay vì kể hết.
+Khối **Chế độ tiết kiệm token** ở đầu tab **Đã dùng bao nhiêu** của trang **Tuỳ chỉnh** cho Naota gửi ít chữ hơn mỗi lượt: chỉ nạp phần bộ nhớ liên quan tới câu hỏi, chỉ nạp skill khi cần thay vì kể hết.
 
 Nó chạy được cho **cả ba loại bộ não**, không riêng loại dùng API key:
 
@@ -461,15 +461,15 @@ Nó chạy được cho **cả ba loại bộ não**, không riêng loại dùng
 
 Mở trang là thấy ngay khối **Bộ não đang dùng**: nó cho biết bộ não hiện tại thuộc loại nào, đang được bao nhiêu mảng tiết kiệm, và mảng nào không áp cho nó kèm lý do. Có mảng cố ý chỉ chạy với bộ não dùng API key, ví dụ phần gửi lại lịch sử hội thoại, vì Claude Code và Codex vốn tự nhớ mạch hội thoại, gửi thêm là gửi hai lần.
 
-**Gói thuê bao hết lượt** thì chat đi theo **Thứ tự dùng** bạn đã xếp: MAIN hết lượt thì lượt đó chạy thẻ Dự phòng 1 (với model và Effort của thẻ đó), rồi Dự phòng 2... Thẻ gói có nhiều tài khoản thì dùng hết tài khoản của nó trước khi chuyển (xem mục D1). Naota chỉ chuyển sang những nhà **chính bạn đã kết nối và xếp vào đó**, vì chuyển là tiêu hạn mức của tài khoản khác, có khi tốn tiền thật. Muốn một nhà không bao giờ được dùng thay thì ngắt nó, hoặc với nhà API thì **Tắt** các key của nó. Chuyển như vậy không sửa gì đã lưu: lượt sau Naota lại thử MAIN trước. Không còn thẻ nào chạy được thì Naota nói bằng tiếng Việt: gói nào hết lượt và còn chừng bao lâu. Loại hạn mức này đếm **lượt dùng theo giờ** chứ không đếm độ dài, nên rút ngắn câu hỏi không giúp gì.
+**Gói thuê bao hết lượt** thì chat đi theo **Dùng theo thứ tự** bạn đã xếp: MAIN hết lượt thì lượt đó chạy thẻ Thay thế 1 (với model và Mức nghĩ của thẻ đó), rồi Thay thế 2... Thẻ gói có nhiều tài khoản thì dùng hết tài khoản của nó trước khi chuyển (xem mục D1). Naota chỉ chuyển sang những nhà **chính bạn đã kết nối và xếp vào đó**, vì chuyển là tiêu hạn mức của tài khoản khác, có khi tốn tiền thật. Muốn một nhà không bao giờ được dùng thay thì ngắt nó, hoặc với nhà API thì **Tắt đi** các key của nó. Chuyển như vậy không sửa gì đã lưu: lượt sau Naota lại thử MAIN trước. Không còn thẻ nào chạy được thì Naota nói bằng tiếng Việt: gói nào hết lượt và còn chừng bao lâu. Loại hạn mức này đếm **lượt dùng theo giờ** chứ không đếm độ dài, nên rút ngắn câu hỏi không giúp gì.
 
-Khi nhà cung cấp cho biết **giờ mở lại**, dưới câu báo có thẻ **"Tự chạy lại lúc HH:MM"**: tới giờ Naota tự hỏi lại đúng câu đó và trả lời vào cùng hội thoại, dù tab đã đóng hay điện thoại tắt màn hình (việc nằm ở máy chủ). Trên thẻ có ô **"Tự tiếp tục khi hạn mức reset"** (tắt thì chỉ nhắc giờ, không tự chạy; lựa chọn được nhớ cho lần sau) và nút **"Chạy lại ngay"**. Gửi tin mới trong lúc chờ là lịch tự huỷ. Naota chỉ hẹn khi biết giờ, tối đa 3 lần cho một câu hỏi, và không hẹn xa quá một ngày; khởi động lại máy chủ thì lịch đang chờ mất, nhưng câu báo hết lượt vẫn còn trong hội thoại để bạn bấm "Gửi lại".
+Khi nhà cung cấp cho biết **giờ mở lại**, dưới câu báo có thẻ **"Hẹn chạy lại lúc HH:MM"**: tới giờ Naota tự hỏi lại đúng câu đó và trả lời vào cùng hội thoại, dù tab đã đóng hay điện thoại tắt màn hình (việc nằm ở máy chủ). Trên thẻ có ô **"Có lượt dùng lại thì tự làm tiếp"** (tắt thì chỉ nhắc giờ, không tự chạy; lựa chọn được nhớ cho lần sau) và nút **"Chạy lại liền"**. Gửi tin mới trong lúc chờ là lịch tự huỷ. Naota chỉ hẹn khi biết giờ, tối đa 3 lần cho một câu hỏi, và không hẹn xa quá một ngày; khởi động lại máy chủ thì lịch đang chờ mất, nhưng câu báo hết lượt vẫn còn trong hội thoại để bạn bấm "Gửi lại".
 
 ## Đổi model nhanh
 
-Trên trang Models: kéo thẻ nhà bạn muốn lên đầu **Thứ tự dùng** (hoặc bấm **⇅ Đảo**) và chọn model bằng chip model trên thẻ đó. Thẻ trên cùng thành MAIN ngay. Khối **◆ Model việc nền** có nút **Đổi model ▾** riêng (mở bảng **MODEL VIỆC NỀN**), còn chip **Effort** trên từng thẻ có hiệu lực ngay khi chọn.
+Trên trang Models: kéo thẻ nhà bạn muốn lên đầu **Dùng theo thứ tự** (hoặc bấm **⇅ Đổi chỗ**) và chọn model bằng chip model trên thẻ đó. Thẻ trên cùng thành MAIN ngay. Khối **◆ Model chạy ngầm** có nút **Thay model ▾** riêng (mở bảng **MODEL CHẠY NGẦM**), còn chip **Mức nghĩ** trên từng thẻ có hiệu lực ngay khi chọn.
 
-Không mở trang Models cũng được: chọn model ở chip model dưới khung chat. Chọn model của nhà khác thì thẻ nhà đó tự lên đầu Thứ tự dùng.
+Không mở trang Models cũng được: chọn model ở chip model dưới khung chat. Chọn model của nhà khác thì thẻ nhà đó tự lên đầu Dùng theo thứ tự.
 
 ## Đổi model giữa một cuộc trò chuyện
 
@@ -486,76 +486,76 @@ Trước đây có lỗi ở đúng chỗ này: chỉ mạch của ChatGPT/Codex
 
 ## Tra nhanh nút và trạng thái
 
-Thứ tự dùng:
+Dùng theo thứ tự:
 
-- **MAIN** (thẻ trên cùng): nhà này đang là model chính của chat.
-- **Dự phòng 1**, **Dự phòng 2**... (các thẻ sau): thứ tự chat chuyển xuống khi thẻ trên hết lượt.
-- **ĐANG DÙNG** (xanh, trên thẻ dự phòng): chat đang chạy tạm trên thẻ này vì thẻ trên không chạy được.
-- **⇅ Đảo** (giữa hai thẻ): đổi chỗ hai thẻ đó.
+- **Chính** (MAIN, thẻ trên cùng): nhà này đang là model chính của chat.
+- **Thay thế 1**, **Thay thế 2**... (các thẻ sau): thứ tự chat chuyển xuống khi thẻ trên hết lượt.
+- **ĐANG CHẠY** (xanh, trên thẻ dự phòng): chat đang chạy tạm trên thẻ này vì thẻ trên không chạy được.
+- **⇅ Đổi chỗ** (giữa hai thẻ): đổi chỗ hai thẻ đó.
 - Nút 6 chấm (đầu thẻ, trên điện thoại): giữ để kéo thẻ hoặc kéo dòng key.
-- Chip model và chip **Effort** (trên từng thẻ): chọn model (dòng **mặc định** là model mặc định của nhà), chọn mức suy nghĩ của thẻ đó.
-- **● Đã kết nối** / **○ Chưa kết nối** (thẻ nhà cung cấp): trạng thái, kèm số model dùng được (nhà nhiều key ghi thêm kiểu "2/2 key dùng được").
-- **＋ Kết nối thêm nhà cung cấp (N)** (cuối trang): hiện N nhà chưa kết nối để đăng nhập hay dán key.
+- Chip model và chip **Mức nghĩ** (trên từng thẻ): chọn model (dòng **theo mặc định** là model mặc định của nhà), chọn mức suy nghĩ của thẻ đó.
+- **● Kết nối xong** / **○ Chưa nối** (thẻ nhà cung cấp): trạng thái, kèm số model dùng được (nhà nhiều key ghi thêm kiểu "2/2 key còn dùng được").
+- **Thêm nhà cung cấp khác** (cuối trang): hiện các nhà chưa kết nối để đăng nhập hay dán key.
 
 Key của nhà API:
 
-- **Sẵn sàng** / **Đã tắt** / **Hết lượt, mở lại HH:MM**: trạng thái của từng key.
-- **Chat đang dùng** (xanh) / **Việc nền đang dùng** (tím): key đang gánh chat hay việc nền lúc này.
-- **⋯** (cuối dòng key): Tắt / Bật, Đổi key, Gỡ.
-- **＋ Thêm key**: thêm một key có tên, vào cuối danh sách.
-- **Kết nối** (thẻ nhà API chưa kết nối): lưu key đầu tiên, nhà đó vào cuối Thứ tự dùng.
-- **Lưu** / **Ngắt** (thẻ OpenAI Compatible, Anthropic Compatible): lưu địa chỉ, key, model; hoặc xoá hết và rời Thứ tự dùng.
+- **Dùng được ngay** / **Đang nghỉ** / **Đã hết lượt, HH:MM mở lại**: trạng thái của từng key.
+- **Chat dùng cái này** (xanh) / **Việc nền dùng key này** (tím): key đang gánh chat hay việc nền lúc này.
+- **⋯** (cuối dòng key): Tắt đi / Mở lên, Thay key, Bỏ đi.
+- **＋ Thêm một key**: thêm một key có tên, vào cuối danh sách.
+- **Nối vào** (thẻ nhà API chưa kết nối): lưu key đầu tiên, nhà đó vào cuối Dùng theo thứ tự.
+- **Lưu lại** / **Gỡ** (thẻ OpenAI Compatible, Anthropic Compatible): lưu địa chỉ, key, model; hoặc xoá hết và rời Dùng theo thứ tự.
 
 Tài khoản của thẻ gói:
 
-- **＋ Thêm tài khoản** (thẻ ChatGPT, Grok Build, Claude Code đã đăng nhập): thêm một tài khoản nữa cho cùng gói (xem mục D1).
-- **Lấy link đăng nhập** (ô thêm tài khoản): lấy link (ChatGPT, Grok kèm mã) để đăng nhập tài khoản cần thêm; Claude Code thì dán mã rồi bấm **Xác nhận**.
-- Danh sách **Tài khoản** (thẻ gói có từ 2 tài khoản): dùng lần lượt từ trên xuống; trạng thái **Đã đăng nhập** / **Chưa đăng nhập** / **Đã tắt** / **Hết lượt, mở lại HH:MM**; **⋯** để Tắt / Bật, Đăng nhập lại, Gỡ.
+- **＋ Thêm một tài khoản** (thẻ ChatGPT, Grok Build, Claude Code đã đăng nhập): thêm một tài khoản nữa cho cùng gói (xem mục D1).
+- **Tạo link đăng nhập** (ô thêm tài khoản): lấy link (ChatGPT, Grok kèm mã) để đăng nhập tài khoản cần thêm; Claude Code thì dán mã rồi bấm **Đồng ý**.
+- Danh sách **Các tài khoản** (thẻ gói có từ 2 tài khoản): dùng lần lượt từ trên xuống; trạng thái **Đã vào tài khoản** / **Chưa vào tài khoản** / **Đang nghỉ** / **Đã hết lượt, HH:MM mở lại**; **⋯** để Tắt đi / Mở lên, Vào lại tài khoản, Bỏ đi.
 
 Thẻ Claude Code:
 
-- **○ Chưa đăng nhập**: Claude Code chưa được kết nối trên máy này.
-- **○ Chưa cài Claude Code**: máy chạy Naota chưa có lệnh `claude`, làm theo khung hướng dẫn cài trên thẻ.
-- **Kết nối Claude** (chưa kết nối): bước 1 đăng nhập claude.ai đầy đủ (mang theo kết nối claude.ai), bước 2 lấy token dài hạn dùng 1 năm để dự phòng. Mac chỉ có phần token, Windows chỉ có bước 1. Claude Code cũ hơn 2.1.126 thì Naota cập nhật trước.
-- **Dùng token thay** (khi bước 1 hỏng): bỏ qua đăng nhập claude.ai, lấy token dài hạn (chạy được, chỉ thiếu kết nối claude.ai).
-- **Lấy token dự phòng** / **Để sau** (đã đăng nhập, chưa có token): lấy token dài hạn dự phòng cho phiên đăng nhập; Để sau là bỏ qua bước này, thẻ hiện dòng vàng nhắc.
-- **Xác nhận mã** (sau khi bấm Kết nối Claude): gửi mã trang claude.ai đưa cho bạn.
-- **Dán token** / **Lưu token**: dán token làm bằng `claude setup-token` ở chỗ khác (bắt đầu bằng `sk-ant-oat01-`) rồi lưu.
-- **Token ••••** (đã kết nối bằng token): đang chạy bằng token dài hạn, kèm ngày hết hạn và số ngày còn lại.
-- **Lấy token mới** (đã kết nối bằng token): đăng nhập claude.ai thêm một lần để có token mới, dùng thêm 1 năm.
-- **Chuyển sang token dài hạn** (máy còn đăng nhập kiểu cũ): lấy token dài hạn thay cho phiên đăng nhập cũ có thể hết hạn giữa chừng.
-- **Ngắt**: ngắt kết nối, Naota quên luôn token.
-- **↻ Kiểm tra lại** (chỉ khi chưa kết nối): hỏi lại trạng thái kết nối.
+- **○ Chưa vào tài khoản**: Claude Code chưa được kết nối trên máy này.
+- **○ Máy chưa có Claude Code**: máy chạy Naota chưa có lệnh `claude`, làm theo khung hướng dẫn cài trên thẻ.
+- **Nối Claude** (chưa kết nối): bước 1 đăng nhập claude.ai đầy đủ (mang theo kết nối claude.ai), bước 2 lấy token dài hạn dùng 1 năm để dự phòng. Mac chỉ có phần token, Windows chỉ có bước 1. Claude Code cũ hơn 2.1.126 thì Naota cập nhật trước.
+- **Chuyển qua dùng token** (khi bước 1 hỏng): bỏ qua đăng nhập claude.ai, lấy token dài hạn (chạy được, chỉ thiếu kết nối claude.ai).
+- **Lấy token phụ** / **Lúc khác** (đã đăng nhập, chưa có token): lấy token dài hạn dự phòng cho phiên đăng nhập; Lúc khác là bỏ qua bước này, thẻ hiện dòng vàng nhắc.
+- **Gửi mã** (sau khi bấm Nối Claude): gửi mã trang claude.ai đưa cho bạn.
+- **Dán mã token** / **Lưu mã token**: dán token làm bằng `claude setup-token` ở chỗ khác (bắt đầu bằng `sk-ant-oat01-`) rồi lưu.
+- **Mã ••••** (đã kết nối bằng token): đang chạy bằng token dài hạn, kèm ngày hết hạn và số ngày còn lại.
+- **Làm token mới** (đã kết nối bằng token): đăng nhập claude.ai thêm một lần để có token mới, dùng thêm 1 năm.
+- **Đổi sang token dùng lâu** (máy còn đăng nhập kiểu cũ): lấy token dài hạn thay cho phiên đăng nhập cũ có thể hết hạn giữa chừng.
+- **Gỡ**: ngắt kết nối, Naota quên luôn token.
+- **↻ Kiểm lại** (chỉ khi chưa kết nối): hỏi lại trạng thái kết nối.
 
 Thẻ ChatGPT và việc nền:
 
-- **Đăng nhập ChatGPT** (thẻ OpenAI OAuth): đăng nhập bằng mã device code.
-- **Qua trình duyệt** (thẻ OpenAI OAuth): đường dự phòng khi workspace chặn device code.
-- **Đổi model ▾** (Model việc nền): mở bảng chọn model việc nền (**MODEL VIỆC NỀN** trên máy tính, danh sách kiểu khung chat trên điện thoại).
+- **Đăng nhập bằng ChatGPT** (thẻ OpenAI OAuth): đăng nhập bằng mã device code.
+- **Dùng trình duyệt** (thẻ OpenAI OAuth): đường dự phòng khi workspace chặn device code.
+- **Thay model ▾** (Model chạy ngầm): mở bảng chọn model việc nền (**MODEL CHẠY NGẦM** trên máy tính, danh sách kiểu khung chat trên điện thoại).
 
 ## Mấy mẹo nhỏ
 
 - Chỉ cần Naota nhớ và làm việc trơn tru thì cứ để thẻ Claude Code trên cùng (MAIN). Các nhà khác dành cho nhu cầu riêng.
 - Xếp ít nhất một thẻ dự phòng dưới MAIN (ví dụ một nhà API key) để gói chính hết lượt thì chat vẫn chạy tiếp, không phải đứng chờ.
-- Có nhiều API key cho cùng một nhà thì thêm hết vào thẻ đó bằng **＋ Thêm key**: Naota tự dùng lần lượt, key nào nghỉ thì bỏ qua.
-- Có hơn một tài khoản ChatGPT, Grok hay Claude thì thêm vào thẻ đó bằng **＋ Thêm tài khoản** (xem mục D1): tài khoản trên hết lượt thì tài khoản dưới chạy tiếp, chưa phải sang nhà khác. Đọc kỹ dòng cảnh báo về nguy cơ bị khoá trước khi thêm.
-- Đặt **Model việc nền** là model rẻ để loop, việc Kanban, nhắc hẹn, tự học và tiêu hoá nguồn không ăn hết hạn mức của gói chính. Muốn biết chỗ nào đốt nhiều nhất thì xem [Mức dùng: token & chi phí](23-muc-dung-token.md).
-- Kéo chip **Effort** lên Medium hay High khi hỏi việc khó (phân tích, chiến lược); để Off hay Light khi chỉ hỏi nhanh cho đỡ chờ.
+- Có nhiều API key cho cùng một nhà thì thêm hết vào thẻ đó bằng **＋ Thêm một key**: Naota tự dùng lần lượt, key nào nghỉ thì bỏ qua.
+- Có hơn một tài khoản ChatGPT, Grok hay Claude thì thêm vào thẻ đó bằng **＋ Thêm một tài khoản** (xem mục D1): tài khoản trên hết lượt thì tài khoản dưới chạy tiếp, chưa phải sang nhà khác. Đọc kỹ dòng cảnh báo về nguy cơ bị khoá trước khi thêm.
+- Đặt **Model chạy ngầm** là model rẻ để loop, việc Kanban, nhắc hẹn, tự học và tiêu hoá nguồn không ăn hết hạn mức của gói chính. Muốn biết chỗ nào đốt nhiều nhất thì xem [Mức dùng: token & chi phí](23-muc-dung-token.md).
+- Kéo chip **Mức nghĩ** lên Vừa hay Kỹ khi hỏi việc khó (phân tích, chiến lược); để Không nghĩ hay Nhẹ khi chỉ hỏi nhanh cho đỡ chờ.
 - OpenRouter tiện khi muốn thử nhiều model của nhiều hãng chỉ với một key.
 - Muốn ChatGPT gọi được công cụ bán hàng của bạn: gắn kết nối ở trang [Kết nối & số liệu kinh doanh](09-mcp-va-so-lieu.md) trước, Naota sẽ tự đưa sang Codex.
 
 ## Khi gặp trục trặc
 
-- **Thẻ Claude Code báo "Claude CLI chưa cài"**: máy chưa cài Claude Code CLI. Engine Claude bắt buộc phải có nó (SDK gọi chính CLI này bên dưới). Cài xong bấm **↻ Kiểm tra lại**. Xem [Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md).
-- **Đăng nhập ChatGPT không ra mã, hoặc báo lỗi ngay**: có thể workspace của bạn đã chặn device code. Dùng nút **Qua trình duyệt** ở mục B.
-- **Đăng nhập ChatGPT báo "Hết hạn, thử lại."**: Naota chờ chừng 16 phút rồi bỏ cuộc. Bấm **Đăng nhập ChatGPT** lại để lấy mã mới.
-- **Bấm chip model mà danh sách trống**: nhà đó chưa trả được danh sách model, hoặc chưa có model nào. Bấm **Kiểm tra lại** hay kết nối lại nhà đó, hoặc thêm model vào `settings.json` (mục `model.catalog`). Xem [Cấu hình .env](16-cau-hinh-env.md).
-- **Thứ tự dùng thiếu một nhà**: nhà đó chưa được kết nối (hoặc Claude Code chưa đăng nhập). Bấm **＋ Kết nối thêm nhà cung cấp** ở cuối trang.
+- **Thẻ Claude Code báo "Claude CLI chưa cài"**: máy chưa cài Claude Code CLI. Engine Claude bắt buộc phải có nó (SDK gọi chính CLI này bên dưới). Cài xong bấm **↻ Kiểm lại**. Xem [Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md).
+- **Đăng nhập ChatGPT không ra mã, hoặc báo lỗi ngay**: có thể workspace của bạn đã chặn device code. Dùng nút **Dùng trình duyệt** ở mục B.
+- **Đăng nhập ChatGPT báo "Đã hết hạn, bạn thử lại."**: Naota chờ chừng 16 phút rồi bỏ cuộc. Bấm **Đăng nhập bằng ChatGPT** lại để lấy mã mới.
+- **Bấm chip model mà danh sách trống**: nhà đó chưa trả được danh sách model, hoặc chưa có model nào. Bấm **Kiểm lại** hay kết nối lại nhà đó, hoặc thêm model vào `settings.json` (mục `model.catalog`). Xem [Cấu hình .env](16-cau-hinh-env.md).
+- **Dùng theo thứ tự thiếu một nhà**: nhà đó chưa được kết nối (hoặc Claude Code chưa đăng nhập). Bấm **Thêm nhà cung cấp khác** ở cuối trang.
 - **Model trả về rỗng**: thử lại hoặc chọn model khác bằng chip model trên thẻ MAIN. Với Anthropic API, câu báo còn kèm lý do (ví dụ hết max_tokens: nhắn "tiếp tục" để model viết tiếp).
-- **Trang Kết nối hiện dòng vàng "⚠ Main Model đang là ... - chưa hỗ trợ gọi công cụ. Đổi ở trang Models."**: **không nhà có sẵn nào** làm hiện dòng này nữa. Trước đó Google Gemini bị sót khỏi danh sách nên báo nhầm, dù bên dưới vẫn chạy MCP qua hub bình thường. Dòng vàng nay chỉ để chặn nhà lạ. Sáu nhà Claude Code, OpenRouter, OpenAI, Anthropic API, Gemini và Groq hiện thẻ XANH; riêng ChatGPT OAuth có thẻ xanh riêng nói rõ nó chạy qua Codex CLI.
+- **Trang Kết nối dữ liệu hiện dòng vàng "⚠ Model chính hiện là ... - model này không gọi tool được. Sửa ở trang Chọn Models."**: **không nhà có sẵn nào** làm hiện dòng này nữa. Trước đó Google Gemini bị sót khỏi danh sách nên báo nhầm, dù bên dưới vẫn chạy MCP qua hub bình thường. Dòng vàng nay chỉ để chặn nhà lạ. Sáu nhà Claude Code, OpenRouter, OpenAI, Anthropic API, Gemini và Groq hiện thẻ XANH; riêng ChatGPT OAuth có thẻ xanh riêng nói rõ nó chạy qua Codex CLI.
 - **Banner đỏ "⚠ Bộ não claude mất đăng nhập" trên máy chưa từng cài Claude**: đã sửa. Đèn báo não giữ trạng thái trong RAM và không ai dọn, nên đèn đỏ bật hồi Claude còn là Main Model cứ treo mãi sau khi bạn đổi sang OpenRouter. Nay đèn chỉ tính những bộ não bạn THẬT SỰ chọn (Main Model, và model việc nền khi có đặt rõ nhà cung cấp), và tự tắt ngay khi bạn đổi sang nhà khác, không phải chờ vòng quét 10 phút.
-- **Bấm Ngắt (hay gỡ key cuối) của nhà đang là MAIN**: nhà đó rời Thứ tự dùng và thẻ kế lên làm MAIN để chat không bị đứt. Đây là cố ý, không phải lỗi.
-- **Chat trả lời bằng một nhà khác MAIN**: MAIN đang hết lượt (hoặc mọi key của nó đang nghỉ), nên lượt đó chạy thẻ dự phòng, và thẻ đó có nhãn **ĐANG DÙNG**. Lượt sau Naota lại thử MAIN trước.
+- **Bấm Gỡ (hay gỡ key cuối) của nhà đang là MAIN**: nhà đó rời Dùng theo thứ tự và thẻ kế lên làm MAIN để chat không bị đứt. Đây là cố ý, không phải lỗi.
+- **Chat trả lời bằng một nhà khác MAIN**: MAIN đang hết lượt (hoặc mọi key của nó đang nghỉ), nên lượt đó chạy thẻ dự phòng, và thẻ đó có nhãn **ĐANG CHẠY**. Lượt sau Naota lại thử MAIN trước.
 - **ChatGPT OAuth báo chưa cài Codex CLI**: kênh này cần Codex CLI trên máy. Hai engine CLI npm (Claude Code, Codex) đều được cài sẵn lúc cài Naota (bản Docker, `install.sh` lẫn `setup.bat`), nên báo thiếu thường là do bản cài cũ: **cập nhật Naota** một lần là có. Cài tay cũng được: `npm i -g @openai/codex`.
 
 ## Đọc thêm

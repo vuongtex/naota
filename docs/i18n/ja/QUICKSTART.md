@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. **Deploy** を押して 1 分から 3 分ほど待ちます。その後 **Open** ボタン（または `https://<DOMAIN_NAME>`）でアプリが開きます。
 5. 最初の画面で管理者アカウントの作成を求められます。そのあと、コンテナのターミナルから Claude Code に一度だけサインインします：`claude auth login --claudeai`。
 
-**Ubuntu 26** の VPS や、Hostinger の Traefik がない素のシステムでも、同じアドレスを貼り付ければ大丈夫です。`DOMAIN_NAME` は空のままでもかまいません。その場合 **Open** を押すと `https://naota.srvXXXX.hstgr.cloud` か `https://srvXXXX.hstgr.cloud` に移動し、そのアドレスが使えるようになったかは **Settings → Domain** で確認できます。スタックに含まれる `naota-gateway` コンテナは、ポート 80 と 443 が空いていれば `DOMAIN_NAME` 用の HTTPS 証明書を取得します。ファイアウォールで両方を開けておいてください。
+**Ubuntu 26** の VPS や、Hostinger の Traefik がない素のシステムでも、同じアドレスを貼り付ければ大丈夫です。`DOMAIN_NAME` は空のままでもかまいません。その場合 **Open** を押すと `https://naota.srvXXXX.hstgr.cloud` か `https://srvXXXX.hstgr.cloud` に移動し、そのアドレスが使えるようになったかは **Preferences → Domain** で確認できます。スタックに含まれる `naota-gateway` コンテナは、ポート 80 と 443 が空いていれば `DOMAIN_NAME` 用の HTTPS 証明書を取得します。ファイアウォールで両方を開けておいてください。
 
-アップデート：アプリの Updates ページで **⬆ Update now** を押すか、Docker Manager で **Redeploy** を押します（イメージは `:latest` で、`pull_policy: always` です）。どちらの方法でも、頭脳のデータはボリュームに残ります。
+アップデート：アプリの Releases ページで **⬆ Update right away** を押すか、Docker Manager で **Redeploy** を押します（イメージは `:latest` で、`pull_policy: always` です）。どちらの方法でも、頭脳のデータはボリュームに残ります。
 
 ## 方法 2 - どのパソコンや VPS でも使える Docker
 
@@ -77,8 +77,8 @@ docker compose -f docker-compose.yml up -d
 
 - **Models** ページで **エンジンとモデルを選びます**（Claude Code、ChatGPT/Codex、Antigravity CLI、OpenRouter、OpenAI、Google Gemini、Anthropic API、Groq、DeepSeek、Ollama）。
 - **Connections** ページで **データをつなぎます**（POS、広告、カレンダー、Zalo など）。レポートが本物の数字で作られるようになります。[docs/09](../../en/09-connections-and-business-data.md) を参照してください。
-- **Self-learning** ページで **頭脳を GitHub にバックアップします**。これでデータを失いません。[docs/18](../../en/18-github-backup.md) を参照してください。
-- **Usage** ページで **トークンの使用量を見守ります**。[docs/23](../../en/23-usage-and-cost.md) を参照してください。
+- **Memory** ページで **頭脳を GitHub にバックアップします**。これでデータを失いません。[docs/18](../../en/18-github-backup.md) を参照してください。
+- **Preferences** の **Amount used** タブで **トークンの使用量を見守ります**。[docs/23](../../en/23-usage-and-cost.md) を参照してください。
 
 ## ガイドの一覧
 
