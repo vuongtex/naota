@@ -688,10 +688,91 @@ def raw_file_response(brain: str, path: str, dl: bool = False):
     return sandbox_if_scriptable(reply, guessed)
 
 
+# What else an .html preview may pull in besides the presentation files of a share link.
+_PREVIEW_EXTRA_TYPES = ('.vtt', '.m4v', '.mov', '.ogv', '.aac', '.flac', '.jfif')
+
+
+def _project_folder(page: Path) -> Path:
+    """The folder an .html file outside the brain belongs to: its git checkout, else its own."""
+    for folder in page.parents:
+        if (folder / '.git').exists():
+            return folder
+    return page.parent
+
+
+def preview_asset_allowed(brain: str, page_rel: str, target: Path) -> bool:
+    """May the dashboard hand the file `target` to the preview of the .html file `page_rel`?
+
+    The preview runs the page's own script, and the page may come from a stranger or a model, so
+    whatever is put into it can leave the machine. Only presentation files qualify (never notes,
+    data or settings), no hidden path, and by place:
+      - a page in inbox/, memory/ or a hidden folder gets nothing: its neighbours are other
+        people's files;
+      - a page elsewhere in the brain gets files of the same top-level folder and of attachments/
+        (a page at the root: the whole brain), never those private zones;
+      - a page outside the brain gets files of its own project.
+    `target` is already resolved, so a symlink counts as the file it points at."""
+    host = _host()
+    try:
+        page = host.safe_serve_path(brain, page_rel)
+        home = Path(host.brain_root(brain)).resolve()
+    except (ValueError, OSError):
+        return False
+    types = share_render.DUOI_TAI_NGUYEN + _PREVIEW_EXTRA_TYPES
+    if not page.is_file() or page.suffix.lower() not in share_render.DUOI_HTML:
+        return False
+    if target.suffix.lower() not in types:
+        return False
+    if _within(home, page):
+        if _in_private_zone(page, home) or not _within(home, target):
+            return False
+        if _in_private_zone(target, home):
+            return False
+        inside = page.relative_to(home).parts
+        scope = home / inside[0] if len(inside) > 1 else home
+        allowed = _within(scope, target) or _within(home / 'attachments', target)
+        root = home
+    else:
+        root = _project_folder(page)
+        allowed = _within(root, target) and not _within(home, target)
+    return allowed and not any(part.startswith('.') for part in target.relative_to(root).parts)
+
+
+def _preview_refusal(brain: str, page_rel: str) -> str:
+    """Why a preview went without a file, and what the owner can do; shown above the preview."""
+    host = _host()
+    try:
+        stranger = _in_private_zone(host.safe_serve_path(brain, page_rel),
+                                    Path(host.brain_root(brain)).resolve())
+    except (ValueError, OSError):
+        stranger = False
+    if stranger:
+        return localefmt.chu(
+            'Trang này nằm trong thư mục riêng (như inbox, chỗ file người khác gửi tới) nên Naota '
+            'không đưa file nào của bạn vào đó. Trang do bạn làm thì chuyển sang thư mục khác.',
+            'This page is in a private folder (such as inbox, where files from other people '
+            'arrive), so Naota puts none of your files into it. If you made the page, move it to '
+            'another folder.')
+    return localefmt.chu(
+        'Bản xem trước chỉ lấy ảnh, tiếng, kiểu chữ, CSS và JS nằm cùng thư mục lớn với trang, '
+        'hoặc trong thư mục attachments. Chép file vào một trong hai chỗ đó rồi sửa đường dẫn.',
+        'The preview only takes pictures, sound, fonts, CSS and JS from the same top folder as the '
+        'page, or from the attachments folder. Copy the file to one of the two and fix the path.')
+
+
 @router.get('/files/raw')
-async def files_raw(brain: str = Query('brain'), path: str = Query(...), dl: int = Query(0)):
+async def files_raw(brain: str = Query('brain'), path: str = Query(...), dl: int = Query(0),
+                    page: str = Query(None)):
     """Serve a file as-is for viewing in the browser (images in <img>, PDFs in a tab, a stable URL for anything else).
-    Unlike /files/download it is inline unless `dl=1`. Same traversal guard (_safe_serve_path)."""
+    Unlike /files/download it is inline unless `dl=1`. Same traversal guard (_safe_serve_path).
+    `page` is the .html file whose preview wants this one: preview_asset_allowed then decides."""
+    if page is not None:
+        target = _resolved(_host().safe_serve_path, brain, path)
+        if isinstance(target, JSONResponse):
+            return target
+        # A file that is not there is a plain 404: "refused" would send the owner after a rule.
+        if target.is_file() and not preview_asset_allowed(brain, page, target):
+            return _refuse(403, error=_preview_refusal(brain, page))
     return raw_file_response(brain, path, dl=bool(dl))
 
 
@@ -886,6 +967,8 @@ def _shared_asset(link, ref: str):
     brain = link.get('brain') or 'brain'
     brain_dir = Path(host.brain_root(brain)).resolve()
     private = _in_private_zone(shared, brain_dir)
+    if private and shared.suffix.lower() in share_render.DUOI_HTML:
+        return None   # see sibling_of_page
     for rel in asset_candidates(str(link.get('path') or ''), ref or ''):
         try:
             candidate = host.safe_serve_path(brain, rel)
@@ -1183,8 +1266,9 @@ def sibling_of_page(link, ref: str):
     style.css, page2.html, sub/table.csv...), or None to refuse.
 
     Only shared pages have siblings; a note gets its pictures through `/asset`. The file must
-    sit in the page's own folder tree, outside private zones unless the page is in one, and the
-    page must still exist. Presentation files (DUOI_TAI_NGUYEN) always pass. Data files and
+    sit in the page's own folder tree, outside private zones, and the page must still exist. A page
+    that itself sits in a private zone has no siblings: an .html file a customer sent runs its own
+    script, and the files beside it belong to other customers. Presentation files (DUOI_TAI_NGUYEN) always pass. Data files and
     further pages (DUOI_DU_LIEU) pass only when the page has a folder of its own: a page at the
     brain root would otherwise open every note through one token, the hole DUOI_TAI_NGUYEN was
     made to close. An app that reads data keeps it in its own folder (apps/app-name/)."""
@@ -1204,7 +1288,7 @@ def sibling_of_page(link, ref: str):
     if not target.is_file() or not _within(page_dir, target):
         return None
     brain_dir = Path(host.brain_root(brain)).resolve()
-    if _in_private_zone(target, brain_dir) and not _in_private_zone(page, brain_dir):
+    if _in_private_zone(target, brain_dir) or _in_private_zone(page, brain_dir):
         return None
     suffix = target.suffix.lower()
     if suffix in share_render.DUOI_TAI_NGUYEN:
