@@ -603,6 +603,26 @@ except TM.MandateError:
     back_to_off = False
 check('revoked cannot go back through off', not back_to_off)
 
+# A connection or a check that recovers and then fails with the very same error is news again.
+w = active_world('recovers', sources=['mcp:pos', 'test:check'])
+DOWN = {'known': True, 'ok': False, 'label': 'POS', 'error': 'timeout'}
+FAILING = {'ran': True, 'exit': 1, 'output': 'boom'}
+
+
+def look(connection, result):
+    w.host.conns['pos'], w.host.tests['check'] = connection, result
+    w.clock.advance(3 * HOUR)
+    return sorted(done['ref'] for done in w.engine.tick())
+
+
+UP, PASSING = dict(DOWN, ok=True, error=''), {'ran': True, 'exit': 0, 'output': ''}
+check('recover: the first failure is raised', look(DOWN, FAILING) == ['check', 'pos'])
+check('recover: a failure that goes on is not repeated', look(DOWN, FAILING) == [])
+check('recover: healthy again, nothing to say', look(UP, PASSING) == [])
+second = look(DOWN, FAILING)
+check('recover: the same failure after a recovery is raised again', second == ['check', 'pos'], second)
+check('recover: and once only', look(DOWN, FAILING) == [])
+
 print()
 if failures:
     print(f'FAILED {len(failures)}: {failures}')

@@ -739,6 +739,12 @@ def folder_listing(root: Path, rel: str, limit: int = FOLDER_MAX_FILES) -> Optio
     return listing
 
 
+def _failed_again(key: str, obs_id: int) -> str:
+    """Version of a failure that began after a healthy reading. The error text alone would match the
+    failure before the recovery, and the new one would pass for a duplicate nobody hears about."""
+    return f'{key}@{obs_id}'
+
+
 def _change(
     source: str, ref: str, key: str, kind: str, obs_id: int, evidence: list, detail: str
 ) -> dict:
@@ -922,6 +928,8 @@ class MandateEngine:
             return []
         evidence = [f"mcp:{ref} {status.get('error') or ''}"[:300]]
         detail = f"kết nối {status.get('label') or ref} đang lỗi"
+        if previous is not None and previous['version_key'] == 'ok':
+            key = _failed_again(key, obs_id)
         return [_change('mcp', ref, key, 'connection_down', obs_id, evidence, detail)]
 
     def _read_test(self, team_id, version, team, ref, now) -> list:
@@ -940,6 +948,8 @@ class MandateEngine:
             return []
         evidence = [f'test:{ref} exit {exit_code}', _trim(result.get('output'), 280)]
         detail = f'lệnh kiểm tra `{ref}` trả mã {exit_code}'
+        if previous is not None and str(previous['version_key']).startswith('exit:0:'):
+            key = _failed_again(key, obs_id)
         return [_change('test', ref, key, 'test_failing', obs_id, evidence, detail)]
 
     # ---- deciding and acting ----
