@@ -639,6 +639,10 @@ def _guard(ent: dict, fn, mode):
     async def invoke(args):
         cls = mcp_catalog.classify(connector, tool, args)
         ok, why = mcp_catalog.allowed(connector, conn.get('perm'), mode, tool, args)
+        if cls == 'read' and mode == team_gate.HUB_MODE:
+            hints = ent.get('annotations')
+            if not team_gate.hub_read_proven(connector, tool, args, hints):
+                cls = 'write'  # only the owner can say; asked right below
         needs_owner = False
         if cls != 'read' and mode == team_gate.HUB_MODE:
             # A gated Team step: anything but a read is an outside action. The connection must

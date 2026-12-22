@@ -38,7 +38,7 @@ import os, re, secrets, shlex, threading  # noqa: E401
 from pathlib import Path
 from typing import Any, Optional
 
-import own_writes, team_approval, turn_context  # noqa: E401
+import named_reads, own_writes, team_approval, turn_context  # noqa: E401
 
 GATED = 'gated'
 FULL = 'full'
@@ -127,11 +127,6 @@ _DISCARD = re.compile(r'(?:(?<=\s)|^)(?:[12]?>\s*/dev/null|2>&1)(?=\s|$|;|&|\|)'
 _SED_PRINT = re.compile(r'^(?:\d+(?:,\d+)?|/[^/]*/(?:,/[^/]*/)?)p$')
 _SED_HARMLESS_FLAGS = ('-n', '--quiet', '--silent', '-E', '-r', '--regexp-extended')
 _SED_SCRIPT_FLAGS = ('-e', '--expression')
-# A connector tool whose last name part starts with one of these verbs only reads.
-_READ_VERBS = tuple(
-    'get list search read fetch query find describe lookup view count download export '
-    'suggest'.split()
-)
 
 BLOCK_NOTE = (
     "ERROR: Hành động này ra ngoài phạm vi nên cần chủ nhóm duyệt trước (nhóm đang ở quyền 'cần duyệt'). "
@@ -311,6 +306,15 @@ def hub_check(name: str, args: Any, label: str = '') -> tuple:
     if gate is not None:
         return decide(gate, 'hub', name, args, label or name)
     return False, NO_GATE_NOTE
+
+
+def hub_read_proven(connector: Any, tool: str, args: Any, hints: Any = None) -> bool:
+    """For a call the hub classed as a read: is that more than the lack of a write word in its name?
+    A catalogue entry that states its tools' levels is trusted as it is. Any other connection must
+    look like a read by its name, arguments and declared hints (named_reads)."""
+    if (connector or {}).get('tool_meta'):
+        return True
+    return named_reads.reads(tool, args, hints)
 
 
 # Shell commands seen by Claude's PreToolUse hook ------------------------------------------------
@@ -670,8 +674,8 @@ def _runs_freely(name: str, given: dict, roots: list) -> bool:
     if name == 'WebFetch':
         return webfetch_free(given.get('url'))
     if name.startswith('mcp__'):
-        # A connector tool whose last name part starts with a read verb.
-        return name.rsplit('__', 1)[-1].lower().startswith(_READ_VERBS)
+        # A connector of the Claude account: Naota has no catalogue entry for it.
+        return named_reads.starts_as_read(name.rsplit('__', 1)[-1], given)
     return name in NATIVE_FREE
 
 

@@ -1577,7 +1577,12 @@ def _add_connection_tools(catalog, conn, conn_spec, tools):
             namespace,
             name,
             tool,
-            {'spec': conn_spec, 'tool': name, 'conn': _route_conn(conn, namespace)},
+            {
+                'spec': conn_spec,
+                'tool': name,
+                'conn': _route_conn(conn, namespace),
+                'annotations': tool.get('annotations'),  # what the server declares (readOnlyHint...)
+            },
             {
                 'conn_id': conn['id'],
                 'connector_id': conn.get('connector_id', 'custom'),
