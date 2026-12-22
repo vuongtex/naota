@@ -45,19 +45,21 @@ from pathlib import Path
 
 MODE = os.environ.get('NAOTA_RESONANCE_A3_PILOT', '').strip().lower()
 CHILD = '--child' in sys.argv
-if not CHILD and MODE not in ('dry', 'real', 'preflight'):
-    print('pilot A3: bỏ qua (đặt NAOTA_RESONANCE_A3_PILOT=dry hoặc real để chạy)')
-    print('\nOK')
-    sys.exit(0)
+_RUN_MODES = {'dry', 'real', 'preflight'}
+if not (CHILD or MODE in _RUN_MODES):
+    # Off by default: the pilot only runs when the owner opts in through the env var.
+    print('pilot A3: bỏ qua (đặt NAOTA_RESONANCE_A3_PILOT=dry hoặc real để chạy)', end='\n\nOK\n')
+    raise SystemExit(0)
 
 HERE = Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parent))
+if str(HERE.parent) not in sys.path:
+    sys.path.insert(0, str(HERE.parent))
 import _e2e_pilot_guard as G  # noqa: E402
 
-REAL_LIMIT = 5
-STORE_CEILING = 8
-TOKEN_MIN_S = 600
-REAL_WALL_S = 300
+# Real-model call budget per run, hard ceiling on stored calls, and the time limits (seconds):
+# minimum token life left before a real run, and the wall clock for one real call.
+REAL_LIMIT, STORE_CEILING = 5, 8
+TOKEN_MIN_S, REAL_WALL_S = 600, 300
 SLUG = 'tro-ly-ghi-chu'
 DAY = 86400
 MODEL_KEYS = ('auxiliary', 'main', 'engine', 'claude_model')
@@ -340,6 +342,7 @@ class GatedEngine:
         return self.inner.is_available()
 
     def _save(self, n: int, kind: str, text: str) -> None:
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         write_text(self.save_dir / f'{n:02d}-{kind}.txt', text)
 
     async def query(self, prompt):
@@ -347,12 +350,10 @@ class GatedEngine:
         if not allowed:
             yield {'type': 'error', 'content': f'pilot gate từ chối trước lời gọi: {why}'}
             return
-        try:
-            self.inner.max_wall_s = self.max_wall_s
-        except Exception:  # noqa: BLE001
-            pass
+        # Pass the wall-clock cap down when the wrapped engine accepts it.
+        with contextlib.suppress(Exception):
+            setattr(self.inner, 'max_wall_s', self.max_wall_s)
         n = self.gate.reserve(self.label, prompt)
-        self.save_dir.mkdir(parents=True, exist_ok=True)
         self._save(n, 'prompt', prompt)
         status = 'incomplete'
         text = None
@@ -482,16 +483,21 @@ class DryEngine:
 class SeedEngine:
     """Ba lượt trước bế tắc: chữ cố định, không có model."""
 
+    max_wall_s = None
+
     def __init__(self):
-        self.queries = 0
-        self.max_wall_s = None
+        self.prompts = []
+
+    @property
+    def queries(self):
+        return len(self.prompts)
 
     def is_available(self):
-        return True
+        return bool(FROZEN['seed_output'])
 
     async def query(self, prompt):
-        self.queries += 1
-        yield {'type': 'final', 'content': FROZEN['seed_output'], 'tokens_in': 0, 'tokens_out': 0}
+        self.prompts.append(prompt)
+        yield dict(type='final', content=FROZEN['seed_output'], tokens_in=0, tokens_out=0)
 
 
 # ---- Tiến trình con: một giai đoạn của một kịch bản ----

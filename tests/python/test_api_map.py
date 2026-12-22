@@ -1283,10 +1283,15 @@ REAL_PARSE = api_spec.parse_document
 class Drip(httpx.AsyncByteStream):
     """Answers at once, then trickles the rest so slowly that no single read hits httpx's timeout."""
 
+    # A valid OpenAPI 3 document cut in two, with a long pause before the second half.
+    HALVES = (b'{"openapi": "3.0.3", ', b'"paths": {}}')
+    PAUSE_S = 8
+
     async def __aiter__(self):
-        yield b'{"openapi": "3.0.3", '
-        await asyncio.sleep(8)
-        yield b'"paths": {}}'
+        head, tail = self.HALVES
+        yield head
+        await asyncio.sleep(self.PAUSE_S)
+        yield tail
 
 
 PRIVATE_HOSTS = ('127.0.0.1', 'intranet.example', '169.254.169.254')
@@ -1512,19 +1517,20 @@ check(
 
 # ---- deleting a connection mid-import leaves no map behind ----
 def drop_connection(cid):
+    """Stand-in for mcp_store.delete_connection: forget the stored secrets, report success."""
     SECRETS.pop(cid, None)
     return True
 
 
-mcp_store.delete_connection = drop_connection
 REAL_FETCH = api_spec.fetch_spec
+mcp_store.delete_connection = drop_connection
 
 
 async def fetch_then_delete(secrets):
-    fetched = await REAL_FETCH(secrets)
-    # Meanwhile the owner deletes the connection.
+    spec_reply = await REAL_FETCH(secrets)
+    # The fetch is done but nothing is saved yet: this is when the owner deletes the connection.
     await purge.purge_connection('gone1', mode='hard')
-    return fetched
+    return spec_reply
 
 
 SECRETS['gone1'] = key_secrets()
