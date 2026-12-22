@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import child_env
+import cli_autoinstall
+import deploy_info
 
 # Imported for strip_provider_markers only; engine never imports this module back.
 import engine
@@ -573,6 +575,17 @@ _LENH_CAI_CLI = {
 def cau_thieu_cli(ten: str, nhan: str = '') -> str:
     """The missing-CLI message, complete enough for the user to carry on alone."""
     command, override = _LENH_CAI_CLI.get(ten, ('', ''))
+    if ten == 'claude' and deploy_info.deploy_mode() == 'docker':
+        # The container installs Claude Code itself at start (docker/entrypoint.sh), as a user who
+        # may not write npm's global folder.
+        if cli_autoinstall.state('claude') == 'installing':
+            return localefmt.chu(
+                'Naota đang tải Claude Code từ nguồn chính thức, thường mất vài phút. '
+                'Chờ một chút rồi thử lại, không cần làm gì thêm.',
+                'Naota is downloading Claude Code from the official source, usually a few minutes. '
+                'Wait a moment and try again, there is nothing else to do.',
+            )
+        command = command.replace('install -g', 'install -g --prefix ~/.local')
     label = nhan or ten
     vi = [f'{label} CLI chưa cài']
     en = [f'{label} CLI is not installed']

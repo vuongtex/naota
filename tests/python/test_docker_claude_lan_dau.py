@@ -232,6 +232,35 @@ def check_models_card():
         folder.mkdir()
         (folder / 'claude').write_text(f'installing {int(time.time())}\n')
         expect('the card reads the Claude install state', cli_autoinstall.state('claude') == 'installing')
+        import claude_cli
+        import deploy_info
+
+        real_find, real_mode = claude_cli.find_claude_cli, deploy_info.deploy_mode
+        try:
+            claude_cli.find_claude_cli = lambda: None
+            deploy_info.deploy_mode = lambda: 'docker'
+            told = claude_cli.cau_thieu_cli('claude', 'Claude')
+            expect(
+                'while it downloads, a chat is told to wait, not to type a command',
+                'npm' not in told and 'Claude Code' in told,
+                told,
+            )
+            expect('scheduled work waits for that download', cli_autoinstall.claude_on_its_way())
+            claude_cli.find_claude_cli = lambda: '/usr/bin/claude'
+            expect('... but not when a Claude Code is there', not cli_autoinstall.claude_on_its_way())
+            claude_cli.find_claude_cli = lambda: None
+            long_ago = int(time.time()) - cli_autoinstall.HOLD_JOBS_S - 5
+            (folder / 'claude').write_text(f'installing {long_ago}\n')
+            expect('... and never for long', not cli_autoinstall.claude_on_its_way())
+            (folder / 'claude').write_text(f'failed {int(time.time())}\n')
+            expect('a failed download holds nothing back', not cli_autoinstall.claude_on_its_way())
+            told = claude_cli.cau_thieu_cli('claude', 'Claude')
+            expect('after a failure the command targets ~/.local', '--prefix ~/.local' in told, told)
+            deploy_info.deploy_mode = lambda: 'native'
+            told = claude_cli.cau_thieu_cli('claude', 'Claude')
+            expect('a plain machine keeps its command', 'npm install -g @anthropic-ai' in told, told)
+        finally:
+            claude_cli.find_claude_cli, deploy_info.deploy_mode = real_find, real_mode
     source = (SERVER / 'provider_cards.py').read_text(encoding='utf-8')
     expect(
         "the Claude card carries tu_cai and a ~/.local command on Docker",

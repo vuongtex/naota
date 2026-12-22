@@ -20,6 +20,9 @@ import pathlib
 # manual command again.
 STUCK_AFTER_S = 900
 
+# How long scheduled work waits for a first Claude Code download (see claude_on_its_way).
+HOLD_JOBS_S = 300
+
 _DONE_STATES = ('ok', 'failed')
 
 
@@ -54,6 +57,21 @@ def state(cli_name: str) -> str:
     if word in _DONE_STATES:
         return word
     return ''
+
+
+def claude_on_its_way() -> bool:
+    """True while the container is still downloading its first Claude Code (no binary yet).
+
+    The first start of an image without Claude Code has a short gap before the download ends. The
+    scheduler skips its rounds meanwhile, so a due reminder or loop runs a little late instead of
+    failing with "Claude Code is not installed". Bounded by HOLD_JOBS_S: a slow or stuck download
+    never stops the work of someone whose brain is not Claude."""
+    word, started_at = _status_line('claude')
+    if word != 'installing' or not started_at or time.time() - started_at > HOLD_JOBS_S:
+        return False
+    import claude_cli  # late: claude_cli reads this module too
+
+    return not claude_cli.find_claude_cli()
 
 
 def log_path() -> str:
