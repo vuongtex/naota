@@ -2,109 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "naota-security-findings/1",
   "title": "NAOTA security audit: findings.json",
-  "$comment": "validate-findings.cjs reads this file and enforces it. Custom keywords: x-visible (the text must hold a visible character) and x-repo-path (a safe path relative to the repository root). Rules a schema cannot say (sorted unique ids, severity capped by impact, at least one check plan) live in the validator.",
-  "type": "object",
+  "$comment": "Enforced by validate-findings.cjs, which refuses any keyword it does not implement. Two keywords are NAOTA's own: x-visible (at least one character a reader can see) and x-repo-path (a portable path inside the repository). Cross-record rules (ids unique and sorted, severity no higher than impact, an unproven record has a plan) are checked in code after this schema passes.",
+  "type": "object", "additionalProperties": false,
   "required": ["format", "target", "findings"],
-  "additionalProperties": false,
   "properties": {
     "format": { "const": "naota-security-findings/1" },
     "target": { "$ref": "#/$defs/target" },
-    "findings": {
-      "type": "array",
-      "maxItems": 10000,
-      "items": { "$ref": "#/$defs/finding" }
-    }
+    "findings": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/finding" } }
   },
   "$defs": {
-    "text": { "type": "string", "minLength": 1, "maxLength": 20000, "x-visible": true },
-    "short_text": { "type": "string", "minLength": 1, "maxLength": 300, "x-visible": true },
-    "repo_path": { "type": "string", "minLength": 1, "maxLength": 4096, "x-repo-path": true },
-    "level": { "type": "string", "enum": ["info", "low", "medium", "high", "critical"] },
-    "id": {
-      "type": "string",
-      "minLength": 3,
-      "maxLength": 200,
-      "pattern": "^[a-z0-9][a-z0-9._:/-]*$",
-      "$comment": "Stable across states: built from what the bug is (file, function, attack), never from a counter."
-    },
-    "target": {
-      "type": "object",
-      "required": ["repo", "commit", "dirty"],
-      "additionalProperties": false,
-      "properties": {
-        "repo": { "$ref": "#/$defs/short_text" },
-        "commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
-        "dirty": { "type": "boolean" }
-      }
-    },
-    "location": {
-      "type": "object",
-      "required": ["file", "line", "note"],
-      "additionalProperties": false,
-      "properties": {
-        "file": { "$ref": "#/$defs/repo_path" },
-        "line": { "type": "integer", "minimum": 1 },
-        "note": { "$ref": "#/$defs/text" }
-      }
-    },
-    "path": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 50,
-      "uniqueItems": true,
-      "$comment": "Ordered: the first step is where the attacker's input enters, the last is where the harm happens.",
-      "items": { "$ref": "#/$defs/location" }
-    },
-    "evidence": {
-      "type": "array",
-      "maxItems": 50,
-      "uniqueItems": true,
-      "items": { "$ref": "#/$defs/location" }
-    },
-    "boundary": {
-      "type": "object",
-      "required": ["attacker", "victim", "control"],
-      "additionalProperties": false,
-      "properties": {
-        "attacker": { "$ref": "#/$defs/text" },
-        "victim": { "$ref": "#/$defs/text" },
-        "control": { "$ref": "#/$defs/text" }
-      }
-    },
-    "condition": {
-      "type": "object",
-      "required": ["kind", "note"],
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "type": "string",
-          "enum": ["login", "role", "user_action", "config", "network", "data_state", "timing", "third_party"]
-        },
-        "note": { "$ref": "#/$defs/text" }
-      }
-    },
-    "graded": {
-      "type": "object",
-      "required": ["level", "reason"],
-      "additionalProperties": false,
-      "properties": {
-        "level": { "$ref": "#/$defs/level" },
-        "reason": { "$ref": "#/$defs/text" }
-      }
-    },
     "finding": {
-      "oneOf": [
-        { "$ref": "#/$defs/confirmed" },
-        { "$ref": "#/$defs/unproven" },
-        { "$ref": "#/$defs/refuted" }
-      ]
+      "$comment": "One record per suspicion. The status field decides which of the three shapes applies.",
+      "oneOf": [{ "$ref": "#/$defs/confirmed" }, { "$ref": "#/$defs/unproven" }, { "$ref": "#/$defs/refuted" }]
     },
+
     "confirmed": {
-      "type": "object",
       "description": "A bug shown to cross a real boundary, checked again by someone who did not find it.",
-      "required": ["status", "id", "title", "summary", "boundary", "cause", "path", "evidence",
-        "conditions", "proof", "severity", "confidence", "fix"],
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "id", "title", "summary", "boundary", "cause", "path", "evidence", "conditions", "proof", "severity", "confidence", "fix"],
       "properties": {
         "status": { "const": "confirmed" },
         "id": { "$ref": "#/$defs/id" },
@@ -114,79 +29,17 @@
         "cause": { "$ref": "#/$defs/text" },
         "path": { "$ref": "#/$defs/path" },
         "evidence": { "$ref": "#/$defs/evidence" },
-        "conditions": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": { "$ref": "#/$defs/condition" }
-        },
-        "proof": {
-          "type": "object",
-          "description": "How to see it again on a local copy with dummy data. Never a live system.",
-          "required": ["setup", "input", "steps", "observed"],
-          "additionalProperties": false,
-          "properties": {
-            "setup": { "$ref": "#/$defs/text" },
-            "input": { "type": "string", "maxLength": 20000 },
-            "steps": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 30,
-              "items": { "$ref": "#/$defs/text" }
-            },
-            "observed": { "$ref": "#/$defs/text" }
-          }
-        },
-        "severity": {
-          "type": "object",
-          "required": ["level", "impact", "likelihood"],
-          "additionalProperties": false,
-          "properties": {
-            "level": { "$ref": "#/$defs/level" },
-            "impact": { "$ref": "#/$defs/graded" },
-            "likelihood": { "$ref": "#/$defs/graded" }
-          }
-        },
-        "confidence": {
-          "type": "object",
-          "required": ["level", "reason"],
-          "additionalProperties": false,
-          "properties": {
-            "level": { "type": "string", "enum": ["low", "medium", "high"] },
-            "reason": { "$ref": "#/$defs/text" }
-          }
-        },
-        "fix": {
-          "type": "object",
-          "required": ["invariant", "change", "test"],
-          "additionalProperties": false,
-          "properties": {
-            "invariant": { "$ref": "#/$defs/text" },
-            "change": { "$ref": "#/$defs/text" },
-            "test": { "$ref": "#/$defs/text" },
-            "patches": {
-              "type": "array",
-              "maxItems": 20,
-              "items": {
-                "type": "object",
-                "required": ["file", "code"],
-                "additionalProperties": false,
-                "properties": {
-                  "file": { "$ref": "#/$defs/repo_path" },
-                  "code": { "type": "string", "maxLength": 20000 }
-                }
-              }
-            }
-          }
-        }
+        "conditions": { "$ref": "#/$defs/conditions" },
+        "proof": { "$ref": "#/$defs/proof" },
+        "severity": { "$ref": "#/$defs/severity" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "fix": { "$ref": "#/$defs/fix" }
       }
     },
     "unproven": {
-      "type": "object",
       "description": "A suspicion grounded in the source whose decisive fact is outside what we may check.",
-      "required": ["status", "id", "title", "summary", "boundary", "suspected_cause", "path",
-        "evidence", "missing", "plan"],
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "id", "title", "summary", "boundary", "suspected_cause", "path", "evidence", "missing", "plan"],
       "properties": {
         "status": { "const": "unproven" },
         "id": { "$ref": "#/$defs/id" },
@@ -196,28 +49,14 @@
         "suspected_cause": { "$ref": "#/$defs/text" },
         "path": { "$ref": "#/$defs/path" },
         "evidence": { "$ref": "#/$defs/evidence" },
-        "missing": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": { "$ref": "#/$defs/text" }
-        },
-        "plan": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "local": { "$ref": "#/$defs/text" },
-            "owner": { "$ref": "#/$defs/text" }
-          }
-        }
+        "missing": { "$ref": "#/$defs/missing" },
+        "plan": { "$ref": "#/$defs/plan" }
       }
     },
     "refuted": {
-      "type": "object",
       "description": "A suspicion the checker disproved. Kept so the next run does not chase it again.",
+      "type": "object", "additionalProperties": false,
       "required": ["status", "id", "title", "summary", "suspected_cause", "path", "evidence", "reason"],
-      "additionalProperties": false,
       "properties": {
         "status": { "const": "refuted" },
         "id": { "$ref": "#/$defs/id" },
@@ -228,6 +67,119 @@
         "evidence": { "$ref": "#/$defs/evidence" },
         "reason": { "$ref": "#/$defs/text" }
       }
-    }
+    },
+
+    "target": {
+      "description": "Which repository and commit the audit read, and whether the work tree had local changes.",
+      "type": "object", "additionalProperties": false,
+      "required": ["repo", "commit", "dirty"],
+      "properties": {
+        "repo": { "$ref": "#/$defs/short_text" },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
+        "dirty": { "type": "boolean" }
+      }
+    },
+    "boundary": {
+      "description": "Who attacks, who gets hurt, and the rule between them that should have held.",
+      "type": "object", "additionalProperties": false,
+      "required": ["attacker", "victim", "control"],
+      "properties": { "attacker": { "$ref": "#/$defs/text" }, "victim": { "$ref": "#/$defs/text" }, "control": { "$ref": "#/$defs/text" } }
+    },
+    "location": {
+      "type": "object", "additionalProperties": false,
+      "required": ["file", "line", "note"],
+      "properties": {
+        "file": { "$ref": "#/$defs/repo_path" },
+        "line": { "type": "integer", "minimum": 1 },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "path": {
+      "$comment": "In order: the first step is where the attacker's input enters, the last is where the harm happens.",
+      "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/location" }
+    },
+    "evidence": {
+      "type": "array", "maxItems": 50, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/location" }
+    },
+    "conditions": {
+      "description": "What must already be true for the attack to work.",
+      "type": "array", "maxItems": 20, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/condition" }
+    },
+    "condition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "note"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["login", "role", "user_action", "config", "network", "data_state", "timing", "third_party"] },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "proof": {
+      "description": "How to see it again on a local copy with dummy data. Never a live system.",
+      "type": "object", "additionalProperties": false,
+      "required": ["setup", "input", "steps", "observed"],
+      "properties": {
+        "setup": { "$ref": "#/$defs/text" },
+        "input": { "type": "string", "maxLength": 20000 },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/text" } },
+        "observed": { "$ref": "#/$defs/text" }
+      }
+    },
+    "severity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["level", "impact", "likelihood"],
+      "properties": {
+        "level": { "$ref": "#/$defs/level" },
+        "impact": { "$ref": "#/$defs/graded" },
+        "likelihood": { "$ref": "#/$defs/graded" }
+      }
+    },
+    "graded": {
+      "type": "object", "additionalProperties": false,
+      "required": ["level", "reason"],
+      "properties": { "level": { "$ref": "#/$defs/level" }, "reason": { "$ref": "#/$defs/text" } }
+    },
+    "confidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["level", "reason"],
+      "properties": { "level": { "type": "string", "enum": ["low", "medium", "high"] }, "reason": { "$ref": "#/$defs/text" } }
+    },
+    "fix": {
+      "description": "The rule the code must keep, the change that restores it, and the test that proves it.",
+      "type": "object", "additionalProperties": false,
+      "required": ["invariant", "change", "test"],
+      "properties": {
+        "invariant": { "$ref": "#/$defs/text" },
+        "change": { "$ref": "#/$defs/text" },
+        "test": { "$ref": "#/$defs/text" },
+        "patches": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/patch" } }
+      }
+    },
+    "patch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["file", "code"],
+      "properties": { "file": { "$ref": "#/$defs/repo_path" }, "code": { "type": "string", "maxLength": 20000 } }
+    },
+    "missing": {
+      "description": "The facts we could not check that would settle the question.",
+      "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "plan": {
+      "description": "How to settle it: a local experiment, a question for the owner, or both (the validator needs one).",
+      "type": "object", "additionalProperties": false,
+      "properties": { "local": { "$ref": "#/$defs/text" }, "owner": { "$ref": "#/$defs/text" } }
+    },
+
+    "id": {
+      "$comment": "Stable across states: built from what the bug is (file, function, attack), never from a counter.",
+      "type": "string", "minLength": 3, "maxLength": 200, "pattern": "^[a-z0-9][a-z0-9._:/-]*$"
+    },
+    "level": { "type": "string", "enum": ["info", "low", "medium", "high", "critical"] },
+    "text": { "type": "string", "minLength": 1, "maxLength": 20000, "x-visible": true },
+    "short_text": { "type": "string", "minLength": 1, "maxLength": 300, "x-visible": true },
+    "repo_path": { "type": "string", "minLength": 1, "maxLength": 4096, "x-repo-path": true }
   }
 }

@@ -5,54 +5,62 @@ description_en: "Keep the message being sent, word for word and with its images,
 group: AI
 ---
 
-# NOTES - ghi nhanh một note vào bộ não, giữ đúng chữ, lên wiki khi xứng đáng
+# NOTES: chộp một ý vào bộ não, sau đó mới tính chuyện wiki
 
 ## Khi nào dùng
 
-Chạy khi người dùng gõ `/notes` (trên web hay Telegram), hoặc bảo "lưu note này", "ghi nhanh cái
-này vào brain". Đây là kiểu CHỘP VỘI: cất đúng chữ trước, chưng cất sau nếu có giá trị. Khác với
-`ingest-source`, skill dành cho tài liệu đã có sẵn trong `sources/` và lần nào cũng chưng cất.
+Người dùng gõ `/notes ...` (web hoặc Telegram), hay nói "lưu note này", "ghi lại vào brain giúp".
+Việc chính là GIỮ LẠI ĐÚNG CHỮ của họ ngay lúc này; có đáng đưa lên wiki hay không thì xét sau.
+Tài liệu đã nằm sẵn trong `sources/` thì không phải việc của skill này, dùng `ingest-source`.
 
-Trước khi ghi, đọc luật của vault (`CLAUDE.md` hay `AGENTS.md` ở gốc brain).
+Đọc luật riêng của vault trước (`CLAUDE.md` hoặc `AGENTS.md` ở gốc brain), vì vault có thể đặt
+tên thư mục hay quy ước khác.
 
-## Lấy nội dung note ở đâu
+## Note gồm những gì
 
-- Thân note là phần người dùng gõ SAU `/notes`. Chép ĐÚNG NGUYÊN VĂN: không sửa, không tóm tắt,
-  không thêm hay bớt một chữ nào.
-- Tài liệu của note là file hay ảnh gửi kèm trong CHÍNH tin nhắn đó (đường dẫn đi kèm tin).
-- Chỉ dùng tin nhắn hiện tại. Không lôi câu trả lời trước đó hay các lượt cũ vào.
+- Chữ: mọi thứ người dùng viết sau `/notes`, giữ y nguyên từng chữ, kể cả lỗi chính tả. Không tóm
+  tắt, không sửa câu, không thêm lời mở đầu.
+- Đồ kèm: ảnh hay file đính trong CHÍNH tin nhắn này (đường dẫn có trong tin).
+- Không gì khác: không lấy câu trả lời trước của trợ lý, không gom các tin cũ hơn.
 
-## Làm theo thứ tự
+## Các bước
 
-1. Tìm đúng các thư mục của brain đang dùng: `sources/`, `attachments/`, `wiki/`.
-2. Đặt tên file theo mẫu `sources/note-YYYY-MM-DD-HHmm-<vài-chữ-đầu-không-dấu>.md`. Ngày giờ phải
-   là giờ thật (có tool datetime thì lấy từ đó); phần đuôi lấy chừng 4 đến 6 chữ đầu của note,
-   bỏ dấu, nối bằng gạch ngang.
-3. Ghi file source, frontmatter gồm:
-   - `type: source`
-   - `source_kind: own-note`
-   - `status: unprocessed`
-   - `created: <YYYY-MM-DD HH:mm>`
-   - `tags: [note]`
-   Thân file là chữ gốc, NGUYÊN VĂN. Có ảnh kèm thì đảm bảo ảnh nằm trong `attachments/` (chuyển
-   vào nếu cần) và nhúng `![[tên-ảnh]]` vào thân. File mà web đã tải lên sẵn trong `sources/` hay
-   `attachments/` thì dùng luôn file đó, KHÔNG tạo bản thứ hai.
-4. Xét xem có đáng lên wiki không (cùng thước đo với ingest-source): có khái niệm, khung làm việc,
-   nguyên lý, quy trình hay điều rút ra dùng lại được thì ĐÁNG. Chuyện tâm sự, việc lặt vặt, lời
-   nhắc chốc lát, danh sách đi chợ thì KHÔNG đáng.
-5. ĐÁNG thì làm phép INGEST: viết mới hay cập nhật trang trong `wiki/`, giữ đủ 3 kỷ luật (câu nào
-   nói cụ thể cũng kèm `[[Nguồn]]`; tách "(mục tiêu)" với "(thực tế tính đến ...)"; trái với trang
-   cũ thì thêm mục `## Mâu thuẫn` và ghi nối vào `wiki/_open-questions.md`, KHÔNG ghi đè). Trang nào
-   cũng tự đứng được (1-2 câu đầu trang nói nó là gì) và có `aliases:` nếu còn tên gọi khác. Thêm
-   vào `wiki/index.md` một dòng link kèm mô tả một dòng. Ghi nối vào `wiki/log.md` dòng
-   `## [YYYY-MM-DD] notes | <tên note>` cùng nguồn, trang đã tạo, trang đã cập nhật và điều rút
-   ra. Đổi source thành `status: processed`, thêm `processed_at: <...>` và `wiki_links: [...]`.
-6. KHÔNG đáng thì để nguyên source (`status: unprocessed`) và KHÔNG chạm vào wiki.
-7. Báo lại NGẮN, giọng nói chuyện (không bảng, không gạch ngang dài, không em dash): note đã cất ở
-   `[[tên-source]]`; có lên wiki không, có thì trang nào. Có ảnh thì nhúng lại `![...](...)` để
-   người dùng xem.
+1. Xác định `sources/`, `attachments/` và `wiki/` của brain đang mở.
+2. Đặt tên: `sources/note-YYYY-MM-DD-HHmm-<duoi>.md`. Giờ phải là giờ thật (lấy từ tool ngày giờ
+   nếu có). `<duoi>` là 4 đến 6 chữ đầu của note, viết không dấu, nối bằng gạch ngang.
+3. Ghi file với phần đầu đúng như sau, rồi thân là chữ gốc:
 
-## Phạm vi
+   ```yaml
+   ---
+   type: source
+   source_kind: own-note
+   status: unprocessed
+   created: <YYYY-MM-DD HH:mm>
+   tags: [note]
+   ---
+   ```
 
-Ghi vào `sources/` và `wiki/` là mức `safe`, chạy được vì chính người dùng gõ lệnh. Skill này chỉ
-ghi file trong vault, không cần gọi tool nào ra bên ngoài.
+   Ảnh kèm phải nằm trong `attachments/` (chưa có thì chuyển vào) và được nhúng vào thân bằng
+   `![[ten-anh]]`. Nếu web đã tải file lên sẵn trong `sources/` hay `attachments/` thì trỏ tới
+   chính file đó, không sinh bản sao.
+4. Hỏi: note này có thứ gì người khác đọc vẫn dùng lại được không? Một khái niệm, một khung làm
+   việc, một nguyên lý, một quy trình, một bài học: CÓ. Chuyện riêng, việc vặt, lời nhắc tạm,
+   danh sách mua sắm: KHÔNG. Thước đo giống hệt `ingest-source`.
+5. CÓ thì đưa vào wiki theo đúng ba kỷ luật của ingest:
+   - mỗi câu khẳng định cụ thể đều kèm `[[Nguồn]]`;
+   - tách rõ "(mục tiêu)" với "(thực tế tính đến ...)";
+   - gặp chỗ trái với trang cũ thì thêm mục `## Mâu thuẫn` và ghi nối vào
+     `wiki/_open-questions.md`, không xoá chữ cũ.
+
+   Trang mới mở đầu bằng 1 hoặc 2 câu nói nó là gì, có `aliases:` khi khái niệm có tên khác.
+   Thêm một dòng vào `wiki/index.md` (link và mô tả ngắn). Ghi nối vào `wiki/log.md` một mục
+   `## [YYYY-MM-DD] notes | <ten note>` liệt kê nguồn, trang tạo mới, trang sửa và ý rút ra.
+   Cuối cùng sửa source: `status: processed`, thêm `processed_at:` và `wiki_links:`.
+6. KHÔNG thì dừng ở bước 3: source giữ `status: unprocessed`, wiki không bị đụng tới.
+7. Trả lời vài câu, giọng nói chuyện, không bảng, không gạch dài: đã cất ở `[[ten-source]]`, có
+   lên wiki không và lên trang nào. Note có ảnh thì nhúng lại `![...](...)` cho người dùng xem.
+
+## Quyền cần có
+
+Skill chỉ viết file trong vault (`sources/`, `attachments/`, `wiki/`), tức mức `safe`, và chạy
+được vì chính người dùng ra lệnh. Không gọi tool nào ra ngoài.

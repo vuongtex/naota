@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /*
- * webcake-pke.js - Bộ giải mã / mã hóa file .pke của Webcake (KHÔNG cần cài gói ngoài).
+ * webcake-pke.js: read and write Webcake's .pke page files, with no npm package needed.
  *
- * .pke = base64( MessagePack( { source, name, engine, owner_id, email, data_set_id } ) )
- *   source = { settings, popup, page, options, cartConfigs }  ← chính là "page_source" của editor Webcake
+ * A .pke file is base64 text wrapping one MessagePack map, the "envelope":
+ *   { source, name, engine, owner_id, email, data_set_id }
+ * where `source` ({ settings, popup, page, options, cartConfigs }) is the page_source object the
+ * Webcake editor works on.
  *
- * Dùng:
- *   node webcake-pke.js decode  input.pke  [output.json]   # PKE  -> JSON (đọc/sửa được)
- *   node webcake-pke.js encode  input.json [output.pke]    # JSON -> PKE  (upload lại Webcake)
+ *   node webcake-pke.js decode page.pke  [page.json]   .pke to editable JSON
+ *   node webcake-pke.js encode page.json [page.pke]    JSON back to a .pke for upload
  *
- * File JSON cho lệnh encode có thể là:
- *   (a) nguyên envelope {source,name,engine,...}  — giữ nguyên mọi meta, HOẶC
- *   (b) chỉ mình "source" {settings,page,...}      — sẽ tự bọc envelope (cần --name / --owner nếu muốn).
+ * encode accepts either a whole envelope, whose metadata is kept as is, or a bare source object
+ * (it has `page` but no `source`). A bare source is wrapped in a fresh envelope; --name and
+ * --owner fill in its name and owner_id.
  */
 'use strict';
 const fs = require('fs');
 
-/* ---------- MessagePack decode ---------- */
+// MessagePack reader: bytes to plain JS values.
 function decodeMsgpack(buf) {
   let p = 0;
   const rd = (n) => {
@@ -164,7 +165,7 @@ function decodeMsgpack(buf) {
   return dec();
 }
 
-/* ---------- MessagePack encode (khớp byte với Webcake) ---------- */
+// MessagePack writer, byte for byte the way Webcake itself writes it.
 function encodeMsgpack(v) {
   const out = [];
   (function enc(v) {
@@ -304,7 +305,7 @@ function encodeMsgpack(v) {
   return Buffer.concat(out);
 }
 
-/* ---------- CLI ---------- */
+// Command line.
 module.exports = { decodeMsgpack, encodeMsgpack };
 function arg(flag) {
   const i = process.argv.indexOf(flag);
