@@ -265,8 +265,8 @@ table(
         ('SECRET_KEY=django-insecure-(ab1)$def', 'SECRET_KEY=django...$def'),
         ("SECRET_KEY='$ecretPassw0rd!'", "SECRET_KEY='***'"),
         (
-            'Server=db;User Id=sa;Password=Hoa@2026;Timeout=5',
-            'Server=db;User Id=sa;Password=***;Timeout=5',
+            'Data Source=kho01;User Id=banhang;Password=Hoa@2026;Timeout=5',
+            'Data Source=kho01;User Id=banhang;Password=***;Timeout=5',
         ),
         (
             'login failed user=shop01 password=hunter2xyz retry',
