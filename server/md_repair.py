@@ -37,10 +37,11 @@ _YAML_LINE_RE = re.compile(r'^[ \t]*(?:\\?[-*][ \t]+\S.*|[A-Za-z_][\w .\-/]*[ \t
 _PILED_ESCAPES_RE = re.compile(r'\\{2,}([.\-+#>*_`\[\]()!~|])')
 
 # Code and display maths, which that editor saved as they were: fenced blocks (an unclosed one runs to the
-# end), inline code and $$...$$.
+# end), inline code and $$...$$. A run of more than eight backticks opens nothing: a long row of them
+# used to be tried from every position.
 _CODE_RE = re.compile(
     r'^[ \t>]*(?P<fence>`{3,}(?=[^\n`]*$)|~{3,})[^\n]*(?:\n.*?(?:^[ \t>]*(?P=fence)[`~]*[ \t]*$|\Z)|\Z)'
-    r'|(?P<ticks>`+)(?!`)[^\n]*?(?<!`)(?P=ticks)(?!`)'
+    r'|(?<!`)(?P<ticks>`{1,8})(?!`)[^\n]*?(?<!`)(?P=ticks)(?!`)'
     r'|\$\$.*?\$\$',
     re.DOTALL | re.MULTILINE,
 )

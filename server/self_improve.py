@@ -303,6 +303,9 @@ def _text_field(fm: dict, key: str, default: str = '') -> str:
     return str(fm.get(key, default) or '').strip()
 
 
+_BACKUP_COPY = re.compile(r'\.conflict-(?:local|remote)-')
+
+
 @dataclass
 class LoopDeps:
     """Helpers main.py injects, so this module never has to import it."""
@@ -533,6 +536,9 @@ class LoopFeature:
         """Every loop of a brain. A broken file is skipped with a note on stderr, never fatal."""
         folder = self._loops_dir(brain)
         files = sorted(folder.glob('*.md')) if folder.is_dir() else []
+        # A copy the GitHub backup keeps beside a loop edited on two machines is not a second loop:
+        # it would run the same job twice.
+        files = [path for path in files if not _BACKUP_COPY.search(path.stem)]
         found = (self._parse_loop_file(path) for path in files)
         return [loop for loop in found if loop is not None]
 

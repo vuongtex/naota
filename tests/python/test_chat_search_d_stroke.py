@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 import chat_recall
+import sessions
 from sessions import SessionStore
 
 
@@ -101,6 +102,14 @@ def upgrade(path):
         assert not rebuilt, 'the index is rebuilt at every start'
         store.delete(chat)
         assert not store.search('hop dong')
+        # A store too big to rebuild during a start keeps the index it has, and still searches.
+        store._conn.execute('DROP TABLE messages_fts')
+        store._conn.execute('CREATE VIRTUAL TABLE messages_fts USING fts5(content)')
+        limit, sessions._FTS_REBUILD_MAX = sessions._FTS_REBUILD_MAX, 1
+        rebuilt.clear()
+        store._fold_all_marks()
+        sessions._FTS_REBUILD_MAX = limit
+        assert not rebuilt, 'a very big store is rebuilt during the start'
     finally:
         store.close()
 

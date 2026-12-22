@@ -1638,6 +1638,13 @@ def _update(a, mode):
     except Exception as exc:
         if not progress.server_stopped:
             raise
+        if progress.new_is_up:
+            # Only the bookkeeping after a healthy start failed, a full disk for one. Going back now
+            # would take a working release away from the owner.
+            log(f'Bản mới đã chạy, chỉ bước ghi sổ cuối lỗi: {type(exc).__name__}: {exc}')
+            with suppress(Exception):
+                us.write_state({'phase': 'done', 'result': 'success', 'finished_at': _timestamp()})
+            return 0
         return _recover_from_crash(a, mode, exc, progress)
 
 
@@ -1697,6 +1704,7 @@ def _run_update(a, mode, progress):
     log(f'health={healthy} current={running_version} → {verdict}')
     backup = (backup_oid, restored, backup_note)
     if verdict == 'success':
+        progress.new_is_up = True
         return _new_version_runs(running_version, backup)
     if verdict == 'version_mismatch':
         return _version_unchanged(running_version, wanted, pull, backup)
@@ -1717,6 +1725,7 @@ class _Progress:
         self.runtime = {}
         self.stash_oid = ''
         self.merging = False
+        self.new_is_up = False
 
 
 def _recover_from_crash(a, mode, exc, progress):

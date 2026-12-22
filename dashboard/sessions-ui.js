@@ -1423,7 +1423,10 @@
 		});
 		if (unsavedInstructions[proj.id] !== text) return; // newer words are on their way
 		const isShown =
+			// Null when the drawer was rebuilt or the project deleted while the answer was on its way.
+			!!projectDetail &&
 			projectDetail.id === proj.id &&
+			!!drawerEl &&
 			drawerEl.classList.contains('on') &&
 			!!drawerEl.querySelector('.ngan-luu');
 		if (res && res.ok) {

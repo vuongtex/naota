@@ -287,6 +287,9 @@ _FTS_DROP = 'DELETE FROM messages_fts WHERE rowid = old.id;'
 # The default tokenizer folds only letters with ONE mark: "phạt" becomes "phat" but "điều", "hợp" keep theirs, so
 # typing without marks missed most Vietnamese words. This option (SQLite 3.27) folds them all, đ excepted.
 _FTS_FOLD = 'remove_diacritics 2'
+# Above this size the old index stays: rebuilding it during the start could outlast the 90 seconds the
+# updater waits for a new release, on a slow disk, and the update would be taken back.
+_FTS_REBUILD_MAX = 200 * 1024 * 1024
 _FTS_TABLE = f"CREATE VIRTUAL TABLE messages_fts USING fts5(content, tokenize='unicode61 {_FTS_FOLD}')"
 _FTS_SQL = '\n'.join(
     (
@@ -739,6 +742,9 @@ class SessionStore:
         made = "SELECT sql FROM sqlite_master WHERE name = 'messages_fts'"
         try:
             if _FTS_FOLD in ((db.execute(made).fetchone() or [''])[0] or ''):
+                return
+            pages = db.execute('PRAGMA page_count').fetchone()[0]
+            if pages * db.execute('PRAGMA page_size').fetchone()[0] > _FTS_REBUILD_MAX:
                 return
             db.execute('BEGIN IMMEDIATE')
             db.execute('DROP TABLE IF EXISTS messages_fts')

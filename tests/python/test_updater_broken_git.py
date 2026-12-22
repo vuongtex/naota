@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix='naota-broken-git-', ignore_cleanup_erro
         write(target, 'note.txt', 'mine\n')
         return target
 
-    names = 'dirty killed unabortable busy merging rebasing locked crash rollback ignored'
+    names = 'dirty killed unabortable busy merging rebasing locked crash rollback ignored ledger'
     installs = {name: install_named(name) for name in names.split()}
     two = commit(
         release,
@@ -293,6 +293,13 @@ with tempfile.TemporaryDirectory(prefix='naota-broken-git-', ignore_cleanup_erro
     check('ignored file: the update succeeds', state.get('result') == 'success', state)
     copies = [p.read_text(encoding='utf-8') for p in STATE.rglob('data.db')]
     check('ignored file: the owner\'s copy was kept', copies == ['my ignored data\n'], copies)
+
+    # ----- the release is up and healthy, only the last note about it fails: it stays -----
+    box = installs['ledger']
+    with patch.object(updater, '_settle_backup', side_effect=OSError('No space left on device')):
+        state, started = update(box, release, [True])
+    check('failed last note: reported as a success', state.get('result') == 'success', state)
+    check('failed last note: the server was started once', len(started) == 1, started)
 
     # ----- run(): a missing program or odd bytes are a failed step, not a crash -----
     with patch.object(updater, 'ROOT', scratch):
