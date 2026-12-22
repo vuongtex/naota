@@ -9,18 +9,18 @@ import copy
 import hashlib
 import json
 import os
+from pathlib import Path
 import shutil
 import stat
 import tempfile
 import threading
-from pathlib import Path
 
 import evidence_store
 import improvement_blobs as blobs
 import improvement_harness2_context as harness_context
+from improvement_harness2_library import Library
 import improvement_harness2_tree as harness_tree
 import improvement_sandbox as sandbox
-from improvement_harness2_library import Library
 from improvement_sandbox import _private_directory
 
 _HEX_DIGITS = frozenset('0123456789abcdef')

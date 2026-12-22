@@ -14,30 +14,39 @@ renders the same blocks itself from freshly read sources.
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
 import stat
 import sys
 import threading
 import types
-from collections import OrderedDict
-from datetime import datetime, timezone
-from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import improvement_trial_sql_context as SQL
 from evidence_store import redact
 from improvement_cases import output_path
 from improvement_store import _hash
-from improvement_trial_catalog import capture_catalog, _directory
-from improvement_trial_context import ContextSource, _read, _root, _check_path
-from improvement_trial_file_sources import _root as _owner_root, _authority, _acl_hash
+from improvement_trial_catalog import _directory, capture_catalog
+from improvement_trial_context import (
+    ContextSource,
+    _check_path,
+    _read,
+    _root,
+)
+from improvement_trial_file_sources import (
+    _acl_hash,
+    _authority,
+    _root as _owner_root,
+)
 from improvement_trial_plugins import PluginCapabilityProjection
-from improvement_trial_selection import _read_stable, MAX_SETTINGS_BYTES
+from improvement_trial_selection import MAX_SETTINGS_BYTES, _read_stable
 from improvement_trial_semantics import capture_semantics, validate_capture
+import improvement_trial_sql_context as SQL
 
 MAX_DASHBOARD_FILES = 800
 MAX_NATIVE_RULE_FILES = 100

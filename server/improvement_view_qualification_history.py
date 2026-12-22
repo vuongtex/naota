@@ -8,8 +8,8 @@ import json
 
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_experiment_protocol import definition
 from improvement_view_history import _json_blob
+from improvement_experiment_protocol import definition
 
 OPERATION = 'view_final_qualification_reserve'
 

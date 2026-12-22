@@ -34,7 +34,9 @@ _DRAIN_SECONDS = 5
 
 
 def process_flags():
-    return winproc.no_window()
+    """Creation flags that keep a spawned child from opening a console window."""
+    flags = winproc.no_window()
+    return flags
 
 
 @contextmanager
@@ -198,12 +200,17 @@ class WorkerGroup:
             self._guardian = lifetime.NativeLifetime(pid, recovery_fences, suspended=suspended)
         else:
             self._own_with_job(pid)
-            if suspended:
-                try:
-                    self._resume_initial_thread()
-                except BaseException:
-                    self.close()
-                    raise
+            self._resume_or_close(suspended)
+
+    def _resume_or_close(self, suspended):
+        """Let a suspended child run; if that fails, tear the owner down before re-raising."""
+        if not suspended:
+            return
+        try:
+            self._resume_initial_thread()
+        except BaseException:
+            self.close()
+            raise
 
     def _own_with_job(self, pid):
         ctypes, _ = _win()

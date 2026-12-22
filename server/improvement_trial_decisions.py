@@ -6,16 +6,18 @@ activates a bundle. The evaluator reads these typed records apart from untrusted
 
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import time
-from contextlib import closing
 
 import improvement_cases as IC
-import improvement_evaluation as IE
 import improvement_store as IM
+from resonance_store import Principal
+
+# A decision is about a finished trial product and is later read by the evaluator.
+import improvement_evaluation as IE
 from improvement_trial_products import TrialProducts
 from improvement_trials import TERMINAL
-from resonance_store import Principal
 
 _VERDICTS = frozenset({'pass', 'fail', 'unknown'})
 _EVENT_KIND = 'trial_owner_decision'
@@ -64,12 +66,21 @@ def _check_decision_input(criterion_id, verdict, output_hash, contract_hash, gen
 
 
 class OwnerDecisionStore:
+    """Owner verdicts on trial outputs, kept in the same store as the trials themselves."""
+
     def __init__(self, trials):
         self.trials = trials
 
     def _readable(self):
         if IM._schema_version(self.trials.store) < _MIN_SCHEMA:
             raise PermissionError('trial_record_unavailable')
+
+    def _read_scope(self, principal, attempt):
+        """The owner's brain id for reading one attempt, once the attempt and schema check out."""
+        brain = _brain(principal)
+        _attempt(attempt)
+        self._readable()
+        return brain
 
     def _lineage_loader(self, version):
         """The loader that re-checks the lineage a request of `version` was built from, if any.
@@ -242,9 +253,7 @@ class OwnerDecisionStore:
 
     def decisions(self, principal, trial_id, attempt) -> tuple[IE.OwnerDecision, ...]:
         """Every stored owner decision for one attempt, oldest first."""
-        brain = _brain(principal)
-        _attempt(attempt)
-        self._readable()
+        brain = self._read_scope(principal, attempt)
         with closing(self.trials.store._conn()) as connection:
             case = self._context(connection, brain, trial_id, attempt)[2]
             stored = connection.execute(_SELECT_DECISIONS, (trial_id, brain, attempt)).fetchall()

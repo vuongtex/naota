@@ -10,12 +10,12 @@ from __future__ import annotations
 import hashlib
 import re
 
-import fastyaml
 import yaml
 
+import fastyaml
+from improvement_blobs import MAX_ASSET_BYTES
 import improvement_cases as IC
 import improvement_store as IM
-from improvement_blobs import MAX_ASSET_BYTES
 
 _FIELDS = {
     'version',

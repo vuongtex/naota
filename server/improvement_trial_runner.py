@@ -8,19 +8,19 @@ closes the attempt with a reason instead.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
+from contextlib import aclosing, closing
 import inspect
 import json
 import time
-from collections.abc import Mapping
-from contextlib import aclosing, closing
 
 import improvement_cases as IC
-import improvement_store as IM
 from improvement_claude import ClaudeTrialAdapter
+from improvement_sandbox import WorkspaceCleanupError
+import improvement_store as IM
 from improvement_telemetry import NativeUsageRecorder
 from improvement_trial_results import _guard
 from improvement_trials import TERMINAL
-from improvement_sandbox import WorkspaceCleanupError
 
 HEARTBEAT_SECONDS = 20
 LEASE_SECONDS = 60
@@ -1066,13 +1066,19 @@ class TrialRunner:
         )
 
     async def _run_claimed(self, principal, trial_id, claimed, on_claimed, lifetime):
-        try:
-            if on_claimed is not None:
+        """Report the fresh claim to the caller, then drive the attempt to its end."""
+        if on_claimed is not None:
+            try:
                 on_claimed(IC._frozen(claimed))
-        except BaseException:
-            # The claim callback failed: give the lease back as a runner failure, then re-raise.
-            fence = {'expected_generation': claimed['generation'], 'lease_token': claimed['lease_token']}
-            await _settled_call(self.trials.abort, principal, trial_id, reason='runner_failed', **fence)
-            raise
+            except BaseException:
+                # A failing callback hands the lease back as a runner failure before re-raising.
+                fence = {
+                    'expected_generation': claimed['generation'],
+                    'lease_token': claimed['lease_token'],
+                }
+                await _settled_call(
+                    self.trials.abort, principal, trial_id, reason='runner_failed', **fence
+                )
+                raise
         attempt = _ClaimedAttempt(self, principal, trial_id, claimed)
         return await attempt.drive(lifetime)

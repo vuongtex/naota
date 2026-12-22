@@ -9,9 +9,9 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 
-from usage_execution import _aggregate
 import usage_index
 import usage_store
+from usage_execution import _aggregate
 
 _LEDGER_FILE = 'resonance.sqlite3'
 _TRIAL_SCOPE = 'improvement_trial:'

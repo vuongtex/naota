@@ -7,24 +7,28 @@ arbitration on top of it. Nothing here can activate a candidate.
 from __future__ import annotations
 
 import asyncio
+from contextlib import closing
 import hashlib
 import json
+from pathlib import Path
 import secrets
 import time
-from contextlib import closing
-from pathlib import Path
 
 import improvement_store as IM
-from improvement_dependency_evidence import dependency_evidence
+from improvement_trial_records import _brain
 from improvement_experiments import _generation, _identifier
-from improvement_generation_protocol import input_bytes
-from improvement_operation_adapter import ClaudeOperationAdapter
+
+# The reviewer role run: workflow rows, the native operation adapter and its settled call.
 from improvement_operation_schema import TERMINAL, assert_installed
 from improvement_role_workflow import RoleWorkflow
-from improvement_semantic_protocol import semantic_output, combined_verdict
-from improvement_semantic_records import SemanticReceipts
-from improvement_trial_records import _brain
+from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_trial_runner import _settled_call
+
+# What the reviewer reads, what it must answer, and where its receipts are kept.
+from improvement_dependency_evidence import dependency_evidence
+from improvement_generation_protocol import input_bytes
+from improvement_semantic_protocol import combined_verdict, semantic_output
+from improvement_semantic_records import SemanticReceipts
 
 # The exact bytes of these files define what a semantic verdict means, so editing any of them
 # gives a new validator hash.
@@ -116,7 +120,17 @@ def _require(ok, code: str) -> None:
         raise IM.ConflictError(code)
 
 
+def _check_review_request(candidate_id, expected_generation, event_key):
+    """The argument checks of `review`, in the order their errors are reported."""
+    _identifier(candidate_id)
+    _generation(expected_generation)
+    if type(event_key) is not str or len(event_key) not in _EVENT_KEY_LENGTH:
+        raise ValueError('invalid_event_key')
+
+
 class SemanticReview(RoleWorkflow):
+    """The semantic reviewer role: one owned review per candidate, with its receipts."""
+
     _product_kinds = frozenset({'semantic'})
 
     def __init__(self, execution, tasks) -> None:
@@ -124,7 +138,9 @@ class SemanticReview(RoleWorkflow):
         self.records = SemanticReceipts(self.assets)
 
     def history(self, principal, candidate_id):
-        return self.records.history(principal, candidate_id)
+        """Past review receipts of one candidate."""
+        receipts = self.records
+        return receipts.history(principal, candidate_id)
 
     def _reading(self):
         return closing(self.store._conn())
@@ -532,10 +548,7 @@ class SemanticReview(RoleWorkflow):
     async def review(self, principal, candidate_id, *, expected_generation, event_key) -> dict:
         self._bind()
         self._open()
-        _identifier(candidate_id)
-        _generation(expected_generation)
-        if type(event_key) is not str or len(event_key) not in _EVENT_KEY_LENGTH:
-            raise ValueError('invalid_event_key')
+        _check_review_request(candidate_id, expected_generation, event_key)
         with self._reading() as conn:
             candidate = self.plans.authoring.records._row(conn, _brain(principal), candidate_id)
         payload = dict(candidate_id=candidate_id, expected_generation=expected_generation)

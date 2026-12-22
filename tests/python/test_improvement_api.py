@@ -3,11 +3,11 @@ brains and server startup."""
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import importlib.util
 import os
 import sqlite3
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from unittest import mock
 
@@ -31,7 +31,7 @@ from improvement_blobs import RevisionBlobs  # noqa: E402
 
 # Imported only when present, so a tree without the routes fails with a clear message instead.
 improvement_api = None
-if importlib.util.find_spec('improvement_api'):
+if find_spec('improvement_api'):
     import improvement_api
 
 OWNER_COOKIE = {'naota_session': 'owner-cookie'}

@@ -10,19 +10,19 @@ from _paths import ROOT, SERVER  # noqa: F401
 
 import copy
 import hashlib
-import importlib.util
 import json
 import os
 import sqlite3
-import tempfile
-import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from importlib.util import find_spec
 from pathlib import Path
+from tempfile import mkdtemp
+from threading import Barrier
 from unittest.mock import patch
 
-TEST_ROOT = Path(tempfile.mkdtemp(prefix='improvement-cases-'))
+TEST_ROOT = Path(mkdtemp(prefix='improvement-cases-'))
 # Point every state location at the scratch folder before the server modules load.
 SCRATCH_LOCATIONS = (
     ('NAOTA_STATE_DIR', 'state'),
@@ -39,7 +39,7 @@ import improvement_store as IM  # noqa: E402
 from improvement_blobs import RevisionBlobs  # noqa: E402
 
 IC = None
-if importlib.util.find_spec('improvement_cases'):
+if find_spec('improvement_cases'):
     import improvement_cases as IC
 
 M0_WRITE_ONCE = (
@@ -100,7 +100,7 @@ def single_case(snapshot, task):
 class ImprovementCaseTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(IC, 'improvement_cases is missing from the server')
-        self.root = Path(tempfile.mkdtemp(prefix='case-', dir=TEST_ROOT))
+        self.root = Path(mkdtemp(prefix='case-', dir=TEST_ROOT))
         self.rs = RS.GoalStore(self.root / 'resonance.sqlite3')
         self.assets = IM.ImprovementStore(self.rs, RevisionBlobs(self.root / 'assets'))
         self.cases = IC.CaseStore(self.assets)
@@ -507,7 +507,7 @@ class ImprovementCaseTests(unittest.TestCase):
 
     def test_racing_m1_upgrades_back_up_once_and_both_succeed(self):
         self.legacy_schema()
-        both_ready = threading.Barrier(2)
+        both_ready = Barrier(2)
         taken = []
         real_backup = self.rs._backup_before
 
@@ -620,7 +620,7 @@ class ImprovementCaseTests(unittest.TestCase):
     def test_two_racing_claims_leave_one_winner(self):
         case_set, _items = self.case_set()
         pins = self.pins(case_set)
-        both_ready = threading.Barrier(2)
+        both_ready = Barrier(2)
 
         def try_claim(worker):
             both_ready.wait()

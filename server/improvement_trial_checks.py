@@ -8,14 +8,30 @@ own. Text written by a solver is never treated as an instruction here.
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
+import hashlib
 
 from improvement_blobs import MAX_ASSET_BYTES
-from improvement_cases import CaseStore, _ID, _contract, _digest, _fields, _frozen, public_contract
-from improvement_sandbox import _effective_hash, _manifest, trial_system_prompt
+from improvement_cases import (
+    _ID,
+    CaseStore,
+    _contract,
+    _digest,
+    _fields,
+    _frozen,
+    public_contract,
+)
+from improvement_sandbox import (
+    _effective_hash,
+    _manifest,
+    trial_system_prompt,
+)
+from improvement_skill_asset_proof import (
+    OBSERVATION_TYPE,
+    TOOL_NAME,
+    correlate_asset_reads,
+)
 from improvement_store import _hash
-from improvement_skill_asset_proof import OBSERVATION_TYPE, TOOL_NAME, correlate_asset_reads
 
 # The only tool a plain trial may call. Kept a list: it is compared as-is
 # against the inventory the engine reports.
@@ -522,35 +538,42 @@ def _completion(events, packets, complete):
     )
 
 
+# Manifest versions a request may run against: view requests (v4) need a view workspace, every
+# other request a legacy (1) or native (5) one.
+_VIEW_WORKSPACES = (2, 3, 4)
+_LEGACY_WORKSPACES = (1, 5)
+
+
 def _checked_request(request, manifest):
-    """Validate the request against its own protocol version; returns the
-    normalized request."""
-    version = request.get('version')
-    if version == 4:
+    """Normalize the request by the protocol version it claims, then match it to the workspace."""
+    claimed = request.get('version')
+    if claimed == 4:
         from improvement_view_trial_protocol import validate_request_v4
 
-        request = validate_request_v4(request)
-        if manifest['version'] not in (2, 3, 4):
+        checked = validate_request_v4(request)
+        if manifest['version'] not in _VIEW_WORKSPACES:
             raise ValueError('view_workspace_required')
-    elif version == 3:
+    elif claimed == 3:
         from improvement_preparation_protocol import validate_preparation_request_v3
 
-        request = validate_preparation_request_v3(request)
-    elif version == 2:
+        checked = validate_preparation_request_v3(request)
+    elif claimed == 2:
         from improvement_experiment_protocol import validate_request_v2
 
-        request = validate_request_v2(request)
-        if request['variant'] != 'baseline':
+        checked = validate_request_v2(request)
+        if checked['variant'] != 'baseline':
             raise ValueError('unsupported_experiment_candidate')
     else:
         _fields(request, _LEGACY_REQUEST_FIELDS, {'qualification_id'})
-    if request.get('version') != 3:
-        CaseStore._pin_shape(request['pins'])
-    if request['version'] != 4 and manifest['version'] not in (1, 5):
+        checked = request
+    if checked.get('version') != 3:
+        CaseStore._pin_shape(checked['pins'])
+    workspace = manifest['version']
+    if checked['version'] != 4 and workspace not in _LEGACY_WORKSPACES:
         raise ValueError('legacy_workspace_required')
-    if manifest['version'] == 5 and request['variant'] != 'baseline':
+    if workspace == 5 and checked['variant'] != 'baseline':
         raise ValueError('native_baseline_variant_required')
-    return request
+    return checked
 
 
 def _native_trace(manifest, workspace, packets, engine, capability_hash, read_decision):

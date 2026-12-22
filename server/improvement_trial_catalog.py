@@ -17,15 +17,21 @@ import pathlib
 import re
 import stat
 
+import yaml
+
 import agent_tags
 import evidence_store
 import fastyaml
 import improvement_cases
 import improvement_store
+from improvement_trial_context import (
+    ContextSource,
+    _check_path,
+    _read,
+    _root,
+)
 import skill_router
 import workflow_graph
-import yaml
-from improvement_trial_context import ContextSource, _check_path, _read, _root
 
 MAX_CATALOG_FILES = 512
 MAX_CATALOG_BYTES = 8 * 1024 * 1024

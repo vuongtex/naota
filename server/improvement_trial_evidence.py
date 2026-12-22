@@ -3,21 +3,21 @@ the call and trial records they belong to."""
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import secrets
 import time
-from contextlib import closing
 
-import improvement_cases as IC
-import improvement_store as IM
 from improvement_blobs import MAX_ASSET_BYTES, AssetUnavailable
+import improvement_cases as IC
 from improvement_observation_history import (
     candidate,
     is_observation2,
     reject_v2_history,
     validate_history,
 )
+import improvement_store as IM
 
 MAX_PACKET_BYTES = 8 * 1024 * 1024
 

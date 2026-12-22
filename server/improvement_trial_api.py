@@ -7,30 +7,40 @@ the host through TrialApiDeps, and a request can never choose its principal or r
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 import inspect
 import re
-from dataclasses import dataclass, field
 from typing import Callable
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
-import localefmt
-import improvement_cases as IC
-import improvement_store as IM
 from evidence_store import redact
 from improvement_blobs import AssetUnavailable
+import improvement_cases as IC
+import improvement_store as IM
+import localefmt
+from resonance_store import Principal
+
+# Request parsing and the off-loop bridge every route goes through.
+from improvement_trial_requests import (
+    TrialRequestError,
+    parse_body,
+    project_contract,
+)
+from improvement_trial_runner import _settled_call
+
+# Stores a route opens for one request, plus the read-only trial view.
+from improvement_trials import TrialStore
 from improvement_trial_associations import TrialCaseAssociations
 from improvement_trial_decisions import OwnerDecisionStore
-from improvement_trial_host import HostContextStore
 from improvement_trial_records import HostContextRecords
-from improvement_trial_requests import TrialRequestError, parse_body, project_contract
 from improvement_trial_results import TrialResults
-from improvement_trial_runner import _settled_call
-from improvement_trial_service import OwnerTrialService, recover_trials
 from improvement_trial_views import read_trial
-from improvement_trials import TrialStore
-from resonance_store import Principal
+
+# Types the host factories must return.
+from improvement_trial_host import HostContextStore
+from improvement_trial_service import OwnerTrialService, recover_trials
 
 # Every factory the host must hand over. The owner gate may be async; the others may not,
 # because they are driven through _settled_call on a worker thread.
