@@ -255,6 +255,30 @@ def get_connection(cid):
     return _for_dashboard(found) if found else None
 
 
+def storage_of(cid):
+    """What `purge` needs to know about a connection's data on disk and `get_connection` leaves out:
+    its `config`, and the NAMES of its saved keys (`secrets`), never their values."""
+    conn = _by_id(_load(), cid) or {}
+    return {
+        'config': dict(conn.get('config') or {}),
+        'secrets': dict.fromkeys(conn.get('secrets') or {}, ''),
+    }
+
+
+def homes_of_others(cid):
+    """The home folder of every connection except `cid`, one whose connector was removed or that is
+    switched off included: deleting `cid` may not touch any of them."""
+    homes = []
+    for conn in _load()['connections']:
+        if conn.get('id') != cid and conn.get('connector_id'):
+            homes.append(Path(_own_home(conn)))
+            own_env = secrets_store.decrypt_map(
+                {k: v for k, v in (conn.get('env') or {}).items() if k in ('HOME', 'USERPROFILE')}
+            )
+            homes.extend(Path(value) for value in own_env.values() if value)
+    return homes
+
+
 def connection_secrets(cid):
     """One connection's secret fields, decrypted. Server code only (oauth_mcp reading a client id
     and secret the user brought, for one); none of it may reach the dashboard."""
