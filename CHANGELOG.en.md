@@ -30,6 +30,7 @@ NAOTA release history. Newest first.
 - **The preview of an HTML page only takes pictures and files that sit near that page** or in the attachments folder. A page somebody else sent you gets none of your files. NAOTA names what it left out and says how to fix it. Please update soon.
 - **More dangerous commands are blocked while coding**, such as wiping a disk or a system folder, on Windows, Mac and Linux.
 - **Deleting a chat deletes that chat only.** An odd chat id could once wipe the settings of the whole machine; that is now blocked.
+- **Only a person pressing Update can put a new version on the machine.** Scheduled jobs, Kanban jobs and assistants now only say that a new version is out and where to press; they can no longer update by themselves.
 
 ## [1.174.0] - 2026-12-22
 ### Added

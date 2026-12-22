@@ -390,7 +390,7 @@ _TOOLKIT_RULES = (
     # with an undo code.
     + '\n- CHỦ bảo cải tiến (chính bạn, trợ lý khác, skill, quy trình, cả Naota): làm luôn bằng '
     '`naota_improve` (op=save có sao lưu cho file của bạn agents/<slug>.md, skill, workflow, '
-    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để máy lên bản mới), rồi '
+    'bộ nhớ; op=source để sửa mã nguồn Naota qua GitHub; op=update để biết có bản mới mà mời chủ bấm Cập nhật), rồi '
     'báo đổi gì và mã hoàn tác. Không ai yêu cầu thì không tự sửa, chỉ đề xuất.\n'
 )
 # "Two ways" holds while Resonance is off for the assistant. Once it is on a third way exists

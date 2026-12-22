@@ -3269,7 +3269,6 @@ from routes.app_update import host_platform as _host_platform  # noqa: E402,F401
 from routes.app_update import is_git_checkout as _is_git_checkout  # noqa: E402,F401
 from routes.app_update import latest_remote_version as _latest_remote_version  # noqa: E402,F401
 from routes.app_update import read_version as _read_version  # noqa: E402,F401
-from routes.app_update import self_upgrade_start as _self_upgrade_start  # noqa: E402,F401
 from routes.app_update import self_upgrade_versions as _self_upgrade_versions  # noqa: E402,F401
 from routes.app_update import watchtower_no_update_reason as _watchtower_no_update_reason  # noqa: E402,F401
 from routes.app_update import watchtower_post as _watchtower_post  # noqa: E402,F401
@@ -3321,11 +3320,7 @@ def _update_git_checkout(mode, current, newest):
     return {"ok": True, "mode": mode, "message": started}
 
 
-self_upgrade.wire(
-    start=_self_upgrade_start,
-    versions=_self_upgrade_versions,
-    turn_busy=luot_dang_chay.has_turn,
-)
+self_upgrade.wire(versions=_self_upgrade_versions)
 
 
 # Start with Windows (autostart): an HKCU Run entry that runs start-naota.vbs through wscript

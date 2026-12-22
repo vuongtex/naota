@@ -31,6 +31,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Bot trả lời khách bằng Grok Build giờ chỉ được viết chữ**, không đụng tới file hay lệnh trên máy bạn. Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối và NAOTA nhắc bạn cập nhật.
 - **Bản xem trước trang HTML chỉ lấy ảnh và file nằm gần trang đó** hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được file nào của bạn. File nào bị bỏ lại, NAOTA nói tên và chỉ cách sửa. Bạn nên cập nhật sớm.
 - **Chặn thêm nhiều lệnh nguy hiểm khi viết mã**, như xoá sạch ổ đĩa hay thư mục hệ thống, trên cả Windows, Mac và Linux.
+- **Chỉ có người bấm nút Cập nhật mới đưa được bản mới vào máy.** Việc hẹn giờ, việc Kanban hay trợ lý chỉ báo có bản mới và chỉ bạn bấm ở đâu, không tự cập nhật được nữa.
 - **Xoá một cuộc chat chỉ xoá đúng cuộc chat đó.** Một mã chat lạ từng có thể làm mất dữ liệu cài đặt của cả máy, giờ đã chặn.
 
 ## [1.174.0] - 2026-12-22
