@@ -2998,7 +2998,8 @@ class LearnFeature:
         async with self.lock:
             conf = self.read_config()
             # Step 1: rebuild MEMORY.md from facts/ (repairs drift) and measure it against the cap.
-            note = self._curator_reindex_memory(brain, self._root(brain))
+            # On a worker thread: it may wait for the brain's write lock.
+            note = await asyncio.to_thread(self._curator_reindex_memory, brain, self._root(brain))
             # Step 2: a read-only fork lints the wiki and only suggests, and only when the wiki really
             # changed, on what changed (_curator_scope decides).
             scope = self._curator_scope(conf, brain)
@@ -3036,10 +3037,16 @@ class LearnFeature:
                 wiki_reason=scope['reason'],
             )
 
+    _CURATOR_LOCK_S = 30  # how long the curator waits for another writer of the brain
+
     def _curator_reindex_memory(self, brain: str, root: Any) -> str:
-        """Add index lines for facts no index lists, retire dead ones, commit; a one-line report."""
+        """Add index lines for facts no index lists, retire dead ones, commit; a one-line report. All of it under
+        the brain's write lock; a brain busy for that long is left for the next round."""
         try:
-            return self._reindex_report(brain, root)
+            with git_brain.BrainLock(root, timeout=self._CURATOR_LOCK_S) as guard:
+                if not guard.acquired:
+                    return 'Reindex: bộ não đang có việc khác ghi, để vòng sau.'
+                return self._reindex_report(brain, root)
         except Exception as exc:
             return f'Reindex lỗi: {exc}'
 
@@ -3068,16 +3075,14 @@ class LearnFeature:
 
         body, size = measure()  # measured after the merge, so the count is right
         count = len([ln for ln in body.splitlines() if ln.strip().startswith('- [')])
-        too_big = count > 150
         retired = self._curator_retire_memory(core)
         if retired:
             count -= retired['n']
             size = measure()[1]
-        with git_brain.BrainLock(root) as guard:
-            if getattr(guard, 'acquired', False):
-                git_brain.commit_paths(
-                    root, [_relpath(core, root)], f'curator: reindex memory ({_today()})'
-                )
+        too_big = count > 150
+        git_brain.commit_paths(
+            root, [_relpath(core, root)], f'curator: reindex memory ({_today()})'
+        )
         tail = ''
         if retired and retired['n']:
             tail = f' · -{retired["n"]} dòng hết hạn ({retired["ly_do"]})'
