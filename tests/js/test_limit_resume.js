@@ -63,7 +63,7 @@ for (const [label, epoch, expected] of whenCases) {
   const manual = describeAt({ state: 'off', auto: false, reason: 'off', resume_at: NOW + 600 });
   check(
     'off: names the reset time and says it will not re-run',
-    manual.text === 'Hạn mức mở lại lúc 10:10. Không tự chạy lại.' &&
+    manual.text === 'Tới 10:10 mới có lượt lại. Naota sẽ không tự chạy lại.' &&
       manual.showAuto &&
       !manual.auto,
   );
