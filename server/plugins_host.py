@@ -406,17 +406,15 @@ class PluginContext:
     data folder plus calls into other Naota tools."""
 
     def __init__(self, slug: str, source: str, plugin_dir: Path, vault_root: str | None):
-        self.slug = slug
-        self.source = source
-        self.dir = Path(plugin_dir)
-        self.vault_root = vault_root
-        self.state_dir = STATE_DIR
-        self._tools: list[dict] = []
-        self._hooks: dict[str, list[Callable]] = {}
-        self._on_unload: list[Callable] = []
-        self._http: list[dict] = []
-        self._well_known: dict[str, Callable] = {}
-        self._webhook_handlers: dict[str, dict] = {}
+        # Identity of the plugin and the brain it was loaded for (None for a global load).
+        self.slug, self.source, self.vault_root = slug, source, vault_root
+        self.dir, self.state_dir = Path(plugin_dir), STATE_DIR
+        # Filled by register(ctx), read back by the loader afterwards:
+        #   lists  _tools (tool rows), _http (route rows), _on_unload (cleanup callbacks)
+        #   dicts  _hooks (event -> callbacks), _well_known (name -> handler),
+        #          _webhook_handlers (name -> handler row)
+        self._tools, self._http, self._on_unload = [], [], []
+        self._hooks, self._well_known, self._webhook_handlers = {}, {}, {}
 
     @property
     def data_dir(self) -> Path:
@@ -483,8 +481,9 @@ class PluginContext:
         register() opened to the outside world: a thread, a socket, a file watcher, a child process.
         Close those here, or they outlive the Off button. An error in a callback is printed and
         swallowed, so a broken cleanup never prevents the plugin from being switched off."""
-        if callable(fn):
-            self._on_unload.append(fn)
+        if not callable(fn):
+            return
+        self._on_unload.append(fn)
 
     def register_hook(self, event: str, callback: Callable) -> None:
         """Subscribe to a lifecycle event. callback(**kwargs); always accept **kwargs, since new keys
@@ -1651,12 +1650,12 @@ async def chatbot_turn_context(
 
 def fire_hook(event: str, vault_root: str | None = None, **payload) -> None:
     """Fire one hook from plain synchronous code (tasks, loops). Best effort."""
-    try:
-        running = asyncio.get_running_loop()
-    except RuntimeError:
-        running = None
-    if running is not None and running.is_running():
-        running.create_task(_fire(event, vault_root, payload))
+    loop = None
+    with contextlib.suppress(RuntimeError):
+        loop = asyncio.get_running_loop()
+    if loop is not None and loop.is_running():
+        # Already inside the event loop: schedule it and return at once.
+        loop.create_task(_fire(event, vault_root, payload))
         return
     with contextlib.suppress(Exception):
         asyncio.run(_fire(event, vault_root, payload))

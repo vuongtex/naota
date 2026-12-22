@@ -165,12 +165,31 @@ def _session():
 def _forget_connection() -> None:
     """Close the current connection if there is one; a failing close is ignored."""
     global _db, _open_path
-    if _db is not None:
-        try:
-            _db.close()
-        except Exception:  # noqa: BLE001
-            pass
-    _db, _open_path = None, None
+    stale, _db, _open_path = _db, None, None
+    if stale is None:
+        return
+    with contextlib.suppress(Exception):
+        stale.close()
+
+
+@contextlib.contextmanager
+def _write_txn(db: sqlite3.Connection):
+    """Open a write transaction (BEGIN IMMEDIATE, so a second writer waits instead of failing
+    half way) and roll it back if the block raises. The block commits for itself."""
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        yield db
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _patch_key(meta: dict, key: str, value) -> None:
+    """Store `value` under `key`; None means the key goes away."""
+    if value is None:
+        meta.pop(key, None)
+        return
+    meta[key] = value
 
 
 def _columns(db: sqlite3.Connection, table: str) -> set:
@@ -1472,10 +1491,7 @@ def set_message_meta(message_id: int, patch: dict):
             return False
         meta = _meta_dict(row['metadata_json'])
         for key, value in patch.items():
-            if value is None:
-                meta.pop(key, None)
-            else:
-                meta[key] = value
+            _patch_key(meta, key, value)
         db.execute('UPDATE messages SET metadata_json=? WHERE id=?', (_json(meta), int(message_id)))
         db.commit()
     return True
@@ -2284,8 +2300,7 @@ def delete_conversation(conversation_id: int, quiet_s: float = 0.0):
     later, which must not reopen it."""
     chat = int(conversation_id)
     with _session() as db:
-        db.execute('BEGIN IMMEDIATE')
-        try:
+        with _write_txn(db):
             where = db.execute(
                 'SELECT channel_account_id, external_chat_id FROM conversations WHERE id=?',
                 (chat,),
@@ -2301,9 +2316,6 @@ def delete_conversation(conversation_id: int, quiet_s: float = 0.0):
                 db.execute(f'DELETE FROM {table} WHERE conversation_id=?', (chat,))
             removed = db.execute('DELETE FROM conversations WHERE id=?', (chat,)).rowcount
             db.commit()
-        except Exception:
-            db.rollback()
-            raise
     _insights_cache.clear()  # the Stats tab must stop counting a chat that is gone
     return removed > 0
 
@@ -2660,10 +2672,7 @@ def _set_meta_key(conversation_id: int, key: str, value):
         if row is None:
             return False
         meta = _meta_dict(row['metadata_json'])
-        if value is None:
-            meta.pop(key, None)
-        else:
-            meta[key] = value
+        _patch_key(meta, key, value)
         db.execute(
             'UPDATE conversations SET metadata_json=?, updated_at=? WHERE id=?',
             (_json(meta), _now(), chat),
@@ -4061,8 +4070,7 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
     files they name; nothing of it is stored anywhere."""
     chat = int(conversation_id)
     with _session() as db:
-        db.execute('BEGIN IMMEDIATE')
-        try:
+        with _write_txn(db):
             row = db.execute(
                 'SELECT c.id, c.channel_account_id, c.external_chat_id, c.customer_id, c.bot_id,'
                 ' c.chat_type, k.external_user_id FROM conversations c'
@@ -4135,9 +4143,6 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
             if customer:
                 db.execute('DELETE FROM customers WHERE id=?', (customer,))
             db.commit()
-        except Exception:
-            db.rollback()
-            raise
     _insights_cache.clear()
     return {
         'customer_id': customer,

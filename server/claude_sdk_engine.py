@@ -55,13 +55,15 @@ import localefmt
 
 _AUDIT_PATH = STATE_DIR / 'logs' / 'sdk_tool_audit.jsonl'
 
-# Running client -> (tag, event loop), so cancel_all can interrupt by tag family like claude_cli.
-_ACTIVE = {}
+# Every running client mapped to (tag, event loop). cancel_all walks it to interrupt one tag
+# family at a time, the same way claude_cli does for its processes. Guarded by _LOCK.
+_ACTIVE: dict = {}
 _LOCK = threading.Lock()
 
 
 def sdk_available() -> bool:
-    return _SDK_OK
+    """Whether claude_agent_sdk imported at startup (checked once, at module load)."""
+    return bool(_SDK_OK)
 
 
 def _track(client, tag, loop):
@@ -762,37 +764,39 @@ class _TurnLimits:
 class ClaudeSDK:
     """Claude through the Agent SDK, Naota's only Claude engine (built by claude_cli.claude_engine)."""
 
+    # Per-turn settings the caller may set after construction. The class values are the defaults;
+    # assigning on an instance overrides them for that engine only.
+    mcp_config = None
+    mcp_strict = False
+    disallowed_tools = None
+    max_wall_s = None
+    # Thinking depth (low|medium|high|xhigh|max), set by `main._cli_do_sau`. None sends nothing,
+    # so Claude Code keeps its own default.
+    effort = None
+    # _apply_mcp fills these two: the permission level (suggest|auto|full) in-process plugins
+    # enforce, and the brain the turn works on, handed to plugins as context.
+    naota_mode = None
+    naota_vault = None
+    # Gate id of a gated Team step (team_gate.py). While set, a PreToolUse hook refuses any
+    # outside action the owner has not approved call by call; hooks fire even under
+    # bypassPermissions, which is why this works.
+    team_gate = None
+    # True sends the system prompt without the claude_code preset. The token-saving path relies on
+    # it: its own prompt is a few hundred tokens and the preset would bring Claude Code's whole
+    # prompt back.
+    system_prompt_raw = False
+
     def __init__(self, system_prompt=None, cwd=None, tag='chat', allowed_tools=None, model=None):
-        self.system_prompt = system_prompt
-        self.cwd = cwd or os.getcwd()
+        self.system_prompt, self.allowed_tools = system_prompt, allowed_tools
+        self.tag, self.model = tag, model
+        self.cwd = cwd if cwd else os.getcwd()
         self.session_id = None
-        self.tag = tag
-        self.allowed_tools = allowed_tools
-        self.model = model
-        self.mcp_config = None
-        self.mcp_strict = False
-        self.disallowed_tools = None
-        self.max_wall_s = None
-        # Thinking depth (low|medium|high|xhigh|max), set by `main._cli_do_sau`. None passes
-        # nothing and Claude Code keeps its own default.
-        self.effort = None
-        # Both set by _apply_mcp: the permission level (suggest|auto|full) that in-process plugins
-        # enforce, and the brain being worked on, handed to plugins as context.
-        self.naota_mode = None
-        self.naota_vault = None
-        # Tool gate id of a gated Team step (team_gate.py). When set, a PreToolUse hook refuses an
-        # outside action before it runs unless the owner approved that exact call; hooks still
-        # fire under bypassPermissions.
-        self.team_gate = None
-        # True sends the system prompt bare, without the claude_code preset. The token-saving path
-        # depends on it: its prompt is a few hundred tokens, and the preset would put Claude Code's
-        # full prompt back and eat the whole saving.
-        self.system_prompt_raw = False
-        self._tmp_files = []  # temporary system prompt files, removed after each query
-        # The last lines `claude` printed on stderr, so a startup timeout can quote why it stuck.
-        # Cleared at the start of every query.
+        # Mutable per-engine state, never shared through the class:
+        #   _tmp_files     system prompt files written for a query, deleted after it
+        #   _stderr_tail   last stderr lines of `claude` (emptied per query) to explain a stuck start
+        #   _hub_attached  did _options attach the Naota tool hub this turn (None = not known yet)
+        self._tmp_files = []
         self._stderr_tail = collections.deque(maxlen=40)
-        # Whether this turn attached the Naota tool hub (None = not known yet); set by _options.
         self._hub_attached = None
 
     def _on_stderr(self, line):
@@ -829,6 +833,7 @@ class ClaudeSDK:
         return claude_cli.find_claude_cli() is not None
 
     def reset_session(self):
+        """Forget the SDK session so the next query starts a fresh conversation."""
         self.session_id = None
 
     async def _permission_gate(self, tool_name, input_data, context):
