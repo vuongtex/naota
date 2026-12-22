@@ -563,6 +563,7 @@
 		var pane = _host && _host.querySelector('.ht-tab-body');
 		if (!pane) return;
 		closeRowMenu(false);
+		if (window.NaotaPeriod) window.NaotaPeriod.close();
 		pane.innerHTML = '';
 		if (_tab === 'bot') return renderBot(pane);
 		if (_tab === 'kenh') return renderSub(pane, window.NaotaInboxChannels, 'inbox-channels.js');
@@ -1265,18 +1266,21 @@
 			var activeCat = _host.querySelector('.hthu-fm-loai[data-cat="' + _filterMenuTab + '"]');
 			if (activeCat) activeCat.focus();
 		} else if (btn.classList.contains('hthu-fm-cal')) {
-			// Custom day range (date-range.js) opens on top of the Filter menu.
-			if (window.NaotaDateRange)
-				window.NaotaDateRange.open(
-					btn,
-					_when,
-					function (bucket) {
-						_when = bucket;
+			// The period picker opens on top of the Filter menu. Applying redraws the menu, button included,
+			// so the picker looks the button up again to hand the keyboard back.
+			if (window.NaotaPeriod)
+				window.NaotaPeriod.open({
+					anchor: function () {
+						return _host && _host.querySelector('.hthu-fm-cal');
+					},
+					value: _when,
+					allowAll: true,
+					onApply: function (chosen) {
+						_when = chosen;
 						onFilterChange();
 						paintPops();
 					},
-					{ all: true },
-				);
+				});
 		} else if (btn.classList.contains('ib-fm-clear')) {
 			clearMenuFilters();
 			paintPops();
@@ -1316,6 +1320,7 @@
 			// no change listener support: keep the state
 		}
 		document.addEventListener('mousedown', function (evt) {
+			if (window.NaotaPeriod && window.NaotaPeriod.owns(evt)) return;
 			if ((!_pick && !_fm && !_wm) || !_host || !document.body.contains(_host)) return;
 			var target = evt.target;
 			if (
@@ -1323,14 +1328,14 @@
 				(target.closest('.hthu-noi') ||
 					target.closest('.hthu-picker') ||
 					target.closest('.hthu-fbtn') ||
-					target.closest('.hthu-whobtn') ||
-					target.closest('.khoang-noi'))
+					target.closest('.hthu-whobtn'))
 			)
 				return;
 			setPop('');
 		});
 		document.addEventListener('keydown', function (evt) {
-			if (evt.key !== 'Escape' || !_host || document.querySelector('.khoang-noi')) return;
+			if (window.NaotaPeriod && window.NaotaPeriod.owns(evt)) return;
+			if (evt.key !== 'Escape' || !_host) return;
 			if (_msheet) {
 				setSheet(false);
 				return;

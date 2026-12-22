@@ -1,4 +1,4 @@
-// Tasks page stats: both tabs render from GET /tasks/stats, the shared date range picker sets the period,
+// Tasks page stats: both tabs render from GET /tasks/stats, the shared period picker sets the period,
 // time only (no money), the Naota logo, Naota's tab first.
 // Run: node tests/js/test_tasks_stats_0428.js
 'use strict';
@@ -23,7 +23,7 @@ global.window = {
     },
   },
 };
-require(path.join(ROOT, 'dashboard', 'date-range.js'));
+require(path.join(ROOT, 'dashboard', 'period-picker.js'));
 const S = require(path.join(ROOT, 'dashboard', 'tasks-stats.js'));
 
 // ---- pure helpers
@@ -176,13 +176,13 @@ setTimeout(() => {
   );
   check(
     'the picker, the stats and their CSS load with the Tasks page',
-    /"\/static\/date-range\.css\?v=\d+",\s*"\/static\/tasks\.css\?v=\d+",\s*"\/static\/date-range\.js\?v=\d+",\s*"\/static\/tasks-stats\.js\?v=\d+",\s*"\/static\/tasks\.js/.test(
+    /"\/static\/period-picker\.css\?v=\d+",\s*"\/static\/tasks\.css\?v=\d+",\s*"\/static\/period-picker\.js\?v=\d+",\s*"\/static\/tasks-stats\.js\?v=\d+",\s*"\/static\/tasks\.js/.test(
       html,
     ),
   );
   check(
     'the Chatbot page loads the shared picker CSS too',
-    /"hoithoai": \[[\s\S]*?"\/static\/date-range\.css/.test(html),
+    /"hoithoai": \[[^\]]*"\/static\/period-picker\.css/.test(html),
   );
   check(
     'stats classes do not clash with the Chatbot stats (ts-, not st-)',

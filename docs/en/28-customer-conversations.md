@@ -119,7 +119,7 @@ The number on the Your channels tab counts places that need you: an account with
 
 ## Inside the Stats tab
 
-Press the period button to open the date picker. Choose a quick range (today, yesterday, the last 7, 30 or 90 days, last month, this week or month so far) or a start and end day on the calendar, and press **Use**. Naota remembers the last period you looked at.
+Press the period button to open the date picker. Choose a quick range (today, yesterday, the last 7, 30 or 90 days, last month, this week or month so far) or a start and end day on the calendar, and press **Show these dates**. Naota remembers the last period you looked at.
 
 The page starts with a **benefit band**: how many messages the AI answered for you (compared with the previous period), its share of all answers, **the time it saved you** (estimated at 1 minute per AI answer) and **how many answers it sent while you were resting** (9 pm to 7 am in the brain's time zone). Four tiles follow: Customers looked after (with the new ones, meaning private chats whose first message falls in the period), First answer came after (AI against your own replies, the typical value), You answered, and Needs your reply (which opens the Waiting on you list). A **Busiest hours for customer messages** chart has 24 columns, with your resting hours in a stronger colour and the busiest hour named. At the end come **Per account: AI replies and your own replies** (one two-colour bar per account showing that account's own AI share) and AI answers for each bot.
 

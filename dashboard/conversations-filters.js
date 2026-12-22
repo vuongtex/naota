@@ -24,8 +24,9 @@
 	const WHOS = ['', 'you', 'ai', 'owner'];
 	const TYPES = ['', 'group', 'private'];
 	// Also filterable: when the last message came (a quick range, or days picked on the calendar in
-	// date-range.js), who wrote it, and pinned chats only.
+	// period-picker.js), who wrote it, and pinned chats only.
 	const LAST_BY = ['', 'customer', 'ai', 'human'];
+	// The same codes as NaotaPeriod.presets(), repeated so saved filters survive without the picker.
 	const RANGES = ['today', 'yesterday', 'd7', 'd30', 'd90', 'last_month', 'week', 'month'];
 	const DAY = /^\d{4}-\d{2}-\d{2}$/;
 	const TAG_ID = /^\d{1,9}$/;
@@ -42,7 +43,9 @@
 		if (RANGES.indexOf(when.preset) >= 0) return { preset: when.preset };
 		const { from, to } = when;
 		if (!DAY.test(String(from || '')) || !DAY.test(String(to || ''))) return null;
-		return from <= to ? { from, to } : { from: to, to: from };
+		const ordered = from <= to ? { from, to } : { from: to, to: from };
+		// The picker also turns away days no calendar has, such as 30 February.
+		return window.NaotaPeriod ? window.NaotaPeriod.clean(ordered) : ordered;
 	};
 
 	const tt = (key, vars) => window.t(key, vars);
@@ -144,9 +147,8 @@
 	// The days of the date filter. A quick range becomes days on every request, so "last 7 days"
 	// moves along with the calendar.
 	const whenDays = (when) => {
-		const ranges = window.NaotaDateRange;
 		if (!when) return when;
-		if (ranges) return ranges.dates(when);
+		if (window.NaotaPeriod) return window.NaotaPeriod.dates(when);
 		return when.from ? when : null;
 	};
 

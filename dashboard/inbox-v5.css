@@ -703,7 +703,7 @@
 }
 .kenh-nao { display: flex; gap: 6px; align-items: center; color: var(--text3); }
 .kenh-nao svg { width: 17px; height: 17px; }
-/* Ô chọn khoảng ngày đã chuyển sang date-range.css để trang Việc dùng chung. */
+/* Ô chọn khoảng ngày đã chuyển sang period-picker.css để trang Việc dùng chung. */
 .st-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .st-range { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;
   border-radius: 12px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font: inherit;

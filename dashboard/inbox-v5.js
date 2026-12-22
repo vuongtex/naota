@@ -258,18 +258,18 @@
 	}
 
 	// The calendar for any range comes first (a long list would hide it), then the quick
-	// ranges from date-range.js.
+	// ranges from period-picker.js.
 	function timeOptions(state, draw) {
-		const ranges = window.NaotaDateRange;
+		const picker = window.NaotaPeriod;
 		const when = state.when;
 		const current = when && when.preset ? when.preset : when ? 'custom' : '';
 		const custom = current === 'custom';
-		const caption = custom && ranges ? ranges.label(when) : say('ib.f_time_pick');
-		const presets = (ranges && ranges.PRESETS) || [];
+		const caption = custom && picker ? picker.label(when) : say('ib.f_time_pick');
+		const presets = picker ? picker.presets() : [];
 		return (
 			`<button type="button" class="s-btn-ghost hthu-fm-cal${custom ? ' on' : ''}">${draw('calendar')} ${esc(caption)}</button>` +
-			radio('ib-time', '', current, say('dr.all')) +
-			presets.map((preset) => radio('ib-time', preset, current, ranges.label({ preset }))).join('')
+			radio('ib-time', '', current, say('nperiod.all')) +
+			presets.map((entry) => radio('ib-time', entry.code, current, entry.label)).join('')
 		);
 	}
 
@@ -368,7 +368,7 @@
 	// Returns [{k, v, text}].
 	function activeChips(st, tags, bots) {
 		const state = st || {};
-		const ranges = window.NaotaDateRange;
+		const picker = window.NaotaPeriod;
 		const chips = [];
 		const add = (k, v, text) => chips.push({ k, v, text });
 		const tagName = (id) => {
@@ -376,7 +376,7 @@
 			return found ? found.name : '#' + id;
 		};
 		if (state.when)
-			add('when', '', say('ib.fc_time', { t: ranges ? ranges.label(state.when) : '' }));
+			add('when', '', say('ib.fc_time', { t: picker ? picker.label(state.when) : '' }));
 		(state.tagsAny || []).forEach((id) => add('tagsAny', id, say('ib.fc_tag', { t: tagName(id) })));
 		(state.tagsNone || []).forEach((id) =>
 			add('tagsNone', id, say('ib.fc_notag', { t: tagName(id) })),

@@ -7,7 +7,7 @@
  * what it could take on next.
  *
  * Data comes from GET /tasks/stats?brain&from&to (server/task_stats.py). The period is picked with
- * the shared date range control (date-range.js, as on the Chatbot stats) and remembered in this
+ * the shared period picker (period-picker.js, as on the Chatbot stats) and remembered in this
  * browser. tasks.js calls `html(ctx)` on every render; answers are cached per brain and period,
  * so the 3-second redraws neither refetch nor flicker. The pure helpers (`fmtHours`, `bestDay`,
  * `goldWindow`, `deltaPct`) are exported for node tests. */
@@ -103,16 +103,17 @@
 
 	// ---- Period --------------------------------------------------------------------------------
 	function storedRange() {
+		const week = { preset: 'd7' };
 		let saved;
 		try {
 			saved = JSON.parse(window.localStorage.getItem(RANGE_KEY) || 'null');
 		} catch (err) {
 			saved = null;
 		}
-		const usable = saved && (saved.preset || (saved.from && saved.to));
-		return usable ? saved : { preset: 'd7' };
+		// A value the picker cannot read falls back to the week, for the words and the numbers alike.
+		return pickerApi() ? pickerApi().clean(saved, week) : week;
 	}
-	const pickerApi = () => window.NaotaDateRange;
+	const pickerApi = () => window.NaotaPeriod;
 	const periodDates = (period) => (pickerApi() ? pickerApi().dates(period) : null);
 	const periodLabel = (period) => (pickerApi() ? pickerApi().label(period) : '');
 	const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
@@ -741,7 +742,7 @@
 		const shown = dmy(span.from) + (span.from !== span.to ? ' - ' + dmy(span.to) : '');
 		const head =
 			`<div class="soviec-tren"><span class="soviec-dates">${esc(shown)}</span>` +
-			`<button type="button" class="soviec-range" data-act="st-range" aria-haspopup="dialog" aria-label="${esc(say('dr.title'))}">` +
+			`<button type="button" class="soviec-range" data-act="st-range" aria-haspopup="dialog" aria-label="${esc(say('nperiod.title'))}">` +
 			`${icon('calendar')}<span>${esc(periodLabel(period))}</span>${icon('chevron-down')}</button></div>`;
 		const answer = answers[cacheKey(ctx)];
 		load(ctx, false);
@@ -757,13 +758,18 @@
 	function openRange(anchor, ctx) {
 		const picker = pickerApi();
 		if (!picker) return;
-		picker.open(anchor, storedRange(), (chosen) => {
-			try {
-				window.localStorage.setItem(RANGE_KEY, JSON.stringify(chosen || { preset: 'd7' }));
-			} catch (err) {
-				// No storage in this browser: the choice lasts only until reload.
-			}
-			if (ctx.redraw) ctx.redraw();
+		picker.open({
+			// The page redraws itself while the picker is open: find the button that is there now.
+			anchor: () => (anchor.isConnected ? anchor : document.querySelector('[data-act="st-range"]')),
+			value: storedRange(),
+			onApply: (chosen) => {
+				try {
+					window.localStorage.setItem(RANGE_KEY, JSON.stringify(chosen));
+				} catch (err) {
+					// No storage in this browser: the choice cannot be kept.
+				}
+				if (ctx.redraw) ctx.redraw();
+			},
 		});
 	}
 

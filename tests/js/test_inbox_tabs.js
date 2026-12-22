@@ -219,11 +219,9 @@ check(
   S.vsText(S.delta(3, 0)) === 'ib.st_new' && S.vsText(S.delta(12, 10)) === 'ib.st_vs#+20%',
 );
 check(
-  'period: the date range picker (quick ranges or days on the calendar), remembered in this browser, sent as from/to',
-  /window\.NaotaDateRange\.open\(rangeBtn, period/.test(ST) &&
-    /writeStored\(KEY, JSON\.stringify\(period\)\)/.test(ST) &&
-    /days \? 'from=' \+ days\.from \+ '&to=' \+ days\.to/.test(ST) &&
-    /'\/conversations\/insights\?' \+/.test(ST) &&
+  'the stats come from /conversations/insights; the period button says it opens a dialog',
+  // Choosing, remembering and sending the period: test_period_callers.js.
+  /'\/conversations\/insights\?' \+/.test(ST) &&
     /aria-haspopup="dialog"/.test(ST),
 );
 

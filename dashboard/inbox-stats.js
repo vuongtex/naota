@@ -1,6 +1,6 @@
 /* The Stats tab of the Chatbot page (Chatbot v5).
  *
- * The period comes from the date range picker (date-range.js): today, the last 7 / 30 / 90 days, last month, and so
+ * The period comes from the period picker (period-picker.js): today, the last 7 / 30 / 90 days, last month, and so
  * on, or days picked on the calendar. The tab shows, from GET /conversations/insights:
  *   - a band with what the A.I. did for the owner (answers, its share of all answers, the time it freed, answers sent
  *     while the owner rests);
@@ -43,16 +43,23 @@
 		}
 	}
 
-	// The period: a quick range ({preset}) or calendar days ({from, to}) from date-range.js, remembered so the tab opens
+	// The period: a quick range ({preset}) or calendar days ({from, to}) from period-picker.js, remembered so the tab opens
 	// on the period the owner last looked at.
 	var KEY = 'naota.stats.range';
-	var period = { preset: 'd7' };
-	try {
-		var stored = JSON.parse(readStored(KEY) || 'null');
-		if (stored && (stored.preset || stored.from)) period = stored;
-	} catch (e) {
-		/* unreadable: keep the default */
+	var WEEK = { preset: 'd7' };
+	var period = storedPeriod();
+
+	// Cleaned before use, so the words on the button and the days sent always name the same period.
+	function storedPeriod() {
+		var saved = null;
+		try {
+			saved = JSON.parse(readStored(KEY) || 'null');
+		} catch (e) {
+			/* unreadable: the default below */
+		}
+		return window.NaotaPeriod ? window.NaotaPeriod.clean(saved, WEEK) : WEEK;
 	}
+
 	// The account picked, an inbox account key "<channel>:<id>"; "" is every account.
 	var ACC_KEY = 'naota.stats.account';
 	var account = readStored(ACC_KEY) || '';
@@ -591,11 +598,15 @@
 			'</div></div></div>';
 		var rangeBtn = body.querySelector('.st-range');
 		rangeBtn.onclick = function () {
-			if (!window.NaotaDateRange) return;
-			window.NaotaDateRange.open(rangeBtn, period, function (picked) {
-				period = picked || { preset: 'd7' };
-				writeStored(KEY, JSON.stringify(period));
-				load();
+			if (!window.NaotaPeriod) return;
+			window.NaotaPeriod.open({
+				anchor: rangeBtn,
+				value: period,
+				onApply: function (chosen) {
+					period = chosen || WEEK;
+					writeStored(KEY, JSON.stringify(period));
+					load();
+				},
 			});
 		};
 		var accountSel = body.querySelector('.st-accsel');
@@ -631,7 +642,7 @@
 
 	async function load() {
 		if (!tabBody) return;
-		var picker = window.NaotaDateRange;
+		var picker = window.NaotaPeriod;
 		var days = picker ? picker.dates(period) : null;
 		var rangeBtn = tabBody.querySelector('.st-range');
 		var datesBox = tabBody.querySelector('.st-dates');
@@ -641,8 +652,8 @@
 				inbox.ic('calendar') + ' <span>' + esc(label) + '</span> ' + inbox.ic('chevron-down');
 		}
 		if (datesBox) {
-			datesBox.textContent =
-				days && period.preset ? picker.label({ from: days.from, to: days.to }) : '';
+			// Picked days are already written on the button.
+			datesBox.textContent = picker && period.preset ? picker.datesLabel(period) : '';
 		}
 		try {
 			insights = await inbox.api(insightsUrl(days));

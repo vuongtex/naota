@@ -531,6 +531,7 @@
 					exit();
 				} catch {}
 			} // dọn trang cũ trước khi thay nội dung
+			if (window.NaotaPeriod) window.NaotaPeriod.close(); // bảng chọn kỳ nằm ngoài trang nên phải tự đóng
 			store.active = id;
 			if (tab) store.settingsTab = tab;
 			if (id === 'chat' || id === 'workspace') {

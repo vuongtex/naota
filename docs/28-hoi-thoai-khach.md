@@ -152,7 +152,7 @@ Con số trên tab Các kênh là số nơi cần bạn xử lý: tài khoản �
 
 ## Tab Thống kê
 
-Bấm nút kỳ để mở bộ chọn ngày. Chọn nhanh (hôm nay, hôm qua, 7, 30, 90 ngày qua, tháng trước, đầu tuần, đầu tháng đến nay), hoặc bấm ngày bắt đầu và ngày kết thúc trên lịch rồi bấm **Dùng**. Naota nhớ kỳ bạn xem lần cuối. Cạnh nút kỳ còn có ô **chọn tài khoản**: chọn một nick thì cả trang chỉ tính nick đó, để nick có người gõ tay không kéo lệch phần trăm của nick chỉ có A.I. trả lời.
+Bấm nút kỳ để mở bộ chọn ngày. Chọn nhanh (hôm nay, hôm qua, 7, 30, 90 ngày qua, tháng trước, đầu tuần, đầu tháng đến nay), hoặc bấm ngày bắt đầu và ngày kết thúc trên lịch rồi bấm **Xem khoảng này**. Naota nhớ kỳ bạn xem lần cuối. Cạnh nút kỳ còn có ô **chọn tài khoản**: chọn một nick thì cả trang chỉ tính nick đó, để nick có người gõ tay không kéo lệch phần trăm của nick chỉ có A.I. trả lời.
 
 Trang có các phần sau:
 

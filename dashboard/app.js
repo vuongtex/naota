@@ -7536,6 +7536,7 @@ document.getElementById('giong2TapTiep').addEventListener('click', () => {
 // so a stray Space press cannot start listening, and so a walkie-talkie mode
 // does not coexist with the call mode.
 document.addEventListener('keydown', (ev) => {
+	if (window.NaotaPeriod && window.NaotaPeriod.owns(ev)) return; // Esc only closes the open period picker
 	if (ev.code === 'Escape') {
 		// Esc only leaves hands-free, turns off the mic, and closes the node popup if
 		// open. It no longer stops the reply or interrupts Naota speaking (removed on

@@ -6341,6 +6341,7 @@
 	}
 	function handleKey(evt) {
 		if (!state) return;
+		if (window.NaotaPeriod && window.NaotaPeriod.owns(evt)) return;
 		if (evt.key === 'Escape' && (state.sel || state.layer || state.sheet)) {
 			state.sel = null;
 			state.layer = null;
