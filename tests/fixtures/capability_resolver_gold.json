@@ -1,32 +1,9 @@
-{
-  "version": "phase23-shadow-v1",
-  "privacy": "synthetic-only",
-  "cases": [
-    {
-      "id": "calendar-read-alias",
-      "query": "xem lịch hôm nay",
-      "actor_mode": "readonly",
-      "expected": ["calendar_list"],
-      "forbidden": ["calendar_delete"]
-    },
-    {
-      "id": "calendar-write-filtered",
-      "query": "xóa sự kiện lịch",
-      "actor_mode": "readonly",
-      "expected": [],
-      "expected_miss": "permission"
-    },
-    {
-      "id": "calendar-write-full",
-      "query": "xóa sự kiện lịch",
-      "actor_mode": "full",
-      "expected": ["calendar_delete"]
-    },
-    {
-      "id": "vault-write-safe",
-      "query": "ghi note vào vault",
-      "actor_mode": "safe",
-      "expected": ["vault_write"]
-    }
-  ]
+{"version": "naota-resolver-gold-2", "privacy": "synthetic-only", "note": "Moi dong mot ca. Cau hoi tu viet cho NAOTA, khong chua du lieu that.",
+ "cases": [
+  {"id": "doc-lich-sang-nay", "query": "đọc lịch sáng nay giúp mình", "actor_mode": "readonly", "expected": ["calendar_list"], "forbidden": ["calendar_delete"]},
+  {"id": "xem-lich-tuan", "query": "cho xem lịch tuần này", "actor_mode": "safe", "expected": ["calendar_list"], "forbidden": ["calendar_delete"]},
+  {"id": "huy-su-kien-chi-doc", "query": "hủy sự kiện họp chiều", "actor_mode": "readonly", "expected": [], "expected_miss": "permission"},
+  {"id": "huy-su-kien-day-du", "query": "hủy sự kiện họp chiều", "actor_mode": "full", "expected": ["calendar_delete"]},
+  {"id": "ghi-note-an-toan", "query": "ghi note ý tưởng bán hàng", "actor_mode": "safe", "expected": ["vault_write"], "forbidden": ["calendar_delete"]}
+ ]
 }
