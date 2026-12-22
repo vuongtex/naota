@@ -1406,13 +1406,17 @@
 		// The tick skips the channel catalogue: it only changes on pack install and is the heaviest
 		// part of the answer.
 		var reqUrl = listUrl(rowCount, 0) + (quiet && _channels.length ? '&channels=0' : '');
-		var askedQuery = _q;
-		if (!quiet) drawPhoneHint(null, looksLikePhone(askedQuery));
+		// The same search, filters and brain as when the question went out. Answers come back in any order (a
+		// Zalo lookup can take seconds), and one for an earlier choice must not fill the list under a new one.
+		var askedFor = listUrl(LIST_PAGE, 0);
+		var outdated = function () {
+			return askedFor !== listUrl(LIST_PAGE, 0);
+		};
+		if (!quiet) drawPhoneHint(null, looksLikePhone(_q));
 		try {
 			var data = await api(reqUrl);
 			if (waitFor) await waitFor;
-			// A Zalo lookup can take seconds; drop this answer if the query changed in the meantime.
-			if (askedQuery !== _q) return;
+			if (outdated()) return;
 			if (!quiet || data.phone_lookup) drawPhoneHint(data.phone_lookup, false);
 			var head = (data.items || []).filter(function (item) {
 				return !_gone[item.id];
@@ -1439,7 +1443,7 @@
 			if (quiet && before === _listSig) return;
 			_listSig = before;
 		} catch (err) {
-			if (askedQuery !== _q) return;
+			if (outdated()) return;
 			if (!quiet) drawPhoneHint(null, false);
 			if (!quiet)
 				listEl.innerHTML =
@@ -1464,8 +1468,14 @@
 			moreBtn.disabled = true;
 			moreBtn.textContent = window.t('common.loading');
 		}
+		var askedFor = listUrl(LIST_PAGE, 0);
 		try {
 			var data = await api(listUrl(LIST_PAGE, _items.length));
+			if (askedFor !== listUrl(LIST_PAGE, 0)) {
+				// The filter changed meanwhile: this page belongs to the list that is gone.
+				_listLoading = false;
+				return;
+			}
 			var added = data.items || [];
 			var seen = {};
 			_items.forEach(function (conv) {
