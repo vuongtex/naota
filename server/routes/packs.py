@@ -341,6 +341,7 @@ def _build_router() -> APIRouter:
             enable=bool(body.get('enable')),
             nguon=source,
             brain_root=root,
+            license_ack=body.get('license_ack') is True,
         )
         if result.get('ok'):
             _DEPS.lam_moi_hub()

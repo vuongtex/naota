@@ -1,7 +1,8 @@
 """Report on the CLI installs that the Docker image starts by itself at boot.
 
-`docker/entrypoint.sh` installs Antigravity CLI (`agy`) and Grok Build (`grok`) in the
-background when either binary is missing. For each one it leaves a single line in
+`docker/entrypoint.sh` installs Claude Code (`claude`), Antigravity CLI (`agy`) and Grok Build
+(`grok`) in the background when a binary is missing (and Claude Code again when the image pins a
+newer version). None of the three may be redistributed inside a public image. For each one it leaves a single line in
 `<NAOTA_HOME_PERSIST>/.cli-auto-install/<bin>` made of a word and a Unix time:
 `installing`, `ok` or `failed`. Naota never writes there; it only reads the line so the
 Models page can tell a Hostinger owner "Naota is installing this" rather than hand them a

@@ -4,7 +4,8 @@
 
 NAOTA is a personal AI agent with a Second Brain. You choose its brain on the **Models** page:
 Claude Code, ChatGPT through Codex, Grok Build, Antigravity CLI, or an API key from one of several
-providers. This guide signs in Claude Code because the Docker image ships with it, and the ChatGPT
+providers. This guide signs in Claude Code because the Docker container installs it on first start (from
+Anthropic's official npm package; it is Anthropic's software, not part of the image), and the ChatGPT
 section at the end covers Codex. Pick one of the four ways below.
 
 > ⚠️ **Safety first:** the brain gets full control of the machine. So when Naota listens publicly

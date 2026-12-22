@@ -45,6 +45,7 @@ _TOP = (
     ('docs/i18n/vi/CONTRIBUTING.md', 'CONTRIBUTING.md'),
     ('DEPLOY.md', 'DEPLOY.en.md'),
     ('docs/README.md', 'docs/en/README.md'),
+    ('docs/giay-phep-ben-thu-ba.md', 'docs/en/third-party-licenses.md'),
 )
 # Guide chapters: Vietnamese stem under docs/ -> English stem under docs/en/. Translating one
 # more page means adding one entry here.
