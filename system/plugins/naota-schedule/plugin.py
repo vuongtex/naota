@@ -376,7 +376,7 @@ def _create_loop_file(
 def _loop_summary(fp: Path) -> dict | None:
     """Một dòng tóm tắt của file loop, None khi file đọc không được hay không có frontmatter."""
     try:
-        parsed = _read_frontmatter(fp.read_text(encoding="utf-8"))
+        parsed = _read_frontmatter(fp.read_text(encoding="utf-8-sig"))
     except Exception:
         return None
     if parsed is None:
@@ -436,7 +436,7 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
     if fp is None or not fp.is_file():
         return f"ERROR: không thấy việc lặp '{slug}'"
     try:
-        current = fp.read_text(encoding="utf-8")
+        current = fp.read_text(encoding="utf-8-sig")  # Notepad may add a BOM
     except Exception as e:
         return _failed("đọc file loop lỗi", e)
     meta, body, problem = _loop_parts(slug, current)
@@ -775,18 +775,27 @@ async def _create_script_job(vault_root, args, name, script, schedule) -> str:
     timing, err = _script_time_payload(schedule)
     if timing is None:
         return err
+    given_chat = _chat_arg(args)
+    turn_chat, assistant = _turn_origin(vault_root)
     payload = {
         "text": _s(args, "prompt"),
         "label": name,
         "mode": "script",
         "script": script,
         "brain": vault_root,
-        "chat_id": _chat_arg(args),
+        "chat_id": given_chat or turn_chat,
         "created_by": "naota_schedule",
         **timing,
     }
+    # The Tasks page files the job under the chatbot or assistant whose chat made it.
+    owners = {"bot_id": _turn_bot(), "agent": assistant}
+    payload.update((key, value) for key, value in owners.items() if value)
     brain = Path(vault_root).name
-    return await _post_reminder(payload, brain_name=brain)
+    reply = await _post_reminder(payload, brain_name=brain)
+    if not str(reply or "").startswith("ERROR"):
+        reply += _origin_note(reply, "" if given_chat else turn_chat, "")
+        reply += _agent_note(assistant, "script")
+    return reply
 
 
 def _reminder_payload(vault_root, args, name, prompt, schedule, chat_id, notify_only, bot, assistant):
@@ -935,6 +944,8 @@ def _reminder_row(r: dict) -> str:
     if script:
         bits.append(f" (script {script})")
     bits.append(f", assistant {r.get('agent')}" if r.get("agent") else ", runs as Naota")
+    if r.get("status") == "paused":
+        bits.append(", ĐANG TẠM NGHỈ (tới giờ không chạy cho tới khi bật lại ở trang Nhiệm vụ)")
     skipped = int(r.get("missed_total") or 0)
     if skipped:
         # Lần bị bỏ vì lần trước tới trễ hay chạy quá lâu.
@@ -949,7 +960,8 @@ async def _do_list(vault_root: str) -> str:
     if lines:
         lines.insert(0, "Việc LẶP (Naota/loops):")
     store = await _get_reminders(vault_root)
-    pending = [_reminder_row(r) for r in store.get("pending") or []]
+    live = [*(store.get("pending") or []), *(store.get("paused") or [])]
+    pending = [_reminder_row(r) for r in live]
     if pending:
         lines += ["Nhắc hẹn / lịch (kho reminders):", *pending]
     if store.get("error"):
