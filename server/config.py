@@ -2002,10 +2002,17 @@ TOKEN_SCOPE_CHAT = ('/chat', '/version', '/health', '/sessions')
 # outside AI: the same reach naota_chat_note has, with no chat turn and no reading.
 TOKEN_SCOPE_SYNC = ('/chat/external',)
 TOKEN_SCOPES = ('full', 'chat', 'sync')
+# Held from reading the token file to writing it back. Every request made with a token rewrites the
+# file (last_used_at), so two at once used to read it half written and save it without some tokens.
+_TOKENS_LOCK = threading.RLock()
+
+
+class UnknownTokenScope(ValueError):
+    """A token was asked for with a scope that does not exist."""
 
 
 def _load_tokens():
-    with contextlib.suppress(Exception):
+    with _TOKENS_LOCK, contextlib.suppress(Exception):
         if _TOKENS_PATH.exists():
             stored = json.loads(_TOKENS_PATH.read_text(encoding='utf-8'))
             if isinstance(stored, list):
@@ -2014,9 +2021,14 @@ def _load_tokens():
 
 
 def _save_tokens(items):
+    """Replace the token file whole, so a crash half way leaves the previous list."""
+    staging = _staging_name(_TOKENS_PATH)
     try:
-        _write_owner_only(_TOKENS_PATH, json.dumps(items, ensure_ascii=False, indent=2))
+        _write_owner_only(staging, json.dumps(items, ensure_ascii=False, indent=2))
+        os.replace(staging, _TOKENS_PATH)
     except Exception as exc:
+        with contextlib.suppress(OSError):
+            staging.unlink()
         _warn(f'[auth] không ghi được token: {exc}')
 
 
@@ -2029,19 +2041,26 @@ def _without_hash(entry: dict) -> dict:
 
 
 def create_api_token(name: str, scope: str = 'full') -> dict:
-    """Mint a token. The raw value is returned this one time; the disk only ever holds its hash."""
+    """Mint a token. The raw value is returned this one time; the disk only ever holds its hash.
+
+    A scope that does not exist raises UnknownTokenScope: a mistyped "chat" used to come back as a
+    token that reaches everything."""
+    scope = str(scope)
+    if scope not in TOKEN_SCOPES:
+        raise UnknownTokenScope(scope)
     raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
     label = str(name or '').strip() or 'không tên'
     entry = {
         'id': 'tok_' + secrets.token_hex(6),
         'name': label[:60],
-        'scope': str(scope) if str(scope) in TOKEN_SCOPES else 'full',
+        'scope': scope,
         'hash': _digest_token(raw),
         'prefix': raw[:12],
         'created_at': time.time(),
         'last_used_at': 0.0,
     }
-    _save_tokens([*_load_tokens(), entry])
+    with _TOKENS_LOCK:
+        _save_tokens([*_load_tokens(), entry])
     return {**_without_hash(entry), 'token': raw}
 
 
@@ -2051,16 +2070,19 @@ def list_api_tokens():
 
 
 def revoke_api_token(token_id: str) -> bool:
-    every = _load_tokens()
     target = str(token_id or '')
-    remaining = [entry for entry in every if entry.get('id') != target]
-    if len(remaining) == len(every):
-        return False
-    _save_tokens(remaining)
+    with _TOKENS_LOCK:
+        every = _load_tokens()
+        remaining = [entry for entry in every if entry.get('id') != target]
+        if len(remaining) == len(every):
+            return False
+        _save_tokens(remaining)
     return True
 
 
-def _scope_allows(scope: str, path) -> bool:
+def _scope_allows(scope, path) -> bool:
+    """Whether `scope` reaches `path`. Only `full` reaches everything; a scope this version does not
+    know (written by a newer one, or by hand) reaches nothing."""
     if scope == 'sync':
         return str(path) in TOKEN_SCOPE_SYNC
     if scope == 'chat' and path:
@@ -2070,7 +2092,7 @@ def _scope_allows(scope: str, path) -> bool:
         return any(
             wanted == allowed or wanted.startswith(allowed + '/') for allowed in TOKEN_SCOPE_CHAT
         )
-    return True
+    return scope in ('full', 'chat')
 
 
 def verify_api_token(raw: str, path: str = ''):
@@ -2086,10 +2108,15 @@ def verify_api_token(raw: str, path: str = ''):
     for entry in _load_tokens():
         if not secrets.compare_digest(str(entry.get('hash') or ''), digest):
             continue
-        if not _scope_allows(str(entry.get('scope')), path):
+        # No scope field at all: a token from before scopes existed, when every token was full.
+        if not _scope_allows(entry.get('scope', 'full'), path):
             return None
         entry['last_used_at'] = time.time()
-        _save_tokens(_with_last_use(entry))
+        with _TOKENS_LOCK:
+            every = _with_last_use(entry)
+            # Nothing read back (file locked or damaged): saving now would erase every token.
+            if every:
+                _save_tokens(every)
         return _without_hash(entry)
     return None
 
