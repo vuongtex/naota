@@ -62,8 +62,10 @@ registry = Registry()
 plugin.register(registry)
 insights_tool = registry.tools.get('fb_page_insights', {})
 check('registered, read only', insights_tool.get('min_mode') == 'readonly')
-manifest = (PLUGIN_DIR / 'plugin.yaml').read_text(encoding='utf-8')
-check('listed in plugin.yaml', '  - fb_page_insights' in manifest)
+import fastyaml  # noqa: E402  (the loader the plugin host reads plugin.yaml with)
+
+manifest = fastyaml.safe_load((PLUGIN_DIR / 'plugin.yaml').read_text(encoding='utf-8'))
+check('listed in plugin.yaml', 'fb_page_insights' in (manifest.get('tools') or []))
 
 graph_calls = []
 refused = set()

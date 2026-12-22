@@ -173,13 +173,11 @@ def _dau_vet_khop(dong_vet, tom_tat):
 
 class ImproverInputs:
     def __init__(self, plans):
-        if type(plans) is not ExperimentPlans:
+        concrete = type(plans) is ExperimentPlans
+        if not concrete:
             raise TypeError('concrete_improver_plans_required')
-        self.plans = plans
-        self.host = plans.host
-        self.assets = plans.assets
-        self.store = plans.store
-        self.blobs = plans.blobs
+        self.plans, self.host, self.assets = plans, plans.host, plans.assets
+        self.store, self.blobs = plans.store, plans.blobs
         self.preparation = PreparationService(plans)
 
     @staticmethod
@@ -367,8 +365,8 @@ class ImproverInputs:
 
     def build(self, principal, experiment_id, *, expected_generation):
         brain = _brain(principal)
-        _identifier(experiment_id)
-        _generation(expected_generation)
+        for check, value in ((_identifier, experiment_id), (_generation, expected_generation)):
+            check(value)
         self.plans.records._available()
         with closing(self.store._conn()) as conn:
             truoc = self._snapshot(conn, principal, experiment_id, expected_generation)

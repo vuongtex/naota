@@ -1,8 +1,8 @@
 ---
 name: HTML sang Webcake
-description: Chuyển trang HTML thành file .pke mở được trong trình dựng Webcake, giữ đúng màu, cỡ chữ, ảnh và bố cục của bản gốc.
+description: Đổi một trang HTML thành file .pke để mở và sửa tiếp trong Webcake, giữ nguyên màu, cỡ chữ, ảnh và bố cục như bản gốc.
 name_en: "HTML to Webcake"
-description_en: "Turn an HTML page into a .pke file the Webcake builder can open, keeping the original colours, type sizes, images and layout."
+description_en: "Converts an HTML page into a .pke file you can open and keep editing in Webcake, with the original colours, font sizes, images and layout intact."
 group: Marketing
 ---
 

@@ -23,13 +23,12 @@
       "note": "Kết quả tìm báo app chưa nối thì gọi COMPOSIO_MANAGE_CONNECTIONS lấy link đăng nhập, rồi gửi link đó cho người dùng. Chưa tìm qua cổng thì không được nói là thiếu tool."
     },
     "default_perm": "readonly",
-    "tool_meta": {
-      "read": ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_WAIT_FOR_CONNECTIONS"],
-      "write": ["COMPOSIO_MANAGE_CONNECTIONS"],
-      "danger": ["COMPOSIO_MULTI_EXECUTE_TOOL", "COMPOSIO_REMOTE_BASH_TOOL", "COMPOSIO_REMOTE_WORKBENCH"]
-    },
-    "call_rules": {
-      "COMPOSIO_MULTI_EXECUTE_TOOL": {
+    "tool_meta": {"read": [
+      "COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_WAIT_FOR_CONNECTIONS"
+    ], "write": ["COMPOSIO_MANAGE_CONNECTIONS"], "danger": [
+      "COMPOSIO_MULTI_EXECUTE_TOOL", "COMPOSIO_REMOTE_BASH_TOOL", "COMPOSIO_REMOTE_WORKBENCH"
+    ]},
+    "call_rules": {"COMPOSIO_MULTI_EXECUTE_TOOL": {
         "items": "tools", "key": "tool_slug", "else": "danger", "joined_words": ["SHARE_POINT"],
         "read_tokens": [
           "LIST", "LISTS", "GET", "FETCH", "SEARCH", "FIND", "READ", "QUERY", "RETRIEVE", "DESCRIBE", "VIEW",
@@ -52,8 +51,7 @@
           "ENROLL", "UNENROLL", "PREPEND", "APPEND"
         ]
       },
-      "COMPOSIO_MANAGE_CONNECTIONS": {"items": "toolkits", "key": "action", "default": "add", "else": "write", "read_values": ["list"]}
-    },
+      "COMPOSIO_MANAGE_CONNECTIONS": {"items": "toolkits", "key": "action", "default": "add", "else": "write", "read_values": ["list"]}},
     "risk": "Mọi việc trên app thật (đọc thư, gửi thư, sửa bảng, mở issue...) đều đi qua MỘT tool chung của Composio.\nNaota soi TỪNG lệnh bên trong qua tên lệnh. Tên có chữ đọc (LIST, GET, FETCH, SEARCH...) thì là đọc. Còn lại đều là ghi.\n\nChỉ đọc: xem dữ liệu của app đã nối (lịch, thư, danh sách file) và xem đang nối tài khoản nào. Lệnh nào không chắc là đọc thì bị chặn.\n\nGhi nháp: được nối thêm app. Composio gửi link, bạn tự đăng nhập, Naota không thấy mật khẩu.\n\nToàn quyền: Naota làm được MỌI việc trên app đã nối, kể cả gửi tin, sửa và xoá dữ liệu thật.\nChỉ bật khi thật cần. Naota không làm quá quyền bạn đã cho từng app bên Composio."
   }, {
     "id": "cloudflare", "name": "Cloudflare", "category": "Lập trình", "icon": "/static/logos/cloudflare.jpg",
@@ -550,13 +548,10 @@
       "type": "oauth", "provider": "google", "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
       "token_url": "https://oauth2.googleapis.com/token",
       "_scopes_doc": "Server MCP Lịch của Google KHÔNG nhận mỗi một scope gộp 'auth/calendar'. Tài liệu chính thức (Configure the Calendar MCP server) đòi các scope NHỎ: calendar.calendarlist.readonly, calendar.events.readonly và calendar.events.freebusy. Thiếu freebusy thì suggest_time (tìm giờ trống) trả ACCESS_TOKEN_SCOPE_INSUFFICIENT, dù đăng nhập thành công và list_calendars vẫn chạy. Vẫn giữ 'calendar' và 'calendar.events' cho nhóm tool ghi (create_event nhận một trong hai).",
-      "scopes": [
-        "openid", "email", "https://www.googleapis.com/auth/calendar",
-        "https://www.googleapis.com/auth/calendar.events",
+      "scopes": ["openid", "email",
+        "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-        "https://www.googleapis.com/auth/calendar.events.readonly",
-        "https://www.googleapis.com/auth/calendar.events.freebusy"
-      ],
+        "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.events.freebusy"],
       "authorize_params": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
