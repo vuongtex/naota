@@ -12,12 +12,12 @@
 	const EFFORT_LEVELS = ['off', 'low', 'medium', 'high', 'xhigh', 'ultra'];
 	// i18n key of the short label each level shows on the chip.
 	const CHIP_LABEL_KEY = {
-		off: 'eff.off',
-		low: 'eff.low',
-		medium: 'eff.medium',
-		high: 'eff.high',
-		xhigh: 'eff.xhigh',
-		ultra: 'eff.ultra',
+		off: 'thinkbar.level.off',
+		low: 'thinkbar.level.low',
+		medium: 'thinkbar.level.medium',
+		high: 'thinkbar.level.high',
+		xhigh: 'thinkbar.level.xhigh',
+		ultra: 'thinkbar.level.ultra',
 	};
 	// FAST_NOTE_BEGIN
 	// Whether a brain has Fast mode, and which tooltip explains it (see composer-plus-fast-mode).
@@ -440,12 +440,9 @@
 		const text = byId('sucChu');
 		if (!text) return;
 		const target = displayedModel();
-		const slider = window.NaotaEffortSlider;
+		const bar = window.NaotaThinkBar;
 		// An Antigravity model with the level in its name always runs at that level, so the chip shows it.
-		const lockedAt =
-			slider && slider.isLocked(target.provider, target.model)
-				? slider.lockedLevel(target.model)
-				: '';
+		const lockedAt = (bar && bar.builtInLevel(target.provider, target.model)) || '';
 		const wanted = displayedEffort();
 		const level = lockedAt || (EFFORT_LEVELS.indexOf(wanted) >= 0 ? wanted : EFFORT_LEVELS[0]);
 		text.textContent = window.t(CHIP_LABEL_KEY[level]);
@@ -463,24 +460,27 @@
 		drawFastMark();
 	}
 
-	// Fast mode: its bolt lives in the Effort popover (effort-slider.js); the composer button became the usage ring
-	// (plan-limit.js). While Fast mode is on the Effort chip wears a small bolt so it stays visible.
+	// Fast mode: its switch lives in the Effort popover (think-bar.js), which names it; the composer button became
+	// the usage ring (plan-limit.js). While Fast mode is on the Effort chip wears a small bolt so it stays visible.
+	// This is the note under that switch.
 	function fastTooltip(on) {
 		const target = displayedModel();
 		const note = fastNote(target.provider, target.model);
 		// Add the last real state this brain reported (cooldown, a refusal) as one more line.
 		const report = fastReports[target.provider];
 		const extraKey = note.supported && on ? fastStateLine(report) : '';
-		let text = 'Fast mode\n' + window.t(note.note);
-		if (extraKey) text += '\n' + window.t(extraKey, { reason: (report && report.reason) || '' });
+		let text = window.t(note.note);
+		if (extraKey) text += ' ' + window.t(extraKey, { reason: (report && report.reason) || '' });
 		return text;
 	}
 	function drawFastMark() {
 		const target = displayedModel();
-		const active = fastNote(target.provider, target.model).supported && settings.fast;
+		const fast = fastNote(target.provider, target.model);
+		const active = fast.supported && settings.fast;
 		const bolt = byId('sucNhanh2');
 		if (bolt) bolt.hidden = !active;
-		if (effortSlider && effortSlider.refreshFast) effortSlider.refreshFast();
+		// An open bar follows: Fast mode switched elsewhere, or a newer state reported by the brain.
+		if (effortSlider) effortSlider.update({ fast: { supported: fast.supported, on: settings.fast } });
 		try {
 			if (window.NaotaPlanLimit) window.NaotaPlanLimit.setProvider(target.provider, target.model);
 		} catch (e) {}
@@ -655,8 +655,8 @@
 	function mountSlider() {
 		const pop = byId('effPop');
 		const button = byId('effBtn');
-		const api = window.NaotaEffortSlider;
-		if (!pop || !api) return false;
+		const bar = window.NaotaThinkBar;
+		if (!pop || !bar) return false;
 		if (effortSlider) {
 			effortSlider.destroy();
 			effortSlider = null;
@@ -664,28 +664,30 @@
 		const target = displayedModel();
 		pop.hidden = false;
 		pop.style.left = '';
-		const locked = api.isLocked(target.provider, target.model);
 		if (button) button.setAttribute('aria-expanded', 'true');
 		const fast = fastNote(target.provider, target.model);
-		effortSlider = api.mount(pop, {
-			value: displayedEffort(),
+		effortSlider = bar.mount(pop, {
+			level: displayedEffort(),
+			provider: target.provider,
+			model: target.model,
+			onChange: applyEffort,
 			fast: {
 				supported: fast.supported,
 				on: settings.fast,
-				title: fastTooltip,
-				onHover: () => {
-					if (settings.fast) reloadFastReports();
-				},
-				onToggle: async (on) => {
-					settings.fast = on;
-					drawFastMark();
-					await postModelSettings({ fast: settings.fast });
-				},
+				note: (state) => fastTooltip(state.on),
 			},
-			locked: locked,
-			lockedValue: locked ? api.lockedLevel(target.model) : '',
-			onChange: applyEffort,
+			onFast: async (on) => {
+				settings.fast = on;
+				drawFastMark();
+				await postModelSettings({ fast: settings.fast });
+			},
 		});
+		// The note shows the brain's latest real Fast mode state: asked for on opening and on each visit of the pointer.
+		const askFastState = () => {
+			if (settings.fast) reloadFastReports();
+		};
+		pop.onpointerenter = askFastState;
+		askFastState();
 		return true;
 	}
 	function openEffort() {

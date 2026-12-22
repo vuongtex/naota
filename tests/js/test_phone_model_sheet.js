@@ -210,20 +210,8 @@ check(
   /if \(sheetShown\(\) && sheetPanel === 'eff'\) mountSlider\(\);/.test(mp),
 );
 
-// ---- effort-slider.js: "Recommended" in the head, not a row that leaves a gap under the track ----
-const es = fs.readFileSync(path.join(D, 'effort-slider.js'), 'utf8');
-check(
-  'Recommended sits in the head beside the level',
-  /<span class="suc-gtri2"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(locked \? '' : '<span class="suc-ghiam"><\/span>'\)/.test(
-    es,
-  ),
-);
-check(
-  'no Recommended row under the track any more',
-  !es.includes('<div class="suc-ghiam">') &&
-    /recommended\.hidden = value !== 'medium';/.test(es) &&
-    css.includes('.suc-ghiam[hidden] { display: none; }'),
-);
+// The bar inside the Effort panel has its own tests: test_think_bar.js (the "recommended" line keeps its
+// room, so the panel does not jump) and test_think_bar_wiring.js.
 
 // ---- plan-limit.js ----
 check(

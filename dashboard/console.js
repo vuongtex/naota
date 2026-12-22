@@ -5054,7 +5054,7 @@ ${sectionIcons}
 		};
 		// ---- Usage order cards. `ord` = {idx} for a card in the order, null for a card still to connect. ----
 		const effName = (level) =>
-			t((window.NaotaEffortSlider && window.NaotaEffortSlider.LABEL_KEY[level]) || 'eff.off');
+			window.NaotaThinkBar ? window.NaotaThinkBar.nameOf(level) : String(level || '');
 		const FAST_BOLT =
 			'<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>';
 		const ORD_GRIP =
@@ -7315,39 +7315,38 @@ ${sectionIcons}
 					const cur = isBg ? c.bgCfg : c.prof(pid);
 					const currentProvider = isBg ? c.bgCfg.provider : pid;
 					if (button.dataset.ordpop === 'eff') {
-						const slider = window.NaotaEffortSlider;
+						const bar = window.NaotaThinkBar;
 						const caption = isBg
 							? t('models.h_aux')
 							: (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
 						const sheet = shell(wrapper, 'suc-noi', t('models.eff_title'), caption);
 						sheet.pop.setAttribute('role', 'dialog');
 						sheet.pop.setAttribute('aria-label', t('eff.head'));
-						const locked = slider.isLocked(currentProvider, cur.model);
 						let saveTimer = 0;
-						// Fast mode: the composer's bolt ("the bolt is missing"). One setting for the whole app; it
+						// Fast mode: the composer's switch ("the bolt is missing"). One setting for the whole app; it
 						// is greyed out on a model without Fast mode, same rule as the composer (NaotaModelBar.fastNote).
 						const saveFn =
 							window.NaotaModelBar && window.NaotaModelBar.fastNote
 								? window.NaotaModelBar.fastNote(currentProvider, cur.model)
 								: { supported: false, note: 'fast.none' };
-						const sliderUi = slider.mount(sheet.body, {
-							value: cur.reasoning,
-							locked: locked,
-							lockedValue: locked ? slider.lockedLevel(cur.model) : '',
+						const sliderUi = bar.mount(sheet.body, {
+							level: cur.reasoning,
+							provider: currentProvider,
+							model: cur.model,
 							fast: {
 								supported: saveFn.supported,
 								on: c.fast,
-								title: () => 'Fast mode\n' + t(saveFn.note),
-								onToggle: async (enabled) => {
-									c.fast = enabled;
-									el.querySelectorAll('.ord-echip .ord-fast').forEach((fastEl) => {
-										fastEl.hidden = !(enabled && fastEl.dataset.ok === '1');
-									});
-									await saveSetting('model', { fast: enabled });
-									window.dispatchEvent(
-										new CustomEvent('naota:fast-changed', { detail: { on: enabled } }),
-									);
-								},
+								note: () => t(saveFn.note),
+							},
+							onFast: async (enabled) => {
+								c.fast = enabled;
+								el.querySelectorAll('.ord-echip .ord-fast').forEach((fastEl) => {
+									fastEl.hidden = !(enabled && fastEl.dataset.ok === '1');
+								});
+								await saveSetting('model', { fast: enabled });
+								window.dispatchEvent(
+									new CustomEvent('naota:fast-changed', { detail: { on: enabled } }),
+								);
 							},
 							onChange: (level) => {
 								cur.reasoning = level;

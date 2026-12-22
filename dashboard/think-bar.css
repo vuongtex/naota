@@ -1,0 +1,56 @@
+/* Thinking level slider. Colours come from theme variables, so both themes follow by themselves. */
+.nthink { box-sizing: border-box; width: 100%; min-width: 0; color: var(--text); font-size: var(--fs-sm); line-height: 1.4; }
+.nthink [hidden] { display: none; }
+
+.nthink-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.nthink-title { color: var(--text2); }
+.nthink-current { font-weight: 700; font-size: var(--fs-md); }
+
+/* pan-y: vertical swipes still scroll the sheet, horizontal ones are ours. */
+.nthink-slider {
+  position: relative; height: 44px; padding: 0 11px; box-sizing: border-box; cursor: pointer;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; border-radius: var(--radius-sm); outline: none;
+}
+.nthink-slider:focus-visible, .nthink-switch:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.nthink-rail { position: relative; top: 18px; height: 8px; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: 0 0 0 1px var(--border); }
+.nthink-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent-solid); }
+.nthink-tick { position: absolute; top: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: var(--radius-pill); background: var(--text3); }
+.nthink-tick.is-passed { background: var(--on-accent); }
+.nthink-tick.is-recommended { top: -4px; height: 16px; background: var(--text2); }
+/* The border keeps the thumb visible in forced-colours mode. */
+.nthink-thumb {
+  position: absolute; top: -7px; width: 22px; height: 22px; margin-left: -11px; box-sizing: border-box;
+  border: 3px solid var(--panel-solid); border-radius: 50%; background: var(--text); box-shadow: 0 0 0 1px var(--text3);
+}
+
+.nthink-ends { display: flex; justify-content: space-between; gap: 12px; color: var(--text2); font-size: var(--fs-xs); }
+/* One line is always reserved so the panel does not jump while dragging. */
+.nthink-hint { min-height: 1.4em; margin-top: 6px; color: var(--text2); font-size: var(--fs-xs); text-align: center; }
+.nthink-lock { margin-top: 6px; color: var(--text2); }
+
+.nthink-fast { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline); }
+.nthink-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm);
+}
+.nthink-switch-knob { position: relative; flex: none; box-sizing: border-box; width: 36px; height: 20px; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--text3); }
+.nthink-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
+.nthink-switch[aria-checked="true"] .nthink-switch-knob { background: var(--accent-solid); }
+.nthink-switch[aria-checked="true"] .nthink-switch-knob::after { transform: translateX(16px); background: var(--on-accent); }
+.nthink-switch[aria-disabled="true"] { cursor: not-allowed; }
+.nthink-switch[aria-disabled="true"] > * { opacity: .5; }
+.nthink-note { color: var(--text2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+
+/* The shine covers the whole rail: at the first level the filled part has no width. */
+.nthink-shine { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .nthink-thumb { transition: left .12s ease-out; }
+  .nthink-fill { transition: width .12s ease-out; }
+  .is-live .nthink-shine { display: block; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+  .is-live .nthink-shine::after {
+    content: ""; position: absolute; inset: 0 60% 0 0; opacity: .6;
+    background: linear-gradient(90deg, transparent, var(--text), transparent); animation: nthink-shine 2.4s linear infinite;
+  }
+}
+@keyframes nthink-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

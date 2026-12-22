@@ -46,8 +46,8 @@ cases.forEach(([p, mo, sup, note]) => {
   check('key ' + k + ' in vi and en', !!vi[k] && !!en[k]),
 );
 check(
-  "the tooltip starts with 'Fast mode' and no on/off text shows on the page",
-  src.indexOf("'Fast mode\\n' + window.t(") !== -1,
+  'the note is the words of the brain, the bar itself names the switch',
+  /let text = window\.t\(note\.note\);/.test(src) && src.indexOf("'Fast mode") === -1,
 );
 // Fast mode is wired into the engines, so the "takes effect in the next update" line is gone,
 // and the tooltip shows the last real state the brain reported (GET /model/fast-state).
@@ -99,33 +99,19 @@ check(
   'clicking the bolt saves settings.model.fast',
   src.indexOf('postModelSettings({ fast: settings.fast })') !== -1,
 );
-// The bolt moved into the Effort popover's top-right corner; the composer button is the
-// plan usage ring now (plan-limit.js). The particles on the slider only run while Fast mode is on.
-const slider = fs.readFileSync(path.join(ROOT, 'dashboard/effort-slider.js'), 'utf8');
+// Fast mode is switched inside the Effort popover (think-bar.js, tested in test_think_bar.js: dimmed
+// yet readable when the model has none, lively only while it is on); the composer button is the
+// plan usage ring now (plan-limit.js).
 const html = fs.readFileSync(path.join(ROOT, 'dashboard/index.html'), 'utf8');
-check(
-  'the dimmed bolt uses aria-disabled, not disabled',
-  /setAttribute\(["']aria-disabled["']/.test(slider) && !/fastBtn\.disabled/.test(slider),
-);
 check(
   'the composer has no bolt button any more',
   html.indexOf('id="fastBtn"') === -1 && src.indexOf('#fastBtn') === -1,
 );
 check(
-  'the bolt is drawn in the Effort popover head',
-  /class="suc-dau"[\s\S]{0,200}suc-nhanh2/.test(slider),
-);
-check(
-  'the picker hands the popover the Fast state, its tooltip and the save',
-  /fast: \{\s*supported: fast\.supported,\s*on: settings\.fast,\s*title: fastTooltip,/.test(src),
-);
-check(
-  'particles are drawn only while Fast mode is on',
-  /if \(fastOn\) \{\s*specks\.forEach/.test(slider),
-);
-check(
-  'the animation frame repeats only while Fast mode is on',
-  /if \(fastOn && !calm\) frame = requestAnimationFrame\(draw\)/.test(slider),
+  'the picker hands the popover the Fast state, its note and the save',
+  /fast: \{\s*supported: fast\.supported,\s*on: settings\.fast,\s*note: \(state\) => fastTooltip\(state\.on\),/.test(
+    src,
+  ) && /onFast: async \(on\) => \{/.test(src),
 );
 check(
   'the Effort chip shows a small bolt while Fast mode is on',

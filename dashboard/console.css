@@ -319,8 +319,6 @@ body.ord-is-dragging, body.ord-is-dragging * { cursor: grabbing !important; user
   min-height: 48px; padding: var(--pad-xl); font-size: var(--fs-body);
   border-radius: var(--radius-md); }
 .xep-tam .mauchon-prov { padding: 14px 8px 6px; font-size: var(--fs-md); }
-.xep-tam .suc-dau { font-size: var(--fs-body); }
-.xep-tam .suc-track { height: 36px; }
 /* Every picker and menu on the Models page is a pull-up sheet, also on a computer, styled like the
    Tasks page. On a computer the sheet is narrower and centred at the bottom. */
 .xep-tam { animation: ordSheetUp .2s ease-out; }

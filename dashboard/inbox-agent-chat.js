@@ -189,7 +189,7 @@
 	}
 
 	// Model and effort for THIS discussion, shaped like the main chat's chips. Their popovers are the
-	// main chat's own (.mauchon-noi from NaotaModelList, .suc-noi from NaotaEffortSlider), opened above.
+	// main chat's own (.mauchon-noi from NaotaModelList, .suc-noi holding NaotaThinkBar), opened above.
 	function modeChipsHtml() {
 		return [
 			'<div class="trolyc-modes" hidden>',
@@ -1015,21 +1015,21 @@
 	}
 
 	function effortSlider() {
-		return window.NaotaEffortSlider;
+		return window.NaotaThinkBar;
 	}
 
-	function levelKey(level) {
+	// The name a level shows on the chip; a level nobody knows reads as the default, high.
+	function levelName(level) {
 		var slider = effortSlider();
-		return (slider && slider.LABEL_KEY[level]) || 'eff.high';
+		if (!slider) return String(level || '');
+		return slider.nameOf(slider.LEVELS.indexOf(level) === -1 ? 'high' : level);
 	}
 
-	// The level a turn actually runs at: an Antigravity model names it, and the slider is locked to it.
+	// The level a turn actually runs at: an Antigravity model names it, and the bar shows that one.
 	function shownLevel(mode) {
 		var slider = effortSlider();
-		if (slider && slider.isLocked(mode.provider, mode.model)) {
-			return slider.lockedLevel(mode.model) || mode.reasoning || 'high';
-		}
-		return mode.reasoning || 'high';
+		var builtIn = slider && slider.builtInLevel(mode.provider, mode.model);
+		return builtIn || mode.reasoning || 'high';
 	}
 
 	function chipInner(iconName, text) {
@@ -1059,7 +1059,7 @@
 			return;
 		}
 		var modelName = mode.model ? pretty(mode.model) : provLabel(mode.provider);
-		var levelText = tr(levelKey(shownLevel(mode)));
+		var levelText = levelName(shownLevel(mode));
 		modelChip.innerHTML = chipInner('cpu', modelName);
 		effortChip.innerHTML = chipInner('brain', levelText);
 		modelChip.classList.toggle('is-own', !!mode.own_model);
@@ -1230,7 +1230,7 @@
 		var chip = pane && pane.querySelector('.ag-meff');
 		var mode = stateOf(c.id).mode;
 		if (!popover || !mode) return;
-		var locked = slider.isLocked(mode.provider, mode.model);
+		var locked = !!slider.builtInLevel(mode.provider, mode.model);
 		var token = { id: c.id, kind: 'eff', want: '' };
 		// The slider reports every stop it crosses while dragged; only where it comes to rest is saved.
 		token.flush = function () {
@@ -1247,9 +1247,9 @@
 		popover.innerHTML = '';
 		popover.appendChild(holder);
 		token.slider = slider.mount(holder, {
-			value: mode.reasoning || 'high',
-			locked: locked,
-			lockedValue: locked ? slider.lockedLevel(mode.model) : '',
+			level: mode.reasoning || 'high',
+			provider: mode.provider,
+			model: mode.model,
 			onChange: function (level) {
 				var discussion = stateOf(c.id);
 				if (discussion.mode) {

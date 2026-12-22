@@ -1884,30 +1884,10 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 .hopc-limit[data-muc="warn"] .lim-fg { stroke: var(--warn-ink); }
 .hopc-limit[data-muc="bad"] .lim-fg { stroke: var(--red); }
 .hopc-limit[data-muc="bad"] { border-color: var(--red); }
-/* Fast mode, now in the top-right corner of the Effort popover: still when off; when on, an orange
-   background with a moving shine and a gently pulsing bolt. The chip shows a small bolt while it is
+/* Fast mode is switched in the Effort popover (think-bar.css). The chip shows a small bolt while it is
    on. */
 .hopc-eff-nhanh2 { display: inline-flex; color: var(--accent-ink); }
 .hopc-eff-nhanh2[hidden] { display: none; }
-.suc-nhanh2 {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center;
-  width: 32px; height: 32px; margin-left: auto; padding: 0; color: var(--text2);
-  background: transparent; border: 1px solid var(--border); border-radius: var(--radius-round);
-  transition: border-color var(--dur-quick), color var(--dur-quick), background var(--dur-quick);
-  cursor: pointer; }
-.suc-nhanh2:hover { color: var(--accent-ink); border-color: var(--accent); }
-.suc-nhanh2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.suc-nhanh2[aria-pressed="true"] {
-  color: var(--on-accent);
-  background: linear-gradient(110deg, var(--accent) 0%, var(--accent-ink) 25%, var(--accent) 50%, var(--accent-solid) 75%, var(--accent) 100%);
-  border-color: var(--accent); background-size: 250% 100%; animation: fastWave 1.6s linear infinite; }
-.suc-nhanh2[aria-pressed="true"] svg { animation: fastZap 1.6s ease-in-out infinite; }
-.suc-nhanh2[aria-disabled="true"] { opacity: .45; cursor: help; }
-@keyframes fastWave { 100% { background-position: -250% 0; } }
-@keyframes fastZap { 50% { transform: scale(1.12); } }
-@media (prefers-reduced-motion: reduce) {
-  .suc-nhanh2[aria-pressed="true"], .suc-nhanh2[aria-pressed="true"] svg { animation: none; }
-}
 /* Pinned working folder chip, right after the usage ring (composer-folder.js). */
 /* The chip is a group: .hopc-ghim-mo (icon and name) opens the panel and .hopc-ghim-x at the far end
    removes the pin; the repo chip keeps its status icon between them. */
@@ -2105,10 +2085,6 @@ textarea.sug-ghosted::placeholder { color: transparent; }
   .hopc-tam.is-open .mauchon-prov { min-height: 38px; padding: 10px 8px 4px; font-size: var(--fs-sm); }
   .hopc-tam.is-open :is(.mauchon-trong, .mauchon-lk, .mauchon-follow) { font-size: var(--fs-md); }
   .hopc-tam.is-open .mauchon-follow { min-height: 44px; }
-  .hopc-tam.is-open .suc-dau { min-height: 34px; font-size: var(--fs-ui); }
-  .hopc-tam.is-open .suc-dau4 { margin: 8px 0 6px; font-size: var(--fs-sm); }
-  .hopc-tam.is-open .suc-track { height: 32px; }
-  .hopc-tam.is-open .suc-khoa2 { font-size: var(--fs-md); }
   /* Plan usage, compact: one line per meter (name, reset time, percent) over a thin bar. The reset
      time takes the remaining space on that line and moves to a second line when a narrow phone or
      long wording needs it. The sheet header already says "Plan usage limits", so the panel only
@@ -3250,10 +3226,6 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 .hopc-ghim-here { font-weight: 600; color: var(--accent-ink, var(--accent)); }
 @media (pointer: coarse) { .hopc-vao { width: 44px; height: 44px; } }
 .suc-noi { width: min(330px, calc(100vw - 32px)); padding: var(--pad-2xl-3xl); }
-.suc-dau {
-  display: flex; gap: var(--gap-md); align-items: baseline; min-height: 32px;
-  font-size: var(--fs-ui); }
-.suc-dau :is(.suc-nhan2, .suc-gtri2) { align-self: center; }
 /* Plan usage popover (plan-limit.js): two meters with their reset times, like Claude's "Plan usage
    limits". */
 .lim-pop { width: min(320px, calc(100vw - 32px)); }
@@ -3284,25 +3256,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 /* Another model's own limit: one quiet line; the ring follows the meters. */
 .lim-het-o { margin: 10px 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--warn-ink); }
 .lim-at, .lim-none { margin: 12px 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text3); }
-.lim-none, .suc-nhan2 { color: var(--text2); }
-.suc-gtri2 { font-weight: 600; color: var(--accent-ink); }
-.suc-dau4 {
-  display: flex; justify-content: space-between; margin: 12px 0 6px;
-  font-size: var(--fs-sm); color: var(--text2); }
-.suc-track {
-  position: relative; height: 28px; overflow: hidden; background: var(--bg3);
-  border-radius: var(--radius-pill); cursor: pointer; touch-action: none; }
-.suc-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.suc-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
-.suc-ticks { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 11px;
-  pointer-events: none; }
-.suc-ticks i {
-  width: 4px; height: 4px; background: var(--text3); border-radius: var(--radius-round); opacity: .6; }
-.suc-anhnho { position: absolute; top: 50%; margin-top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-1); transition: left .18s; }
-.suc-ghiam { align-self: center; font-size: var(--fs-xs); color: var(--text3); white-space: nowrap; }
-.suc-ghiam[hidden] { display: none; }
-.suc-khoa2 { margin: 10px 0 2px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text2); }
-@media (prefers-reduced-motion: reduce) { .suc-anhnho { transition: none; } }
+.lim-none { color: var(--text2); }
 .mauchon-tim {
   box-sizing: border-box; width: 100%; margin-bottom: 6px; padding: 7px 9px;
   font-size: var(--fs-sm); font-family: var(--font); color: var(--text);

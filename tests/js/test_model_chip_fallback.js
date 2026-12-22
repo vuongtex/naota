@@ -182,7 +182,7 @@ check(
     mp,
   ) &&
     /const wanted = displayedEffort\(\);/.test(mp) &&
-    /value: displayedEffort\(\),/.test(mp),
+    /level: displayedEffort\(\),/.test(mp),
 );
 check(
   "moving the slider on a fallback saves that card's own effort, not the chosen card's",

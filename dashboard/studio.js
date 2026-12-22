@@ -1310,14 +1310,14 @@
 	}
 
 	// ---------- Assistant editor ----------
-	// Same level names as the chat's effort chip (eff.*); assistants default to high.
+	// Same level names as the chat's effort chip and the thinking bar; assistants default to high.
 	const REASONING_LEVELS = [
-		['off', 'eff.off'],
-		['low', 'eff.low'],
-		['medium', 'eff.medium'],
-		['high', 'eff.high'],
-		['xhigh', 'eff.xhigh'],
-		['ultra', 'eff.ultra'],
+		['off', 'thinkbar.level.off'],
+		['low', 'thinkbar.level.low'],
+		['medium', 'thinkbar.level.medium'],
+		['high', 'thinkbar.level.high'],
+		['xhigh', 'thinkbar.level.xhigh'],
+		['ultra', 'thinkbar.level.ultra'],
 	];
 	const CALL_VOICES = [
 		'juniper',

@@ -397,11 +397,9 @@ for name, config, expected in (
     check(name, srv._reasoning_level(config) == expected)
 
 # 8. Giao diện phải biết đủ các nấc của server. The Effort chips on the Models page mount the
-# composer's slider, so on that page the slider file is the one that owns the scale.
-for where, label in (
-    (('dashboard', 'model-picker.js'), 'thanh chat'),
-    (('dashboard', 'effort-slider.js'), 'trang Models (thanh trượt Effort)'),
-):
+# thinking bar; that the bar has exactly the server's levels is checked by running it, in
+# tests/js/test_think_bar_wiring.js.
+for where, label in ((('dashboard', 'model-picker.js'), 'thanh chat'),):
     script = read_source(*where)
     missing = [lv for lv in LEVELS if f'"{lv}"' not in script and f"'{lv}'" not in script]
     check(f'{label} có đủ mọi nấc của server', not missing, missing)
