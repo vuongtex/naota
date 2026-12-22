@@ -14,26 +14,15 @@ published, a stale card gets 409) and previews the draft through
 `GET /goals/{id}/drafts/{submission_id}`.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextvars
-import hashlib
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, contextvars, hashlib, json, os, tempfile
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a4x-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import turn_context  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
-import claude_sdk_engine  # noqa: E402
+import main, mcp_hub, plugins_host, resonance as R, resonance_store as RS, turn_context  # noqa: E402
+import _resonance_agent as RA, claude_sdk_engine  # noqa: E402
 from mcp.types import CallToolRequest, CallToolRequestParams  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

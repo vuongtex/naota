@@ -10,10 +10,7 @@ minute could drift to once every few minutes and nobody would know.
 """
 
 from _paths import ROOT  # noqa: E402
-import asyncio
-import importlib.util
-import os
-import tempfile
+import asyncio, importlib.util, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-script-jobs-'))

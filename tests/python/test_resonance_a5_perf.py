@@ -11,19 +11,15 @@ No model calls: throwaway data and a fake engine.
    hashing, an evidence store made to take 0.2 s) run off the loop, so a 10 ms timer stays on time.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, tempfile, time
 from pathlib import Path
 
 STATE_DIR = Path(tempfile.mkdtemp(prefix='naota-res-a5perf-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE_DIR)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import _resonance_team as T  # noqa: E402
+import resonance as R, _resonance_team as T  # noqa: E402
 
 GOAL_COUNT = 200
 failed_names = []

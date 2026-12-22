@@ -4,14 +4,8 @@ Run:
     python tests/run.py sentinel
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import json, os, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import sentinel  # noqa: E402

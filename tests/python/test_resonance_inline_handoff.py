@@ -13,23 +13,15 @@ bản chat nhưng receipt lại mô tả bản việc nền. Bản sửa:
 Thiết kế: resonance-inline-artifact-handoff. Không gọi model thật.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import dataclasses
-import hashlib
-import os
-import sqlite3
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, dataclasses, hashlib, os, sqlite3, tempfile
 from pathlib import Path
 
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-handoff-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import claude_sdk_engine  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import claude_sdk_engine, luot_dang_chay, resonance as R, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402  - A1: Cộng hưởng bật theo từng trợ lý
 
 from claude_agent_sdk import AssistantMessage, ToolResultBlock, ToolUseBlock, UserMessage  # noqa: E402

@@ -20,11 +20,8 @@ Real stores, the real T2 projector, the real budget (`agent_budget`) and the REA
 No real model is called.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,15 +30,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-fix-learn-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-learn-w-'))
 
-import agent_budget  # noqa: E402
-import agent_judge  # noqa: E402
-import agent_judge_store  # noqa: E402
-import agent_ledger  # noqa: E402
-import agent_review  # noqa: E402
-import feedback_projector  # noqa: E402
-import resonance_store  # noqa: E402
-import sessions  # noqa: E402
-import team_store  # noqa: E402
+import agent_budget, agent_judge, agent_judge_store, agent_ledger, agent_review  # noqa: E402
+import feedback_projector, resonance_store, sessions, team_store  # noqa: E402
 
 mark_fake = getattr(agent_judge, 'mark_test_fake', lambda fn: fn)
 failures = []
@@ -68,8 +58,7 @@ class ReviewEngine:
     """Stand-in review engine: answers with `text` and records each request."""
 
     def __init__(self):
-        self.text = None
-        self.calls = []
+        self.text, self.calls = None, []
 
     def engine_for(self, key, ctx, purpose):
         async def answer(request):

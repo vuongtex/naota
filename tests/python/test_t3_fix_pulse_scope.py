@@ -10,18 +10,15 @@ scope. The main.py half (post, propose and queue only for an active team the age
 to) is covered by test_t3_fix_pulse_main. Real store, hand-driven clock, FAKE engine.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-fix-scope-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-fix-scope-w-'))
 
-import agent_pulse as pulse  # noqa: E402
-import agent_pulse_host as pulse_host  # noqa: E402
+import agent_pulse as pulse, agent_pulse_host as pulse_host  # noqa: E402
 from agent_ledger import WakeReasons  # noqa: E402
 from resonance_store import GoalStore, Principal  # noqa: E402
 

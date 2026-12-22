@@ -10,25 +10,15 @@ resonance-a3-feedback-learning mục 13 (G*, A*, R1 tới R7). Vòng quay về m
 Mỗi kịch bản có kho riêng.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import tempfile
-import threading
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, sqlite3, sys, tempfile, threading
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-resonance-a3-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_learning as L  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_heartbeat as HB, resonance_learning as L, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
 failures = []

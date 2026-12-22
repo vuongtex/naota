@@ -18,23 +18,11 @@ Runs offline. What it guards, worst breakage first:
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import hashlib
-import hmac
-import json
-import os
-import sys
-import tempfile
+import asyncio, contextlib, hashlib, hmac, json, os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-slackwa-'))
 
-import channel_context  # noqa: E402
-import channels  # noqa: E402
-import chatbot_store  # noqa: E402
-import owner_channels  # noqa: E402
-import slack_bot  # noqa: E402
-import whatsapp_bot  # noqa: E402
+import channel_context, channels, chatbot_store, owner_channels, slack_bot, whatsapp_bot  # noqa: E402
 
 APP_SECRET = 'a' * 32
 WA_TOKEN = 'EAA' + 'x' * 50
@@ -276,8 +264,7 @@ check(
 )
 
 # ---- 6. Background results find their way home by prefix (main._gui_qua_kenh) ----
-import main  # noqa: E402
-import bot_gateway  # noqa: E402
+import main, bot_gateway  # noqa: E402
 
 # The tool trail and status message checked below only show while the owner's switch is on
 # (settings.chat.tool_trace, off by default).
@@ -699,11 +686,12 @@ class FakeApi(slack_bot.SlackBot):
         return {'ok': True, 'ts': '9.9'}
 
     async def _dispatch(self, client, chat, text, meta=None):
-        self.dispatched.append((chat, text, dict(meta or {})))
+        record = (chat, text, dict(meta or {}))
+        self.dispatched.append(record)
 
 
 async def _audit():
-    # A thread the bot answered before a restart: memory is empty, the API says the bot is in it.
+    # After a restart the bot has forgotten which threads it replied in; the API history shows it took part.
     history = {'5.0': [{'user': 'U2', 'ts': '5.0'}, {'user': 'UBOT', 'ts': '5.1'}]}
     known = FakeApi(replies=history, channels_info={'C1': {'id': 'C1', 'name': 'sales'}})
     for text, ts, root in (

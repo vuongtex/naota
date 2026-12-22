@@ -9,27 +9,15 @@ mục 13; các phản ví dụ của bốn vòng review thiết kế (7504bf6a, 
 Mỗi kịch bản có kho riêng, để lịch của kịch bản này không chen vào nhịp của kịch bản khác.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import datetime as _dt
-import hashlib
-import os
-import sqlite3
-import sys
-import tempfile
-import threading
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, contextlib, datetime as _dt, hashlib, os, sqlite3, sys, tempfile, threading, time
 from pathlib import Path
 from unittest.mock import patch
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-resonance-a2-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 
-import resonance as R  # noqa: E402
-import resonance_heartbeat as HB  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import resonance as R, resonance_heartbeat as HB, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 
 RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
 
@@ -105,11 +93,9 @@ class FakeEngine:
     """Engine giả. `texts` trả lần lượt (hết thì lặp cái cuối); `events` (nếu có) thay cho văn bản."""
 
     def __init__(self, texts=(GOOD,), events=None, on_query=None):
+        self.queries, self.max_wall_s = 0, None
         self.texts = list(texts)
-        self.events = events
-        self.on_query = on_query
-        self.queries = 0
-        self.max_wall_s = None
+        self.events, self.on_query = events, on_query
 
     def is_available(self):
         return True
@@ -165,12 +151,12 @@ class World:
         self.deps = self.make_deps()
 
     def make_deps(self):
-        def factory(system_prompt, tag):
+        def build_engine(system_prompt, tag):
             self.built += 1
             return self.engine, {'provider': 'fake', 'model': 'fake-1', 'text_only': True}
 
         return R.GoalDeps(
-            engine_factory=factory,
+            engine_factory=build_engine,
             budget=R.CallBudget(0),
             clock=self.clock,
             store=self.store,
@@ -246,11 +232,12 @@ class World:
     def run_until(self, goal_id, end, max_wakes=500):
         """Chạy nhịp tới `end`, mỗi lần nhảy đồng hồ tới lịch vật lý sớm nhất của mục tiêu. Trả số lần thức."""
         wakes = 0
-        while wakes < max_wakes:
+        for _ in range(max_wakes):
             dues = [wk['due_at'] for wk in self.store.wakes(P, goal_id)]
-            if not dues or min(dues) > end:
+            first = min(dues) if dues else None
+            if first is None or first > end:
                 break
-            self.clock.t = max(self.clock.t, min(dues))
+            self.clock.t = max(self.clock.t, first)
             self.tick(limit=10)
             wakes += 1
         self.clock.t = max(self.clock.t, end)
@@ -1541,12 +1528,12 @@ async def widest_timer_gap(world, goal_id):
     done = [False]
 
     async def timer():
-        last = time.perf_counter()
+        prev = time.perf_counter()
         while not done[0]:
             await asyncio.sleep(0.005)
-            now = time.perf_counter()
-            gaps.append(now - last)
-            last = now
+            tick = time.perf_counter()
+            gaps.append(tick - prev)
+            prev = tick
 
     timer_task = asyncio.create_task(timer())
     await world.wake_now(goal_id)

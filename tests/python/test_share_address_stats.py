@@ -7,10 +7,8 @@ the slug opens the link while the random token keeps working, a taken or too sho
 kills both, and a view counts once per visit, never for a link-preview bot, a prefetch, an asset or the owner.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import json, os, tempfile
 
 _STATE = tempfile.mkdtemp(prefix='naota-share-addr-')
 _BRAINS = tempfile.mkdtemp(prefix='naota-share-addr-brains-')
@@ -27,9 +25,7 @@ with open(os.path.join(BRAIN, 'apps', 'demo', 'data.json'), 'w', encoding='utf-8
 with open(os.path.join(BRAIN, 'notes', 'ke-hoach.md'), 'w', encoding='utf-8') as f:
     f.write('# Kế hoạch\n\nchữ')
 
-import share_stats  # noqa: E402
-import share_store  # noqa: E402
-import main  # noqa: E402
+import share_stats, share_store, main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 cl = TestClient(main.app, base_url='http://127.0.0.1')

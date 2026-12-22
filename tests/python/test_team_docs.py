@@ -7,9 +7,8 @@ the whole team uses, and an info panel (members, files, links) behind the team p
 (decision R3), so what a member reads is what the server puts in its prompt. Runs the real host, no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-docs-')
@@ -23,8 +22,7 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh')):
 (BR / 'du-an' / 'web' / 'README.md').write_text('# Web\n', encoding='utf-8')
 (BR / 'tai-lieu.md').write_text('Giá sỉ: 50.000đ một chai.\n', encoding='utf-8')
 
-import main  # noqa: E402
-import team_docs  # noqa: E402
+import main, team_docs  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 fails = []
@@ -40,11 +38,11 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-async def _quiet(ev):
-    return None
+async def _swallow_event(ev):
+    """Không phát sự kiện ra ngoài trong lúc test."""
 
 
-main._CHAT_RUNTIME.publish = _quiet
+main._CHAT_RUNTIME.publish = _swallow_event
 main._TEAM_API.deps.spawn = lambda job: job.close() if hasattr(job, 'close') else None
 main.cfgmod.gate_active = lambda: False
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -274,8 +272,7 @@ check(
 )
 
 # ---- pictures are described for the text-only member turns ----
-import asyncio  # noqa: E402
-import team_api  # noqa: E402
+import asyncio, team_api  # noqa: E402
 
 seen = {}
 

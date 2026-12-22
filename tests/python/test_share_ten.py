@@ -8,10 +8,8 @@ file name, and since every small app lives in its own folder a whole batch of li
 "index.html" with no way to tell them apart.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, sys, tempfile
 from pathlib import Path
 
 _STATE = tempfile.mkdtemp(prefix='naota-share-ten-')
@@ -45,9 +43,7 @@ _FIXTURES = {
 for _rel, _body in _FIXTURES.items():
     ghi(_rel, _body)
 
-import share_render  # noqa: E402
-import share_store  # noqa: E402
-import main  # noqa: E402
+import share_render, share_store, main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 cl = TestClient(main.app, base_url='http://127.0.0.1')

@@ -14,15 +14,8 @@ Without NAOTA_RESONANCE_PILOT=1 the file skips itself, so CI never calls a model
 NAOTA_RESONANCE_PILOT_OUT: where to write the JSON report (it holds no personal paths).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
 if os.environ.get('NAOTA_RESONANCE_PILOT') != '1':
@@ -45,9 +38,7 @@ Path(state_dir, 'settings.json').write_text(
 )
 
 # main must load only after the temp NAOTA_STATE_DIR is in place.
-import main  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import main, resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 

@@ -9,12 +9,8 @@ container. Converted to mp3, the same audio came back as "Alo em nghe hiểu kh�
 lives in `stt._api_transcribe`, so Zalo, Telegram and the web chat all benefit.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import shutil
-import subprocess
-import sys
-import tempfile
+from _paths import SERVER  # server/ đã vào sys.path khi nạp _paths
+import asyncio, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 

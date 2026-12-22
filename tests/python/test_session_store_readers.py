@@ -7,12 +7,7 @@ mode the store keeps using the shared connection.
 """
 
 from _paths import ROOT, main_family_source  # noqa
-import gc
-import sqlite3
-import tempfile
-import threading
-import time
-import unittest
+import gc, sqlite3, tempfile, threading, time, unittest
 from pathlib import Path
 
 import sessions

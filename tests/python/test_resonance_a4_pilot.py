@@ -34,17 +34,8 @@ audit_notices, read_notice_evidence, những hàm lồng trong run_case, đoạn
 2, khối đọc sổ usage và khối giữ bằng chứng trong finally, vòng điều phối dry). Tên biến các mảnh đó dùng phải giữ nguyên.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import shutil
-import sqlite3
-import subprocess
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 MODE = os.environ.get('NAOTA_RESONANCE_A4_PILOT', '').strip().lower()
@@ -738,15 +729,14 @@ def run_case(scen: str) -> int:
             raise RuntimeError('server không lên kịp')
 
         def kill(self) -> None:
-            if self.proc is None:
+            proc = self.proc
+            if proc is None:
                 return
-            if os.name == 'nt':
-                subprocess.run(
-                    ['taskkill', '/PID', str(self.proc.pid), '/T', '/F'], capture_output=True
-                )
-            else:
-                self.proc.kill()
-            self.proc.wait(timeout=30)
+            if os.name != 'nt':
+                proc.kill()
+            else:  # Windows: hạ cả cây tiến trình con của server
+                subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], capture_output=True)
+            proc.wait(timeout=30)
             self.proc = None
             time.sleep(2)
 

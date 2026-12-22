@@ -18,17 +18,8 @@ nguồn khung WebSocket; không có server, mạng, xác thực hay model nào.
   là đúng ba thẻ của lần chạy thật đó.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import ast
-import asyncio
-import json
-import os
-import shutil
-import sqlite3
-import sys
-import tempfile
-import time
-import types
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import ast, asyncio, json, os, shutil, sqlite3, sys, tempfile, time, types
 from pathlib import Path
 from unittest.mock import patch
 

@@ -7,21 +7,14 @@ with the EvidenceStore contract. No real model is called. The cases live in
 tests/fixtures/resonance/mvp_cases.json; section names follow Task M5 of resonance-00-mvp.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, hashlib, json, os, sqlite3, sys, tempfile
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-resonance-m5-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
 
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 
@@ -136,17 +129,16 @@ class Engine:
 
 
 class Evidence:
+    """Kho bằng chứng trong bộ nhớ, giữ cả metadata đi kèm để test đọc lại."""
+
     def __init__(self):
-        self.items = {}
+        self.items: dict = {}
 
     def put(self, goal, action_id, text, metadata):
-        evidence_id = f'ev_{len(self.items) + 1}'
-        self.items[evidence_id] = {
-            'text': text,
-            'content_hash': hashlib.sha256(text.encode('utf-8')).hexdigest(),
-            'meta': dict(metadata or {}),
-        }
-        return evidence_id
+        key = 'ev_%d' % (len(self.items) + 1)
+        digest = hashlib.sha256(text.encode('utf-8')).hexdigest()
+        self.items[key] = {'text': text, 'content_hash': digest, 'meta': dict(metadata or {})}
+        return key
 
     def valid(self, evidence_id):
         return self.items.get(evidence_id)

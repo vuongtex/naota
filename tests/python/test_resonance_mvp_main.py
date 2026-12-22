@@ -6,21 +6,13 @@ While the brain has Resonance off nothing runs, no store file appears and the pr
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import os, sys, tempfile, time
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-resonance-m2m-')
 os.environ['NAOTA_STATE_DIR'] = state_dir
 
-import main  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import asyncio  # noqa: E402
+import main, luot_dang_chay, plugins_host, resonance as R, resonance_store as RS, asyncio  # noqa: E402
 
 failures = []
 

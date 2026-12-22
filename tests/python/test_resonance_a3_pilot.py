@@ -29,18 +29,8 @@ lỗi engine ở lượt đầu, ở lượt cuối phép thử và ở lượt 
 gọi, lỗi lưu trữ, chạm trần cổng giữa phép thử, trần kho thiếu. Real chỉ chạy đúng một kịch bản `real`.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import hashlib
-import io
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import asyncio, contextlib, hashlib, io, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 MODE = os.environ.get('NAOTA_RESONANCE_A3_PILOT', '').strip().lower()
@@ -904,9 +894,10 @@ _fails = []
 
 
 def check(name, cond, info=None):
-    note = '' if cond or info is None else f'  ({info})'
-    print(('ok   ' if cond else 'FAIL ') + name + note, flush=True)
-    if not cond:
+    passed = bool(cond)
+    extra = f'  ({info})' if not passed and info is not None else ''
+    print(('ok   ' if passed else 'FAIL ') + name + extra, flush=True)
+    if not passed:
         _fails.append(name)
 
 

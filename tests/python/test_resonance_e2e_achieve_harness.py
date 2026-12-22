@@ -10,17 +10,14 @@ P2-2: tin báo của một giai đoạn phải là tin MỚI, đúng loại và 
 không gửi, chỉ có tin cũ của bản đầu, gửi nhầm phiên, có tin mà thiếu biên nhận, chỉ có cờ delivered.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import ast
-import sys
-import tempfile
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import ast, sys, tempfile
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).parent
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
-import _e2e_achieve_harness as H  # noqa: E402
-import _e2e_pilot_guard as G  # noqa: E402
+import _e2e_achieve_harness as H, _e2e_pilot_guard as G  # noqa: E402
 
 failures = []
 RUNNER = TESTS_DIR / 'test_resonance_mvp_e2e_achieve.py'
@@ -389,12 +386,10 @@ def check_stage_notice():
 check_stage_notice()
 
 # ═══════════ Review mã bàn giao: P2-1 (giữ đầu ra chưa có receipt) và P2-2 (sửa hợp lệ sau tiếp nhận) ═══════════
-import asyncio  # noqa: E402
-import os  # noqa: E402
+import asyncio, os  # noqa: E402
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='ach-h-state-'))
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance as R, resonance_store as RS  # noqa: E402
 
 BRAIN = temp_dir('ach-h-brain-').resolve()
 (BRAIN / 'Naota').mkdir()

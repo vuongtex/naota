@@ -12,24 +12,15 @@ sandbox off; each reply's outcome is stored durably (queued, answering, done, er
 reason); Retry never duplicates a message, a turn or a result; a restart leaves nothing spinning.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-0142-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-0142-w-'))
 
-import aux_engine  # noqa: E402
-import main  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_engine  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import aux_engine, main, sessions, task_store, team_engine, team_runner as TR, team_store  # noqa: E402
 
 failures = []
 

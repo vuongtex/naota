@@ -12,21 +12,12 @@ Guarantees covered here, no matter what the brief asks for:
   - customer bots never see the tool.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-scout-'))
 
-import aux_engine  # noqa: E402
-import config  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import scout  # noqa: E402
-import tool_result_store as store  # noqa: E402
+import aux_engine, config, mcp_client, mcp_hub, mcp_store, scout, tool_result_store as store  # noqa: E402
 import turn_context  # noqa: E402
 
 failures = []

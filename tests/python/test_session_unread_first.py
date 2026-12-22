@@ -9,11 +9,8 @@ lookup with limit=1) keep the plain newest-first order.
     python tests/run.py session_unread_first
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import os, sys, tempfile, time
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-unread-first-')

@@ -22,12 +22,7 @@ What this file covers:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,11 +30,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-signin-l
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main  # noqa: E402
-import model_routing  # noqa: E402
-import plan_accounts  # noqa: E402
-import signin_loss  # noqa: E402
-import team_runner  # noqa: E402
+import main, model_routing, plan_accounts, signin_loss, team_runner  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -463,10 +454,10 @@ def _channels(mp):
     calls, lines = [], []
 
     async def fake_engine(text, meta, progress, *, prov, **_kw):
+        # ChatGPT bị từ chối đăng nhập, các nhà khác trả lời bình thường.
         calls.append(prov)
-        if prov == CHATGPT:
-            return UNAUTHORIZED
-        return {'text': 'Dạ, shop còn hàng ạ.', 'files': []}
+        refused = prov == CHATGPT
+        return UNAUTHORIZED if refused else {'text': 'Dạ, shop còn hàng ạ.', 'files': []}
 
     async def progress(msg):
         lines.append(msg)

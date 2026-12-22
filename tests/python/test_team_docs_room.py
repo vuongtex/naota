@@ -12,18 +12,14 @@ without a word.
 - If a file still cannot be kept (the owner's documents fill the list) the answer says so.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-team-docs-room-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main as M  # noqa: E402
-import sessions  # noqa: E402
-import team_docs  # noqa: E402
+import main as M, sessions, team_docs  # noqa: E402
 
 failures = []
 

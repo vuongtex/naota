@@ -20,13 +20,8 @@ Các phần:
    riêng và lần thức nhịp chat riêng cuối lượt (`_pulse_wake_dm`) với kho chậm.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import threading
-import time
+import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
+import asyncio, json, os, tempfile, threading, time
 from contextlib import ExitStack, closing
 from pathlib import Path
 from unittest.mock import patch
@@ -35,10 +30,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-t3-loop-
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
 from _judge_world import World, batch, check, finish  # noqa: E402
-import agent_ledger as AL  # noqa: E402
-import agent_pulse as AP  # noqa: E402
-import agent_pulse_host as H  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import agent_ledger as AL, agent_pulse as AP, agent_pulse_host as H, resonance_store as RS  # noqa: E402
 
 STORE_DELAY = 0.25  # độ trễ thêm vào các hàm kho chính
 CONNECT_DELAY = 0.11  # mỗi lần mở SQLite: một lần trên luồng loop đã đủ vượt 100 ms
@@ -533,8 +525,7 @@ check(
 
 
 # ---- 5. Qua main.py: route reaction chat riêng và lần thức nhịp cuối lượt (review T3 P P2-3) ----
-import httpx  # noqa: E402
-import main  # noqa: E402
+import httpx, main  # noqa: E402
 
 
 def refuse_real_engine(*args, **kwargs):

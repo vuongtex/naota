@@ -15,10 +15,7 @@ Covered here:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-stream-overload-'))
@@ -142,8 +139,7 @@ class AsyncScope:
 class SSEResponse(AsyncScope):
     """A 200 streaming response that replays `events` as SSE `data:` lines."""
 
-    status_code = 200
-    headers = {}
+    status_code, headers = 200, {}
 
     def __init__(self, events):
         self.events = events
