@@ -79,7 +79,10 @@ _GOAL_FILE = (
 # Pinned again after the diff was audited: the plugin now opens its store with `RS.shared()`
 # rather than `RS.GoalStore()` (one store per file); the branches of `_visible` and their results
 # did not change.
-_GOAL_SOURCE_HASH = '7c8e19fde4e74373526bf8f4d137b0071deaa754cd026d3145b19e75f46eda24'
+# Pinned once more for the 1.172.0 rewrite: `_visible` and `_turn` import the names they call
+# (`agent_gate`, `current`, `loi_cua_luot`) and `_visible` checks an empty vault before importing.
+# Same reads, same branches, same results; still data-only.
+_GOAL_SOURCE_HASH = 'a0b057416d9a80787dbd957fa13824d8e4ab36dae50068503e508185406a01f6'
 _WATCHED_SERVER_FILES = (
     'plugins_host.py',
     'packs.py',

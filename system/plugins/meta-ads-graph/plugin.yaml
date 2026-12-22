@@ -5,17 +5,14 @@ version: 1.0.0
 author: Naota (bundled)
 min_mode: readonly
 enabled: true
-tools:
-  - meta_ads_accounts
-  - meta_ads_insights
-  - meta_ads_campaigns
-  - meta_ads_get
+# Shown as chips on the Plugin page in this order; every one of them only reads.
+tools: [meta_ads_accounts, meta_ads_insights, meta_ads_campaigns, meta_ads_get]
 hooks: []
 description: >-
-  Đọc số liệu quảng cáo Facebook và Instagram (tài khoản quảng cáo, chiến dịch, kết quả) qua Graph
-  API, dùng token của kết nối "Meta Ads (tự tạo app)". Plugin CHỈ ĐỌC, không có đường nào làm tốn
-  tiền quảng cáo.
+  Xem số liệu quảng cáo Facebook và Instagram (tài khoản quảng cáo, chiến dịch, kết quả) qua
+  Graph API bằng token của kết nối "Meta Ads (tự tạo app)". Plugin này CHỈ ĐỌC, không có cách nào
+  tiêu tiền quảng cáo.
 description_en: >-
-  Reads Facebook and Instagram advertising numbers (ad accounts, campaigns, results) over the
-  Graph API using the token from the "Meta Ads (your own app)" connection. It is READ ONLY and has
-  no way to spend ad money.
+  Looks up Facebook and Instagram ad numbers (ad accounts, campaigns, results) through the Graph
+  API with the token of the "Meta Ads (your own app)" connection. It ONLY READS and has no path
+  that could spend ad money.

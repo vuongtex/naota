@@ -9,15 +9,15 @@
  * --debug: dashed outlines around each text-block plus the virtualHeight box, to compare the estimated heights.
  */
 'use strict';
-const fs = require('fs');
-const path = require('path');
+const { readFileSync, writeFileSync } = require('fs');
 const { decodeMsgpack } = require('./webcake-pke.js');
 
-const W = { desktop: 960, mobile: 420 };
-const BREAKPOINTS = ['desktop', 'mobile'];
+// Canvas width of each Webcake breakpoint; the key order is also the order the previews are written.
+const CANVAS = { desktop: 960, mobile: 420 };
+const BREAKPOINTS = Object.keys(CANVAS);
 
 function loadSource(p) {
-  const text = fs.readFileSync(p, 'utf8').trim();
+  const text = readFileSync(p, 'utf8').trim();
   const decoded = text.startsWith('{')
     ? JSON.parse(text)
     : decodeMsgpack(Buffer.from(text, 'base64'));
@@ -148,7 +148,7 @@ function section(sec, index, bp, width, debug) {
 
 function render(source, bp, debug) {
   const settings = source.settings;
-  const width = (settings.width_section && settings.width_section[bp]) || W[bp];
+  const width = (settings.width_section && settings.width_section[bp]) || CANVAS[bp];
   const body = (source.page || [])
     .map((sec, index) => section(sec, index, bp, width, debug))
     .join('\n');
@@ -192,7 +192,7 @@ function main(argv) {
   const source = loadSource(input);
   for (const bp of BREAKPOINTS) {
     const target = `${base}.${bp}.html`;
-    fs.writeFileSync(target, render(source, bp, debug));
+    writeFileSync(target, render(source, bp, debug));
     console.log('OK preview ->', target);
   }
 }

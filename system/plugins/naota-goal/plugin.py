@@ -90,22 +90,23 @@ def _quiet_model(session, turn):
 def _visible(vault_root) -> bool:
     """Có nên hiện tool không. Trong lượt: lượt phải thuộc một agent đang bật. Ngoài lượt (danh sách
     chung của hub): brain có ít nhất một agent bật. Không tạo kho chỉ để trả lời câu này."""
+    if not vault_root:
+        return False
     try:
-        import resonance as R
+        from resonance import agent_gate
+        from turn_context import current as current_turn
         import resonance_store as RS
-        import turn_context
 
-        if not vault_root or not _store_exists():
+        if not _store_exists():
             return False
-        store = RS.shared()
-        brain = _brain_id(vault_root)
-        turn = turn_context.current()
+        brain, store = _brain_id(vault_root), RS.shared()
+        turn = current_turn()
         if turn is None:
+            # Hub-wide listing: one switched-on, active agent in this brain is enough.
             return any(a['enabled'] and a['status'] == 'active' for a in store.agents(brain))
-        agent = turn.get('agent') or {}
-        if not agent.get('key'):
-            return False
-        return not R.agent_gate(store, brain, agent['key'])[1]
+        key = (turn.get('agent') or {}).get('key')
+        # Inside a turn: only an agent whose gate reports no reason to block sees the tool.
+        return bool(key) and not agent_gate(store, brain, key)[1]
     except Exception:  # noqa: BLE001
         return False
 
@@ -212,12 +213,12 @@ def _turn(vault_root):
     (store, agent, session_id, msg_id, user_text, authority_seq) hoặc một chuỗi lỗi. Agent và phiên
     không bao giờ lấy từ tham số model gửi. Lời người dùng đọc từ sổ lượt theo ĐÚNG khoá của ngữ cảnh
     (web:<phiên>, id tin), tức đúng bản lời host đã dùng cho lượt này."""
-    import luot_dang_chay
-    import resonance as R
+    from luot_dang_chay import loi_cua_luot
+    from resonance import agent_gate
+    from turn_context import current as current_turn
     import resonance_store as RS
-    import turn_context
 
-    turn = turn_context.current()
+    turn = current_turn()
     if turn is None:
         return (
             'ERROR: Không xác định được lượt chat đang gọi tool (engine này chưa mang được ngữ '
@@ -236,7 +237,7 @@ def _turn(vault_root):
     if not _store_exists():
         return _NO_AGENT_MSG + _PLAIN
     store = RS.shared()
-    _gated, why = R.agent_gate(
+    _gated, why = agent_gate(
         store, _brain_id(vault_root), agent['key'], agent.get('config_version')
     )
     if why:
@@ -244,7 +245,7 @@ def _turn(vault_root):
             f'ERROR: Cộng hưởng của trợ lý này đang tắt hoặc vừa đổi ({why}). Chủ dự án bật '
             'lại ở trang Cộng sự rồi gửi lại tin.' + _PLAIN
         )
-    text = luot_dang_chay.loi_cua_luot(f'web:{session}', message, vault_root)
+    text = loi_cua_luot(f'web:{session}', message, vault_root)
     if text is None:
         return 'ERROR: Lượt chat của tin này không còn chạy.' + _PLAIN
     return store, agent, session, message, text, turn.get('authority_seq')
