@@ -505,7 +505,14 @@ def _build_router() -> APIRouter:
             url = packs_fetch.url_zip_github(str(body.get('url') or ''))
             payload = await packs_fetch.tai(url)
         except packs_fetch.LoiTai as exc:
-            failure = {'ok': False, 'stage': 'download', 'error': str(exc)}
+            # `status` is the file host's HTTP status (None when it never answered): on a 404 the
+            # page asks the Store for a fresh catalog, since the zip may have been replaced.
+            failure = {
+                'ok': False,
+                'stage': 'download',
+                'status': getattr(exc, 'status', None),
+                'error': str(exc),
+            }
             return JSONResponse(failure, status_code=400)
         result = pack_install.soi(payload, url.rsplit('/', 1)[-1] or 'goi.zip')
         # When the Store published a fingerprint, compare at once: a different file means

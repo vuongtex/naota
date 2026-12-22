@@ -633,14 +633,43 @@
 		);
 	}
 
+	// The Store replaces a pack's zip when it publishes a new version, so a catalog read earlier can
+	// name a file that is gone (404) or one whose fingerprint has changed.
+	const looksReplaced = (d) =>
+		!!d && !d.ok && ((d.stage === 'download' && d.status === 404) || d.stage === 'verify');
+
+	// The pack as a freshly read catalog lists it, or null when its link and fingerprint are the ones
+	// just tried. An entry without a fingerprint is no use when the old one had it: nothing could be
+	// checked any more.
+	async function freshEntry(id, triedUrl, triedSha) {
+		const catalog = await fetchJson('/packs/store?refresh=1' + brainQuery('&'));
+		const listed = (catalog && catalog.packs) || [];
+		const pack = listed.find((p) => p && p.id === id && p.nguon !== 'app');
+		const download = (pack && pack.download) || {};
+		if (!download.url || (triedSha && !download.sha256)) return null;
+		const same = download.url === triedUrl && (download.sha256 || '') === (triedSha || '');
+		return same ? null : pack;
+	}
+
 	// From the Store or from a link, the download stops at the INSPECT step and opens the very same
 	// consent screen as an uploaded file: same things to read, same fingerprint check. The road from
 	// the Store must never be shorter than the road from a file.
 	async function installFromUrl(el, url, expectSha, catalogEntry, opts) {
 		showBusy(tw('store.downloading.title'), tw('store.downloading.body'));
-		const d = await postJson('/packs/install-url', { url, expect_sha256: expectSha || '' });
+		const inspect = (link, sha) => postJson('/packs/install-url', { url: link, expect_sha256: sha || '' });
+		let entry = catalogEntry || null;
+		let d = await inspect(url, expectSha);
+		if (entry && looksReplaced(d)) {
+			// One retry at most, and only with what a fresh catalog now publishes. The file is
+			// checked against that entry's own fingerprint, so a mismatch is never waved through.
+			const fresh = await freshEntry(entry.id, url, expectSha);
+			if (fresh) {
+				entry = fresh;
+				d = await inspect(fresh.download.url, fresh.download.sha256);
+			}
+		}
 		if (reportRefusal(d, tw('store.install_from_store'), tw('store.download_failed'))) return;
-		d._tin = catalogEntry || null;
+		d._tin = entry;
 		showConsent(d, el, null, opts);
 	}
 
