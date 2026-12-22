@@ -284,9 +284,11 @@
 	const STUDIO_PAGES = ['skills'];
 
 	let _settings = null;
-	let _renderGen = 0; // token chống race: mỗi lần đổi trang tăng 1; render async cũ tự bỏ
-	let _fmPending = null; // { dir, file } - vị trí mở sẵn cho trang Tệp tin (khi bấm link file/thư mục trong chat)
-	let _fmSauKhiDong = null; // việc trang Tệp tin cần làm khi đóng trình sửa (nạp lại danh sách)
+	// Mỗi lần đổi trang số này tăng 1; lần vẽ bất đồng bộ nào thấy số đã khác thì tự bỏ.
+	let _renderGen = 0;
+	// Trang Tệp tin: chỗ mở sẵn { dir, file } khi bấm link file/thư mục trong chat, và việc cần làm
+	// khi đóng trình sửa (nạp lại danh sách).
+	let _fmPending = null, _fmSauKhiDong = null;
 	let graphEnabled = true;
 	const isNarrow = () => window.matchMedia('(max-width: 860px)').matches;
 	// Màn hẹp KHÔNG còn tự tắt đồ thị. Lệnh tắt đó có từ trước khi đồ thị biết tự thôi vẽ lúc đứng yên
@@ -344,46 +346,44 @@
 				`<div class="dim" style="color:var(--text3)">${window.t('common.none')}</div>`;
 			return;
 		}
-		const pages = Math.max(1, Math.ceil(all.length / perPage));
-		let page = (opts && opts.page) || 0;
-		const draw = () => {
-			page = Math.min(Math.max(0, page), pages - 1);
-			if (opts && typeof opts.onPage === 'function') opts.onPage(page);
-			const navBar =
-				pages > 1
-					? `<div class="nt-pager">
+		const o = opts || {};
+		const lastPage = Math.max(1, Math.ceil(all.length / perPage)) - 1;
+		let page = o.page || 0;
+		const bar = () => {
+			if (!lastPage) return '';
+			const info = window.t('cs.pager_info', { trang: page + 1, tong: lastPage + 1, so: all.length });
+			return `<div class="nt-pager">
           <button class="s-btn-ghost" data-pg="prev"${page === 0 ? ' disabled' : ''}>← ${window.t('cs.pager_prev')}</button>
-          <span class="nt-pager-n">${window.t('cs.pager_info', { trang: page + 1, tong: pages, so: all.length })}</span>
-          <button class="s-btn-ghost" data-pg="next"${page >= pages - 1 ? ' disabled' : ''}>${window.t('cs.pager_next')} →</button>
-        </div>`
-					: '';
-			const inner = renderPage(all.slice(page * perPage, page * perPage + perPage));
+          <span class="nt-pager-n">${info}</span>
+          <button class="s-btn-ghost" data-pg="next"${page >= lastPage ? ' disabled' : ''}>${window.t('cs.pager_next')} →</button>
+        </div>`;
+		};
+		const show = (want) => {
+			const n = Number(want) || 0;
+			page = n < 0 ? 0 : n > lastPage ? lastPage : n;
+			if (typeof o.onPage === 'function') o.onPage(page);
+			const nav = bar();
+			const start = page * perPage;
+			const inner = renderPage(all.slice(start, start + perPage));
 			if (inner && inner.nodeType) {
 				box.innerHTML = '';
 				box.appendChild(inner);
-				if (navBar) box.insertAdjacentHTML('beforeend', navBar);
-			} else {
-				box.innerHTML = (inner || '') + navBar;
+				if (nav) box.insertAdjacentHTML('beforeend', nav);
+			} else box.innerHTML = (inner || '') + nav;
+			// Hai nút chuyển trang được vẽ lại mỗi lần, nên gắn lại việc bấm mỗi lần.
+			for (const [dir, step] of [['prev', -1], ['next', 1]]) {
+				const btn = box.querySelector(`[data-pg="${dir}"]`);
+				if (btn) btn.onclick = () => show(page + step);
 			}
-			const prevBtn = box.querySelector('[data-pg="prev"]'),
-				nextBtn = box.querySelector('[data-pg="next"]');
-			if (prevBtn)
-				prevBtn.onclick = () => {
-					page--;
-					draw();
-				};
-			if (nextBtn)
-				nextBtn.onclick = () => {
-					page++;
-					draw();
-				};
 		};
-		draw();
+		show(page);
 	}
 	window.NaotaPager = pager;
 
 	function recomputeGraph() {
 		const current = window.Alpine ? Alpine.store('nav').active : 'home';
+		// Số của màn chính được để dành khi đang ở trang khác: về tới màn chính thì vẽ bù, kể cả
+		// khi không có đồ thị (bản lite vẫn cần số đúng).
 		if (current === 'home') {
 			try {
 				if (window.NaotaCockpit) window.NaotaCockpit.veManChinh();
@@ -391,15 +391,15 @@
 		}
 		const graph = window.__naotaGraph;
 		if (!graph) return;
-		const studioShow = !!document.getElementById('studio')?.classList.contains('open');
-		const shouldRun = !liteMode() && current === 'home' && !studioShow;
-		if (shouldRun) graph.wake();
-		else graph.pause();
+		const studio = document.getElementById('studio');
+		const studioOpen = !!(studio && studio.classList.contains('open'));
+		graph[current === 'home' && !studioOpen && !liteMode() ? 'wake' : 'pause']();
 	}
 	window.NaotaRecomputeGraph = recomputeGraph;
 
-	let _pageLeave = null;
-	let _leaveGuard = null;
+	// Việc phải làm khi rời trang hiện tại, và câu hỏi chặn rời trang (trả chuỗi = còn việc dở).
+	let _pageLeave = null,
+		_leaveGuard = null;
 	function _leaveOk() {
 		let message = '';
 		try {
@@ -1105,36 +1105,43 @@
     </div>`;
 	}
 
+	// Mỗi bảng CSS riêng của trang được gắn vào <head> đúng một lần, qua hàm này.
+	function _ganStyle(cssText, id) {
+		const tag = document.createElement('style');
+		if (id) tag.id = id;
+		tag.textContent = cssText;
+		document.head.appendChild(tag);
+	}
+
 	let usageCss = false;
 	function addUsageCss() {
 		if (usageCss) return;
 		usageCss = true;
-		const style = `
+		// Bảng dự phòng của trang Token (khi usage.js chưa nạp): ô số, cột 30 ngày, bảng theo nhà cung cấp.
+		const muted = 'color:var(--text3)';
+		_ganStyle(`
     .uz-wrap{max-width:840px}
-    .uz-cards{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:24px}
-    .uz-card{flex:1 1 150px;background:var(--glass);border:1px solid var(--glass-brd);border-radius:12px;padding:14px 16px}
-    .uz-card .uz-k{font-size:12px;color:var(--text3);letter-spacing:.3px}
-    .uz-card .uz-v{font-size:23px;font-weight:700;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums}
-    .uz-card .uz-sub{font-size:12px;color:var(--text2);margin-top:4px}
+    .uz-cards{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:24px}
+    .uz-card{flex:1 1 150px;padding:14px 16px;border:1px solid var(--glass-brd);border-radius:12px;background:var(--glass)}
+    .uz-card .uz-k{${muted};font-size:12px;letter-spacing:.3px}
+    .uz-card .uz-v{margin-top:4px;color:var(--text);font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}
+    .uz-card .uz-sub{margin-top:4px;color:var(--text2);font-size:12px}
     .uz-card.accent .uz-v{color:var(--accent-ink)}
-    .uz-sec-h{font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;font-weight:600}
+    .uz-sec-h{margin:0 0 12px;${muted};font-size:12px;font-weight:600;letter-spacing:1px;text-transform:uppercase}
     .uz-chart{display:flex;align-items:flex-end;gap:5px;height:150px;padding:6px 2px 0}
-    .uz-bar-col{flex:1 1 0;display:flex;align-items:flex-end;justify-content:center;height:100%;min-width:0;cursor:default}
-    .uz-bar{width:64%;max-width:24px;background:linear-gradient(180deg,var(--accent),var(--accent-ink));border-radius:4px 4px 0 0;transition:opacity .15s;min-height:3px}
+    .uz-bar-col{display:flex;flex:1 1 0;align-items:flex-end;justify-content:center;min-width:0;height:100%;cursor:default}
+    .uz-bar{width:64%;max-width:24px;min-height:3px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--accent),var(--accent-ink));transition:opacity .15s}
     .uz-bar.empty{background:rgba(255,255,255,.07)}
     .uz-bar-col:hover .uz-bar{opacity:.75}
-    .uz-xlabels{display:flex;gap:5px;border-top:1px solid var(--glass-brd);padding-top:5px;margin-bottom:26px}
-    .uz-xl{flex:1 1 0;text-align:center;font-size:9.5px;color:var(--text3);white-space:nowrap;overflow:hidden}
+    .uz-xlabels{display:flex;gap:5px;margin-bottom:26px;padding-top:5px;border-top:1px solid var(--glass-brd)}
+    .uz-xl{flex:1 1 0;overflow:hidden;${muted};font-size:9.5px;text-align:center;white-space:nowrap}
     .uz-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
-    .uz-tbl th{text-align:left;color:var(--text3);font-weight:600;font-size:12px;padding:6px 10px;border-bottom:1px solid var(--glass-brd)}
+    .uz-tbl th{padding:6px 10px;border-bottom:1px solid var(--glass-brd);${muted};font-size:12px;font-weight:600;text-align:left}
     .uz-tbl td{padding:8px 10px;border-bottom:1px solid var(--surface-2);font-variant-numeric:tabular-nums}
-    .uz-tbl td.num{text-align:right;color:var(--link-ink)}
+    .uz-tbl td.num{color:var(--link-ink);text-align:right}
     .uz-tbl .uz-prov{color:var(--text)}
-    .uz-tbl .uz-mdl{color:var(--text3);font-size:12px}
-    .uz-note{margin-top:20px;font-size:12px;color:var(--text3);line-height:1.55;max-width:640px}`;
-		const styleTag = document.createElement('style');
-		styleTag.textContent = style;
-		document.head.appendChild(styleTag);
+    .uz-tbl .uz-mdl{${muted};font-size:12px}
+    .uz-note{max-width:640px;margin-top:20px;${muted};font-size:12px;line-height:1.55}`);
 	}
 	const usageTok = (tokens) => {
 		tokens = +tokens || 0;
@@ -1236,70 +1243,74 @@
 	function addChangelogCss() {
 		if (logCss) return;
 		logCss = true;
-		const style = `
+		const blue = (a) => `rgba(120,180,255,${a})`;
+		const green = (a) => `rgba(63,220,134,${a})`;
+		const wrapCode = 'overflow-wrap:anywhere;word-break:break-word';
+		// Mỗi loại mục trong nhật ký có một hình nhỏ đầu dòng (vẽ bằng mask, tô theo màu chữ).
+		const sectionIcons = [
+			['feat', 'sparkles'],
+			['fix', 'wrench'],
+			['imp', 'zap'],
+			['sec', 'lock'],
+			['doc', 'book-open'],
+		]
+			.map(
+				([kind, icon]) =>
+					`    .cl-sec.${kind} li:before{mask-image:var(--ic-${icon});-webkit-mask-image:var(--ic-${icon})}`,
+			)
+			.join('\n');
+		_ganStyle(`
     .tro2-bao{max-width:820px;margin:0 auto}
     .upd-card{margin-bottom:24px;padding:18px;border:1px solid rgba(255,107,43,.28);border-radius:16px;background:linear-gradient(135deg,rgba(255,107,43,.08),rgba(124,58,237,.05))}
     .upd-card .gcard-btn{width:auto}
     .upd-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .upd-name{font-family:var(--font);font-size:17px;font-weight:700;color:var(--text)}
-    .upd-changes{display:none;margin:10px 0;padding:10px 12px;border-left:3px solid var(--accent);background:rgba(120,140,160,.08);border-radius:7px;font-size:13px;line-height:1.55}
+    .upd-name{color:var(--text);font-family:var(--font);font-size:17px;font-weight:700}
+    .upd-changes{display:none;margin:10px 0;padding:10px 12px;border-left:3px solid var(--accent);border-radius:7px;background:rgba(120,140,160,.08);font-size:13px;line-height:1.55}
     /* Lý do máy này không có nút cập nhật. Có lệnh để copy nên phải cho ngắt dòng và cho bôi
        đen cả cụm - dòng lệnh mà đứt mất một chữ là chạy ra lỗi khó hiểu hơn cả lúc chưa có. */
-    .upd-why{margin-top:8px;line-height:1.6;font-size:13.5px}
+    .upd-why{margin-top:8px;font-size:13.5px;line-height:1.6}
     /* Cách gỡ khi lệnh trên báo lỗi: cần có mặt, nhưng phải nhạt hơn lệnh chính để mắt đi đúng
        thứ tự - làm trước, chỉ đọc phần này khi vấp. */
-    .upd-why-sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);
-      font-size:12.5px;color:var(--text2)}
-    .upd-why code{display:inline-block;margin:3px 0;padding:2px 7px;border-radius:6px;
-      background:var(--surface-2);border:1px solid var(--glass-brd);user-select:all;
-      overflow-wrap:anywhere;word-break:break-word}
+    .upd-why-sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);color:var(--text2);font-size:12.5px}
+    .upd-why code{display:inline-block;margin:3px 0;padding:2px 7px;border:1px solid var(--glass-brd);border-radius:6px;background:var(--surface-2);user-select:all;${wrapCode}}
     .upd-progress{display:none;margin-top:10px}
     .upd-rollback{display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6}
-    .cl-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
-    .cl-cur{font-size:15px;color:var(--text)}
-    .cl-badge{padding:3px 11px;border-radius:20px;font-size:13px;font-weight:600;border:1px solid rgba(255,255,255,.14)}
-    .cl-badge.up{background:rgba(120,180,255,.14);border-color:rgba(120,180,255,.5);color:var(--link-ink)}
-    .cl-badge.ok{background:rgba(44,122,75,.15);border-color:var(--green);color:var(--green)}
-    .cl-note{font-size:14px;color:var(--text3);margin:2px 0 18px}
-    .cl-note code{background:var(--surface-2);padding:1px 6px;border-radius:5px}
-    .cl-rel{position:relative;padding:0 0 6px 22px;border-left:2px solid rgba(120,180,255,.22);margin-left:6px}
+    .cl-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
+    .cl-cur{color:var(--text);font-size:15px}
+    .cl-badge{padding:3px 11px;border:1px solid rgba(255,255,255,.14);border-radius:20px;font-size:13px;font-weight:600}
+    .cl-badge.up{border-color:${blue('.5')};background:${blue('.14')};color:var(--link-ink)}
+    .cl-badge.ok{border-color:var(--green);background:rgba(44,122,75,.15);color:var(--green)}
+    .cl-note{margin:2px 0 18px;color:var(--text3);font-size:14px}
+    .cl-note code{padding:1px 6px;border-radius:5px;background:var(--surface-2)}
+    .cl-rel{position:relative;margin-left:6px;padding:0 0 6px 22px;border-left:2px solid ${blue('.22')}}
     .cl-rel:last-child{border-left-color:transparent}
-    .cl-rel:before{content:"";position:absolute;left:-8px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--panel-solid);border:2px solid rgba(120,180,255,.5)}
-    .cl-rel.cur:before{background:var(--green);border-color:var(--green);box-shadow:0 0 0 4px rgba(63,220,134,.14)}
-    .cl-rel.new:before{background:var(--link-ink);border-color:var(--link-ink)}
-    .cl-rtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-    .cl-ver{font-size:18px;font-weight:700;color:var(--text)}
-    .cl-date{font-size:13px;color:var(--text3)}
-    .cl-tag{font-size:12px;padding:2px 9px;border-radius:12px;font-weight:600}
-    .cl-tag.cur{background:rgba(63,220,134,.16);color:var(--green)}
-    .cl-tag.new{background:rgba(120,180,255,.16);color:var(--link-ink)}
+    .cl-rel:before{content:"";position:absolute;top:5px;left:-8px;width:12px;height:12px;border:2px solid ${blue('.5')};border-radius:50%;background:var(--panel-solid)}
+    .cl-rel.cur:before{border-color:var(--green);background:var(--green);box-shadow:0 0 0 4px ${green('.14')}}
+    .cl-rel.new:before{border-color:var(--link-ink);background:var(--link-ink)}
+    .cl-rtop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+    .cl-ver{color:var(--text);font-size:18px;font-weight:700}
+    .cl-date{color:var(--text3);font-size:13px}
+    .cl-tag{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
+    .cl-tag.cur{background:${green('.16')};color:var(--green)}
+    .cl-tag.new{background:${blue('.16')};color:var(--link-ink)}
     .cl-sec{margin:0 0 12px}
-    .cl-sec h4{margin:8px 0 5px;font-size:14px;color:var(--text3);font-weight:600}
-    .cl-sec ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
-    .cl-sec li{font-size:14.5px;color:var(--text);line-height:1.5;padding-left:24px;position:relative}
+    .cl-sec h4{margin:8px 0 5px;color:var(--text3);font-size:14px;font-weight:600}
+    .cl-sec ul{display:flex;flex-direction:column;gap:5px;margin:0;padding:0;list-style:none}
+    .cl-sec li{position:relative;padding-left:24px;color:var(--text);font-size:14.5px;line-height:1.5}
     /* Đoạn mã trong dòng nhật ký thường là đường dẫn dài (07%20-%20Wiki/...). Không cho ngắt
        thì trên điện thoại nó đẩy ngang cả trang, mà trang đọc chữ thì tuyệt đối không được
        cuộn ngang. */
-    .cl-sec li code,.upd-changes code{background:var(--surface-2);padding:1px 5px;border-radius:5px;
-      font-size:.9em;overflow-wrap:anywhere;word-break:break-word}
+    .cl-sec li code,.upd-changes code{padding:1px 5px;border-radius:5px;background:var(--surface-2);font-size:.9em;overflow-wrap:anywhere;word-break:break-word}
     .cl-sec li strong{font-weight:650}
-    .cl-sec li:before{position:absolute;left:0;top:0}
-    .cl-sec li:before{content:"";display:inline-block;width:1em;height:1em;vertical-align:-.14em;background-color:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat}
-    .cl-sec.feat li:before{mask-image:var(--ic-sparkles);-webkit-mask-image:var(--ic-sparkles)}
-    .cl-sec.fix li:before{mask-image:var(--ic-wrench);-webkit-mask-image:var(--ic-wrench)}
-    .cl-sec.imp li:before{mask-image:var(--ic-zap);-webkit-mask-image:var(--ic-zap)}
-    .cl-sec.sec li:before{mask-image:var(--ic-lock);-webkit-mask-image:var(--ic-lock)}
-    .cl-sec.doc li:before{mask-image:var(--ic-book-open);-webkit-mask-image:var(--ic-book-open)}
-    .cl-sec.other li:before{mask-image:none;content:"•";width:auto;height:auto;background:none}
+    .cl-sec li:before{content:"";position:absolute;top:0;left:0;display:inline-block;width:1em;height:1em;vertical-align:-.14em;background-color:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat}
+${sectionIcons}
+    .cl-sec.other li:before{content:"•";width:auto;height:auto;background:none;mask-image:none}
     .cl-empty{color:var(--text3);font-size:15px}
     .cl-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin:24px 0 6px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07)}
-    .cl-pg{background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);font-size:13.5px;font-weight:600;padding:7px 15px;border-radius:9px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-    .cl-pg:hover:not(:disabled){background:rgba(120,180,255,.14);border-color:rgba(120,180,255,.45);color:var(--text)}
+    .cl-pg{padding:7px 15px;border:1px solid var(--hairline);border-radius:9px;background:var(--surface-2);color:var(--text);font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+    .cl-pg:hover:not(:disabled){border-color:${blue('.45')};background:${blue('.14')};color:var(--text)}
     .cl-pg:disabled{opacity:.32;cursor:default}
-    .cl-pg-info{font-size:13px;color:var(--text3);min-width:130px;text-align:center}`;
-		const styleTag = document.createElement('style');
-		styleTag.textContent = style;
-		document.head.appendChild(styleTag);
+    .cl-pg-info{min-width:130px;color:var(--text3);font-size:13px;text-align:center}`);
 	}
 	function logSectionClass(heading) {
 		const lower = (heading || '').toLowerCase();
@@ -1316,28 +1327,28 @@
 	// một trang chỉ vẽ 20 dòng. Tệ hơn, trang gọi /changelog HAI lần nối đuôi - khung trên gọi
 	// một lần để khoe "có gì mới", danh sách gọi một lần nữa - nên phải đợi 1,8 MB về mới thấy
 	// gì, và trong lúc đó ô danh sách chỉ nằm im ở chữ "Đang tải nhật ký cập nhật...".
-	let _clData = null; // {current, latest, update_available, total}
-	const _clPages = new Map(); // offset -> releases[] đã tải
-	const _clInflight = new Map(); // offset -> Promise đang bay (gộp hai người gọi cùng lúc)
 	const CL_PAGE_SIZE = 20; // số phiên bản hiển thị mỗi trang
+	// Bộ nhớ của trang nhật ký: info = {current, latest, update_available, total} của lần tải gần
+	// nhất, pages = offset -> releases[] đã tải, flying = offset -> Promise đang chờ (hai người gọi
+	// cùng lúc thì chung một lời gọi mạng).
+	const _clCache = { info: null, pages: new Map(), flying: new Map() };
 
 	function _clReset() {
-		_clData = null;
-		_clPages.clear();
-		_clInflight.clear();
+		_clCache.info = null;
+		for (const book of [_clCache.pages, _clCache.flying]) book.clear();
 	}
 
 	// Một trang nhật ký. Hai chỗ cùng cần trang 0 (khung trên + danh sách) thì chia nhau ĐÚNG
-	// một lời gọi mạng, nhờ sổ _clInflight.
+	// một lời gọi mạng, nhờ sổ _clCache.flying.
 	function _clFetchPage(skip, reload) {
-		if (!reload && _clPages.has(skip)) return Promise.resolve(_clPages.get(skip));
-		if (_clInflight.has(skip)) return _clInflight.get(skip);
+		if (!reload && _clCache.pages.has(skip)) return Promise.resolve(_clCache.pages.get(skip));
+		if (_clCache.flying.has(skip)) return _clCache.flying.get(skip);
 		const request = (async () => {
 			const query =
 				`/changelog?offset=${skip}&limit=${CL_PAGE_SIZE}` + (reload ? '&refresh=1' : '');
 			const resp = await fetch(query, { cache: 'no-store' });
 			const data = await resp.json();
-			_clData = {
+			_clCache.info = {
 				current: data.current,
 				latest: data.latest,
 				update_available: data.update_available,
@@ -1345,11 +1356,11 @@
 				total: data.total == null ? (data.releases || []).length : data.total,
 			};
 			const releases = data.releases || [];
-			_clPages.set(skip, releases);
+			_clCache.pages.set(skip, releases);
 			return releases;
 		})();
-		_clInflight.set(skip, request);
-		request.catch(() => {}).then(() => _clInflight.delete(skip));
+		_clCache.flying.set(skip, request);
+		request.catch(() => {}).then(() => _clCache.flying.delete(skip));
 		return request;
 	}
 
@@ -1389,11 +1400,11 @@
 	}
 
 	async function _clRenderPage(node, pg) {
-		const total0 = _clData ? _clData.total : 0;
+		const total0 = _clCache.info ? _clCache.info.total : 0;
 		const pages0 = Math.max(1, Math.ceil((total0 || 1) / CL_PAGE_SIZE));
 		const wanted = Math.min(Math.max(0, pg | 0), pages0 - 1);
 		const skip = wanted * CL_PAGE_SIZE;
-		if (!_clPages.has(skip)) {
+		if (!_clCache.pages.has(skip)) {
 			// Trang chưa tải: hiện chữ chờ rồi mới đi lấy, đừng để ô trống không nói gì.
 			node.innerHTML = `<div class="cl-note">${window.t('cs.cl_loading')}</div>`;
 			try {
@@ -1407,7 +1418,7 @@
 	}
 
 	function drawLogPage(node, pg) {
-		const data = _clData;
+		const data = _clCache.info;
 		if (!data) return;
 		const now = data.current || '?';
 		const upBadge = data.update_available
@@ -1419,7 +1430,7 @@
 		const sum = data.total || 0;
 		const pageCount = Math.max(1, Math.ceil(sum / CL_PAGE_SIZE));
 		pg = Math.min(Math.max(0, pg | 0), pageCount - 1);
-		const part = _clPages.get(pg * CL_PAGE_SIZE) || [];
+		const part = _clCache.pages.get(pg * CL_PAGE_SIZE) || [];
 		const history = part.length
 			? part.map(logReleaseMarkup).join('')
 			: `<div class="cl-empty">${window.t('cs.cl_empty_a')} <code>CHANGELOG.md</code> ${window.t('cs.cl_empty_b')}</div>`;
@@ -1469,28 +1480,26 @@
       <div id="clTimeline"><div class="cl-note">${window.t('cs.cl_loading')}</div></div>
     </div>`;
 		// Thẻ "Ủng hộ Naota" (star-nudge.js): ai muốn tặng sao lúc nào cũng tìm được ở đây.
-		const _snGo = el.querySelector('.sao-ho .sao-di');
-		if (_snGo) _snGo.onclick = () => window.NaotaStar.open();
+		const starBtn = el.querySelector('.sao-ho .sao-di');
+		if (starBtn) starBtn.onclick = () => window.NaotaStar.open();
 		// Nút "Kiểm tra lại" PHẢI làm mới cả danh sách bên dưới, không chỉ khung trên.
 		wireUpdateManager(el, napTimeline);
 		await napTimeline();
 
 		async function napTimeline() {
-			try {
-				// cache: "no-store" nằm trong _clFetchPage - KHÔNG phải đề phòng suông. Mọi lời gọi khác
-				// ở trang này đều đã no-store; riêng dòng nạp danh sách phiên bản thì quên, nên nó là chỗ
-				// duy nhất có thể ăn bản cũ trong bộ nhớ đệm trình duyệt. Triệu chứng: khung trên báo có bản mới, mà danh sách bên dưới không thấy bản đó đâu.
-				await _clFetchPage(0);
-			} catch {
-				if (myGen !== _renderGen) return;
-				const timeline = el.querySelector('#clTimeline');
-				if (timeline)
-					timeline.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
-				return;
-			}
-			if (myGen !== _renderGen) return; // đã đổi trang trong lúc chờ
-			const history = el.querySelector('#clTimeline');
-			if (history) await _clRenderPage(history, 0);
+			// cache: "no-store" nằm trong _clFetchPage - KHÔNG phải đề phòng suông. Mọi lời gọi khác
+			// ở trang này đều đã no-store; riêng dòng nạp danh sách phiên bản thì quên, nên nó là chỗ
+			// duy nhất có thể ăn bản cũ trong bộ nhớ đệm trình duyệt. Triệu chứng: khung trên báo có bản mới, mà danh sách bên dưới không thấy bản đó đâu.
+			const loaded = await _clFetchPage(0).then(
+				() => true,
+				() => false,
+			);
+			// Đổi trang trong lúc chờ thì thôi, kẻo vẽ đè lên trang mới.
+			if (myGen !== _renderGen) return;
+			const box = el.querySelector('#clTimeline');
+			if (!box) return;
+			if (loaded) await _clRenderPage(box, 0);
+			else box.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
 		}
 	}
 
@@ -1847,131 +1856,168 @@
 	function _injectExtraCss() {
 		if (fileMenuCss) return;
 		fileMenuCss = true;
-		const style = `
-    .fm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-    .fm-crumb{flex:1;min-width:160px;font-size:15px;color:var(--text3)}
-    .fm-crumb a{color:var(--link-ink);cursor:pointer;text-decoration:none} .fm-crumb a:hover{text-decoration:underline}
-    .fm-actions{display:flex;gap:6px;flex-wrap:wrap}
-    .fm-search-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+		// Ba nhóm: trang Tệp tin (fm-), form cài đặt dùng chung (si-, dong-), bảng việc Kanban (kn-).
+		const blue = (a) => `rgba(120,180,255,${a})`;
+		const sky = (a) => `rgba(127,176,255,${a})`;
+		const ell = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+		const amberBox = 'border:1px solid rgba(224,160,74,.45);border-radius:10px;background:rgba(224,160,74,.08)';
+		const listLine = 'border-bottom:1px solid var(--surface-2)';
+		const files = `
+    .fm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+    .fm-crumb{flex:1;min-width:160px;color:var(--text3);font-size:15px}
+    .fm-crumb a{color:var(--link-ink);text-decoration:none;cursor:pointer}
+    .fm-crumb a:hover{text-decoration:underline}
+    .fm-actions{display:flex;flex-wrap:wrap;gap:6px}
+    .fm-search-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
     .fm-search{flex:1 1 360px;max-width:700px;margin:0;padding:8px 11px;border-radius:10px}
     .fm-search input{font-size:14px}
-    .fm-search-modes{margin:0;flex:none}
+    .fm-search-modes{flex:none;margin:0}
     .fm-search-meta{min-width:130px;color:var(--text3);font-size:12px}
-    .fm-search-row{cursor:pointer}
+    .fm-search-row,.fm-uplabel{cursor:pointer}
     .fm-search-main{flex:1;min-width:0}
     .fm-search-name{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
-    .fm-search-path,.fm-search-snip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .fm-search-path,.fm-search-snip{display:block;${ell}}
     .fm-search-path{margin-top:2px;color:var(--text3);font-size:12px}
     .fm-search-snip{margin-top:3px;color:var(--text3);font-size:12px}
-    .fm-search-kind{flex:none;color:var(--text3);font-size:11px;border:1px solid var(--hairline);border-radius:99px;padding:2px 7px}
+    .fm-search-kind{flex:none;padding:2px 7px;border:1px solid var(--hairline);border-radius:99px;color:var(--text3);font-size:11px}
     .fm-search-row .fm-row-act{opacity:1}
-    .fm-uplabel{cursor:pointer}
-    .fm-list{display:flex;flex-direction:column;border:1px solid var(--hairline);border-radius:10px;overflow:hidden}
-    .fm-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--surface-2);cursor:default}
-    .fm-row:last-child{border-bottom:none} .fm-row:hover{background:rgba(120,180,255,.06)}
-    .fm-ico{flex:none} .fm-name{flex:1;color:var(--text);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .fm-list{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--hairline);border-radius:10px}
+    .fm-row{display:flex;align-items:center;gap:10px;padding:9px 12px;${listLine};cursor:default}
+    .fm-row:last-child{border-bottom:none}
+    .fm-row:hover{background:${blue('.06')}}
+    .fm-ico{flex:none}
+    .fm-name{flex:1;color:var(--text);font-size:15px;${ell}}
     .fm-row.is-dir .fm-ico,.fm-row.is-dir .fm-name{cursor:pointer}
-    .fm-row.fm-target{box-shadow:inset 3px 0 0 var(--link-ink);background:rgba(120,180,255,.10);animation:fmFlash 1.7s ease}
-    @keyframes fmFlash{0%,45%{background:rgba(120,180,255,.42)}100%{background:rgba(120,180,255,.10)}}
-    .fm-size{color:var(--text3);font-size:13px;min-width:60px;text-align:right}
-    .fm-row-act{display:flex;gap:5px;opacity:.6;transition:.15s} .fm-row:hover .fm-row-act,.fm-row:focus-within .fm-row-act{opacity:1}
+    .fm-row.fm-target{background:${blue('.10')};box-shadow:inset 3px 0 0 var(--link-ink);animation:fmFlash 1.7s ease}
+    @keyframes fmFlash{0%,45%{background:${blue('.42')}}100%{background:${blue('.10')}}}
+    .fm-size{min-width:60px;color:var(--text3);font-size:13px;text-align:right}
+    .fm-row-act{display:flex;gap:5px;opacity:.6;transition:.15s}
+    .fm-row:hover .fm-row-act,.fm-row:focus-within .fm-row-act{opacity:1}
     @media(hover:none){.fm-row-act{opacity:1}}
-    .fm-row-act button{background:var(--surface-2);border:1px solid var(--hairline);color:var(--text3);cursor:pointer;font-size:13px;padding:3px 9px;border-radius:6px;white-space:nowrap} .fm-row-act button:hover{color:var(--text-hi);border-color:rgba(120,180,255,.5)}
-    .fm-row-act button.danger:hover{color:var(--red);border-color:rgba(255,120,120,.5)}
+    .fm-row-act button{padding:3px 9px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface-2);color:var(--text3);font-size:13px;white-space:nowrap;cursor:pointer}
+    .fm-row-act button:hover{border-color:${blue('.5')};color:var(--text-hi)}
+    .fm-row-act button.danger:hover{border-color:rgba(255,120,120,.5);color:var(--red)}
     /* Mở file trong trang Tệp tin: trình sửa DÍNH vào đúng khung của trang, không popup nữa.
        Cùng một node #noteEditor mà trang Trò chuyện vẫn mượn - một trình sửa, một trải nghiệm. */
-    .fm-edit{display:none;position:relative;min-height:0}
+    .fm-edit,.fm-page.edit-on>.fm-browse{display:none}
+    .fm-edit{position:relative;min-height:0}
     .fm-page.edit-on{display:flex;flex-direction:column;height:100%}
-    .fm-page.edit-on>.fm-browse{display:none}
     .fm-page.edit-on>.fm-edit{display:flex;flex:1 1 auto}
-    .fm-edit>.ghi-trinhsua:not(.sua-day2){position:static;inset:auto;z-index:auto;flex:1 1 auto;min-height:0;border:1px solid var(--hairline);border-radius:12px;overflow:hidden}
-    .fm-miss{margin-bottom:12px;padding:11px 13px;border:1px solid rgba(224,160,74,.45);border-radius:10px;background:rgba(224,160,74,.08);color:var(--warn-ink);font-size:13px;line-height:1.55}
+    .fm-edit>.ghi-trinhsua:not(.sua-day2){position:static;inset:auto;z-index:auto;flex:1 1 auto;min-height:0;overflow:hidden;border:1px solid var(--hairline);border-radius:12px}
+    .fm-miss{margin-bottom:12px;padding:11px 13px;${amberBox};color:var(--warn-ink);font-size:13px;line-height:1.55}
     .fm-miss b{color:var(--text)}
     .fm-miss-hits{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-    .fm-miss-hits button{background:var(--surface-2);border:1px solid var(--hairline);color:var(--text2);cursor:pointer;font-size:12.5px;padding:4px 9px;border-radius:6px}
-    .fm-miss-hits button:hover{color:var(--text-hi);border-color:var(--link-ink)}
-    .fm-fix{margin-bottom:12px;padding:12px 14px;border:1px solid rgba(224,160,74,.45);border-radius:10px;background:rgba(224,160,74,.08);color:var(--text2);font-size:13px;line-height:1.6}
+    .fm-miss-hits button{padding:4px 9px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface-2);color:var(--text2);font-size:12.5px;cursor:pointer}
+    .fm-miss-hits button:hover{border-color:var(--link-ink);color:var(--text-hi)}
+    .fm-fix{margin-bottom:12px;padding:12px 14px;${amberBox};color:var(--text2);font-size:13px;line-height:1.6}
     .fm-fix.xong{border-color:rgba(63,220,134,.45);background:rgba(63,220,134,.08)}
     .fm-fix b{color:var(--text)}
-    .fm-fix code{background:var(--surface-2);border-radius:4px;padding:1px 5px;font-size:12px}
-    .fm-fix-list{margin:9px 0 2px;max-height:190px;overflow:auto;border:1px solid var(--hairline);border-radius:8px}
-    .fm-fix-row{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--surface-2);font-size:12.5px;color:var(--text3)}
+    .fm-fix code{padding:1px 5px;border-radius:4px;background:var(--surface-2);font-size:12px}
+    .fm-fix-list{max-height:190px;margin:9px 0 2px;overflow:auto;border:1px solid var(--hairline);border-radius:8px}
+    .fm-fix-row{display:flex;align-items:center;gap:8px;padding:5px 10px;${listLine};color:var(--text3);font-size:12.5px}
     .fm-fix-row:last-child{border-bottom:none}
-    .fm-fix-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2)}
-    .fm-fix-row em{flex:none;font-style:normal;font-size:11.5px;opacity:.8}
-    .fm-fix-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-    @media(max-width:700px){.fm-fix-row em{display:none}}
+    .fm-fix-row span{flex:1;min-width:0;color:var(--text2);${ell}}
+    .fm-fix-row em{flex:none;font-size:11.5px;font-style:normal;opacity:.8}
+    .fm-fix-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    @media(max-width:700px){.fm-fix-row em{display:none}}`;
+		const form = `
     .si-grid{display:flex;flex-direction:column;gap:14px;max-width:640px}
-    .dong-truong label{display:block;font-size:14px;color:var(--text3);margin-bottom:5px}
-    .dong-truong select,.dong-truong input,.dong-truong textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--hairline);background:var(--field-bg);color:var(--text);font-size:15px;outline:none}
+    .dong-truong label{display:block;margin-bottom:5px;color:var(--text3);font-size:14px}
+    .dong-truong select,.dong-truong input,.dong-truong textarea{width:100%;padding:8px 10px;border:1px solid var(--hairline);border-radius:8px;outline:none;background:var(--field-bg);color:var(--text);font-size:15px}
     .dong-truong textarea{min-height:80px;resize:vertical;font-family:inherit}
-    .dong-hang{display:flex;gap:10px;flex-wrap:wrap}
-    .dong-the{padding:7px 14px;border-radius:20px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);cursor:pointer;font-size:14px}
+    .dong-hang{display:flex;flex-wrap:wrap;gap:10px}
+    .dong-the{padding:7px 14px;border:1px solid var(--hairline);border-radius:20px;background:var(--surface-2);color:var(--text);font-size:14px;cursor:pointer}
     .dong-the.sel{border-color:var(--accent);background:rgba(255,138,60,.15);color:var(--accent-ink)}
-    .si-level-note{flex-basis:100%;margin-top:6px;font-size:14px;line-height:1.45;color:var(--text2)}
+    .si-level-note{flex-basis:100%;margin-top:6px;color:var(--text2);font-size:14px;line-height:1.45}
     .si-level-note.is-full{color:var(--warn-ink, var(--text))}
     @media (pointer:coarse){.si-level-note{font-size:16px}}
-    .dong-lam{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-    .si-status{margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--surface-1);border:1px solid rgba(255,255,255,.07);font-size:15px;color:var(--text)}
-    .si-log{margin-top:16px} .si-log .le{padding:10px 12px;border-left:2px solid rgba(120,180,255,.4);background:rgba(255,255,255,.02);margin-bottom:8px;border-radius:0 8px 8px 0;font-size:14px;white-space:pre-wrap;color:var(--text2)}
+    .dong-lam{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+    .si-status{margin-top:16px;padding:12px 14px;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:var(--surface-1);color:var(--text);font-size:15px}
+    .si-log{margin-top:16px}
+    .si-log .le{margin-bottom:8px;padding:10px 12px;border-left:2px solid ${blue('.4')};border-radius:0 8px 8px 0;background:rgba(255,255,255,.02);color:var(--text2);font-size:14px;white-space:pre-wrap}`;
+		const kanban = `
     .kn-health{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:16px 0}
     .kn-kpi{padding:13px 14px;border:1px solid var(--hairline);border-radius:11px;background:var(--surface-1)}
-    .kn-kpi b{display:block;font-size:22px;color:var(--text);margin-top:4px}.kn-kpi span{font-size:12px;color:var(--text3)}
+    .kn-kpi b{display:block;margin-top:4px;color:var(--text);font-size:22px}
+    .kn-kpi span{color:var(--text3);font-size:12px}
     /* MỘT cột. Trước đây là lưới 2 cột, và nó chống lại chính thứ nó bày ra: khu Cần bạn xử
        lý nằm cột phải bị bóp còn ~1/3 bề ngang, nên mỗi việc kẹt phải cuộn trong một ô hẹp để
        đọc hết lý do - trong khi hai khu bên trái thường trống trơn. Xếp dọc thì mọi khu đều
        được cả bề ngang, và thứ tự đọc đúng thứ tự cần làm. */
-    .kn-layout{display:flex;flex-direction:column;gap:14px;align-items:stretch}
-    .kn-panel{border:1px solid var(--hairline);border-radius:12px;background:rgba(255,255,255,.018);overflow:hidden}
+    .kn-layout{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+    .kn-panel{overflow:hidden;border:1px solid var(--hairline);border-radius:12px;background:rgba(255,255,255,.018)}
     .kn-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.07)}
-    .kn-panel-head b{font-size:14px;color:var(--text)}.kn-panel-head span{font-size:12px;color:var(--text3)}
+    .kn-panel-head b{color:var(--text);font-size:14px}
+    .kn-panel-head span{color:var(--text3);font-size:12px}
     .kn-panel-head .kn-head-right{display:flex;align-items:center;gap:10px}
-    .kn-wipe{background:none;border:none;padding:2px 4px;font:inherit;font-size:12px;color:var(--text3);
-      cursor:pointer;border-radius:6px;text-decoration:underline;text-underline-offset:2px}
-    .kn-wipe:hover{color:var(--red)}.kn-wipe[disabled]{opacity:.45;cursor:default;text-decoration:none}
-    .kn-list{max-height:440px;overflow:auto}.kn-empty{padding:22px;text-align:center;color:var(--text3);font-size:13px}
+    .kn-wipe{padding:2px 4px;border:none;border-radius:6px;background:none;font:inherit;font-size:12px;color:var(--text3);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+    .kn-wipe:hover{color:var(--red)}
+    .kn-wipe[disabled]{opacity:.45;text-decoration:none;cursor:default}
+    .kn-list{max-height:440px;overflow:auto}
+    .kn-empty{padding:22px;color:var(--text3);font-size:13px;text-align:center}
     .kn-task{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.055);cursor:pointer;transition:.15s}
-    .kn-task:last-child{border-bottom:none}.kn-task:hover{background:rgba(127,176,255,.055)}
-    .kn-task-top{display:flex;gap:9px;align-items:flex-start}.kn-task-title{flex:1;color:var(--text);font-size:14px;font-weight:600;line-height:1.35}
-    .kn-pill{flex:none;border-radius:99px;padding:2px 7px;font-size:10px;border:1px solid var(--hairline);color:var(--text3)}
-    .kn-task-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:5px;color:var(--text3);font-size:11px}
-    .kn-ask{margin-top:8px;padding:9px 10px;border:1px solid rgba(127,176,255,.35);border-radius:10px;background:rgba(127,176,255,.06);cursor:default}
+    .kn-task:last-child{border-bottom:none}
+    .kn-task:hover{background:${sky('.055')}}
+    .kn-task-top{display:flex;align-items:flex-start;gap:9px}
+    .kn-task-title{flex:1;color:var(--text);font-size:14px;font-weight:600;line-height:1.35}
+    .kn-pill{flex:none;padding:2px 7px;border:1px solid var(--hairline);border-radius:99px;color:var(--text3);font-size:10px}
+    .kn-task-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:5px;color:var(--text3);font-size:11px}
+    .kn-ask{margin-top:8px;padding:9px 10px;border:1px solid ${sky('.35')};border-radius:10px;background:${sky('.06')};cursor:default}
     .kn-ask-q{color:var(--text);font-size:14px;line-height:1.45;white-space:pre-wrap}
-    .kn-ask-row{display:flex;gap:6px;align-items:flex-end;margin-top:8px}
-    .kn-ask-input{flex:1;min-width:0;resize:vertical;min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid var(--hairline);background:var(--surface-1);color:var(--text);font:inherit;font-size:16px;line-height:1.4}
-    .kn-ask-send{flex:none;padding:9px 12px;border-radius:8px;border:1px solid var(--link-ink);background:rgba(127,176,255,.14);color:var(--text-hi);font-size:14px;cursor:pointer}
+    .kn-ask-row{display:flex;align-items:flex-end;gap:6px;margin-top:8px}
+    .kn-ask-input{flex:1;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface-1);color:var(--text);font:inherit;font-size:16px;line-height:1.4;resize:vertical}
+    .kn-ask-send{flex:none;padding:9px 12px;border:1px solid var(--link-ink);border-radius:8px;background:${sky('.14')};color:var(--text-hi);font-size:14px;cursor:pointer}
     .kn-ask-send[disabled]{opacity:.5;cursor:default}
-    .kn-qa{padding:8px 0;border-bottom:1px solid var(--surface-2)}.kn-qa b{color:var(--text)}
-    .kn-badge{border-radius:99px;padding:1px 7px;border:1px solid var(--hairline);color:var(--text2)}
-    .kn-badge.ok{border-color:rgba(63,220,134,.45);color:var(--green)}.kn-badge.warn{border-color:rgba(224,160,74,.5);color:var(--warn-ink)}
-    .kn-hint{margin:0 0 12px;padding:11px 13px;border:1px solid rgba(127,176,255,.35);border-radius:10px;background:rgba(127,176,255,.06);color:var(--text);font-size:14px;line-height:1.5}
-    .kn-more{display:block;margin:6px auto 10px;background:none;border:none;padding:4px 8px;font:inherit;font-size:13px;color:var(--link-ink);cursor:pointer;text-decoration:underline;text-underline-offset:2px}.kn-more[hidden]{display:none}
+    .kn-qa{padding:8px 0;${listLine}}
+    .kn-qa b{color:var(--text)}
+    .kn-badge{padding:1px 7px;border:1px solid var(--hairline);border-radius:99px;color:var(--text2)}
+    .kn-badge.ok{border-color:rgba(63,220,134,.45);color:var(--green)}
+    .kn-badge.warn{border-color:rgba(224,160,74,.5);color:var(--warn-ink)}
+    .kn-hint{margin:0 0 12px;padding:11px 13px;border:1px solid ${sky('.35')};border-radius:10px;background:${sky('.06')};color:var(--text);font-size:14px;line-height:1.5}
+    .kn-more{display:block;margin:6px auto 10px;padding:4px 8px;border:none;background:none;font:inherit;font-size:13px;color:var(--link-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+    .kn-more[hidden]{display:none}
     .kn-follow-note{margin-top:6px;font-size:13px}
-    .kn-task-calm{color:var(--text2);font-size:13px}.kn-tech{margin-top:8px;font-size:12px}.kn-tech summary{cursor:pointer;color:var(--text3)}
-    .kn-task-result{margin-top:6px;color:var(--text3);font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-    .kn-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.kn-actions button{padding:3px 8px;border-radius:6px;border:1px solid var(--hairline);background:var(--surface-1);color:var(--text2);font-size:11px;cursor:pointer}.kn-actions button:hover{border-color:var(--link-ink);color:var(--text-hi)}.kn-actions button.danger{color:var(--red)}.kn-actions button.danger:hover{border-color:var(--red);color:var(--red)}
-    .kn-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}.kn-dot.live{background:var(--green);box-shadow:0 0 0 4px rgba(63,220,134,.12)}.kn-dot.off{background:var(--text3)}
-    .kn-drawer-backdrop{position:fixed;z-index:10000;inset:0;background:rgba(3,7,16,.58);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s}.kn-drawer-backdrop.open{opacity:1;pointer-events:auto}
-    .kn-drawer{position:fixed;z-index:10001;top:0;right:0;width:min(520px,94vw);height:100vh;height:100dvh;background:var(--bg2);border-left:1px solid rgba(127,176,255,.25);box-shadow:-20px 0 60px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column}
-    .kn-drawer.open{transform:translateX(0)}.kn-drawer-head{position:sticky;top:0;z-index:2;padding:12px 12px 12px 17px;border-bottom:1px solid var(--hairline);background:var(--bg2);display:flex;align-items:center;gap:10px}.kn-drawer-head b{flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kn-drawer-head button{width:36px;height:36px;display:grid;place-items:center;background:rgba(255,255,255,.035);border:1px solid var(--hairline);border-radius:8px;color:var(--text2);font-size:22px;line-height:1;cursor:pointer}.kn-drawer-head button:hover{border-color:var(--link-ink);color:var(--text-hi)}
-    .kn-drawer-body{padding:16px 17px;overflow:auto;color:var(--text2);font-size:13px;line-height:1.5}.kn-detail-block{margin-top:16px}.kn-detail-block h4{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin:0 0 7px}.kn-event{padding:8px 0;border-bottom:1px solid var(--surface-2)}
+    .kn-task-calm{color:var(--text2);font-size:13px}
+    .kn-tech{margin-top:8px;font-size:12px}
+    .kn-tech summary{color:var(--text3);cursor:pointer}
+    .kn-task-result{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px;color:var(--text3);font-size:12px;line-height:1.4}
+    .kn-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .kn-actions button{padding:3px 8px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface-1);color:var(--text2);font-size:11px;cursor:pointer}
+    .kn-actions button:hover{border-color:var(--link-ink);color:var(--text-hi)}
+    .kn-actions button.danger{color:var(--red)}
+    .kn-actions button.danger:hover{border-color:var(--red);color:var(--red)}
+    .kn-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%}
+    .kn-dot.live{background:var(--green);box-shadow:0 0 0 4px rgba(63,220,134,.12)}
+    .kn-dot.off{background:var(--text3)}
+    .kn-drawer-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(3,7,16,.58);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s}
+    .kn-drawer-backdrop.open{opacity:1;pointer-events:auto}
+    .kn-drawer{position:fixed;top:0;right:0;z-index:10001;display:flex;flex-direction:column;width:min(520px,94vw);height:100vh;height:100dvh;border-left:1px solid ${sky('.25')};background:var(--bg2);box-shadow:-20px 0 60px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .2s}
+    .kn-drawer.open{transform:translateX(0)}
+    .kn-drawer-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 17px;border-bottom:1px solid var(--hairline);background:var(--bg2)}
+    .kn-drawer-head b{flex:1;color:var(--text);${ell}}
+    .kn-drawer-head button{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--hairline);border-radius:8px;background:rgba(255,255,255,.035);color:var(--text2);font-size:22px;line-height:1;cursor:pointer}
+    .kn-drawer-head button:hover{border-color:var(--link-ink);color:var(--text-hi)}
+    .kn-drawer-body{padding:16px 17px;overflow:auto;color:var(--text2);font-size:13px;line-height:1.5}
+    .kn-detail-block{margin-top:16px}
+    .kn-detail-block h4{margin:0 0 7px;color:var(--text3);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+    .kn-event{padding:8px 0;${listLine}}`;
+		const narrow = `
     @media(max-width:850px){.fm-search-tools{align-items:stretch}.fm-search{flex-basis:100%;max-width:none}.fm-search-meta{width:100%;min-width:0}.fm-search-kind{display:none}.kn-health{grid-template-columns:repeat(2,1fr)}.kn-list{max-height:none}}`;
-		const styleTag = document.createElement('style');
-		styleTag.textContent = style;
-		document.head.appendChild(styleTag);
+		_ganStyle(files + form + kanban + narrow);
 	}
 
+	// Rời trang Tệp tin. Xoá việc "sau khi đóng" TRƯỚC khi trả trình sửa về chỗ cũ: danh sách
+	// file sắp mất rồi, nạp lại nó lúc này là thừa.
 	function _fmRoiTrang() {
-		_neHideLocationSide();
-		document.body.classList.remove('on-files');
 		_fmSauKhiDong = null;
+		document.body.classList.remove('on-files');
+		_neHideLocationSide();
 		_returnNoteEditor();
 	}
 
 	async function renderFiles(el) {
-		_injectExtraCss();
-		let cur = '';
 		if (document.getElementById('fmEdit')) _fmRoiTrang();
+		_injectExtraCss();
 		document.body.classList.add('on-files');
 		_pageLeave = _fmRoiTrang;
 		el.innerHTML = `<div class="fm-page">
@@ -2001,6 +2047,7 @@
 		const IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico']; // .svg = sửa text
 		const rawUrl = (relPath, asDownload) =>
 			`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
+		let cur = ''; // thư mục đang xem, tính từ gốc duyệt
 		let findMode = 'name',
 			searchDelay = null,
 			searchRun = 0;
@@ -2468,18 +2515,18 @@
 
 	let _plView = 'all';
 	let _ctTimer = null;
+	// Trang Plugin dựng trên bảng CSS chung (_injectExtraCss) rồi thêm bảng riêng pl-css.
 	function _injectPluginCss() {
+		_injectExtraCss();
 		if (document.getElementById('pl-css')) return;
-		const style = `
-    .pl-root{position:relative;font-size:16px} .pl-root .ic{width:18px;height:18px;flex:none} .pl-desk{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start} .pl-side{position:sticky;top:0;display:flex;flex-direction:column;gap:2px;padding-bottom:12px} .pl-title{font-size:22px;font-weight:700;margin:4px 10px 10px} .pl-li{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;font-size:16px;text-align:left;cursor:pointer} .pl-li:hover{background:var(--surface-2)} .pl-li[aria-current="true"]{background:var(--surface-3);font-weight:600} .pl-li .ic{color:var(--text3)} .pl-li[aria-current="true"] .ic{color:var(--accent)} .pl-li.err,.pl-li.err .ic{color:var(--red)} .pl-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pl-n{color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums} .pl-sec{margin:16px 10px 6px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-sfoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline)} .pl-main{min-width:0;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))} .pl-top{position:sticky;top:-24px;z-index:3;margin-top:-24px;padding:24px 0 12px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)} .pl-head{display:flex;align-items:center;gap:10px;margin-bottom:12px} .pl-head h2{flex:1;min-width:0;margin:0;font-size:21px} .pl-head h2 small{margin-left:8px;color:var(--text3);font-weight:500;font-size:16px;font-variant-numeric:tabular-nums} .pl-search{display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1);color:var(--text3)} .pl-search:focus-within{border-color:var(--accent-line)} .pl-search input{flex:1;min-width:0;min-height:44px;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:16px} .pl-search input::-webkit-search-cancel-button{display:none} .pl-clear{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--text3);cursor:pointer;display:grid;place-items:center} .pl-clear:hover{background:var(--surface-2)} .pl-clear[hidden],.pl-search[hidden]{display:none} .pl-chips{display:none} .pl-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none} .pl-btn:hover{background:var(--surface-3)} .pl-btn.sm{min-height:34px;padding:0 12px;font-size:14.5px} .pl-btn.pri{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-accent)} .pl-btn.ghost{background:none} .pl-btn.danger{color:var(--red)} .pl-btn:disabled{opacity:.5;cursor:default} .pl-btn .ic{width:17px;height:17px} .pl-gate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn-line);border-radius:12px;background:var(--warn-wash);color:var(--warn-ink);font-size:15px} .pl-list{background:var(--surface-1);border:1px solid var(--hairline);border-radius:16px;overflow:hidden} .pl-row{display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--hairline)} .pl-row:last-child{border-bottom:0} .pl-row:hover{background:var(--surface-1)} .pl-rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:13px 6px 13px 16px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-nm{font-weight:600;font-size:16.5px;overflow-wrap:anywhere} .pl-row.off .pl-nm{color:var(--text3)} .pl-ds{color:var(--text2);font-size:14.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden} .pl-ds.two{-webkit-line-clamp:2} .pl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin-top:1px;color:var(--text3);font-size:13.5px} .pl-meta > span{display:inline-flex;align-items:center;gap:6px} .pl-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:currentColor} .p-readonly{color:var(--green)} .p-safe{color:var(--link-ink)} .p-full{color:var(--accent-ink)} .pl-tag{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px;background:var(--surface-2);color:var(--text2)} .pl-tag.mine{background:var(--accent-wash-2);color:var(--accent-ink)} .pl-tag.pack{background:var(--info-wash);color:var(--link-ink)} .pl-st{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px} .pl-st.warn{background:var(--warn-wash);color:var(--warn-ink)} .pl-st.bad{background:var(--danger-wash);color:var(--red)} .pl-sw{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:44px;padding:0;border:0;background:transparent;cursor:pointer} .pl-sw:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px;border-radius:8px} .pl-tr{position:relative;display:block;width:44px;height:26px;border-radius:999px;background:var(--surface-3);transition:background .15s} .pl-kn{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(28,26,36,.3);transition:left .15s} .pl-sw[aria-checked="true"] .pl-tr{background:var(--accent-solid)} .pl-sw[aria-checked="true"] .pl-kn{left:21px} .pl-sw:disabled{opacity:.5;cursor:wait} .pl-bypack{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px 0 10px;border:0;border-radius:10px;background:none;color:var(--text3);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap} .pl-bypack:hover{background:var(--surface-2);color:var(--text)} .pl-bypack .ic{width:15px;height:15px} .pl-empty{padding:28px 16px;text-align:center;color:var(--text3)} .pl-empty .pl-btn{margin-top:10px} .pl-fold{display:flex;align-items:center;gap:8px;min-height:44px;margin:16px 4px 4px;border:0;background:none;color:var(--text3);font:inherit;font-size:15px;cursor:pointer} .pl-fold .ic{transition:transform .15s} .pl-fold[aria-expanded="true"] .ic{transform:rotate(90deg)} .pl-intro{margin:2px 4px 14px;max-width:640px;color:var(--text2);font-size:15px} .pl-mrow{display:flex;align-items:center;gap:14px;padding:14px 14px 14px 16px;border-bottom:1px solid var(--hairline)} .pl-mrow:last-child{border-bottom:0} .pl-mic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--surface-2);color:var(--text2);display:grid;place-items:center} .pl-mic .ic{width:20px;height:20px} .pl-mbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px} .pl-mbody .pl-nm{display:flex;align-items:center;gap:6px} .pl-mst{display:inline-flex;align-items:center;gap:6px;font-size:13.5px} .pl-mst.ok{color:var(--green)} .pl-mst.busy{color:var(--info-ink)} .pl-mst.none{color:var(--text3)} .pl-why{color:var(--text3);font-size:13.5px;overflow-wrap:anywhere} .pl-why.busy{color:var(--info-ink)} .pl-why.bad{color:var(--red)} .pl-fab{display:none} .pl-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim)} .pl-drawer{position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(440px,100vw);overflow-y:auto;background:var(--panel-solid);border-left:1px solid var(--hairline);box-shadow:var(--shadow-3);padding:16px 22px calc(28px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:16px;font-size:16px;color:var(--text)} .pl-dh{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--text3);font-size:14px} .pl-dh > span{display:inline-flex;align-items:center;gap:8px} .pl-x{width:40px;height:40px;flex:none;border:0;border-radius:10px;background:none;color:var(--text2);cursor:pointer;display:grid;place-items:center} .pl-x:hover{background:var(--surface-2)} .pl-dtitle{display:flex;align-items:flex-start;gap:12px} .pl-dtitle h3{flex:1;min-width:0;margin:6px 0 0;font-size:21px;line-height:1.3;overflow-wrap:anywhere} .pl-ddesc{margin:0;color:var(--text2);line-height:1.55;overflow-wrap:anywhere} .pl-note{padding:10px 12px;border-radius:12px;background:var(--surface-2);color:var(--text2);font-size:15px} .pl-note.bad{background:var(--danger-wash);color:var(--red);overflow-wrap:anywhere} .pl-blk{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--hairline)} .pl-cap{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-permbox{display:flex;align-items:flex-start;gap:10px} .pl-permbox .ic{margin-top:3px} .pl-permbox b{display:block} .pl-permbox p{margin:2px 0 0;color:var(--text2);font-size:15px} .pl-cmds{display:flex;flex-wrap:wrap;gap:6px} .pl-cmd{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:var(--surface-2);color:var(--text2);font-family:var(--mono);font-size:13px;overflow-wrap:anywhere} .pl-cmd .ic{width:13px;height:13px} .pl-kv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;font-size:15px} .pl-kv > span:first-child{flex:none;color:var(--text3)} .pl-kv > span:last-child{min-width:0;text-align:right;overflow-wrap:anywhere} .pl-kv code{font-family:var(--mono);font-size:13px} .pl-acts{display:flex;flex-wrap:wrap;gap:8px} .pl-sheet{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));max-height:86vh;overflow-y:auto;background:var(--panel-solid);border:1px solid var(--hairline);border-radius:18px;box-shadow:var(--shadow-3);padding:14px;font-size:16px;color:var(--text)} .pl-sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 0 6px} .pl-sheet-h b{font-size:18px;overflow-wrap:anywhere} .pl-opt{display:flex;align-items:flex-start;gap:14px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-opt:hover{background:var(--surface-2)} .pl-opt .pl-mic{width:42px;height:42px} .pl-opt.first .pl-mic{background:var(--accent-wash-2);color:var(--accent)} .pl-opt b{display:block;font-size:16px} .pl-opt span span{color:var(--text3);font-size:14.5px} .pl-sheet-foot{display:flex;padding:8px 12px 2px;color:var(--text3);font-size:14px} .pl-confirm p{margin:6px 6px 14px;color:var(--text2)} .pl-confirm .pl-acts{justify-content:flex-end} .pl-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:12px;background:var(--text);color:var(--bg);font-size:15px;box-shadow:var(--shadow-2);display:flex;align-items:center;gap:14px} .pl-toast[hidden]{display:none} .pl-toast button{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;padding:4px} @media (max-width: 860px){ .pl-desk{display:block} .pl-side{display:none} .pl-top{top:-16px;margin-top:-16px;padding-top:12px} .pl-head h2{font-size:22px} .pl-head .pl-addbtn{display:none} .pl-head .pl-btn{min-height:40px;padding:0 12px;font-size:15px} .pl-chips{display:flex;gap:8px;overflow-x:auto;margin:12px -14px 0;padding:0 14px 2px;scrollbar-width:none} .pl-chips::-webkit-scrollbar{display:none} .pl-chipf{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--hairline);border-radius:999px;background:var(--surface-1);color:var(--text2);font:inherit;font-size:15px;font-weight:600;cursor:pointer} .pl-chipf[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)} .pl-chipf[aria-pressed="true"] .pl-n{color:inherit;opacity:.7} .pl-nm{font-size:17px} .pl-ds{font-size:15px;-webkit-line-clamp:2} .pl-rmain{padding:14px 4px 14px 14px} .pl-mrow{flex-wrap:wrap} .pl-mrow > .pl-btn{margin-left:54px} .pl-fab{display:grid;place-items:center;position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:20;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent-solid);color:var(--on-accent);cursor:pointer;box-shadow:var(--shadow-2)} .pl-fab .ic{width:26px;height:26px} .pl-drawer{top:auto;left:0;width:100vw;max-height:88vh;border-left:0;border-top:1px solid var(--hairline);border-radius:20px 20px 0 0;padding-top:10px} .pl-toast{bottom:calc(90px + env(safe-area-inset-bottom,0px))} } @media (prefers-reduced-motion: reduce){.pl-tr,.pl-kn,.pl-fold .ic{transition:none}}`;
-		const styleTag = document.createElement('style');
-		styleTag.id = 'pl-css';
-		styleTag.textContent = style;
-		document.head.appendChild(styleTag);
+		_ganStyle(
+			`
+    .pl-root{position:relative;font-size:16px} .pl-root .ic{width:18px;height:18px;flex:none} .pl-desk{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start} .pl-side{position:sticky;top:0;display:flex;flex-direction:column;gap:2px;padding-bottom:12px} .pl-title{font-size:22px;font-weight:700;margin:4px 10px 10px} .pl-li{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;font-size:16px;text-align:left;cursor:pointer} .pl-li:hover{background:var(--surface-2)} .pl-li[aria-current="true"]{background:var(--surface-3);font-weight:600} .pl-li .ic{color:var(--text3)} .pl-li[aria-current="true"] .ic{color:var(--accent)} .pl-li.err,.pl-li.err .ic{color:var(--red)} .pl-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pl-n{color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums} .pl-sec{margin:16px 10px 6px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-sfoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline)} .pl-main{min-width:0;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))} .pl-top{position:sticky;top:-24px;z-index:3;margin-top:-24px;padding:24px 0 12px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)} .pl-head{display:flex;align-items:center;gap:10px;margin-bottom:12px} .pl-head h2{flex:1;min-width:0;margin:0;font-size:21px} .pl-head h2 small{margin-left:8px;color:var(--text3);font-weight:500;font-size:16px;font-variant-numeric:tabular-nums} .pl-search{display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1);color:var(--text3)} .pl-search:focus-within{border-color:var(--accent-line)} .pl-search input{flex:1;min-width:0;min-height:44px;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:16px} .pl-search input::-webkit-search-cancel-button{display:none} .pl-clear{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--text3);cursor:pointer;display:grid;place-items:center} .pl-clear:hover{background:var(--surface-2)} .pl-clear[hidden],.pl-search[hidden]{display:none} .pl-chips{display:none} .pl-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none} .pl-btn:hover{background:var(--surface-3)} .pl-btn.sm{min-height:34px;padding:0 12px;font-size:14.5px} .pl-btn.pri{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-accent)} .pl-btn.ghost{background:none} .pl-btn.danger{color:var(--red)} .pl-btn:disabled{opacity:.5;cursor:default} .pl-btn .ic{width:17px;height:17px} .pl-gate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn-line);border-radius:12px;background:var(--warn-wash);color:var(--warn-ink);font-size:15px} .pl-list{background:var(--surface-1);border:1px solid var(--hairline);border-radius:16px;overflow:hidden} .pl-row{display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--hairline)} .pl-row:last-child{border-bottom:0} .pl-row:hover{background:var(--surface-1)} .pl-rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:13px 6px 13px 16px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-nm{font-weight:600;font-size:16.5px;overflow-wrap:anywhere} .pl-row.off .pl-nm{color:var(--text3)} .pl-ds{color:var(--text2);font-size:14.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden} .pl-ds.two{-webkit-line-clamp:2} .pl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin-top:1px;color:var(--text3);font-size:13.5px} .pl-meta > span{display:inline-flex;align-items:center;gap:6px} .pl-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:currentColor} .p-readonly{color:var(--green)} .p-safe{color:var(--link-ink)} .p-full{color:var(--accent-ink)} .pl-tag{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px;background:var(--surface-2);color:var(--text2)} .pl-tag.mine{background:var(--accent-wash-2);color:var(--accent-ink)} .pl-tag.pack{background:var(--info-wash);color:var(--link-ink)} .pl-st{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px} .pl-st.warn{background:var(--warn-wash);color:var(--warn-ink)} .pl-st.bad{background:var(--danger-wash);color:var(--red)} .pl-sw{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:44px;padding:0;border:0;background:transparent;cursor:pointer} .pl-sw:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px;border-radius:8px} .pl-tr{position:relative;display:block;width:44px;height:26px;border-radius:999px;background:var(--surface-3);transition:background .15s} .pl-kn{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(28,26,36,.3);transition:left .15s} .pl-sw[aria-checked="true"] .pl-tr{background:var(--accent-solid)} .pl-sw[aria-checked="true"] .pl-kn{left:21px} .pl-sw:disabled{opacity:.5;cursor:wait} .pl-bypack{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px 0 10px;border:0;border-radius:10px;background:none;color:var(--text3);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap} .pl-bypack:hover{background:var(--surface-2);color:var(--text)} .pl-bypack .ic{width:15px;height:15px} .pl-empty{padding:28px 16px;text-align:center;color:var(--text3)} .pl-empty .pl-btn{margin-top:10px} .pl-fold{display:flex;align-items:center;gap:8px;min-height:44px;margin:16px 4px 4px;border:0;background:none;color:var(--text3);font:inherit;font-size:15px;cursor:pointer} .pl-fold .ic{transition:transform .15s} .pl-fold[aria-expanded="true"] .ic{transform:rotate(90deg)} .pl-intro{margin:2px 4px 14px;max-width:640px;color:var(--text2);font-size:15px} .pl-mrow{display:flex;align-items:center;gap:14px;padding:14px 14px 14px 16px;border-bottom:1px solid var(--hairline)} .pl-mrow:last-child{border-bottom:0} .pl-mic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--surface-2);color:var(--text2);display:grid;place-items:center} .pl-mic .ic{width:20px;height:20px} .pl-mbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px} .pl-mbody .pl-nm{display:flex;align-items:center;gap:6px} .pl-mst{display:inline-flex;align-items:center;gap:6px;font-size:13.5px} .pl-mst.ok{color:var(--green)} .pl-mst.busy{color:var(--info-ink)} .pl-mst.none{color:var(--text3)} .pl-why{color:var(--text3);font-size:13.5px;overflow-wrap:anywhere} .pl-why.busy{color:var(--info-ink)} .pl-why.bad{color:var(--red)} .pl-fab{display:none} .pl-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim)} .pl-drawer{position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(440px,100vw);overflow-y:auto;background:var(--panel-solid);border-left:1px solid var(--hairline);box-shadow:var(--shadow-3);padding:16px 22px calc(28px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:16px;font-size:16px;color:var(--text)} .pl-dh{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--text3);font-size:14px} .pl-dh > span{display:inline-flex;align-items:center;gap:8px} .pl-x{width:40px;height:40px;flex:none;border:0;border-radius:10px;background:none;color:var(--text2);cursor:pointer;display:grid;place-items:center} .pl-x:hover{background:var(--surface-2)} .pl-dtitle{display:flex;align-items:flex-start;gap:12px} .pl-dtitle h3{flex:1;min-width:0;margin:6px 0 0;font-size:21px;line-height:1.3;overflow-wrap:anywhere} .pl-ddesc{margin:0;color:var(--text2);line-height:1.55;overflow-wrap:anywhere} .pl-note{padding:10px 12px;border-radius:12px;background:var(--surface-2);color:var(--text2);font-size:15px} .pl-note.bad{background:var(--danger-wash);color:var(--red);overflow-wrap:anywhere} .pl-blk{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--hairline)} .pl-cap{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-permbox{display:flex;align-items:flex-start;gap:10px} .pl-permbox .ic{margin-top:3px} .pl-permbox b{display:block} .pl-permbox p{margin:2px 0 0;color:var(--text2);font-size:15px} .pl-cmds{display:flex;flex-wrap:wrap;gap:6px} .pl-cmd{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:var(--surface-2);color:var(--text2);font-family:var(--mono);font-size:13px;overflow-wrap:anywhere} .pl-cmd .ic{width:13px;height:13px} .pl-kv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;font-size:15px} .pl-kv > span:first-child{flex:none;color:var(--text3)} .pl-kv > span:last-child{min-width:0;text-align:right;overflow-wrap:anywhere} .pl-kv code{font-family:var(--mono);font-size:13px} .pl-acts{display:flex;flex-wrap:wrap;gap:8px} .pl-sheet{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));max-height:86vh;overflow-y:auto;background:var(--panel-solid);border:1px solid var(--hairline);border-radius:18px;box-shadow:var(--shadow-3);padding:14px;font-size:16px;color:var(--text)} .pl-sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 0 6px} .pl-sheet-h b{font-size:18px;overflow-wrap:anywhere} .pl-opt{display:flex;align-items:flex-start;gap:14px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-opt:hover{background:var(--surface-2)} .pl-opt .pl-mic{width:42px;height:42px} .pl-opt.first .pl-mic{background:var(--accent-wash-2);color:var(--accent)} .pl-opt b{display:block;font-size:16px} .pl-opt span span{color:var(--text3);font-size:14.5px} .pl-sheet-foot{display:flex;padding:8px 12px 2px;color:var(--text3);font-size:14px} .pl-confirm p{margin:6px 6px 14px;color:var(--text2)} .pl-confirm .pl-acts{justify-content:flex-end} .pl-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:12px;background:var(--text);color:var(--bg);font-size:15px;box-shadow:var(--shadow-2);display:flex;align-items:center;gap:14px} .pl-toast[hidden]{display:none} .pl-toast button{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;padding:4px} @media (max-width: 860px){ .pl-desk{display:block} .pl-side{display:none} .pl-top{top:-16px;margin-top:-16px;padding-top:12px} .pl-head h2{font-size:22px} .pl-head .pl-addbtn{display:none} .pl-head .pl-btn{min-height:40px;padding:0 12px;font-size:15px} .pl-chips{display:flex;gap:8px;overflow-x:auto;margin:12px -14px 0;padding:0 14px 2px;scrollbar-width:none} .pl-chips::-webkit-scrollbar{display:none} .pl-chipf{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--hairline);border-radius:999px;background:var(--surface-1);color:var(--text2);font:inherit;font-size:15px;font-weight:600;cursor:pointer} .pl-chipf[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)} .pl-chipf[aria-pressed="true"] .pl-n{color:inherit;opacity:.7} .pl-nm{font-size:17px} .pl-ds{font-size:15px;-webkit-line-clamp:2} .pl-rmain{padding:14px 4px 14px 14px} .pl-mrow{flex-wrap:wrap} .pl-mrow > .pl-btn{margin-left:54px} .pl-fab{display:grid;place-items:center;position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:20;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent-solid);color:var(--on-accent);cursor:pointer;box-shadow:var(--shadow-2)} .pl-fab .ic{width:26px;height:26px} .pl-drawer{top:auto;left:0;width:100vw;max-height:88vh;border-left:0;border-top:1px solid var(--hairline);border-radius:20px 20px 0 0;padding-top:10px} .pl-toast{bottom:calc(90px + env(safe-area-inset-bottom,0px))} } @media (prefers-reduced-motion: reduce){.pl-tr,.pl-kn,.pl-fold .ic{transition:none}}`,
+			'pl-css',
+		);
 	}
 
 	async function renderPlugins(el) {
-		_injectExtraCss();
 		_injectPluginCss();
 		const myGen = _renderGen; // a page switch bumps _renderGen: a late load must not draw into the next page
 		el.innerHTML = `<div class="empty pg-loading">${esc(t('common.loading'))}</div>`;
@@ -2902,27 +2949,25 @@
 			await load();
 		}
 		async function machineAction(key, which) {
-			try {
-				await fetch(`/tools/optional/${which}`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ id: key }),
-				});
-			} catch {}
-			await loadTools();
+			const req = {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: key }),
+			};
+			await fetch(`/tools/optional/${which}`, req).catch(() => {});
+			return loadTools();
 		}
 		function pickZip() {
 			if (!window.NaotaPacks || !window.NaotaPacks.caiPluginZip) return;
-			window.NaotaPacks.caiPluginZip({
-				brain: fbrain(),
-				maxMb: (ui.data && ui.data.zip_max_mb) || 25,
-				xong: (resp) => {
-					_plView = 'all';
-					setQuery('');
-					if (resp && resp.kind === 'plugin' && resp.slug) ui.refocus = resp.slug;
-					load();
-				},
-			});
+			// Cài xong: về danh sách đầy đủ, xoá ô tìm, rồi chỉ vào đúng plugin vừa cài.
+			const afterInstall = (resp) => {
+				_plView = 'all';
+				setQuery('');
+				if (resp && resp.kind === 'plugin' && resp.slug) ui.refocus = resp.slug;
+				load();
+			};
+			const maxMb = (ui.data && ui.data.zip_max_mb) || 25;
+			window.NaotaPacks.caiPluginZip({ brain: fbrain(), maxMb, xong: afterInstall });
 		}
 		const goStore = () =>
 			_goiNhom('packs', () => {
@@ -3090,15 +3135,15 @@
 		async function loadTools() {
 			clearTimeout(_ctTimer);
 			_ctTimer = null;
-			let data = null;
-			try {
-				data = await (await fetch('/tools/optional')).json();
-			} catch {}
+			const data = await fetch('/tools/optional')
+				.then((resp) => resp.json())
+				.catch(() => null);
 			if (myGen !== _renderGen) return;
 			ui.tools = (data && data.ok && data.tools) || [];
+			drawList();
+			// Còn món đang cài thì hỏi lại sau 2 giây, để thấy đúng lúc nó cài xong.
 			const installing = ui.tools.some((tool) => tool.trang_thai === 'dang_cai');
 			if (installing) _ctTimer = setTimeout(loadTools, 2000);
-			drawList();
 		}
 
 		async function load() {
@@ -4985,8 +5030,8 @@
 		const prof = (key) => (R.profiles || {})[key] || { model: '', reasoning: 'high' };
 		const multiKey = R.multi_key || [];
 		const accts = m.accounts || {};
-		ACCT_NAMES = {};
-		ACCT_ITEMS = {};
+		// The account books are rebuilt from scratch on every draw.
+		[ACCT_NAMES, ACCT_ITEMS] = [{}, {}];
 		ACCT_KEYED = { 'anthropic-cli': claudeProv.auth_mode === 'api_key' };
 		PLAN_CLI.forEach((provId) => {
 			const list = accts[provId] || [];
@@ -5754,100 +5799,61 @@
 				renderModelsCloudTab(el);
 			};
 		});
-		const ollamaSave = document.getElementById('ocSave');
-		if (ollamaSave)
-			ollamaSave.onclick = async () => {
-				const baseUrl = (document.getElementById('ocBase').value || '').trim();
-				const apiKey = (document.getElementById('ocKey').value || '').trim();
-				const msgEl = document.getElementById('ocMsg');
+		// Hai form cổng tự khai (kiểu OpenAI: oc..., kiểu Anthropic: ac...) đi cùng một đường: kiểm địa
+		// chỉ, để server thử thật rồi mới lưu, hỏng thì báo lỗi (và mở ô model nếu cổng không liệt kê
+		// model nào), được thì quên danh sách model cũ và vẽ lại thẻ.
+		const wireGateway = (prefix, route, onNeedModels) => {
+			const btn = document.getElementById(prefix + 'Save');
+			if (!btn) return;
+			const field = (name) => ((document.getElementById(prefix + name) || {}).value || '').trim();
+			btn.onclick = async () => {
+				const baseUrl = field('Base');
+				const msgEl = document.getElementById(prefix + 'Msg');
 				if (!/^https?:\/\//i.test(baseUrl)) {
 					msgEl.textContent = t('models.oc_need_base');
-					document.getElementById('ocBase').focus();
+					document.getElementById(prefix + 'Base').focus();
 					return;
 				}
-				ollamaSave.disabled = true;
-				ollamaSave.textContent = t('settings.checking');
-				// The server reads {base}/models with this key (the seller's own model list) and saves only on success. A seller
-				// that lists none gets the model box opened, then one tiny chat call with the typed model.
-				let resp;
-				const label = ((document.getElementById('ocLabel') || {}).value || '').trim();
-				const modelList = ((document.getElementById('ocModels') || {}).value || '').trim();
-				try {
-					resp = await postJson(
-						'/provider/openai-compat/connect',
-						{ base: baseUrl, key: apiKey, models: modelList, label: label },
-						60000,
-					);
-				} catch (err) {
-					resp = { ok: false, error: String(err) };
-				}
-				if (!resp || !resp.ok) {
-					ollamaSave.disabled = false;
-					ollamaSave.textContent = t('models.connect');
-					msgEl.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
-					if (resp && resp.need_models) {
-						const pane = document.getElementById('ocModels');
-						if (pane) {
-							pane.style.display = '';
-							pane.focus();
-						}
-					}
+				btn.disabled = true;
+				btn.textContent = t('settings.checking');
+				const payload = { base: baseUrl, key: field('Key'), models: field('Models'), label: field('Label') };
+				const resp = await postJson(route, payload, 60000).catch((err) => ({
+					ok: false,
+					error: String(err),
+				}));
+				if (resp && resp.ok) {
+					forgetModelLists();
+					await freshSettings();
+					renderModelsCloudTab(el);
 					return;
 				}
-				forgetModelLists();
-				await freshSettings();
-				renderModelsCloudTab(el);
+				btn.disabled = false;
+				btn.textContent = t('models.connect');
+				msgEl.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
+				if (resp && resp.need_models) onNeedModels(resp);
 			};
-		const accountSave = document.getElementById('acSave');
-		if (accountSave)
-			accountSave.onclick = async () => {
-				const baseUrl = (document.getElementById('acBase').value || '').trim();
-				const apiKey = (document.getElementById('acKey').value || '').trim();
-				const modelList = (document.getElementById('acModels').value || '').trim();
-				const msgEl = document.getElementById('acMsg');
-				if (!/^https?:\/\//i.test(baseUrl)) {
-					msgEl.textContent = t('models.oc_need_base');
-					document.getElementById('acBase').focus();
-					return;
-				}
-				accountSave.disabled = true;
-				accountSave.textContent = t('settings.checking');
-				// The server tries {base}/v1/models, else one tiny /v1/messages call with the first model; saves only on success.
-				let resp;
-				const label = ((document.getElementById('acLabel') || {}).value || '').trim();
-				try {
-					resp = await postJson(
-						'/provider/anthropic-compat/connect',
-						{ base: baseUrl, key: apiKey, models: modelList, label: label },
-						60000,
-					);
-				} catch (err) {
-					resp = { ok: false, error: String(err) };
-				}
-				if (!resp || !resp.ok) {
-					accountSave.disabled = false;
-					accountSave.textContent = t('models.connect');
-					msgEl.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
-					// the model box stays hidden (the list comes from the gateway, picked under Main model) until a
-					// gateway turns out to list nothing. Then it opens with the usual names to pick from.
-					if (resp && resp.need_models) {
-						const modelsInput = document.getElementById('acModels'),
-							datalist = document.getElementById('acModelSug');
-						if (datalist)
-							datalist.innerHTML = (resp.suggest || [])
-								.map((modelId) => `<option value="${esc(modelId)}"></option>`)
-								.join('');
-						if (modelsInput) {
-							modelsInput.style.display = '';
-							modelsInput.focus();
-						}
-					}
-					return;
-				}
-				forgetModelLists();
-				await freshSettings();
-				renderModelsCloudTab(el);
-			};
+		};
+		const revealBox = (box) => {
+			if (!box) return;
+			box.style.display = '';
+			box.focus();
+		};
+		// Kiểu OpenAI: server đọc {base}/models bằng khoá này (danh sách model của chính bên bán), chỉ lưu
+		// khi đọc được. Bên nào không liệt kê thì mở ô model, rồi thử một câu chat nhỏ với model gõ vào.
+		wireGateway('oc', '/provider/openai-compat/connect', () =>
+			revealBox(document.getElementById('ocModels')),
+		);
+		// Kiểu Anthropic: server thử {base}/v1/models, không được thì một lời gọi /v1/messages nhỏ với model
+		// đầu tiên. Ô model ẩn (danh sách lấy từ cổng, chọn ở mục Model chính) cho tới khi cổng không liệt
+		// kê gì; lúc đó nó mở ra kèm các tên quen thuộc để chọn.
+		wireGateway('ac', '/provider/anthropic-compat/connect', (resp) => {
+			const datalist = document.getElementById('acModelSug');
+			if (datalist)
+				datalist.innerHTML = (resp.suggest || [])
+					.map((modelId) => `<option value="${esc(modelId)}"></option>`)
+					.join('');
+			revealBox(document.getElementById('acModels'));
+		});
 		el.querySelectorAll('.gcard-btn[data-disc]').forEach((btn) => {
 			btn.onclick = async () => {
 				btn.disabled = true;
@@ -6054,27 +6060,21 @@
 				// thì nói thẳng là hết giờ chứ không quay mãi.
 				const han = Date.now() + 300000;
 				const quay = async () => {
-					let data = null;
-					try {
-						data = await (await fetch('/grok/login-poll')).json();
-					} catch {}
+					const data = await fetch('/grok/login-poll')
+						.then((resp) => resp.json())
+						.catch(() => null);
 					if (data && data.connected) {
 						_daHoiModel.delete('grok-cli');
 						renderModelsCloudTab(el);
 						return;
 					}
-					if (Date.now() > han) {
-						if (msg) msg.innerHTML = Icons.warn(t('models.timeout_login'));
-						veLog(data, true);
-						return;
-					}
-					if (data && !data.dang_cho) {
-						if (msg) msg.innerHTML = Icons.warn(data.error || t('models.login_incomplete'));
-						veLog(data, true);
-						return;
-					}
-					veLog(data, false);
-					setTimeout(quay, 2000);
+					// Dừng hỏi khi hết giờ, hoặc khi CLI đã thôi chờ mà vẫn chưa vào được.
+					let stop = '';
+					if (Date.now() > han) stop = t('models.timeout_login');
+					else if (data && !data.dang_cho) stop = data.error || t('models.login_incomplete');
+					veLog(data, !!stop);
+					if (!stop) return void setTimeout(quay, 2000);
+					if (msg) msg.innerHTML = Icons.warn(stop);
 				};
 				setTimeout(quay, 2000);
 			};
@@ -6209,9 +6209,12 @@
 	let MODEL_DEFAULTS = {};
 	// the first sign-in of a card asks for the account's name, so two accounts never read alike. A plan
 	// card keeps it as account 1's label (plan_accounts), an API card as its first key's label. Filled on every draw.
-	let ACCT_NAMES = {}; // plan card id -> account 1's label
-	let ACCT_ITEMS = {}; // plan card id -> its account list, so saving a name keeps order and on/off
-	let ACCT_KEYED = {}; // plan card id -> true while it runs on an API key (no plan account is in use)
+	// Three books keyed by plan card id: ACCT_NAMES = account 1's label, ACCT_ITEMS = its account list
+	// (so saving a name keeps order and on/off), ACCT_KEYED = true while it runs on an API key (no plan
+	// account is in use).
+	let ACCT_NAMES = {},
+		ACCT_ITEMS = {},
+		ACCT_KEYED = {};
 	const acctNameField = (
 		provId,
 	) => `<input class="nhap-o nguon-acname" data-acname="${esc(provId)}" maxlength="60" autocomplete="off"
@@ -6286,6 +6289,17 @@
 
 	function bindOrderCards(el, c) {
 		const orderKit = window.NaotaModelsOrder;
+		const LOGIN_WAIT_MS = 15 * 60 * 1000; // a sign-in code lives 15 minutes
+		// One question to the server: has this plan account finished signing in? null when it cannot be asked.
+		const loginStatus = (pid, accountId) =>
+			fetch(
+				'/plan-accounts/login-poll?provider=' +
+					encodeURIComponent(pid) +
+					'&account_id=' +
+					encodeURIComponent(accountId),
+			)
+				.then((resp) => resp.json())
+				.catch(() => null);
 		const save = async (diff) => {
 			await saveSetting('model', diff);
 			c.again();
@@ -7016,30 +7030,15 @@
 				if (pid !== 'anthropic-cli') return;
 			}
 			// ChatGPT and Grok finish on the web: ask every 3 seconds, for up to 15 minutes (the code's lifetime).
-			const han = Date.now() + 15 * 60 * 1000;
+			const han = Date.now() + LOGIN_WAIT_MS;
 			const tick = async () => {
+				// The sheet was closed, or now shows another account: this wait is over.
 				if (!box.isConnected || box.dataset.acc !== r.account_id) return;
-				let status = null;
-				try {
-					status = await (
-						await fetch(
-							'/plan-accounts/login-poll?provider=' +
-								encodeURIComponent(pid) +
-								'&account_id=' +
-								encodeURIComponent(r.account_id),
-						)
-					).json();
-				} catch {}
-				if (status && status.connected) {
-					done();
-					return;
-				}
-				if (status && status.ok === false && status.error) {
-					msg.innerHTML = WARN_ICON + ' ' + esc(status.error);
-					return;
-				}
-				if (Date.now() < han) setTimeout(tick, 3000);
-				else msg.innerHTML = WARN_ICON + ' ' + esc(t('models.timeout_login'));
+				const status = (await loginStatus(pid, r.account_id)) || {};
+				if (status.connected) return void done();
+				const failed = status.ok === false && status.error;
+				if (!failed && Date.now() < han) return void setTimeout(tick, 3000);
+				msg.innerHTML = WARN_ICON + ' ' + esc(failed ? status.error : t('models.timeout_login'));
 			};
 			setTimeout(tick, 3000);
 		}
@@ -7140,32 +7139,19 @@
 				goBtn.hidden = true;
 				// Wait for the account's token file for up to 15 minutes, also while the owner is on the Terminal page.
 				const job = { live: true };
-				const han = Date.now() + 15 * 60 * 1000;
+				const han = Date.now() + LOGIN_WAIT_MS;
 				const tick = async () => {
 					if (!job.live) return;
-					let status = null;
-					try {
-						status = await (
-							await fetch(
-								'/plan-accounts/login-poll?provider=' +
-									pid +
-									'&account_id=' +
-									encodeURIComponent(r.account_id),
-							)
-						).json();
-					} catch {}
-					if (status && status.connected) {
-						job.live = false;
+					const status = await loginStatus(pid, r.account_id);
+					const signedIn = !!(status && status.connected);
+					if (!signedIn && Date.now() < han) return void setTimeout(tick, 3000);
+					job.live = false;
+					if (signedIn) {
 						delete box.dataset.acc;
 						if (box.isConnected) closePop();
 						if (el.isConnected) c.again();
-						return;
-					}
-					if (Date.now() < han) setTimeout(tick, 3000);
-					else {
-						job.live = false;
-						if (box.isConnected) msg.innerHTML = WARN_ICON + ' ' + esc(t('models.timeout_login'));
-					}
+					} else if (box.isConnected)
+						msg.innerHTML = WARN_ICON + ' ' + esc(t('models.timeout_login'));
 				};
 				setTimeout(tick, 3000);
 				box._job = job;
@@ -7788,13 +7774,10 @@
 		// The install box is drawn with the card from the provider list. A check made later can
 		// disagree (installed or removed meanwhile), so redraw the tab once; the flag stops a loop
 		// when the two sources keep disagreeing.
-		const hasPane = !!el.querySelector('#cliWarn-claude');
-		if (hasPane !== !!d.cli_missing && !el._cliRedrawn) {
-			el._cliRedrawn = true;
-			renderModelsCloudTab(el);
-			return;
-		}
-		el._cliRedrawn = false;
+		const disagree = !!el.querySelector('#cliWarn-claude') !== !!d.cli_missing;
+		const redrawNow = disagree && !el._cliRedrawn;
+		el._cliRedrawn = redrawNow;
+		if (redrawNow) return void renderModelsCloudTab(el);
 		if (d.cli_missing) {
 			// Nothing to sign in to yet: the box above says how to install, so the card offers only
 			// Check again. A login button here could only fail with the same message again.
@@ -8407,31 +8390,26 @@
 		} catch {}
 		if (msg)
 			msg.innerHTML = `${esc(t('models.oauth_open'))} <a href="${esc(safeHref(data.verification_uri))}" target="_blank">${esc(data.verification_uri)}</a> ${esc(t('models.oauth_enter'))} <b style="font-size:1.15em;letter-spacing:1px">${esc(data.user_code)}</b> <span style="opacity:.6">${esc(t('models.oauth_wait'))}</span>`;
+		// Hỏi theo nhịp OpenAI đưa (ít nhất 2 giây). Mã thiết bị sống 15 phút; quá 16 phút là chắc hết hạn.
 		const iv = Math.max(2, data.interval || 5) * 1000;
-		const t0 = Date.now();
+		const giveUpAt = Date.now() + 16 * 60 * 1000;
 		const poll = async () => {
-			if (Date.now() - t0 > 16 * 60 * 1000) {
+			if (Date.now() > giveUpAt) {
 				if (msg) msg.textContent = t('models.expired');
 				return;
 			}
-			let pollResult;
-			try {
-				pollResult = await (await fetch('/oauth/openai/poll', { method: 'POST' })).json();
-			} catch {
-				setTimeout(poll, iv);
-				return;
-			}
-			if (pollResult.status === 'connected') {
+			// Mạng chập chờn thì cứ hỏi tiếp lần sau.
+			const pollResult = await fetch('/oauth/openai/poll', { method: 'POST' })
+				.then((resp) => resp.json())
+				.catch(() => null);
+			const state = pollResult ? pollResult.status : 'retry';
+			if (state === 'connected') {
 				if (msg) msg.innerHTML = CHECK_ICON + ' ' + esc(t('models.oauth_done'));
 				_daHoiModel.delete('openai-oauth'); // vừa đăng nhập xong: cho phép hỏi lại danh sách
 				renderModelsCloudTab(el);
-				return;
-			}
-			if (pollResult.status === 'error') {
+			} else if (state === 'error') {
 				if (msg) msg.textContent = t('models.err') + ' ' + (pollResult.error || '');
-				return;
-			}
-			setTimeout(poll, iv);
+			} else setTimeout(poll, iv);
 		};
 		setTimeout(poll, iv);
 	}
@@ -8497,8 +8475,9 @@
 					renderModelsCloudTab(node);
 					return;
 				}
-				if (cbMsg) cbMsg.innerHTML = Icons.warn(result.error || t('models.not_yet'));
 				button.disabled = false;
+				const why = result.error || t('models.not_yet');
+				if (cbMsg) cbMsg.innerHTML = Icons.warn(why);
 			};
 	}
 
@@ -8507,9 +8486,8 @@
 		// opts (tuỳ chọn) để dùng lại hộp này cho MODEL VIỆC NỀN, không chỉ model chính:
 		//   {title, note, save(provider, model)}. Thiếu opts = hành vi cũ (đổi model chính).
 		opts = opts || {};
-		const SAVE =
-			opts.save ||
-			((vendor, model) => saveSetting('model', { main: { provider: vendor, model: model } }));
+		const saveMain = (provider, model) => saveSetting('model', { main: { provider, model } });
+		const SAVE = opts.save || saveMain;
 		let filterQ = ''; // giữ chữ đang lọc qua mỗi lần vẽ lại (bấm provider là draw() dựng lại DOM)
 		let modal = document.getElementById('modelPicker');
 		if (!modal) {
@@ -8518,6 +8496,7 @@
 			modal.className = 'mdon-phu2';
 			document.body.appendChild(modal);
 		}
+		const closePicker = () => modal.classList.remove('open');
 		let selProv = main.provider || (providers[0] && providers[0].id);
 		// "đang chọn" phải so với main truyền vào, KHÔNG dùng p.is_main: is_main do server tính cho
 		// MODEL CHÍNH, nên ở chế độ model việc nền nó sẽ đánh dấu nhầm nhà cung cấp của model chính.
@@ -8628,7 +8607,7 @@
 			);
 			modal
 				.querySelectorAll('[data-act="close"]')
-				.forEach((btn) => (btn.onclick = () => modal.classList.remove('open')));
+				.forEach((btn) => (btn.onclick = closePicker));
 			const applyFilter = () => {
 				const query = filterQ.toLowerCase();
 				modal.querySelectorAll('.mdon-prov,.mdon-mohinh').forEach((item) => {
@@ -8648,8 +8627,8 @@
 					switchBtn.disabled = true;
 					switchBtn.textContent = t('settings.saving');
 					await SAVE(selProv, selModel);
-					modal.classList.remove('open');
-					if (onDone) onDone();
+					closePicker();
+					if (typeof onDone === 'function') onDone();
 				};
 		};
 		ensureModels(selProv);
@@ -8695,8 +8674,10 @@
 		oauth: 'cs.cn_auth_oauth',
 		none: 'cs.cn_auth_none',
 	};
-	let _connPoll = null;
-	let _qrCancel = null;
+	// Hộp kết nối đang mở có thể kèm một vòng hỏi trạng thái (_connPoll) và một lệnh huỷ phiên quét
+	// mã QR (_qrCancel); đóng hộp là dừng cả hai.
+	let _connPoll = null,
+		_qrCancel = null;
 
 	function closeConnModal() {
 		const modal = document.getElementById('connectModal');
@@ -8704,13 +8685,12 @@
 			modal.classList.remove('open');
 			modal.onclick = null;
 		}
-		if (_connPoll) {
-			clearInterval(_connPoll);
-			_connPoll = null;
-		}
-		if (_qrCancel) {
-			const cancelQr = _qrCancel;
-			_qrCancel = null;
+		clearInterval(_connPoll);
+		_connPoll = null;
+		// Lấy lệnh huỷ ra rồi xoá chỗ giữ trước khi gọi, để lệnh có gọi lại closeConnModal cũng không chạy hai lần.
+		const cancelQr = _qrCancel;
+		_qrCancel = null;
+		if (cancelQr) {
 			try {
 				cancelQr();
 			} catch {}
@@ -10439,12 +10419,10 @@
 				hard: !!hard,
 				purge_audit: !!(gat && gat.getAttribute('aria-pressed') === 'true'),
 			});
-			if (!resp || !resp.ok) {
-				note.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || window.t('app.err_cap'));
-				return;
-			}
-			closeConnModal();
-			renderConnect(el);
+			if (resp && resp.ok) {
+				closeConnModal();
+				renderConnect(el);
+			} else note.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || window.t('app.err_cap'));
 		}
 		const buttonTrash = document.getElementById('pgTrash');
 		if (buttonTrash) buttonTrash.onclick = () => chay(false);
@@ -12261,8 +12239,8 @@
 					}),
 				),
 			);
-			setTimeout(refresh, 1800);
-			setTimeout(refresh, 5000);
+			// Kênh cần vài giây để khởi động: xem lại trạng thái hai lần, sớm và muộn.
+			for (const waitMs of [1800, 5000]) setTimeout(refresh, waitMs);
 		};
 
 		sw.onchange = async () => {
@@ -12716,6 +12694,12 @@
 		if (dot)
 			dot.className = 'kenhtk-cham ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
 
+		// Ends one session ({ id }) or every other one ({ others: '1' }); rejects when the server is unreachable.
+		const revokeSessions = (fields) => {
+			const form = new FormData();
+			for (const [name, value] of Object.entries(fields)) form.append(name, value);
+			return fetch('/auth/sessions/revoke', { method: 'POST', body: form });
+		};
 		const sessionsEl = document.getElementById('secSessions');
 		if (sessionsEl) {
 			sessionsEl.innerHTML = sessions.length
@@ -12731,11 +12715,7 @@
 				: `<div class="theg-phu">${esc(t('sec.no_devices'))}</div>`;
 			sessionsEl.querySelectorAll('.sec-end').forEach((btn) => {
 				btn.onclick = async () => {
-					const form = new FormData();
-					form.append('id', btn.dataset.id || '');
-					try {
-						await fetch('/auth/sessions/revoke', { method: 'POST', body: form });
-					} catch {}
+					await revokeSessions({ id: btn.dataset.id || '' }).catch(() => {});
 					renderSecurity();
 				};
 			});
@@ -12746,50 +12726,37 @@
 			revokeBtn.onclick = async () => {
 				if (!confirm(t('sec.revoke_others_confirm'))) return;
 				const statusEl = document.getElementById('secSessStatus');
-				const form = new FormData();
-				form.append('others', '1');
-				try {
-					const resp = await (
-						await fetch('/auth/sessions/revoke', { method: 'POST', body: form })
-					).json();
-					if (statusEl)
-						statusEl.innerHTML = resp.ok
-							? OK_ICON + ' ' + esc(t('sec.revoked_n', { n: Number(resp.ended || 0) }))
-							: Icons.warn(resp.error || t('cs.ac_err_dot'));
-				} catch {
-					if (statusEl) statusEl.innerHTML = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
-				}
+				const resp = await revokeSessions({ others: '1' })
+					.then((answer) => answer.json())
+					.catch(() => null);
+				let line = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
+				if (resp && resp.ok) line = OK_ICON + ' ' + esc(t('sec.revoked_n', { n: Number(resp.ended || 0) }));
+				else if (resp) line = Icons.warn(resp.error || t('cs.ac_err_dot'));
+				if (statusEl) statusEl.innerHTML = line;
 				renderSecurity();
 			};
 		}
 
+		// Nhật ký bảo mật theo bộ lọc đang chọn: tất cả, chỉ cảnh báo, hoặc một nhóm sự kiện. Tối đa 100 dòng.
+		const shows = (ev) => {
+			if (_secFilter === 'all') return true;
+			if (_secFilter === 'warn') return ev.level !== 'info';
+			return SEC_EVENT_GROUP[ev.event] === _secFilter;
+		};
+		const eventRow = (ev) => {
+			const key = 'sec.ev.' + ev.event;
+			const label = t(key) === key ? ev.event : t(key);
+			const parts = [secWhen(ev.ts), ev.ip, ev.ua ? secDevice(ev.ua) : '', ev.user, secDetail(ev.detail)];
+			const mark = ev.level === 'info' ? '' : WARN_ICON + ' ';
+			return `<div class="bomat-muc mucbm-${esc(ev.level || 'info')}">
+          <div class="bomat-muc-chinh"><b>${mark}${esc(label)}</b><span class="bomat-phu">${esc(parts.filter(Boolean).join(' · '))}</span></div></div>`;
+		};
 		const paintLog = () => {
-			const logEl = document.getElementById('secLog');
-			if (!logEl) return;
-			const evs = (data.events || []).filter(
-				(ev) =>
-					_secFilter === 'all' ||
-					(_secFilter === 'warn' ? ev.level !== 'info' : SEC_EVENT_GROUP[ev.event] === _secFilter),
-			);
-			logEl.innerHTML = evs.length
-				? evs
-						.slice(0, 100)
-						.map((ev) => {
-							const key = 'sec.ev.' + ev.event;
-							const label = t(key) === key ? ev.event : t(key);
-							const details = [
-								secWhen(ev.ts),
-								ev.ip,
-								ev.ua ? secDevice(ev.ua) : '',
-								ev.user,
-								secDetail(ev.detail),
-							]
-								.filter(Boolean)
-								.join(' · ');
-							return `<div class="bomat-muc mucbm-${esc(ev.level || 'info')}">
-          <div class="bomat-muc-chinh"><b>${ev.level === 'info' ? '' : WARN_ICON + ' '}${esc(label)}</b><span class="bomat-phu">${esc(details)}</span></div></div>`;
-						})
-						.join('')
+			const box = document.getElementById('secLog');
+			if (!box) return;
+			const picked = (data.events || []).filter(shows).slice(0, 100);
+			box.innerHTML = picked.length
+				? picked.map(eventRow).join('')
 				: `<div class="theg-phu">${esc(t('sec.log_empty'))}</div>`;
 		};
 		document.querySelectorAll('[data-sec-filter]').forEach((btn) => {
@@ -13665,16 +13632,9 @@
 		elevenErr.hidden = !lastErr.error;
 		if (lastErr.error) {
 			const phut = Math.max(0, Math.round((Date.now() / 1000 - Number(lastErr.at || 0)) / 60));
-			elevenErr.innerHTML =
-				WARN_ICON +
-				' ' +
-				esc(
-					t('settings.v2_last_error', {
-						brain: lastErr.label || lastErr.provider || '?',
-						error: lastErr.error,
-						min: phut,
-					}),
-				);
+			const brainName = lastErr.label || lastErr.provider || '?';
+			const line = t('settings.v2_last_error', { brain: brainName, error: lastErr.error, min: phut });
+			elevenErr.innerHTML = WARN_ICON + ' ' + esc(line);
 		}
 	}
 
@@ -14010,12 +13970,10 @@
 				else if (ev.key === 'Enter' && ev.target && ev.target.tagName === 'INPUT') save();
 			};
 			document.addEventListener('keydown', onKey);
-			dlg.querySelectorAll('[data-dlg="close"]').forEach((closeBtn) => {
-				closeBtn.onclick = close;
-			});
+			for (const closeBtn of dlg.querySelectorAll('[data-dlg="close"]')) closeBtn.onclick = close;
 			const saveBtn = dlg.querySelector('[data-dlg="save"]');
 			if (saveBtn) saveBtn.onclick = () => save();
-			if (nameIn && nameIn.focus) nameIn.focus();
+			if (nameIn && typeof nameIn.focus === 'function') nameIn.focus();
 			async function save() {
 				if (saveBtn) saveBtn.disabled = true;
 				try {
@@ -14612,7 +14570,7 @@
 
 	function _injectChatCss() {
 		if (document.getElementById('cp-css')) return;
-		const style = `
+		const css = `
     body.on-chat .cview-head{ display:none; }
     body.on-chat .khungtrang-than{ padding:0; overflow:hidden; } /* Ẩn hẳn THÂN HUD (metrics/graph/panels) khi ở tab chat. cview fade-in 200ms của Alpine
        + canvas WebGL bị đẩy lớp compositing có thể để lộ HUD phía sau (loé orb) lúc mở tab. Giữ
@@ -14679,36 +14637,35 @@
          Nền mờ vừa nói cho mắt biết "chạm ra ngoài là đóng", vừa là chỗ hứng cú chạm đó.
          z-index 5: trên nội dung, dưới chính ngăn kéo (6). */
       .trangtro.side-open::before{ content:""; position:absolute; inset:0; z-index:5; background:var(--scrim); } .trangtro-chinh{ padding:10px 12px 12px; } }`;
-		const styleTag = document.createElement('style');
-		styleTag.id = 'cp-css';
-		styleTag.textContent = style;
-		document.head.appendChild(styleTag);
+		_ganStyle(css, 'cp-css');
 	}
 
+	// Neo chỗ đang đọc trong khung chat trước khi chuyển node sang khung khác (trình duyệt sẽ đặt lại
+	// scrollTop về 0). Đang ở sát đáy thì neo là "đáy"; không thì neo vào tin đầu tiên còn thấy, kèm
+	// độ lệch của nó so với mép trên, vì bề ngang đổi sau mỗi lần chuyển nên số pixel không dùng lại được.
 	function _neoCuon() {
 		const caEl = document.getElementById('chatArea');
 		if (!caEl) return null;
-		if (caEl.scrollHeight - caEl.scrollTop - caEl.clientHeight < 90) return { day: true };
+		const nearBottom = caEl.scrollHeight - caEl.scrollTop - caEl.clientHeight < 90;
 		const top = caEl.getBoundingClientRect().top;
-		for (let idx = 0; idx < caEl.children.length; idx++) {
-			const child = caEl.children[idx],
-				rect = child.getBoundingClientRect();
-			if (rect.bottom > top) return { day: false, node: child, lech: rect.top - top };
-		}
-		return { day: true };
+		const first = nearBottom
+			? null
+			: Array.from(caEl.children).find((child) => child.getBoundingClientRect().bottom > top);
+		if (!first) return { day: true };
+		return { day: false, node: first, lech: first.getBoundingClientRect().top - top };
 	}
 	function _thaCuon(neo) {
-		if (!neo) return;
 		const dat = () => {
-			const caEl = document.getElementById('chatArea');
+			const caEl = neo && document.getElementById('chatArea');
 			if (!caEl) return;
-			if (neo.day || !neo.node || !neo.node.isConnected) {
-				caEl.scrollTop = caEl.scrollHeight;
-				return;
-			}
-			caEl.scrollTop +=
-				neo.node.getBoundingClientRect().top - caEl.getBoundingClientRect().top - neo.lech;
+			// Tin làm neo có thể đã mất (đổi phiên, xoá chat): rơi về đáy thay vì lỗi.
+			const toBottom = neo.day || !neo.node || !neo.node.isConnected;
+			if (toBottom) caEl.scrollTop = caEl.scrollHeight;
+			else
+				caEl.scrollTop +=
+					neo.node.getBoundingClientRect().top - caEl.getBoundingClientRect().top - neo.lech;
 		};
+		// Đặt ngay, rồi đặt lại ở khung hình sau khi bề ngang của trang mới đã chốt.
 		dat();
 		try {
 			requestAnimationFrame(dat);
@@ -14726,8 +14683,9 @@
 		});
 		_thaCuon(scrollAnchor);
 	}
-	let _neSlot = null;
-	let _narrowWatchOn = false;
+	// Chỗ cũ của trình sửa khi nó được mượn sang trang khác, và cờ "đã gắn một trình nghe đổi bề ngang".
+	let _neSlot = null,
+		_narrowWatchOn = false;
 	function _watchNarrowOnce() {
 		if (_narrowWatchOn) return;
 		_narrowWatchOn = true;
@@ -14933,39 +14891,32 @@
 		_injectChatCss();
 		if (_chatSlots.length) _returnChatNodes();
 		document.body.classList.add('on-chat');
-		node.innerHTML =
-			'<div class="trangtro" id="chatPage">' +
-			'<aside class="trangtro-ben" id="chatPageSide"></aside>' +
-			'<div class="trangtro-chinh">' +
-			'<div class="trangtro-thanh">' +
-			'<button class="cp-ico-btn cp-side-toggle" type="button" data-i18n-title="cs.cp_side_open" data-i18n-aria="cs.cp_side_open" ' +
-			'title="' +
-			esc(window.t('cs.cp_side_open')) +
-			'" aria-label="' +
-			esc(window.t('cs.cp_side_open')) +
-			'">' +
-			ic('panel-left') +
-			'</button>' +
-			// Chữ nằm trong <span> để màn hẹp ẩn được, giữ lại icon. Để chữ trần thì không
-			// có cách nào ẩn mà không mất luôn cả nút.
-			'<button class="cp-ico-btn cp-min" type="button" id="cpMinBtn" data-i18n-title="cs.cp_min_title" data-i18n-aria="cs.cp_min_title" ' +
-			'title="' +
-			esc(window.t('cs.cp_min_title')) +
-			'" aria-label="' +
-			esc(window.t('cs.cp_min_title')) +
-			'">' +
-			ic('chevron-left') +
-			'<span data-i18n="cs.cp_min">' +
-			esc(window.t('cs.cp_min')) +
-			'</span></button>' +
-			// the open conversation's name (sessions-ui.js renderTitle draws it).
-			'<span class="cp-conv-host"></span>' +
-			'<span class="proj-chip-host"></span>' +
-			'</div>' +
-			'<div class="chatpage-slot" id="chatPageSlot"></div>' +
-			'<div class="chatpage-edit" id="chatPageEdit" data-ne-host></div>' +
-			'</div>' +
-			'</div>';
+		// Nút trên thanh tiêu đề: title và aria-label là cùng một chữ, kèm khoá i18n để đổi ngôn ngữ tại chỗ.
+		const barBtn = (cls, key, inner) => {
+			const label = esc(window.t(key));
+			return `<button class="cp-ico-btn ${cls}" type="button" data-i18n-title="${key}" data-i18n-aria="${key}" title="${label}" aria-label="${label}">${inner}</button>`;
+		};
+		// Chữ "Thu nhỏ" nằm trong <span> để màn hẹp ẩn được mà vẫn giữ icon; chữ trần thì ẩn chữ là
+		// mất luôn cả nút.
+		const minLabel = `<span data-i18n="cs.cp_min">${esc(window.t('cs.cp_min'))}</span>`;
+		const minTitle = esc(window.t('cs.cp_min_title'));
+		const minBtn =
+			'<button class="cp-ico-btn cp-min" type="button" id="cpMinBtn" data-i18n-title="cs.cp_min_title" data-i18n-aria="cs.cp_min_title" title="' +
+			minTitle +
+			'" aria-label="' + esc(window.t('cs.cp_min_title')) + '">' + ic('chevron-left') + minLabel + '</button>';
+		node.innerHTML = [
+			'<div class="trangtro" id="chatPage">',
+			'<aside class="trangtro-ben" id="chatPageSide"></aside>',
+			'<div class="trangtro-chinh"><div class="trangtro-thanh">',
+			barBtn('cp-side-toggle', 'cs.cp_side_open', ic('panel-left')),
+			minBtn,
+			// tên cuộc trò chuyện đang mở (sessions-ui.js renderTitle vẽ vào đây), rồi chip dự án
+			'<span class="cp-conv-host"></span>',
+			'<span class="proj-chip-host"></span>' + '</div>',
+			'<div class="chatpage-slot" id="chatPageSlot"></div>',
+			'<div class="chatpage-edit" id="chatPageEdit" data-ne-host></div>',
+			'</div></div>',
+		].join('');
 		const page = node.querySelector('#chatPage');
 		const spot = node.querySelector('#chatPageSlot');
 		_borrowChatNodes(spot);
@@ -15134,42 +15085,54 @@
 		'.svg',
 		'.env',
 	];
-	let _vtHome = ''; // đường dẫn (theo trần duyệt) của gốc brain
-	let _vtCache = new Map(); // key -> items[] (cache con thư mục đã nạp)
-	let _vtActivePath = null; // file .md đang mở (để tô sáng trong cây)
-	let _vtWired = false; // đã gắn handler search/toolbar chưa
-	let _vtIndex = null; // chỉ mục file toàn vault (crawl client) - cho tìm theo Tên không cần server restart
-	let _neSaveFn = null; // hàm lưu của editor đang mở (cho Ctrl+S), trả true nếu lưu được
-	let _nePz = null; // zoom and pan of a picture open in the editor (pan-zoom.js), dropped on the next open
+	// Cây thư mục của vault:
+	//   _vtHome       đường dẫn (theo trần duyệt) của gốc brain
+	//   _vtCache      key -> items[] của các thư mục con đã nạp
+	//   _vtActivePath file .md đang mở, để tô sáng trong cây
+	//   _vtWired      đã gắn việc cho ô tìm và thanh công cụ chưa
+	//   _vtIndex      chỉ mục mọi file trong vault (trình duyệt tự đi), để tìm theo Tên khỏi cần server
+	let _vtHome = '',
+		_vtCache = new Map(),
+		_vtActivePath = null,
+		_vtWired = false,
+		_vtIndex = null;
+	// Trình sửa đang mở:
+	//   _neSaveFn     hàm lưu (cho Ctrl+S), trả true nếu lưu được
+	//   _nePz         phóng to/kéo của ảnh đang mở (pan-zoom.js), bỏ đi ở lần mở sau
+	//   _neOpenRel    file đang mở (đường dẫn theo TRẦN DUYỆT)
+	//   _neLayNoiDung () -> nội dung ĐANG soạn (markdown nếu là .md ở chế độ Sửa)
+	//   _neGocText    nội dung lúc VỪA MỞ, để biết có sửa gì chưa (xem _neCoSuaChua)
+	//   _neAuto/_neMic tự lưu và mic đọc chính tả của file chữ (editor-autosave.js, editor-dictate.js)
+	let _neSaveFn = null,
+		_nePz = null,
+		_neOpenRel = '',
+		_neLayNoiDung = null,
+		_neGocText = null,
+		_neAuto = null,
+		_neMic = null;
 	function _neDropPz() {
-		if (_nePz) {
-			try {
-				_nePz.destroy();
-			} catch {}
-			_nePz = null;
-		}
+		const pz = _nePz;
+		_nePz = null;
+		if (!pz) return;
+		try {
+			pz.destroy();
+		} catch {}
 	}
-	let _neOpenRel = ''; // file đang mở trong trình sửa (đường dẫn theo TRẦN DUYỆT)
-	let _neLayNoiDung = null; // () -> nội dung ĐANG soạn (markdown nếu là .md ở chế độ Sửa)
-	let _neGocText = null; // nội dung lúc VỪA MỞ, để biết có sửa gì chưa (xem _neCoSuaChua)
-	// Autosave and the dictation mic of the open text file (editor-autosave.js, editor-dictate.js).
-	let _neAuto = null;
-	let _neMic = null;
+	// Tắt mic trước, rồi để bộ tự lưu đóng (dropIt = bỏ bản chưa lưu). Trả về Promise của việc đóng đó.
 	function _neDropAssist(dropIt) {
 		const autosave = _neAuto,
 			mic = _neMic;
-		_neAuto = null;
-		_neMic = null;
-		if (mic) {
-			try {
-				mic.destroy();
-			} catch {}
-		}
+		_neAuto = _neMic = null;
+		try {
+			if (mic) mic.destroy();
+		} catch {}
 		return autosave ? autosave.close(dropIt) : Promise.resolve(true);
 	}
-	let _neLichSu = []; // [{rel, name, ext}] theo thứ tự đi
-	let _neViTri = -1; // vị trí đang đứng trong _neLichSu
-	let _neDangDiLichSu = false;
+	// Vệt đi giữa các file (nút lùi/tiến): danh sách [{rel, name, ext}], chỗ đang đứng, và cờ "đang
+	// đi theo vệt" để lần mở đó không ghi thêm vào vệt.
+	let _neLichSu = [],
+		_neViTri = -1,
+		_neDangDiLichSu = false;
 	const NE_LICH_SU_MAX = 50; // vệt là để quay lại chỗ vừa đọc, không phải nhật ký cả phiên
 	const _vtRaw = (relPath, asDownload) =>
 		`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
@@ -15464,13 +15427,15 @@
 			await fetch('/files/delete', { method: 'POST', body: form });
 		} catch {}
 		if (_vtActivePath === relPath) closeNote();
+		// Ghim trỏ vào file vừa xoá phải biến theo, rồi vẽ lại cây mà giữ nguyên các thư mục đang mở.
 		await _vtReloadPins();
-		await _vtRebuildReExpand(null); // giữ nguyên các thư mục đang mở
+		await _vtRebuildReExpand(null);
 	}
+	// Đọc lại ghim và thư mục mở từ server, chỉ khi brain này đang có ít nhất một thứ như vậy.
 	async function _vtReloadPins() {
-		const pins = window.NaotaVaultPins,
-			prefs = pins.current(fbrain());
-		if (prefs.pinned.length || prefs.open.length) await pins.load(fbrain(), true);
+		const pins = window.NaotaVaultPins;
+		const { pinned, open } = pins.current(fbrain());
+		if (pinned.length || open.length) await pins.load(fbrain(), true);
 	}
 
 	function _vtRowEl(entry, parentDir, level, pinSource) {
@@ -15706,53 +15671,55 @@
 			'\n\n'
 		);
 	}
-	let _vtDailyOpening = false;
-	async function _vtOpenTodayNote() {
-		if (_vtDailyOpening) return; // a held key or a double click does not create twice
-		_vtDailyOpening = true;
+	// Lượt mở note hôm nay đang chạy (Promise). Giữ phím hay bấm đúp thì các lần sau chờ chung lượt
+	// đó, nên không bao giờ tạo note hai lần.
+	let _vtDailyOpening = null;
+	function _vtOpenTodayNote() {
+		if (!_vtDailyOpening)
+			_vtDailyOpening = _vtOpenTodayNoteNow().finally(() => {
+				_vtDailyOpening = null;
+			});
+		return _vtDailyOpening;
+	}
+	async function _vtOpenTodayNoteNow() {
+		const dir = _vtDailyFolder(await _vtList(null));
+		const day = _vtTodayDate();
+		const relPath = (_vtHome ? _vtHome + '/' : '') + dir + '/' + day + '.md';
+		let exists;
 		try {
-			const rootItems = await _vtList(null);
-			const dir = _vtDailyFolder(rootItems);
-			const day = _vtTodayDate();
-			const relPath = (_vtHome ? _vtHome + '/' : '') + dir + '/' + day + '.md';
-			let exists;
+			const resp = await fetch(
+				`/files/read?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}`,
+			);
+			exists = resp.status !== 404;
+		} catch {
+			alert(window.t('cs.vt_daily_fail'));
+			return;
+		}
+		if (!exists) {
+			const form = new FormData();
+			form.append('brain', fbrain());
+			form.append('path', relPath);
+			form.append('content', _vtDailyTemplate(day));
+			form.append('create', '1'); // another tab made the note meanwhile: the server keeps it (409) and it opens below
+			let created = false;
 			try {
-				const resp = await fetch(
-					`/files/read?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}`,
-				);
-				exists = resp.status !== 404;
-			} catch {
+				const resp = await fetch('/files/write', { method: 'POST', body: form });
+				created = resp.ok || resp.status === 409;
+			} catch {}
+			if (!created) {
 				alert(window.t('cs.vt_daily_fail'));
 				return;
 			}
-			if (!exists) {
-				const form = new FormData();
-				form.append('brain', fbrain());
-				form.append('path', relPath);
-				form.append('content', _vtDailyTemplate(day));
-				form.append('create', '1'); // another tab made the note meanwhile: the server keeps it (409) and it opens below
-				let created = false;
-				try {
-					const resp = await fetch('/files/write', { method: 'POST', body: form });
-					created = resp.ok || resp.status === 409;
-				} catch {}
-				if (!created) {
-					alert(window.t('cs.vt_daily_fail'));
-					return;
-				}
-				_vtCache.clear();
-				_vtIndex = null;
-				try {
-					await _vtRebuildReExpand((_vtHome ? _vtHome + '/' : '') + dir);
-				} catch {}
-			}
-			openNote(relPath, { name: day + '.md', ext: '.md', type: 'file' }, { inPlace: true });
+			_vtCache.clear();
+			_vtIndex = null;
 			try {
-				_vtRevealInTree(relPath);
+				await _vtRebuildReExpand((_vtHome ? _vtHome + '/' : '') + dir);
 			} catch {}
-		} finally {
-			_vtDailyOpening = false;
 		}
+		openNote(relPath, { name: day + '.md', ext: '.md', type: 'file' }, { inPlace: true });
+		try {
+			_vtRevealInTree(relPath);
+		} catch {}
 	}
 	function _vtDailyKey(ev) {
 		const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
@@ -16042,10 +16009,9 @@
 	}
 	function _neHideLocationSide() {
 		const side = document.getElementById('neLocationSide');
-		if (side) {
-			_returnVaultPanel();
-			side.remove();
-		}
+		if (!side) return;
+		_returnVaultPanel();
+		side.remove();
 	}
 
 	async function _neShowLocation(relPath) {
@@ -16352,48 +16318,48 @@
 		});
 	}
 
+	// Bộ đếm từ và ký tự gắn vào `host`. doc() trả { text, md } của nội dung đang soạn; mỗi nguồn
+	// trong `nguon` bắn "input" thì đếm lại sau 250 ms. Trả về hàm hẹn đếm lại, cho những thao tác
+	// đổi chữ mà không bắn input (nút định dạng).
 	function _neGanDemTu(host, doc, nguon) {
-		if (!host || !window.NaotaWordCount) return () => {};
-		const el = document.createElement('span');
-		el.className = 'sua-dem';
+		const counter = window.NaotaWordCount;
+		if (!host || !counter) return () => {};
 		let lang = 'vi';
 		try {
 			lang = window.NaotaI18n.lang();
 		} catch {}
-		const loc = lang === 'en' ? 'en-US' : 'vi-VN';
-		const so = (value) => Number(value || 0).toLocaleString(loc);
+		const fmt = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'vi-VN');
+		const so = (value) => fmt.format(Number(value || 0));
+		const badge = Object.assign(document.createElement('span'), { className: 'sua-dem' });
 		const ve = () => {
-			let resp;
+			let resp = null;
 			try {
 				const data = doc();
-				resp = window.NaotaWordCount.dem(data.text, { md: data.md });
-			} catch {
-				return;
-			}
-			el.textContent = window.t('cs.ne_count', { words: so(resp.words), chars: so(resp.chars) });
-			el.title = window.t('cs.ne_count_title', { nospace: so(resp.charsNoSpace) });
+				resp = counter.dem(data.text, { md: data.md });
+			} catch {}
+			if (!resp) return;
+			badge.textContent = window.t('cs.ne_count', { words: so(resp.words), chars: so(resp.chars) });
+			badge.title = window.t('cs.ne_count_title', { nospace: so(resp.charsNoSpace) });
 		};
 		let timer = null;
 		const hen = () => {
 			clearTimeout(timer);
 			timer = setTimeout(ve, 250);
 		};
-		(nguon || []).forEach((src) => {
-			if (src) src.addEventListener('input', hen);
-		});
-		host.appendChild(el);
+		for (const src of nguon || []) if (src) src.addEventListener('input', hen);
+		host.appendChild(badge);
 		ve();
 		return hen;
 	}
 
-	if (typeof window !== 'undefined') {
+	// Trình sửa note cho các file khác dùng chung (file-editor.js, khung sửa trong chat).
+	if (typeof window !== 'undefined')
 		window.NaotaNoteEditor = {
-			ensureTurndown: _ensureTurndown,
-			mdFromHtml: _mdFromHtml,
 			buildToolbar: _neBuildToolbar,
-			ganDemTu: _neGanDemTu, // bộ đếm từ + ký tự, khung sửa trong chat dùng chung
+			ensureTurndown: _ensureTurndown,
+			ganDemTu: _neGanDemTu, // bộ đếm từ + ký tự
+			mdFromHtml: _mdFromHtml,
 		};
-	}
 
 	function _neVetMoi(list, pos, item, limit) {
 		if (!item || !item.rel) return { lichSu: list, viTri: pos };
@@ -16762,11 +16728,11 @@
 		prev.className = 'sua-truoc sua-html-truoc';
 		content.appendChild(prev);
 		content.className = 'sua-than mode-preview';
+		// Chỉ dựng lại bản xem khi mã nguồn đã đổi so với lần vẽ trước.
 		let shown = null;
 		const draw = () => {
-			if (shown === ta.value) return;
-			shown = ta.value;
-			HP.render(prev, ta.value, rel, (path) => _vtRaw(path));
+			const src = ta.value;
+			if (src !== shown) HP.render(prev, (shown = src), rel, (path) => _vtRaw(path));
 		};
 		const tabBar = document.createElement('span');
 		tabBar.className = 'sua-khuc';
