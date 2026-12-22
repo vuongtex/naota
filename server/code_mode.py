@@ -333,7 +333,8 @@ def _conn_and_connector(entry: dict) -> tuple:
     import mcp_catalog
 
     connection = entry.get('conn') or {}
-    return connection, mcp_catalog.get(connection.get('connector_id')) or {}
+    connector = mcp_catalog.get(connection.get('connector_id')) or {}
+    return connection, mcp_catalog.with_server_hints(connector, entry.get('hints'))
 
 
 def is_gateway_write(ent: dict, args: dict) -> bool:

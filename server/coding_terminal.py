@@ -2589,8 +2589,7 @@ _EXIT_MEANINGS = {
 # --------------------------------------------------------------------------------------------
 def _safe_sid(sid: str) -> str:
     """One session's folder name. Existing folders keep theirs; only a name with a leading dot gets a
-    "_" before it, because "." and ".." are not names: they point at THU_MUC and at the state folder
-    around it, which deleting such a chat used to wipe."""
+    "_" before it, because "." and ".." are not names of a folder of their own."""
     fallback = 'khong-phien'
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', str(sid or fallback))[:80] or fallback
     return ('_' + name)[:80] if name.startswith('.') else name

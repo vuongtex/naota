@@ -242,11 +242,17 @@
     "validate": {"tool": "botcake_tags", "args": {}, "label_paths": ["page.name", "data.page_name", "page_name", "name"]},
     "default_perm": "readonly",
     "tool_meta": {
-      "write": [
-        "botcake_send_flow", "botcake_send_content", "botcake_keyword_create", "botcake_keyword_update",
-        "botcake_customer_fields_set", "botcake_upload_media"
+      "read": [
+        "botcake_customers", "botcake_customer", "botcake_customer_fields_get", "botcake_custom_fields", "botcake_tags",
+        "botcake_tag_statistic", "botcake_flows", "botcake_flow_statistics", "botcake_keywords", "botcake_sequences",
+        "botcake_message_templates"
       ],
-      "danger": ["botcake_send_flow", "botcake_send_content"]
+      "write": [
+        "botcake_keyword_create", "botcake_keyword_update", "botcake_customer_fields_set", "botcake_upload_media"
+      ],
+      "danger": [
+        "botcake_send_flow", "botcake_send_content"
+      ]
     },
     "risk": "Mặc định là Chỉ đọc: Naota chỉ xem khách, tag và flow.\n\nToàn quyền cho Naota GỬI TIN THẬT tới khách qua chatbot, bằng flow có sẵn hoặc lời Naota tự viết. Tin gửi rồi không thu lại được.\n\nChỉ cần xem số liệu thì cứ để Chỉ đọc."
   }, {
@@ -274,7 +280,19 @@
       "guide": "Bạn cần một service account (tài khoản máy của Google) và một thư mục Drive cho nó làm việc.\n\n1. Ở console.cloud.google.com, tạo project rồi bật hai API: Google Sheets API, Google Drive API.\n2. Vào IAM > Service Accounts, tạo tài khoản mới. Mở tài khoản đó, tạo key kiểu JSON và tải về.\n3. Trong Drive, share thư mục làm việc cho email của service account, chọn quyền Editor.\n4. Dán nội dung file JSON và ID thư mục vào hai ô dưới.\n\nBấm Test. Xanh là xong."
     },
     "default_perm": "safe",
-    "tool_meta": {"write": ["*create*", "*update*", "*add*", "*write*", "*batch*", "*copy*"], "danger": ["*share*"]},
+    "tool_meta": {
+      "read": [
+        "get_sheet_data", "get_sheet_formulas", "list_sheets", "get_multiple_sheet_data", "get_multiple_spreadsheet_summary",
+        "list_spreadsheets", "list_folders", "search_spreadsheets", "find_in_spreadsheet"
+      ],
+      "write": [
+        "*create*", "*update*", "*add*", "*write*", "*batch*",
+        "*copy*", "rename_sheet"
+      ],
+      "danger": [
+        "*share*", "*delete*"
+      ]
+    },
     "risk": "Mặc định là Ghi nháp. Ở mức này Naota tạo bảng mới và sửa bảng thật trong Drive, có thể ghi đè số cũ.\n\nLên Toàn quyền thì Naota còn CHIA SẺ được bảng cho người khác. Chia sẻ là đưa số liệu kinh doanh ra ngoài, nên nó nằm ở mức nguy hiểm (Google Keep cũng xếp vậy).\n\nNaota chỉ với tới thư mục Drive nào bạn đã share cho service account, ngoài ra không thấy gì."
   }, {
     "id": "google-search-console", "name": "Google Search Console", "category": "Marketing", "icon": "search",
@@ -293,7 +311,22 @@
       "guide_url": "https://github.com/ahonn/mcp-server-gsc",
       "guide": "Làm một lần:\n1. Trong Google Cloud Console, tạo service account và key JSON. Nhớ bật Search Console API.\n2. Vào Search Console > Cài đặt > Người dùng và quyền, thêm email của service account.\n3. Dán nội dung file JSON vào đây."
     },
-    "default_perm": "readonly"
+    "tool_meta": {
+      "read": [
+        "diagnose_traffic_drop", "indexing_audit", "weekly_seo_report",
+        "batch_url_inspect", "brand_split", "compare_periods", "detect_content_decay", "detect_quick_wins",
+        "detect_traffic_drops", "diagnose_site", "find_cannibalization", "find_ctr_opportunities", "get_sitemap",
+        "index_inspect", "list_sitemaps", "list_sites", "multi_site_overview", "search_analytics"
+      ],
+      "write": [
+        "add_site", "submit_sitemap"
+      ],
+      "danger": [
+        "*delete*", "*remove*"
+      ]
+    },
+    "default_perm": "readonly",
+    "risk": "Mặc định là Chỉ đọc: Naota xem số liệu tìm kiếm, sitemap và kiểm tra trang.\n\nGhi nháp: thêm trang web và gửi sitemap cho Google.\n\nToàn quyền: GỠ trang web và XOÁ sitemap khỏi Search Console."
   }, {
     "id": "google-workspace", "name": "Google Workspace (Gmail, Lịch, Drive, Docs)", "category": "Văn phòng",
     "icon": "mail", "group": "google",
@@ -356,14 +389,20 @@
     "_tool_meta_doc": "workspace-mcp 2.x thêm run_script_function (CHẠY một hàm Apps Script, làm được mọi việc script đó làm) và import_to_google_*. Tên hai tool này không có chữ nào gợi ý ghi, nên trước đây classify xếp cả hai vào nhóm ĐỌC. generate_trigger_code chỉ sinh đoạn mã, không tạo trigger.",
     "_tool_meta_complete_doc": "Tier complete (2026-11-14) mang theo các tool có tên không gợi ý ghi, nên classify() xếp chúng vào ĐỌC và một kết nối Chỉ đọc chạy được: copy_drive_file, export_doc_to_pdf (ghi một file PDF vào Drive), append_table_rows, format_sheet_range, resize_sheet_dimensions. Hai tool đọc thì bị chiều ngược lại vì dính chữ gợi ý và bị ẩn ở Chỉ đọc: get_drive_shareable_link ('share') và list_script_deployments ('deploy'). Nhóm nguy hiểm theo thẻ Sheets: chia sẻ file hay lịch là đưa dữ liệu kinh doanh ra ngoài (manage_drive_access còn chuyển được quyền sở hữu); bộ lọc Gmail tác động lên mọi thư sau này và 'apply' sửa cả thư cũ; manage_deployment xuất bản Apps Script thành web app; manage_task_list xoá cả một danh sách, giống thẻ Google Tasks. call_rules giữ các việc thường ngày của tool gộp ở Ghi nháp, chỉ nâng việc xoá cả một khối (tab bảng tính, tab tài liệu, nhóm danh bạ, một loạt danh bạ) hoặc chia sẻ lịch. update_drive_file với trashed=true là cách Drive xoá file.",
     "tool_meta": {
-      "read": ["get_drive_shareable_link", "list_script_deployments"],
+      "read": [
+        "get_gmail_attachment_content", "search_*", "get_*", "list_*", "read_*",
+        "query_freebusy", "inspect_doc_structure", "debug_table_structure", "render_page_to_image", "check_drive_file_public_access",
+        "download_chat_attachment", "generate_trigger_code", "start_google_auth"
+      ],
       "write": [
-        "*create*", "*update*", "*upload*", "*draft*", "*modify*", "*move*", "*add*", "*set*", "*manage*",
-        "import_*", "*copy*", "*export*", "*append*", "*format*", "*resize*"
+        "*create*", "*update*", "*upload*", "*draft*", "*modify*",
+        "*move*", "*add*", "*set*", "*manage*", "import_*",
+        "*copy*", "*export*", "*append*", "*format*", "*resize*",
+        "find_and_replace_doc"
       ],
       "danger": [
-        "*send*", "*delete*", "run_*", "manage_drive_access", "set_drive_file_permissions", "manage_task_list",
-        "manage_gmail_filter", "manage_deployment"
+        "*send*", "*delete*", "run_*", "manage_drive_access", "set_drive_file_permissions",
+        "manage_task_list", "manage_gmail_filter", "manage_deployment", "set_publish_settings", "manage_script_trigger"
       ]
     },
     "call_rules": {
@@ -431,7 +470,17 @@
       }]
     },
     "default_perm": "safe",
-    "tool_meta": {"read": ["list_*", "get_*"], "write": ["manage_task"], "danger": ["manage_task_list"]},
+    "tool_meta": {
+      "read": [
+        "list_*", "get_*", "start_google_auth"
+      ],
+      "write": [
+        "manage_task"
+      ],
+      "danger": [
+        "manage_task_list", "*delete*"
+      ]
+    },
     "risk": "Mặc định là Ghi nháp. Naota TẠO và SỬA việc thật trong Google Tasks: thêm việc, dời hạn, đánh dấu xong. Nó còn xoá được từng việc lẻ, vì tool gộp manage_task có lệnh delete.\n\nLên Toàn quyền, Naota thêm được việc TẠO, ĐỔI TÊN và XOÁ nguyên một DANH SÁCH. Xoá danh sách là mất sạch việc bên trong, không cứu lại được.\n\nThẻ này chỉ có quyền Google Tasks. Gmail, Drive, Lịch nó không đọc được."
   }, {
     "id": "google-ads", "name": "Google Ads", "category": "Quảng cáo", "icon": "/static/logos/google-ads.webp",
@@ -473,10 +522,17 @@
     "oauth_file": {"format": "google_adc", "env": "GOOGLE_APPLICATION_CREDENTIALS", "ext": ".json"},
     "default_perm": "readonly",
     "tool_meta": {
-      "read": ["customers_*", "metadata_*", "search_*"], "write": ["assets_create_asset"],
-      "danger": ["labels_*", "assets_upload_video_asset"]
+      "read": [
+        "customers_list_accessible_customers", "metadata_get_resource_metadata", "search_search"
+      ],
+      "write": [
+        "assets_create_asset"
+      ],
+      "danger": [
+        "labels_*", "assets_upload_video_asset", "*"
+      ]
     },
-    "risk": "Mặc định là Chỉ đọc: Naota xem số, không đổi được gì trong tài khoản quảng cáo.\n\nGhi nháp: Naota TẠO thêm asset (tiêu đề, ảnh, sitelink, chú thích) trong Google Ads.\n\nToàn quyền: thêm TẠO, SỬA, XOÁ nhãn, gắn hay gỡ nhãn ở chiến dịch và nhóm quảng cáo, TẢI VIDEO từ máy lên YouTube làm asset.\nNhãn đã xoá thì mất hẳn. Video tải lên nằm lại trên kênh YouTube của bạn.\n\nBản MCP 0.0.6 của Google chưa có tool sửa ngân sách, giá thầu hay bật tắt chiến dịch. Bản sau có thì Naota xếp quyền lại."
+    "risk": "Mặc định là Chỉ đọc: Naota xem số, không đổi được gì trong tài khoản quảng cáo.\n\nGhi nháp: Naota TẠO thêm asset (tiêu đề, ảnh, sitelink, chú thích) trong Google Ads.\n\nToàn quyền: thêm TẠO, SỬA, XOÁ nhãn, gắn hay gỡ nhãn ở chiến dịch và nhóm quảng cáo, TẢI VIDEO từ máy lên YouTube làm asset, SỬA từ khoá phủ định.\nNhãn đã xoá thì mất hẳn. Video tải lên nằm lại trên kênh YouTube của bạn.\n\nTool mới mà Google thêm về sau, Naota xếp vào Toàn quyền cho tới khi kiểm xong."
   }, {
     "id": "google-analytics", "name": "Google Analytics (GA4)", "category": "Marketing",
     "icon": "chart-column", "status": "beta",
@@ -614,16 +670,23 @@
     },
     "default_perm": "readonly",
     "tool_meta": {
-      "read": ["list_events", "get_event", "list_calendars", "suggest_time"],
-      "write": ["create_event", "update_event", "respond_to_event"], "danger": ["delete_event"]
+      "read": [
+        "list_events", "get_event", "list_calendars", "suggest_time", "search_events"
+      ],
+      "write": [
+        "create_event", "update_event", "respond_to_event"
+      ],
+      "danger": [
+        "delete_event", "*delete*"
+      ]
     },
     "risk": "Ghi nháp: Naota TẠO và SỬA lịch hẹn thật trên lịch của bạn (ví dụ \"nhắc tôi gọi nhà cung cấp thứ 5\").\n\nToàn quyền: thêm được việc XOÁ lịch hẹn.\n\nChỉ cần xem lịch thì để Chỉ đọc."
   }, {
     "id": "gmail", "name": "Gmail", "category": "Văn phòng", "icon": "/static/logos/gmail.webp",
     "group": "google",
-    "group_line": "Đọc và tìm thư, soạn nháp, gắn nhãn. Không có tool gửi thẳng: luôn dừng ở bản nháp.",
+    "group_line": "Đọc và tìm thư, soạn nháp, gắn nhãn. Gửi thư thật thì phải mở mức Được làm hết.",
     "status": "beta",
-    "description": "Gmail qua MCP chính thức của Google: đọc và tìm thư, soạn NHÁP, gắn nhãn cho hộp thư gọn gàng. Server chính thức KHÔNG có tool gửi thẳng, nên thư nào cũng dừng ở bản nháp để bạn tự bấm gửi. Cần tạo OAuth client và ghi danh Developer Preview của Google một lần.",
+    "description": "Gmail qua MCP chính thức của Google: đọc và tìm thư, soạn NHÁP, gắn nhãn cho hộp thư gọn gàng. Ở mức Chỉ xem và Viết nháp, Naota không gửi được thư nào: thư dừng ở bản nháp để bạn tự bấm gửi. Cần tạo OAuth client và ghi danh Developer Preview của Google một lần.",
     "transport": "http", "url": "https://gmailmcp.googleapis.com/mcp/v1",
     "auth": {
       "type": "oauth", "provider": "google", "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
@@ -680,10 +743,20 @@
     },
     "validate": {"tool": "list_labels", "args": {}}, "default_perm": "readonly",
     "tool_meta": {
-      "read": ["list_drafts", "get_thread", "search_threads", "list_labels"],
-      "write": ["create_draft", "create_label", "*label*"], "danger": []
+      "read": [
+        "list_drafts", "get_thread", "search_threads", "list_labels", "get_message", "download_gmail_attachment",
+        "get_draft", "list_filters"
+      ],
+      "write": [
+        "create_draft", "create_label", "*label*", "update_draft", "update_label",
+        "label_*", "unlabel_*", "update_message_labels", "untrash_*", "unmark_*"
+      ],
+      "danger": [
+        "send_*", "reply*", "forward*", "trash_*", "mark_*_spam",
+        "apply_sensitive_*", "*filter*", "*delete*", "*forwarding*", "*delegate*"
+      ]
     },
-    "risk": "Ghi nháp cho Naota SOẠN NHÁP thư, gắn và gỡ nhãn trong hộp thư của bạn.\n\nServer Gmail chính thức không có tool gửi thẳng, nên Naota không tự gửi được. Thư luôn dừng ở bản nháp để bạn tự bấm gửi.\n\nChỉ cần đọc và tìm thư thì cứ để Chỉ đọc."
+    "risk": "Ghi nháp cho Naota SOẠN NHÁP thư, gắn và gỡ nhãn trong hộp thư của bạn.\n\nỞ mức này Naota không gửi được. Thư dừng ở bản nháp để bạn tự bấm gửi.\n\nToàn quyền cho Naota GỬI, TRẢ LỜI, CHUYỂN TIẾP thư thật, bỏ thư vào thùng rác, đánh dấu thư rác và tạo bộ lọc. Thư gửi rồi không rút lại được.\n\nChỉ cần đọc và tìm thư thì cứ để Chỉ đọc."
   }, {
     "id": "http-api", "name": "API tuỳ chỉnh (API key)", "category": "Khác", "icon": "key-round",
     "status": "beta",
@@ -805,13 +878,19 @@
     },
     "validate": {"tool": "list_labels", "args": {}}, "default_perm": "readonly",
     "tool_meta": {
-      "read": ["find", "get_note", "list_labels", "list_note_collaborators", "list_note_media"],
-      "write": [
-        "create_note", "create_list", "update_note", "add_list_item", "update_list_item", "delete_list_item",
-        "set_note_color", "pin_note", "archive_note", "restore_note", "create_label", "add_label_to_note",
-        "remove_label_from_note"
+      "read": [
+        "find", "get_note", "list_labels", "list_note_collaborators", "list_note_media"
       ],
-      "danger": ["trash_note", "delete_note", "delete_label", "add_note_collaborator", "remove_note_collaborator"]
+      "write": [
+        "create_note", "create_list", "update_note", "add_list_item", "update_list_item",
+        "delete_list_item", "set_note_color", "pin_note", "archive_note", "restore_note",
+        "create_label", "add_label_to_note", "remove_label_from_note", "move_list_item", "reorder_list_items",
+        "download_media"
+      ],
+      "danger": [
+        "trash_note", "delete_note", "delete_label", "add_note_collaborator", "remove_note_collaborator",
+        "replace_list_items"
+      ]
     },
     "risk": "Thẻ này chạy bằng Google MASTER TOKEN. Token đó có TOÀN QUYỀN tài khoản Google (Gmail, Drive, Photos), khác hẳn OAuth giới hạn của Gmail hay Lịch.\n\nGhi nháp: Naota tạo, sửa, ghim, cất lưu trữ, gắn nhãn note thật trong Keep.\n\nToàn quyền: thêm BỎ VÀO THÙNG RÁC, XOÁ note và CHIA SẺ note cho người khác.\n\nÔ UNSAFE_MODE mà bạn gõ true thì Naota sửa được cả note bạn tự viết, không riêng note nó tạo."
   }, {
@@ -857,17 +936,19 @@
     "validate": {"tool": "notebook_list", "args": {}}, "default_perm": "readonly",
     "tool_meta": {
       "read": [
-        "notebook_list", "notebook_describe", "source_list", "source_read", "source_wait", "await_upload",
-        "studio_list", "studio_status", "research_status", "share_status", "suggest_prompts", "server_info"
+        "notebook_list", "notebook_describe", "source_list", "source_read", "source_wait",
+        "await_upload", "studio_list", "studio_status", "research_status", "share_status",
+        "suggest_prompts", "server_info", "chat_status", "source_search", "source_list_play_books"
       ],
       "write": [
         "notebook_create", "notebook_rename", "source_add", "source_add_drive_file", "source_rename",
-        "note_save", "chat_ask", "chat_configure", "studio_generate", "studio_rename", "studio_retry",
-        "studio_download", "research_start", "research_import", "research_cancel"
+        "note_save", "chat_ask", "chat_configure", "studio_generate", "studio_rename",
+        "studio_retry", "studio_download", "research_start", "research_import", "research_cancel",
+        "chat_start", "chat_cancel", "source_add_play_book", "source_add_widget"
       ],
       "danger": [
         "notebook_delete", "source_delete", "studio_delete", "share_set_access", "share_set_user",
-        "share_remove_user"
+        "share_remove_user", "*delete*", "share_set_*"
       ]
     },
     "rate_limit": {"calls_per_min": 20},
