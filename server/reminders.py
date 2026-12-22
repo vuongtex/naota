@@ -36,7 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
+import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, store_guard, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -550,6 +550,17 @@ class RemindersDeps:
     register_brain: Optional[Callable[[str], None]] = None
 
 
+_STORE_NAME = ('lịch hẹn', 'reminders')
+
+# Waits before writing down a firing again when reminders.json is held by another program. The
+# message is already out, and a firing left unrecorded would go out once more.
+_RECORD_WAITS_S = (0.5, 1, 2, 5, 10)
+
+
+def _is_reminder_store(data) -> bool:
+    return isinstance(data, dict) and isinstance(data.get('reminders'), list)
+
+
 @dataclass
 class _Outcome:
     """What one firing produced and what is posted about it."""
@@ -648,16 +659,20 @@ class RemindersFeature:
         return self._naota_dir(brain) / 'scripts'
 
     def _load(self, brain: str) -> dict:
-        """The brain's store, or an empty one when the file is missing or unreadable."""
-        with contextlib.suppress(Exception):
+        """The brain's store, or an empty one when there is none yet or a damaged file was moved
+        aside. A file that cannot be opened right now gives a Held store, which `_save` refuses."""
+        empty = {'reminders': [], 'updated': 0.0}
+        try:
             path = self._path(brain)
-            if path.exists():
-                stored = json.loads(path.read_text(encoding='utf-8'))
-                if isinstance(stored, dict) and isinstance(stored.get('reminders'), list):
-                    return stored
-        return {'reminders': [], 'updated': 0.0}
+        except Exception:
+            return empty
+        try:
+            return store_guard.read_json(path, _is_reminder_store, _STORE_NAME) or empty
+        except store_guard.StoreLocked:
+            return store_guard.Held(empty)
 
     def _save(self, brain: str, store: dict) -> None:
+        store_guard.refuse_held(self._path(brain), store)
         store['updated'] = _now()
         text = json.dumps(store, ensure_ascii=False, indent=2)
         self.deps.atomic_write_text(self._path(brain), text)
@@ -1279,6 +1294,17 @@ class RemindersFeature:
                 seconds=_now() - started,
                 mode=mode,
             )
+        for wait in (*_RECORD_WAITS_S, None):
+            try:
+                await self._record_firing(brain, rem, outcome, slot, attempt, delivered, send_err)
+                return
+            except OSError:
+                if wait is None:
+                    raise
+                await asyncio.sleep(wait)
+
+    async def _record_firing(self, brain, rem, outcome, slot, attempt, delivered, send_err):
+        """Write what a firing did onto its reminder and set the next time."""
         async with self._io:
             store = self._load(brain)
             rec = self._record(store, rem.get('id'))
@@ -2139,7 +2165,10 @@ class RemindersFeature:
         @router.post('/reminders/clear')
         async def reminders_clear(brain: str = Form('brain')):
             """Clear the history; live reminders stay."""
-            await self._locked(self._clear_history, brain)
+            try:
+                await self._locked(self._clear_history, brain)
+            except store_guard.StoreLocked as exc:
+                return {'ok': False, 'error': str(exc)}
             return {'ok': True}
 
         return router
