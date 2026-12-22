@@ -13,16 +13,15 @@ ANSWER (a `final` event) rather than as an error, so every guard that looked for
 missed it, and so did the last gate before sending."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import asyncio
 import os
 import sys
 import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-signin-'))
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402

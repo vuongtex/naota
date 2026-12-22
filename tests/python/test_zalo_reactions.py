@@ -17,6 +17,7 @@ reacts by itself as the judge decides. Pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import asyncio
 import json
 import os
@@ -26,10 +27,8 @@ import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reactions-')
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import bot_reaction  # noqa: E402
 import chatbot_reply_policy as rp  # noqa: E402

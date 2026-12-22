@@ -17,6 +17,7 @@ most damaging breakage first:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
+import contextlib
 import asyncio
 import hashlib
 import hmac
@@ -30,10 +31,8 @@ import types
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-oa-')
 
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 

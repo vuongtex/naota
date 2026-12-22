@@ -202,15 +202,16 @@ class FakeClient:
     responses = []
 
     def __init__(self, *args, **kwargs):
-        pass
+        self.kwargs = kwargs
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *args):
-        return False
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
 
     async def post(self, url, headers=None, json=None):
+        # Every call consumes the next scripted answer; running out is a test bug (IndexError).
         FakeClient.payloads.append(json)
         return FakeClient.responses.pop(0)
 

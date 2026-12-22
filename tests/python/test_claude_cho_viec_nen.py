@@ -62,40 +62,45 @@ def task(tid, status=None):
 
 
 class Client:
-    """One stream for the whole connection. `script` runs as a task feeding the queue; `on_query` reacts to a query."""
+    """Stands in for ClaudeSDKClient. All messages of the connection go through ONE queue, as in the
+    SDK: the first query starts `script` feeding it, a later query starts `on_query` (if given)."""
 
     def __init__(self, script, on_query=None):
         self.q = asyncio.Queue()
-        self.script, self.on_query = script, on_query
-        self.queries = []
-        self.closed = False
+        self.script = script
+        self.on_query = on_query
+        self.queries, self.closed = [], False
 
-    async def connect(self):
-        pass
+    async def _nothing(self):
+        return None
+
+    connect = interrupt = _nothing
 
     async def query(self, prompt):
+        is_first = not self.queries
         self.queries.append(prompt)
-        if len(self.queries) == 1:
-            asyncio.get_running_loop().create_task(self.script(self.q))
-        elif self.on_query:
-            asyncio.get_running_loop().create_task(self.on_query(self.q, prompt))
-
-    async def interrupt(self):
-        pass
+        if is_first:
+            feeder = self.script(self.q)
+        elif self.on_query is not None:
+            feeder = self.on_query(self.q, prompt)
+        else:
+            return
+        asyncio.ensure_future(feeder)
 
     async def disconnect(self):
         self.closed = True
 
     async def receive_messages(self):
         while True:
-            yield await self.q.get()
+            msg = await self.q.get()
+            yield msg
 
     async def receive_response(self):
-        while True:
-            m = await self.q.get()
-            yield m
-            if isinstance(m, sdk.ResultMessage):
-                return
+        # Stops right after a ResultMessage; what comes later stays queued for the next call.
+        async for msg in self.receive_messages():
+            yield msg
+            if isinstance(msg, sdk.ResultMessage):
+                break
 
 
 async def run_case(client, env=None, limit=3.0):

@@ -11,6 +11,7 @@ captionless photos around).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import asyncio
 import itertools
 import os
@@ -19,10 +20,8 @@ import tempfile
 import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpar-')
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channels  # noqa: E402,F401
 import conversations  # noqa: E402,F401

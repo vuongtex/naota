@@ -25,6 +25,7 @@ that chat counts as a follow-up. Checked here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import asyncio
 import os
 import sqlite3
@@ -35,10 +36,8 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-openq-')
 os.environ.pop('NAOTA_REPLY_POLICY_SHADOW', None)
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_reply_policy as rp  # noqa: E402
 import chatbot_reply_policy_store as st  # noqa: E402

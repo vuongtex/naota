@@ -17,8 +17,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / 'server'
-if str(SERVER) not in sys.path:
-    sys.path.insert(0, str(SERVER))
+_server_dir = str(SERVER)
+if _server_dir not in sys.path:
+    sys.path.insert(0, _server_dir)
 
 import config
 import skill_router
@@ -32,9 +33,10 @@ from lazy_skill_runtime import LazySkillSource
 from memory_index import MemoryIndex
 
 
-def _write(path: Path, text: str):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding='utf-8')
+def _write(target: Path, body: str):
+    # Parent folders are created on the way, as the brain layout is nested.
+    os.makedirs(target.parent, exist_ok=True)
+    target.write_text(body, encoding='utf-8')
 
 
 def _settings(*features):

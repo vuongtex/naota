@@ -15,7 +15,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='quality-state-')
+# The stores below read their folder at import time, so it is set first.
+STATE_FOLDER = tempfile.mkdtemp(prefix='team-quality-state-')
+os.environ['NAOTA_STATE_DIR'] = STATE_FOLDER
 import sessions
 import task_store
 import team_runner

@@ -56,22 +56,31 @@ def test_minify_and_fingerprints_leave_the_loop():
 def test_github_install_count_failure_is_remembered(monkeypatch):
     import github_repos
 
-    calls = []
+    requested = []
 
-    class Boom:
-        def __init__(self, tok):
-            pass
+    class UnreachableGitHub:
+        """Every request fails the way an outage or a dead network does."""
 
-        def get(self, *a, **k):
-            calls.append(1)
+        def __init__(self, token):
+            self.token = token
+
+        def get(self, path, **params):
+            requested.append(path)
             raise github_repos.GitHubError(0, 'down')
 
-    monkeypatch.setattr(github_repos, 'GitHub', Boom)
-    github_repos._INSTALL_CACHE.update(at=0.0, n=-1)
-    assert github_repos._installs('t') == -1
-    assert github_repos._installs('t') == -1
-    assert len(calls) == 1, 'a failed lookup must not be repeated on every status call'
-    github_repos._INSTALL_CACHE.update(at=0.0, n=-1)
+    def forget_cache():
+        github_repos._INSTALL_CACHE.update(at=0.0, n=-1)
+
+    monkeypatch.setattr(github_repos, 'GitHub', UnreachableGitHub)
+    forget_cache()
+    try:
+        answers = [github_repos._installs('tok') for _ in range(2)]
+        assert answers == [-1, -1]
+        assert requested == ['/user/installations'], (
+            'a failed lookup must not be repeated on every status call'
+        )
+    finally:
+        forget_cache()
 
 
 def test_loop_events_reads_only_existing_log_files():

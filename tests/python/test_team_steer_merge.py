@@ -39,11 +39,11 @@ import task_store  # noqa: E402
 import team_store  # noqa: E402
 import team_runner as TR  # noqa: E402
 
-fails = []
-
 # agent key -> (slug, display name); An is the deputy of every team built here.
 TEAM_AGENTS = {'ag_an': ('an', 'An'), 'ag_binh': ('binh', 'Binh')}
 NEW_WORDS = ('teams.leader_role', 'teams.reply.steered', 'teams.reply.merged')
+
+fails = []  # names of the checks that failed, filled by check()
 
 
 def check(name, cond, extra=''):

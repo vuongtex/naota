@@ -19,7 +19,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-fails = []
 TOOLS = Path(ROOT) / 'tools'
 MESSAGE_PAGE = 'GET /teams/{id}/messages (trang tin)'
 TEAM_PAGE = 'GET /teams/{id} (trang nhóm)'
@@ -34,6 +33,7 @@ SQL_CAPS = {
     'POST reaction chat riêng': (60, 20),
     PULSE_PANEL: (45, 0),
 }
+fails = []
 
 
 def check(name, cond, extra=''):
