@@ -1,4 +1,4 @@
-"""Compose one skill body at one checkpoint; the round text comes from improvement_harness2_compose.
+"""Compose one skill body at one checkpoint; the round brief comes from improvement_round_brief.
 
 Everything here is pure: projections, JSON and bytes are checked and nothing else. A projection
 handed in by a caller, or a decision parsed from model output, never grants source authority,
@@ -13,7 +13,7 @@ import hashlib
 import json
 from types import SimpleNamespace
 
-import improvement_harness2_compose as round_text
+import improvement_round_brief as round_brief_text
 from improvement_blobs import MAX_ASSET_BYTES
 # Pure validators and canonical encoders; none of these do I/O.
 from improvement_cases import _fields, _text
@@ -215,7 +215,7 @@ _DOMAIN_GUIDANCE = ' '.join(
 _CONTRACT_MAPPING = ' '.join(
     [
         'This host contract defines the output and the authorized surface.',
-        'In the round text, context/harness means evidence_projection.baseline.content;',
+        'In the round brief, context/harness means evidence_projection.baseline.content;',
         'there is no filesystem or tool access.',
         'INV and DOM mean the execution and domain_process candidate patches.',
         'This is the first and only checkpoint; there are no earlier rounds.',
@@ -268,14 +268,14 @@ def _output_contract() -> dict:
 
 
 def render_compose_input(data):
-    """The model input for one compose round, as text: the checked projection plus the round text."""
+    """The model input for one compose round, as text: the checked projection plus the round brief."""
     projection = _input(data)[0]
     brief = SimpleNamespace(work=_WORK, domain_guidance=_DOMAIN_GUIDANCE)
-    method = round_text.compose_round(brief, 'naota_body', t=1, k=1)
+    method = round_brief_text.round_brief(brief, 'naota_body', checkpoint=1, total=1)
     envelope = {
         'untrusted_data': True,
         'evidence_projection': projection,
-        'upstream_method': method,
+        'round_brief': method,
         'contract_mapping': _CONTRACT_MAPPING,
         'output_contract': _output_contract(),
     }

@@ -10,7 +10,8 @@ Truncated arguments are deliberately NOT closed: running a call cut off mid-stre
 half of what the model meant. Those, and anything else that cannot be repaired, come back as an error
 the tool loop hands to the model instead of running the tool, so the model resends the call.
 """
-# Adapted from Hermes Agent (MIT, Nous Research): agent/message_sanitization.py
+# Raw control characters are tolerated by parsing with strict=False; commas are added only where the
+# parser itself points, and a repaired candidate counts only once json.loads accepts it.
 import json
 import re
 

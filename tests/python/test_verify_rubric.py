@@ -1,5 +1,4 @@
-"""The six quality criteria that every independent check of finished work applies (verify_rubric.py;
-idea referenced from Harness2).
+"""The shared checklist that every independent check of finished work applies (verify_rubric.py).
 
     python tests/run.py verify_rubric        (no network, no model call)
 
@@ -31,12 +30,11 @@ def carries_rubric(text):
 
 def test_criteria_names_and_the_failing_rule():
     assert CRITERION_NAMES == [
-        'Delivery',
-        'Conformance',
-        'Source fidelity',
-        'Internal consistency',
-        'Operational fitness',
-        'Finish',
+        'Asked-for output',
+        'Figures match their sources',
+        'Sums and agreement',
+        'Ready to use',
+        'Nothing left hanging',
     ]
     default_block = VR.block()
     assert carries_rubric(default_block) and default_block.startswith('QUALITY CRITERIA')
@@ -192,7 +190,7 @@ def test_the_kanban_acceptance_checker_sends_the_rubric(tmp_path):
     feature, prompts = kanban_feature(
         brain,
         tmp_path / 'state',
-        '{"pass": false, "missing": "Internal consistency: the parts add up to 11, not 12"}',
+        '{"pass": false, "missing": "Sums and agreement: the parts add up to 11, not 12"}',
     )
     feature._base_cli = lambda *a, **k: object()
     job = {'intent': 'Báo cáo doanh thu tuần', 'metadata': {'acceptance': ['report.md exists']}}
@@ -204,7 +202,7 @@ def test_the_kanban_acceptance_checker_sends_the_rubric(tmp_path):
     assert first.index('ALSO CHECK THE WORK ITSELF') < first.index('WORKER REPORT')
     assert 'in the language of the goal' in first, 'missing is shown to the owner on the card'
     assert VR.CUT_NOTE not in first
-    assert (passed, how) == (False, 'ai') and 'Internal consistency' in why
+    assert (passed, how) == (False, 'ai') and 'Sums and agreement' in why
 
     prompts.clear()
     oversized_report = '| kênh | doanh thu |\n' + '| online | 1.000.000 |\n' * 600
@@ -254,7 +252,7 @@ def test_the_loop_verify_run_sends_the_rubric(tmp_path, mode, note):
     # First the round's answer (with a sum that is off), then the verifier's verdict on it.
     scripted_answers = [
         'Doanh thu tuần 12.000.000, gồm 5.000.000 và 6.000.000.',
-        '{"pass": false, "reason": "Internal consistency: 5 + 6 = 11, not 12"}',
+        '{"pass": false, "reason": "Sums and agreement: 5 + 6 = 11, not 12"}',
     ]
 
     class ScriptedCli:
@@ -285,4 +283,4 @@ def test_the_loop_verify_run_sends_the_rubric(tmp_path, mode, note):
     assert cli_roles[1] == (VR.LOOP_VERIFIER_ROLE, True)
     assert carries_rubric(verify_prompt) and 'Doanh thu tuần 12.000.000' in verify_prompt
     assert 'invents no number' in verify_prompt and note in verify_prompt
-    assert not outcome.get('ok') and 'Internal consistency' in (outcome.get('verify') or '')
+    assert not outcome.get('ok') and 'Sums and agreement' in (outcome.get('verify') or '')

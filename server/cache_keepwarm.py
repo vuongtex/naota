@@ -1,8 +1,5 @@
 """Optional pings that keep a Claude Code chat's prompt cache alive through a short break.
 
-Where the idea comes from: OpenMausBot, which took it from Cache Tax (MIT, Karan Bansal,
-github.com/karanb192/claude-code-mods).
-
 The problem it solves. On a Pro or Max plan, Claude Code holds a chat's prompt cache for one hour.
 Someone who comes back after 70 minutes pays for the whole prefix again on their next message:
 system prompt, tool list and every earlier turn, which on a long chat is tens of thousands of plan

@@ -147,7 +147,7 @@ _INTERNAL_MARKERS = re.compile(
 )
 _CONTROL_CHARS = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
 # Characters that render as nothing. A model reads them while the owner looking at the inbox sees
-# nothing, which makes them a hiding place for instructions (idea from ECC's security guide). The
+# nothing, which makes them a hiding place for instructions. The
 # set: zero-width characters, direction marks and overrides (they reorder what the owner sees), BOM,
 # soft hyphen, Hangul fillers, interlinear annotation, the U+E0000 tag block (hides a whole ASCII
 # sentence) and variation selectors used to tuck bytes behind an emoji. A single U+FE0E/U+FE0F is

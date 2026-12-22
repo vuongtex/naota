@@ -1,7 +1,7 @@
 """Checks for RecipeSnapshot, the private on-disk projection of improvement recipes.
 
 Every case opens a fresh snapshot under a throwaway owner root and looks at three things: what it
-writes, what it hands back and what it refuses, including when the vendored Library underneath
+writes, what it hands back and what it refuses, including when the experience shelf underneath
 is made to misbehave on purpose.
 """
 
@@ -28,7 +28,7 @@ snapshot_module = (
     else None
 )
 
-VENDOR_VERBS = ('add', 'rebuild_index', 'tree_of', 'retain', 'forget')
+VENDOR_VERBS = ('store', 'write_index', 'entry_files', 'keep_only', 'drop')
 VERDICTS = ('helped', 'hurt', 'no_observed_effect', 'confounded', 'untested')
 PUBLISHED_KEYS = (
     'snapshot_hash',
@@ -109,7 +109,7 @@ def refused_inputs():
 class RecipeSnapshotBehaviour(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(
-            snapshot_module, msg='The actual Library private snapshot is not implemented'
+            snapshot_module, msg='The actual experience-shelf private snapshot is not implemented'
         )
         self.store = snapshot_module.RecipeSnapshot(**identity_kwargs())
         self.addCleanup(self.store.close)
@@ -123,8 +123,8 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
         return self.store._library
 
     def vendor_trap(self, verb, message):
-        """Patch a Library verb so that reaching it fails the test loudly."""
-        return patch.object(snapshot_module.Library, verb, side_effect=AssertionError(message))
+        """Patch an ExperienceShelf verb so that reaching it fails the test loudly."""
+        return patch.object(snapshot_module.ExperienceShelf, verb, side_effect=AssertionError(message))
 
     def refuses(self, call, error=RuntimeError):
         with self.assertRaises(error):
@@ -176,12 +176,12 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
 
         narrowed = self.store.replace(trio[1:2])
         self.assertEqual([entry['recipe_id'] for entry in narrowed['entries']], ['recipe_1'])
-        self.assertEqual(len(self.vendor().entries()), 1)
+        self.assertEqual(len(self.vendor().entry_names()), 1)
 
         cleared = self.store.replace([])
         self.assertEqual(cleared['entries'], [])
-        self.assertEqual(self.vendor().entries(), [])
-        self.assertIsNone(self.vendor().context_dir())
+        self.assertEqual(self.vendor().entry_names(), [])
+        self.assertIsNone(self.vendor().improver_dir())
         self.assertIn('empty', cleared['index_text'])
         self.assertEqual(cleared, self.store.read())
 
@@ -243,7 +243,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     def test_colliding_generated_names_stop_before_the_vendor_runs(self):
         baseline = self.publish(1)
         one_name = patch.object(snapshot_module, '_name', return_value='a' * 32)
-        with one_name, self.vendor_trap('retain', 'vendor reached'):
+        with one_name, self.vendor_trap('keep_only', 'vendor reached'):
             self.assertRaises(ValueError, self.publish, 2, 3)
         self.assertEqual(self.store.read(), baseline)
 
@@ -260,13 +260,13 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
             with self.subTest(changed=change), self.assertRaises((ValueError, TypeError)):
                 snapshot_module.RecipeSnapshot(**{**base, **change})
 
-    # the vendored Library underneath
+    # the experience shelf underneath
 
     def test_the_real_library_verbs_are_all_exercised(self):
         seen = set()
 
         def recorder_for(verb):
-            genuine = getattr(snapshot_module.Library, verb)
+            genuine = getattr(snapshot_module.ExperienceShelf, verb)
 
             def recorder(library, *args, **kwargs):
                 seen.add(verb)
@@ -275,7 +275,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
             return recorder
 
         for verb in VENDOR_VERBS:
-            spy = patch.object(snapshot_module.Library, verb, recorder_for(verb))
+            spy = patch.object(snapshot_module.ExperienceShelf, verb, recorder_for(verb))
             spy.start()
             self.addCleanup(spy.stop)
         self.publish(1, 2, 3)
@@ -284,50 +284,50 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
         self.assertEqual(seen, set(VENDOR_VERBS))
 
     def test_library_rejects_grader_markers_and_ignores_empty_experience(self):
-        from improvement_harness2_context import GRADER_VERDICT_MARKERS
+        from improvement_verdict_guard import VERDICT_MARKERS
 
         snapshot_before = self.store.read()
         entry_name = snapshot_module._name(make_recipe())
         skill = f'procedures/recipe-{entry_name}/SKILL.md'
         library = self.vendor()
-        for marker in GRADER_VERDICT_MARKERS:
+        for marker in VERDICT_MARKERS:
             with self.subTest(marker=marker), self.assertRaises(ValueError):
-                library.add(
+                library.store(
                     entry_name,
                     {skill: marker},
                     experience={'cue': 'cue', 'lesson': 'lesson', 'evidence': 'evidence'},
                 )
         # Nothing to record means add() returns without touching anything.
         for nothing in ('NO_ENTRY', {}):
-            self.assertIsNone(library.add(entry_name, {skill: 'plain'}, experience=nothing))
+            self.assertIsNone(library.store(entry_name, {skill: 'plain'}, experience=nothing))
         self.assertEqual(self.store.read(), snapshot_before)
-        self.assertEqual(library.entries(), [])
+        self.assertEqual(library.entry_names(), [])
 
     def test_vendor_failing_after_it_wrote_kills_the_snapshot(self):
         self.publish(1)
-        genuine_add = snapshot_module.Library.add
+        genuine_add = snapshot_module.ExperienceShelf.store
 
         def add_and_break(library, *args, **kwargs):
             genuine_add(library, *args, **kwargs)
             raise OSError('the vendor wrote, then the test broke it')
 
-        with patch.object(snapshot_module.Library, 'add', add_and_break):
+        with patch.object(snapshot_module.ExperienceShelf, 'store', add_and_break):
             self.assertRaises(OSError, self.publish, 2)
         self.assertEqual(self.store._entries, [])
         self.assert_dead()
 
     def test_index_changing_under_a_read_is_never_published(self):
         self.publish(1)
-        index_path = self.vendor().index
+        index_path = self.vendor().index_path
         self.addCleanup(index_path.write_bytes, index_path.read_bytes())
-        genuine_tree_of = snapshot_module.Library.tree_of
+        genuine_tree_of = snapshot_module.ExperienceShelf.entry_files
 
         def tree_of_and_scribble(library, *args, **kwargs):
             tree = genuine_tree_of(library, *args, **kwargs)
             index_path.write_text('unexpected index mutation', encoding='utf-8')
             return tree
 
-        with patch.object(snapshot_module.Library, 'tree_of', tree_of_and_scribble):
+        with patch.object(snapshot_module.ExperienceShelf, 'entry_files', tree_of_and_scribble):
             self.refuses(self.store.read)
         self.assertEqual(self.store._entries, [])
 
@@ -338,7 +338,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
         genuine_rmtree = snapshot_module.shutil.rmtree
 
         def rmtree_ignoring_quiet_calls(path, *args, **kwargs):
-            # Library.forget passes ignore_errors=True; exactly those calls now do nothing.
+            # ExperienceShelf.drop passes ignore_errors=True; exactly those calls now do nothing.
             if not kwargs.get('ignore_errors'):
                 return genuine_rmtree(path, *args, **kwargs)
             return None
@@ -359,22 +359,22 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     # tampering with files on disk
 
     def test_tree_reader_rejects_bytes_that_are_not_utf8(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         self.publish(1)
         skill_md = next(self.store._root.rglob('SKILL.md'))
         self.addCleanup(skill_md.write_bytes, skill_md.read_bytes())
         skill_md.write_bytes(b'\xff')
-        folder = self.vendor().entry_dir(snapshot_module._name(make_recipe()))
+        folder = self.vendor().entry_path(snapshot_module._name(make_recipe()))
         self.assertRaises(
-            UnicodeDecodeError, harness_tree.read_tree, snapshot_module._SURFACE, folder / 'harness'
+            UnicodeDecodeError, harness_tree.load_files, snapshot_module._SURFACE, folder / 'harness'
         )
 
     def test_edited_skill_file_poisons_before_the_vendor_is_called(self):
         self.publish(1)
         skill_md = next(self.store._root.rglob('SKILL.md'))
         skill_md.write_text('unexpected mutation', encoding='utf-8')
-        with self.vendor_trap('add', 'must reject before vendor'), self.assertRaises(RuntimeError):
+        with self.vendor_trap('store', 'must reject before vendor'), self.assertRaises(RuntimeError):
             self.publish(2)
         self.refuses(self.store.read)
         # Closing is refused as well until the original bytes are restored.
@@ -451,7 +451,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
 
     def test_half_finished_close_keeps_the_rest_and_can_be_retried(self):
         self.publish(1)
-        index_path = self.vendor().index
+        index_path = self.vendor().index_path
         saved = index_path.read_bytes()
 
         def drop_index_then_fail(folder):
@@ -472,7 +472,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     def test_close_waits_for_a_replace_already_inside_the_vendor(self):
         entered, release, closed = (threading.Event() for _ in range(3))
         results, failures = [], []
-        genuine_add = snapshot_module.Library.add
+        genuine_add = snapshot_module.ExperienceShelf.store
 
         def blocking_add(library, *args, **kwargs):
             entered.set()
@@ -502,7 +502,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
             # The close has to queue behind the replace instead of cutting in.
             self.assertFalse(closed.wait(0.1))
 
-        with patch.object(snapshot_module.Library, 'add', blocking_add):
+        with patch.object(snapshot_module.ExperienceShelf, 'store', blocking_add):
             try:
                 race_close_against_replace()
             finally:
@@ -539,7 +539,7 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
                 escape.symlink_to(outside_dir, target_is_directory=True)
                 remove_link = escape.unlink
             try:
-                with self.vendor_trap('retain', 'vendor reached'), self.assertRaises(RuntimeError):
+                with self.vendor_trap('keep_only', 'vendor reached'), self.assertRaises(RuntimeError):
                     self.store.replace([])
                 self.refuses(self.store.close)
                 # Had the link been followed, this file would be gone.
@@ -555,24 +555,24 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     def test_posix_symlink_out_of_the_root_is_refused(self):
         self.assert_link_is_not_followed(junction=False)
 
-    # the Library itself, on a fixed sample (expected text was produced by the earlier code)
+    # the shelf itself, on a fixed sample (expected text was produced by the earlier code)
 
     def test_library_writes_the_same_files_for_the_sample_dataset(self):
-        import improvement_harness2_tree as harness_tree
-        import improvement_harness2_library as library
+        import improvement_surface_tree as harness_tree
+        import improvement_experience_library as library
 
         dash = '\u2014'
-        surface = harness_tree.SurfaceSpec(
-            name='sample',
-            always_on=('AGENTS.md',),
-            skill_dir='skills',
-            plugin_dir='plugins',
-            hooks_file='hooks.json',
+        surface = harness_tree.EditableLayout(
+            label='sample',
+            pinned_files=('AGENTS.md',),
+            skills_root='skills',
+            plugins_root='plugins',
+            hooks_path='hooks.json',
         )
         holder = tempfile.TemporaryDirectory(prefix='library-sample-')
         self.addCleanup(holder.cleanup)
         root = Path(holder.name)
-        shelf = library.Library(root, 'Kế toán / Thuế', surface)
+        shelf = library.ExperienceShelf(root, 'Kế toán / Thuế', surface)
         tree = {
             'AGENTS.md': 'Always\n',
             'skills/check/SKILL.md': 'Step one.\r\nStep two.\n',
@@ -588,18 +588,18 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
             'confidence': 'medium',
             'edits': ' Added a recount step. ',
         }
-        first = shelf.add(
+        first = shelf.store(
             'alpha/one', tree, why=' Fewer misses. ', label='cand-2', run_id='r7', experience=lesson
         )
         short = dict(cue='c', lesson='l', evidence='e')
-        second = shelf.add('beta', {'skills/a/SKILL.md': 'A'}, experience=short)
+        second = shelf.store('beta', {'skills/a/SKILL.md': 'A'}, experience=short)
         blank_cue = dict(cue=' ', lesson='l', evidence='e')
-        self.assertIsNone(shelf.add('gamma', {'skills/a/SKILL.md': 'A'}, experience=blank_cue))
+        self.assertIsNone(shelf.store('gamma', {'skills/a/SKILL.md': 'A'}, experience=blank_cue))
         self.assertEqual(first.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/alpha__one')
         self.assertEqual(second.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/beta')
-        self.assertEqual(shelf.entries(), ['alpha__one', 'beta'])
+        self.assertEqual(shelf.entry_names(), ['alpha__one', 'beta'])
         kept_tree = {key: value for key, value in tree.items() if key != 'notes.txt'}
-        self.assertEqual(shelf.tree_of('alpha/one'), kept_tree)
+        self.assertEqual(shelf.entry_files('alpha/one'), kept_tree)
 
         census = '1 skills, 1 scripts, 1 hooks, 1 plugins; 7 always-on chars'
         self.assertEqual(
@@ -634,33 +634,33 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
             f'- harness: `harnesses/beta/harness/` {dash} 1 skills; 0 always-on chars\n'
             '- why:     `harnesses/beta/EXPERIENCE.md`\n- cue:     c\n'
         )
-        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + alpha + beta)
-        shelf.retain(['beta'])
-        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + beta)
-        shelf.forget(['beta', 'missing'])
+        self.assertEqual(shelf.index_path.read_text(encoding='utf-8'), head + alpha + beta)
+        shelf.keep_only(['beta'])
+        self.assertEqual(shelf.index_path.read_text(encoding='utf-8'), head + beta)
+        shelf.drop(['beta', 'missing'])
         empty = f'_(empty {dash} this is the first task in this domain)_'
-        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + empty)
-        self.assertIsNone(shelf.context_dir())
+        self.assertEqual(shelf.index_path.read_text(encoding='utf-8'), head + empty)
+        self.assertIsNone(shelf.improver_dir())
 
 
 def sample_surface(**changes):
     """A small surface with skills, sub-agents, scripts, one plugin folder and a hooks file."""
-    import improvement_harness2_tree as harness_tree
+    import improvement_surface_tree as harness_tree
 
     fields = dict(
-        name='sample',
-        always_on=('AGENTS.md', 'docs/RULES.md'),
-        skill_dir='skills',
-        plugin_dir='plugins',
-        hooks_file='hooks.json',
-        stubs=(('skills/README.md', 'stub skills\n'),),
+        label='sample',
+        pinned_files=('AGENTS.md', 'docs/RULES.md'),
+        skills_root='skills',
+        plugins_root='plugins',
+        hooks_path='hooks.json',
+        readme_stubs=(('skills/README.md', 'stub skills\n'),),
     )
     fields.update(changes)
-    return harness_tree.SurfaceSpec(**fields)
+    return harness_tree.EditableLayout(**fields)
 
 
 class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
-    """The tree and marker modules under the Library, pinned by behaviour (they had hash pins)."""
+    """The tree and marker modules under the shelf, pinned by behaviour (they had hash pins)."""
 
     def folder(self):
         holder = tempfile.TemporaryDirectory(prefix='harness-tree-')
@@ -668,7 +668,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         return Path(holder.name)
 
     def test_paths_are_cleaned_and_escapes_refused(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         for raw, clean in (
             (' ./a\\b/ ', 'a/b'),
@@ -677,16 +677,16 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
             ('a//b', 'a//b'),
             ('', ''),
         ):
-            self.assertEqual(harness_tree.normalize_rel(raw), clean, raw)
+            self.assertEqual(harness_tree.clean_relpath(raw), clean, raw)
         for raw in ('/etc/x', '\\x', 'a/../b', '..', 'a\\..\\b'):
-            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'escapes the harness'):
-                harness_tree.normalize_rel(raw)
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'leaves the editable layout'):
+                harness_tree.clean_relpath(raw)
 
     def test_surface_membership_for_each_path_shape(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         full = sample_surface()
-        bare = sample_surface(plugin_dir=None, hooks_file=None, skill_dir='.claude/skills')
+        bare = sample_surface(plugins_root=None, hooks_path=None, skills_root='.claude/skills')
         cases = {
             'AGENTS.md': (True, True),
             'docs/RULES.md': (True, True),
@@ -717,11 +717,11 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         }
         for rel, (in_full, in_bare) in cases.items():
             with self.subTest(rel=rel):
-                self.assertIs(harness_tree.is_allowed(full, rel), in_full)
-                self.assertIs(harness_tree.is_allowed(bare, rel), in_bare)
+                self.assertIs(harness_tree.on_layout(full, rel), in_full)
+                self.assertIs(harness_tree.on_layout(bare, rel), in_bare)
 
     def test_reading_a_folder_keeps_surface_files_and_reports_the_rest(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         surface = sample_surface()
         folder = self.folder()
@@ -738,7 +738,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
             (folder / rel).write_bytes(data)
         rejected = []
-        tree = harness_tree.read_tree(surface, folder, rejected=rejected)
+        tree = harness_tree.load_files(surface, folder, skipped=rejected)
         self.assertEqual(
             tree,
             {
@@ -749,11 +749,11 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
         )
         self.assertEqual(list(tree), sorted(tree))
         self.assertEqual(rejected, ['notes.txt', 'skills/a/extra.md'])
-        self.assertEqual(harness_tree.read_tree(surface, folder), tree)
-        self.assertEqual(harness_tree.read_tree(surface, folder / 'missing'), {})
+        self.assertEqual(harness_tree.load_files(surface, folder), tree)
+        self.assertEqual(harness_tree.load_files(surface, folder / 'missing'), {})
 
     def test_writing_replaces_the_surface_and_leaves_other_files(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         surface = sample_surface()
         folder = self.folder()
@@ -766,7 +766,7 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
             (folder / rel).write_text(text, encoding='utf-8')
         tree = {'AGENTS.md': 'a\r\nb\n', './skills/new/SKILL.md': 'n\n'}
-        self.assertEqual(harness_tree.write_tree(surface, tree, folder), folder)
+        self.assertEqual(harness_tree.save_files(surface, tree, folder), folder)
         # A stub in a subfolder is matched by its native relative path, so on Windows the edited
         # stub survives while on POSIX it is cleared and written back fresh.
         stub_after = b'edited stub' if os.sep == '\\' else b'stub skills\n'
@@ -786,28 +786,28 @@ class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
             },
         )
         bare = self.folder()
-        harness_tree.write_tree(surface, {'docs/RULES.md': 'r'}, bare, stubs=False)
+        harness_tree.save_files(surface, {'docs/RULES.md': 'r'}, bare, with_stubs=False)
         written = sorted(p.relative_to(bare).as_posix() for p in bare.rglob('*') if p.is_file())
         self.assertEqual(written, ['AGENTS.md', 'docs/RULES.md'])
-        with self.assertRaisesRegex(ValueError, 'escapes the harness'):
-            harness_tree.write_tree(surface, {'../out.md': 'x'}, self.folder())
+        with self.assertRaisesRegex(ValueError, 'leaves the editable layout'):
+            harness_tree.save_files(surface, {'../out.md': 'x'}, self.folder())
 
     def test_always_on_text_joins_in_surface_order(self):
-        import improvement_harness2_tree as harness_tree
+        import improvement_surface_tree as harness_tree
 
         surface = sample_surface()
         tree = {'docs/RULES.md': 'R', 'AGENTS.md': 'A', 'x': 'X'}
-        self.assertEqual(harness_tree.always_on_text(surface, tree), 'A\n\nR')
-        self.assertEqual(harness_tree.always_on_text(surface, {}), '\n\n')
+        self.assertEqual(harness_tree.pinned_text(surface, tree), 'A\n\nR')
+        self.assertEqual(harness_tree.pinned_text(surface, {}), '\n\n')
 
     def test_grader_markers_are_caught_by_name_and_by_text_body(self):
-        from improvement_harness2_context import (
-            GRADER_VERDICT_MARKERS,
-            assert_tree_has_no_grader_verdicts as check,
+        from improvement_verdict_guard import (
+            VERDICT_MARKERS,
+            refuse_grader_verdicts as check,
         )
 
         self.assertEqual(
-            GRADER_VERDICT_MARKERS,
+            VERDICT_MARKERS,
             (
                 'deterministic_eval_summary',
                 'deterministic_eval_result',

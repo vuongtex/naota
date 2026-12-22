@@ -1274,7 +1274,7 @@ class TaskStore:
         answer attaches to the exact place that stopped and not to the whole job.
 
         Each question is a `{q, asked_at, progress}` entry; `answer` fills in its `a` and the next run reads
-        the whole log (the `ask_user` idea of OpenMuse). `progress` is the head of the stopped run's report,
+        the whole log. `progress` is the head of the stopped run's report,
         so the next run knows what was already done. Before this, Retry reran the job from scratch without
         the answer and it asked the same thing again."""
         job = self.get_task(task_id)

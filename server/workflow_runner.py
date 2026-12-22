@@ -272,7 +272,7 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
         checker_name, checker_body, checker_model, checker_provider = agent_sysprompt(
             node.verify_agent, 'workflow')
         await emit('step_verify', agent=checker_name, attempt=attempt)
-        # The six criteria are in verify_rubric.py.
+        # The shared checklist is in verify_rubric.py.
         check_system, check_prompt = verify_rubric.step_verifier(checker_body, prompt, output)
         checker = mk(check_system, checker_model, checker_provider,
                      **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
@@ -333,7 +333,7 @@ def _owner_rule_note() -> str:
     )
 
 
-# Learning while working (idea referenced from Harness2, github.com/google-research/harness2): a lesson names the
+# Learning while working: a lesson names the
 # situation, the action and what THIS run showed. `lesson_format` drops a line with no evidence,
 # and the rule says so out loud: a model that knows guesses are thrown away stops guessing.
 _LESSON_RULE = (

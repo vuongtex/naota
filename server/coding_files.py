@@ -5,14 +5,12 @@ Why this module exists
 The API engines (OpenRouter, OpenAI, Anthropic API, Gemini...) once had only three file tools:
 read a whole file, overwrite a whole file, list a folder. Changing ONE line of a 2,000 line file
 meant sending all 2,000 lines back: slow, expensive, and code the model was not looking at often
-went missing. Claude Code, Codex and Hermes Agent all offer "replace this passage with that one",
-which is the main reason their edits land precisely.
+went missing. The CLI engines already edit by "replace this passage with that one", which is why
+their edits land precisely, so NAOTA gives the API engines the same kind of tool.
 
-The ideas come from Hermes Agent (github.com/NousResearch/hermes-agent, MIT licence): a ladder of
-fuzzy matching strategies (`tools/fuzzy_match.py`), numbered reads and errors the model can learn
-from (`tools/file_tools.py`), reporting only the errors an edit introduced
-(`tools/file_operations_lint.py`) and refusing to overwrite an unread file
-(`tools/file_tools_write_guards.py`). The code here is Naota's own.
+What NAOTA builds on top of that: old_string is matched by a short list of forgiving rules (see
+"forgiving match" below), reads come back numbered and errors say what to do next, an edit reports
+only the syntax errors it introduced, and a file the model never read cannot be overwritten.
 
 Nothing in here knows about the hub, permissions or safe paths: every path it receives has already
 been approved by `mcp_hub._safe_path`. That keeps the module testable against a temp folder, with
@@ -33,7 +31,7 @@ import winproc  # child processes run without a console window on Windows
 Span = Tuple[int, int]
 
 # ----- paged reading -----
-# A page holds at most 2000 lines (as in Hermes) and 50,000 characters. Hermes allows 100,000, but
+# A page holds at most 2000 lines and 50,000 characters. A bigger page would not survive:
 # Naota's tool loop trims every result of a Coding session to `engine.CAT_KET_QUA_CODING` (60,000)
 # and would cut a longer page in its middle. A 50,000 page arrives whole; the model pages on with
 # `offset`.
@@ -191,207 +189,241 @@ def _strip_line_numbers(pasted: str) -> str:
     return '\n'.join(_NUMBERED_LINE.sub('', row, count=1) if row.strip() else row for row in rows)
 
 
-# ----- fuzzy matching -----
-# The model types old_string from memory or from a read, and slips where people do not look:
-# indentation, trailing spaces, curly quotes, a "\n" escaped twice. A ladder of strategies from
-# strict to loose recovers nearly all of these without guessing. The FIRST strategy with a result
-# wins, so an exact match always takes precedence.
-# (Written as escapes on purpose: the source itself must not contain these dash characters.)
-_LOOKALIKES = {
-    '\u201c': '"',
-    '\u201d': '"',
-    '\u2018': "'",
-    '\u2019': "'",
-    '\u2014': '--',
-    '\u2013': '-',
-    '\u2026': '...',
-    '\u00a0': ' ',
-    '\u2212': '-',
-    '\u2002': ' ',
-    '\u2003': ' ',
-    '\u2009': ' ',
-    '\u202f': ' ',
-    '\u3000': ' ',
-}
-_UNICODE_TABLE = str.maketrans(_LOOKALIKES)
+# ----- forgiving match for old_string -----
+# old_string comes from the model's memory of a read, so it is often right in content and wrong in
+# the details a reader skims past: indentation, stray spaces, typographic quotes, a doubly escaped
+# newline. NAOTA tries a fixed list of rules, strictest first, and keeps the first rule that finds
+# anything. Rules come in four kinds:
+#   verbatim   - the text as typed;
+#   spacing    - line by line, after evening out blanks;
+#   characters - after undoing escapes, outer blanks or typographic characters;
+#   likeness   - the closest window by difflib score, never safe enough for replace_all.
 
-# The two similarity strategies run only on files of reasonable length: they compare every window
-# of lines with SequenceMatcher, so the cost grows with file lines times old_string lines.
-_FUZZY_MAX_LINES = 20_000
+# Typographic characters folded to the ASCII a model would type, grouped by what they become.
+# Written as escapes because the source file itself must stay free of long dashes.
+_FOLDS_BY_TARGET = (
+    ('"', '\u201c\u201d'),
+    ("'", '\u2018\u2019'),
+    ('-', '\u2013\u2212'),
+    ('--', '\u2014'),
+    ('...', '\u2026'),
+    (' ', '\u00a0\u2002\u2003\u2009\u202f\u3000'),
+)
+_FOLD_TABLE = str.maketrans(
+    {char: target for target, sources in _FOLDS_BY_TARGET for char in sources}
+)
 
 
-def _plain_unicode(text: str) -> str:
-    return text.translate(_UNICODE_TABLE)
+class _LikenessPolicy:
+    """Score bars for the likeness rules, kept together so they read as one decision."""
+
+    # Above this many file lines the likeness rules are skipped: they score every window with
+    # SequenceMatcher, which costs file lines times pattern lines.
+    max_file_lines = 20_000
+    # An anchored block found once only needs a middle that is half alike; when the anchors occur
+    # several times the middle must be clearly alike to pick among them.
+    single_anchor_bar = 0.50
+    shared_anchor_bar = 0.70
+    # One line of old_string counts as the same file line from this score up.
+    line_bar = 0.80
+
+    @classmethod
+    def anchor_bar(cls, candidates: int) -> float:
+        return cls.single_anchor_bar if candidates == 1 else cls.shared_anchor_bar
 
 
-def _folded_and_trimmed(row: str) -> str:
-    return _plain_unicode(row).strip()
+def _fold(text: str) -> str:
+    return text.translate(_FOLD_TABLE)
+
+
+def _score(left: str, right: str) -> float:
+    return difflib.SequenceMatcher(None, left, right).ratio()
 
 
 def _pattern_lines(pattern: str) -> List[str]:
-    rows = pattern.split('\n')
-    if len(rows) > 1 and not rows[-1]:
-        rows.pop()
-    return rows
+    """old_string as lines, ignoring the empty piece a closing newline leaves behind."""
+    pieces = pattern.split('\n')
+    return pieces[:-1] if len(pieces) > 1 and pieces[-1] == '' else pieces
 
 
-def _line_starts(rows: List[str]) -> List[int]:
-    """Character offset where each line starts, plus one past the end."""
-    starts = [0]
-    for row in rows:
-        starts.append(starts[-1] + len(row) + 1)
-    return starts
+class _FileLines:
+    """The file split into lines, able to turn a run of lines back into a character span."""
 
+    def __init__(self, text: str):
+        self.rows = text.split('\n')
+        self._offsets: Optional[List[int]] = None
 
-def _window_span(starts: List[int], first: int, count: int) -> Span:
-    """Character span of lines [first, first+count), without the final newline."""
-    begin = starts[first]
-    return begin, max(begin, starts[first + count] - 1)
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def span(self, first: int, count: int) -> Span:
+        """Characters covered by `count` lines from `first`, leaving out the newline after them."""
+        if self._offsets is None:
+            offsets, position = [], 0
+            for row in self.rows:
+                offsets.append(position)
+                position += len(row) + 1
+            offsets.append(position)
+            self._offsets = offsets
+        begin = self._offsets[first]
+        return begin, max(begin, self._offsets[first + count] - 1)
+
+    def windows(self, width: int, accepts: Callable[[int], bool]) -> List[Span]:
+        """Walk the file top down; an accepted window is consumed whole so matches never overlap."""
+        found: List[Span] = []
+        top = 0
+        while top + width <= len(self.rows):
+            if accepts(top):
+                found.append(self.span(top, width))
+                top += width
+            else:
+                top += 1
+        return found
 
 
 def _exact(content: str, needle: str) -> List[Span]:
-    spans: List[Span] = []
-    at = content.find(needle) if needle else -1
-    while at >= 0:
-        end = at + len(needle)
-        spans.append((at, end))
-        at = content.find(needle, end)
-    return spans
-
-
-def _scan_windows(rows: List[str], width: int, fits: Callable[[int], bool]) -> List[Span]:
-    """Slide a window of `width` lines; a matching window is taken and skipped over whole."""
-    starts = _line_starts(rows)
-    spans: List[Span] = []
-    index = 0
-    last_start = len(rows) - width
-    while index <= last_start:
-        hit = fits(index)
-        if hit:
-            spans.append(_window_span(starts, index, width))
-        index += width if hit else 1
-    return spans
-
-
-def _by_lines(content: str, pattern: str, normalize) -> List[Span]:
-    rows = content.split('\n')
-    wanted = [normalize(row) for row in _pattern_lines(pattern)]
-    width = len(wanted)
-    if not width or width > len(rows):
+    """Every non-overlapping verbatim occurrence, left to right."""
+    if not needle:
         return []
-    seen = [normalize(row) for row in rows]
-    return _scan_windows(rows, width, lambda i: seen[i : i + width] == wanted)
+    found: List[Span] = []
+    cursor = 0
+    while True:
+        at = content.find(needle, cursor)
+        if at < 0:
+            return found
+        cursor = at + len(needle)
+        found.append((at, cursor))
 
 
-def _trimmed_lines(content, pattern):
-    return _by_lines(content, pattern, str.strip)
+def _lines_equal_after(normalise: Callable[[str], str]):
+    """A rule that compares the file and old_string line by line once `normalise` has run on both."""
+
+    def rule(content: str, pattern: str) -> List[Span]:
+        lines = _FileLines(content)
+        target = [normalise(row) for row in _pattern_lines(pattern)]
+        width = len(target)
+        if width == 0 or width > len(lines):
+            return []
+        cleaned = [normalise(row) for row in lines.rows]
+        return lines.windows(width, lambda top: cleaned[top : top + width] == target)
+
+    return rule
 
 
-def _collapsed_spaces(content, pattern):
-    return _by_lines(content, pattern, lambda row: ' '.join(row.split()))
+_trimmed_rule = _lines_equal_after(str.strip)
+
+# Undone in this order, so a literal backslash-n becomes a newline before quotes are touched.
+_ESCAPE_UNDO = (('\\n', '\n'), ('\\t', '\t'), ('\\"', '"'), ("\\'", "'"))
 
 
-def _loose_indent(content, pattern):
-    return _by_lines(content, pattern, str.lstrip)
-
-
-def _double_escaped(content, pattern):
-    # Only when old_string has NO real newline but does contain a literal "\n" or "\t": the sign of
-    # a double escape. Real newlines plus a literal "\n" is genuine source code; leave it alone.
-    if '\n' in pattern or ('\\n' not in pattern and '\\t' not in pattern):
+def _escape_rule(content: str, pattern: str) -> List[Span]:
+    # A doubly escaped old_string arrives as ONE line holding a literal "\n" or "\t". When it has a
+    # real newline too, the backslashes are part of the code and must stay as typed.
+    has_literal_escape = '\\n' in pattern or '\\t' in pattern
+    if '\n' in pattern or not has_literal_escape:
         return []
-    decoded = pattern
-    for escaped, plain in (('\\n', '\n'), ('\\t', '\t'), ('\\"', '"'), ("\\'", "'")):
-        decoded = decoded.replace(escaped, plain)
-    return _exact(content, decoded) or _trimmed_lines(content, decoded)
+    unescaped = pattern
+    for literal, char in _ESCAPE_UNDO:
+        unescaped = unescaped.replace(literal, char)
+    return _exact(content, unescaped) or _trimmed_rule(content, unescaped)
 
 
-def _outer_whitespace(content, pattern):
-    core = pattern.strip()
-    return _exact(content, core) if core and core != pattern else []
-
-
-def _unicode_folded(content, pattern):
-    nothing_to_fold = _plain_unicode(content) == content and _plain_unicode(pattern) == pattern
-    # Compared line by line after folding: a replacement may change the length ("…" becomes "..."),
-    # so character offsets in the folded text are useless, while lines still pair up one to one.
-    return [] if nothing_to_fold else _by_lines(content, pattern, _folded_and_trimmed)
-
-
-def _similarity(a: str, b: str) -> float:
-    return difflib.SequenceMatcher(None, a, b).ratio()
-
-
-def _anchored_block(content, pattern):
-    rows = content.split('\n')
-    wanted = _pattern_lines(pattern)
-    width = len(wanted)
-    if width < 3 or width > len(rows) or len(rows) > _FUZZY_MAX_LINES:
+def _outer_blank_rule(content: str, pattern: str) -> List[Span]:
+    inner = pattern.strip()
+    if not inner or inner == pattern:
         return []
-    head, tail = wanted[0].strip(), wanted[-1].strip()
-    if not head or not tail:
-        return []
-    middle = '\n'.join(row.strip() for row in wanted[1:-1])
-    candidates = []
-    for index in range(len(rows) - width + 1):
-        if rows[index].strip() == head and rows[index + width - 1].strip() == tail:
-            inner = '\n'.join(row.strip() for row in rows[index + 1 : index + width - 1])
-            candidates.append((index, _similarity(middle, inner)))
-    if not candidates:
-        return []
-    # A lone candidate only has to be half alike; among several, the bar is higher.
-    bar = 0.50 if len(candidates) == 1 else 0.70
-    starts = _line_starts(rows)
-    return [_window_span(starts, index, width) for index, score in candidates if score >= bar]
+    return _exact(content, inner)
 
 
-def _close_context(content, pattern):
-    rows = content.split('\n')
-    wanted = [row.strip() for row in _pattern_lines(pattern)]
-    width = len(wanted)
-    if width < 2 or width > len(rows) or len(rows) > _FUZZY_MAX_LINES:
+_folded_lines_rule = _lines_equal_after(lambda row: _fold(row).strip())
+
+
+def _typography_rule(content: str, pattern: str) -> List[Span]:
+    # Folding can change a length ("..." from one character), so spans are recovered per line
+    # rather than from offsets in the folded text. Skip the work when neither side has anything to
+    # fold: the earlier rules already saw the same text.
+    if _fold(content) == content and _fold(pattern) == pattern:
+        return []
+    return _folded_lines_rule(content, pattern)
+
+
+def _anchor_rule(content: str, pattern: str) -> List[Span]:
+    """First and last line must match exactly (trimmed); the lines between only need to look alike."""
+    lines = _FileLines(content)
+    typed = _pattern_lines(pattern)
+    width = len(typed)
+    if width < 3 or width > len(lines) or len(lines) > _LikenessPolicy.max_file_lines:
+        return []
+    first, last = typed[0].strip(), typed[-1].strip()
+    if not (first and last):
+        return []
+    typed_body = '\n'.join(row.strip() for row in typed[1:-1])
+    scored = []
+    rows = lines.rows
+    for top in range(len(rows) - width + 1):
+        bottom = top + width - 1
+        if rows[top].strip() != first or rows[bottom].strip() != last:
+            continue
+        file_body = '\n'.join(row.strip() for row in rows[top + 1 : bottom])
+        scored.append((top, _score(typed_body, file_body)))
+    if not scored:
+        return []
+    bar = _LikenessPolicy.anchor_bar(len(scored))
+    return [lines.span(top, width) for top, value in scored if value >= bar]
+
+
+def _nearby_lines_rule(content: str, pattern: str) -> List[Span]:
+    """Every line of the window must be alike its old_string line; a blank typed line fits any."""
+    lines = _FileLines(content)
+    typed = [row.strip() for row in _pattern_lines(pattern)]
+    width = len(typed)
+    if width < 2 or width > len(lines) or len(lines) > _LikenessPolicy.max_file_lines:
         return []
 
-    def alike(expected, actual):
-        # A blank line in old_string matches anything.
-        return not expected or expected == actual or _similarity(expected, actual) >= 0.80
+    def line_fits(want: str, have: str) -> bool:
+        if not want or want == have:
+            return True
+        return _score(want, have) >= _LikenessPolicy.line_bar
 
-    def fits(index):
-        window = rows[index : index + width]
-        return all(alike(expected, actual.strip()) for expected, actual in zip(wanted, window))
+    def accepts(top: int) -> bool:
+        window = lines.rows[top : top + width]
+        return all(line_fits(want, have.strip()) for want, have in zip(typed, window))
 
-    return _scan_windows(rows, width, fits)
+    return lines.windows(width, accepts)
 
 
-CHIEN_LUOC = (
-    ('exact', _exact),
-    ('line_trimmed', _trimmed_lines),
-    ('whitespace_normalized', _collapsed_spaces),
-    ('indentation_flexible', _loose_indent),
-    ('escape_normalized', _double_escaped),
-    ('trimmed_boundary', _outer_whitespace),
-    ('unicode_normalized', _unicode_folded),
-    ('block_anchor', _anchored_block),
-    ('context_aware', _close_context),
+# (name the model and the edit report see, kind, rule). Tried top to bottom.
+_MATCH_RULES = (
+    ('exact', 'verbatim', _exact),
+    ('line_trimmed', 'spacing', _trimmed_rule),
+    ('whitespace_normalized', 'spacing', _lines_equal_after(lambda row: ' '.join(row.split()))),
+    ('indentation_flexible', 'spacing', _lines_equal_after(str.lstrip)),
+    ('escape_normalized', 'characters', _escape_rule),
+    ('trimmed_boundary', 'characters', _outer_blank_rule),
+    ('unicode_normalized', 'characters', _typography_rule),
+    ('block_anchor', 'likeness', _anchor_rule),
+    ('context_aware', 'likeness', _nearby_lines_rule),
 )
-# These two match on how ALIKE text is, not on a normalized form. They may be used, but never for
-# replace_all (a 70% bar applied ten times is ten wrong edits) and always with a reminder to check
-# the diff.
-TUONG_TU = {'block_anchor', 'context_aware'}
+# Rules that pick the most alike text instead of an equal one. Fine for a single edit with a
+# reminder to read the diff; refused for replace_all, where one loose bar would land many wrong
+# edits at once.
+TUONG_TU = {name for name, kind, _rule in _MATCH_RULES if kind == 'likeness'}
 
 
 def tim_khop(
     content: str, pattern: str, replace_all: bool = False
 ) -> Tuple[List[Tuple[int, int]], str]:
     """(match spans, strategy name), or ([], '') when no strategy matches."""
-    for name, strategy in CHIEN_LUOC:
-        if not (replace_all and name in TUONG_TU):
-            try:
-                found = strategy(content, pattern)
-            except Exception:
-                found = []
-            if found:
-                return found, name
+    usable = (
+        (name, rule) for name, kind, rule in _MATCH_RULES if not (replace_all and kind == 'likeness')
+    )
+    for name, rule in usable:
+        try:
+            spans = rule(content, pattern)
+        except Exception:
+            continue
+        if spans:
+            return spans, name
     return [], ''
 
 
@@ -655,22 +687,16 @@ def kiem_loi_moi(p: Path, truoc: str, sau: str) -> str:
 # Folders never worth searching: installed dependencies, caches, git history. Going in floods the
 # results with junk and takes tens of seconds on a Node repository.
 BO_QUA_THU_MUC = {
-    '.git',
-    'node_modules',
-    '__pycache__',
-    '.venv',
-    'venv',
-    '.mypy_cache',
-    '.pytest_cache',
-    '.ruff_cache',
-    '.tox',
+    # version control and side checkouts
+    '.git', '.worktrees',
+    # installed packages and virtual environments
+    'node_modules', '.venv', 'venv', '.tox',
+    # caches left by Python tools
+    '__pycache__', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.cache',
+    # build output of JavaScript and JVM projects
+    '.next', '.nuxt', '.gradle', 'target',
+    # editor settings
     '.idea',
-    '.next',
-    '.nuxt',
-    '.cache',
-    '.gradle',
-    'target',
-    '.worktrees',
 }
 _SEARCH_MAX_BYTES = 2_000_000
 TIM_MAC_DINH = 50

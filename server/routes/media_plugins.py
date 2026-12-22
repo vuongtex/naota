@@ -1,6 +1,6 @@
 """Image generation, plugins, the folder picker and GET /config.
 
-Plugins are native tools and hooks shared by every engine (after the Hermes plugin idea). A
+Plugins are native tools and hooks shared by every engine, whichever brain the owner picked. A
 plugin is a Python folder, plugin.yaml plus plugin.py with register(ctx), in one of three places:
 
   bundled  <project>/system/plugins/<slug>/   shipped with the app, trusted

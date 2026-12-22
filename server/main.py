@@ -101,7 +101,7 @@ import voice_privacy  # noqa: E402
 voice_privacy.install()
 import oauth_mcp  # noqa: F401,E402  (the OAuth routes are in routes/connect.py; tests patch main.oauth_mcp)
 # The SYSTEM layer of default skills and loops, an assistant's owner rules with their guard, the shape a
-# NAOTA_LESSON is stored in, and the six criteria of an independent check.
+# NAOTA_LESSON is stored in, and the checklist of an independent check.
 import system_sync, agent_rules   # noqa: F401,E401,E402  (read as main.<name>)
 # Skills: one discovery source (<brain>/skills) for every engine, the ones that fit a turn by their whole text, and
 # a count of the ones really used through naota_use_skill; agent/skill/workflow bundles move as .zip files.
@@ -2496,8 +2496,7 @@ login_vault.register(app, login_vault.LoginVaultDeps(
 ))
 
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
-# read-only health scan of every store (sentinel.py). After the team incidents and Sentinel ideas
-# of OpenMausBot.
+# read-only health scan of every store (sentinel.py).
 incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
     state_dir=lambda: cfgmod.STATE_DIR, atomic_write_text=_atomic_write_text,
     enabled=scheduler_glue.incidents_enabled, ask=scheduler_glue.incident_ask, post=_incident_post,

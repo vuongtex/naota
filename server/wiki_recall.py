@@ -14,7 +14,7 @@ One hub tool, `naota_wiki`, with three operations:
     op=read    one passage (`id`), one section of a page (`page` + `section`), or a whole page; a page too big
                for the budget comes back as an outline so the model can open only the part it wants.
 
-Some ideas were borrowed from Graphify (Apache-2.0, https://github.com/Graphify-Labs/graphify), none of its code:
+How recall stays useful on a small budget:
 - [[wikilinks]] are treated as a graph, which is how neighbours of a hit get suggested;
 - on a budget cut the top hit is still shown in full, and a notice lists what was left out and the budget that
   would have fitted it;

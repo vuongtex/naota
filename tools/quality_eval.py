@@ -13,8 +13,7 @@ endpoint the CLI also uses (the token comes from `naota login`, or from NAOTA_UR
 NAOTA_TOKEN), each in its own fresh session. For every answer it keeps:
 
   - the text, plus the share of the task's key facts it mentions. Each `must` entry lists the
-    spellings that count, compared without accents or case (key-fact coverage in the style of
-    Graphify);
+    spellings that count, compared without accents or case (key-fact coverage);
   - any forbidden string it contains (`must_not`, such as the em dash the owner banned);
   - the seconds taken and, when Naota runs on this same machine, the tokens of the turn, taken
     from the lines added to usage-events.jsonl meanwhile. Background jobs that run at the same

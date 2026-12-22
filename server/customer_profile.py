@@ -150,8 +150,8 @@ _UPDATE_TEMPLATE = '\n'.join(
 _SPEAKER_NAMES = {'customer': 'Đối tượng', 'ai': 'Bot', 'human': 'Người bên mình'}
 
 # Every fact carries the day it was learned, so bot and owner can tell the newest address from an
-# older one and see how old a wish is. The idea comes from Graphiti (Apache-2.0, every edge has a
-# valid_at); here it is a plain-text profile, the model is asked to date its lines, and
+# older one and see how old a wish is. The profile is plain
+# text: the model is asked to date its lines, and
 # `stamp_new_lines` dates any new line it left without a day.
 _DATED = re.compile(r'\b\d{1,2}/\d{1,2}/\d{4}\b')
 _LABELLED_LINE = re.compile(r'^[^:\n]{1,60}:\s*\S')

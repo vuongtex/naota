@@ -5,8 +5,7 @@ Why this exists
 Claude Code, Codex and Grok Build ship their own WebSearch/WebFetch. The seven API engines
 (OpenRouter, OpenAI API, Anthropic API, Gemini, Groq, DeepSeek, Ollama) do not, so without these
 tools a question about today's gold price, a news article or a library's docs is answered from
-memory. The idea of a pair of web tools comes from Hermes Agent (github.com/NousResearch/hermes-agent,
-MIT, `tools/web_tools.py`); this is Naota's own implementation.
+memory. Naota gives them two tools of its own: one to search, one to read a page it found.
 
 Two design choices
 ------------------

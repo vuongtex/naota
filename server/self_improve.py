@@ -69,7 +69,7 @@ from fastapi import APIRouter, Form, Query
 from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
 import job_scorecard, turn_context  # noqa: E401
-import verify_rubric  # the six criteria every independent check uses (idea referenced from Harness2)
+import verify_rubric  # the checklist every independent check uses
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
 
@@ -125,7 +125,7 @@ def _today_str() -> str:
 
 
 def _slugify(text: str) -> str:
-    """Accent-free ASCII slug, e.g. 'Vòng lặp Hermes' -> 'vong-lap-hermes' (local copy, no main import)."""
+    """Accent-free ASCII slug, e.g. 'Vòng lặp bán hàng' -> 'vong-lap-ban-hang' (local copy, no main import)."""
     folded = unicodedata.normalize('NFD', (text or '').lower().replace('đ', 'd'))
     bare = ''.join(ch for ch in folded if unicodedata.category(ch) != 'Mn')
     dashed = re.sub(r'[^a-z0-9]+', '-', bare).strip('-')
@@ -668,7 +668,7 @@ class LoopFeature:
     def ensure_migrated(self) -> None:
         """Idempotent. When loop_config.json still holds a real old loop, write vong-lap-goc.md
         from it (goal, mode, interval and enabled kept, the whole custom_goal as the body so
-        the Hermes procedure survives). The old json is kept as a backup.
+        the owner's written procedure survives word for word). The old json is kept as a backup.
 
         Two guards stop the loop from coming back after the owner deleted it:
           1. MIGRATED_KEY is stamped after the first pass. The old test was "the loops folder
@@ -1213,7 +1213,7 @@ class LoopFeature:
     async def _check_round(
         self, loop: dict, cwd: str, brain: str, summary: str
     ) -> Tuple[str, bool]:
-        """Independent read-only check against the six criteria (verify_rubric.py) and this
+        """Independent read-only check against the shared checklist (verify_rubric.py) and this
         loop's focus. Returns (verify line, failed); ('', False) when there is nothing to check."""
         worth_checking = (
             loop['mode'] in _WRITING_MODES

@@ -1,7 +1,5 @@
 """What a turn says when a photo or file a person sent cannot be downloaded.
 
-# Adapted from Hermes Agent (MIT, Nous Research): gateway/relay/media.py, gateway/relay/adapter_inbound_media.py
-
 A channel adapter that fails to fetch an inbound attachment used to put the raw exception in the turn text
 (`[image: HTTPStatusError: ... for url 'https://...']`). Two problems with that:
 

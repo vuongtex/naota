@@ -424,7 +424,7 @@ def _language_rule(chunk) -> str:
     summary in the language of Naota's answers (or of this Vietnamese prompt) would pull an English
     speaker's next replies into Vietnamese. Only User lines are considered, the rule comes last
     (models weigh the end of a prompt most), and it quotes the user's newest typed words."""
-    # Idea taken from Hermes Agent (MIT, Nous Research), agent/context_compressor.py
+    # Only the user's own lines decide the language, and the newest one is quoted back to the model.
     user_texts = [str(m.get('content') or '').strip() for m in chunk if m.get('role') == 'user']
     user_texts = [text for text in user_texts if text]
     # Text the app prefixes to a message (open file, channel note) starts with "[" and is not the

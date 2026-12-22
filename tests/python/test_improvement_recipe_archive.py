@@ -513,10 +513,10 @@ class RecipeArchiveTests(unittest.TestCase):
         self.assert_nothing_published()
 
     def test_manifest_readback_and_upstream_marker_are_checked_before_publication(self):
-        from improvement_harness2_context import GRADER_VERDICT_MARKERS
+        from improvement_verdict_guard import VERDICT_MARKERS
 
         # A procedure that smuggles in a grader verdict marker is rejected outright.
-        marked = dict(self.decision, procedure=GRADER_VERDICT_MARKERS[0])
+        marked = dict(self.decision, procedure=VERDICT_MARKERS[0])
         with self.assertRaises(ValueError):
             self.capture(decision=marked)
 

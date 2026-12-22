@@ -1,6 +1,6 @@
 """Voice notes: a short message read aloud by Naota and attached to its reply as a recording.
 
-Borrowed from OpenMausBot. Some answers are better heard than read: a morning summary for the
+Some answers are better heard than read: a morning summary for the
 drive, a reminder played for somebody at home. The bundled `voice-note` plugin offers the tool
 `naota_voice_note`; it renders a short text as an mp3 under the brain's `attachments/voice/` and
 the reply embeds that file. On the dashboard it becomes an audio player (chat-render.js); Telegram
@@ -9,7 +9,7 @@ still be read and searched without pressing play.
 
 Speech comes from Edge TTS, which is free and the app's default voice engine. Unless a voice is
 named, the voice matches the language of the text. A note is capped at MAX_CHARS characters,
-OpenMausBot's limit too.
+so it stays a short message and not a recorded essay.
 
 When Settings > Voice has ElevenLabs picked, notes are read by ElevenLabs as well, so Naota's
 voice is the same in notes and in chat. If ElevenLabs fails (quota gone, key revoked), Edge takes

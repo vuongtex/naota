@@ -1,6 +1,6 @@
 """Recall: a few lines from the owner's earlier chats, placed in front of a turn when they look relevant.
 
-The idea comes from OpenMausBot's recall. NAOTA already keeps lasting facts in `memory/` and every
+NAOTA already keeps lasting facts in `memory/` and every
 chat in SQLite with full-text search, yet a turn only sees its own conversation, so "làm tiếp cái
 landing page hôm trước" typed in a NEW chat started from nothing. Now the words of the message are
 looked up in the brain's other chats before the turn, and at most MAX_HITS short excerpts (one per

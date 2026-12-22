@@ -8,10 +8,10 @@ tests, read the repo) but too little to actually program: no `cd`, no pipes, no 
 things against, no package install. The CLI engines all ship a real terminal, so an API engine
 running the same model used to do visibly worse work. This module closes that gap.
 
-The design borrows ideas from Hermes Agent (github.com/NousResearch/hermes-agent, MIT): one fresh
-bash per command that still remembers cwd and exported variables through a snapshot file, a
-registry for background processes, a hard stop for machine-wrecking commands, and output trimmed
-to its head and tail. The code here is Naota's own.
+How it works, in short: every command gets a brand-new bash, and a small state file written at the
+end of each run hands the working folder and exported variables to the next one. Background jobs
+are kept in a registry the model can query later, a handful of machine-wrecking commands are
+refused outright, and long output is cut down to its beginning and its end.
 
 What actually keeps this safe
 -----------------------------
@@ -428,28 +428,34 @@ def la_chi_doc(cmd: str) -> bool:
     return True
 
 
-# Commands that never exit on their own, or push themselves into the background. In the
-# foreground they hang until the timeout or die with the shell, so the model is sent to
-# background=true instead.
-_LONG_RUNNING_PATTERNS = tuple(
-    re.compile(source, re.I)
-    for source in (
-        r'\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve|watch)\b',
-        r'\bnext\s+(dev|start)\b',
-        r'\bvite(\s|$)(?!\s*build)',
-        r'\buvicorn\b',
-        r'\bgunicorn\b',
-        r'\bflask\s+run\b',
-        r'\bmanage\.py\s+runserver\b',
-        r'\bpython3?\s+-m\s+http\.server\b',
-        r'\brails\s+s(erver)?\b',
-        r'\bphp\s+artisan\s+serve\b',
-        r'\bstreamlit\s+run\b',
-        r'\bdocker[ -]compose\s+up\b(?!.*\s-d\b)',
-        r'\bnodemon\b',
-        r'\bjupyter\s+(notebook|lab)\b',
-        r'\btail\s+-f\b',
-    )
+# Programs that keep running until someone stops them (dev servers, watchers, followers). Run in
+# the foreground they only end at the timeout, so the model is told to use background=true.
+# Each row is (launcher, what must follow it); the launcher must start on a word boundary. The
+# follow-up part decides when the launcher alone is enough (`\b`) and when it needs a subcommand.
+_RUNS_FOREVER = (
+    # JavaScript tooling
+    (r'(?:bun|p?npm|yarn)', r'\s+(?:run\s+)?(?:serve|start|watch|dev)\b'),  # a script, with or without `run`
+    (r'next', r'\s+(?:dev|start)\b'),
+    (r'vite', r'(?:\s|$)(?!\s*build)'),  # plain `vite` is the dev server, `vite build` exits
+    (r'nodemon', r'\b'),
+    # Python web servers and notebooks
+    (r'uvicorn', r'\b'),
+    (r'gunicorn', r'\b'),
+    (r'flask', r'\s+run\b'),
+    (r'manage\.py', r'\s+runserver\b'),
+    (r'python3?', r'\s+-m\s+http\.server\b'),
+    (r'streamlit', r'\s+run\b'),
+    (r'jupyter', r'\s+(?:notebook|lab)\b'),
+    # Other frameworks
+    (r'rails', r'\s+s(?:erver)?\b'),
+    (r'php', r'\s+artisan\s+serve\b'),
+    # Containers in the foreground (a later -d detaches, so that one returns)
+    (r'docker[ -]compose', r'\s+up\b(?!.*\s-d\b)'),
+    # Following a file
+    (r'tail', r'\s+-f\b'),
+)
+_RUNS_FOREVER_RE = re.compile(
+    r'\b(?:' + '|'.join(launcher + follow for launcher, follow in _RUNS_FOREVER) + ')', re.I
 )
 _SELF_BACKGROUND_RE = re.compile(r'(^|\s)(nohup|setsid|disown)(\s|$)')
 _TRAILING_AMP_RE = re.compile(r'[^&]&\s*$')
@@ -468,7 +474,7 @@ def can_chay_nen(cmd: str) -> str:
     text = str(cmd or '').strip()
     if _SELF_BACKGROUND_RE.search(text) or _TRAILING_AMP_RE.search(text):
         return _SELF_BACKGROUND_HINT
-    if any(pattern.search(text) for pattern in _LONG_RUNNING_PATTERNS):
+    if _RUNS_FOREVER_RE.search(text):
         return _NEVER_EXITS_HINT
     return ''
 

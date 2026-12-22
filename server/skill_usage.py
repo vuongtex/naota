@@ -29,8 +29,7 @@ import time
 from pathlib import Path
 
 # After this many days without a recorded use, a skill may carry the "not seen in use" flag. The
-# number is generous because a fresh skill may just not have met its trigger yet (borrowed from
-# Hermes).
+# number is generous because a fresh skill may just not have met its trigger yet.
 SKILL_STALE_AFTER_DAYS = 30
 _SECONDS_PER_DAY = 86400
 

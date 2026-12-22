@@ -1,6 +1,6 @@
 /* incoming-call.js: Naota phones you at a set time (window.NaotaIncomingCall).
 
-   The idea comes from OpenMausBot's calendar calls: a reminder made with the "call" option rings the
+   A reminder made with the "call" option rings the
    open dashboard like an incoming phone call. The server tags the pushed message's NAOTA_VIEC block
    with "call": "1" (server/reminders.py). Answering starts the normal voice call (the mic button, so
    Live when it is set up and the basic voice path otherwise), whose first line asks Naota to read the
