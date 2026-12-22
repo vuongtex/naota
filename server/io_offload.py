@@ -39,7 +39,7 @@ async def _wait_through_cancels(job: asyncio.Future) -> int:
                 raise
             cancels += 1
         except BaseException:  # noqa: BLE001 - the job itself failed; its owner reads the error
-            pass
+            break
     return cancels
 
 
@@ -111,24 +111,24 @@ class LoopMarker:
     """
 
     def __init__(self, write: Callable[[], Any]):
-        self._write = write
+        self._writer = write
         self.marked = False
         self._future: asyncio.Future | None = None
-        self._loop = None
+        self._home_loop = None
         with contextlib.suppress(RuntimeError):
-            self._loop = asyncio.get_running_loop()
-        self._loop_thread = threading.get_ident() if self._loop is not None else None
+            self._home_loop = asyncio.get_running_loop()
+        self._home_loop_thread = threading.get_ident() if self._home_loop is not None else None
 
     def _on_loop_thread(self) -> bool:
-        return self._loop is not None and threading.get_ident() == self._loop_thread
+        return self._home_loop is not None and threading.get_ident() == self._home_loop_thread
 
     def __call__(self) -> None:
         first_time = not self.marked
         self.marked = True
         if first_time and self._on_loop_thread():
-            self._future = self._loop.run_in_executor(None, self._write)
+            self._future = self._home_loop.run_in_executor(None, self._writer)
         elif first_time:
-            self._write()
+            self._writer()
 
     async def wait(self) -> None:
         """Block until the mark write is over.

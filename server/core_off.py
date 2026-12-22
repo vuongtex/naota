@@ -41,7 +41,7 @@ STORE = STATE_DIR / 'core-off.json'
 # Kinds of bundled capability that can be removed. Each one is also a top-level key of the file.
 LOAI = ('connectors',)
 
-_lock = threading.RLock()
+_state_lock = threading.RLock()
 # The parsed file, remembered against (mtime_ns, size) of the file. The size is part of the key
 # because some file systems keep whole seconds only, and "remove, then reinstall a moment later"
 # is exactly what owners do most (plugins_host.invalidate reasons the same way).
@@ -69,7 +69,7 @@ def _load_file() -> dict:
 
 
 def _doc() -> dict:
-    with _lock:
+    with _state_lock:
         sig = _file_signature()
         if sig is not None and sig == _cache['sig']:
             return _cache['data']
@@ -90,7 +90,7 @@ def signature():
 
     ``mcp_catalog.load()`` caches by the mtime of its catalog file, which never changes, so
     without this a removed connector would never drop out of the catalog."""
-    with _lock:
+    with _state_lock:
         return _file_signature()
 
 
@@ -128,7 +128,7 @@ def dat(loai: str, cid: str, off: bool) -> bool:
     target = str(cid or '').strip()
     if not target:
         raise ValueError('thiếu id')
-    with _lock:
+    with _state_lock:
         current = _doc()
         contents = {kind: list(current.get(kind) or []) for kind in LOAI}
         for kind, ids in current.items():
