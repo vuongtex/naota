@@ -19,14 +19,7 @@ streams every answer back the moment it is ready.
     python tests/run.py read_batch"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 state_dir = tempfile.mkdtemp(prefix='naota-read-batch-')
@@ -147,8 +140,7 @@ check(
 
 # ---- 3. The route itself ----
 from fastapi.testclient import TestClient  # noqa: E402
-import config as cfgmod  # noqa: E402
-import main  # noqa: E402
+import config as cfgmod, main  # noqa: E402
 
 client = TestClient(main.app)
 

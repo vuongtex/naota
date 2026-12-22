@@ -8,30 +8,15 @@ this only a Groq key could hear, and personal Zalo dropped voice messages altoge
 
 from _paths import SERVER, main_family_source  # noqa: E402
 
-import asyncio
-import base64
-import itertools
-import contextlib
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, base64, itertools, contextlib, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ear-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels  # noqa: E402,F401
-import conversations  # noqa: E402,F401
-import chatbot_runtime as cr  # noqa: E402
-import local_stt  # noqa: E402
-import optional_tools as ot  # noqa: E402
-import stt  # noqa: E402
-import zalo_attachments  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channels, conversations, chatbot_runtime as cr, local_stt  # noqa: E402,F401
+import optional_tools as ot, stt, zalo_attachments, zalo_personal_channel as zc  # noqa: E402,F401
 from channels import zalo_personal as zp  # noqa: E402
 
 failed = []

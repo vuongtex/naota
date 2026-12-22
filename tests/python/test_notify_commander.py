@@ -15,13 +15,7 @@ Spec: naota-core-chi-huy-thong-bao sections 3 to 6. No network, no model.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import importlib.util
-import json
-import os
-import sys
-import tempfile
+import asyncio, contextlib, importlib.util, json, os, sys, tempfile
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-notify-cmd-')
@@ -29,10 +23,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import inbox  # noqa: E402
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import notify_policy as NP  # noqa: E402
+import inbox, main, mcp_hub, notify_policy as NP  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 def check(name, cond, extra=''):
@@ -89,12 +80,11 @@ def items():
     return dict((row['title'], row) for row in rows)
 
 
-# ---- 1. the default: urgent only ----
+# ---- 1. out of the box ----
+# Defaults per group: "urgent" for most (since 2026-10-29); the assistant's own suggestions sit in their own group on
+# "important" (owner, 2026-11-14); chat answers ("answer") and store updates ("update", one notice per new version)
+# keep ringing on "all", and the owner can turn them down here.
 st = NP.status()
-# Owner, 2026-11-14: an assistant's own suggestions (Auto) are their own group and ring from "important"; every other
-# group keeps the 2026-10-29 default.
-# Chat answers (group "answer") ring as before, on "all"; the owner lowers them here.
-# Store updates (group "update") ring too, on "all": one notice per new version.
 check(
     "every group starts on 'urgent only', assistant suggestions on 'important', chat answers and updates on 'all'",
     all(

@@ -23,10 +23,7 @@ The fix went after everything that leaned on the model in Vietnamese:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import inspect
-import os
-import sys
-import tempfile
+import inspect, os, sys, tempfile
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-reply-lang-'))
@@ -48,10 +45,7 @@ if callable(_reconfigure_stdout):
     except (OSError, ValueError):
         pass
 
-import channel_context  # noqa: E402
-import context_compiler  # noqa: E402
-import lang  # noqa: E402
-import main  # noqa: E402
+import channel_context, context_compiler, lang, main  # noqa: E402
 
 failed = []
 

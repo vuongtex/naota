@@ -11,18 +11,12 @@ Google sign-in Naota already manages.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-oauthenv-'))
 
-import mcp_catalog  # noqa: E402
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
-import packs  # noqa: E402
-import secrets_store  # noqa: E402
+import mcp_catalog, mcp_store, oauth_mcp, packs, secrets_store  # noqa: E402
 
 problems = []
 

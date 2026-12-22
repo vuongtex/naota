@@ -20,11 +20,7 @@ What this file holds in place:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import subprocess
-import sys
-import tempfile
+import json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-resetauth-')
@@ -127,8 +123,7 @@ check('with no env vars nothing is re-created at boot', c.provision_admin_from_e
 
 # ---- 4. the HTTP endpoints -------------------------------------------------------------------
 
-import local_open  # noqa: E402
-import main  # noqa: E402
+import local_open, main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 launch_log = []

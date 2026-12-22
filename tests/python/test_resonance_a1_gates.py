@@ -22,15 +22,7 @@ the matrix in section 8 of the A1 design:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import contextvars
-import hashlib
-import json
-import os
-import sqlite3
-import sys
-import tempfile
-import time
+import asyncio, contextvars, hashlib, json, os, sqlite3, sys, tempfile, time
 from pathlib import Path
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -38,13 +30,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1g-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import plugins_host  # noqa: E402
-import resonance as R  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import turn_context  # noqa: E402
-import _resonance_agent as RA  # noqa: E402
+import main, mcp_hub, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
+import turn_context, _resonance_agent as RA  # noqa: E402
 
 failed = []
 
@@ -711,13 +698,7 @@ check(
 
 # ---- 11. the agent path end to end through the REAL body of run_turn (fake engine) ----------
 
-import ast  # noqa: E402
-import localefmt  # noqa: E402
-import luot_dang_chay  # noqa: E402
-import nghe_sua  # noqa: E402
-import steer_inbox  # noqa: E402
-import types  # noqa: E402
-import uuid  # noqa: E402
+import ast, localefmt, luot_dang_chay, nghe_sua, steer_inbox, types, uuid  # noqa: E402
 
 writer_now = agent_now(WRITER)
 turn_session = sessions.create_session(

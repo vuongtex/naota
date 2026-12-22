@@ -26,10 +26,7 @@ Those five points, simulated:
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
-import os
-import re
-import tempfile
-import time
+import os, re, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-effort-iso-')
@@ -53,10 +50,7 @@ def minh_on(model, provider):
 write_agent('lan', 'Lan', 'Bán hàng', 'high')
 minh_on('gpt-5.5', 'openai-oauth')
 
-import main  # noqa: E402
-import aux_engine  # noqa: E402
-import config as cfgmod  # noqa: E402
-import model_routing  # noqa: E402
+import main, aux_engine, config as cfgmod, model_routing  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []

@@ -16,13 +16,11 @@ What is pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import tempfile
+import asyncio, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import my_tasks  # noqa: E402
-import notify_policy  # noqa: E402
+import my_tasks, notify_policy  # noqa: E402
 
 failures = []
 

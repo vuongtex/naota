@@ -26,16 +26,10 @@ The three rules guarded here are safety rules, not tidiness rules:
    readable reason, never in a partial load or a worse built-in catalogue."""
 
 from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
-import io
-import os
-import shutil
-import sys
-import tempfile
-import time
+import io, os, shutil, sys, tempfile, time
 from pathlib import Path
 
-import mcp_catalog
-import packs
+import mcp_catalog, packs
 
 failed_labels = []
 

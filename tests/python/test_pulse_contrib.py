@@ -1,32 +1,26 @@
-"""T3: ghi nhận đóng góp `pulse_contrib` (thiết kế mục 6.5, 6.1; GOAL 12 ca 8, 28).
+"""T3: chia công `pulse_contrib` cho người góp vào kết quả (thiết kế 6.1 và 6.5; GOAL 12 ca 8 và 28).
 
-    python tests/run.py pulse_contrib -v
+Chạy: python tests/run.py pulse_contrib -v
 
-Hàm thuần `attribute` (chia đều theo tập đầu vào host, trần 0.6, phần vượt trần cho người khác trước, 0.2 cho tác giả
-tổng hợp, tập rỗng thì tác giả 1.0, gộp phần, tổng luôn 1) và đường thật: bộ chạy nhóm + bộ chiếu phản hồi + kho nhịp, bước
-tổng hợp có `input_refs` do host ghi. Không tự thưởng, không đếm trùng, tác giả tổng hợp không có thêm tín hiệu trực tiếp,
-thay bản kết quả thì phân bổ cũ `superseded`, tổng hợp nhiều tầng không nhân điểm. Sự kiện host: chấp nhận đề xuất, chốt
-quyết định, sửa yêu cầu sau kết quả, huỷ.
+Phần 1 là hàm thuần `attribute`: mỗi đầu vào do host ghi nhận được chia bằng nhau, một người tối đa 0.6, phần dư
+trên mức đó chuyển trước cho những người còn lại; tác giả bước tổng hợp nhận 0.2, còn khi không có đầu vào nào thì
+nhận trọn 1.0; phần của cùng một người cộng dồn; cộng tất cả luôn ra 1.
+Phần 2 chạy đường thật gồm bộ chạy nhóm, bộ chiếu phản hồi và kho nhịp, với bước tổng hợp mang `input_refs` mà
+host ghi. Các điều phải giữ: không ai tự thưởng cho mình, không cộng hai lần, tác giả tổng hợp không được thêm tín
+hiệu trực tiếp, kết quả bị thay thì bản chia cũ chuyển `superseded`, tổng hợp lồng nhiều tầng không nhân điểm lên.
+Các sự kiện từ host được kiểm: nhận đề xuất, chốt quyết định, sửa yêu cầu sau khi có kết quả, huỷ.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import math
-import os
-import random
-import tempfile
+import math, os, random, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-contrib-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-contrib-w-'))
 
-import agent_pulse as AP  # noqa: E402
-import feedback_projector as FP  # noqa: E402
-import resonance_store as RS  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import agent_pulse as AP, feedback_projector as FP, resonance_store as RS, sessions  # noqa: E402
+import task_store, team_runner as TR, team_store  # noqa: E402
 
 
 def check(name, cond, extra=''):
@@ -446,9 +440,7 @@ check(
 )
 
 # ═════ kiểm khách quan: chỉ kết luận CUỐI của mỗi (mục tiêu, revision) ═════
-import inspect  # noqa: E402
-import time as _t  # noqa: E402
-import resonance as R  # noqa: E402
+import inspect, time as _t, resonance as R  # noqa: E402
 
 go = TEMP / 'goal'
 go.mkdir()

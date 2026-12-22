@@ -18,14 +18,10 @@ tab through `naota_mytask`. What this file holds in place:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import tempfile
+import asyncio, importlib.util, tempfile
 from pathlib import Path
 
-import my_tasks  # noqa: E402
-import plugins_host  # noqa: E402
-import turn_context  # noqa: E402
+import my_tasks, plugins_host, turn_context  # noqa: E402
 
 failures = []
 

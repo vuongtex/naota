@@ -140,10 +140,7 @@ for text in (entry.get('description', ''), risk, guide):
 # Point 5: the pasted session goes into the library's own session file. notebooklm-py reads
 # NOTEBOOKLM_AUTH_JSON ahead of any file and never writes back to it, so cookies Google rotated
 # were lost and the connection signed itself out a few hours after every start.
-import os  # noqa: E402
-import stat  # noqa: E402
-import tempfile  # noqa: E402
-import mcp_store  # noqa: E402
+import os, stat, tempfile, mcp_store  # noqa: E402
 
 
 def read_text(path):

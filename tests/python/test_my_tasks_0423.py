@@ -17,14 +17,12 @@ Run:
 
 import _paths  # noqa: E402,F401  (puts server/ on sys.path, see tests/python/_paths.py)
 
-import json
-import tempfile
+import json, tempfile
 from pathlib import Path
 
+import my_tasks  # module under test, reachable because _paths put server/ first
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-import my_tasks  # noqa: E402
 
 failed = []
 BRAINS = {

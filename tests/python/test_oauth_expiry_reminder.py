@@ -18,19 +18,11 @@ behaviour pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import tempfile
-import time
+import asyncio, json, os, re, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-oauth-expiry-')
 
-import connect_health  # noqa: E402
-import oauth_expiry  # noqa: E402
-import oauth_mcp  # noqa: E402
-import secrets_store  # noqa: E402
+import connect_health, oauth_expiry, oauth_mcp, secrets_store  # noqa: E402
 
 problems = []
 

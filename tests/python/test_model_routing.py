@@ -8,11 +8,7 @@ then the usage order from the top (MAIN first now), each card on its own model, 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-routing-'))
 try:
@@ -20,8 +16,7 @@ try:
 except Exception:
     pass
 
-import config as cfgmod  # noqa: E402
-import model_routing as R  # noqa: E402
+import config as cfgmod, model_routing as R  # noqa: E402
 
 _fails = []
 
@@ -335,9 +330,9 @@ s['model'].update(
 )
 s['model'].pop('order', None)
 cfgmod.write_settings(s)
-s = cfgmod.read_settings()
-main._routing_migrate(s)
-cfgmod.write_settings(s)
+on_disk = cfgmod.read_settings()
+main._routing_migrate(on_disk)  # what the server does at startup
+cfgmod.write_settings(on_disk)
 mm = cfgmod.read_settings()['model']
 check(
     'startup migration stores an order with MAIN first and the Groq card',

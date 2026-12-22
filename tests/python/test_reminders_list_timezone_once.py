@@ -19,9 +19,7 @@ Pinned here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -30,8 +28,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reminders-tz-stat
 from fastapi import FastAPI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-import localefmt  # noqa: E402
-import reminders  # noqa: E402
+import localefmt, reminders  # noqa: E402
 
 failed_labels = []
 brain_dir = str(Path(tempfile.mkdtemp(prefix='naota-reminders-tz-brain-')))
@@ -64,8 +61,7 @@ feature = reminders.RemindersFeature(
         send_telegram=quiet_send,
         build_system_prompt=no_prompt,
         aux_model=lambda: None,
-        safe_tools=[],
-        readonly_tools=[],
+        safe_tools=[], readonly_tools=[],  # no tool lists needed here
         scheduler_brains=lambda: [],
     )
 )

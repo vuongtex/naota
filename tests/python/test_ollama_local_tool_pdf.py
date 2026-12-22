@@ -14,13 +14,7 @@ Found on a Mac mini:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import io
-import os
-import re
-import sys
-import tempfile
-import zipfile
+import asyncio, io, os, re, sys, tempfile, zipfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ollama-local-'))
@@ -33,10 +27,7 @@ import localefmt  # noqa: E402
 
 localefmt.dat_ngon_ngu_yeu_cau('vi')
 
-import doc_text  # noqa: E402
-import main  # noqa: E402
-import ollama_catalog  # noqa: E402
-import ollama_local  # noqa: E402
+import doc_text, main, ollama_catalog, ollama_local  # noqa: E402
 
 failures = []
 

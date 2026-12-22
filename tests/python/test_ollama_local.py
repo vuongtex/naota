@@ -16,19 +16,13 @@ not come back.
 """
 
 from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
-import threading
+import json, os, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ollama-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import ollama_local  # noqa: E402
-import ollama_catalog  # noqa: E402
+import main, ollama_local, ollama_catalog  # noqa: E402
 
 failures = []
 
@@ -425,8 +419,7 @@ check(
 # install sits on the project's own network (allocated from 172.18.0.0/16 upward, since docker0
 # holds 172.17), so the hard-coded number was wrong for nearly every install that followed the
 # guide: the user filled in exactly what they were told and still could not connect.
-import deploy_info  # noqa: E402
-import re as _re  # noqa: E402
+import deploy_info, re as _re  # noqa: E402
 
 console_js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 # Look at real code only: a comment may still mention the old number to explain why it was

@@ -9,14 +9,7 @@ plan as a whole is only out of quota once none of its accounts can take a turn.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import base64
-import copy
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, base64, copy, json, os, sys, tempfile, time
 from pathlib import Path
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-plan-accounts-'))
@@ -33,9 +26,7 @@ try:
 except Exception:
     pass
 
-import config as cfgmod  # noqa: E402
-import model_routing as R  # noqa: E402
-import plan_accounts as P  # noqa: E402
+import config as cfgmod, model_routing as R, plan_accounts as P  # noqa: E402
 
 OPENAI = 'openai-oauth'
 CLAUDE = 'anthropic-cli'

@@ -31,15 +31,12 @@ Covered here:
   5. Nothing downloaded, no variable; a connection that is not Playwright gets nothing."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import tempfile
+import os, shutil, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pwexe-')
 
-import mcp_store  # noqa: E402
-import optional_tools as ot  # noqa: E402
+import mcp_store, optional_tools as ot  # noqa: E402
 
 EXE_VAR = 'PLAYWRIGHT_MCP_EXECUTABLE_PATH'
 HEADLESS_SHELL = 'chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'

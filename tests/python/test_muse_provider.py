@@ -1,28 +1,25 @@
-"""Muse as a model provider: a card on the Models page, connected by pasting a Muse account's
-cookie, usable as a fallback and as the background model, through Muse Gateway (server/muse.py).
+"""Muse used as one more brain: its card on the Models page takes the cookie of a Muse account, and
+the provider then serves as a fallback or as the background model, going through Muse Gateway
+(server/muse.py).
 
-Run:
-    python tests/python/test_muse_provider.py      (no network: a fake gateway on 127.0.0.1)
+How to run (offline, the gateway is faked on 127.0.0.1):
+    python tests/python/test_muse_provider.py
 
-Locks:
-1. Wiring: every table a provider must be in (PROVIDER_DEFS, config defaults, the encrypted-secret list, the chat,
-   bot and tool-less paths, background work, agents, Telegram, the dashboard's lists, logo, both dictionaries).
-2. Tools through text: the gateway gets no `tools` field and always a last message from the user; earlier calls and
-   results come back as plain text; a <tool_calls> block (or fenced JSON) naming a real tool becomes an OpenAI call;
-   a JSON sample in an ordinary answer, or a call to a tool that was not offered, never does.
-3. The shared tool loop runs Muse end to end: Muse asks for a tool in text, Naota runs it, Muse answers.
-4. The Models page routes: connect with a cookie puts Muse in the usage order, removing the last account or
-   Disconnect takes it out, the gateway address must be a plain address, and neither the admin key nor a cookie ever
-   comes back in /settings.
+What this file pins down:
+1. Registration. Muse shows up in each list a provider needs: PROVIDER_DEFS, the config defaults,
+   the secrets that get encrypted, chat, bots, the no-tool path, background jobs, agents, Telegram,
+   the dashboard lists and logo, and the Vietnamese plus English dictionaries.
+2. Tool calls carried as text. The request to the gateway never has a `tools` field and always ends
+   on a user message; past calls and their results are written out as plain text. A <tool_calls>
+   block, or fenced JSON, that names an offered tool turns into an OpenAI-style call. Sample JSON in
+   a normal reply, or a name the turn never offered, stays text.
+3. End to end through the shared tool loop: Muse requests a tool in text, Naota runs it, Muse replies.
+4. Models page routes. Connecting with a cookie adds Muse to the usage order; dropping the last account
+   or pressing Disconnect removes it; the gateway address has to be a bare address; /settings never
+   hands back the admin key or any cookie.
 """
 
-import asyncio
-import inspect
-import json
-import os
-import re
-import tempfile
-import threading
+import asyncio, inspect, json, os, re, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
@@ -34,11 +31,7 @@ for _k in ('MUSE_GATEWAY_URL', 'MUSE_ADMIN_KEY'):
 _GW_DIR = tempfile.mkdtemp(prefix='muse-gw-')
 os.environ['MUSE_GATEWAY_CONFIG'] = os.path.join(_GW_DIR, 'config.json')
 
-import aux_engine  # noqa: E402
-import config as cfgmod  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
-import muse  # noqa: E402
+import aux_engine, config as cfgmod, engine, main, muse  # noqa: E402
 
 
 def check(name: str, condition: bool, more='') -> None:

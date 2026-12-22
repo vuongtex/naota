@@ -10,18 +10,13 @@ must refuse BEFORE touching the disk, and it does NOT apply to the brain (writin
 notes, memories and reports has never required reading first)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time
 from pathlib import Path
 
 tmp_root = tempfile.mkdtemp(prefix='naota-raoghide-')
 os.environ['NAOTA_STATE_DIR'] = tmp_root
 
-import coding_checkpoint  # noqa: E402
-import mcp_hub  # noqa: E402
+import coding_checkpoint, mcp_hub  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 failed_labels = []

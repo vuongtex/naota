@@ -24,11 +24,7 @@ Có ba nguyên nhân, test này giữ cả ba:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
-import asyncio
-import json
-import re
-import sys
-import tempfile
+import asyncio, json, re, sys, tempfile
 from pathlib import Path
 
 import purge
@@ -137,13 +133,8 @@ with tempfile.TemporaryDirectory() as scratch:
 
 # --- 3. Thứ tự: đóng phiên trước, xoá hàng sau --------------------------------------------------
 # Đây là lỗi gốc, nên test ghi lại thứ tự lời gọi thật thay vì đọc mã nguồn.
-import capability_registry  # noqa: E402
-import connect_health  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import oauth_mcp  # noqa: E402
+import capability_registry, connect_health, mcp_catalog, mcp_client, mcp_hub  # noqa: E402
+import mcp_store, oauth_mcp  # noqa: E402
 
 with tempfile.TemporaryDirectory() as scratch:
     root = Path(scratch)

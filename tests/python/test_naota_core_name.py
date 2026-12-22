@@ -17,10 +17,7 @@ What is pinned:
 
 from _paths import ROOT, SERVER  # noqa: F401  (puts server/ on sys.path)
 
-import importlib.util
-import os
-import sys
-import tempfile
+import importlib.util, os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -122,9 +119,7 @@ check(
 
 
 # == Part 3: the server routes ==
-import config as cfgmod  # noqa: E402
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
+import config as cfgmod, main, mcp_hub  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 if os.environ['NAOTA_STATE_DIR'] not in str(cfgmod.STATE_DIR):

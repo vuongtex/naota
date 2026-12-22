@@ -7,23 +7,22 @@ way they are called.
 
 import _paths  # noqa: F401  - puts server/ on sys.path
 
-import asyncio
-import inspect
-import json
-import sqlite3
-import time
+import asyncio, inspect, json, sqlite3, time
 from types import SimpleNamespace
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet  # checkpoints are encrypted with a throwaway key
 
 import engine
-from capability_executor import CapabilityExecutor
+# the unit under test, and the store it leaves its evidence in
+from readonly_orchestrator import ReadonlyOrchestrator
+from evidence_store import EvidenceStore
+# capability layer: what may be read, how a request maps to it, who runs it
 from capability_registry import CapabilityRegistry
 from capability_resolver import DeterministicResolver
+from capability_executor import CapabilityExecutor
+# context layer the orchestrator compiles and observes through
 from context_compiler import ContextCompiler, DeterministicQualityGate
 from context_runtime import ObserveRuntime
-from evidence_store import EvidenceStore
-from readonly_orchestrator import ReadonlyOrchestrator
 
 OBJECTIVE = 'calendar tasks project review status'
 QUERY_SCHEMA = {
@@ -610,8 +609,7 @@ def test_deadline_can_only_be_extended_a_limited_number_of_times(tmp_path, monke
 if __name__ == '__main__':
     # CI starts each file as a plain script, not through pytest. Without this block the file
     # would only define functions and exit 0: it would look green with no assert ever run.
-    import importlib.util
-    import sys
+    import importlib.util, sys
 
     if importlib.util.find_spec('pytest') is None:
         print('bỏ qua: chưa cài pytest')
