@@ -9,7 +9,7 @@ Nobody signs off on anything here; Naota learns while it works. In three stages:
    A mistake comes back with what went wrong, what the right behaviour was and one test case that
    stands on its own.
 3. Improve. Once a target has gathered enough mistakes, Naota writes a test set with grading
-   criteria and runs the improvement loop (Harness² sequential recursion; ties go to the current
+   criteria and runs the improvement loop (round by round, each building on the last; ties go to the current
    version; a sealed, paired verdict; a regression gate). The new text goes live only on a "helped"
    verdict, and the previous text is kept so the owner can undo.
 

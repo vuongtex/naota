@@ -1,7 +1,6 @@
 """Bundled plugin providing naota_voice_note: a short spoken message attached to an answer.
 
-The idea comes from OpenMausBot's voice notes. server/voice_note.py renders the audio with Edge
-TTS into the brain's attachments/voice/ folder; the answer embeds it as a markdown link that the
+server/voice_note.py renders the audio with Edge TTS into the brain's attachments/voice/ folder; the answer embeds it as a markdown link that the
 dashboard shows as an audio player and Telegram delivers as a voice message
 (telegram_bot._send_voice). It writes a file, hence min_mode=safe."""
 

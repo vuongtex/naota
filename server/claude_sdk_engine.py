@@ -1257,7 +1257,7 @@ class ClaudeSDK:
             return {'ok': False, 'reason': f'{type(exc).__name__}: {exc}'}
 
         async def refuse_tools(tool_name, input_data, context):
-            return PermissionResultDeny(message='Naota keep-warm ping: no tools')
+            return PermissionResultDeny(message='Cache refresh only, tools are off')
 
         client = None
         try:

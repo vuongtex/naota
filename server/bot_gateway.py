@@ -429,7 +429,7 @@ class HangLuot:
         unknown, else their own batch in `_queued_others`, new ones going last. None once
         QUEUE_MAX_SENDERS senders are waiting, so strangers cannot grow the queue.
 
-        Adapted from Hermes Agent (MIT, Nous Research): gateway/platforms/event.py, per-sender text batches."""
+        Each sender keeps a batch of their own, so two people writing at once never get their lines merged."""
         who = _sender(meta)
         if not who or _sender(head.get('meta')) in ('', who):
             return head

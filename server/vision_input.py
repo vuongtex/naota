@@ -22,6 +22,8 @@ import base64
 import io
 import json
 import re
+from bisect import bisect_right
+from itertools import accumulate
 from pathlib import Path
 
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
@@ -405,122 +407,182 @@ def drop_upload_images(messages) -> list:
     return cleaned
 
 
-# An image too large for the provider: shrink it and resend the same turn
-# The approach follows Hermes Agent (MIT, Nous Research), agent/conversation_compression_image_shrink.py
-# (`parse_payload_limit_bytes`, `_water_fill_per_image_budget`, `compute_payload_image_target_bytes`).
-# A provider that rejects a request for its SIZE (HTTP 413, "image too large", "payload exceeds 10 MB")
-# can see images; the photo was just too heavy. That error used to be treated like a model without
-# eyes: the owner's chat told the model to say it cannot see, and a customer bot paid another brain to
-# look. Now one smaller copy goes to the same model first.
-_SIZE_ERROR = re.compile(
-    r'\b413\b|too[ _]large|too big|request_too_large|image_too_large|payload|'
-    r'exceed\w*[^.\n]{0,60}?(?:\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb)\b|\bsize\b)',
-    re.I,
-)
-_BYTE_SIZE = re.compile(r'\b(\d+(?:\.\d+)?)\s*(bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
-_BYTES_PER_UNIT = {
-    'byte': 1,
-    'bytes': 1,
-    'kb': 1024,
-    'kib': 1024,
-    'mb': 1024**2,
-    'mib': 1024**2,
-    'gb': 1024**3,
-    'gib': 1024**3,
-}
-_SMALLEST_CAP = 64 * 1024
-_LARGEST_CAP = 512 * 1024**2
-# Base64 characters; any smaller and a photo stops being legible.
-SHRINK_MIN_PER_IMAGE = 96 * 1024
-# When the error names no cap, aim for images under half their current size.
-SHRINK_DEFAULT_RATIO = 0.45
-_RETRY_SIDES = (1280, 1024, 768, 512)
-_RETRY_QUALITIES = (80, 65, 50)
+# Retrying a photo turn the provider rejected for its weight.
+# When a provider refuses a request because of its size (an HTTP 413, "image too large", a body over
+# some number of MB) the model can still see pictures: the upload was simply too heavy. NAOTA once
+# handled that like a model with no vision at all, so the owner's chat told the model to admit it was
+# blind and a customer bot paid a second brain to describe the photo. Now the same model gets one
+# lighter copy of the turn first, and only if that fails do the old fallbacks run.
 
-# Classification follows Hermes Agent (MIT, Nous Research), agent/error_classifier.py (`_TOKEN_COUNT`,
-# `_BYTE_QUANTITY`, the 413 handler). A 413 or "too large" names A limit, not which one. Groq answers a
-# request over its tokens-per-minute budget with "413 Request too large ... on tokens per minute (TPM)"
-# and a context overflow says "exceeds the available context size"; a smaller photo fixes neither and
-# the shrink retry only burned another request against the same per-minute wall. A byte quantity or a
-# body-too-large phrase still marks a byte cap even with token or throttle words around it
-# ("Max body size is 20MB (about 1,000,000 tokens)").
-_BYTE_QUANTITY = re.compile(r'\b\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
-_BODY_TOO_LARGE = re.compile(
-    r'request entity too large|payload too large|request_too_large|image_too_large|request exceeds the maximum size|'
-    r'(?:image|media|request body|body size|payload size|request size)(?: is)? (?:too large|too big)|'
-    r'image (?:size |dimensions )?exceed|make sure your payload is below',
+# Pieces shared by the patterns below. A byte amount is a number and a unit such as "20MB", "5 kib"
+# or "6291456 bytes"; `[kmg]i?b` spells kb, kib, mb, mib, gb and gib in one go.
+_NUMBER = r'\d+(?:\.\d+)?'
+_BYTE_UNIT = r'[kmg]i?b|bytes?'
+_BYTE_AMOUNT = re.compile(rf'\b({_NUMBER})\s*({_BYTE_UNIT})\b', re.I)
+
+# Words that suggest some size limit was hit. On its own this cannot say WHICH limit; the checks in
+# `is_size_error` sort that out.
+_SIZE_WORDING = re.compile(
+    '|'.join(
+        (
+            r'\b413\b',
+            r'too(?:[ _]large| big)',
+            r'payload',
+            rf'exceed\w*[^.\n]{{0,60}}(?:\bsize\b|{_NUMBER}\s*(?:[km]i?b|bytes?)\b)',
+        )
+    ),
     re.I,
-)
-_TOKEN_CAP = re.compile(
-    r'\(tpm\)|\b(?:\d[\d,]*[km]?\s*tokens?|tokens?\s*(?:per minute|/min|limit)|too many tokens|prompt is too long|'
-    r'(?:maximum )?context (?:length|size|window)|maximum context)\b',
-    re.I,
-)
-_THROTTLE = re.compile(
-    r'rate[ _]limit|too many requests|requests per minute|\(rpm\)|try again in', re.I
 )
 
-# Adapted from Hermes Agent (MIT, Nous Research): agent/error_classifier.py (_RESPONSE_SIZE: a
-# response-size complaint never asks for a smaller request).
-# A cap on the REPLY: "response payload too large", "response body exceeds 50331648 bytes" from a
-# gateway or proxy. Smaller photos in the request cannot cure it, so retrying with them only spends
-# one more call. "tool response" and "function response" are request history, and
-# "request/response" names a cap both share; those stay request-side.
-_RESPONSE_SUBJECT = re.compile(
-    r'(?<!tool )(?<!function )(?<!request/)(?<!request and )(?<!request or )'
-    r'\bresponse(?:\s+|:\s*)(?:decoded\s+)?(?:size|body|payload|content[- ]length)\b',
+# Phrases that put the blame squarely on the bytes of the request or of an image in it, grouped by
+# where they come from. Any one of them settles the question even if tokens or rate limits are also
+# mentioned nearby (a proxy may say "max body size is 20MB (about 1,000,000 tokens)").
+_REQUEST_BYTES_BLAMED = re.compile(
+    '|'.join(
+        (
+            # Machine-readable error codes.
+            r'(?:request|image)_too_large',
+            # The standard 413 reason phrases.
+            r'request entity too large',
+            r'payload too large',
+            # "<thing> is too big" style sentences.
+            r'(?:body size|image|media|payload size|request body|request size)(?: is)? too (?:big|large)',
+            # Sentences that state a limit and say it was passed.
+            r'request exceeds the maximum size',
+            r'image(?: size| dimensions)? exceed',
+            r'make sure your payload is below',
+        )
+    ),
     re.I,
 )
+
+# Limits that a lighter photo cannot fix. Groq reports a turn over its per-minute token budget as
+# "413 Request too large ... tokens per minute (TPM)", and a full context window reads "exceeds the
+# available context size". Shrinking the photo only spends one more call against the same wall.
+_OTHER_LIMIT = re.compile(
+    '|'.join(
+        (
+            # Token budgets, per turn or per minute.
+            r'\(tpm\)',
+            r'\b\d[\d,]*[km]?\s*tokens?\b',
+            r'\btokens?\s*(?:limit|/min|per minute)\b',
+            r'\btoo many tokens\b',
+            # The context window.
+            r'\bprompt is too long\b',
+            r'\bcontext (?:length|size|window)\b',
+            r'\bmaximum context\b',
+            # Plain request throttling.
+            r'rate[ _]limit',
+            r'too many requests',
+            r'requests per minute',
+            r'\(rpm\)',
+            r'try again in',
+        )
+    ),
+    re.I,
+)
+
+# A complaint about the size of the REPLY ("response payload too large", "response body exceeds
+# 50331648 bytes") comes from a gateway capping what it passes back. The request was fine, so a
+# lighter photo changes nothing.
+_REPLY_SIZE = re.compile(
+    r'\bresponse(?::\s*|\s+)(?:decoded\s+)?(?:body|payload|size|content[ -]length)\b', re.I
+)
+# ...unless the word "response" belongs to the request: tool and function results travel inside the
+# request, and "request/response" or "request and response" names a limit both sides share.
+_REQUEST_OWNS_RESPONSE = re.compile(r'(?:(?:tool|function|request (?:and|or)) |request/)\Z', re.I)
+_OWNER_LOOKBACK = 16
+
+
+def _reply_complaints(message: str) -> list[tuple[int, int]]:
+    """Spans of the reply-size phrases in `message`, skipping those the request owns."""
+    spans = []
+    for hit in _REPLY_SIZE.finditer(message):
+        start = hit.start()
+        if not _REQUEST_OWNS_RESPONSE.search(message[max(0, start - _OWNER_LOOKBACK) : start]):
+            spans.append(hit.span())
+    return spans
+
+
+def _blank_out(message: str, spans) -> str:
+    """`message` with each span replaced by one space."""
+    kept, cursor = [], 0
+    for start, end in spans:
+        kept.append(message[cursor:start])
+        cursor = end
+    kept.append(message[cursor:])
+    return ' '.join(kept)
 
 
 def is_size_error(text) -> bool:
-    """Whether a provider error says the request, or an image in it, was too BIG in bytes.
+    """True when a provider error blames the byte size of the request or one of its images.
 
-    Not the same as refusing images altogether, nor as a token or rate limit that a smaller photo
-    would not cure.
+    A model that does not take images at all is a different failure, and so is a token, context or
+    rate limit, which a smaller photo would not get past.
     """
     message = str(text or '')
-    trimmed = _RESPONSE_SUBJECT.sub(' ', message)
-    if trimmed != message:
-        # The reply was too large. Only an explicit request-side cap in the same error still
-        # counts ("response payload too large; request body too large").
-        return _BODY_TOO_LARGE.search(trimmed) is not None
-    if _SIZE_ERROR.search(message) is None:
+    reply_spans = _reply_complaints(message)
+    if reply_spans:
+        # The error is about the reply. It still counts only if what is left also blames the
+        # request body in so many words ("response payload too large; request body too large").
+        return bool(_REQUEST_BYTES_BLAMED.search(_blank_out(message, reply_spans)))
+    if not _SIZE_WORDING.search(message):
         return False
-    if _BYTE_QUANTITY.search(message) or _BODY_TOO_LARGE.search(message):
-        return True
-    return not (_TOKEN_CAP.search(message) or _THROTTLE.search(message))
+    blames_bytes = _BYTE_AMOUNT.search(message) or _REQUEST_BYTES_BLAMED.search(message)
+    return bool(blames_bytes) or not _OTHER_LIMIT.search(message)
+
+
+# Multiplier for each unit spelling: byte(s) count as 1, then k, m and g are powers of 1024 with or
+# without the "i" of the binary spelling.
+_UNIT_FACTOR = {'byte': 1, 'bytes': 1}
+for _power, _prefix in enumerate('kmg', start=1):
+    for _spelling in (_prefix + 'b', _prefix + 'ib'):
+        _UNIT_FACTOR[_spelling] = 1024**_power
+del _power, _prefix, _spelling
+# Only amounts in this range are read as a cap: 64 KiB up to 512 MiB. Smaller or larger numbers in an
+# error are almost always something else (a header size, a file total).
+_CAP_FLOOR = 2**16
+_CAP_CEILING = 2**29
 
 
 def parse_payload_limit_bytes(text):
-    """The byte cap a size error states, or None.
+    """The byte cap a size error states, or None when it names none.
 
-    With two sizes ("18.5 MB exceeds 10 MB") the smaller one is the cap, because the error only fires
-    when what was sent exceeds it.
+    An error that quotes two amounts ("sent 7 MB, limit 4 MB") gives the cap as the smaller one: the
+    error only appears because what was sent went past it.
     """
-    sizes = []
-    for amount, unit in _BYTE_SIZE.findall(str(text or '')):
-        size = int(float(amount) * _BYTES_PER_UNIT.get(unit.lower(), 0))
-        if _SMALLEST_CAP <= size <= _LARGEST_CAP:
-            sizes.append(size)
-    return min(sizes) if sizes else None
+    amounts = (
+        int(float(number) * _UNIT_FACTOR.get(unit.lower(), 0))
+        for number, unit in _BYTE_AMOUNT.findall(str(text or ''))
+    )
+    return min((size for size in amounts if _CAP_FLOOR <= size <= _CAP_CEILING), default=None)
+
+
+# Base64 characters; any smaller and a photo stops being legible.
+SHRINK_MIN_PER_IMAGE = 96 * 1024
+_RETRY_SIDES = (1280, 1024, 768, 512)
+_RETRY_QUALITIES = (80, 65, 50)
 
 
 def _per_image_ceiling(lengths: list[int], total_budget: int):
-    """A single per-image ceiling that fits `lengths` under `total_budget`, sparing the small ones.
+    """One size limit for every image so their total fits `total_budget`, leaving small ones whole.
 
-    None when no image is above it.
+    Images under the limit keep their size and the large ones are all cut to the same limit, which is
+    as high as the budget allows. None when no image would need cutting.
     """
-    left = total_budget
-    ordered = sorted(lengths)
-    count = len(ordered)
-    for position, size in enumerate(ordered):
-        fair_share = left // (count - position)
-        if size > fair_share:
-            ceiling = max(SHRINK_MIN_PER_IMAGE, fair_share)
-            return ceiling if ordered[-1] > ceiling else None
-        left -= size
-    return None
+    ranked = sorted(lengths)
+    count = len(ranked)
+    below = list(accumulate(ranked, initial=0))
+    # demand[i]: the total if every image from position i up were cut to the size of image i. It only
+    # grows with i, so the first position whose demand passes the budget is found by bisection;
+    # from there on every image is cut.
+    demand = [ranked[i] * (count - i) + below[i] for i in range(count)]
+    first_cut = bisect_right(demand, total_budget)
+    if first_cut == count:
+        return None
+    level = (total_budget - below[first_cut]) // (count - first_cut)
+    ceiling = max(SHRINK_MIN_PER_IMAGE, level)
+    return ceiling if ranked[-1] > ceiling else None
 
 
 def _image_parts(messages):
@@ -544,27 +606,42 @@ def _serialized_len(messages) -> int:
         return 0
 
 
+# How the retry spends a byte cap the error stated, as shares of that cap. Images get the first share;
+# the rest stays free for the system prompt, the tool list and the JSON around everything. When the
+# text alone already eats that first share, images get the second share of what the text leaves.
+_IMAGE_SHARE_OF_CAP = 7 / 10
+_IMAGE_SHARE_WHEN_TIGHT = 17 / 20
+# Whatever the cap, the retry asks for a real cut: at most this share of what was sent last time.
+_MOST_KEPT_OF_SENT = 13 / 20
+# With no cap in the error, the images together aim at this share of their current size.
+_UNSTATED_CAP_SHARE = 9 / 20
+
+
+def _image_budget(cap: int, text_cost: int, sent: int, image_count: int) -> int:
+    """Total base64 characters the images may take on the retry, given the stated `cap`."""
+    room = int(cap * _IMAGE_SHARE_OF_CAP) - text_cost
+    if room <= 0:
+        room = int((cap - text_cost) * _IMAGE_SHARE_WHEN_TIGHT)
+    floor = SHRINK_MIN_PER_IMAGE * image_count
+    return min(max(room, floor), int(sent * _MOST_KEPT_OF_SENT))
+
+
 def shrink_target(messages, error_text: str = ''):
     """Per-image base64 ceiling for the retry, or None when smaller images cannot help.
 
     That is the case with no images, or when the text alone already exceeds the stated cap.
     """
-    lengths = [len(data) for _, _, _, data in _image_parts(messages)]
-    if not lengths:
+    sizes = [len(data) for _, _, _, data in _image_parts(messages)]
+    if not sizes:
         return None
-    image_total = sum(lengths)
+    sent = sum(sizes)
     cap = parse_payload_limit_bytes(error_text)
     if cap is None:
-        return _per_image_ceiling(lengths, int(image_total * SHRINK_DEFAULT_RATIO))
-    other_bytes = max(0, _serialized_len(messages) - image_total)
-    if other_bytes >= cap:
+        return _per_image_ceiling(sizes, int(sent * _UNSTATED_CAP_SHARE))
+    text_cost = max(0, _serialized_len(messages) - sent)
+    if text_cost >= cap:
         return None
-    # Keep 30% of the cap for the system prompt, tool schemas and JSON framing.
-    room = int(cap * 0.70) - other_bytes
-    if room <= 0:
-        room = int((cap - other_bytes) * 0.85)
-    budget = min(max(room, SHRINK_MIN_PER_IMAGE * len(lengths)), int(image_total * 0.65))
-    return _per_image_ceiling(lengths, budget)
+    return _per_image_ceiling(sizes, _image_budget(cap, text_cost, sent, len(sizes)))
 
 
 def _smaller_jpeg(data: str, target: int):

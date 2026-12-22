@@ -3,7 +3,7 @@
 Scenario: a door shop has a quoting skill that forgets three house rules (VAT 8%, a 30% deposit
 taken on the VAT-inclusive total, and a 200.000 delivery fee when the pre-VAT amount is under
 5.000.000). The real model answers quote requests with that skill, the owner then corrects it in
-the next message, and the learning pipeline does the rest (judge, case writer, Harness² loop with a
+the next message, and the learning pipeline does the rest (judge, case writer, improvement loop with a
 model grader, apply). A deterministic arithmetic check on requests the learner never saw scores
 the skill before and after the run.
 

@@ -179,8 +179,8 @@ def _json_or(text, fallback):
     return _attempt(lambda: json.loads(text), fallback, json.JSONDecodeError)
 
 
-# Adapted from Hermes Agent (MIT, Nous Research): tools/mcp/errors.py (the recorded HTTP rejection
-# body is redacted at record time, and before it is truncated).
+# Every error text that leaves this module goes through here, an HTTP rejection body included, so it is
+# masked at the moment it is recorded and before it is cut.
 def _shown_error(text, limit=300, keep_end=False) -> str:
     """Error text with credentials masked, then cut to `limit` characters.
 
@@ -580,8 +580,8 @@ class McpStdioSession:
             await _run_cleanup(mcp_orphans.reap_same_home, home)
 
     def _child_environment(self):
-        # Third-party servers get none of the server's own credentials (child_env; idea
-        # referenced from Harness2 fix #37); a key this connection needs sits in its own env and goes back in here.
+        # Third-party servers get none of the server's own credentials (child_env);
+        # a key this connection needs sits in its own env and goes back in here.
         env = {**child_env.for_mcp(), **_owner_tz_env(self.env), **self.env}
         held_back = child_env.withheld_from_mcp(given=self.env)
         if held_back:

@@ -6,9 +6,8 @@ of a private chat has "Tạo đơn nháp": the background model reads the last m
 items with quantities and a note. Every field carries the sentence it came from, so the owner checks it at a glance,
 fixes what is wrong, and approves.
 
-Grounding (idea from Google LangExtract, Apache-2.0: every extraction is tied to a span of the source text; written
-here from scratch, no code copied): the model must return, next to each value, the exact words of the message it read
-it from. A field whose words are not in the chat is dropped, not shown: a value the model made up never reaches the
+Grounding (every value is tied to the words of the chat it came from): the model must return, next to each
+value, the exact words of the message it read it from. A field whose words are not in the chat is dropped, not shown: a value the model made up never reaches the
 owner looking like something the customer said. A phone number must also have its digits in those words.
 
 What it never does:

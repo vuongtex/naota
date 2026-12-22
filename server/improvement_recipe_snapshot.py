@@ -1,7 +1,7 @@
-"""Throwaway Library snapshots built from recipe projections; authority is the caller's job.
+"""Throwaway experience-shelf snapshots from recipe projections; authority is the caller's job.
 
 Nothing in the product uses this yet. Its private owner runs every call one at a time and hands in
-only closed, inert projections: never a source path, never a SurfaceSpec.
+only closed, inert projections: never a source path, never an EditableLayout.
 """
 
 import contextlib
@@ -17,9 +17,9 @@ import threading
 
 import evidence_store
 import improvement_blobs as blobs
-import improvement_tree_guard as harness_context
-from improvement_tree_library import Library
-import improvement_tree_surface as harness_tree
+from improvement_experience_library import ExperienceShelf
+from improvement_surface_tree import EditableLayout
+from improvement_verdict_guard import refuse_grader_verdicts
 import improvement_sandbox as sandbox
 from improvement_sandbox import _private_directory
 
@@ -39,8 +39,8 @@ _MAX_FILE_BYTES = 131072
 _MAX_TOTAL_BYTES = 393216
 _MAX_NODES = 32
 # Generated procedures only: no always-on file, no plugins, no hooks.
-_SURFACE = harness_tree.SurfaceSpec(
-    name='derived_recipe_snapshot', always_on=(), skill_dir='procedures'
+_SURFACE = EditableLayout(
+    label='derived_recipe_snapshot', pinned_files=(), skills_root='procedures'
 )
 
 
@@ -97,7 +97,7 @@ def _check_projection(projection, used_ids):
     clean = evidence_store.redact(projection) == projection
     _require(clean, 'snapshot_contains_credentials')
     joined = '\n'.join(projection.values())
-    harness_context.assert_tree_has_no_grader_verdicts({'projection.md': joined})
+    refuse_grader_verdicts({'projection.md': joined})
 
 
 def _projections(supplied):
@@ -141,7 +141,7 @@ def _node_id(path):
 class RecipeSnapshot:
     """A private, locked temp allocation that can be read until it is closed or poisoned.
 
-    Any unexpected file state, or a failure inside the vendor Library, stops publication. A close
+    Any unexpected file state, or a failure inside the experience shelf, stops publication. A close
     that fails stays failed and may be retried; it never claims the cleanup worked.
     """
 
@@ -164,11 +164,11 @@ class RecipeSnapshot:
         self._root_id = _node_id(self._root)
         self._allowed = self._paths(projections=[])
         self._expected = {}
-        self._library = Library(self._root, self._namespace, _SURFACE)
+        self._library = ExperienceShelf(self._root, self._namespace, _SURFACE)
         ready = False
         try:
             _private_directory(self._root)
-            self._call_library(self._library.rebuild_index, _mutation=True)
+            self._call_library(self._library.write_index, _mutation=True)
             ready = True
         finally:
             if not ready:
@@ -198,7 +198,7 @@ class RecipeSnapshot:
 
     def _confirm_allocation(self):
         # Reparse points in the ancestry are refused before anything resolves, then the exact root
-        # and parent identities are compared before the vendor is allowed to walk or delete.
+        # and parent identities are compared before the shelf is allowed to walk or delete.
         blobs.check_ancestry(self._root)
         same = (
             self._root.parent == self._parent
@@ -259,8 +259,8 @@ class RecipeSnapshot:
     def _spoil_on_failure(self, *, rescan=False, widened=None):
         """Any error inside poisons the snapshot before it propagates.
 
-        `rescan`: a mutating Library call may have half finished, so only a freshly taken, safe
-        generated inventory is remembered (for cleanup). `widened`: a Library delete failure that
+        `rescan`: a mutating shelf call may have half finished, so only a freshly taken, safe
+        generated inventory is remembered (for cleanup). `widened`: an upstream delete failure that
         was swallowed must stay cleanable inside the old and new inventory already checked."""
         try:
             yield
@@ -273,7 +273,7 @@ class RecipeSnapshot:
             raise
 
     def _call_library(self, operation, *args, _mutation=False, **kwargs):
-        """Run one Library call between two inventory checks (or a fresh inventory after a write)."""
+        """Run one shelf call between two inventory checks (or a fresh inventory after a write)."""
         self._verify_unchanged()
         with self._spoil_on_failure(rescan=_mutation):
             outcome = operation(*args, **kwargs)
@@ -286,11 +286,11 @@ class RecipeSnapshot:
     def _write_entries(self, projections):
         library = self._library
         names = [_name(projection) for projection in projections]
-        self._call_library(library.retain, names, _mutation=True)
+        self._call_library(library.keep_only, names, _mutation=True)
         for projection, name in zip(projections, names):
             # The verdict and the confidence are recorded as supplied; nothing authenticates them.
             self._call_library(
-                library.add,
+                library.store,
                 name,
                 {_procedure_path(name): projection['procedure']},
                 label='derived_snapshot',
@@ -298,7 +298,7 @@ class RecipeSnapshot:
                 experience=_experience(projection),
                 _mutation=True,
             )
-        self._call_library(library.rebuild_index, _mutation=True)
+        self._call_library(library.write_index, _mutation=True)
 
     def _publish(self, checked, widened):
         """Write the projections, confirm exactly those entries survive, and read them back."""
@@ -307,7 +307,7 @@ class RecipeSnapshot:
         self._write_entries(checked)
         self._allowed = self._paths(checked)
         self._verify_unchanged()
-        stored = self._call_library(self._library.entries)
+        stored = self._call_library(self._library.entry_names)
         wanted = sorted(_name(projection) for projection in checked)
         _require(stored == wanted, 'snapshot_retention_failed', RuntimeError)
         self._entries = checked
@@ -323,11 +323,11 @@ class RecipeSnapshot:
 
     def _entry_view(self, projection):
         name = _name(projection)
-        tree = self._call_library(self._library.tree_of, name)
+        tree = self._call_library(self._library.entry_files, name)
         exact = tree == {_procedure_path(name): projection['procedure']}
         _require(exact, 'snapshot_tree_mismatch', RuntimeError)
         self._verify_unchanged()
-        notes = self._library.entry_dir(name) / 'EXPERIENCE.md'
+        notes = self._library.entry_path(name) / 'EXPERIENCE.md'
         view = dict(projection)
         view['experience_text'] = notes.read_text(encoding='utf-8')
         view['tree'] = tree
@@ -337,7 +337,7 @@ class RecipeSnapshot:
         self._verify_unchanged()
         views = [self._entry_view(projection) for projection in self._entries]
         self._verify_unchanged()
-        index_text = self._library.index.read_text(encoding='utf-8')
+        index_text = self._library.index_path.read_text(encoding='utf-8')
         self._verify_unchanged()
         bound = {'identity_hash': self._owner_digest, 'entries': views, 'index_text': index_text}
         return {

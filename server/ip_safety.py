@@ -6,73 +6,89 @@ IPv4-compatible `::127.0.0.1`. Every guard that refuses a link pointing into the
 address through `is_public_ip` so these forms are judged by the IPv4 they carry.
 """
 
-# Adapted from Hermes Agent (MIT, Nous Research): utils/url_safety.py (_embedded_ipv4, _rfc6052_ipv4,
-# _floor_ipv4_readings).
+# NAOTA reads every IPv6 address as its 16 raw bytes and asks a short list of questions about it: is it one of the
+# /96 wrappers whose tail IS an IPv4, is it 6to4 or Teredo (the stdlib answers those), is it the old IPv4-compatible
+# form, and does it sit in the local-use NAT64 block where the IPv4 position depends on a prefix length we cannot see.
+# For the last case every allowed prefix length is tried, so a guard sees all IPv4s the address could reach.
 from __future__ import annotations
 
 import ipaddress
 
-# RFC 6052 NAT64 well-known prefix: the last 32 bits are the IPv4 address.
-_NAT64_WELL_KNOWN = ipaddress.ip_network('64:ff9b::/96')
-# RFC 6145 IPv4-translated `::ffff:0:a.b.c.d`.
-_IPV4_TRANSLATED = ipaddress.ip_network('::ffff:0:0:0/96')
-# RFC 8215 local-use NAT64 block; the prefix length a network carves from it is not visible in the address.
-_NAT64_LOCAL_USE = ipaddress.ip_network('64:ff9b:1::/48')
-_NAT64_LOCAL_USE_PREFIX_LENGTHS = (48, 56, 64, 96)
+# /96 wrappers whose last four bytes are the IPv4 itself:
+# RFC 4291 IPv4-mapped `::ffff:a.b.c.d`, RFC 6145 IPv4-translated `::ffff:0:a.b.c.d`,
+# RFC 6052 NAT64 well-known prefix `64:ff9b::a.b.c.d`.
+_TAIL_IS_IPV4 = (
+    ipaddress.ip_network('::ffff:0:0/96'),
+    ipaddress.ip_network('::ffff:0:0:0/96'),
+    ipaddress.ip_network('64:ff9b::/96'),
+)
 # RFC 4291 IPv4-compatible `::a.b.c.d` (deprecated, still routed by some stacks).
 _IPV4_COMPATIBLE = ipaddress.ip_network('::/96')
+# RFC 8215 local-use NAT64 block. The operator picks the prefix length, and the address does not say which.
+_LOCAL_NAT64 = ipaddress.ip_network('64:ff9b:1::/48')
+_LOCAL_NAT64_PREFIX_BITS = (48, 56, 64, 96)
+
+# RFC 6052 section 2.2: bits 64 to 71 (byte 8, the "u" octet) never hold address bits.
+_U_OCTET = 8
 
 
-def _rfc6052_ipv4(ip: ipaddress.IPv6Address, prefix_len: int) -> ipaddress.IPv4Address:
-    """The IPv4 address RFC 6052 embeds after a `prefix_len`-bit NAT64 prefix (bits 64-71 are skipped)."""
-    value = int(ip)
-    if prefix_len == 96:
-        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
-    without_u_octet = (value >> 64) << 56 | (value & ((1 << 56) - 1))
-    return ipaddress.IPv4Address((without_u_octet >> (88 - prefix_len)) & 0xFFFFFFFF)
+def _ipv4_after_prefix(ip: ipaddress.IPv6Address, prefix_bits: int) -> ipaddress.IPv4Address:
+    """Pick the four IPv4 bytes RFC 6052 places right after a `prefix_bits`-long NAT64 prefix."""
+    raw = ip.packed
+    if prefix_bits == 96:
+        # The /96 layout puts the IPv4 in the final four bytes, past the u octet already.
+        return ipaddress.IPv4Address(raw[12:16])
+    # Drop the reserved u octet, then the IPv4 starts at the byte where the prefix ends.
+    usable = raw[:_U_OCTET] + raw[_U_OCTET + 1:]
+    start = prefix_bits // 8
+    return ipaddress.IPv4Address(usable[start:start + 4])
 
 
 def _parse(addr):
     if isinstance(addr, (ipaddress.IPv4Address, ipaddress.IPv6Address)):
         return addr
-    return ipaddress.ip_address(str(addr or '').strip().strip('[]').split('%', 1)[0])
+    text = str(addr or '').strip().strip('[]')
+    host, _sep, _zone = text.partition('%')
+    return ipaddress.ip_address(host)
 
 
 def unwrap_ipv4(addr):
     """The IPv4 address an IPv4-mapped, IPv4-translated or NAT64 well-known-prefix IPv6 address stands for;
     the address itself otherwise. Raises ValueError for text that is not an address."""
     ip = _parse(addr)
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped is not None:
-            return ip.ipv4_mapped
-        if ip in _IPV4_TRANSLATED or ip in _NAT64_WELL_KNOWN:
-            return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip.version == 6 and any(ip in wrapper for wrapper in _TAIL_IS_IPV4):
+        return ipaddress.IPv4Address(ip.packed[12:16])
     return ip
 
 
 def ipv4_readings(addr) -> list:
     """The unwrapped address plus every IPv4 it carries as 6to4, Teredo, IPv4-compatible or local-use NAT64."""
     ip = unwrap_ipv4(addr)
-    readings = [ip]
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.sixtofour is not None:
-            readings.append(ip.sixtofour)
-        if ip.teredo is not None:
-            readings.extend(ip.teredo)
-        if ip in _IPV4_COMPATIBLE and int(ip) > 0xFFFF:
-            readings.append(_rfc6052_ipv4(ip, 96))
-        if ip in _NAT64_LOCAL_USE:
-            readings.extend(_rfc6052_ipv4(ip, n) for n in _NAT64_LOCAL_USE_PREFIX_LENGTHS)
-    return readings
+    if ip.version == 4:
+        return [ip]
+    found = [ip]
+    six_to_four = ip.sixtofour
+    if six_to_four is not None:
+        found.append(six_to_four)
+    teredo_pair = ip.teredo
+    if teredo_pair is not None:
+        found += list(teredo_pair)
+    # `::` and `::1` sit inside ::/96 too; only an address past the first 16 bits carries an IPv4.
+    if ip in _IPV4_COMPATIBLE and int(ip) > 0xFFFF:
+        found.append(_ipv4_after_prefix(ip, 96))
+    if ip in _LOCAL_NAT64:
+        found += [_ipv4_after_prefix(ip, bits) for bits in _LOCAL_NAT64_PREFIX_BITS]
+    return found
 
 
 def is_public_ip(addr) -> bool:
     """True only for a global address whose every embedded IPv4 is global too. Text that is not an address is
     not public."""
     try:
-        return all(r.is_global for r in ipv4_readings(addr))
+        readings = ipv4_readings(addr)
     except ValueError:
         return False
+    return all(one.is_global for one in readings)
 
 
 def embedded_ipv4s(addr) -> list:

@@ -70,7 +70,7 @@ for err in (
 # ============================================================
 check(
     'smaller of two sizes is the cap',
-    vision_input.parse_payload_limit_bytes('18.5 MB exceeds 10 MB') == 10 * 1024**2,
+    vision_input.parse_payload_limit_bytes('sent 7.5 MB, limit 4 MB') == 4 * 1024**2,
 )
 check(
     'bytes read', vision_input.parse_payload_limit_bytes('6291456 bytes > 5242880 bytes') == 5242880

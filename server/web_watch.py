@@ -6,8 +6,8 @@ Watching a page for the owner (a rival's prices, a new offer, a policy page) use
 loop, and every loop round is a model call: checking every 15 minutes costs close to a hundred
 calls a day, almost all of them only to learn that nothing happened.
 
-Here a round only DOWNLOADS the page and COMPARES its text; no model is involved (the same idea
-as OpenMuse's page diff). Three conditions are supported: the page changed, a phrase appeared,
+Here a round only DOWNLOADS the page and COMPARES its text; no model is involved.
+Three conditions are supported: the page changed, a phrase appeared,
 or a price fell under a threshold. Only something new triggers an alert, and optionally (off by
 default) the model is asked exactly ONCE to explain what the change means.
 

@@ -9,14 +9,15 @@ repo with a commit, and going back uses `git reset --hard`, which also wipes wha
 changed by hand after the tag.
 
 This module takes a restore point AUTOMATICALLY, right before the first change-making action of
-every chat turn, and restores selectively. The design follows `tools/checkpoint_manager.py` of
-Hermes Agent (github.com/NousResearch/hermes-agent, MIT):
+every chat turn, and restores selectively. It keeps its own private git database next to Naota's
+state and points git at the user's folder only as a work tree, so a snapshot is a plain commit in
+a store nobody else looks at:
 
-- A separate "shadow" git store at `STATE_DIR/checkpoints/store`, used through its own GIT_DIR,
-  GIT_WORK_TREE and GIT_INDEX_FILE. It NEVER touches the user's `.git`, index, stash or branches,
-  and works in folders that are not repos at all.
-- Each restore point is an orphan commit held by its own ref, so dropping an old one is just
-  deleting the ref.
+- The store sits at `STATE_DIR/checkpoints/store` and every git call sets GIT_DIR, GIT_WORK_TREE
+  and GIT_INDEX_FILE explicitly. The user's `.git`, index, stash and branches are never read or
+  written, and a folder that is not a repo at all works the same way.
+- A restore point is a parentless commit pinned by one ref of its own, so forgetting an old point
+  means deleting that single ref.
 - A "safe" Undo only puts back files the model touched. Files the user edited AFTER the model last
   worked are left alone and listed. The two are told apart by a ledger of content hashes for the
   files the model wrote through tools, plus the time the model was last active in the session (a
@@ -37,34 +38,32 @@ GOC = STATE_DIR / 'checkpoints'
 KHO = GOC / 'store'
 SO = GOC / 'so.json'
 
-GIU_MOC = 20  # how many restore points one working folder keeps
-KHO_TOI_DA_MB = 500  # store size cap: over it old restore points are pruned
-# Files over 10 MB are reported as too big; a folder with more than 50,000 files is refused.
+# Limits. Each one is read at call time (tests shrink some of them), and each has a reason:
+# - GIU_MOC: twenty points is a long working session's worth of turns; Undo rarely goes further.
+# - KHO_TOI_DA_MB: the store lives on the same disk as the user's work, so past 500 MB the oldest
+#   points are dropped before a new one is written.
+# - FILE_TOI_DA_MB: a single file above 10 MB is almost always data or a build artefact, so it is
+#   left out of the snapshot and named in the result instead.
+# - FILE_TOI_DA_SO: walking more than 50,000 files would stall the turn, so such a folder is refused.
+# - GIT_TIMEOUT: no git call on the private store may hold a turn longer than 30 seconds.
+GIU_MOC = 20
+KHO_TOI_DA_MB = 500
 FILE_TOI_DA_MB = 10
 FILE_TOI_DA_SO = 50_000
-GIT_TIMEOUT = 30  # seconds for any single git call
+GIT_TIMEOUT = 30
 
-_MB = 1_048_576
-_IGNORED = (
-    'node_modules/',
-    '.venv/',
-    'venv/',
-    '__pycache__/',
-    '*.pyc',
-    '.mypy_cache/',
-    '.pytest_cache/',
-    '.ruff_cache/',
-    '.tox/',
-    '.next/',
-    '.nuxt/',
-    '.cache/',
-    'dist/',
-    'build/',
-    'target/',
-    '.worktrees/',
-    '.DS_Store',
+_MB = 1 << 20
+
+# What never goes into a snapshot. Written once into the store's info/exclude, and the folder
+# entries are also skipped while counting files.
+_DEPENDENCY_DIRS = ('node_modules/', '.venv/', 'venv/')
+_PYTHON_LEFTOVERS = (
+    '__pycache__/', '*.pyc', '.mypy_cache/', '.pytest_cache/', '.ruff_cache/', '.tox/',
 )
-_SKIPPED_DIRS = {'.git'} | {pattern[:-1] for pattern in _IGNORED if pattern.endswith('/')}
+_BUILD_OUTPUT = ('.next/', '.nuxt/', '.cache/', 'dist/', 'build/', 'target/')
+_OTHER_NOISE = ('.worktrees/', '.DS_Store')
+_IGNORED = _DEPENDENCY_DIRS + _PYTHON_LEFTOVERS + _BUILD_OUTPUT + _OTHER_NOISE
+_SKIPPED_DIRS = {'.git', *(entry.rstrip('/') for entry in _IGNORED if entry.endswith('/'))}
 _NAOTA_NAME = 'Naota'
 _NAOTA_EMAIL = 'naota@localhost'
 _IDENTITY = {
@@ -124,8 +123,10 @@ def _git(args: list[str], ws: str, index: Path, inp: bytes | None = None, bytes_
 
 
 def _workspace_key(ws: str) -> str:
-    resolved = str(Path(ws).resolve())
-    return hashlib.sha256(resolved.encode('utf-8')).hexdigest()[:16]
+    """A short, stable name for a working folder: the first 8 bytes of the SHA-256 of its
+    resolved path, as hex. Index files and refs use it, so it must never change."""
+    absolute = os.fspath(Path(ws).resolve())
+    return hashlib.sha256(absolute.encode('utf-8')).digest()[:8].hex()
 
 
 def _index(ws: str, scratch: bool = False) -> Path:
@@ -142,9 +143,11 @@ def _ensure_store() -> None:
     if not (KHO / 'HEAD').is_file():
         KHO.mkdir(parents=True, exist_ok=True)
         _run_quietly([_git_binary(), 'init', '--bare', '-q', str(KHO)], timeout=GIT_TIMEOUT)
-        excludes = KHO / 'info'
-        excludes.mkdir(exist_ok=True)
-        (excludes / 'exclude').write_text('\n'.join(_IGNORED) + '\n', encoding='utf-8')
+        # git reads info/exclude of the store itself, so the user's own .gitignore stays untouched.
+        info_dir = KHO / 'info'
+        info_dir.mkdir(exist_ok=True)
+        exclude_text = ''.join(f'{entry}\n' for entry in _IGNORED)
+        (info_dir / 'exclude').write_text(exclude_text, encoding='utf-8')
 
 
 def _load_ledger() -> dict:

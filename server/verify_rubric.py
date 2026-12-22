@@ -1,53 +1,51 @@
-"""A shared rubric for every independent check of finished work. The idea of one rubric for every
-checker was taken from reading Harness2 (github.com/google-research/harness2); the criteria are Naota's own.
+"""The checklist every independent check of finished work in Naota applies.
 
-Finished work is checked in three places in Naota: the acceptance checker of a background job (tasks.py), the
-verify agent of a workflow step (main.py, in both runners) and the verify run of a loop (self_improve.py). Each of
-them used to ask only about its own job: the job's done conditions, the step's task, the loop's goal. None asked the
-two questions at the core of any report: do its numbers match the data they came from, and do they agree with one
-another. This module writes six criteria once and all three checkers use them.
+A shop owner hands Naota a job and reads the result, often without time to check it line by line.
+Three places look at finished work before it reaches the owner: the acceptance checker of a
+background job (tasks.py), the verify agent of a workflow step (both runners in workflow_runner.py)
+and the verify run of a loop (self_improve.py). Each used to ask only about its own job: the done
+conditions, the step's task, the loop's goal. None asked whether the numbers in a report match the
+data they came from and agree with one another. This module writes one checklist that all three
+send, so they judge work by the same points.
 
 A checker fails work only for a problem it can point at: a figure contradicting a source it opened, a total it
 recomputed, two lines in disagreement, a placeholder it can quote. Something it cannot check is not a failure. A
 failed check sends the work back (a fix run, a retry, a loop's fail streak), and redoing good work on a hunch
 wastes a run and may repeat an outside action.
 
-The criteria cost no extra model call; they travel with checks that already run.
+The checklist costs no extra model call; it travels with checks that already run.
 """
 
 from __future__ import annotations
 
-# (name, what to check), numbered in this order inside the prompt block
+# (name, what to look at), numbered in this order inside the prompt block
 CRITERIA: tuple[tuple[str, str], ...] = (
     (
-        'Delivery',
-        'the output the task promised exists, in the form and the place it asked for (a file, a message, '
-        'a report).',
+        'Asked-for output',
+        'what the task asked for is there, in the requested form and place (a file, a message, a '
+        'report), and it keeps to what the task said about scope, format, language, length and '
+        'audience.',
     ),
     (
-        'Conformance',
-        "it follows the task's explicit instructions: scope, format, language, length, audience.",
-    ),
-    (
-        'Source fidelity',
-        'every number, name, date and quote taken from data matches the source it came from (a tool '
+        'Figures match their sources',
+        'each number, name, date or quote taken from data agrees with where it came from (a tool '
         'result, a file, the brain). Open the sources the work names or that you can reach, and '
         'compare.',
     ),
     (
-        'Internal consistency',
-        'totals equal their parts, percentages and changes against an earlier period are '
-        'computed right, and no two parts contradict each other. Recompute what you can.',
+        'Sums and agreement',
+        'totals equal their parts, percentages and changes against an earlier period are worked '
+        'out right, and no two statements clash. Redo the sums you can.',
     ),
     (
-        'Operational fitness',
-        'what is meant to be used works as delivered: a link or a path points at something real, '
-        'a file opens, a draft is ready to send, code or a command is complete.',
+        'Ready to use',
+        'anything meant to be used works as handed over: links and paths lead to something real, '
+        'files open, a draft can be sent as it is, code or a command is complete.',
     ),
     (
-        'Finish',
-        'nothing is left as a placeholder, a TODO, a promise to do it later, a skipped step, or partial work '
-        'presented as done.',
+        'Nothing left hanging',
+        'no placeholder, TODO, "will do later", skipped step, or half-done work passed off as '
+        'done.',
     ),
 )
 
@@ -67,7 +65,7 @@ CUT_NOTE = (
 
 def clip(text: str, limit: int) -> str:
     """Shorten `text` to `limit` characters for a checker and say that it was shortened, so a report ending in
-    the middle of a table is not mistaken for unfinished work (the Finish criterion)."""
+    the middle of a table is not mistaken for unfinished work (the Nothing left hanging criterion)."""
     whole = str(text or '')
     if len(whole) <= limit:
         return whole

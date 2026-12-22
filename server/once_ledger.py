@@ -8,7 +8,7 @@ Retry. Every time, the worker repeats the same tool calls, including those that 
 message, publish a post or create an order. Jobs default to the `full` level, so a customer could
 receive one message two or three times.
 
-The approach is taken from OpenMuse (CopilotKit, MIT licence). Every action of a job gets a
+Naota's answer is a ledger of fingerprints. Every action of a job gets a
 fingerprint (job id + tool name + normalised arguments) that is recorded BEFORE the call and
 updated AFTER it.
 

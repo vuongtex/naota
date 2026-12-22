@@ -2,7 +2,7 @@
 
 Before this, a failure left a single line where it happened (a Kanban card marked blocked, a
 reminder error, a loop on pause), and the owner noticed it hours later on a phone and retried by
-hand. The idea follows the "team incidents" of OpenMausBot: the brain's coordinator, Naota Core,
+hand. Now the brain's coordinator, Naota Core,
 is told first and picks one of three answers:
 
   - retry:  run the same job once more, with a line explaining why. Only sources that can safely

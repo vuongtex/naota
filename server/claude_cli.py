@@ -1838,7 +1838,9 @@ def _cai_dem_cache() -> bool:  # True once in place
 
 # ------------------------------------------------------------
 # Codex CLI: `codex exec --json` for the ChatGPT OAuth provider (a subscription plan).
-# Hermes drives codex the same way (through app-server); `exec` is leaner here. codex handles the
+# `exec` is the plain path: one process per turn, JSON events on stdout, nothing left running between
+# turns. Only a chat turn that takes the owner's messages midway starts `codex app-server` instead
+# (codex_steer.py), and it falls back to `exec` when app-server will not start. codex handles the
 # subscription sign-in (~/.codex/auth.json), MCP (~/.codex/config.toml) and its NATIVE tools, which is
 # how a ChatGPT plan gets MCP at all (the raw HTTP endpoint cannot).
 # ------------------------------------------------------------
@@ -2306,8 +2308,8 @@ def codex_env(codex_home: str | None = None) -> dict:
     """Environment for EVERY Codex process Naota starts.
 
     `codex_home`: the folder of an extra ChatGPT account (plan_accounts); None = account 1, as before.
-    It is the server's environment minus Naota's own secrets (child_env; idea referenced from
-    Harness2 fix #37): Codex runs commands the model chooses, and an `env` it prints ends up in the transcript.
+    It is the server's environment minus Naota's own secrets (child_env):
+    Codex runs commands the model chooses, and an `env` it prints ends up in the transcript.
 
     Why CODEX_HOME is set: on Windows every ChatGPT turn died with "Codex lỗi (exit 1): WARNING:
     proceeding, even though we could not create PATH aliases: Could not find home directory". Codex

@@ -3,7 +3,7 @@
 The Agent SDK starts `claude` with the full server environment, and the options can only
 override single names. A `printenv` from the agent could otherwise print the admin password or a
 Naota token straight into a transcript or a log. Each such name (taken from
-`child_env.blanked()`; the idea is referenced from Harness2 fix #37) therefore goes into the
+`child_env.blanked()`) therefore goes into the
 options' env as an empty string.
 
 This lives in its own module because `claude_sdk_engine.py` has to stay identical to the source

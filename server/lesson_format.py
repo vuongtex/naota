@@ -1,7 +1,6 @@
 """The shape a ``NAOTA_LESSON`` line needs before Naota stores it: every lesson carries its evidence.
 
-The idea of tying each lesson to evidence comes from reading Harness2 (github.com/google-research/harness2);
-the rule and the code below are Naota's own. A lesson exists so a LATER run can apply it, which means it must
+Every lesson is tied to evidence. A lesson exists so a LATER run can apply it, which means it must
 name three things: the situation it covers, the step to take, and what this run actually observed in its
 support. A lesson without evidence is a guess, and a guess kept in memory pushes every later run the wrong
 way. So the model only proposes and the code decides: a line missing any of the three parts is removed from the answer and never stored.

@@ -15,7 +15,7 @@ import sys
 from secret_redact import redact_secrets, secret_key_strength  # noqa: E402
 
 _fails = []
-SECRET = 918273645546372819
+SECRET = 730194628815503927
 HEX = '9f8e7d6c5b4a39281706f5e4d3c2b1a0'
 MIXED = 'a8F3kd9sKd0alsQ2xx'
 

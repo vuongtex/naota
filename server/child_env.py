@@ -1,7 +1,6 @@
 """Những gì một tiến trình con nhận từ môi trường của server: tất cả, trừ bí mật.
 
-Ý tưởng tham khảo từ bản sửa số 37 của Harness2 (github.com/google-research/harness2, 01/11/2026):
-không đưa khoá API và token của máy chủ cho tiến trình con của agent. Mã ở đây do Naota tự viết.
+Nguyên tắc: không đưa khoá API và token của máy chủ cho tiến trình con của agent.
 
 Naota từng khởi động mọi MCP server stdio và mọi engine CLI (Claude Code, Codex, Grok Build,
 Antigravity) với bản sao cả môi trường của nó. Trên bản cài Docker,

@@ -1,12 +1,11 @@
 """The self-learning loop: improve one skill text round by round, then judge it on sealed cases.
 
-The round-by-round shape takes its idea from the sequential recursion described in Harness²
-(github.com/google-research/harness2); the code is Naota's own. From the same tuning evidence two
+Each round builds on the previous round's winner. From the same tuning evidence two
 proposals are written, one about HOW the work is done (INV) and one about the business procedure
 itself (DOM). Both are rolled out on the tuning cases, and a composition over that round's pool
 becomes the current version for the next round.
 
-Where selection differs from that design, Naota's own contract applies:
+How a winner is chosen:
 
 - the baseline is always in the running and keeps ties; another version wins only when its tuning score
   beats the baseline's by more than the margin;

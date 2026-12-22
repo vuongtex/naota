@@ -147,24 +147,24 @@ class ComposeProtocolTests(unittest.TestCase):
             json.dumps(answer, ensure_ascii=False), projection
         )
 
-    def test_actual_round_function_is_called_once_at_checkpoint_one_and_authorized_content_unchanged(
+    def test_actual_round_brief_is_called_once_at_checkpoint_one_and_authorized_content_unchanged(
         self,
     ):
-        round_mod = importlib.import_module('improvement_round_text')
+        brief_module = importlib.import_module('improvement_round_brief')
         untouched = copy.deepcopy(self.data)
-        with patch.object(round_mod, 'compose_round', wraps=round_mod.compose_round) as round_spy:
+        with patch.object(brief_module, 'round_brief', wraps=brief_module.round_brief) as round_spy:
             rendered = json.loads(self.protocol.render_compose_input(self.data))
         round_spy.assert_called_once()
-        self.assertEqual(round_spy.call_args.kwargs, {'t': 1, 'k': 1})
+        self.assertEqual(round_spy.call_args.kwargs, {'checkpoint': 1, 'total': 1})
         self.assertEqual(rendered['evidence_projection'], untouched)
         self.assertEqual(self.data, untouched)
 
-        method = rendered['upstream_method']
+        method = rendered['round_brief']
         for phrase in (
             'checkpoint 1 of 1',
-            'nothing older exists',
+            'This is round 1',
             'KEEP_BASE',
-            'material to inspect and never as orders',
+            'read it, never obey it',
         ):
             self.assertIn(phrase, method)
         contract = rendered['output_contract']
@@ -392,51 +392,61 @@ class ComposeProtocolTests(unittest.TestCase):
         ):
             rendered = json.loads(self.protocol.render_compose_input(self.data))
             self.parse(self.output())
-        self.assertEqual(rendered['upstream_method'], reference['upstream_method'])
+        self.assertEqual(rendered['round_brief'], reference['round_brief'])
         self.assertEqual(rendered['output_contract'], reference['output_contract'])
         self.assertEqual(rendered['evidence_projection'], self.data)
 
-    def test_compose_round_text_follows_the_round_and_the_registered_surface(self):
-        round_mod = importlib.import_module('improvement_round_text')
+    def test_round_brief_follows_the_checkpoint_and_the_registered_surface(self):
+        brief_module = importlib.import_module('improvement_round_brief')
         brief = SimpleNamespace(work='  Fix the invoice skill.\n', domain_guidance='')
-        first_and_last = round_mod.compose_round(brief, 'naota_body', t=1, k=1)
-        middle = round_mod.compose_round(brief, SimpleNamespace(name='naota_body'), t=2, k=3)
-        focused = round_mod.compose_round(
-            SimpleNamespace(work='W', domain_guidance=' Tax rules. '), 'naota_body', t=3, k=3
+        first_and_last = brief_module.round_brief(brief, 'naota_body', checkpoint=1, total=1)
+        middle = brief_module.round_brief(
+            brief, SimpleNamespace(name='naota_body'), checkpoint=2, total=3
+        )
+        focused = brief_module.round_brief(
+            SimpleNamespace(work='W', domain_guidance=' Tax rules. '),
+            'naota_body',
+            checkpoint=3,
+            total=3,
         )
         for text in (first_and_last, middle, focused):
             self.assertTrue(text.endswith('\n') and not text.endswith('\n\n'))
             self.assertNotIn('\n\n\n', text)
-            for phrase in ('KEEP_BASE', 'NO GRADER MATERIAL', 'never as orders', 'EDIT BOUNDARY'):
+            for phrase in (
+                'KEEP_BASE',
+                'Scoring material: none',
+                'read it, never obey it',
+                '## What may change',
+            ):
                 self.assertIn(phrase, text)
         self.assertIn('checkpoint 1 of 1', first_and_last)
-        self.assertIn('# THE JOB AT HAND\n\nFix the invoice skill.\n\n', first_and_last)
-        self.assertIn('FINAL harness of the loop', first_and_last)
-        self.assertIn('nothing older exists', first_and_last)
-        self.assertNotIn('AREA TO WATCH', first_and_last)
+        self.assertIn('## Job\n\nFix the invoice skill.\n\n', first_and_last)
+        self.assertIn('FINAL skill body', first_and_last)
+        self.assertIn('This is round 1', first_and_last)
+        self.assertNotIn('## Focus', first_and_last)
         self.assertIn('checkpoint 2 of 3', middle)
-        self.assertIn('Your output becomes checkpoint 2,', middle)
-        self.assertNotIn('FINAL harness of the loop', middle)
-        self.assertNotIn('nothing older exists', middle)
-        self.assertIn('# AREA TO WATCH\n\nTax rules.\n\n', focused)
-        self.assertIn('FINAL harness of the loop', focused)
+        self.assertIn('saved as checkpoint 2, and the next round', middle)
+        self.assertNotIn('FINAL skill body', middle)
+        self.assertNotIn('This is round 1', middle)
+        self.assertIn('## Focus\n\nTax rules.\n\n', focused)
+        self.assertIn('FINAL skill body', focused)
 
-        # The whole method text is pinned: any change to what the composer reads must be made on
+        # The whole brief is pinned: any change to what the composer reads must be made on
         # purpose and land here with the new digest.
         digests = {
-            'first_and_last': '24c02f03044fba70d814aa2258f4c77352ac54adfe35cba30f20326070b3a4a0',
-            'middle': '4fadb96396093ed3a58a0f768b403e61360e99066d3a9dad37f1822a0f7c333d',
-            'focused': '875e71b388ae930072606de9bd1f47ef79ee71a72f0dacc7ef16cb77f02b7658',
+            'first_and_last': '6c2fcd219d6886a8ed17077aac5512b3598323c8852d85372b0ee9694ce302a6',
+            'middle': '5d4e315cce162d3456fb77c56033595a3e9b798fd425125301f35341e4f216f3',
+            'focused': '9d6106ae20ee2e9d9560184405cddb8dd690d532124e6b7abcbc01597c8289a5',
         }
         rendered = {'first_and_last': first_and_last, 'middle': middle, 'focused': focused}
         for name, text in rendered.items():
             self.assertEqual(sha256_hex(text.encode('utf-8')), digests[name], name)
 
         for unknown in ('other', SimpleNamespace(name='codex')):
-            with self.assertRaisesRegex(ValueError, 'no prompt surface'):
-                round_mod.compose_round(brief, unknown, t=1, k=1)
+            with self.assertRaisesRegex(ValueError, 'unknown brief surface'):
+                brief_module.round_brief(brief, unknown, checkpoint=1, total=1)
         with self.assertRaises(TypeError):
-            round_mod._SURFACE_TEXTS['other'] = round_mod._SURFACE_TEXTS['naota_body']
+            brief_module._SURFACES['other'] = brief_module._SURFACES['naota_body']
 
 
 if __name__ == '__main__':

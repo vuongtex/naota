@@ -58,7 +58,7 @@ The dropship.thitruongsi.com marketplace **does not hand out API keys**, so this
 
 Three things to know before you start:
 
-- **The token lasts about 3 days.** Naota reads the expiry written inside the token, so it warns you before it runs out and tells you clearly what to do afterwards, instead of quietly giving wrong figures. Leave the third box, "Token refresh URL", empty: the marketplace has not published that address, and Naota only refreshes by itself once you can fill it in.
+- **The token lasts about 3 days, and Naota renews it by itself** when you filled in the second box (the refresh token), the same way the marketplace's own website does. Without it you copy the token again every 3 days. If the token breaks or you signed out of the marketplace, Naota tells you clearly to paste it again instead of quietly giving wrong figures. Leave the third box, "Token refresh URL", empty: Naota already knows that address.
 - **The marketplace does not let you change an order after it is created.** So the order, cancel and rating tools all need **confirming twice**: the first call only shows a preview (customer, items, price, shipping, expected profit), and Naota only places the real order after you confirm. This step is built into the code, not just a reminder.
 - **There is no tool for withdrawing money.** The pack can read the table of withdrawal fees and nothing else; to withdraw, use the wallet on the marketplace's own website.
 

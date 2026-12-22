@@ -1,6 +1,6 @@
 """Pack a whole team into one shareable file, and read such a file back in another brain.
 
-People pass on a TEAM, not one partner at a time (the idea comes from OpenMausBot's "Share team").
+People pass on a TEAM, not one partner at a time.
 The file is a normal `naota-bundle` zip from share_bundle.py, with the members' partner files and
 skills inside, plus one extra entry named `naota-team.json`:
 

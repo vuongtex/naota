@@ -382,7 +382,7 @@ def _make_router() -> fastapi.APIRouter:
             0, description='1 = hiện cả note cô đơn (0 kết nối), như graph view Obsidian'
         ),
     ):
-        """The Graphify layer: the note connection graph built from wikilinks.
+        """The graph layer: the note connection graph built from wikilinks.
 
         Building it touches the disk (a scan plus reading changed files), so it runs on a worker
         thread; done on the event loop it would stall the whole server while every other request
