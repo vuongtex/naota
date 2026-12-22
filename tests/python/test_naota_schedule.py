@@ -1,22 +1,32 @@
-"""Test tool naota_schedule (plugin bundled). Chạy tay / CI:
+"""The bundled naota_schedule tool: one call that files a job in the right store.
 
     python tests/run.py naota_schedule
 
-Bối cảnh: trước tool này, chat muốn tạo việc định kỳ phải TỰ GÕ YAML frontmatter vào
-Naota/loops/<slug>.md, hoặc shell ra curl POST /reminders (reminders.py:17). Tool gói cả hai
-lại và tự route: nhắc/cron/một-lần -> kho reminders; việc lặp + bền -> file .md.
+Why the tool exists: a chat that wanted a recurring job used to hand-type YAML frontmatter into
+Naota/loops/<slug>.md, or shell out to curl POST /reminders. The tool does either for it and picks
+the store itself: reminders, cron lines and one-off times go to the reminder store, a lasting
+repeat becomes a loop .md file.
 
-KHÔNG chạm mạng: mọi test đều gọi hàm thuần hoặc ghi file trong thư mục tạm.
+Nothing here touches the network: pure functions, files in temp folders, and fakes standing in for
+the three HTTP helpers.
 
-Phủ:
-- _route_kind: phân loại đúng lịch -> kho nào.
-- _slugify_vn: tên tiếng Việt -> slug ascii, không đụng file đã có.
-- op=create việc lặp -> ghi .md đúng chỗ, frontmatter đọc lại được, enabled=false.
-- op=create nhắc -> KHÔNG ghi .md (phải đi đường reminders).
-- Tool đăng ký đúng tên + min_mode.
+Covered, in order:
+  A. which store a schedule string is routed to;
+  B. Vietnamese names to ascii slugs;
+  C. a loop file: where it lands, its frontmatter, defaults (off, full access), lighter levels;
+  D. a second loop with the same slug is refused;
+  E. names and owner ids with YAML indicator characters still read back exactly;
+  F. the tool registers once, under the right name, schema and min_mode;
+  G. the handler and its HTTP helpers stay coroutines (a sync call into the own server deadlocks it);
+  H. the loop runner really reads the new file as a custom loop with its body;
+  I. notify_only picks the reminder mode;
+  J. day/week/month units, fixed clock times as cron, vague schedules refused;
+  K. dispatcher errors: no vault, unknown op;
+  L. op=update passes muc_quyen/chat_id/speak and refuses what a loop cannot take;
+  M. op=update moves a job to another assistant or back to Naota.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
+from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, see tests/python/_paths.py)
 import asyncio
 import inspect
 import os
@@ -29,533 +39,351 @@ sys.path.insert(0, str(ROOT / 'system' / 'plugins' / 'naota-schedule'))
 
 import yaml  # noqa: E402
 import plugin as sched  # noqa: E402
-import self_improve  # noqa: E402 - dùng để chặn C2 bằng LƯỚI THẬT (self_improve._norm_loop qua get_loop)
+import self_improve  # noqa: E402  (the real loop reader, used in part H)
 
-_fails = []
-
-
-def check(name, cond):
-    print(('ok  ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+broken = []
 
 
-# ---- 1. Route: lịch nào về kho nào ----
-check("route: '120m' -> loop (lặp, bền)", sched._route_kind('120m', False) == 'loop')
-check("route: 'mỗi 2 tiếng' -> loop", sched._route_kind('mỗi 2 tiếng', False) == 'loop')
-check(
-    "route: '0 7 * * *' -> reminder (cron, reminders đã có sẵn)",
-    sched._route_kind('0 7 * * *', False) == 'reminder',
-)
-check(
-    "route: '30 phút nữa' -> reminder (một lần)",
-    sched._route_kind('30 phút nữa', False) == 'reminder',
-)
-check(
-    'route: notify_only ép về reminder dù lịch lặp', sched._route_kind('120m', True) == 'reminder'
-)
-
-# ---- 2. Slug ----
-check(
-    'slug: bỏ dấu tiếng Việt',
-    sched._slugify_vn('Đọc source mỗi 2 tiếng') == 'doc-source-moi-2-tieng',
-)
-check('slug: không rỗng khi tên toàn ký tự lạ', sched._slugify_vn('!!!') != '')
-
-# ---- 3. Tạo việc lặp -> ghi .md ----
-_vault = tempfile.mkdtemp(prefix='naota-vault-')
-res = sched._create_loop_file(
-    _vault,
-    name='Quét đơn mỗi 2 tiếng',
-    prompt='Mỗi vòng đọc số đơn hôm nay qua MCP POS rồi ghi nháp.',
-    schedule='120m',
-    owner_chat='123',
-)
-f = Path(_vault) / 'Naota' / 'loops' / 'quet-don-moi-2-tieng.md'
-check('loop: ghi đúng <vault>/Naota/loops/<slug>.md', f.is_file())
-body = f.read_text(encoding='utf-8') if f.is_file() else ''
-check('loop: frontmatter có type: loop', 'type: loop' in body)
-check('loop: MẶC ĐỊNH enabled: false (user bấm Bật ở trang Việc)', 'enabled: false' in body)
-# Luật "không giao tự động tiền/đơn/đăng bài/nhắn khách" đã bỏ, nên loop tạo
-# qua chat mặc định toàn quyền. Muốn nhẹ hơn thì truyền muc_quyen.
-check('loop: MẶC ĐỊNH mode: full (Naota tự thao tác)', 'mode: full' in body)
-check('loop: kết quả nói rõ mức quyền', 'toàn quyền' in str(res))
-_res_nhe = sched._create_loop_file(
-    _vault,
-    name='Chỉ đọc rồi báo',
-    prompt='Mỗi vòng đọc số đơn rồi đề xuất.',
-    schedule='60m',
-    mode='suggest',
-)
-_f_nhe = Path(_vault) / 'Naota' / 'loops' / 'chi-doc-roi-bao.md'
-check(
-    'loop: muc_quyen=suggest hạ được xuống mode: suggest',
-    _f_nhe.is_file() and 'mode: suggest' in _f_nhe.read_text(encoding='utf-8'),
-)
-_res_la = sched._create_loop_file(
-    _vault, name='Mode lạ', prompt='x', schedule='60m', mode='sieu-cap'
-)
-_f_la = Path(_vault) / 'Naota' / 'loops' / 'mode-la.md'
-check(
-    'loop: mode lạ kẹp về full, không nổ',
-    _f_la.is_file() and 'mode: full' in _f_la.read_text(encoding='utf-8'),
-)
-check("loop: interval_min từ '120m'", 'interval_min: 120' in body)
-check('loop: giữ owner_chat để báo đúng người', 'owner_chat: "123"' in body)
-check('loop: thân file LÀ prompt (tự đủ, không phụ thuộc chat)', 'MCP POS' in body)
-check('loop: trả về đường dẫn cho model biết đã ghi đâu', 'quet-don-moi-2-tieng' in str(res))
-
-# ---- 4. Không ghi đè loop đã có bằng bản ascii song song ----
-# self_improve.py:273 lấy ĐỊNH DANH theo TÊN FILE. Tạo trùng slug -> phải báo, không âm thầm fork.
-res2 = sched._create_loop_file(_vault, name='Quét đơn mỗi 2 tiếng', prompt='khác', schedule='60m')
-check(
-    'loop: trùng slug -> báo lỗi rõ, không đẻ bản sao',
-    str(res2).startswith('ERROR:') or 'đã có' in str(res2).lower(),
-)
-
-# ---- 5. Hồi quy Lỗi 1: tên việc chứa ký tự chỉ-thị YAML không được làm loop CHẾT ÂM THẦM ----
-# Trước khi vá, _yaml_scalar chỉ escape [:#'"\n], bỏ sót '-' đầu chuỗi, '@', '*', '!', '%', '?',
-# '|', '&', '>' - ghi ra frontmatter vỡ, yaml.safe_load ném ScannerError/ConstructorError, rồi
-# self_improve.list_loops() nuốt lỗi bằng try/except nên loop biến mất khỏi tab Việc dù tool đã
-# báo "đã tạo thành công". Lưới thật: yaml.safe_load ĐỌC LẠI ĐƯỢC và name khớp NGUYÊN VĂN - không
-# chỉ tìm chuỗi con "name:" trong file (test đó không phát hiện được frontmatter vỡ).
-_boundary_names = [
-    '- rm -rf test',
-    '@weird',
-    '!weird',
-    '*sao',
-    '%phantram',
-    'tên: có hai chấm',
-    'tên "có nháy"',
-]
-for _nm in _boundary_names:
-    _v = tempfile.mkdtemp(
-        prefix='naota-vault-yaml-'
-    )  # vault riêng: tránh 2 tên trùng slug ("@weird"/"!weird")
-    _res = sched._create_loop_file(_v, name=_nm, prompt='x', schedule='120m')
-    check(f'yaml-safe tên {_nm!r}: tạo không lỗi', not str(_res).startswith('ERROR'))
-    _files = list((Path(_v) / 'Naota' / 'loops').glob('*.md'))
-    check(f'yaml-safe tên {_nm!r}: ghi đúng 1 file', len(_files) == 1)
-    if _files:
-        _body = _files[0].read_text(encoding='utf-8')
-        _fm_text = _body.split('---')[1] if _body.count('---') >= 2 else ''
-        try:
-            _fm = yaml.safe_load(_fm_text) or {}
-            _parse_ok = True
-        except yaml.YAMLError:
-            _fm = {}
-            _parse_ok = False
-        check(f'yaml-safe tên {_nm!r}: yaml.safe_load đọc lại được', _parse_ok)
-        check(
-            f'yaml-safe tên {_nm!r}: name khớp NGUYÊN VĂN',
-            isinstance(_fm, dict) and _fm.get('name') == _nm,
-        )
-
-# owner_chat cũng nối chuỗi tay trước khi vá (f'owner_chat: "{...}"') - phải qua _yaml_scalar y hệt name.
-_v_owner = tempfile.mkdtemp(prefix='naota-vault-yaml-')
-sched._create_loop_file(
-    _v_owner, name='Việc test owner', prompt='x', schedule='120m', owner_chat='chat"tiem-an-loi'
-)
-_f_owner = list((Path(_v_owner) / 'Naota' / 'loops').glob('*.md'))
-if _f_owner:
-    _fm_owner_text = _f_owner[0].read_text(encoding='utf-8').split('---')[1]
-    try:
-        _fm_owner = yaml.safe_load(_fm_owner_text) or {}
-        check(
-            'yaml-safe owner_chat chứa dấu nháy kép: đọc lại được',
-            _fm_owner.get('owner_chat') == 'chat"tiem-an-loi',
-        )
-    except yaml.YAMLError:
-        check('yaml-safe owner_chat chứa dấu nháy kép: đọc lại được', False)
-else:
-    check('yaml-safe owner_chat chứa dấu nháy kép: ghi được file', False)
-
-# ---- 6. Tool đăng ký đúng ----
-_regs = []
+def check(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        broken.append(label)
 
 
-class _FakeCtx:
-    # data_dir là @property trên PluginContext thật (plugins_host.py:223) nên KHÔNG gán được;
-    # fake ctx chỉ cần thứ handler thật sự đọc.
-    vault_root = _vault
+def new_vault(tag):
+    return tempfile.mkdtemp(prefix=f'naota-sched-{tag}-')
+
+
+def loops_in(vault):
+    return sorted((Path(vault) / 'Naota' / 'loops').glob('*.md'))
+
+
+def frontmatter(path):
+    """Parse the block between the first two '---' lines; raises yaml.YAMLError when it is broken."""
+    text = Path(path).read_text(encoding='utf-8')
+    return yaml.safe_load(text.split('---')[1]) or {}
+
+
+def make_loop(vault, name, schedule='120m', prompt='x', **extra):
+    return sched._create_loop_file(vault, name=name, prompt=prompt, schedule=schedule, **extra)
+
+
+def is_error(result):
+    return str(result).startswith('ERROR')
+
+
+class ToolHost:
+    """Just what register() and the handler touch on a PluginContext (its data_dir is a property)."""
+
     slug = 'naota-schedule'
 
-    def register_tool(self, **kw):
-        _regs.append(kw)
+    def __init__(self, vault_root):
+        self.vault_root = vault_root
+        self.tools = []
 
-    def register_hook(self, *a, **k):
+    def register_tool(self, **spec):
+        self.tools.append(spec)
+
+    def register_hook(self, *args, **kwargs):
         pass
 
 
-sched.register(_FakeCtx())
-check('đăng ký: đúng 1 tool', len(_regs) == 1)
-check('đăng ký: tên naota_schedule', _regs and _regs[0].get('name') == 'naota_schedule')
+class Swap:
+    """Replace one attribute of the plugin for the length of a with-block."""
+
+    def __init__(self, attr, fake):
+        self.attr, self.fake = attr, fake
+
+    def __enter__(self):
+        self.real = getattr(sched, self.attr)
+        setattr(sched, self.attr, self.fake)
+
+    def __exit__(self, *exc):
+        setattr(sched, self.attr, self.real)
+
+
+# ---------------------------------------------------------------- A. routing
+for schedule, notify_only, store in (
+    ('120m', False, 'loop'),
+    ('mỗi 2 tiếng', False, 'loop'),
+    ('0 7 * * *', False, 'reminder'),
+    ('30 phút nữa', False, 'reminder'),
+    ('120m', True, 'reminder'),
+):
+    why = ' (notify_only wins over a repeat)' if notify_only else ''
+    check(f'route {schedule!r} -> {store}{why}', sched._route_kind(schedule, notify_only) == store)
+
+# ---------------------------------------------------------------- B. slugs
+check('slug drops Vietnamese marks', sched._slugify_vn('Đọc source mỗi 2 tiếng') == 'doc-source-moi-2-tieng')
+check('slug of punctuation only is still something', sched._slugify_vn('!!!') != '')
+
+# ---------------------------------------------------------------- C. loop file
+MAIN_VAULT = new_vault('main')
+made = make_loop(
+    MAIN_VAULT,
+    'Quét đơn mỗi 2 tiếng',
+    prompt='Mỗi vòng đọc số đơn hôm nay qua MCP POS rồi ghi nháp.',
+    owner_chat='123',
+)
+loop_file = Path(MAIN_VAULT) / 'Naota' / 'loops' / 'quet-don-moi-2-tieng.md'
+check('loop file written at <vault>/Naota/loops/<slug>.md', loop_file.is_file())
+text = loop_file.read_text(encoding='utf-8') if loop_file.is_file() else ''
+for needle, label in (
+    ('type: loop', 'frontmatter says type: loop'),
+    ('enabled: false', 'a new loop starts switched off (the owner turns it on in Tasks)'),
+    ('mode: full', 'a loop from chat gets full access by default'),
+):
+    check(f'loop: {label}', needle in text)
+check('loop: the answer names the access level', 'toàn quyền' in str(made))
+
+make_loop(MAIN_VAULT, 'Chỉ đọc rồi báo', schedule='60m', prompt='Mỗi vòng đọc số đơn rồi đề xuất.', mode='suggest')
+light = Path(MAIN_VAULT) / 'Naota' / 'loops' / 'chi-doc-roi-bao.md'
+check('loop: muc_quyen suggest is written as mode: suggest', light.is_file() and 'mode: suggest' in light.read_text(encoding='utf-8'))
+make_loop(MAIN_VAULT, 'Mode lạ', schedule='60m', mode='sieu-cap')
+odd = Path(MAIN_VAULT) / 'Naota' / 'loops' / 'mode-la.md'
+check('loop: an unknown level falls back to full without crashing', odd.is_file() and 'mode: full' in odd.read_text(encoding='utf-8'))
+
+check("loop: '120m' becomes interval_min: 120", 'interval_min: 120' in text)
+check('loop: owner_chat kept so the report finds its way back', 'owner_chat: "123"' in text)
+check('loop: the body is the whole prompt, readable without the chat', 'MCP POS' in text)
+check('loop: the answer tells the model which file it wrote', 'quet-don-moi-2-tieng' in str(made))
+
+# ---------------------------------------------------------------- D. same slug twice
+# The loop runner keys a loop by its file name, so a second "create" must not fork a copy.
+again = make_loop(MAIN_VAULT, 'Quét đơn mỗi 2 tiếng', schedule='60m', prompt='khác')
+check('a second loop with the same slug is refused out loud', is_error(again) or 'đã có' in str(again).lower())
+
+# ---------------------------------------------------------------- E. YAML-hostile names
+# Regression: names starting with '-' or holding '@', '*', '!', '%', ':' or quotes once produced a
+# frontmatter yaml could not load; the loop list swallowed the error and the "created" loop vanished.
+# So the check is a real yaml.safe_load plus an exact name, not a substring search in the file.
+for awkward in ('- rm -rf test', '@weird', '!weird', '*sao', '%phantram', 'tên: có hai chấm', 'tên "có nháy"'):
+    vault = new_vault('yaml')  # one vault each: '@weird' and '!weird' share a slug
+    result = make_loop(vault, awkward)
+    check(f'name {awkward!r}: created without error', not is_error(result))
+    files = loops_in(vault)
+    check(f'name {awkward!r}: exactly one file', len(files) == 1)
+    if not files:
+        continue
+    try:
+        fm, parsed = frontmatter(files[0]), True
+    except (yaml.YAMLError, IndexError):
+        fm, parsed = {}, False
+    check(f'name {awkward!r}: frontmatter loads with yaml.safe_load', parsed)
+    check(f'name {awkward!r}: name reads back exactly', isinstance(fm, dict) and fm.get('name') == awkward)
+
+# owner_chat used to be pasted in by hand as well, so a double quote in it broke the file the same way.
+vault = new_vault('owner')
+make_loop(vault, 'Việc test owner', owner_chat='chat"tiem-an-loi')
+files = loops_in(vault)
+if not files:
+    check('owner_chat with a double quote: the file was written', False)
+else:
+    try:
+        owner = frontmatter(files[0]).get('owner_chat')
+    except yaml.YAMLError:
+        owner = None
+    check('owner_chat with a double quote: reads back exactly', owner == 'chat"tiem-an-loi')
+
+# ---------------------------------------------------------------- F. registration
+HOST = ToolHost(MAIN_VAULT)
+sched.register(HOST)
+spec = HOST.tools[0] if HOST.tools else {}
+check('register: one tool', len(HOST.tools) == 1)
+check('register: called naota_schedule', spec.get('name') == 'naota_schedule')
+check('register: min_mode safe, since creating a job writes', spec.get('min_mode') == 'safe')
+description = spec.get('description') or ''
+check('register: the description explains when to call it', len(description) > 60 and 'op' in description)
+fields = set(((spec.get('schema') or {}).get('properties') or {}))
+check('register: schema offers op, name, schedule, prompt', {'op', 'name', 'schedule', 'prompt'} <= fields)
+
+# ---------------------------------------------------------------- G. stays async
+# A plain `def` that called httpx synchronously into the very server running it blocked the single
+# uvicorn worker until timeout. These pins stop anyone from going back to that.
+for fn_name in ('naota_schedule', '_post_reminder', '_get_reminders', '_cancel_reminder'):
+    check(f'async: {fn_name} is a coroutine function', inspect.iscoroutinefunction(getattr(sched, fn_name)))
 check(
-    'đăng ký: min_mode=safe (tạo việc là GHI, chặn ở suggest)',
-    _regs and _regs[0].get('min_mode') == 'safe',
-)
-desc = (_regs[0].get('description') or '') if _regs else ''
-check('đăng ký: mô tả nói rõ KHI NÀO gọi', len(desc) > 60 and 'op' in desc)
-props = ((_regs[0].get('schema') or {}).get('properties') or {}) if _regs else {}
-check(
-    'đăng ký: schema có op/name/schedule/prompt',
-    {'op', 'name', 'schedule', 'prompt'}.issubset(set(props)),
+    'async: _do_create, _do_list and _do_cancel are coroutines too',
+    all(inspect.iscoroutinefunction(getattr(sched, n)) for n in ('_do_create', '_do_list', '_do_cancel')),
 )
 
 
-# ---- 7. Chặn C1 (hồi quy deadlock): handler + 3 hàm HTTP BẮT BUỘC là coroutine ----
-# Trước khi vá, naota_schedule là `def` thuần gọi httpx.post ĐỒNG BỘ vào chính server đang chạy
-# nó -> khoá event loop uvicorn (1 worker, main.py:5037) -> deadlock/ReadTimeout, treo TOÀN BỘ
-# server. Lưới này chặn ai đó quay lại lối sync ở lần sửa sau.
-check(
-    'C1: naota_schedule là coroutine (không còn def thuần đồng bộ)',
-    inspect.iscoroutinefunction(sched.naota_schedule),
+# ---------------------------------------------------------------- H. the runner reads it
+# Finding "MCP POS" in the file only proves it was written. Without 'goal: custom' the loop runner
+# treats a loop as the default business goal and never reads its body, so the new file is pushed
+# through the runner's own reader (LoopFeature.get_loop -> _norm_loop).
+def _runner_write(path, content):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(content, encoding='utf-8')
+
+
+runner = self_improve.LoopFeature(
+    self_improve.LoopDeps(
+        build_system_prompt=lambda brain: 'SYS',
+        brain_root=lambda brain: brain,  # the vault path doubles as the brain name here
+        aux_model=lambda: None,
+        atomic_write_text=_runner_write,
+        project_root=Path('.'),
+        state_dir=Path(os.environ['NAOTA_STATE_DIR']),
+        safe_tools=[],
+        readonly_tools=[],
+    )
 )
-check('C1: _post_reminder là coroutine', inspect.iscoroutinefunction(sched._post_reminder))
-check('C1: _get_reminders là coroutine', inspect.iscoroutinefunction(sched._get_reminders))
-check('C1: _cancel_reminder là coroutine', inspect.iscoroutinefunction(sched._cancel_reminder))
-check(
-    'C1: _do_create/_do_list/_do_cancel cũng là coroutine (await được xuống httpx)',
-    inspect.iscoroutinefunction(sched._do_create)
-    and inspect.iscoroutinefunction(sched._do_list)
-    and inspect.iscoroutinefunction(sched._do_cancel),
-)
+RUNNER_VAULT = new_vault('runner')
+created = make_loop(RUNNER_VAULT, 'Doc source moi vong', prompt='Moi vong doc 1 source unprocessed roi de xuat wiki.')
+check('runner: the tool created the loop', not is_error(created))
+seen = runner.get_loop(RUNNER_VAULT, 'doc-source-moi-vong')
+check('runner: get_loop finds the new loop', bool(seen))
+check("runner: its goal is 'custom', not the default 'business'", bool(seen) and seen.get('goal') == 'custom')
+check('runner: the prompt reaches the runner as the loop body', bool(seen) and 'de xuat wiki' in seen.get('body', ''))
+
+# ---------------------------------------------------------------- I. notify_only -> mode
+sent = {}
 
 
-# ---- 8. Chặn C2 (LƯỚI THẬT, không chỉ kiểm tra chữ đã ghi) ----
-# Assert "MCP POS" in body (mục 3) chỉ chứng minh chữ đã được GHI ra file, KHÔNG chứng minh loop
-# sẽ ĐỌC nó. self_improve.py:250 `goal = fm.get("goal", "business")` - THIẾU dòng 'goal: custom'
-# trong frontmatter thì self_improve._norm_loop tự rơi về 'business', và goal=='business'
-# (self_improve.py:546) KHÔNG đọc loop["body"] một chữ nào - loop "tạo thành công" nhưng chạy
-# nhầm việc khác hoàn toàn (hoặc skip vô hạn nếu chưa có MCP số liệu). Test này đưa file loop qua
-# ĐÚNG hàm self_improve dùng thật (LoopFeature.get_loop -> _norm_loop) để chặn tận gốc.
-def _c2_atomic_write(path, text):
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding='utf-8')
-
-
-_c2_deps = self_improve.LoopDeps(
-    build_system_prompt=lambda brain: 'SYS',
-    brain_root=lambda brain: brain,  # test dùng thẳng path vault làm "brain" - identity map
-    aux_model=lambda: None,
-    atomic_write_text=_c2_atomic_write,
-    project_root=Path('.'),
-    state_dir=Path(os.environ['NAOTA_STATE_DIR']),
-    safe_tools=[],
-    readonly_tools=[],
-)
-_c2_feat = self_improve.LoopFeature(_c2_deps)
-
-_vault_c2 = tempfile.mkdtemp(prefix='naota-vault-c2-')
-_res_c2 = sched._create_loop_file(
-    _vault_c2,
-    name='Doc source moi vong',
-    prompt='Moi vong doc 1 source unprocessed roi de xuat wiki.',
-    schedule='120m',
-)
-check('C2: tạo loop qua tool không lỗi', not str(_res_c2).startswith('ERROR'))
-_lp_c2 = _c2_feat.get_loop(_vault_c2, 'doc-source-moi-vong')
-check(
-    'C2: self_improve (LoopFeature.get_loop -> _norm_loop) đọc lại được loop vừa tạo', bool(_lp_c2)
-)
-check(
-    "C2 LƯỚI THẬT: goal == 'custom' (KHÔNG rơi về mặc định 'business' của self_improve.py:250)",
-    bool(_lp_c2) and _lp_c2.get('goal') == 'custom',
-)
-check(
-    'C2 LƯỚI THẬT: thân file (prompt) TỚI ĐƯỢC self_improve - đúng chỗ sẽ chạy thật',
-    bool(_lp_c2) and 'de xuat wiki' in _lp_c2.get('body', ''),
-)
-
-
-# ---- 9. Chặn I2: notify_only phải đổi mode 'notify'/'task' thật trong payload gửi /reminders ----
-_captured_payload = {}
-
-
-async def _fake_post_reminder(payload, brain_name=''):
-    _captured_payload.clear()
-    _captured_payload.update(payload)
+async def fake_post(payload, brain_name=''):
+    sent.clear()
+    sent.update(payload)
     return 'Đã đặt nhắc hẹn lúc ? (id fake).'
 
 
-_real_post_reminder = sched._post_reminder
-sched._post_reminder = _fake_post_reminder
-try:
-    asyncio.run(
-        sched._do_create(
-            _vault_c2,
-            {
-                'name': 'Goi khach',
-                'prompt': 'Nhac goi khach X',
-                'schedule': '30 phut nua',
-                'notify_only': True,
-            },
+with Swap('_post_reminder', fake_post):
+    for flag, mode, label in (
+        (True, 'notify', 'a plain reminder, no model run'),
+        (False, 'task', 'a real job that reads MCP and writes drafts'),
+    ):
+        asyncio.run(
+            sched._do_create(
+                RUNNER_VAULT,
+                {'name': f'Goi khach {mode}', 'prompt': 'Nhac goi khach', 'schedule': '30 phut nua', 'notify_only': flag},
+            )
         )
-    )
-    check(
-        "I2: notify_only=True -> payload mode='notify' (không dựng engine chạy LLM)",
-        _captured_payload.get('mode') == 'notify',
-    )
+        check(f"notify_only={flag}: payload mode '{mode}' ({label})", sent.get('mode') == mode)
 
-    asyncio.run(
-        sched._do_create(
-            _vault_c2,
-            {
-                'name': 'Goi khach 2',
-                'prompt': 'Nhac goi khach Y',
-                'schedule': '30 phut nua',
-                'notify_only': False,
-            },
-        )
-    )
-    check(
-        "I2: notify_only=False -> payload mode='task' (đọc MCP + ghi nháp như trước)",
-        _captured_payload.get('mode') == 'task',
-    )
-finally:
-    sched._post_reminder = _real_post_reminder
+# ---------------------------------------------------------------- J. units, clock times, vague text
+# Before the fix 'mỗi tuần', 'mỗi ngày', 'mỗi tháng' all fell to the 5 minute floor and
+# 'mỗi sáng 7h' was read as "every 7 hours".
+for schedule, minutes in (('mỗi tuần', 10080), ('mỗi ngày', 1440), ('mỗi tháng', 43200), ('120m', 120), ('2 tiếng', 120)):
+    check(f'interval {schedule!r} = {minutes} minutes', sched._interval_min(schedule) == minutes)
+for vague in ('mỗi sáng', 'mỗi khi rảnh'):
+    check(f'interval {vague!r} has no number or unit: None, never 5', sched._interval_min(vague) is None)
 
+VAGUE_VAULT = new_vault('vague')
+refusal = make_loop(VAGUE_VAULT, 'Việc mơ hồ', schedule='mỗi sáng')
+check('a loop with a vague schedule is refused', is_error(refusal))
+check('the refusal says how to fix it (number + unit, or cron)', 'cron' in refusal.lower() or 'đơn vị' in refusal)
+check('and no loop file is left behind', not loops_in(VAGUE_VAULT))
 
-# ---- 10. Chặn I3: đơn vị ngày/tuần/tháng + mốc giờ cố định -> cron + lịch mơ hồ -> ERROR ----
-# Trước khi vá, reviewer chạy thật: 'mỗi tuần'/'mỗi ngày'/'mỗi sáng'/'mỗi tháng' đều ra
-# interval_min=5 (sàn cứng, KHÔNG phải chu kỳ thật), và 'mỗi sáng 7h' ra interval_min=420
-# (hiểu nhầm thành "mỗi 7 tiếng" thay vì "7h sáng mỗi ngày").
+check("'mỗi sáng 7h' is a daily clock time: reminder store, not a 420 minute loop", sched._route_kind('mỗi sáng 7h', False) == 'reminder')
+for schedule, cron in (('mỗi sáng 7h', '0 7 * * *'), ('mỗi ngày lúc 8h', '0 8 * * *'), ('7h sáng hằng ngày', '0 7 * * *')):
+    check(f'{schedule!r} becomes cron {cron!r}', sched._reminder_time_payload(schedule) == {'cron': cron})
+check("'mỗi 2 tiếng' names no part of the day, so it stays a loop", sched._route_kind('mỗi 2 tiếng', False) == 'loop')
 check(
-    "I3: _interval_min('mỗi tuần') == 10080 (7 ngày, không phải sàn 5 phút)",
-    sched._interval_min('mỗi tuần') == 10080,
-)
-check("I3: _interval_min('mỗi ngày') == 1440", sched._interval_min('mỗi ngày') == 1440)
-check("I3: _interval_min('mỗi tháng') == 43200", sched._interval_min('mỗi tháng') == 43200)
-check(
-    "I3: _interval_min('120m') vẫn == 120 (không phá đường cũ)", sched._interval_min('120m') == 120
-)
-check("I3: _interval_min('2 tiếng') vẫn == 120", sched._interval_min('2 tiếng') == 120)
-
-# Lịch mơ hồ (không số, không đơn vị, không mốc giờ) -> None, KHÔNG ĐƯỢC là 5.
-check(
-    "I3 AN TOÀN: _interval_min('mỗi sáng') mơ hồ -> None (không âm thầm ra 5 phút)",
-    sched._interval_min('mỗi sáng') is None,
-)
-check(
-    "I3 AN TOÀN: _interval_min('mỗi khi rảnh') mơ hồ -> None",
-    sched._interval_min('mỗi khi rảnh') is None,
-)
-_vault_amb = tempfile.mkdtemp(prefix='naota-vault-amb-')
-_res_amb = sched._create_loop_file(_vault_amb, name='Việc mơ hồ', prompt='x', schedule='mỗi sáng')
-check(
-    'I3 AN TOÀN: tạo loop với lịch mơ hồ -> ERROR rõ ràng, KHÔNG tạo file',
-    str(_res_amb).startswith('ERROR'),
-)
-check(
-    'I3 AN TOÀN: ERROR gợi ý cách sửa (số+đơn vị hoặc cron)',
-    'cron' in _res_amb.lower() or 'đơn vị' in _res_amb,
-)
-check(
-    'I3 AN TOÀN: không có file .md nào được ghi khi lịch mơ hồ',
-    not list((Path(_vault_amb) / 'Naota' / 'loops').glob('*.md')),
-)
-
-# Mốc giờ cố định lặp hằng ngày -> route sang reminder + cron đúng giờ, KHÔNG phải interval 420.
-check(
-    "I3: 'mỗi sáng 7h' -> route 'reminder' (cron), không còn là loop interval=420 phút",
-    sched._route_kind('mỗi sáng 7h', False) == 'reminder',
-)
-check(
-    "I3: _reminder_time_payload('mỗi sáng 7h') == cron '0 7 * * *'",
-    sched._reminder_time_payload('mỗi sáng 7h') == {'cron': '0 7 * * *'},
-)
-check(
-    "I3: 'mỗi ngày lúc 8h' -> cron '0 8 * * *'",
-    sched._reminder_time_payload('mỗi ngày lúc 8h') == {'cron': '0 8 * * *'},
-)
-check(
-    "I3: '7h sáng hằng ngày' (không có từ 'mỗi') -> vẫn ra cron '0 7 * * *'",
-    sched._reminder_time_payload('7h sáng hằng ngày') == {'cron': '0 7 * * *'},
-)
-# 'mỗi 2 tiếng'/'mỗi 7h' KHÔNG có buổi trong ngày -> vẫn là duration, không bị hiểu nhầm thành cron.
-check(
-    "I3: 'mỗi 2 tiếng' KHÔNG bị hiểu nhầm thành cron (route vẫn 'loop')",
-    sched._route_kind('mỗi 2 tiếng', False) == 'loop',
-)
-check(
-    "I3: 'mỗi 7h' (không buổi trong ngày) vẫn là duration, không thành cron",
+    "'mỗi 7h' without morning/evening is a 420 minute loop, not cron",
     sched._route_kind('mỗi 7h', False) == 'loop' and sched._interval_min('mỗi 7h') == 420,
 )
 
+# ---------------------------------------------------------------- K. dispatcher
+no_vault = asyncio.run(sched.naota_schedule({'op': 'list'}, ToolHost('')))
+check('dispatcher: an empty vault_root is an error, no quiet fallback to Brain Default', is_error(no_vault))
+bad_op = asyncio.run(sched.naota_schedule({'op': 'khong-ton-tai'}, HOST))
+check('dispatcher: an unknown op is an error that names the op', is_error(bad_op) and 'khong-ton-tai' in bad_op)
 
-# ---- 11. Dispatcher: op sai -> lỗi rõ; ctx.vault_root rỗng -> ERROR (không fallback Brain Default) ----
-class _EmptyVaultCtx:
-    vault_root = ''
-    slug = 'naota-schedule'
-
-    def register_tool(self, **kw):
-        pass
-
-    def register_hook(self, *a, **k):
-        pass
+# ---------------------------------------------------------------- L. op=update fields
+changed = {}
 
 
-_res_novault = asyncio.run(sched.naota_schedule({'op': 'list'}, _EmptyVaultCtx()))
-check(
-    'dispatcher: ctx.vault_root rỗng -> ERROR, không âm thầm rơi về Brain Default',
-    str(_res_novault).startswith('ERROR'),
-)
-
-_res_badop = asyncio.run(sched.naota_schedule({'op': 'khong-ton-tai'}, _FakeCtx()))
-check(
-    'dispatcher: op không hợp lệ -> báo lỗi rõ (không im lặng/crash)',
-    str(_res_badop).startswith('ERROR') and 'khong-ton-tai' in _res_badop,
-)
-
-
-# ---- 12. Op=update forwards muc_quyen, chat_id, speak, and never answers "Đã sửa" for a dropped field ----
-_upd_sent = {}
-
-
-async def _fake_update_reminder(vault_root, rid, fields):
-    _upd_sent.clear()
-    _upd_sent.update(fields)
+async def fake_update(vault_root, rid, fields):
+    changed.clear()
+    changed.update(fields)
     return f'Đã sửa lịch {rid}.'
 
 
-_real_update_reminder = sched._update_reminder
-sched._update_reminder = _fake_update_reminder
-try:
-    _vault_up = tempfile.mkdtemp(prefix='naota-vault-up-')
-    _r = asyncio.run(sched._do_update(_vault_up, {'id': 'r1', 'muc_quyen': 'auto'}))
+UPDATE_VAULT = new_vault('update')
+with Swap('_update_reminder', fake_update):
+    answer = asyncio.run(sched._do_update(UPDATE_VAULT, {'id': 'r1', 'muc_quyen': 'auto'}))
+    check('update: muc_quyen on its own reaches the reminder store', changed == {'muc_quyen': 'auto'} and answer.startswith('Đã sửa'))
+
+    asyncio.run(sched._do_update(UPDATE_VAULT, {'id': 'r1', 'name': 'X', 'chat_id': 'web:abc', 'speak': True}))
     check(
-        "1482: muc_quyen alone reaches the reminder store (used to be 'nothing to change')",
-        _upd_sent == {'muc_quyen': 'auto'} and _r.startswith('Đã sửa'),
+        'update: chat_id and speak travel with the other fields',
+        (changed.get('chat_id'), changed.get('speak'), changed.get('label')) == ('web:abc', 'true', 'X'),
     )
-    asyncio.run(
-        sched._do_update(_vault_up, {'id': 'r1', 'name': 'X', 'chat_id': 'web:abc', 'speak': True})
-    )
+
+    changed.clear()
+    answer = asyncio.run(sched._do_update(UPDATE_VAULT, {'id': 'r1', 'muc_quyen': 'root'}))
+    check('update: an unknown level is an error and nothing goes out', is_error(answer) and not changed)
+    check('update: no field at all is an error', is_error(asyncio.run(sched._do_update(UPDATE_VAULT, {'id': 'r1'}))))
+
+    make_loop(UPDATE_VAULT, 'Vong quet', owner_chat='1')
+    target = loops_in(UPDATE_VAULT)[0]
+    before = target.read_text(encoding='utf-8')
+    answer = asyncio.run(sched._do_update(UPDATE_VAULT, {'id': target.stem, 'name': 'Moi', 'muc_quyen': 'suggest'}))
     check(
-        '1482: chat_id and speak go along with other fields instead of being dropped',
-        _upd_sent.get('chat_id') == 'web:abc'
-        and _upd_sent.get('speak') == 'true'
-        and _upd_sent.get('label') == 'X',
+        'update: a loop refuses muc_quyen, says so, and its file stays as it was',
+        is_error(answer) and 'muc_quyen' in answer and target.read_text(encoding='utf-8') == before,
     )
-    _upd_sent.clear()
-    _r = asyncio.run(sched._do_update(_vault_up, {'id': 'r1', 'muc_quyen': 'root'}))
-    check(
-        '1482: an unknown level is an error and nothing is sent',
-        _r.startswith('ERROR') and not _upd_sent,
-    )
-    _r = asyncio.run(sched._do_update(_vault_up, {'id': 'r1'}))
-    check('1482: no field at all is still an error', _r.startswith('ERROR'))
-    sched._create_loop_file(
-        _vault_up, name='Vong quet', prompt='x', schedule='120m', owner_chat='1'
-    )
-    _loop_id = next((Path(_vault_up) / 'Naota' / 'loops').glob('*.md')).stem
-    _before = (Path(_vault_up) / 'Naota' / 'loops' / f'{_loop_id}.md').read_text(encoding='utf-8')
-    _r = asyncio.run(
-        sched._do_update(_vault_up, {'id': _loop_id, 'name': 'Moi', 'muc_quyen': 'suggest'})
-    )
-    check(
-        '1482: a loop refuses fields it cannot take, names them, and its file is untouched',
-        _r.startswith('ERROR')
-        and 'muc_quyen' in _r
-        and (Path(_vault_up) / 'Naota' / 'loops' / f'{_loop_id}.md').read_text(encoding='utf-8')
-        == _before,
-    )
-finally:
-    sched._update_reminder = _real_update_reminder
+
+# ---------------------------------------------------------------- M. handing a job to an assistant
+TEAM_VAULT = new_vault('agent')
+team = Path(TEAM_VAULT) / 'agents'
+team.mkdir()
 
 
-# ---- 13. op=update hands an existing job to another assistant (or back to Naota) ----
-# Before, the update had no field for the assistant, so a chat asked to move jobs to another assistant could only say
-# it could not. `agent` now reaches both stores, checked against the brain's assistant files first.
-_vault_ag = tempfile.mkdtemp(prefix='naota-vault-agent-')
-_agents = Path(_vault_ag) / 'agents'
-_agents.mkdir()
-(_agents / 'sales-helper.md').write_text('---\nname: Mai\n---\nSales.\n', encoding='utf-8')
-(_agents / 'twin-a.md').write_text('---\nname: Lan\n---\nA.\n', encoding='utf-8')
-(_agents / 'twin-b.md').write_text('---\nname: Lan\n---\nB.\n', encoding='utf-8')
-(_agents / 'naota-core.md').write_text('---\nname: Naota Core\n---\nCore.\n', encoding='utf-8')
+def hire(stem, display, body='x'):
+    (team / f'{stem}.md').write_text(f'---\nname: {display}\n---\n{body}\n', encoding='utf-8')
+
+
+hire('sales-helper', 'Mai', 'Sales.')
+hire('twin-a', 'Lan', 'A.')
+hire('twin-b', 'Lan', 'B.')
+hire('naota-core', 'Naota Core', 'Core.')
+CLEAR = sched._AGENT_CLEAR
+
+check('assistant: a slug resolves to itself', sched._resolve_agent(TEAM_VAULT, 'sales-helper') == ('sales-helper', ''))
+check('assistant: a unique display name resolves to its slug', sched._resolve_agent(TEAM_VAULT, 'mai')[0] == 'sales-helper')
+slug, err = sched._resolve_agent(TEAM_VAULT, 'Lan')
+check('assistant: two with one name -> error listing both slugs, no guess', not slug and err.startswith('ERROR') and 'twin-a' in err and 'twin-b' in err)
+slug, err = sched._resolve_agent(TEAM_VAULT, 'khong-co')
+check('assistant: an unknown one -> error listing the real ones', not slug and 'sales-helper' in err)
+
+hire('Sales Mai', 'Sales Mai')
+hire('none', 'Nobody')
+check('assistant: a file stem the runners would drop is not offered', not sched._resolve_agent(TEAM_VAULT, 'Sales Mai')[0])
+check("assistant: one whose slug is 'none' can still be picked", sched._resolve_agent(TEAM_VAULT, 'none') == ('none', '') and CLEAR != 'none')
 check(
-    'agent: a slug resolves to itself',
-    sched._resolve_agent(_vault_ag, 'sales-helper') == ('sales-helper', ''),
-)
-check(
-    'agent: a unique display name resolves to its slug',
-    sched._resolve_agent(_vault_ag, 'mai')[0] == 'sales-helper',
-)
-_slug, _err = sched._resolve_agent(_vault_ag, 'Lan')
-check(
-    'agent: two assistants with one name -> error naming both slugs, no guess',
-    not _slug and _err.startswith('ERROR') and 'twin-a' in _err and 'twin-b' in _err,
-)
-_slug, _err = sched._resolve_agent(_vault_ag, 'khong-co')
-check(
-    'agent: an unknown assistant -> error listing the real ones',
-    not _slug and 'sales-helper' in _err,
-)
-(_agents / 'Sales Mai.md').write_text('---\nname: Sales Mai\n---\nX.\n', encoding='utf-8')
-(_agents / 'none.md').write_text('---\nname: Nobody\n---\nX.\n', encoding='utf-8')
-check(
-    'agent: a file stem the runners would drop is not offered (no silent fall back to Naota)',
-    not sched._resolve_agent(_vault_ag, 'Sales Mai')[0],
-)
-check(
-    "agent: an assistant whose slug is 'none' can still be assigned",
-    sched._resolve_agent(_vault_ag, 'none') == ('none', '') and sched._AGENT_CLEAR != 'none',
-)
-check(
-    'agent: the result note is English and says a notify job only moves on the Tasks page',
+    'assistant: the note is English and says a notify job only moves on the Tasks page',
     'Tasks page' in sched._agent_note('sales-helper', 'notify')
     and 'prompt, memory' in sched._agent_note('sales-helper', 'task')
-    and 'Naota itself' in sched._agent_note(sched._AGENT_CLEAR),
+    and 'Naota itself' in sched._agent_note(CLEAR),
 )
 check(
-    "agent: 'naota' and Naota Core's own file give the job back to Naota",
-    sched._resolve_agent(_vault_ag, 'naota')[0] == sched._AGENT_CLEAR
-    and sched._resolve_agent(_vault_ag, 'naota-core')[0] == sched._AGENT_CLEAR,
+    "assistant: 'naota' and Naota Core's own file both mean back to Naota",
+    sched._resolve_agent(TEAM_VAULT, 'naota')[0] == CLEAR and sched._resolve_agent(TEAM_VAULT, 'naota-core')[0] == CLEAR,
 )
 
-sched._update_reminder = _fake_update_reminder
-try:
-    _r = asyncio.run(sched._do_update(_vault_ag, {'id': 'r9', 'agent': 'Mai'}))
-    check(
-        'agent: agent alone reaches the reminder store as the slug',
-        _upd_sent == {'agent': 'sales-helper'} and _r.startswith('Đã sửa'),
-    )
-    _upd_sent.clear()
-    _r = asyncio.run(sched._do_update(_vault_ag, {'id': 'r9', 'agent': 'Lan'}))
-    check('agent: an ambiguous name sends nothing', _r.startswith('ERROR') and not _upd_sent)
-    asyncio.run(sched._do_update(_vault_ag, {'id': 'r9', 'agent': 'naota'}))
-    check("agent: 'naota' sends the clear value", _upd_sent == {'agent': sched._AGENT_CLEAR})
-finally:
-    sched._update_reminder = _real_update_reminder
+with Swap('_update_reminder', fake_update):
+    answer = asyncio.run(sched._do_update(TEAM_VAULT, {'id': 'r9', 'agent': 'Mai'}))
+    check('assistant: a reminder gets the slug, nothing else', changed == {'agent': 'sales-helper'} and answer.startswith('Đã sửa'))
+    changed.clear()
+    answer = asyncio.run(sched._do_update(TEAM_VAULT, {'id': 'r9', 'agent': 'Lan'}))
+    check('assistant: an ambiguous name sends nothing', is_error(answer) and not changed)
+    asyncio.run(sched._do_update(TEAM_VAULT, {'id': 'r9', 'agent': 'naota'}))
+    check("assistant: 'naota' sends the clear value", changed == {'agent': CLEAR})
 
-sched._create_loop_file(
-    _vault_ag, name='Vong cham soc', prompt='x', schedule='120m', owner_chat='1'
-)
-_lp = next((Path(_vault_ag) / 'Naota' / 'loops').glob('*.md'))
-_r = asyncio.run(sched._do_update(_vault_ag, {'id': _lp.stem, 'agent': 'sales-helper'}))
-_fm = yaml.safe_load(_lp.read_text(encoding='utf-8').split('---')[1])
-check(
-    'agent: a loop gets `agent` in its frontmatter',
-    _fm.get('agent') == 'sales-helper' and _r.startswith('Đã sửa'),
-)
-check(
-    'agent: op=list names who runs the loop',
-    'assistant sales-helper'
-    in '\n'.join(f"{lp['id']} assistant {lp['agent']}" for lp in sched._list_loops(_vault_ag)),
-)
-asyncio.run(sched._do_update(_vault_ag, {'id': _lp.stem, 'agent': 'naota'}))
-_fm = yaml.safe_load(_lp.read_text(encoding='utf-8').split('---')[1])
-check(
-    "agent: 'naota' takes `agent` off the loop", 'agent' not in _fm and _fm.get('enabled') is False
-)
-check(
-    'agent: the clear value is the one the reminder store reads',
-    sched._AGENT_CLEAR == __import__('reminders').AGENT_CLEAR,
-)
+make_loop(TEAM_VAULT, 'Vong cham soc', owner_chat='1')
+care = loops_in(TEAM_VAULT)[0]
+answer = asyncio.run(sched._do_update(TEAM_VAULT, {'id': care.stem, 'agent': 'sales-helper'}))
+check('assistant: a loop gets `agent` in its frontmatter', frontmatter(care).get('agent') == 'sales-helper' and answer.startswith('Đã sửa'))
+listing = '\n'.join(f"{lp['id']} assistant {lp['agent']}" for lp in sched._list_loops(TEAM_VAULT))
+check('assistant: op=list shows who runs the loop', 'assistant sales-helper' in listing)
+asyncio.run(sched._do_update(TEAM_VAULT, {'id': care.stem, 'agent': 'naota'}))
+after = frontmatter(care)
+check("assistant: 'naota' removes `agent` from the loop and it stays off", 'agent' not in after and after.get('enabled') is False)
+check('assistant: the clear value matches what the reminder store reads', CLEAR == __import__('reminders').AGENT_CLEAR)
 
 
-if _fails:
-    print(f'\nFAIL - test_naota_schedule: {len(_fails)} lỗi: {_fails}')
+if broken:
+    print(f'\nFAIL - test_naota_schedule: {len(broken)} red: {broken}')
     sys.exit(1)
-print('\nOK - test_naota_schedule: tất cả pass')
+print('\nOK - test_naota_schedule: all green')
