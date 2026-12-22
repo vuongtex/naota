@@ -86,6 +86,15 @@ Khi dùng engine Claude, Naota chạy Claude Code bằng một **token dài hạ
 
 **Thẻ hiện "Claude Code bản ... đã cũ"**, hoặc đăng nhập mãi không xong dù đã dán đúng mã: Claude Code trên máy cũ hơn bản 2.1.126. Bấm **Nối Claude**, Naota tự cập nhật rồi mới đưa link (1 đến 2 phút). Thẻ báo không cập nhật được thì mở terminal trên máy chạy Naota (Windows: PowerShell), gõ `claude update` (cài bằng npm thì `npm install -g @anthropic-ai/claude-code@latest`), xong bấm lại **Nối Claude**. Bản Docker thì cập nhật Naota: ảnh mới ghim bản Claude Code mới, và container tự cài bản đó lúc khởi động.
 
+**Bản Docker: thẻ báo máy chủ không kết nối được tới `registry.npmjs.org`, hoặc ổ đĩa gần đầy.** Từ bản 1.175.0, ảnh Docker không mang sẵn Claude Code nên container phải tải nó lần đầu, cần khoảng 800 MB trống. Máy chủ chặn mạng ra ngoài thì chọn một cách:
+
+- Mở cho máy chủ đi ra `https://registry.npmjs.org` hoặc `https://downloads.claude.ai`. Chỉ cần một trong hai.
+- Có kho npm nội bộ: đặt `NAOTA_NPM_REGISTRY`. Có proxy: đặt `HTTPS_PROXY`. Rồi khởi động lại container.
+- Tải tệp `claude` cho Linux trên máy khác, gắn vào container, ví dụ thêm `- ./claude:/opt/claude:ro` vào `volumes`, rồi đặt `NAOTA_CLAUDE_BIN=/opt/claude`.
+- Dùng bộ não khác (ChatGPT, API key...) ở trang **Chọn Models** trong lúc chờ.
+
+Đăng nhập Claude không mất. Việc hẹn giờ cần Claude được giữ lại và tự chạy khi Claude cài xong.
+
 Máy vẫn đang chạy kiểu đăng nhập cũ thì thẻ hiện nút **Đổi sang token dùng lâu**: bấm vào để khỏi bị dừng giữa chừng. Naota lưu token (đã mã hoá) trong cài đặt của chính nó, nên không mất khi cập nhật. Xem thêm [Models & engine](10-models-va-engine.md).
 
 **Token sắp hết hạn hoặc đã hết hạn.** Anthropic cho mỗi token dùng 1 năm. Thẻ Claude Code luôn hiện ngày hết hạn, và chuyển màu vàng trong hai tuần cuối. Từ một tuần trước hạn, mỗi ngày Naota để một thông báo trong chuông. Bấm **Lấy token mới** trên thẻ, đăng nhập claude.ai thêm một lần là có thêm một năm.

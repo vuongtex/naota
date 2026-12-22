@@ -5411,6 +5411,26 @@ ${sectionIcons}
 						: 'models.cliw_off';
 				// Claude Code is no longer inside the Docker image: the container installs it at start
 				// (`tu_cai` says how that went). Codex still ships in the image and has no `tu_cai`.
+				// The server cannot get at the source: name the address and every way out. The usual npm
+				// command is left out, it would run into the same wall.
+				const wall = ['network', 'refused', 'cert'].indexOf(p.tu_cai_ly_do) >= 0 ? p.tu_cai_ly_do : '';
+				const full = p.tu_cai_ly_do === 'nospace';
+				if (p.docker && (wall || full)) {
+					const host = p.tu_cai_nguon || 'registry.npmjs.org';
+					const [need, free] = p.tu_cai_cho_trong || [0, 0];
+					const ways = (full ? ['space', 'bin', 'other'] : ['open', 'mirror', 'bin', 'other'])
+						.map((way) => `<li>${esc(t('models.cliw_way_' + way, { host, need }))}</li>`)
+						.join('');
+					const head = full
+						? t('models.cliw_wall_nospace', { need, free })
+						: t('models.cliw_wall_' + wall, { host });
+					return `<div class="nguon-ghi warn" id="cliWarn-${label}">
+            <div>${WARN_ICON} <b>${esc(head)}</b></div>
+            <div>${esc(t('models.cliw_ways'))}</div>
+            <ul>${ways}</ul>
+            <div>${esc(t('models.cliw_retry'))}</div>
+          </div>`;
+				}
 				if (p.docker && p.tu_cai === 'installing') {
 					return `<div class="nguon-ghi warn" id="cliWarn-${label}">
             <div>${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.cli_auto_installing', { ten: p.label || label }))}</div>

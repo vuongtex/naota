@@ -352,6 +352,8 @@ def _card_extras(item, card, cfg, mcfg, oauth) -> None:
         # the manual command has to target a folder the server's user may write.
         item['tu_cai'] = cli_autoinstall.state('claude')
         item['tu_cai_ly_do'] = cli_autoinstall.reason('claude')
+        item['tu_cai_nguon'] = cli_autoinstall.blocked_hosts('claude')
+        item['tu_cai_cho_trong'] = cli_autoinstall.space('claude')
         if item.get('docker'):
             item['cai_lenh'] = 'npm install -g --prefix ~/.local @anthropic-ai/claude-code'
 
