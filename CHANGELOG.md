@@ -16,6 +16,9 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ### Cải thiện
 - **Bản Docker (VPS) nhẹ hơn khoảng một phần ba.** Claude Code không còn nằm sẵn bên trong: lần đầu bật sau khi cập nhật, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút và cần có mạng. Đăng nhập Claude của bạn vẫn giữ nguyên. Trong lúc đó, tin nhắn cho Claude và việc đã hẹn giờ đứng đợi rồi tự chạy tiếp. Tải hỏng giữa chừng thì NAOTA tự thử lại.
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
+- **Nghe thử giọng ChatGPT Live bằng chính gói ChatGPT của bạn.** Lần nghe đầu của mỗi giọng, ChatGPT đọc một câu ngắn và tính vào gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu đó nên nghe lại không tốn nữa. Chưa đăng nhập ChatGPT hay hết lượt thì NAOTA nói rõ.
+- **NAOTA tự học theo từng bước nhỏ hơn.** Mỗi vòng, NAOTA thử lần lượt tối đa ba cách sửa, mỗi lần chỉ sửa một chỗ, cách nào điểm cao hơn mới giữ. Trước đây NAOTA viết hai bản rồi trộn lại. Kết quả các lần cũ vẫn xem được.
+- **Đặt hàng qua gói TTS Dropship chạy được cả khi bạn chat bằng Grok Build.** Mức quyền hiện trên trang Kết nối cũng luôn đúng với mức NAOTA thật sự cho phép.
 - **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
 ### Bảo mật

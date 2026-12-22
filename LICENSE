@@ -17,7 +17,7 @@ thư viện đó, và được dịch ngược phần cần thiết để gỡ l
 Giấy phép của phần bên thứ ba nằm ở các file sau:
 
 - dashboard/vendor/LICENSES.md: thư viện, bộ icon và cờ trong docs/assets/flags, kèm toàn văn
-  giấy phép; logo dịch vụ và mẫu giọng, kèm ghi chú nguồn.
+  giấy phép; logo dịch vụ, kèm ghi chú nguồn.
 - dashboard/fonts/OFL.txt: phông chữ (SIL Open Font License 1.1).
 - server/data_phien_am/LICENSE-cmudict: từ điển phát âm CMU.
 - tests/js/vendor/acorn-LICENSE: acorn, chỉ dùng khi chạy test.
@@ -42,7 +42,7 @@ Harness2 (Apache-2.0) and OpenMuse (MIT). third_party/hermes-agent, third_party/
 third_party/openmuse each hold a NOTICE.md naming those parts and the full LICENSE.
 
 Other third-party licence files: dashboard/vendor/LICENSES.md (libraries, icons and flags with
-their full texts; service logos and voice previews with source notes), dashboard/fonts/OFL.txt
+their full texts; service logos with source notes), dashboard/fonts/OFL.txt
 (fonts), server/data_phien_am/LICENSE-cmudict (CMU dictionary), tests/js/vendor/acorn-LICENSE
 (acorn, tests only), third_party/openai-codex and third_party/debian (software in the Docker image:
 licences and how to get the sources), and each package listed in requirements.txt.

@@ -8,6 +8,7 @@ Routes, in the order main.py mounts them:
 - /chat/suggest and /chat/plan: the composer's "+" switches and the ghost-text suggestion.
 - GET /voice/call, /voice/ear, /voice/options: which call path, which ear, and the Voice card.
 - WS /ws/voice-live: one Live call (ChatGPT Live, Gemini Live, OpenAI Realtime).
+- WS /ws/voice-sample: one sentence in a ChatGPT Live voice, for the Voice card.
 
 The router is named `app` on purpose: tests read decorators such as `@app.post("/stt")` in the
 main family source. Several tests also lift single functions out of that source and run them
@@ -50,6 +51,7 @@ import voice_call
 import voice_ear
 import voice_live
 import voice_persona
+import voice_sample
 import workflow_chat
 from routes.provider_models import antigravity_models as _agy_models
 
@@ -912,6 +914,38 @@ def _voice_quota_frame(prov) -> dict:
     en = (f'ChatGPT Live is out of quota on the ChatGPT plan{en_back}. '
           'Naota moves to the next account or call path.')
     return {'type': 'error', 'code': 'quota', 'message': localefmt.chu(vi, en)}
+
+
+# ---- Hear a ChatGPT Live voice ------------------------------------------------------------------
+
+
+@app.websocket("/ws/voice-sample")
+async def voice_sample_ws(ws: WebSocket):
+    """The Voice card's "hear this voice" for ChatGPT Live; frames are described in voice_sample."""
+    if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get('naota_session', '')):
+        return await ws.close(code=1008)
+    await ws.accept()
+
+    async def receive():
+        while True:
+            packet = await ws.receive()
+            if packet.get('type') == 'websocket.disconnect':
+                return None
+            with contextlib.suppress(ValueError, TypeError):
+                frame = json.loads(packet.get('text') or '')
+                if isinstance(frame, dict):
+                    return frame
+
+    async def send(frame):
+        with contextlib.suppress(Exception):  # the page may be gone already
+            await ws.send_text(json.dumps(frame, ensure_ascii=False))
+
+    # Codex reads the login from its own file: put the Models page sign-in there, as a call does.
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(openai_oauth.write_codex_auth)
+    await voice_sample.run(cfgmod.read_settings(), receive, send, on_quota=_voice_quota_frame)
+    with contextlib.suppress(Exception):
+        await ws.close()
 
 
 # ---- The Live call -----------------------------------------------------------------------------

@@ -14,6 +14,9 @@ NAOTA release history. Newest first.
 ### Improved
 - **The Docker (VPS) version is about a third smaller.** Claude Code no longer comes inside it: the first time NAOTA starts after this update, it downloads Claude Code from Anthropic's official source. That takes a few minutes and needs the network. Your Claude sign-in is kept. Meanwhile, messages to Claude and scheduled work wait, then carry on by themselves. If the download fails halfway, NAOTA tries again on its own.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
+- **Hear a ChatGPT Live voice on your own ChatGPT plan.** The first time you listen to each voice, ChatGPT reads one short sentence, which counts on your plan as a very short call. The browser keeps it, so listening again uses nothing. If ChatGPT is not signed in or the plan is used up, NAOTA says so.
+- **NAOTA now learns in smaller steps.** In each round it tries up to three fixes one after the other, each changing one thing, and keeps a fix only when it scores higher. Before, it wrote two versions and merged them. Earlier results can still be opened.
+- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.** The permission level on the Connections page always matches what NAOTA really allows.
 - **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
 
 ### Security
