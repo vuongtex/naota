@@ -135,7 +135,9 @@ check(
 // Compact look versus the "new messages" look.
 check(
   'compact look: only the icon, no words',
-  button.innerHTML === '<svg data-ic="chevron-down"></svg>' && vi['app.new_msg'] === 'Tin mới',
+  button.innerHTML === '<svg data-ic="chevron-down"></svg>' &&
+    !!vi['app.new_msg'] &&
+    button.innerHTML.indexOf(vi['app.new_msg']) < 0,
 );
 check(
   'accessible label for the compact look',

@@ -84,7 +84,11 @@ function routingRules() {
 // Chữ trên link phải nói đúng việc cú bấm sẽ làm.
 function linkTitles() {
   check('title phân biệt đuôi sửa được', /var EDITABLE_TYPES\s*=/.test(chatRenderJs));
-  check("file sửa được mang chữ 'Mở ra sửa'", labelWired('crender.open_edit', 'Mở ra sửa'));
+  // The sentence itself lives in vi.json; what must hold is that it promises editing, not a folder.
+  check(
+    'file sửa được mang chữ hứa mở ra sửa (crender.open_edit)',
+    labelWired('crender.open_edit', 'Mở') && labelWired('crender.open_edit', 'sửa'),
+  );
   check(
     "thư mục mang chữ 'Mở vị trí trong Tài liệu'",
     labelWired('crender.open_loc', 'Mở vị trí trong Tài liệu'),

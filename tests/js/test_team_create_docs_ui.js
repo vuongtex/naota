@@ -88,7 +88,8 @@ st = Object.assign({}, st, {
 const res = P.docResultsHtml(st);
 check(
   'a result already picked says so and cannot be added again',
-  /data-doc-add="0" disabled>Đã thêm</.test(res) && /data-doc-add="1">Thêm</.test(res),
+  res.includes('data-doc-add="0" disabled>' + vi['teams.pick.doc_added'] + '<') &&
+    res.includes('data-doc-add="1">' + vi['teams.pick.doc_add'] + '<'),
   res,
 );
 check(

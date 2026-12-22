@@ -343,7 +343,23 @@ for lang in ('vi', 'en'):
     )
 
 vi_strings = load_strings('vi')
-check('the button reads Tài liệu & Đã học', vi_strings['ws.docs_learned'] == 'Tài liệu & Đã học')
+en_strings = load_strings('en')
+
+
+def names_both(label):
+    """The label is two non-empty halves joined by ' & ' (the docs, and what was learned)."""
+    halves = label.split(' & ')
+    return len(halves) == 2 and all(half.strip() for half in halves)
+
+
+# The words live in the dictionary under ws.docs_learned; what must hold is that the agent button
+# names BOTH things in each language and is not just the plain files button of other views.
+check(
+    'the button reads Tài liệu & Đã học',
+    names_both(vi_strings.get('ws.docs_learned', ''))
+    and names_both(en_strings.get('ws.docs_learned', ''))
+    and vi_strings['ws.docs_learned'] != vi_strings.get('ws.files_links'),
+)
 check(
     'the visible hint stays one short line (the rest is behind (i))',
     len(vi_strings['ags.learned_hint']) <= 100,

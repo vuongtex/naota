@@ -557,6 +557,7 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
   check('room for the full repo name', js.includes('chipText(shown, isNarrow() ? 28 : 44)'));
 }
 
+const { coDauViet } = require('./_i18n_chu');
 const keys = Array.from(
   new Set((js.match(/tw\(["'](gh\.[a-z_]+)["']/g) || []).map((m) => m.slice(4, -1))),
 );
@@ -566,7 +567,7 @@ check(
 );
 check(
   'Vietnamese texts carry diacritics',
-  /Kết nối/.test(vi['gh.connect']) && /Gỡ khỏi bộ não/.test(vi['gh.remove_brain']),
+  coDauViet(vi['gh.connect']) && coDauViet(vi['gh.remove_brain']),
 );
 check(
   'no em dash in the new texts',

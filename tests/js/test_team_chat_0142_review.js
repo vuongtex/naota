@@ -197,7 +197,10 @@ const team = {
 // 17/11/2026 (owner): "chữ điều phối đổi thành phó nhóm và người tạo ra nhóm mặc định là trưởng nhóm".
 check(
   "đầu nhóm: 'Bạn + 2 cộng sự · Phó nhóm Lan'",
-  TM.headLine(team) === 'Bạn + 2 cộng sự · Phó nhóm Lan',
+  TM.headLine(team) ===
+    vi['teams.head_people'].replace('{n}', '2') +
+      ' · ' +
+      vi['teams.head_leader'].replace('{name}', 'Lan'),
   TM.headLine(team),
 );
 check(
@@ -218,8 +221,16 @@ check(
     0 &&
     Object.keys(en).filter((k) => k.indexOf('teams.') === 0 && /coordinat/i.test(en[k])).length ===
       0 &&
+    // The owner's title (whatever the dictionary calls it) names nobody else in teams.*.
+    !!vi['teams.lead_badge'] &&
+    vi['teams.pick.owner_badge'] === vi['teams.lead_badge'] &&
     Object.keys(vi)
-      .filter((k) => k.indexOf('teams.') === 0 && /trưởng nhóm/i.test(vi[k]))
+      .filter(
+        (k) =>
+          k.indexOf('teams.') === 0 &&
+          (/trưởng nhóm|nhóm trưởng/i.test(vi[k]) ||
+            vi[k].toLowerCase().indexOf(vi['teams.lead_badge'].toLowerCase()) !== -1),
+      )
       .sort()
       .join() === 'teams.lead_badge,teams.pick.owner_badge',
 );

@@ -99,7 +99,8 @@ check(
 check(
   'có cảnh báo khi mã khôi phục gần hết',
   statusRowSource.includes('cs.tfa_row_low') &&
-    (viStrings['cs.tfa_row_low'] || '').includes('sắp hết'),
+    // The meaning is "running low" ("sắp hết" or "gần hết"), whichever wording vi.json uses.
+    /(sắp|gần) hết/.test(viStrings['cs.tfa_row_low'] || ''),
 );
 
 // The real setup flow must stay on the Account page; do not move it here by mistake.

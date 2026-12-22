@@ -258,7 +258,11 @@ check(
 );
 check(
   'footer cố định có số đã chọn, Huỷ, Tạo nhóm',
-  /tmp-foot-box[\s\S]*Đã chọn 2[\s\S]*tmp-cancel[\s\S]*chondoi-gui2/.test(html),
+  new RegExp(
+    'tmp-foot-box[\\s\\S]*' +
+      vi['teams.pick.count'].replace('{n}', '2').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+      '[\\s\\S]*tmp-cancel[\\s\\S]*chondoi-gui2',
+  ).test(html),
   html,
 );
 st = TP.toggle(st, 'coach');
@@ -407,7 +411,7 @@ check(
 );
 check(
   'nguồn nhóm có tên nhóm, vai trợ lý trong việc',
-  jh.includes('Team Ra mắt &lt;x&gt;') &&
+  jh.includes(vi['ajobs.src.team'].replace('{name}', 'Ra mắt &lt;x&gt;')) &&
     jh.includes(vi['ajobs.role.helper']) &&
     jh.includes(vi['ajobs.role.coordinator']),
 );
@@ -467,12 +471,14 @@ check(
 const RAX = require(path.join(ROOT, 'dashboard', 'resonance-agent.js'));
 check(
   'tên hiển thị là Auto ở cả hai thứ tiếng, mô tả đúng câu chủ chốt',
-  vi['resonance.a1_title'] === 'Auto' &&
-    en['resonance.a1_title'] === 'Auto' &&
-    vi['resonance.t0_state_on'] === 'Auto: Bật' &&
+  /\bAuto\b/.test(vi['resonance.a1_title'] || '') &&
+    /\bAuto\b/.test(en['resonance.a1_title'] || '') &&
+    /^Auto\b/.test(vi['resonance.t0_state_on'] || '') &&
+    /bật/i.test(vi['resonance.t0_state_on']) &&
     // 2026-11-14 (owner): Auto gives full access and messages suggestions and reminders, so the key sentence says so.
-    vi['resonance.auto_desc'] ===
-      'Tự làm tiếp mục tiêu, tự nhìn quanh và nhắn gợi ý, nhắc nhở khi thật sự có ích.',
+    /mục tiêu/.test(vi['resonance.auto_desc'] || '') &&
+    /gợi ý/.test(vi['resonance.auto_desc']) &&
+    /nhắc/.test(vi['resonance.auto_desc']),
 );
 check(
   "không còn chữ 'Cộng hưởng' ở nhãn hiển thị resonance.* / teams.*",

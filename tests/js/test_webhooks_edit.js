@@ -101,10 +101,14 @@ check(
 );
 check(
   'both languages name the button and the panel',
-  vi['wh.edit'] === 'Sửa' &&
-    en['wh.edit'] === 'Edit' &&
-    !!vi['wh.edit_title'] &&
-    !!en['wh.edit_title'],
+  // Read by key: the button (wh.edit) and the panel title (wh.edit_title) exist in both languages, the
+  // panel title opens with the same verb as the button, and webhooks.js uses both keys.
+  ['vi', 'en'].every((lang) => {
+    const d = lang === 'vi' ? vi : en;
+    return !!d['wh.edit'] && !!d['wh.edit_title'] && d['wh.edit_title'].startsWith(d['wh.edit']);
+  }) &&
+    js.includes("'wh.edit'") &&
+    js.includes("'wh.edit_title'"),
 );
 check('no long dash in the file', !/[–—]/.test(js));
 

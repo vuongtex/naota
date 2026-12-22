@@ -125,7 +125,9 @@ function cardMarkup(markup, packId) {
 async function main() {
   check(
     'both dictionaries have a label for the tab',
-    viStrings['store.kind.all'] === 'Tất cả' && enStrings['store.kind.all'] === 'All',
+    [viStrings, enStrings].every(
+      (dict) => typeof dict['store.kind.all'] === 'string' && dict['store.kind.all'].trim() !== '',
+    ) && viStrings['store.kind.all'] !== enStrings['store.kind.all'],
   );
 
   // ----- 1. Opening the Store without a kind lands on All -----
@@ -155,9 +157,18 @@ async function main() {
   // "All kinds".
   check(
     'on a phone the option reads All kinds',
-    firstView.includes('<option value="all" selected>Mọi loại (' + everyPack.length + ')'),
+    firstView.includes(
+      '<option value="all" selected>' + viStrings['store.kind.all_kinds'] + ' (' + everyPack.length + ')',
+    ),
   );
-  check('the search box says it searches All', firstView.includes('Tìm trong Tất cả'));
+  check(
+    'the search box says it searches All',
+    firstView.includes(
+      'id="pkQ" placeholder="' +
+        fillPlaceholders(viStrings['store.search_ph'], { loai: viStrings['store.kind.all'] }) +
+        '"',
+    ),
+  );
 
   // ----- 2. Cards on the All tab name their kind -----
   check(

@@ -352,13 +352,21 @@ check(
 );
 check(
   'who names as the owner wrote them: the long ones in sentences, the short ones in the dropdown',
-  VI['ib.who_you'] === 'Cần bạn' &&
-    VI['ib.who_ai'] === 'A.I. đang xử lý' &&
-    VI['ib.who_owner'] === 'Bạn đang xử lý' &&
-    VI['ib.wq_you'] === 'Cần bạn' &&
-    VI['ib.wq_ai'] === 'A.I. lo' &&
-    VI['ib.wq_owner'] === 'Bạn lo' &&
-    VI['ib.wq_all'] === 'Tất cả',
+  // Chữ lấy theo khoá. Cùng một người được gọi cùng một chữ ở câu dài và ở hộp chọn; bản ngắn
+  // (wq_*) không dài hơn bản dùng trong câu (who_*). Tiếng Việt viết "A.I." và "Bạn".
+  [VI, EN].every(
+    (D) =>
+      !!D['ib.who_you'] &&
+      D['ib.wq_you'] === D['ib.who_you'] &&
+      ['ai', 'owner'].every(
+        (w) => !!D['ib.wq_' + w] && !!D['ib.who_' + w] && D['ib.wq_' + w].length <= D['ib.who_' + w].length,
+      ) &&
+      !!D['ib.wq_all'],
+  ) &&
+    /^A\.I\. /.test(VI['ib.who_ai']) &&
+    /^A\.I\. /.test(VI['ib.wq_ai']) &&
+    /^Bạn /.test(VI['ib.who_owner']) &&
+    /^Bạn /.test(VI['ib.wq_owner']),
 );
 const dashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
 check(

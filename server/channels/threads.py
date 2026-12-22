@@ -3,7 +3,7 @@
 Tin tới route `/threads/webhook`, bot `threads_bot.ThreadsBot` trả lời. API Threads không có tin
 nhắn riêng, nên mỗi cuộc trò chuyện ở đây luôn là một chuỗi trả lời công khai dưới một bài đăng.
 Chuỗi bí mật có dạng "<threads user id> <access token> <app secret>" như các kênh Meta khác;
-bình thường nút Đăng nhập Threads trên thẻ Kết nối Meta (`threads_oauth`) ghi và gia hạn nó."""
+bình thường nút Đăng nhập Threads trên thẻ Nối với Meta (`threads_oauth`) ghi và gia hạn nó."""
 
 from channels import KenhSpec
 import localefmt
@@ -27,7 +27,7 @@ SPEC = KenhSpec(
     mau='#000000',
     nang_luc={'nhom': False, 'gui_chu': True, 'gui_file': False},
     lay_token=(
-        'Nối ở thẻ Kết nối Meta, trang Kết nối: dán Threads App ID và Threads App secret rồi bấm Đăng nhập '
+        'Nối ở thẻ Nối với Meta, trang Kết nối: dán Threads App ID và Threads App secret rồi bấm Đăng nhập '
         'Threads. Naota tự lấy và tự gia hạn token.'
     ),
     tom_tat=(
@@ -38,7 +38,7 @@ SPEC = KenhSpec(
 )
 
 WEBHOOK_PATH = '/threads/webhook'
-# Nối bằng nút Đăng nhập Threads trên thẻ Kết nối Meta, không dán token tay.
+# Nối bằng nút Đăng nhập Threads trên thẻ Nối với Meta, không dán token tay.
 CONNECT_CARD = True
 
 

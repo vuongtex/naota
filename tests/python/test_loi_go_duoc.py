@@ -345,7 +345,9 @@ check(
     "the empty state names the tab to open instead of 'Kho bên dưới'",
     bool(empty_state_joined)
     and 'mở tab' in vietnamese.get('cs.cn_empty_a', '')
-    and 'Kết nối sẵn có' in vietnamese.get('cs.cn_tab_sanco', '')
+    # The bold name is the SAME key the tab itself is labelled with, so the two cannot drift.
+    and bool(vietnamese.get('cs.cn_tab_sanco', '').strip())
+    and "nhan: window.t('cs.cn_tab_sanco')" in console_source
     and 'Kho bên dưới' not in empty_state_text
     and 'trong Kho bên dưới' not in console_source,
 )

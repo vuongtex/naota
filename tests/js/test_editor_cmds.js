@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const editorCmds = require('../../dashboard/editor-cmds.js');
+const { chuVi } = require('./_i18n_chu');
 
 const failed = [];
 function check(label, passed) {
@@ -130,9 +131,12 @@ check('tiêu đề 1 ghi phím tắt Ctrl+Alt+1', editorCmds.keyLabel(cmdById('h
 check('lệnh không có phím tắt thì chữ rỗng', editorCmds.keyLabel(cmdById('hr')) === '');
 check(
   'title nút có kèm phím tắt',
-  editorCmds.btnTitle(cmdById('task')) === 'Checkbox (Ctrl+Shift+9)',
+  editorCmds.btnTitle(cmdById('task')) === chuVi('ecmd.task') + ' (Ctrl+Shift+9)',
 );
-check('title nút không phím tắt chỉ có tên', editorCmds.btnTitle(cmdById('hr')) === 'Kẻ ngang');
+check(
+  'title nút không phím tắt chỉ có tên',
+  editorCmds.btnTitle(cmdById('hr')) === chuVi('ecmd.hr'),
+);
 
 // ===== Menu "/" không có đậm và nghiêng =====
 // Người dùng nói hai lệnh này thừa ở menu: chúng bôi chữ đang chọn, mà lúc vừa gõ "/" thì chưa

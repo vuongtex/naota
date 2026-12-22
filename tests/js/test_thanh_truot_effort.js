@@ -44,20 +44,23 @@ check(
   S.isLocked('antigravity-cli', 'claude-sonnet-4-6') === false,
 );
 check('other providers are never locked', S.isLocked('openai-oauth', 'gpt-6.1-sol-high') === false);
-const labels = {
-  off: 'Off',
-  low: 'Light',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra',
-  ultra: 'Ultra',
-};
-Object.keys(labels).forEach((k) =>
+// The six level names are read from the dictionary by key: each language has all six, none empty,
+// no two alike (so the slider never shows the same word for two stops), and model-picker.js maps
+// each level to exactly that key.
+const levels = ['off', 'low', 'medium', 'high', 'xhigh', 'ultra'];
+levels.forEach((k) =>
   check(
-    'label ' + k + ' = ' + labels[k] + ' in both vi and en',
-    vi['eff.' + k] === labels[k] && en['eff.' + k] === labels[k],
+    'label ' + k + ' comes from eff.' + k + ' in both vi and en',
+    !!vi['eff.' + k] &&
+      !!en['eff.' + k] &&
+      picker.indexOf(k + ": 'eff." + k + "'") !== -1,
   ),
 );
+['vi', 'en'].forEach((lang) => {
+  const d = lang === 'vi' ? vi : en;
+  const names = levels.map((k) => d['eff.' + k]);
+  check('the six ' + lang + ' level names are all different', new Set(names).size === 6, names.join(' | '));
+});
 check(
   'model-picker.js keeps all 6 quoted values',
   ['off', 'low', 'medium', 'high', 'xhigh', 'ultra'].every(

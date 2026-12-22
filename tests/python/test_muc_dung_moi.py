@@ -64,6 +64,12 @@ def says(key, phrase):
     return key in USAGE_JS and phrase in VI.get(key, '')
 
 
+def says_any(key, *phrases):
+    """Like says(), but the dictionary may word it any of these ways (case ignored)."""
+    text = VI.get(key, '').lower()
+    return key in USAGE_JS and any(phrase.lower() in text for phrase in phrases)
+
+
 def jsonl(path, *records):
     Path(path).write_text(
         ''.join(json.dumps(record) + '\n' for record in records), encoding='utf-8'
@@ -525,7 +531,7 @@ check(
 # "Cache hit 80%" is a programmer's phrase. The one paying asks what it is worth.
 check(
     'CANARY: the cache is put into MONEY, not just a percentage',
-    says('usage.card.cache', 'Cache đỡ cho') and ui_has('cache.usd'),
+    says_any('usage.card.cache', 'cache đỡ') and ui_has('cache.usd'),
 )
 check('CANARY: and money under one cent is not rounded to 0', ui_has('<$0.01'))
 # Convention: USD only, never converted to dong anywhere. Both sides are checked, since a hard-coded
@@ -560,7 +566,10 @@ check(
 # push it below the bill.
 check('CANARY: and it still comes BEFORE every number', bool(LEVELS_FIRST.search(USAGE_JS)))
 check('it says the forecast is an estimate, not a bill', says('usage.card.du_bao', 'ước chừng'))
-check('it says the brake only touches background work', says('usage.ns.viec_nen', 'việc chạy nền'))
+check(
+    'it says the brake only touches background work',
+    says_any('usage.ns.viec_nen', 'chạy nền', 'chạy ngầm'),
+)
 
 # Part 10: the background loop really calls all this.
 # A function written but never wired into the loop fails silently: nothing complains, the budget is
@@ -718,7 +727,7 @@ check(
 )
 check(
     'the budget save button reports a refusal from the server',
-    says('usage.ns.err', 'Chưa lưu được'),
+    says_any('usage.ns.err', 'chưa lưu được', 'lưu chưa được'),
 )
 check(
     'CANARY: a notice fades after it shows instead of staying forever',

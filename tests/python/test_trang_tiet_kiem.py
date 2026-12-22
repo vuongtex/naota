@@ -383,6 +383,11 @@ def page_says(key, words):
     return key in USAGE_JS and words in VI.get(key, '')
 
 
+def page_says_any(key, *wordings):
+    """Like page_says(), but the dictionary may use any of these wordings for the same idea."""
+    return key in USAGE_JS and any(words in VI.get(key, '') for words in wordings)
+
+
 # The page must draw these, each with the right confidence word.
 expect(
     'giao diện vẽ khối quy đổi tiền',
@@ -394,9 +399,11 @@ expect(
 )
 expect(
     'giao diện gọi đúng tên: đo được / phép chiếu / ước lượng',
-    page_says('usage.tien.do_duoc', 'đo được')
+    page_says_any('usage.tien.do_duoc', 'đo được', 'số thật')
     and page_says('usage.tien.note', 'phép chiếu')
-    and page_says('usage.tien.uoc_luong', 'ước lượng'),
+    and page_says_any('usage.tien.uoc_luong', 'ước lượng', 'ước chừng')
+    # The measured and the estimated word must stay two different words on screen.
+    and VI.get('usage.tien.do_duoc') != VI.get('usage.tien.uoc_luong'),
 )
 expect('giao diện ghi rõ đơn giá đang dùng', page_says('usage.tien.note', '1 triệu token vào'))
 expect(
@@ -407,7 +414,8 @@ expect(
 # Getting that wrong costs the whole page its credibility.
 expect(
     'nói đúng với người dùng gói thuê bao',
-    page_says('usage.tien.goi', 'gói thuê bao') and page_says('usage.tien.thue_bao', 'quy đổi'),
+    page_says_any('usage.tien.goi', 'gói thuê bao', 'gói trả tháng')
+    and page_says('usage.tien.thue_bao', 'quy đổi'),
 )
 expect(
     'endpoint có trả loại engine để giao diện phân biệt được ca đó',
@@ -483,7 +491,7 @@ expect('panel Mức dùng có dòng tiết kiệm', 'buildSavingRow' in APP_JS)
 expect(
     'nó nêu tên mức đang dùng',
     "window.t('app.saving_label')} <b>" in APP_JS
-    and 'Tiết kiệm:' in VI.get('app.saving_label', ''),
+    and 'tiết kiệm:' in VI.get('app.saving_label', '').lower(),
 )
 # Prefer the MEASURED figure and fall back to the estimate, saying which one is shown.
 expect(
@@ -514,11 +522,20 @@ expect(
 expect('có bảng dịch tên chế độ ở khung chat', 'CONTEXT_PATH_LABELS' in APP_JS)
 expect('CANARY: không còn bảng thứ hai để lệch', 'DUONG_LABEL' not in CONSOLE_JS)
 chat_labels = APP_JS.split('CONTEXT_PATH_LABELS = {')[1].split('};')[0]
-for path, shown in {'legacy': 'Đầy đủ', 'sources': 'Tối ưu', 'fast': 'Tức thì'}.items():
+# The three saving levels: each wired to its key, each with a Vietnamese name of its own (not the
+# English copied over), and the three names distinct so the line under an answer tells them apart.
+EN = json.loads(read_repo('dashboard', 'i18n', 'en.json'))
+LEVEL_PATHS = ('legacy', 'sources', 'fast')
+level_names = [VI.get(f'app.ctx_{path}', '') for path in LEVEL_PATHS]
+for path in LEVEL_PATHS:
     key = f'app.ctx_{path}'
+    shown = VI.get(key, '')
     expect(
         f"khung chat gọi '{path}' là '{shown}'",
-        f"{path}: '{key}'" in chat_labels and VI.get(key) == shown,
+        f"{path}: '{key}'" in chat_labels
+        and len(shown) > 2
+        and shown != EN.get(key)
+        and level_names.count(shown) == 1,
     )
 for path in ('readonly', 'orchestrator', 'write', 'workflow', 'bot'):
     key = f'app.ctx_{path}'

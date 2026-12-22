@@ -19,7 +19,8 @@ const buttonCount = (html) => countOf(html, /class="tin-lam1"/g);
 
 // Dựng mốc giờ theo giờ địa phương của máy, để test không phụ thuộc múi giờ nơi chạy.
 const sentAt = new Date(2026, 6, 27, 6, 38, 0).getTime(); // 27/07/2026 lúc 06:38
-const weekdayNames = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+// Tên thứ lấy từ vi.json theo khoá, Chủ nhật đứng đầu như Date.getDay().
+const weekdayNames = ['cn', '2', '3', '4', '5', '6', '7'].map((d) => VI['cact.thu_' + d]);
 
 // Mục 1: cách in giờ.
 const fullStamp = Acts.fmtTimeFull(sentAt);

@@ -240,7 +240,7 @@ def _err(answer: dict, default: str) -> str:
     text = str(problem.get('message') or default)
     if str(code) == '190':
         return localefmt.chu(
-            'token Threads hết hạn hoặc bị thu hồi, đăng nhập Threads lại ở thẻ Kết nối Meta (190)',
+            'token Threads hết hạn hoặc bị thu hồi, đăng nhập Threads lại ở thẻ Nối với Meta (190)',
             'the Threads token expired or was revoked, log in to Threads again on the Meta card (190)',
         )
     if str(code) in ('10', '200'):

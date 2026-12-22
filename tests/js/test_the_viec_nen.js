@@ -106,7 +106,7 @@ check(
   'dòng đầu nằm TRƯỚC kết quả',
   m._bubble._html.indexOf('viec-head') < m._bubble._html.indexOf('Kết quả'),
 );
-check('có nhãn trạng thái', m._bubble._html.indexOf('Việc nền xong') !== -1);
+check('có nhãn trạng thái', m._bubble._html.indexOf(VI['viec.st_done']) !== -1);
 check(
   'tên việc được escape',
   m._bubble._html.indexOf('<b>tên</b>') === -1 &&
@@ -186,19 +186,19 @@ V.ve(m, { kind: 'loop', status: 'done', title: 'Quét đơn' });
 // A finished loop or reminder folds to a strip with an icon; its kind is the strip's spoken name.
 check(
   'a finished loop names its kind on the strip',
-  m._bubble._html.indexOf('aria-label="Vòng lặp: Quét đơn"') !== -1,
+  m._bubble._html.indexOf('aria-label="' + VI['viec.loop_short'] + ': Quét đơn"') !== -1,
   m._bubble._html,
 );
 check(
   'loop: nút mở trang Việc định kỳ',
   /data-trang="selfimprove"/.test(m._bubble._html) &&
-    m._bubble._html.indexOf('Việc định kỳ') !== -1,
+    m._bubble._html.indexOf(VI['viec.mo_dinh_ky']) !== -1,
 );
 m = msgGia('x');
 V.ve(m, { kind: 'reminder', status: 'done', title: 'Uống nước' });
 check(
   'a finished reminder names its kind on the strip',
-  m._bubble._html.indexOf('aria-label="Nhắc hẹn: Uống nước"') !== -1,
+  m._bubble._html.indexOf('aria-label="' + VI['viec.reminder_done'] + ': Uống nước"') !== -1,
   m._bubble._html,
 );
 m = msgGia('x');

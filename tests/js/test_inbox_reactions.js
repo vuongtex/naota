@@ -114,7 +114,8 @@ const inGroup = renderReaction(
 );
 check(
   "in a group (the chat is named after the group) it says 'Khách'",
-  inGroup.indexOf(window.t('ht.react_any', { who: 'Khách' })) !== -1,
+  inGroup.indexOf(window.t('ht.react_any', { who: vi['ht.react_cust'] })) !== -1 &&
+    inGroup.indexOf('Nhóm học viên') === -1,
 );
 check(
   "the bot's own reaction still says the bot",

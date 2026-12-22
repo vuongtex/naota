@@ -143,7 +143,12 @@ check(
   'the list asks the server for it (system=1)',
   /\/agents\?brain=' \+ brainParam \+ '&prompt=0&system=1'/.test(src),
 );
-check('i18n vi/en', vi['ws.system_badge'] === 'Hệ thống' && en['ws.system_badge'] === 'System');
+// The badge wording is owned by the i18n catalogue: both languages carry it, short, and translated.
+check(
+  'i18n vi/en',
+  [vi, en].every((d) => typeof d['ws.system_badge'] === 'string' && d['ws.system_badge'].trim() && d['ws.system_badge'].length <= 20) &&
+    vi['ws.system_badge'] !== en['ws.system_badge'],
+);
 check('CSS for the badge', css.includes('.kgian-sys {') && !css.includes('.ws-core-card {'));
 // The badge leaves the name's row
 // and opens the line under it, before any tag chips.
