@@ -629,9 +629,8 @@ function priceTableElement(node) {
     const cells = els(row).filter((cell) => cell.tag === 'td' || cell.tag === 'th');
     // Only a two-column table becomes a price table; anything else is handled elsewhere.
     if (cells.length !== 2) return null;
-    const label = inlineHtml(cells[0], cells[0].css || {}).trim();
-    const price = inlineHtml(cells[1], cells[1].css || {}).trim();
-    if (!label && !price) continue;
+    const [label, price] = cells.map((cell) => inlineHtml(cell, cell.css || {}).trim());
+    if (label === '' && price === '') continue;
     const inFooter = row.parent && row.parent.tag === 'tfoot';
     const namedTotal = /\b(total|tong|thanh[- ]?tien)\b/i.test(
       H.classesOf(row).join(' ') + ' ' + label,
@@ -1049,38 +1048,27 @@ const TOKEN_SOURCES = [
 // source page that sets no colours for its price table, reviews or guarantee would keep those dark
 // defaults and they would sink into the light background, so every default switches to light.
 function lightDefaults(theme, picked) {
-  const surface = picked.cardBg || 'rgba(248,249,251,1)';
-  const dark = picked.ink || 'rgba(17,17,17,1)';
-  const mid = picked.soft || 'rgba(72,78,92,1)';
-  const line = 'rgba(0,0,0,0.10)';
-  const accent = picked.cta && !/gradient/i.test(picked.cta) ? picked.cta : dark;
-  theme.card = Object.assign(
-    { bg: surface, titleColor: dark, textColor: mid, borderColor: line },
-    theme.card,
-  );
-  theme.priceTable = {
-    bg: surface,
-    borderColor: line,
-    lineColor: line,
-    labelColor: mid,
-    priceColor: dark,
-    titleColor: accent,
-    totalColor: accent,
-    strikeColor: mid,
-    todayColor: dark,
-  };
-  theme.testimonial = {
-    bg: surface,
-    borderColor: line,
-    textColor: dark,
-    starColor: accent,
-    authorColor: accent,
-  };
-  theme.guarantee = { bg: surface, borderColor: line, titleColor: dark, textColor: mid };
-  theme.badge = { bg: 'rgba(0,0,0,0.05)', color: dark, borderColor: line };
-  theme.divider = { color: line };
-  theme.progress = { trackColor: 'rgba(0,0,0,0.08)', labelColor: mid };
-  theme.window = { bg: surface, borderColor: line };
+  const ink = picked.ink || 'rgba(17,17,17,1)';
+  const muted = picked.soft || 'rgba(72,78,92,1)';
+  const paper = picked.cardBg || 'rgba(248,249,251,1)';
+  const hairline = 'rgba(0,0,0,0.10)';
+  // A gradient cannot colour text, so highlights fall back to the heading ink.
+  const highlight = picked.cta && !/gradient/i.test(picked.cta) ? picked.cta : ink;
+  const framed = { bg: paper, borderColor: hairline };
+  // A card colour already voted from the page wins over these defaults; the rest are replaced.
+  theme.card = { ...framed, titleColor: ink, textColor: muted, ...theme.card };
+  Object.assign(theme, {
+    priceTable: {
+      ...framed, lineColor: hairline, labelColor: muted, strikeColor: muted,
+      priceColor: ink, todayColor: ink, titleColor: highlight, totalColor: highlight,
+    },
+    testimonial: { ...framed, textColor: ink, starColor: highlight, authorColor: highlight },
+    guarantee: { ...framed, titleColor: ink, textColor: muted },
+    badge: { bg: 'rgba(0,0,0,0.05)', color: ink, borderColor: hairline },
+    divider: { color: hairline },
+    progress: { trackColor: 'rgba(0,0,0,0.08)', labelColor: muted },
+    window: { ...framed },
+  });
 }
 
 // Fields whose string value is content, never a colour to turn into a token.

@@ -5,34 +5,46 @@ description_en: "Use the knowledge already in the Second Brain to synthesise, co
 group: AI
 ---
 
-# QUERY - trả lời bằng wiki (có trích nguồn, kiến thức cộng dồn)
+# QUERY: trả lời từ wiki, có trích nguồn, cái hay thì cất lại
 
 ## Khi nào dùng
 
-Chạy khi người dùng hỏi hay muốn khai thác kiến thức trong bộ não, ví dụ "tổng hợp các khung làm
-việc về X", "so sánh A với B và C", "wiki có gì về Y".
+Người dùng muốn khai thác điều bộ não đã biết: "wiki có gì về Y", "gom các khung làm việc về X",
+"so A với B và C", "nếu làm Z thì sao".
 
-Có năm kiểu khai thác: tổng hợp, so sánh, giả thuyết, liệt kê, vẽ cho dễ nhìn. Lúc nào cũng trả lời
-kèm nguồn trích, và cất lại những kết quả có giá trị.
+Năm kiểu việc hay gặp: tổng hợp, so sánh, đặt giả thuyết, liệt kê, vẽ ra cho dễ thấy. Kiểu nào
+cũng phải trích nguồn, và kết quả có giá trị thì đề xuất cất lại.
 
-## Cách làm: tìm trước, đọc sau
+## Tìm đúng đoạn trước, đọc sau
 
-Đọc hết `wiki/index.md` rồi mở trọn từng trang là cách tốn token nhất: chỉ riêng mục lục của một wiki 200
-trang đã chừng 20.000 ký tự. Hãy dùng tool `naota_wiki` (chưa thấy thì tìm nó bằng `naota_search_tools`):
+Mở `wiki/index.md` rồi đọc trọn từng trang là đường tốn token nhất: riêng mục lục của wiki 200 trang
+đã khoảng 20.000 ký tự. Dùng tool `naota_wiki` (chưa thấy trong danh sách thì tìm bằng
+`naota_search_tools`):
 
-1. `naota_wiki` op=search với query là các từ khoá chính của câu hỏi. Kết quả là những đoạn khớp nhất (mỗi
-   đoạn có id, tên trang, số dòng) cùng các trang có `[[link]]` nối tới chúng. Câu hỏi nhiều ý thì tìm riêng từng ý.
-2. Cần thêm chữ quanh một đoạn: op=read id=<id>. Cần nguyên một mục: op=read page=<tên trang> section=<tiêu đề>.
-   Trang dài mà không nêu mục thì tool trả về mục lục để chọn; chỉ đọc cả trang khi thật sự cần.
-3. Câu hỏi rộng ("wiki có gì về...", so sánh nhiều chủ đề): gọi op=map trước, chừng 1.500 ký tự, thay cho việc
-   đọc `wiki/index.md`.
-4. Kết quả bị cắt vì hết ngân sách thì tool nói rõ phần nào bị cắt và cần `max_chars` bao nhiêu. Chỉ tăng khi thật cần.
-5. Kết quả đã tính cả `sources/` (trang wiki đứng trước). Vẫn còn thiếu thì ghi nối một dòng vào
-   `wiki/_open-questions.md`.
-6. Mọi khẳng định cụ thể trong câu trả lời đều có `[[citation]]`. Chỗ nào wiki chưa có thì nói thẳng, không bịa.
-7. Câu trả lời có GIÁ TRỊ DÙNG LẠI (một phép so sánh, một phân tích, một cách nối ý mới) thì đề xuất cất thành một trang wiki mới (khám phá cũng được cộng dồn vào bộ não, không trôi mất trong lịch sử chat).
+1. op=search, query là các từ khoá chính. Tool trả về những đoạn khớp nhất (id, tên trang, số
+   dòng) kèm các trang `[[link]]` tới chúng. Câu hỏi có nhiều ý thì tìm từng ý một.
+2. Cần thêm ngữ cảnh quanh một đoạn: op=read id=<id>. Cần cả một mục: op=read page=<tên trang>
+   section=<tiêu đề>. Không nêu mục với trang dài thì tool đưa mục lục để chọn. Chỉ đọc nguyên
+   trang khi thật sự phải vậy.
+3. Câu hỏi rộng hoặc so nhiều chủ đề: op=map trước, chừng 1.500 ký tự, thay vì đọc mục lục.
+4. Kết quả bị cắt do hết ngân sách thì tool nói phần nào bị cắt và `max_chars` cần là bao nhiêu.
+   Chỉ nâng khi đúng là cần.
+5. Tìm kiếm đã gồm cả `sources/` (trang wiki xếp trước). Vẫn không có câu trả lời thì ghi nối
+   một dòng câu hỏi vào `wiki/_open-questions.md` để lần sau bổ sung.
+6. Câu khẳng định cụ thể nào cũng kèm `[[citation]]`. Wiki chưa nói tới thì nói thẳng là chưa có,
+   không tự nghĩ ra.
+7. Câu trả lời dùng lại được (một bảng so sánh, một phân tích, một cách nối hai ý) thì đề xuất cất
+   thành trang wiki mới, để điều vừa tìm ra cộng vào bộ não chứ không chìm trong lịch sử chat.
 
-Không có tool `naota_wiki` (đang bị tắt): đọc `wiki/index.md`, đọc các trang liên quan và các trang được `[[link]]`
-tới khi cần, còn thiếu thì đọc `sources/`. Bước 5 tới bước 7 vẫn như trên.
+Không có tool `naota_wiki` (đang bị tắt): đọc `wiki/index.md`, mở các trang liên quan và trang
+chúng `[[link]]` tới khi cần, thiếu nữa thì đọc `sources/`. Bước 5 đến 7 giữ nguyên.
 
-7 dạng câu hỏi cho ra câu trả lời tốt: Tổng hợp (bảng so sánh) · So sánh từ 3 thứ trở lên (ma trận) · Giả thuyết (phân tích tác động) · Gắn nhãn hay liệt kê · Vẽ cho dễ nhìn (canvas, sơ đồ) · Dịch, chuyển ngữ · Tự soi lỗ hổng (ghi nối vào open-questions).
+## Bảy dạng câu hỏi cho kết quả tốt
+
+- Tổng hợp: ra bảng so sánh.
+- So từ ba thứ trở lên: ra ma trận.
+- Giả thuyết: phân tích tác động nếu làm khác đi.
+- Gắn nhãn hay liệt kê.
+- Vẽ cho dễ nhìn: canvas, sơ đồ.
+- Dịch, chuyển ngữ.
+- Tự soi chỗ wiki còn hổng, rồi ghi nối vào open-questions.

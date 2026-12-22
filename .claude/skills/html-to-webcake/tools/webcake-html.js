@@ -590,14 +590,13 @@ function functionPx(name, inner, parentFs, pct100) {
 
 /** A CSS length in px. `parentFs` is the base for em, rem is 16. */
 function toPx(v, parentFs, pct100) {
-  if (v == null) return null;
-  const s = String(v).trim().toLowerCase();
-  if (ABS_FS[s] != null) return ABS_FS[s];
-  const call = /^(clamp|min|max|calc)\((.*)\)$/is.exec(s);
+  const text = v == null ? '' : String(v).trim().toLowerCase();
+  if (text === '') return null;
+  if (Object.prototype.hasOwnProperty.call(ABS_FS, text)) return ABS_FS[text];
+  const call = /^(clamp|min|max|calc)\((.*)\)$/is.exec(text);
   if (call) return functionPx(call[1], call[2], parentFs, pct100);
-  const length = /^(-?[\d.]+)(px|pt|rem|em|%|vw|vh)?$/.exec(s);
-  if (!length) return null;
-  return UNIT_PX[length[2] || 'px'](parseFloat(length[1]), parentFs, pct100);
+  const length = /^(-?[\d.]+)(px|pt|rem|em|%|vw|vh)?$/.exec(text);
+  return length ? UNIT_PX[length[2] || 'px'](parseFloat(length[1]), parentFs, pct100) : null;
 }
 
 const byCascade = (a, b) => a.spec - b.spec || a.order - b.order;

@@ -5,25 +5,35 @@ description_en: "Check the health of the Second Brain wiki and return a numbered
 group: AI
 ---
 
-# LINT - khám sức khoẻ wiki (chỉ trả DANH SÁCH)
+# LINT: soi wiki tìm lỗi, chỉ báo, không tự sửa
 
 ## Khi nào dùng
 
-Chạy khi người dùng nói kiểu "health check wiki", "lint wiki", "wiki có lỗi gì không", "rà soát
-bộ não".
+Người dùng hỏi kiểu "wiki có lỗi gì không", "lint wiki", "health check bộ não", "rà lại wiki giúp".
 
-Mở đầu bằng `naota_wiki` op=map max_chars=6000: kết quả đã kê sẵn các trang mồ côi (loại 3), các link
-gãy (loại 5) và những trang được nối tới nhiều nhất, nên không cần mở từng file để dò hai loại đó.
-Muốn dò trang trùng nhau và vùng còn mỏng thì gọi op=search theo từng chủ đề, đừng đọc cả wiki.
+## Đi từ bản đồ, không mở từng file
 
-Rà `wiki/` tìm 8 loại lỗi:
-1. Hai trang nói ngược nhau (kể cả mục `## Mâu thuẫn` đã ghi từ trước mà chưa giải quyết).
-2. Thông tin đã cũ (trang chưa cập nhật theo source mới hơn).
-3. Trang mồ côi (không trang nào `[[link]]` tới).
-4. Thiếu trang (khái niệm được nhắc ở nhiều nơi mà chưa có trang riêng).
-5. `[[wikilink]]` gãy (trỏ tới file không có).
-6. Trùng lặp (hai trang gần như nhau, nên đề xuất gộp).
-7. Lỗ hổng (vùng kiến thức còn mỏng, cần thêm source hay tìm trên web).
-8. Câu hỏi mở nằm quá lâu trong `wiki/_open-questions.md`.
+Gọi `naota_wiki` op=map max_chars=6000 đầu tiên. Bản đồ đã liệt kê sẵn trang không ai trỏ tới,
+link trỏ vào chỗ không có, và các trang được nối tới nhiều nhất. Hai loại lỗi đầu vì thế có ngay,
+khỏi đọc file. Muốn biết hai trang có trùng ý hay một chủ đề còn mỏng thì gọi op=search theo từng
+chủ đề cụ thể; đừng đọc cả `wiki/`.
 
-LUẬT QUAN TRỌNG NHẤT: chỉ TRẢ VỀ một DANH SÁCH đánh số. TUYỆT ĐỐI không tự sửa cả chục chỗ một lúc. Người dùng tự xếp thứ tự ưu tiên rồi bảo sửa từng cái (để việc rà soát không vượt khỏi tầm kiểm soát).
+## Tám thứ cần soi
+
+1. Mâu thuẫn: hai trang nói ngược nhau, hoặc mục `## Mâu thuẫn` ghi từ lâu mà chưa ai xử lý.
+2. Lỗi thời: trang chưa theo kịp một source mới hơn.
+3. Trang mồ côi: không trang nào `[[link]]` tới.
+4. Trang còn thiếu: khái niệm được nhắc ở nhiều nơi mà chưa có trang riêng.
+5. Link gãy: `[[wikilink]]` trỏ tới file không tồn tại.
+6. Trùng nhau: hai trang gần như một, nên gộp.
+7. Chỗ trống: mảng kiến thức còn mỏng, cần thêm source hoặc tìm trên web.
+8. Câu hỏi treo: mục trong `wiki/_open-questions.md` nằm đó quá lâu.
+
+## Trả kết quả thế nào
+
+Một danh sách đánh số, mỗi dòng nêu: loại lỗi, trang nào (dạng `[[ten-trang]]`), và một câu đề
+xuất cách sửa. Lỗi nặng (mâu thuẫn, link gãy) đặt lên trước. Không thấy lỗi loại nào thì bỏ qua
+loại đó, không cần ghi "không có".
+
+Luật cứng: chỉ ĐƯA DANH SÁCH. Không tự tay sửa hàng loạt. Người dùng chọn lỗi nào làm trước rồi
+bảo sửa từng cái một, như vậy việc dọn wiki luôn nằm trong tầm kiểm soát của họ.
