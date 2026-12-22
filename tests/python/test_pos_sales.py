@@ -333,14 +333,9 @@ check(
     'pos_specs=lambda: _webhook_list_tools("", "suggest")' in main
     and 'pos_call=lambda name, args: _webhook_call_tool("", "suggest", name, args)' in main,
 )
-js = src('dashboard/inbox-stats.js')
-check(
-    'Stats tab box, explained behind (i)',
-    'st-mr-pos-cb' in js and "t('ib.mr_pos_info')" in js and 'pos:' in js,
-)
 VI = json.loads(src('dashboard/i18n/vi.json'))
 EN = json.loads(src('dashboard/i18n/en.json'))
-keys = ['ib.st_mr_pos', 'ib.st_mr_pos_on', 'ib.st_mr_pos_off', 'ib.mr_pos_info']
+keys = ['sst.mr.pos', 'sst.saved.pos_on', 'sst.saved.pos_off', 'sst.mr.help2']
 check('both languages', all(k in VI and k in EN for k in keys), keys)
 check('short labels stay short', all(len(VI[k]) < 100 and len(EN[k]) < 100 for k in keys[:3]))
 check('no em dash in the strings', all('\u2014' not in VI[k] + EN[k] for k in keys))

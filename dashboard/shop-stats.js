@@ -1,0 +1,631 @@
+/* Customer inbox, Stats tab: what the A.I. did for the shop owner.
+ * window.NaotaShopStats.mount(box, port) draws the tab, .calc holds the arithmetic.
+ * port = {
+ *   api(path, form?)   GET without form, form POST with it; resolves to data, rejects with a readable message
+ *   toast(text, kind)  kind is 'ok' or 'error'
+ *   icon(name)         trusted HTML
+ *   logo(channel)      trusted HTML
+ *   openWaiting()      shows the inbox filtered to chats waiting for the owner
+ * } */
+(function (root) {
+  'use strict';
+
+  const LAST_WEEK = { preset: 'd7' };
+  const RANGE_KEY = 'naota.stats.range';
+  const ACCOUNT_KEY = 'naota.stats.account';
+  const REPORT_URL = '/conversations/morning-report';
+  const PRIVACY_URL = '/privacy/settings';
+  const SECONDS_SAVED = 60; // per A.I. reply; the screen tells the owner this rule
+  const AT_STEP = 30; // minutes between offered report times
+
+  const t = (key, vars) => (typeof root.t === 'function' ? root.t(key, vars) : key);
+  const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const say = (key, vars) => esc(t(key, vars));
+
+  /* ---------- arithmetic ---------- */
+
+  const count = (n) => (typeof n === 'number' && n > 0 && Number.isFinite(n) ? n : 0);
+  const seconds = (n) => (typeof n === 'number' && n >= 0 && Number.isFinite(n) ? n : null);
+  const isRest = (hour) => hour >= 21 || hour < 7;
+  const freed = (ai) => ai * SECONDS_SAVED;
+
+  /** Whole percent, but never 0 or 100 while the other side still has something. */
+  function percent(part, whole) {
+    if (!whole) return null;
+    if (part === 0 || part === whole) return part ? 100 : 0;
+    return Math.min(99, Math.max(1, Math.round((part / whole) * 100)));
+  }
+
+  /** way: none (no earlier figure), same, up, down. pct 0 means a change below one percent. */
+  function compare(now, before) {
+    if (!count(before)) return { way: 'none', pct: null };
+    if (now === before) return { way: 'same', pct: 0 };
+    const raw = (Math.abs(now - before) / before) * 100;
+    const pct = raw < 1 ? 0 : Math.round(raw);
+    if (now > before) return { way: 'up', pct };
+    return { way: 'down', pct: now ? Math.min(99, pct) : 100 };
+  }
+
+  /** Busiest hour, or null when nobody wrote. */
+  function busiest(hours) {
+    const top = Math.max(...hours);
+    return top > 0 ? hours.indexOf(top) : null;
+  }
+
+  /** One period from the server, with every gap filled so drawing never has to check. */
+  function tidy(raw) {
+    const r = raw || {};
+    const accounts = Object.entries(r.by_account || {}).map(([id, v]) => ({
+      id, ai: count(v?.ai), human: count(v?.human), customer: count(v?.customer),
+    }));
+    return {
+      ai: count(r.ai),
+      human: count(r.human),
+      chats: count(r.chats),
+      fresh: count(r.new_chats),
+      waitAi: seconds(r.wait_ai),
+      waitHuman: seconds(r.wait_human),
+      rest: count(r.ai_rest),
+      hours: Array.from({ length: 24 }, (_, h) => count(r.hours?.[h])),
+      accounts: accounts.filter((a) => a.ai + a.human).sort((a, b) => b.ai + b.human - a.ai - a.human),
+      bots: Object.entries(r.by_bot || {}).map(([id, n]) => ({ id, n: count(n) }))
+        .filter((b) => b.n).sort((a, b) => b.n - a.n),
+    };
+  }
+
+  /* ---------- wording ---------- */
+
+  function num(value, digits = 0) {
+    const options = { maximumFractionDigits: digits };
+    try {
+      return new Intl.NumberFormat(t('sst.locale'), options).format(value);
+    } catch {
+      return new Intl.NumberFormat('vi-VN', options).format(value); // dictionary not here yet
+    }
+  }
+
+  const pctText = (p) => (p === null ? '-' : `${num(p)}%`);
+  const messages = (n) => t('sst.messages', { count: n, n: num(n) });
+
+  function duration(value) {
+    const s = seconds(value);
+    if (s === null) return '-';
+    if (s < 0.5) return t('sst.dur.instant');
+    // One decimal below ten, none above: the rounding error stays under 5 percent either way.
+    const short = (v) => (v < 9.95 ? Math.round(v * 10) / 10 : Math.round(v));
+    if (Math.round(s) < 60) return t('sst.dur.second', { count: Math.round(s), n: num(Math.round(s)) });
+    const minutes = short(s / 60);
+    if (minutes < 60) return t('sst.dur.minute', { count: minutes, n: num(minutes, 1) });
+    const hours = short(s / 3600);
+    return t('sst.dur.hour', { count: hours, n: num(hours, 1) });
+  }
+
+  /** mood: 'more' when a rise is good, 'less' when a fall is good, 'plain' when neither is. */
+  function change(now, before, mood) {
+    const { way, pct } = compare(now, before);
+    if (way === 'none') return { tone: '', text: t('sst.delta.none') };
+    if (way === 'same') return { tone: '', text: t('sst.delta.same') };
+    const vars = { pct: pct ? pctText(pct) : t('sst.delta.tiny') };
+    const up = way === 'up';
+    if (mood === 'more') {
+      return up ? { tone: 'good', text: t('sst.delta.better', vars) } : { tone: 'bad', text: t('sst.delta.worse', vars) };
+    }
+    if (mood === 'less') {
+      return up ? { tone: 'bad', text: t('sst.delta.slower', vars) } : { tone: 'good', text: t('sst.delta.faster', vars) };
+    }
+    return { tone: '', text: up ? t('sst.delta.up', vars) : t('sst.delta.down', vars) };
+  }
+
+  const hourVars = (hour) => ({ from: hour, to: hour + 1 });
+
+  /* ---------- memory on this machine ---------- */
+
+  function recall(key) {
+    try { return root.localStorage.getItem(key) || ''; } catch { return ''; }
+  }
+  function remember(key, value) {
+    try { root.localStorage.setItem(key, value); } catch { /* private mode: the choice lasts until reload */ }
+  }
+  function recallRange() {
+    try { return JSON.parse(recall(RANGE_KEY)); } catch { return null; }
+  }
+
+  /* ---------- drawing: numbers ---------- */
+
+  const deltaHtml = (now, before, mood) => {
+    const { tone, text } = change(now, before, mood);
+    return `<span class="sst-delta${tone ? ` sst-${tone}` : ''}">${esc(text)}</span>`;
+  };
+
+  function heroHtml(now, before) {
+    const lead = now.ai
+      ? say('sst.hero.lead', { count: now.ai, n: num(now.ai) })
+      : say('sst.hero.nothing');
+    const fact = (value, label, note) =>
+      `<div class="sst-fact"><b>${esc(value)}</b><span>${label}</span><small>${note}</small></div>`;
+    return `<section class="sst-card sst-hero">
+      <h3>${lead}</h3>
+      ${now.ai || before.ai ? deltaHtml(now.ai, before.ai, 'more') : ''}
+      <div class="sst-facts">
+        ${fact(pctText(percent(now.ai, now.ai + now.human)), say('sst.hero.share'), say('sst.hero.share_note'))}
+        ${fact(now.ai ? duration(freed(now.ai)) : '-', say('sst.hero.freed'), say('sst.hero.freed_note'))}
+        ${fact(num(now.rest), say('sst.hero.rest'), say('sst.hero.rest_note'))}
+      </div>
+    </section>`;
+  }
+
+  function waitHtml(name, now, before) {
+    // Compare what is shown, not hidden fractions of a second.
+    const whole = (s) => (s === null ? 0 : Math.max(1, Math.round(s)));
+    const delta = now === null ? '' : deltaHtml(whole(now), whole(before), 'less');
+    return `<div><small>${name}</small><b>${esc(duration(now))}</b>${delta}</div>`;
+  }
+
+  function tilesHtml(now, before, waiting, icon) {
+    const fresh = now.fresh ? say('sst.tile.fresh', { count: now.fresh, n: num(now.fresh) }) : say('sst.tile.no_fresh');
+    return `<div class="sst-tiles">
+      <section class="sst-card"><h4>${say('sst.tile.chats')}</h4>
+        <b class="sst-big">${esc(num(now.chats))}</b><span>${fresh}</span></section>
+      <section class="sst-card"><h4>${say('sst.tile.wait')}</h4>
+        <div class="sst-pair">${waitHtml(say('sst.ai'), now.waitAi, before.waitAi)}${waitHtml(say('sst.you'), now.waitHuman, before.waitHuman)}</div></section>
+      <section class="sst-card"><h4>${say('sst.tile.human')}</h4>
+        <b class="sst-big">${esc(num(now.human))}</b>${deltaHtml(now.human, before.human, 'plain')}</section>
+      <button type="button" class="sst-card sst-waiting" id="sst-waiting" data-do="waiting">
+        <span class="sst-h4">${say('sst.tile.waiting')}</span>
+        <b class="sst-big">${esc(num(waiting))}</b>
+        <span class="sst-go">${waiting ? say('sst.tile.waiting_open') : say('sst.tile.waiting_none')}${icon('chevron-right')}</span>
+      </button>
+    </div>`;
+  }
+
+  function hoursHtml(hours) {
+    const peak = busiest(hours);
+    const title = `<h3>${say('sst.hours.title')}</h3>`;
+    if (peak === null) return `<section class="sst-card">${title}<p class="sst-empty">${say('sst.hours.empty')}</p></section>`;
+    const columns = hours.map((n, h) => {
+      const label = say('sst.hours.at', { ...hourVars(h), messages: messages(n) });
+      const height = n ? `max(3px,${((n / hours[peak]) * 100).toFixed(1)}%)` : '0';
+      // One Tab stop for the whole chart, arrows move inside it.
+      return `<button type="button" class="sst-col${isRest(h) ? ' sst-rest' : ''}" id="sst-hour-${h}" data-hour="${h}"
+        tabindex="${h === peak ? 0 : -1}" aria-label="${label}"><i style="height:${height}"></i></button>`;
+    }).join('');
+    const axis = [0, 6, 12, 18].map((h) => `<span>${say('sst.hours.tick', { hour: h })}</span>`).join('');
+    return `<section class="sst-card">${title}
+      <p class="sst-lead">${say('sst.hours.peak', hourVars(peak))}</p>
+      <div class="sst-chart" role="group" aria-label="${say('sst.hours.title')}">${columns}</div>
+      <div class="sst-axis" aria-hidden="true">${axis}</div>
+      <p class="sst-readout">${say('sst.hours.hint')}</p>
+      <p class="sst-legend"><span><i></i>${say('sst.hours.day')}</span><span class="sst-rest"><i></i>${say('sst.hours.rest')}</span></p>
+    </section>`;
+  }
+
+  /** Extra figures appear on hover, focus or tap, and are always in the spoken label. */
+  function rowHtml({ logo = '', name, bar, main, extra }) {
+    return `<button type="button" class="sst-row" data-do="row" aria-label="${esc([name, ...main, extra].join(', '))}">
+      <span class="sst-name">${logo}<span>${esc(name)}</span></span>
+      <span class="sst-bar" aria-hidden="true">${bar}</span>
+      <span class="sst-nums">${main.map((m) => `<span>${esc(m)}</span>`).join('')}<span class="sst-extra">${esc(extra)}</span></span>
+    </button>`;
+  }
+
+  function listHtml(title, rows, legend = '') {
+    const body = rows.length ? legend + rows.join('') : `<p class="sst-empty">${say('sst.list.empty')}</p>`;
+    return `<section class="sst-card"><h3>${title}</h3>${body}</section>`;
+  }
+
+  function accountsHtml(now, names, logo) {
+    const rows = now.accounts.map((a) => {
+      const share = percent(a.ai, a.ai + a.human);
+      const cut = a.id.indexOf(':');
+      return rowHtml({
+        logo: logo(a.id.slice(0, Math.max(0, cut))),
+        name: names.get(a.id) || t('sst.account.gone', { id: a.id.slice(cut + 1) }),
+        bar: `<i class="sst-ai" style="width:${share}%"></i><i class="sst-you" style="width:${100 - share}%"></i>`,
+        main: [t('sst.account.share', { pct: pctText(share) }), t('sst.account.ai', { n: num(a.ai) }), t('sst.account.you', { n: num(a.human) })],
+        extra: t('sst.account.customer', { count: a.customer, n: num(a.customer) }),
+      });
+    });
+    const legend = `<p class="sst-legend"><span class="sst-ai"><i></i>${say('sst.ai')}</span><span class="sst-you"><i></i>${say('sst.you')}</span></p>`;
+    return listHtml(say('sst.account.title'), rows, legend);
+  }
+
+  function botsHtml(now, before, names) {
+    const earlier = new Map(before.bots.map((b) => [b.id, b.n]));
+    const rows = now.bots.map((b) => rowHtml({
+      name: names[b.id] || b.id,
+      bar: `<i class="sst-ai" style="width:${percent(b.n, now.bots[0].n)}%"></i>`,
+      main: [messages(b.n)],
+      extra: earlier.has(b.id) ? t('sst.bot.before', { messages: messages(earlier.get(b.id)) }) : t('sst.delta.none'),
+    }));
+    return listHtml(say('sst.bot.title'), rows);
+  }
+
+  /* ---------- drawing: settings ---------- */
+
+  function helpHtml(name, lines) {
+    const text = lines.map((line) => `<p>${esc(line)}</p>`).join('');
+    const info = root.NaotaInfo;
+    return info ? info.btn(name) + info.body(text) : `<div class="sst-note">${text}</div>`;
+  }
+
+  const clock = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+  /** Times the server accepts, plus the one it already holds even if it is off the grid. */
+  function reportTimes(current) {
+    const times = new Set(current ? [current] : []);
+    for (let m = 4 * 60; m < 12 * 60; m += AT_STEP) times.add(clock(m));
+    return [...times].sort();
+  }
+
+  const optionHtml = (value, label, chosen) =>
+    `<option value="${esc(value)}"${chosen ? ' selected' : ''}>${esc(label)}</option>`;
+
+  function tickHtml(field, label, checked, disabled) {
+    return `<label class="sst-tick"><input type="checkbox" id="sst-${field}" data-save="${field}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${label}</span></label>`;
+  }
+
+  function morningHtml(m) {
+    const help = helpHtml(t('sst.mr.help'), [t('sst.mr.help1'), t('sst.mr.help2'), t('sst.mr.help3')]);
+    const times = reportTimes(m.at).map((at) => optionHtml(at, at, at === m.at)).join('');
+    // Zalo that stopped being ready can still be unticked, only not ticked again.
+    const more = !m.on ? '' : `<div class="sst-more">
+      <label class="sst-field"><span>${say('sst.mr.at')}</span><select id="sst-at" data-save="at">${times}</select></label>
+      ${tickHtml('pos', say('sst.mr.pos'), m.pos)}
+      <div>${tickHtml('zalo', say('sst.mr.zalo'), m.zalo, !m.zalo_ready && !m.zalo)}
+        ${m.zalo_ready ? '' : `<p class="sst-why">${m.zalo_why ? esc(m.zalo_why) : say('sst.mr.zalo_off')}</p>`}</div>
+    </div>`;
+    return `<div class="sst-line">${tickHtml('on', say('sst.mr.title'), m.on, !m.allowed)}${help}
+        <button type="button" class="sst-btn" id="sst-send" data-do="send">${say('sst.mr.send')}</button></div>
+      ${m.allowed ? '' : `<p class="sst-why">${say('sst.mr.not_allowed')}</p>`}${more}`;
+  }
+
+  const keepLabel = (days) => (days ? t('sst.keep.days', { count: days, n: num(days) }) : t('sst.keep.never'));
+
+  function privacyHtml(p, asking) {
+    const shown = asking ?? p.days;
+    const choices = [...new Set([0, ...p.choices, p.days])].sort((a, b) => a - b);
+    const ask = asking === null ? '' : `<div class="sst-ask" role="alertdialog" aria-labelledby="sst-ask-text">
+      <p id="sst-ask-text">${say('sst.keep.ask', { count: asking, n: num(asking) })}</p>
+      <button type="button" class="sst-btn" id="sst-keep-no" data-do="keep-no">${say('sst.keep.no')}</button>
+      <button type="button" class="sst-btn sst-danger" id="sst-keep-yes" data-do="keep-yes">${say('sst.keep.yes')}</button>
+    </div>`;
+    return `<div class="sst-line"><label class="sst-field"><span>${say('sst.keep.title')}</span>
+        <select id="sst-keep" data-keep="1">${choices.map((d) => optionHtml(d, keepLabel(d), d === shown)).join('')}</select></label>
+        ${helpHtml(t('sst.keep.help'), [t('sst.keep.help1'), t('sst.keep.help2')])}</div>${ask}`;
+  }
+
+  const tidyPrivacy = (data) => ({
+    days: count(data.retention_days),
+    choices: (Array.isArray(data.choices) ? data.choices : []).map(count).filter(Boolean),
+  });
+
+  /** Redraw a region without dropping the keyboard user back to the top of the page. */
+  function fill(box, html) {
+    const doc = root.document;
+    const active = doc.activeElement;
+    const id = active && box.contains(active) ? active.id : '';
+    box.innerHTML = html;
+    if (id) doc.getElementById(id)?.focus({ preventScroll: true });
+  }
+
+  /* ---------- the tab ---------- */
+
+  function mount(box, port) {
+    box.innerHTML = `<div class="sst">
+      <div class="sst-top">
+        <button type="button" class="sst-btn sst-period" id="sst-period" data-do="period"></button>
+        <span class="sst-account" hidden></span>
+      </div>
+      <div class="sst-settings"><div class="sst-morning" hidden></div><div class="sst-privacy" hidden></div></div>
+      <div class="sst-body"></div>
+    </div>`;
+    const [periodBtn, accountBox, morningBox, privacyBox, body] = ['.sst-period', '.sst-account', '.sst-morning', '.sst-privacy', '.sst-body']
+      .map((selector) => box.querySelector(selector));
+    const icon = (name) => port.icon?.(name) || '';
+    const logo = (channel) => port.logo?.(channel) || '';
+    const reason = (error) => error?.message || t('sst.error.unknown');
+
+    let dead = false;
+    let turn = 0; // only the newest question may draw its answer
+    let range = recallRange();
+    let account = recall(ACCOUNT_KEY);
+    let accounts = [];
+    let stats = null;
+    let failure = '';
+    let morning = null;
+    let privacy = null;
+    let asking = null; // days waiting for the owner's yes
+    let sending = false;
+    let saves = 0;
+    let queue = Promise.resolve();
+
+    /* The date picker may load after us, so it is looked up at every use. */
+    const period = () => root.NaotaPeriod || null;
+    function currentRange() {
+      const picker = period();
+      if (!picker || !range || typeof range !== 'object') return LAST_WEEK;
+      return picker.clean(range, LAST_WEEK) || LAST_WEEK;
+    }
+
+    function paintTop() {
+      const picker = period();
+      const value = currentRange();
+      const label = picker ? picker.label(value) : t('sst.range.week');
+      const dates = picker && value.preset ? picker.datesLabel(value) : '';
+      periodBtn.innerHTML = `${icon('calendar')}<b>${esc(label)}</b>${dates ? `<span>${esc(dates)}</span>` : ''}`;
+      accountBox.hidden = accounts.length < 2;
+      const options = accounts.map((a) => optionHtml(a.id, `${a.name || a.id} (${a.channel})`, a.id === account));
+      fill(accountBox, accountBox.hidden ? '' : `<label class="sst-field"><span>${say('sst.account.pick')}</span>
+        <select id="sst-pick" data-pick="1">${optionHtml('', t('sst.account.all'), !account)}${options.join('')}</select></label>`);
+    }
+
+    function paintBody() {
+      if (failure) {
+        fill(body, `<div class="sst-card sst-error" role="alert"><p>${say('sst.error.load', { why: failure })}</p>
+          <button type="button" class="sst-btn" id="sst-retry" data-do="retry">${say('sst.error.retry')}</button></div>`);
+        return;
+      }
+      if (!stats) {
+        fill(body, `<p class="sst-card sst-empty sst-first">${say('sst.loading')}</p>`);
+        return;
+      }
+      const { now, before, waiting, bots } = stats;
+      const names = new Map(accounts.map((a) => [a.id, a.name]));
+      fill(body, `${heroHtml(now, before)}${tilesHtml(now, before, waiting, icon)}${hoursHtml(now.hours)}
+        <div class="sst-lists">${accountsHtml(now, names, logo)}${botsHtml(now, before, bots)}</div>
+        <p class="sst-foot">${say('sst.foot')}</p>`);
+    }
+
+    function paintMorning() {
+      morningBox.hidden = !morning;
+      fill(morningBox, morning ? morningHtml(morning) : '');
+    }
+
+    function paintPrivacy() {
+      privacyBox.hidden = !privacy;
+      fill(privacyBox, privacy ? privacyHtml(privacy, asking) : '');
+    }
+
+    function paintAll() {
+      paintTop();
+      paintBody();
+      paintMorning();
+      paintPrivacy();
+    }
+
+    function setAccount(id) {
+      account = id;
+      remember(ACCOUNT_KEY, id);
+    }
+
+    async function load() {
+      const mine = ++turn;
+      const span = period()?.dates(currentRange());
+      const ask = new URLSearchParams(span ? { from: span.from, to: span.to } : { days: '7' });
+      ask.set('account', account);
+      body.setAttribute('aria-busy', 'true');
+      let data = null;
+      let why = '';
+      try {
+        data = await port.api(`/conversations/insights?${ask}`);
+        if (!data?.now) throw new Error(t('sst.error.unknown'));
+      } catch (error) {
+        why = reason(error);
+      }
+      if (dead || mine !== turn) return;
+      if (!why) {
+        accounts = Array.isArray(data.accounts) ? data.accounts : [];
+        if (account && data.account && accounts.length < 2) {
+          // The picker is hidden now, so a leftover filter could never be lifted by hand.
+          setAccount('');
+          await load();
+          return;
+        }
+        if (account && !data.account) setAccount('');
+        stats = {
+          now: tidy(data.now), before: tidy(data.before), waiting: count(data.needs_you), bots: data.bot_names || {},
+        };
+      }
+      failure = why;
+      body.setAttribute('aria-busy', 'false');
+      paintTop();
+      paintBody();
+    }
+
+    /** A settings block that cannot be read stays hidden; the numbers do not depend on it. */
+    async function loadSettings() {
+      const read = async (url, use) => {
+        let data = null;
+        try { data = await port.api(url); } catch { return; }
+        if (!dead && data) use(data);
+      };
+      await Promise.all([
+        morning ? null : read(REPORT_URL, (data) => { morning ??= data; paintMorning(); }),
+        privacy ? null : read(PRIVACY_URL, (data) => { privacy ??= tidyPrivacy(data); paintPrivacy(); }),
+      ]);
+    }
+
+    function savedText(field) {
+      if (field === 'at') return t('sst.saved.at', { at: morning.at });
+      if (field === 'pos') return morning.pos ? t('sst.saved.pos_on') : t('sst.saved.pos_off');
+      if (field === 'zalo') return morning.zalo ? t('sst.saved.zalo_on') : t('sst.saved.zalo_off');
+      return morning.on ? t('sst.saved.on', { at: morning.at }) : t('sst.saved.off');
+    }
+
+    /** Saves run one after another so a slow early answer cannot undo a later one. */
+    function saveMorning(field, value) {
+      const run = async () => {
+        if (dead) return;
+        try {
+          const got = await port.api(REPORT_URL, { action: 'save', [field]: value });
+          if (dead) return;
+          if (!got) throw new Error(t('sst.error.unknown'));
+          morning = got;
+          const held = field === 'at' ? got.at : (got[field] ? '1' : '0');
+          if (held !== value) throw new Error(t('sst.error.refused'));
+          port.toast(savedText(field), 'ok');
+        } catch (error) {
+          if (!dead) port.toast(t('sst.error.save', { why: reason(error) }), 'error');
+        } finally {
+          saves -= 1;
+          morningBusy();
+          if (!dead) paintMorning();
+        }
+      };
+      saves += 1;
+      morningBusy();
+      paintMorning(); // back to what the server holds until it answers
+      queue = queue.then(run);
+    }
+
+    function morningBusy() {
+      morningBox.setAttribute('aria-busy', String(sending || saves > 0));
+    }
+
+    async function sendReport() {
+      if (sending) return;
+      sending = true;
+      morningBusy();
+      try {
+        const zalo = (await port.api(REPORT_URL, { action: 'send' }))?.zalo;
+        if (dead) return;
+        if (!zalo) port.toast(t('sst.sent.app'), 'ok');
+        else if (zalo.sent) port.toast(t('sst.sent.both'), 'ok');
+        else port.toast(t('sst.sent.zfail', { why: zalo.error || t('sst.error.unknown') }), 'error');
+      } catch (error) {
+        if (!dead) port.toast(t('sst.error.send', { why: reason(error) }), 'error');
+      } finally {
+        sending = false;
+        morningBusy();
+      }
+    }
+
+    function askKeep(days) {
+      asking = days;
+      paintPrivacy();
+      root.document.getElementById(days === null ? 'sst-keep' : 'sst-keep-no')?.focus();
+    }
+
+    async function saveKeep(days) {
+      askKeep(null);
+      privacyBox.setAttribute('aria-busy', 'true');
+      try {
+        const got = await port.api(PRIVACY_URL, { retention_days: String(days) });
+        if (dead) return;
+        if (typeof got?.retention_days !== 'number') throw new Error(t('sst.error.unknown'));
+        privacy.days = got.retention_days;
+        if (privacy.days !== days) throw new Error(t('sst.error.refused'));
+        port.toast(days ? t('sst.saved.keep', { count: days, n: num(days) }) : t('sst.saved.keep_off'), 'ok');
+      } catch (error) {
+        if (!dead) port.toast(t('sst.error.save', { why: reason(error) }), 'error');
+      } finally {
+        privacyBox.setAttribute('aria-busy', 'false');
+        if (!dead) paintPrivacy();
+      }
+    }
+
+    function pickPeriod() {
+      const picker = period();
+      if (!picker) return;
+      if (picker.isOpen()) {
+        picker.close();
+        return;
+      }
+      picker.open({
+        anchor: periodBtn,
+        value: currentRange(),
+        onApply(value) {
+          if (dead) return;
+          range = value;
+          remember(RANGE_KEY, JSON.stringify(currentRange()));
+          paintTop();
+          load();
+        },
+      });
+    }
+
+    /* ---------- events, all caught on the box because regions are redrawn ---------- */
+
+    const actions = {
+      period: pickPeriod,
+      retry: load,
+      waiting: () => port.openWaiting(),
+      row: (el) => el.classList.toggle('sst-open'),
+      send: sendReport,
+      'keep-no': () => askKeep(null),
+      'keep-yes': () => saveKeep(asking),
+    };
+
+    function onClick(event) {
+      const el = event.target.closest('[data-do]');
+      if (el) actions[el.dataset.do](el);
+      else onHour(event); // iPhone taps do not focus a button
+    }
+
+    function onChange(event) {
+      const el = event.target;
+      if (el.dataset.save) {
+        saveMorning(el.dataset.save, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
+      } else if (el.dataset.pick) {
+        setAccount(el.value);
+        load();
+      } else if (el.dataset.keep) {
+        const days = Number(el.value);
+        if (days === privacy.days) askKeep(null);
+        else if (days) askKeep(days);
+        else saveKeep(0);
+      }
+    }
+
+    function onHour(event) {
+      const column = event.target.closest('[data-hour]');
+      if (column) box.querySelector('.sst-readout').textContent = column.getAttribute('aria-label');
+    }
+
+    function onKey(event) {
+      if (event.key === 'Escape' && asking !== null) {
+        event.stopPropagation(); // Escape answers the question, not the whole inbox
+        askKeep(null);
+        return;
+      }
+      const column = event.target.closest('[data-hour]');
+      if (!column) return;
+      const hour = Number(column.dataset.hour);
+      const next = {
+        ArrowLeft: Math.max(0, hour - 1), ArrowRight: Math.min(23, hour + 1), Home: 0, End: 23,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = root.document.getElementById(`sst-hour-${next}`);
+      column.setAttribute('tabindex', '-1');
+      target.setAttribute('tabindex', '0');
+      target.focus();
+    }
+
+    const listeners = { click: onClick, change: onChange, mouseover: onHour, focusin: onHour, keydown: onKey };
+    for (const [name, handler] of Object.entries(listeners)) box.addEventListener(name, handler);
+    root.addEventListener('naota:i18n', paintAll);
+
+    function refresh() {
+      return Promise.all([load(), loadSettings()]).then(() => undefined);
+    }
+
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      if (period()?.isOpen()) period().close();
+      for (const [name, handler] of Object.entries(listeners)) box.removeEventListener(name, handler);
+      root.removeEventListener('naota:i18n', paintAll);
+      box.innerHTML = '';
+    }
+
+    paintAll();
+    refresh();
+    return { refresh, destroy };
+  }
+
+  root.NaotaShopStats = {
+    mount,
+    calc: { percent, compare, busiest, freed, isRest, tidy, duration, change, reportTimes },
+  };
+})(typeof window === 'undefined' ? globalThis : window);

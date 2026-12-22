@@ -62,7 +62,7 @@ LOOKBACK = 400
 # helper further away than the look-back can see. key -> (file, call that receives it). The call has
 # to remain in that file, so pulling the text out of the (i) block turns this test red again.
 RESONANCE_NOTES = ('resonance-agent.js', 'infoBlock(infoNotes(item, session, sup, supWarn))')
-MERGE_TIP = ('inbox-stats.js', 'tip.body(explanation)')
+SHOP_STATS_HELP = ('shop-stats.js', 'info.body(text)')
 CHATBOT_DETAILS = ('chatbots.js', 'infoPanel(details)')
 USAGE_EXPLAIN = ('usage.js', 'infoBody(explain)')
 INDIRECT = {
@@ -70,12 +70,13 @@ INDIRECT = {
     'cb.intro_6': CHATBOT_DETAILS,
     'cb.intro_7': CHATBOT_DETAILS,
     'cb.rt_fix_4': ('chatbots.js', 'infoPanel(fix)'),
-    'ib.mr_info': MERGE_TIP,
-    'ib.mr_pos_info': MERGE_TIP,
-    'ib.mr_zalo_info': MERGE_TIP,
     'resonance.a1_engine_no_chat_output': RESONANCE_NOTES,
     'resonance.auto_full': RESONANCE_NOTES,
     'resonance.verify_note': RESONANCE_NOTES,
+    'sst.keep.help2': SHOP_STATS_HELP,
+    'sst.mr.help1': SHOP_STATS_HELP,
+    'sst.mr.help2': SHOP_STATS_HELP,
+    'sst.mr.help3': SHOP_STATS_HELP,
     'usage.tien.note': USAGE_EXPLAIN,
     'usage.tien.thue_bao': USAGE_EXPLAIN,
 }

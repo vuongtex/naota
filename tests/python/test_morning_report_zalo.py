@@ -215,20 +215,15 @@ check(
     and "'zalo_ready': not zalo_problem" in routes
     and 'zalo=_optional_switch(zalo)' in routes,
 )
-js = src('dashboard/inbox-stats.js')
-check(
-    'Stats tab draws the box, its explanation behind (i)',
-    'st-mr-zalo-cb' in js and "esc(t('ib.mr_zalo_info'))" in js and 'zCb.onchange' in js,
-)
 VI = json.loads(src('dashboard/i18n/vi.json'))
 EN = json.loads(src('dashboard/i18n/en.json'))
 keys = [
-    'ib.st_mr_zalo',
-    'ib.st_mr_zalo_on',
-    'ib.st_mr_zalo_off',
-    'ib.st_mr_sent_zalo',
-    'ib.st_mr_sent_nozalo',
-    'ib.mr_zalo_info',
+    'sst.mr.zalo',
+    'sst.saved.zalo_on',
+    'sst.saved.zalo_off',
+    'sst.sent.both',
+    'sst.sent.zfail',
+    'sst.mr.help3',
 ]
 check(
     'both languages',

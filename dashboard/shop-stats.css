@@ -1,0 +1,161 @@
+/* Customer inbox, Stats tab. Every class starts with sst. */
+.sst {
+  /* The two sides of a reply. Text next to each bar repeats what the colour says. */
+  --sst-ai: var(--accent2-solid);
+  --sst-you: var(--text3);
+  --sst-good: #4cc38a;
+  --sst-bad: #ff8f80;
+  display: grid;
+  gap: 14px;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+:root[data-theme="light"] .sst {
+  --sst-good: #17693f;
+  --sst-bad: #b3261e;
+}
+.sst [hidden] { display: none; }
+.sst h3, .sst h4, .sst p { margin: 0; }
+.sst h3 { font-size: var(--fs-lg); }
+.sst h4, .sst-h4 { font-size: var(--fs-sm); font-weight: 600; color: var(--text2); }
+.sst small { font-size: var(--fs-xs); color: var(--text2); }
+
+.sst-top, .sst-line, .sst-more, .sst-ask, .sst-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.sst-settings { display: grid; gap: 10px; }
+.sst-morning, .sst-privacy {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.sst-more { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hairline); align-items: flex-start; }
+.sst-why, .sst-note { color: var(--text2); font-size: var(--fs-sm); }
+.sst-note { flex-basis: 100%; }
+.sst-ask {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--sst-bad);
+  border-radius: var(--radius-sm);
+}
+.sst-ask p { flex: 1 1 260px; }
+
+.sst-btn, .sst select {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.sst select { max-width: 100%; background: var(--panel-solid); }
+.sst-btn:hover { background: var(--surface-3); }
+.sst-danger { border-color: var(--sst-bad); color: var(--sst-bad); }
+.sst-period { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; text-align: left; }
+.sst-period span { color: var(--text2); font-size: var(--fs-sm); }
+.sst-field, .sst-tick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.sst-tick { cursor: pointer; }
+.sst-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent2-solid); }
+.sst-tick:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+
+.sst-body { display: grid; gap: 14px; }
+.sst-body, .sst-morning, .sst-privacy { transition: opacity .15s; }
+.sst [aria-busy="true"] { opacity: .55; }
+.sst-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-solid);
+}
+.sst-first, .sst-error { min-height: 220px; align-items: center; justify-content: center; text-align: center; }
+.sst-empty { color: var(--text2); }
+.sst-hero { border-left: 4px solid var(--accent-solid); }
+.sst-delta { color: var(--text2); font-size: var(--fs-sm); }
+.sst-good { color: var(--sst-good); }
+.sst-bad { color: var(--sst-bad); }
+
+.sst-facts, .sst-tiles, .sst-lists { display: grid; gap: 14px; }
+.sst-facts, .sst-tiles { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+.sst-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.sst-fact { display: flex; flex-direction: column; }
+.sst-fact b, .sst-big { font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sst-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sst-pair div { display: flex; flex-direction: column; min-width: 0; }
+.sst-pair b { font-size: var(--fs-lg); }
+.sst-waiting { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sst-waiting:hover { background: var(--surface-2); }
+.sst-go { display: inline-flex; align-items: center; gap: 4px; color: var(--accent2-ink); }
+
+.sst-chart { display: flex; align-items: stretch; height: 120px; border-bottom: 1px solid var(--border); }
+.sst-col {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sst-col i { flex: 1; border-radius: 3px 3px 0 0; background: var(--sst-ai); }
+.sst-col.sst-rest i { background: var(--sst-you); }
+.sst-col:hover, .sst-col:focus { background: var(--surface-3); }
+.sst-axis { display: grid; grid-template-columns: repeat(4, 1fr); color: var(--text2); font-size: var(--fs-xs); }
+/* Two lines kept free, so a longer hint never moves the page. */
+.sst-readout { min-height: 2.8em; line-height: 1.4; }
+.sst-legend { color: var(--text2); font-size: var(--fs-sm); }
+.sst-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sst-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--sst-ai); }
+.sst-legend .sst-rest i, .sst-legend .sst-you i { background: var(--sst-you); }
+
+.sst-row {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sst-row:hover, .sst-row:focus, .sst-row.sst-open { background: var(--surface-2); }
+.sst-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.sst-name span { overflow-wrap: anywhere; }
+.sst-bar { display: flex; height: 10px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-3); }
+.sst-bar .sst-ai { background: var(--sst-ai); }
+.sst-bar .sst-you { background: var(--sst-you); }
+.sst-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--text2); font-size: var(--fs-sm); }
+/* Its room is reserved, so hovering never shifts the rows below. */
+.sst-extra { visibility: hidden; color: var(--text); }
+.sst-row:hover .sst-extra, .sst-row:focus .sst-extra, .sst-open .sst-extra { visibility: visible; }
+.sst-foot { color: var(--text2); font-size: var(--fs-sm); }
+
+.sst button:focus-visible, .sst select:focus-visible, .sst input:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .sst-lists { grid-template-columns: minmax(0, 1fr); }
+  .sst select { font-size: 16px; }
+}
+@media (pointer: coarse) {
+  .sst-btn, .sst select, .sst-tick { min-height: 44px; }
+  .sst select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sst-body, .sst-morning, .sst-privacy { transition: none; }
+}

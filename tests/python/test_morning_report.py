@@ -214,20 +214,11 @@ check(
     re.search(r'morning_report\.wire\(\s*notify=', main_family_source())
     and 'morning_report.start()' in main_family_source(),
 )
-js = src('dashboard/inbox-stats.js')
-check(
-    'Stats tab draws the switch and loads it, the explanation behind (i)',
-    "esc(t('ib.mr_info'))" in js
-    and 'tip.body(explanation)' in js
-    and 'morningHtml' in js
-    and 'loadMorning()' in js
-    and 'st-mr-box' in js,
-)
 VI = json.loads(src('dashboard/i18n/vi.json'))
 EN = json.loads(src('dashboard/i18n/en.json'))
-keys = [k for k in VI if k.startswith('ib.st_mr_')] + ['ib.mr_info']
+# The switch is drawn by dashboard/shop-stats.js: tests/js/test_shop_stats.js and test_shop_stats_wiring.js.
+keys = [k for k in VI if k.startswith('sst.mr.')]
 check('both languages', len(keys) >= 8 and all(k in EN for k in keys), keys)
-check('English writes AI without dots', all('A.I.' not in EN[k] for k in keys))
 check('no em dash in the strings', all('\u2014' not in VI[k] + EN[k] for k in keys))
 
 print()

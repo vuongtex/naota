@@ -1,4 +1,4 @@
-/* The pages that use the period picker: inbox filters, Chatbot stats, Tasks stats.
+/* The pages that use the period picker: inbox filters and Tasks stats (Chatbot stats: test_shop_stats_wiring.js).
    The picker itself is covered by test_period_picker.js.
 
        node tests/js/test_period_callers.js
@@ -60,7 +60,7 @@ const BROKEN = [
   await test('[contract] both pages load the picker, its CSS, before the files that use it', () => {
     const groups = JSON.parse(/id="naota-lazy"[^>]*>([\s\S]*?)<\/script>/.exec(read('index.html'))[1]);
     for (const [group, users] of [
-      ['hoithoai', ['inbox-v5.js', 'inbox-stats.js', 'conversations.js']],
+      ['hoithoai', ['inbox-v5.js', 'shop-stats.js', 'conversations.js']],
       ['nhiemvu', ['tasks-stats.js', 'tasks.js']],
     ]) {
       const names = groups[group].map((url) => url.replace('/static/', '').split('?')[0]);
@@ -124,62 +124,6 @@ const BROKEN = [
     const html = win.NaotaInboxV5.filterMenuHtml(state, 'time', [], {}, []);
     assert.ok(html.includes('01/10/2026 - 09/10/2026'));
     assert.ok(win.NaotaInboxV5.activeChips(state)[0].text.includes('01/10/2026 - 09/10/2026'));
-  });
-
-  // Draws the Chatbot stats tab on a stand-in page.
-  async function chatbotStats(saved) {
-    const page = browser(
-      ['period-picker.js', 'inbox-stats.js'],
-      saved === undefined ? {} : { 'naota.stats.range': saved },
-    );
-    const parts = {};
-    const part = (name) => (parts[name] = parts[name] || { innerHTML: '', textContent: '' });
-    const asked = [];
-    const api = async (url) => {
-      asked.push(url);
-      throw new Error('offline');
-    };
-    page.win.NaotaPeriod = { ...page.win.NaotaPeriod, open: (options) => (page.opened = options) };
-    page.win.NaotaInboxStats.render(
-      { querySelector: part, addEventListener() {} },
-      { api, ic: () => '', toast() {}, fd: (x) => x, logo: () => '' },
-    );
-    await new Promise((done) => setImmediate(done));
-    const last = () => asked.filter((url) => url.includes('/insights')).pop();
-    return Object.assign(page, { button: part('.st-range'), dates: part('.st-dates'), last });
-  }
-
-  await test('Chatbot stats: opens on the remembered period; the button, dates and request agree', async () => {
-    const page = await chatbotStats({ preset: 'last_month' });
-    const { from, to } = page.win.NaotaPeriod.dates({ preset: 'last_month' });
-    assert.ok(page.button.innerHTML.includes(VI['nperiod.preset.last_month']));
-    assert.strictEqual(
-      page.dates.textContent,
-      page.win.NaotaPeriod.datesLabel({ preset: 'last_month' }),
-    );
-    assert.ok(page.last().includes(`from=${from}&to=${to}`));
-  });
-
-  await test('Chatbot stats: a new period is remembered, shown and asked for', async () => {
-    const page = await chatbotStats();
-    page.button.onclick();
-    assert.deepStrictEqual(page.opened.value, { preset: 'd7' });
-    assert.ok(!page.opened.allowAll);
-    page.opened.onApply({ from: '2026-10-01', to: '2026-10-09' });
-    await new Promise((done) => setImmediate(done));
-    assert.strictEqual(page.store['naota.stats.range'], '{"from":"2026-10-01","to":"2026-10-09"}');
-    assert.ok(page.last().includes('from=2026-10-01&to=2026-10-09'));
-    assert.ok(page.button.innerHTML.includes('01/10/2026 - 09/10/2026'));
-    assert.strictEqual(page.dates.textContent, '');
-  });
-
-  await test('Chatbot stats: an unreadable saved period is the last 7 days in words and numbers', async () => {
-    for (const saved of BROKEN) {
-      const page = await chatbotStats(saved);
-      const { from, to } = page.win.NaotaPeriod.dates({ preset: 'd7' });
-      assert.ok(page.button.innerHTML.includes(VI['nperiod.preset.d7']), JSON.stringify(saved));
-      assert.ok(page.last().includes(`from=${from}&to=${to}`), JSON.stringify(saved));
-    }
   });
 
   await test('Tasks stats: an unreadable saved period is the last 7 days, and still loads', () => {

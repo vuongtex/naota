@@ -1,8 +1,9 @@
-/* Chatbot v5 Channels and Stats tabs (chatbot-v5-spec sections 2, 7, 9).
+/* Chatbot v5 Channels tab and the four tabs of the page (chatbot-v5-spec sections 2, 7, 9).
+   The Stats tab has its own files: test_shop_stats.js and test_shop_stats_wiring.js.
 
        node tests/js/test_inbox_tabs.js
 
-   inbox-stats.js builders and inbox-channels.js `jobs` run for real under node; the wiring in conversations.js, the
+   inbox-channels.js `jobs` runs for real under node; the wiring in conversations.js, the
    channel actions and the CSS are guarded by their structure.
 */
 const fs = require('fs');
@@ -13,7 +14,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const CV = src('dashboard/conversations.js');
 const KN = src('dashboard/inbox-channels.js');
-const ST = src('dashboard/inbox-stats.js');
 const CSS = src('dashboard/inbox-v5.css');
 const HTML = src('dashboard/index.html');
 const VI = JSON.parse(src('dashboard/i18n/vi.json'));
@@ -48,182 +48,8 @@ const ctx = {
   isNaN,
 };
 vm.createContext(ctx);
-vm.runInContext(ST, ctx);
 vm.runInContext(KN, ctx);
-const S = win.NaotaInboxStats,
-  K = win.NaotaInboxChannels;
-
-// ---- 1. Stats builders ----
-check(
-  'wait in words: seconds, minutes, hours, nothing yet',
-  S.fmtWait(42.4) === 'ib.st_sec#42' &&
-    S.fmtWait(150) === 'ib.st_min#3' &&
-    S.fmtWait(5400) === 'ib.st_hour#1.5' &&
-    S.fmtWait(null) === '-',
-);
-check(
-  'change vs the period before: more A.I. answers is good, a longer wait is bad',
-  S.delta(12, 10).text === '+20%' &&
-    S.delta(12, 10).good === true &&
-    S.delta(120, 60, true).good === false &&
-    S.delta(30, 60, true).good === true,
-);
-check(
-  'no change, nothing before, or something new',
-  S.delta(5, 5).text === 'ib.st_same' &&
-    S.delta(0, 0).text === '' &&
-    S.delta(3, 0).text === 'ib.st_new',
-);
-const D = {
-  now: {
-    ai: 120,
-    human: 40,
-    ai_rest: 35,
-    chats: 50,
-    new_chats: 12,
-    wait_ai: 20,
-    wait_human: 600,
-    hours: [],
-  },
-  before: { ai: 100, human: 50 },
-  needs_you: 4,
-};
-const I = (n) => '[' + n + ']';
-const hero = S.heroHtml(D, I);
-check(
-  'band: what the A.I. answered for you, against the period before',
-  /ib\.st_hero#120/.test(hero) && /st-d up">ib\.st_vs#\+20%/.test(hero),
-);
-check(
-  "band: the A.I.'s share of all answers, the time it freed (1 minute each), answers while you rest",
-  /<b>75%<\/b><span>ib\.st_share_l/.test(hero) &&
-    /<b>ib\.st_hour#2<\/b><span>ib\.st_saved_l/.test(hero) &&
-    /<b>35<\/b><span>ib\.st_rest_l/.test(hero),
-);
-check(
-  'band: nothing answered says so, no division by zero',
-  /ib\.st_hero_none/.test(S.heroHtml({ now: {}, before: {} }, I)) &&
-    /<b>0%<\/b>/.test(S.heroHtml({ now: {}, before: {} }, I)),
-);
-check(
-  'time freed: minutes under an hour, hours above',
-  S.savedText(45) === 'ib.st_min#45' && S.savedText(90) === 'ib.st_hour#1.5',
-);
-const tiles = S.tilesHtml(D, I);
-check(
-  'four tiles: customers served (and new), first-answer speed, you answered, waiting for you',
-  (tiles.match(/class="st-tile/g) || []).length === 4 &&
-    /ib\.st_chats<\/span><span class="st-v">50/.test(tiles) &&
-    /ib\.st_new_chats#12/.test(tiles) &&
-    /st-v">4</.test(tiles),
-);
-check(
-  "speed: the A.I.'s typical first answer next to yours",
-  /ib\.st_speed_ai#ib\.st_sec#20/.test(tiles) && /ib\.st_speed_you#ib\.st_min#10/.test(tiles),
-);
-check(
-  'your answers against the period before',
-  /ib\.st_you<\/span><span class="st-v">40<\/span><span class="st-d">ib\.st_vs#-20%/.test(tiles),
-);
-const hrs = Array(24).fill(0);
-hrs[20] = 10;
-hrs[9] = 5;
-hrs[2] = 1;
-const hh = S.hoursHtml(hrs);
-check(
-  'hours: 24 columns, rest hours (21h to 7h) marked, the busiest hour named',
-  (hh.match(/class="st-col[ "]/g) || []).length === 24 &&
-    (hh.match(/st-col rest/g) || []).length === 10 &&
-    /ib\.st_peak#20,21/.test(hh) &&
-    /height:100%/.test(hh) &&
-    /height:50%/.test(hh),
-);
-check(
-  'hours: an empty period says so',
-  /hthu-nhac">ib\.st_empty</.test(S.hoursHtml(Array(24).fill(0))) &&
-    /ib\.st_empty/.test(S.hoursHtml(null)),
-);
-check(
-  "'waiting for you' opens the Needs you list, by mouse or keyboard",
-  /role="button" tabindex="0" data-go="you"/.test(tiles) &&
-    /inbox\.goWho\(tile\.dataset\.go\)/.test(ST) &&
-    /e\.key !== 'Enter' && e\.key !== ' '/.test(ST),
-);
-const bars = S.barsHtml(
-  'By channel',
-  [
-    { label: '<Zalo>', value: 10 },
-    { label: 'Telegram', value: 5 },
-    { label: 'Slack', value: 0 },
-  ],
-  'none',
-);
-check(
-  'bars: one hue, the longest is full width, the value written at the end, labels escaped',
-  /width:100%/.test(bars) &&
-    /width:50%/.test(bars) &&
-    /width:2%/.test(bars) &&
-    /st-num">10</.test(bars) &&
-    bars.indexOf('<Zalo>') < 0,
-);
-check('bars: nothing in the period says so', /hthu-nhac">none</.test(S.barsHtml('x', [], 'none')));
-//
-const accs = S.accountsHtml([
-  { label: '<Naota An>', ai: 1404, human: 0 },
-  { label: 'Lan', ai: 52, human: 1762 },
-]);
-check(
-  'per account: each account its own A.I. share, A.I. and hand replies as one two-colour bar, labels escaped',
-  /<b>100%<\/b>/.test(accs) &&
-    /<b>3%<\/b>/.test(accs) &&
-    /class="st-fill hu" style="width:97%"/.test(accs) &&
-    /class="st-fill" style="width:77%"/.test(accs) &&
-    accs.indexOf('<Naota An>') < 0 &&
-    /ib\.st_lg_hand/.test(accs),
-);
-check(
-  'per account: nothing in the period says so',
-  /hthu-nhac">ib\.st_empty</.test(S.accountsHtml([])),
-);
-check(
-  'account picker: every account first, the chosen one selected, hidden with one account',
-  /^<option value="">ib\.st_acc_all<\/option>/.test(
-    S.accountPickerHtml(
-      [
-        { id: 'z:1', name: 'A' },
-        { id: 'z:2', name: 'B' },
-      ],
-      'z:2',
-    ),
-  ) &&
-    /value="z:2" selected/.test(
-      S.accountPickerHtml(
-        [
-          { id: 'z:1', name: 'A' },
-          { id: 'z:2', name: 'B' },
-        ],
-        'z:2',
-      ),
-    ) &&
-    S.accountPickerHtml([{ id: 'z:1', name: 'A' }], '') === '',
-);
-check(
-  'account: remembered in this browser, sent as account=, the per-channel list replaced by the per-account one',
-  /writeStored\(ACC_KEY, account\)/.test(ST) &&
-    /'&account=' \+ encodeURIComponent\(account\)/.test(ST) &&
-    /accountsHtml\(accs\)/.test(ST) &&
-    !/ib\.st_by_ch"/.test(ST),
-);
-check(
-  "nothing the period before reads once, not '... vs the period before'",
-  S.vsText(S.delta(3, 0)) === 'ib.st_new' && S.vsText(S.delta(12, 10)) === 'ib.st_vs#+20%',
-);
-check(
-  'the stats come from /conversations/insights; the period button says it opens a dialog',
-  // Choosing, remembering and sending the period: test_period_callers.js.
-  /'\/conversations\/insights\?' \+/.test(ST) &&
-    /aria-haspopup="dialog"/.test(ST),
-);
+const K = win.NaotaInboxChannels;
 
 // ---- 2. Channels ----
 check(
@@ -361,7 +187,7 @@ check(
 check(
   'the Channels and Stats tabs draw from one context (no second copy of the channel logic)',
   /if \(_tab === 'kenh'\) return renderSub\(pane, window\.NaotaInboxChannels/.test(CV) &&
-    /if \(_tab === 'thongke'\) return renderSub\(pane, window\.NaotaInboxStats/.test(CV) &&
+    /if \(_tab === 'thongke'\) return renderSub\(pane, window\.NaotaShopStatsTab/.test(CV) &&
     ['accounts:', 'reloadAccounts:', 'openChat:', 'openBot:', 'goWho:', 'addAccount:'].every(
       (k) => CV.indexOf(k) > 0,
     ),
@@ -377,7 +203,7 @@ check(
 );
 check(
   'index.html loads both tabs before conversations.js',
-  ['inbox-channels.js', 'inbox-stats.js'].every(
+  ['inbox-channels.js', 'shop-stats.js', 'shop-stats-tab.js'].every(
     (f) =>
       HTML.indexOf('/static/' + f) > 0 &&
       HTML.indexOf('/static/' + f) < HTML.indexOf('/static/conversations.js'),
@@ -397,13 +223,13 @@ check(
 
 // ---- 4. words ----
 const used = new Set();
-[KN, ST, CV].forEach((t) =>
-  [...t.matchAll(/["'](ib\.(?:kn|st|tab)_[a-z0-9_]+)["']/g)].forEach((m) => used.add(m[1])),
+[KN, CV].forEach((t) =>
+  [...t.matchAll(/["'](ib\.(?:kn|tab)_[a-z0-9_]+)["']/g)].forEach((m) => used.add(m[1])),
 );
 const miss = [...used].filter((k) => !VI[k] || !EN[k]);
 check(
-  `every ib.kn_*, ib.st_*, ib.tab_* key used (${used.size}) is in vi and en`,
-  used.size >= 50 && !miss.length,
+  `every ib.kn_*, ib.tab_* key used (${used.size}) is in vi and en`,
+  used.size >= 40 && !miss.length,
   miss.join(','),
 );
 check(
@@ -420,7 +246,7 @@ check(
 const dashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
 check(
   'no em or en dash in the new files or strings',
-  ![KN, ST, fs.readFileSync(__filename, 'utf8'), ...[...used].map((k) => VI[k] + EN[k])].some((t) =>
+  ![KN, fs.readFileSync(__filename, 'utf8'), ...[...used].map((k) => VI[k] + EN[k])].some((t) =>
     dashes.some((d) => t.indexOf(d) >= 0),
   ),
 );

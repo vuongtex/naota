@@ -1,7 +1,7 @@
 // Conversations page: the customer inbox, the channel accounts and the A.I. staff in one place.
 // Tabs: Conversations (every customer chat from every channel, read, take over and answer here
 // when the channel can send), Bot (bots from chatbots.js plus the accounts that still have no bot),
-// Channels and Stats (drawn by inbox-channels.js and inbox-stats.js from the context given below).
+// Channels and Stats (drawn by inbox-channels.js and shop-stats.js from the context given below).
 // Channel accounts are filtered by the open brain; a switch shows every brain to find a misplaced one.
 // Rule: nothing here branches on a channel id. Logos, labels and abilities come from the server's
 // channel list, so a channel added server side draws here with no change.
@@ -564,10 +564,12 @@
 		if (!pane) return;
 		closeRowMenu(false);
 		if (window.NaotaPeriod) window.NaotaPeriod.close();
+		// The Stats tab stops listening before its pane is emptied.
+		if (window.NaotaShopStatsTab) window.NaotaShopStatsTab.leave();
 		pane.innerHTML = '';
 		if (_tab === 'bot') return renderBot(pane);
 		if (_tab === 'kenh') return renderSub(pane, window.NaotaInboxChannels, 'inbox-channels.js');
-		if (_tab === 'thongke') return renderSub(pane, window.NaotaInboxStats, 'inbox-stats.js');
+		if (_tab === 'thongke') return renderSub(pane, window.NaotaShopStatsTab, 'shop-stats-tab.js');
 		return renderInbox(pane);
 	}
 

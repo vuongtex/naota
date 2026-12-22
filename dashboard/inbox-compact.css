@@ -308,73 +308,6 @@ button.hthu-bai-di { padding: 0; border: 0; background: none; border-radius: 10p
   .cview.cview-hoi-thoai:has(.hthoai-bao.thread-on) .khungtrang-than { padding: 0; }
   .hthoai-bao.thread-on .hthoai-than { border: 0; border-radius: 0; }
 }
-/* ================= Tab Thống kê, bản gọn =================
-   Cùng cỡ chữ với tab Hội thoại. Trên cùng là dải tóm tắt việc A.I. đã làm giúp chủ, rồi bốn ô số, biểu đồ tin
-   khách theo giờ (giờ nghỉ tô màu của A.I.), cuối cùng là hai danh sách dạng thanh. */
-.hthu-v5.st-wrap { gap: 12px; max-width: 1180px; font-size: 14px; }
-.st-wrap .st-bar { gap: 10px; }
-.st-wrap .st-range { height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 10px;
-  background: var(--bg2); font-size: 13px; font-weight: 600; }
-.st-wrap .st-range svg, .st-wrap .st-k svg { width: 15px; height: 15px; }
-.st-wrap .st-dates, .st-wrap .st-k { font-size: 13px; }
-.st-wrap .st-body { gap: 12px; }
-
-/* Dải tóm tắt: khung nhuốm màu A.I. (nền nhạt, viền 30% màu A.I.), đầu dải là ô biểu tượng đặc màu A.I.
-   cạnh tiêu đề, dưới là ba con số đặt trong ba ô trắng. */
-.st-hero {
-  display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
-  background: var(--ib-ai-wash); border: 1px solid color-mix(in srgb, var(--ib-ai) 30%, transparent); border-radius: 16px; }
-.st-hero-h { display: flex; align-items: center; gap: 12px; }
-.st-hero-ic {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px;
-  color: #fff; background: var(--ib-ai); border-radius: 12px; }
-.st-hero-ic svg { width: 21px; height: 21px; }
-.st-hero-tt, .st-hero-k > div { display: flex; flex-direction: column; gap: 2px; }
-.st-hero-tt { min-width: 0; }
-.st-hero-tt b { color: var(--text); font-size: 19px; line-height: 1.3; }
-.st-hero-k { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.st-hero-k > div { padding: 10px 12px; background: var(--bg2); border-radius: 12px; }
-.st-hero-k b { color: var(--ib-ai-ink); font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.st-hero-k span { color: var(--text2); font-size: 13px; }
-
-/* Bốn ô số và hai khung danh sách: cùng nền trắng, cùng bo 14px. */
-.st-wrap .st-tiles { gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.st-wrap .st-tile, .st-wrap .st-panel { background: var(--bg2); border-radius: 14px; }
-.st-wrap .st-tile { gap: 4px; padding: 12px 14px; }
-.st-wrap .st-v { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.st-wrap .st-d { font-size: 12.5px; }
-/* Số tin A.I. trả lời và số tin chủ tự trả lời, mỗi bên một màu riêng. */
-.st-sp { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 700; line-height: 1.35; }
-.st-sp-ai { color: var(--ib-ai-ink); }  .st-sp-you { color: var(--ib-owner-ink); }
-.st-wrap .st-panel { padding: 14px 16px; }
-.st-wrap .st-panel h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 0 0 10px; font-size: 15px; }
-.st-wrap .st-panel h3 small { color: var(--text3); font-size: 13px; font-weight: 500; }
-.st-wrap .st-row { padding: 4px 0; font-size: 14px; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 52px; }
-.st-wrap .st-track { height: 10px; }
-
-/* Biểu đồ 24 cột theo giờ. Mỗi cột là một rãnh mờ, phần đặc bên trong mọc từ đáy lên. Cột giờ chủ nghỉ
-   (.rest) tô đặc màu A.I., cột cao nhất (.peak) có thêm vầng sáng. */
-.st-cols { display: grid; align-items: end; gap: 3px; height: 120px; grid-template-columns: repeat(24, minmax(0, 1fr)); }
-.st-col { display: flex; align-items: flex-end; height: 100%; background: var(--surface-1); border-radius: 4px; }
-.st-col > span { display: block; width: 100%; background: color-mix(in srgb, var(--ib-ai) 40%, transparent); border-radius: 4px 4px 2px 2px; }
-.st-col.rest > span { background: var(--ib-ai); }
-.st-col.peak > span { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ib-ai) 35%, transparent); }
-/* Nhãn giờ dưới trục và chú thích màu: chữ nhỏ, màu mờ. */
-.st-cols-x, .st-legend { display: flex; color: var(--text3); }
-.st-cols-x { justify-content: space-between; margin-top: 4px; font-size: 11.5px; }
-.st-legend { align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12.5px; }
-.st-lg { width: 10px; height: 10px; background: var(--ib-ai); border-radius: 3px; }
-.st-wrap > .st-body > .hthu-nhac { margin: 0; font-size: 12.5px; }
-
-/* Màn hẹp: bốn ô số thành hai hàng. Điện thoại: ba con số của dải tóm tắt xếp dọc, mỗi dòng số đứng
-   trước chữ; biểu đồ thấp lại. */
-@media (max-width: 900px) { .st-wrap .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) {
-  .st-hero { padding: 14px; }  .st-hero-tt b { font-size: 17px; }
-  .st-hero-k { gap: 6px; grid-template-columns: 1fr; }
-  .st-hero-k > div { flex-direction: row; align-items: baseline; gap: 10px; }
-  .st-hero-k b { font-size: 20px; min-width: 4.5em; }
-  .st-cols { height: 96px; gap: 2px; } }
 /* ================= Tab Kênh, bản gọn =================
    Danh sách nick bên trái, nick đang chọn bên phải, cùng cỡ với tab Hội thoại: dòng 14px, nút mảnh,
    thẻ tài khoản gọn thành một khối, dòng chat có công tắc nhỏ hơn. */
@@ -439,18 +372,6 @@ button.hthu-bai-di { padding: 0; border: 0; background: none; border-radius: 10p
   .kenh-bao .kenh-luoi { grid-template-columns: 1fr; }
   .kenh-bao .kn-row { padding-left: 12px; }
 }
-/* ---- Thống kê theo từng tài khoản: ô chọn tài khoản, số câu A.I. trả lời so với câu trả lời tay ---- */
-.st-wrap .st-accsel { height: 34px; box-sizing: border-box; max-width: 220px; padding: 0 10px;
-  border-radius: 10px; border: 1px solid var(--border); background: var(--bg2); color: var(--text1); font: inherit;
-  font-size: 13px; font-weight: 600; }
-/* Mỗi tài khoản một dòng: tên và số bên trên, thanh chia hai màu (A.I. / chủ tự trả lời) bên dưới. */
-.st-accs .st-acc { padding: 6px 0; }
-.st-acc-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
-.st-acc-h b { color: var(--ib-ai-ink); font-size: 15px; font-variant-numeric: tabular-nums; }
-.st-split { display: flex; margin: 6px 0 4px; }
-.st-split .st-fill { border-radius: 0; }  .st-split .st-fill.hu { background: var(--ib-owner); }
-.st-acc-n { color: var(--text3); font-size: 12.5px; }
-.st-accs .st-legend .st-lg.hu { margin-left: 8px; background: var(--ib-owner); }
 /* ---- Chuỗi bình luận: dưới mỗi bình luận có nút Trả lời và Nhắn riêng; phía trên ô soạn ghi rõ đang trả lời ai;
    dòng mốc khi trước đó đã có tin nhắn riêng. Các nút luôn hiện (không đợi rê chuột), xếp một hàng dưới bong bóng
    như các nút khác của tin nhắn. ---- */
@@ -520,19 +441,4 @@ button.hthu-bai-di { padding: 0; border: 0; background: none; border-radius: 10p
   .ag-text, .trolyc-bub, .trolyc-q, .trolyc-sua { font-size: 15px; }
   .trolyc-sent, .trolyc-stopped, .trolyc-mfile { font-size: 14px; }
   .trolyc-m time, .trolyc-working small, .trolyc-scope small, .trolyc-chan { font-size: 12.5px; }
-}
-/* Công tắc báo cáo buổi sáng một chạm, ở cuối thanh tab Thống kê (`morningHtml` trong inbox-stats.js). */
-.st-wrap .st-mr-box { margin-left: auto; }
-.st-mr { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-.st-mr-on { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.st-mr-pos, .st-mr-zalo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-.st-mr-pos[hidden], .st-mr-zalo[hidden] { display: none; }
-.st-mr-at { height: 32px; box-sizing: border-box; padding: 0 8px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--bg2); color: inherit; font: inherit; }
-.st-mr-send { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--bg2); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-.st-mr-send:disabled { opacity: .6; cursor: default; }
-@media (max-width: 760px) {
-  .st-wrap .st-mr-box { width: 100%; margin-left: 0; }
-  .st-mr-at, .st-mr-send { min-height: 40px; }
 }
