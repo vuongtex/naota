@@ -1,12 +1,18 @@
-name: Tin thoại
-name_en: "Voice notes"
 slug: voice-note
+name: Tin thoại
+name_en: Voice notes
 version: 1.0.0
-description: Naota ghi một đoạn nói ngắn (tối đa 1000 ký tự) thành file mp3 trong attachments/voice/ rồi nhúng vào câu trả lời. Khung chat hiện trình phát, Telegram nhận dạng tin nhắn thoại. Dùng giọng Edge miễn phí theo ngôn ngữ của câu.
-description_en: "Naota records a short spoken message (up to 1000 characters) as an mp3 in attachments/voice/ and embeds it in the answer. The chat shows a player, Telegram receives it as a voice message. Uses the free Edge voices, picked by the language of the text."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_voice_note
 hooks: []
+description: >-
+  Naota đọc một đoạn ngắn (tối đa 1000 ký tự) thành file mp3 trong attachments/voice/ rồi gắn vào
+  câu trả lời. Khung chat hiện nút phát, còn Telegram nhận nó như tin nhắn thoại. Giọng đọc là
+  giọng Edge miễn phí, chọn theo ngôn ngữ của câu.
+description_en: >-
+  Naota speaks a short passage (1000 characters at most) into an mp3 in attachments/voice/ and
+  attaches it to the answer. Chat shows a player and Telegram gets it as a voice message. The
+  voice is a free Edge voice chosen to match the language of the text.

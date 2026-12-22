@@ -1,11 +1,17 @@
-name: Đọc video YouTube
-name_en: "Read YouTube videos"
 slug: youtube-read
+name: Đọc video YouTube
+name_en: Read YouTube videos
 version: 1.1.0
-description: "Lấy lời thoại (phụ đề) của một video YouTube từ link để tóm tắt. Khi YouTube chặn máy chủ, plugin lần lượt thử 6 kiểu trình phát, rồi tới yt-dlp. Không cần đăng nhập, không cần API key."
-description_en: "Pulls the spoken words (subtitles) of a YouTube video from its link so it can be summed up. If YouTube blocks the server, it tries 6 player types one by one, then yt-dlp. No sign-in and no API key needed."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
-tools: [naota_youtube_read]
+enabled: true
+tools:
+  - naota_youtube_read
 hooks: []
+description: >-
+  Từ link một video YouTube, lấy lời thoại (phụ đề) để tóm tắt. Nếu YouTube chặn máy chủ, plugin
+  thử lần lượt 6 kiểu trình phát rồi chuyển sang yt-dlp. Không cần đăng nhập, không cần API key.
+description_en: >-
+  Takes a YouTube link and fetches the video's spoken words (subtitles) for summarising. If
+  YouTube blocks the server it works through 6 player types in turn, then falls back to yt-dlp. No
+  sign-in and no API key required.

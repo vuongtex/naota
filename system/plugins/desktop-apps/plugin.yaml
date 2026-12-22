@@ -1,14 +1,22 @@
-name: Điều khiển app trên máy
-name_en: "Control apps on this computer"
 slug: desktop-apps
+name: Điều khiển app trên máy
+name_en: Control apps on this computer
 version: 1.0.0
-description: Mở, đóng và liệt kê ứng dụng trên CHÍNH MÁY đang chạy Naota (Windows, macOS, Linux có màn hình) theo lời người dùng, ví dụ "mở Chrome", "tắt Excel", "đang mở app nào". Tự chặn và nói rõ khi Naota chạy trong Docker trên máy chủ, vì khi đó máy chạy Naota không phải máy của người dùng.
-description_en: "Opens, closes and lists apps on THE MACHINE running Naota (Windows, macOS, Linux with a screen) when you ask, e.g. \"open Chrome\", \"close Excel\", \"which apps are open\". Blocks itself and says so when Naota runs in Docker on a server, because then the machine running Naota is not yours."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_app_list
   - naota_app_open
   - naota_app_close
 hooks: []
+description: >-
+  Theo lời người dùng, mở, tắt hoặc kể ra các ứng dụng trên đúng cái máy cài Naota (Windows,
+  macOS, hay Linux có màn hình), ví dụ "mở Chrome", "tắt Excel", "máy đang mở gì". Nếu Naota nằm
+  trong Docker trên máy chủ thì tool từ chối và giải thích: lúc đó máy chạy Naota không phải máy
+  người dùng đang ngồi.
+description_en: >-
+  On request, starts, quits or lists apps on the very machine Naota is installed on (Windows,
+  macOS, or Linux with a display), for example "open Chrome", "close Excel", "what is open". When
+  Naota lives in Docker on a server the tool refuses and explains why: that machine is not the one
+  you are sitting at.

@@ -1,12 +1,17 @@
-name: Việc nền tự điều chỉnh
-name_en: "Self-tuning background work"
 slug: naota-tune
+name: Việc nền tự điều chỉnh
+name_en: Self-tuning background work
 version: 1.2.0
-description: Cho Naota xem và chỉnh cách việc nền tự chọn model theo lời người dùng trong chat (tiết kiệm token, làm cho chắc, việc này làm sai). Chỉ phiên của chủ thấy tool này.
-description_en: "Lets Naota show and adjust how background jobs pick their model from what the person says in chat (save tokens, be thorough, this job got it wrong). Only the owner's own sessions see this tool."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_tune
 hooks: []
+description: >-
+  Cho Naota xem và chỉnh cách việc nền tự chọn model, dựa theo lời người dùng trong chat (bớt tốn
+  token, làm kỹ hơn, việc này làm sai rồi). Tool này chỉ có trong phiên của chủ.
+description_en: >-
+  Lets Naota show and change how background jobs choose their model, based on what the person says
+  in chat (spend fewer tokens, be more careful, this job went wrong). The tool exists only in the
+  owner's sessions.

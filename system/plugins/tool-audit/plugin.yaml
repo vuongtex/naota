@@ -1,11 +1,19 @@
-name: Nhật ký dùng tool
-name_en: "Tool usage log"
 slug: tool-audit
+name: Nhật ký dùng tool
+name_en: Tool usage log
 version: 1.0.0
-description: "Đếm xem MỖI tool bị engine gọi bao nhiêu lần (nhờ hook post_tool_call) và cho xem tool nào hay được dùng. Plugin này làm mẫu để hiểu cách HOOK của plugin chạy. Mặc định TẮT; muốn thử thì bật bằng POST /plugins/toggle (slug=tool-audit)."
-description_en: "Counts how many times an engine calls EACH tool (via the post_tool_call hook) and shows which tools get used most. It exists as a sample of how plugin HOOKS work. OFF by default; to try it, switch it on with POST /plugins/toggle (slug=tool-audit)."
 author: Naota (bundled)
-enabled: false
 min_mode: readonly
-tools: [naota_tool_stats]
-hooks: [post_tool_call]
+enabled: false
+tools:
+  - naota_tool_stats
+hooks:
+  - post_tool_call
+description: >-
+  Đếm MỖI tool được engine gọi bao nhiêu lần (qua hook post_tool_call) và cho xem tool nào được
+  dùng nhiều. Plugin này để làm mẫu, cho thấy HOOK của plugin chạy ra sao. Mặc định TẮT; muốn thử
+  thì bật bằng POST /plugins/toggle (slug=tool-audit).
+description_en: >-
+  Tallies how often an engine calls EACH tool (through the post_tool_call hook) and shows which
+  ones are used most. It is a sample that shows how plugin HOOKS behave. OFF by default; to try
+  it, turn it on with POST /plugins/toggle (slug=tool-audit).

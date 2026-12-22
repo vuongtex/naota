@@ -1,12 +1,18 @@
-name: Project tự học
-name_en: "Self-learning projects"
 slug: naota-project
+name: Project tự học
+name_en: Self-learning projects
 version: 1.1.0
-description: Cho Naota tự ghi điều học được về một project trong lúc làm việc, tự gắn file và link kèm mô tả một dòng cho project, cộng sự hay nhóm, và sửa hướng dẫn riêng của project khi người dùng bảo. Chỉ phiên của chủ thấy tool này.
-description_en: "Lets Naota note what it learns about a project while it works, attach files and links with a one-line description to a project, an assistant or a team, and rewrite the project's instructions when the person asks. Only the owner's own sessions see this tool."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_project
 hooks: []
+description: >-
+  Cho Naota tự ghi lại điều rút ra về một project trong lúc làm, gắn file và link kèm một dòng mô
+  tả vào project, cộng sự hoặc nhóm, và viết lại hướng dẫn riêng của project khi người dùng bảo.
+  Tool này chỉ có trong phiên của chủ.
+description_en: >-
+  Lets Naota jot down what it picks up about a project as it works, pin files and links with a
+  one-line note to a project, an assistant or a team, and rewrite a project's own instructions
+  when told to. The tool exists only in the owner's sessions.

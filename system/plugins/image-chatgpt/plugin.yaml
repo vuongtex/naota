@@ -1,11 +1,24 @@
-name: Tạo và xem ảnh (ChatGPT)
-name_en: "Create and view images (ChatGPT)"
 slug: image-chatgpt
+name: Tạo và xem ảnh (ChatGPT)
+name_en: Create and view images (ChatGPT)
 version: 1.0.0
-description: "Vẽ ảnh theo lời tả bằng GÓI ChatGPT bạn đang đăng nhập (OAuth), không cần mua OpenAI API key. Bên trong gọi Codex Responses API với tool image_generation (gpt-image-2). Ảnh lưu vào thư mục attachments/ của vault nên hiện ngay trong chat. Có thêm tool XEM ảnh: ChatGPT nhìn một ảnh trong brain rồi kể lại bằng chữ, nhờ vậy engine không tự nhìn được ảnh (OpenRouter, Gemini API...) vẫn biết ảnh có gì. Phải kết nối ChatGPT ở trang Model trước."
-description_en: "Draws images from a written description on the ChatGPT PLAN you are signed in to (OAuth), so no OpenAI API key is needed. Under the hood it calls the Codex Responses API with the image_generation tool (gpt-image-2). Images go into the vault's attachments/ folder and show up in chat right away. A second tool VIEWS images: ChatGPT looks at a picture in the brain and tells what is in it, so engines that cannot see pictures (OpenRouter, Gemini API...) still know. Connect ChatGPT on the Models page first."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_generate_image, naota_describe_image]
+enabled: true
+tools:
+  - naota_generate_image
+  - naota_describe_image
 hooks: []
+description: >-
+  Tạo ảnh từ lời tả bằng chính GÓI ChatGPT đang đăng nhập (OAuth), không phải mua OpenAI API key.
+  Phía sau là Codex Responses API với tool image_generation (gpt-image-2). Ảnh được cất vào thư
+  mục attachments/ của vault nên chat hiện ra luôn. Tool thứ hai dùng để XEM ảnh: ChatGPT nhìn một
+  tấm ảnh trong brain rồi tả lại bằng chữ, nên cả những engine không tự xem ảnh được (OpenRouter,
+  Gemini API...) cũng biết trong ảnh có gì. Cần kết nối ChatGPT ở trang Model trước khi dùng.
+description_en: >-
+  Makes pictures from a text description using the ChatGPT PLAN you are signed in to (OAuth), with
+  no OpenAI API key to buy. Behind it sits the Codex Responses API and its image_generation tool
+  (gpt-image-2). Pictures are saved in the vault's attachments/ folder, so chat shows them at
+  once. A second tool LOOKS at pictures: ChatGPT studies an image from the brain and describes it
+  in words, so engines without vision (OpenRouter, Gemini API...) still learn what it shows.
+  Connect ChatGPT on the Models page before using it.

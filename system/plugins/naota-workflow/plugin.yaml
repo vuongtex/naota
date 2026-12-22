@@ -1,11 +1,17 @@
 slug: naota-workflow
 name: Lịch sử quy trình
-name_en: "Workflow history"
-description: Xem các lần chạy quy trình gần đây và kết quả từng lần, ngay từ chat. Trước tool này, chạy quy trình xong là kết quả mất, hỏi "quy trình chạy gần nhất ra sao" Naota không có gì để tra.
-description_en: "Shows recent workflow runs and the result of each, right from chat. Before this tool a finished workflow's result was lost, and asking \"how did the last workflow run go\" left Naota nothing to look up."
-tools:
-  - naota_workflow
+name_en: Workflow history
+version: 1.0.0
+author: Naota (bundled)
 min_mode: readonly
 enabled: true
-author: Naota (bundled)
-version: "1.0.0"
+tools:
+  - naota_workflow
+description: >-
+  Xem trong chat những lần chạy quy trình gần đây và kết quả của từng lần. Không có tool này thì
+  quy trình chạy xong là mất kết quả, hỏi "lần chạy quy trình gần nhất thế nào" Naota không có gì
+  để tra.
+description_en: >-
+  Lists recent workflow runs and what each one produced, right in chat. Without it a workflow's
+  result vanished once the run ended, and asking "how did the last workflow run go" gave Naota
+  nothing to check.

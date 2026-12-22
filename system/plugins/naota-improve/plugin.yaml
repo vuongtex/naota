@@ -1,12 +1,18 @@
-name: Tự cải tiến theo yêu cầu
-name_en: "Improve on request"
 slug: naota-improve
+name: Tự cải tiến theo yêu cầu
+name_en: Improve on request
 version: 1.0.0
-description: Khi chủ yêu cầu, Naota hay một trợ lý tự sửa chính nó và brain (trợ lý, skill, workflow, vòng lặp, bộ nhớ) có sao lưu và hoàn tác, sửa mã nguồn Naota qua GitHub, rồi tự cập nhật lên bản mới. Chỉ phiên của chủ thấy tool này.
-description_en: "On the owner's request, Naota or an assistant changes itself and the brain (assistants, skills, workflows, loops, memory) with backup and undo, changes Naota's own code through GitHub, then updates to the new release. Only the owner's own sessions see this tool."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
+enabled: true
 tools:
   - naota_improve
 hooks: []
+description: >-
+  Theo yêu cầu của chủ, Naota hoặc một trợ lý tự chỉnh chính mình và brain (trợ lý, skill,
+  workflow, vòng lặp, bộ nhớ), có bản sao lưu để hoàn tác; sửa mã nguồn Naota qua GitHub; rồi tự
+  nâng lên bản mới. Tool này chỉ có trong phiên của chủ.
+description_en: >-
+  When the owner asks, Naota or one of its assistants adjusts itself and the brain (assistants,
+  skills, workflows, loops, memory) with a backup to undo from, edits Naota's source through
+  GitHub, then upgrades to the new release. The tool exists only in the owner's sessions.

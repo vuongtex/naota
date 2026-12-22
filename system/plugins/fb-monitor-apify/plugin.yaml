@@ -1,11 +1,18 @@
-name: Theo dõi Facebook (Apify)
-name_en: "Facebook monitor (Apify)"
 slug: fb-monitor-apify
+name: Theo dõi Facebook (Apify)
+name_en: Facebook monitor (Apify)
 version: 1.0.0
-description: "Nhờ dịch vụ Apify canh các Trang và Nhóm Facebook CÔNG KHAI để tìm bài được chia sẻ nhiều. Chỉ đọc, không đụng tới tài khoản cá nhân nào, chạy được cả trên VPS. Lấy token từ kết nối \"facebook-monitor\"."
-description_en: "Uses the Apify service to watch PUBLIC Facebook Pages and Groups for posts that get shared a lot. Reads only, never uses a personal account, and works on a VPS too. Takes its token from the \"facebook-monitor\" connection."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
-tools: [fb_monitor]
+enabled: true
+tools:
+  - fb_monitor
 hooks: []
+description: >-
+  Dùng dịch vụ Apify để theo dõi Trang và Nhóm Facebook CÔNG KHAI, tìm những bài đang được chia sẻ
+  mạnh. Chỉ đọc, không dùng tài khoản cá nhân nào, chạy được trên VPS. Token lấy từ kết nối
+  "facebook-monitor".
+description_en: >-
+  Watches PUBLIC Facebook Pages and Groups through the Apify service and spots posts that are
+  being shared widely. Read only, no personal account involved, fine on a VPS. The token comes
+  from the "facebook-monitor" connection.
