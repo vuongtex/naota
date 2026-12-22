@@ -16,19 +16,14 @@ the process instead.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import threading
-import time
+import asyncio, os, tempfile, threading, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wait-idle-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE)
 os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
 
-import incident_desk as idk  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import incident_desk as idk, webhook_triggers as wt  # noqa: E402
 
 failures = []
 HANG_LIMIT_S = 20

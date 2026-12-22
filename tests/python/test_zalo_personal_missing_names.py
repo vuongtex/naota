@@ -1,17 +1,14 @@
 """Personal Zalo looks up names for unnamed chats on its own, without waiting for a new message."""
 
 from _paths import SERVER  # noqa: F401
-import os
+import os, unittest
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import AsyncMock, patch
 
 state_dir = TemporaryDirectory(prefix='naota-zalo-missing-names-')
 os.environ['NAOTA_STATE_DIR'] = state_dir.name
 
-import conversation_actions  # noqa: E402
-import conversations  # noqa: E402
-import zalo_personal_channel as zalo  # noqa: E402
+import conversation_actions, conversations, zalo_personal_channel as zalo  # noqa: E402
 
 
 def open_chat(account, uid, title='', chat_type='private', sender_type='human', sender_id=''):

@@ -12,12 +12,7 @@ actual script.
 """
 
 from _paths import ROOT  # noqa: E402
-import http.server
-import os
-import subprocess
-import sys
-import tempfile
-import threading
+import http.server, os, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 SCRIPT = ROOT / 'watchdog.sh'

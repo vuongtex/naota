@@ -16,9 +16,7 @@ This file pins down four things:
   4. each Windows install of requirements.txt (install.ps1, setup.bat, updater) prefers wheels
 """
 
-import io
-import re
-import sysconfig
+import io, re, sysconfig
 from contextlib import redirect_stdout
 from unittest import mock
 

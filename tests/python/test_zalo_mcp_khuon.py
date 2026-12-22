@@ -25,23 +25,13 @@ of bug is only caught by a test asserting the real key NAMES, never by "the call
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
-import time
+import asyncio, contextlib, os, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpkhuon-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import conversations  # noqa: E402
-import mcp_client  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import chatbot_log, chatbot_runtime, chatbot_store, conversations, mcp_client, zalo_personal_channel as zc  # noqa: E402
 from channels import zalo_personal as channel  # noqa: E402
 
 failures = []

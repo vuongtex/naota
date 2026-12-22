@@ -13,17 +13,12 @@ silently lost. It now mirrors the ChatGPT branch:
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-wf-gated-ollama-'))
 
-import aux_engine  # noqa: E402
-import engine  # noqa: E402
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
+import aux_engine, engine, main, mcp_hub  # noqa: E402
 
 fails = []
 LOCAL_ENDPOINT = 'http://127.0.0.1:11434'

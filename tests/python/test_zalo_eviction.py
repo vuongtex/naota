@@ -17,20 +17,13 @@ customer. Checked here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, subprocess, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-evict-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import mcp_client  # noqa: E402
-import mcp_orphans  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import mcp_client, mcp_orphans, zalo_personal_channel as zc  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []

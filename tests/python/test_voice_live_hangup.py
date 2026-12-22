@@ -19,14 +19,7 @@ route cancel every handoff in flight. What this file pins down:
 """
 
 from _paths import ROOT, main_family_source  # noqa: F401
-import ast
-import asyncio
-import os
-import re
-import sys
-import types
-import unittest
-import uuid
+import ast, asyncio, os, re, sys, types, unittest, uuid
 
 import voice_live
 from _live_route import LiveRouteMixin

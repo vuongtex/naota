@@ -19,17 +19,10 @@ What is guarded here:
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import contextlib
-import io
-import tempfile
-import zipfile
+import asyncio, contextlib, io, tempfile, zipfile
 from pathlib import Path
 
-import conversations
-import vision_input
-import zalo_attachments
-import zalo_bot as zb
+import conversations, vision_input, zalo_attachments, zalo_bot as zb
 
 fails: list[str] = []
 
@@ -57,7 +50,7 @@ class ForbiddenClient:
     `zalo_attachments.fetch_file`, so any request made here is a bug."""
 
     def __init__(self):
-        self.calls = []
+        self.calls: list = []
 
     async def get(self, url, timeout=None):
         self.calls.append(url)

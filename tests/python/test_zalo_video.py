@@ -9,27 +9,14 @@ accepts video input at all.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import itertools
-import contextlib
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, itertools, contextlib, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zvid-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels  # noqa: E402,F401
-import conversations  # noqa: E402,F401
-import chatbot_runtime as cr  # noqa: E402
-import video_vision as vv  # noqa: E402
-import zalo_attachments  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
+import channels, conversations, chatbot_runtime as cr, video_vision as vv, zalo_attachments, zalo_personal_channel as zc  # noqa: E402,F401
 from channels import zalo_personal as zp  # noqa: E402
 
 failed = []

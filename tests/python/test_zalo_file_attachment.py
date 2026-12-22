@@ -7,18 +7,13 @@ deleted again.
 """
 
 from _paths import ROOT, SERVER
-import asyncio
-import os
-import tempfile
-import time
+import asyncio, os, tempfile, time
 
 os.environ.update(NAOTA_STATE_DIR=tempfile.mkdtemp(prefix='naota-zalo-file-'))  # before zalo_* load
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
-import httpx
-import zalo_attachments as za
-import zalo_personal_channel as zc
+import httpx, zalo_attachments as za, zalo_personal_channel as zc
 from channels.zalo_personal import Transport
 
 # What normalizeMessage() of naota-zalo 1.2.0 emits for a live message (history differs).

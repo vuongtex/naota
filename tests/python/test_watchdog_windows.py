@@ -9,12 +9,7 @@ stopped-on-purpose path are all exercised in the real script.
 """
 
 from _paths import ROOT  # noqa: E402,F401
-import os
-import shutil
-import socket
-import subprocess
-import sys
-import tempfile
+import os, shutil, socket, subprocess, sys, tempfile
 from pathlib import Path
 
 failures = []

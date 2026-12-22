@@ -6,16 +6,11 @@ Run the file directly or through tests/run.py.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import re
-import sys
-import tempfile
+import asyncio, json, re, sys, tempfile
 from pathlib import Path
 
 import test_webhook_spec_matrix as mx  # noqa: E402  (the harness; its main() runs only as a script)
-import webhook_rules as wr  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import webhook_rules as wr, webhook_triggers as wt  # noqa: E402
 
 sys.path.insert(0, str(ROOT / 'tools'))
 import webhook_capture as wc  # noqa: E402

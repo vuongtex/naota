@@ -27,14 +27,7 @@ The checks establish:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, contextlib, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
 STATE = Path(tempfile.mkdtemp(prefix='naota-wh-m3-'))
@@ -43,10 +36,7 @@ os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import httpx  # noqa: E402
-import webhook_actions as wa  # noqa: E402
-import webhook_store as ws  # noqa: E402
-import webhook_triggers as wt  # noqa: E402
+import httpx, webhook_actions as wa, webhook_store as ws, webhook_triggers as wt  # noqa: E402
 
 failures = []
 JSON = 'application/json'

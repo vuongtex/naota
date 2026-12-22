@@ -10,13 +10,7 @@ Run it with: python tests/run.py ws_safari
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402
-import asyncio
-import os
-import socket
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -27,10 +21,13 @@ LOCAL = '127.0.0.1'
 # The app a real uvicorn CLI process will serve, launched the same way Docker, systemd and
 # update.sh launch Naota. It answers every socket with one large text frame.
 SOCKET_APP = f"""
-import ws_compat
-ws_compat.disable_deflate()
 from starlette.applications import Starlette
 from starlette.routing import WebSocketRoute
+
+import ws_compat
+
+# The CLI gets no --ws option, so this module is what switches compression off.
+ws_compat.disable_deflate()
 
 
 async def send_payload(socket):

@@ -20,16 +20,12 @@ See zalo-bot-spec.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import sys
-import tempfile
+import asyncio, sys, tempfile
 from pathlib import Path
 
-import chatbot_store
-import zalo_bot
+import chatbot_store, zalo_bot
 from zalo_bot import MAX_TIN, ZaloBot
-import bot_gateway  # noqa: E402
-import channels  # noqa: E402
+import bot_gateway, channels  # noqa: E402
 
 # The tool trail and the status message only show while the owner's switch is on
 # (settings.chat.tool_trace, off by default), and several checks below look at them.

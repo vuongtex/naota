@@ -9,19 +9,12 @@ Run the file directly or through tests/run.py.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
-import sys
-import time
-import types
+import asyncio, os, tempfile, sys, time, types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-warm-')
 
-import turn_context  # noqa: E402
-import turn_lane  # noqa: E402
-import warm_pool  # noqa: E402
+import turn_context, turn_lane, warm_pool  # noqa: E402
 
 failures = []
 BUDGET_ENV = 'NAOTA_WARM_BUDGET_MB'
@@ -51,7 +44,7 @@ class StubHandle(warm_pool.Handle):
         self.is_alive = True
 
     def alive(self):
-        return self.is_alive and not self.closed
+        return False if self.closed else self.is_alive
 
     async def close(self):
         self.closed = True
@@ -236,8 +229,7 @@ asyncio.run(late_prewarm_cases())
 
 
 # A warm Claude client has to be quiet before it is handed to the next turn.
-import anyio  # noqa: E402
-import claude_warm  # noqa: E402
+import anyio, claude_warm  # noqa: E402
 
 
 class PendingMessages:

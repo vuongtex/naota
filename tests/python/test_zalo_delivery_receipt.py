@@ -5,12 +5,7 @@ Offline: nothing is sent to Zalo.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import re
-import sys
-import tempfile
+import asyncio, json, os, re, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-receipt-')
 try:
@@ -18,9 +13,7 @@ try:
 except Exception:
     pass
 
-import conversations  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import channels.zalo_personal as zp  # noqa: E402
+import conversations, chatbot_runtime, channels.zalo_personal as zp  # noqa: E402
 
 failed_labels = []
 

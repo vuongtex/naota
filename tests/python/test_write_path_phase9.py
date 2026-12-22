@@ -8,23 +8,23 @@ revision and provider request id.
 
 from _paths import SERVER  # noqa: E402,F401
 
-import asyncio
-import inspect
-import json
-import re
-import sqlite3
+import asyncio, inspect, json, re, sqlite3
 from typing import NamedTuple
 
 from cryptography.fernet import Fernet
 
 import write_path_runtime
-from capability_executor import CapabilityExecutor, idempotency_key
+from write_path_runtime import WritePathCanary, WritePolicy, parse_confirmation
+
+# the capability layer a write goes through: catalogue, choice of tool, execution
 from capability_registry import CapabilityRegistry
 from capability_resolver import DeterministicResolver
+from capability_executor import CapabilityExecutor, idempotency_key
+
+# the observe-side pieces the write path sits on
 from context_compiler import ContextCompiler
 from context_runtime import ObserveRuntime
 from evidence_store import EvidenceStore
-from write_path_runtime import WritePathCanary, WritePolicy, parse_confirmation
 
 SESSION = 'session-phase9'
 EVENT_ARGS = {'calendar_id': 'primary', 'start': '2026-08-05T09:00', 'title': 'Review'}
@@ -213,11 +213,14 @@ def reopen_runtime(tmp_path):
 
 
 class RecordingSocket:
+    """Keeps every frame the server sends, already decoded."""
+
     def __init__(self):
-        self.events = []
+        self.events: list = []
 
     async def send_text(self, raw):
-        self.events.append(json.loads(raw))
+        frame = json.loads(raw)
+        self.events.append(frame)
 
 
 class SilentSocket:

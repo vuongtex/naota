@@ -22,22 +22,14 @@ Covered here:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import itertools
-import json
-import os
-import sys
-import tempfile
-import time
+import asyncio, itertools, json, os, sys, tempfile, time
 
 _STATE = tempfile.mkdtemp(prefix='naota-zalo-image-echo-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import conversations  # noqa: E402
-import zalo_personal_channel as zc  # noqa: E402
-import zalo_sent_ledger as ledger  # noqa: E402
+import conversations, zalo_personal_channel as zc, zalo_sent_ledger as ledger  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 _fails = []

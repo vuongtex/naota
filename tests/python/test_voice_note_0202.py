@@ -5,16 +5,12 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
+import asyncio, json, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-voice-')
 
-import reminders  # noqa: E402
-import voice_note  # noqa: E402
+import reminders, voice_note  # noqa: E402
 
 fails = []
 

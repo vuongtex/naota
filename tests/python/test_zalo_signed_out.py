@@ -17,23 +17,13 @@ opened a key form without any field, and scanning the same account again from Ad
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import contextlib
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import contextlib, asyncio, json, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-out-')
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import connect_health  # noqa: E402
-import localefmt  # noqa: E402
-import mcp_client  # noqa: E402
-import mcp_hub  # noqa: E402
-import mcp_store  # noqa: E402
-import zalo_login  # noqa: E402
+import connect_health, localefmt, mcp_client, mcp_hub, mcp_store, zalo_login  # noqa: E402
 
 failures = []
 

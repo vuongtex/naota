@@ -6,18 +6,11 @@ user's words unless the guard accepts it.
 """
 
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import ast
-import asyncio
-import sys
-import tempfile
-import types
-import unittest
+import ast, asyncio, sys, tempfile, types, unittest
 from pathlib import Path
 from typing import NamedTuple
 
-import voice_brain
-import nghe_sua
-import sessions
+import voice_brain, nghe_sua, sessions
 import localefmt  # the handler's status line goes through localefmt.chu
 
 # A handed-back turn is the user's sentence followed by exactly this fixed note.
