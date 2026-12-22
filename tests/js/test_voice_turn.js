@@ -2,8 +2,8 @@
 
        node tests/js/test_voice_turn.js
 
-   Voice V1 (voice-call-spec appendix A1). These checks pin the rules borrowed from
-   livekit/agents:
+   Voice V1 (voice-call-spec appendix A1). These checks pin NAOTA's own turn rules; the
+   idea of two-level endpointing and of pausing before a barge-in comes from livekit/agents:
      1. Two-level endpointing: a sentence ending in a conjunction or comma waits long, any
         other sentence waits short.
      2. HOLD phrases ("khoan", "đợi chút", "wait"): nothing is sent, the state becomes
