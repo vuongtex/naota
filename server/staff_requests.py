@@ -87,12 +87,17 @@ CREATE TABLE IF NOT EXISTS staff_requests (
     answered_at REAL,
     answer TEXT NOT NULL DEFAULT '',
     staff_name TEXT NOT NULL DEFAULT '',
-    error TEXT NOT NULL DEFAULT ''
+    error TEXT NOT NULL DEFAULT '',
+    relay TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS staff_requests_staff ON staff_requests(bot_id, account_id, staff_chat_id, status);
 CREATE INDEX IF NOT EXISTS staff_requests_customer ON staff_requests(bot_id, customer_chat_id, status);
 """
 STATUSES = ('open', 'answered', 'expired', 'failed')
+# `relay`: how far an answer got on its way to the customer, so a restart in between loses none and repeats none.
+# '' = a row from before this column (never touched again).
+RELAY_WAITING, RELAY_SENDING, RELAY_DONE = 'waiting', 'sending', 'done'
+_RELAYING: set = set()  # requests whose answer is being passed on right now, in this process
 
 _ready: set = set()
 _lock = threading.Lock()
@@ -118,6 +123,8 @@ def _conn():
         if fresh:
             con.execute('PRAGMA journal_mode=WAL')
             con.executescript(_SCHEMA)
+            if 'relay' not in {r['name'] for r in con.execute('PRAGMA table_info(staff_requests)')}:
+                con.execute("ALTER TABLE staff_requests ADD COLUMN relay TEXT NOT NULL DEFAULT ''")
             _ready.add(str(p))
         yield con
         con.commit()
@@ -265,11 +272,49 @@ def claim(req_id: int, answer: str, staff_name: str = '', now: Optional[float] =
     now = time.time() if now is None else float(now)
     with _lock, _conn() as con:
         n = con.execute(
-            "UPDATE staff_requests SET status='answered', answer=?, staff_name=?, answered_at=? "
+            "UPDATE staff_requests SET status='answered', answer=?, staff_name=?, answered_at=?, relay=? "
             "WHERE id=? AND status='open'",
-            (str(answer)[:ANSWER_MAX], str(staff_name or '')[:80], now, int(req_id)),
+            (str(answer)[:ANSWER_MAX], str(staff_name or '')[:80], now, RELAY_WAITING, int(req_id)),
         ).rowcount
     return bool(n)
+
+
+def set_relay(req_id: int, stage: str) -> None:
+    with _lock, _conn() as con:
+        con.execute('UPDATE staff_requests SET relay=? WHERE id=?', (str(stage), int(req_id)))
+
+
+def resume_unfinished(bot_id: str) -> None:
+    """The bot starts: pass on the staff answers a stopped server had not delivered yet. One whose message was just
+    leaving may have arrived, so it is not sent again; the owner is told instead."""
+    if not db_path().exists():
+        return
+    try:
+        with _conn() as con:
+            rows = con.execute(
+                "SELECT * FROM staff_requests WHERE bot_id=? AND status='answered' AND relay IN (?,?) "
+                'AND answered_at>? ORDER BY id',
+                (str(bot_id), RELAY_WAITING, RELAY_SENDING, time.time() - TTL_S),
+            ).fetchall()
+    except sqlite3.Error as e:
+        print(f'[staff_requests {bot_id}] resume: {type(e).__name__}: {e}', file=sys.stderr)
+        return
+    import chatbot_runtime
+    import chatbot_store
+
+    for req in (dict(r) for r in rows):
+        if req['id'] in _RELAYING:
+            continue
+        if req['relay'] == RELAY_WAITING:
+            _spawn(chatbot_runtime.relay_staff_answer(req))
+            continue
+        set_relay(req['id'], RELAY_DONE)
+        why = localefmt.chu(
+            'máy chủ dừng đúng lúc đang gửi, khách có thể chưa nhận được',
+            'the server stopped while sending, the customer may not have received it',
+        )
+        note_error(req['id'], why)
+        chatbot_runtime.staff_request_failed(chatbot_store.get_bot(str(bot_id)) or {}, req, why)
 
 
 def delete_bot(bot_id: str) -> int:
