@@ -499,7 +499,8 @@ async def file_inbox_entry(owner_chat, text, *, kind='answer', label='', source=
         muted = False
 
         def read_session_channel():
-            # still on the event loop, as before the move: a plain helper keeps the lookup apart
+            # runs in a worker thread: the session store is SQLite and a slow disk must not
+            # stall the event loop; it only fills the locals below and swallows its own errors
             nonlocal session_channel, quiet, muted
             try:
                 session = get_store().get_session(sid) or {}
@@ -513,7 +514,7 @@ async def file_inbox_entry(owner_chat, text, *, kind='answer', label='', source=
                       f'{type(exc).__name__}: {exc}', file=sys.stderr)
 
         if sid:
-            read_session_channel()
+            await asyncio.to_thread(read_session_channel)
         # Chats with their own unread dot (Chat, Partners, Team) need no bell entry: the dots say
         # it. The bell keeps what needs the owner, urgent and ringing.
         hidden = bool(sid and _has_unread_dot(sid, session_channel)

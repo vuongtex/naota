@@ -109,6 +109,9 @@ server/login_vault.sqlite3*
 # trình duyệt đã đăng ký.
 server/vapid.json
 server/push_subs.json
+# Link chia sẻ do server ghi lúc chạy (share_store.py tự tạo khi thiếu), không vào repo.
+server/share_links.json
+server/share_links.json.tmp
 
 # -- Đăng nhập do kết nối và tài khoản gói tạo ra --
 # connector-cred: vài kết nối (workspace-mcp) tự cất token ở đây. purge-trash giữ chính các thư
