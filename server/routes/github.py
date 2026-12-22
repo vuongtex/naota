@@ -53,7 +53,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-import github_repos
+import github_repos  # clone, pull and remove; its RepoError text is already translated
 
 
 @dataclass

@@ -2848,17 +2848,19 @@ class TeamRunner:
             ('autonomous_reserve', 20, 'percent'),
         ]
 
-    # Admin directives the leader may use under full authority (shown in its prompt).
-    _ADMIN_SYNTAX = (
-        '{"op": "open_job", "title": "...", "brief": "...", "agent": "<thành viên, tuỳ chọn>"}',
-        '{"op": "reprioritize", "task_id": "...", "on": true}',
-        '{"op": "add_member", "slug": "<slug trợ lý có sẵn>"}',
-        '{"op": "remove_member", "agent": "<thành viên>"}',
-        '{"op": "create_agent", "name": "...", "role": "...", "prompt": "..."}',
-        '{"op": "set_cap", "cap": "<task_turns|task_steps|help_depth>", "value": 10}',
-        '{"op": "edit_agent", "agent": "<trợ lý do nhóm quản lý>", "prompt": "..."}',
-        '{"op": "set_resonance", "agent": "<trợ lý do nhóm quản lý>", "on": true}',
-    )
+    # Admin directives the leader may use under full authority (shown in its prompt). Each entry is
+    # serialised with json.dumps defaults, so the leader sees the same `"key": value, ...` spacing it
+    # must echo back in a NAOTA_TEAM block; key order inside a dict is the order written here.
+    _ADMIN_SYNTAX = tuple(json.dumps(spec, ensure_ascii=False) for spec in (
+        {'op': 'open_job', 'title': '...', 'brief': '...', 'agent': '<thành viên, tuỳ chọn>'},
+        {'op': 'reprioritize', 'task_id': '...', 'on': True},
+        {'op': 'add_member', 'slug': '<slug trợ lý có sẵn>'},
+        {'op': 'remove_member', 'agent': '<thành viên>'},
+        {'op': 'create_agent', 'name': '...', 'role': '...', 'prompt': '...'},
+        {'op': 'set_cap', 'cap': '<task_turns|task_steps|help_depth>', 'value': 10},
+        {'op': 'edit_agent', 'agent': '<trợ lý do nhóm quản lý>', 'prompt': '...'},
+        {'op': 'set_resonance', 'agent': '<trợ lý do nhóm quản lý>', 'on': True},
+    ))
 
     def _authority_lines(self, team: TeamRow, auth: dict, agent_key: AgentKey) -> list:
         """The "Toàn quyền" block of the leader's prompt: caps in force, usable admin ops (exact NAOTA_TEAM

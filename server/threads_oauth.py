@@ -21,7 +21,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-import localefmt
+import localefmt  # two-language error text (chu)
 from threads_bot import GRAPH, GRAPH_HOST, _err, whoami
 
 CALLBACK_PATH = '/threads/oauth/callback'

@@ -8,15 +8,31 @@ from pathlib import Path
 
 import localefmt, team_acceptance, team_migration  # noqa: E401
 
-_TABLES = """
-    CREATE TABLE IF NOT EXISTS team_quality_policy(
-        team_id TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at REAL NOT NULL);
-    CREATE TABLE IF NOT EXISTS team_quality_templates(
-        team_id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL,
-        created_at REAL NOT NULL, PRIMARY KEY(team_id, version));
-    CREATE TABLE IF NOT EXISTS team_quality_policy_history(
-        id INTEGER PRIMARY KEY, team_id TEXT NOT NULL, body TEXT NOT NULL, at REAL NOT NULL);
-"""
+# The three quality tables, one (name, column definitions) pair each. The SQL script below is built
+# from this list; column names, types and constraints are what existing databases already hold.
+_SCHEMA = (
+    ('team_quality_policy', (
+        'team_id TEXT PRIMARY KEY',
+        'body TEXT NOT NULL',
+        'updated_at REAL NOT NULL',
+    )),
+    ('team_quality_templates', (  # one frozen row per (team, version)
+        'team_id TEXT NOT NULL',
+        'version INTEGER NOT NULL',
+        'body TEXT NOT NULL',
+        'created_at REAL NOT NULL',
+        'PRIMARY KEY(team_id, version)',
+    )),
+    ('team_quality_policy_history', (  # every saved policy, oldest first by id
+        'id INTEGER PRIMARY KEY',
+        'team_id TEXT NOT NULL',
+        'body TEXT NOT NULL',
+        'at REAL NOT NULL',
+    )),
+)
+_TABLES = ''.join(
+    f'CREATE TABLE IF NOT EXISTS {table}({", ".join(columns)});\n' for table, columns in _SCHEMA
+)
 
 _UPSERT_POLICY = (
     'INSERT INTO team_quality_policy VALUES(?,?,?) ON CONFLICT(team_id) DO UPDATE SET '
