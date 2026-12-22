@@ -42,7 +42,10 @@ MATRIX = [
     (
         '1',
         'T1/T3',
-        'Cùng agent ở hai nhóm: vai, ngữ cảnh, bài học riêng; đổi tag không đổi tư cách thành viên',
+        (
+            'Một agent ngồi hai nhóm vẫn giữ vai, ngữ cảnh và bài học riêng từng nhóm; đổi tag không làm mất chỗ '
+            'trong nhóm'
+        ),
         'team_store, agent_judge (ngữ cảnh), agent_lessons (L)',
         [
             ('test_team_t1_goal_host.py', ['H7 đổi tag: thành viên, vai, trạng thái']),
@@ -67,7 +70,7 @@ MATRIX = [
     (
         '2',
         'T3',
-        'Gọi trực tiếp được trả lời; tự tham gia khi phù hợp, im khi không đóng góp; không ép cả nhóm nói',
+        'Ai gọi tên thì agent đáp; tự lên tiếng khi có ích, im khi không có gì thêm; không bắt cả nhóm cùng nói',
         'agent_judge.judge_team_message, team_runner.run_message',
         [
             (
@@ -85,7 +88,10 @@ MATRIX = [
     (
         '3',
         'T1/T3',
-        'Trưởng nhóm phân công, thành viên phản hồi, người làm sửa đúng bản; chủ chốt/chặn, nhóm chờ đúng',
+        (
+            'Trưởng nhóm chia việc, thành viên góp ý, người làm sửa đúng bản đang xét; chủ chốt hay chặn thì nhóm '
+            'chờ đúng chỗ'
+        ),
         'team_runner (bước, bản), agent_peer_feedback (L)',
         [
             (
@@ -104,7 +110,10 @@ MATRIX = [
     (
         '4',
         'T2',
-        'Sáu reaction ở chat riêng và nhóm: chọn/đổi/bỏ, hash nội dung, nguồn, nhiều tab, restart',
+        (
+            'Sáu cảm xúc ở chat riêng và chat nhóm: chọn, đổi, bỏ, gắn hash nội dung và nguồn, chạy đúng khi mở '
+            'nhiều tab hay khởi động lại'
+        ),
         'sessions.dm_reactions, team_store.team_reactions, dashboard/reactions.js',
         [
             (
@@ -131,7 +140,7 @@ MATRIX = [
     (
         '5',
         'T2/T3',
-        'Auto bật: phản hồi mở lần xem xét có tác động; tắt: chỉ lưu, không học nền',
+        'Bật Auto thì phản hồi mở một lượt xem xét có tác dụng; tắt thì chỉ cất lại, không học ngầm',
         'feedback_projector, agent_ledger.WakeReasons',
         [
             (
@@ -152,7 +161,10 @@ MATRIX = [
     (
         '6',
         'T3',
-        'Phản hồi hữu ích lặp lại đổi nhịp dài hạn có giới hạn; ít nhu cầu giảm nhịp; im đúng không bị phạt',
+        (
+            'Phản hồi có ích lặp lại thì nhịp dài hạn đổi nhưng có trần; ít việc thì giãn nhịp; im đúng lúc không bị '
+            'trừ điểm'
+        ),
         'agent_pulse (pulse.v1)',
         [
             (
@@ -169,7 +181,7 @@ MATRIX = [
     (
         '7',
         'T3',
-        'Agent ngủ được gọi thì thức lại cùng ký ức; tắt Auto không tự bật; việc đang nhận không bị quên',
+        'Agent đang ngủ mà bị gọi thì dậy với đủ ký ức; tắt Auto thì không tự bật lại; việc đã nhận không bị bỏ quên',
         'agent_pulse_host, team_runner',
         [
             (
@@ -187,7 +199,7 @@ MATRIX = [
     (
         '8',
         'T3',
-        'Phản hồi kết quả cuối ghi nhận đóng góp có bằng chứng; không đếm trùng, không tự thưởng',
+        'Phản hồi về kết quả cuối ghi công cho người góp có bằng chứng; không đếm hai lần, không tự thưởng cho mình',
         'agent_pulse.record_contrib, feedback_projector._synthesis_inputs',
         [
             (
@@ -201,7 +213,7 @@ MATRIX = [
     (
         '9',
         'T2/T3',
-        'Thay/bỏ reaction, xoá nguồn đối soát theo chính sách; không tác động kép',
+        'Đổi hay bỏ cảm xúc, xoá nguồn thì đối soát theo luật; một phản hồi không tác động hai lần',
         'feedback_projector, agent_pulse.supersede_signal',
         [
             ('test_dm_reactions.py', ['nhật ký trước/sau của lần bỏ']),
@@ -217,7 +229,10 @@ MATRIX = [
     (
         '10',
         'T3',
-        'Phản hồi qua lại, sự kiện dồn dập không thành vòng gọi model vô hạn; chờ chủ không quay vòng',
+        (
+            'Phản hồi qua lại và sự kiện dồn dập không thành vòng gọi model mãi không dừng; đang chờ chủ thì không '
+            'quay vòng'
+        ),
         'agent_judge (độ sâu, vòng), agent_pulse_host (waiting_owner)',
         [
             (
@@ -235,7 +250,10 @@ MATRIX = [
     (
         '11',
         'T1',
-        'Ưu tiên A đang làm, B/C chờ: thứ tự A, C, B; không ngắt A; hai kick không vượt trần pool',
+        (
+            'A đang làm việc ưu tiên, B và C chờ: chạy theo thứ tự A, C, B; không cắt ngang A; hai lần đánh thức '
+            'không vượt trần chung'
+        ),
         'task_store (team_prio), team_runner._claim_batch',
         [
             (
@@ -252,7 +270,7 @@ MATRIX = [
     (
         '12',
         'T1',
-        'Sửa yêu cầu, bỏ thành viên, đổi trưởng nhóm, thu hồi quyền, huỷ ở các biên; bản cũ không chốt bản mới',
+        'Sửa yêu cầu, bớt thành viên, đổi trưởng nhóm, rút quyền, huỷ ở mọi mép; bản cũ không được chốt đè bản mới',
         'team_runner (accept_lock, authority_pin)',
         [
             ('test_team_t1_goal.py', ['G1a thu hồi rồi cấp lại giữa lượt']),
@@ -266,7 +284,10 @@ MATRIX = [
     (
         '13',
         'T1/T3',
-        'Lỗi engine trước/sau mốc, lỗi kho, huỷ lặp, restart giữ đúng số lượt, lịch thức, bằng chứng',
+        (
+            'Engine lỗi trước hay sau mốc, kho lỗi, huỷ nhiều lần, khởi động lại vẫn giữ đúng số lượt, lịch thức và '
+            'bằng chứng'
+        ),
         'agent_ledger.CallLedger, team_runner, feedback_projector',
         [
             (
@@ -291,7 +312,10 @@ MATRIX = [
     (
         '14',
         'T1/T3',
-        'Khôi phục nhiều kho lỗi trước/trong/sau ghi vẫn nhất quán hoặc báo rõ cần cứu hộ (CHƯA có test: bài kiểm cũ chạy mã bản trước nên đã bỏ ở NAOTA 1.0.0)',
+        (
+            'Nhiều kho cùng lỗi trước, giữa hay sau khi ghi vẫn khớp nhau hoặc báo rõ cần cứu (CHƯA có test: bài '
+            'kiểm cũ chạy mã bản trước nên NAOTA 1.0.0 đã bỏ)'
+        ),
         'chưa có',
         [],
         None,
@@ -300,7 +324,7 @@ MATRIX = [
     (
         '15',
         'T3',
-        'Heartbeat mục tiêu, lịch chủ động, lease không tạo ba lượt cho một lý do; nghĩa vụ vẫn chạy',
+        'Nhịp theo mục tiêu, lịch chủ động và lease không đẻ ba lượt cho cùng một lý do; việc bắt buộc vẫn chạy',
         'agent_ledger (định tuyến 3.3, chỉ mục từng phần)',
         [
             (
@@ -315,7 +339,7 @@ MATRIX = [
     (
         '16',
         'T3',
-        'Đồng hồ giả ngày/tuần/tháng: giảm nhịp, ngủ đông, thức lại không cần thời gian thực',
+        'Đồng hồ giả chạy qua ngày, tuần, tháng: giãn nhịp, ngủ đông, thức lại mà không phải chờ thời gian thật',
         'agent_pulse',
         [
             (
@@ -333,7 +357,7 @@ MATRIX = [
     (
         '17',
         'T3',
-        'Phán xử và tự rà soát có sổ lượt, nguồn, phạm vi thay đổi, quay lại',
+        'Phán xử và tự rà soát đều có sổ lượt, nguồn, phạm vi thay đổi và đường quay lại',
         'agent_judge (nhãn, changes), agent_review (L)',
         [
             ('test_agent_judge_labels.py', ['nhật ký changes ghi trước/sau của lần dịch']),
@@ -351,7 +375,7 @@ MATRIX = [
     (
         '18',
         'T3/T4',
-        'Desktop, màn hẹp, hai ngôn ngữ, số đo hiệu năng, trạng thái hiển thị khớp kho thật',
+        'Máy tính, màn hẹp, hai ngôn ngữ, số đo tốc độ; trạng thái hiện ra khớp với kho thật',
         'dashboard/teams.js, agent-judge-ui.js, agent-pulse.js, tools/team_adaptive_bench.py',
         [
             ('test_agent_judge_ui.js', []),
@@ -365,7 +389,7 @@ MATRIX = [
     (
         '19',
         'T3',
-        'Phán xử có hồ sơ riêng từng agent; hai vai khác nhau chọn khác nhau cho cùng một tin',
+        'Mỗi agent có hồ sơ phán xử riêng; hai vai khác nhau chọn khác nhau trước cùng một tin',
         'agent_judge (eagerness, offset theo agent)',
         [
             (
@@ -382,7 +406,7 @@ MATRIX = [
     (
         '20',
         'T2/T3',
-        'Chat riêng: hỏi trực tiếp vẫn được trả lời; chủ động chỉ khi phù hợp; lỗi phán xử không mất câu hỏi',
+        'Chat riêng: hỏi thẳng vẫn được đáp; chỉ chủ động khi hợp; phán xử lỗi cũng không làm mất câu hỏi',
         'agent_judge.judge_proactive, main._agent_turn_system_prompt',
         [
             (
@@ -399,7 +423,7 @@ MATRIX = [
     (
         '21',
         'T3',
-        "Ca im sửa thành 'đáng lẽ nên nói', ca nói sửa thành 'chen ngang'; lần sau đổi đúng chính sách",
+        "Ca im bị sửa thành 'lẽ ra nên nói', ca nói bị sửa thành 'nói chen'; lần sau đổi theo đúng luật",
         'agent_judge.label',
         [
             (
@@ -416,7 +440,10 @@ MATRIX = [
     (
         '22',
         'T3',
-        'Cá nhân hoá đủ/thiếu mẫu, emoji về sự việc, reaction hiếm, đổi/bỏ, chưa xem; không thưởng/phạt mù',
+        (
+            'Cá nhân hoá khi đủ hay thiếu mẫu, emoji nói về sự việc, cảm xúc hiếm, đổi hay bỏ, chưa xem; không '
+            'thưởng phạt mù quáng'
+        ),
         'agent_pulse (k cá nhân hoá, seen_ignored)',
         [
             (
@@ -430,7 +457,7 @@ MATRIX = [
     (
         '23',
         'T3',
-        'Một agent hoạt động ở nhóm A, ngủ ở nhóm B phục vụ đúng cả hai; không rò dữ liệu/quyền',
+        'Một agent thức ở nhóm A, ngủ ở nhóm B vẫn làm đúng cho cả hai; không lộ dữ liệu hay quyền sang nhau',
         'agent_pulse_host (ngữ cảnh)',
         [
             (
@@ -447,7 +474,7 @@ MATRIX = [
     (
         '24',
         'T3',
-        'Lần thức tìm việc hữu ích trong phạm vi, đúng đường quyền; không tự tạo chuỗi việc',
+        'Mỗi lần thức tìm việc có ích trong phạm vi được giao, đi đúng đường quyền; không tự đẻ ra chuỗi việc',
         'agent_pulse_host._act (propose/enqueue)',
         [
             (
@@ -465,7 +492,7 @@ MATRIX = [
     (
         '25',
         'T2/T3',
-        'Bật lại Auto không phát lại phản hồi cũ; tắt vẫn nhận việc được giao, không mở vòng học',
+        'Bật lại Auto không chạy lại phản hồi cũ; tắt Auto vẫn nhận việc được giao nhưng không mở vòng học',
         'feedback_projector (resumed_at)',
         [
             ('test_feedback_wake.py', ['bật lại KHÔNG phát lại']),
@@ -480,7 +507,7 @@ MATRIX = [
     (
         '26',
         'T3',
-        'Tự áp một điều chỉnh được phép, lưu trước/sau, nhận phản hồi, quay lại; vòng học khép kín',
+        'Tự áp một chỉnh sửa được phép, lưu bản trước và sau, nhận phản hồi, quay lại được; vòng học khép kín',
         'agent_review.maybe_self_review (L), agent_lessons (L), agent_pulse.apply_policy_change',
         [
             (
@@ -496,7 +523,7 @@ MATRIX = [
     (
         '27',
         'T3',
-        'Tín hiệu đồng đội mở đúng lượt xem xét; tag trong trích dẫn không mở lượt; chờ có sự kiện gỡ chờ',
+        'Tín hiệu từ đồng đội mở đúng lượt xem xét; tag nằm trong trích dẫn thì không mở; chờ thì có sự kiện gỡ chờ',
         'agent_judge (related_review, release_waits)',
         [
             (
@@ -514,7 +541,7 @@ MATRIX = [
     (
         '28',
         'T3',
-        'Kết quả tổng hợp không nhân điểm qua nhiều tầng; agent không tự nhận công; trưởng nhóm không nhận hết',
+        'Kết quả gộp không nhân điểm qua nhiều tầng; agent không tự nhận công; trưởng nhóm không ôm hết công',
         'agent_pulse.attribute',
         [
             (
@@ -531,7 +558,7 @@ MATRIX = [
     (
         '+',
         'T2/T3/T4',
-        'Lỗi kho và outbox, lệch đồng hồ',
+        'Kho và outbox lỗi, đồng hồ lệch',
         'feedback_projector (outbox), agent_pulse (tuổi âm kẹp)',
         [
             (
@@ -553,7 +580,7 @@ MATRIX = [
     (
         'T3.fix',
         'T3',
-        'Sửa sau ba vòng review T3: chốt engine thật trong Judge, huỷ và phạm vi của nhịp, học, phán xử',
+        'Các chỗ sửa sau ba vòng review T3: chốt engine thật trong Judge, huỷ và phạm vi của nhịp, học, phán xử',
         'agent_judge, agent_pulse_host, agent_review, server/io_offload.py',
         [
             (f, [])
@@ -577,7 +604,7 @@ MATRIX = [
     (
         'T4.a',
         'T4',
-        'Lịch sử dài: nhóm 5.000 tin giữ yêu cầu, quyết định, nguồn đóng góp, phản hồi; số đọc kho có trần',
+        'Lịch sử dài: nhóm 5.000 tin vẫn giữ yêu cầu, quyết định, nguồn góp và phản hồi; số lần đọc kho có trần',
         'team_long_memory, team_runner._older_summary',
         [
             (
@@ -594,8 +621,10 @@ MATRIX = [
     (
         'T4.b',
         'T4',
-        'Vận hành: nhiều tab, mất kết nối, restart, huỷ, retry, rời nhóm, đổi trưởng nhóm, thu hồi; nhóm '
-        'bị chặn hay ngủ không chiếm suất',
+        (
+            'Vận hành: nhiều tab, rớt mạng, khởi động lại, huỷ, thử lại, rời nhóm, đổi trưởng nhóm, rút quyền; nhóm '
+            'bị chặn hay đang ngủ không giữ chỗ'
+        ),
         'team_runner, team_api, feedback_projector',
         [
             (
@@ -801,16 +830,16 @@ def smoke_label(ms):
 
 def render(ev, results, sha, when):
     lines = [
-        '# Ma trận nghiệm thu nhóm chat thích nghi (T1-T4)',
+        '# Bảng nghiệm thu chat nhóm tự điều chỉnh (T1-T4)',
         '',
-        'Sinh tự động bởi `python tests/python/test_team_acceptance_matrix.py --write` từ `MATRIX` trong file test đó; '
-        'đừng sửa tay. Ca = GOAL mục 12 (1-28), hàng thêm "+" = lỗi kho/outbox và lệch đồng hồ, T4.a/T4.b = '
-        'phần T4 của thiết kế mục 11.',
+        'Bảng này do lệnh `python tests/python/test_team_acceptance_matrix.py --write` viết ra từ `MATRIX` trong '
+        'chính file test đó, không sửa tay. Số ca theo GOAL mục 12 (1 tới 28); hàng "+" là kho/outbox lỗi và đồng hồ '
+        'lệch; T4.a, T4.b là phần T4 ở thiết kế mục 11.',
         '',
-        f'Lần chạy cuối: {when}, head `{sha}`. Kết quả là của engine GIẢ qua host thật; chưa ca nào được pilot trên '
-        'model thật, chưa đo VPS.',
+        f'Chạy gần nhất: {when}, head `{sha}`. Mọi kết quả đi qua host thật với engine GIẢ; chưa ca nào thử trên '
+        'model thật, chưa đo trên VPS.',
         '',
-        'Phần T3 đã ghép lúc sinh bảng: '
+        'Các phần T3 có mặt khi sinh bảng: '
         + ', '.join(f"{k} {'có' if v else 'CHƯA'}" for k, v in PARTS.items())
         + '.',
         '',
@@ -835,15 +864,15 @@ def render(ev, results, sha, when):
         '## Còn chờ',
         '',
         (
-            f"- Ca {', '.join(pend)}: chờ phần L của T3 (bài học có phạm vi `agent_lessons`, góp ý đồng đội, tự rà "
-            "soát `agent_review`, `agent_budget`)."
+            f"- Ca {', '.join(pend)}: đang chờ phần L của T3 (bài học theo phạm vi `agent_lessons`, góp ý giữa "
+            "đồng đội, tự rà soát `agent_review`, `agent_budget`)."
             if pend
-            else '- Không ca nào chờ phần T3 (P, J, L đã ghép).'
+            else '- Hết ca chờ phần T3: P, J và L đều đã có.'
         ),
-        '- Smoke trình duyệt: T2 và T3 đã làm trên sandbox có chốt (chưa thử điện thoại thật); T4 không có smoke '
-        'trình duyệt riêng, chi phí vẽ chỉ đo bằng hàm vẽ thuần dưới node (tools/team_adaptive_ui_bench.js, hai tab '
-        'là mô phỏng).',
-        '- Mọi ca: chưa pilot trên model thật.',
+        '- Thử trên trình duyệt: T2 và T3 đã thử trên sandbox có chốt, chưa thử trên điện thoại thật. T4 không có '
+        'lần thử trình duyệt riêng; chi phí vẽ chỉ đo bằng hàm vẽ thuần chạy dưới node '
+        '(tools/team_adaptive_ui_bench.js, hai tab là giả lập).',
+        '- Chưa ca nào thử trên model thật.',
         '',
     ]
     return '\n'.join(lines)
@@ -884,13 +913,15 @@ if WRITE:
         ['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True, cwd=ROOT
     ).stdout.strip()
     results = run_tests_for_results()
+    when = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
     DOC.write_text(
-        render(ev, results, sha, datetime.datetime.now().strftime('%Y-%m-%d %H:%M')) + '\n',
+        render(ev, results, sha, when) + '\n',
         encoding='utf-8',
         newline='\n',
     )
     (DOC.with_suffix('.json')).write_text(
-        json.dumps({'sha': sha, 'results': results}, ensure_ascii=False, indent=1) + '\n',
+        # Một dòng cho mỗi lần chạy: file này chỉ để máy đọc, bảng .md mới là chỗ người đọc.
+        json.dumps({'sha': sha, 'when': when, 'results': results}, ensure_ascii=False, sort_keys=True) + '\n',
         encoding='utf-8',
         newline='\n',
     )

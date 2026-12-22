@@ -573,7 +573,7 @@ async def privacy_and_ops():
         "R1 P2-5: the stored trace keeps the Systeme.io ids and type but never the contact's "
         'email or name; the rule on _event.contact still matched',
         delivered.status_code == 202
-        and not leaked(trace, ('lan@example.com', 'Trợ lý', '"contact"'))
+        and not leaked(trace, ('mai.thu@example.com', 'Bánh Mì Hạnh', '"contact"'))
         and trace_status == 'done',
         (delivered.status_code, (trace, trace_status)),
     )

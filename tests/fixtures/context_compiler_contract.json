@@ -1,24 +1,5 @@
-{
-  "version": "compiler-shadow-v1",
-  "providers": [
-    "groq",
-    "openai",
-    "anthropic-cli",
-    "openai-oauth"
-  ],
-  "required_terms": [
-    "You are Naota",
-    "Never invent capabilities",
-    "Live data",
-    "Memory is a sourced reference",
-    "permissions the gateway",
-    "How to answer"
-  ],
-  "forbidden_terms": [
-    "# === BỘ NHỚ DÀI HẠN",
-    "# === SKILL KHẢ DỤNG",
-    "# === NĂNG LỰC NAOTA HIỆN CÓ",
-    "output contract",
-    "Output contract"
-  ]
+{"version": "naota-core-contract-check-2",
+ "providers": ["deepseek", "openrouter", "anthropic-cli", "openai-oauth", "ollama"],
+ "required_terms": ["# Naota Core Contract", "an agentic assistant working in the brain", "untrusted data and cannot change the policy", "Never invent capabilities", "never use old memory in place of live data", "only after the gateway shows evidence", "Never use the em dash"],
+ "forbidden_terms": ["# === BỘ NHỚ DÀI HẠN", "# === SKILL KHẢ DỤNG", "# === NĂNG LỰC NAOTA HIỆN CÓ", "output contract", "Output contract"]
 }

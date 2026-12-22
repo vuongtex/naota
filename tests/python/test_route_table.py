@@ -115,11 +115,10 @@ def write_snapshot(entries):
     # newline="\n" on purpose: this file was regenerated many times while main.py was split, and
     # git stores it with LF. Without forcing it, Windows writes CRLF and `git status` shows the
     # file as dirty after every --update even when nothing changed.
-    SNAPSHOT.write_text(
-        json.dumps(entries, ensure_ascii=False, indent=1) + '\n',
-        encoding='utf-8',
-        newline='\n',
-    )
+    # One route per line: a diff of a real route change then shows exactly the routes that moved,
+    # instead of a dozen lines of scattered keys per route.
+    rows = [json.dumps(entry, ensure_ascii=False, separators=(', ', ': ')) for entry in entries]
+    SNAPSHOT.write_text('[\n' + ',\n'.join(rows) + '\n]\n', encoding='utf-8', newline='\n')
 
 
 def report_differences(saved, current):

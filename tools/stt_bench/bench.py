@@ -277,9 +277,16 @@ def _ear_from_file(path: Path) -> dict:
 def _baseline_ears() -> dict:
     if not BASELINE.exists():
         return {}
-    recorded = json.loads(BASELINE.read_text(encoding='utf-8'))['ears']
+    # The file keeps one clip per line ("clip": {uid: {ear: text}}); turn it back into one
+    # text map per ear, the shape a results/<ear>.jsonl file is read into.
+    recorded = json.loads(BASELINE.read_text(encoding='utf-8'))
+    texts_by_ear = {ear: {} for ear in recorded['tai']}
+    for uid, heard in recorded['clip'].items():
+        for ear, text in heard.items():
+            texts_by_ear[ear][uid] = text
     return {
-        f'{name} (mốc cơ sở)': {'texts': texts, 'seconds': []} for name, texts in recorded.items()
+        f'{name} (mốc cơ sở)': {'texts': texts, 'seconds': []}
+        for name, texts in texts_by_ear.items()
     }
 
 
