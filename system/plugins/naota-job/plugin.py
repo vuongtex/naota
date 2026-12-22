@@ -98,7 +98,9 @@ def _describe(job: dict, now: float) -> str:
     follow_up = job.get("sau_khi_xong")
     if follow_up:
         parts.append(f"làm tiếp: {follow_up}")
-    return " · ".join(parts)
+    # str(): a record read back from disk may hold None in a field; one bad job must not break
+    # the whole list.
+    return " · ".join(str(part) for part in parts)
 
 
 def _op_then(args, ctx) -> str:

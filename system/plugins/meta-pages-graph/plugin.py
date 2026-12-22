@@ -988,7 +988,11 @@ async def _rupload(video_id, path, url, token):
         headers['file_url'] = url
         body = {}
     else:
-        size = str(path.stat().st_size)
+        try:
+            size = str(path.stat().st_size)
+        except OSError as exc:
+            # The file vanished between the check and the upload: an error reply, never a raise.
+            return _crash(exc)
         headers.update({'offset': '0', 'file_size': size, 'Content-Length': size})
         body = {'content': _file_chunks(path)}
     return await _send('POST', f'{RUPLOAD}/{video_id}', timeout=900, headers=headers, **body)
