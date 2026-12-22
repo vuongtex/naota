@@ -1,14 +1,14 @@
-"""A per-domain library of adopted procedure trees, kept as plain folders on disk.
+"""Adopted procedure trees of one domain, stored as ordinary folders.
 
-Layout under `<root>/<domain folder>/`:
+On disk, inside `<root>/<domain folder>/`:
 
-    INDEX.md                         one section per stored entry, rebuilt from disk every time
-    harnesses/<task slug>/harness/   the full adopted tree (surface files only)
+    INDEX.md                         a section per entry, regenerated from disk after each change
+    harnesses/<task slug>/harness/   the adopted tree, surface files only
     harnesses/<task slug>/EXPERIENCE.md
-                                     why it was adopted and the lesson to carry forward
+                                     the reason for adopting it and the lesson worth reusing
 
-An entry is only stored when it comes with a usable lesson, and never when the tree or the
-lesson quotes a grader's verdict.
+Nothing is stored without a usable lesson, and nothing is stored when the tree or the lesson
+repeats a grader's verdict.
 """
 
 from __future__ import annotations
@@ -23,108 +23,105 @@ import improvement_harness2_context as context
 import improvement_harness2_tree as harness_tree
 from improvement_harness2_tree import SurfaceSpec
 
-# Written as an escape so the source carries no long dash; the generated text keeps it.
+# Kept as an escape so this source holds no long dash, while the written files still do.
 _DASH = '\u2014'
-_REQUIRED_LESSON_KEYS = ('cue', 'lesson', 'evidence')
-_LESSON_KEYS = ('cue', 'lesson', 'evidence', 'confidence')
-_INDEX_INTRO = (
-    'Every entry below is a past task from this same domain whose harness was adopted. It keeps '
-    'the complete component tree and the reason it was picked. Scan this list first, then open '
-    'only the entries that fit the task at hand.'
-)
+_MUST_HAVE = ('cue', 'lesson', 'evidence')
+_LESSON_ORDER = _MUST_HAVE + ('confidence',)
+_LEADING_KINDS = ('skills', 'sub_agents', 'scripts')
+_SEPARATOR_RUN = re.compile(r'\s*[/\\]\s*')
+_INTRO = ' '.join((
+    'Every entry below is a past task from this same domain whose harness was adopted.',
+    'It keeps the complete component tree and the reason it was picked.',
+    'Scan this list first, then open only the entries that fit the task at hand.',
+))
+_EMPTY_NOTE = f'_(empty {_DASH} this is the first task in this domain)_'
 
 
 def slug(task_id: str) -> str:
-    """The folder name for a task id: each `/` becomes `__`."""
+    """Folder name of a task: `/` is written as `__`."""
     return task_id.replace('/', '__')
 
 
 def has_experience(experience: dict | None) -> bool:
-    """A lesson counts only when cue, lesson and evidence are all non-blank strings."""
+    """True only for a dict whose cue, lesson and evidence are all strings with visible text."""
     if not isinstance(experience, dict):
         return False
-    for key in _REQUIRED_LESSON_KEYS:
-        value = experience.get(key)
-        if not isinstance(value, str) or not value.strip():
-            return False
-    return True
+    return all(
+        isinstance(experience.get(key), str) and bool(experience[key].strip())
+        for key in _MUST_HAVE
+    )
 
 
 def domain_dir(domain: str) -> str:
-    """A single folder name for a domain, never a nested path.
+    """One flat folder name for a domain.
 
-    Each slash or backslash, with any spaces around it, turns into `__`; a domain without one
-    stays as it is (only trimmed). A blank result becomes `unknown`.
+    Any slash or backslash, together with the spaces around it, is written as `__`; the result
+    is trimmed and falls back to `unknown` when nothing is left.
     """
-    return re.sub(r'\s*[/\\]\s*', '__', domain).strip() or 'unknown'
+    flat = _SEPARATOR_RUN.sub('__', domain).strip()
+    return flat if flat else 'unknown'
 
 
-def _lesson_line(name: str, path: Path) -> str:
-    """The value of the `- **name**:` line in a stored EXPERIENCE.md, or '' when absent."""
-    if not path.is_file():
+def _stored_value(notes: Path, key: str) -> str:
+    """Text after the `- **key**:` bullet of a saved EXPERIENCE.md ('' when missing)."""
+    if not notes.is_file():
         return ''
-    prefix = f'- **{name}**:'
-    text = path.read_text(encoding='utf-8', errors='replace')
-    for line in text.splitlines():
-        if line.startswith(prefix):
-            return line.partition(':')[2].strip()
+    marker = f'- **{key}**:'
+    for row in notes.read_text(encoding='utf-8', errors='replace').splitlines():
+        if row.startswith(marker):
+            return row.split(':', 1)[1].strip()
     return ''
 
 
-def _component_kind(surface: SurfaceSpec, rel: str) -> str | None:
-    """Which component bucket a path counts toward, if any."""
-    if rel.startswith(surface.skill_dir + '/') and rel.endswith('SKILL.md'):
-        return 'skills'
-    if rel.startswith('sub_agents/'):
-        return 'sub_agents'
-    if rel.startswith('scripts/'):
-        return 'scripts'
-    if surface.plugin_dir is not None and rel.startswith(surface.plugin_dir + '/'):
-        return 'plugins'
-    if rel == surface.hooks_file:
-        return 'hooks'
-    return None
+def _bucket(surface: SurfaceSpec, rel: str) -> str | None:
+    """The component group a path is counted in, or None for always-on and other files."""
+    checks = (
+        ('skills', rel.startswith(f'{surface.skill_dir}/') and rel.endswith('SKILL.md')),
+        ('sub_agents', rel.startswith('sub_agents/')),
+        ('scripts', rel.startswith('scripts/')),
+        ('plugins', surface.plugin_dir is not None and rel.startswith(f'{surface.plugin_dir}/')),
+        ('hooks', rel == surface.hooks_file),
+    )
+    return next((kind for kind, hit in checks if hit), None)
 
 
-def _inventory(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
-    """A one-line count of what the tree holds, e.g. `2 skills, 1 scripts; 0 always-on chars`."""
-    # The first three buckets always lead; plugins and hooks follow in the order first met.
-    counts = dict.fromkeys(('skills', 'sub_agents', 'scripts'), 0)
+def _census(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
+    """What a tree contains in one line, like `2 skills, 1 scripts; 0 always-on chars`."""
+    # Skills, sub-agents and scripts come first; plugins and hooks follow as they are first seen.
+    tally = {kind: 0 for kind in _LEADING_KINDS}
     for rel in tree:
-        kind = _component_kind(surface, rel)
+        kind = _bucket(surface, rel)
         if kind is not None:
-            counts[kind] = counts.get(kind, 0) + 1
-    parts = [f'{number} {kind}' for kind, number in counts.items() if number]
-    summary = ', '.join(parts) if parts else 'always-on edits only'
-    chars = len(harness_tree.always_on_text(surface, tree))
-    return f'{summary}; {chars:,} always-on chars'
+            tally[kind] = tally.get(kind, 0) + 1
+    present = ', '.join(f'{count} {kind}' for kind, count in tally.items() if count)
+    size = len(harness_tree.always_on_text(surface, tree))
+    return f'{present or "always-on edits only"}; {size:,} always-on chars'
 
 
-def _experience_markdown(
-    task_id: str, inventory: str, why: str, label: str, run_id: str, experience: dict
+def _notes_text(
+    task_id: str, census: str, why: str, label: str, run_id: str, experience: dict
 ) -> str:
-    run_note = f'  (run `{run_id}`)' if run_id else ''
-    out = [f'# {task_id}', '', f'- adopted: `{label}`{run_note}', f'- components: {inventory}', '']
-    sections = []
-    if why.strip():
-        sections.append(('Why this was chosen', [why.strip()]))
+    """The EXPERIENCE.md body: header lines, then the reason, edits and lesson sections."""
+    adopted = f'- adopted: `{label}`' + (f'  (run `{run_id}`)' if run_id else '')
+    blocks = [[f'# {task_id}', '', adopted, f'- components: {census}']]
+    reason = why.strip()
+    if reason:
+        blocks.append(['## Why this was chosen', reason])
     if experience.get('edits'):
-        sections.append(('What each edit did', [str(experience['edits']).strip()]))
+        blocks.append(['## What each edit did', str(experience['edits']).strip()])
     if experience.get('lesson'):
         bullets = [
             f'- **{key}**: {str(experience[key]).strip()}'
-            for key in _LESSON_KEYS
+            for key in _LESSON_ORDER
             if experience.get(key)
         ]
-        sections.append(('Transferable lesson', bullets))
-    for title, body in sections:
-        out += [f'## {title}', *body, '']
-    return '\n'.join(out)
+        blocks.append(['## Transferable lesson', *bullets])
+    return '\n\n'.join('\n'.join(block) for block in blocks) + '\n'
 
 
 @dataclass
 class Library:
-    """The library of one (run, domain): read before each task, extended after it."""
+    """One run's library for one domain: consulted before a task, grown after it."""
 
     root: Path
     domain: str
@@ -138,47 +135,44 @@ class Library:
     def index(self) -> Path:
         return self.dir / 'INDEX.md'
 
-    @property
-    def _entries_root(self) -> Path:
+    def _shelf(self) -> Path:
         return self.dir / 'harnesses'
 
     def entry_dir(self, task_id: str) -> Path:
-        return self._entries_root / slug(task_id)
+        return self._shelf() / slug(task_id)
 
     def exists(self) -> bool:
         return self.index.is_file()
 
     def context_dir(self) -> Path | None:
-        """The folder to hand an improver session, or None while no lesson is stored yet."""
-        if not self.exists():
-            return None
-        has_lesson = next(self.dir.rglob('EXPERIENCE.md'), None) is not None
-        return self.dir if has_lesson else None
+        """The domain folder for an improver session; None until a lesson has been stored."""
+        if self.exists() and any(True for _ in self.dir.rglob('EXPERIENCE.md')):
+            return self.dir
+        return None
 
     def entries(self) -> list[str]:
-        """Stored entry folder names, sorted."""
-        folder = self._entries_root
-        if not folder.is_dir():
+        """Names of the stored entry folders in sorted order."""
+        shelf = self._shelf()
+        if not shelf.is_dir():
             return []
-        return sorted(child.name for child in folder.iterdir() if child.is_dir())
+        return sorted(item.name for item in shelf.iterdir() if item.is_dir())
 
     def tree_of(self, task_id: str) -> harness_tree.Tree:
         return harness_tree.read_tree(self.surface, self.entry_dir(task_id) / 'harness')
 
     def forget(self, task_ids: Sequence[str]) -> None:
-        """Remove these tasks' entries and rebuild the index; unknown ids are skipped."""
-        changed = False
-        for folder in map(self.entry_dir, task_ids):
-            if folder.is_dir():
-                shutil.rmtree(folder, ignore_errors=True)
-                changed = True
-        if changed:
+        """Delete the entries of these tasks, then rebuild the index; absent ids are ignored."""
+        doomed = [self.entry_dir(task_id) for task_id in task_ids]
+        doomed = [folder for folder in doomed if folder.is_dir()]
+        for folder in doomed:
+            shutil.rmtree(folder, ignore_errors=True)
+        if doomed:
             self.rebuild_index()
 
     def retain(self, task_ids: Sequence[str]) -> None:
-        """Keep only the entries for these tasks (the ones before the current task)."""
-        wanted = set(map(slug, task_ids))
-        self.forget([name for name in self.entries() if name not in wanted])
+        """Drop every entry except those of these tasks (the tasks that came earlier)."""
+        keep = {slug(task_id) for task_id in task_ids}
+        self.forget([name for name in self.entries() if name not in keep])
 
     def add(
         self,
@@ -190,49 +184,46 @@ class Library:
         run_id: str = '',
         experience: dict | None = None,
     ) -> Path | None:
-        """Store one adopted tree with the reason and lesson, then rebuild the index.
+        """Save an adopted tree with its reason and lesson, then rebuild the index.
 
-        Without a usable lesson nothing is stored and None comes back. A grader verdict in the
-        tree or in the lesson raises before any file is touched.
+        Returns None, storing nothing, when there is no usable lesson. A grader verdict found in
+        the tree or the lesson raises ValueError before anything is written.
         """
         if not has_experience(experience):
             return None
         context.assert_tree_has_no_grader_verdicts(harness)
         context.assert_tree_has_no_grader_verdicts({'EXPERIENCE.md': str(experience) + why})
         entry = self.entry_dir(task_id)
-        tree_folder = entry / 'harness'
-        shutil.rmtree(tree_folder, ignore_errors=True)
-        tree_folder.mkdir(parents=True, exist_ok=True)
-        harness_tree.write_tree(self.surface, harness, tree_folder, stubs=False)
-        notes = _experience_markdown(
-            task_id, _inventory(self.surface, harness), why, label, run_id, experience
-        )
+        saved_tree = entry / 'harness'
+        shutil.rmtree(saved_tree, ignore_errors=True)
+        saved_tree.mkdir(parents=True, exist_ok=True)
+        harness_tree.write_tree(self.surface, harness, saved_tree, stubs=False)
+        census = _census(self.surface, harness)
+        notes = _notes_text(task_id, census, why, label, run_id, experience)
         (entry / 'EXPERIENCE.md').write_text(notes, encoding='utf-8')
         self.rebuild_index()
         return entry
 
-    def _index_section(self, name: str) -> list[str]:
-        entry = self._entries_root / name
-        tree = harness_tree.read_tree(self.surface, entry / 'harness')
-        cue = _lesson_line('cue', entry / 'EXPERIENCE.md')
-        where = f'harnesses/{name}'
-        section = [
-            f'## `{where}/`',
-            f'- harness: `{where}/harness/` {_DASH} {_inventory(self.surface, tree)}',
-            f'- why:     `{where}/EXPERIENCE.md`',
+    def _section(self, name: str) -> str:
+        """The INDEX.md section of one entry, ending in a blank line."""
+        entry = self._shelf() / name
+        census = _census(self.surface, harness_tree.read_tree(self.surface, entry / 'harness'))
+        place = f'harnesses/{name}'
+        rows = [
+            f'## `{place}/`',
+            f'- harness: `{place}/harness/` {_DASH} {census}',
+            f'- why:     `{place}/EXPERIENCE.md`',
         ]
+        cue = _stored_value(entry / 'EXPERIENCE.md', 'cue')
         if cue:
-            section.append(f'- cue:     {cue}')
-        return [*section, '']
+            rows.append(f'- cue:     {cue}')
+        return '\n'.join(rows) + '\n'
 
     def rebuild_index(self) -> Path:
-        """Write INDEX.md again from the entries on disk and return its path."""
-        lines = [f'# Library {_DASH} {self.domain}', '', _INDEX_INTRO, '']
+        """Regenerate INDEX.md from the entry folders and return where it was written."""
         names = self.entries()
-        if not names:
-            lines.append(f'_(empty {_DASH} this is the first task in this domain)_')
-        for name in names:
-            lines += self._index_section(name)
+        head = f'# Library {_DASH} {self.domain}\n\n{_INTRO}\n\n'
+        body = '\n'.join(self._section(name) for name in names) if names else _EMPTY_NOTE
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.index.write_text('\n'.join(lines), encoding='utf-8')
+        self.index.write_text(head + body, encoding='utf-8')
         return self.index

@@ -1,8 +1,8 @@
-"""The CLI commands, one function each, returning the exit code (0 means done).
+"""What each `naota` subcommand does. Every function returns the process exit code (0 = ok).
 
-One rule runs through all of them: the CLI only calls endpoints the server ALREADY has. No
-command here works anything out on the server's behalf, because that is how a second Naota starts
-growing inside the terminal.
+The CLI is a thin client: it only calls endpoints the server ALREADY exposes and never decides
+anything on the server's behalf. Logic that creeps in here would slowly grow a second Naota
+inside the terminal, so it stays out.
 """
 
 import json
@@ -19,145 +19,182 @@ from . import config as cfgmod
 from . import render as r
 from .client import Client, LoiNaota
 
-_DEFAULT_URL = "http://127.0.0.1:7777"
-_QUIT_WORDS = ("/thoat", "/quit", "/exit")
-_SAVING_LEVEL = {"off": "Tắt", "saving": "Tối ưu", "max": "Siêu tiết kiệm"}
-_START_TRIES = 60  # every 0.5 s, so 30 s: the first start still loads models and registries
+LOCAL_URL = "http://127.0.0.1:7777"
+EXIT_WORDS = {"/thoat", "/quit", "/exit"}
+SAVING_NAMES = {"off": "Tắt", "saving": "Tối ưu", "max": "Siêu tiết kiệm"}
+# Polled every half second for 30 s: a first start still loads models and registries.
+POLLS, POLL_GAP = 60, 0.5
+
+# Words the user reads, gathered in one place.
+MSG_STREAM_EMPTY = "Máy chủ đóng luồng mà chưa trả câu nào."
+MSG_TURN_FAILED = "Lượt chat thất bại."
+MSG_TOKEN_HINT = "Tạo token ở dashboard: Tích hợp > Token API, rồi dán vào đây."
+MSG_NO_DIAGNOSTICS = "(token này không xem được chẩn đoán)"
+MSG_NO_PROFILES = "Chưa có hồ sơ nào. Chạy: naota login <địa-chỉ>"
+MSG_TASK_FAILED = "Không giao được việc."
+MSG_READ_FAILED = "Không đọc được file."
+MSG_NOT_INSTALLED = (
+    "Không thấy bản cài Naota trên máy này.\n"
+    "naota up chỉ khởi động Naota đã cài sẵn - nó KHÔNG chứa server bên trong.\n"
+    "Cách xử lý: đặt NAOTA_HOME trỏ tới thư mục Naota, hoặc chạy lệnh này từ trong "
+    "thư mục đó, hoặc dùng `naota login <địa-chỉ>` để nối tới một Naota đang chạy "
+    "ở nơi khác."
+)
+MSG_SLOW_START = "Bật rồi nhưng máy chủ chưa trả lời sau 30 giây. Xem log trong thư mục Naota."
 
 
-def _profile_of(args) -> dict:
+# ---------------------------------------------------------------- shared helpers
+
+
+def _fail(message) -> int:
+    r.loi(str(message))
+    return 1
+
+
+def _option(args, name) -> str:
+    return (getattr(args, name, "") or "").strip()
+
+
+def _profile(args) -> dict:
     return cfgmod.ho_so(getattr(args, "profile", "") or "")
 
 
 def _client(args) -> Client:
-    profile = _profile_of(args)
-    return Client(profile.get("url") or "", profile.get("token") or "")
+    chosen = _profile(args)
+    return Client(chosen.get("url") or "", chosen.get("token") or "")
 
 
 def _brain(args) -> str:
-    return getattr(args, "brain", "") or _profile_of(args).get("brain") or ""
+    return getattr(args, "brain", "") or _profile(args).get("brain") or ""
 
 
-def _may() -> str:
+def _hostname() -> str:
     try:
         return socket.gethostname()
     except Exception:
         return ""
 
 
-def _flag(args, name) -> str:
-    return (getattr(args, name, "") or "").strip()
-
-
-# ---------------------------------------------------------------- chat
-
-
-def hoi(args, cau: str, session: str = "") -> int:
-    """One turn. With a terminal attached it streams over SSE to show progress; into a pipe it
-    takes the plain synchronous route."""
-    client = _client(args)
-    payload = {"message": cau, "brain": _brain(args), "session": session, "host": _may()}
-    # Optional extras, sent only when asked for so a plain question stays exactly as before:
-    # `agent` runs the turn as that agent of the brain (its prompt, skills and model, in its own
-    # server session); `project` has the server attach the conversation to that project of the
-    # brain before the turn, where it then stays.
-    for key in ("agent", "project"):
-        value = _flag(args, key)
-        if value:
-            payload[key] = value
-    streaming = sys.stderr.isatty() and not getattr(args, "quiet", False)
-    if not streaming:
-        return _in_ket_qua(client.post("/chat", payload))
-    final = None
-    for packet in client.sse("/chat/stream", payload):
-        kind = packet.get("type")
-        if kind == "status":
-            r.trang_thai(packet.get("content") or "")
-        elif kind == "response":
-            final = packet
-        elif kind == "error":
-            r.loi(packet.get("content") or "")
-            return 1
-        # Mọi `type` lạ: BỎ QUA im lặng. The server adding a new packet kind is normal, and an
-        # older CLI must not break over it.
-    if final is None:
-        r.loi("Máy chủ đóng luồng mà chưa trả câu nào.")
-        return 1
-    return _in_ket_qua(final)
-
-
-def _in_ket_qua(d: dict) -> int:
-    text = d.get("text") or ""
-    if not d.get("ok", True):
-        r.loi(text or "Lượt chat thất bại.")
-        return 1
-    r.tra_loi(text)
-    for path in d.get("files") or []:
-        r.trang_thai("file: " + str(path))
-    r.duong_chay(d.get("ctx_path") or "")
-    return 0
-
-
-def chat(args) -> int:
-    """Interactive session. One session id is kept for the whole terminal session, so Naota
-    keeps the thread."""
-    sid = getattr(args, "session", "") or "t" + uuid.uuid4().hex[:8]
-    r.tieu_de("Naota - gõ câu hỏi, Ctrl+D hoặc /thoat để ra. Phiên: " + sid)
-    while True:
-        try:
-            line = input("› ").strip()
-        except (EOFError, KeyboardInterrupt):
-            sys.stderr.write("\n")
-            return 0
-        if not line:
-            continue
-        if line in _QUIT_WORDS:
-            return 0
-        try:
-            hoi(args, line, session=sid)
-        except LoiNaota as e:
-            r.loi(str(e))
-
-
-# ---------------------------------------------------------------- connecting
-
-
-def _ask_token():
-    """The token typed at the prompt, or None when input ended."""
-    r.tieu_de("Tạo token ở dashboard: Tích hợp > Token API, rồi dán vào đây.")
+def _read_line(prompt):
+    """One stripped line from the keyboard; None once input ends (Ctrl+D or Ctrl+C)."""
     try:
-        return input("Token: ").strip()
+        return input(prompt).strip()
     except (EOFError, KeyboardInterrupt):
         sys.stderr.write("\n")
         return None
 
 
+# ---------------------------------------------------------------- talking to Naota
+
+
+def _chat_payload(args, question, session) -> dict:
+    body = {"message": question, "brain": _brain(args), "session": session, "host": _hostname()}
+    # Extras ride along only when given, so an ordinary question is sent exactly as before.
+    # `agent` makes the turn run as that agent of the brain (its prompt, skills and model, in a
+    # server session of its own); `project` has the server file the conversation under that
+    # project of the brain before the turn, and it stays there afterwards.
+    for extra in ("agent", "project"):
+        if _option(args, extra):
+            body[extra] = _option(args, extra)
+    return body
+
+
+class _StreamFailure(LoiNaota):
+    """The stream ended in an `error` packet, or closed without an answer."""
+
+
+def _streamed_answer(client, body):
+    """The final `response` packet of a streamed turn; an `error` packet or none at all fails."""
+    answer = None
+    for packet in client.sse("/chat/stream", body):
+        kind = packet.get("type")
+        if kind == "error":
+            raise _StreamFailure(packet.get("content") or "")
+        if kind == "status":
+            r.trang_thai(packet.get("content") or "")
+        elif kind == "response":
+            answer = packet
+        # Mọi `type` lạ: BỎ QUA im lặng. New packet kinds from a newer server are expected,
+        # and an older CLI must keep working when it meets one.
+    if answer is None:
+        raise _StreamFailure(MSG_STREAM_EMPTY)
+    return answer
+
+
+def hoi(args, cau: str, session: str = "") -> int:
+    """Ask one question. On a terminal the turn is streamed (SSE) so progress shows; into a
+    pipe the plain synchronous endpoint is used."""
+    client = _client(args)
+    body = _chat_payload(args, cau, session)
+    if not sys.stderr.isatty() or getattr(args, "quiet", False):
+        return _show_answer(client.post("/chat", body))
+    try:
+        answer = _streamed_answer(client, body)
+    except _StreamFailure as problem:
+        # Only what the stream itself reported becomes exit 1; transport errors propagate.
+        return _fail(problem)
+    return _show_answer(answer)
+
+
+def _show_answer(reply: dict) -> int:
+    text = reply.get("text") or ""
+    if not reply.get("ok", True):
+        return _fail(text or MSG_TURN_FAILED)
+    r.tra_loi(text)
+    for attached in reply.get("files") or []:
+        r.trang_thai("file: " + str(attached))
+    r.duong_chay(reply.get("ctx_path") or "")
+    return 0
+
+
+def chat(args) -> int:
+    """Keep asking until the user leaves. One session id lasts the whole terminal session, so
+    Naota follows the thread."""
+    session = getattr(args, "session", "") or "t" + uuid.uuid4().hex[:8]
+    r.tieu_de("Naota - gõ câu hỏi, Ctrl+D hoặc /thoat để ra. Phiên: " + session)
+    while True:
+        line = _read_line("› ")
+        if line is None or line in EXIT_WORDS:
+            return 0
+        if not line:
+            continue
+        try:
+            hoi(args, line, session=session)
+        except LoiNaota as problem:
+            r.loi(str(problem))
+
+
+# ---------------------------------------------------------------- profiles and health
+
+
 def login(args) -> int:
-    url = (args.url or "").rstrip("/")
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
+    address = (args.url or "").rstrip("/")
+    if not address.startswith(("http://", "https://")):
+        address = "https://" + address
     token = args.token or ""
     if not token:
-        token = _ask_token()
+        r.tieu_de(MSG_TOKEN_HINT)
+        token = _read_line("Token: ")
         if token is None:
             return 1
-    # A real call first: a profile that never worked once is not worth saving.
-    version = Client(url, token).get("/version")
-    name = args.name or "mac-dinh"
-    cfgmod.luu(name, url, token, args.brain or "")
-    r.tieu_de(f"Đã lưu hồ sơ '{name}' -> {url} (Naota v{version.get('current', '?')})")
+    # Prove the pair works before saving it; a profile that never connected is useless.
+    about = Client(address, token).get("/version")
+    profile_name = args.name or "mac-dinh"
+    cfgmod.luu(profile_name, address, token, args.brain or "")
+    shown = about.get("current", "?")
+    r.tieu_de(f"Đã lưu hồ sơ '{profile_name}' -> {address} (Naota v{shown})")
     r.trang_thai("Cấu hình: " + str(cfgmod.DUONG_DAN))
     return 0
 
 
-def _show_diagnostics(client):
+def _print_diagnostics(client) -> None:
     report = client.get("/runtime/diagnostics", {"hours": 24, "limit": 20})
-    engine = report.get("engine_hien_tai") or {}
-    if engine.get("label"):
-        r.tieu_de("Bộ não: " + str(engine.get("label")))
-    level = _SAVING_LEVEL.get(report.get("preset"), "")
-    if level:
-        r.tieu_de("Mức tiết kiệm: " + level)
+    label = (report.get("engine_hien_tai") or {}).get("label")
+    if label:
+        r.tieu_de("Bộ não: " + str(label))
+    saving = SAVING_NAMES.get(report.get("preset"), "")
+    if saving:
+        r.tieu_de("Mức tiết kiệm: " + saving)
     measured = report.get("do_duoc") or {}
     if measured.get("du_du_lieu"):
         r.trang_thai(f"24 giờ qua giảm {measured.get('phan_tram')}% token mỗi lượt")
@@ -165,88 +202,93 @@ def _show_diagnostics(client):
 
 def status(args) -> int:
     client = _client(args)
-    version = client.get("/version")
-    r.tieu_de(f"Naota v{version.get('current', '?')} · {version.get('mode', '?')}")
-    if version.get("update_available"):
-        r.nhac(f"Có bản mới: v{version.get('latest')}")
+    about = client.get("/version")
+    r.tieu_de(f"Naota v{about.get('current', '?')} · {about.get('mode', '?')}")
+    if about.get("update_available"):
+        r.nhac(f"Có bản mới: v{about.get('latest')}")
     try:
-        _show_diagnostics(client)
+        _print_diagnostics(client)
     except LoiNaota:
-        # A token with only the `chat` scope cannot open diagnostics. Not an error, just less to say.
-        r.trang_thai("(token này không xem được chẩn đoán)")
+        # A chat-only token may not read diagnostics; that just means less to show.
+        r.trang_thai(MSG_NO_DIAGNOSTICS)
     return 0
 
 
 def profiles(args) -> int:
-    saved = cfgmod.danh_sach()
-    if not saved["profiles"]:
-        r.nhac("Chưa có hồ sơ nào. Chạy: naota login <địa-chỉ>")
+    known = cfgmod.danh_sach()
+    if not known["profiles"]:
+        r.nhac(MSG_NO_PROFILES)
         return 1
-    for name, profile in saved["profiles"].items():
-        marker = "*" if name == saved["default"] else " "
-        brain = profile.get("brain") or "(brain mặc định)"
-        r.tra_loi(f"{marker} {name}\t{profile.get('url', '')}\t{brain}")
+    for profile_name, saved in known["profiles"].items():
+        star = "*" if profile_name == known["default"] else " "
+        where = saved.get("url", "")
+        brain = saved.get("brain") or "(brain mặc định)"
+        r.tra_loi(f"{star} {profile_name}\t{where}\t{brain}")
     return 0
 
 
-# ---------------------------------------------------------------- jobs, brain, loops
+# ---------------------------------------------------------------- tasks, files, loops
 
 
 def task_add(args) -> int:
     body = {"title": args.title, "brain": _brain(args), "mode": args.mode or "suggest"}
-    reply = _client(args).post("/kanban/task", body)
-    if not reply.get("ok", True):
-        r.loi(str(reply.get("error") or "Không giao được việc."))
-        return 1
-    r.tra_loi(str(reply.get("id") or ""))
+    created = _client(args).post("/kanban/task", body)
+    if not created.get("ok", True):
+        return _fail(created.get("error") or MSG_TASK_FAILED)
+    r.tra_loi(str(created.get("id") or ""))
     r.trang_thai("Đã giao. Xem tiến độ: naota tasks")
     return 0
 
 
 def tasks(args) -> int:
     board = _client(args).get("/kanban", {"brain": _brain(args)})
-    columns = board.get("columns") or board.get("cols") or {}
-    if not isinstance(columns, dict):
-        r.tra_loi(json.dumps(board, ensure_ascii=False))
-        return 0
-    for column, jobs in columns.items():
-        for job in jobs or []:
-            r.tra_loi(f"{column}\t{job.get('id', '')}\t{job.get('title', '')}")
+    lanes = board.get("columns") or board.get("cols") or {}
+    if isinstance(lanes, dict):
+        rows = [
+            f"{lane}\t{job.get('id', '')}\t{job.get('title', '')}"
+            for lane, jobs in lanes.items()
+            for job in jobs or []
+        ]
+    else:
+        rows = [json.dumps(board, ensure_ascii=False)]
+    for row in rows:
+        r.tra_loi(row)
     return 0
 
 
+def _vault(args) -> str:
+    return _brain(args) or "brain"
+
+
 def brain_ls(args) -> int:
-    query = {"brain": _brain(args) or "brain"}
+    query = {"brain": _vault(args)}
     if args.path:
         query["path"] = args.path
     listing = _client(args).get("/files/list", query)
     if listing.get("error"):
-        r.loi(str(listing["error"]))
-        return 1
+        return _fail(listing["error"])
     for item in listing.get("items") or []:
-        mark = "d" if item.get("type") == "dir" else "-"
-        r.tra_loi(f"{mark} {item.get('name', '')}")
+        kind = "d" if item.get("type") == "dir" else "-"
+        r.tra_loi(f"{kind} {item.get('name', '')}")
     return 0
 
 
 def brain_cat(args) -> int:
-    query = {"brain": _brain(args) or "brain", "path": args.path}
-    found = _client(args).get("/files/read", query)
-    if found.get("error") or found.get("content") is None:
-        r.loi(str(found.get("error") or "Không đọc được file."))
-        return 1
-    r.tra_loi(found["content"])
+    found = _client(args).get("/files/read", {"brain": _vault(args), "path": args.path})
+    content = found.get("content")
+    if found.get("error") or content is None:
+        return _fail(found.get("error") or MSG_READ_FAILED)
+    r.tra_loi(content)
     return 0
 
 
 def loops(args) -> int:
     reply = _client(args).get("/loops", {"brain": _brain(args)})
-    rows = reply.get("loops") if isinstance(reply, dict) else reply
-    for loop in rows or []:
-        state = "on " if loop.get("enabled") else "off"
-        r.tra_loi(
-            f"{state}\t{loop.get('slug', '')}\t{loop.get('mode', '')}\t{loop.get('name', '')}"
-        )
+    listed = reply.get("loops") if isinstance(reply, dict) else reply
+    for loop in listed or []:
+        switch = "on " if loop.get("enabled") else "off"
+        slug, mode, name = (loop.get(key, "") for key in ("slug", "mode", "name"))
+        r.tra_loi(f"{switch}\t{slug}\t{mode}\t{name}")
     return 0
 
 
@@ -254,52 +296,49 @@ def loops(args) -> int:
 
 
 def _dang_chay(url: str) -> bool:
+    """Whether something answers /health at the URL with a status below 500."""
     try:
         import httpx
 
-        with httpx.Client(timeout=2) as probe:
-            return probe.get(url + "/health").status_code < 500
+        with httpx.Client(timeout=2) as http:
+            return http.get(url + "/health").status_code < 500
     except Exception:
         return False
 
 
-def _tim_naota() -> Path:
-    """Find the Naota install on this machine. Only a folder with a REAL `server/main.py` counts.
-
-    No guessing: `naota up` starting the wrong thing is the hardest kind of failure to trace.
-    """
-    places = []
+def _candidate_roots():
     if os.getenv("NAOTA_HOME"):
-        places.append(Path(os.environ["NAOTA_HOME"]))
+        yield Path(os.environ["NAOTA_HOME"])
     here = Path.cwd()
-    places.extend([here, here.parent, Path(os.path.expanduser("~")) / "naota"])
-    for place in places:
+    yield here
+    yield here.parent
+    yield Path(os.path.expanduser("~")) / "naota"
+
+
+def _tim_naota():
+    """The Naota install on this machine, or None. A folder counts only if it holds a REAL
+    `server/main.py`.
+
+    Never a guess: `naota up` launching the wrong program is the hardest failure to trace.
+    """
+    for root in _candidate_roots():
         try:
-            if (place / "server" / "main.py").is_file():
-                return place
+            if (root / "server" / "main.py").is_file():
+                return root
         except Exception:
             continue
     return None
 
 
-def _start_server(root, args) -> bool:
-    python = shutil.which("python3") or shutil.which("python") or sys.executable
+def _launch(root, args) -> bool:
+    interpreter = shutil.which("python3") or shutil.which("python") or sys.executable
     port = str(getattr(args, "port", 7777) or 7777)
+    command = [interpreter, "-m", "uvicorn", "main:app", "--app-dir", "server"]
+    command += ["--host", "127.0.0.1", "--port", port]
     r.tieu_de(f"Đang bật Naota từ {root} ...")
     try:
         subprocess.Popen(
-            [
-                python,
-                "-m",
-                "uvicorn",
-                "main:app",
-                "--app-dir",
-                "server",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                port,
-            ],
+            command,
             cwd=str(root),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -311,43 +350,42 @@ def _start_server(root, args) -> bool:
     return True
 
 
-def _wait_until_up(url) -> bool:
-    for _ in range(_START_TRIES):
+def _came_up(url) -> bool:
+    for _attempt in range(POLLS):
         if _dang_chay(url):
             return True
-        time.sleep(0.5)
+        time.sleep(POLL_GAP)
     return False
 
 
-def up(args) -> int:
-    """Start Naota on this very machine, then point the CLI at it.
+def _start_here(url, args) -> int:
+    """Launch the local install and wait for it; 0 once it answers."""
+    root = _tim_naota()
+    if not root:
+        return _fail(MSG_NOT_INSTALLED)
+    if not _launch(root, args):
+        return 1
+    if not _came_up(url):
+        return _fail(MSG_SLOW_START)
+    r.tieu_de("Naota đã sẵn sàng ở " + url)
+    return 0
 
-    Still ONE server and ONE brain; the CLI only starts it. The CLI package does NOT ship the
-    server, so this works only where Naota is already installed, and otherwise says so plainly
-    instead of pretending.
+
+def up(args) -> int:
+    """Start Naota on this machine and point the CLI at it.
+
+    There is still ONE server and ONE brain; the CLI merely starts it. The CLI package does NOT
+    ship the server, so this only works where Naota is installed, and says so plainly instead
+    of pretending otherwise.
     """
-    url = (getattr(args, "url", "") or _DEFAULT_URL).rstrip("/")
+    url = (getattr(args, "url", "") or LOCAL_URL).rstrip("/")
     if _dang_chay(url):
         r.tieu_de("Naota đã chạy sẵn ở " + url)
     else:
-        root = _tim_naota()
-        if not root:
-            r.loi(
-                "Không thấy bản cài Naota trên máy này.\n"
-                "naota up chỉ khởi động Naota đã cài sẵn - nó KHÔNG chứa server bên trong.\n"
-                "Cách xử lý: đặt NAOTA_HOME trỏ tới thư mục Naota, hoặc chạy lệnh này từ trong "
-                "thư mục đó, hoặc dùng `naota login <địa-chỉ>` để nối tới một Naota đang chạy "
-                "ở nơi khác."
-            )
-            return 1
-        if not _start_server(root, args):
-            return 1
-        if not _wait_until_up(url):
-            r.loi("Bật rồi nhưng máy chủ chưa trả lời sau 30 giây. Xem log trong thư mục Naota.")
-            return 1
-        r.tieu_de("Naota đã sẵn sàng ở " + url)
-
-    # Save a localhost profile when there is none, so next time `naota "..."` just works.
+        code = _start_here(url, args)
+        if code:
+            return code
+    # With no profile yet, remember this local one so a plain `naota "..."` works next time.
     if not cfgmod.ho_so().get("url"):
         cfgmod.luu("local", url, "", "")
         r.trang_thai("Đã lưu hồ sơ 'local'. Chạy thử: naota \"chào\"")
