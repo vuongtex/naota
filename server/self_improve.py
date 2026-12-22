@@ -269,6 +269,15 @@ def _read_verdict(text: str) -> Tuple[str, bool]:
     return f'{"✓ Đạt" if passed else "✗ Chưa đạt"}: {verdict.get("reason", "")}', not passed
 
 
+def _not_checked(trouble: str) -> str:
+    """The verify line of a round whose independent check could not run."""
+    short = ' '.join(trouble.split())[:160]
+    return localefmt.chu(
+        f'Chưa kiểm chứng được, bộ kiểm gặp lỗi: {short}',
+        f'Not verified, the check hit an error: {short}',
+    )
+
+
 def _grade_round(verify_failed: bool, failed: bool, verify_line: str, summary: str) -> None:
     """Tell the job scorecard how the round went, when one is open."""
     _score = job_scorecard.active()
@@ -1161,6 +1170,16 @@ class LoopFeature:
             turn = turn_context.bind(turn_context.make('loop'))
             try:
                 return await self._run_cycle_inner(brain, slug, loop, reason)
+            except Exception as exc:
+                # Recorded like any failed round, so it waits for its next turn and pauses after
+                # three in a row instead of starting again on every tick.
+                print(f'[loop] {slug}: {type(exc).__name__}: {exc}', file=sys.stderr)
+                summary = f'{_ERROR_PREFIX} {type(exc).__name__}: {exc}'[:200]
+                _grade_round(False, True, '', summary)
+                root = self.deps.brain_root(brain)
+                return self._close_round(
+                    brain, root, loop, reason, _today_str(), summary, '', True
+                )
             finally:
                 turn_context.reset(turn)
 
@@ -1314,10 +1333,19 @@ class LoopFeature:
         if checker is None:
             return '', False
         focus = verify_rubric.loop_focus(loop['tools_profile'], loop['goal'], loop['mode'])
-        last_final = ''
-        async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
-            if event['type'] == 'final':
-                last_final = event.get('content', '') or last_final
+        last_final, trouble = '', ''
+        # The work is done by now. A checker that breaks must not escape: the round would go
+        # unrecorded, stay the most overdue one and do its work again on every tick.
+        try:
+            async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
+                if event['type'] == 'final':
+                    last_final = event.get('content', '') or last_final
+                elif event['type'] == 'error':
+                    trouble = str(event.get('content', ''))
+        except Exception as exc:
+            trouble = f'{type(exc).__name__}: {exc}'
+        if trouble and not last_final:
+            return _not_checked(trouble), False
         return _read_verdict(last_final)
 
     def _close_round(
