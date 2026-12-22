@@ -273,7 +273,7 @@ The pages fall into **6 groups** on the left side of the screen. The less common
 | Group | Pages in it | Read more |
 |---|---|---|
 | **Brain** | Brain map, Chat, Files, Self-learning | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
-| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
 | **Work** | Tasks, Office | [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
 | **Connections** | Connections, Naota Store, Admin channels | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
 | **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) · [Login vault](docs/en/33-login-vault.md) |

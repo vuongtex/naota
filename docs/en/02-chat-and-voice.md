@@ -510,7 +510,7 @@ These cards are drawn from data inside the answer, so they appear again when you
 
 ## Naota remembers earlier conversations
 
-Start a new chat that refers to an old one ("carry on with the fish sauce landing page from last time"), and Naota searches your other chats in this brain and adds up to 3 short extracts to the question for context. Only the owner's chats are searched (the main chat, chats with partners, Naota Core); team chats, chatbots and customer conversations are never used. The extracts are not saved in the chat history. To switch this off, set `recall.enabled` to `false` in the settings.
+Start a new chat that refers to an old one ("carry on with the fish sauce landing page from last time"), and Naota searches your other chats in this brain and adds up to 3 short extracts to the question for context. Only the owner's chats are searched (the main chat, chats with assistants, Naota Core); team chats, chatbots and customer conversations are never used. The extracts are not saved in the chat history. To switch this off, set `recall.enabled` to `false` in the settings.
 
 ## Voice notes
 

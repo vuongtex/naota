@@ -400,7 +400,7 @@ There are three places to set a model, and people often ask which one wins. The 
 | Where you are | The model that actually runs |
 |---|---|
 | Normal chat on the dashboard or Telegram | The MAIN card of the Usage order, dropping to Fallback 1, 2... when it is out of quota (or the model fixed for that web session, or for exactly the Telegram chat where you typed `/model`) |
-| Chatting with an assistant on the Partners page | That assistant's model; if left on **Default**, the main model |
+| Chatting with an assistant on the Assistants page | That assistant's model; if left on **Default**, the main model |
 | A **Chatbot** answering customers | The model of the assistant the bot points to; if left on **Default**, the main model |
 | A step in a workflow | The model of the assistant at that step; if left on **Default**, the **background model** |
 | Loops, Kanban work, reminders, self-learning, reading in sources | The background model |

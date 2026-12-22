@@ -7,7 +7,7 @@ This page is about building AI helpers that each have one speciality (Agents) an
 ## Agents and Workflows in short
 
 - **An Agent** is like an AI staff member with a set job. Every agent has a name, a description of its role, detailed working instructions (the system prompt), the skills it is allowed to use, a **model it runs on**, and a **memory of its own** that grows over time. The model can come from **any provider you have connected** on the Models page: Claude (Claude Code), ChatGPT (Codex), Grok Build CLI, Antigravity CLI, OpenRouter, Anthropic API, OpenAI, Google Gemini, Groq. The list is built from the providers you have connected, so each new connection adds more choices. Every provider can read and write vault files and use MCP; Claude Code and Codex can also run shell commands and browse the web. If the chosen provider fails while running, Naota switches to another brain instead of leaving the agent without an answer. (Ollama cannot run agents yet, so it is not in the list.) The model you give an agent IS the one used when the workflow runs.
-  - Safety note: when a workflow runs **by itself in the background** (the Kanban dispatcher, in the restricted file-tool mode), the agent runs on Claude Code so that the safe tool limits hold, even if you chose another provider. The model you chose is used when you message the agent on the **Partners** page.
+  - Safety note: when a workflow runs **by itself in the background** (the Kanban dispatcher, in the restricted file-tool mode), the agent runs on Claude Code so that the safe tool limits hold, even if you chose another provider. The model you chose is used when you message the agent on the **Assistants** page.
   - The one exception is an agent set to **ChatGPT**: its restricted background step really does run on ChatGPT (Codex). It can only call the tools that step allows, through Naota Hub and at the job's permission level; shell commands, the web, sub-agents and apps outside the Hub are switched off, and file writes go through the Hub. If Codex is not installed or the restricted setup cannot be built, that step runs on Claude Code as before.
   - An agent set to **Ollama** (local or Ollama Cloud) works the same way: its restricted background step runs on Ollama with only the tools the step allows and no shell. If Ollama is not set up or cannot be reached, the step fails with a clear error instead of quietly moving to Claude Code.
 - **A Workflow** is a chain of steps, and each step gives one task to one agent. A step's result can be passed on to the next. You can add a **checking step**: a second agent acting as reviewer, which starts by assuming the result is wrong until shown otherwise; if the check fails, the workflow tries again a few times.
@@ -17,10 +17,10 @@ See also: choosing an agent's model in [Models and engines](10-models-and-engine
 
 ## Where to find it
 
-In the dashboard sidebar (port 7777 unless you changed it), open **Capabilities > Partners**. The page has two tabs, **Agents | Workflows**. Skills stay in the Capabilities group; Plugins are in the Advanced group.
+In the dashboard sidebar (port 7777 unless you changed it), open **Capabilities > Assistants**. The page has two tabs, **Agents | Workflows**. Skills stay in the Capabilities group; Plugins are in the Advanced group.
 
-- On the left: pick a tab, search or filter by tag (on the Workflows tab, by group), then choose a partner. The ones you used recently come first.
-- In the middle: chat with the partner you chose.
+- On the left: pick a tab, search or filter by tag (on the Workflows tab, by group), then choose an assistant. The ones you used recently come first.
+- In the middle: chat with the assistant you chose.
 - On the right: the agent's settings and conversations, or the workflow's progress and run history.
 
 On a narrow screen, the list and details buttons open the side drawers. Switching brains also switches the lists and conversations.
@@ -32,7 +32,7 @@ On a narrow screen, the list and details buttons open the side drawers. Switchin
 3. Change its name, role, instructions, skills or model on the right and press **Save changes** (or Ctrl+S). The save bar stays at the bottom of the form: it shows "Unsaved changes" with a yellow dot while something is not saved yet, and "Saved" afterwards.
 4. The new conversation button starts a separate chat with the same agent. An agent can have several conversations; open a recent one on the right to carry on.
 
-Partner conversations are kept apart from Naota's main chat history. Going back to a partner opens its latest conversation.
+Assistant conversations are kept apart from Naota's main chat history. Going back to an assistant opens its latest conversation.
 
 **The model Naota Core uses**: unless you change it, Naota Core uses the main model, so changing the main model changes Core as well. Choosing another model in the model bar of any Naota Core chat fixes it for **all of Naota Core**: every Core chat, new reports included, uses it until you change it again. Choose **Follow the main chat's model** in the list to undo that.
 
@@ -74,10 +74,10 @@ Only **you** can ask for this: in your own chat, or through a Kanban job or remi
 
 ### Unread messages and muting
 
-The partner list behaves like a list of messages:
+The assistant list behaves like a list of messages:
 
-- A partner with a new message (you wrote, the partner replied, or a background job reported into its chat) **moves to the top**. Naota Core and **Pinned** partners still stay first.
-- A partner card shows how many messages are **unread** in the bottom corner, next to the time. Opening that partner's chat clears it, in every open tab.
+- An assistant with a new message (you wrote, the assistant replied, or a background job reported into its chat) **moves to the top**. Naota Core and **Pinned** assistants still stay first.
+- An assistant card shows how many messages are **unread** in the bottom corner, next to the time. Opening that assistant's chat clears it, in every open tab.
 - The **⋮** button on each card has **Mute notifications**, with **For 1 hour**, **For 4 hours**, **Until 8:00 AM** or **Until turned back on**. A muted card shows a crossed-out bell and a grey unread number. Messages still arrive in the chat and the bell, only without a sound or a push. Press **Unmute notifications** to switch them back on.
 
 ## Making, finding and Naota Store
@@ -99,7 +99,7 @@ A tag is **not** a chat group: tagging an agent does not add it to any group cha
 
 ## Making an Agent with the form
 
-1. Open **Partners > Agents**.
+1. Open **Assistants > Agents**.
 2. Press the button at the bottom left to make an agent. An editor opens on the right.
 3. Fill it in:
 
@@ -163,7 +163,7 @@ To be clear: this memory belongs to **one agent**. Naota's shared memory about y
 
 Make at least one agent on the **Agents** tab before making a workflow.
 
-1. Open **Partners > Workflows**.
+1. Open **Assistants > Workflows**.
 2. Press the button at the bottom left to make a workflow.
 3. Fill in:
    - **Name**: the workflow's name. Must be filled in.
@@ -205,13 +205,13 @@ Pick a workflow in the left column. The right column shows its steps and the **E
 
 ## Running a workflow
 
-1. Open **Partners > Workflows** and pick a workflow on the left.
+1. Open **Assistants > Workflows** and pick a workflow on the left.
 2. Send a request in the chat. Every message starts one run, and its text becomes `{{input}}`.
 3. Watch the steps move along on the right. A step with verification may try again, using the reviewer's comments, up to the retry limit you set.
 4. If your approval is needed, read the request and use the approval button on the right to carry on. Errors and waiting states also show up in the chat.
 5. The final result arrives in the chat. Your next message in the same conversation includes that result, so you can ask for changes, such as "Keep the main points but make it shorter".
 
-**Run history** on the right lists recent runs. Pick one to see its details and to reopen its conversation when it has one. Workflows you ran recently move to the top of the list. In Naota's main chat you can also ask "How did the latest workflow run go?" to look up saved runs from Partners and Kanban.
+**Run history** on the right lists recent runs. Pick one to see its details and to reopen its conversation when it has one. Workflows you ran recently move to the top of the list. In Naota's main chat you can also ask "How did the latest workflow run go?" to look up saved runs from Assistants and Kanban.
 
 Each step still writes to its agent's log in `memory/agents/<slug>/runs/`. If the connection drops, look at the run history before sending the request again, so it does not run twice.
 
@@ -223,7 +223,7 @@ You do not have to use the form. In the chat with Naota (see [Chat and voice](02
 - "Create a workflow that researches then writes an article."
 - "Add an editing step to workflow X."
 
-Naota then writes the right .md file into the vault, gives it a slug without accents, tags the agent or files the workflow in a group (it reads the tags and groups the brain already uses and picks the closest), gives it suitable skills from those that exist, and if a workflow needs an agent that does not exist yet, makes that agent first. Then it tells you briefly which files it made or changed. Go back to the Partners page and they are there; there is nothing else to do.
+Naota then writes the right .md file into the vault, gives it a slug without accents, tags the agent or files the workflow in a group (it reads the tags and groups the brain already uses and picks the closest), gives it suitable skills from those that exist, and if a workflow needs an agent that does not exist yet, makes that agent first. Then it tells you briefly which files it made or changed. Go back to the Assistants page and they are there; there is nothing else to do.
 
 This is useful when you can say what you want but do not feel like filling in forms, or when you want to change several steps in one go.
 
@@ -240,7 +240,7 @@ As they are text files, you can open them in the [File manager](05-file-manager.
 
 You can change them by hand too. For an agent, write `tags: [Marketing, Writing]`; once `tags` is there (even `tags: []`), Naota reads only that. An old agent file with just `group: Marketing` is still read as a single Marketing tag; the first save adds `tags` and keeps `group` as the first tag so an older Naota can still read it. Workflows and skills use `group`; without it they go into "Chung".
 
-Change a file and save it, and the Partners page shows the new content the next time it loads.
+Change a file and save it, and the Assistants page shows the new content the next time it loads.
 
 ## Useful habits
 
@@ -264,11 +264,11 @@ Note: an exported package only holds the definition files. **An agent's memory a
 
 ## Sharing a whole Team
 
-On the Teams page, a team's **⋯** menu has **Share team**. It downloads one `.team.naota.zip` file with the team's partners, their skills, the leader and the pinned messages (as shared instructions). The file contains **no** chat history, keys, passwords, models or Auto switches; text that looks like an API key, a bot token or a `password: ...` line is replaced with `[REDACTED]` before it is written.
+On the Teams page, a team's **⋯** menu has **Share team**. It downloads one `.team.naota.zip` file with the team's assistants, their skills, the leader and the pinned messages (as shared instructions). The file contains **no** chat history, keys, passwords, models or Auto switches; text that looks like an API key, a bot token or a `password: ...` line is replaced with `[REDACTED]` before it is written.
 
-Whoever receives it presses **Import team** at the top of the team list, chooses the file, sees which partners and how many skills will be added, and confirms. If the brain already has a partner with the same name, the receiver's own version is kept; models and Auto are for the receiver to choose afterwards. An older Naota can still open the file with the Import button on the Partners page (it then adds the partners without building the team).
+Whoever receives it presses **Import team** at the top of the team list, chooses the file, sees which assistants and how many skills will be added, and confirms. If the brain already has an assistant with the same name, the receiver's own version is kept; models and Auto are for the receiver to choose afterwards. An older Naota can still open the file with the Import button on the Assistants page (it then adds the assistants without building the team).
 
-Every chat turn that makes, changes or removes a schedule, loop, partner, workflow or skill also leaves a small line under the answer ("Created schedule: ..."). New items get an **Undo** button: it cancels the schedule, or deletes the loop, partner, workflow or skill that was just made.
+Every chat turn that makes, changes or removes a schedule, loop, assistant, workflow or skill also leaves a small line under the answer ("Created schedule: ..."). New items get an **Undo** button: it cancels the schedule, or deletes the loop, assistant, workflow or skill that was just made.
 
 ## When a Team waits for your approval
 
@@ -333,9 +333,9 @@ Only the owner (or background work the owner set up) can hand a Team a job. Cust
 ## Quick actions and fixing problems
 
 - **Make one:** pick a tab and use the button at the bottom left, or open **Naota Store**.
-- **New conversation:** starts a separate session with the chosen partner.
-- **Edit / Export / Delete:** in the chosen partner's right column.
-- **The list is empty:** check which brain is chosen, the search and the tag (or group) filter, then make a partner if you need one.
+- **New conversation:** starts a separate session with the chosen assistant.
+- **Edit / Export / Delete:** in the chosen assistant's right column.
+- **The list is empty:** check which brain is chosen, the search and the tag (or group) filter, then make an assistant if you need one.
 - **Settings or history are missing:** use the details button above the chat to open the right column, especially on a narrow screen.
 - **A workflow's agent is missing:** make that agent first, then choose it in the step editor.
 - **The connection dropped or a run failed:** read the chat message and the run history before sending the request again.
