@@ -173,11 +173,14 @@ def _lam_sach(m: dict) -> dict:
 
 
 def _doc_cache() -> dict:
+    """The kept catalog of the store in Settings; {} when there is none, or it is another store's."""
     try:
         data = json.loads(CACHE.read_text(encoding='utf-8'))
     except Exception:
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict) or data.get('url', '') not in ('', url_kho()):
+        return {}
+    return data
 
 
 def _write_cache(data: dict) -> None:

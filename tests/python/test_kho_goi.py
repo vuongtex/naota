@@ -253,7 +253,21 @@ def fresh_catalog():
     check('có ghi cache xuống đĩa', packs_store.CACHE.is_file())
 
 
+def another_store_address():
+    """A list fetched from one store never stands in for another, fresh or with the network down."""
+    saved_address = packs_store.url_kho
+    packs_store.url_kho = lambda: 'https://another-store.example/index.json'
+    packs_fetch.tai = fake_download(error=RuntimeError('mat mang'))
+    try:
+        other = fetch_store()
+        check('đổi địa chỉ kho thì không đưa danh sách của kho cũ', not other['packs'])
+        check('và nói rõ là chưa tải được', other['ok'] is False and bool(other.get('error')))
+    finally:
+        packs_store.url_kho = saved_address
+
+
 def cache_fallbacks():
+    another_store_address()
     # While the cache is still fresh the network is NOT called again.
     packs_fetch.tai = fake_download(error=RuntimeError('khong duoc goi'))
     cached = fetch_store()
