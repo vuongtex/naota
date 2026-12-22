@@ -10,11 +10,11 @@ Only the owner gets it (it is in `mcp_hub.OWNER_ONLY_TOOLS`), so customer bots n
 
 from __future__ import annotations
 
-import asyncio
+from asyncio import to_thread
 
 import job_tune
 
-_LEVELS = ["save", "balanced", "sure"]
+_LEVELS = ("save", "balanced", "sure")
 
 _ABOUT = (
     "Điều chỉnh cách các việc nền (tự học, nhắc hẹn, loop, Kanban) tự chọn model, theo đúng lời "
@@ -39,30 +39,32 @@ _ABOUT = (
     "người dùng nói về việc nền, không dùng cho câu trả lời trong chat."
 )
 
+# Free-text arguments and the hint each one carries for the engine.
+_TEXT_ARGS = {
+    "job": "tên việc theo cách người dùng gọi, hoặc mã việc lấy từ op=status",
+    "note": "điều người dùng khen hoặc chê",
+    "text": "một câu ngắn về cách tự học",
+    "knob": "tên núm, ví dụ learn.min_turns hay tools.pin_limit",
+    "id": "mã thay đổi muốn trả lại, ví dụ 7 hay k12",
+}
 
-def _params():
-    """JSON schema of the tool's arguments; `op` lists exactly what job_tune accepts."""
-    return {
-        "type": "object",
-        "properties": {
-            "op": {"type": "string", "enum": list(job_tune.OPS)},
-            "level": {"type": "string", "enum": list(_LEVELS)},
-            "job": {
-                "type": "string",
-                "description": "tên việc theo cách người dùng gọi, hoặc mã việc lấy từ op=status",
-            },
-            "good": {"type": "boolean"},
-            "note": {"type": "string", "description": "điều người dùng khen hoặc chê"},
-            "text": {"type": "string", "description": "một câu ngắn về cách tự học"},
-            "knob": {
-                "type": "string",
-                "description": "tên núm, ví dụ learn.min_turns hay tools.pin_limit",
-            },
-            "value": {"type": "integer"},
-            "id": {"type": "string", "description": "mã thay đổi muốn trả lại, ví dụ 7 hay k12"},
-        },
-        "required": ["op"],
+
+def _params() -> dict:
+    """Argument schema. `op` offers exactly the operations job_tune knows."""
+    props = {
+        "op": {"type": "string", "enum": [*job_tune.OPS]},
+        "level": {"type": "string", "enum": [*_LEVELS]},
+        "good": {"type": "boolean"},
+        "value": {"type": "integer"},
     }
+    for key, hint in _TEXT_ARGS.items():
+        props[key] = {"type": "string", "description": hint}
+    return {"type": "object", "properties": props, "required": ["op"]}
+
+
+async def _run(args, ctx) -> str:
+    vault = getattr(ctx, "vault_root", "") or ""
+    return await to_thread(job_tune.run, args or {}, vault)
 
 
 def register(ctx):
@@ -74,8 +76,3 @@ def register(ctx):
         min_mode="safe",
         emoji="🎚️",
     )
-
-
-async def _run(args, ctx) -> str:
-    vault = getattr(ctx, "vault_root", "") or ""
-    return await asyncio.to_thread(job_tune.run, args or {}, vault)

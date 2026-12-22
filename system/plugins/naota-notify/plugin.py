@@ -17,99 +17,100 @@ Operations:
 from __future__ import annotations
 
 try:
-    import notify_policy as NP
     import inbox
-except Exception:  # loaded outside the server process
-    NP = None
-    inbox = None
+    import notify_policy as NP
+except Exception:  # imported by a test or a tool outside the server: no policy store here
+    inbox = NP = None
 
-_BY_OWNER = "Bạn nói trong chat."
+OPS = ("status", "set", "mute", "unmute", "undo")
+MODES = ("all", "important", "urgent", "off")
+
+_OWNER = {"set_by": "owner", "reason": "Bạn nói trong chat."}
 _SETTER_NOTE = {"core": " (Naota Core chỉnh)", "owner": " (bạn chọn)"}
 
 
-def _group(text: str) -> str:
-    """The group key from a key or a shown name (Vietnamese or English, any letter case)."""
-    wanted = " ".join(str(text or "").lower().split())
-    if wanted in NP.GROUPS:
+def _squash(value) -> str:
+    return " ".join(str(value or "").lower().split())
+
+
+def _group(text) -> str:
+    """Group key for a key or a shown name, Vietnamese or English, any case, or '' if none."""
+    wanted = _squash(text)
+    if not wanted or wanted in NP.GROUPS:
         return wanted
-    if not wanted:
-        return ""
-    for key, (vi, en) in NP.GROUP_NAMES.items():
-        names = (vi.lower(), en.lower())
-        if wanted in names or any(wanted in name for name in names):
+    for key, shown in NP.GROUP_NAMES.items():
+        if any(wanted in name.lower() for name in shown):
             return key
     return ""
 
 
-def _status() -> str:
+def _rule_line(rule: dict) -> str:
+    effect = "lọc" if rule.get("rule") == "mute" else "luôn báo"
+    return f"- {rule.get('label') or rule['sig']} ({NP.group_name(rule['group'])}): {effect}"
+
+
+def _change_line(change: dict) -> str:
+    flag = " (đã hoàn tác)" if change.get("undone") else ""
+    return f"- {change['id']}{flag}: {NP.describe(change)}"
+
+
+def _status(_args=None) -> str:
     snap = NP.status(10)
-    lines = ["Chế độ từng nhóm (mặc định: " + NP.mode_name(snap["default"]) + "):"]
-    for grp in snap["groups"]:
-        who = _SETTER_NOTE.get(grp["set_by"], "")
-        lines.append(f"- {grp['name']} [{grp['group']}]: {NP.mode_name(grp['mode'])}{who}")
+    out = [f"Chế độ từng nhóm (mặc định: {NP.mode_name(snap['default'])}):"]
+    out += [
+        f"- {g['name']} [{g['group']}]: {NP.mode_name(g['mode'])}{_SETTER_NOTE.get(g['set_by'], '')}"
+        for g in snap["groups"]
+    ]
     if snap["rules"]:
-        lines.append("Loại tin có luật riêng:")
-        for rule in snap["rules"][:20]:
-            effect = "lọc" if rule.get("rule") == "mute" else "luôn báo"
-            title = rule.get("label") or rule["sig"]
-            lines.append(f"- {title} ({NP.group_name(rule['group'])}): {effect}")
+        out.append("Loại tin có luật riêng:")
+        out += [_rule_line(rule) for rule in snap["rules"][:20]]
     if snap["changes"]:
-        lines.append("Thay đổi gần đây (mã để hoàn tác):")
-        for change in snap["changes"][:10]:
-            undone = " (đã hoàn tác)" if change.get("undone") else ""
-            lines.append(f"- {change['id']}{undone}: {NP.describe(change)}")
-    return "\n".join(lines)
+        out.append("Thay đổi gần đây (mã để hoàn tác):")
+        out += [_change_line(change) for change in snap["changes"][:10]]
+    return "\n".join(out)
+
+
+def _signature_of(item: dict, field: str = "title") -> str:
+    return NP.signature(item.get(field) or "")
 
 
 def _find_item(text: str):
-    """The newest notification whose title matches `text` (by signature, numbers and ids aside)."""
+    """Newest bell notification matching `text` by signature (numbers and ids ignored)."""
     needle = NP.signature(text)
-    if not needle:
-        return None
-    for item in inbox.danh_sach(300):
-        sig = item.get("sig") or NP.signature(item.get("title") or "")
-        if needle in sig or needle in NP.signature(item.get("body") or ""):
-            return item
+    if needle:
+        for item in inbox.danh_sach(300):
+            own = item.get("sig") or _signature_of(item)
+            if needle in own or needle in _signature_of(item, "body"):
+                return item
     return None
 
 
-def _set(a) -> str:
-    key = _group(a.get("group"))
-    mode = str(a.get("mode") or "").strip().lower()
+def _set(args: dict) -> str:
+    key = _group(args.get("group"))
     if not key:
-        known = ", ".join(f"{k} ({NP.group_name(k)})" for k in NP.GROUPS)
-        return "ERROR: không rõ nhóm. Nhóm có: " + known
+        names = ", ".join(f"{k} ({NP.group_name(k)})" for k in NP.GROUPS)
+        return "ERROR: không rõ nhóm. Nhóm có: " + names
+    mode = _squash(args.get("mode"))
     if mode not in NP.MODES:
         return "ERROR: mode phải là all, important, urgent hoặc off."
-    change = NP.set_mode(key, mode, set_by="owner", reason=_BY_OWNER)
-    name, mode_name = NP.group_name(key), NP.mode_name(mode)
-    if change:
-        return f"Đã đặt nhóm {name}: {mode_name}. Mã hoàn tác: {change['id']}."
-    return f"Nhóm {name} đã ở chế độ {mode_name}."
+    label, mode_label = NP.group_name(key), NP.mode_name(mode)
+    change = NP.set_mode(key, mode, **_OWNER)
+    if not change:
+        return f"Nhóm {label} đã ở chế độ {mode_label}."
+    return f"Đã đặt nhóm {label}: {mode_label}. Mã hoàn tác: {change['id']}."
 
 
-def _unmute(text) -> str:
-    rules = NP.find_rules(text)
-    if not rules:
-        return f'Không có luật riêng nào khớp "{text}".'
-    changed = [
-        NP.set_rule(
-            rule["group"],
-            rule["sig"],
-            None,
-            set_by="owner",
-            label=rule.get("label") or "",
-            reason=_BY_OWNER,
-        )
-        for rule in rules
-    ]
-    if not any(changed):
-        return "Không có gì để đổi."
-    titles = "; ".join(rule.get("label") or rule["sig"] for rule in rules)
-    return "Đã bỏ luật riêng cho: " + titles + ". Các loại tin này giờ theo chế độ của nhóm."
+def _text_arg(args: dict):
+    text = str(args.get("text") or "").strip()
+    if text:
+        return text, None
+    return "", "ERROR: thiếu text - một đoạn chữ trong tiêu đề của loại thông báo cần đổi."
 
 
-def _mute(text) -> str:
+def _mute(args: dict) -> str:
+    text, problem = _text_arg(args)
+    if problem:
+        return problem
     item = _find_item(text)
     if item is None:
         return (
@@ -119,9 +120,9 @@ def _mute(text) -> str:
     key = item.get("group")
     if key not in NP.GROUPS:
         key = NP.group_of(source=item.get("source") or "", kind=item.get("kind") or "")
-    sig = item.get("sig") or NP.signature(item.get("title") or "")
     title = item.get("title")
-    change = NP.set_rule(key, sig, "mute", set_by="owner", label=title or sig, reason=_BY_OWNER)
+    sig = item.get("sig") or _signature_of(item)
+    change = NP.set_rule(key, sig, "mute", label=title or sig, **_OWNER)
     if not change:
         return f'Các thông báo kiểu "{title}" đã đang bị lọc.'
     return (
@@ -130,30 +131,41 @@ def _mute(text) -> str:
     )
 
 
-def _undo(a) -> str:
-    change = NP.undo(str(a.get("id") or "").strip())
-    if not change:
-        return "ERROR: không thấy thay đổi nào mang mã này (xem op=status)."
-    return "Đã hoàn tác: " + NP.describe(change, hint=False)
+def _unmute(args: dict) -> str:
+    text, problem = _text_arg(args)
+    if problem:
+        return problem
+    rules = NP.find_rules(text)
+    if not rules:
+        return f'Không có luật riêng nào khớp "{text}".'
+    results = [
+        NP.set_rule(rule["group"], rule["sig"], None, label=rule.get("label") or "", **_OWNER)
+        for rule in rules
+    ]
+    if not any(results):
+        return "Không có gì để đổi."
+    names = "; ".join(rule.get("label") or rule["sig"] for rule in rules)
+    return f"Đã bỏ luật riêng cho: {names}. Các loại tin này giờ theo chế độ của nhóm."
+
+
+def _undo(args: dict) -> str:
+    change = NP.undo(str(args.get("id") or "").strip())
+    if change:
+        return "Đã hoàn tác: " + NP.describe(change, hint=False)
+    return "ERROR: không thấy thay đổi nào mang mã này (xem op=status)."
+
+
+_HANDLERS = {"status": _status, "set": _set, "mute": _mute, "unmute": _unmute, "undo": _undo}
 
 
 def _chay(args, ctx) -> str:
     if NP is None:
         return "ERROR: chỉ huy thông báo chưa sẵn sàng trên máy chủ này."
-    a = args or {}
-    op = str(a.get("op") or "").strip().lower()
-    if op == "status":
-        return _status()
-    if op == "set":
-        return _set(a)
-    if op in ("mute", "unmute"):
-        text = str(a.get("text") or "").strip()
-        if not text:
-            return "ERROR: thiếu text - một đoạn chữ trong tiêu đề của loại thông báo cần đổi."
-        return _unmute(text) if op == "unmute" else _mute(text)
-    if op == "undo":
-        return _undo(a)
-    return "ERROR: op phải là status, set, mute, unmute hoặc undo."
+    given = args or {}
+    handler = _HANDLERS.get(_squash(given.get("op")))
+    if handler is None:
+        return "ERROR: op phải là status, set, mute, unmute hoặc undo."
+    return handler(given)
 
 
 _ABOUT = (
@@ -170,28 +182,29 @@ _ABOUT = (
 )
 
 
+def _params() -> dict:
+    def text(hint):
+        return {"type": "string", "description": hint}
+
+    return {
+        "type": "object",
+        "properties": {
+            "op": {"type": "string", "enum": [*OPS]},
+            "group": text("Nhóm (op=set): khoá hoặc tên đang hiện, ví dụ connection, Kết nối"),
+            "mode": {"type": "string", "enum": [*MODES]},
+            "text": text("Chữ có trong tiêu đề của loại thông báo (op=mute/unmute)"),
+            "id": text("Mã của thay đổi (op=undo)"),
+        },
+        "required": ["op"],
+    }
+
+
 def register(ctx):
     ctx.register_tool(
         "naota_notify",
         _ABOUT,
         _chay,
-        schema={
-            "type": "object",
-            "properties": {
-                "op": {"type": "string", "enum": ["status", "set", "mute", "unmute", "undo"]},
-                "group": {
-                    "type": "string",
-                    "description": "Nhóm (op=set): khoá hoặc tên đang hiện, ví dụ connection, Kết nối",
-                },
-                "mode": {"type": "string", "enum": ["all", "important", "urgent", "off"]},
-                "text": {
-                    "type": "string",
-                    "description": "Chữ có trong tiêu đề của loại thông báo (op=mute/unmute)",
-                },
-                "id": {"type": "string", "description": "Mã của thay đổi (op=undo)"},
-            },
-            "required": ["op"],
-        },
+        schema=_params(),
         min_mode="safe",
         emoji="🔔",
     )

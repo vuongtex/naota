@@ -10,7 +10,7 @@ Only the owner gets it (it is in `mcp_hub.OWNER_ONLY_TOOLS`), so customer bots n
 
 from __future__ import annotations
 
-import asyncio
+from asyncio import to_thread
 
 import project_context
 
@@ -27,7 +27,7 @@ _ABOUT = (
     "op=note_edit {id, text} và op=note_remove {id}: sửa hoặc xoá một ghi chú theo mã. "
     "op=add_file {path, description}: gắn một file hay thư mục trong brain, hoặc file người "
     "dùng vừa thả vào chat (tool tự chép nó vào brain), kèm một dòng nói file chứa gì. "
-    "op=add_link {url, label, description}: gắn một link. "
+    "op=add_link {url, label, description}: gắn một đường link, có tên gợi nhớ và mô tả. "
     "op=describe {path | url, description}: thêm hoặc đổi mô tả của tài liệu đã gắn. "
     "op=remove_file {path} và op=remove_link {url}: gỡ tài liệu ra (file vẫn nằm trong brain), "
     "chỉ làm khi người dùng bảo. "
@@ -48,36 +48,44 @@ _ABOUT = (
 )
 
 
-def _text(description):
-    return {"type": "string", "description": description}
+_NOTE_KINDS = ("fact", "decision", "term")
+_SOURCES = ("naota", "owner")
+
+# Free-text arguments, each with the hint the engine reads.
+_TEXT_ARGS = {
+    "project": "id hay tên project; bỏ trống là theo cuộc chat này",
+    "agent": "slug hay tên trợ lý (cộng sự) có tài liệu cần đổi",
+    "team": "mã hay tên nhóm có tài liệu cần đổi",
+    "text": "nội dung ghi chú, hoặc toàn bộ hướng dẫn mới",
+    "id": "mã ghi chú (lấy ở op=get)",
+    "path": "đường dẫn tới file hay thư mục",
+    "url": "địa chỉ link cần gắn, gỡ hay mô tả",
+    "label": "tên dễ nhớ cho link",
+    "description": "một dòng nói tài liệu này chứa gì",
+    "session_id": "mã cuộc chat (op=assign_chat); bỏ trống là cuộc này",
+}
 
 
-def _params():
-    """JSON schema of the tool's arguments; `op` lists exactly what project_context accepts."""
-    props = {
-        "op": {"type": "string", "enum": list(project_context.OPS)},
-        "project": _text("id hay tên project; bỏ trống là theo cuộc chat này"),
-        "agent": _text("slug hay tên trợ lý (cộng sự) có tài liệu cần đổi"),
-        "team": _text("mã hay tên nhóm có tài liệu cần đổi"),
-        "text": _text("nội dung ghi chú, hoặc toàn bộ hướng dẫn mới"),
-        "kind": {"type": "string", "enum": ["fact", "decision", "term"]},
-        "id": _text("mã ghi chú (lấy ở op=get)"),
-        "path": _text("đường dẫn tới file hay thư mục"),
-        "url": {"type": "string"},
-        "label": _text("tên dễ nhớ cho link"),
-        "description": _text("một dòng nói tài liệu này chứa gì"),
-        "source": {"type": "string", "enum": ["naota", "owner"]},
-        "session_id": _text("mã cuộc chat (op=assign_chat); bỏ trống là cuộc này"),
-        "force": {
-            "type": "boolean",
-            "description": "chuyển cả cuộc đang ở project khác (khi người dùng bảo rõ)",
-        },
-        "limit": {
-            "type": "integer",
-            "description": "số gợi ý nhiều nhất (op=suggest_chats), mặc định 20",
-        },
+def _params() -> dict:
+    """Argument schema. `op` offers exactly the operations project_context runs."""
+    props = {key: {"type": "string", "description": hint} for key, hint in _TEXT_ARGS.items()}
+    props["op"] = {"type": "string", "enum": [*project_context.OPS]}
+    props["kind"] = {"type": "string", "enum": [*_NOTE_KINDS]}
+    props["source"] = {"type": "string", "enum": [*_SOURCES]}
+    props["force"] = {
+        "type": "boolean",
+        "description": "chuyển cả cuộc đang ở project khác (khi người dùng bảo rõ)",
+    }
+    props["limit"] = {
+        "type": "integer",
+        "description": "số gợi ý nhiều nhất (op=suggest_chats), mặc định 20",
     }
     return {"type": "object", "properties": props, "required": ["op"]}
+
+
+async def _run(args, ctx) -> str:
+    vault = getattr(ctx, "vault_root", "") or ""
+    return await to_thread(project_context.run, args or {}, vault)
 
 
 def register(ctx):
@@ -89,8 +97,3 @@ def register(ctx):
         min_mode="safe",
         emoji="📁",
     )
-
-
-async def _run(args, ctx) -> str:
-    vault = getattr(ctx, "vault_root", "") or ""
-    return await asyncio.to_thread(project_context.run, args or {}, vault)
