@@ -2992,7 +2992,7 @@ class TeamRunner:
         live = self.teams.active_authority(team_id)
         name = op.get('op')
         if not live or live['leader_key'] != leader_key:
-            return _skip_op(notes, f"Lệnh '{name}' cần Toàn quyền, đã bỏ")
+            return _skip_op(notes, f"Lệnh '{name}' cần quyền tự quyết, đã bỏ")
         if authority_pin is not _UNPINNED and live['id'] != authority_pin:
             return _skip_op(
                 notes,
@@ -3169,7 +3169,7 @@ class TeamRunner:
         if not self._within(value, (ctx['grant'].get('ceilings') or {}).get(cap)):
             raise TeamError(f'trần {cap} vượt trần trần chủ đặt')
         if not self.teams.update_authority_caps(ctx['auth']['id'], {cap: value}, ctx['by']):
-            raise TeamError('Toàn quyền vừa bị thu hồi')
+            raise TeamError('Quyền tự quyết vừa bị thu hồi')
         label = 'Không giới hạn' if isinstance(value, dict) else str(value)
         self._system(
             ctx['team'],

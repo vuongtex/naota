@@ -10,7 +10,7 @@ Naota learned nothing, because the exchange never passed through a chat. This fi
    reply is stored, the conversation log (read by self-learning) gets the turn, the open tab gets `external_message`.
 2. While a chat is still answering, a new message becomes a follow-up: accepted, and answered too.
 3. Customer (bot) chats and group sessions can be neither read nor written.
-4. The chat tools exist only behind the Gate door; sending needs Full access, notes need Draft or Full.
+4. The chat tools exist only behind the Gate door; sending needs "Can do everything", notes need "Drafts only" or "Can do everything".
 5. The source header never shows in chat titles, share pages or bubbles.
 6. Notes: the outside AI files what is worth keeping from its own chat; no Naota turn runs, yet the note lands in
    History, the conversation log and self-learning, one chat "Từ <AI>: <title>" per outside conversation.
@@ -379,7 +379,7 @@ check(
 )
 
 text, failed = call_tool('naota_chat_send', {'id': OWNER_CHAT, 'message': 'thử'}, mode='suggest')
-check('send at Read only: a clear error and nothing sent', failed and 'Full access' in text, text)
+check('send at Read only: a clear error and nothing sent', failed and 'ERROR: naota_chat_send needs the "Can do everything" level.' in text, text)
 text, failed = call_tool('naota_chat_find', {'query': 'viet web'})
 check('find through the hub returns JSON naming the chat', not failed and OWNER_CHAT in text, text[:200])
 text, failed = call_tool(
@@ -419,7 +419,7 @@ check(
 )
 check('Read only: no note tool', 'naota_chat_note' not in listed_tools('suggest', CHATGPT_DOOR))
 text, failed = call_tool('naota_chat_note', {'title': 'Viết Web', 'asked': 'x'}, mode='suggest')
-check('a note at Read only: an error, nothing stored', failed and 'Draft or Full' in text, text)
+check('a note at Read only: an error, nothing stored', failed and 'ERROR: naota_chat_note needs the "Drafts only" or "Can do everything" level.' in text, text)
 
 text, failed = call_tool(
     'naota_chat_note',

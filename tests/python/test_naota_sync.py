@@ -752,7 +752,7 @@ del gate_info['base_url']
 reply, failed = run_setup({}, mode='suggest')
 check(
     'setup: called at Read only it refuses and says which level is needed',
-    failed and 'Draft or Full' in reply,
+    failed and 'ERROR: naota_sync_setup needs the "Drafts only" or "Can do everything" level.' in reply,
     reply,
 )
 

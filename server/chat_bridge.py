@@ -1982,7 +1982,7 @@ async def goi_tool(
     if not tool:
         return f'ERROR: unknown tool {ten}'
     if not _level_allows(mode, tool['needs']):
-        required = 'Full access' if tool['needs'] == 'full' else 'the Draft or Full access level'
+        required = 'the "Can do everything" level' if tool['needs'] == 'full' else 'the "Drafts only" or "Can do everything" level'
         return (
             f'ERROR: {ten} needs {required}. The owner can raise it on the Naota Gate page in Naota '
             '(Plugins, Naota Gate, Open page).'

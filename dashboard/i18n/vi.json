@@ -2197,7 +2197,7 @@
   "brand.copy_env": "Chép biến",
   "brand.step3_title": "Mở HTTPS",
   "brand.ssl_active_desc": "Chứng chỉ HTTPS đang chạy tốt.",
-  "brand.ssl_hint": "Chờ DNS chạy đúng đã, rồi nhấn Bật SSL. Naota tự đi lấy chứng chỉ.",
+  "brand.ssl_hint": "Chờ DNS chạy đúng đã, rồi nhấn Mở SSL. Naota tự đi lấy chứng chỉ.",
   "brand.open": "Mở ra",
   "brand.https_running": "{domain} đang chạy HTTPS.",
   "brand.saved_needs_redeploy": "Phần trong Naota đã xong. Bên Hostinger, bạn còn đặt DOMAIN_NAME và Redeploy nữa.",

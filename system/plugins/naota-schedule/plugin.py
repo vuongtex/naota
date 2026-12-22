@@ -234,9 +234,9 @@ _LOOP_MODE_MAC_DINH = "full"
 _REMINDER_MODE_WORDS = dict(_LOOP_MODE_WORDS, suggest="chỉ đọc rồi báo lại")
 # Câu dặn model giải thích mức full cho người chưa từng mở form chọn mức.
 FULL_LEVEL_NOTE = (
-    " Nói rõ với user bằng lời thường: việc này ở mức Toàn quyền, tới giờ sẽ tự sửa file, chạy "
+    " Nói rõ với user bằng lời thường: việc này ở mức Được làm hết, tới giờ sẽ tự sửa file, chạy "
     "lệnh và thao tác ra ngoài (gửi tin, đăng bài, tạo đơn) mà không hỏi lại; muốn nhẹ hơn thì "
-    "nói để đổi sang mức chỉ ghi nháp (auto) hoặc chỉ đọc (suggest)."
+    "nói để đổi sang mức Viết nháp (auto) hoặc Chỉ gợi ý (suggest)."
 )
 
 

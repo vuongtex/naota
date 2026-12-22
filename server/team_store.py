@@ -1635,7 +1635,7 @@ class TeamStore:
         with self._Tx(self) as conn:
             leader = self._team_row(conn, team_id, 'leader_key, status')['leader_key']
             if not leader:
-                raise TeamError('nhóm chưa có trưởng nhóm, không bật được Toàn quyền')
+                raise TeamError('nhóm chưa có trưởng nhóm, không bật được quyền tự quyết')
             live = self._active_authority_row(conn, team_id)
             if live is not None:
                 conn.execute(

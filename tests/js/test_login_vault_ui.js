@@ -217,11 +217,8 @@ check(
 );
 check('sidebar: logins has the cookie icon', /logins: ['"]cookie['"]/.test(cons));
 check(
-  'page is called Phiên đăng nhập / an English name',
-  VI['page.logins.label'] === 'Phiên đăng nhập' &&
-    !!EN['page.logins.label'] &&
-    EN['page.logins.label'] !== VI['page.logins.label'] &&
-    /^[\x20-\x7e]+$/.test(EN['page.logins.label']),
+  'page is called Phiên đăng nhập / Saved logins',
+  VI['page.logins.label'] === 'Phiên đăng nhập' && EN['page.logins.label'] === 'Saved logins',
 );
 check(
   'cookie and file-up icons are vendored',
