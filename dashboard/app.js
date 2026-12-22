@@ -803,6 +803,9 @@ function dropOldSessionWork() {
 	fillerOpts = null;
 	clearTimeout(offlineQueueTimer);
 	offlineQueueTimer = null;
+	try {
+		giveBackHeld();
+	} catch (err) {} // tests extract this function on its own
 	offlineQueue = [];
 	if (callMode !== 'live') voice.cancelListening(); // hands-free loop reopens the mic
 }
@@ -2762,8 +2765,9 @@ let offlineQueue = [],
 function holdWhileOffline(note) {
 	const run = String(note || '').trim();
 	if (!run) return;
-	if (offlineQueue.length >= 5) offlineQueue.shift(); // cap: during a long outage keep the latest 5 messages
-	offlineQueue.push(run);
+	// During a long outage at most 5 messages go out at once; further ones join the last.
+	if (offlineQueue.length >= 5) offlineQueue[4] += '\n' + run;
+	else offlineQueue.push(run);
 	chatInput.value = '';
 	chatInput.style.height = 'auto';
 	clearTimeout(offlineTimer);
@@ -2795,14 +2799,24 @@ function flushOffline() {
 function returnOffline() {
 	clearTimeout(offlineQueueTimer);
 	offlineQueueTimer = null;
-	const list = offlineQueue;
-	offlineQueue = [];
-	if (!list.length) return;
-	const remaining = chatInput.value.trim();
-	chatInput.value = list.concat(remaining ? [remaining] : []).join('\n');
+	if (!offlineQueue.length) return;
+	giveBackHeld();
+	showActivity(Icons.warn(window.t('app.ws_tra_tin')));
+}
+// Words that were not sent go back to the input box, before whatever is there now.
+function putBackInBox(texts) {
+	const now = chatInput.value.trim();
+	const all = texts.concat(now).filter((each) => String(each || '').trim());
+	chatInput.value = all.join('\n');
 	chatInput.style.height = 'auto';
 	chatInput.style.height = Math.min(chatInput.scrollHeight, 200) + 'px';
-	showActivity(Icons.warn(window.t('app.ws_tra_tin')));
+}
+// Messages held while offline return to the box: at the end of the wait, and when the chat they
+// were typed in is left (they must not go to another chat, and must not vanish either).
+function giveBackHeld() {
+	const list = offlineQueue;
+	offlineQueue = [];
+	if (list.length) putBackInBox(list);
 }
 
 // -- Sent messages awaiting the server's acknowledgement -- A phone can keep a
@@ -2863,7 +2877,8 @@ function transmitUnacked(entry) {
 // is dead, regardless of readyState.
 function unackedLate() {
 	const nowTs = Date.now();
-	return unackedList.some((entry) => entry.sentAt && nowTs - entry.sentAt > ACK_TIMEOUT_MS);
+	const late = (entry) => entry.sentAt && !entry.parked && nowTs - entry.sentAt > ACK_TIMEOUT_MS;
+	return unackedList.some(late);
 }
 // Called from `hello`: the new socket resends anything the old one may have
 // dropped. Messages that are too old (the owner may have moved on) go back to
@@ -2871,25 +2886,24 @@ function unackedLate() {
 function resendPending() {
 	if (!unackedList.length || !(chatSocket && chatSocket.readyState === WebSocket.OPEN)) return; // held: the next hello will send them
 	const nowTs = Date.now();
-	const expired = unackedList.filter((entry) => nowTs - entry.at > PENDING_TTL_MS);
-	if (expired.length) {
-		unackedList = unackedList.filter((entry) => nowTs - entry.at <= PENDING_TTL_MS);
+	const tooOld = (entry) => nowTs - entry.at > PENDING_TTL_MS;
+	const givenUp = (entry) => entry.tries >= RESEND_LIMIT;
+	const back = unackedList.filter((entry) => tooOld(entry) || givenUp(entry));
+	if (back.length) {
+		const own = back.filter((entry) => entry.sid === activeSid);
+		// Those of another chat wait, unsent, until that chat is opened (paintUnacked).
+		back.forEach((entry) => {
+			entry.parked = true;
+		});
+		unackedList = unackedList.filter((entry) => !own.includes(entry));
 		persistUnacked();
-		const ownMsgs = expired.filter((entry) => entry.sid === activeSid).map((entry) => entry.msg);
-		if (ownMsgs.length && !chatInput.value.trim()) {
-			chatInput.value = ownMsgs.join('\n');
-			flashNote(window.t('app.ws_tra_tin'));
+		if (own.length) {
+			putBackInBox(own.map((entry) => entry.msg));
+			flashNote(window.t(own.some(givenUp) ? 'app.ws_tin_loi' : 'app.ws_tra_tin'));
 		}
 	}
-	const givenUp = unackedList.filter((entry) => entry.tries >= RESEND_LIMIT);
-	if (givenUp.length) {
-		unackedList = unackedList.filter((entry) => !(entry.tries >= RESEND_LIMIT));
-		persistUnacked();
-		const ownMsgs = givenUp.filter((entry) => entry.sid === activeSid).map((entry) => entry.msg);
-		if (ownMsgs.length && !chatInput.value.trim()) chatInput.value = ownMsgs.join('\n');
-		if (ownMsgs.length) flashNote(window.t('app.ws_tin_loi'));
-	}
 	unackedList.forEach((entry) => {
+		if (entry.parked) return;
 		if (!(turns[entry.sid] && turns[entry.sid].running)) {
 			turns[entry.sid] = {
 				text: '',
@@ -2917,6 +2931,14 @@ function handleChatAck(obj) {
 // resync during sending does not erase them. `ds`: the stored messages just
 // painted.
 function paintUnacked(sessId, list) {
+	// Messages this chat's server never took while another chat was open: back to the box.
+	const parked = unackedList.filter((entry) => entry.parked && entry.sid === sessId);
+	if (parked.length) {
+		unackedList = unackedList.filter((entry) => !parked.includes(entry));
+		persistUnacked();
+		putBackInBox(parked.map((entry) => entry.msg));
+		flashNote(window.t('app.ws_tin_loi'));
+	}
 	const latest = (list || [])
 		.slice(-6)
 		.filter((msg) => msg.role === 'user')
@@ -2973,9 +2995,16 @@ function sendMessage(txt, options) {
 	) {
 		if (commandLoadWait) return; // Enter again while loading: first message goes, no duplicate
 		const opt2 = Object.assign({}, options || {}, { _lenhMoi: true });
+		const generation = sendGeneration;
 		const proceed = () => {
 			commandLoadWait = null;
+			// Another chat was opened meanwhile: the words are still in the box, not sent there.
+			if (generation !== sendGeneration) return;
+			const typed = chatInput.value.trim();
 			sendMessage(note, opt2);
+			// Words typed after that Enter stay in the box for the next message.
+			if (!txt && typed !== note && typed.startsWith(note) && !chatInput.value)
+				chatInput.value = typed.slice(note.length).trim();
 		};
 		commandLoadWait = Promise.resolve(window.NaotaSlash.lamMoi()).then(proceed, proceed);
 		return;
@@ -3359,7 +3388,11 @@ function sendMessage(txt, options) {
 			markSessionRunning(chatId, false);
 			clearActivity();
 			syncBusyUi();
-			chatInput.value = note;
+			putBackInBox([note]);
+			if (files.length) {
+				queuedFiles = files.concat(queuedFiles);
+				drawChips();
+			}
 			flashNote(window.t('app.ws_mat_ket_noi'));
 			return;
 		}
@@ -7343,6 +7376,9 @@ function stopHandsFree() {
 	fillerOpts = null; // hanging up drops the pending filler line
 	clearTimeout(offlineQueueTimer);
 	offlineQueueTimer = null;
+	try {
+		giveBackHeld();
+	} catch (err) {} // tests extract this function on its own
 	offlineQueue = [];
 	uploadWait = null;
 	fromVoice = false;
