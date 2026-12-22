@@ -4192,7 +4192,7 @@
   "cb.hint_tai_khoan": "Choosing several at once is fine: one role can serve Telegram, Zalo Bot and personal Zalo together. Any channel another bot already holds is faded, labelled with that bot's name.",
   "cb.tk_chua_co": "Every channel in this brain already has a bot, or there is none yet. Use Add a channel down below. Personal Zalo is the exception: link it from the Connections page.",
   "cb.chon_tai_khoan": "Pick one channel or more, or link up a new one.",
-  "cb.noi_kenh_moi": "Add a channel",
+  "cb.noi_kenh_moi": "Connect a new channel",
   "cb.chua_mo_duoc_kenh": "The channel panel failed to load. Try Add a channel, found in the Channels without a bot section.",
   "cb.buoc_may": "Step {n}/2",
   "cb.tiep_tuc": "Continue",

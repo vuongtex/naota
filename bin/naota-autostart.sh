@@ -26,11 +26,22 @@ server_plist="$agents_dir/$label.plist"
 open_plist="$agents_dir/$open_label.plist"
 
 # ---- writing property lists ----
-# Values go inside <string>, so &, < and > are turned into entities.
+# Values go inside <string>, so &, < and > are turned into entities. Walked one character at a
+# time on purpose: since bash 5.2 an "&" in the replacement half of ${var//pat/rep} stands for
+# the matched text (patsub_replacement), so "&amp;" there would come out as "&amp" glued to the
+# match on new bash and as "&amp;" on the bash 3.2 that macOS ships.
 esc() {
-  local text="${1//&/&amp;}"
-  text="${text//</&lt;}"
-  printf '%s' "${text//>/&gt;}"
+  local text="$1" out="" ch i
+  for ((i = 0; i < ${#text}; i++)); do
+    ch="${text:i:1}"
+    case "$ch" in
+      '&') out="$out&amp;" ;;
+      '<') out="$out&lt;" ;;
+      '>') out="$out&gt;" ;;
+      *) out="$out$ch" ;;
+    esac
+  done
+  printf '%s' "$out"
 }
 begin_plist() {
   cat <<'XML'

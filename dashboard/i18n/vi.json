@@ -4192,7 +4192,7 @@
   "cb.hint_tai_khoan": "Tích nhiều kênh một lượt cũng được, vì một vai đáp khách được cùng lúc ở Telegram, Zalo Bot và Zalo cá nhân. Kênh mà bot khác đang giữ sẽ mờ đi, có ghi tên bot giữ nó.",
   "cb.tk_chua_co": "Hết kênh trống để gắn bot. Bấm Gắn thêm kênh bên dưới. Zalo cá nhân nối ở trang Kết nối dữ liệu.",
   "cb.chon_tai_khoan": "Phải có ít nhất một kênh được tick. Hoặc bạn nối thêm một kênh.",
-  "cb.noi_kenh_moi": "Gắn thêm kênh",
+  "cb.noi_kenh_moi": "Kết nối kênh mới",
   "cb.chua_mo_duoc_kenh": "Bảng kênh chưa mở lên được. Muốn thêm kênh thì bấm Thêm kênh ở phần Kênh chưa có bot.",
   "cb.buoc_may": "Bước {n}/2",
   "cb.tiep_tuc": "Tiếp tục",
