@@ -5455,5 +5455,5 @@ compliance_routes.register(app)
 # (read_batch.py). Registered at the end so the route table only grows at its end.
 @app.post("/batch")
 async def batch_reads(request: Request):
-    from read_batch import handle as answer_batch
-    return await answer_batch(app, request)
+    import read_batch
+    return await read_batch.handle(app, request)
