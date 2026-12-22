@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
@@ -6,356 +6,315 @@
 <title>Kết nối Substack - Hướng dẫn Naota</title>
 <link rel="icon" href="/static/logos/substack.svg">
 <style>
-  /* Colours and fonts of this help page (dark, Substack orange as the accent). */
+  /* Help page for the Substack connection: dark ground, Substack orange as the accent colour. */
   :root {
-    --page: #0e0e16;
-    --panel: #181822;
-    --raised: #22222e;
-    --line: #36364c;
-    --orange: #ff7a3c;
-    --violet: #8b5cf6;
-    --ink: #f3f3fb;
-    --ink-soft: #c0c0da;
-    --ink-dim: #9a9ab6;
-    --green: #3fb96b;
-    --red: #e0664a;
+    --page: #0e0e16; --panel: #181822; --raised: #22222e; --line: #36364c;
+    --orange: #ff7a3c; --violet: #8b5cf6; --green: #3fb96b; --red: #e0664a;
+    --ink: #f3f3fb; --ink-soft: #c0c0da; --ink-dim: #9a9ab6;
     --mono: "Cascadia Code", Consolas, monospace;
     --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
   }
 
-  /* Page frame */
+  /* Frame: one centred column, a header with the logo, a footer note */
   * { box-sizing: border-box }
   html, body { margin: 0; padding: 0 }
-  body {
-    background: var(--page); color: var(--ink); font-family: var(--sans);
-    font-size: 15.5px; line-height: 1.65; padding: 0 20px 80px;
-  }
-  .page { max-width: 820px; margin: 0 auto }
-  .top {
-    display: flex; align-items: center; gap: 16px; margin-bottom: 30px;
-    padding: 38px 0 22px; border-bottom: 1px solid var(--line);
-  }
-  .top img { flex: none; width: 52px; height: 52px; border-radius: 12px }
-  .top h1 { margin: 0 0 4px; font-size: 25px; letter-spacing: .2px }
-  .top p { margin: 0; font-size: 14px; color: var(--ink-dim) }
-  .bottom {
-    margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--line);
-    font-size: 13px; color: var(--ink-dim);
-  }
+  body { padding: 0 20px 80px; font-family: var(--sans); font-size: 15.5px; line-height: 1.65; color: var(--ink); background: var(--page) }
+  .sheet { max-width: 820px; margin: 0 auto }
+  .masthead { display: flex; gap: 16px; align-items: center; padding: 38px 0 22px; margin-bottom: 30px; border-bottom: 1px solid var(--line) }
+  .masthead img { width: 52px; height: 52px; flex: none; border-radius: 12px }
+  .masthead h1 { font-size: 25px; letter-spacing: .2px; margin: 0 0 4px }
+  .masthead p { font-size: 14px; color: var(--ink-dim); margin: 0 }
+  .colophon { font-size: 13px; color: var(--ink-dim); margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--line) }
 
-  /* Text */
-  h2 { margin: 38px 0 14px; padding-left: 12px; font-size: 19px; border-left: 3px solid var(--orange) }
-  h3 { margin: 22px 0 8px; font-size: 16px; color: var(--ink) }
-  p { margin: 10px 0; color: var(--ink-soft) }
+  /* Running text */
+  h2 { font-size: 19px; margin: 38px 0 14px; padding-left: 12px; border-left: 3px solid var(--orange) }
+  h3 { font-size: 16px; color: var(--ink); margin: 22px 0 8px }
+  p { color: var(--ink-soft); margin: 10px 0 }
   a { color: var(--orange); text-decoration: none }
   a:hover { text-decoration: underline }
-  code {
-    padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised);
-    font-family: var(--mono); font-size: 13.5px; color: #ffd7b0;
-  }
-  .intro { font-size: 16.5px; color: var(--ink-soft) }
-  .small { font-size: 13px; color: var(--ink-dim) }
-  .key {
-    padding: 1px 6px; font-size: 12.5px; background: var(--raised);
-    border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
-  }
+  code { font-family: var(--mono); font-size: 13.5px; color: #ffd7b0; background: var(--raised); padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px }
+  .opening { font-size: 16.5px; color: var(--ink-soft) }
+  .fine { font-size: 13px; color: var(--ink-dim) }
+  .kbd { font-size: 12.5px; background: var(--raised); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px }
 
-  /* Boxes */
-  .box { margin: 16px 0; padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px }
-  .callout {
-    display: flex; align-items: flex-start; gap: 11px; margin: 16px 0; padding: 14px 16px;
-    font-size: 14.5px; border: 1px solid; border-radius: 10px;
-  }
-  .callout .icon { flex: none; font-size: 17px; line-height: 1.4 }
-  .callout b { color: #fff }
-  .callout.careful { background: rgba(224,102,74,.09); border-color: rgba(224,102,74,.5); color: #ffb59e }
-  .callout.good { background: rgba(63,185,107,.08); border-color: rgba(63,185,107,.42); color: #a7e6bf }
-  .callout.tip { background: rgba(139,92,246,.08); border-color: rgba(139,92,246,.4); color: #cfc0f6 }
+  /* Panels and coloured notes */
+  .panel { background: var(--panel); margin: 16px 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px }
+  .note { display: flex; gap: 11px; align-items: flex-start; font-size: 14.5px; margin: 16px 0; padding: 14px 16px; border: 1px solid; border-radius: 10px }
+  .note .glyph { font-size: 17px; line-height: 1.4; flex: none }
+  .note b { color: #fff }
+  .note.stop { color: #ffb59e; background: rgba(224,102,74,.09); border-color: rgba(224,102,74,.5) }
+  .note.done { color: #a7e6bf; background: rgba(63,185,107,.08); border-color: rgba(63,185,107,.42) }
+  .note.hint { color: #cfc0f6; background: rgba(139,92,246,.08); border-color: rgba(139,92,246,.4) }
 
-  /* Numbered steps with a line joining the numbers */
-  ol.steps { margin: 14px 0; padding: 0; list-style: none; counter-reset: step }
-  ol.steps > li { position: relative; margin: 0; padding: 2px 0 16px 44px; color: var(--ink-soft); counter-increment: step }
-  ol.steps > li::before {
-    content: counter(step); position: absolute; top: 0; left: 0;
-    display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-    font-size: 14px; font-weight: 700; color: var(--orange);
-    background: var(--raised); border: 1px solid var(--line); border-radius: 8px;
-  }
-  ol.steps > li:not(:last-child)::after {
-    content: ""; position: absolute; top: 30px; bottom: 2px; left: 13px; width: 1px; background: var(--line);
-  }
+  /* Numbered steps: a number in a small tile, joined to the next by a thin line */
+  .howto { list-style: none; counter-reset: n; margin: 14px 0; padding: 0 }
+  .howto > li { counter-increment: n; position: relative; color: var(--ink-soft); margin: 0; padding: 2px 0 16px 44px }
+  .howto > li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: var(--orange); background: var(--raised); border: 1px solid var(--line); border-radius: 8px }
+  .howto > li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 1px; background: var(--line) }
 
-  /* Tool cards */
-  .tool-list { display: grid; gap: 12px; margin: 16px 0 }
-  .tool-card { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px }
-  .tool-card .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
-  .tool-card .name { font-family: var(--mono); font-size: 14px; color: var(--ink) }
-  .tool-card .what { margin: 7px 0 0; font-size: 14px; color: var(--ink-dim) }
-  .badge { padding: 2px 9px; font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; border-radius: 20px }
-  .badge.reads { background: rgba(63,185,107,.16); color: #7fe0a1 }
-  .badge.writes { background: rgba(255,122,60,.16); color: #ffb184 }
-  .badge.risky { background: rgba(224,102,74,.18); color: #ff9d84 }
+  /* What Naota can do: one card per tool */
+  .abilities { display: grid; gap: 12px; margin: 16px 0 }
+  .ability { background: var(--panel); padding: 14px 16px; border: 1px solid var(--line); border-radius: 11px }
+  .ability .title { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+  .ability .tool { font-family: var(--mono); font-size: 14px; color: var(--ink) }
+  .ability .about { font-size: 14px; color: var(--ink-dim); margin: 7px 0 0 }
+  .level { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 2px 9px; border-radius: 20px }
+  .level.read { color: #7fe0a1; background: rgba(63,185,107,.16) }
+  .level.write { color: #ffb184; background: rgba(255,122,60,.16) }
+  .level.danger { color: #ff9d84; background: rgba(224,102,74,.18) }
 
   /* Tables */
-  table { width: 100%; margin: 16px 0; font-size: 14px; border-collapse: collapse }
-  th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line) }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 16px 0 }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line) }
   th { font-size: 13px; font-weight: 600; color: var(--ink-dim) }
   td b { color: var(--ink) }
 
-  /* The User ID helper */
-  .helper {
-    margin: 18px 0 8px; padding: 18px 20px; border: 1px solid rgba(255,122,60,.38); border-radius: 14px;
-    background: linear-gradient(180deg, rgba(255,103,25,.07), rgba(139,92,246,.05));
-  }
-  .helper-title { margin: 0 0 4px; font-size: 16.5px; font-weight: 700; color: #ffb184 }
-  .method { margin: 18px 0 0; padding: 14px 16px; background: rgba(0,0,0,.18); border: 1px solid var(--line); border-radius: 11px }
-  .method h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink) }
-  .method h4 .tag {
-    margin-left: 6px; padding: 1px 9px; vertical-align: middle; font-size: 11.5px; font-weight: 700;
-    color: #7fe0a1; background: rgba(63,185,107,.14); border-radius: 20px;
-  }
-  .ask-row { display: flex; align-items: stretch; gap: 8px }
-  .ask-input {
-    flex: 1; min-width: 0; padding: 11px 13px; font-family: var(--sans); font-size: 14.5px; color: var(--ink);
-    background: var(--page); border: 1px solid var(--line); border-radius: 9px;
-  }
-  .ask-input:focus { outline: none; border-color: var(--orange) }
-  .answer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 11px; font-size: 14.5px; color: var(--ink-soft) }
-  #uidAnswer { font-family: var(--mono); font-size: 16px; font-weight: 700; color: #7fe0a1 }
-  #uidAnswer.empty { font-size: 13.5px; font-weight: 400; color: var(--ink-dim) }
-  .suggest { margin-top: 12px }
-  .suggest-title { margin-bottom: 6px; font-size: 13px; color: var(--ink-dim) }
-  .suggest-item {
-    display: block; width: 100%; margin-bottom: 6px; padding: 8px 11px; text-align: left; cursor: pointer;
-    font-family: var(--sans); font-size: 13.5px; color: var(--ink-soft);
-    background: var(--page); border: 1px solid var(--line); border-radius: 8px;
-  }
-  .suggest-item:hover { color: var(--ink); border-color: var(--orange) }
-  .btn {
-    padding: 6px 13px; font-family: var(--sans); font-size: 13px; font-weight: 700; color: #20120a; cursor: pointer;
-    background: var(--orange); border: none; border-radius: 7px;
-  }
-  .btn:hover { filter: brightness(1.09) }
-  #uidButton { flex: none; white-space: nowrap }
-  #uidButton:disabled { opacity: .6; cursor: default }
-  .code-box { position: relative; margin-top: 10px }
-  .code-box pre { margin: 0; padding: 15px 14px 13px; overflow-x: auto; background: var(--page); border: 1px solid var(--line); border-radius: 9px }
-  .code-box code { padding: 0; font-size: 12.5px; line-height: 1.55; white-space: pre; color: #cfe3ff; background: none; border: none }
-  .code-box .btn { position: absolute; top: 8px; right: 8px; z-index: 2 }
+  /* The box that fetches the User ID */
+  .uid-box { margin: 18px 0 8px; padding: 18px 20px; border: 1px solid rgba(255,122,60,.38); border-radius: 14px; background: linear-gradient(180deg, rgba(255,103,25,.07), rgba(139,92,246,.05)) }
+  .uid-box-title { font-size: 16.5px; font-weight: 700; color: #ffb184; margin: 0 0 4px }
+  .way { background: rgba(0,0,0,.18); margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 11px }
+  .way h4 { font-size: 14.5px; color: var(--ink); margin: 0 0 6px }
+  .way h4 .easy { font-size: 11.5px; font-weight: 700; color: #7fe0a1; background: rgba(63,185,107,.14); vertical-align: middle; margin-left: 6px; padding: 1px 9px; border-radius: 20px }
+  .lookup { display: flex; gap: 8px; align-items: stretch }
+  .lookup input { flex: 1; min-width: 0; font-family: var(--sans); font-size: 14.5px; color: var(--ink); background: var(--page); padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px }
+  .lookup input:focus { outline: none; border-color: var(--orange) }
+  .result { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 14.5px; color: var(--ink-soft); margin-top: 11px }
+  #uidValue { font-family: var(--mono); font-size: 16px; font-weight: 700; color: #7fe0a1 }
+  #uidValue.pending { font-size: 13.5px; font-weight: 400; color: var(--ink-dim) }
+  .picks { margin-top: 12px }
+  .picks-title { font-size: 13px; color: var(--ink-dim); margin-bottom: 6px }
+  .pick { display: block; width: 100%; text-align: left; cursor: pointer; font-family: var(--sans); font-size: 13.5px; color: var(--ink-soft); background: var(--page); margin-bottom: 6px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px }
+  .pick:hover { color: var(--ink); border-color: var(--orange) }
+  .action { cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 700; color: #20120a; background: var(--orange); padding: 6px 13px; border: none; border-radius: 7px }
+  .action:hover { filter: brightness(1.09) }
+  #uidFetch { flex: none; white-space: nowrap }
+  #uidFetch:disabled { opacity: .6; cursor: default }
+  .snippet { position: relative; margin-top: 10px }
+  .snippet pre { overflow-x: auto; background: var(--page); margin: 0; padding: 15px 14px 13px; border: 1px solid var(--line); border-radius: 9px }
+  .snippet code { font-size: 12.5px; line-height: 1.55; white-space: pre; color: #cfe3ff; background: none; padding: 0; border: none }
+  .snippet .action { position: absolute; top: 8px; right: 8px; z-index: 2 }
 </style>
 </head>
 <body>
-<div class="page">
+<main class="sheet">
 
-  <header class="top">
+  <header class="masthead">
     <img src="/static/logos/substack.svg" alt="Substack">
-    <div>
+    <section>
       <h1>Kết nối Substack với Naota</h1>
       <p>Nhờ Naota viết bài newsletter, lưu nháp hoặc đăng lên Substack ngay trong chat</p>
-    </div>
+    </section>
   </header>
 
-  <p class="intro">Nối Substack xong, bạn chỉ cần nói với Naota. Naota viết bài, lưu thành nháp, hoặc đăng thẳng lên trang của bạn. Naota vào tài khoản Substack bằng ba thông tin bên dưới. Bạn không phải cài thêm gì.</p>
+  <p class="opening">Nối Substack xong, bạn chỉ cần nói với Naota. Naota viết bài, lưu thành nháp, hoặc đăng thẳng lên trang của bạn. Naota vào tài khoản Substack bằng ba thông tin bên dưới. Bạn không phải cài thêm gì.</p>
 
-  <h2>1. Lấy ba thông tin đăng nhập</h2>
+  <h2>1. Ba thông tin cần lấy</h2>
   <p>Đăng nhập Substack trên trình duyệt trước. Sau đó lấy ba thứ dưới đây và dán vào form Kết nối của Naota. <b>Publication URL</b> là địa chỉ trang của bạn. <b>User ID</b> thì có công cụ lấy hộ ngay bên dưới.</p>
 
-  <div class="helper">
-    <div class="helper-title">⚡ Lấy User ID cho nhanh</div>
-    <p class="small" style="margin-top:2px">Dùng một trong hai cách. Riêng session token thì phải chép tay theo các bước ở dưới, vì Substack khoá cookie đó (HttpOnly) nên trang web không đọc được.</p>
+  <section class="uid-box">
+    <div class="uid-box-title">⚡ Lấy User ID cho nhanh</div>
+    <p class="fine" style="margin-top:2px">Dùng một trong hai cách. Riêng session token thì phải chép tay theo các bước ở dưới, vì Substack khoá cookie đó (HttpOnly) nên trang web không đọc được.</p>
 
-    <div class="method">
-      <h4>Cách A: dán link trang Hồ sơ <span class="tag">không cần DevTools</span></h4>
+    <section class="way">
+      <h4>Cách A: dán link trang Hồ sơ của bạn <span class="easy">không cần DevTools</span></h4>
       <p style="margin:6px 0 10px">Vào substack.com, bấm ảnh đại diện &rsaquo; <b>Profile</b>. Chép địa chỉ trên thanh địa chỉ (dạng <code>substack.com/@ten-cua-ban</code>), dán vào ô dưới rồi bấm <b>Lấy User ID</b>:</p>
-      <div class="ask-row">
-        <input class="ask-input" id="uidInput" type="text" placeholder="vd https://substack.com/@vuongtex" autocomplete="off">
-        <button class="btn" id="uidButton" type="button">Lấy User ID</button>
-      </div>
-      <div class="answer-row">User ID: <span id="uidAnswer" class="empty">chưa có, dán link rồi bấm Lấy User ID</span> <button id="uidCopy" class="btn" type="button" style="display:none">Copy</button></div>
-      <div id="pubList" class="suggest"></div>
-    </div>
+      <form class="lookup" id="uidForm">
+        <input id="uidLink" type="text" placeholder="vd https://substack.com/@vuongtex" autocomplete="off">
+        <button class="action" id="uidFetch" type="submit">Lấy User ID</button>
+      </form>
+      <div class="result">User ID: <span id="uidValue" class="pending">chưa có, dán link rồi bấm Lấy User ID</span> <button id="uidCopy" class="action" type="button" hidden>Copy</button></div>
+      <section id="uidPicks" class="picks"></section>
+    </section>
 
-    <div class="method">
+    <section class="way">
       <h4>Cách B: chạy một đoạn lệnh, ra cả User ID và Publication URL</h4>
-      <p style="margin:6px 0 10px">Mở <a href="https://substack.com" target="_blank" rel="noopener">substack.com</a> khi đã đăng nhập. Nhấn <span class="key">F12</span> &rsaquo; tab <b>Console</b>, dán đoạn dưới rồi nhấn Enter. Đoạn lệnh in ra User ID và Publication URL, và tự chép User ID vào bộ nhớ tạm.</p>
-      <div class="code-box">
-        <button class="btn" id="snippetCopy" type="button">Copy mã</button>
-        <pre><code id="snippetView"></code></pre>
+      <p style="margin:6px 0 10px">Mở <a href="https://substack.com" target="_blank" rel="noopener">substack.com</a> khi đã đăng nhập. Nhấn <span class="kbd">F12</span> &rsaquo; tab <b>Console</b>, dán đoạn dưới rồi nhấn Enter. Đoạn lệnh in ra User ID và Publication URL, và tự chép User ID vào bộ nhớ tạm.</p>
+      <div class="snippet">
+        <button class="action" id="snippetCopy" type="button">Copy mã</button>
+        <pre><code id="snippetText"></code></pre>
       </div>
-    </div>
-  </div>
+    </section>
+  </section>
 
-  <h3>Địa chỉ trang (Publication URL)</h3>
-  <div class="box">
+  <h3>Địa chỉ trang của bạn (Publication URL)</h3>
+  <div class="panel">
     <p style="margin-top:0">Đây là địa chỉ trang Substack của bạn, dạng <code>https://tencuaban.substack.com</code>. Bạn dùng tên miền riêng thì điền tên miền đó.</p>
   </div>
 
-  <h3>Session token (cookie <code>substack.sid</code>)</h3>
-  <ol class="steps">
+  <h3>Session token: cookie <code>substack.sid</code></h3>
+  <ol class="howto">
     <li>Mở <a href="https://substack.com" target="_blank" rel="noopener">substack.com</a> khi đã đăng nhập.</li>
-    <li>Nhấn <span class="key">F12</span> để mở DevTools, chọn tab <b>Application</b> (trên Firefox là <b>Storage</b>).</li>
+    <li>Nhấn <span class="kbd">F12</span> để mở DevTools, chọn tab <b>Application</b> (trên Firefox là <b>Storage</b>).</li>
     <li>Ở cột trái, mở <b>Cookies</b> &rsaquo; chọn <code>https://substack.com</code>.</li>
     <li>Tìm cookie tên <code>substack.sid</code> và chép <b>hết giá trị</b> ở cột Value.</li>
     <li>Dán vào ô "Session token" của form Kết nối.</li>
   </ol>
-  <div class="callout careful"><span class="icon">🔒</span><div>Token này là chìa khoá vào tài khoản Substack của bạn. Giữ kín nó như mật khẩu. Token hết hạn khi bạn <b>đăng xuất</b> Substack. Khi đó chỉ cần lấy token mới và cập nhật vào kết nối.</div></div>
+  <div class="note stop"><span class="glyph">🔒</span><div>Token này là chìa khoá vào tài khoản Substack của bạn. Giữ kín nó như mật khẩu. Token hết hạn khi bạn <b>đăng xuất</b> Substack. Khi đó chỉ cần lấy token mới và cập nhật vào kết nối.</div></div>
 
-  <h3>User ID (dãy số)</h3>
-  <p class="small" style="margin-top:0">Link Hồ sơ của Substack giờ có dạng <code>substack.com/@ten</code>, không còn dãy số trong đó. Vì vậy hãy dùng <b>Cách A</b> hoặc <b>Cách B</b> ở khung phía trên. Cách nào cũng ra đúng dãy số cần điền.</p>
+  <h3>User ID: một dãy số</h3>
+  <p class="fine" style="margin-top:0">Link Hồ sơ của Substack giờ có dạng <code>substack.com/@ten</code>, không còn dãy số trong đó. Vì vậy hãy dùng <b>Cách A</b> hoặc <b>Cách B</b> ở khung phía trên. Cách nào cũng ra đúng dãy số cần điền.</p>
 
-  <div class="callout good"><span class="icon">✓</span><div>Điền đủ ba ô, bấm <b>Kết nối</b> rồi <b>Test</b>. Naota thử đọc danh sách nháp để chắc token còn dùng được. Nếu báo lỗi, thường là token sai hoặc đã hết hạn: lấy lại <code>substack.sid</code>.</div></div>
+  <div class="note done"><span class="glyph">✓</span><div>Điền đủ ba ô, bấm <b>Kết nối</b> rồi <b>Test</b>. Naota thử đọc danh sách nháp để chắc token còn dùng được. Nếu báo lỗi, thường là token sai hoặc đã hết hạn: lấy lại <code>substack.sid</code>.</div></div>
 
-  <h2>2. Naota làm được gì</h2>
-  <div class="tool-list">
-    <div class="tool-card">
-      <div class="head"><span class="name">substack_list_drafts</span><span class="badge reads">Đọc</span></div>
-      <p class="what">Xem các bản nháp gần đây: tiêu đề, đã đăng hay chưa. Dùng để xem lại, hoặc chọn một nháp có sẵn để đăng.</p>
+  <h2>2. Những việc Naota làm được trên Substack</h2>
+  <div class="abilities">
+    <div class="ability">
+      <div class="title"><span class="tool">substack_list_drafts</span><span class="level read">Đọc</span></div>
+      <p class="about">Xem các bản nháp gần đây: tiêu đề, đã đăng hay chưa. Dùng để xem lại, hoặc chọn một nháp có sẵn để đăng.</p>
     </div>
-    <div class="tool-card">
-      <div class="head"><span class="name">substack_create_draft</span><span class="badge writes">Ghi</span></div>
-      <p class="what">Tạo một bản nháp mới. Bài chưa đăng, chưa gửi cho ai. Bạn tự vào Substack xem lại và bấm đăng khi muốn.</p>
+    <div class="ability">
+      <div class="title"><span class="tool">substack_create_draft</span><span class="level write">Ghi</span></div>
+      <p class="about">Tạo một bản nháp mới. Bài chưa đăng, chưa gửi cho ai. Bạn tự vào Substack xem lại và bấm đăng khi muốn.</p>
     </div>
-    <div class="tool-card">
-      <div class="head"><span class="name">substack_publish</span><span class="badge risky">Nguy hiểm</span></div>
-      <p class="what">Đăng bài thật: tạo mới rồi đăng, hoặc đăng một nháp có sẵn. Mặc định chỉ đăng lên web. Chỉ khi bạn nói rõ, Naota mới gửi email cho người đăng ký.</p>
+    <div class="ability">
+      <div class="title"><span class="tool">substack_publish</span><span class="level danger">Nguy hiểm</span></div>
+      <p class="about">Đăng bài thật: tạo mới rồi đăng, hoặc đăng một nháp có sẵn. Mặc định chỉ đăng lên web. Chỉ khi bạn nói rõ, Naota mới gửi email cho người đăng ký.</p>
     </div>
   </div>
 
-  <h2>3. Quyền đăng bài và an toàn</h2>
+  <h2>3. Ai được đăng bài, và các lớp an toàn</h2>
   <p>Bài đã đăng thì không rút lại được, nên Naota có nhiều lớp chặn. Lớp quan trọng nhất: <b>mặc định Naota chỉ tạo được nháp, chưa đăng được</b>.</p>
 
   <table>
-    <tr><th>Mức quyền của kết nối</th><th>Naota được làm gì</th></tr>
-    <tr><td><b>Chỉ đọc</b></td><td>Chỉ xem danh sách nháp.</td></tr>
-    <tr><td><b>Ghi nháp</b> <span class="small">(mặc định)</span></td><td>Xem nháp và <b>tạo nháp</b>. Chưa đăng được.</td></tr>
-    <tr><td><b>Toàn quyền</b></td><td>Thêm quyền <b>đăng bài thật</b>.</td></tr>
+    <thead><tr><th>Mức quyền của kết nối</th><th>Naota được làm gì</th></tr></thead>
+    <tbody>
+      <tr><td><b>Chỉ đọc</b></td><td>Chỉ xem được danh sách nháp.</td></tr>
+      <tr><td><b>Ghi nháp</b> <span class="fine">(mặc định)</span></td><td>Xem nháp và <b>tạo nháp</b>. Chưa đăng được.</td></tr>
+      <tr><td><b>Toàn quyền</b></td><td>Có thêm quyền <b>đăng bài thật</b>.</td></tr>
+    </tbody>
   </table>
 
-  <div class="callout tip"><span class="icon">⚙️</span><div><b>Muốn Naota đăng bài:</b> vào trang <b>Kết nối</b>, mở kết nối Substack và nâng mức lên <b>Toàn quyền</b>. Bạn chỉ cần bật đúng một chỗ này.</div></div>
+  <div class="note hint"><span class="glyph">⚙️</span><div><b>Muốn Naota đăng bài:</b> vào trang <b>Kết nối</b>, mở kết nối Substack và nâng mức lên <b>Toàn quyền</b>. Bạn chỉ cần bật đúng một chỗ này.</div></div>
 
   <p>Ở mức Toàn quyền vẫn còn hai lớp an toàn:</p>
-  <div class="callout careful"><span class="icon">🤖</span><div><b>Việc chạy nền không bao giờ tự đăng bài.</b> Naota chỉ đăng khi chính bạn bảo trong lúc trò chuyện. Các việc tự động chạy nền bị chặn đăng hoàn toàn.</div></div>
-  <div class="callout careful"><span class="icon">📧</span><div><b>Mặc định không gửi email.</b> Bài lên web nhưng không gửi email cho người đăng ký. Chỉ khi bạn nói rõ, kiểu "đăng và gửi mail cho subscriber", Naota mới bật gửi email. <b>Email đã gửi thì không thu hồi được</b>.</div></div>
+  <div class="note stop"><span class="glyph">🤖</span><div><b>Việc chạy nền không bao giờ tự đăng bài.</b> Naota chỉ đăng khi chính bạn bảo trong lúc trò chuyện. Các việc tự động chạy nền bị chặn đăng hoàn toàn.</div></div>
+  <div class="note stop"><span class="glyph">📧</span><div><b>Mặc định không gửi email.</b> Bài lên web nhưng không gửi email cho người đăng ký. Chỉ khi bạn nói rõ, kiểu "đăng và gửi mail cho subscriber", Naota mới bật gửi email. <b>Email đã gửi thì không thu hồi được</b>.</div></div>
 
   <h2>4. Mẹo khi nhờ Naota viết bài</h2>
   <p>Bạn cứ tả bằng lời, Naota lo phần trình bày. Thân bài viết bằng markdown đơn giản, Naota tự đổi sang định dạng của Substack:</p>
   <table>
-    <tr><th>Bạn viết</th><th>Trên Substack thành</th></tr>
-    <tr><td><code># Tiêu đề</code></td><td>Đề mục lớn</td></tr>
-    <tr><td><code>- mục</code> hoặc <code>1. mục</code></td><td>Danh sách gạch đầu dòng hoặc danh sách số</td></tr>
-    <tr><td><code>&gt; câu</code></td><td>Trích dẫn</td></tr>
-    <tr><td><code>---</code></td><td>Đường kẻ ngang</td></tr>
-    <tr><td><code>**đậm**</code>, <code>*nghiêng*</code></td><td>Chữ đậm, chữ nghiêng</td></tr>
-    <tr><td><code>[chữ](https://link)</code></td><td>Liên kết</td></tr>
+    <thead><tr><th>Bạn viết</th><th>Trên Substack thành</th></tr></thead>
+    <tbody>
+      <tr><td><code># Tiêu đề</code></td><td>Một đề mục lớn</td></tr>
+      <tr><td><code>- mục</code> hoặc <code>1. mục</code></td><td>Danh sách gạch đầu dòng hoặc danh sách số</td></tr>
+      <tr><td><code>&gt; câu</code></td><td>Một đoạn trích dẫn</td></tr>
+      <tr><td><code>---</code></td><td>Đường kẻ ngang</td></tr>
+      <tr><td><code>**đậm**</code> và <code>*nghiêng*</code></td><td>Chữ đậm và chữ nghiêng</td></tr>
+      <tr><td><code>[chữ](https://link)</code></td><td>Một liên kết</td></tr>
+    </tbody>
   </table>
 
-  <div class="callout good"><span class="icon">💬</span><div>Ví dụ câu nhắn Naota: <i>"Viết giúp tôi bài newsletter tuần này về ba mẹo bán hàng dịp lễ, lưu nháp thôi"</i>, hoặc <i>"Đăng luôn bài vừa rồi lên web, chưa cần gửi mail"</i>.</div></div>
+  <div class="note done"><span class="glyph">💬</span><div>Ví dụ câu nhắn Naota: <i>"Viết giúp tôi bài newsletter tuần này về ba mẹo bán hàng dịp lễ, lưu nháp thôi"</i>, hoặc <i>"Đăng luôn bài vừa rồi lên web, chưa cần gửi mail"</i>.</div></div>
 
-  <footer class="bottom">
+  <footer class="colophon">
     Naota gọi thẳng API Substack bằng tài khoản của bạn, chạy ngay trong Naota, không cần Node hay npx. Trang này là tài liệu của NAOTA và được cập nhật theo phiên bản app. Ý tưởng công cụ tạo nháp tham khảo từ dự án nguồn mở substack-mcp.
   </footer>
 
-</div>
+</main>
 
-<!-- The snippet for "Cách B". It runs in the user's own substack.com tab, so it is plain ASCII text. -->
+<!-- "Cách B": the user pastes this into the Console of their own substack.com tab. Kept to plain
+     ASCII so it survives any copy and paste. -->
 <script type="text/plain" id="snippetSource">(async () => {
+  const unknownSite = '(khong thay, dien tay)';
+  const hiddenToken = '(HttpOnly - lay o tab Application > Cookies)';
   try {
-    const me = await fetch('/api/v1/user/profile/self', { credentials: 'include' }).then((res) => res.json());
-    const links = me.publicationUsers || [];
-    const main = links.find((link) => link.is_primary) || links[0] || {};
-    const pub = main.publication || {};
-    let site = '(khong thay, dien tay)';
-    if (pub.custom_domain) site = 'https://' + pub.custom_domain;
-    else if (pub.subdomain) site = 'https://' + pub.subdomain + '.substack.com';
-    const sid = document.cookie.match(/substack\.sid=([^;]+)/);
-    const token = sid ? decodeURIComponent(sid[1]) : '(HttpOnly - lay o tab Application > Cookies)';
+    const res = await fetch('/api/v1/user/profile/self', { credentials: 'include' });
+    const profile = await res.json();
+    const memberships = profile.publicationUsers || [];
+    const home = (memberships.find((m) => m.is_primary) || memberships[0] || {}).publication || {};
+    const site = home.custom_domain ? 'https://' + home.custom_domain
+      : home.subdomain ? 'https://' + home.subdomain + '.substack.com'
+      : unknownSite;
+    const cookie = /substack\.sid=([^;]+)/.exec(document.cookie);
     console.log('%c[Naota] Thong tin Substack', 'color:#ff6719;font-weight:bold;font-size:15px');
-    console.table({ 'User ID': me.id, 'Publication URL': site, 'Session token': token });
-    try { copy(String(me.id)); console.log('-> Da copy User ID vao clipboard'); } catch (ignored) {}
-  } catch (err) {
-    console.error('Chua lay duoc. Mo tab substack.com va dang nhap roi thu lai.', err);
+    console.table({
+      'User ID': profile.id,
+      'Publication URL': site,
+      'Session token': cookie ? decodeURIComponent(cookie[1]) : hiddenToken,
+    });
+    try {
+      copy(String(profile.id));
+      console.log('-> Da copy User ID vao clipboard');
+    } catch (noCopy) {}
+  } catch (problem) {
+    console.error('Chua lay duoc. Mo tab substack.com va dang nhap roi thu lai.', problem);
   }
 })();</script>
 <script>
-  (function () {
-    var byId = function (id) { return document.getElementById(id); };
-    var snippet = (byId('snippetSource').textContent || '').trim();
-    var EMPTY_TEXT = 'chưa có, dán link rồi bấm Lấy User ID';
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const snippet = ($('snippetSource').textContent || '').trim();
+    const NOTHING_YET = 'chưa có, dán link rồi bấm Lấy User ID';
+    const FAILED = 'Không lấy được. Thử Cách B (Console) bên dưới.';
+    const OFFLINE = 'Lỗi kết nối (bạn đã đăng nhập Naota chưa?). Thử Cách B (Console) bên dưới.';
 
-    // Copy `text`, show `done` on the button for `ms`, then put the label back.
-    function copyWithFeedback(button, text, done, ms) {
-      navigator.clipboard.writeText(text).then(function () {
-        var label = button.textContent;
-        button.textContent = done;
-        setTimeout(function () { button.textContent = label; }, ms);
+    // Put `text` on the clipboard, then show `doneLabel` on the button for `ms` milliseconds.
+    const copyAndFlash = (button, text, doneLabel, ms) =>
+      navigator.clipboard.writeText(text).then(() => {
+        const label = button.textContent;
+        button.textContent = doneLabel;
+        setTimeout(() => (button.textContent = label), ms);
       });
-    }
 
-    function escapeHtml(value) {
-      var table = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-      return String(value).replace(/[&<>"']/g, function (ch) { return table[ch]; });
-    }
+    const SAFE = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    const safe = (text) => String(text).replace(/[&<>"']/g, (ch) => SAFE[ch]);
 
-    function showAnswer(text, found) {
-      var answer = byId('uidAnswer');
-      answer.textContent = text;
-      answer.className = found ? '' : 'empty';
-    }
+    // found = a real User ID (big green digits); otherwise a grey hint or error line.
+    const setValue = (text, found) => {
+      $('uidValue').textContent = text;
+      $('uidValue').className = found ? '' : 'pending';
+    };
 
-    function showPublications(list) {
-      var box = byId('pubList');
-      if (!list || !list.length) return;
-      var items = list.map(function (pub) {
-        var label = (pub.name ? escapeHtml(pub.name) + ': ' : '') + escapeHtml(pub.url);
-        return '<button class="suggest-item" type="button" data-url="' + encodeURIComponent(pub.url) + '">' + label + '</button>';
-      });
-      box.innerHTML = '<div class="suggest-title">Publication URL gợi ý (bấm để copy):</div>' + items.join('');
-      box.querySelectorAll('.suggest-item').forEach(function (item) {
-        item.addEventListener('click', function () {
-          copyWithFeedback(item, decodeURIComponent(item.getAttribute('data-url')), '✓ đã copy', 1200);
-        });
-      });
-    }
+    const showPicks = (publications) => {
+      if (!publications || !publications.length) return;
+      const buttons = publications.map(
+        (pub) =>
+          '<button class="pick" type="button" data-url="' + encodeURIComponent(pub.url) + '">' +
+          (pub.name ? safe(pub.name) + ': ' : '') + safe(pub.url) + '</button>',
+      );
+      $('uidPicks').innerHTML =
+        '<div class="picks-title">Publication URL gợi ý (bấm để copy):</div>' + buttons.join('');
+    };
 
-    // Cách A: Naota's server reads the public profile and answers {ok, user_id, publications} or {error}.
-    async function lookUpUserId() {
-      var query = (byId('uidInput').value || '').trim();
-      var button = byId('uidButton');
-      byId('pubList').innerHTML = '';
-      byId('uidCopy').style.display = 'none';
-      if (!query) {
-        showAnswer(EMPTY_TEXT, false);
-        return;
-      }
-      showAnswer('đang lấy...', false);
-      button.disabled = true;
+    // Cách A: the Naota server reads the public profile behind the link and answers
+    // {ok, user_id, publications} or {error}.
+    const fetchUserId = async () => {
+      const link = ($('uidLink').value || '').trim();
+      $('uidPicks').innerHTML = '';
+      $('uidCopy').hidden = true;
+      if (!link) return setValue(NOTHING_YET, false);
+      setValue('đang lấy...', false);
+      $('uidFetch').disabled = true;
       try {
-        var res = await fetch('/connect/substack/resolve-uid?q=' + encodeURIComponent(query), { credentials: 'same-origin' });
-        var data = await res.json();
-        if (data && data.ok) {
-          showAnswer(data.user_id, true);
-          byId('uidCopy').style.display = 'inline-block';
-          showPublications(data.publications);
-        } else {
-          showAnswer((data && data.error) ? data.error : 'Không lấy được. Thử Cách B (Console) bên dưới.', false);
-        }
-      } catch (err) {
-        showAnswer('Lỗi kết nối (bạn đã đăng nhập Naota chưa?). Thử Cách B (Console) bên dưới.', false);
+        const res = await fetch('/connect/substack/resolve-uid?q=' + encodeURIComponent(link), {
+          credentials: 'same-origin',
+        });
+        const answer = await res.json();
+        if (!answer || !answer.ok) return setValue((answer && answer.error) || FAILED, false);
+        setValue(answer.user_id, true);
+        $('uidCopy').hidden = false;
+        showPicks(answer.publications);
+      } catch (offline) {
+        setValue(OFFLINE, false);
       } finally {
-        button.disabled = false;
+        $('uidFetch').disabled = false;
       }
-    }
+    };
 
-    byId('snippetView').textContent = snippet;
-    byId('snippetCopy').addEventListener('click', function () {
-      copyWithFeedback(this, snippet, '✓ Da copy', 1600);
+    $('snippetText').textContent = snippet;
+    $('uidForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      fetchUserId();
     });
-    byId('uidButton').addEventListener('click', lookUpUserId);
-    byId('uidInput').addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') lookUpUserId();
-    });
-    byId('uidCopy').addEventListener('click', function () {
-      copyWithFeedback(this, byId('uidAnswer').textContent, '✓', 1200);
+    $('snippetCopy').addEventListener('click', (event) =>
+      copyAndFlash(event.currentTarget, snippet, '✓ Da copy', 1600),
+    );
+    $('uidCopy').addEventListener('click', (event) =>
+      copyAndFlash(event.currentTarget, $('uidValue').textContent, '✓', 1200),
+    );
+    $('uidPicks').addEventListener('click', (event) => {
+      const pick = event.target.closest('.pick');
+      if (pick) copyAndFlash(pick, decodeURIComponent(pick.dataset.url), '✓ đã copy', 1200);
     });
   })();
 </script>
