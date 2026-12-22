@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -22,7 +23,7 @@ from . import config
 from . import render as r
 from .client import Client, NaotaError
 
-LOCAL_URL = "http://127.0.0.1:7777"
+DEFAULT_PORT = 7777
 QUIT_WORDS = ("/thoat", "/quit", "/exit")
 SAVING_LEVEL = {"off": "Tắt", "saving": "Tối ưu", "max": "Siêu tiết kiệm"}
 # `naota up` waits up to 30 s (60 checks, half a second apart): a cold start still has to load
@@ -332,15 +333,39 @@ def _find_install():
     return None
 
 
-def _spawn_server(folder: Path, args) -> bool:
-    python = shutil.which("python3") or shutil.which("python") or sys.executable
-    port = str(getattr(args, "port", 7777) or 7777)
+def _local_target(args) -> tuple:
+    """(address to wait on, port to start on), always the same port. --port wins, then the port
+    inside --url, then NAOTA_PORT, then 7777."""
+    url = (getattr(args, "url", "") or "").rstrip("/")
+    port = getattr(args, "port", None)
+    if not port and url:
+        try:
+            port = urlsplit(url).port
+        except ValueError:
+            port = None
+    if not port:
+        configured = os.getenv("NAOTA_PORT", "").strip()
+        port = int(configured) if configured.isascii() and configured.isdigit() else DEFAULT_PORT
+    return url or f"http://127.0.0.1:{port}", port
+
+
+def _server_python(folder: Path) -> str:
+    """The install's own .venv first: that is where the server's libraries are."""
+    own = folder / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if own.is_file():
+        return str(own)
+    return shutil.which("python3") or shutil.which("python") or sys.executable
+
+
+def _spawn_server(folder: Path, port: int) -> bool:
     r.heading(f"Đang bật Naota từ {folder} ...")
     try:
         subprocess.Popen(
-            [python, "-m", "uvicorn", "main:app", "--app-dir", "server",
-             "--host", "127.0.0.1", "--port", port],
+            [_server_python(folder), "-m", "uvicorn", "main:app", "--app-dir", "server",
+             "--host", "127.0.0.1", "--port", str(port)],
             cwd=str(folder),
+            # The server restarts itself after an update on the port it finds here.
+            env={**os.environ, "NAOTA_PORT": str(port)},
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -366,14 +391,14 @@ def start_local(args) -> int:
     does not carry the server, so this works only where Naota is installed, and it says so plainly
     when it is not.
     """
-    url = (getattr(args, "url", "") or LOCAL_URL).rstrip("/")
+    url, port = _local_target(args)
     if _answers_health(url):
         r.heading(f"Naota đã chạy sẵn ở {url}")
     else:
         folder = _find_install()
         if folder is None:
             return _failed(TEXT["not_installed"])
-        if not _spawn_server(folder, args):
+        if not _spawn_server(folder, port):
             return 1
         if not _wait_until_up(url):
             return _failed(TEXT["slow_start"])

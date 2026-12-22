@@ -69,7 +69,7 @@ def _parser() -> argparse.ArgumentParser:
     command("profiles", "các hồ sơ đã lưu", "list_profiles")
 
     up = command("up", "bật Naota đã cài trên máy này rồi gắn vào", "start_local")
-    up.add_argument("--port", type=int, default=7777)
+    up.add_argument("--port", type=int, default=None, help="cổng (mặc định: 7777)")
     up.add_argument("--url", default="")
 
     task_actions = command("task", "việc Kanban").add_subparsers(dest="task_lenh")
