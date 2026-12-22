@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { khoiTheoId } = require('./_khoi_html');
+const { khoiTheoId, cacLuaChon } = require('./_khoi_html');
 
 const root = path.join(__dirname, '..', '..');
 const doc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -57,9 +57,14 @@ for (const id of [
   'voiceSel',
 ])
   check(`thẻ Giọng nói có #${id}`, card.includes(`id="${id}"`));
+// Đọc từng <option> của ô #giongMay (nằm trong thẻ, đã kiểm ở trên) theo tên thuộc tính: đúng bốn giá trị,
+// đúng thứ tự hiện ra, ba mục có nhãn từ điển, ChatGPT Live là tên riêng nên không dịch.
+const engineOpts = cacLuaChon(khoiTheoId(card, 'giongMay'));
 check(
   'Đường gọi có đủ bốn lựa chọn',
-  ['auto', 'chatgpt', 'api', 'basic'].every((v) => card.includes(`<option value="${v}"`)),
+  JSON.stringify(engineOpts.map((o) => o.attrs.value)) === JSON.stringify(['auto', 'chatgpt', 'api', 'basic']) &&
+    JSON.stringify(engineOpts.map((o) => o.attrs['data-i18n'] || '')) ===
+      JSON.stringify(['settings.vc_engine_auto', '', 'settings.vc_engine_api', 'settings.vc_engine_basic']),
 );
 check(
   'tên đường gọi viết ChatGPT Live, không có chữ song công',
