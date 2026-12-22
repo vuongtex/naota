@@ -295,16 +295,17 @@
 		if (when.toDateString() === new Date().toDateString()) return clock;
 		return two(when.getDate()) + '/' + two(when.getMonth() + 1) + ' ' + clock;
 	}
+	// Why the chosen card is not running, in the words of the tooltip and of the screen reader.
+	function fallbackWhy(r) {
+		if (r.reason === 'signin') return window.t('mpick.route_signin');
+		if (r.reason === 'locked') return window.t('mpick.route_locked');
+		if (r.reason !== 'quota') return window.t('mpick.route_unavailable');
+		if (!r.until) return window.t('mpick.route_quota');
+		return window.t('mpick.route_quota_until', { time: resetClock(r.until) });
+	}
 	// Chip tooltip while a fallback card answers: the chosen model and why it is not running, then the one running.
 	function fallbackTooltip(r, chosenProvider, runningProvider) {
-		let why = window.t('mpick.route_unavailable');
-		if (r.reason === 'quota') {
-			why = r.until
-				? window.t('mpick.route_quota_until', { time: resetClock(r.until) })
-				: window.t('mpick.route_quota');
-		} else if (r.reason === 'signin') {
-			why = window.t('mpick.route_signin');
-		}
+		const why = fallbackWhy(r);
 		const chosenName = chosenProvider
 			? chosenProvider.label
 			: r.selected_name || r.selected_provider;
@@ -398,7 +399,7 @@
 		let spoken = label;
 		if (fallbackRoute) {
 			const chosen = fallbackRoute.selected_name || fallbackRoute.selected_provider;
-			spoken += ', ' + window.t('mpick.fallback_aria', { nha: chosen });
+			spoken += ', ' + window.t('mpick.fallback_aria', { nha: chosen, why: fallbackWhy(fallbackRoute) });
 		}
 		if (chatPin) spoken += ', ' + window.t('mpick.pin');
 		else if (pinFailed) spoken += ', ' + window.t('mpick.pin_broken');
