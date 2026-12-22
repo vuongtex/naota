@@ -924,6 +924,16 @@ def _commit_time(root: str, ref: str, path: str) -> int:
     return 0
 
 
+def _untouched_template(content: bytes) -> bool:
+    """Is this exactly one of the files every new brain starts with, in any language?"""
+    with contextlib.suppress(Exception):
+        import brain_seed_i18n
+
+        text = content.decode('utf-8').replace('\r\n', '\n')
+        return any(text in versions.values() for versions in brain_seed_i18n.HAT_GIONG.values())
+    return False
+
+
 def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> dict | None:
     """Resolve one conflicted path in place and stage it. Returns the report entry, if any."""
     local = ours.stdout if ours.returncode == 0 else None
@@ -942,6 +952,13 @@ def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> dict | N
             'winner': 'remote' if local is None else 'local',
             'note': _say('một bên xoá - giữ bản sửa', 'deleted on one side - kept the edited copy'),
         }
+    templates = _untouched_template(local), _untouched_template(remote)
+    if any(templates) and not all(templates):
+        # A new machine wrote the shipped template moments ago: "newer" means nothing there, what
+        # the owner wrote wins and the empty template needs no copy.
+        target.write_bytes(remote if templates[0] else local)
+        _git(root, 'add', '--', path)
+        return None
     remote_newer = _commit_time(root, 'MERGE_HEAD', path) > _commit_time(root, 'HEAD', path)
     winner, loser = (remote, local) if remote_newer else (local, remote)
     target.parent.mkdir(parents=True, exist_ok=True)
