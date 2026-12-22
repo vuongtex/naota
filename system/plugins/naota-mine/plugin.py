@@ -559,6 +559,11 @@ def _op_update(args: dict, ctx) -> str:
         edit.put("star", bool(args.get("star")), "ưu tiên")
     status = str(args.get("status") or "")
     toggles = status in ("done", "open")
+    if toggles and item.get("repeat"):  # before anything is saved
+        return (
+            "ERROR: việc lặp thì dùng op=check / uncheck với date, hoặc op=skip để bỏ qua một lần. "
+            "Chưa sửa gì."
+        )
     if edit.empty() and not toggles:
         return (
             "ERROR: không có gì để sửa. Truyền trường cần đổi (title, date, time, end, kind, repeat, "
@@ -568,8 +573,6 @@ def _op_update(args: dict, ctx) -> str:
     if not saved.get("ok"):
         return _failed(saved, "không sửa được")
     if toggles:
-        if item.get("repeat"):
-            return "ERROR: việc lặp thì dùng op=check / uncheck với date, hoặc op=skip để bỏ qua một lần."
         saved = desk.store.check(desk.brain, item["id"], "", "naota", status == "done")
         edit.changed.append("đã xong" if status == "done" else "mở lại")
     return "OK: đã sửa " + ", ".join(edit.changed) + ". Bây giờ: " + _summary(saved["task"], desk.read())
@@ -625,7 +628,10 @@ def _op_tick(args: dict, ctx, done: bool) -> str:
     if item.get("kind") == "appt":
         return "ERROR: lịch hẹn không cần tích, nó tự qua khi hết giờ."
     repeats = bool(item.get("repeat"))
-    day = str(args.get("date") or "") or desk.today
+    try:
+        day = (_parse_day(args.get("date")) if _given(args, "date") else None) or desk.today
+    except ValueError as err:
+        return f"ERROR: {err}."
     saved = desk.store.check(desk.brain, item["id"], day if repeats else "", "naota", done)
     if not saved.get("ok"):
         return _failed(saved, "không tích được")

@@ -98,7 +98,8 @@ def _now() -> float:
 
 
 def _today_local() -> str:
-    return time.strftime('%Y-%m-%d')
+    """Today on the owner's clock; the server itself often runs on UTC."""
+    return localefmt.today_str()
 
 
 def _failure(vi: str, en: str) -> dict:
@@ -974,6 +975,21 @@ def _fresh_copy(task: dict) -> dict:
     return twin
 
 
+def _within_cap(tasks: list) -> list:
+    """At most MAX_TASKS tasks, giving up the oldest finished ones. Open tasks, repeating ones and
+    appointments still to come are never dropped, so a list full of them may stay longer."""
+    excess = len(tasks) - MAX_TASKS
+    if excess <= 0:
+        return tasks
+    kept_tasks = []
+    for task in tasks:
+        if excess > 0 and task.get('status') == 'done' and not task.get('repeat'):
+            excess -= 1
+        else:
+            kept_tasks.append(task)
+    return kept_tasks
+
+
 def _without_id(tasks: list, tid: str) -> list:
     return [t for t in tasks if t.get('id') != tid]
 
@@ -1141,7 +1157,7 @@ class MyTasks:
     def save(self, brain: str, data: dict) -> None:
         store_guard.refuse_held(self._store_path(brain), data)
         data['rev'] = int(data.get('rev') or 0) + 1
-        data['tasks'] = data.get('tasks', [])[-MAX_TASKS:]
+        data['tasks'] = _within_cap(data.get('tasks', []))
         path = self._store_path(brain)
         path.parent.mkdir(parents=True, exist_ok=True)
         self.deps.atomic_write_text(str(path), json.dumps(data, ensure_ascii=False, indent=1))
@@ -1228,7 +1244,7 @@ class MyTasks:
             return _not_found()
         actor = 'naota' if by == 'naota' else 'me'
         if task.get('repeat'):
-            day = _clean_date(date) or _today_local()
+            day = _clean_date(date) or datetime.now(self._zone()).date().isoformat()
             if done:
                 self._tick_occurrence(brain, task, tid, day, actor)
             else:
@@ -1271,6 +1287,8 @@ class MyTasks:
 
     def move(self, from_brain: str, to_brain: str, tid: str, copy: bool = False) -> dict:
         same_folder = None
+        if not to_brain:  # an empty name would resolve to the default brain
+            return _failure('brain không hợp lệ', 'invalid brain')
         with contextlib.suppress(Exception):
             same_folder = self._resolved_root(from_brain) == self._resolved_root(to_brain)
         if same_folder is None:
