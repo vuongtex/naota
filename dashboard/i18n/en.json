@@ -3568,6 +3568,7 @@
   "crender.art_code": "{lang} snippet",
   "crender.art_lines": "{count} lines · tap to open",
   "crender.art_open": "View",
+  "files.preview_left_out": "Left out of the preview: {ten}.",
   "crender.ap_preview": "Live view",
   "crender.ap_source": "Raw code",
   "crender.ap_copy": "Copy the code",

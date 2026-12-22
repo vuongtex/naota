@@ -16,11 +16,14 @@ NAOTA release history. Newest first.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
 - **Hear a ChatGPT Live voice on your own ChatGPT plan.** The first time you listen to each voice, ChatGPT reads one short sentence, which counts on your plan as a very short call. The browser keeps it, so listening again uses nothing. If ChatGPT is not signed in or the plan is used up, NAOTA says so.
 - **NAOTA now learns in smaller steps.** In each round it tries up to three fixes one after the other, each changing one thing, and keeps a fix only when it scores higher. Before, it wrote two versions and merged them. Earlier results can still be opened.
-- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.** The permission level on the Connections page always matches what NAOTA really allows.
+- **Ordering through the TTS Dropship pack also works when you chat on Grok Build.**
+- **The permission level on the Connections page always matches what NAOTA really allows.** A connection without a level follows the default of its service, usually View only. If a job says it may not write after this update, open the Connections page, click the account name and choose Edit access.
 - **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
 
 ### Security
 - **Strangers can no longer run commands on your own channels.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, somebody you had not allowed could still type commands such as /memory or /tasks and see your data. Now they only get a code to ask for access, and the files and voice notes they send are not downloaded. People you allowed, and the bots that answer customers, work as before.
+- **Bots that answer customers on Grok Build can now only write text**, and touch no file or command on your machine. If the Grok on your machine is too old, bots move to another connected model and NAOTA reminds you to update.
+- **The preview of an HTML page only takes pictures and files that sit near that page** or in the attachments folder. A page somebody else sent you gets none of your files. NAOTA names what it left out and says how to fix it. Please update soon.
 - **Deleting a chat deletes that chat only.** An odd chat id could once wipe the settings of the whole machine; that is now blocked.
 
 ## [1.174.0] - 2026-12-22

@@ -21,6 +21,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-quot
 
 import chatbot_store  # noqa: E402
 import main  # noqa: E402
+import grok_text_only  # noqa: E402
 import model_routing  # noqa: E402
 
 failures = []
@@ -156,6 +157,41 @@ def scenario_switch_on():
     )
 
 
+def scenario_grok_too_old():
+    """No switch needed: until the owner updates Grok nobody would be answered at all."""
+    notices = []
+    grok_route = ('grok-cli', 'grok', '', 'grok-4.6')
+
+    async def old_grok(text, meta, progress, *, prov, bot=None, **_kw):
+        engine_calls.append((prov, (bot or {}).get('id'), (bot or {}).get('muc_quyen')))
+        if prov == 'grok-cli':
+            return '⚠ ' + grok_text_only._cannot_lock_text()
+        return {'text': SHOP_REPLY, 'files': []}
+
+    fresh_start()
+    swap(main, '_tg_answer_engine', old_grok)
+    swap(main, '_chat_provider_bot', lambda _m, _b: grok_route)
+    swap(main.inbox, 'add', lambda text, **kw: notices.append((text, kw.get('dedup'))))
+    reply = ask('Shop còn hàng không?', 'c4', SALES_BOT)
+    check(
+        'a Grok too old to hold to text: the bot moves on, switch or no switch',
+        [call[:2] for call in engine_calls] == [('grok-cli', 'b1'), (AGY, 'b1')],
+        engine_calls,
+    )
+    check('... the customer gets the answer', isinstance(reply, dict) and reply['text'] == SHOP_REPLY, reply)
+    check('... and never sees why', not routing_notices(), progress_lines)
+    check('... the owner is told to update it', any('Grok' in text for text, _key in notices), notices)
+
+    fresh_start()
+    notices.clear()
+    swap(main, '_routing_connected_ids', lambda _s: ['grok-cli'])
+    reply = ask('Shop còn hàng không?', 'c5', SALES_BOT)
+    check('... also when no other model is connected', isinstance(reply, str) and len(notices) == 1, notices)
+    swap(main, '_routing_connected_ids', lambda _s: [AGY, 'groq'])
+    swap(main, '_chat_provider_bot', lambda _m, _b: AGY_ROUTE)
+    swap(main.inbox, 'add', lambda text, **kw: {})
+
+
 def scenario_tool_already_used():
     fresh_start()
     swap(main, '_tg_answer_engine', tool_then_quota)
@@ -191,6 +227,7 @@ try:
 
     scenario_switch_off()
     scenario_switch_on()
+    scenario_grok_too_old()
     scenario_tool_already_used()
     scenario_owner_channel()
 finally:

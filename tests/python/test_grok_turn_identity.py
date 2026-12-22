@@ -123,6 +123,40 @@ check(
 )
 check('an entry without headers stays bare', grok_cli.hub_entry('http://x') == {'url': 'http://x'})
 
+# A text-only turn answers a customer: no name to call with, and no hub to call.
+def config_in(folder):
+    return (Path(folder) / '.grok' / 'config.toml').exists()
+
+
+class TextOnlyProcess(FakeProcess):
+    def __init__(self, argv, env=None, cwd=None, **_rest):
+        started.append({**env, 'cwd has hub': config_in(cwd)})
+        self.stdout = Lines(['{"type":"text","data":"xin chao"}\n', '{"type":"end"}\n'])
+        self.stderr = Lines(())
+
+
+async def customer_turn():
+    bound = turn_context.bind(turn_context.make('zalo', chat_id='k1', la_chu=False))
+    try:
+        engine = grok_cli.GrokCLI(cwd=str(brain), tag='bot')
+        engine.text_only = True
+        return [event async for event in engine.query('hi')]
+    finally:
+        turn_context.reset(bound)
+
+
+started.clear()
+grok_cli.subprocess.Popen = TextOnlyProcess
+grok_cli._help_text = lambda: '--output-format --prompt-file --model --deny'
+grok_cli._HELP_CACHE.update(path=None, text='', ts=0.0)
+answer = asyncio.run(customer_turn())
+check('a customer turn still answers', any(e.get('type') == 'final' for e in answer), answer)
+check(
+    '... without a key and without the hub',
+    started and all(env['NAOTA_TURN'] == '' and not env['cwd has hub'] for env in started),
+    [(env['NAOTA_TURN'], env['cwd has hub']) for env in started],
+)
+
 if failed:
     raise SystemExit(f'\n{len(failed)} failed')
 print('\nAll passed.')
