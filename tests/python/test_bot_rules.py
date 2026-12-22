@@ -22,7 +22,7 @@ import bot_images  # noqa: E402
 import bot_need_human  # noqa: E402
 import bot_reaction  # noqa: E402
 import bot_rules  # noqa: E402
-import bot_split  # noqa: E402
+import message_split  # noqa: E402
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import send_receipt  # noqa: E402
@@ -59,7 +59,7 @@ BLOCKS = {
     'call_owner': ('telegram', bot_need_human.PROMPT_HINT.strip()[:40]),
     'honest_delivery': ('telegram', send_receipt.PROMPT_RULE.strip()[:40]),
     'send_images': ('zalo_personal', bot_images.PROMPT_HINT.strip()[:40]),
-    'split_messages': ('zalo_personal', bot_split.PROMPT_HINT.strip()[:30]),
+    'split_messages': ('zalo_personal', message_split.Route('zalo_personal', '', True).ai_note()[:30]),
     'reactions': (sorted(bot_reaction.CHANNELS)[0], bot_reaction.PROMPT_HINT.strip()[:30]),
 }
 for rule_id, (channel, marker) in BLOCKS.items():

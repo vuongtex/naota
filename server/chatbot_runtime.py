@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, Optional
 # What one reply carries: markers, files, photos, receipts.
 import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
 import bot_rules
-import bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
+import bot_need_human, bot_private_reply, bot_reaction, message_split  # noqa: E401
 
 # Channels and transports.
 import channel_accounts, channels, chat_files  # noqa: E401
@@ -735,11 +735,11 @@ def build_bot_prompt(bot: BotRecord) -> str:
         blocks.append(send_receipt.PROMPT_RULE)  # report sends only as the delivery line says
     if bot_images.channel_sends_files(channel) and rule_on('send_images'):
         blocks.append(bot_images.PROMPT_HINT)
-    wants_split = b.get('_split')
-    if wants_split is None:
-        wants_split = bot_split.splits(channel)
-    if wants_split and rule_on('split_messages'):
-        blocks.append(bot_split.PROMPT_HINT)
+    # A turn has already settled whether this chat splits (`_split`); outside a turn the rule decides.
+    may_split = rule_on('split_messages') and b.get('_split') in (None, True)
+    split_note = message_split.Route(channel, '', may_split).ai_note()
+    if split_note:
+        blocks.append(split_note)
     if channel in bot_reaction.CHANNELS and rule_on('reactions'):
         blocks.append(bot_reaction.PROMPT_HINT)
     if rule_on('call_owner'):
@@ -2075,7 +2075,7 @@ def note_open_question(
     bot_id = str((cfg or {}).get('id') or '')
     if not (_tracks_questions(cfg, meta) and person and chat and bot_id):
         return False
-    is_question = chatbot_reply_policy.asks_question(bot_split.joined(text))
+    is_question = chatbot_reply_policy.asks_question(message_split.as_block(str(text or '')))
     if is_question:
         chatbot_reply_policy_store.set_open_question(bot_id, chat, person, asked_by, now)
     else:
@@ -3656,7 +3656,9 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             return _quiet()
         _compose_started(on_compose)
         # The owner may switch splitting off (bot_rules.py); the reply then goes as one message.
-        split_here = bot_split.splits(channel, chat_id) and bot_rules.is_on(cfg, 'split_messages')
+        split_here = message_split.Route(
+            channel, chat_id, bot_rules.is_on(cfg, 'split_messages')
+        ).splits
         cfg.update(
             _kenh_luot=channel,
             _split=split_here,
@@ -3827,12 +3829,10 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 out = _set_text(out, reply)
                 out['files'] = images  # the only files a bot chat ever receives
         # Several short messages: kept only where the channel sends them apart; log and inbox get the joined text.
-        filed = reply
-        if reply and bot_split.has_mark(reply):
-            filed = bot_split.joined(reply)
-            if not split_here:
-                reply = filed
-                out = _set_text(out, reply)
+        filed = message_split.as_block(reply) if reply else reply
+        if filed != reply and not split_here:
+            reply = filed
+            out = _set_text(out, reply)
         # Parts a tool of this turn already delivered to this chat are neither sent nor filed again.
         delivered_text = delivered_note = ''
         if not failure and (filed.strip() or files_now()):
@@ -3886,12 +3886,12 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 channel,
                 account,
                 chat_id,
-                split_mark=bot_split.SPLIT_MARK if split_here else '',
+                split_mark=message_split.MARK if split_here else '',
                 remember=not drafting,
             )
             if shown != reply:
                 reply = shown
-                filed = bot_split.joined(reply) if bot_split.has_mark(reply) else reply
+                filed = message_split.as_block(reply)
                 out = _set_text(out, reply)
 
         stuck = _stuck(cfg, failure, need_human, reply, found)
@@ -4287,7 +4287,7 @@ async def manual_answer(
         # The same AI disclosure as a live reply. A draft is not recorded as "told": the owner may drop it.
         shown = bot_disclosure.apply(
             cfg,
-            bot_split.joined(reply),
+            message_split.as_block(reply),
             customer_said,
             channel,
             account,
@@ -4635,7 +4635,7 @@ async def relay_staff_answer(req: dict) -> dict:
         reply = bot_reaction.pick(reply)[0].strip()
     if not reply or is_silent_answer(reply):
         return fail(localefmt.chu('bot không viết câu trả lời', 'the bot wrote no reply'))
-    joined = bot_split.joined(reply)
+    joined = message_split.as_block(reply)
     chat = meta['chat_id']
     chatbot_log.ghi(
         bot_id,
@@ -4659,7 +4659,8 @@ async def relay_staff_answer(req: dict) -> dict:
                 conversation, joined, conversations.last_customer_message_id(conversation)
             )
         return {**result, 'ok': True, 'draft': True}
-    outgoing = reply if channel in bot_split.SPLIT_CHANNELS else joined
+    route = message_split.Route(channel, chat, bot_rules.is_on(cfg, 'split_messages'))
+    outgoing = reply if route.splits else joined
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
     ok, error = await send_to_chat(channel, account, chat, meta['chat_type'], outgoing, mention=tag)
     if not ok:
@@ -4945,7 +4946,7 @@ async def try_message(
         )
         out.update(stage='agent_silent', code='agent_silent', reason=chose)
         return out
-    out.update(stage='answered', would_reply=True, text=bot_split.joined(reply))
+    out.update(stage='answered', would_reply=True, text=message_split.as_block(reply))
     return out
 
 

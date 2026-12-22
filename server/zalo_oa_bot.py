@@ -52,7 +52,7 @@ from pathlib import Path
 import httpx
 
 # Long replies are split, sent files are stored, pictures are read, voice notes are transcribed.
-import bot_split, chat_files, image_vision, localefmt, stt
+import chat_files, image_vision, localefmt, message_split, stt
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 from messenger_bot import _chunks, md_to_plain
 
@@ -60,8 +60,8 @@ OAUTH_URL = os.getenv('NAOTA_ZALO_OA_OAUTH', 'https://oauth.zaloapp.com/v4/oa/ac
 OPENAPI = os.getenv('NAOTA_ZALO_OA_OPENAPI', 'https://openapi.zalo.me')
 
 CHANNEL = 'zalo_oa'
-# Zalo's own cap is 2000 characters; bot_split keeps a little below it.
-MAX_MSG = bot_split.CHANNELS[CHANNEL].max_len
+# Zalo's own cap is 2000 characters; message_split keeps a little below it.
+MAX_MSG = message_split.traits(CHANNEL).safe_len
 _SEEN_IDS_CAP = 4000
 # After a failed name lookup the same customer is asked about again only after this many seconds.
 NAME_RETRY_S = 600
@@ -741,19 +741,16 @@ class ZaloOABot(HangLuot):
         if blank and self.giau_trang_thai:
             return
         body = text or localefmt.chu('(không có nội dung)', '(no content)')
-        # On a customer bot the Agent may have split the answer (bot_split): each part becomes its
-        # own OA message with a short pause in between; `_send_one` remembers each as an echo.
-        parts = (
-            bot_split.outgoing(body, bot_split.splits(CHANNEL, chat_id))
-            if self.giau_trang_thai
-            else [body]
-        )
-        first = True
-        for part in parts:
-            if not first:
-                await asyncio.sleep(bot_split.PART_PAUSE_S)
-            first = False
-            for piece in _chunks(md_to_plain(part), MAX_MSG):
+        # A customer bot's answer may come as a few short messages (message_split): each bubble is
+        # its own OA message, sent after the pause it asks for; `_send_one` remembers each as an echo.
+        if self.giau_trang_thai:
+            bubbles = message_split.Route(CHANNEL, chat_id, True).bubbles(body)
+        else:
+            bubbles = [message_split.Bubble(body, 0.0)]
+        for bubble in bubbles:
+            if bubble.pause:
+                await asyncio.sleep(bubble.pause)
+            for piece in _chunks(md_to_plain(bubble.text), MAX_MSG):
                 outcome = await self._send_one(client, chat_id, piece)
                 if not outcome.get('ok'):
                     self.last_error = outcome.get('error', '')

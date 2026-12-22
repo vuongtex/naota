@@ -27,7 +27,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zlongecho-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_split, conversations, zalo_personal_channel as zc  # noqa: E402
+import conversations, message_split, zalo_personal_channel as zc  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []
@@ -110,7 +110,7 @@ def bot_replies(chat, answer, seconds_ago):
             'sender_id': '',
             'sender_name': 'Bot',
             'message_type': 'text',
-            'text': bot_split.joined(answer),
+            'text': message_split.as_block(answer),
             'external_message_id': '',
             'created_at': NOW - seconds_ago,
         }

@@ -34,7 +34,7 @@ from pathlib import Path
 
 import httpx
 
-import bot_split
+import message_split
 import inbound_media
 import stt
 import localefmt
@@ -101,7 +101,7 @@ MAX_PHOTO_MB = 10  # sendPhoto ceiling
 MAX_VIDEO_MB = 50  # sendVideo ceiling
 MAX_DOWNLOAD_MB = 20  # a bot may only download files up to this size
 # One message's worth of characters, leaving headroom for MarkdownV2 escaping.
-MAX_CHUNK = bot_split.CHANNELS['telegram'].max_len
+MAX_CHUNK = message_split.traits('telegram').safe_len
 ALBUM_WAIT = 1.5  # seconds of quiet before the parts of an album are answered together
 RETRIES_ON_429 = 2  # how often one call sits out Telegram's flood limit before giving up
 LONGEST_429_WAIT_S = 30  # cap on a single `retry_after`, so one call never stalls for minutes
@@ -513,18 +513,21 @@ class TelegramBot(HangLuot):
             return
         text = text or '(không có nội dung)'
         topic = thread_id or self._topic_of(chat)
-        # A dedicated bot's answer may be split by the Agent into short messages (bot_split): one
-        # Telegram message per part with a short pause in between. The owner's bot never splits.
-        human = self.giau_trang_thai
-        parts = bot_split.outgoing(text, bot_split.splits('telegram')) if human else [text]
+        # A dedicated bot's answer may come as a few short messages (message_split): one Telegram
+        # message per bubble, after the pause that bubble asks for. The owner's bot never splits.
+        if self.giau_trang_thai:
+            bubbles = message_split.Route('telegram', chat, True).bubbles(text)
+        else:
+            bubbles = [message_split.Bubble(text, 0.0)]
         pieces = []
-        for part_no, part in enumerate(parts):
-            for piece in _chunks(part) or [part]:
-                pieces.append((part_no, piece))
+        for bubble in bubbles:
+            cut = _chunks(bubble.text) or [bubble.text]
+            # Only the piece that opens a later bubble waits; pieces of one bubble follow at once.
+            pieces += [(bubble.pause if not n else 0.0, piece) for n, piece in enumerate(cut)]
         last = len(pieces) - 1
-        for index, (part_no, piece) in enumerate(pieces):
-            if index and part_no != pieces[index - 1][0]:
-                await asyncio.sleep(bot_split.PART_PAUSE_S)
+        for index, (pause, piece) in enumerate(pieces):
+            if pause:
+                await asyncio.sleep(pause)
             # Only the first piece quotes the question; the rest simply follow it.
             payload = _place(
                 {'chat_id': chat, 'text': piece}, topic, reply_to if index == 0 else None

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from channels import KenhSpec
-import bot_split as _bot_split, localefmt, zalo_markup
+import localefmt, message_split, zalo_markup
 
 SPEC = KenhSpec(
     id='zalo_personal',
@@ -148,9 +148,9 @@ TAG_TIMEOUT = 40  # seconds for one CLI send, the first npx package load include
 TAG_FAIL_LIMIT = 3
 TAG_PAUSE = 600  # seconds of rest; messages keep going through the MCP meanwhile
 # Ceiling of one message. Zalo refuses a message that is too long (around 2000 characters) and the
-# customer gets nothing; 1500 leaves room for "@Name" in a group. The figure lives in bot_split's
-# channel table, next to the other channels' limits.
-TIN_TOI_DA = _bot_split.CHANNELS['zalo_personal'].max_len
+# customer gets nothing; the safe figure leaves room for "@Name" in a group. It lives in
+# message_split's channel table, next to the other channels' limits.
+TIN_TOI_DA = message_split.traits('zalo_personal').safe_len
 NGHI_GIUA_DOAN = 1.2  # seconds between the parts of a long reply: reads like typing, keeps order
 # Where a long reply may be cut, best first: paragraph end, line end, sentence end, any space.
 _CUT_POINTS = (
@@ -483,13 +483,15 @@ async def gui(tk: dict, chat_id: str, text: str, chat_type: str = 'private', men
     if cleaned != str(text or ''):
         # The caller remembered the raw text as our echo; the cleaned form must be known too.
         _remember_echo(conn_id, str(chat_id), cleaned)
-    # Several short messages chosen by the bot (bot_split) each go on their own, and a part still
-    # over `TIN_TOI_DA` is cut as well. Without the split marker this is the plain single cut.
-    pieces = [
-        piece
-        for part in (_bot_split.parts(cleaned) or [str(cleaned or '')])
-        for piece in (cat_tin(part) or [])
-    ] or [str(cleaned or '')]
+    # Several short messages chosen by the bot (message_split) each go on their own, after the
+    # pause that message asks for; one still over `TIN_TOI_DA` is cut as well, its pieces
+    # `NGHI_GIUA_DOAN` apart. Without the split mark this is the plain single cut.
+    paced = [
+        (piece, NGHI_GIUA_DOAN if cut_no else bubble.pause)
+        for bubble in message_split.Route('zalo_personal', chat_id, True).bubbles(str(cleaned or ''))
+        for cut_no, piece in enumerate(cat_tin(bubble.text))
+    ] or [(str(cleaned or ''), 0.0)]
+    pieces = [piece for piece, _ in paced]
     if len(pieces) == 1:
         return await _gui_mot(conn, chat_id, pieces[0], chat_type, mention)
     # Each part comes back to the read loop as a message of its own, so each must be remembered as
@@ -497,8 +499,8 @@ async def gui(tk: dict, chat_id: str, text: str, chat_type: str = 'private', men
     # the owner: the inbox shows it twice and the bot goes quiet.
     total = len(pieces)
     for index, piece in enumerate(pieces):
-        if index:
-            await asyncio.sleep(NGHI_GIUA_DOAN)
+        if index and paced[index][1]:
+            await asyncio.sleep(paced[index][1])
         _remember_echo(conn_id, str(chat_id), piece)
         # In a group only the first part tags the person, or they get tagged once per part.
         ok, err = await _gui_mot(conn, chat_id, piece, chat_type, mention if not index else None)

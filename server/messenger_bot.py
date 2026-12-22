@@ -59,7 +59,7 @@ from collections import deque
 from hashlib import sha256
 from pathlib import Path
 
-import httpx, bot_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
+import httpx, message_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta signs Messenger webhooks exactly like WhatsApp ones; main.py reaches the check through here.
@@ -70,8 +70,8 @@ GRAPH_VERSION = os.getenv(
 )
 GRAPH = f'https://graph.facebook.com/{GRAPH_VERSION}'
 
-# Meta's limit is 2000; bot_split keeps some room because characters are counted in bytes there.
-MAX_MSG = bot_split.CHANNELS['messenger'].max_len
+# Meta's limit is 2000; message_split keeps room below it for what the send path adds.
+MAX_MSG = message_split.traits('messenger').safe_len
 MAX_DEDUPE = 4000  # message ids remembered against Meta re-delivering one
 MAX_DOWNLOAD_MB = 20  # largest customer attachment fetched
 TYPING_EVERY = 15.0  # Meta drops the typing dots after roughly 20 seconds
@@ -1233,20 +1233,20 @@ class MessengerBot(HangLuot):
         if self.giau_trang_thai and not str(text or '').strip():
             return
         text = text or localefmt.chu('(không có nội dung)', '(no content)')
-        # A dedicated bot's answer may come split into short messages by the Agent (bot_split):
-        # each part is its own Messenger message, with a short pause in between. `_send_one`
-        # remembers every part as the bot's own echo. Comment threads stay one reply (the turn
-        # joined them already; this is the second safeguard).
+        # A dedicated bot's answer may come as a few short messages (message_split): each bubble
+        # is its own Messenger message, sent after the pause it asks for. `_send_one` remembers
+        # every one as the bot's own echo. A comment thread stays one reply (the turn made it one
+        # block already; the route here is the second safeguard).
         if self.giau_trang_thai:
-            parts = bot_split.outgoing(text, bot_split.splits(CHANNEL, chat))
+            bubbles = message_split.Route(CHANNEL, chat, True).bubbles(text)
         else:
-            parts = [text]
+            bubbles = [message_split.Bubble(text, 0.0)]
         limit = MAX_COMMENT if is_comment_chat(chat) else MAX_MSG
         tag_next = mention  # only the first piece of a comment answer names the commenter
-        for index, part in enumerate(parts):
-            if index:
-                await asyncio.sleep(bot_split.PART_PAUSE_S)
-            for piece in _chunks(md_to_plain(part), limit):
+        for bubble in bubbles:
+            if bubble.pause:
+                await asyncio.sleep(bubble.pause)
+            for piece in _chunks(md_to_plain(bubble.text), limit):
                 answer = await self._send_one(client, chat, piece, mention=tag_next)
                 tag_next = ''
                 if not answer.get('ok'):

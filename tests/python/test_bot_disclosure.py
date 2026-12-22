@@ -16,7 +16,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-disclose-')
 os.environ.pop('NAOTA_TEST_NO_AI_DISCLOSURE', None)
 
 import bot_disclosure  # noqa: E402
-import bot_split  # noqa: E402
+import message_split  # noqa: E402
 import chatbot_store  # noqa: E402
 
 failed = []
@@ -47,9 +47,10 @@ check('an empty reply stays empty', bot_disclosure.apply(SHOP, '', 'x', 'telegra
 
 # 2. Split channels get the sentence as its own message.
 split = bot_disclosure.apply(
-    SHOP, 'Giá 200k.', 'giá?', 'zalo_personal', 'z', 'c3', split_mark=bot_split.SPLIT_MARK, now=T0
+    SHOP, 'Giá 200k.', 'giá?', 'zalo_personal', 'z', 'c3', split_mark=message_split.MARK, now=T0
 )
-check('on a split channel the sentence is its own message', len(bot_split.parts(split)) == 2)
+split_route = message_split.Route('zalo_personal', 'c3', True)
+check('on a split channel the sentence is its own message', len(split_route.bubbles(split)) == 2)
 
 # 3. A direct question is always answered truthfully, even with the switch off.
 off = {'name': 'Shop Hoa Mai', 'ai_disclosure': False}
