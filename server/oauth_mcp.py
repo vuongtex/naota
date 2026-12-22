@@ -251,8 +251,7 @@ async def _public_https_url(url):
     This guards fetching a `resource_metadata` hint that lives on another host. Requiring https
     rules out the plain-http metadata and loopback services an SSRF aims at, and the certificate is
     checked against the hinted name; the address check covers an internal host holding a real
-    certificate. The issuer metadata `_discover` fetches afterwards is not checked here (that request is
-    older than this guard).
+    certificate. The issuer metadata `_discover` fetches afterwards goes through `_OutsideOnly`.
     """
     with contextlib.suppress(Exception):
         parts = urllib.parse.urlsplit(str(url or ''))
@@ -264,6 +263,46 @@ async def _public_https_url(url):
         addresses = await asyncio.wait_for(_resolve(host), _RESOLVE_TIMEOUT)
         return bool(addresses) and all(_is_public_address(a) for a in addresses)
     return False
+
+
+class _InsideAddress(Exception):
+    """A public server pointed the sign-in lookup at a machine on the owner's own network."""
+
+
+class _OutsideOnly:
+    """Keeps the sign-in lookup of a public MCP server on the public Internet.
+
+    The sign-in server, its endpoints and any redirect are all named by the MCP server, so for a
+    public one none of them may lead to this machine or the network around it. A server the owner
+    runs on that network is free to name others there. A host that cannot be looked up is let
+    through: the request fails by itself, or a proxy knows the name."""
+
+    def __init__(self, mcp_url):
+        self._mcp_host = urllib.parse.urlsplit(mcp_url).hostname or ''
+        self._known = {}
+
+    async def _is_inside(self, host):
+        if host not in self._known:
+            addresses = ()
+            with contextlib.suppress(Exception):
+                addresses = await asyncio.wait_for(_resolve(host), _RESOLVE_TIMEOUT)
+            self._known[host] = any(not _is_public_address(a) for a in addresses)
+        return self._known[host]
+
+    async def allows(self, url):
+        host = urllib.parse.urlsplit(str(url or '')).hostname or ''
+        if not host or host == self._mcp_host:
+            return True
+        return not await self._is_inside(host) or await self._is_inside(self._mcp_host)
+
+    def answered(self, url):
+        """`url` was fetched, so its host has passed the check already."""
+        self._known[urllib.parse.urlsplit(url).hostname] = False
+
+    async def __call__(self, request):
+        """httpx request hook: runs for every request, each hop of a redirect included."""
+        if not await self.allows(request.url):
+            raise _InsideAddress(str(request.url.host))
 
 
 def _origins_match(a, b):
@@ -406,20 +445,26 @@ async def _probe_resource_metadata(client, url):
     return None
 
 
-async def _authorization_metadata(client, candidates):
-    """The first candidate that answers 200 with both an authorize and a token endpoint."""
+async def _authorization_metadata(client, candidates, outside):
+    """The first candidate that answers 200 with both an authorize and a token endpoint, none of them
+    in a place `outside` refuses."""
     for candidate in dict.fromkeys(candidates):
         with contextlib.suppress(Exception):
             answer = await client.get(candidate)
             doc = answer.json() if answer.status_code == 200 else {}
-            if doc.get('authorization_endpoint') and doc.get('token_endpoint'):
+            if not (doc.get('authorization_endpoint') and doc.get('token_endpoint')):
+                continue
+            outside.answered(candidate)
+            named = [doc.get('token_endpoint'), doc.get('registration_endpoint')]
+            if all([await outside.allows(endpoint) for endpoint in named]):
                 return doc
     return None
 
 
 async def _discover(url):
     """Authorization server metadata for one MCP url, as a dict, or None."""
-    async with _client(follow_redirects=True) as client:
+    outside = _OutsideOnly(url)
+    async with _client(follow_redirects=True, event_hooks={'request': [outside]}) as client:
         www_scope, issuer, prm_scopes, prm_resource = await _challenge(client, url)
         if not issuer:
             probed = await _probe_resource_metadata(client, url)
@@ -432,7 +477,7 @@ async def _discover(url):
         candidates = _authorization_metadata_urls(issuer) if issuer else []
         candidates += _authorization_metadata_urls(url)
         candidates += [origin + _AS_WELL_KNOWN, origin + _OIDC_WELL_KNOWN]
-        found = await _authorization_metadata(client, candidates)
+        found = await _authorization_metadata(client, candidates, outside)
         if found is not None:
             found['_www_scope'], found['_prm_scopes'] = www_scope, prm_scopes
             found['_prm_resource'] = prm_resource
