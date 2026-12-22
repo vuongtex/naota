@@ -771,8 +771,11 @@ def ceiling_rel(root: Path, target: Path) -> str:
 
 # ---- The note parser behind the dataview index --------------------------------------------
 
+_FENCE_RE = re.compile(r'\s*(`{3,}(?=[^`]*$)|~{3,})')
+
+
 def scan_note(text):
-    """(frontmatter, tags, tasks) of one .md file. Lines inside ``` fences are skipped so code
+    """(frontmatter, tags, tasks) of one .md file. Lines inside ``` or ~~~ fences are skipped so code
     examples give no tasks or tags; task line numbers count from 1 over the whole file, so
     /files/taskcheck flips the right line. Task and tag syntax live in routes/notes_share.py."""
     meta, body = {}, text
@@ -787,12 +790,16 @@ def scan_note(text):
     skipped = 0 if body is text else text[:len(text) - len(body)].count('\n')
     tag_re, task_re = host._MD_TAG_RE, host._MD_TASK_RE
     tags = host._frontmatter_tags(meta)
-    tasks, in_code = [], False
+    tasks, fence = [], ''  # `fence`: the marks that opened the code block we are in
     for number, line in enumerate(body.split('\n'), start=skipped + 1):
-        if line.lstrip().startswith('```'):
-            in_code = not in_code
+        mark = _FENCE_RE.match(line)
+        if fence:
+            # Only the same mark, at least as long and alone on its line, closes the block.
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ''
             continue
-        if in_code:
+        if mark:
+            fence = mark.group(1)
             continue
         tags.update('#' + hit.group(1) for hit in tag_re.finditer(line))
         task = task_re.match(line)
