@@ -4590,7 +4590,7 @@
   "coding.undo_restore": "Quay lại mốc này",
   "coding.undo_confirm": "Đưa các file Naota đã sửa về mốc này? Naota lưu tình trạng hiện tại trước, nên vẫn quay lại được.",
   "coding.undo_done": "Đã trả lại {n} file như cũ.",
-  "coding.undo_kept": "Những file sau được để yên, vì bạn đã sửa chúng sau lượt làm cuối của Naota:",
+  "coding.undo_kept": "Những file sau được để yên. File nào không ghi lý do là file bạn đã sửa sau lượt làm cuối của Naota:",
   "fp.starts": "Chỗ bắt đầu",
   "fp.starts_note": "Bạn bấm vào một chỗ để xem từ đó, hoặc dán sẵn đường dẫn lên ô phía trên.",
   "fp.start_brain": "bộ não bạn đang mở",

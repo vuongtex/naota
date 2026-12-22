@@ -7,6 +7,8 @@ NAOTA release history. Newest first.
 ## [1.175.0] - 2026-12-22
 ### Fixed
 - **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
+- **Going back to a restore point while coding no longer loses files.** NAOTA saves the present state first, then puts files back. A file that cannot go back safely is left alone and listed with the reason.
+- **NAOTA no longer edits the wrong place in a file.** When the text to change does not match exactly, NAOTA stops and shows the closest passage instead of guessing.
 - **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
 - **Reading past messages and pictures of a Zalo group works again.** Zalo changed how messages are fetched, so this had been failing. Group messages can be read from the moment you connected Zalo here; Zalo does not hand out older ones, and NAOTA says so when some may be missing.
 - **A Zalo group you just joined now shows its name** instead of a number until the next restart.
@@ -26,6 +28,7 @@ NAOTA release history. Newest first.
 - **Strangers can no longer run commands on your own channels.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, somebody you had not allowed could still type commands such as /memory or /tasks and see your data. Now they only get a code to ask for access, and the files and voice notes they send are not downloaded. People you allowed, and the bots that answer customers, work as before.
 - **Bots that answer customers on Grok Build can now only write text**, and touch no file or command on your machine. If the Grok on your machine is too old, bots move to another connected model and NAOTA reminds you to update.
 - **The preview of an HTML page only takes pictures and files that sit near that page** or in the attachments folder. A page somebody else sent you gets none of your files. NAOTA names what it left out and says how to fix it. Please update soon.
+- **More dangerous commands are blocked while coding**, such as wiping a disk or a system folder, on Windows, Mac and Linux.
 - **Deleting a chat deletes that chat only.** An odd chat id could once wipe the settings of the whole machine; that is now blocked.
 
 ## [1.174.0] - 2026-12-22

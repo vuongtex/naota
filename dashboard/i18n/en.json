@@ -4590,7 +4590,7 @@
   "coding.undo_restore": "Go back to this point",
   "coding.undo_confirm": "Put the files Naota edited back to this point? Naota saves how things are now first, so you can still go back.",
   "coding.undo_done": "{n} files are back as before.",
-  "coding.undo_kept": "These files were left alone, as you changed them after Naota's latest turn:",
+  "coding.undo_kept": "These files were left alone. Where no reason is given, you changed the file after Naota's last turn:",
   "fp.starts": "Places to begin",
   "fp.starts_note": "Click a spot to look from there, or put a path into the box at the top.",
   "fp.start_brain": "the brain you have open",

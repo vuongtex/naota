@@ -9,6 +9,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ## [1.175.0] - 2026-12-22
 ### Sửa lỗi
 - **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
+- **Nút "Quay lại mốc này" khi viết mã không còn làm mất file.** NAOTA cất tình trạng hiện tại trước rồi mới trả lại. File nào không trả lại an toàn được thì để yên, kèm tên và lý do.
+- **NAOTA không sửa nhầm chỗ trong file nữa.** Đoạn cần sửa không khớp đúng thì NAOTA dừng lại và chỉ ra đoạn gần giống nhất, thay vì đoán.
 - **Nút Xoá cuộc chat Zalo giờ xoá thật bên Zalo.** NAOTA vẫn hỏi lại trước khi xoá. Chỗ nào Zalo chưa cho xoá thì NAOTA nói rõ lý do và nên làm gì.
 - **Đọc lại tin và ảnh trong nhóm Zalo chạy được trở lại.** Zalo đổi cách lấy tin nên lệnh này hỏng một thời gian. Tin nhóm đọc được tính từ lúc bạn nối Zalo ở đây; tin trước đó Zalo không cho lấy, và NAOTA nói rõ khi có thể còn thiếu.
 - **Nhóm Zalo vừa vào giờ hiện đúng tên**, không còn là một dãy số cho tới lần khởi động sau.
@@ -28,6 +30,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Người lạ không còn gõ lệnh được vào kênh riêng của bạn.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được bạn cho phép vẫn gõ được lệnh như /memory, /tasks và xem được dữ liệu. Giờ họ chỉ nhận một mã để xin phép. Tệp và tin thoại họ gửi cũng không bị tải về. Người bạn đã cho phép và bot trả lời khách dùng y như cũ.
 - **Bot trả lời khách bằng Grok Build giờ chỉ được viết chữ**, không đụng tới file hay lệnh trên máy bạn. Grok trên máy quá cũ thì bot tự chuyển sang model khác đã kết nối và NAOTA nhắc bạn cập nhật.
 - **Bản xem trước trang HTML chỉ lấy ảnh và file nằm gần trang đó** hoặc trong thư mục attachments. Trang do người khác gửi tới thì không lấy được file nào của bạn. File nào bị bỏ lại, NAOTA nói tên và chỉ cách sửa. Bạn nên cập nhật sớm.
+- **Chặn thêm nhiều lệnh nguy hiểm khi viết mã**, như xoá sạch ổ đĩa hay thư mục hệ thống, trên cả Windows, Mac và Linux.
 - **Xoá một cuộc chat chỉ xoá đúng cuộc chat đó.** Một mã chat lạ từng có thể làm mất dữ liệu cài đặt của cả máy, giờ đã chặn.
 
 ## [1.174.0] - 2026-12-22

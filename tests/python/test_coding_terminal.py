@@ -10,9 +10,9 @@ Most of what is pinned here is about the FENCE:
     refused;
   - a dev server started in the foreground gets told to use background=true instead of
     hanging until the time limit.
-And about running: cwd and exported variables carry over between commands, long output is cut
-40/60 with a link to the full file, a timeout stops the command, and asking for more than 600
-seconds moves the command to the background.
+And about running: cwd and exported variables carry over between commands, long output keeps
+a short beginning and a long ending with a link to the full file, a timeout stops the command, and
+asking for more than 600 seconds moves the command to the background.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -75,7 +75,7 @@ check('không nhắc oan: a && b', not wants_bg('make && make test'))
 
 trimmed = ct.cat_output('a' * 30_000 + 'b' * 60_000, '/tmp/day-du.log')
 check(
-    'cắt output: 40% đầu, 60% cuối, có đường tới bản đầy đủ',
+    'cắt output: giữ ít phần đầu, nhiều phần cuối, có đường tới bản đầy đủ',
     trimmed[:100] == 'a' * 100
     and trimmed[-100:] == 'b' * 100
     and '/tmp/day-du.log' in trimmed
