@@ -21,12 +21,7 @@ What these checks hold in place:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, subprocess, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-mocoi-')
 try:
@@ -34,8 +29,7 @@ try:
 except Exception:
     pass
 
-import mcp_client  # noqa: E402
-import mcp_orphans  # noqa: E402
+import mcp_client, mcp_orphans  # noqa: E402
 
 failed_labels = []
 

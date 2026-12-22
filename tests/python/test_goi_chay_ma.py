@@ -24,17 +24,10 @@ installer.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
-import asyncio
-import io
-import json
-import sys
-import tempfile
-import zipfile
+import asyncio, io, json, sys, tempfile, zipfile
 from pathlib import Path
 
-import pack_install
-import packs
-import plugins_host
+import pack_install, packs, plugins_host
 
 PACK = 'acme.tool'
 TOOL = 'goi_chao'

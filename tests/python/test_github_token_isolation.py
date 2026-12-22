@@ -18,13 +18,7 @@ token:
   4. The header only goes to the registered origin, and only inside a repo Naota cloned.
 """
 
-import _paths  # noqa: F401
-import base64
-import os
-import socket
-import sys
-import tempfile
-import threading
+import _paths, base64, os, socket, sys, tempfile, threading  # noqa: E402
 from contextlib import suppress
 from pathlib import Path
 
@@ -37,8 +31,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
 github_double = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = github_double.url
 
-import github_repos  # noqa: E402
-import github_work  # noqa: E402
+import github_repos, github_work  # noqa: E402
 
 failures = []
 BASIC = base64.b64encode(f'x-access-token:{GOOD_TOKEN}'.encode()).decode()

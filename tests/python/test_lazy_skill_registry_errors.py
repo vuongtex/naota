@@ -9,9 +9,7 @@ registry file.
 
 import _paths  # noqa: F401 - puts server/ on sys.path
 
-import sqlite3
-import tempfile
-import unittest
+import sqlite3, tempfile, unittest
 from pathlib import Path
 
 from lazy_skill_runtime import LazySkillSource

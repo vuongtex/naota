@@ -12,18 +12,12 @@ identical to the one for op=fix.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import os
-import sys
-import tempfile
+import asyncio, importlib.util, os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-cancel-'))
 
-import plugins_host  # noqa: E402
-import tasks  # noqa: E402
-import turn_context  # noqa: E402
+import plugins_host, tasks, turn_context  # noqa: E402
 
 TASK_PLUGIN_FILE = ROOT / 'system' / 'plugins' / 'naota-task' / 'plugin.py'
 
@@ -144,8 +138,7 @@ def test_unknown_foreign_and_finished_jobs_are_not_cancelled(tmp_path):
 
 def page_client(feature):
     """A test client for an app that mounts only the Tasks routes."""
-    import fastapi
-    import fastapi.testclient
+    import fastapi, fastapi.testclient
 
     app = fastapi.FastAPI()
     app.include_router(feature.router)

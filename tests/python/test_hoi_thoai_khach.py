@@ -16,11 +16,7 @@ Khách -> Hội thoại -> Tin, và trang Hội thoại mở ra đọc lại đ�
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - đưa server/ vào sys.path
-import asyncio
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, contextlib, os, sys, tempfile
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-hoithoai-')
@@ -29,10 +25,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import conversations  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_store  # noqa: E402
-import zalo_personal_channel as zp  # noqa: E402
+import conversations, chatbot_runtime, chatbot_store, zalo_personal_channel as zp  # noqa: E402
 
 failed = []
 

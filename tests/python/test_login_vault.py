@@ -10,20 +10,13 @@ read and watch pages behind it. What has to hold for that to be safe and usable:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import importlib.util
-import json
-import sqlite3
-import sys
-import time
+import asyncio, importlib.util, json, sqlite3, sys, time
 
-import httpx
-import pytest
+import httpx, pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import login_vault as lv
-import web_watch as ww
+import login_vault as lv, web_watch as ww
 
 IN_A_MONTH = time.time() + 30 * 86400
 YESTERDAY = time.time() - 86400
@@ -415,20 +408,33 @@ def test_watch_opens_with_the_sign_in_and_pauses_once_after_it_expires(tmp_path,
 
 
 # The watches table as it existed before the login_id column was added.
-OLD_WATCHES_TABLE = (
-    'CREATE TABLE watches (id TEXT PRIMARY KEY, brain TEXT NOT NULL, title TEXT NOT NULL,'
-    ' url TEXT NOT NULL,'
-    " cond TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', interval_min INTEGER NOT NULL,"
-    " owner_chat TEXT NOT NULL DEFAULT '', summarize INTEGER NOT NULL DEFAULT 0,"
-    " status TEXT NOT NULL DEFAULT 'active', next_at REAL NOT NULL DEFAULT 0,"
-    " last_at REAL NOT NULL DEFAULT 0, last_hash TEXT NOT NULL DEFAULT '',"
-    " timeless_hash TEXT NOT NULL DEFAULT '', lines_json TEXT NOT NULL DEFAULT '[]',"
-    ' matched INTEGER NOT NULL DEFAULT 0, alert_seq INTEGER NOT NULL DEFAULT 0,'
-    ' failures INTEGER NOT NULL DEFAULT 0, fail_streak INTEGER NOT NULL DEFAULT 0,'
-    " last_error TEXT NOT NULL DEFAULT '', checks INTEGER NOT NULL DEFAULT 0,"
-    " created_at REAL NOT NULL, last_alert TEXT NOT NULL DEFAULT '',"
-    ' last_alert_at REAL NOT NULL DEFAULT 0)'
-)
+_OLD_WATCH_COLUMNS = [
+    ('id', 'TEXT PRIMARY KEY'),
+    ('brain', 'TEXT NOT NULL'),
+    ('title', 'TEXT NOT NULL'),
+    ('url', 'TEXT NOT NULL'),
+    ('cond', 'TEXT NOT NULL'),
+    ('value', "TEXT NOT NULL DEFAULT ''"),
+    ('interval_min', 'INTEGER NOT NULL'),
+    ('owner_chat', "TEXT NOT NULL DEFAULT ''"),
+    ('summarize', 'INTEGER NOT NULL DEFAULT 0'),
+    ('status', "TEXT NOT NULL DEFAULT 'active'"),
+    ('next_at', 'REAL NOT NULL DEFAULT 0'),
+    ('last_at', 'REAL NOT NULL DEFAULT 0'),
+    ('last_hash', "TEXT NOT NULL DEFAULT ''"),
+    ('timeless_hash', "TEXT NOT NULL DEFAULT ''"),
+    ('lines_json', "TEXT NOT NULL DEFAULT '[]'"),
+    ('matched', 'INTEGER NOT NULL DEFAULT 0'),
+    ('alert_seq', 'INTEGER NOT NULL DEFAULT 0'),
+    ('failures', 'INTEGER NOT NULL DEFAULT 0'),
+    ('fail_streak', 'INTEGER NOT NULL DEFAULT 0'),
+    ('last_error', "TEXT NOT NULL DEFAULT ''"),
+    ('checks', 'INTEGER NOT NULL DEFAULT 0'),
+    ('created_at', 'REAL NOT NULL'),
+    ('last_alert', "TEXT NOT NULL DEFAULT ''"),
+    ('last_alert_at', 'REAL NOT NULL DEFAULT 0'),
+]
+OLD_WATCHES_TABLE = 'CREATE TABLE watches (%s)' % ', '.join(f'{c} {t}' for c, t in _OLD_WATCH_COLUMNS)
 
 
 def test_an_older_watch_database_gains_the_login_column(tmp_path):

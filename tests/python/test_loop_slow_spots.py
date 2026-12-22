@@ -20,12 +20,7 @@ Pinned here:
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import os
-import sys
-import tempfile
-import threading
-import time
+import asyncio, os, sys, tempfile, threading, time
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-slowspots-'))

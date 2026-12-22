@@ -15,25 +15,16 @@ Guarantees checked here:
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import os
-import tempfile
+import os, tempfile
 
 # Saved API maps are written under this state directory.
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-http-api-'))
 
-import asyncio  # noqa: E402
-import json  # noqa: E402
-import sys  # noqa: E402
+import asyncio, json, sys  # noqa: E402
 
 import httpx  # noqa: E402
 
-import api_map  # noqa: E402
-import api_spec  # noqa: E402
-import http_api_mcp as api  # noqa: E402
-import mcp_catalog  # noqa: E402
-import mcp_client  # noqa: E402
-import tool_result_shaper  # noqa: E402
-import tool_result_tools  # noqa: E402
+import api_map, api_spec, http_api_mcp as api, mcp_catalog, mcp_client, tool_result_shaper, tool_result_tools  # noqa: E402
 
 failed_names = []
 

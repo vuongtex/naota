@@ -19,20 +19,13 @@ Run on its own with: python tests/python/test_kanban_nghiem_thu_va_quy_trinh.py
 """
 
 from _paths import ROOT  # noqa: E402
-import asyncio
-import copy
-import importlib
-import importlib.util
-import json
-import sqlite3
+import asyncio, copy, importlib, importlib.util, json, sqlite3
 from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
 
-import plugins_host
-import verify_rubric
-import workflow_graph as wg
+import plugins_host, verify_rubric, workflow_graph as wg
 from tasks import TasksDeps
 from tasks import TasksFeature
 from tasks import asks_for_input

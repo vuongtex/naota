@@ -6,18 +6,15 @@ against the shared token quota, and that config.py ships with the canary switche
 
 from _paths import ROOT
 
-import asyncio
-import inspect
-import json
-import sqlite3
+import asyncio, inspect, json, sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+import fast_path_runtime
 from capability_registry import CapabilityRegistry
 from capability_resolver import DeterministicResolver
-from context_compiler import ContextCompiler
 from context_runtime import ObserveRuntime
-import fast_path_runtime
+from context_compiler import ContextCompiler
 
 ENTROPY_QUESTION = 'Giải thích entropy là gì'
 FULL_ALLOCATION = 10_000
@@ -259,8 +256,7 @@ def test_legacy_usage_counts_against_the_canary_window(tmp_path):
     production both calls always happen as a pair (a separate test locks that), so this test
     makes both to follow the real path.
     """
-    import quota_scheduler
-    import usage_store
+    import quota_scheduler, usage_store
 
     quota_scheduler.reset()
     observer = ObserveRuntime(tmp_path, settings_reader=lambda: canary_settings())

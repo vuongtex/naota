@@ -17,11 +17,7 @@ that break the usual way of writing a sed command).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import re
-import shutil
-import subprocess
-import sys
-import tempfile
+import re, shutil, subprocess, sys, tempfile
 from contextlib import contextmanager
 from pathlib import Path
 

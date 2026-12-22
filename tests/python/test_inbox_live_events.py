@@ -27,18 +27,11 @@ safety refresh behind it. The numbered sections below check:
 """
 
 from _paths import ROOT, DASHBOARD, main_family_source  # noqa: F401
-import asyncio
-import os
-import tempfile
+import asyncio, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-live-')
 
-import main  # noqa: E402
-import channels  # noqa: E402
-import conversations  # noqa: E402
-import chatbot_runtime  # noqa: E402
-import chatbot_reply_policy_store as reply_policy  # noqa: E402
-import inbox_live  # noqa: E402
+import main, channels, conversations, chatbot_runtime, chatbot_reply_policy_store as reply_policy, inbox_live  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []

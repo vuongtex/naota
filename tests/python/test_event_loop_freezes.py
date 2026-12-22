@@ -10,13 +10,10 @@ Ranked by time lost in a 15 minute window, the report listed:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import contextlib
-import os
+import contextlib, os
 from pathlib import Path
 
-import chatbot_grounding as G
-import mcp_catalog
-import packs
+import chatbot_grounding as G, mcp_catalog, packs
 
 # Every kind of path the document search has to sort out: plain notes, skipped folders, the
 # per-group private area, hidden folders, nested names that only look like skipped ones.

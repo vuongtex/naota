@@ -9,12 +9,7 @@ loaded through the real host (`main` wires up `memory_chat`); no model is called
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio
-import importlib.util
-import json
-import os
-import tempfile
-import time
+import asyncio, importlib.util, json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-memchat-')
@@ -24,11 +19,7 @@ BRAIN = Path(tempfile.mkdtemp(prefix='naota-memchat-brain-'))
     '---\nname: Viết bài\nrole: Viết bài Facebook\n---\nViết ngắn.\n', encoding='utf-8'
 )
 
-import agent_lessons  # noqa: E402
-import main  # noqa: E402
-import mcp_hub  # noqa: E402
-import memory_control  # noqa: E402
-import memory_receipt  # noqa: E402
+import agent_lessons, main, mcp_hub, memory_control, memory_receipt  # noqa: E402
 
 REPO = _paths.ROOT
 PLUGIN_DIR = REPO / 'system' / 'plugins' / 'naota-memory'

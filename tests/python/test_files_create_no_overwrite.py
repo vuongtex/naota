@@ -11,12 +11,7 @@ onto another file is refused with both files left in place.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path, see tests/python/_paths.py)
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import threading
+import asyncio, json, os, sys, tempfile, threading
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-createtest-'))

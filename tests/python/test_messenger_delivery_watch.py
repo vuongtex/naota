@@ -19,11 +19,7 @@ never came through, and a whole day passed before anyone noticed. What is covere
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-delivery-')
 
@@ -32,9 +28,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
-import conversations  # noqa: E402
-import messenger_bot as mb  # noqa: E402
+import chatbot_runtime, conversations, messenger_bot as mb  # noqa: E402
 
 _failures = []
 

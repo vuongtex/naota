@@ -16,10 +16,7 @@ The menu depends on the store and routes doing this:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sqlite3
-import sys
-import tempfile
+import os, sqlite3, sys, tempfile
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-inbox-menu-')

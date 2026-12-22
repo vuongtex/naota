@@ -25,13 +25,7 @@ badly a regression would hurt:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import contextlib
-import os
-import sys
-import tempfile
+import asyncio, importlib.util, json, contextlib, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-reply-files-')
@@ -39,16 +33,9 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import httpx  # noqa: E402
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import conversations  # noqa: E402
-import localefmt  # noqa: E402
-import messenger_bot  # noqa: E402
-import routes.conversations as conversation_routes  # noqa: E402
+import httpx, channel_accounts, channels, conversations, localefmt, messenger_bot, routes.conversations as conversation_routes  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-import main  # noqa: E402
-import promo_gate  # noqa: E402
+import main, promo_gate  # noqa: E402
 
 # These cases are about files, sent as the owner asked in chat. With no chat turn the tool would
 # treat each send as advertising (Decree 91/2020 limits, test_promo_gate covers that).
@@ -605,8 +592,7 @@ check(
 httpx.AsyncClient = original_client
 
 # 6. Personal Zalo: the echo is remembered and the chat counts as answered.
-import channels.zalo_personal as zalo_channel  # noqa: E402
-import zalo_personal_channel as zalo_reader  # noqa: E402
+import channels.zalo_personal as zalo_channel, zalo_personal_channel as zalo_reader  # noqa: E402
 
 zalo_sends = []
 

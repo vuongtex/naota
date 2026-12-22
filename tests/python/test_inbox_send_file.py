@@ -16,10 +16,7 @@ Ordered by how badly a regression would hurt:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-file-')
@@ -29,10 +26,7 @@ try:
 except Exception:
     pass
 
-import channel_accounts  # noqa: E402
-import channels  # noqa: E402
-import conversations  # noqa: E402
-import routes.conversations as conversation_routes  # noqa: E402
+import channel_accounts, channels, conversations, routes.conversations as conversation_routes  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 

@@ -9,12 +9,7 @@ Every path the app reads is pointed at a throwaway folder and main is never star
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
-import copy
-import importlib.util
-import os
-import re
-import tempfile
-import unittest
+import copy, importlib.util, os, re, tempfile, unittest
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
@@ -31,8 +26,7 @@ SCRATCH_ENV = (
 for env_name, leaf in SCRATCH_ENV:
     os.environ[env_name] = str(SCRATCH / leaf)
 
-import main
-import memory_control
+import main, memory_control
 
 if importlib.util.find_spec('main_prompt_rendering'):
     import main_prompt_rendering as R

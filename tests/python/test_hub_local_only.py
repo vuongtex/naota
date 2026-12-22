@@ -18,10 +18,7 @@ The checks below run in the order 2, 3, 1 because the route test needs main impo
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 SANDBOX = Path(tempfile.mkdtemp(prefix='naota-hub-local-'))
@@ -35,8 +32,7 @@ os.environ['BRAINS_DIR'] = str(BRAINS_ROOT)
 os.environ['NAOTA_SESSIONS_DB'] = str(SANDBOX / 'conversations.db')
 os.environ.pop('NAOTA_ADMIN_PASSWORD', None)
 
-import mcp_hub  # noqa: E402
-import secret_guard  # noqa: E402
+import mcp_hub, secret_guard  # noqa: E402
 
 failed_names = []
 

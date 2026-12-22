@@ -25,21 +25,15 @@ test_codex_tien_do.py uses this module as its harness: it replaces `FakeCodexCli
 and calls `run_one_turn`, so both names must stay.
 """
 
-import _paths  # noqa: F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import _paths, asyncio, json, os, sys, tempfile  # noqa: E402
 from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-'))
 
-from fastapi import WebSocketDisconnect  # noqa: E402
-
 import main  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
+from fastapi import WebSocketDisconnect  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
 SESSION_ID = 'phien-codex'

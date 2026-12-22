@@ -19,12 +19,7 @@ yourself". What this file guards:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import importlib.util
-import json
-import os
-import sys
-import tempfile
+import asyncio, importlib.util, json, os, sys, tempfile
 
 _STATE = tempfile.mkdtemp(prefix='naota-inbox-reply-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
@@ -34,9 +29,7 @@ try:
 except Exception:
     pass
 
-import channels  # noqa: E402
-import conversations  # noqa: E402
-import promo_gate  # noqa: E402
+import channels, conversations, promo_gate  # noqa: E402
 
 # These cases are replies the owner asked for in chat. With no chat turn the tool treats each send
 # as advertising, and at night (22:00 to 7:00) it would hold it until morning instead of trying the
@@ -80,11 +73,15 @@ plugin_spec.loader.exec_module(plugin)
 
 
 class RegistrationContext:
-    def __init__(self):
-        self.tools = {}
+    """Collects what the plugin registers: tool name -> (handler, minimum mode)."""
 
-    def register_tool(self, name, handler, min_mode, **kw):
-        self.tools[name] = (handler, min_mode)
+    tools: dict
+
+    def __init__(self):
+        self.tools = dict()
+
+    def register_tool(self, name, handler, min_mode, **_extra):
+        self.tools.update({name: (handler, min_mode)})
 
 
 registry = RegistrationContext()

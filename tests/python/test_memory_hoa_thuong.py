@@ -33,17 +33,14 @@ its comment says it exists for.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import sys
-import tempfile
+import os, shutil, sys, tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 _TMP = tempfile.mkdtemp(prefix='naota-memcase-')
 os.environ.setdefault('NAOTA_STATE_DIR', _TMP)
 
-import main  # noqa: E402
-import learn  # noqa: E402
+import main, learn  # noqa: E402
 
 failed_checks = []
 WORK = Path(_TMP)
@@ -244,14 +241,9 @@ check(
 
 
 # -- 7. The related bug: the curator's cold-brain filter hard-coded capitals and never fired --
-class _FixedRoot:
-    """Stand-in for LearnFeature deps that always answers with one brain folder."""
-
-    def __init__(self, root):
-        self._root = root
-
-    def brain_root(self, brain):
-        return str(self._root)
+def _FixedRoot(root):
+    """LearnFeature deps whose brain_root() points every brain at the same folder."""
+    return SimpleNamespace(brain_root=lambda _brain: str(root))
 
 
 def last_active(brain_root):

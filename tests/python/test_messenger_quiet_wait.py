@@ -17,10 +17,7 @@ of these together (`zalo_personal_channel.gop_tin`). This file pins down:
   5. the gateway helpers: a clip survives a meta merge, `arriving` counts up and clears."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-msg-quiet-')
 
@@ -31,8 +28,7 @@ except Exception:
 
 import httpx  # noqa: E402
 
-import bot_gateway  # noqa: E402
-import messenger_bot  # noqa: E402
+import bot_gateway, messenger_bot  # noqa: E402
 
 failed_labels = []
 

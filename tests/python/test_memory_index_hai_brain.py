@@ -15,15 +15,13 @@ by the v2 schema is rebuilt on its own.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import sqlite3
-import sys
+import sqlite3, sys
 from contextlib import closing
 from pathlib import Path
 
-import pytest
-
 from capability_registry import brain_scope
 from memory_index import INDEX_SCHEMA_VERSION, MemoryIndex
+import pytest
 
 SHARED_FACT_PATH = 'memory/facts/cach-lam-viec-chuan.md'
 SHARED_FACT_TEXT = (

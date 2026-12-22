@@ -9,10 +9,7 @@ device, and the owner gets an alert. Renewing a token is not a change and stays 
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
+import json, os, sys, tempfile
 
 _STATE = tempfile.mkdtemp(prefix='naota-gh-log-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
@@ -27,9 +24,7 @@ from _fake_github import FakeGitHub, GOOD_TOKEN  # noqa: E402
 fake = FakeGitHub()
 os.environ['NAOTA_GITHUB_API'] = fake.url
 
-import config  # noqa: E402
-import github_repos  # noqa: E402
-import security_log  # noqa: E402
+import config, github_repos, security_log  # noqa: E402
 
 GITHUB_EVENTS = ('github_connected', 'github_changed', 'github_disconnected')
 PUBLIC_IP = '203.0.113.9'
@@ -72,9 +67,9 @@ for event in GITHUB_EVENTS:
         security_log.EVENTS.get(event) == 'alert',
     )
 
+import routes.github as gh_routes  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-import routes.github as gh_routes  # noqa: E402
 
 app = FastAPI()
 
