@@ -31,56 +31,64 @@ fails = []
 
 
 def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (f'  {extra}' if extra and not cond else ''))
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    print('FAIL ' + name + (f'  {extra}' if extra else ''))
+    fails.append(name)
 
 
-sent, spawned, inbox, calls = [], [], [], []
+# What the fake wiring records: WS events, background jobs waiting to run, inbox notices, model calls.
+sent = []
+spawned = []
+inbox = []
+calls = []
+# Scripted replies per (agent_key, role); an empty queue falls back to "<agent> <role> xong".
+script = {}
 
 
+class FakeModel:
+    """Stands in for the real engine of one team turn: logs the request, answers from `script`."""
+
+    def __init__(self, agent_key, role):
+        self.agent_key, self.role = agent_key, role
+
+    async def __call__(self, req):
+        calls.append(req)
+        queued = script.setdefault((self.agent_key, self.role), [])
+        text = queued.pop(0) if queued else f'{self.agent_key} {self.role} xong'
+        return {'text': text, 'tokens_in': 3, 'tokens_out': 2}
+
+
+# The name matters: a later check reads it off the spawned coroutine.
 async def fake_publish(ev):
     sent.append(ev)
 
 
-main._CHAT_RUNTIME.publish = fake_publish
 api = main._TEAM_API
-api.deps.spawn = spawned.append
+main._CHAT_RUNTIME.publish = fake_publish
+api.deps.engine_for = lambda team, agent_key, role: ('fake', 'fake-model', FakeModel(agent_key, role))
 api.deps.notify = lambda session_id, text: inbox.append((session_id, text))
-script = {}
+api.deps.spawn = spawned.append
 
 
-def fake_engine_for(team, agent_key, role):
-    async def run(req):
-        calls.append(req)
-        q = script.get((agent_key, role)) or []
-        return {
-            'text': q.pop(0) if q else f'{agent_key} {role} xong',
-            'tokens_in': 3,
-            'tokens_out': 2,
-        }
-
-    return 'fake', 'fake-model', run
-
-
-api.deps.engine_for = fake_engine_for
+async def _run_backlog():
+    # Jobs may queue further jobs, so keep popping until the list stays empty.
+    while spawned:
+        pending = spawned.pop(0)
+        if asyncio.iscoroutine(pending):
+            await pending
+    await api.runner().wait_jobs()
 
 
 def drain():
     """Chạy hết việc nền đã gom (lượt trả lời, điều phối), kể cả việc nền do việc nền sinh ra."""
-
-    async def go():
-        while spawned:
-            job = spawned.pop(0)
-            if asyncio.iscoroutine(job):
-                await job
-        await api.runner().wait_jobs()
-
-    asyncio.run(go())
+    asyncio.run(_run_backlog())
 
 
 def dispatch():
-    asyncio.run(api.runner().dispatch_once(wait=True))
+    runner = api.runner()
+    asyncio.run(runner.dispatch_once(wait=True))
     drain()
 
 
