@@ -29,6 +29,7 @@ from urllib.parse import urlparse
 
 import httpx, deploy_info, localefmt  # noqa: E401
 import winproc  # child processes run silently on Windows, no black console flashing up
+from wire_lines import wire_lines
 
 # Ollama's documented default port. Only used to pre-fill and complete what the owner types.
 CONG_MAC_DINH = 11434
@@ -321,7 +322,7 @@ async def pull_stream(endpoint: str, model: str, key: str | None = None) -> Asyn
         async with client.stream('POST', url, headers=_request_headers(key), json=body) as reply:
             status = reply.status_code
             if status == 200:
-                async for raw_line in reply.aiter_lines():
+                async for raw_line in wire_lines(reply):
                     event = _progress_event(raw_line)
                     if event is not _NOT_AN_EVENT:
                         yield event

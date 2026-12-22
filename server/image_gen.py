@@ -29,6 +29,7 @@ import httpx
 
 import localefmt
 import openai_oauth
+from wire_lines import wire_lines
 
 CODEX_RESPONSES_URL = 'https://chatgpt.com/backend-api/codex/responses'
 
@@ -701,7 +702,7 @@ async def _mot_luot(body: dict, request_headers: dict, timeout_s: float):
                     raw_body = await response.aread()
                     snippet = raw_body.decode('utf-8', 'replace')[:300]
                     return None, f'ChatGPT {code}: {snippet}', code
-                async for line in response.aiter_lines():
+                async for line in wire_lines(response):
                     event = _sse_event(line)
                     if event == 'DONE':
                         break

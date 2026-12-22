@@ -18,8 +18,9 @@ from typing import AsyncIterator
 
 import httpx
 
-import fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
+import answer_only, fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
 import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
+from wire_lines import wire_lines
 
 # Hook for team runs: when set, it receives one record per real HTTP attempt (usage when known).
 TEAM_REQUEST_OBSERVER = contextvars.ContextVar('team_request_observer', default=None)
@@ -426,6 +427,25 @@ class _CollectedRound:
         return json.loads(self.text) if self._parsed is None else self._parsed
 
 
+# Stands in for the `reasoning` field when a model wrote nothing but inline <think> text.
+_INLINE_THOUGHT = '(inline)'
+
+
+def _without_inline_thought(message):
+    """A non-stream assistant message with any <think> block cut out of its text."""
+    text = message.get('content')
+    if not isinstance(text, str) or '<' not in text:
+        return message
+    answer = answer_only.AnswerOnly()
+    kept = answer.push(text) + answer.finish()
+    if kept == text:
+        return message
+    message = {**message, 'content': kept}
+    if not kept:
+        message.setdefault('reasoning', _INLINE_THOUGHT)
+    return message
+
+
 class _GomCC(object):
     """Rebuilds a streamed Chat Completions answer into the body a non-stream call returns."""
 
@@ -436,6 +456,8 @@ class _GomCC(object):
         self.reasoning = []
         self.calls = {}
         self.order = []
+        self.answer = answer_only.AnswerOnly()
+        self.wrote = False
 
     def them(self, obj):
         """Take one chunk; return the answer text it adds ('' when it carries none)."""
@@ -450,8 +472,10 @@ class _GomCC(object):
             delta = choice.get('delta') or choice.get('message') or {}
             text = delta.get('content')
             if text and isinstance(text, str):
-                self.content.append(text)
-                added.append(text)
+                self.wrote = True
+                shown = self.answer.push(text)
+                self.content.append(shown)
+                added.append(shown)
             for field in ('reasoning_content', 'reasoning'):
                 thought = delta.get(field)
                 if thought and isinstance(thought, str):
@@ -507,13 +531,22 @@ class _GomCC(object):
                     func['arguments'] += args
                 func.update({k: v for k, v in part.items() if k not in ('name', 'arguments')})
 
+    def last_words(self):
+        """Answer text still held back when the stream ends (it looked like the start of a tag)."""
+        rest = self.answer.finish()
+        self.content.append(rest)
+        return rest
+
     def ket(self):
         """The assembled response, shaped like a non-stream Chat Completions body."""
+        self.last_words()
         message = {'role': 'assistant', 'content': ''.join(self.content) or None}
         for field in ('reasoning_content', 'reasoning'):
             pieces = getattr(self, field)
             if pieces:
                 message[field] = ''.join(pieces)
+        if self.wrote and not message['content']:
+            message.setdefault('reasoning', _INLINE_THOUGHT)
         calls = [self.calls[slot] for slot in self.order]
         for call in calls:
             call['id'] = call['id'] or 'call_' + uuid.uuid4().hex[:12]
@@ -698,7 +731,7 @@ async def _stream_round(client_or_none, url, headers, payload, kieu) -> AsyncIte
                         return
                     collector = _GomCC() if chat_completions else _AnthropicRound()
                     failure = None
-                    async for line in reply.aiter_lines():
+                    async for line in wire_lines(reply):
                         obj = _sse_data(line)
                         if obj is None:
                             continue
@@ -731,6 +764,11 @@ async def _stream_round(client_or_none, url, headers, payload, kieu) -> AsyncIte
                             headers={},
                         )
                         return
+                    if chat_completions:
+                        piece = collector.last_words()
+                        if piece:
+                            shown = True
+                            yield {'type': 'delta', 'content': piece}
                     data = collector.ket() if chat_completions else collector.message()
                     _notify_observer(_usage_record(data, attempt_id))
                     yield _round_event(200, data=data, headers=reply.headers)
@@ -904,70 +942,6 @@ def _or_mark_system(messages: list) -> list:
             result[pos] = {**message, 'content': [block]}
             break
     return result
-
-
-# Some OpenRouter models (qwen, deepseek-r1, minimax...) put their reasoning inline as
-# <think>...</think> instead of a separate field. Shown as is, the tags leak into the chat and the
-# log. The filter below drops those blocks from streamed text, holding back a tail that might be
-# the start of a tag split across two deltas.
-_TAGS_OPENING = ('<think>', '<thinking>')
-_TAGS_CLOSING = ('</think>', '</thinking>')
-_LONGEST_TAG = max(map(len, _TAGS_OPENING + _TAGS_CLOSING))
-
-
-def _earliest_tag(lowered: str, tags) -> tuple:
-    """(position, tag) of the first tag found in `lowered`, or (-1, '') when none is there."""
-    hits = [(lowered.find(tag), tag) for tag in tags]
-    hits = [hit for hit in hits if hit[0] != -1]
-    return min(hits, key=lambda hit: hit[0]) if hits else (-1, '')
-
-
-def _held_tail(lowered: str, tags) -> int:
-    """Length of the longest ending of `lowered` that could still grow into one of `tags`."""
-    for size in range(min(len(lowered), _LONGEST_TAG - 1), 0, -1):
-        ending = lowered[-size:]
-        if any(tag.startswith(ending) for tag in tags):
-            return size
-    return 0
-
-
-class _ThinkTagFilter:
-    """Removes <think>...</think> blocks from streamed text, one delta at a time.
-    Make a fresh one for every attempt."""
-
-    def __init__(self) -> None:
-        self._inside = False  # within a reasoning block: text is swallowed
-        self._pending = ''  # held tail that may be half a tag
-
-    def feed(self, text):
-        if not text:
-            return ''
-        rest = self._pending + text
-        self._pending = ''
-        kept = []
-        while rest:
-            lowered = rest.lower()
-            wanted = _TAGS_CLOSING if self._inside else _TAGS_OPENING
-            pos, tag = _earliest_tag(lowered, wanted)
-            if pos < 0:
-                hold = _held_tail(lowered, wanted)
-                cut = len(rest) - hold
-                if not self._inside:
-                    kept.append(rest[:cut])
-                self._pending = rest[cut:]
-                break
-            if not self._inside:
-                kept.append(rest[:pos])
-            rest = rest[pos + len(tag) :]
-            self._inside = not self._inside
-        return ''.join(kept)
-
-    def flush(self):
-        """End of stream. A block left open is dropped (half reasoning is worse than a cut);
-        outside a block the held tail was ordinary text and is returned."""
-        leftover = '' if self._inside else self._pending
-        self._inside, self._pending = False, ''
-        return leftover
 
 
 OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -1368,7 +1342,7 @@ def _http_failure_events(label, provider, model, status, body_text, headers):
 
 async def _sse_objects(reply) -> AsyncIterator[dict]:
     """JSON objects of an SSE reply, stopping at '[DONE]'."""
-    async for line in reply.aiter_lines():
+    async for line in wire_lines(reply):
         obj = _sse_data(line)
         if obj == '[DONE]':
             return
@@ -1440,6 +1414,7 @@ async def _openai_compat_stream(
                     return
                 answered = thought = False
                 last_usage = None
+                answer = answer_only.AnswerOnly()
                 async for obj in _sse_objects(reply):
                     if obj.get('usage'):
                         last_usage = obj['usage']
@@ -1450,8 +1425,16 @@ async def _openai_compat_stream(
                         delta.get('reasoning') or delta.get('reasoning_content')
                     )
                     if delta.get('content'):
-                        answered = True
-                        yield {'type': 'text', 'content': delta['content']}
+                        visible = answer.push(delta['content'])
+                        if visible:
+                            answered = True
+                            yield {'type': 'text', 'content': visible}
+                        else:
+                            thought = True
+                rest = answer.finish()
+                if rest:
+                    answered = True
+                    yield {'type': 'text', 'content': rest}
                 if last_usage:
                     yield {
                         'type': 'usage',
@@ -2059,7 +2042,7 @@ async def _openrouter_stream_once(
     # Retries only for passing failures (429/5xx, network) and only before any text went out.
     for attempt in range(1, _OPENROUTER_TRIES + 1):
         shown = False
-        scrub = _ThinkTagFilter()  # fresh per attempt
+        answer = answer_only.AnswerOnly()  # fresh per attempt
         again = False
         provider_wait = None
         try:
@@ -2109,14 +2092,14 @@ async def _openrouter_stream_once(
                             finish = choice.get('finish_reason') or finish
                             delta = choice.get('delta', {}) or {}
                             if delta.get('content'):
-                                visible = utf8_safe(scrub.feed(delta['content']))
+                                visible = utf8_safe(answer.push(delta['content']))
                                 if visible:
                                     shown = True
                                     yield {'type': 'text', 'content': visible}
                             elif delta.get('reasoning'):
                                 # reasoning models (deepseek-v4...) write their text here
                                 thinking_text += delta['reasoning']
-                        leftover = utf8_safe(scrub.flush())
+                        leftover = utf8_safe(answer.finish())
                         if leftover:
                             shown = True
                             yield {'type': 'text', 'content': leftover}
@@ -3137,7 +3120,7 @@ async def _cc_tool_loop(
         counts = data.get('usage') or {}  # every round counts, tool rounds included
         tokens_in += counts.get('prompt_tokens', 0) or 0
         tokens_out += counts.get('completion_tokens', 0) or 0
-        answer = (data.get('choices') or [{}])[0].get('message') or {}
+        answer = _without_inline_thought((data.get('choices') or [{}])[0].get('message') or {})
         calls = answer.get('tool_calls') or []
         if calls:
             state.pending = False

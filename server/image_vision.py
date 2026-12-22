@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import httpx, image_gen, localefmt, openai_oauth  # noqa: E401
+from wire_lines import wire_lines
 
 _VISION_ENV = os.getenv('NAOTA_VISION_MODEL', '').strip()
 VISION_MODEL = _VISION_ENV or image_gen.HOST_MODEL
@@ -410,7 +411,7 @@ async def _look_once(payload: dict, headers: dict, timeout_s: float):
                     raw = await reply.aread()
                     detail = raw.decode('utf-8', 'replace')[:300]
                     return [], '', f'ChatGPT {reply.status_code}: {detail}', reply.status_code
-                async for line in reply.aiter_lines():
+                async for line in wire_lines(reply):
                     finished = _take_event(_stream_event(line), deltas)
                     if finished is not None:
                         completed, error = finished
