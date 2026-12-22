@@ -1,13 +1,13 @@
 <!-- translated-from: README.en.md sha256:f76df17e2c7c -->
 <div align="center">
 
-<img src="../../../dashboard/logo.svg" width="88" alt="NAOTA लोगो">
+<img src="../../../dashboard/logo.svg" width="88" alt="NAOTA का लोगो">
 
 # NAOTA
 
-### आपका अपना self-hosted AI agent, जिसका ब्रेन बदला जा सकता है, और साथ में एक Second Brain जो रोज़ थोड़ा और समझदार होता है।
+### अपने सर्वर पर चलने वाला AI agent. इसका ब्रेन बदल सकते हैं, और इसका Second Brain हर दिन कुछ नया सीखता है।
 
-इसे अपने laptop या किसी छोटे VPS पर चलाइए। इससे बोलकर बात कीजिए। Claude, ChatGPT, Grok, Gemini या 15 providers में से कोई भी लगाइए, provider बदलने पर भी आपके सारे tools साथ रहते हैं, और रात में जब आप सो रहे हों तब यह background में काम करता रहता है।
+इसे अपने laptop पर या किसी छोटे VPS पर चलाइए। आप इससे बोलकर भी बात कर सकते हैं। Claude, ChatGPT, Grok, Gemini या 15 providers में से कोई भी जोड़िए। Provider बदलें, तब भी हर tool वैसा ही बना रहता है। आप सोते रहें, यह पीछे से काम करता रहता है।
 
 [![GitHub stars](https://img.shields.io/github/stars/vuongtex/naota?style=flat&logo=github&label=stars)](https://github.com/vuongtex/naota/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/vuongtex/naota?color=f97316)](https://github.com/vuongtex/naota/commits/main)
@@ -35,168 +35,168 @@
 
 [🇬🇧 English](../../../README.en.md) · [🇻🇳 Tiếng Việt](../vi/README.md) · [🇨🇳 简体中文](../zh/README.md) · [🇪🇸 Español](../es/README.md) · [🇯🇵 日本語](../ja/README.md) · 🇮🇳 **हिन्दी** · [🇧🇷 Português](../pt-BR/README.md) · [🇰🇷 한국어](../ko/README.md) · [🇷🇺 Русский](../ru/README.md) · [🇩🇪 Deutsch](../de/README.md) · [🇫🇷 Français](../fr/README.md) · [🇮🇩 Bahasa Indonesia](../id/README.md) · [🌍 अनुवाद में मदद करें](../../../CONTRIBUTING.md#translations)
 
-[क्विक स्टार्ट](#-क्विक-स्टार्ट) · [Naota क्यों](#-naota-क्यों) · [ब्रेन](#-15-ब्रेन-एक-toolkit) · [फ़ीचर्स](#-फ़ीचर्स) · [इंस्टॉल](#-इंस्टॉलेशन) · [Docs](../../en/README.md)
+[जल्दी शुरू करें](#-जल्दी-शुरू-करें) · [Naota ही क्यों](#-naota-ही-क्यों) · [ब्रेन](#-15-ब्रेन-औज़ार-वही) · [खूबियाँ](#-खूबियाँ) · [इंस्टॉल](#-इंस्टॉल-करने-के-तरीके) · [Docs](../../en/README.md)
 
 
 </div>
 
-> 🌍 यह पेज अंग्रेज़ी README का अपने-आप तैयार किया गया (automatic) अनुवाद है। आप जिस भाषा में लिखेंगे, Naota उसी भाषा में जवाब देगा; इंटरफ़ेस अभी अंग्रेज़ी और वियतनामी में आता है। पूरा documentation अंग्रेज़ी में है ([docs/en](../../en/README.md))। अनुवाद में सुधार भेजना चाहें तो स्वागत है ([CONTRIBUTING](../../../CONTRIBUTING.md#translations))।
+> 🌍 यह पेज अंग्रेज़ी README से मशीन द्वारा बनाया गया अनुवाद है। Naota हर भाषा समझता है और उसी भाषा में जवाब देता है जिसमें आप लिखें। इसका इंटरफ़ेस अभी अंग्रेज़ी और वियतनामी में है। पूरी guides अंग्रेज़ी में पढ़िए: [docs/en](../../en/README.md)। अनुवाद बेहतर करना हो तो [CONTRIBUTING](../../../CONTRIBUTING.md#translations) देखिए।
 
 ---
 
-## ⚡ क्विक स्टार्ट
+## ⚡ जल्दी शुरू करें
 
-**सबसे आसान तरीका: इसे अपने ही AI से इंस्टॉल करवाइए।** इस repo का link अपनी मशीन पर Claude Code या Codex को दीजिए और कहिए *"मेरे लिए NAOTA इंस्टॉल कर दो"*। उसे बस एक command चलानी होती है:
+**सबसे सरल रास्ता: अपने AI से ही इंस्टॉल करवा लीजिए।** अपनी मशीन पर Claude Code या Codex खोलिए। उसे इस repo का link दीजिए और लिखिए *"मेरे लिए NAOTA इंस्टॉल करो"*। उसे सिर्फ़ एक command चलाना होगा:
 
-| मशीन | एक command से सब कुछ इंस्टॉल |
+| मशीन | एक ही command, सब कुछ तैयार |
 |---|---|
 | **Linux / macOS** | `git clone https://github.com/vuongtex/naota.git naota && cd naota && chmod +x install.sh && ./install.sh` |
 | **Windows** | `git clone https://github.com/vuongtex/naota.git naota; cd naota; powershell -ExecutionPolicy Bypass -File install.ps1` |
 | **Docker** | `curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml && docker compose up -d` |
 
-इसके बाद **http://localhost:7777** खोलिए। Installer Python, subscription वाले चारों CLI ब्रेन (`claude`, `codex`, `agy`, `grok`) और एक `.env` तैयार करता है, फिर server चालू कर देता है। हर ब्रेन में sign in आप **dashboard के Models पेज पर** करते हैं, अब commands टाइप करने की ज़रूरत नहीं।
+फिर **http://localhost:7777** खोलिए। Installer ये चीज़ें लगाता है: Python, subscription पर चलने वाले चार CLI ब्रेन (`claude`, `codex`, `agy`, `grok`) और एक `.env` फ़ाइल। इसके बाद वह server चला देता है। हर ब्रेन में sign in **dashboard के Models पेज पर** होता है। अब कोई command टाइप नहीं करनी पड़ती।
 
 > [!NOTE]
-> Naota पहले से चल रहा था और आपने उसके **बाद** कोई नया CLI इंस्टॉल किया? तो **Naota को restart कीजिए।** चलता हुआ process वही PATH रखता है जो शुरू होते समय था, इसलिए बाद में इंस्टॉल हुआ CLI उसे दिखता नहीं।
+> क्या Naota चालू होने के **बाद** आपने कोई और CLI लगाया? तब **Naota को restart करें।** चालू process में PATH वही रहता है जो शुरू में था। इसलिए बाद में लगाया गया CLI उसे नहीं मिलता।
 
 <p align="center">
-<img src="../../assets/diagrams/install-terminal.svg" width="100%" alt="चलता हुआ terminal: एक लाइन वाला installer Python, subscription वाले चारों CLI ब्रेन और एक .env तैयार करता है, फिर बताता है कि Naota http://localhost:7777 पर चल रहा है">
+<img src="../../assets/diagrams/install-terminal.svg" width="100%" alt="चलती हुई terminal की तस्वीर: एक लाइन का installer Python, चार subscription CLI ब्रेन और .env लगाता है, फिर लिखता है कि Naota http://localhost:7777 पर चालू है">
 </p>
 
 ---
 
-## 🤔 Naota क्यों?
+## 🤔 Naota ही क्यों?
 
-NAOTA कोई chatbot **नहीं** है। यह एक **self-hosted agentic AI** है जो आपकी अपनी मशीन या VPS पर चलता है: फ़ाइलें पढ़ता और लिखता है, MCP के ज़रिए tools चलाता है, skills चलाता है, background में काम कतार में लगाता है और खुद के लिए schedule बनाता है। यह सब एक **आवाज़ से चलने वाले dashboard** के पीछे है, जिसके साथ एक **Second Brain** (memory + wiki) है जो समय के साथ ज्ञान जमा करता जाता है।
+NAOTA सिर्फ़ बात करने वाला chatbot **नहीं** है। यह एक **agentic AI है जिसे आप खुद host करते हैं**। यह आपकी मशीन या आपके VPS पर चलता है। यह फ़ाइलें पढ़ता और लिखता है। MCP से tools इस्तेमाल करता है। Skills चलाता है। काम को background की कतार में डालता है और अपना समय खुद तय करता है। यह सब एक **dashboard** से होता है जिसे **आवाज़ से चला सकते हैं**। साथ में एक **Second Brain** (memory + wiki) है, जिसमें समय के साथ ज्ञान बढ़ता जाता है।
 
-### वह lock-in जिसकी चेतावनी कोई नहीं देता
+### फँसने का खतरा, जिसके बारे में कोई नहीं बताता
 
-कोई एक AI app चुनिए और साल भर उसे रोज़ इस्तेमाल कीजिए। फिर देखिए उसके अंदर क्या-क्या जमा हो गया है:
+मान लीजिए आप कोई एक AI app पूरे एक साल तक रोज़ चलाते हैं। फिर देखिए उसमें क्या-क्या इकट्ठा हो गया:
 
-- **सैकड़ों बातचीत**, जिनमें रास्ते में लिए गए फ़ैसले और समझा गया context दर्ज है।
-- **Memory** कि आप कौन हैं, कैसे काम करते हैं और आपका business क्या बेचता है।
-- **Custom instructions, assistants और projects**: ऐसी जानकारी जिसे ठीक करने में आपने घंटों लगाए।
-- **Automations और agents** जो सिर्फ़ उसी एक platform पर चलते हैं।
+- **सैकड़ों chats**. इनमें आपके फ़ैसले और पूरी पृष्ठभूमि लिखी है।
+- **Memory**: आप कौन हैं, आप कैसे काम करते हैं, आपका business क्या बेचता है।
+- **Custom instructions, assistants और projects**: वह हुनर जिसे सेट करने में आपके घंटों लगे।
+- **Automations और agents**, जो सिर्फ़ उसी platform पर चलते हैं।
 
-यह सब vendor के servers पर है, vendor के ही format में। फिर किसी और जगह कोई बेहतर model आता है। आप उसे आज़मा सकते हैं, पर अपना काम साथ नहीं ले जा सकते: नया app आपके बारे में कुछ नहीं जानता, आपकी instructions वहाँ नहीं पहुँचतीं, और आपका इतिहास पीछे छूट जाता है। Export अगर मिलता भी है, तो आम तौर पर वह chat logs का ढेर होता है, ऐसी memory नहीं जिसे कोई दूसरा tool इस्तेमाल कर सके।
+यह सारा माल कंपनी के servers पर पड़ा है, और कंपनी के अपने format में है। फिर किसी दूसरी कंपनी का बेहतर model आता है। आप उसे चला कर देख सकते हैं। पर अपना काम उसमें नहीं ले जा सकते। नया app आपको नहीं जानता। आपकी instructions वहाँ नहीं जातीं। आपका पुराना इतिहास पीछे रह जाता है। कहीं export का विकल्प हो भी, तो उसमें बस chats का ढेर मिलता है। उसे कोई दूसरा tool memory की तरह नहीं पढ़ सकता।
 
-तो आप वहीं रुके रहते हैं। इसलिए नहीं कि पुराना model अब भी सबसे अच्छा है, बल्कि इसलिए कि छोड़ने का मतलब है शून्य से शुरू करना। और जब vendor दाम बढ़ाता है, limits कम करता है, किसी model को बंद करता है या आपका account lock करता है, तब आपके पास कोई plan B नहीं होता।
+इसलिए आप वहीं टिके रहते हैं। पुराना model सबसे अच्छा है, इसलिए नहीं। छोड़ते ही सब कुछ शून्य से शुरू करना पड़ेगा, इसलिए। फिर कंपनी दाम बढ़ा दे, सीमा घटा दे, model हटा दे या आपका account बंद कर दे, तो आपके पास दूसरा रास्ता नहीं बचता।
 
-### Naota इसे उलट देता है: model किराए पर, ब्रेन आपका
+### Naota यह उल्टा कर देता है: model किराए पर लीजिए, ब्रेन आपका रहे
 
-Naota में model एक ऐसा पुर्ज़ा है जिसे बदला जा सकता है। आप जो कुछ भी बनाते हैं वह आपके पास रहता है, ऐसी फ़ाइलों के रूप में जिन्हें आप खोल सकते हैं:
+Naota में model एक पुर्ज़े जैसा है जिसे आप बदल सकते हैं। आपने जो कुछ बनाया, वह आपके पास रहता है। सब कुछ ऐसी फ़ाइलों में है जिन्हें आप खुद खोल सकते हैं:
 
-| आप क्या बनाते हैं | वह कहाँ रहता है | Format |
+| आपने क्या बनाया | कहाँ रखा है | किस रूप में |
 |---|---|---|
-| **बातचीत** | आपकी अपनी मशीन या VPS पर `conversations.db`, जवाब किसी भी ब्रेन ने दिया हो, सब एक ही जगह | SQLite, पूरे टेक्स्ट में खोज के साथ |
-| **आपके बारे में memory** | आपके ब्रेन में `memory/`: `MEMORY.md` और हर तथ्य के लिए एक फ़ाइल | Markdown |
-| **ज्ञान** | आपके ब्रेन के Wiki और Sources फ़ोल्डर | Markdown, Obsidian के साथ चलने वाला |
+| **बातचीत** | आपकी मशीन या VPS पर `conversations.db`. किसी भी ब्रेन ने जवाब दिया हो, सब यहीं जमा | SQLite, पूरे text में खोज सकते हैं |
+| **आपके बारे में memory** | ब्रेन के अंदर `memory/`: एक `MEMORY.md` और हर बात के लिए अलग फ़ाइल | Markdown |
+| **ज्ञान** | ब्रेन के Wiki और Sources फ़ोल्डर | Markdown, Obsidian में खुलता है |
 | **Skills** | `skills/<name>/SKILL.md` | Markdown |
-| **Agents और workflows** | `agents/*.md`, `workflows/*.md` | Front matter वाला Markdown |
+| **Agents और workflows** | `agents/*.md`, `workflows/*.md` | Markdown, ऊपर front matter के साथ |
 | **Loops और reminders** | `Naota/loops/*.md`, `Naota/reminders.json` | Markdown, JSON |
 
-इससे आपको क्या मिलता है:
+आपको इससे क्या फ़ायदा है:
 
-- **नया model आया? Models पेज पर बदलिए और काम जारी रखिए।** वह वही memory पढ़ता है, वही skills, agents और workflows चलाता है, और MCP Hub के ज़रिए वही connections इस्तेमाल करता है। न कुछ migrate करना, न कुछ दोबारा बनाना।
-- **एक साथ कई ब्रेन चलाइए।** बातचीत के लिए एक तेज़ model, background काम के लिए एक सस्ता model, निजी notes के लिए मशीन पर चलने वाला Ollama model, और सब एक ही ब्रेन पर काम करते हैं।
-- **Naota के बिना भी पढ़ा जा सकता है।** आपका ब्रेन markdown फ़ाइलों का एक फ़ोल्डर है। उसे Obsidian या किसी भी editor में खोलिए। अगर कल Naota न भी रहे, तो आपका ज्ञान सादे टेक्स्ट में वहीं मिलेगा।
-- **Version के साथ और कहीं भी ले जाने लायक।** हर सीखने का दौर एक git commit है जिसे एक tap में वापस लिया जा सकता है, और पूरा ब्रेन आपके अपने private GitHub repo से sync हो सकता है, जिसे laptop और VPS दोनों इस्तेमाल करते हैं।
-- **आपका data आपके hardware पर रहता है।** बीच में कोई Naota cloud नहीं है। Request सिर्फ़ उसी model provider के पास जाती है जिसे आपने उस काम के लिए चुना है, और मशीन पर चलने वाले Ollama model के साथ तो वह आपकी मशीन से बाहर ही नहीं जाती।
+- **नया model निकला? Models पेज पर उसे चुनिए और काम चलता रहेगा।** नया model भी वही memory पढ़ता है। वही skills, agents और workflows चलाता है। MCP Hub से वही connections इस्तेमाल करता है। कुछ भी उठाकर ले जाना या फिर से बनाना नहीं पड़ता।
+- **एक साथ कई ब्रेन लगाइए।** बातचीत के लिए एक ताकतवर model रखिए। पीछे के काम के लिए एक सस्ता model। निजी notes के लिए अपनी मशीन पर चलने वाला Ollama model। ये सब एक ही ब्रेन पर काम करते हैं।
+- **Naota के बिना भी पढ़ सकते हैं।** आपका ब्रेन markdown फ़ाइलों से भरा एक फ़ोल्डर है। उसे Obsidian या किसी भी editor में खोल लीजिए। कल को Naota न रहे, तब भी आपका ज्ञान सादे text में बचा रहेगा।
+- **हर बदलाव दर्ज, और कहीं भी ले जाइए।** हर बार कुछ सीखने पर एक git commit बनता है। उसे एक tap में पलट सकते हैं। पूरा ब्रेन आपके अपने private GitHub repo से sync हो सकता है। इस तरह laptop और VPS दोनों पर एक ही ब्रेन रहता है।
+- **आपका data आपकी मशीन पर रहता है।** बीच में Naota का कोई cloud नहीं है। हर request सिर्फ़ उस model provider तक जाती है जिसे आपने उस काम के लिए चुना। अपनी मशीन के Ollama model के साथ तो data मशीन से बाहर ही नहीं जाता।
 
-### Naota और एक आम chatbot की तुलना
+### Naota और आम chatbot, आमने-सामने
 
-| | एक आम chatbot | **NAOTA** |
+| | आम chatbot | **NAOTA** |
 |---|---|---|
-| **ब्रेन** | एक ही model से बंधा, हर message पर एक stateless API call | **बदला जा सकता है**: 15 providers, हर एक के साथ पूरे tools, MCP, skills और sessions, Ollama के ज़रिए आपकी अपनी मशीन पर चलने वाले models समेत |
-| **Memory** | हर session के बाद भूल जाता है | **एक जीता-जागता Second Brain** जो आपको याद रखता है और हर बातचीत के साथ और गहरा होता है |
-| **Data** | गढ़ा हुआ, या है ही नहीं | आपके जोड़े गए connections (sales, ads, calendar, email, messaging) से **असली आँकड़े** |
-| **काम** | जवाब देता है, फिर इंतज़ार करता है | **Background loops, reminders और AI से चलने वाली task queue**, जो आपको नतीजे बताती है |
-| **Interface** | एक chat box | Dashboard + knowledge graph + **हाथ लगाए बिना आवाज़** + Telegram, Slack, WhatsApp, Zalo + एक CLI |
-| **आपका काम** | vendor के servers पर, vendor के format में रह जाता है | **आपकी मशीन पर सादी फ़ाइलें**: history, memory, skills, agents और workflows किसी भी नए model के साथ चलते हैं |
-| **Deployment** | किसी और का cloud | **Self-hosted**: एक click में [Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX), Docker, या कोई भी VPS |
+| **ब्रेन** | एक ही model पर अटका। हर message अलग API call, पिछली बात याद नहीं | **बदल सकते हैं**: 15 providers. हर एक को सारे tools, MCP, skills और sessions मिलते हैं. Ollama से आपकी मशीन पर चलने वाले models भी |
+| **Memory** | हर session के बाद सब भूल जाता है | **एक जीवित Second Brain**. यह आपको याद रखता है और हर बातचीत से और भरता जाता है |
+| **Data** | अंदाज़े से बनाया हुआ, या कुछ नहीं | आपके जोड़े गए connections से **असली आँकड़े** (बिक्री, ads, calendar, email, messaging) |
+| **काम** | जवाब दिया और रुक गया | **Background loops, reminders और AI की चलाई task queue**. नतीजे आपको खुद भेजता है |
+| **Interface** | बस एक chat box | Dashboard + knowledge graph + **बिना हाथ लगाए आवाज़** + Telegram, Slack, WhatsApp, Zalo + एक CLI |
+| **आपका काम** | कंपनी के servers पर, कंपनी के format में बंद | **आपकी मशीन पर सादी फ़ाइलें**: इतिहास, memory, skills, agents और workflows हर नए model में साथ आते हैं |
+| **कहाँ चलता है** | किसी दूसरे का cloud | **आपका अपना server**: [Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) पर एक click, Docker, या कोई भी VPS |
 
-> 💡 **सोच यह है: क्षमता Naota में रहती है, model में नहीं।** हर ब्रेन को एक ही साझा connection hub (MCP Hub) के ज़रिए वही toolbox मिलता है। Claude से Gemini पर जाने में आपका कुछ नहीं जाता, सिवाय shell access के, जो सिर्फ़ CLI engines के पास होता है।
+> 💡 **मूल बात: ताकत Naota में है, model में नहीं।** हर ब्रेन को एक ही साझा connection hub (MCP Hub) से वही औज़ार मिलते हैं। Claude छोड़कर Gemini पर जाएँ तो कुछ नहीं खोते। बस shell access जाता है, क्योंकि वह सिर्फ़ CLI engines में होता है।
 
 <p align="center">
-<img src="../../assets/diagrams/chat-to-action.svg" width="100%" alt="चलता हुआ diagram: एक chat message Naota में जाता है, जो काम पूरा करने वाला सबसे छोटा tool चुनता है, सीधे जवाब देने से लेकर task कतार में लगाने, agent, workflow, reminder या loop बनाने तक">
+<img src="../../assets/diagrams/chat-to-action.svg" width="100%" alt="चलती तस्वीर: एक chat message Naota तक पहुँचता है. Naota वह सबसे छोटा tool चुनता है जिससे काम हो जाए, जैसे सीधा जवाब, कतार में task, नया agent, workflow, reminder या loop">
 </p>
 
 ---
 
-## 🧠 15 ब्रेन, एक toolkit
+## 🧠 15 ब्रेन, औज़ार वही
 
-**Models** पेज पर ब्रेन चुनिए और जब चाहें बदल दीजिए। Naota आज **15 providers** को support करता है।
+ब्रेन **Models** पेज पर चुनिए। जब मन करे, बदल दीजिए। अभी Naota **15 providers** के साथ चलता है।
 
 <p align="center">
-<img src="../../assets/diagrams/swappable-brain.svg" width="100%" alt="चलता हुआ diagram: बीच में Naota core और उसके चारों ओर उसका toolkit (MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins), ब्रेन बारी-बारी से जुड़ते हैं और हर tool जलता रहता है">
+<img src="../../assets/diagrams/swappable-brain.svg" width="100%" alt="चलती तस्वीर: बीच में Naota का core, चारों तरफ़ उसके औज़ार (MCP Hub, Skills, Second Brain, Tasks, Schedules, Plugins). ब्रेन एक-एक करके जुड़ते हैं और हर औज़ार चालू रहता है">
 </p>
 
-| ब्रेन | भुगतान कैसे | Shell, web, sub-agents |
+| ब्रेन | पैसा कैसे लगता है | Shell, web, sub-agents |
 |---|---|---|
-| **Claude Code** | आपका Claude plan, या Anthropic API key | ✅ |
-| **ChatGPT** (Codex के ज़रिए) | आपका ChatGPT plan | ✅ |
-| **Grok Build** | आपका SuperGrok या X Premium+ plan | ✅ |
-| **Antigravity CLI** | आपका Google plan (Antigravity IDE वाले ही models, Claude समेत) | Shell ✅ |
-| **OpenRouter** | API key (एक key के पीछे सैकड़ों models) | Naota tools के ज़रिए |
-| **OpenAI API** · **Anthropic API** · **Google Gemini** · **Groq** · **DeepSeek** | API key | Naota tools के ज़रिए |
-| **Ollama Cloud** · **इसी मशीन पर Ollama** | API key, या अपने hardware पर मुफ़्त | Naota tools के ज़रिए |
-| **कोई भी OpenAI-compatible या Anthropic-compatible endpoint** | वह endpoint या reseller जो माँगे | Naota tools के ज़रिए |
-| **Muse** (Meta, Muse Gateway के ज़रिए) | आपके Muse accounts, paste की गई cookie से जुड़े (अनौपचारिक) | Naota tools के ज़रिए |
+| **Claude Code** | आपका Claude plan, या Anthropic की API key | ✅ |
+| **ChatGPT** (Codex से) | आपका ChatGPT plan | ✅ |
+| **Grok Build** | SuperGrok या X Premium+ वाला आपका plan | ✅ |
+| **Antigravity CLI** | आपका Google plan (Antigravity IDE जैसे ही models, Claude भी शामिल) | Shell ✅ |
+| **OpenRouter** | API key (एक ही key से सैकड़ों models) | Naota के tools से |
+| **OpenAI API** · **Anthropic API** · **Google Gemini** · **Groq** · **DeepSeek** | API key | Naota के tools से |
+| **Ollama Cloud** · **इस मशीन पर Ollama** | API key, या अपनी मशीन पर बिल्कुल मुफ़्त | Naota के tools से |
+| **OpenAI या Anthropic जैसा कोई भी endpoint** | उस endpoint या reseller की जो शर्त हो | Naota के tools से |
+| **Muse** (Meta, Muse Gateway से) | आपके Muse accounts, cookie paste करके जुड़ते हैं (आधिकारिक तरीका नहीं) | Naota के tools से |
 
-हर ब्रेन आपके जुड़े MCP servers चला सकता है, ब्रेन पढ़ और लिख सकता है, skills चला सकता है, Kanban काम कतार में लगा सकता है, और agents, workflows, loops और reminders बना सकता है। CLI engines इसके अलावा **shell commands** चलाते हैं, **web से पेज लाते और खोजते हैं**, और **एक साथ कई sub-agents** शुरू करते हैं।
+हर ब्रेन ये काम कर सकता है: आपके जुड़े MCP servers को बुलाना, ब्रेन को पढ़ना और लिखना, skills चलाना, Kanban में काम डालना, और agents, workflows, loops और reminders बनाना। CLI engines कुछ और भी करते हैं: **shell commands** चलाते हैं, **web पर खोजते और पेज लाते हैं**, और **कई sub-agents साथ-साथ** चलाते हैं।
 
 > [!WARNING]
-> **Subscription से background काम करवाने से पहले एक बात।** Anthropic, Claude Pro/Max को Claude Code के **आम निजी इस्तेमाल** तक सीमित रखता है। लगातार background में चलना (loops, reminders, Kanban jobs, chatbots), VPS पर चलाना, या कई लोगों का एक ही account बाँटना इस दायरे से बाहर है, इसलिए account **lock होने** का जोखिम है, हालाँकि Naota में अब तक ऐसा कोई मामला सामने नहीं आया। अगर आपके साथ ऐसा हो, तो कृपया [Issues](https://github.com/vuongtex/naota/issues/new/choose) के ज़रिए developer को बताइए। Naota आपका login token कभी नहीं पढ़ता: वह असली `claude` binary चलाता है, पर इससे चौबीसों घंटे background में चलाना जायज़ नहीं हो जाता। सुरक्षित रहने के लिए Models पेज पर Claude Code को **API key** पर चलाइए, या **background काम वाले model** को किसी दूसरे provider पर लगाइए। यही सावधानी xAI plan पर भी लागू है। देखें `server/claude_auth.py`।
+> **Subscription से background काम करवाने से पहले यह पढ़ लें।** Anthropic के हिसाब से Claude Pro/Max, Claude Code के **सामान्य निजी इस्तेमाल** के लिए है। बिना रुके background में चलना (loops, reminders, Kanban jobs, chatbots), VPS पर चलाना, या कई लोगों का एक account साझा करना इस दायरे में नहीं आता। इसलिए account **बंद होने** का खतरा है। फिर भी अब तक Naota में ऐसा एक भी मामला नहीं आया। आपके साथ ऐसा हो जाए, तो [Issues](https://github.com/vuongtex/naota/issues/new/choose) पर developer को ज़रूर बताइए। Naota आपका login token कभी नहीं पढ़ता। वह असली `claude` binary चलाता है। पर इससे दिन-रात background में चलाना सही नहीं हो जाता। बेफ़िक्र रहना है तो Models पेज पर Claude Code को **API key** से चलाइए। या फिर **background-work model** को किसी दूसरे provider पर लगा दीजिए। xAI plan के लिए भी यही सावधानी रखिए। `server/claude_auth.py` देखें।
 
 ---
 
-## ✨ फ़ीचर्स
+## ✨ खूबियाँ
 
 <p align="center">
-<img src="../../assets/diagrams/second-brain-grows.svg" width="100%" alt="चलता हुआ knowledge graph: notes और links एक-एक करके दिखते हैं, और Second Brain कुछ notes से बढ़कर हज़ार से ज़्यादा notes तक पहुँचता है">
+<img src="../../assets/diagrams/second-brain-grows.svg" width="100%" alt="चलता हुआ knowledge graph: notes और उनके links एक-एक करके उभरते हैं. Second Brain कुछ notes से बढ़कर हज़ार से ज़्यादा notes का हो जाता है">
 </p>
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### 🗣️ इससे बात कीजिए
-- **हाथ लगाए बिना आवाज़**: आप बोलिए, Naota सुनता है और बोलकर जवाब देता है (default में मुफ़्त Edge TTS, या OpenAI और ElevenLabs)।
-- **Chat sessions** जिन्हें आप save कर सकते हैं, दोबारा खोल सकते हैं और पूरे टेक्स्ट में खोज सकते हैं। लंबे sessions काटे नहीं जाते, उन्हें छोटे सारांश में समेट दिया जाता है।
-- **Telegram, Slack, WhatsApp, Zalo, एक CLI और एक web dashboard**, सब एक ही Naota से बात करते हैं ([Slack और WhatsApp का setup](../../en/29-slack-whatsapp.md))।
-- **कोई भी भाषा**: आप जिस भाषा में लिखते हैं, Naota उसी में जवाब देता है। Interface अंग्रेज़ी और वियतनामी में आता है।
+### 🗣️ बोलकर बात कीजिए
+- **बिना हाथ लगाए आवाज़**: आप बोलें, Naota सुने और बोलकर जवाब दे। शुरू में मुफ़्त Edge TTS लगा होता है। चाहें तो OpenAI या ElevenLabs लें।
+- **Chat sessions**: इन्हें save कीजिए, फिर से खोलिए, और पूरे text में खोजिए। लंबे session बीच से कटते नहीं। उन्हें छोटे सारांश में बदल दिया जाता है।
+- **Telegram, Slack, WhatsApp, Zalo, एक CLI और एक web dashboard**. ये सब एक ही Naota से जुड़े हैं ([Slack और WhatsApp कैसे जोड़ें](../../en/29-slack-whatsapp.md))।
+- **हर भाषा**: आप जिस भाषा में लिखें, Naota उसी में जवाब देता है। इंटरफ़ेस अंग्रेज़ी और वियतनामी में मिलता है।
 
-### 🧠 सब कुछ याद रखिए
-- **Second Brain**: एक markdown vault (Obsidian के साथ चलने वाला), जिसमें लंबे समय की memory, एक Wiki और कच्चे Sources हैं।
-- `[[wikilink]]` से जुड़े आपके notes का **knowledge graph**, एक हल्के canvas पर जो offline भी चलता है।
-- **खुद सीखना**: हर बातचीत के बाद Naota उसमें से memories, wiki का ज्ञान और skills निकालता है। हर सीखने का दौर एक git commit है, इसलिए उसे **एक tap में वापस लिया जा सकता है**।
-- **GitHub पर backup**: हर ब्रेन का एक private repo के साथ दोनों तरफ़ sync, जिसे laptop और VPS दोनों इस्तेमाल करते हैं।
+### 🧠 कुछ भी न भूले
+- **Second Brain**: markdown फ़ाइलों का एक vault (Obsidian में खुलता है)। इसमें लंबी memory, एक Wiki और कच्चे Sources रहते हैं।
+- **Knowledge graph**: `[[wikilink]]` से जुड़े आपके notes का नक्शा। यह हल्के canvas पर बनता है और internet के बिना भी चलता है।
+- **खुद सीखता है**: हर बातचीत के बाद Naota उसमें से memories, wiki का ज्ञान और skills अलग करता है। हर बार की सीख एक git commit है। इसलिए उसे **एक tap में पलटा जा सकता है**।
+- **GitHub पर backup**: हर ब्रेन एक private repo से दोनों दिशाओं में sync होता है। Laptop और VPS दोनों एक ही ब्रेन बाँटते हैं।
 
 </td>
 <td width="50%" valign="top">
 
-### ⚙️ आप सोइए, यह काम करेगा
-- **Tasks (Kanban)**: सीधे शब्दों में एक लक्ष्य सौंप दीजिए। AI spec लिखता है, काम करने वाला चुनता है, उसे background में चलाता है और सिर्फ़ गड़बड़ होने पर आपको बुलाता है।
-- **Loops और reminders**: तय अंतराल, घड़ी के किसी समय या cron expression पर चलने वाले background jobs, जो अपना काम खुद जाँचते हैं।
-- **Agents और workflows**: अपनी memory वाले विशेषज्ञ assistants, जिन्हें जाँच के साथ कई चरणों वाले workflows में जोड़ा जा सकता है।
-- **Chatbots**: किसी agent को उसके अपने Telegram, Slack, WhatsApp, Lark या Zalo bot पर अपने ग्राहकों के सामने रखिए, साथ में एक साझा inbox जिसमें आप बातचीत अपने हाथ में ले सकते हैं।
+### ⚙️ आप सोएँ, यह काम करे
+- **Tasks (Kanban)**: अपना लक्ष्य आम भाषा में दे दीजिए। AI उसका पूरा खाका लिखता है, सही worker चुनता है, background में चलाता है। कोई अड़चन आए तभी आपको बुलाता है।
+- **Loops और reminders**: background के काम जो तय अंतर पर, घड़ी के किसी समय पर या cron expression से चलते हैं। हर काम अपना नतीजा खुद जाँचता है।
+- **Agents और workflows**: खास काम के assistants, जिनकी अपनी memory है। इन्हें जोड़कर कई कदम वाले workflows बनते हैं, हर कदम की जाँच के साथ।
+- **Chatbots**: किसी agent को ग्राहकों से बात करने के लिए रखिए। उसका अपना Telegram, Slack, WhatsApp, Lark या Zalo bot होता है। सब बातचीत एक साझा inbox में आती है, जहाँ आप कभी भी बात अपने हाथ में ले सकते हैं।
 
-### 🔌 कुछ भी जोड़िए
-- **MCP connection store**, हर service के लिए कई accounts और तीन permission levels के साथ, जिन्हें Naota **सख़्ती से लागू करता है**।
-- **Skills और plugins**: एक फ़ोल्डर डालिए और हर engine के लिए नई जानकारी (skill) या एक native Python tool (plugin) जुड़ जाता है।
-- **Image generation**, उसी ChatGPT plan पर जिसमें आप पहले से sign in हैं।
-- **Usage tracking**: हर दिन और हर provider के हिसाब से tokens और खर्च, अलग-अलग दिखाकर कि क्या आपने टाइप किया और क्या अपने-आप चला।
+### 🔌 हर चीज़ से जोड़िए
+- **MCP connection store**: हर service के कई accounts, और अनुमति के तीन स्तर। Naota इन स्तरों को **सख्ती से लागू करता है**।
+- **Skills और plugins**: एक फ़ोल्डर डालिए। हर engine को नया हुनर (skill) या Python का अपना tool (plugin) मिल जाता है।
+- **तस्वीरें बनाना**: उसी ChatGPT plan से, जिसमें आप पहले से sign in हैं।
+- **खर्च का हिसाब**: हर दिन और हर provider के tokens और खर्च। अलग दिखता है कि क्या आपने लिखा और क्या अपने-आप चला।
 
 </td>
 </tr>
 </table>
 
 <p align="center">
-<img src="../../assets/diagrams/background-work.svg" width="100%" alt="रात में चलता हुआ Kanban board: tasks अपने-आप Queued से Running, Review और Done में जाते हैं, और सुबह Telegram पर एक report पहुँच जाती है">
+<img src="../../assets/diagrams/background-work.svg" width="100%" alt="रात का Kanban board: tasks खुद ही Queued से Running, फिर Review और Done में जाते हैं. सुबह Telegram पर एक report आ जाती है">
 </p>
 
 
-## 🏗️ यह कैसे काम करता है
+## 🏗️ अंदर से यह कैसे चलता है
 
 ```mermaid
 flowchart LR
@@ -224,49 +224,49 @@ flowchart LR
     Q --> R
 ```
 
-- **Backend:** `server/` में Python FastAPI: engines (`claude_sdk_engine.py`, `claude_cli.py`, `antigravity_cli.py`, `engine.py`, `aux_engine.py`), tools (`mcp_hub.py`, `mcp_store.py`, `plugins_host.py`), background काम (`tasks.py`, `self_improve.py`, `reminders.py`, `learn.py`), भाषा और locale (`lang.py`, `lang_registry.py`, `localefmt.py`)।
-- **Frontend:** `dashboard/` में सादा HTML/CSS/JS। न कोई framework, न build step, इसलिए छोटे VPS पर भी हल्का रहता है। Interface के strings `dashboard/i18n/` में हैं।
-- **Second Brain:** `brains/<brain name>/` में एक markdown vault।
+- **Backend:** `server/` फ़ोल्डर में Python FastAPI है। Engines: `claude_sdk_engine.py`, `claude_cli.py`, `antigravity_cli.py`, `engine.py`, `aux_engine.py`. Tools: `mcp_hub.py`, `mcp_store.py`, `plugins_host.py`. Background के काम: `tasks.py`, `self_improve.py`, `reminders.py`, `learn.py`. भाषा और locale: `lang.py`, `lang_registry.py`, `localefmt.py`.
+- **Frontend:** `dashboard/` में सीधा-सादा HTML/CSS/JS. कोई framework नहीं, कोई build step नहीं। इसलिए छोटे VPS पर भी हल्का चलता है। इंटरफ़ेस के शब्द `dashboard/i18n/` में रखे हैं।
+- **Second Brain:** `brains/<brain name>/` में रखा एक markdown vault.
 
 ---
 
-## 🚀 इंस्टॉलेशन
+## 🚀 इंस्टॉल करने के तरीके
 
 > [!IMPORTANT]
-> Naota मशीन पर **पूरे अधिकारों** के साथ एक AI ब्रेन चलाता है। जब यह public तौर पर चलता है (Docker, VPS, Hostinger), तो Naota **खुद ही login ज़रूरी कर देता है**: app खोलते ही account बनाने या sign in करने की screen आती है, और password के बिना कोई इसे नहीं चला सकता।
+> Naota मशीन पर एक AI ब्रेन चलाता है, और उसके पास **सारे अधिकार** होते हैं। सबके लिए खुली जगह पर (Docker, VPS, Hostinger) चलने पर Naota **अपने-आप login माँगता है**। App खोलते ही नया account बनाने या sign in का पन्ना आता है। Password के बिना कोई इसे चला नहीं सकता।
 
 <details open>
-<summary><b>विकल्प 1: Hostinger Docker Manager (domain + HTTPS, एक click में)</b></summary>
+<summary><b>तरीका 1: Hostinger Docker Manager (domain + HTTPS, बस एक click)</b></summary>
 
-> 🛒 **अभी VPS नहीं है?** [यहाँ से Hostinger VPS लीजिए](https://www.hostinger.com?REFERRALCODE=VUONGTEX)। उसमें Docker Manager पहले से होता है, इसलिए Naota एक click में इंस्टॉल हो जाता है। VPS तैयार होते ही नीचे के चरणों पर लौट आइए।
+> 🛒 **VPS अभी नहीं है?** [Hostinger VPS यहाँ से लें](https://www.hostinger.com?REFERRALCODE=VUONGTEX)। इसमें Docker Manager पहले से लगा आता है। इसलिए Naota एक click में लग जाता है। VPS तैयार हो जाए, तो नीचे के कदमों पर वापस आइए।
 
-Hostinger VPS → **Docker Manager → Compose → URL** → Hostinger वाली फ़ाइल paste कीजिए और **Deploy** दबाइए:
+Hostinger VPS → **Docker Manager → Compose → URL** → Hostinger वाली फ़ाइल का link paste करें और **Deploy** दबाएँ:
 
 ```
 https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
 ```
 
-**Environment** box में सिर्फ़ तीन fields चाहिए: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, `NAOTA_ADMIN_PASSWORD`, और चाहें तो `NAOTA_AUTO_UPDATE` (इसे `true` रखने पर Naota रोज़ खुद को update करता है)।
+**Environment** box में बस तीन चीज़ें भरनी हैं: `DOMAIN_NAME`, `NAOTA_ADMIN_USER`, `NAOTA_ADMIN_PASSWORD`. चौथी `NAOTA_AUTO_UPDATE` ज़रूरी नहीं है। उसे `true` कर दें तो Naota हर दिन खुद को नया कर लेता है।
 
-`DOMAIN_NAME` भरिए ताकि Hostinger का Traefik HTTPS दे सके:
-- **मुफ़्त link** (domain खरीदने की ज़रूरत नहीं): `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud` (hostname hPanel → VPS में मिलता है, जैसे `naota.srv1234567.hstgr.cloud`)।
-- **आपका अपना domain:** `DOMAIN_NAME=example.com` और एक A record को VPS के IP पर point कीजिए।
+`DOMAIN_NAME` भरना ज़रूरी है, ताकि Hostinger का Traefik HTTPS दे सके:
+- **मुफ़्त link** (domain खरीदना नहीं पड़ता): `DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud`. Hostname आपको hPanel → VPS में मिलेगा, जैसे `naota.srv1234567.hstgr.cloud`.
+- **अपना domain:** `DOMAIN_NAME=example.com` लिखिए, और एक A record बनाकर उसे VPS के IP की तरफ़ कर दीजिए।
 
-Certificate के लिए 1-3 मिनट रुकिए, फिर `https://<DOMAIN_NAME>` खोलिए। VPS पर Traefik नहीं है (सादी Ubuntu 26 image)? वही link इस्तेमाल कीजिए: साथ आने वाला `naota-gateway` (Caddy) ports 80/443 खाली होने पर खुद certificate ले लेता है।
+Certificate बनने में 1-3 मिनट लगते हैं। फिर `https://<DOMAIN_NAME>` खोलिए। आपके VPS पर Traefik नहीं है (जैसे सादी Ubuntu 26 image)? कोई बात नहीं, वही link चलाइए। साथ में आने वाला `naota-gateway` (Caddy) खुद certificate ले लेता है, बशर्ते ports 80/443 खाली हों।
 
-**तीन काम, सिर्फ़ एक बार:**
-1. **GHCR image को Public कीजिए:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**।
-2. **Admin account बनाइए:** `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` भरिए (सुझाया गया तरीका), या deploy के तुरंत बाद app खोलकर खुद बनाइए। जब तक कोई admin नहीं है, link सबसे पहले खोलने वाला उसे बना सकता है। फिर **2FA चालू कीजिए** ([सुरक्षा और accounts](../../en/14-security-and-accounts.md))।
-3. **Models** पेज पर **किसी ब्रेन में sign in कीजिए**।
+**ये तीन काम सिर्फ़ एक बार करने हैं:**
+1. **GHCR image को Public करें:** GitHub → repo → **Packages** → `naota` → *Package settings* → Visibility = **Public**.
+2. **Admin account बनाएँ:** `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` भर दें (यही बेहतर है)। या deploy होते ही app खोलें और वहीं खुद बना लें। जब तक admin नहीं बना, जो भी पहले link खोलेगा वही उसे बना लेगा। इसके बाद **2FA चालू करें** ([सुरक्षा और accounts](../../en/14-security-and-accounts.md))।
+3. **Models** पेज पर **किसी एक ब्रेन में sign in करें**।
 
-पूरी जानकारी और समस्याओं का हल: [DEPLOY.en.md](../../../DEPLOY.en.md)।
+पूरा तरीका और दिक्कतों का हल: [DEPLOY.en.md](../../../DEPLOY.en.md)।
 
 </details>
 
 <details>
-<summary><b>विकल्प 2: किसी भी VPS पर Docker (clone की ज़रूरत नहीं)</b></summary>
+<summary><b>तरीका 2: किसी भी VPS पर Docker (repo clone नहीं करना)</b></summary>
 
-> 🛒 **VPS चाहिए?** यह विकल्प [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) पर भी चलता है।
+> 🛒 **VPS की ज़रूरत है?** [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) पर यह तरीका भी चलता है।
 
 ```bash
 # Docker required (don't have it?  curl -fsSL https://get.docker.com | sh)
@@ -277,35 +277,35 @@ docker compose run --rm naota claude auth login --claudeai   # sign in to Claude
 docker compose up -d                                          # pull the image and run
 ```
 
-`http://<vps-ip>:7777` खोलिए और तुरंत admin का username और password सेट कीजिए (कम से कम 8 अक्षर), या environment में पहले से `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` रख दीजिए। फिर 2FA चालू कीजिए।
+`http://<vps-ip>:7777` खोलिए। वहीं तुरंत admin का username और password बना लीजिए (password कम से कम 8 अक्षर)। दूसरा तरीका: environment में पहले से `NAOTA_ADMIN_USER` + `NAOTA_ADMIN_PASSWORD` डाल दीजिए। इसके बाद 2FA चालू कीजिए।
 
-बिना domain के बाहर से पहुँच: `docker compose --profile tunnel up -d`, फिर `docker compose logs tunnel | grep trycloudflare` एक HTTPS link दिखाता है।
+Domain के बिना बाहर से खोलना हो तो `docker compose --profile tunnel up -d` चलाइए। फिर `docker compose logs tunnel | grep trycloudflare` आपको एक HTTPS link देगा।
 
 </details>
 
 <details>
-<summary><b>विकल्प 3: Linux या macOS, बिना Docker</b></summary>
+<summary><b>तरीका 3: Linux या macOS, Docker के बिना</b></summary>
 
 ```bash
 git clone https://github.com/vuongtex/naota.git naota && cd naota
 chmod +x install.sh && ./install.sh
 ```
 
-यह script Python, Node और CLI ब्रेन इंस्टॉल करता है, एक venv बनाता है, boot पर शुरू होने वाली service register करता है और address दिखा देता है।
+यह script Python, Node और CLI ब्रेन लगाती है। फिर एक venv बनाती है। एक service भी जोड़ती है जो मशीन चालू होते ही Naota चला देती है। आख़िर में खोलने का address दिखाती है।
 
-🍎 **macOS पर इसे app की तरह खोलिए:** `NAOTA.app` (या `Start NAOTA.command`) पर double-click कीजिए। `./install.sh` Naota को login पर शुरू होने और dashboard खोलने के लिए सेट कर देता है (बंद करने के लिए: `./bin/naota-autostart.sh uninstall`)। पूरी जानकारी: [bin/README.md](../../../bin/README.md)।
+🍎 **macOS पर app की तरह खोलें:** `NAOTA.app` (या `Start NAOTA.command`) पर double-click कीजिए। `./install.sh` ऐसा सेट कर देता है कि login करते ही Naota चल पड़े और dashboard खुल जाए (बंद करना हो तो: `./bin/naota-autostart.sh uninstall`)। ज़्यादा जानकारी: [bin/README.md](../../../bin/README.md)।
 
 </details>
 
 <details>
-<summary><b>विकल्प 4: Windows (निजी मशीन)</b></summary>
+<summary><b>तरीका 4: Windows (अपना निजी कंप्यूटर)</b></summary>
 
 ```powershell
 git clone https://github.com/vuongtex/naota.git naota; cd naota
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`install.ps1` एक ही बार में सब कर देता है: Python, venv और libraries, subscription वाले चारों CLI ब्रेन (`claude`, `codex`, `agy`, `grok`), `.env`, port 7777 खाली करना और server चालू करना। आख़िर में एक table दिखाता है कि कौन से ब्रेन तैयार हैं। `winget` न हो तो पहले Python 3.12 ("Add python.exe to PATH" पर tick करके) और Node.js LTS हाथ से इंस्टॉल कीजिए, फिर इसे दोबारा चलाइए।
+`install.ps1` एक बार में पूरा काम कर देता है: Python, venv और libraries, subscription वाले चार CLI ब्रेन (`claude`, `codex`, `agy`, `grok`), `.env`, port 7777 खाली करना और server चलाना। अंत में एक table आती है, जिसमें दिखता है कि कौन से ब्रेन तैयार हैं। `winget` नहीं है? तो पहले Python 3.12 खुद लगाइए ("Add python.exe to PATH" पर tick ज़रूर करें) और Node.js LTS भी। फिर script दोबारा चलाइए।
 
 ```
 Run with a visible window (live log):  setup.bat
@@ -314,109 +314,109 @@ Stop:                                  stop-naota.bat
 Dashboard:                             http://localhost:7777
 ```
 
-🪟 **इसे app की तरह खोलिए:** पहली बार चलाने के बाद **`NAOTA.bat`** पर double-click कीजिए। Server background में शुरू होता है और dashboard **अपनी अलग window** में खुलता है, जिसकी taskbar में अपनी जगह होती है। Installer Naota को login पर शुरू होने और dashboard खोलने के लिए सेट कर देता है (बंद करने के लिए: `naota-autostart.bat uninstall` या Settings का बटन)।
+🪟 **app की तरह खोलें:** पहली बार चलाने के बाद **`NAOTA.bat`** पर double-click करें। Server पीछे चालू हो जाता है। Dashboard **अपनी अलग window** में खुलता है, और taskbar में उसका अपना निशान होता है। Installer ऐसा सेट करता है कि login करते ही Naota चले और dashboard खुले (बंद करना हो तो: `naota-autostart.bat uninstall` या Settings में दिया बटन)।
 
 </details>
 
 <details>
-<summary><b>एक VPS पर कई Naota instances</b></summary>
+<summary><b>एक VPS पर कई Naota एक साथ</b></summary>
 
-हर instance के ब्रेन, settings और accounts पूरी तरह अलग रहते हैं। उनके बीच सिर्फ़ तीन values बदलती हैं: `NAOTA_NAME`, `NAOTA_HOST_PORT`, `DOMAIN_NAME`।
+हर Naota के ब्रेन, settings और accounts बिल्कुल अलग रहते हैं। फ़र्क बस तीन values का होता है: `NAOTA_NAME`, `NAOTA_HOST_PORT`, `DOMAIN_NAME`.
 
-- **Hostinger:** `docker-compose.hostinger.yml` को दूसरे stack के रूप में फिर से deploy कीजिए और ये तीन fields भरिए।
-- **खुद संभाला गया VPS:** पूरी मशीन के लिए साझा proxy `docker-compose.proxy.yml` एक बार चलाइए, फिर हर instance को `docker-compose.multi.yml` के साथ उसका अपना फ़ोल्डर दीजिए। Proxy नए instances को खुद ढूँढ लेता है और SSL भी खुद माँग लेता है।
-- **Native:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`।
+- **Hostinger:** `docker-compose.hostinger.yml` को दूसरे stack के तौर पर फिर deploy करें, और ये तीनों चीज़ें भरें।
+- **अपना संभाला हुआ VPS:** पूरी मशीन के लिए साझा proxy `docker-compose.proxy.yml` एक बार चलाएँ। फिर हर Naota को `docker-compose.multi.yml` के साथ अलग फ़ोल्डर दें। Proxy नए Naota को खुद पहचान लेता है और SSL भी खुद माँग लेता है।
+- **सीधे मशीन पर:** `NAOTA_NAME=naota-shop NAOTA_PORT=7778 ./install.sh`.
 
-चरण-दर-चरण: [DEPLOY.en.md](../../../DEPLOY.en.md)।
+हर कदम विस्तार से: [DEPLOY.en.md](../../../DEPLOY.en.md)।
 
 </details>
 
-### 🎬 पहली बार चलाना
+### 🎬 पहली बार खोलने पर
 
-Naota खोलिए, setup wizard आपके browser की भाषा में आपको हर कदम पर ले चलता है:
+Naota खोलते ही setup wizard आपको कदम-कदम पर रास्ता दिखाता है। यह आपके browser की भाषा में बात करता है:
 
-1. **Admin account**: public तौर पर चलाते समय ज़रूरी, ताकि अनजान लोग अंदर न आ सकें।
-2. **ब्रेन चुनिए**: subscription से एक बार sign in कीजिए, या एक API key paste कीजिए। Claude Code वाले card पर **"Runs on"** switch है, जो आपके sign in किए हुए plan और Anthropic API key के बीच चुनता है।
-3. **Model चुनिए**: बाद में provider बदलने पर कोई फ़ीचर नहीं जाता (सिवाय shell commands के, जो सिर्फ़ CLI engines के पास हैं)।
-4. **Connections जोड़िए** (वैकल्पिक): **Connections** खोलिए, कोई service चुनिए और key paste कीजिए या QR code scan कीजिए। उसके बाद Naota उसी के असली आँकड़ों पर report देता है।
+1. **Admin account**: सबके लिए खुली जगह पर चलाएँ तो यह ज़रूरी है, ताकि अनजान लोग अंदर न घुसें।
+2. **ब्रेन चुनें**: subscription से एक बार sign in करें, या API key paste करें। Claude Code वाले card पर **"Runs on"** नाम का switch है। उससे आप चुनते हैं कि वह sign in वाले plan पर चले या Anthropic API key पर।
+3. **Model चुनें**: बाद में provider बदलें तो कोई सुविधा नहीं जाती। बस shell commands जाते हैं, जो सिर्फ़ CLI engines में हैं।
+4. **Connections जोड़ें** (मन हो तो): **Connections** खोलें, कोई service चुनें, फिर key paste करें या QR code scan करें। इसके बाद Naota उसी के असली आँकड़ों से report बनाता है।
 
 ---
 
-## 📖 Naota का इस्तेमाल
+## 📖 Naota को कैसे इस्तेमाल करें
 
-बाईं पट्टी पेजों को **6 समूहों** में बाँटकर सब एक साथ दिखाती है; सिर्फ़ **Advanced** मुड़ा रहता है, उसे खोलने के लिए उसके नाम पर click कीजिए। हर पेज की guide [docs/en/](../../en/README.md) में है।
+बाईं तरफ़ की पट्टी में सारे पेज **6 समूहों** में बँटे हैं और सब एक साथ दिखते हैं। सिर्फ़ **Advanced** बंद रहता है। उसे खोलने के लिए उसके नाम पर click करें। हर पेज की guide [docs/en/](../../en/README.md) में मिलेगी।
 
 | समूह | पेज | Guides |
 |---|---|---|
-| **Brain** | Graph, Chat, Files, Self-learning | [Chat और आवाज़](../../en/02-chat-and-voice.md) · [Knowledge graph](../../en/03-knowledge-graph.md) · [Sessions](../../en/04-sessions.md) · [File manager](../../en/05-file-manager.md) · [खुद सीखना](../../en/22-self-learning.md) |
-| **Capabilities** | Partners (agents और workflows), Teams, Chatbot, Skills | [Agents और workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [ग्राहकों से बातचीत](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) |
-| **Work** | Tasks | [Tasks (Kanban)](../../en/21-kanban-work.md) · [बार-बार चलने वाले jobs और reminders](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, Channels | [Connections और business data](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **Brain** | Graph, Chat, Files, Self-learning | [Chat और आवाज़](../../en/02-chat-and-voice.md) · [Knowledge graph](../../en/03-knowledge-graph.md) · [Sessions](../../en/04-sessions.md) · [फ़ाइलें संभालना](../../en/05-file-manager.md) · [खुद सीखना](../../en/22-self-learning.md) |
+| **Capabilities** | Partners (agents और workflows), Teams, Chatbot, Skills | [Agents और workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [ग्राहकों की बातचीत](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) |
+| **Work** | Tasks | [Tasks (Kanban)](../../en/21-kanban-work.md) · [दोहराए जाने वाले काम और reminders](../../en/08-recurring-jobs.md) |
+| **Connections** | Connections, Naota Store, Channels | [Connections और business के आँकड़े](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
 | **Advanced** | Terminal, Plugins, Webhooks, Cookies, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) |
-| **System** | Models, Settings, Account | [Models और engines](../../en/10-models-and-engines.md) · [शुरुआत](../../en/01-getting-started.md) · [सुरक्षा और accounts](../../en/14-security-and-accounts.md) · [Usage और खर्च](../../en/23-usage-and-cost.md) · [Naota CLI](../../en/24-cli.md) |
+| **System** | Models, Settings, Account | [Models और engines](../../en/10-models-and-engines.md) · [पहले कदम](../../en/01-getting-started.md) · [सुरक्षा और accounts](../../en/14-security-and-accounts.md) · [इस्तेमाल और खर्च](../../en/23-usage-and-cost.md) · [Naota CLI](../../en/24-cli.md) |
 
-और भी: [Second Brain: memory, Wiki और INGEST](../../en/13-second-brain.md) · [GitHub backup](../../en/18-github-backup.md) · [Notes में Tasks और Dataview](../../en/19-tasks-and-dataview.md) · [Branding और custom domains](../../en/15-branding-and-domains.md) · [समस्याओं का हल](../../en/17-troubleshooting.md)
+इसके अलावा: [Second Brain: memory, Wiki और INGEST](../../en/13-second-brain.md) · [GitHub पर backup](../../en/18-github-backup.md) · [Notes के अंदर Tasks और Dataview](../../en/19-tasks-and-dataview.md) · [अपना brand और अपना domain](../../en/15-branding-and-domains.md) · [दिक्कतें और उनका हल](../../en/17-troubleshooting.md)
 
-### कुछ चीज़ें आज़माकर देखिए
+### ये चीज़ें आज़माइए
 
-- **आँकड़े पूछिए:** *"आज की कमाई कल के मुक़ाबले कैसी है?"* Naota सही connection से पूछता है और असली आँकड़ों के साथ सुझाव भी देता है।
-- **ज्ञान पचाइए:** कोई फ़ाइल या note डाल दीजिए। Naota उसका सार निकालता है, काम की बातें चुनता है, उन्हें Wiki में लिखता है और tasks सुझाता है।
-- **Background काम सौंपिए:** **Tasks** → **+ Assign goal** → *"इस हफ़्ते की बिक्री का सार दो, धीमे बिकने वाला माल ढूँढो, उसे बेचने के लिए तीन captions लिखो"*। AI उसका spec बनाता है, चलाता है और नतीजा बताता है।
-- **कुछ schedule कीजिए:** *"हर कामकाजी दिन सुबह 8:30 बजे मुझे ads का budget देखने की याद दिलाना"*, chat में या **Scheduled** पेज पर।
-- **अपनी आवाज़ इस्तेमाल कीजिए:** mic दबाइए (या हाथ लगाए बिना वाला mode चालू कीजिए), बोलिए, और Naota बोलकर जवाब देगा।
+- **आँकड़े माँगिए:** *"आज की बिक्री कल से कितनी अलग है?"* Naota सही connection से data लाता है। फिर असली आँकड़ों और सलाह के साथ जवाब देता है।
+- **ज्ञान जमा कीजिए:** कोई फ़ाइल या note डाल दीजिए। Naota उसका छोटा सार बनाता है और ज़रूरी बातें छाँटता है। उन्हें Wiki में लिखता है और आगे के tasks भी सुझाता है।
+- **पीछे का काम सौंपिए:** **Tasks** → **+ Assign goal** → *"इस हफ़्ते की बिक्री का सार बनाओ, जो माल धीरे बिक रहा है उसे ढूँढो, और उसे बेचने के लिए तीन captions लिखो"*. AI काम का खाका बनाता है, उसे चलाता है और नतीजा भेजता है।
+- **समय तय कीजिए:** *"सोमवार से शुक्रवार हर सुबह 8:30 बजे मुझे ads का बजट देखने को याद दिलाना"*. यह chat में लिखिए, या **Scheduled** पेज पर डालिए।
+- **आवाज़ से चलाइए:** mic दबाइए (या बिना हाथ वाला mode चालू कीजिए), बोलिए, और Naota बोलकर जवाब देगा।
 
 
-## ⚙️ Configuration (`.env`)
+## ⚙️ सेटिंग्स (`.env`)
 
-हर लाइन खाली रह सकती है और Naota फिर भी चलता है। `env.example` → `.env` कॉपी कीजिए और जो चाहिए वह जोड़िए। हर variable की व्याख्या के साथ पूरी सूची [docs/en/16-env-configuration.md](../../en/16-env-configuration.md) में है।
+हर लाइन खाली छोड़ सकते हैं, Naota तब भी चलेगा। `env.example` → `.env` में कॉपी करें, फिर जो चाहिए वह भरें। हर variable का मतलब समझाती पूरी सूची [docs/en/16-env-configuration.md](../../en/16-env-configuration.md) में है।
 
-| Variable | मतलब | Default |
+| Variable | क्या करता है | शुरुआती value |
 |---|---|---|
-| `NAOTA_HOST` | सुनने का address। `127.0.0.1` = सिर्फ़ यही मशीन, `0.0.0.0` = public | `127.0.0.1` |
-| `NAOTA_PORT` | Port | `7777` |
-| `NAOTA_REQUIRE_LOGIN` | login ज़बरदस्ती चालू या बंद करने के लिए `1`/`0` (default: public पर bind होने पर चालू) | *(auto)* |
-| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | deploy के समय admin बनाइए | - |
-| `NAOTA_ALLOWED_HOSTS` | allow-list में अतिरिक्त hostnames (CSRF और DNS-rebinding से बचाव) | localhost + आपका domain |
-| `NAOTA_STATE_DIR` | settings, sessions और encryption key कहाँ रहते हैं | `server/` (Docker: `/data/state`) |
-| `BRAINS_DIR` | सारे ब्रेन रखने वाला parent फ़ोल्डर | `brains/` (Docker: `/brains`) |
-| `NAOTA_ENABLE_USER_PLUGINS` | `false` आपके अपने plugins बंद कर देता है (वे server के अंदर असली Python चलाते हैं) | *(चालू)* |
-| `TTS_VOICE` / `TTS_RATE` | Edge TTS की आवाज़ और रफ़्तार | `en-US-EmmaMultilingualNeural` / `+5%` |
+| `NAOTA_HOST` | किस address पर सुने। `127.0.0.1` = सिर्फ़ यही मशीन, `0.0.0.0` = सबके लिए खुला | `127.0.0.1` |
+| `NAOTA_PORT` | Port नंबर | `7777` |
+| `NAOTA_REQUIRE_LOGIN` | `1`/`0` से login पक्का चालू या बंद करें (अपने-आप: सबके लिए खुला हो तो चालू) | *(auto)* |
+| `NAOTA_ADMIN_USER` / `NAOTA_ADMIN_PASSWORD` | Deploy करते समय ही admin बना दें | - |
+| `NAOTA_ALLOWED_HOSTS` | Allow-list में और hostnames जोड़ें (CSRF और DNS-rebinding से रक्षा) | localhost + आपका domain |
+| `NAOTA_STATE_DIR` | Settings, sessions और encryption key कहाँ रखी जाएँ | `server/` (Docker: `/data/state`) |
+| `BRAINS_DIR` | वह बड़ा फ़ोल्डर जिसमें सारे ब्रेन रहते हैं | `brains/` (Docker: `/brains`) |
+| `NAOTA_ENABLE_USER_PLUGINS` | `false` करने पर आपके अपने plugins बंद (ये server में असली Python चलाते हैं) | *(चालू)* |
+| `TTS_VOICE` / `TTS_RATE` | Edge TTS की आवाज़ और बोलने की गति | `en-US-EmmaMultilingualNeural` / `+5%` |
 
 ---
 
-## 🔐 सुरक्षा
+## 🔐 सुरक्षा के इंतज़ाम
 
-- Public server पर कोई भी फ़ीचर चलने से पहले **login ज़रूरी है**, क्योंकि ब्रेन मशीन पर पूरे अधिकारों के साथ चलता है।
-- **2FA (TOTP)**, login की कोशिशों पर सीमा, कम से कम 8 अक्षरों के passwords, HTTPS पर `Secure` cookies, और 30 दिन बाद ख़त्म होने वाले sessions।
-- **CSRF और DNS-rebinding से बचाव**: किसी अनजान origin से आई हर लिखने वाली request ठुकरा दी जाती है।
-- **Secrets encrypted रहते हैं** `settings.json` में (API keys, OAuth tokens, bot tokens), हर मशीन की अपनी key से।
-- **आपके अपने plugins default में load होते हैं, पर हर plugin तब तक बंद रहता है जब तक आप app में उसे चालू न करें**; सबको बंद करने के लिए `NAOTA_ENABLE_USER_PLUGINS=false` सेट कीजिए।
-- **Connection की permissions hub लागू करता है**, model नहीं: read-only account से कुछ भेजा, भुगतान या publish नहीं किया जा सकता।
+- **सबके लिए खुले server पर login ज़रूरी है**, उससे पहले कोई सुविधा नहीं चलती। वजह: ब्रेन के पास मशीन के सारे अधिकार होते हैं।
+- **2FA (TOTP)**, बार-बार गलत login पर रोक, password कम से कम 8 अक्षर, HTTPS पर `Secure` cookies, और 30 दिन बाद session अपने-आप ख़त्म।
+- **CSRF और DNS-rebinding से रक्षा**: किसी अनजान origin से कुछ लिखने की request आए, तो वह मना कर दी जाती है।
+- **गुप्त चीज़ें encrypt होकर रहती हैं** `settings.json` में (API keys, OAuth tokens, bot tokens). हर मशीन की अपनी अलग key होती है।
+- **आपके अपने plugins पहले से load होते हैं, पर हर plugin बंद रहता है जब तक आप app में उसे चालू न करें।** सबको एक साथ बंद करना हो तो `NAOTA_ENABLE_USER_PLUGINS=false` रखें।
+- **Connections की अनुमतियाँ hub लागू करता है**, model नहीं। जिस account को सिर्फ़ पढ़ने की अनुमति है, उससे भेजना, पैसे देना या publish करना नहीं हो सकता।
 
-कोई कमज़ोरी (vulnerability) मिली? Public issue खोलने के बजाय कृपया [SECURITY.md](../../../SECURITY.md) के अनुसार बताइए।
-
----
-
-## 🔄 अपडेट करना
-
-App में: **Settings → Updates → Update now**, progress bar के साथ, और नया build बिगड़ जाए तो पीछे लौटने (rollback) का बटन भी। VPS पर: `cd naota && ./update.sh` (नई image खींचता है और restart करता है; volumes में रखा आपका data बना रहता है)।
+कोई सुरक्षा की कमी दिखी? उसे सबके सामने issue में न लिखें। [SECURITY.md](../../../SECURITY.md) में बताए तरीके से भेजें।
 
 ---
 
-## 🩺 समस्याओं का हल
+## 🔄 नया version लेना
 
-| लक्षण | क्या करें |
+App के अंदर: **Settings → Updates → Update now**. वहाँ progress bar दिखती है। नया build गड़बड़ करे तो पुराने पर लौटने (rollback) का बटन भी है। VPS पर: `cd naota && ./update.sh` (नई image लाता है और restart करता है। volumes में रखा आपका data सुरक्षित रहता है)।
+
+---
+
+## 🩺 दिक्कतें और उनका हल
+
+| क्या दिख रहा है | क्या करें |
 |---|---|
-| Models पेज कहता है कि कोई CLI इंस्टॉल नहीं है, जबकि वह है | **Naota को restart कीजिए**: चलता हुआ process वही PATH रखता है जो शुरू होते समय था। |
-| Port 7777 पहले से इस्तेमाल में है और नया build शुरू नहीं होता | पहले पुराना process रोकिए (`stop-naota.bat`, या PID को kill कीजिए), फिर दोबारा शुरू कीजिए। |
-| Hostinger image pull नहीं कर पाता | GHCR package को **Public** कीजिए और GitHub Action का build पूरा होने तक रुकिए। |
-| कोई ब्रेन कहता है कि वह sign in नहीं है | **Models** → उस provider का card → sign in। |
+| Models पेज पर लिखा है कि CLI नहीं लगा, पर वह लगा हुआ है | **Naota को restart करें**: चालू process के पास वही PATH है जो शुरू होने के समय था। |
+| Port 7777 पर कोई और बैठा है और नया build चालू नहीं होता | पहले पुराना process बंद करें (`stop-naota.bat`, या उसका PID kill करें)। फिर से चालू करें। |
+| Hostinger image नहीं ला पा रहा | GHCR package को **Public** करें, और GitHub Action का build ख़त्म होने तक रुकें। |
+| कोई ब्रेन कहता है कि sign in नहीं हुआ | **Models** → उस provider का card → sign in. |
 
-और जानकारी [docs/en/17-troubleshooting.md](../../en/17-troubleshooting.md) में।
+बाकी हल [docs/en/17-troubleshooting.md](../../en/17-troubleshooting.md) में हैं।
 
 ---
 
-## 📂 Repository का ढाँचा
+## 📂 Repo में क्या कहाँ है
 
 ```
 naota/
@@ -434,50 +434,50 @@ naota/
 
 ---
 
-## 🌍 भाषाएँ
+## 🌍 किन भाषाओं में मिलता है
 
-| क्या | आज की भाषाएँ |
+| किस चीज़ की | अभी कौन सी भाषाएँ |
 |---|---|
-| **Naota के जवाब** | कोई भी भाषा: आप जिस भाषा में लिखते हैं उसी में, या Settings में तय की गई भाषा में |
-| **Dashboard और server के संदेश** | 🇬🇧 English · 🇻🇳 Tiếng Việt, हर device के हिसाब से: जब तक आप कोई भाषा न चुनें, हर browser को उसकी अपनी भाषा मिलती है |
-| **Connection store, plugins, नए ब्रेन की शुरुआती फ़ाइलें** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **Naota के जवाब** | कोई भी भाषा। जिसमें आप लिखें उसी में, या Settings में जो भाषा तय कर दें |
+| **Dashboard और server के संदेश** | 🇬🇧 English · 🇻🇳 Tiếng Việt. हर device अलग: जब तक आप खुद न चुनें, हर browser अपनी भाषा पाता है |
+| **Connection store, plugins, नए ब्रेन की पहली फ़ाइलें** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **README और quick start** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |
-| **पूरा documentation** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
+| **पूरी guides** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 
-नई भाषा जोड़ना data का बदलाव है, code का नहीं: `server/lang_registry.py` में एक entry और एक `dashboard/i18n/<code>.json`, और चाहें तो `system/mcp-catalog.<code>.json`। जो अभी अनुवाद नहीं हुआ, वह अंग्रेज़ी में दिखता है। मदद करना चाहें तो [CONTRIBUTING.md](../../../CONTRIBUTING.md#translations) देखिए।
+नई भाषा जोड़ने के लिए code नहीं बदलना पड़ता, बस data जोड़ना होता है। `server/lang_registry.py` में एक entry और एक `dashboard/i18n/<code>.json` फ़ाइल चाहिए। चाहें तो `system/mcp-catalog.<code>.json` भी। जिसका अनुवाद अभी नहीं हुआ, वह अंग्रेज़ी में दिखता है। हाथ बँटाना हो तो [CONTRIBUTING.md](../../../CONTRIBUTING.md#translations) पढ़िए।
 
 ---
 
-## 🤝 योगदान
+## 🤝 हाथ बँटाइए
 
-Bug reports, सुझाव, अनुवाद और pull requests, सबका स्वागत है, अंग्रेज़ी या वियतनामी में।
+Bug की शिकायत, नए विचार, अनुवाद या pull request, सब भेजिए। अंग्रेज़ी या वियतनामी, किसी भी भाषा में।
 
-| यहाँ से शुरू कीजिए | इससे आपको क्या मिलता है |
+| कहाँ से शुरू करें | वहाँ क्या मिलेगा |
 |---|---|
-| [CONTRIBUTING.md](../../../CONTRIBUTING.md) | Setup, tests चलाना (`python tests/run.py`), code के नियम |
-| [ARCHITECTURE.md](../../../ARCHITECTURE.md) | हिस्से आपस में कैसे जुड़ते हैं, और server modules का नक्शा |
-| [Issue templates](https://github.com/vuongtex/naota/issues/new/choose) | Bug report, feature request, अनुवाद की पेशकश |
+| [CONTRIBUTING.md](../../../CONTRIBUTING.md) | सेटअप, tests कैसे चलाएँ (`python tests/run.py`), code लिखने के नियम |
+| [ARCHITECTURE.md](../../../ARCHITECTURE.md) | सारे हिस्से कैसे जुड़ते हैं, और server modules का नक्शा |
+| [Issue templates](https://github.com/vuongtex/naota/issues/new/choose) | Bug की शिकायत, नई सुविधा की माँग, अनुवाद करने का प्रस्ताव |
 
-कृपया [Code of Conduct](../../../CODE_OF_CONDUCT.md) का पालन कीजिए, और सुरक्षा से जुड़ी समस्याएँ [SECURITY.md](../../../SECURITY.md) में बताए तरीके से निजी तौर पर बताइए।
+[Code of Conduct](../../../CODE_OF_CONDUCT.md) मानिए। सुरक्षा की कोई समस्या मिले तो उसे [SECURITY.md](../../../SECURITY.md) में लिखे तरीके से चुपचाप बताइए।
 
-अगर Naota आपके काम आया, तो repo पर एक ⭐ दूसरों को इसे ढूँढने में मदद करता है।
+Naota आपके काम आया हो, तो repo को एक ⭐ दीजिए। इससे दूसरों को भी यह मिल जाता है।
 
 [![Star History Chart](https://api.star-history.com/svg?repos=vuongtex/naota&type=Date)](https://star-history.com/#vuongtex/naota&Date)
 
 ---
 
-## 🙏 आभार
+## 🙏 धन्यवाद
 
-- **ब्रेन:** [Claude Code](https://claude.com/claude-code) और [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) (Anthropic), [Codex CLI](https://developers.openai.com/codex/cli) (OpenAI), [Grok Build](https://x.ai) (xAI), [Antigravity](https://antigravity.google) (Google), और साथ में [OpenRouter](https://openrouter.ai), OpenAI, [Google Gemini](https://ai.google.dev), Anthropic, [Groq](https://groq.com) और [Ollama](https://ollama.com) की APIs।
-- **Tool standard:** [Model Context Protocol](https://modelcontextprotocol.io)। Naota का पूरा connection store इसी पर चलता है।
-- Second Brain और digital Bullet Journal के तरीके।
+- **ब्रेन:** [Claude Code](https://claude.com/claude-code) और [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) (Anthropic), [Codex CLI](https://developers.openai.com/codex/cli) (OpenAI), [Grok Build](https://x.ai) (xAI), [Antigravity](https://antigravity.google) (Google). इनके अलावा [OpenRouter](https://openrouter.ai), OpenAI, [Google Gemini](https://ai.google.dev), Anthropic, [Groq](https://groq.com) और [Ollama](https://ollama.com) की APIs.
+- **Tools का मानक:** [Model Context Protocol](https://modelcontextprotocol.io). Naota का पूरा connection store इसी पर बना है।
+- Second Brain और digital Bullet Journal के तरीकों से प्रेरणा।
 
-## 📄 License
+## 📄 लाइसेंस
 
-© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai))। सर्वाधिकार सुरक्षित। NAOTA community के सदस्य NAOTA को मुफ़्त में डाउनलोड, इंस्टॉल और इस्तेमाल कर सकते हैं। देखें [LICENSE](../../../LICENSE)।
+© 2026 Hoàng Ngọc Vương ([vuong.ai](https://vuong.ai)). सारे अधिकार उन्हीं के पास हैं। NAOTA community के सदस्य NAOTA को बिना पैसे डाउनलोड करके लगा और चला सकते हैं। पढ़ें: [LICENSE](../../../LICENSE).
 
 
 <div align="center">
 <br>
-वियतनाम में ☕ के साथ बनाया <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b> ने
+वियतनाम में ☕ के साथ बनाया: <b><a href="https://vuong.ai">Hoàng Ngọc Vương</a></b>
 </div>
