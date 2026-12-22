@@ -6,6 +6,16 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.174.0] - 2026-12-22
+### Thêm mới
+- **Tự bật tắt từng luật có sẵn của bot.** Trong ô sửa bot có mục mới "Luật bot luôn theo": trả lời theo tiếng của khách, không xen chuyện riêng trên Zalo cá nhân, không xen chuyện phiếm trong nhóm, báo bạn khi khách cần người thật, gửi ảnh, chia tin ngắn, thả cảm xúc... Mặc định luật nào cũng bật, bot cũ chạy y như trước.
+- **Tắt luật nào, NAOTA hỏi lại và nói rõ rủi ro.** Luật đã tắt có nhãn "Đã tắt", thẻ bot ngoài danh sách cũng ghi bao nhiêu luật đang tắt.
+- **Câu "em là trợ lý AI" khi khách hỏi "người thật hay máy" luôn bật, không tắt được**, vì luật Việt Nam bắt bên làm phần mềm phải cho khách biết đang nói với máy. Bạn được viết lại câu cho hợp giọng shop, có nút "Dùng câu mẫu" để quay về câu cũ.
+
+### Sửa lỗi
+- **Câu tự viết mà làm mất ý "đây là AI" thì không lưu được**, NAOTA nói rõ vì sao. Câu cũ đã lưu mà thiếu ý đó thì bot tự dùng câu mẫu.
+- **Vài chữ tiếng Đức trên các nút chung** (Lưu, Hủy, Đóng, Xóa, Sửa) được viết lại theo cách của NAOTA.
+
 ## [1.173.0] - 2026-12-22
 ### Cải thiện
 - **Lượt viết lại cuối cùng: toàn bộ mã của NAOTA giờ là của riêng NAOTA.** Máy chủ, giao diện, plugin, kỹ năng hệ thống, tài liệu và bộ kiểm. Bạn dùng y như cũ.

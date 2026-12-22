@@ -151,10 +151,82 @@ def default_text(bot: Optional[dict], lang: str = 'vi') -> str:
     return template.replace('{shop}', shop_name(bot))
 
 
-def sentence(bot: Optional[dict], customer_text: str = '') -> str:
-    """The disclosure sentence for this bot, with the privacy link line when one is set."""
-    lang = language_of(bot, customer_text)
+# ---- the owner's own wording must still say "AI" ----
+# Checked on text folded to plain ASCII (`_fold`), with `{shop}` taken out first, so a shop called
+# "Bot Xinh" or "Naota AI" cannot carry the meaning for a sentence that drops it.
+_SAYS_AI = re.compile(
+    r'\b(bot|chatbot|robot|tri tue nhan tao|artificial intelligence|tro ly ao|tro ly tu dong'
+    r'|tra loi tu dong|tu dong tra loi|he thong tu dong|may tra loi|automated|automatic|virtual assistant'
+    r'|machine)\b',
+    re.IGNORECASE,
+)
+# "AI" is matched on the original text and in capitals only: folded, Vietnamese "ai" ("who") and
+# "ái", "ải" would all read as AI.
+_SAYS_AI_CAPS = re.compile(r'(?<![A-Za-z])A\.?I\.?(?![A-Za-z])')
+# A sentence that says the word only to deny it ("em khong phai AI", "I am a real person").
+_DENIES_AI = re.compile(
+    r'\b(khong phai|chang phai|ko phai|k phai|dau phai)\s+(la\s+)?(bot|chatbot|robot|may|tro ly)'
+    r'|\b(la|toi la|em la|minh la)\s+nguoi that'
+    r'|\bnot (an? )?(ai|bot|robot|machine|automated)\b'
+    r"|\b(i am|i'm|im) (a )?(real person|human|real human)\b",
+    re.IGNORECASE,
+)
+_DENIES_AI_CAPS = re.compile(
+    r'\b(khong|chang|ko|k|dau)\s+phai\s+(la\s+)?A\.?I(?![A-Za-z])|\bnot (an? )?A\.?I(?![A-Za-z])', re.IGNORECASE
+)
+NO_AI, DENIES_AI = 'no_ai', 'denies_ai'
+
+
+def _fold_keep_case(text: str) -> str:
+    plain = unicodedata.normalize('NFD', str(text or '').replace('đ', 'd').replace('Đ', 'D'))
+    return ''.join(ch for ch in plain if not unicodedata.combining(ch))
+
+
+def wording_problem(text: Any) -> str:
+    """"" when the owner's sentence still tells the customer it is an AI (or is empty, meaning the
+    default); else NO_AI or DENIES_AI. The sentence is a legal duty of the provider (AI Law art. 11.1),
+    so a wording that loses the meaning is refused on save and replaced by the default at run time."""
+    own = clean_text(text)
+    if not own:
+        return ''
+    plain = _fold(own.replace('{shop}', ' '))
+    kept_case = _fold_keep_case(own.replace('{shop}', ' '))
+    caps_ai = [m for m in _DENIES_AI_CAPS.finditer(kept_case) if 'AI' in m.group(0).replace('.', '')]
+    if _DENIES_AI.search(plain) or caps_ai:
+        return DENIES_AI
+    if not (_SAYS_AI.search(plain) or _SAYS_AI_CAPS.search(own.replace('{shop}', ' '))):
+        return NO_AI
+    return ''
+
+
+def wording_reason(problem: str) -> str:
+    """The owner-facing reason for a refused wording, in the screen language; "" when none."""
+    import localefmt
+
+    if problem == DENIES_AI:
+        return localefmt.chu(
+            'Câu này nói bot không phải AI hay là người thật. Luật không cho bot nhận mình là người.',
+            'This sentence says the bot is not an AI or is a real person. The law does not allow a bot to pose as a person.',
+        )
+    if problem == NO_AI:
+        return localefmt.chu(
+            'Câu này chưa nói rõ đây là AI. Hãy giữ một chữ như "trợ lý AI", "trợ lý ảo" hay "trả lời tự động".',
+            'This sentence does not say it is an AI. Keep words like "AI assistant", "virtual assistant" or "automated reply".',
+        )
+    return ''
+
+
+def own_text(bot: Optional[dict]) -> str:
+    """The owner's wording when it is usable, else "" (the default sentence is used)."""
     own = clean_text((bot or {}).get('ai_disclosure_text'))
+    return own if own and not wording_problem(own) else ''
+
+
+def sentence(bot: Optional[dict], customer_text: str = '') -> str:
+    """The disclosure sentence for this bot, with the privacy link line when one is set. A stored
+    wording that no longer says it is an AI falls back to the default sentence."""
+    lang = language_of(bot, customer_text)
+    own = own_text(bot)
     text = own.replace('{shop}', shop_name(bot)) if own else default_text(bot, lang)
     link = clean_link((bot or {}).get('privacy_link'))
     if link and link not in text:
@@ -284,7 +356,7 @@ def apply(
     text = str(reply or '')
     if not text.strip() or _test_off():
         return text
-    asked = asks_if_human(customer_text)
+    asked = asks_if_human(customer_text)  # rule `ai_truth`: locked, no switch reaches this
     first = is_on(bot) and not told_recently(channel, account, chat_id, now)
     if first or asked:
         said = sentence(bot, customer_text)
