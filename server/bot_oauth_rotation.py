@@ -11,16 +11,9 @@ effect someone can see, and a tool loop that ran halfway must never run a second
 
 from __future__ import annotations
 
-import asyncio
-import sys
+import asyncio, sys
 
-import config as cfgmod
-import localefmt
-import model_routing
-import openai_oauth
-import plan_accounts
-import plan_ban
-import turn_context
+import config as cfgmod, localefmt, model_routing, openai_oauth, plan_accounts, plan_ban, turn_context
 
 PROVIDER = 'openai-oauth'
 

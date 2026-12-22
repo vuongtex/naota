@@ -22,11 +22,11 @@ Only the standard library and github_api; it never imports main or FastAPI, so t
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
 from urllib.parse import quote
+from typing import Any, Dict, List
 
-import localefmt
 from github_api import GitHub, GitHubError
+import localefmt
 
 DEFAULT_NAME = 'naota-brain-backup'
 _REPO_DESCRIPTION = 'Naota brain backup'

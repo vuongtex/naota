@@ -32,9 +32,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-PING_AFTER_S = 50 * 60
-DEFAULT_WINDOW_MIN = 120
-MAX_WINDOW_MIN = 8 * 60
+PING_AFTER_S = 50 * 60  # ten minutes before the one hour plan cache runs out
+# How long a chat stays kept warm after its last real turn: the default and the ceiling, in minutes.
+DEFAULT_WINDOW_MIN, MAX_WINDOW_MIN = 2 * 60, 8 * 60
 MAX_WRITE_RATIO = 0.1
 MIN_PREFIX_TOKENS = 20_000
 
@@ -57,7 +57,7 @@ class _Window:
     engine: Any
     last_real_at: float
     last_ping_at: float = 0.0
-    prefix_tokens: int = 0
+    prefix_tokens: int = 0  # size of the cached prefix the latest real turn reported
     pings: int = 0
     stopped: str = ''  # why pinging ended for this chat; empty while the window is live
     last_warm_at: float = 0.0

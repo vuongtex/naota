@@ -19,23 +19,11 @@ Where a behaviour has not been measured on a real binary, the comment says so.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import errno
-import json
-import os
-import re
-import subprocess
-import sys
-import threading
-import time
-import uuid
+import asyncio, contextlib, errno, json, os, re, subprocess, sys, threading, time, uuid
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
-import child_env
-import localefmt
-import own_writes
+import child_env, localefmt, own_writes
 from claude_cli import _ACTIVE_PROCS, _PROC_LOCK, _home_dir, _kill_tree, _no_window, tim_binary
 
 # Empty means "pass no --model": the CLI keeps whatever model it has selected. This is only a

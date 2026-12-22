@@ -46,9 +46,8 @@ TIERS = (
     30 * _DAY_S,
 )
 HIBERNATE = 8
-INIT_TIER = 3
-DEFAULT_MAX_TIER = 1
-DAY = 86400.0
+INIT_TIER, DEFAULT_MAX_TIER = 3, 1
+DAY = 24 * 3600.0
 HALF_LIFE_DAYS = 21.0
 PRIOR_MASS = 2.0  # estimate = sum(w * v * decay) / (sum(w * decay) + PRIOR_MASS)
 CONF_MASS = 4.0  # confidence = n_eff / (n_eff + CONF_MASS)
@@ -110,8 +109,7 @@ _SEED_KINDS = ('context_init',)
 _NON_ENGAGEMENT_KINDS = ('context_init', 'seen_ignored')
 
 # Personalisation constants of compute_k (6.3).
-_K_SMOOTH_ADD = 3.0
-_K_SMOOTH_N = 18.0
+_K_SMOOTH_ADD, _K_SMOOTH_N = 3.0, 18.0
 _K_PBAR = 1.0 / 6.0
 _K_GAIN = 0.3
 _K_N0 = 20.0

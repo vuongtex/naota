@@ -507,10 +507,10 @@
 				fontFamily:
 					"'JetBrains Mono','SF Mono','Fira Code',Consolas,'Liberation Mono',ui-monospace,monospace",
 				fontSize: 13,
-				lineHeight: 1.2,
-				cursorBlink: true,
-				scrollback: 5000,
 				theme: terminalTheme(),
+				lineHeight: 1.2,
+				scrollback: 5000,
+				cursorBlink: true,
 				// Line endings are where the two modes really differ. With a pty the OS tty
 				// driver turns "\n" into "\r\n" (ONLCR) before the text leaves the shell. In pipe
 				// mode nothing does, and to xterm a bare "\n" only moves down a row without

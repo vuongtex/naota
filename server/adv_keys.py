@@ -21,8 +21,7 @@ set up before lists existed, with one gateway in the older fields only, reads it
 
 from __future__ import annotations
 
-import hashlib
-import time
+import hashlib, time
 from urllib.parse import urlparse
 
 import model_routing

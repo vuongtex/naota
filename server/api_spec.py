@@ -21,9 +21,7 @@ What tests/python/test_api_map.py (section A) holds this module to:
 - `fetch_spec` sends the key and the extra headers only to the base URL's own origin, never to a
   separate documentation host."""
 
-import contextlib
-import json
-import re
+import contextlib, json, re
 from asyncio import to_thread, wait_for
 from dataclasses import dataclass
 from itertools import islice
@@ -41,10 +39,7 @@ from urllib.parse import (
 
 import httpx
 
-import fastyaml
-import http_api_mcp
-import localefmt
-import oauth_mcp
+import fastyaml, http_api_mcp, localefmt, oauth_mcp
 
 # Size limits. With YAML aliases a few kilobytes can repeat one big node thousands of times, so
 # several of these measure work done while reading instead of the size of the input.
@@ -861,13 +856,14 @@ def _away_from_home(url, auth_query):
 
 async def _read_capped(resp):
     """The body as text, or (None, 'too_big') beyond MAX_SPEC_BYTES."""
-    chunks, size = [], 0
-    async for chunk in resp.aiter_bytes():
-        size += len(chunk)
-        if size > MAX_SPEC_BYTES:
+    parts: list[bytes] = []
+    total = 0
+    async for piece in resp.aiter_bytes():
+        total += len(piece)
+        if total > MAX_SPEC_BYTES:
             return None, 'too_big'
-        chunks.append(chunk)
-    data = b''.join(chunks)
+        parts.append(piece)
+    data = b''.join(parts)
     with contextlib.suppress(LookupError):  # an unknown charset ("utf8mb4") falls back to UTF-8
         return data.decode(resp.charset_encoding or 'utf-8', errors='replace'), ''
     return data.decode('utf-8', errors='replace'), ''

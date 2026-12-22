@@ -27,9 +27,8 @@ import time
 from contextlib import closing, suppress
 from typing import Any, Callable, Optional
 
-DEFAULT_DAILY = 6
-RESERVED = 2
-MAX_DAILY = 200
+# Self-started turns per agent per day: the default, the two kept for the review kinds, the top limit.
+DEFAULT_DAILY, RESERVED, MAX_DAILY = 6, 2, 200
 PRIORITY = dict(
     reaction_review=0,
     related_review=1,

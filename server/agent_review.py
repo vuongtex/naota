@@ -32,17 +32,10 @@ or still waiting in one are invisible to self-review, and what self-review used 
 
 from __future__ import annotations
 
-import asyncio
-import importlib
-import inspect
-import json
-import re
-import secrets
-import sys
-import time
-from contextlib import closing
-from dataclasses import dataclass, field
+import asyncio, importlib, inspect, json, re, secrets, sys, time
 from typing import Any, Callable, Iterable, Optional
+from dataclasses import dataclass, field
+from contextlib import closing
 
 import agent_lessons as AL
 
@@ -613,10 +606,10 @@ class ReviewDeps:
     judge: Any = field(default_factory=JudgeAdapter)
     # (agent_key, purpose, at, reason_ref=) -> (ok, why); None uses agent_budget.try_spend
     budget: Optional[Callable[..., tuple]] = None
-    publish: Callable[[dict], Any] = lambda ev: None
-    judge_payload: Callable[[str], dict] = lambda ctx: {}
-    contexts: Callable[[str], list] = lambda key: []
-    legacy: Callable[[str], list] = lambda key: []
+    publish: Callable[[dict], Any] = lambda ev: None  # event out to the dashboard bus
+    judge_payload: Callable[[str], dict] = lambda ctx: {}  # judge view of one context
+    contexts: Callable[[str], list] = lambda key: []  # every context an agent sits in
+    legacy: Callable[[str], list] = lambda key: []  # lessons still kept in the old file
     clock: Callable[[], float] = time.time
     spawn: Callable[[Any], Any] = field(default=asyncio.ensure_future)
 

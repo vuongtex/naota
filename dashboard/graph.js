@@ -1085,7 +1085,7 @@ class NaotaGraph {
 		this._lib('warmupTicks', 0);
 		this.graph.graphData({ nodes: [], links: [] }); // an empty brain wakes up
 		this._engineOn = true;
-		this._tlTimer = setInterval(() => {
+		const step = () => {
 			const newborn = byBirth[count];
 			shown.add(newborn.id);
 			newborn.__born = graphNow();
@@ -1095,7 +1095,8 @@ class NaotaGraph {
 			);
 			this.graph.graphData({ nodes: byBirth.slice(0, count), links: visibleLinks });
 			if (count >= byBirth.length) this.stopTimelapse(); // the film is over
-		}, perNoteMs);
+		};
+		this._tlTimer = setInterval(step, perNoteMs);
 		this._syncLoop();
 		return true;
 	}

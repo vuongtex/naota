@@ -43,50 +43,120 @@ WAIT_STATUSES = ('waiting', 'released', 'expired', 'rejudged', 'cancelled')
 # Kinds of decision that may exist only once per (agent, context, source event); a repeat returns the old row.
 _ONE_PER_EVENT = ('direct', 'message', 'related')
 
-# The exact DDL. SQLite keeps this text in sqlite_master, so it stays word for word as it always was.
+# Every table and index the judge needs, one column per line. Each statement is IF NOT EXISTS, so an
+# old database keeps its stored layout and only a fresh file is created from this text.
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS profiles(
-  agent_key TEXT PRIMARY KEY, role_text TEXT NOT NULL DEFAULT '', eagerness TEXT NOT NULL DEFAULT 'medium',
-  role_hash TEXT NOT NULL DEFAULT '', eagerness_source TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS decisions(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT NOT NULL, context_ref TEXT NOT NULL,
-  source_event TEXT NOT NULL, root_ref TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'message',
-  verdict TEXT NOT NULL, address TEXT NOT NULL DEFAULT 'none', score REAL, threshold REAL,
-  reason TEXT NOT NULL DEFAULT '', silence_code TEXT NOT NULL DEFAULT '', wait_until_json TEXT NOT NULL DEFAULT '{}',
-  ask_clarify TEXT NOT NULL DEFAULT '', volunteer INTEGER NOT NULL DEFAULT 0, ledger_ref TEXT NOT NULL DEFAULT '',
-  message_ref TEXT NOT NULL DEFAULT '', features_json TEXT NOT NULL DEFAULT '{}', excerpt TEXT NOT NULL DEFAULT '',
-  label TEXT NOT NULL DEFAULT '', label_source TEXT NOT NULL DEFAULT '', label_at REAL,
-  label_effect TEXT NOT NULL DEFAULT '', label_delta REAL NOT NULL DEFAULT 0, created_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS decisions_agent ON decisions(agent_key, context_ref, id);
-CREATE INDEX IF NOT EXISTS decisions_root ON decisions(context_ref, root_ref, kind);
-CREATE INDEX IF NOT EXISTS decisions_msg ON decisions(message_ref);
-CREATE UNIQUE INDEX IF NOT EXISTS decisions_once ON decisions(agent_key, context_ref, source_event, kind)
-  WHERE kind IN ('direct', 'message', 'related');
-CREATE TABLE IF NOT EXISTS offsets(
-  agent_key TEXT NOT NULL, context_ref TEXT NOT NULL, offset REAL NOT NULL DEFAULT 0, updated_at REAL NOT NULL,
-  PRIMARY KEY(agent_key, context_ref));
-CREATE TABLE IF NOT EXISTS cases(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT NOT NULL, context_ref TEXT NOT NULL,
-  text_sha TEXT NOT NULL DEFAULT '', features_json TEXT NOT NULL DEFAULT '{}', label TEXT NOT NULL,
-  weight REAL NOT NULL DEFAULT 1, decision_id INTEGER, source TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS cases_ctx ON cases(agent_key, context_ref, id);
-CREATE TABLE IF NOT EXISTS waits(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, decision_id INTEGER NOT NULL UNIQUE, agent_key TEXT NOT NULL,
-  context_ref TEXT NOT NULL, root_ref TEXT NOT NULL DEFAULT '', source_event TEXT NOT NULL DEFAULT '',
-  until_kinds TEXT NOT NULL DEFAULT '[]', until_ts REAL NOT NULL, job_refs_json TEXT NOT NULL DEFAULT '[]',
-  payload_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'waiting', rejudged INTEGER NOT NULL DEFAULT 0,
-  reason_id INTEGER, release_event TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS waits_open ON waits(status, context_ref);
-CREATE TABLE IF NOT EXISTS changes(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT NOT NULL, context_ref TEXT NOT NULL DEFAULT '*',
-  kind TEXT NOT NULL, before_json TEXT NOT NULL DEFAULT '{}', after_json TEXT NOT NULL DEFAULT '{}',
-  source TEXT NOT NULL DEFAULT '', source_ref TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL);
-CREATE INDEX IF NOT EXISTS changes_agent ON changes(agent_key, id);
-CREATE TABLE IF NOT EXISTS review_state(agent_key TEXT PRIMARY KEY, last_review_at REAL);
-CREATE TABLE IF NOT EXISTS chains(
-  context_ref TEXT NOT NULL, message_id INTEGER NOT NULL, root_ref TEXT NOT NULL, depth INTEGER NOT NULL,
-  author_key TEXT NOT NULL DEFAULT '', via_key TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
-  PRIMARY KEY(context_ref, message_id));
+  CREATE TABLE IF NOT EXISTS profiles (
+    agent_key TEXT PRIMARY KEY,
+    role_text TEXT NOT NULL DEFAULT '',
+    eagerness TEXT NOT NULL DEFAULT 'medium',
+    role_hash TEXT NOT NULL DEFAULT '',
+    eagerness_source TEXT NOT NULL DEFAULT '',
+    updated_at REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_key TEXT NOT NULL,
+    context_ref TEXT NOT NULL,
+    source_event TEXT NOT NULL,
+    root_ref TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'message',
+    verdict TEXT NOT NULL,
+    address TEXT NOT NULL DEFAULT 'none',
+    score REAL,
+    threshold REAL,
+    reason TEXT NOT NULL DEFAULT '',
+    silence_code TEXT NOT NULL DEFAULT '',
+    wait_until_json TEXT NOT NULL DEFAULT '{}',
+    ask_clarify TEXT NOT NULL DEFAULT '',
+    volunteer INTEGER NOT NULL DEFAULT 0,
+    ledger_ref TEXT NOT NULL DEFAULT '',
+    message_ref TEXT NOT NULL DEFAULT '',
+    features_json TEXT NOT NULL DEFAULT '{}',
+    excerpt TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    label_source TEXT NOT NULL DEFAULT '',
+    label_at REAL,
+    label_effect TEXT NOT NULL DEFAULT '',
+    label_delta REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS offsets (
+    agent_key TEXT NOT NULL,
+    context_ref TEXT NOT NULL,
+    offset REAL NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL,
+    PRIMARY KEY(agent_key, context_ref)
+  );
+  CREATE TABLE IF NOT EXISTS cases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_key TEXT NOT NULL,
+    context_ref TEXT NOT NULL,
+    text_sha TEXT NOT NULL DEFAULT '',
+    features_json TEXT NOT NULL DEFAULT '{}',
+    label TEXT NOT NULL,
+    weight REAL NOT NULL DEFAULT 1,
+    decision_id INTEGER,
+    source TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS waits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    decision_id INTEGER NOT NULL UNIQUE,
+    agent_key TEXT NOT NULL,
+    context_ref TEXT NOT NULL,
+    root_ref TEXT NOT NULL DEFAULT '',
+    source_event TEXT NOT NULL DEFAULT '',
+    until_kinds TEXT NOT NULL DEFAULT '[]',
+    until_ts REAL NOT NULL,
+    job_refs_json TEXT NOT NULL DEFAULT '[]',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'waiting',
+    rejudged INTEGER NOT NULL DEFAULT 0,
+    reason_id INTEGER,
+    release_event TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_key TEXT NOT NULL,
+    context_ref TEXT NOT NULL DEFAULT '*',
+    kind TEXT NOT NULL,
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    source TEXT NOT NULL DEFAULT '',
+    source_ref TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS review_state (
+    agent_key TEXT PRIMARY KEY,
+    last_review_at REAL
+  );
+  CREATE TABLE IF NOT EXISTS chains (
+    context_ref TEXT NOT NULL,
+    message_id INTEGER NOT NULL,
+    root_ref TEXT NOT NULL,
+    depth INTEGER NOT NULL,
+    author_key TEXT NOT NULL DEFAULT '',
+    via_key TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    PRIMARY KEY(context_ref, message_id)
+  );
+  CREATE INDEX IF NOT EXISTS decisions_agent
+    ON decisions(agent_key, context_ref, id);
+  CREATE INDEX IF NOT EXISTS decisions_root
+    ON decisions(context_ref, root_ref, kind);
+  CREATE INDEX IF NOT EXISTS decisions_msg
+    ON decisions(message_ref);
+  CREATE UNIQUE INDEX IF NOT EXISTS decisions_once
+    ON decisions(agent_key, context_ref, source_event, kind) WHERE kind IN ('direct', 'message', 'related');
+  CREATE INDEX IF NOT EXISTS cases_ctx
+    ON cases(agent_key, context_ref, id);
+  CREATE INDEX IF NOT EXISTS waits_open
+    ON waits(status, context_ref);
+  CREATE INDEX IF NOT EXISTS changes_agent
+    ON changes(agent_key, id);
 """
 
 _OFFSET_ROW_SQL = 'SELECT offset, updated_at FROM offsets WHERE agent_key=? AND context_ref=?'

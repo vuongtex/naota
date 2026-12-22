@@ -1367,12 +1367,12 @@ ${sectionIcons}
 	// CHANGELOG.md là markdown, nhưng trang này in bằng esc() nên người dùng đọc thấy nguyên
 	// `**Bấm vào link...**` kèm dấu sao và dấu huyền quanh mỗi tên file. Trên điện thoại thì
 	// nặng hẳn: dòng ngắn, dấu nhiều, mắt phải tự lọc.
-	// KHÔNG dùng mdToHtml: hàm đó là bộ dựng khối, nó bọc <p>, và tệ hơn là biến mọi đường dẫn
-	// trông giống file trong vault thành link bấm mở - ở đây `dashboard/console.js` chỉ là tên
-	// file được nhắc tới, bấm vào chỉ tổ 404.
-	// esc() chạy TRƯỚC rồi mới dựng thẻ, nên dù CHANGELOG.md có chứa HTML cũng không có đường
-	// nào chèn vào trang. Một lượt quét với hai luật thay vì hai lượt: dấu sao nằm TRONG một
-	// đoạn mã bị nhánh code nuốt trước nên còn nguyên là dấu sao, khỏi cần chỗ giữ tạm.
+	// Cố ý không gọi mdToHtml. Hàm ấy dựng cả khối (bọc <p>), lại còn đổi mọi chuỗi trông như
+	// đường dẫn vault thành link mở file, trong khi ở nhật ký `dashboard/console.js` chỉ là cái
+	// tên được nhắc tới: bấm vào sẽ ra 404.
+	// An toàn: thoát HTML bằng esc() xong mới chèn thẻ, nên CHANGELOG có lẫn HTML cũng không lọt
+	// vào trang. Chỉ một regex, hai nhánh: nhánh mã khớp trước nên dấu sao nằm giữa hai dấu huyền
+	// được giữ nguyên, không cần đánh dấu tạm.
 	function _clInline(str) {
 		return esc(String(str == null ? '' : str)).replace(
 			/`([^`]+)`|\*\*([^*]+)\*\*/g,
@@ -1482,14 +1482,14 @@ ${sectionIcons}
 		// Thẻ "Ủng hộ Naota" (star-nudge.js): ai muốn tặng sao lúc nào cũng tìm được ở đây.
 		const starBtn = el.querySelector('.sao-ho .sao-di');
 		if (starBtn) starBtn.onclick = () => window.NaotaStar.open();
-		// Nút "Kiểm tra lại" PHẢI làm mới cả danh sách bên dưới, không chỉ khung trên.
+		// Bấm "Kiểm tra lại" thì nạp lại luôn danh sách phiên bản, chứ không riêng khung trạng thái.
 		wireUpdateManager(el, napTimeline);
 		await napTimeline();
 
 		async function napTimeline() {
-			// cache: "no-store" nằm trong _clFetchPage - KHÔNG phải đề phòng suông. Mọi lời gọi khác
-			// ở trang này đều đã no-store; riêng dòng nạp danh sách phiên bản thì quên, nên nó là chỗ
-			// duy nhất có thể ăn bản cũ trong bộ nhớ đệm trình duyệt. Triệu chứng: khung trên báo có bản mới, mà danh sách bên dưới không thấy bản đó đâu.
+			// _clFetchPage gọi với cache "no-store" là có lý do: trước kia mọi request khác của trang
+			// đã tắt cache, chỉ sót request danh sách phiên bản, nên trình duyệt trả bản cũ. Hậu quả
+			// là khung trên báo đã có bản mới mà danh sách dưới lại chưa có dòng đó.
 			const loaded = await _clFetchPage(0).then(
 				() => true,
 				() => false,
@@ -1521,13 +1521,11 @@ ${sectionIcons}
 					? 'macOS'
 					: 'Linux';
 
-	// Vì sao máy này không có nút "Cập nhật ngay". Lỗi đã gặp: "một số máy VPS
-	// không có nút update, anh không hiểu vì sao", rồi báo lại với các bản cài
-	// Hostinger mới. Lần sau là lần quyết định: Watchtower ĐI KÈM SẴN trong compose,
-	// nên máy nào rơi vào đây gần như chắc chắn đang chạy bằng một file compose CŨ.
-	// Vì vậy câu chữ dưới đây nói ra ĐÚNG MỘT việc cần làm - lấy compose mới rồi dựng lại - chứ
-	// không còn dạy cách bật thêm một service. Lệnh bật riêng vẫn giữ, làm đường lui cho ai chưa
-	// muốn đổi file, nhưng nó không còn là câu trả lời chính.
+	// Giải thích tại sao không thấy nút "Cập nhật ngay". Đã có người dùng VPS hỏi đúng câu này,
+	// và máy cài Hostinger mới cũng gặp. Compose hiện tại đã mang sẵn Watchtower, nên tới được
+	// nhánh này thì hầu như chắc máy còn dùng compose đời trước.
+	// Do đó lời khuyên chính chỉ còn một: tải compose mới rồi dựng lại. Lệnh bật Watchtower riêng
+	// vẫn để kèm phía sau cho ai chưa muốn thay file.
 	function _updVimSaoKhongCoNut(maLyDo) {
 		if (maLyDo === 'watchtower_off') {
 			// Short reason stays visible; the how-to folds into the (i) block.
@@ -1940,10 +1938,9 @@ ${sectionIcons}
     .kn-kpi{padding:13px 14px;border:1px solid var(--hairline);border-radius:11px;background:var(--surface-1)}
     .kn-kpi b{display:block;margin-top:4px;color:var(--text);font-size:22px}
     .kn-kpi span{color:var(--text3);font-size:12px}
-    /* MỘT cột. Trước đây là lưới 2 cột, và nó chống lại chính thứ nó bày ra: khu Cần bạn xử
-       lý nằm cột phải bị bóp còn ~1/3 bề ngang, nên mỗi việc kẹt phải cuộn trong một ô hẹp để
-       đọc hết lý do - trong khi hai khu bên trái thường trống trơn. Xếp dọc thì mọi khu đều
-       được cả bề ngang, và thứ tự đọc đúng thứ tự cần làm. */
+    /* Xếp các khu thành một cột dọc. Bố cục hai cột cũ dồn khu "Cần bạn xử lý" vào khoảng
+       một phần ba chiều ngang, lý do kẹt phải cuộn mới đọc hết, còn cột trái thì hay bỏ trống.
+       Một cột cho khu nào cũng rộng hết cỡ và đọc từ trên xuống là đúng thứ tự xử lý. */
     .kn-layout{display:flex;flex-direction:column;align-items:stretch;gap:14px}
     .kn-panel{overflow:hidden;border:1px solid var(--hairline);border-radius:12px;background:rgba(255,255,255,.018)}
     .kn-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.07)}
@@ -4233,12 +4230,12 @@ ${sectionIcons}
 			};
 	}
 
-	// ---- Trang Models: (A) Main Model + (B) Providers ----
 	// ===== Trang Models: hai tab =====
-	// Cloud (nhà cung cấp gọi qua mạng) và Local (Ollama chạy trên máy). Tách vì hai bên trả
-	// lời hai câu hỏi khác nhau - "dùng khoá của ai" với "máy nào chạy, model nào vừa sức" -
-	// và nhồi chung một trang thì phần Local bị đẩy xuống dưới mười cái card không liên quan.
-	// Tab đang chọn giữ trong biến module: nó là chỗ đứng trên MỘT máy, không phải cấu hình.
+	// Gồm model chính và danh sách nhà cung cấp, chia hai tab:
+	// Cloud cho dịch vụ gọi qua mạng, Local cho Ollama trên chính máy này. Mỗi tab trả lời
+	// một chuyện riêng (khoá của ai, hay máy nào đủ sức chạy model nào); để chung thì Local
+	// chìm dưới cả chục thẻ chẳng dính gì tới nó.
+	// Tab đang mở chỉ nằm trong biến của module, vì đó là vị trí xem trên máy, không phải cài đặt.
 	let _modelTab = 'cloud';
 
 	async function renderModels(node) {
@@ -4280,17 +4277,17 @@ ${sectionIcons}
 		const command = OL_LENH[info.host_platform] || OL_LENH.linux;
 		return info.host_platform === 'mac' ? command + '   # ' + t('ol.mac_hint') : command;
 	}
-	// Bản Docker cần NHIỀU HƠN một lệnh cài. Bản cũ chỉ nói "cài trên máy thật rồi điền địa
-	// chỉ", và người dùng dán ngay lệnh đó vào terminal của Naota - dễ hiểu, vì nút copy
-	// nằm ngay cạnh mà app thì có sẵn một cái terminal. Nhưng kể cả cài đúng chỗ vẫn còn hai bức
-	// tường nữa: Ollama mặc định chỉ nghe 127.0.0.1 nên container không với tới, và không ai
-	// đoán được phải điền địa chỉ cầu nối Docker. Thiếu một trong hai là "không nối được" mà
-	// không hiểu vì sao.
-	// Gắn vào ĐÚNG địa chỉ cầu nối Docker chứ không phải 0.0.0.0: chỉ container trên máy này gọi
-	// được, nên không cần bước tường lửa nào nữa. Vụ thật 02/09: Ollama trên VPS đã chạy sẵn,
-	// thiếu đúng bước này; mà hướng dẫn cũ bảo mở 0.0.0.0 rồi bật ufw - VPS đó ufw đang tắt,
-	// bật mù là có thể tự khoá luôn SSH. Dò không ra cổng thì mới rơi về 0.0.0.0, kèm cảnh báo.
-	// Ghi bằng file override thay vì lệnh sửa unit của systemd (mở trình soạn thảo, không dán được).
+	// Chạy trong Docker thì một lệnh cài chưa đủ. Hướng dẫn cũ chỉ bảo cài lên máy chủ rồi điền
+	// địa chỉ, nên người ta dán thẳng lệnh vào terminal của Naota (nút copy và terminal nằm sát
+	// nhau). Cài đúng máy rồi vẫn vướng hai chỗ: Ollama mặc định chỉ lắng nghe 127.0.0.1 nên
+	// container gọi không tới, và người dùng không biết phải điền địa chỉ cầu nối Docker. Sót
+	// một trong hai là báo "không nối được" mà chẳng rõ tại sao.
+	// Lệnh dưới đây cho Ollama nghe trên địa chỉ cầu nối Docker, không mở 0.0.0.0, nên chỉ
+	// container cùng máy gọi được và khỏi đụng tường lửa. Ca có thật ngày 02/09: VPS đã chạy
+	// Ollama, chỉ thiếu bước này, còn bài cũ lại khuyên mở 0.0.0.0 và bật ufw trên một máy đang
+	// tắt ufw, bật vội có thể khoá mất SSH. Chỉ khi không dò được cầu nối mới dùng 0.0.0.0 và
+	// kèm lời cảnh báo. Cấu hình ghi qua file override, vì lệnh sửa unit systemd mở trình soạn
+	// thảo nên không dán một lần là xong.
 	function olLenhNghe(info) {
 		const listenAddr = (info && info.docker_gateway ? info.docker_gateway : '0.0.0.0') + ':11434';
 		return (
@@ -4798,10 +4795,10 @@ ${sectionIcons}
 			main = ((await freshSettings()).model || {}).main || {};
 		} catch {}
 		const laChinh = (modelName) => main.provider === 'ollama-local' && main.model === modelName;
-		// Model embedding sinh vector cho tìm kiếm, KHÔNG sinh được câu trả lời, nên không có nút
-		// đặt làm model chính. Câu trả lời đến từ SERVER (nó hỏi thẳng Ollama qua /api/show);
-		// phép thử theo tên dưới đây chỉ là lưới đỡ khi server cũ chưa trả trường đó, và nó sai
-		// cả hai chiều - `all-minilm`, `bge-m3` là model embedding mà tên không có chữ "embed".
+		// Model embedding chỉ biến chữ thành vector để tìm kiếm, không trả lời chat được, nên thẻ
+		// của nó không có nút chọn làm model chính. Nguồn đúng là server (hỏi Ollama qua /api/show).
+		// Đoán theo tên bên dưới chỉ để dự phòng khi server bản cũ chưa gửi trường này, và đoán
+		// vậy có thể lệch cả hai phía: `all-minilm` hay `bge-m3` là embedding dù tên thiếu "embed".
 		const chatDuoc = (model) =>
 			model && typeof model.chat_duoc === 'boolean'
 				? model.chat_duoc
@@ -4973,22 +4970,18 @@ ${sectionIcons}
 		const settings = await freshSettings();
 		const m = settings.model || {};
 		const provs = m.providers || [];
-		// Đã kết nối xếp LÊN ĐẦU, chưa kết nối dồn xuống dưới; trong mỗi nhóm giữ nguyên thứ tự
-		// gốc của PROVIDER_DEFS (sort có tiebreak theo chỉ số nên ổn định, không phụ thuộc engine).
-		// Phải hỏi /claude/status mới biết Claude Code có đăng nhập thật không: nó không có
-		// key_field nên server luôn trả configured=true, tin theo đó là Claude chưa đăng nhập vẫn
-		// nằm chễm chệ trên cùng.
-		// NHƯNG PHẢI CÓ TRẦN CHỜ (trang Models đứng ở "Đang tải..." rất lâu).
-		// Lượt gọi này CHẶN nét vẽ đầu tiên, mà trước đây nó trần trụi không timeout - trong khi
-		// `freshSettings()` ngay trên đã có AbortController 6 giây từ lâu, kèm đúng chú thích
-		// "nếu /settings chậm/treo thì KHÔNG để panel kẹt Đang tải... mãi". Cùng một bài học,
-		// chỗ này chưa học. Phía server `/claude/status` đẻ một tiến trình Node và bản nhớ của nó
-		// nằm trong RAM nên NGUỘI SẠCH sau mỗi lần cập nhật, nên lần mở đầu tiên sau update chắc
-		// chắn phải chờ tiến trình. Và `catch` không cứu được: fetch treo thì không hề reject.
-		// 2,5 giây: đường ấm khoảng 3ms, đường nguội khoảng 750ms, nên trần này không cắt vào ca
-		// thật nào. Quá hạn thì coi như chưa đăng nhập và VẼ TIẾP - thẻ có thể xếp thấp hơn thực
-		// tế trong chốc lát, còn hơn để cả trang trắng. `refreshClaudeCard` ngay dưới vẫn hỏi lại
-		// bất đồng bộ và ghi đúng trạng thái lên thẻ.
+		// Thứ tự thẻ: nhà cung cấp đã kết nối lên trước, chưa kết nối xuống sau. Trong cùng nhóm vẫn
+		// theo thứ tự của PROVIDER_DEFS, vì phép sort so thêm chỉ số nên kết quả ổn định ở mọi trình duyệt.
+		// Claude Code không có key_field nên server lúc nào cũng báo configured=true; muốn biết nó
+		// đăng nhập thật chưa thì phải hỏi /claude/status, không thì thẻ chưa đăng nhập vẫn đứng đầu.
+		// Lời hỏi đó phải có giới hạn thời gian, vì trang Models chờ nó xong mới vẽ lần đầu. Bản cũ
+		// gọi không hẹn giờ, dù freshSettings() phía trên đã cắt sau 6 giây đúng vì lý do này. Mỗi
+		// lần cập nhật, /claude/status phải khởi động lại tiến trình Node (bộ nhớ đệm nằm trong RAM
+		// nên mất sạch), lần mở đầu sau cập nhật kiểu gì cũng chậm; fetch treo thì không reject nên
+		// catch không đỡ được, và trang kẹt ở "Đang tải...".
+		// Hạn 2,5 giây dư sức cho cả lúc ấm (cỡ 3ms) lẫn lúc nguội (cỡ 750ms). Quá hạn thì tạm coi là
+		// chưa đăng nhập và vẽ trang luôn: thẻ có thể nằm thấp hơn một lúc, còn hơn trang trắng.
+		// refreshClaudeCard bên dưới sẽ hỏi lại ở nền rồi sửa trạng thái thẻ cho đúng.
 		let claudeState = null;
 		try {
 			const abort = new AbortController();
@@ -5401,12 +5394,12 @@ ${sectionIcons}
 		const provCard = (p, order) => {
 			if (p.id === 'muse') return museCard(p, order);
 			const on = p.configured;
-			// Máy thiếu binary CLI thì nói TẠI ĐÂY, đừng để user đăng nhập xanh rồi vào chat mới
-			// vỡ (báo cáo 16/08: người mới cài "kết nối được nhưng không sử dụng được").
-			// cli_found === false mới cảnh báo - undefined nghĩa là thẻ không thuộc diện kiểm.
-			// One install box, with only the path that fits this machine (Docker or manual). The old
-			// single line listed both paths, and told a Claude Code card that "sign-in is done" while
-			// it had never signed in: that card always reports configured, so `on` proves nothing there.
+			// Nếu máy chưa có chương trình CLI thì báo ngay trên thẻ, kẻo người dùng thấy đăng nhập
+			// xanh mà vào chat lại lỗi (người mới cài từng báo 16/08: "kết nối được nhưng không dùng được").
+			// Chỉ cảnh báo khi cli_found đúng bằng false; thiếu trường này nghĩa là thẻ không cần kiểm.
+			// Hộp hướng dẫn cài chỉ hiện cách hợp với máy này (Docker hoặc cài tay). Dòng cũ ghi cả hai
+			// cách và còn bảo thẻ Claude Code là "đã đăng nhập" khi chưa hề đăng nhập: thẻ đó luôn báo
+			// configured, nên biến `on` không chứng minh được gì.
 			const cliWarn = (label) => {
 				if (p.cli_found !== false) return '';
 				const signedIn = on && p.kind === 'oauth';
@@ -6056,8 +6049,8 @@ ${sectionIcons}
 							? `Grok CLI: <code>${esc(last.slice(0, 160))}</code>`
 							: '';
 				};
-				// Hỏi lại tới khi CLI báo xong. Trần 5 phút cho khớp vòng device code của xAI; hết giờ
-				// thì nói thẳng là hết giờ chứ không quay mãi.
+				// Cứ vài giây hỏi CLI một lần cho tới khi nó báo xong, tối đa 5 phút (bằng thời hạn mã
+				// thiết bị của xAI). Quá hạn thì báo rõ là đã hết giờ thay vì xoay vòng mãi.
 				const han = Date.now() + 300000;
 				const quay = async () => {
 					const data = await fetch('/grok/login-poll')
@@ -7771,9 +7764,9 @@ ${sectionIcons}
 			return;
 		}
 		veCapNhatClaude(el, d);
-		// The install box is drawn with the card from the provider list. A check made later can
-		// disagree (installed or removed meanwhile), so redraw the tab once; the flag stops a loop
-		// when the two sources keep disagreeing.
+		// Hộp cài đặt được vẽ cùng thẻ, theo dữ liệu danh sách nhà cung cấp. Lần kiểm này đến sau
+		// có thể ra kết quả khác (vừa cài hay vừa gỡ), khi đó vẽ lại tab đúng một lần; cờ ngăn
+		// vòng lặp nếu hai nguồn cứ lệch nhau.
 		const disagree = !!el.querySelector('#cliWarn-claude') !== !!d.cli_missing;
 		const redrawNow = disagree && !el._cliRedrawn;
 		el._cliRedrawn = redrawNow;
@@ -8481,10 +8474,10 @@ ${sectionIcons}
 			};
 	}
 
-	// ---- Picker model (kiểu Hermes SET MAIN MODEL) ----
+	// Hộp chọn model.
 	function openModelPicker(providers, main, onDone, opts) {
-		// opts (tuỳ chọn) để dùng lại hộp này cho MODEL VIỆC NỀN, không chỉ model chính:
-		//   {title, note, save(provider, model)}. Thiếu opts = hành vi cũ (đổi model chính).
+		// Mặc định hộp này đổi model chính. Truyền opts {title, note, save(provider, model)} để
+		// dùng cùng hộp cho model chạy việc nền.
 		opts = opts || {};
 		const saveMain = (provider, model) => saveSetting('model', { main: { provider, model } });
 		const SAVE = opts.save || saveMain;
@@ -9709,11 +9702,11 @@ ${sectionIcons}
 		return markup + '</div>';
 	}
 
-	// ── Khối B: wizard từng bước + kéo thả JSON + dùng lại key (nhóm Google) ──
+	// Phần hướng dẫn nối OAuth theo bước: kéo thả file JSON, dùng lại key của nhóm Google.
 	function _redirectUri() {
-		// Theo ĐÚNG địa chỉ đang mở: VPS có tên miền thì ra https://<tên-miền>/... (trước đây
-		// ghi cứng localhost nên người chạy Hostinger dán vào là hỏng). Riêng 127.0.0.1 ép về
-		// localhost vì Meta chỉ miễn HTTP cho host 'localhost'.
+		// Lấy theo địa chỉ trình duyệt đang mở, nên VPS có tên miền sẽ ra https://<tên-miền>/...
+		// (bản cũ cố định localhost, khách Hostinger dán vào là lỗi). 127.0.0.1 đổi thành
+		// localhost vì Meta chỉ cho phép HTTP với đúng tên 'localhost'.
 		return location.origin.replace('://127.0.0.1', '://localhost') + '/connect/oauth/callback';
 	}
 	function redirectCopyBox() {
@@ -10304,8 +10297,8 @@ ${sectionIcons}
 		if (!body) return;
 		const hop = body.parentNode;
 
-		// Hai lối cụt (đọc hỏng, kết nối đang bận): vẫn phải có nút đóng, không thì người dùng
-		// mắc lại trong một hộp chỉ có mỗi dòng chữ.
+		// Khi đọc lỗi hoặc kết nối đang bận, hộp chỉ còn một dòng báo; vẫn phải kèm nút đóng để
+		// người dùng thoát ra được.
 		function cut(tone, text) {
 			body.innerHTML =
 				'<div class="goim-canh3 ' +
@@ -10732,11 +10725,10 @@ ${sectionIcons}
 			warning +
 			orphanNote +
 			banDiKem +
-			// Hai TAB, không phải một mạch cuộn. Trang này gộp hai danh sách rất khác nhau:
-			// thứ đang chạy, và thứ có thể đấu thêm. Gộp lại thì người đã đấu vài chục tài
-			// khoản phải cuộn qua hết đống đó mới tới chỗ đấu cái mới.
-			// Cả hai khối đều NẰM TRONG DOM, chỉ ẩn đi - phần dây nối bên dưới tìm theo id và
-			// chạy một lần cho cả hai, nên đổi tab không phải vẽ lại hay nối lại gì cả.
+			// Chia hai tab thay vì một trang cuộn dài: một bên là kết nối đang dùng, một bên là
+			// kết nối có thể thêm. Ai đã nối vài chục tài khoản thì khỏi cuộn qua hết mới tới chỗ thêm.
+			// Cả hai khối luôn có trong DOM, tab không chọn chỉ bị ẩn; phần gắn sự kiện phía dưới
+			// tìm theo id và chạy một lần cho cả hai, nên chuyển tab không cần vẽ hay gắn lại.
 			'<div id="mcpkThe2DaNoi"' +
 			(_mcpTab === 'danoi' ? '' : ' hidden') +
 			'>' +
@@ -10845,11 +10837,12 @@ ${sectionIcons}
 				: '') +
 			catSolo(catalog).map(catalogCard).join('') +
 			'</div></div>' +
-			// Hai khu kết nối sẵn của CLI: GẬP mặc định (dân thường không cần thấy) + LAZY:
-			// chỉ gọi /mcp/ambient (chậm - phải health check) khi người dùng thật sự mở ra.
+			// Hai khu kết nối có sẵn của CLI để gập lúc đầu vì người dùng thường không cần xem, và
+			// chỉ gọi /mcp/ambient (chậm do phải kiểm sức khoẻ) khi có người bấm mở.
 			'</div>';
-		// Ba tab. Hai tab đầu chỉ đổi khối hiển thị trong trang; tab thứ ba ĐIỀU HƯỚNG sang kho
-		// cài đặt - nơi có cả connector không nằm trong bản app.
+		// Có ba tab: hai tab đầu chỉ ẩn hiện khối trong trang, tab thứ ba chuyển hẳn sang kho cài
+		// đặt, chỗ có thêm những connector không đi kèm app.
+
 		const switchTab = (value) => {
 			_mcpTab = value;
 			const connectedPane = document.getElementById('mcpkThe2DaNoi');
@@ -11116,17 +11109,16 @@ ${sectionIcons}
 			});
 	}
 	// ---- Form "Tự thêm MCP" (thêm mới + SỬA) ----
-	// Làm lại sau phản hồi: "thêm MCP hơi khó, ví dụ Composio thì thêm API key
-	// như nào, và thêm xong không có chỗ sửa lại". Ba lỗ của bản cũ:
-	//   1. Key phải gõ thành dòng "Tên-header: giá-trị" trong một ô văn bản thô, không ai nói cho
-	//      người dùng biết tên header là gì. Composio đưa `x-consumer-api-key`, người ta dán mỗi
-	//      cái key vào là hỏng mà không có lỗi gì.
-	//   2. Chế độ Sửa có sẵn trong hàm này nhưng KHÔNG nút nào gọi tới: menu "Kết nối lại" của
-	//      kết nối tự thêm rơi vào hộp "không có trường key để thay".
-	//   3. Lưu xong là đóng, không thử kết nối, nên sai URL/key chỉ lộ ra lúc đang chat.
-	// Giờ: dán nguyên cấu hình của nhà cung cấp (URL, JSON mcpServers, lệnh `claude mcp add`,
-	// `npx ...`) là tự điền; key nhập theo từng dòng tên + giá trị; lưu xong kiểm tra luôn.
-	// Phần đọc cấu hình nằm ở mcp-form-parse.js (thuần, có test node).
+	// Viết lại khi có người than "thêm MCP khó, Composio thì để API key ở đâu, thêm rồi thì không
+	// sửa được". Bản trước hỏng ở ba chỗ:
+	//   1. Key phải tự gõ theo dạng "Tên-header: giá-trị" vào ô chữ trống, mà không ai cho biết tên
+	//      header. Với Composio phải là `x-consumer-api-key`; dán mỗi key thì hỏng và không báo lỗi.
+	//   2. Hàm đã có chế độ Sửa nhưng chẳng nút nào mở nó; bấm "Kết nối lại" trên kết nối tự thêm
+	//      chỉ ra hộp "không có trường key để thay".
+	//   3. Bấm Lưu là đóng ngay, không thử nối, nên URL hay key sai chỉ lộ ra khi đang chat.
+	// Bây giờ: dán cấu hình nhà cung cấp đưa (URL, JSON mcpServers, lệnh `claude mcp add` hay
+	// `npx ...`) thì form tự điền, key nhập từng dòng tên và giá trị, lưu xong thử kết nối ngay.
+	// Việc đọc cấu hình tách ra mcp-form-parse.js, hàm thuần có test node riêng.
 	function openMcpForm(node, server) {
 		const P = window.NaotaMcpParse;
 		let editingId = server ? server.id : '';
@@ -11762,16 +11754,15 @@ ${sectionIcons}
 
 	// ---- Trang Kênh Admin: mỗi kênh một tab ----
 	// Kênh ADMIN là đường CHỦ nói chuyện với Naota qua app chat, đủ quyền như dashboard. Bot trả lời
-	// KHÁCH nằm ở trang Chatbot, và tên trang nói rõ điều đó vì hai thứ từng bị nhầm.
-	// Mỗi tab cùng một khuôn, và khuôn đó sửa đúng chỗ người dùng vấp ở bản cũ:
-	//   - Đầu tab là CÔNG TẮC Bật/Tắt có tác dụng ngay. Bản cũ là một ô checkbox phải nhớ bấm Lưu
-	//     mới ăn, trong khi nút bên dưới lại ghi "Lưu & bật": bỏ tích rồi bấm "Lưu & bật" thì kênh
-	//     TẮT. Hai điều khiển nói hai ý ngược nhau.
-	//   - Trạng thái (nhãn màu + một câu nói việc cần làm tiếp) đứng ngay dưới tên kênh, không nằm
-	//     lọt thỏm dưới hai nút như trước.
-	//   - Hai bước đánh số: 1. Kết nối, 2. Ai được dùng. Nút Lưu ở CUỐI, ghi đúng việc nó làm
-	//     ("Lưu và bật kênh" khi đang tắt, "Lưu thay đổi" khi đang chạy).
-	// Một cột, nút xuống cuối: trang cài đặt phải đọc được trên điện thoại.
+	// KHÁCH thì ở trang Chatbot; tên trang ghi rõ như vậy vì người dùng từng lẫn hai chỗ.
+	// Tab nào cũng dựng theo một mẫu, nhắm vào những chỗ bản trước làm người dùng vấp:
+	//   - Trên cùng là công tắc Bật/Tắt, gạt là có hiệu lực. Trước kia là ô tick phải bấm Lưu mới
+	//     ăn, còn nút dưới lại tên "Lưu & bật", nên bỏ tick rồi bấm nút đó thì kênh lại bị tắt.
+	//   - Ngay dưới tên kênh là trạng thái: nhãn màu cùng một câu chỉ việc làm tiếp, thay vì bị
+	//     giấu bên dưới hai nút.
+	//   - Nội dung chia hai bước có số: 1. Kết nối, 2. Ai được dùng. Nút Lưu đặt cuối, chữ trên nút
+	//     nói đúng tác dụng: "Lưu và bật kênh" lúc kênh tắt, "Lưu thay đổi" lúc kênh đang chạy.
+	// Bố cục một cột, nút ở dưới cùng, để mở bằng điện thoại vẫn dễ đọc.
 	const ADMIN_CH = [
 		{
 			key: 'telegram',
@@ -13151,11 +13142,11 @@ ${sectionIcons}
 
 	// ---- Thẻ GIỌNG NÓI (voice-call-spec mục 5) ----
 	// Ba ô: dòng "Đang dùng", Giọng Naota (danh sách đổi theo đường gọi), Tập trung. Nâng cao: Đường
-	// gọi, Tốc độ đọc, ElevenLabs. MỌI Ô TỰ LƯU khi đổi, không còn nút Lưu. Khung là node tĩnh trong
-	// index.html (#voiceCard); hàm này chỉ đổ lựa chọn và nối tay bắt, nên gọi lại bao nhiêu lần
-	// cũng được (mỗi lần mở tab Giọng nói, mỗi lần đổi đường gọi).
-	// Đọc /voice/options?brains=0: bỏ danh sách bộ não giọng (máy tự chọn) nên không phải chờ
-	// `agy models`, có khi tới 30 giây.
+	// gọi, Tốc độ đọc, ElevenLabs. Đổi ô nào là lưu ô đó, không có nút Lưu chung. Khung thẻ nằm
+	// sẵn trong index.html (#voiceCard), hàm này chỉ điền lựa chọn và gắn sự kiện, nên gọi lại
+	// nhiều lần vẫn an toàn (mỗi lần mở tab Giọng nói hay đổi đường gọi).
+	// Gọi /voice/options?brains=0 để bỏ qua danh sách bộ não giọng (máy tự chọn), khỏi phải đợi
+	// `agy models` có lúc lâu tới 30 giây.
 	const OPENAI_TTS_VOICES = [
 		'alloy',
 		'ash',
@@ -14593,12 +14584,13 @@ ${sectionIcons}
        click renames it. Long names end in an ellipsis. */
     .cp-conv-host{ flex:0 100 auto; min-width:0; display:flex; align-items:center; gap:8px; } .cp-conv-host:empty{ display:none; } .cp-conv-host::before{ content:""; flex:none; width:1px; height:18px; background:var(--border); } .cp-conv{ display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; background:none; border:0; border-radius:8px; padding:4px 8px; margin-left:-4px; cursor:pointer; color:var(--text); font:500 16px/1.3 var(--font); transition:background .15s ease; animation:cpConvIn .22s ease; } .cp-conv-t{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cp-conv .ic{ flex:none; color:var(--text3); opacity:0; transition:opacity .15s ease; } .cp-conv:hover{ background:var(--surface-1); } .cp-conv:hover .ic, .cp-conv:focus-visible .ic{ opacity:1; } .cp-conv.is-new{ color:var(--text3); font-weight:400; cursor:default; } .cp-conv.is-new:hover{ background:none; } @keyframes cpConvIn{ from{ opacity:0; transform:translateY(2px); } to{ opacity:1; transform:none; } } @media (prefers-reduced-motion:reduce){ .cp-conv{ animation:none; } } .chatpage-slot{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px; } /* Mở file từ tab Thư mục (desktop): trình sửa bên TRÁI, khung chat co thành CỘT PHẢI
        y như màn Naota - hội thoại ở trên, ô nhập dưới đáy cột (bản xếp
-       chồng dọc trước đó để chat nằm TRÊN trình sửa theo thứ tự DOM, nhìn ngược). Grid
-       đặt chỗ theo ô nên thứ tự DOM không còn quyết định vị trí. Màn hẹp giữ lối cũ:
-       trình sửa chiếm chỗ (luật display:none nằm trong khối @media 860px bên dưới),
-       node chat còn nguyên nên đóng trình sửa là chat về đủ. */
-    /* flex-direction COLUMN chứ không để mặc định row: trình sửa là MỘT khối xếp dọc trong
-       khung này. Để row thì nó thành item của một hàng ngang, và item hàng ngang có
+       chồng dọc trước kia đặt chat TRÊN trình sửa đúng theo thứ tự DOM, trông bị ngược). Lưới
+       gán vị trí theo ô, nên thứ tự trong DOM không còn quyết định chỗ đứng. Màn hẹp vẫn như
+       cũ: trình sửa chiếm toàn khung (luật display:none ở khối @media 860px phía dưới), còn
+       node chat vẫn giữ nguyên, đóng trình sửa là chat hiện lại đầy đủ. */
+    /* Trình sửa dùng flex-direction column, không để row mặc định, vì nó là một khối xếp dọc
+       trong khung. Nếu để row nó thành phần tử của một hàng ngang, mà phần tử hàng ngang có
+
        min-width:auto = min-content -> nó TỪ CHỐI co lại, tràn sang phải đè lên cột hội thoại (lỗi: chữ bên phải bị cắt mất mép trái). min-width:0 ở cả hai tầng
        là chốt thật của chuyện đó. */
     .chatpage-edit{ display:none; position:relative; flex:1 1 auto; min-height:0; flex-direction:column; min-width:0; } .trangtro-chinh.edit-on > .chatpage-edit{ display:flex; } .cedit-thu-btn, .cedit-expand{ display:none; } /* Icon panel-left lật gương = panel-right: bộ icon chưa đóng gói panel-right, và thêm

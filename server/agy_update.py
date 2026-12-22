@@ -13,16 +13,10 @@ Vì vậy mỗi ngày Naota tự chạy `agy update` một lần. Khác Claude C
 Docker, vì `agy` nằm trong `~/.local/bin` của chính user chạy Naota nên ghi đè được. Muốn tắt thì
 đặt NAOTA_AGY_AUTO_UPDATE=0."""
 
-import contextlib
-import json
-import os
-import time
+import contextlib, json, os, time
 from pathlib import Path
 
-import antigravity_cli
-import claude_update
-import config as cfgmod
-import localefmt
+import antigravity_cli, claude_update, config as cfgmod, localefmt
 
 CHU_KY = 24 * 3600
 _OFF_VALUES = ('0', 'false', 'no', 'off')

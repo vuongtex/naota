@@ -100,9 +100,8 @@ GUIDE = {'vi': '25-chatbot.md', 'en': '25-chatbots.md'}
 
 KEY_PREFIX = 'ntc_'
 KEY_BYTES = 32
-TEXT_MAX = 4_000
-CONTEXT_MAX = 8_000
-BODY_MAX = 64_000
+# Length caps of one request: the message text, the extra context, the whole body.
+TEXT_MAX, CONTEXT_MAX, BODY_MAX = 4_000, 8_000, 64_000
 TURN_TIMEOUT_S = 90
 # Leaves room for the "api:" prefix within the chat id length chatbot_store._clean_ma keeps.
 CONVERSATION_ID_MAX = 60

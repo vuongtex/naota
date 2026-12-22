@@ -60,12 +60,7 @@ Model, effort and finishing notices (owner, 14/11/2026)
 
 from __future__ import annotations
 
-import asyncio
-import json
-import re
-import sys
-import time
-import unicodedata
+import asyncio, json, re, sys, time, unicodedata
 from typing import Any, Callable, Dict, List, Optional
 
 import localefmt

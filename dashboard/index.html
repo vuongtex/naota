@@ -513,11 +513,11 @@
                 <div class="nhanh-truong" id="giongRateHang">
                   <label class="nhanh-nhan2" for="rateChon2" data-i18n="qs.rate_lbl">Tốc độ đọc</label>
                   <select class="nhap-o" id="rateChon2">
-                    <option value="0.85" data-i18n="qs.rate_opt_slow">Chậm · 0,85×</option>
-                    <option value="1.00" data-i18n="qs.rate_opt_normal">Bình thường · 1,00×</option>
-                    <option value="1.10" data-i18n="qs.rate_opt_default">Hơi nhanh · 1,10× (mặc định)</option>
-                    <option value="1.25" data-i18n="qs.rate_opt_fast">Nhanh · 1,25×</option>
-                    <option value="1.45" data-i18n="qs.rate_opt_veryfast">Rất nhanh · 1,45×</option>
+                    <option data-i18n="qs.rate_opt_slow" value="0.85">Chậm · 0,85×</option>
+                    <option data-i18n="qs.rate_opt_normal" value="1.00">Bình thường · 1,00×</option>
+                    <option data-i18n="qs.rate_opt_default" value="1.10">Hơi nhanh · 1,10× (mặc định)</option>
+                    <option data-i18n="qs.rate_opt_fast" value="1.25">Nhanh · 1,25×</option>
+                    <option data-i18n="qs.rate_opt_veryfast" value="1.45">Rất nhanh · 1,45×</option>
                   </select>
                 </div>
                 <div class="nhanh-nhac" id="giongOpenaiGhi" data-i18n="settings.vc_openai_note" hidden>Muốn giọng OpenAI: dán API key OpenAI ở trang Models.</div>
@@ -806,10 +806,10 @@
         <span><i data-ic="folder-open"></i> <span data-i18n="fm.title">Chọn brain (folder chứa ghi chú .md)</span></span>
         <button class="fm-close" id="tepDong"><i data-ic="x"></i></button>
       </div>
-      <div class="fm-path" id="fmPath">-</div>
-      <div class="fm-list" id="fmList"></div>
+      <div id="fmPath" class="fm-path">-</div>
+      <div id="fmList" class="fm-list"></div>
       <div class="fm-foot">
-        <span class="fm-hint" id="fmHint"></span>
+        <span id="fmHint" class="fm-hint"></span>
         <button class="fm-use" id="tepUse" data-i18n="fm.use">Dùng folder này</button>
       </div>
     </div>

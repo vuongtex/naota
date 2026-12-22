@@ -22,18 +22,11 @@ the brain's chosen engine.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import secrets
-import sqlite3
-import threading
-import time
-from contextlib import closing
-from dataclasses import dataclass, field
+import hashlib, json, os, re, secrets, sqlite3, threading, time
 from pathlib import Path
 from typing import Callable, Optional
+from contextlib import closing
+from dataclasses import dataclass, field
 
 import improvement_loop as L
 from improvement_store import ConflictError

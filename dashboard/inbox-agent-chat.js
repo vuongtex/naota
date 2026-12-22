@@ -233,9 +233,9 @@
 				'</span></div>',
 		].join('');
 		paintHead(c);
-		paintMsgs(c.id);
-		paintAtts(c.id);
-		paintModes(c.id);
+		[paintMsgs, paintAtts, paintModes].forEach(function (paint) {
+			paint(c.id);
+		});
 		paintCall();
 		wire(box, c);
 		// Fetched on every opening, not once per visit, so a name or face changed on the Partners
@@ -1649,9 +1649,9 @@
 			if (!spoken) clearComposer(c, discussion);
 		}
 		markBusy(discussion, 'read');
+		startTick(); // only arms the one second timer, the first tick comes later
 		paintCall();
 		paintAtts(c.id);
-		startTick();
 		paintMsgs(c.id);
 		var result = { status: 0, body: {} };
 		try {

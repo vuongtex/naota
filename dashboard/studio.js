@@ -1762,135 +1762,132 @@
 	}
 
 	const STUDIO_CSS = `
-    .gr{display:flex;gap:16px;align-items:flex-start}
-    .gr-side{width:210px;flex:none;border:1px solid var(--hairline);border-radius:10px;padding:8px;max-height:72vh;overflow:auto}
+    .gr{align-items:flex-start;display:flex;gap:16px}
+    .gr-side{border:1px solid var(--hairline);border-radius:10px;flex:none;max-height:72vh;overflow:auto;padding:8px;width:210px}
     .gr-side .sec{font-size:12px;letter-spacing:.08em;color:var(--text3);padding:8px 10px 4px;text-transform:uppercase}
-    .gr-cat{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:15px;color:var(--text)}
+    .gr-cat{align-items:center;border-radius:7px;color:var(--text);cursor:pointer;display:flex;font-size:15px;gap:8px;justify-content:space-between;padding:7px 10px}
     .gr-cat:hover{background:rgba(120,180,255,.08)} .gr-cat.sel{background:var(--info-wash);color:var(--info-ink)}
-    .gr-cat .n{color:var(--text3);font-size:13px;flex:none}
+    .gr-cat .n{color:var(--text3);flex:none;font-size:13px}
     .gr-pick{display:none}
     .gr-main{flex:1;min-width:0}
-    .gr-bar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
-    .gr-bar h4{margin:0;font-size:17px;color:var(--text)} .gr-bar .cnt{color:var(--text3);font-size:14px}
-    .gr-bar input{flex:1;min-width:160px;max-width:340px;padding:7px 11px;border-radius:8px;border:1px solid var(--hairline);background:var(--field-bg);color:var(--text);font-size:15px;outline:none}
+    .gr-bar{align-items:center;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+    .gr-bar h4{color:var(--text);font-size:17px;margin:0} .gr-bar .cnt{color:var(--text3);font-size:14px}
+    .gr-bar input{background:var(--field-bg);border:1px solid var(--hairline);border-radius:8px;color:var(--text);flex:1;font-size:15px;max-width:340px;min-width:160px;outline:none;padding:7px 11px}
     /* Group label on agent cards and workflow rows, with the folder icon the skill cards use. */
-    .ag-group{color:var(--text3);font-size:13px;margin-top:7px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
-    .ag-group .chip-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:1px 7px;border-radius:9px;background:var(--surface-2);color:var(--text2)}
-    .wf-group{color:var(--text3);font-size:13px;display:inline-flex;align-items:center;gap:4px;flex:none}
-    .sk2-list{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+    .ag-group{align-items:center;color:var(--text3);display:flex;flex-wrap:wrap;font-size:13px;gap:5px;margin-top:7px;min-width:0}
+    .ag-group .chip-tag{background:var(--surface-2);border-radius:9px;color:var(--text2);font-size:12px;max-width:100%;overflow:hidden;padding:1px 7px;text-overflow:ellipsis;white-space:nowrap}
+    .wf-group{align-items:center;color:var(--text3);display:inline-flex;flex:none;font-size:13px;gap:4px}
+    .sk2-list{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0}
     /* The list is a flex column, so the pager row centres itself instead of hugging the left edge. */
     .sk2-list .nt-pager{justify-content:center}
 
     /* ---- Skills page ---- one accent: the app's orange */
-    #panel-skills .gr-cat.sel{background:var(--accent-wash-2);color:var(--accent-ink);font-weight:600}
-    #panel-skills .gr-cat.sel .n{color:var(--accent-ink)}
+    #panel-skills .gr-cat.sel{background:var(--accent-wash-2);color:var(--accent-ink);font-weight:600} #panel-skills .gr-cat.sel .n{color:var(--accent-ink)}
     #panel-skills .gr-cat:hover{background:var(--surface-2)}
     .sk3-top h3{font-weight:600}
     .sk3-top .ghim-lam{flex-wrap:wrap}
-    .sk3-top .ghim-lam button{display:inline-flex;align-items:center;gap:6px}
+    .sk3-top .ghim-lam button{align-items:center;display:inline-flex;gap:6px}
     .sk3-new{background:var(--accent-solid)!important}
-    .sk3-all{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;cursor:pointer}
-    .sk3-all input,.sk3-pick input{width:18px;height:18px;accent-color:var(--accent-solid);cursor:pointer;margin:0}
-    .sk3-seg{display:flex;gap:3px;padding:3px;border-radius:10px;background:var(--surface-2)}
-    .sk3-seg button{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text2);font-size:13.5px;font-weight:500;cursor:pointer}
-    .sk3-seg button.sel{background:var(--panel-solid);color:var(--text);box-shadow:var(--shadow-1)}
-    .sk3-sort{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--text2)}
-    .sk3-sort select{height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--hairline);background:var(--field-bg);color:var(--text);font-size:14px}
-    .sk3-merged{margin:10px 6px 2px;padding-top:10px;border-top:1px solid var(--hairline);font-size:12.5px;line-height:1.5;color:var(--text3)}
-    .sk3-cols{display:flex;gap:16px;align-items:flex-start}
-    .sk3-card{display:flex;align-items:center;gap:6px;padding:2px 6px 2px 2px;border:1px solid var(--hairline);border-radius:12px;background:var(--panel-bg)}
+    .sk3-all{align-items:center;cursor:pointer;display:flex;flex:none;height:40px;justify-content:center;width:40px}
+    .sk3-all input,.sk3-pick input{accent-color:var(--accent-solid);cursor:pointer;height:18px;margin:0;width:18px}
+    .sk3-seg{background:var(--surface-2);border-radius:10px;display:flex;gap:3px;padding:3px}
+    .sk3-seg button{background:transparent;border:0;border-radius:8px;color:var(--text2);cursor:pointer;font-size:13.5px;font-weight:500;height:34px;padding:0 12px}
+    .sk3-seg button.sel{background:var(--panel-solid);box-shadow:var(--shadow-1);color:var(--text)}
+    .sk3-sort{align-items:center;color:var(--text2);display:flex;font-size:13.5px;gap:6px}
+    .sk3-sort select{background:var(--field-bg);border:1px solid var(--hairline);border-radius:8px;color:var(--text);font-size:14px;height:36px;padding:0 8px}
+    .sk3-merged{border-top:1px solid var(--hairline);color:var(--text3);font-size:12.5px;line-height:1.5;margin:10px 6px 2px;padding-top:10px}
+    .sk3-cols{align-items:flex-start;display:flex;gap:16px}
+    .sk3-card{align-items:center;background:var(--panel-bg);border:1px solid var(--hairline);border-radius:12px;display:flex;gap:6px;padding:2px 6px 2px 2px}
     .sk3-card:hover{border-color:var(--accent-line)}
-    .sk3-card.open{border-color:var(--accent-line);background:var(--accent-wash)}
-    .sk3-pick{display:flex;align-items:center;justify-content:center;width:40px;height:44px;flex:none;cursor:pointer}
+    .sk3-card.open{background:var(--accent-wash);border-color:var(--accent-line)}
+    .sk3-pick{align-items:center;cursor:pointer;display:flex;flex:none;height:44px;justify-content:center;width:40px}
     .sk3-pick input:disabled{cursor:not-allowed;opacity:.45}
-    .sk3-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;padding:11px 8px;border:0;border-radius:10px;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+    .sk3-main{background:transparent;border:0;border-radius:10px;color:inherit;cursor:pointer;display:flex;flex:1;flex-direction:column;font:inherit;gap:5px;min-width:0;padding:11px 8px;text-align:left}
     .sk3-card.off .sk3-main{opacity:.55}
     .sk3-main:focus-visible,.sk3-sw:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px}
-    .sk3-nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;font-weight:600;color:var(--text)}
+    .sk3-nm{align-items:center;color:var(--text);display:flex;flex-wrap:wrap;font-size:15px;font-weight:600;gap:8px}
     .sk3-main:hover .sk3-nm{color:var(--accent-ink)}
-    .sk3-ds{font-size:14px;line-height:1.5;color:var(--text2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-    .sk3-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--text3)}
-    .sk3-chip{padding:2px 9px;border-radius:999px;background:var(--surface-2);color:var(--text2);font-weight:500}
-    .sk3-warn{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:var(--warn-wash);color:var(--warn-ink);font-weight:500}
-    .sysb{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;border:1px solid var(--hairline);font-size:11.5px;font-weight:600;color:var(--text2)}
-    .sk3-sw{flex:none;display:flex;align-items:center;justify-content:center;width:52px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}
-    .sk3-tr{position:relative;display:block;width:40px;height:22px;border-radius:999px;background:var(--surface-3);transition:background .15s}
-    .sk3-kn{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(28,26,36,.3);transition:left .15s}
+    .sk3-ds{-webkit-box-orient:vertical;color:var(--text2);display:-webkit-box;font-size:14px;-webkit-line-clamp:2;line-height:1.5;overflow:hidden}
+    .sk3-meta{align-items:center;color:var(--text3);display:flex;flex-wrap:wrap;font-size:12.5px;gap:8px}
+    .sk3-chip{background:var(--surface-2);border-radius:999px;color:var(--text2);font-weight:500;padding:2px 9px}
+    .sk3-warn{align-items:center;background:var(--warn-wash);border-radius:999px;color:var(--warn-ink);display:inline-flex;font-weight:500;gap:4px;padding:2px 9px}
+    .sysb{align-items:center;border:1px solid var(--hairline);border-radius:999px;color:var(--text2);display:inline-flex;font-size:11.5px;font-weight:600;gap:4px;padding:1px 8px}
+    .sk3-sw{align-items:center;background:transparent;border:0;cursor:pointer;display:flex;flex:none;height:44px;justify-content:center;padding:0;width:52px}
+    .sk3-tr{background:var(--surface-3);border-radius:999px;display:block;height:22px;position:relative;transition:background .15s;width:40px}
+    .sk3-kn{background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(28,26,36,.3);height:18px;left:2px;position:absolute;top:2px;transition:left .15s;width:18px}
     .sk3-sw[aria-checked="true"] .sk3-tr{background:var(--accent-solid)}
     .sk3-sw[aria-checked="true"] .sk3-kn{left:20px}
-    .sk3-sw:disabled{opacity:.5;cursor:wait}
+    .sk3-sw:disabled{cursor:wait;opacity:.5}
     /* Export bar in inverted colours: it is work in progress, not one more card. */
-    .sk3-bulk{display:flex;flex-direction:column;gap:8px;padding:12px 14px;margin-bottom:10px;border-radius:12px;background:var(--text);color:var(--bg)}
-    .sk3-bulk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .sk3-bulk{background:var(--text);border-radius:12px;color:var(--bg);display:flex;flex-direction:column;gap:8px;margin-bottom:10px;padding:12px 14px}
+    .sk3-bulk-row{align-items:center;display:flex;flex-wrap:wrap;gap:8px}
     .sk3-bulk-row strong{font-size:14.5px;margin-right:auto}
     .sk3-bulk-row.sub{font-size:13px}
-    .sk3-bulk button{height:34px;padding:0 12px;border-radius:8px;border:1px solid color-mix(in srgb, var(--bg) 35%, transparent);background:transparent;color:var(--bg);font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-    .sk3-bulk button.main{border:0;background:var(--accent-solid);color:var(--on-accent);font-weight:600;height:38px;padding:0 16px;font-size:14px}
+    .sk3-bulk button{align-items:center;background:transparent;border:1px solid color-mix(in srgb, var(--bg) 35%, transparent);border-radius:8px;color:var(--bg);cursor:pointer;display:inline-flex;font-size:13.5px;gap:6px;height:34px;padding:0 12px}
+    .sk3-bulk button.main{background:var(--accent-solid);border:0;color:var(--on-accent);font-size:14px;font-weight:600;height:38px;padding:0 16px}
     .sk3-bulk button.link{border:0;text-decoration:underline}
-    .sk3-bulk button:disabled{opacity:.55;cursor:wait}
-    .sk3-bulk .chuthich-i{height:20px;padding:0;border:0;color:inherit;opacity:.8}   /* the (i) on the dark bar is not a bar button */
-    .sk3-detail{flex:0 0 360px;max-width:400px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel-solid);box-shadow:var(--shadow-2)}
+    .sk3-bulk button:disabled{cursor:wait;opacity:.55}
+    .sk3-bulk .chuthich-i{border:0;color:inherit;height:20px;opacity:.8;padding:0}   /* the (i) on the dark bar is not a bar button */
+    .sk3-detail{background:var(--panel-solid);border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow-2);box-sizing:border-box;display:flex;flex:0 0 360px;flex-direction:column;gap:16px;max-width:400px;padding:18px}
     .sk3-detail[hidden],.sk3-scrim[hidden],#skBulk[hidden],.sk3-d-sec[hidden]{display:none}   /* display:flex would override hidden */
-    .sk3-d-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-    .sk3-d-head h4{margin:0;font-size:18px;line-height:1.3;color:var(--text);word-break:break-word}
-    .sk3-d-sub{font-size:13px;color:var(--text3);margin-top:4px}
-    .sk3-x{flex:none;width:36px;height:36px;border-radius:8px;border:0;background:var(--surface-2);color:var(--text2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px}
-    .sk3-d-state{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 4px 12px;border-radius:10px;background:var(--surface-1);font-size:14px;font-weight:500;color:var(--text)}
+    .sk3-d-head{align-items:flex-start;display:flex;gap:10px;justify-content:space-between}
+    .sk3-d-head h4{color:var(--text);font-size:18px;line-height:1.3;margin:0;word-break:break-word}
+    .sk3-d-sub{color:var(--text3);font-size:13px;margin-top:4px}
+    .sk3-x{align-items:center;background:var(--surface-2);border:0;border-radius:8px;color:var(--text2);cursor:pointer;display:flex;flex:none;font-size:16px;height:36px;justify-content:center;width:36px}
+    .sk3-d-state{align-items:center;background:var(--surface-1);border-radius:10px;color:var(--text);display:flex;font-size:14px;font-weight:500;justify-content:space-between;padding:4px 4px 4px 12px}
     .sk3-d-sec{display:flex;flex-direction:column;gap:7px}
-    .sk3-d-sec h5{margin:0;font-size:13px;font-weight:600;color:var(--text2);display:flex;justify-content:space-between;gap:8px}
-    .sk3-d-sec p{margin:0;font-size:14px;line-height:1.55;color:var(--text)}
-    .sk3-d-sec ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.5;color:var(--text)}
-    .sk3-n{font-variant-numeric:tabular-nums;color:var(--green)} .sk3-n.over{color:var(--red)}
+    .sk3-d-sec h5{color:var(--text2);display:flex;font-size:13px;font-weight:600;gap:8px;justify-content:space-between;margin:0}
+    .sk3-d-sec p{color:var(--text);font-size:14px;line-height:1.55;margin:0}
+    .sk3-d-sec ul{color:var(--text);display:flex;flex-direction:column;font-size:14px;gap:4px;line-height:1.5;margin:0;padding-left:18px}
+    .sk3-n{color:var(--green);font-variant-numeric:tabular-nums} .sk3-n.over{color:var(--red)}
     .sk3-cut{background:var(--danger-wash);color:var(--red);text-decoration:line-through}
-    .sk3-note{padding:8px 10px;border-radius:8px;background:var(--warn-wash);font-size:13px!important;line-height:1.5;color:var(--warn-ink)!important}
-    .sk3-path{font-size:12.5px!important;color:var(--text3)!important}
-    .sk3-path code{font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:1px 5px;border-radius:4px;background:var(--code-bg);color:var(--code-ink);word-break:break-all}
-    .sk3-full summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--text2)}
-    .sk3-full .sk3-md{margin-top:8px;max-height:320px;overflow:auto;font-size:13.5px;line-height:1.55;padding:10px 12px;border-radius:8px;background:var(--surface-1)}
-    .sk3-d-act{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid var(--hairline)}
-    .sk3-d-act button{height:40px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hairline);background:var(--panel-solid);color:var(--text)}
-    .sk3-d-act button.pri{border:0;background:var(--accent-solid);color:var(--on-accent);font-weight:600}
-    .sk3-d-act button.del{margin-left:auto;border:0;background:transparent;color:var(--red)}
-    .sk3-scrim{position:fixed;inset:0;background:var(--scrim);z-index:59;display:none}
+    .sk3-note{background:var(--warn-wash);border-radius:8px;color:var(--warn-ink)!important;font-size:13px!important;line-height:1.5;padding:8px 10px}
+    .sk3-path{color:var(--text3)!important;font-size:12.5px!important}
+    .sk3-path code{background:var(--code-bg);border-radius:4px;color:var(--code-ink);font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:1px 5px;word-break:break-all}
+    .sk3-full summary{color:var(--text2);cursor:pointer;font-size:13px;font-weight:600}
+    .sk3-full .sk3-md{background:var(--surface-1);border-radius:8px;font-size:13.5px;line-height:1.55;margin-top:8px;max-height:320px;overflow:auto;padding:10px 12px}
+    .sk3-d-act{border-top:1px solid var(--hairline);display:flex;flex-wrap:wrap;gap:8px;padding-top:14px}
+    .sk3-d-act button{align-items:center;background:var(--panel-solid);border:1px solid var(--hairline);border-radius:9px;color:var(--text);cursor:pointer;display:inline-flex;font-size:14px;font-weight:500;gap:6px;height:40px;padding:0 14px}
+    .sk3-d-act button.pri{background:var(--accent-solid);border:0;color:var(--on-accent);font-weight:600}
+    .sk3-d-act button.del{background:transparent;border:0;color:var(--red);margin-left:auto}
+    .sk3-scrim{background:var(--scrim);display:none;inset:0;position:fixed;z-index:59}
     /* Edit form: one column with Save at the end, like the settings page. */
     .sk3-form{display:flex;flex-direction:column;gap:18px;max-width:720px}
     .sk3-form .fld{display:flex;flex-direction:column;gap:6px}
-    .sk3-form .fld > label,.sk3-form .lbl{font-size:14px;font-weight:600;color:var(--text)}
-    .sk3-form .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-    .sk3-form .hint{font-size:12.5px;line-height:1.5;color:var(--text3)}
+    .sk3-form .fld > label,.sk3-form .lbl{color:var(--text);font-size:14px;font-weight:600}
+    .sk3-form .row{align-items:baseline;display:flex;gap:8px;justify-content:space-between}
+    .sk3-form .hint{color:var(--text3);font-size:12.5px;line-height:1.5}
     .sk3-form .hint.over{color:var(--red)}
     .sk3-form textarea.over{border-color:var(--red)!important}
-    .sk3-form .tabs{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--surface-2)}
-    .sk3-form .tabs button{height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--text2);font-size:13px;cursor:pointer}
-    .sk3-form .tabs button.sel{background:var(--panel-solid);color:var(--text);box-shadow:var(--shadow-1)}
-    .sk3-form .prev{min-height:200px;padding:12px 14px;border:1px solid var(--hairline);border-radius:9px;background:var(--panel-solid);font-size:14px;line-height:1.55}
-    .sk3-form .err{padding:9px 12px;border-radius:9px;background:var(--danger-wash);border:1px solid var(--danger-line);color:var(--red);font-size:13.5px}
+    .sk3-form .tabs{background:var(--surface-2);border-radius:9px;display:flex;gap:3px;padding:3px}
+    .sk3-form .tabs button{background:transparent;border:0;border-radius:7px;color:var(--text2);cursor:pointer;font-size:13px;height:30px;padding:0 12px}
+    .sk3-form .tabs button.sel{background:var(--panel-solid);box-shadow:var(--shadow-1);color:var(--text)}
+    .sk3-form .prev{background:var(--panel-solid);border:1px solid var(--hairline);border-radius:9px;font-size:14px;line-height:1.55;min-height:200px;padding:12px 14px}
+    .sk3-form .err{background:var(--danger-wash);border:1px solid var(--danger-line);border-radius:9px;color:var(--red);font-size:13.5px;padding:9px 12px}
     .sk3-form .acts{display:flex;gap:10px}
     .sk3-form .acts .s-btn{background:var(--accent-solid)}
     /* Medium screens (small laptops, tablets): the detail panel becomes a drawer over the page
        instead of a third column squeezing the list. */
     @media (max-width:1180px){
-      .sk3-detail{position:fixed;top:0;right:0;bottom:0;z-index:60;width:min(420px,100vw);max-width:none;border-radius:0;overflow:auto}
+      .sk3-detail{border-radius:0;bottom:0;max-width:none;overflow:auto;position:fixed;right:0;top:0;width:min(420px,100vw);z-index:60}
       .sk3-scrim:not([hidden]){display:block}
     }
     /* Phones (<=860px): stacked. The group column becomes one dropdown on top and the list
        takes the full width (the 210px column used to squeeze the list to about 150px). */
     @media (max-width:860px){
       .gr{flex-direction:column;gap:12px}
-      .gr-side{width:auto;max-height:none;border:0;padding:0;overflow:visible}
+      .gr-side{border:0;max-height:none;overflow:visible;padding:0;width:auto}
       .gr-side .sec,.gr-side .gr-cat{display:none}
-      .gr-pick{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--text2)}
+      .gr-pick{align-items:center;color:var(--text2);display:flex;font-size:15px;gap:10px}
       .gr-pick span{flex:none}
-      .gr-sel{flex:1;min-width:0;height:44px;padding:0 10px;border:1px solid var(--hairline);border-radius:10px;
-        background:var(--field-bg);color:var(--text);font-size:16px}   /* 16px keeps iOS from zooming */
-      .gr-bar input{max-width:none;font-size:16px}   /* 16px keeps iOS from zooming on focus */
+      .gr-sel{background:var(--field-bg);border:1px solid var(--hairline);border-radius:10px;color:var(--text);flex:1;font-size:16px;height:44px;min-width:0;padding:0 10px}   /* 16px keeps iOS from zooming */
+      .gr-bar input{font-size:16px;max-width:none}   /* 16px keeps iOS from zooming on focus */
       .sk3-merged{display:none}
-      .sk3-top{flex-wrap:wrap;gap:10px}
-      .sk3-top h3{flex:1 1 100%}
+      .sk3-top{flex-wrap:wrap;gap:10px} .sk3-top h3{flex:1 1 100%}
       .sk3-pick{width:44px}
-      .sk3-pick input,.sk3-all input{width:20px;height:20px}
+      .sk3-pick input,.sk3-all input{height:20px;width:20px}
       .sk3-nm{font-size:16px}
-      .sk3-detail{top:auto;left:0;width:100%;max-height:86vh;border-radius:16px 16px 0 0}
+      .sk3-detail{border-radius:16px 16px 0 0;left:0;max-height:86vh;top:auto;width:100%}
     }`;
 
 	// ---------- Same-name groups ----------

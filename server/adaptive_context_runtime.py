@@ -8,19 +8,12 @@ cut against the budget and keeps a note of where each piece came from.
 
 from __future__ import annotations
 
-import fnmatch
-import functools
-import hashlib
-import json
+import fnmatch, functools, hashlib, json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import context_compiler
-import context_runtime
-import limit_learner
-import localefmt
-import model_limits
+import context_compiler, context_runtime, limit_learner, localefmt, model_limits
 from conversation_state import ConversationStateStore
 from lazy_skill_runtime import LazySkillSource
 from memory_index import MemoryIndex
@@ -115,13 +108,13 @@ def _reply_language() -> str:
 class FeaturePolicy:
     name: str
     version: str
-    allocation_basis_points: int
+    allocation_basis_points: int  # share of sessions let in, out of 10 000
     salt: str
     channels: tuple[str, ...]
-    provider_kinds: tuple[str, ...]
+    provider_kinds: tuple[str, ...]  # e.g. ('api',): which engine families take part
     recent_messages: int = 6
     max_items: int = 6
-    min_confidence: float = 0.38
+    min_confidence: float = 0.38  # lowest recall score the memory search still returns
     max_body_chars: int = 12000
 
     @classmethod
@@ -169,7 +162,7 @@ class AdaptiveContextPlan:
     system_prompt: str = ''
     state_applied: bool = False
     memory_applied: bool = False
-    skill_applied: bool = False
+    skill_applied: bool = False  # the turn carried a skill picked for it
     feature_status: dict = field(default_factory=dict)
     compiler_report: dict = field(default_factory=dict)
     # Shown to the user when action is "reject"; left empty otherwise.

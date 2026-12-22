@@ -42,9 +42,8 @@ NOTE_MAX = 600
 PROMPT_LIMIT = 12  # lessons per scope that go into one prompt
 # Active lessons a scope may hold; past it the oldest lesson not written by the owner is retired.
 SCOPE_ACTIVE_CAP = 40
-PEER_PER_TURN = 3
-PEER_PROMPT_LIMIT = 5
-PEER_DAYS = 30
+# Feedback between teammates: how much one turn hands over, how much a prompt shows, how many days back.
+PEER_PER_TURN, PEER_PROMPT_LIMIT, PEER_DAYS = 3, 5, 30
 PROMOTE_MIN_CONTEXTS = 2
 LEGACY_HEADER = '## Bài học (tự học)'
 # Rules the owner teaches from the inbox panel "Talk to the agent" about serving customers. They

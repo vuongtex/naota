@@ -16,19 +16,13 @@ person it answers (`gui(..., mention=)`).
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import re
-import sys
-import time
+import asyncio, contextlib, re, sys, time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from channels import KenhSpec
-import bot_split as _bot_split
-import localefmt
-import zalo_markup
+import bot_split as _bot_split, localefmt, zalo_markup
 
 SPEC = KenhSpec(
     id='zalo_personal',

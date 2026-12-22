@@ -44,13 +44,13 @@ _many_blank_lines = re.compile(r'\n{3,}')
 PROMPT_HINT = f"""
 ## When a person must step in
 
-If you cannot fully handle this message yourself and someone from the business has to step in (information you do
-not have, a decision only the owner can make such as a special price, a refund, a complaint or a booking, or the
-customer asks for a person), still write your reply to the customer the way your instructions say, then add ONE
-hidden line at the very end:
-<!-- {TAG}: <a short message to the owner: who the customer is, what they need, what you already told them> -->
-The customer never sees that line: Naota removes it and passes your message to the owner. Leave it out when you
-answered the message fully, and do not add it again for later messages about the same matter.
+Some messages need someone from the business, because you cannot fully handle them on your own: the information is
+not in what you were given, only the owner can decide (a special price, a refund, a complaint, a booking), or the
+customer asks to talk to a person. Answer the customer anyway, exactly as your instructions say, and then end with ONE
+hidden line, placed last:
+<!-- {TAG}: <a short note for the owner: who the customer is, what they need, what you have told them so far> -->
+Naota takes that line out before the customer sees anything and hands the note to the owner. Leave it out when your
+answer settles the message, and do not repeat it on later messages about the same matter.
 """
 
 

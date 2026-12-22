@@ -32,22 +32,14 @@ beyond roughly 100MB and replies that have not started within roughly 100 second
 - an upload arrives in CHUNK-sized pieces that the server appends; a failed piece is sent again
   from the offset the server reports."""
 
-import contextlib
-import itertools
-import json
-import os
-import re
-import time
+import contextlib, itertools, json, os, re, time
 from pathlib import Path
 from shutil import disk_usage, move, rmtree
 from threading import Lock, Thread
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-import brain_label
-import fastyaml
-import git_brain
-import localefmt
+import brain_label, fastyaml, git_brain, localefmt
 
 MAX_FILES = 1000 * 1000  # exists only to refuse a zip of countless empty entries
 KEEP_FREE = 1 << 30  # bytes the disk must still have free after an export or an import

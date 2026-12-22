@@ -22,32 +22,13 @@ HTTP and the WebSocket live in routes/browser.py; this module has no idea about 
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import collections
-import contextlib
-import json
-import os
-import platform
-import re
-import secrets
-import shutil
-import signal
-import struct
-import subprocess
-import sys
-import time
+import asyncio, base64, collections, contextlib, json, os, platform, re, secrets, shutil, signal, struct, subprocess, sys, time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 from urllib.parse import quote_plus, urlparse
 
-import browser_downloads
-import cdp_client
-import lang_registry
-import localefmt
-import login_vault
-import winproc
+import browser_downloads, cdp_client, lang_registry, localefmt, login_vault, winproc
 from cdp_client import CdpError
 
 _IDLE_MIN_DEFAULT = 10
@@ -454,7 +435,7 @@ class Tab:
     loading: bool = False
     crashed: bool = False
     sleeping: bool = False
-    can_back: bool = False
+    can_back: bool = False  # the two history arrows of the toolbar
     can_forward: bool = False
     mode: str = ''  # user-agent mode last applied: "desktop" or "mobile"
     metrics: tuple = ()
@@ -532,10 +513,10 @@ class _Run:
     proc: subprocess.Popen
     conn: cdp_client.CdpConnection
     context: str
-    profile: Path
+    profile: Path  # user data folder the browser was started with
     download_dir: Path
     kind: str
-    agents: dict
+    agents: dict  # 'desktop' / 'mobile' -> (user agent, client hints)
     started_at: float = field(default_factory=time.time)
     extra_ports: tuple = ()
     # Windows: the Job object that takes the browser down with Naota (winproc.job_kill_on_close)

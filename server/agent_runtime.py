@@ -343,9 +343,9 @@ class AgentRunner:
         settings_reader: Callable[[], dict],
         quality_gate=None,
     ):
-        self.canary = canary
-        self.settings_reader = settings_reader
         self.quality_gate = quality_gate
+        self.settings_reader = settings_reader
+        self.canary = canary
 
     def policy(self) -> AgentPolicy:
         # unreadable or broken settings fall back to the defaults, which keep agents off

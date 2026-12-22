@@ -21,8 +21,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import lang_registry
-import localefmt
+import lang_registry, localefmt
 
 
 def _text(*lines: str) -> str:

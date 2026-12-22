@@ -472,8 +472,9 @@
 		state.note[item.id] = [window.t('noti.react_saved')].concat(reply.messages || []).join(' ');
 		state.policy = null;
 		if (body.axis === 'not_needed') {
-			state.flash = state.note[item.id];
+			const saidNote = state.note[item.id];
 			delete state.note[item.id];
+			state.flash = saidNote;
 			if (!item.read) {
 				item.read = true;
 				dropInboxUnread(1);

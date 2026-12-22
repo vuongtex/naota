@@ -27,18 +27,12 @@ by the reader loop and by the bot land on the same key. Nothing is written to th
 
 from __future__ import annotations
 
-import contextlib
-import json
-import os
+import contextlib, json, os
 from threading import RLock
 from time import time as _clock
 from uuid import uuid4
 
-import brain_ident
-import channels
-import kept
-import localefmt
-import secrets_store
+import brain_ident, channels, kept, localefmt, secrets_store
 from config import STATE_DIR
 
 STORE_PATH = STATE_DIR / 'channel_accounts.json'
