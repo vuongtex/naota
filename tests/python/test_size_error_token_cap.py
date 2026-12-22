@@ -1,15 +1,15 @@
-"""
-A "too large" error that is about tokens or a rate limit is not a photo that is too heavy.
+"""A refusal about tokens must not make NAOTA send the customer's photo again.
 
-Since 1.151.0 a turn with a photo that the provider rejects for its SIZE is retried once with smaller photos. A 413 names
-a size but not which one: Groq answers a request over its tokens-per-minute budget with "413 Request too large ... (TPM)",
-and a context overflow can say "exceeds the available context size". A smaller photo fixes neither, so the retry only
-spent one more request and hit the same per-minute wall before the customer bot fell back.
+A customer bot sends a photo to Groq and the shop's plan has run out of tokens for this minute.
+Groq says so with status 413, the same status a web server uses for a heavy body. Making the
+photo lighter does not give the shop more tokens, so the bot should fall back at once.
 
-Pinned here:
-  1. Token-cap, context and throttle wordings are not size errors.
-  2. A byte quantity or a body-too-large phrase keeps it a size error even with token or throttle words alongside.
-  3. The wordings 1.151.0 already took as size errors still are, and the non-size ones still are not.
+  python tests/python/test_size_error_token_cap.py
+
+Checked here:
+  1. Refusals about tokens, context length or request rate do not start a photo resend.
+  2. A refusal that names bytes or a heavy body does, whatever else the sentence mentions.
+  3. Plain size refusals, and errors that have nothing to do with size, keep their old answer.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

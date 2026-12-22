@@ -1587,7 +1587,7 @@ _NEXT_CELL = re.compile(r'(?:\*\*)?' + _NEAR_BLANKS + r'\|[ \t]*')
 _NEXT_LINE = re.compile(
     _NEAR_BLANKS + r'(?:\r?\n|\\r\\n|\\n)[ \t]{0,40}(?=\S{1,300}[ \t]{0,40}(?:[\r\n\\"]|$))'
 )
-# `tk admin mk x`, and netrc: `machine h login u password x`
+# `tk admin mk x`, and a netrc line, where the login name stands before the password
 _ACCOUNT_BEFORE = re.compile(
     rf'(?:^|[\s(,;|])(?:tk|acc|account|{_loose("tai khoan")}|user|username|login)[ \t:=]{{1,5}}'
     r'\S{1,60}[\s,/|\-]{1,20}$',
