@@ -231,7 +231,7 @@ Toạ độ: dashboard quy đổi điểm trên canvas ra toạ độ CSS của 
 - Dashboard gửi "resize" {w, h, dpr, mode} vào ba lúc: lúc mở, lúc đổi cỡ (ResizeObserver, gộp trong 200 ms), và lúc đổi chế độ.
 - Chế độ máy tính: Emulation.setDeviceMetricsOverride({width: w, height: h, deviceScaleFactor: dsf, mobile: false}). Nếu đang ở điện thoại mà chọn chế độ này: width giữ cố định 1280, height tính theo tỉ lệ khung, rồi dashboard thu nhỏ cho vừa màn (4.3).
 - Chế độ điện thoại: mobile: true, cùng Emulation.setTouchEmulationEnabled({enabled: true, maxTouchPoints: 5}). Thêm Emulation.setUserAgentOverride với chuỗi Chrome Android mang đúng số phiên bản lấy từ Browser.getVersion. Khi xem chế độ này trên màn máy tính, trang rộng tối đa 412 và dashboard đặt nó vào giữa.
-- Trên máy tính dsf luôn bằng 1. Chế độ điện thoại lấy min(dpr, 2). Lý do: khung chỉ rộng chừng 390px, ảnh 1x mờ tới mức khó đọc chữ, còn 2x thì số điểm ảnh cũng chỉ ngang một khung máy tính. Không có lựa chọn ảnh nét hơn. Ngày 2026-12-04 chủ repo đã chốt: trang này để đăng nhập và làm việc cơ bản, ảnh hơi kém cũng được, nên ưu tiên tốn ít băng thông.
+- Trên máy tính dsf luôn bằng 1. Chế độ điện thoại lấy min(dpr, 2). Lý do: khung chỉ rộng chừng 390px, ảnh 1x mờ tới mức khó đọc chữ, còn 2x thì số điểm ảnh cũng chỉ ngang một khung máy tính. Không có lựa chọn ảnh nét hơn. Đã chốt: trang này để đăng nhập và làm việc cơ bản, ảnh hơi kém cũng được, nên ưu tiên tốn ít băng thông.
 - Naota đang sáng hay tối thì trang cũng theo y vậy, nhờ Emulation.setEmulatedMedia với prefers-color-scheme.
 - Cỡ màn chỉ áp cho tab đang xem. Tab khác được áp cỡ lúc người dùng chuyển sang.
 
