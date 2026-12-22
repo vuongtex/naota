@@ -46,17 +46,15 @@
   --gap-md: 8px;
   --gap-lg: 10px;
   --gap-xl: 12px; }
+/* Frame sizes: the rail open and folded, and the top bar (.man-tren), under which every page starts
+   so the bar shows everywhere. Then the glass the rail and floating panels are made of, and the
+   one easing curve the rail opens and folds with. */
 :root {
-  --rail-w: 232px;
-  --rail-w-collapsed: 60px;
+  --rail-w: 232px;  --rail-w-collapsed: 60px;  --topbar-h: 52px;
   --font-ui: var(--font);
-  --rail-bg: rgba(14, 14, 22, 0.72);
-  --glass: rgba(22, 22, 31, 0.55);
-  --glass-brd: var(--hairline);
+  --rail-bg: rgba(14, 14, 22, 0.72);  --glass: rgba(22, 22, 31, 0.55);  --glass-brd: var(--hairline);
   --glow: 0 0 0 1px var(--glass-brd), var(--shadow-2);
-  --rail-anim: 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-  --topbar-h: 52px;
-  /* Height of the top bar (.man-tren). Pages start below it so the bar shows on every page. */ }
+  --rail-anim: 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
 /* Light theme: the glass turns from dark-on-black into white-on-ivory. backdrop-filter stays, so
    there is still depth; only the material changes. */
 :root[data-theme="light"] { --rail-bg: rgba(255, 255, 255, 0.82); --glass: rgba(255, 255, 255, 0.72); }
@@ -71,10 +69,8 @@ body.in-console .man-lam { display: none; }
 
 /* ===== Rail: Rail: the vertical sidebar ===== */
 .rail {
-  position: fixed; top: 0; left: 0; bottom: 0; z-index: 60;
-  width: var(--rail-w);
-  display: flex; flex-direction: column; align-items: stretch;
-  padding: 10px 8px; gap: 0;
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 60; width: var(--rail-w); padding: 10px 8px;
   /* Since 1.3.0 the rail and the top bar form one warm frame in the page colour, and pages sit on
      it as a white card (.cview), like the Linear, Notion and Claude workspaces. */
   background: var(--bg);
@@ -453,9 +449,9 @@ button.xep-mi:hover, button.xep-mi:focus-visible { background: var(--bg3); }
 .ord-mic {
   display: grid; flex: none; place-items: center; width: 36px; height: 36px;
   color: var(--text2); background: var(--bg3); border-radius: var(--radius-md); }
+/* A plain icon is 18px; a brand logo in the same tile is a little bigger and in full text colour. */
 .ord-mic .ic { width: 18px; height: 18px; }
-.ord-mic.logo { color: var(--text); }
-.ord-mic.logo > svg { width: 22px; height: 22px; }
+.ord-mic.logo { color: var(--text); }  .ord-mic.logo > svg { width: 22px; height: 22px; }
 .xep-mt { flex: 1; min-width: 0; }
 .xep-ms { display: block; font-size: var(--fs-md); color: var(--text3); overflow-wrap: anywhere; }
 .xep-mi.danger { color: var(--red); }
@@ -1217,13 +1213,13 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   cursor: pointer; }
 .term-tab-x:hover { color: var(--red); background: var(--surface-1); }
 .term-tab-x svg { width: 11px; height: 11px; }
+/* "New tab": a dashed square after the last tab. */
 .term-tab-add {
-  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
-  width: 26px; height: 26px; color: var(--text2); background: none; border: 1px dashed var(--glass-brd);
-  border-radius: var(--radius-sm); cursor: pointer; }
-.term-tab-add:hover { color: var(--text); border-color: var(--accent-line); }
-.term-tab-add:disabled { opacity: 0.45; cursor: not-allowed; }
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 26px; height: 26px;
+  color: var(--text2); background: none; border: 1px dashed var(--glass-brd); border-radius: var(--radius-sm); cursor: pointer; }
 .term-tab-add svg { width: 14px; height: 14px; }
+.term-tab-add:hover { color: var(--text); border-color: var(--accent-line); }
+.term-tab-add:disabled { cursor: not-allowed; opacity: 0.45; }
 .dongl-thanh {
   display: flex; flex: 0 0 auto; gap: var(--gap-lg); align-items: center;
   padding: var(--pad-md-3xl); font-size: var(--fs-xs-h); color: var(--text2);
@@ -1315,13 +1311,11 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 
   /* Rail: từ thanh đáy → ngăn kéo trượt từ trái */
   .rail {
-    top: 0; left: 0; bottom: 0; right: auto; width: min(280px, 82vw); height: 100vh;
-    height: 100dvh;
-    flex-direction: column;
+    flex-direction: column; gap: var(--gap-xs); z-index: 60;
+    top: 0; right: auto; bottom: 0; width: min(280px, 82vw);
+    height: 100vh; height: 100dvh;   /* the second line wins wherever dvh is understood */
     padding: max(10px, env(safe-area-inset-top, 0px)) 8px max(10px, env(safe-area-inset-bottom, 0px));
-    gap: var(--gap-xs);
-    border-top: 0; border-right: 1px solid var(--glass-brd);
-    z-index: 60; overflow-y: auto;
+    overflow-y: auto; border-top: 0; border-right: 1px solid var(--glass-brd);
     /* iPhone: the drawer slid in and then vanished, leaving only the dim backdrop. Safari may stop
        painting a box that is blurred (backdrop-filter), moved (transform) and scrolled at the same
        time. The drawer already sits on the dim backdrop, so it needs no blur and gets a solid
@@ -1331,10 +1325,8 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
        no transform layer at all now. The drawer slides on `left`, is `visibility: hidden` while
        closed (Safari keeps no stale layer), and it is the only scrolling box inside (the nav list
        does not scroll on its own). */
-    background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none;
-    transform: none; will-change: auto; left: calc(-1 * min(280px, 82vw)); visibility: hidden;
-    transition: left .22s ease, visibility 0s linear .22s;
-  }
+    background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; will-change: auto;
+    left: calc(-1 * min(280px, 82vw)); visibility: hidden; transition: left .22s ease, visibility 0s linear .22s; }
   body.nav-open .rail { left: 0; visibility: visible; box-shadow: 8px 0 40px var(--shadow-veil);
     transition: left .22s ease, visibility 0s; }
   .cot-tren, .cot-chan { display: flex; }
@@ -1382,10 +1374,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   body.nav-open .dieuh-backdrop { display: block; }
 
   /* No more 56px kept free at the bottom for the rail; chat takes all of it. */
-  body.has-rail .hud {
-    margin-left: 0; width: 100%;
-    height: 100vh; height: var(--app-h, 100dvh);
-  }
+  body.has-rail .hud { width: 100%; margin-left: 0; height: 100vh; height: var(--app-h, 100dvh); }
   /* Bug (Teams on iPhone, a tall empty band under the input): the page layer was pinned with
      bottom: 0, and in an app installed on iPhone that edge can be well above the real bottom of the
      screen. It now uses the same measured height as the main chat (.hud, --app-h from
@@ -1405,13 +1394,11 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body.in-console .man-than { visibility: hidden; }
   /* Management pages: hide the cockpit orb behind them. */
+  /* --app-h (mobile-chat.js) is the visible height while the keyboard is down; 100dvh alone can be
+     wrong in an app installed on an iPhone. */
   .hud {
-    /* --app-h is the visible height while not typing (mobile-chat.js); 100dvh is sometimes off in
-       an app installed on iPhone. */
-    height: 100vh; height: var(--app-h, 100dvh);
-    grid-template-rows: minmax(0, 1fr) auto auto;
-    padding-top: calc(46px + env(safe-area-inset-top, 0px));
-  }
+    grid-template-rows: minmax(0, 1fr) auto auto; padding-top: calc(46px + env(safe-area-inset-top, 0px));
+    height: 100vh; height: var(--app-h, 100dvh); }
   /* Fixed header; the other three rows are the body, attachments and the input. */
   .man-tren { height: calc(46px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
   .man-than { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -1431,18 +1418,12 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .man-phai {
     flex: 1 1 auto; min-height: 0; padding: 8px 10px 4px; overflow: hidden;
     border-top: 1px solid var(--border); }
+  /* flex-start, not the wide-screen space-between: on a phone that throws the model name and the
+     expand button to the far edge, and the eye has to cross the screen to see which model runs.
+     Here they sit right after the CHAT label. */
   .man-phai .panel-label {
-    flex: 0 0 auto;
-    min-height: 22px;
-    margin-bottom: 4px;
-    font-size: 10px;
-    letter-spacing: 1.2px;
-    /* Pull the model name and the expand button to the LEFT, right next to the CHAT label. The
-       default space-between looks fine on wide screens, but on a phone it throws both to the far
-       right edge, so the eye has to cross the whole screen to see which model is running. */
-    justify-content: flex-start;
-    gap: 8px;
-  }
+    flex: 0 0 auto; justify-content: flex-start; gap: 8px; min-height: 22px; margin-bottom: 4px;
+    font-size: 10px; letter-spacing: 1.2px; }
   /* Narrow column: a project chip WITH content drops to its own row so the name has full width; an
      empty one takes no row at all (style.css :empty). The two buttons stay on the label row at the
      right edge. */
@@ -1525,10 +1506,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
      bring it back (a real bug). Relative creates no new context. --vv-ptop is the top of the
      visible area measured from the document start (visualViewport.pageTop), which is the right
      reference for a block in normal flow. */
-  body.kb-open .hud {
-    position: relative; top: var(--vv-ptop, 0px);
-    height: var(--vv-h, 100dvh);
-  }
+  body.kb-open .hud { position: relative; top: var(--vv-ptop, 0px); height: var(--vv-h, 100dvh); }
   body.kb-open .man-tren { top: var(--vv-top, 0px); }
   body.kb-open .cview {
     top: calc(var(--vv-top, 0px) + var(--topbar-h)); bottom: auto;
@@ -3672,13 +3650,12 @@ body.aa-crop-open { overflow: hidden; }
 /* The folder list can be long, so the menu scrolls by itself: without a height cap it ran off
    screen and over the navigation bar. The real height is set by JS from the free space around the
    chip; this rule is only a fallback ceiling. */
-.lapma-bang { position: fixed; z-index: 60; min-width: 220px; max-width: 340px; padding: 5px;
-  /* SOLID background. --surface-1 is a 2.5% alpha overlay for cards on the page background. On a
-     floating menu the header text behind showed through and the two blurred together (a real bug:
-     the folder menu over the model chip). */
-  border-radius: 11px; border: 1px solid var(--border); background: var(--bg2);
-  box-shadow: 0 12px 34px var(--shadow-veil); display: flex; flex-direction: column; gap: 2px;
-  max-height: min(60vh, 420px); overflow-y: auto; }
+/* The menu is SOLID (--bg2). The faint --surface-1 veil is for cards lying on the page; on a menu
+   floating over the header the text underneath showed through and the two ran together. */
+.lapma-bang {
+  display: flex; flex-direction: column; gap: 2px; position: fixed; z-index: 60;
+  min-width: 220px; max-width: 340px; max-height: min(60vh, 420px); padding: 5px; overflow-y: auto;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 12px 34px var(--shadow-veil); }
 /* Folder names and paths here are SECONDARY text, skimmed to choose, so they stay small to keep the
    menu compact. On phones the @media block below raises them to 16px. */
 .lapma-bang button { text-align: left; background: none; border: 0; color: var(--text); cursor: pointer;
@@ -4045,16 +4022,15 @@ body.on-teams .cview-head { display: none; }
 .doi-anhdd2-lam .anhdd-tailen-tin { margin: 6px 0 0; text-align: left; }
 .doi-gava > .doi-mat2, .doi-gava > .tm-ava, .tm-gava-more { position: absolute; width: var(--face);
   height: var(--face); box-shadow: 0 0 0 2px var(--bg); }
+/* Where each face goes, by how many faces the group picture holds (tm-gava-N): one fills the box;
+   two sit on a diagonal; three make a triangle (one centred on top, two in the bottom corners);
+   four take the four corners. The bottom corners are shared, so they are written once. */
 .tm-gava-1 > :nth-child(1) { inset: 0; }
 .tm-gava-2 > :nth-child(1) { top: 0; left: 0; }
-.tm-gava-2 > :nth-child(2) { right: 0; bottom: 0; }
 .tm-gava-3 > :nth-child(1) { top: 0; left: calc(50% - var(--face) / 2); }
-.tm-gava-3 > :nth-child(2) { bottom: 0; left: 0; }
-.tm-gava-3 > :nth-child(3) { bottom: 0; right: 0; }
-.tm-gava-4 > :nth-child(1) { top: 0; left: 0; }
-.tm-gava-4 > :nth-child(2) { top: 0; right: 0; }
-.tm-gava-4 > :nth-child(3) { bottom: 0; left: 0; }
-.tm-gava-4 > :nth-child(4) { bottom: 0; right: 0; }
+.tm-gava-4 > :nth-child(1) { top: 0; left: 0; }  .tm-gava-4 > :nth-child(2) { top: 0; right: 0; }
+.tm-gava-3 > :nth-child(2), .tm-gava-4 > :nth-child(3) { bottom: 0; left: 0; }
+.tm-gava-2 > :nth-child(2), .tm-gava-3 > :nth-child(3), .tm-gava-4 > :nth-child(4) { bottom: 0; right: 0; }
 .tm-gava-more { display: inline-flex; align-items: center; justify-content: center;
   font-size: var(--fs-micro); font-weight: 600; line-height: 1; color: var(--text2);
   background: var(--surface-2); border-radius: var(--radius-round); }
@@ -4415,7 +4391,8 @@ body.on-teams .cview-head { display: none; }
 .tm-react-pill .tm-react-emoji {
   font-size: var(--fs-ui); line-height: 1;
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-.tm-react-n { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.tm-react-n { font-variant-numeric: tabular-nums; margin-left: 4px; }
+/* Keyboard focus rings the pill. */
 .tm-react-agent:focus-visible .tm-react-pill { box-shadow: 0 0 0 2px var(--accent); }
 .tm-react-who {
   display: flex; flex-direction: column; gap: var(--gap-sm); position: absolute; right: 0;
@@ -5034,10 +5011,10 @@ span.chondoi-lead { cursor: default; }
   display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--pad-lg);
   background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg);
   border-left-width: 4px; }
-.aj-running { border-left-color: var(--accent); }
-.aj-waiting { border-left-color: var(--text3); }
-.aj-needs_you { border-left-color: var(--warn-ink); }
-.aj-done { opacity: .92; border-left-color: var(--green); }
+/* The thick left edge says the job's state: running, waiting, needs you, done (done also fades a
+   little). */
+.aj-running { border-left-color: var(--accent); }    .aj-waiting { border-left-color: var(--text3); }
+.aj-needs_you { border-left-color: var(--warn-ink); } .aj-done { border-left-color: var(--green); opacity: .92; }
 .aj-title { font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
 .aj-meta {
   display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center;
@@ -5047,8 +5024,8 @@ span.chondoi-lead { cursor: default; }
   padding: 1px 7px; font-size: var(--fs-xs); color: var(--text2); background: var(--surface-3);
   border-radius: var(--radius-md); }
 .aj-line { color: var(--text3); }
-.aj-reason { color: var(--warn-ink); overflow-wrap: anywhere; }
-.aj-result { color: var(--text2); overflow-wrap: anywhere; }
+.aj-reason, .aj-result { overflow-wrap: anywhere; }
+.aj-reason { color: var(--warn-ink); }  .aj-result { color: var(--text2); }
 /* Job title cut at two lines (the full sentence is in the tooltip). Buttons line up from the left
    with "Open" first; "Cancel job" drifts right and is faded so it is not hit by mistake. Buttons
    are smaller so three fit one row in a 320px column. */
@@ -5448,11 +5425,9 @@ button.tm-gh-st {
    rows shrank below their text (flex-shrink) and ran into each other, and a long skill name also
    wrapped onto its description. Rows now keep their height and the box scrolls; the name and
    description get one line each, cut with "...". */
-.tm-sug-item { flex: none; }
-.tm-sug-skill { width: 100%; }
-.tm-sug-skill .tm-sug-text { flex: 1 1 auto; }
-.tm-sug-skill .tm-sug-name, .tm-sug-skill .tm-sug-role { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; }
+.tm-sug-item { flex: none; }  .tm-sug-skill { width: 100%; }  .tm-sug-skill .tm-sug-text { flex: 1 1 auto; }
+.tm-sug-skill .tm-sug-name, .tm-sug-skill .tm-sug-role {
+  display: block; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-sug-skill .tm-sug-slug { font-family: var(--font); font-weight: 400; }
 @media (hover: none), (pointer: coarse) {
   .doi-kynang-the { font-size: var(--fs-md-h); }
@@ -5625,10 +5600,8 @@ button.tm-gh-st {
   display: -webkit-box; margin-top: 4px; overflow: hidden; font-size: var(--fs-md); line-height: 1.4;
   color: var(--text2, var(--text3)); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* The four job state colours: the dot on the avatar strip and the state line of its hover card. */
-[data-st="need"] { --st-dot: var(--red); }
-[data-st="run"] { --st-dot: #3b82f6; }
-[data-st="wait"] { --st-dot: #f59e0b; }
-[data-st="done"] { --st-dot: var(--green); }
+[data-st="need"] { --st-dot: var(--red); }  [data-st="run"] { --st-dot: #3b82f6; }
+[data-st="wait"] { --st-dot: #f59e0b; }     [data-st="done"] { --st-dot: var(--green); }
 .kgian-nho-meo-st {
   display: flex; gap: var(--gap-sm); align-items: center; margin-top: 6px;
   font-size: var(--fs-md); font-weight: 600; color: var(--text2); }
@@ -5933,10 +5906,9 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
    team logo like on Partners". Every column handle folds its column when released past the fold
    point (col-resize.js collapse/snap). While dragged past it, the column dims to say so. */
 .keo-folding { opacity: .45; transition: opacity var(--dur-snap); }
-/* Teams page: the list and the side panel get the shared handles on wide screens; the list scrolls
-   inside .tm-teams so the handle stays put. */
-.tm-list { overflow: hidden; }
-.tm-teams { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* Teams page: on wide screens the list and the side panel get the shared drag handles. The list
+   itself never scrolls; its inner .tm-teams does, so the handle on its edge stays where it is. */
+.tm-list { overflow: hidden; }  .tm-teams { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 @media (min-width: 1061px) {
   .doi-trang, .doi-trang[data-side="0"] { grid-template-columns: var(--tm-list-w, 280px) minmax(0, 1fr); }
   .doi-trang[data-side="1"] { grid-template-columns: var(--tm-list-w, 280px) minmax(0, 1fr) var(--tm-side-w, 360px); }
@@ -6048,10 +6020,11 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   display: flex; flex-wrap: nowrap; gap: var(--gap-xs); align-items: flex-start;
   padding: 8px 4px 8px 12px; background: var(--surface-1); }
 .tm-ap-rows .tm-ap-row + .tm-ap-row { border-top: 1px solid var(--border); }
+/* The chosen row: accent wash and a 3px accent bar on its left edge. */
 .tm-ap-rows .tm-ap-row-sel { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
 .tm-ap-row-b { flex: 1; min-width: 0; }
-.tm-ap-row-b .tm-ap-k { display: block; min-width: 0; }
-.tm-ap-v { display: block; overflow-wrap: anywhere; }
+.tm-ap-row-b .tm-ap-k, .tm-ap-v { display: block; }
+.tm-ap-row-b .tm-ap-k { min-width: 0; }  .tm-ap-v { overflow-wrap: anywhere; }
 .tm-ap-q {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: 44px; height: 44px; margin: -4px 0; color: var(--text3); background: none; border: 0;
@@ -6067,12 +6040,13 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   cursor: pointer; }
 .tm-ap-more summary::-webkit-details-marker { display: none; }
 .tm-ap-more summary svg { flex: none; width: 18px; height: 18px; }
+/* The last icon is the chevron at the far right; it flips over when the list is open. */
 .tm-ap-more summary svg:last-child { margin-left: auto; transition: transform var(--dur-quick); }
 .tm-ap-more[open] summary svg:last-child { transform: rotate(180deg); }
 .tm-ap-n { color: var(--text3); }
+/* The opened list lines up under the summary text, past its icon. */
 .tm-ap-more ul { margin: 0; padding: 0 12px 10px 38px; }
-.tm-ap-more li { overflow-wrap: anywhere; }
-.tm-ap-more code { font-size: var(--fs-body); word-break: break-all; }
+.tm-ap-more li { overflow-wrap: anywhere; }  .tm-ap-more code { word-break: break-all; font-size: var(--fs-body); }
 .tm-ap-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md); }
 .tm-ap-acts .kgian-nut { min-height: 48px; gap: var(--gap-md); justify-content: center;
   font-size: var(--fs-body); font-weight: 500; color: var(--text); background: var(--bg2);

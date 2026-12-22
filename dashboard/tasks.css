@@ -481,11 +481,11 @@
 .viecl-nlp {
   overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); color: var(--text3);
   white-space: nowrap; }
+/* Điện thoại không rê chuột được, nên nút xoá việc con luôn hiện; danh sách việc con thụt ít hơn. */
 @media (max-width: 760px) {
   .nv-subx { opacity: 1; }
-  .nv-subl { margin-left: 90px; margin-right: 8px; }
-  .viecl-mhead + .viecl-tagrow { margin-left: 0; }
-}
+  .nv-subl { margin-right: 8px; margin-left: 90px; }
+  .viecl-mhead + .viecl-tagrow { margin-left: 0; } }
 .viecl-chon {
   display: flex; gap: var(--gap-md); align-items: center; width: 100%; min-height: 44px;
   padding: var(--pad-0-xl); font: inherit; color: var(--text); text-align: left;
@@ -594,8 +594,9 @@
   background: rgba(249,115,22,.12); border-radius: var(--radius-pill); }
 .nv-stkb svg, .nv-stkb .ic { width: 13px; height: 13px; fill: currentColor; }
 .nv-stkb .ic { fill: none; }
-.nv-stkb.dim { color: var(--text3); background: var(--surface-2); }
-.nv-stkb.ice { color: #0284c7; background: rgba(56,189,248,.16); }
+/* Huy hiệu chuỗi ngày: hôm nay chưa làm thì xám; chuỗi đang được giữ bằng ngày đóng băng thì xanh băng. */
+.nv-stkb.dim { background: var(--surface-2); color: var(--text3); }
+.nv-stkb.ice { background: rgba(56,189,248,.16); color: #0284c7; }
 /* Đầu danh sách: bốn ô số và linh vật. */
 .viecl-hs { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap-lg); margin: 4px 0 14px; }
 .viecl-hs-chu {
