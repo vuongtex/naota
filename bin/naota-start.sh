@@ -1,45 +1,41 @@
 #!/bin/bash
-# ============================================================
-# NAOTA - macOS launcher (start)
-# Starts the FastAPI server (if not already running) and opens
-# the dashboard in the default browser. No Docker required.
+# Open NAOTA on a Mac, starting the server first when it is not up yet (no Docker needed).
 #
-# Paths are resolved from this script's own location, so the repo
-# can live anywhere. Run ./install.sh once first to create .venv.
-# ============================================================
+# A server that already answers is never restarted: this only opens the window. Every path is
+# worked out from where this file lives, so the repo can sit in any folder. ./install.sh has
+# to have run once, because the server lives in its .venv.
 set -u
 
-# Repo root = parent of this script's directory (bin/)
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${NAOTA_PORT:-7777}"
-URL="http://127.0.0.1:${PORT}"
-LOG="${APP_DIR}/server/naota.log"
-PIDF="${APP_DIR}/server/naota.pid"
+SERVER_DIR="${APP_DIR}/server"
 PY="${APP_DIR}/.venv/bin/python"
+URL="http://127.0.0.1:${NAOTA_PORT:-7777}"
 
-# A GUI (Finder/LaunchServices) launch starts with a minimal PATH, so add the
-# common CLI locations - the server subprocess needs to find `claude` (the
-# brain), plus node/ffmpeg/rg.
+# Started from Finder (LaunchServices) the PATH is nearly empty, yet the server needs `claude`
+# and node, ffmpeg and rg. Add the usual install folders, npm's global bin first.
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 if command -v npm >/dev/null 2>&1; then
-  NPM_BIN="$(npm prefix -g 2>/dev/null)/bin"
-  [ -d "${NPM_BIN}" ] && export PATH="${NPM_BIN}:${PATH}"
+  npm_global="$(npm prefix -g 2>/dev/null)/bin"
+  if [ -d "${npm_global}" ]; then export PATH="${npm_global}:${PATH}"; fi
 fi
 
-# Open the dashboard as an app window (no address bar, own Dock icon) when a Chromium browser
-# is installed, the same way the Windows launcher uses Edge --app. Otherwise the default browser.
+server_answers() { curl -sf -o /dev/null "${URL}/" 2>/dev/null; }
+
+# With a Chromium browser around, show the dashboard as its own app window (no address bar,
+# its own Dock icon), like the Windows launcher does with Edge --app. Else the default browser.
 open_ui() {
-  local b
-  for b in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
-    if [ -d "/Applications/${b}.app" ] || [ -d "${HOME}/Applications/${b}.app" ]; then
-      open -na "${b}" --args --app="${URL}" && return 0
-    fi
+  local browser where
+  for browser in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
+    for where in /Applications "${HOME}/Applications"; do
+      [ -d "${where}/${browser}.app" ] || continue
+      open -na "${browser}" --args --app="${URL}" && return 0
+      break
+    done
   done
   open "${URL}"
 }
 
-# Already up? Just open it.
-if curl -sf -o /dev/null "${URL}/" 2>/dev/null; then
+if server_answers; then
   open_ui
   exit 0
 fi
@@ -50,14 +46,16 @@ if [ ! -x "${PY}" ]; then
   exit 1
 fi
 
-cd "${APP_DIR}/server" || exit 1
-NAOTA_STATE_DIR="${APP_DIR}/server" nohup "${PY}" \
-  -m uvicorn main:app --host 127.0.0.1 --port "${PORT}" > "${LOG}" 2>&1 &
-echo $! > "${PIDF}"
+cd "${SERVER_DIR}" || exit 1
+NAOTA_STATE_DIR="${SERVER_DIR}" nohup "${PY}" -m uvicorn main:app --host 127.0.0.1 --port "${NAOTA_PORT:-7777}" \
+  > "${SERVER_DIR}/naota.log" 2>&1 &
+echo $! > "${SERVER_DIR}/naota.pid"
 
-# Wait until healthy (max ~30s), then open the browser
-for _ in $(seq 1 30); do
+# Give it up to about 30 seconds to come up, then open the window whatever happened.
+tries=30
+while [ "${tries}" -gt 0 ]; do
   sleep 1
-  if curl -sf -o /dev/null "${URL}/" 2>/dev/null; then break; fi
+  server_answers && break
+  tries=$((tries - 1))
 done
 open_ui
