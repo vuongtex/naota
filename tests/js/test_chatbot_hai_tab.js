@@ -78,7 +78,7 @@ check(
   /function renderBot\(pane\)/.test(CV) &&
     /class="ht-tab-bot"><div class="ht-bot-ds"><\/div><\/div>/.test(CV) &&
     /window\.NaotaChatbots && window\.NaotaChatbots\.render/.test(CV) &&
-    /renderSub\(pane, window\.NaotaInboxChannels/.test(CV),
+    /if \(_tab === 'kenh'\) return openChannelDesk\(pane\);/.test(CV),
 );
 check(
   "KHÔNG dùng lại lớp 'ht-bot' (tên cũ của ô chọn bot ở Hòm thư, test_hoi_thoai_bo_loc canh nó)",
@@ -87,29 +87,20 @@ check(
 check(
   'nhịp làm mới danh sách kênh chạy ở tab Kênh',
   /else if \(_tab === 'kenh'\) \{\s*\n\s*loadAccounts\(true\);/.test(CV) &&
-    /if \(_tab === 'kenh' && window\.NaotaInboxChannels\) window\.NaotaInboxChannels\.paint\(\);/.test(
+    /if \(_tab === 'kenh' && window\.NaotaChannelDeskHost\) window\.NaotaChannelDeskHost\.sync\(\);/.test(
       CV,
     ),
 );
 
-// ---- 2. tab Kênh (Chatbot v5, inbox-channels.js) ----
-const KN = fs.readFileSync(path.join(root, 'dashboard', 'inbox-channels.js'), 'utf8');
-check(
-  "tab Kênh có nút Kết nối kênh mới và công tắc 'Xem mọi brain'",
-  /kn-add/.test(KN) &&
-    /kn-allbr-cb/.test(KN) &&
-    /ht\.tk_xem_moi_brain/.test(KN) &&
-    /setAllBrains: function \(enabled\)/.test(CV),
-);
+// ---- 2. tab Kênh (channel-desk.js qua channel-desk-host.js) ----
+// Nút nối kênh, ô xem mọi bộ não, câu "chưa có nick hay Page nào": test_channel_desk.js và test_channel_desk_wiring.js.
+const HOST = read('dashboard/channel-desk-host.js');
 check(
   'CANARY: xem mọi brain thì liệt kê MỌI tài khoản, kể cả kênh đang do bot của brain KHÁC trực (không lọc theo bot_id)',
-  /function accounts\(\) \{\s*return ctx\.accounts\(\)\.filter\(\(entry\) => entry && entry\.account_key\);\s*\}/.test(
-    KN,
-  ) && /\(_allBrains \? '&tat_ca=1' : ''\)/.test(CV),
-);
-check(
-  'chưa có tài khoản nào thì nói rõ (không để trống trơn)',
-  /ht\.tk_rong/.test(KN) && VI['ht.tk_rong'] && EN['ht.tk_rong'],
+  /const listed = \(page\) => \(page\.accounts\(\) \|\| \[\]\)\.filter\(\(a\) => a && a\.account_key\);/.test(HOST) &&
+    !/bot_id|bot_brain/.test(HOST) &&
+    /setAllBrains: function \(enabled\)/.test(CV) &&
+    /\(_allBrains \? '&tat_ca=1' : ''\)/.test(CV),
 );
 check(
   "nút tạo bot cho kênh (ht.tk_tao_bot) mở form ngay tại tab Bot, không dựng lại tab",

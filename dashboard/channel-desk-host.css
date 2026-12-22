@@ -1,0 +1,15 @@
+/* Where the channel desk sits on the Chatbot page (channel-desk-host.js). */
+/* The tab body is a flex column of known height; the desk fills it and scrolls its two sides itself. */
+.chdh-box { position: relative; flex: 1 1 auto; min-height: 320px; }
+.chdh-box > .chd-frame { position: absolute; inset: 0; height: auto; }
+/* Same layer as the page's other popups, so a form opened from the account card lands on top. */
+.chd-overlay { --chd-z: 3210; }
+.chdh-logo, .chdh-icon { display: inline-flex; align-items: center; justify-content: center; }
+.chdh-card { display: block; }
+/* The page's avatar carries the channel mark in its corner (Messenger, comment, Instagram): keep it whole. */
+.chdh-box .chd-avatar { overflow: visible; border-radius: 0; }
+.chdh-box .chdh-ava { display: inline-flex; font-size: var(--fs-ui); }
+.chdh-box .chdh-ava .hthoai-muc-anhdd2 { width: 36px; height: 36px; font-size: 14px; }
+.chdh-box .chdh-ava .hthoai-muc-anhdd2.g { border-radius: 11px; }
+.chdh-box .chdh-ava .hthu-kl { right: -3px; bottom: -3px; width: 15px; height: 15px; }
+.chdh-box .chdh-ava .hthu-kl :is(svg, img) { width: 15px; height: 15px; }

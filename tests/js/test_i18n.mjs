@@ -279,6 +279,10 @@ const NGOAI_LE_DU_LIEU = {
     vi_sao:
       'khối ngữ cảnh gửi cho AI (file đính kèm, FILE ĐANG MỞ) và tiền tố để bóc chúng khỏi bong bóng',
   },
+  'channel-desk.js': {
+    tran: 1,
+    vi_sao: 'chữ đ gập về d, để gõ không dấu vẫn tìm ra tên nick, tên kênh, tên bot',
+  },
   'chat-slash.js': { tran: 5, vi_sao: 'lời dặn dùng skill gửi cho AI, và gập dấu tên skill' },
   'console.js': {
     tran: 8,

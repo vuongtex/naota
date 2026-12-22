@@ -1,7 +1,7 @@
 // Conversations page: the customer inbox, the channel accounts and the A.I. staff in one place.
 // Tabs: Conversations (every customer chat from every channel, read, take over and answer here
 // when the channel can send), Bot (bots from chatbots.js plus the accounts that still have no bot),
-// Channels and Stats (drawn by inbox-channels.js and shop-stats.js from the context given below).
+// Channels and Stats (drawn by channel-desk.js and shop-stats.js from the context given below).
 // Channel accounts are filtered by the open brain; a switch shows every brain to find a misplaced one.
 // Rule: nothing here branches on a channel id. Logos, labels and abilities come from the server's
 // channel list, so a channel added server side draws here with no change.
@@ -511,8 +511,8 @@
 						: _whoCounts.you
 					: 0;
 			// Channels badge: accounts with an error, or without a bot that was not declined.
-			if (tab === 'kenh' && window.NaotaInboxChannels)
-				needsWork = window.NaotaInboxChannels.jobs(_accounts);
+			if (tab === 'kenh' && window.NaotaChannelDeskHost)
+				needsWork = window.NaotaChannelDeskHost.count(_accounts);
 			var unread = needsWork
 				? '<span class="hthoai-huy" title="' +
 					esc(window.t(tab === 'kenh' ? 'ib.kn_jobs' : 'ib.who_you')) +
@@ -564,11 +564,13 @@
 		if (!pane) return;
 		closeRowMenu(false);
 		if (window.NaotaPeriod) window.NaotaPeriod.close();
+		// The Channels tab keeps listeners and popups of its own: let go of them before the pane is reused.
+		if (window.NaotaChannelDeskHost) window.NaotaChannelDeskHost.close();
 		// The Stats tab stops listening before its pane is emptied.
 		if (window.NaotaShopStatsTab) window.NaotaShopStatsTab.leave();
 		pane.innerHTML = '';
 		if (_tab === 'bot') return renderBot(pane);
-		if (_tab === 'kenh') return renderSub(pane, window.NaotaInboxChannels, 'inbox-channels.js');
+		if (_tab === 'kenh') return openChannelDesk(pane);
 		if (_tab === 'thongke') return renderSub(pane, window.NaotaShopStatsTab, 'shop-stats-tab.js');
 		return renderInbox(pane);
 	}
@@ -580,6 +582,7 @@
 			if (!_host || !document.body.contains(_host)) {
 				clearInterval(_timer);
 				_timer = null;
+				if (window.NaotaChannelDeskHost) window.NaotaChannelDeskHost.close();
 				closeRowMenu(false);
 				dropMic();
 				return;
@@ -702,6 +705,22 @@
 		}
 	}
 
+	// Channels tab: channel-desk.js draws it, channel-desk-host.js feeds it the helpers below.
+	function openChannelDesk(pane) {
+		if (!window.NaotaChannelDesk || !window.NaotaChannelDeskHost) {
+			pane.innerHTML =
+				'<div class="hthoai-trong">' +
+				esc(window.t('cs.mod_not_ready', { ten: 'channel-desk.js' })) +
+				'</div>';
+			return;
+		}
+		try {
+			window.NaotaChannelDeskHost.open(pane, subPageContext());
+		} catch (err) {
+			pane.innerHTML = '<div class="hthoai-trong">' + esc(err.message) + '</div>';
+		}
+	}
+
 	function subPageContext() {
 		return {
 			api: api,
@@ -795,7 +814,7 @@
 			if (!quiet) throw err;
 			return false;
 		}
-		if (_tab === 'kenh' && window.NaotaInboxChannels) window.NaotaInboxChannels.paint();
+		if (_tab === 'kenh' && window.NaotaChannelDeskHost) window.NaotaChannelDeskHost.sync();
 		drawTabs();
 		return true;
 	}

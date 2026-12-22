@@ -14,7 +14,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const readRepo = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 const SRC = readRepo('dashboard', 'conversations.js');
-const CHANNELS_UI = readRepo('dashboard', 'inbox-channels.js');
+const CHANNELS_HOST = readRepo('dashboard', 'channel-desk-host.js');
 const CONSOLE_CSS = readRepo('dashboard', 'console.css');
 const STYLE_CSS = readRepo('dashboard', 'style.css');
 const CHATBOTS = readRepo('dashboard', 'chatbots.js');
@@ -220,14 +220,15 @@ function checkAccountBrains() {
   check(
     'a switch shows EVERY brain, to find an account linked in the wrong place',
     /_allBrains \? '&tat_ca=1' : ''/.test(SRC) &&
-      CHANNELS_UI.includes("tr('ht.tk_xem_moi_brain')") &&
-      /class="kn-allbr-cb"/.test(CHANNELS_UI),
+      // The tick itself is drawn and tried in test_channel_desk.js; the host passes it to the page.
+      CHANNELS_HOST.includes('setAllBrains: (on) => page.setAllBrains(on),') &&
+      VI['chd.allBrains'].length > 0,
   );
   check(
     'the filter row says which brain is shown (a shorter list needs a reason)',
-    CHANNELS_UI.includes("tr('ht.tk_loc_brain', { brain: ctx.brainName() })") &&
+    CHANNELS_HOST.includes('name: page.brainName()') &&
       /brainName: function \(\) \{\s*return brainLabel\(brain\(\)\);\s*\}/.test(SRC) &&
-      VI['ht.tk_loc_brain'].includes('{brain}'),
+      VI['chd.scopeOne'].includes('{brain}'),
   );
   // A real brain key is "brain" or an absolute path. Printed as is, it reads "brain brain" or a
   // long winding path, which was seen in a screenshot.

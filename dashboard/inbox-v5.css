@@ -547,122 +547,6 @@
   body.kb-open .hthu-v5 .hthu-cin textarea { max-height: max(72px, calc(var(--vv-h, 100dvh) * 0.28)); }
 }
 @media (prefers-reduced-motion: reduce) { .trolyc-chams i { opacity: 0.7; animation: none; } }
-/* ================= Tab Kênh (inbox-channels.js) ================= */
-.kenh-bao { max-width: 1200px; }
-.kenh-luoi { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
-.kenh-tree { display: flex; flex-direction: column; gap: 10px; }
-/* Danh sách kênh đứng yên trong khi bên phải cuộn: dính lên đầu trang và tự cuộn riêng khi dài hơn màn hình.
-   Điện thoại chỉ hiện một bên mỗi lúc nên không cần. */
-@media (min-width: 901px) {
-  .kenh-tree { position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto;
-    overscroll-behavior: contain; }
-  .kenh-tree > * { flex-shrink: 0; }
-}
-.kenh-tren { display: flex; flex-direction: column; gap: 8px; }
-.kenh-tren .s-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; }
-.kenh-allbr { display: flex; gap: 8px; align-items: center; color: var(--text2); }
-.kenh-sec { overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-1); }
-.kenh-sh { display: flex; gap: 10px; align-items: center; padding: 12px 14px; font-size: 17px; }
-.kenh-sh small { margin-left: auto; color: var(--text3); font-size: 16px; }
-.kn-bulk { padding: 0 14px 10px; }
-.kn-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 10px 14px 10px 46px; border: 0; border-top: 1px solid var(--hairline); background: none;
-  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.kn-row:hover { background: var(--surface-2); }
-.kn-row.on { background: var(--ib-ai-wash); }
-.kn-row.on::before { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ib-ai);
-  content: ""; }
-.kenh-rt { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
-.kenh-rt b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.kenh-rt small { color: var(--text3); font-size: 16px; }
-.kenh-you { color: var(--ib-you-ink); }
-.kenh-loi { color: var(--danger-ink); }
-.kenh-o2 { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 18px;
-  background: var(--surface-1); }
-.kenh-ph { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px;
-  border-bottom: 1px solid var(--hairline); }
-.kenh-ph h3 { flex: 1 1 200px; display: flex; gap: 8px; align-items: center; min-width: 0;
-  margin: 0; font-size: 20px; }
-.kenh-ph h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kn-back { display: none; }
-.kenh-assign { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.kenh-assign label { color: var(--text2); }
-.kenh-assign select { min-width: 190px; max-width: 100%; padding: 7px 10px; border: 1px solid var(--border);
-  border-radius: 10px; background: var(--bg3); color: var(--text); font: inherit; font-size: 16px; }
-.kenh-assign .s-btn, .kenh-assign .s-btn-ghost { display: inline-flex; gap: 6px; align-items: center; font-size: 16px; }
-.kenh-unsaved { color: var(--ib-you-ink); font-weight: 600; }
-.kenh-the3 { padding: 12px 16px 0; }
-.kenh-the3 .hthoai-tk { margin: 0; }
-/* Nút Thông tin và bảng nổi thẻ tài khoản. */
-.kenh-assign .kn-info { position: relative; }
-.kenh-tin2-xau { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px;
-  border-radius: 50%; background: var(--red, #e5484d); border: 2px solid var(--bg2); }
-.kenh-infobox { max-width: 560px; padding: 14px 16px 16px; }
-.kenh-ih { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.kenh-ih h3 { flex: 1; min-width: 0; margin: 0; }
-.kenh-ih .kenh-ix { display: inline-flex; padding: 4px 6px; }
-.kenh-infobox .kenh-the3 { padding: 0; }
-.kenh-infobox .hthoai-phieu-lam { margin-top: 10px; }
-.kenh-infobox .kenh-botset { display: inline-flex; gap: 6px; align-items: center; }
-.kenh-ch { padding: 12px 0 0; }
-.kenh-chh { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 0 16px; }
-.kenh-chh b { font-size: 17px; }
-.kenh-tq { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--border);
-  border-radius: 12px; background: var(--bg3); color: var(--text); font: inherit; font-size: 16px; }
-.kenh-secs { display: flex; flex-direction: column; gap: 10px; }
-.kenh-secs > * { flex-shrink: 0; }
-.kenh-q { flex: 0 1 260px; min-width: 0; margin-left: auto; padding: 7px 10px; border: 1px solid var(--border);
-  border-radius: 10px; background: var(--bg3); color: var(--text); font: inherit; font-size: 16px; }
-.kenh-ch > .hthu-nhac { padding: 6px 16px 8px; margin: 0; }
-.kenh-pager { display: flex; align-items: center; justify-content: center; gap: 12px;
-  padding: 12px 16px; border-top: 1px solid var(--hairline); }
-.kn-pg { display: inline-flex; align-items: center; gap: 4px; font-size: 16px; }
-.kn-pg svg { width: 18px; height: 18px; }
-.kenh-pg-so { min-width: 8ch; color: var(--text2); font-variant-numeric: tabular-nums; text-align: center; }
-.kenh-tro { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 0 12px; align-items: center;
-  padding: 11px 16px; border-top: 1px solid var(--hairline);
-  border-left: 4px solid color-mix(in srgb, var(--ib-log) 45%, transparent); }
-.kenh-tro.w-you { border-left-color: var(--ib-you); }
-.kenh-tro.w-ai { border-left-color: var(--ib-ai); }
-.kenh-tro.w-owner { border-left-color: var(--ib-owner); }
-.kenh-tro .hthoai-muc-anhdd2 { position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 46px; height: 46px; border-radius: 50%; background: var(--ib-ai-wash); color: var(--ib-ai-ink);
-  font-weight: 700; font-size: 18px; }
-.kenh-tro .hthoai-muc-anhdd2.g { border-radius: 14px; }
-.kenh-ct { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.kenh-ct b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kenh-ca { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.kenh-ca .s-btn { padding: 4px 12px; font-size: 16px; }
-.kenh-cong { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text3); font-size: 16px; }
-.ib-tg { position: relative; flex: none; width: 50px; height: 28px; padding: 0; border-radius: 999px; border: 0;
-  background: color-mix(in srgb, var(--text3) 35%, transparent); cursor: pointer; }
-.ib-tg::after { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  content: ""; transition: left .15s; }
-/* Bật: rãnh màu A.I., núm trượt sang phải. Không bấm được: mờ đi. */
-.ib-tg.on { background: var(--ib-ai); }  .ib-tg.on::after { left: 25px; }
-.ib-tg:disabled, .ib-tg[aria-disabled="true"] { cursor: not-allowed; opacity: .45; }
-.kenh-bulkbox { max-width: 460px; }
-.kenh-bl { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--hairline);
-  font-size: 16px; }
-.kenh-bl small { margin-left: auto; color: var(--text3); font-size: 16px; }
-.kenh-bl input { width: 20px; height: 20px; accent-color: var(--ib-ai); }
-.kenh-bl-l { display: block; margin: 12px 0 4px; color: var(--text2); }
-/* Lề phải chừa chỗ cho mũi tên mà `.hthoai-phieu select` vẽ (ô chọn hàng loạt cũng là một `.hthoai-phieu`). */
-.kenh-bulkbox select { width: 100%; padding: 9px 34px 9px 10px; border-radius: 10px; font-size: 16px; }
-@media (max-width: 900px) {
-  .kenh-luoi { grid-template-columns: 1fr; }
-  .kenh-luoi.det .kenh-tree, .kenh-luoi:not(.det) .kenh-o2 { display: none; }
-  .kn-back { display: inline-flex; }
-  .kn-row { padding-left: 14px; }
-  .kenh-tro { grid-template-columns: 42px minmax(0, 1fr) auto; padding: 10px 12px; }
-}
-.kenh-ct small { color: var(--text3); font-size: 16px; }
-/* Tiêu đề ở đây là câu thường, không dùng kiểu chữ hoa nhỏ của tiêu đề mục trong app. */
-.kenh-ph h3 { text-transform: none; letter-spacing: normal; }
-/* Thẻ tài khoản giữ lại từ tab Bot, theo cỡ 16px của trang. */
-.kenh-the3 .hthoai-tk, .kenh-the3 .hthoai-tk small, .kenh-the3 .hthoai-tk-phu, .kenh-the3 .hthoai-tk-nl, .kenh-the3 .bot-trthai,
-.kenh-the3 .hthoai-tk-loi3, .kenh-the3 .hthoai-tk-lam .s-btn-ghost, .kenh-the3 .hthoai-cong4 { font-size: 16px; }
 /* Điện thoại: bốn tab chia đều bề ngang, icon nằm trên chữ (mục 6 của bản đặc tả). */
 @media (max-width: 640px) {
   .hthoai-trang .hthoai-tren { gap: 6px; }
@@ -670,10 +554,7 @@
   .hthoai-trang .ht-tabs { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 0; }
   .hthoai-trang .hthoai-the2 { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; position: relative; font-size: 16px; }
   .hthoai-trang .hthoai-the2 .hthoai-huy { position: absolute; top: 0; right: 4px; margin: 0; }
-  .kenh-q { flex: 1 1 100%; margin-left: 0; }
 }
-.kenh-nao { display: flex; gap: 6px; align-items: center; color: var(--text3); }
-.kenh-nao svg { width: 17px; height: 17px; }
 .hthu-fm-cal { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 16px; }
 .hthu-fm-cal.on { border-color: var(--ib-ai); color: var(--ib-ai); font-weight: 600; }
 /* ---- Tin ghim (pin-bar.js): một thanh trên các tin, giống Zalo ---- */
