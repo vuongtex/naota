@@ -17,6 +17,7 @@ There are three groups, and the difference is **who brings the software to your 
 | Alpine.js, force-graph, three.js, xterm.js, Tabler and Lucide icons, provider logos | MIT, ISC, CC0 | Full list with copyright lines: [dashboard/vendor/LICENSES.md](../../dashboard/vendor/LICENSES.md) |
 | Be Vietnam Pro, Montserrat, Oswald fonts | SIL OFL 1.1 | `dashboard/fonts/OFL.txt` |
 | CMUdict pronunciation dictionary | CMU BSD-2-Clause style | `server/data_phien_am/LICENSE-cmudict` |
+| Code adapted from Hermes Agent | MIT | [third_party/hermes-agent](../../third_party/hermes-agent/NOTICE.md) |
 | KaTeX, Mermaid (loaded from a CDN for formulas and diagrams) | MIT | Not in the repository; the browser loads them at run time |
 
 ## 2. In the Docker image `ghcr.io/vuongtex/naota`
