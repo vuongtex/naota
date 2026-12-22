@@ -12031,7 +12031,7 @@
 					}
 				}
 			});
-			panel.setAttribute('aria-labelledby', 'ach-tab-' + key);
+			panel.setAttribute('aria-labelledby', 'thekenh-' + key);
 			achPanel(
 				panel,
 				ADMIN_CH.find((channel) => channel.key === key),

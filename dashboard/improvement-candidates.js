@@ -591,7 +591,7 @@
 		const value = (await call(s, at('/improvement-canaries/', id))).canary;
 		if (!live(s, version)) return;
 		card.querySelector('[data-action="thuKhung-' + id + '"]')?.remove();
-		const box = el('div', null, 'canary-panel-' + id);
+		const box = el('div', null, 'thuKhung-' + id);
 		card.append(box);
 		const seen = value.observation;
 		box.append(el('p', `${tr('canary_days')}: ${seen.days} / ${seen.required.days}`));
