@@ -11,12 +11,7 @@ the Dockerfile pin together; tests/python/test_node_security.py fails if they dr
 
 from __future__ import annotations
 
-import re
-import shutil
-import subprocess
-import time
-
-import localefmt
+import re, shutil, subprocess, time, localefmt  # noqa: E401
 from winproc import kwargs_no_window
 
 # Release of 2026-10-21: 10 CVEs fixed, among them CVE-2026-111497, an out-of-bounds write in the

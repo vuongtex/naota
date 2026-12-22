@@ -29,23 +29,13 @@ main hands in notify / start_turn / session_info through `configure`; nothing he
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import itertools
-import json
-import re
-import subprocess
-import threading
-import time
-import unicodedata
+import asyncio, contextlib, itertools, json, re  # noqa: E401
+import subprocess, threading, time, unicodedata  # noqa: E401
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-import github_gate
-import github_repos
-import github_store
-import localefmt
+import github_gate, github_repos, github_store, localefmt  # noqa: E401
 from github_api import GitHubError
 
 MAX_FIX_ROUNDS = 3  # spec 9.4

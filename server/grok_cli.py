@@ -41,25 +41,13 @@ Still taken from the vendor docs and worth re-checking on a real build: `-p/--si
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import errno
-import json
-import os
-import re
-import subprocess
-import sys
-import tempfile
-import threading
-import time
-import uuid
+import asyncio, contextlib, errno, json, os, re  # noqa: E401
+import subprocess, sys, tempfile, threading, time, uuid  # noqa: E401
 from collections import deque
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
-import child_env
-import localefmt
-import own_writes
+import child_env, localefmt, own_writes  # noqa: E401
 from claude_cli import _home_dir, _no_window, tim_binary
 
 try:  # stdlib on 3.11+, read-only

@@ -35,18 +35,11 @@ pressed Remove (marker file), when NAOTA_SKIP_BROWSER is set, and when the image
 without the system libraries (NAOTA_BROWSER_DEPS=0), since the download could not run there.
 """
 
-import asyncio
-import contextlib
-import os
-import platform
-import shutil
-import sys
-import time
+import asyncio, contextlib, os, platform, shutil, sys, time  # noqa: E401
 from pathlib import Path
 
 
-import winproc
-import localefmt
+import winproc, localefmt  # noqa: E401
 from config import STATE_DIR
 
 # Where browsers are downloaded. Playwright reads this variable both when installing and when
@@ -606,6 +599,7 @@ def bat_dau_cai(cong_cu: str = 'browser') -> dict:
     # A manual install cancels an earlier Remove, so the automatic download may run again later.
     if cong_cu == 'browser':
         REMOVED_MARKER.unlink(missing_ok=True)
+    # Keep a reference until it ends, or the loop may drop the task half way.
     t = asyncio.get_event_loop().create_task(_chay_tai(cong_cu))
     _TASKS.add(t)
     t.add_done_callback(_TASKS.discard)

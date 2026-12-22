@@ -23,15 +23,11 @@ No token is ever printed or returned: results hold ids, names, scopes and dates.
 
 from __future__ import annotations
 
-import asyncio
-import sys
-import time
+import asyncio, sys, time  # noqa: E401
 from datetime import datetime
 from typing import Optional
 
-import httpx
-
-import localefmt
+import httpx, localefmt  # noqa: E401
 from messenger_bot import (
     CHANNEL,
     ECHO_FIELD,

@@ -40,19 +40,11 @@ Sharing ~/.codex/auth.json with Codex CLI
     going through Codex.
 """
 
-import base64
-import hashlib
-import json
-import os
-import secrets
-import threading
-import time
+import base64, hashlib, json, os, secrets, threading, time  # noqa: E401
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
-import httpx
-
-import codex_models
+import httpx, codex_models  # noqa: E401
 import config as cfgmod
 import localefmt
 

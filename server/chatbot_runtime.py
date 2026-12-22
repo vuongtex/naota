@@ -16,58 +16,27 @@ bot; now the caller hears one sentence, once, and the group shows up on the bot 
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import functools
-import hashlib
-import itertools
-import json
-import os
-import random
-import re
-import secrets
-import sys
-import time
+import asyncio, contextlib, functools, hashlib, itertools, json  # noqa: E401
+import os, random, re, secrets, sys, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
-import bot_disclosure
-import bot_gateway
-import bot_images
-import bot_linked_docs
-import bot_need_human
-import bot_private_reply
-import bot_reaction
-import bot_split
+import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
+import bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
 # Channels and transports.
-import channel_accounts
-import channels
-import chat_files
+import channel_accounts, channels, chat_files  # noqa: E401
 
 # The bot's own records, logs and judge.
-import chatbot_doc_tools
-import chatbot_grounding
-import chatbot_log
-import chatbot_reply_policy
-import chatbot_reply_policy_store
-import chatbot_store
-import chatbot_tu_dong
-import conversations
+import chatbot_doc_tools, chatbot_grounding, chatbot_log, chatbot_reply_policy  # noqa: E401
+import chatbot_reply_policy_store, chatbot_store, chatbot_tu_dong, conversations  # noqa: E401
 
 # Shared helpers.
 import customer_avatar
 import customer_profile as customer_profile_writer  # module; this file has its own `customer_profile()` reader
-import delivery_ledger
-import limit_learner
-import localefmt
-import order_receipt
-import price_check
-import send_receipt
-import signin_loss
-import staff_requests
-import vision_input
+import delivery_ledger, limit_learner, localefmt, order_receipt, price_check  # noqa: E401
+import send_receipt, signin_loss, staff_requests, vision_input  # noqa: E401
 
 # Shapes passed around this module (plain dicts, named for the reader).
 BotRecord = Dict[str, Any]  # a bot from chatbot_store, plus the "_" keys a turn adds

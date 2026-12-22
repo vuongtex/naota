@@ -5,16 +5,7 @@ channels and the context-saving rollouts, plus the sign-in sessions and API toke
 it. Login is only enforced once a password exists, so a fresh local install runs open.
 """
 
-import contextlib
-import hashlib
-import json
-import os
-import re
-import secrets
-import sys
-import threading
-import time
-import traceback
+import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback  # noqa: E401
 from pathlib import Path
 
 import kept
@@ -1183,12 +1174,14 @@ def _had_owner(stamp: dict, cfg=None) -> bool:
     with contextlib.suppress(Exception):
         if totp_enabled(cfg) or totp_hong(cfg):
             return True
+    # One owner event in the security log is proof enough; if the log cannot be read, say no.
     try:
-        import security_log
+        from security_log import recent as _recent_events
 
-        return bool(security_log.recent(1, _OWNER_EVENTS))
+        found = _recent_events(1, _OWNER_EVENTS)
     except Exception:  # noqa: BLE001
         return False
+    return bool(found)
 
 
 def _save_stamp(digests: dict, *, owner=None) -> None:

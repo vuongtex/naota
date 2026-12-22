@@ -28,8 +28,7 @@ for Latin-script languages. Both read `lang_registry`, so a new language is new 
 
 from __future__ import annotations
 
-import re
-import unicodedata
+import re, unicodedata  # noqa: E401
 from dataclasses import dataclass
 
 import lang_registry
@@ -295,11 +294,12 @@ def co_lexicon(code: str) -> bool:
     Imported late so loading `lang` never drags `lexicon` in, and a broken lexicon file cannot take
     language detection down with it."""
     try:
-        import lexicon
+        from lexicon import co as _has_lexicon
 
-        return lexicon.co(code)
+        found = _has_lexicon(code)
     except Exception:
         return False
+    return found
 
 
 # ---------------------------------------------------------------- decision

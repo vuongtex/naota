@@ -20,13 +20,7 @@ Background: bot-chuyen-trach-spec, phase 2.
 
 from __future__ import annotations
 
-import hashlib
-import math
-import re
-import sys
-import threading
-import os
-import unicodedata
+import hashlib, math, re, sys, threading, os, unicodedata  # noqa: E401
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 

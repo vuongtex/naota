@@ -11,11 +11,7 @@ A multi-action tool in the Pancake style (one tool, an argument action=list|crea
 by that ARGUMENT through arg_rules; the real enforcement happens at tools/call, once args exist.
 """
 
-import importlib
-import json
-import kept
-import re
-import sys
+import importlib, json, kept, re, sys  # noqa: E401
 from fnmatch import fnmatch
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -61,7 +57,8 @@ CHECK_S = 2.0
 
 
 def invalidate() -> None:
-    """Make the next `load()` look at the disk again (a pack or a removed connector just changed)."""
+    """Forget the cached catalog so the very next `load()` rereads the disk. Called right after a
+    pack is installed or removed, or a connector is taken out."""
     _LOADED.drop()
 
 

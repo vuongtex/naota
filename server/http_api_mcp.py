@@ -38,17 +38,10 @@ Guarantees (covered by tests/python/test_http_api_connector.py):
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import contextlib
-import ipaddress
-import json
-import re
+import asyncio, base64, contextlib, ipaddress, json, re  # noqa: E401
 from urllib.parse import quote, quote_plus, urljoin, urlsplit
 
-import httpx
-
-import localefmt
+import httpx, localefmt  # noqa: E401
 
 # Tests swap in an httpx.MockTransport; None means real network.
 _transport = None

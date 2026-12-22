@@ -20,9 +20,7 @@ Grok, Antigravity), which need waiting for a reset rather than a smaller prompt.
 
 from __future__ import annotations
 
-import re
-import threading
-import time
+import re, threading, time  # noqa: E401
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import NamedTuple

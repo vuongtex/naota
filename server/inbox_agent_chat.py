@@ -44,13 +44,7 @@ What customers write is DATA, here as everywhere: the block says so, and none of
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
-import re
-import sys
-import threading
-import time
+import asyncio, hashlib, json, re, sys, threading, time  # noqa: E401
 from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Awaitable, Callable, Optional
@@ -58,11 +52,7 @@ from urllib.parse import quote
 
 import agent_avatar
 import agent_lessons as AL
-import agent_rules
-import chatbot_store
-import conversations
-import localefmt
-import steer_inbox
+import agent_rules, chatbot_store, conversations, localefmt, steer_inbox  # noqa: E401
 
 # Also listed as a context block in share_render.KHOI_NGU_CANH and dashboard/app.js _KHOI_NGU_CANH.
 CONTEXT_PREFIX = '[CUSTOMER CHAT:'
@@ -72,9 +62,9 @@ REPLY_FENCE = 'customer-reply'
 SENT_VIA = 'agent_card'
 RULE_FENCE = 'customer-rule'
 CONTEXT_MESSAGES = 30  # the same number of messages the bot reads before it replies
-MESSAGE_CLIP = 600
+MESSAGE_CLIP = 600  # characters kept of each message body
 PROFILE_CLIP = 2_000
-RULES_IN_BLOCK = 20
+RULES_IN_BLOCK = 20  # taught rules shown per group (the last ones)
 HISTORY_LIMIT = 80
 MAX_TEXT = 4_000
 STATE_KEY = 'agent_chat'
@@ -143,6 +133,7 @@ _DEPS: Optional[Deps] = None
 
 
 def wire(deps: Deps) -> None:
+    """Hand this module what it needs from main; called once at startup."""
     global _DEPS
     _DEPS = deps
 

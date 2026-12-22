@@ -22,8 +22,10 @@ import unicodedata
 from collections.abc import Iterable
 from typing import Any
 
-MAX_HITS = 3
+MAX_HITS = 3  # excerpts per turn, one per other chat
 SNIPPET_CHARS = 300
+# A query needs at least two telling words and uses the six longest; a message under twelve
+# characters is never searched at all.
 MIN_TERMS = 2
 MAX_TERMS = 6
 MIN_MESSAGE_CHARS = 12

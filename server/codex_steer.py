@@ -34,22 +34,12 @@ For chat speed (toc-do-luot-chat-spec):
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
-import os
-import subprocess
-import sys
-import threading
-import time
+import asyncio, contextlib, json, os, subprocess, sys, threading, time  # noqa: E401
 from pathlib import Path
 from hashlib import sha256
 from typing import AsyncIterator, Optional
 
-import steer_inbox
-import turn_plan
-import turn_lane
-import warm_pool
+import steer_inbox, turn_plan, turn_lane, warm_pool  # noqa: E401
 
 ENV_SWITCH = 'NAOTA_CODEX_STEER'
 _INBOX_POLL_S = 0.25  # how often a running turn checks the inbox for messages to pass on

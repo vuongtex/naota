@@ -33,12 +33,7 @@ event loop. None of it runs inside a chat turn.
 
 from __future__ import annotations
 
-import asyncio
-import contextvars
-import sqlite3
-import sys
-import threading
-import time
+import asyncio, contextvars, sqlite3, sys, threading, time  # noqa: E401
 from contextlib import contextmanager, suppress
 from typing import Callable
 

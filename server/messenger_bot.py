@@ -53,29 +53,13 @@ Brought level with WhatsApp, Telegram and Slack on 2026-11-20:
 
 from __future__ import annotations
 
-import asyncio
-import email.utils
-import contextlib
-import hmac
-import itertools
-import json
-import os
-import re
-import statistics
-import sys
-import time
+import asyncio, email.utils, contextlib, hmac, itertools, json  # noqa: E401
+import os, re, statistics, sys, time  # noqa: E401
 from collections import deque
 from hashlib import sha256
 from pathlib import Path
 
-import httpx
-
-import bot_split
-import chat_files
-import inbound_media
-import localefmt
-import stt
-import whatsapp_bot
+import httpx, bot_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta signs Messenger webhooks exactly like WhatsApp ones; main.py reaches the check through here.

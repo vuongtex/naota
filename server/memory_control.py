@@ -20,21 +20,11 @@ the brain's own memory takes precedence on any conflict (10.3).
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import re
-import sys
-import threading
-import time
-import unicodedata
-import contextlib
+import hashlib, json, os, re, sys, threading, time, unicodedata, contextlib  # noqa: E401
 from pathlib import Path
 from typing import Any
 
-import fastyaml
-import main_prompt_rendering
-import yaml
+import fastyaml, main_prompt_rendering, yaml  # noqa: E401
 
 _LOCK = threading.RLock()
 FORGOTTEN = 'forgotten.json'

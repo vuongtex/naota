@@ -44,24 +44,11 @@ Standard library plus httpx (through github_api); no FastAPI, no import of main.
 
 from __future__ import annotations
 
-import base64
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-import threading
-import time
-import uuid
+import base64, json, os, re, shutil, subprocess, sys, threading, time, uuid  # noqa: E401
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import brain_ident
-import coding_store
-import git_setup
-import localefmt
-import winproc
+import brain_ident, coding_store, git_setup, localefmt, winproc  # noqa: E401
 from config import STATE_DIR
 from github_api import GitHub, GitHubError
 

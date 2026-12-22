@@ -23,18 +23,8 @@ Standard library only.
 
 from __future__ import annotations
 
-import ast
-import contextlib
-import difflib
-import fnmatch
-import json
-import os
-import re
-import shutil
-import subprocess
-import tempfile
-import threading
-import time
+import ast, contextlib, difflib, fnmatch, json, os  # noqa: E401
+import re, shutil, subprocess, tempfile, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 

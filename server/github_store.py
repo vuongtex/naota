@@ -21,10 +21,7 @@ SQLite in WAL mode behind one lock-guarded connection, as in task_store. No Fast
 
 from __future__ import annotations
 
-import json
-import sqlite3
-import threading
-import time
+import json, sqlite3, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any
 
@@ -150,10 +147,12 @@ def _parse_json(raw, empty):
 
 
 class Store:
+    """The GitHub work database: one SQLite file shared by every request, guarded by one lock."""
+
     def __init__(self, path: Path = DB_PATH):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(str(self.path), check_same_thread=False)
         connection.row_factory = sqlite3.Row
         for pragma in ('journal_mode=WAL', 'busy_timeout=5000'):
@@ -168,6 +167,7 @@ class Store:
             self._db.commit()
 
     def close(self) -> None:
+        """Close the connection; the object is unusable afterwards."""
         with self._lock:
             self._db.close()
 
@@ -380,10 +380,10 @@ _STORE_LOCK = threading.Lock()
 
 
 def store() -> Store:
+    """The process-wide store, opened on first use."""
     global _STORE
     with _STORE_LOCK:
-        if _STORE is None:
-            _STORE = Store()
+        _STORE = _STORE or Store()
         return _STORE
 
 

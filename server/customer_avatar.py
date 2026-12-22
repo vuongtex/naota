@@ -36,13 +36,7 @@ brain the owner connected.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import os
-import re
-import sys
-import time
-import unicodedata
+import asyncio, hashlib, os, re, sys, time, unicodedata  # noqa: E401
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 

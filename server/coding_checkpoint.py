@@ -26,15 +26,7 @@ Nothing here may ever break a chat turn: every public function swallows errors a
 sentence that can be shown.
 """
 
-import difflib
-import hashlib
-import json
-import os
-import shutil
-import subprocess
-import threading
-import time
-import uuid
+import difflib, hashlib, json, os, shutil, subprocess, threading, time, uuid  # noqa: E401
 from contextlib import suppress
 from pathlib import Path
 
@@ -46,10 +38,11 @@ KHO = GOC / 'store'
 SO = GOC / 'so.json'
 
 GIU_MOC = 20  # how many restore points one working folder keeps
-KHO_TOI_DA_MB = 500
+KHO_TOI_DA_MB = 500  # store size cap: over it old restore points are pruned
+# Files over 10 MB are reported as too big; a folder with more than 50,000 files is refused.
 FILE_TOI_DA_MB = 10
 FILE_TOI_DA_SO = 50_000
-GIT_TIMEOUT = 30
+GIT_TIMEOUT = 30  # seconds for any single git call
 
 _MB = 1_048_576
 _IGNORED = (

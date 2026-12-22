@@ -49,11 +49,12 @@ from pathlib import Path
 from typing import Any
 
 VERSION = 1
-MAX_STEPS = 12
+MAX_STEPS = 12  # a recording that grows past this is marked bad
 MAX_ARGS_CHARS = 6000
+# Prefetch hands over nothing once results pass 24k characters in all or 8k in one step.
 PREFETCH_TOTAL_CHARS = 24_000
 PREFETCH_STEP_CHARS = 8_000
-MIN_OBSERVATIONS = 2
+MIN_OBSERVATIONS = 2  # sightings before a recipe counts as confirmed
 MAX_FAILS = 2
 QUERY_TOOL = 'naota_query'
 

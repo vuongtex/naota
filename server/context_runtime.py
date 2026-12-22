@@ -49,9 +49,11 @@ _ACTIVE_TRACE = contextvars.ContextVar('naota_context_runtime_trace', default=No
 
 @dataclasses.dataclass
 class TurnTrace:
+    """What one turn did, collected as it runs and written out at the end."""
+
     task_id: str
     step_id: str
-    session_id: str
+    session_id: str  # chat session the turn belongs to
     channel: str
     had_error: bool = False
     expected_version: int = 1
@@ -64,12 +66,14 @@ class TurnTrace:
 
 @dataclasses.dataclass(frozen=True)
 class QuotaAdmission:
+    """The answer to "may this turn spend these tokens", with the numbers behind it."""
+
     allowed: bool
-    reservation_id: str
+    reservation_id: str  # id of the tokens held for this turn
     reason: str
     requested_tokens: int
     used_tokens: int
-    limit_tokens: int
+    limit_tokens: int  # the ceiling usage is checked against
     remaining_tokens: int
 
 

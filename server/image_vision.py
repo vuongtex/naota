@@ -14,20 +14,11 @@ The prompt stays in Vietnamese on purpose (prompts sent to a model are not trans
 is told to reply in the user's language regardless.
 """
 
-import contextlib
-import ipaddress
-import json
-import os
-import re
-import urllib.parse
+import contextlib, ipaddress, json, os, re, urllib.parse  # noqa: E401
 from collections.abc import Iterable
 from pathlib import Path
 
-import httpx
-
-import image_gen
-import localefmt
-import openai_oauth
+import httpx, image_gen, localefmt, openai_oauth  # noqa: E401
 
 _VISION_ENV = os.getenv('NAOTA_VISION_MODEL', '').strip()
 VISION_MODEL = _VISION_ENV or image_gen.HOST_MODEL
