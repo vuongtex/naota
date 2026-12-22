@@ -60,7 +60,7 @@ The brain picker is in the left corner of the top bar, with 3 buttons next to it
 | 🗑 | Delete the selected brain (confirm by typing the exact name) | Moves the selected brain to the trash (kept 30 days) |
 | 📁 | Pick a brain from any external folder | Uses a folder of `.md` notes that already exists on the machine |
 
-The first brain is called **Brain Default** and cannot be deleted (it is the "root brain").
+The first brain is called **Brain Default**. It cannot be deleted while it is the default brain.
 
 ### Choosing the brain to work in
 
@@ -105,7 +105,7 @@ Deleting a brain does **not lose it for good**. Naota moves the whole folder int
 
 The trash is the `brain-trash` folder in Naota's state folder (`NAOTA_STATE_DIR`; a local install uses the `server/` folder, Docker uses the state volume). Each deletion makes a subfolder named like `Brain name__20260729-153012`. Trash older than 30 days is cleared each time the brain syncs with GitHub.
 
-**Brain Default** cannot be deleted. Clicking 🗑 while it is selected tells you the default brain (the starting brain) cannot be removed.
+The brain that is the **default** (Brain Default on a fresh install) cannot be deleted. To delete it, make another brain the default first, then delete it like any other.
 
 For an external folder (📁), 🗑 works quite differently. It asks whether to take the external folder off the list, explaining that it only removes it from the brain menu and does NOT delete anything on disk, then removes just that entry. The data on disk stays as it is.
 
@@ -148,7 +148,7 @@ Because `MEMORY.md` is loaded into **every** chat turn, it is limited to about *
 
 1. Cut each line's description to 100 characters, then to 60.
 2. Keep only the title and the file path, without the description.
-3. Only as the last step, leave lines out; when it does, Naota says how many memories are not listed and where to read the rest in `Memory/facts/`.
+3. Only as the last step, leave lines out; when it does, Naota says how many memories are not listed and where to read the rest in `memory/facts/`.
 
 So no memory is lost; the index just shows them more briefly. The full details stay in `memory/facts/`, and Naota can read them whenever it needs.
 

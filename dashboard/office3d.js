@@ -35,6 +35,11 @@
 		}
 	}
 
+	// The app's own tone decides, not the computer's: light is data-theme="light", dark is no attribute (theme.js).
+	function isDark() {
+		return !document.documentElement.matches('[data-theme="light"]');
+	}
+
 	// ---------- pure layout (tested under node) ----------
 	var LAMP = {
 		ok: 'ok',
@@ -217,11 +222,7 @@
 				tw('office.hint_3d') +
 				'</div><div class="o3-card" hidden></div>' +
 				'<div class="o3-ticker" aria-live="off"><div class="o3-tk"></div></div>';
-			var dark =
-				matchMedia &&
-				matchMedia('(prefers-color-scheme: dark)').matches &&
-				!document.documentElement.matches('[data-theme="light"]');
-			if (document.documentElement.matches('[data-theme="dark"]')) dark = true;
+			var dark = isDark();
 			st.dark = dark;
 			var R = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
 			R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1232,6 +1233,7 @@
 	var api_ = {
 		supported: supported,
 		create: create,
+		isDark: isDark,
 		layout: layout,
 		zoneDesks: zoneDesks,
 		replaySteps: replaySteps,

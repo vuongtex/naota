@@ -55,9 +55,10 @@ def pointer_path(brains_dir) -> Path:
 
 
 def _load_choice(pointer: Path) -> str | None:
-    """The folder named by the pointer file, or None when the file is unreadable or wrong."""
+    """The folder named by the pointer file, or None when what it holds is wrong. OSError when it cannot be
+    read right now."""
     record = None
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(ValueError):
         record = json.loads(pointer.read_text(encoding='utf-8'))
     named = record.get('folder') if isinstance(record, dict) else None
     return str(named) if valid_folder(named) else None
@@ -79,7 +80,12 @@ def _cached_choice(pointer: Path) -> str | None:
         seen = _choices.get(key)
     if seen is not None and seen[0] == stamp:
         return seen[1]
-    choice = _load_choice(pointer)
+    try:
+        choice = _load_choice(pointer)
+    except OSError:
+        # Locked for a moment (an antivirus, the backup). Falling back to `Brain Default` here would recreate
+        # that folder and send the next chats there, so the last known choice stands and nothing is remembered.
+        return seen[1] if seen is not None else None
     with _choices_lock:
         _choices[key] = (stamp, choice)
     return choice

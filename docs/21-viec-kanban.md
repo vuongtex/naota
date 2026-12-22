@@ -200,9 +200,11 @@ Worker là một phiên AI **không màn hình**. Nó không hỏi bạn giữa 
 
 Luật quan trọng nhất: việc thuộc `external-write` (gửi tin, đăng bài, tạo đơn, tạo lịch, sửa thứ gì đó ở bên ngoài) **chỉ chạy khi execution_mode là `full`**. Không đủ quyền thì việc bị chặn ngay, kèm lý do "Task cần hành động ra ngoài. Chỉ worker mode=full mới được thực thi."
 
-Bước đặc tả cũng không tự cho mình quyền `full`. Nó chỉ giữ `full` khi chính câu bạn viết trong goal nói rõ là cho tự làm, bằng những cụm như "toàn quyền", "tự gửi", "tự đăng", "không cần hỏi". Không thấy câu cho phép thì nó hạ xuống `auto`, và lõi hệ thống sẽ chặn lại.
+Mức của việc lấy từ lúc giao. Việc **tạo ở trang này** ở mức `auto`. Việc **giao bằng lời trong chat** ở mức `full`, trừ khi bạn nói muốn nhẹ hơn ("chỉ viết nháp", "chỉ đọc rồi gợi ý").
 
-Tóm lại: mặc định Naota **không** tự tiêu tiền, không tự gửi tin, không tự đăng bài từ hàng đợi việc. Muốn vậy thì phải nói thẳng trong goal.
+Với việc không ở mức `full`, bước đặc tả không tự cho mình quyền đó. Nó chỉ giữ `full` khi chính câu bạn viết trong goal nói rõ là cho tự làm, bằng những cụm như "toàn quyền", "tự gửi", "tự đăng", "không cần hỏi". Không thấy câu cho phép thì nó hạ xuống `auto`, và lõi hệ thống sẽ chặn lại.
+
+Tóm lại: việc tạo ở trang này mặc định **không** tự tiêu tiền, không tự gửi tin, không tự đăng bài; Naota dừng lại và hỏi bạn. Việc bạn giao trong chat thì **làm thật luôn**, y như khi bạn bảo Naota làm ngay trong chat. Chưa muốn vậy thì nói rõ lúc giao.
 
 Worker cũng không thấy repo mã nguồn nằm ngoài brain, và không làm được việc cần chính chủ đăng nhập (cookie, OTP, quét mã QR, đổi mật khẩu).
 
@@ -228,7 +230,7 @@ Ai nhận, nhận ở đâu:
 
 - **Giao trong chat trên dashboard**: kết quả hiện thành một tin của Naota **ngay trong cuộc trò chuyện đó**. Server ghi vào lịch sử phiên trước rồi mới đẩy lên, nên đóng tab hay F5 rồi mở lại vẫn thấy. Nếu bạn đang xem cuộc trò chuyện khác, tin vẫn nằm ở phiên gốc, và phiên đó nổi lên trong **Lịch sử**.
 - **Giao trong chat Telegram**: báo về đúng người đã nhắn, vì việc mang theo chat id của họ.
-- **Không rõ ai giao** (tạo tay, không qua chat): báo về **ID Telegram đầu tiên** trong danh sách cho phép. Chưa bật bot thì bỏ qua bước này, việc vẫn chạy bình thường. Xem [Kênh Telegram](11-telegram.md).
+- **Không rõ ai giao** (tạo tay, không qua chat): báo vào khung chat **Naota Core** của brain đó, vào chuông, và Telegram của bạn nếu đã nối. Xem [Kênh Telegram](11-telegram.md).
 
 > Trước đây chỉ có đường Telegram. Ai giao việc trên web mà chưa nối Telegram thì giao xong là im lặng hẳn: không trạng thái, không hồi âm. Giờ chat web là một kênh nhận báo thật, không cần Telegram nữa.
 
@@ -278,9 +280,9 @@ Naota **nói rõ điều đó ngay lúc giao**. Giao việc vào bảng đang **
 
 Việc giao từ chat chạy được trên **mọi bộ não**, nhờ tool `naota_task`. Trước đó chỉ Claude Code và ChatGPT/Codex giao được việc từ chat, vì đường duy nhất là gọi HTTP bằng lệnh máy, mà chỉ hai engine đó chạy lệnh được. Các engine API (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) thì nhận lời rồi không làm gì, cũng không báo lỗi. Nếu bạn từng gặp cảnh "bảo giao việc mà bảng vẫn trống", rất có thể là lỗi đó.
 
-Có hai điều tool này **cố ý không** làm:
+Hai điều nên biết về tool này:
 
-- **Không tạo việc ở mức `full`.** Mức full cho phép việc tự thao tác thật ra bên ngoài (tạo đơn, tiêu tiền, chạy quảng cáo, gửi tin), và những thao tác đó không quay lại được. Naota chỉ tạo mức `suggest` hoặc `auto`. Muốn full thì bạn tự nâng ở trang này, nơi bạn thấy rõ mình đang cho phép gì.
+- **Việc giao trong chat mặc định ở mức `full`.** Mức full cho phép việc tự thao tác thật ra bên ngoài (tạo đơn, tiêu tiền, chạy quảng cáo, gửi tin), và những thao tác đó không quay lại được. Muốn nhẹ hơn thì nói lúc giao: "chỉ viết nháp" là mức `auto`, "chỉ đọc rồi gợi ý" là mức `suggest`.
 - **Không chuyển cột, không duyệt việc đang chờ duyệt.** Những thao tác đó cần nhìn thấy bảng, nên chỉ làm ở trang này. Riêng huỷ việc thì nói trong chat được ("huỷ việc soạn báo cáo"). Naota huỷ y như nút Huỷ việc ở trang này: việc đang chạy thì dừng ngay, và lý do bạn nói được ghi vào nhật ký của việc.
 
 ## Việc do trang Tự học đề xuất
@@ -310,7 +312,7 @@ Xem thêm ở [Tự học](22-tu-hoc.md).
 - Dispatcher quét 5 giây một lần, và được đánh thức ngay khi có việc mới.
 - Giữ việc tối đa 90 giây mỗi lần, báo sống 20 giây một lần.
 - Bước đặc tả chạy tối đa 3 phút.
-- Một lần chạy của worker tối đa 15 phút.
+- Một lần chạy của worker không giới hạn thời gian. Muốn đặt giới hạn thì dùng biến môi trường `NAOTA_BG_MAX_WALL_S` (số giây).
 - Thử lại tối đa 3 lần.
 - Kết quả lưu tối đa 20.000 ký tự.
 - Màn hình làm mới 3 giây một lần.
@@ -363,7 +365,7 @@ Worker thấy thiếu một quyết định mà đoán bừa thì có hại. B�
 Việc đang chạy thì không đổi trạng thái được. Bấm **Dừng task** trước, chờ thẻ rời khung **Đang hoạt động**, rồi làm lại.
 
 **Việc xong rồi mà không thấy báo ở đâu.**
-Muốn kết quả về đúng khung chat web thì việc phải mang mã phiên chat. Naota tự gắn mã khi bạn giao bằng lời trong chat. Việc tạo tay ở trang này hoặc bằng lệnh curl không có mã phiên, nên chỉ đi Telegram. Nếu đi Telegram mà vẫn im: bot chưa bật, chat id chưa có trong danh sách cho phép, hoặc việc không rõ người giao nên tin đi về ID Telegram đầu tiên chứ không về tài khoản bạn nghĩ. Xem [Kênh Telegram](11-telegram.md).
+Muốn kết quả về đúng khung chat web thì việc phải mang mã phiên chat. Naota tự gắn mã khi bạn giao bằng lời trong chat. Việc tạo tay ở trang này hoặc bằng lệnh curl không có mã phiên, nên kết quả vào khung chat Naota Core của brain và vào chuông. Nếu Telegram vẫn im: bot chưa bật, hoặc chat id chưa có trong danh sách cho phép. Xem [Kênh Telegram](11-telegram.md).
 
 **Naota hứa "em sẽ đợi các việc chạy xong rồi tổng hợp" mà không bao giờ tổng hợp.**
 Đó là lời hứa suông, và đã bị cấm. Lượt trả lời của Naota kết thúc ngay khi nó nói xong, không có gì đánh thức nó dậy để tổng hợp. Việc nền chỉ tự đẩy kết quả **thô** về khung chat. Muốn có bản tổng hợp thì giao thêm một việc chuyên tổng hợp (dùng `deps` trỏ tới các việc trước), hoặc nhắn lại một câu sau khi kết quả đã về.

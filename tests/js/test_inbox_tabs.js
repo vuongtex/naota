@@ -54,6 +54,23 @@ const S = win.NaotaInboxStats,
   K = win.NaotaInboxChannels;
 
 // ---- 1. Stats builders ----
+// Numbers are written the way the chosen language writes them.
+const thousand = { now: { ai: 12345, human: 0 }, before: {} };
+const plain = (n) => n;
+win.NaotaI18n = { locale: () => 'vi-VN' };
+check(
+  'in Vietnamese: 12.345 answers, 1,5 hours',
+  S.heroHtml(thousand, plain).includes('12.345') &&
+    S.savedText(90) === 'ib.st_hour#1,5' &&
+    S.fmtWait(5400) === 'ib.st_hour#1,5',
+);
+win.NaotaI18n = { locale: () => 'en-US' };
+check(
+  'in English: 12,345 answers, 1.5 hours',
+  S.heroHtml(thousand, plain).includes('12,345') &&
+    S.savedText(90) === 'ib.st_hour#1.5' &&
+    S.fmtWait(5400) === 'ib.st_hour#1.5',
+);
 check(
   'wait in words: seconds, minutes, hours, nothing yet',
   S.fmtWait(42.4) === 'ib.st_sec#42' &&

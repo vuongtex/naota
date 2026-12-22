@@ -62,6 +62,12 @@ _ASKS_HUMAN = re.compile(
     + r'|\b(is this|am i talking to) (a |an )?(real person|human|person|bot|robot|machine|ai)\b',
     re.IGNORECASE | re.MULTILINE,
 )
+# The whole message is "bot?", "robot à", "chatbot hả shop?".
+_JUST_BOT = re.compile(
+    r'^\W*(?:chat ?bot|robot|bot)'
+    r'(?:\s+(?:à|hả|hở|nhỉ|phải không|đúng không)(?:\s+(?:em|shop|bạn|ad))?\W*|\s*\?+\W*)$',
+    re.IGNORECASE,
+)
 # A question about the customer's personal data or its deletion.
 _ASKS_DATA = re.compile(
     r'\b(xoa|go)\s+(het\s+)?(thong tin|du lieu|so dien thoai|sdt)'
@@ -262,7 +268,9 @@ def _fold(text: Any) -> str:
 
 
 def asks_if_human(text: Any) -> bool:
-    return bool(_ASKS_HUMAN.search(_fold(text)))
+    # The short question is matched on the text as typed: without its marks "bột?" (flour) reads "bot?".
+    typed = unicodedata.normalize('NFC', str(text or ''))
+    return bool(_ASKS_HUMAN.search(_fold(text)) or _JUST_BOT.match(typed))
 
 
 def asks_about_data(text: Any) -> bool:

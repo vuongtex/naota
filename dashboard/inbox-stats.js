@@ -78,7 +78,7 @@
 		if (s == null || isNaN(s)) return '-';
 		if (s < 60) return t('ib.st_sec', { n: Math.round(s) });
 		if (s < 3600) return t('ib.st_min', { n: Math.round(s / 60) });
-		return t('ib.st_hour', { n: Math.round(s / 360) / 10 });
+		return t('ib.st_hour', { n: fmtNum(Math.round(s / 360) / 10) });
 	}
 
 	// Change against the period before. `lowerBetter`: for a wait, shorter is the good news.
@@ -102,11 +102,13 @@
 	function savedText(ai) {
 		var minutes = Math.max(0, Number(ai) || 0) * MIN_PER_ANSWER;
 		if (minutes < 60) return t('ib.st_min', { n: minutes });
-		return t('ib.st_hour', { n: Math.round(minutes / 6) / 10 });
+		return t('ib.st_hour', { n: fmtNum(Math.round(minutes / 6) / 10) });
 	}
 
+	// 12.345 in Vietnamese, 12,345 in English: as the language picked in the dashboard writes it.
 	function fmtNum(n) {
-		return Number(n || 0).toLocaleString('vi-VN');
+		var i18n = window.NaotaI18n;
+		return Number(n || 0).toLocaleString((i18n && i18n.locale()) || 'vi-VN');
 	}
 
 	// "+12% vs the period before", or only "nothing the period before" (never "... vs the period before" twice).
@@ -605,11 +607,13 @@
 			load();
 		};
 		// The "waiting for you" tile opens the Needs you list, by mouse or by keyboard.
-		body.addEventListener('click', function (e) {
+		// Listened to on the frame drawn here: the page keeps `body` for every tab, so listeners would add up on it.
+		var frame = body.querySelector('.st-wrap');
+		frame.addEventListener('click', function (e) {
 			var tile = goTarget(e);
 			if (tile) inbox.goWho(tile.dataset.go);
 		});
-		body.addEventListener('keydown', function (e) {
+		frame.addEventListener('keydown', function (e) {
 			var tile = goTarget(e);
 			if (!tile || (e.key !== 'Enter' && e.key !== ' ')) return;
 			e.preventDefault();
@@ -629,8 +633,11 @@
 		);
 	}
 
+	var asked = 0; // number of the latest question; a slow answer to an earlier choice is dropped
+
 	async function load() {
 		if (!tabBody) return;
+		var mine = ++asked;
 		var picker = window.NaotaDateRange;
 		var days = picker ? picker.dates(period) : null;
 		var rangeBtn = tabBody.querySelector('.st-range');
@@ -645,7 +652,9 @@
 				days && period.preset ? picker.label({ from: days.from, to: days.to }) : '';
 		}
 		try {
-			insights = await inbox.api(insightsUrl(days));
+			var answer = await inbox.api(insightsUrl(days));
+			if (mine !== asked) return;
+			insights = answer;
 			loadError = '';
 			// An account that no longer exists falls back to every account, as the server already did.
 			if (account && insights && insights.account !== account) {
@@ -658,6 +667,7 @@
 				accountSel.hidden = !accountSel.innerHTML;
 			}
 		} catch (e) {
+			if (mine !== asked) return;
 			loadError = e.message;
 		}
 		paint();

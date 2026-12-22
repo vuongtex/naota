@@ -18,7 +18,7 @@ Current builds close both leaks; this module cleans up the files already hurt.
 Ground rule: change only what that bug alone could have produced.
 - A `* * *` block at the very TOP whose lines all look like YAML is a broken frontmatter for sure.
   (A `---` at the top is a healthy frontmatter and stays untouched.)
-- TWO or more backslashes before a punctuation mark only come from the escaping loop. A SINGLE one
+- Outside code, TWO or more backslashes before a punctuation mark only come from the escaping loop. A SINGLE one
   (`\\.`) is left alone: someone may have typed it on purpose and every markdown reader shows it
   correctly.
 
@@ -35,6 +35,16 @@ _YAML_LINE_RE = re.compile(r'^[ \t]*(?:\\?[-*][ \t]+\S.*|[A-Za-z_][\w .\-/]*[ \t
 
 # Punctuation turndown escapes; two or more backslashes in front of one is the bug's footprint.
 _PILED_ESCAPES_RE = re.compile(r'\\{2,}([.\-+#>*_`\[\]()!~|])')
+
+# Code and display maths, which that editor saved as they were: fenced blocks (an unclosed one runs to the
+# end), inline code and $$...$$. A run of more than eight backticks opens nothing: a long row of them
+# used to be tried from every position.
+_CODE_RE = re.compile(
+    r'^[ \t>]*(?P<fence>`{3,}(?=[^\n`]*$)|~{3,})[^\n]*(?:\n.*?(?:^[ \t>]*(?P=fence)[`~]*[ \t]*$|\Z)|\Z)'
+    r'|(?<!`)(?P<ticks>`{1,8})(?!`)[^\n]*?(?<!`)(?P=ticks)(?!`)'
+    r'|\$\$.*?\$\$',
+    re.DOTALL | re.MULTILINE,
+)
 
 _LIST_ESCAPE_RE = re.compile(r'^([ \t]*)\\([-*+])')
 
@@ -76,12 +86,27 @@ def _broken_frontmatter(text: str) -> tuple[list[str] | None, int]:
     return nothing
 
 
+def _outside_code(text: str, change) -> str:
+    """`text` with `change` applied to everything that is not code."""
+    pieces, done = [], 0
+    for code in _CODE_RE.finditer(text):
+        pieces += [change(text[done : code.start()]), code.group(0)]
+        done = code.end()
+    return ''.join(pieces) + change(text[done:])
+
+
+def _without_piled_escapes(text: str) -> str:
+    if not _PILED_ESCAPES_RE.search(text):  # the usual case, without looking for code
+        return text
+    return _outside_code(text, lambda part: _PILED_ESCAPES_RE.sub(r'\1', part))
+
+
 def tim_van_de(text: str) -> list[str]:
     """Names of the kinds of damage present in `text`; an empty list means the note is fine."""
     found = []
     if _broken_frontmatter(text)[0] is not None:
         found.append(FRONTMATTER)
-    if _PILED_ESCAPES_RE.search(text):
+    if _without_piled_escapes(text) != text:
         found.append(DAU_THOAT)
     return found
 
@@ -95,8 +120,9 @@ def sua(text: str) -> tuple[str, list[str]]:
         header = '---\n%s\n---\n' % '\n'.join(yaml_lines)
         text = header + ('\n' + body if body else '')
         fixed.append(FRONTMATTER)
-    if _PILED_ESCAPES_RE.search(text):
-        text = _PILED_ESCAPES_RE.sub(r'\1', text)
+    unescaped = _without_piled_escapes(text)
+    if unescaped != text:
+        text = unescaped
         fixed.append(DAU_THOAT)
     return text, fixed
 

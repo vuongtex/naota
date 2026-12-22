@@ -43,6 +43,7 @@ SWITCH_KEY = 'price_check'
 MAX_KEPT = 200  # tool results held for bot turns, all bots together
 RESULT_CHARS = 200_000  # characters of one tool result that are read for numbers
 MAX_SOURCE_AMOUNTS = 3000  # distinct numbers kept from one turn's sources
+MAX_SUM_LINES = 10  # lines of one reply added up when checking its total
 MAX_MULTIPLE = 20  # "2 x 450k" up to 20 items is still a seen price
 MIN_AMOUNT = 1000  # under 1,000 VND is not a price in this sense
 SHOWN_MAX = 3  # unseen amounts named in the owner's note
@@ -188,9 +189,14 @@ def unseen(reply: Any, sources: Iterable[Any], seen: Optional[set] = None) -> Li
     for value in known:
         for q in range(1, MAX_MULTIPLE + 1):
             multiples.add(value * q)
+    # Lines the reply itself lists, each one a known amount: their total is arithmetic, not a new price.
+    lines = [value for value, _shown in stated if value in multiples][:MAX_SUM_LINES]
+    totals = {0}
+    for line in lines:
+        totals |= {total + line for total in totals}
     out = []
     for value, shown in stated:
-        if value in multiples:
+        if value in multiples or value in totals:
             continue
         if any((value - part) in known for part in multiples if part < value):
             continue

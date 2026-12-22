@@ -19,7 +19,7 @@ from threading import RLock
 from unicodedata import category, normalize
 from uuid import uuid4
 
-import config, localefmt, mcp_catalog, secrets_store  # noqa: E401
+import config, localefmt, mcp_catalog, secrets_store, store_guard  # noqa: E401
 
 STATE_DIR = config.STATE_DIR
 
@@ -101,19 +101,34 @@ def _empty_store():
     return {'version': 2, 'connections': []}
 
 
-def _read_json(path):
-    def parse():
-        return json.loads(path.read_text(encoding='utf-8'))
-
-    return _attempt(parse, f'lỗi đọc {path.name}', detailed=False)
+def _write_store_file(data):
+    """Replace the store whole, so a save cut off half way leaves the previous list."""
+    staging = STORE.with_name(f'.{STORE.name}.{os.getpid()}.tmp')
+    try:
+        staging.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        os.replace(staging, STORE)
+    finally:
+        with contextlib.suppress(OSError):
+            staging.unlink(missing_ok=True)
 
 
 @_under_lock
 def _load():
+    """The whole store. A damaged file is moved aside by store_guard, never saved over; while the
+    file cannot be opened the answer is an empty stand-in that `_save` refuses."""
     candidates = [path for path in (STORE, _LEGACY_STORE) if path.exists()]
     source = candidates[0] if candidates else None
-    data = None if source is None else _read_json(source)
+    try:
+        data = source and store_guard.read_json(
+            source, tell=('kết nối của bạn', 'list of connections')
+        )
+    except store_guard.StoreLocked:
+        return store_guard.Held(_empty_store())
     if not data:
+        if source == STORE and not STORE.exists():
+            # Moved aside just now. An empty store in its place, or the next read would fall back to
+            # a list from before STATE_DIR existed.
+            _attempt(lambda: _write_store_file(_empty_store()), 'không ghi được sổ kết nối mới')
         return _empty_store()
     current = data.get('version') == 2 and 'connections' in data
     return data if current else _upgrade_v1(data, source)
@@ -193,9 +208,10 @@ def _drop_plain_config():
 
 
 def _save(data):
-    document = json.dumps(data, ensure_ascii=False, indent=2)
+    """Raises store_guard.StoreLocked for a store that could not be read."""
     with _LOCK:
-        STORE.write_text(document, encoding='utf-8')
+        store_guard.refuse_held(STORE, data)
+        _write_store_file(data)
     for listener in list(ON_SAVE):
         _attempt(listener, 'on-save listener')  # a listener must never break a save
     if _hub_enabled():
@@ -253,6 +269,30 @@ def list_connections():
 def get_connection(cid):
     found = _by_id(_load(), cid)
     return _for_dashboard(found) if found else None
+
+
+def storage_of(cid):
+    """What `purge` needs to know about a connection's data on disk and `get_connection` leaves out:
+    its `config`, and the NAMES of its saved keys (`secrets`), never their values."""
+    conn = _by_id(_load(), cid) or {}
+    return {
+        'config': dict(conn.get('config') or {}),
+        'secrets': dict.fromkeys(conn.get('secrets') or {}, ''),
+    }
+
+
+def homes_of_others(cid):
+    """The home folder of every connection except `cid`, one whose connector was removed or that is
+    switched off included: deleting `cid` may not touch any of them."""
+    homes = []
+    for conn in _load()['connections']:
+        if conn.get('id') != cid and conn.get('connector_id'):
+            homes.append(Path(_own_home(conn)))
+            own_env = secrets_store.decrypt_map(
+                {k: v for k, v in (conn.get('env') or {}).items() if k in ('HOME', 'USERPROFILE')}
+            )
+            homes.extend(Path(value) for value in own_env.values() if value)
+    return homes
 
 
 def connection_secrets(cid):
@@ -395,7 +435,10 @@ def add_connection(connector_id, data):
         is_default=len(siblings) == 0,
     )
     store['connections'].append(created)
-    _save(store)
+    try:
+        _save(store)
+    except store_guard.StoreLocked as exc:
+        return None, str(exc)
     return new_id, None
 
 

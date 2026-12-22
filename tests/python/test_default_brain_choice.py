@@ -163,6 +163,18 @@ gb._git(str(mirror), 'init')
 gb._restore_missing_brains(str(BRAINS), str(mirror), {main._default_brain_dir().name})
 check('a tombstoned old default is not restored from the backup', not old.exists())
 
+# The pointer file locked for a moment (antivirus, backup) must not send chats back to the old default
+chosen_now = default_brain.folder(BRAINS)
+os.utime(pointer_file(), (1, 1))  # changed since the last look, so it has to be read again
+real_read = Path.read_text
+Path.read_text = lambda self, *a, **k: (_ for _ in ()).throw(PermissionError('in use'))
+try:
+    while_locked = default_brain.folder(BRAINS)
+finally:
+    Path.read_text = real_read
+check('a locked pointer file keeps the chosen default', while_locked == chosen_now != FALLBACK)
+check('and it is read again afterwards', default_brain.folder(BRAINS) == chosen_now)
+
 # Ties: before a delete, the bots answering from the brain are named
 team = BRAINS / 'Team'
 team.mkdir()

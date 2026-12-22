@@ -328,7 +328,8 @@ check(
     [kwargs for _, u, kwargs in requests if u == SAME_HOST_HINT] == [{}],
     requests,
 )
-check('5. same-host hint: no address lookup', asked == [], asked)
+# The sign-in server's endpoints on yet another host are looked up (_OutsideOnly); the hint is not.
+check('5. same-host hint: no address lookup', 'mcp.example.com' not in asked, asked)
 
 # 6. Which scopes each connection level asks for.
 NO_LEVEL = object()

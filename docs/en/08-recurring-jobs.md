@@ -173,7 +173,7 @@ By default, **every finished run sends its result to Telegram**, to the person w
 Who gets it:
 
 - A job made in chat carries the chat_id of whoever was speaking, so the report goes back to that person.
-- A job made on the dashboard does not know who you are, so it reports to the **first Telegram ID** on the allowed list.
+- A job made on the dashboard does not know who you are, so it reports to the **Naota Core** chat of the brain, to the bell, and to your Telegram when it is connected.
 
 If one job is too chatty, open `Naota/loops/<slug>.md` and put `notify: false` in its frontmatter.
 

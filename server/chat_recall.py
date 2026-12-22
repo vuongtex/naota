@@ -23,6 +23,8 @@ import unicodedata
 from collections.abc import Iterable
 from typing import Any
 
+from sessions import d_spellings
+
 MAX_HITS = 3  # excerpts per turn, one per other chat
 SNIPPET_CHARS = 300
 # A query needs at least two telling words and uses the six longest; a message under twelve
@@ -50,7 +52,7 @@ _SEARCH_LIMIT = 20
 
 
 def _without_marks(text: str) -> str:
-    """Lower case, accents dropped and đ turned into d, the way FTS5's unicode61 folds words."""
+    """Lower case, accents dropped and đ turned into d."""
     decomposed = unicodedata.normalize('NFD', str(text or '').lower())
     bare = ''.join(ch for ch in decomposed if unicodedata.category(ch) != 'Mn')
     return bare.replace('đ', 'd')
@@ -73,7 +75,9 @@ def terms(message: str) -> list[str]:
 
 
 def fts_query(words: Iterable[str]) -> str:
-    return ' OR '.join('"%s"' % word for word in words if word)
+    # đ is a letter of its own to FTS5, and `terms` wrote it as d: look for both.
+    ways = (way for word in words if word for way in d_spellings(word))
+    return ' OR '.join('"%s"' % way for way in ways)
 
 
 def _excerpt(snippet: str) -> str:
@@ -92,7 +96,7 @@ def pick(rows: list[dict], current_sid: str) -> list[dict]:
         text = _excerpt(row.get('snippet'))
         usable = sid and sid != current_sid and sid not in chosen and len(text) >= _MIN_SNIPPET
         if usable:
-            title = str(row.get('title') or '')[:_TITLE_CHARS]
+            title = _excerpt(row.get('title'))[:_TITLE_CHARS]
             chosen[sid] = {'session_id': sid, 'title': title, 'ts': row.get('ts'), 'snippet': text}
             if len(chosen) >= MAX_HITS:
                 return list(chosen.values())

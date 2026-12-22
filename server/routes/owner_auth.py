@@ -577,6 +577,8 @@ _TEXTS = {
                      'This action requires signing in from a browser.'),
     'mint_token': ('Tạo token phải đăng nhập bằng trình duyệt (không dùng token để tạo token).',
                    'Creating a token requires signing in from a browser (a token cannot create another token).'),
+    'unknown_scope': ('Phạm vi token không đúng. Chọn một trong: full, chat, sync.',
+                      'Unknown token scope. Choose one of: full, chat, sync.'),
     'totp_already_on': ('2FA đang bật rồi - tắt trước nếu muốn đổi.',
                         '2FA is already on - turn it off first to change it.'),
     'enrol_expired': ('Phiên bật 2FA đã hết hạn - bấm Bật lại.',
@@ -809,7 +811,10 @@ async def auth_tokens_create(request: Request, name: str = Form(""), scope: str 
     """
     if (refusal := _browser_session_refusal(request, 'mint_token')) is not None:
         return refusal
-    made = cfgmod.create_api_token(name, scope)
+    try:
+        made = cfgmod.create_api_token(name, scope)
+    except cfgmod.UnknownTokenScope:
+        return _refusal(400, 'unknown_scope')
     label, scope_given, prefix = (made.get(key, '') for key in ('name', 'scope', 'prefix'))
     _sec(request, 'token_created', detail=f'{label} ({scope_given}, {prefix})')
     return {"ok": True, **made}

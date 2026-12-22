@@ -109,7 +109,7 @@ check(
 );
 check(
   'if the socket drops while the first turn waits for the pin, the text goes back to the input with a notice',
-  /const doSend = \(\) => \{\s*if \(!chatSocket \|\| chatSocket\.readyState !== WebSocket\.OPEN\) \{[\s\S]{0,400}chatInput\.value = note;[\s\S]{0,120}flashNote\(/.test(
+  /const doSend = \(\) => \{\s*if \(!chatSocket \|\| chatSocket\.readyState !== WebSocket\.OPEN\) \{[\s\S]{0,400}putBackInBox\(\[note\]\);[\s\S]{0,120}flashNote\(/.test(
     app,
   ),
 );

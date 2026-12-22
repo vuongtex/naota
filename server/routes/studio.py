@@ -32,11 +32,13 @@ import agent_recall
 import agent_rules
 import agent_tags
 import aux_engine
+import brain_paths
 import chat_recall
 import config as cfgmod
 import engine
 import lesson_format
 import localefmt
+import memory_control
 import naota_core
 import resonance_store
 import share_render
@@ -996,6 +998,46 @@ def _skill_missing():
                         status_code=404)
 
 
+def _same_skill(first: Path, second: Path) -> bool:
+    """Whether two skill folders hold the same files. Of SKILL.md only the body counts: the mirror kept for
+    Claude Code shortens the description."""
+
+    def content(folder):
+        files = {}
+        for item in folder.rglob('*'):
+            if item.is_file():
+                name = item.relative_to(folder).as_posix()
+                files[name] = _read_md(item)[1] if name == 'SKILL.md' else item.read_bytes()
+        return files
+
+    try:
+        return content(first) == content(second)
+    except OSError:
+        return False
+
+
+def _adopt_oldest(root, slug: str) -> None:
+    """Move <brain>/.agents/<slug>, the oldest place, into skills/ before it is switched or edited: those only
+    work on skills/. A copy already there wins and nothing moves."""
+    oldest, home = Path(root) / '.agents' / slug, Path(root) / 'skills'
+    if not (oldest / 'SKILL.md').is_file() or (home / slug).exists() or (home / '.disabled' / slug).exists():
+        return
+    with contextlib.suppress(OSError):
+        home.mkdir(parents=True, exist_ok=True)
+        oldest.rename(home / slug)
+
+
+def _make_room(target: Path, disabled: Path) -> None:
+    """Clear the place a skill folder is about to move to. A different skill standing there is kept as a
+    switched-off "<slug>-2", so the owner still sees it and decides."""
+    number = 2
+    while (disabled / f'{target.name}-{number}').exists() or (
+            disabled.parent / f'{target.name}-{number}').exists():
+        number += 1
+    disabled.mkdir(parents=True, exist_ok=True)
+    target.rename(disabled / f'{target.name}-{number}')
+
+
 @router.post('/skills/toggle')
 async def skill_toggle(slug: str = Form(...), enabled: str = Form(...),
                        brain: str = Form('brain')):
@@ -1011,6 +1053,7 @@ async def skill_toggle(slug: str = Form(...), enabled: str = Form(...),
     root = _brain_root(brain)
     with contextlib.suppress(Exception):
         system_sync.migrate_brain(root)  # an old brain's .claude/skills moves into skills/ first
+    _adopt_oldest(root, slug)
     base = _main().skills_dir(brain)
     live, parked = base / slug, base / '.disabled' / slug
     source, target = (parked, live) if turn_on else (live, parked)
@@ -1021,7 +1064,10 @@ async def skill_toggle(slug: str = Form(...), enabled: str = Form(...),
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
-            shutil.rmtree(target)
+            if await asyncio.to_thread(_same_skill, source, target):
+                shutil.rmtree(target)
+            else:
+                _make_room(target, base / '.disabled')
         source.rename(target)
         if not turn_on:
             native = Path(root) / '.claude' / 'skills' / slug
@@ -1068,6 +1114,7 @@ async def save_skill(name: str = Form(...), description: str = Form(''),
                      brain: str = Form('brain')):
     """Create or update <brain>/skills/<slug>/SKILL.md (group goes to the frontmatter), then refresh the .claude/skills
     mirror so native Claude in the brain sees it immediately."""
+    is_new = not (slug or '').strip()
     slug = (slug or _main().ascii_slug(name)).strip()
     if not skill_router.valid_slug(slug):
         bad_name = localefmt.chu('Tên skill không hợp lệ', 'Invalid skill name')
@@ -1081,19 +1128,27 @@ async def save_skill(name: str = Form(...), description: str = Form(''),
     # Both sync steps are best effort; the SKILL.md written between them is what counts.
     with contextlib.suppress(Exception):
         system_sync.migrate_brain(root)  # bring an old brain to skills/ before writing
+    _adopt_oldest(root, slug)
     home = _main().skills_dir(brain)
     # A disabled skill stays disabled when edited (no stray second copy); a new one starts on.
     parked = home / '.disabled' / slug
     folder = parked if parked.is_dir() else home / slug
-    folder.mkdir(parents=True, exist_ok=True)
     skill_md = folder / 'SKILL.md'
-    # The form sends only the original language, so translated keys (name_en, description_en,
-    # ...) are carried over instead of being quietly dropped by the save.
-    translations = {key: value for key, value in (_read_md(skill_md)[0] or {}).items()
-                    if key not in ('name', 'description', 'group')
-                    and skill_router.la_khoa_ngon_ngu(key)}
-    front = {'name': name, 'description': description, 'group': (group or 'Chung').strip(),
-             **translations}
+    if is_new and skill_md.is_file():
+        # Two skills of one name share a folder: the new one would silently replace the old one.
+        taken = localefmt.chu(
+            f'Đã có kỹ năng mang tên thư mục {slug}. Đổi tên kỹ năng mới, hoặc sửa kỹ năng đang có.',
+            f'A skill with folder name {slug} already exists. Rename the new one, or edit the existing one.')
+        return JSONResponse({'ok': False, 'code': 'slug_taken', 'error': taken}, status_code=409)
+    # The form shows three keys. Every other one (translations, license, allowed-tools, the owner's
+    # learn_lock) is carried over instead of being quietly dropped by the save.
+    front = dict(_read_md(skill_md)[0] or {})
+    if brain_paths.header_unreadable(skill_md):
+        front = memory_control.header_by_lines(skill_md) or {}
+        if not front:
+            return brain_paths.header_refusal()
+    front.update(name=name, description=description, group=(group or 'Chung').strip())
+    folder.mkdir(parents=True, exist_ok=True)
     _write_md(skill_md, front, body or f'# {name}\n\n{description}')
     with contextlib.suppress(Exception):
         system_sync.mirror_skills(root)  # the mirror skips disabled skills
@@ -1146,6 +1201,8 @@ async def skill_set_group(slug: str = Form(...), group: str = Form(...),
     if not skill_file or not skill_file.is_file():
         return JSONResponse({'error': localefmt.chu('Không tìm thấy', 'Not found')},
                             status_code=404)
+    if brain_paths.header_unreadable(skill_file):
+        return brain_paths.header_refusal()
     front, body = _read_md(skill_file)
     front['group'] = (group or 'Chung').strip()
     _write_md(skill_file, front, body)

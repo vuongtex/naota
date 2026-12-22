@@ -288,8 +288,14 @@ def files_list(brain: str = Query('brain'), path: str = Query(None), subdirs: in
     elif not where.is_dir():
         missing = (path or '').replace('\\', '/').strip('/')
         where = _nearest_existing(where, top, home)
+    try:
+        children = list(where.iterdir())
+    except OSError:
+        refusal = localefmt.chu('Không mở được thư mục này (máy không cho đọc, hoặc ổ đĩa đã rút).',
+                                'This folder cannot be opened (no permission, or its disk is gone).')
+        return JSONResponse({'error': refusal}, status_code=403)
     rows = []
-    for child in sorted(where.iterdir(), key=lambda c: (c.is_file(), c.name.lower())):
+    for child in sorted(children, key=lambda c: (c.is_file(), c.name.lower())):
         with suppress(PermissionError, OSError):
             rows.append(_row_for(child, subdirs))
     rel = host._files_rel

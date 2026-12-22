@@ -24,7 +24,7 @@ import hashlib, json, os, re, sys, threading, time, unicodedata, contextlib  # n
 from pathlib import Path
 from typing import Any
 
-import fastyaml, main_prompt_rendering, yaml  # noqa: E401
+import fastyaml, main_prompt_rendering, store_guard, yaml  # noqa: E401
 
 _LOCK = threading.RLock()
 FORGOTTEN = 'forgotten.json'
@@ -86,6 +86,13 @@ def _rescue_plain_header(header: str) -> dict | None:
             return None
         recovered[match.group(1)] = _value_from_plain_line((match.group(2) or '').strip())
     return recovered or None
+
+
+def header_by_lines(path) -> dict | None:
+    """The header of a file whose YAML is broken, read one `key: value` line at a time; None when it has any
+    other shape."""
+    pieces = fastyaml.split_frontmatter(_text_or_none(Path(path)) or '')
+    return _rescue_plain_header(pieces[0]) if pieces else None
 
 
 def _read(raw: str) -> tuple[dict, str, str]:
@@ -200,8 +207,15 @@ def is_forgotten(memory_dir: Path, *, slug: str = '', text: str = '') -> bool:
     )
 
 
+def _forgotten_to_extend(memory_dir: Path) -> list[dict]:
+    """The stored list, about to be written back with one more entry. A damaged file is set aside and one that is
+    only held by another program raises StoreLocked: neither may turn into an empty list."""
+    stored = store_guard.read_json(_forgotten_file(memory_dir)) or {}
+    return [entry for entry in stored.get('items') or [] if isinstance(entry, dict)]
+
+
 def _record_forgotten(memory_dir: Path, slug: str, title: str, body: str) -> None:
-    entries = forgotten(memory_dir)
+    entries = _forgotten_to_extend(memory_dir)
     entries.append(
         {
             'slug': slug,
@@ -244,8 +258,8 @@ def set_learning(memory_dir: Path, enable: bool) -> bool:
     enabled = bool(enable)
     switch_file = Path(memory_dir) / LEARNING
     switch_file.parent.mkdir(parents=True, exist_ok=True)
-    switch_file.write_text(
-        json.dumps({'enabled': enabled, 'updated': time.strftime('%Y-%m-%d')}), encoding='utf-8'
+    _write_atomically(
+        switch_file, json.dumps({'enabled': enabled, 'updated': time.strftime('%Y-%m-%d')})
     )
     return enabled
 
@@ -340,7 +354,7 @@ def edit_memory(memory_dir: Path, slug: str, body: str, type_: str | None = None
         today = time.strftime('%Y-%m-%d')
         # Written by the owner, so it counts as confirmed rather than inferred.
         fields.update(origin='owner-edited', status='confirmed', updated=today)
-        fact.write_text(_join(fields, new_body), encoding='utf-8')
+        _write_atomically(fact, _join(fields, new_body))
     return {'slug': slug, 'updated': today}
 
 
@@ -358,12 +372,14 @@ def _drop_index_line(index_file: Path, slug: str) -> bool:
         remaining = [line for line in lines if marker not in line]
         found = len(remaining) != len(lines)
         if found:
-            index_file.write_text(''.join(remaining), encoding='utf-8')
+            _write_atomically(index_file, ''.join(remaining))
     return found
 
 
 def forget_memory(memory_dir: Path, slug: str) -> dict:
     """Remove a memory, keeping only its hash so it is not learnt again; report what went away."""
+    from memory_index_files import index_files
+
     _require_slug(slug)
     folder = Path(memory_dir)
     fact = _fact_file(folder, slug)
@@ -374,7 +390,7 @@ def forget_memory(memory_dir: Path, slug: str) -> dict:
         title = _index_titles(folder).get(slug, '') or slug
         _record_forgotten(folder, slug, title, body)
         fact.unlink()
-        line_dropped = _drop_index_line(folder / 'MEMORY.md', slug)
+        line_dropped = any([_drop_index_line(index, slug) for index in index_files(folder)])
     result = {'slug': slug, 'title': title, 'index_line_removed': line_dropped}
     listener = on_forget
     if listener is not None:

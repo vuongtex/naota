@@ -112,11 +112,20 @@ def _rotate_if_big(path: Path) -> None:
             os.replace(path, path.parent / OLD_NAME)
 
 
+def _ends_with_newline(path: Path) -> bool:
+    with suppress(OSError), open(path, 'rb') as handle:
+        handle.seek(-1, os.SEEK_END)
+        return handle.read(1) == b'\n'
+    return True  # a new or empty file
+
+
 def _append_line(path: Path, entry: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _rotate_if_big(path)
-    with open(path, 'a', encoding='utf-8') as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
+    with open(path, 'ab') as handle:
+        line = json.dumps(entry, ensure_ascii=False).encode('utf-8', 'replace') + b'\n'
+        # A line cut short by a power loss must not swallow this one.
+        handle.write(line if _ends_with_newline(path) else b'\n' + line)
     with suppress(OSError):
         os.chmod(path, 0o600)
 
@@ -156,7 +165,7 @@ def record(
 def _entries_newest_first(file: Path):
     text = ''
     with suppress(OSError):
-        text = file.read_text(encoding='utf-8')
+        text = file.read_text(encoding='utf-8', errors='replace')
     for line in reversed(text.splitlines()):
         with suppress(ValueError):
             parsed = json.loads(line)
@@ -371,6 +380,7 @@ def note_login_network(ip: str) -> bool:
 
 def forget_networks() -> None:
     """After a takeover the attacker's network counts as known; clearing the list makes every
-    following sign-in news again."""
-    with suppress(OSError):
-        _networks_file().unlink()
+    following sign-in news again. The placeholder tells this empty list from a machine nobody ever
+    signed in to, whose first sign-in is no news."""
+    with _LOCK, suppress(OSError):
+        _networks_file().write_text(json.dumps({'forgotten': time.time()}), encoding='utf-8')

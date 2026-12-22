@@ -165,7 +165,7 @@ Mặc định, **mỗi vòng chạy xong đều tự gửi kết quả về Tele
 Gửi cho ai:
 
 - Việc tạo qua chat có sẵn chat_id của người đã nói, nên báo về đúng người đó.
-- Việc tạo trên dashboard không biết bạn là ai, nên báo về **ID Telegram đầu tiên** trong danh sách cho phép.
+- Việc tạo trên dashboard không biết bạn là ai, nên báo vào khung chat **Naota Core** của brain, vào chuông, và Telegram của bạn nếu đã nối.
 
 Việc nào báo mỗi vòng thấy ồn quá thì mở file `Naota/loops/<slug>.md` và đặt `notify: false` trong phần frontmatter.
 

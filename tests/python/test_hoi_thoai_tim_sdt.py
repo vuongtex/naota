@@ -306,7 +306,7 @@ expect(
     'ô tìm có dòng báo kết quả hỏi Zalo',
     'class="hthoai-sdt"' in page_js and 'function drawPhoneHint(' in page_js,
 )
-expect('kết quả cũ không đè kết quả mới khi gõ tiếp', 'if (askedQuery !== _q) return;' in page_js)
+expect('kết quả cũ không đè kết quả mới khi gõ tiếp', 'if (outdated()) return;' in page_js)
 expect('luật nhận số của giao diện khớp server', '84[35789]\\d{8}|0[35789]\\d{8}' in page_js)
 import json  # noqa: E402
 

@@ -20,6 +20,7 @@ import claude_cli       # whether the `claude` binary is there, and what to say 
 import git_brain        # every brain gets a git repo before learning, so a pass can be undone
 import localefmt        # Vietnamese or English, per device
 import memory_control   # the memory files themselves
+import store_guard      # StoreLocked: a list held by another program is not saved over
 
 router = APIRouter()
 
@@ -79,6 +80,8 @@ def _change_memory(change: Callable[[], dict], bad_input: tuple):
         if isinstance(problem, FileNotFoundError):
             return _missing_memory()
         return _refusal(*bad_input, 400)
+    except store_guard.StoreLocked as held:
+        return JSONResponse({'ok': False, 'error': str(held)}, status_code=503)
     return {'ok': True, **changed}
 
 

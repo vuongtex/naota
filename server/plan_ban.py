@@ -64,6 +64,9 @@ _CARD_NAMES = {
 }
 _DETAIL_LIMIT = 300
 _cache = {'key': None, 'data': {}}
+# Locks the disk refused to keep (full, read-only): held here until a later save works. Without this
+# the card read as running again and its other accounts were tried right after the lock.
+_unsaved: dict = {'state': None}
 
 
 def _log(message: str) -> None:
@@ -120,6 +123,8 @@ def _parse(target: Path) -> dict:
 
 def _state() -> dict:
     """{provider: {account_id: {'at': epoch, 'text': str}}}, read again only after the file changes."""
+    if _unsaved['state'] is not None:
+        return _unsaved['state']
     target = _path()
     fingerprint = _fingerprint(target)
     if fingerprint is None:
@@ -136,7 +141,9 @@ def _store(state: dict) -> None:
         staging.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
         _private_mode(staging)
         os.replace(staging, target)
+        _unsaved['state'] = None
     except OSError as exc:
+        _unsaved['state'] = state
         _log(f'save: {type(exc).__name__}: {exc}')
     _cache['key'] = None
 
@@ -200,7 +207,7 @@ def _record(card: str, account: str, text, now, tell: bool) -> bool:
     _store(state)
     _log(f'{card} account {account} was locked by its provider: the card is paused')
     if tell and first_lock:
-        _notify_owner(card, account, summary)
+        _notify_owner(card, account, summary, int(when))
     return first_lock
 
 
@@ -332,7 +339,8 @@ def _next_steps(vi_account: str, en_account: str, several: bool) -> tuple:
     )
 
 
-def _notify_owner(provider: str, account: str, detail: str) -> None:
+def _notify_owner(provider: str, account: str, detail: str, when: int) -> None:
+    # `when` keeps a lock months later from passing for a repeat of this one in the inbox.
     name = _card_name(provider)
     vi_account, en_account, several = _account_names(provider, account)
     vi_steps, en_steps = _next_steps(vi_account, en_account, several)
@@ -354,7 +362,7 @@ def _notify_owner(provider: str, account: str, detail: str) -> None:
         from inbox import add as add_notice
 
         add_notice(
-            _bilingual(vietnamese, english), kind='system', dedup=f'plan-ban:{provider}:{account}'
+            _bilingual(vietnamese, english), kind='system', dedup=f'plan-ban:{provider}:{account}:{when}'
         )
     except Exception as exc:  # noqa: BLE001 - a missed notice must never fail the turn
         _log(f'notice {provider}: {type(exc).__name__}: {exc}')

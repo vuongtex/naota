@@ -339,11 +339,12 @@ check(
 );
 check(
   'chờ mãi không nối lại được thì trả chữ về ô nhập',
-  /function returnOffline\(\)[\s\S]{0,400}chatInput\.value = list\.concat/.test(appJs),
+  /function returnOffline\(\)[\s\S]{0,200}giveBackHeld\(\);/.test(appJs) &&
+    /function giveBackHeld\(\)[\s\S]{0,200}putBackInBox\(list\);/.test(appJs),
 );
 check(
   'hàng đợi có giới hạn, không phình mãi',
-  /if \(offlineQueue\.length >= 5\) offlineQueue\.shift\(\);/.test(appJs),
+  /if \(offlineQueue\.length >= 5\) offlineQueue\[4\] \+=/.test(appJs),
 );
 check(
   'mất mạng được báo ngay trong khung chat (orb bị ẩn ở trang Trò chuyện)',

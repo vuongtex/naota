@@ -127,6 +127,8 @@ class Deps:
     agent_mode: Callable[[str, str], dict] = lambda root, slug: {}
     # provider_ok(provider) -> bool: whether a discussion may choose this provider (one Naota knows).
     provider_ok: Callable[[str], bool] = lambda provider: False
+    # drop_session(sid): clears what other parts keep for a stored conversation that was just deleted.
+    drop_session: Callable[[str], Any] = lambda sid: None
 
 
 _DEPS: Optional[Deps] = None
@@ -1116,6 +1118,42 @@ def stop(conv_id: int) -> dict:
             _guard(lambda: _DEPS.cancel(f'inbox:{chat_id}'), None, 'stop')
         running.cancel()
     return {'ok': True, 'stopped': alive}
+
+
+async def stop_and_wait(conv_id: int, limit_s: float = 10.0) -> None:
+    """Stop the turn running about this customer and let it finish closing (the customer is being erased, so a late
+    answer must not store their words again)."""
+    running = _tasks.get(int(conv_id))
+    if stop(conv_id)['stopped'] and running is not None:
+        await asyncio.wait({running}, timeout=limit_s)
+
+
+def forget_discussion(conv_id: int, metadata: Any) -> list[str]:
+    """Delete the owner's talks with an agent about an erased customer: the one named in the chat's `metadata` and any
+    held with an earlier agent of the same chat. Returns the ids of the deleted conversations."""
+    if _DEPS is None:
+        return []
+    import telegram_core
+
+    named = str(state_of({'metadata': metadata}).get('sid') or '')
+    keys = [
+        key for key in list(telegram_core.SID_MAP) if key.partition('@')[0] == f'inbox:{int(conv_id)}'
+    ]
+    talks = {named, *(telegram_core.SID_MAP.get(key) or '' for key in keys)} - {''}
+    gone = []
+    for sid in sorted(talks):
+        if not _session_ok(sid):
+            continue
+        channel = str((_DEPS.sessions().get_session(sid) or {}).get('channel') or '')
+        if not channel.startswith('inbox@'):
+            continue  # not a talk of this panel: never delete the owner's other chats
+        _DEPS.sessions().delete(sid)
+        gone.append(sid)
+        _guard(lambda sid=sid: _DEPS.drop_session(sid), None, 'drop session')
+    for key in keys:
+        telegram_core.SESSIONS.pop(key, None)
+        telegram_core.forget_sid({'key': key})
+    return gone
 
 
 def _name_session(sid: str, conv: dict) -> None:

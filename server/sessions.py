@@ -23,6 +23,7 @@ import os
 import random
 import re
 import sqlite3
+import sys
 import threading
 import time
 import unicodedata
@@ -283,6 +284,13 @@ def _index_statement(name: str, target: str, where: str, unique: bool = False) -
 # Full-text mirror of message text, kept in step by three triggers.
 _FTS_PUT = "INSERT INTO messages_fts(rowid, content) VALUES (new.id, COALESCE(new.content, ''));"
 _FTS_DROP = 'DELETE FROM messages_fts WHERE rowid = old.id;'
+# The default tokenizer folds only letters with ONE mark: "phạt" becomes "phat" but "điều", "hợp" keep theirs, so
+# typing without marks missed most Vietnamese words. This option (SQLite 3.27) folds them all, đ excepted.
+_FTS_FOLD = 'remove_diacritics 2'
+# Above this size the old index stays: rebuilding it during the start could outlast the 90 seconds the
+# updater waits for a new release, on a slow disk, and the update would be taken back.
+_FTS_REBUILD_MAX = 200 * 1024 * 1024
+_FTS_TABLE = f"CREATE VIRTUAL TABLE messages_fts USING fts5(content, tokenize='unicode61 {_FTS_FOLD}')"
 _FTS_SQL = '\n'.join(
     (
         'CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content);',
@@ -619,6 +627,43 @@ def _fts_safe_query(query: str) -> str:
     return re.sub(r'[():^{}\[\]]', ' ', cleaned).strip()
 
 
+_PLAIN_WORDS = re.compile(r'[\w\u0300-\u036f\s]+')
+_OPERATORS = frozenset(('AND', 'OR', 'NOT', 'NEAR'))
+_D_LETTERS = re.compile('[dđ]')
+_D_SPELLED = 3  # letters d of one word looked up both ways; no Vietnamese word has more
+
+
+def d_spellings(word: str) -> list[str]:
+    """`word` with every d also read as đ and the other way round. The index folds every mark but keeps đ
+    a letter of its own, so "dieu" alone never meets "điều"."""
+    parts = _D_LETTERS.split(word.lower())
+    if not 1 < len(parts) <= _D_SPELLED + 1:
+        return [word]
+    spelled = [parts[0]]
+    for part in parts[1:]:
+        spelled = [head + letter + part for head in spelled for letter in 'dđ']
+    return spelled
+
+
+def _any_spelling(phrase: str) -> str:
+    """MATCH text for one word or quoted phrase in any of its d/đ spellings."""
+    ways = [f'"{way}"' for way in d_spellings(phrase)]
+    return ways[0] if len(ways) == 1 else f'({" OR ".join(ways)})'
+
+
+def _match_query(query: str) -> str:
+    """The MATCH expression for what somebody typed: all words required. A query with signs or operators
+    goes through as typed (`_fts_safe_query`)."""
+    text = unicodedata.normalize('NFC', query or '').strip()
+    quoted = re.fullmatch(r'"([^"]+)"', text)
+    if quoted and _PLAIN_WORDS.fullmatch(quoted.group(1)):
+        return _any_spelling(quoted.group(1))
+    words = text.split()
+    if not _PLAIN_WORDS.fullmatch(text) or _OPERATORS.intersection(words):
+        return _fts_safe_query(query)
+    return ' AND '.join(map(_any_spelling, words))
+
+
 class SessionStore:
     """Thread-safe SQLite conversation store: one writer connection behind a lock, one reader per thread."""
 
@@ -685,9 +730,33 @@ class SessionStore:
         with contextlib.suppress(sqlite3.OperationalError):
             for step in steps:
                 self._conn.execute(step)
+            self._fold_all_marks()
             self._conn.executescript(_FTS_SQL)
             installed = True
         return installed
+
+    def _fold_all_marks(self) -> None:
+        """Give the index the tokenizer of _FTS_TABLE. An older index is rebuilt from the messages, once and in one
+        transaction (about 4 s for 160 MB of chats); when that fails it stays as it was and still searches."""
+        db = self._conn
+        made = "SELECT sql FROM sqlite_master WHERE name = 'messages_fts'"
+        try:
+            if _FTS_FOLD in ((db.execute(made).fetchone() or [''])[0] or ''):
+                return
+            pages = db.execute('PRAGMA page_count').fetchone()[0]
+            if pages * db.execute('PRAGMA page_size').fetchone()[0] > _FTS_REBUILD_MAX:
+                return
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('DROP TABLE IF EXISTS messages_fts')
+            db.execute(_FTS_TABLE)
+            db.execute(
+                'INSERT INTO messages_fts(rowid, content) SELECT id, COALESCE(content, \'\') FROM messages'
+            )
+            db.execute('COMMIT')
+        except sqlite3.Error as exc:
+            print(f'[sessions] search index kept as it was: {exc}', file=sys.stderr)
+            with contextlib.suppress(sqlite3.Error):
+                db.execute('ROLLBACK')
 
     def _table_columns(self, table: str) -> set:
         return {info[1] for info in self._conn.execute(f'PRAGMA table_info({table})').fetchall()}
@@ -2791,9 +2860,10 @@ class SessionStore:
     # ── conversation upkeep ──
 
     def rename(self, session_id: ChatId, title: str) -> None:
+        # updated_at stays, as with pins and the archive: a new name is no activity. It would lift an old chat to
+        # the top of the list and make its brain the one "in use" (brain_gan_nhat).
         self._changed(
-            'UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?',
-            ((title or '').strip()[:120], time.time(), session_id),
+            'UPDATE sessions SET title = ? WHERE id = ?', ((title or '').strip()[:120], session_id)
         )
 
     def delete(self, session_id: ChatId) -> None:
@@ -3069,19 +3139,24 @@ class SessionStore:
             scope_params += names
         else:
             scope += " AND COALESCE(s.channel, '') NOT LIKE 'team:%' AND COALESCE(s.channel, '') NOT LIKE 'teammate:%'"
-        match = _fts_safe_query(text) if self._fts_enabled else ''
+        match = _match_query(text) if self._fts_enabled else ''
         if match:
             try:
                 return self._fts_hits(match, scope, scope_params, limit)
             except sqlite3.OperationalError:
                 pass  # a MATCH that still fails after sanitising falls back to LIKE
-        escaped = text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        words = text.split()
+        needles = [
+            '%' + word.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+            for word in words
+        ]
+        contains = ' AND '.join(["m.content LIKE ? ESCAPE '\\'"] * len(needles))
         result_rows = self._read(
             'SELECT m.session_id, m.role, m.ts, '
             'substr(m.content, max(1, instr(m.content, ?) - 30), 120) AS snippet, '
             f'{self._HIT_FIELDS} FROM messages m JOIN sessions s ON s.id = m.session_id '
-            f"WHERE m.content LIKE ? ESCAPE '\\'{scope} ORDER BY pinned DESC, m.ts DESC LIMIT ?",
-            [text, f'%{escaped}%', *scope_params, limit],
+            f'WHERE {contains}{scope} ORDER BY pinned DESC, m.ts DESC LIMIT ?',
+            [words[0], *needles, *scope_params, limit],
         )
         return [dict(row) for row in result_rows]
 

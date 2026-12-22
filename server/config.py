@@ -5,7 +5,7 @@ channels and the context-saving rollouts, plus the sign-in sessions and API toke
 it. Login is only enforced once a password exists, so a fresh local install runs open.
 """
 
-import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback  # noqa: E401
+import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback, unicodedata  # noqa: E401
 from pathlib import Path
 
 import kept
@@ -1480,13 +1480,36 @@ def clean_password(password) -> str:
     return str(password or '').strip()
 
 
+_TONE_MARKS = '\u0300\u0301\u0303\u0309\u0323'
+
+
+def _typed_forms(text: str) -> list:
+    """The same letters as different keyboards send them. "ậ" may be one character, three, or "â"
+    plus a tone (the "combined Unicode" mode of Vietnamese typing tools); all look identical, so a
+    password set on one device has to work when typed on another."""
+    if text.isascii():
+        return [text]
+    apart = unicodedata.normalize('NFD', text)
+    tone_last = re.sub(
+        f'([{_TONE_MARKS}])([\u0302\u0306\u031b])', r'\2\1', apart
+    )  # the tone comes after the hat, breve or horn
+    tone_apart = ''.join(
+        piece if piece in _TONE_MARKS else unicodedata.normalize('NFC', piece)
+        for piece in re.split(f'([{_TONE_MARKS}])', tone_last)
+        if piece
+    )
+    return [text, unicodedata.normalize('NFC', text), apart, tone_apart]
+
+
 def verify_password(password, cfg=None):
-    """Try the exact text first (older hashes may include a space), then the cleaned form, so a
-    stray space never locks the owner out. Whitespace alone never matches."""
+    """Try the exact text first (older hashes may include a space), then the cleaned form in every
+    way a keyboard may send it (_typed_forms), so neither a stray space nor another device locks
+    the owner out. Whitespace alone never matches."""
     account = (cfg or read_settings()).get('auth', {})
     if not account.get('password_hash') or not clean_password(password):
         return False
-    for candidate in dict.fromkeys((str(password), clean_password(password))):
+    cleaned = clean_password(password)
+    for candidate in dict.fromkeys((str(password), *_typed_forms(cleaned))):
         digest, _ = hash_password(candidate, account.get('salt'))
         if secrets.compare_digest(digest, account['password_hash']):
             return True
@@ -1497,10 +1520,11 @@ def username_matches(typed, cfg=None) -> bool:
     """Usernames are not secrets: case and surrounding spaces do not matter (phones capitalise the
     first letter by themselves, and "Phong" against "phong" must not look like a wrong password)."""
     account = (cfg or read_settings()).get('auth', {}) or {}
-    expected = str(account.get('username') or '').strip().casefold()
-    if not expected:
-        return False
-    return str(typed or '').strip().casefold() == expected
+    def folded(name) -> str:
+        return unicodedata.normalize('NFC', str(name or '').strip().casefold())
+
+    expected = folded(account.get('username'))
+    return bool(expected) and folded(typed) == expected
 
 
 # ---- Two-factor login (TOTP). The maths is in totp.py; this only stores it ----
@@ -1717,7 +1741,8 @@ def _load_sessions():
                 continue
             if session_key != name:
                 _RAW_TOKENS_ON_DISK[0] = True
-            loaded[session_key] = float(stamp)
+            with contextlib.suppress(TypeError, ValueError):  # one bad entry costs one session
+                loaded[session_key] = float(stamp)
         return loaded
     except Exception:
         return {}
@@ -1727,11 +1752,24 @@ SESSIONS = _load_sessions()
 
 
 def _write_owner_only(target: Path, text: str) -> None:
-    """Write `text`, then limit the file to its owner like .secret_key and .hub_token (no-op on
-    Windows). A failed write raises; a failed permission change does not."""
-    target.write_text(text, encoding='utf-8')
-    with contextlib.suppress(Exception):
-        os.chmod(target, 0o600)
+    """Write `text` with only the owner allowed to read it, like .secret_key and .hub_token (no-op on
+    Windows). A failed write raises; a failed permission change does not. The old file stays whole
+    until the new one is complete: a full disk or a power cut used to leave half a session file,
+    which signed every device out."""
+    staging = target.with_name(f'{target.name}.{os.getpid()}.{threading.get_ident()}.tmp')
+    try:
+        staging.write_text(text, encoding='utf-8')
+        with contextlib.suppress(Exception):
+            os.chmod(staging, 0o600)
+        try:
+            os.replace(staging, target)
+        except PermissionError:  # Windows: a virus scanner is reading the old file this instant
+            time.sleep(0.05)
+            os.replace(staging, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            staging.unlink()
+        raise
 
 
 def _save_sessions():
@@ -2002,10 +2040,17 @@ TOKEN_SCOPE_CHAT = ('/chat', '/version', '/health', '/sessions')
 # outside AI: the same reach naota_chat_note has, with no chat turn and no reading.
 TOKEN_SCOPE_SYNC = ('/chat/external',)
 TOKEN_SCOPES = ('full', 'chat', 'sync')
+# Held from reading the token file to writing it back. Every request made with a token rewrites the
+# file (last_used_at), so two at once used to read it half written and save it without some tokens.
+_TOKENS_LOCK = threading.RLock()
+
+
+class UnknownTokenScope(ValueError):
+    """A token was asked for with a scope that does not exist."""
 
 
 def _load_tokens():
-    with contextlib.suppress(Exception):
+    with _TOKENS_LOCK, contextlib.suppress(Exception):
         if _TOKENS_PATH.exists():
             stored = json.loads(_TOKENS_PATH.read_text(encoding='utf-8'))
             if isinstance(stored, list):
@@ -2014,9 +2059,14 @@ def _load_tokens():
 
 
 def _save_tokens(items):
+    """Replace the token file whole, so a crash half way leaves the previous list."""
+    staging = _staging_name(_TOKENS_PATH)
     try:
-        _write_owner_only(_TOKENS_PATH, json.dumps(items, ensure_ascii=False, indent=2))
+        _write_owner_only(staging, json.dumps(items, ensure_ascii=False, indent=2))
+        os.replace(staging, _TOKENS_PATH)
     except Exception as exc:
+        with contextlib.suppress(OSError):
+            staging.unlink()
         _warn(f'[auth] không ghi được token: {exc}')
 
 
@@ -2029,19 +2079,26 @@ def _without_hash(entry: dict) -> dict:
 
 
 def create_api_token(name: str, scope: str = 'full') -> dict:
-    """Mint a token. The raw value is returned this one time; the disk only ever holds its hash."""
+    """Mint a token. The raw value is returned this one time; the disk only ever holds its hash.
+
+    A scope that does not exist raises UnknownTokenScope: a mistyped "chat" used to come back as a
+    token that reaches everything."""
+    scope = str(scope)
+    if scope not in TOKEN_SCOPES:
+        raise UnknownTokenScope(scope)
     raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
     label = str(name or '').strip() or 'không tên'
     entry = {
         'id': 'tok_' + secrets.token_hex(6),
         'name': label[:60],
-        'scope': str(scope) if str(scope) in TOKEN_SCOPES else 'full',
+        'scope': scope,
         'hash': _digest_token(raw),
         'prefix': raw[:12],
         'created_at': time.time(),
         'last_used_at': 0.0,
     }
-    _save_tokens([*_load_tokens(), entry])
+    with _TOKENS_LOCK:
+        _save_tokens([*_load_tokens(), entry])
     return {**_without_hash(entry), 'token': raw}
 
 
@@ -2051,16 +2108,19 @@ def list_api_tokens():
 
 
 def revoke_api_token(token_id: str) -> bool:
-    every = _load_tokens()
     target = str(token_id or '')
-    remaining = [entry for entry in every if entry.get('id') != target]
-    if len(remaining) == len(every):
-        return False
-    _save_tokens(remaining)
+    with _TOKENS_LOCK:
+        every = _load_tokens()
+        remaining = [entry for entry in every if entry.get('id') != target]
+        if len(remaining) == len(every):
+            return False
+        _save_tokens(remaining)
     return True
 
 
-def _scope_allows(scope: str, path) -> bool:
+def _scope_allows(scope, path) -> bool:
+    """Whether `scope` reaches `path`. Only `full` reaches everything; a scope this version does not
+    know (written by a newer one, or by hand) reaches nothing."""
     if scope == 'sync':
         return str(path) in TOKEN_SCOPE_SYNC
     if scope == 'chat' and path:
@@ -2070,7 +2130,7 @@ def _scope_allows(scope: str, path) -> bool:
         return any(
             wanted == allowed or wanted.startswith(allowed + '/') for allowed in TOKEN_SCOPE_CHAT
         )
-    return True
+    return scope in ('full', 'chat')
 
 
 def verify_api_token(raw: str, path: str = ''):
@@ -2086,10 +2146,15 @@ def verify_api_token(raw: str, path: str = ''):
     for entry in _load_tokens():
         if not secrets.compare_digest(str(entry.get('hash') or ''), digest):
             continue
-        if not _scope_allows(str(entry.get('scope')), path):
+        # No scope field at all: a token from before scopes existed, when every token was full.
+        if not _scope_allows(entry.get('scope', 'full'), path):
             return None
         entry['last_used_at'] = time.time()
-        _save_tokens(_with_last_use(entry))
+        with _TOKENS_LOCK:
+            every = _with_last_use(entry)
+            # Nothing read back (file locked or damaged): saving now would erase every token.
+            if every:
+                _save_tokens(every)
         return _without_hash(entry)
     return None
 

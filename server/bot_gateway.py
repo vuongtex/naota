@@ -39,13 +39,13 @@ _KIND_LABELS = (
             r'^(bash|shell|command_execution|local_shell_call|run_shell_command|'
             r'run_terminal_command|run_command|exec)$'
         ),
-        'Chạy lệnh',
+        ('Chạy lệnh', 'Run a command'),
     ),
     (
         re.compile(r'^(websearch|web_search|web_search_call|google_search|search_web)$'),
-        'Tìm trên web',
+        ('Tìm trên web', 'Search the web'),
     ),
-    (re.compile(r'^(webfetch|web_fetch|read_url_content|fetch_url)$'), 'Đọc web'),
+    (re.compile(r'^(webfetch|web_fetch|read_url_content|fetch_url)$'), ('Đọc web', 'Read the web')),
 )
 
 # A whole command line rather than a name: it has whitespace or starts like a path.
@@ -67,9 +67,9 @@ def nhan_ngan(ten: Any) -> str:
     lowered = name.lower()
     label = next((text for pattern, text in _KIND_LABELS if pattern.match(lowered)), None)
     if label:
-        return label
+        return localefmt.chu(*label)
     if _LOOKS_LIKE_COMMAND.search(name):
-        return 'Chạy lệnh'
+        return localefmt.chu('Chạy lệnh', 'Run a command')
     if len(name) > LABEL_MAX_CHARS:
         return name[: LABEL_MAX_CHARS - 1] + '…'
     return name
@@ -128,7 +128,7 @@ def dong_vet(tools: list, giay: float) -> str:
     data), or plainly that it answered without any, which tells the reader how far to trust it."""
     took = _elapsed_label(max(0.0, float(giay)))
     if not tools:
-        return f'✓ Trả lời trực tiếp · {took}'
+        return localefmt.chu(f'✓ Trả lời trực tiếp · {took}', f'✓ Answered directly · {took}')
     shown = list(tools)[:TRAIL_MAX_NAMES]
     hidden = len(tools) - len(shown)
     more = f' +{hidden}' if hidden > 0 else ''
@@ -378,7 +378,7 @@ class HangLuot:
         result = await self.command_fn('stop', '', chat, meta) if self.command_fn else None
         # A human-mode bot has no stock line ("⏹ Đã dừng." sounds like a machine); its own
         # command_fn may still word one.
-        fallback = '' if self.giau_trang_thai else '⏹ Đã dừng.'
+        fallback = '' if self.giau_trang_thai else localefmt.chu('⏹ Đã dừng.', '⏹ Stopped.')
         await self._send(client, chat, (result or {}).get('reply', fallback))
 
     async def _precheck_blocked(self, client: Any, chat: Any, text: str, meta: Meta) -> bool:

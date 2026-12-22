@@ -1604,6 +1604,13 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
             return
     meta = _workflow_meta(source_file)
     steps = meta.get('steps', []) or []
+    if not steps:
+        # Used to end as done with an empty result, as if the work had been carried out.
+        title = meta.get('name', slug)
+        yield {'type': 'error', 'needs_input': True, 'content': localefmt.chu(
+            f"Quy trình '{title}' chưa có bước nào nên chưa chạy gì. Thêm bước ở trang Cộng sự rồi chạy lại.",
+            f"The workflow '{title}' has no step yet, so nothing ran. Add a step in Studio, then run it again.")}
+        return
     _prepare_vault_skills(str(host._brain_root(brain)))
     make_engine, agent_prompt, log_run, learn = host._workflow_agent_helpers(brain, tools, mode)
     yield {'type': 'start', 'workflow': meta.get('name', slug), 'steps': len(steps)}
@@ -1616,10 +1623,13 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
 
         agent_slug = step.get('agent', '')
         verify_slug = (step.get('verify_agent') or '').strip()
-        retry_budget = int(step.get('max_retries', 1) or 0)
+        try:
+            retry_budget = int(step.get('max_retries', 1) or 0)
+        except (TypeError, ValueError):
+            retry_budget = 1  # not a number in the file: the usual one more try
         extra_tools = workflow_graph.step_tools(step)
         agent_name, system_text, model, provider = agent_prompt(agent_slug, 'workflow')
-        task_text = step.get('task', '').replace('{{input}}', input or '').replace('{{prev}}', handed_on or '')
+        task_text = workflow_runtime.fill_task(step.get('task'), input, handed_on)
         # The slug rides along so run history can tie the step to its agent.
         opening = event('step_start', agent=agent_name)
         opening.update({"agent_slug": agent_slug, "task": task_text})

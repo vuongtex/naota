@@ -25,6 +25,7 @@ import time
 import uuid
 from typing import Any, List, Optional
 
+import store_guard
 from config import STATE_DIR
 
 STORE = STATE_DIR / 'notify_policy.json'
@@ -140,13 +141,10 @@ def _empty_state() -> dict:
 def _read_state() -> dict:
     """The stored policy, repaired: any section missing or of the wrong type starts empty."""
     try:
-        stored = json.loads(STORE.read_text(encoding='utf-8'))
-    except OSError:
-        return _empty_state()
-    except ValueError as exc:
-        print(f'[notify policy] broken {STORE.name}: {exc}', file=sys.stderr)
-        return _empty_state()
-    if not isinstance(stored, dict):
+        stored = store_guard.read_json(STORE)
+    except store_guard.StoreLocked:
+        return store_guard.Held(_empty_state())  # `_write_state` refuses it
+    if stored is None:
         return _empty_state()
     for section, empty in _empty_state().items():
         if not isinstance(stored.get(section), type(empty)):
@@ -156,6 +154,7 @@ def _read_state() -> dict:
 
 def _write_state(state: dict) -> None:
     try:
+        store_guard.refuse_held(STORE, state)
         STORE.parent.mkdir(parents=True, exist_ok=True)
         staging = STORE.with_suffix('.json.tmp')
         staging.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')

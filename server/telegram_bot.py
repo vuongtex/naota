@@ -30,6 +30,7 @@ import contextlib
 import re
 import sys
 import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import httpx
@@ -38,8 +39,9 @@ import bot_split
 import inbound_media
 import stt
 import localefmt
+import telegram_pending
 import voice_note
-from bot_gateway import HangLuot, dong_vet, ten_tool, trace_wanted
+from bot_gateway import HangLuot, _sender, dong_vet, ten_tool, trace_wanted
 
 
 def parse_chat_ids(raw) -> list[str]:
@@ -102,6 +104,10 @@ MAX_VIDEO_MB = 50  # sendVideo ceiling
 MAX_DOWNLOAD_MB = 20  # a bot may only download files up to this size
 # One message's worth of characters, leaving headroom for MarkdownV2 escaping.
 MAX_CHUNK = bot_split.CHANNELS['telegram'].max_len
+UPDATES_PER_POLL = 100  # most updates one getUpdates returns
+# A message that waited longer than this for the server to come back is filed in the inbox, not answered.
+LATE_REPLY_S = 3600
+_QUIET_WAIT = object()  # marks updates gathered by an open quiet wait (see TelegramBot._in_hand)
 ALBUM_WAIT = 1.5  # seconds of quiet before the parts of an album are answered together
 RETRIES_ON_429 = 2  # how often one call sits out Telegram's flood limit before giving up
 LONGEST_429_WAIT_S = 30  # cap on a single `retry_after`, so one call never stalls for minutes
@@ -418,6 +424,13 @@ class TelegramBot(HangLuot):
         self.status, self.last_error = 'off', ''
         self.offset = 0
         self._task, self._stop = None, False
+        # Customer bots only (`keep_updates`): received updates are kept until their turn ended, so a
+        # restart loses none. `_in_hand` says what each one waits for: update id -> (chat, sender),
+        # (chat, _QUIET_WAIT) or ('album', group id).
+        self.pending = None
+        self._in_hand = {}
+        self._catching_up = False
+        self._telegram_now = 0.0
         # Turns: each chat runs at most one at a time (chat id -> asyncio.Task), while different
         # chats proceed in parallel. Text that arrives during a busy turn waits in `_cho`
         # (chat id -> {"texts": [str], "meta": dict}) and joins the next turn; in owner mode the
@@ -781,6 +794,8 @@ class TelegramBot(HangLuot):
             if message.get('is_topic_message')
             else None,
         }
+        if message.get('_updates'):
+            meta['_updates'] = list(message['_updates'])
         if message.get('_video_path'):
             meta['video_path'] = message['_video_path']
         # The text being replied to: staff answering the bot's question name its request code
@@ -1042,14 +1057,20 @@ class TelegramBot(HangLuot):
                 return await self._save_video(client, message, video, with_caption)
             return other_text(message)
 
+        media_kind = 'image' if kind == 'ảnh' else 'file'
+        en_kind = 'an image' if media_kind == 'image' else 'a file'
         size = wanted.get('file_size') or 0
         if size and size > MAX_DOWNLOAD_MB * MB:
             return with_caption(
-                f"[Người dùng gửi {kind} '{name}' ({size // MB}MB) nhưng "
-                f'Telegram bot chỉ cho tải file dưới {MAX_DOWNLOAD_MB}MB - không tải về được. '
-                'Hãy báo user và gợi ý cách gửi khác.]'
+                localefmt.chu(
+                    f"[Người dùng gửi {kind} '{name}' ({size // MB}MB) nhưng "
+                    f'Telegram bot chỉ cho tải file dưới {MAX_DOWNLOAD_MB}MB - không tải về được. '
+                    'Hãy báo user và gợi ý cách gửi khác.]',
+                    f"[The user sent {en_kind} '{name}' ({size // MB}MB) but a Telegram bot can only "
+                    f'download files under {MAX_DOWNLOAD_MB}MB, so it was not received. Tell the user '
+                    'and suggest another way to send it.]',
+                )
             )
-        media_kind = 'image' if sizes else 'file'
         try:
             data = await self._fetch(client, wanted.get('file_id'))
             if data is None:
@@ -1058,7 +1079,10 @@ class TelegramBot(HangLuot):
             target = self._free_name(self._inbox_for(message), name)
             target.write_bytes(data)
             return with_caption(
-                f'[Người dùng gửi {kind} qua Telegram, gateway đã tải về: {target}]'
+                localefmt.chu(
+                    f'[Người dùng gửi {kind} qua Telegram, gateway đã tải về: {target}]',
+                    f'[The user sent {en_kind} on Telegram, downloaded to: {target}]',
+                )
             )
         except Exception as exc:
             inbound_media.log_failure('telegram', media_kind, exc)
@@ -1084,9 +1108,14 @@ class TelegramBot(HangLuot):
         size = media.get('file_size') or 0
         if size and size > MAX_DOWNLOAD_MB * MB:
             return with_caption(
-                f'[Người dùng gửi video ({size // MB}MB) nhưng Telegram bot chỉ cho tải file '
-                f'dưới {MAX_DOWNLOAD_MB}MB, Naota không xem được. Hãy nhờ người dùng gửi đoạn ngắn '
-                'hơn hoặc tả lại bằng chữ.]'
+                localefmt.chu(
+                    f'[Người dùng gửi video ({size // MB}MB) nhưng Telegram bot chỉ cho tải file '
+                    f'dưới {MAX_DOWNLOAD_MB}MB, Naota không xem được. Hãy nhờ người dùng gửi đoạn '
+                    'ngắn hơn hoặc tả lại bằng chữ.]',
+                    f'[The user sent a video ({size // MB}MB) but a Telegram bot can only download files '
+                    f'under {MAX_DOWNLOAD_MB}MB, so Naota cannot watch it. Ask for a shorter clip or a '
+                    'description in words.]',
+                )
             )
         data, problem = await self._tai_ve_ram(client, media.get('file_id'))
         if problem:
@@ -1095,8 +1124,17 @@ class TelegramBot(HangLuot):
         await asyncio.to_thread(target.write_bytes, data)  # up to 20MB, keep it off the event loop
         msg['_video_path'] = str(target)
         if self.giau_trang_thai:
-            return with_caption('[Người dùng gửi một video qua Telegram]')
-        return with_caption(f'[Người dùng gửi video qua Telegram, gateway đã tải về: {target}]')
+            return with_caption(
+                localefmt.chu(
+                    '[Người dùng gửi một video qua Telegram]', '[The user sent a video on Telegram]'
+                )
+            )
+        return with_caption(
+            localefmt.chu(
+                f'[Người dùng gửi video qua Telegram, gateway đã tải về: {target}]',
+                f'[The user sent a video on Telegram, downloaded to: {target}]',
+            )
+        )
 
     async def _handle_turn(self, client, chat, text, meta=None):
         meta_in = meta or {}
@@ -1119,7 +1157,8 @@ class TelegramBot(HangLuot):
         if quiet_status:
             typing_task = asyncio.create_task(self._keep_typing(client, chat, thread))
         else:
-            status_id = await self._send_status(client, chat, '🤔 Naota đang xử lý…', thread, quote)
+            working = localefmt.chu('🤔 Naota đang xử lý…', '🤔 Naota is working on it…')
+            status_id = await self._send_status(client, chat, working, thread, quote)
         started = time.monotonic()
         tools_used = []  # tool names of this turn, in order, no repeats
         # Earliest monotonic time the status line may be edited again. Telegram rate-limits
@@ -1141,7 +1180,7 @@ class TelegramBot(HangLuot):
             await self._typing(client, chat, thread)
             # Show the short label for a tool, never the raw string an engine sent (Codex once
             # sent a multi-line shell command as the "name").
-            shown = f'⚙ {tool}…' if tool else (update or 'Đang xử lý…')
+            shown = f'⚙ {tool}…' if tool else (update or localefmt.chu('Đang xử lý…', 'Working…'))
             await self._update_status(client, chat, status_id, '⏳ ' + shown)
 
         try:
@@ -1149,7 +1188,9 @@ class TelegramBot(HangLuot):
             if reply is _TURN_STOPPED:
                 # The status line says the turn was cut rather than vanishing. /stop posts its
                 # own reply, so nothing more goes out from here.
-                await self._update_status(client, chat, status_id, '⏹ Đã dừng.')
+                await self._update_status(
+                    client, chat, status_id, localefmt.chu('⏹ Đã dừng.', '⏹ Stopped.')
+                )
                 return
             reply, files, buttons, deliberate_silence = _unpack_reply(reply)
             # Freeze the status as the trail and leave it. The answer follows as a new message,
@@ -1184,21 +1225,146 @@ class TelegramBot(HangLuot):
                     continue
                 print(f'[telegram file send] {file_path}: {err}', file=sys.stderr)
                 if not self.giau_trang_thai:
-                    notice = f'⚠ Không gửi được file {Path(str(file_path)).name}: {err}'
+                    file_name = Path(str(file_path)).name
+                    notice = localefmt.chu(
+                        f'⚠ Không gửi được file {file_name}: {err}',
+                        f'⚠ Could not send the file {file_name}: {err}',
+                    )
                     await self._send(client, chat, notice, **where)
         finally:
             if typing_task:
                 typing_task.cancel()
 
-    async def _prepare_polling(self, client):
-        """Skip the backlog, clear any webhook, learn who we are and publish the menu."""
+    # ---- Updates kept until they are dealt with (customer bots, telegram_pending.py) ----
+    def keep_updates(self, account_id):
+        """Lose no customer message to a restart: keep every update until its turn ended, and read
+        what arrived while the server was down instead of skipping it."""
+        self.pending = telegram_pending.PendingUpdates(self.token, account_id)
+
+    def _keep_in_hand(self, meta, key):
+        for update_id in (meta or {}).get('_updates') or ():
+            self._in_hand[update_id] = key
+
+    def _let_go(self, key):
+        """Take out of `_in_hand` every update waiting for `key` and return their ids."""
+        ids = [update_id for update_id, waits_for in self._in_hand.items() if waits_for == key]
+        for update_id in ids:
+            del self._in_hand[update_id]
+        return ids
+
+    async def _while_busy(self, client, chat, text, meta):
+        gathering = self._quiet_waits.get(chat) is not None
+        self._keep_in_hand(meta, (chat, _QUIET_WAIT if gathering else _sender(meta)))
+        await super()._while_busy(client, chat, text, meta)
+
+    def _start_quiet_wait(self, client, chat, text, meta, wait):
+        self._keep_in_hand(meta, (chat, _QUIET_WAIT))
+        super()._start_quiet_wait(client, chat, text, meta, wait)
+
+    async def _stop_chat(self, client, chat, meta):
+        if self.pending:
+            for key in {waits_for for waits_for in self._in_hand.values() if waits_for[0] == chat}:
+                self.pending.release(self._let_go(key))
+        await super()._stop_chat(client, chat, meta)
+
+    def _turn(self, client, chat, text, meta=None):
+        # Not async: the updates are marked while the turn is being queued, not once it runs.
+        if not self.pending:
+            return super()._turn(client, chat, text, meta)
+        self._keep_in_hand(meta, (chat, _sender(meta)))
+        return self._kept_turn(client, chat, text, meta)
+
+    async def _kept_turn(self, client, chat, text, meta):
+        ids = self._let_go((chat, _QUIET_WAIT)) + self._let_go((chat, _sender(meta)))
+        clean = {key: value for key, value in (meta or {}).items() if key != '_updates'}
+        self.pending.begin(ids)
+        try:
+            return await super()._turn(client, chat, text, clean)
+        finally:
+            if not self._stop:  # stopped by a restart: the next poller decides what is left to do
+                self.pending.release(ids)
+
+    async def _receive(self, client, update):
+        """One update from Telegram, or one kept from before a restart."""
+        if not self.pending:
+            self.offset = update['update_id'] + 1
+            await self._take_update(client, update)
+            return
+        update_id = update['update_id']
+        if self._catching_up and self.pending.known(update):
+            self.offset = update_id + 1  # handled right before the restart, never acknowledged
+            return
+        self.pending.hold(update)
+        self.offset = update_id + 1
+        await self._hand_over(client, update)
+
+    async def _hand_over(self, client, update, waited=None):
+        """Route one kept update. `waited`: seconds it lay here since before a restart, None when it
+        just came from Telegram."""
+        update_id = update['update_id']
+        for kind in ('message', 'edited_message'):
+            if update.get(kind):
+                extra = {'_updates': [update_id]}
+                sent_at = float(update[kind].get('edit_date') or update[kind].get('date') or 0)
+                if self._catching_up and sent_at:
+                    if waited is None:
+                        waited = (self._telegram_now or time.time()) - sent_at
+                    extra.update(_sent_at=sent_at, _late=waited > LATE_REPLY_S)
+                update = dict(update, **{kind: dict(update[kind], **extra)})
+        try:
+            await self._take_update(client, update)
+        except Exception:
+            self._in_hand.pop(update_id, None)
+            self.pending.release([update_id])
+            raise
+        if update_id not in self._in_hand:  # a command, a blocked message, a service notice
+            self.pending.release([update_id])
+        # Let the quiet wait open, so the next message of the same batch joins it and gets one answer.
+        await asyncio.sleep(0)
+
+    async def _pick_up_left_overs(self, client):
+        """After a restart: messages received before it whose turn never got to run."""
+        self._in_hand.clear()
+        self._catching_up = True
+        for update, kept_at in self.pending.left_over():
+            try:
+                await self._hand_over(client, update, max(0.0, time.time() - kept_at))
+            except Exception as exc:
+                print(f'[telegram left over] {type(exc).__name__}: {exc}', file=sys.stderr)
+
+    def _note_clock(self, response):
+        """Telegram's own time, so a wrong server clock does not make a fresh message look late."""
+        self._telegram_now = 0.0
         with contextlib.suppress(Exception):
-            response = await client.get(
-                self._url('getUpdates'), params={'offset': -1, 'timeout': 0}
-            )
-            backlog = response.json().get('result', [])
-            if backlog:
-                self.offset = backlog[-1]['update_id'] + 1
+            stamp = parsedate_to_datetime(str(response.headers['date']))
+            self._telegram_now = stamp.timestamp()
+
+    async def _file_late_message(self, text, meta):
+        """A message that waited longer than LATE_REPLY_S for the server to come back: it goes to the
+        inbox for the owner, and the bot does not answer out of the blue (same rule as Messenger)."""
+        if text.startswith('/'):
+            return
+        verdict = self.precheck_fn(text, meta) if self.precheck_fn else None
+        if verdict is None:
+            await self.answer_fn(text, dict(meta, log_only=True), None)
+
+    async def _pass_on(self, client, chat, text, message):
+        meta = self._build_meta(message)
+        if message.get('_sent_at'):
+            meta['sent_at'] = message['_sent_at']
+        if message.get('_late'):
+            meta.pop('_updates', None)
+            await self._file_late_message(text, meta)
+            return
+        await self._dispatch(client, chat, text, meta)
+
+    async def _prepare_polling(self, client):
+        """Skip the backlog, clear any webhook, learn who we are and publish the menu. A bot that keeps
+        its updates reads the backlog instead."""
+        if self.pending:
+            self.offset = self.pending.offset()
+        else:
+            await self._skip_backlog(client)
         try:
             # With a webhook set getUpdates answers 409, so remove it first (harmless if none).
             await client.post(self._url('deleteWebhook'))
@@ -1209,6 +1375,15 @@ class TelegramBot(HangLuot):
         audience = ','.join(self.chat_ids) or 'mọi người'
         print(f'[telegram] bot started (chat_id={audience})', file=sys.stderr)
         self.status = 'polling'
+
+    async def _skip_backlog(self, client):
+        with contextlib.suppress(Exception):
+            response = await client.get(
+                self._url('getUpdates'), params={'offset': -1, 'timeout': 0}
+            )
+            backlog = response.json().get('result', [])
+            if backlog:
+                self.offset = backlog[-1]['update_id'] + 1
 
     async def _poll_failed(self, answer):
         """Record a getUpdates refusal and wait before the next try."""
@@ -1234,6 +1409,8 @@ class TelegramBot(HangLuot):
     async def _loop(self):
         async with httpx.AsyncClient(timeout=40.0) as client:
             await self._prepare_polling(client)
+            if self.pending:
+                await self._pick_up_left_overs(client)
             while not self._stop:
                 try:
                     response = await client.get(
@@ -1250,9 +1427,13 @@ class TelegramBot(HangLuot):
                     # thinks of restarting it.
                     if not self.bot_id and time.monotonic() - self._identity_checked_at > 60:
                         await self._hoi_danh_tinh(client, attempts=1)
-                    for update in answer.get('result', []):
-                        self.offset = update['update_id'] + 1
-                        await self._take_update(client, update)
+                    updates = answer.get('result', [])
+                    if self._catching_up:
+                        self._note_clock(response)
+                    for update in updates:
+                        await self._receive(client, update)
+                    if len(updates) < UPDATES_PER_POLL:
+                        self._catching_up = False
                 except Exception as exc:
                     print(f'[telegram loop] {type(exc).__name__}: {exc}', file=sys.stderr)
                     await asyncio.sleep(5)
@@ -1275,7 +1456,14 @@ class TelegramBot(HangLuot):
         await self._bao_su_kien(message)
         allowed = not self.chat_ids or chat in self.chat_ids
         if not allowed:
-            await self._send(client, chat, 'Bạn không có quyền dùng bot Naota này.')
+            await self._send(
+                client,
+                chat,
+                localefmt.chu(
+                    'Bạn không có quyền dùng bot Naota này.',
+                    'You are not allowed to use this Naota bot.',
+                ),
+            )
             return
         if message.get('is_topic_message') and message.get('message_thread_id'):
             self._topic[chat] = message['message_thread_id']
@@ -1299,7 +1487,7 @@ class TelegramBot(HangLuot):
                 if extra:
                     body = f'{body}\n{extra}'
         if body:
-            await self._dispatch(client, chat, body, self._build_meta(message))
+            await self._pass_on(client, chat, body, message)
 
     # ---- Albums: photos sent together arrive as separate messages ----
     def _album_add(self, client, chat, message):
@@ -1309,6 +1497,7 @@ class TelegramBot(HangLuot):
             self._albums[group_id] = {'msgs': [], 'task': None}
         album = self._albums[group_id]
         album['msgs'].append(message)
+        self._keep_in_hand(message, ('album', group_id))
         waiting = album['task']
         if waiting is not None and not waiting.done():
             waiting.cancel()
@@ -1327,7 +1516,8 @@ class TelegramBot(HangLuot):
             print(f'[telegram turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
             if self.giau_trang_thai:
                 return _im_khi_hong()
-            return f'⚠ Lỗi: {type(exc).__name__}: {exc}'
+            problem = f'{type(exc).__name__}: {exc}'
+            return localefmt.chu(f'⚠ Lỗi: {problem}', f'⚠ Error: {problem}')
 
     async def _flush_album(self, client, chat, group_id):
         """ALBUM_WAIT seconds after the latest part, answer the whole album as ONE turn: every
@@ -1356,9 +1546,12 @@ class TelegramBot(HangLuot):
             else:
                 text = f'{ingested}\n{caption}'.strip() if caption else ingested.strip()
             if text:
-                await self._dispatch(client, chat, text, self._build_meta(lead))
+                all_updates = [one for part in parts for one in part.get('_updates') or ()]
+                await self._pass_on(client, chat, text, dict(lead, _updates=all_updates))
         except Exception as exc:
             print(f'[telegram album] {type(exc).__name__}: {exc}', file=sys.stderr)
+        if self.pending:
+            self.pending.release(self._let_go(('album', group_id)))  # those no turn took over
 
     async def _answer_tap(self, client, tap_id, notice):
         await client.post(
@@ -1373,7 +1566,9 @@ class TelegramBot(HangLuot):
         chat = str((message.get('chat') or {}).get('id', ''))
         if self.chat_ids and chat not in self.chat_ids:
             with contextlib.suppress(Exception):
-                await self._answer_tap(client, tap_id, 'Không có quyền')
+                await self._answer_tap(
+                    client, tap_id, localefmt.chu('Không có quyền', 'Not allowed')
+                )
             return
         outcome = await self.callback_fn(tap.get('data') or '', chat) if self.callback_fn else None
         # Always acknowledge so Telegram stops the spinner; an alert shows as a toast.

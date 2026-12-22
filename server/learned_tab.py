@@ -376,6 +376,15 @@ def _inbox_card_ok(provider_id):
     return provider_id in host.AGENT_PROVIDERS and host._provider_def(provider_id) is not None
 
 
+def _inbox_drop_session(session_id):
+    """The same clean-up as deleting a chat by hand. Called from a worker thread (customer_rights)."""
+    import warm_pool
+    from routes import chat_sessions
+
+    warm_pool.POOL.forget(session_id)
+    asyncio.run(chat_sessions._drop_session_side_state(session_id))
+
+
 def inbox_chat_deps():
     """"Bàn với Agent" in the inbox (inbox_agent_chat.py): one owner conversation per customer
     chat with that bot's agent, answered as an owner turn on the "inbox" channel."""
@@ -393,4 +402,5 @@ def inbox_chat_deps():
         cancel=_inbox_cancel,
         agent_mode=host._inbox_agent_mode,
         provider_ok=_inbox_card_ok,
+        drop_session=_inbox_drop_session,
     )

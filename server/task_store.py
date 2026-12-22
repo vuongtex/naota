@@ -18,6 +18,7 @@ from typing import Any, Iterable, Iterator
 from unicodedata import category as char_category, normalize as unicode_normalize
 from uuid import uuid4
 
+import store_guard
 import team_migration
 
 # One job, run or event as handed to callers: a plain dict decoded from its row.
@@ -351,6 +352,9 @@ class TaskStore:
         team_migration.snapshot_once(self.path, 'tasks', 'lane')
         team_migration.snapshot_once(self.path, 'tasks', 'acceptance_ready', suffix=_PRE_ACCEPTANCE)
         self.quality_prepare = self.quality_prepare_task = None
+        # Brains whose old kanban.json is waiting to be imported (it could not be opened yet); their
+        # mirror must not be written, or it would replace that file.
+        self.import_pending: set[str] = set()
         self._lock = RLock()
         connection = sqlite3.connect(str(self.path), check_same_thread=False)
         connection.row_factory = sqlite3.Row
@@ -1560,8 +1564,8 @@ class TaskStore:
             db.commit()
 
     def move(self, task_id: str, status: str, reason: str = 'operator') -> bool:
-        if status not in VALID_STATUS:
-            return False
+        if status not in VALID_STATUS or status == 'running':
+            return False  # only `claim` makes a job running, together with its worker and lease
         # A manual move also drops any parking time: the owner wants it NOW, even while Naota waits for a
         # plan's limit to reset.
         sql = f'UPDATE tasks SET status=?, {_NO_BLOCK}, {_RELEASE}, not_before=0, updated_at=? WHERE id=?'
@@ -2209,17 +2213,19 @@ class TaskStore:
     # ---- legacy import ----
 
     def import_legacy(self, brain_root: str, json_path: Path) -> int:
-        """Import an old JSON board once, keeping ids and finished states."""
+        """Import an old JSON board once, keeping ids and finished states. A damaged file is set
+        aside; one that cannot be opened now is tried again on the next call."""
         marker = f'legacy-json:{Path(json_path).resolve()}'
         with self._locked():
             if self._migrated(marker):
                 return 0
-        legacy: dict = {}
-        # An unreadable or malformed file imports as an empty board.
-        with contextlib.suppress(Exception):
-            if json_path.is_file():
-                parsed = json_loads(json_path.read_text(encoding='utf-8'))
-                legacy = parsed if isinstance(parsed, dict) else {}
+        try:
+            legacy: dict = store_guard.read_json(json_path) or {}
+        except store_guard.StoreLocked:
+            self.import_pending.add(brain_root)
+            self.ensure_board(brain_root, 'off')
+            return 0
+        self.import_pending.discard(brain_root)
         mode = str(legacy.get('orchestration') or 'off')
         self.ensure_board(brain_root, mode)
         old_jobs = legacy.get('tasks', [])

@@ -232,7 +232,7 @@ check(
     'CANARY: POST /skills đọc frontmatter cũ trước khi ghi đè',
     '_read_md(skill_md)' in save_handler,
 )
-check('CANARY: POST /skills giữ lại khoá bản dịch', 'la_khoa_ngon_ngu' in save_handler)
+# That every key it does not show survives the save: test_capability_files_kept.py.
 
 shutil.rmtree(brain, ignore_errors=True)
 

@@ -2844,6 +2844,7 @@ def record_customer_message(cfg: BotRecord, meta: Optional[TurnMeta], text: str)
         metadata={'username': handle},
         conversation_metadata=turn.get('conversation_metadata')
         or {},  # e.g. the post a comment sits under
+        created_at=turn.get('sent_at'),  # set only on a message picked up after a restart
     )
     conversations.ghi_su_kien(event)
 
@@ -4581,10 +4582,23 @@ def staff_request_failed(cfg: BotRecord, req: dict, error: str) -> bool:
 
 
 async def relay_staff_answer(req: dict) -> dict:
+    """`_relay_staff_answer`, marking in the request how far it got (`staff_requests.resume_unfinished`)."""
+    request_id = int((req or {}).get('id') or 0)
+    staff_requests._RELAYING.add(request_id)
+    try:
+        result = await _relay_staff_answer(req)
+        staff_requests.set_relay(request_id, staff_requests.RELAY_DONE)
+        return result
+    finally:
+        staff_requests._RELAYING.discard(request_id)
+
+
+async def _relay_staff_answer(req: dict) -> dict:
     """Pass the staff's answer to a claimed request on to the customer, in the bot's own voice.
 
     A bot turn runs in the customer's chat with the answer as context (`_staff_answer`); the reply goes out via
-    the channel's transport and into the inbox. A chat taken over or set to drafts gets a draft instead. Any
+    the channel's transport and into the inbox. A chat taken over or set to drafts gets a draft instead, and so
+    does a reply quoting a price nobody gave (price_check.py). The AI disclosure applies as on a live reply. Any
     failure rings the owner with the staff answer. Returns `{'ok', 'sent', 'draft', 'error'}`."""
     result = {'ok': False, 'sent': False, 'draft': False, 'error': ''}
     bot_id = str((req or {}).get('bot_id') or '')
@@ -4622,6 +4636,7 @@ async def relay_staff_answer(req: dict) -> dict:
         cfg['_customer_profile'] = customer_profile(cfg, meta)
     except Exception:  # noqa: BLE001 - context is a bonus
         pass
+    started = time.time()
     try:
         answered = await _deps['answer'](_STAFF_ANSWER_TURN, meta, None, channel=channel, bot=cfg)
     except Exception as e:  # noqa: BLE001
@@ -4635,8 +4650,30 @@ async def relay_staff_answer(req: dict) -> dict:
         reply = bot_reaction.pick(reply)[0].strip()
     if not reply or is_silent_answer(reply):
         return fail(localefmt.chu('bot không viết câu trả lời', 'the bot wrote no reply'))
-    joined = bot_split.joined(reply)
     chat = meta['chat_id']
+    conversation = conversations.conversation_id_of(channel, account, chat)
+    price_held = await asyncio.to_thread(
+        unseen_prices,
+        cfg,
+        meta,
+        f"{req.get('question') or ''}\n{req.get('answer') or ''}",
+        bot_split.joined(reply),
+        price_check.take(bot_id, chat, started),
+        conversation,
+    )
+    drafting = bool(price_held) or conversations.che_do(channel, account, chat) in ('human', 'draft')
+    split_here = bot_split.splits(channel, chat) and bot_rules.is_on(cfg, 'split_messages')
+    reply = bot_disclosure.apply(
+        cfg,
+        reply,
+        '',
+        channel,
+        account,
+        chat,
+        split_mark=bot_split.SPLIT_MARK if split_here else '',
+        remember=not drafting,
+    )
+    joined = bot_split.joined(reply)
     chatbot_log.ghi(
         bot_id,
         {
@@ -4652,15 +4689,18 @@ async def relay_staff_answer(req: dict) -> dict:
             'muc_quyen': cfg.get('muc_quyen') or 'suggest',
         },
     )
-    if conversations.che_do(channel, account, chat) in ('human', 'draft'):
-        conversation = conversations.conversation_id_of(channel, account, chat)
+    if drafting:
         if conversation:
             conversations.save_draft(
                 conversation, joined, conversations.last_customer_message_id(conversation)
             )
+        if price_held:
+            who = meta['user_name'] or chat
+            _goi_chu(cfg, who, price_check.owner_note(price_held, who), meta)
         return {**result, 'ok': True, 'draft': True}
     outgoing = reply if channel in bot_split.SPLIT_CHANNELS else joined
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
+    staff_requests.set_relay(req.get('id') or 0, staff_requests.RELAY_SENDING)
     ok, error = await send_to_chat(channel, account, chat, meta['chat_type'], outgoing, mention=tag)
     if not ok:
         return fail(str(error or 'send failed')[:300])
@@ -5043,7 +5083,8 @@ def _start_one(bot_id: str, cfg: BotRecord, account: dict, token: str, label: st
         'event_fn': _make_event_fn(bot_id),  # joined, kicked, group id upgraded
         'giau_trang_thai': True,  # a customer must never see Naota's status lines
     }
-    if channel == 'telegram':
+    keeps_updates = channel == 'telegram'
+    if keeps_updates:
         options['callback_fn'] = None
     elif channel == 'zalo_personal':
         # Reads the live config (group reply mode) to know whether to wait before answering an untagged message.
@@ -5065,6 +5106,8 @@ def _start_one(bot_id: str, cfg: BotRecord, account: dict, token: str, label: st
     poller.quiet_wait_fn = lambda chat, meta, _b=bot_id, _a=account_id: chatbot_store.quiet_wait_of(
         chatbot_store.get_bot(_b) or {}, {'chat_id': str(chat), **(meta or {}), 'account_id': _a}
     )
+    if keeps_updates:
+        poller.keep_updates(account_id)  # a restart must not lose what customers wrote
     try:
         poller.start()
     except ValueError as e:  # a transport may refuse a bad account mapping: skip that account
@@ -5106,6 +5149,8 @@ def start_bot(bot_id: str) -> tuple:
             f'Chưa có token {label} cho bot này', f'This bot has no {label} token yet'
         )
     _RUNNING[bot_id] = {'pollers': pollers, 'cfg': cfg, 'started': time.time(), 'answered': 0}
+    if cfg.get('staff_contact'):
+        staff_requests.resume_unfinished(bot_id)
     return True, '; '.join(problems)
 
 

@@ -2507,6 +2507,8 @@ incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
 ))
 for _feature_with_incidents in (tasks_feature, loop_feature, reminders_feature, webhook_feature):
     _feature_with_incidents.deps.incident_hook = incident_desk.report
+for _feature_with_incidents in (tasks_feature, reminders_feature):  # the two that can be retried
+    _feature_with_incidents.deps.incident_worked = incident_desk.worked
 
 # Keep a Claude Code chat's prompt cache warm through a short pause; off until switched on.
 _KEEPWARM = cache_keepwarm.KeepWarm(

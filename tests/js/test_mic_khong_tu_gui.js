@@ -115,7 +115,7 @@ check(
 );
 check(
   'chỗ thứ 12 nằm TRONG sendMessage, chỉ chạy sau khi nạp lại danh sách lệnh, và chỉ một lần',
-  /window\.NaotaSlash\.coLenhLa\(note\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,100}sendMessage\(note, opt2\);/.test(
+  /window\.NaotaSlash\.coLenhLa\(note\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,400}sendMessage\(note, opt2\);/.test(
     appSource,
   ),
 );

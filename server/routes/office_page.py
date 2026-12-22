@@ -37,6 +37,7 @@ import plan_accounts
 import share_render
 import share_store
 import static_bundle
+import store_guard
 import tien_trinh_nen
 import warm_pool
 from team_host import MainNames
@@ -139,7 +140,7 @@ def register_share_and_health(app):
         try:
             link = share_store.create_conversation(session_id, session.get('brain') or 'brain', '',
                                                    until)
-        except ValueError as refusal:
+        except (ValueError, store_guard.StoreLocked) as refusal:
             return _refuse(str(refusal), 400)
         return {'ok': True, 'token': link['token'], 'path': share_store.public_path(link)}
 

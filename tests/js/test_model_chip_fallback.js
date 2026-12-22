@@ -33,7 +33,7 @@ const sandbox = new Function(
   'drawChips',
   'let liveRoute = null; let routeRecheck = null; const routeSeen = {};\n' +
     (block ? block[1] : '') +
-    '\nreturn { setRoute: applyRoute, routeLine: routeNotice, routeTags: providerRouteTags, fallbackTitle: fallbackTooltip, hhmm: resetClock, get route() { return liveRoute; }, get timer() { return routeRecheck; } };',
+    '\nreturn { setRoute: applyRoute, routeLine: routeNotice, routeTags: providerRouteTags, fallbackTitle: fallbackTooltip, why: fallbackWhy, hhmm: resetClock, get route() { return liveRoute; }, get timer() { return routeRecheck; } };',
 );
 const H = sandbox(
   window,
@@ -135,6 +135,21 @@ check(
     H.fallbackTitle(Object.assign({}, fb, { reason: 'unavailable', until: 0 }), null, null),
   ),
 );
+const reasons = { quota: 'route_quota', signin: 'route_signin', locked: 'route_locked' };
+check(
+  'the reason told, to the eye and to a screen reader, is the real one',
+  Object.keys(reasons).every((reason) => {
+    const route = Object.assign({}, fb, { reason: reason, until: 0 });
+    return (
+      H.why(route) === 'mpick.' + reasons[reason] &&
+      H.fallbackTitle(route, null, null).indexOf('mpick.' + reasons[reason]) > 0
+    );
+  }) && /\{ nha: chosen, why: fallbackWhy\(fallbackRoute\) \}/.test(mp),
+);
+check(
+  'the spoken text leaves the reason to that word',
+  [vi, en].every((texts) => texts['mpick.fallback_aria'].includes('{why}')),
+);
 check('hh:mm of a reset today', /^\d\d:\d\d$/.test(H.hhmm(Date.now() / 1000)));
 
 // ---- wiring ----
@@ -223,6 +238,7 @@ const keys = [
   'mpick.route_quota',
   'mpick.route_quota_until',
   'mpick.route_unavailable',
+  'mpick.route_locked',
   'mpick.route_back',
   'mpick.fallback_aria',
   'mpick.tag_limited',

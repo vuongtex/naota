@@ -23,12 +23,14 @@
 	var ctx = null; // the context conversations.js hands over
 	var root = null;
 	var searchTimer = null;
+	var chatsAsked = 0; // number of the latest question for the chats; answers to earlier ones are dropped
 	var view = {
 		picked: '', // account key shown on the right
 		detail: false, // phones: the right side is showing
 		pending: null, // {key, val}: the dropdown changed and is not saved yet
 		chats: [],
 		chatsOf: '',
+		chatsFailed: false, // the last read of the chats did not come back
 		chatQuery: '',
 		page: 0,
 		total: 0,
@@ -54,9 +56,12 @@
 		root = body;
 		body.innerHTML =
 			'<div class="hthu-v5 kenh-bao"><div class="kenh-luoi"><div class="kenh-tree"></div><div class="kenh-o2"></div></div></div>';
-		body.addEventListener('click', handleClick);
-		body.addEventListener('change', handleChange);
-		body.addEventListener('input', handleInput);
+		// On the frame this tab draws, not on `body`: the page keeps that box for every tab, so listeners
+		// left there would add up and one press would act several times.
+		var frame = body.querySelector('.kenh-bao');
+		frame.addEventListener('click', handleClick);
+		frame.addEventListener('change', handleChange);
+		frame.addEventListener('input', handleInput);
 		paint();
 		fetchBots();
 		ctx.reloadAccounts().then(paint, paint);
@@ -305,6 +310,12 @@
 		if (view.chatsOf !== account.account_key) {
 			return `<div class="hthoai-trong small pg-loading">${esc(tr('common.loading'))}</div>`;
 		}
+		if (view.chatsFailed) {
+			return (
+				`<div class="hthoai-trong small">${esc(tr('sess.load_err'))} ` +
+				`<button type="button" class="s-btn-ghost kn-again">${esc(tr('common.retry'))}</button></div>`
+			);
+		}
 		if (!view.chats.length) {
 			var empty = view.chatQuery ? 'ht.khong_khop' : 'ib.kn_no_chats';
 			return `<div class="hthoai-trong small">${esc(tr(empty))}</div>`;
@@ -359,16 +370,22 @@
 			encodeURIComponent(key) +
 			(query ? '&q=' + encodeURIComponent(query) : '');
 		view.chatsOf = '';
+		var mine = ++chatsAsked;
+		var outdated = () => mine !== chatsAsked || key !== view.picked || query !== view.chatQuery;
 		try {
 			var reply = await ctx.api(url);
-			if (key !== view.picked || query !== view.chatQuery) return;
+			if (outdated()) return;
+			view.chatsFailed = false;
 			view.chats = reply.items || [];
 			view.page = wanted;
 			if (reply.total != null) view.total = reply.total;
 			else if (!wanted) view.total = view.chats.length;
 			view.chatsOf = key;
 		} catch (err) {
+			if (outdated()) return;
 			view.chats = [];
+			view.chatsFailed = true;
+			view.page = wanted;
 			view.chatsOf = key;
 		}
 		redrawChatList(key);
@@ -415,6 +432,7 @@
 	var BUTTONS = [
 		['kn-row', pickAccount],
 		['kn-pg', turnPage],
+		['kn-again', () => fetchChats(view.picked, view.page)],
 		[
 			'kn-back',
 			() => {

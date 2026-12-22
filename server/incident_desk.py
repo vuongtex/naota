@@ -19,7 +19,8 @@ rule decides alone, so a storm of failures cannot use up the plan.
 
 Repeats: a failure of the same job (source and ref) joins the incident that is still open, for
 _REOPEN_WINDOW_S after it was first seen, and sends nothing new. The one exception is a failure
-right after a retry: the incident then becomes "needs you" and one message goes out.
+right after a retry: the incident then becomes "needs you" and one message goes out. When the retried
+job works instead, its source says so (`worked`) and the incident closes by itself.
 
 Messages go to the chat that gave the job (`chat`, for example "web:<session id>" or a Telegram
 id), or to the brain's Naota Core chat when there is none. The newest _KEEP_LAST incidents are kept
@@ -43,6 +44,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import localefmt
+import store_guard
 
 _HOUR_S = 3600
 TRIAGE_PER_HOUR = 20
@@ -212,6 +214,9 @@ class IncidentDesk:
         self._triages: deque[float] = deque()
         # Intake tasks still running; wait_idle() drains them.
         self._tasks: set[asyncio.Task] = set()
+        # Jobs whose retry was just started and whose incident is not marked "retrying" yet, mapped
+        # to whether the job already reported success in between.
+        self._just_retried: dict[tuple, bool] = {}
 
     # ---- storage ----
 
@@ -219,19 +224,20 @@ class IncidentDesk:
         return Path(self.deps.state_dir()) / 'incidents.json'
 
     def _load(self) -> list[dict]:
-        data = None
         try:
-            store = self._store_file()
-            if store.exists():
-                data = json.loads(store.read_text(encoding='utf-8'))
-        except Exception as exc:
-            print(f'[incidents] could not read store: {type(exc).__name__}: {exc}', file=sys.stderr)
+            data = store_guard.read_json(self._store_file())
+        except store_guard.StoreLocked:
+            return store_guard.HeldList()  # `_save` refuses it
         rows = data.get('incidents') if isinstance(data, dict) else None
         return rows if isinstance(rows, list) else []
 
     def _save(self, incidents: list[dict]) -> None:
         body = json.dumps({'incidents': incidents[-_KEEP_LAST:]}, ensure_ascii=False, indent=1)
         store = self._store_file()
+        if isinstance(incidents, store_guard.HeldList):
+            # Skipped, not raised: the owner is still told about the failure.
+            print(f'[incidents] {store.name} is held by another program, not saved', file=sys.stderr)
+            return
         writer = self.deps.atomic_write_text or _plain_write
         writer(store, body)
 
@@ -278,6 +284,25 @@ class IncidentDesk:
         self._tasks.add(job)
         job.add_done_callback(self._tasks.discard)
         return 'scheduled'
+
+    def worked(self, source: str, ref: str) -> None:
+        """The job finished well: close its incident when that was the retry we started. One that
+        waits for the owner stays until they close it. Never raises."""
+        key = (str(source), str(ref))
+        if key in self._just_retried:
+            self._just_retried[key] = True
+            return
+        with contextlib.suppress(Exception):
+            incidents = self._load()
+            mine = [
+                item
+                for item in incidents
+                if (item.get('source'), item.get('ref')) == key and item.get('status') == 'retrying'
+            ]
+            for item in mine:
+                item['status'] = 'resolved'
+            if mine:
+                self._save(incidents)
 
     async def wait_idle(self) -> None:
         # A finished task is dropped from `_tasks` by its done callback one loop pass later. On
@@ -379,20 +404,26 @@ class IncidentDesk:
         retryable = inc['source'] in self.deps.retry
         can_retry = retryable and not _NEEDS_PERSON.search(inc.get('error') or '')
         action, message, decided_by = await self._decide(inc, can_retry)
-        note = ''
-        if action == 'retry':
-            worked, note = await self._run_retry(inc)
-            action = 'retry' if worked else 'person'
-        retried = action == 'retry'
-        await self._patch(
-            inc['id'],
-            status=_STATUS_FOR[action],
-            decision=action,
-            decided_by=decided_by,
-            message=message,
-            retries=1 if retried else 0,
-            note=note,
-        )
+        note, key = '', (inc['source'], inc['ref'])
+        try:
+            if action == 'retry':
+                self._just_retried[key] = False
+                started, note = await self._run_retry(inc)
+                action = 'retry' if started else 'person'
+            retried = action == 'retry'
+            await self._patch(
+                inc['id'],
+                status=_STATUS_FOR[action],
+                decision=action,
+                decided_by=decided_by,
+                message=message,
+                retries=1 if retried else 0,
+                note=note,
+            )
+        finally:
+            already_fine = self._just_retried.pop(key, False)
+        if already_fine:
+            self.worked(*key)
         if action != 'quiet':
             label = inc.get('title') or inc.get('source')
             if retried:

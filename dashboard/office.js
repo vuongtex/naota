@@ -179,7 +179,7 @@
     if (j.paused_reason) detail.push(tw("office.why_paused", { why: j.paused_reason }));
     else if (j.result && j.result !== "ok" && j.result !== "fail") detail.push(j.result);
     if (j.dept_guessed) detail.push(tw("office.guessed"));
-    return '<details class="of-job"><summary>' + stateChip(j.state) + '<span class="of-jn">' + esc(j.name) + "</span>"
+    return '<details class="of-job" data-job="' + esc(j.id) + '"><summary>' + stateChip(j.state) + '<span class="of-jn">' + esc(j.name) + "</span>"
       + '<span class="of-kind">' + esc(KIND_KEY[j.kind] ? tw(KIND_KEY[j.kind]) : "") + "</span>" + runs + "</summary>"
       + '<div class="of-jd">' + detail.map(function (x) { return "<div>" + esc(x) + "</div>"; }).join("") + "</div></details>";
   }
@@ -336,34 +336,44 @@
     opts = opts || {};
     var O3 = typeof window !== "undefined" && window.NaotaOffice3D;
     var st = { day: "", timer: 0, alive: true, data: null, view3d: !!(O3 && O3.supported() && savedView()), v3: null, host3d: null,
-      live: null, liveAt: 0, liveTimer: 0, tick: 0 };
+      live: null, liveAt: 0, liveTimer: 0, tick: 0, asked: 0 };
     current_ = st;
     async function load() {
       if (!st.alive) return;
+      var mine = ++st.asked;
       var brain = (opts.current && opts.current()) || "brain";
       var url = "/office?brain=" + encodeURIComponent(brain) + (st.day ? "&day=" + encodeURIComponent(st.day) : "");
       var d = null;
       try { d = await (await fetch(url)).json(); } catch (e) { d = null; }
-      if (!st.alive || !box.isConnected) return;
+      // only the latest question counts: a slow answer for the day picked before must not come back over this one
+      if (!st.alive || !box.isConnected || mine !== st.asked) return;
       if (!d || !d.depts) {
+        // the picked day was not read: the picker goes back to the day whose numbers are on screen
+        if (st.data && (st.day || st.data.today) !== st.data.day) {
+          st.day = st.data.day === st.data.today ? "" : st.data.day;
+          draw();
+          if (window.NaotaToast) window.NaotaToast(tw("office.load_fail"), true);
+        }
         if (!st.data) box.innerHTML = '<div class="of-root"><div class="of-none">' + esc(tw("office.load_fail")) + "</div></div>";
         return;
       }
-      // keep open details open across a refresh
-      var open = {};
-      box.querySelectorAll("details.of-job[open] .of-jn").forEach(function (n) { open[n.textContent] = 1; });
       st.data = d;
       draw();
     }
     function draw() {
+      // keep open details open across a refresh, by job id: two jobs may carry the same name
       var d = st.data, open = {};
-      box.querySelectorAll("details.of-job[open] .of-jn").forEach(function (n) { open[n.textContent] = 1; });
+      box.querySelectorAll("details.of-job[open]").forEach(function (el) { open[el.dataset.job] = 1; });
       box.innerHTML = pageHtml(d, st.view3d, st.live, ago());
       if (st.view3d) place3d(d);
       box.querySelectorAll("details.of-job").forEach(function (el) {
-        var n = el.querySelector(".of-jn");
-        if (n && open[n.textContent]) el.open = true;
+        if (open[el.dataset.job]) el.open = true;
       });
+    }
+    function drop3d() {
+      if (st.v3) st.v3.destroy();
+      st.v3 = null;
+      st.host3d = null;
     }
     function place3d(d) {
       var slot = box.querySelector(".of-3d-slot");
@@ -371,6 +381,7 @@
       if (!st.host3d) {
         st.host3d = document.createElement("div");
         st.host3d.className = "o3-host";
+        st.light3d = !(O3.isDark && O3.isDark());
         st.v3 = O3.create(st.host3d, {
           describe: function (pick) { return describe(st.data, pick); },
           deptName: deptName,
@@ -421,7 +432,7 @@
       if (!ev.target.closest(".ofView") || !st.data) return;
       st.view3d = !st.view3d && !!(O3 && O3.supported());
       saveView(st.view3d);
-      if (!st.view3d && st.v3) { st.v3.destroy(); st.v3 = null; st.host3d = null; }
+      if (!st.view3d) drop3d();
       draw();
     });
     box.addEventListener("change", function (ev) {
@@ -430,6 +441,14 @@
         load();
       }
     });
+    // Every colour and name card of the 3D scene is built for one tone, so a change of tone builds the scene again.
+    st.onTheme = function (ev) {
+      var light = !!(ev && ev.detail && ev.detail.light);
+      if (!st.v3 || light === st.light3d) return;
+      drop3d();
+      draw();
+    };
+    window.addEventListener("naota-theme-change", st.onTheme);
     st.liveTimer = setInterval(function () { if (!document.hidden) loadLive(); }, 5000);
     st.tick = setInterval(function () { if (!document.hidden && st.live) paintNow(); }, 1000);
     loadLive();
@@ -443,6 +462,7 @@
   function unmount() {
     if (!current_) return;
     current_.alive = false;
+    window.removeEventListener("naota-theme-change", current_.onTheme);
     clearInterval(current_.timer);
     clearInterval(current_.liveTimer);
     clearInterval(current_.tick);

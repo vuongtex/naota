@@ -1022,9 +1022,11 @@ async def voice_live_ws(
             return spoken
 
     def _live_error_text(exc) -> str:
-        if isinstance(exc, RuntimeError):
-            return str(exc)
-        return f'{type(exc).__name__}: {exc}'
+        import secret_redact  # here, because a test runs this body with few globals
+
+        said = str(exc) if isinstance(exc, RuntimeError) else f'{type(exc).__name__}: {exc}'
+        # The Gemini Live address carries its key, and an address error quotes the address.
+        return secret_redact.without_settings_keys(said, chosen.get('model'))
 
     def attempt(make, fallback=None):
         """make(), or `fallback` if it raises: for side steps that must not end the call."""

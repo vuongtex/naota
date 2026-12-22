@@ -74,7 +74,7 @@ def _md_mtimes_in(folder: str, found: dict) -> None:
     """Record the mtime of every .md file directly inside `folder`; unreadable entries are skipped."""
     with contextlib.suppress(OSError), os.scandir(folder) as entries:
         for entry in entries:
-            if entry.name.endswith('.md') and entry.is_file():
+            if graph_builder.is_note(entry.name) and entry.is_file():
                 with contextlib.suppress(OSError):
                     found[entry.path] = entry.stat().st_mtime
 
@@ -128,8 +128,8 @@ def _node_payload(fpath, roots: list) -> tuple:
     base = _root_of(fpath, roots)
     relative = note.relative_to(base).as_posix() if note.is_relative_to(base) else note.name
     node = dict(
-        id=note.stem.lower(),
-        label=note.stem,
+        id=graph_builder.note_id(note.stem),
+        label=graph_builder._note_stem(note.name),
         folder=graph_builder._top_folder(relative),
         color=graph_builder._color_for(relative),
         path=f'{pathlib.Path(base).name}/{relative}',
@@ -219,7 +219,7 @@ def _watch_run(watch: _SharedWatch) -> None:
             watch.root,
             stop_event=watch.stop,
             raise_interrupt=False,
-            watch_filter=lambda _change, path: path.endswith('.md'),
+            watch_filter=lambda _change, path: graph_builder.is_note(path),
         )
         for changes in batches:
             paths = frozenset(path for change, path in changes if change in wanted)

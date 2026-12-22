@@ -36,6 +36,7 @@ wherever anyone likes."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import time
@@ -54,6 +55,9 @@ FILES_DIR = STATE_DIR / 'connector-files'
 TRASH_DAYS = 30
 
 _DAY_S = 86400
+
+# What a QR sign-in appends to `<connector_id>-<slug>`: the first 6 characters of its hex id.
+_SIGN_IN_SUFFIX = re.compile(r'-[0-9a-f]{6}')
 
 
 def _warn(message: str) -> None:
@@ -95,7 +99,12 @@ def _api_map():
 
 
 def _load_connection(cid: str) -> dict | None:
-    return _store().get_connection(cid)
+    """The connection as the dashboard knows it, plus `config` and the names of its saved keys.
+
+    `get_connection` alone leaves both out, so `home_dir` was never seen here and a Zalo account
+    connected without a name kept its sign-in on disk after being deleted."""
+    connection = _store().get_connection(cid)
+    return {**_store().storage_of(cid), **connection} if connection else None
 
 
 def _not_found() -> dict:
@@ -130,23 +139,37 @@ def _thu_muc_home(connection: dict) -> list[Path]:
     """Every isolated home folder that may belong to this connection.
 
     `config.home_dir` comes FIRST because it is the path really used at run time
-    (`mcp_store.resolved` treats it as the source of truth). A PREFIX scan follows, because
+    (`mcp_store.resolved` treats it as the source of truth). A scan by name follows, because
     `zalo_login` names folders `zalo-<slug>-<sid6>` rather than `<connector_id>-<slug>`: deriving
-    the name from the formula alone misses exactly the folders holding credentials."""
+    the name from the formula alone misses exactly the folders holding credentials.
+
+    The scan takes those two shapes and nothing longer: `zalo-shop*` would also be the folders of
+    "Shop 2" and "Shopee". A folder another connection lives in is never taken, whatever its name
+    (two accounts typed in as "Shop" differ only in the sid)."""
+    taken = _store().homes_of_others(connection.get('id'))
+
+    def usable(folder: Path) -> bool:
+        return _an_toan_de_xoa(folder, HOME_DIR) and not any(
+            _ben_trong(folder, other) or _ben_trong(other, folder) for other in taken
+        )
+
     found: list[Path] = []
-    declared = ((connection.get('config') or {}).get('home_dir') or '').strip()
-    if declared and _an_toan_de_xoa(Path(declared), HOME_DIR):
+    declared = str((connection.get('config') or {}).get('home_dir') or '').strip()
+    if declared and usable(Path(declared)):
         found.append(Path(declared))
     elif declared:
-        # The user pointed the home outside the area Naota manages. Leave it alone, but SAY so
-        # rather than skipping quietly, or they would believe it was deleted.
-        _warn(f'bo qua home ngoai vung: {declared}')
+        # The home was pointed outside the area Naota manages, or at another connection's folder.
+        # Leave it alone, but SAY so rather than skipping quietly, or they would believe it was
+        # deleted.
+        _warn(f'bo qua home ngoai vung hoac dang co ket noi khac dung: {declared}')
     connector = connection.get('connector_id') or ''
     slug = connection.get('slug') or ''
+    stem = f'{connector}-{slug}'
     scan = connector and slug and HOME_DIR.is_dir()
-    for candidate in HOME_DIR.glob(f'{connector}-{slug}*') if scan else ():
-        fresh = candidate not in found
-        if fresh and candidate.is_dir() and _an_toan_de_xoa(candidate, HOME_DIR):
+    for candidate in HOME_DIR.iterdir() if scan else ():
+        tail = candidate.name[len(stem) :] if candidate.name.startswith(stem) else None
+        ours = tail == '' or (tail is not None and _SIGN_IN_SUFFIX.fullmatch(tail))
+        if ours and candidate not in found and candidate.is_dir() and usable(candidate):
             found.append(candidate)
     return found
 

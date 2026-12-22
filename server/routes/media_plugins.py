@@ -25,7 +25,7 @@ import string
 import time
 from typing import Any, Callable, NamedTuple
 
-from fastapi import APIRouter, Form, Query
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import JSONResponse
 
 import config as cfgmod
@@ -120,22 +120,43 @@ def _slug_refused(slug: str):
     return None if good else _bad_request(localefmt.chu("slug không hợp lệ", "Invalid slug"))
 
 
+def _owner_refused(request: Request):
+    """The 403 for a caller without the owner's browser session, None for the owner.
+
+    Turning a plugin on runs its code in the server, so it asks for what installing one asks for:
+    an API token is not enough. Turning one off stays open to a token. While no password is set
+    there is no session to hold, and the owner of such a machine goes on using the switch."""
+    cookie = request.cookies.get("naota_session", "")
+    if not cfgmod.gate_active() or cfgmod.valid_session(cookie):
+        return None
+    return JSONResponse(
+        {"ok": False, "error": localefmt.chu("Bật plugin phải đăng nhập Naota bằng trình duyệt.",
+                                             "Turning a plugin on requires signing in to Naota "
+                                             "from a browser.")},
+        status_code=403)
+
+
 @app.post("/plugins/toggle")
 async def plugins_toggle(
-        slug: str = Form(...), enabled: str = Form(...), brain: str = Form("brain")):
+        request: Request, slug: str = Form(...), enabled: str = Form(...),
+        brain: str = Form("brain")):
     """Switch a plugin on or off. Bundled ones are recorded in STATE_DIR/plugins.json (app files
     stay untouched), vault ones in their plugin.yaml frontmatter. The hub cache is refreshed so
     the tools appear or vanish at once."""
     refused = _slug_refused(slug)
     if refused:
         return refused
-    switched = plugins_host.set_enabled(slug, enabled in _TRUE_WORDS, _brain(brain))
+    turn_on = enabled in _TRUE_WORDS
+    if turn_on and (refused := _owner_refused(request)):
+        return refused
+    switched = plugins_host.set_enabled(slug, turn_on, _brain(brain))
     return _after_plugin_change(switched, brain)
 
 
 @app.post("/plugins/remove")
 async def plugins_remove(
-        slug: str = Form(...), removed: str = Form("1"), brain: str = Form("brain")):
+        request: Request, slug: str = Form(...), removed: str = Form("1"),
+        brain: str = Form("brain")):
     """Remove or reinstall a plugin, bundled ones included.
 
     Different intent from switching off, and shown differently: off means "not now, keep it in
@@ -146,7 +167,11 @@ async def plugins_remove(
     refused = _slug_refused(slug)
     if refused:
         return refused
-    return _after_plugin_change(plugins_host.set_removed(slug, removed in _TRUE_WORDS), brain)
+    take_out = removed in _TRUE_WORDS
+    # Bringing a plugin back lets it load again, so it asks for the same sign-in as turning it on.
+    if not take_out and (refused := _owner_refused(request)):
+        return refused
+    return _after_plugin_change(plugins_host.set_removed(slug, take_out), brain)
 
 
 # ---- Folder picker --------------------------------------------------------------------------

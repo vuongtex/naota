@@ -423,6 +423,8 @@ class TasksDeps:
     agent_roster: Callable[[str], list] | None = None
     # (source, ref, brain=, title=, error=, request=) -> files a broken job with Naota Core.
     incident_hook: Callable | None = None
+    # (source, ref) -> the job worked, so an incident that was waiting for its retry closes.
+    incident_worked: Callable | None = None
     # (brain, slug, task_id, node, code, tools=, mode=, source=) -> events: continues a workflow from the
     # approval step it paused at. None means every answer restarts the workflow from its first step.
     execute_workflow_resume: Callable | None = None
@@ -1117,6 +1119,8 @@ class TasksFeature:
             self._snapshot_locked(board)
 
     def _snapshot_locked(self, board: str) -> None:
+        if board in self.store.import_pending:
+            return  # the file still holds the old board
         try:
             jobs = self.store.mirror_tasks(board, self.MIRROR_LIMIT)
             # One bulk query for the log lines of all jobs instead of one query per job.
@@ -1424,6 +1428,8 @@ class TasksFeature:
             await self._asnapshot(board)
             settled = outcome.get('task')
             if settled and settled.get('status') in ('done', 'review', 'blocked'):
+                if settled['status'] != 'blocked':
+                    self._close_incident(job_id)
                 await self._report(settled)
                 await self._feed_learner(board, settled)
 
@@ -2512,10 +2518,17 @@ class TasksFeature:
             return {'ok': False, 'error': localefmt.chu(*message)}
         board = str(updated['brain_root'])
         if updated['status'] == 'done':
+            self._close_incident(job_id)
             await asyncio.to_thread(self.store.promote_dependencies, board)
         await self._mirror_and_wake(board)
         mode = await asyncio.to_thread(self.store.board_mode, board)
         return {'ok': True, 'status': updated['status'], 'orchestration': mode}
+
+    def _close_incident(self, job_id: str) -> None:
+        hook = self.deps.incident_worked
+        if hook:
+            with contextlib.suppress(Exception):
+                hook('kanban', str(job_id))
 
     def _raise_incident(self, task: Job) -> None:
         """File a broken job with Naota Core. Jobs waiting on the owner, on a plan reopening or on an
@@ -3003,7 +3016,7 @@ class TasksFeature:
             problem = None
             if not await self._job_on_board(id, board):
                 problem = missing
-            elif status not in VALID_STATUS:
+            elif status not in VALID_STATUS or status == 'running':
                 problem = ('status không hợp lệ', 'invalid status')
             elif not await asyncio.to_thread(self.store.move, id, status):
                 problem = ('không thể chuyển task đang chạy', 'cannot move a running task')

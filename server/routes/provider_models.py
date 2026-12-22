@@ -33,6 +33,7 @@ import muse
 import ollama_local      # Ollama on the owner's own machine
 import openai_oauth      # the ChatGPT plan, whose list comes from Codex
 import plan_accounts     # which account of a plan card a run would use now
+import secret_redact     # keeps keys out of the error text the page shows
 
 router = APIRouter()
 
@@ -354,7 +355,8 @@ async def _read_anthropic_api(api_key):
 
 async def _read_gemini(api_key):
     url = 'https://generativelanguage.googleapis.com/v1beta/models'
-    body = await _get_listing(url, params={'key': api_key})
+    # In a header, never in the address: httpx copies the address into the text of an HTTP error.
+    body = await _get_listing(url, headers={'x-goog-api-key': api_key})
     # Rows are named "models/gemini-2.5-flash" and the last part is the id. Google's own
     # `supportedGenerationMethods` decides what can generate; also demanding a "gemini" prefix only
     # hid other families a key can reach (gemma, learnlm, or whatever comes next).
@@ -746,7 +748,8 @@ async def _read_live(provider, mcfg):
         return None, None, str(exc)
     except Exception as exc:
         code = getattr(getattr(exc, 'response', None), 'status_code', 0)
-        return None, f'{type(exc).__name__}: {exc}', f'HTTP {code}' if code else type(exc).__name__
+        said = secret_redact.without_settings_keys(f'{type(exc).__name__}: {exc}', mcfg)
+        return None, said, f'HTTP {code}' if code else type(exc).__name__
 
 
 async def models_index(provider: str, refresh: bool = False) -> dict:

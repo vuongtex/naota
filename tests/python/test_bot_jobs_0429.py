@@ -167,7 +167,7 @@ loop['enabled'] = True
 loop_feature.save_loop('b', loop)
 check(
     'a loop keeps its bot when saved again (toggle, edit)',
-    ('bot_id: bot_vu' in (LOOPS_DIR / 'soi-don.md').read_text(encoding='utf-8')) is True,
+    loop_feature._parse_loop_file(LOOPS_DIR / 'soi-don.md')['bot_id'] == BOT_ID,
 )
 hint_store = TaskStore(Path(tempfile.mkdtemp()) / 'k.sqlite3')
 hint_brain = str(Path(tempfile.mkdtemp()).resolve())

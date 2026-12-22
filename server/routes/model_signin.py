@@ -1548,14 +1548,19 @@ def _forget_native_copies(server_name: str) -> None:
 
 @router.post("/mcp/delete", name="mcp_delete")
 async def delete_mcp_server(request: Request):
+    """The older address of /connect/delete; the clean-up is the same one (purge.py)."""
     body = await _json_body(request)
     target_id = body.get("id")
     row = next((s for s in mcp_store.list_servers() if s["id"] == target_id), None)
-    if row and row.get("auth") == "oauth" and row.get("name"):
-        _forget_native_copies(row["name"])
-    removed = mcp_store.delete_server(target_id)
-    _main().after_mcp_change()
-    return {"ok": removed}
+    if not row:
+        return {"ok": False}
+    import purge
+    report = await purge.purge_connection(target_id)
+    if report.get("ok"):
+        if row.get("auth") == "oauth" and row.get("name"):
+            _forget_native_copies(row["name"])
+        _main().after_mcp_change()
+    return report
 
 
 @router.post("/mcp/toggle", name="mcp_toggle")

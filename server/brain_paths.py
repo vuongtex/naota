@@ -72,7 +72,13 @@ def clean_file_name(name) -> str:
     """A bare name that is safe to write: no folder part, odd characters become "_"."""
     base = os.path.basename(name or '').strip()
     cleaned = re.sub(r'[^\w\-. ()À-ỹ]', '_', base, flags=re.UNICODE)
-    return cleaned or 'file'
+    # Windows drops dots and spaces at the end by itself, and names such as CON or AUX are devices there. A
+    # brain moves between machines, so this holds on every system.
+    cleaned = cleaned.rstrip('. ')
+    return _WINDOWS_DEVICE.sub(r'\1_\2', cleaned) or 'file'
+
+
+_WINDOWS_DEVICE = re.compile(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$', re.IGNORECASE)
 
 
 def free_path(folder, name) -> str:
@@ -381,6 +387,33 @@ def write_note(path, meta, body) -> None:
     """Write a note with YAML frontmatter in one atomic step."""
     dumped = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False).strip()
     host._atomic_write_text(path, '---\n' + dumped + '\n---\n\n' + f'{body}\n')
+
+
+def header_unreadable(path) -> bool:
+    """True for a file that has frontmatter `read_note` could not read (YAML broken by hand). It gives {} for
+    such a file, and writing that back would drop every key."""
+    if read_note(path)[0]:
+        return False
+    text = ''
+    with suppress(OSError, UnicodeDecodeError):
+        text = Path(path).read_text(encoding='utf-8')
+    halves = fastyaml.split_frontmatter(text)
+    return bool(halves and halves[0].strip())
+
+
+def header_refusal():
+    """The answer when a save would lose an unreadable header."""
+    return JSONResponse(
+        {
+            'ok': False,
+            'code': 'frontmatter_unreadable',
+            'error': localefmt.chu(
+                'Phần đầu file (frontmatter) đang hỏng, chưa ghi gì. Sửa file trước rồi thử lại.',
+                'The file header (frontmatter) is broken; nothing was saved. Fix the file and try again.',
+            ),
+        },
+        status_code=422,
+    )
 
 
 def today_iso() -> str:
@@ -744,8 +777,11 @@ def ceiling_rel(root: Path, target: Path) -> str:
 
 # ---- The note parser behind the dataview index --------------------------------------------
 
+_FENCE_RE = re.compile(r'\s*(`{3,}(?=[^`]*$)|~{3,})')
+
+
 def scan_note(text):
-    """(frontmatter, tags, tasks) of one .md file. Lines inside ``` fences are skipped so code
+    """(frontmatter, tags, tasks) of one .md file. Lines inside ``` or ~~~ fences are skipped so code
     examples give no tasks or tags; task line numbers count from 1 over the whole file, so
     /files/taskcheck flips the right line. Task and tag syntax live in routes/notes_share.py."""
     meta, body = {}, text
@@ -760,12 +796,16 @@ def scan_note(text):
     skipped = 0 if body is text else text[:len(text) - len(body)].count('\n')
     tag_re, task_re = host._MD_TAG_RE, host._MD_TASK_RE
     tags = host._frontmatter_tags(meta)
-    tasks, in_code = [], False
+    tasks, fence = [], ''  # `fence`: the marks that opened the code block we are in
     for number, line in enumerate(body.split('\n'), start=skipped + 1):
-        if line.lstrip().startswith('```'):
-            in_code = not in_code
+        mark = _FENCE_RE.match(line)
+        if fence:
+            # Only the same mark, at least as long and alone on its line, closes the block.
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ''
             continue
-        if in_code:
+        if mark:
+            fence = mark.group(1)
             continue
         tags.update('#' + hit.group(1) for hit in tag_re.finditer(line))
         task = task_re.match(line)

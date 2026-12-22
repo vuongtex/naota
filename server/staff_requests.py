@@ -4,7 +4,8 @@ A customer asks a dedicated bot something only a person at the shop knows: a pri
 date. The bot calls the tool `ask_staff(question)`. Naota sends the question, with a short request code, to the bot's
 staff contact (`staff_contact` of the bot record: one chat on the SAME channel account the bot runs on), records a
 pending request here, and the bot tells the customer it is checking. When the staff member answers in that chat (a reply
-to the request message, a message holding the code, or, with exactly one request open, a plain next message), Naota
+to the request message, a message holding the code, or, with exactly one request open, a plain next message in a private
+chat; a GROUP must reply, name the code or tag the bot, since its members also talk to each other), Naota
 runs a bot turn in the customer's chat with the answer as context, so the bot phrases it in its own voice, sends it
 through the channel's normal transport and writes it to the inbox (`chatbot_runtime.relay_staff_answer`).
 
@@ -86,12 +87,17 @@ CREATE TABLE IF NOT EXISTS staff_requests (
     answered_at REAL,
     answer TEXT NOT NULL DEFAULT '',
     staff_name TEXT NOT NULL DEFAULT '',
-    error TEXT NOT NULL DEFAULT ''
+    error TEXT NOT NULL DEFAULT '',
+    relay TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS staff_requests_staff ON staff_requests(bot_id, account_id, staff_chat_id, status);
 CREATE INDEX IF NOT EXISTS staff_requests_customer ON staff_requests(bot_id, customer_chat_id, status);
 """
 STATUSES = ('open', 'answered', 'expired', 'failed')
+# `relay`: how far an answer got on its way to the customer, so a restart in between loses none and repeats none.
+# '' = a row from before this column (never touched again).
+RELAY_WAITING, RELAY_SENDING, RELAY_DONE = 'waiting', 'sending', 'done'
+_RELAYING: set = set()  # requests whose answer is being passed on right now, in this process
 
 _ready: set = set()
 _lock = threading.Lock()
@@ -117,6 +123,8 @@ def _conn():
         if fresh:
             con.execute('PRAGMA journal_mode=WAL')
             con.executescript(_SCHEMA)
+            if 'relay' not in {r['name'] for r in con.execute('PRAGMA table_info(staff_requests)')}:
+                con.execute("ALTER TABLE staff_requests ADD COLUMN relay TEXT NOT NULL DEFAULT ''")
             _ready.add(str(p))
         yield con
         con.commit()
@@ -264,11 +272,49 @@ def claim(req_id: int, answer: str, staff_name: str = '', now: Optional[float] =
     now = time.time() if now is None else float(now)
     with _lock, _conn() as con:
         n = con.execute(
-            "UPDATE staff_requests SET status='answered', answer=?, staff_name=?, answered_at=? "
+            "UPDATE staff_requests SET status='answered', answer=?, staff_name=?, answered_at=?, relay=? "
             "WHERE id=? AND status='open'",
-            (str(answer)[:ANSWER_MAX], str(staff_name or '')[:80], now, int(req_id)),
+            (str(answer)[:ANSWER_MAX], str(staff_name or '')[:80], now, RELAY_WAITING, int(req_id)),
         ).rowcount
     return bool(n)
+
+
+def set_relay(req_id: int, stage: str) -> None:
+    with _lock, _conn() as con:
+        con.execute('UPDATE staff_requests SET relay=? WHERE id=?', (str(stage), int(req_id)))
+
+
+def resume_unfinished(bot_id: str) -> None:
+    """The bot starts: pass on the staff answers a stopped server had not delivered yet. One whose message was just
+    leaving may have arrived, so it is not sent again; the owner is told instead."""
+    if not db_path().exists():
+        return
+    try:
+        with _conn() as con:
+            rows = con.execute(
+                "SELECT * FROM staff_requests WHERE bot_id=? AND status='answered' AND relay IN (?,?) "
+                'AND answered_at>? ORDER BY id',
+                (str(bot_id), RELAY_WAITING, RELAY_SENDING, time.time() - TTL_S),
+            ).fetchall()
+    except sqlite3.Error as e:
+        print(f'[staff_requests {bot_id}] resume: {type(e).__name__}: {e}', file=sys.stderr)
+        return
+    import chatbot_runtime
+    import chatbot_store
+
+    for req in (dict(r) for r in rows):
+        if req['id'] in _RELAYING:
+            continue
+        if req['relay'] == RELAY_WAITING:
+            _spawn(chatbot_runtime.relay_staff_answer(req))
+            continue
+        set_relay(req['id'], RELAY_DONE)
+        why = localefmt.chu(
+            'máy chủ dừng đúng lúc đang gửi, khách có thể chưa nhận được',
+            'the server stopped while sending, the customer may not have received it',
+        )
+        note_error(req['id'], why)
+        chatbot_runtime.staff_request_failed(chatbot_store.get_bot(str(bot_id)) or {}, req, why)
 
 
 def delete_bot(bot_id: str) -> int:
@@ -280,6 +326,27 @@ def delete_bot(bot_id: str) -> int:
         return int(
             con.execute('DELETE FROM staff_requests WHERE bot_id=?', (str(bot_id),)).rowcount or 0
         )
+
+
+def forget_customer(account_id: str, chat_ids, user_id: str = '') -> List[dict]:
+    """Delete every request of one erased customer on this channel account: asked in one of their own chats
+    (`chat_ids`) or by them inside a group (`user_id`). Returns {code, staff_chat_id} of each, so the copy in the
+    staff chat can go too. An open one goes as well: a late staff answer must not write to an erased customer."""
+    chats = {str(c) for c in chat_ids or [] if str(c or '')}
+    who = str(user_id or '')
+    if not db_path().exists() or not (chats or who):
+        return []
+    with _lock, _conn() as con:
+        rows = con.execute(
+            'SELECT id, code, staff_chat_id, customer_chat_id, customer_user_id FROM staff_requests '
+            'WHERE account_id=?',
+            (str(account_id),),
+        ).fetchall()
+        gone = [
+            r for r in rows if r['customer_chat_id'] in chats or (who and r['customer_user_id'] == who)
+        ]
+        con.executemany('DELETE FROM staff_requests WHERE id=?', [(r['id'],) for r in gone])
+    return [{'code': r['code'], 'staff_chat_id': r['staff_chat_id']} for r in gone]
 
 
 # ============================================================
@@ -304,6 +371,27 @@ def pick(open_requests: List[dict], text: Any, quoted: Any = '') -> Optional[dic
     if len(open_requests or []) == 1:
         return open_requests[0]
     return None
+
+
+def in_group(contact: dict, meta: dict) -> bool:
+    return 'group' in (str(contact.get('chat_type') or ''), str(meta.get('chat_type') or ''))
+
+
+def pick_in_group(open_requests: List[dict], text: Any, meta: dict) -> Tuple[bool, Optional[dict]]:
+    """(is this message meant for the bot, which request it answers) for a staff GROUP, where people also chat with
+    each other: a request code in the message, a reply to a question, or a reply to or tag of the bot. A reply to a
+    question that is no longer open answers nothing."""
+    by_code = {str(r.get('code') or '').upper(): r for r in open_requests or []}
+    written = [c for c in codes_in(text) if c in by_code]
+    quoted = codes_in(meta.get('reply_to_text'))
+    if written:
+        return True, by_code[written[0]]
+    if quoted:
+        named = next((by_code[c] for c in quoted if c in by_code), None)
+        return named is not None, named
+    if not (meta.get('mentioned') or meta.get('reply_to_bot')):
+        return False, None
+    return True, open_requests[0] if len(open_requests or []) == 1 else None
 
 
 def answer_text(text: Any, code: str) -> str:
@@ -415,10 +503,17 @@ def turn_tool(mode: str) -> Optional[Tuple[dict, dict]]:
     return spec, entry
 
 
-def staff_message(code: str, customer_name: str, question: str) -> str:
+def staff_message(code: str, customer_name: str, question: str, chat_type: str = 'private') -> str:
     """What the staff contact receives. In the machine's interface language: the staff are the shop's own people."""
     who_vi = f'Khách {customer_name}' if customer_name else 'Khách'
     who_en = f'Customer {customer_name}' if customer_name else 'A customer'
+    if chat_type == 'group':
+        return localefmt.chu(
+            f'#{code} {who_vi} hỏi: {question}\nAi biết thì bấm Trả lời vào đúng tin này, hoặc nhắn '
+            f'kèm mã #{code}, để em báo lại khách. Tin nói chuyện khác trong nhóm em không chuyển cho khách.',
+            f'#{code} {who_en} asks: {question}\nWhoever knows: reply to this message, or include '
+            f'#{code}, and I will pass the answer on. Other messages in this group are not passed on.',
+        )
     return localefmt.chu(
         f'#{code} {who_vi} hỏi: {question}\nTrả lời tin này (hoặc nhắn kèm mã #{code}) để em báo '
         'lại khách.',
@@ -461,7 +556,7 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
         staff_chat_type=contact['chat_type'],
         question=q,
     )
-    text = staff_message(req['code'], req['customer_name'], q)
+    text = staff_message(req['code'], req['customer_name'], q, contact['chat_type'])
     import chatbot_runtime
 
     ok, err = await chatbot_runtime.send_to_chat(
@@ -494,6 +589,20 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
 # ============================================================
 # Staff side: a message in the staff chat
 # ============================================================
+def _typed_words(text: Any) -> str:
+    """What the staff member typed: without the lines a channel writes for a photo, file, video or sticker (they
+    may name a folder of the server, and are no answer)."""
+    import conversations
+
+    words = str(text or '').strip()
+    while words.startswith('[') and conversations.loai_tin_tu_chu(words) != 'text':
+        end = words.find(']')
+        if end < 0:
+            break
+        words = words[end + 1 :].strip()
+    return words
+
+
 def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dict]:
     """Called by the bot's precheck for every incoming message. None = not an answer to a request: the message goes
     on as before. {} = it was taken here (an answer being passed on, or a "which request?" note sent): the bot does not
@@ -512,7 +621,7 @@ def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dic
         return None
     if m.get('member_join') or m.get('reaction'):
         return None
-    words = str(text or '').strip()
+    words = _typed_words(text)
     if not words or words in _NO_WORDS or words in _no_words_runtime():
         return None
     bot_id = str((cfg or {}).get('id') or '')
@@ -526,7 +635,12 @@ def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dic
         return None
     if not opens:
         return None
-    req = pick(opens, words, m.get('reply_to_text'))
+    if in_group(c, m):
+        meant, req = pick_in_group(opens, words, m)
+        if not meant:
+            return None  # people of the group talking to each other: never passed on to a customer
+    else:
+        req = pick(opens, words, m.get('reply_to_text'))
     if req is None:
         _ask_for_code(cfg, c, opens)
         return {}

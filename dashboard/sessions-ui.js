@@ -569,6 +569,9 @@
 	let drawerTab = 'instr';
 	let drawerEl = null; // built once, attached to body
 	let instructionsTimer = null;
+	// Per project: words the server has not confirmed yet, and which of those saves failed (tried again on reopening).
+	const unsavedInstructions = {};
+	const failedInstructions = {};
 	let showWelcome = false; // welcome banner right after creating a project
 	// Add form mode: "search" (brain file), "upload", "link" or "repo".
 	let addFormOpen = false,
@@ -1243,6 +1246,7 @@
 			const reply = await res.json();
 			if (reply && reply.project) {
 				projectDetail = reply.project;
+				if (id in unsavedInstructions) projectDetail.instructions = unsavedInstructions[id];
 				return;
 			}
 		} catch (failure) {}
@@ -1372,6 +1376,8 @@
 			instructionsTimer = setTimeout(() => saveInstructions(ta.value), 800);
 		};
 		ta.onblur = flushInstructions;
+		// Words whose save did not land last time: they are in the box, save them now.
+		if (projectDetail && projectDetail.id in failedInstructions) saveInstructions(ta.value);
 	}
 
 	function updateCharCount() {
@@ -1407,16 +1413,32 @@
 
 	async function saveInstructions(text) {
 		instructionsTimer = null;
-		if (!projectDetail) return;
-		const res = await postForm(`/projects/${encodeURIComponent(projectDetail.id)}/update`, {
+		const proj = projectDetail; // another project may be open by the time the answer comes
+		if (!proj) return;
+		proj.instructions = text; // what the tab shows when it is drawn again
+		unsavedInstructions[proj.id] = text;
+		delete failedInstructions[proj.id];
+		const res = await postForm(`/projects/${encodeURIComponent(proj.id)}/update`, {
 			instructions: text,
 		});
+		if (unsavedInstructions[proj.id] !== text) return; // newer words are on their way
+		const isShown =
+			// Null when the drawer was rebuilt or the project deleted while the answer was on its way.
+			!!projectDetail &&
+			projectDetail.id === proj.id &&
+			!!drawerEl &&
+			drawerEl.classList.contains('on') &&
+			!!drawerEl.querySelector('.ngan-luu');
 		if (res && res.ok) {
-			projectDetail.instructions = text;
-			setSaveState('saved');
+			delete unsavedInstructions[proj.id];
+			if (isShown) setSaveState('saved');
 			// The chip reads has_instructions from the project list.
 			fetchProjects();
-		} else setSaveState('err');
+			return;
+		}
+		failedInstructions[proj.id] = true;
+		if (isShown) setSaveState('err');
+		else if (window.NaotaToast) window.NaotaToast(phrase('proj.instr_err'), true);
 	}
 
 	// Long drawer lists: 20 rows a page, a search box from SEARCH_BOX_THRESHOLD rows, accent-insensitive

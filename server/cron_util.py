@@ -10,8 +10,8 @@ Each field accepts `*`, `*/n`, `a`, `a-b`, `a-b/n` and comma lists of those. Mon
 @hourly @daily @midnight @weekly @monthly @yearly @annually. Like Vixie cron, when both the
 day of month and the weekday are restricted, a day matches if EITHER one does.
 
-Times follow the timezone given by the caller. Naota uses Vietnam time, a fixed UTC+7 with no
-daylight saving, so plain datetime arithmetic is safe.
+Times follow the timezone given by the caller, the owner's one from Settings. Vietnam has no
+daylight saving; for zones that do, see `cron_next`.
 """
 
 from __future__ import annotations
@@ -196,8 +196,19 @@ def validate_cron(expr: str) -> str:
 
 def cron_next(expr: str, after_epoch: float, tz: tzinfo) -> float:
     """Epoch seconds of the next run after `after_epoch`, computed in timezone `tz`."""
-    start = datetime.fromtimestamp(float(after_epoch), tz)
-    return CronExpr(expr).next_after(start).timestamp()
+    after_epoch = float(after_epoch)
+    parsed = CronExpr(expr)
+    moment = datetime.fromtimestamp(after_epoch, tz)
+    while True:
+        moment = parsed.next_after(moment)
+        if moment.timestamp() > after_epoch:
+            return moment.timestamp()
+        # The night clocks go back one hour happens twice and the arithmetic above lands in its first
+        # pass, already over. A job for every hour runs in the second pass too; one at a fixed hour
+        # has had its run and goes on to the next.
+        again = moment.replace(fold=1).timestamp()
+        if len(parsed.hours) == 24 and again > after_epoch:
+            return again
 
 
 # ---- Cron in plain words --------------------------------------------------------------------

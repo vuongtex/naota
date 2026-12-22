@@ -11,7 +11,8 @@ not import mcp_client or mcp_hub: they import it, and the reverse would be a cyc
 
 import asyncio, base64, contextlib, hashlib, ipaddress, json, os, re  # noqa: E401
 import secrets as _secrets
-import sys, time, urllib.parse, httpx, ip_safety, mcp_store, localefmt, secrets_store  # noqa: E401
+import sys, threading, time, urllib.parse  # noqa: E401
+import httpx, ip_safety, mcp_store, localefmt, secrets_store, store_guard  # noqa: E401
 from config import STATE_DIR
 
 _STORE_PATH = STATE_DIR / '.oauth_mcp.json'
@@ -20,24 +21,45 @@ _sign_ins_in_flight: dict = {}
 _IN_FLIGHT_SECONDS = 600
 
 
+# Held from reading the store to writing it back.
+_STORE_LOCK = threading.RLock()
+
+
 def _load():
-    """Every saved sign-in keyed by connection id; {} when the file is missing or unreadable."""
-    with contextlib.suppress(Exception):
-        if _STORE_PATH.exists():
-            text = _STORE_PATH.read_text(encoding='utf-8')
-            return json.loads(text) if text else {}
-    return {}
+    """Every saved sign-in keyed by connection id; {} when there is none.
+
+    A damaged file is moved aside by store_guard. While the file cannot be opened the answer is an
+    empty stand-in `_save` refuses: saving over it would sign every other connection out."""
+    with _STORE_LOCK:
+        try:
+            return store_guard.read_json(_STORE_PATH) or {}
+        except store_guard.StoreLocked:
+            return store_guard.Held()
 
 
 def _save(d):
-    _STORE_PATH.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    """Replace the store whole, so a save cut off half way leaves the previous sign-ins."""
+    staging = _STORE_PATH.with_name(f'{_STORE_PATH.name}.{os.getpid()}.tmp')
+    with _STORE_LOCK:
+        store_guard.refuse_held(_STORE_PATH, d)
+        try:
+            staging.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+            os.replace(staging, _STORE_PATH)
+        finally:
+            with contextlib.suppress(OSError):
+                staging.unlink(missing_ok=True)
 
 
 def _keep_entry(conn_id, ent):
     """Write one connection's entry back into a freshly read store."""
-    saved = _load()
-    saved[conn_id] = ent
-    _save(saved)
+    with _STORE_LOCK:
+        saved = _load()
+        saved[conn_id] = ent
+        _save(saved)
+
+
+# What a refresh writes into an entry.
+_TOKEN_FIELDS = ('access_token', 'refresh_token', 'expires_at', 'scopes')
 
 
 def _entry(conn_id) -> dict:
@@ -251,8 +273,7 @@ async def _public_https_url(url):
     This guards fetching a `resource_metadata` hint that lives on another host. Requiring https
     rules out the plain-http metadata and loopback services an SSRF aims at, and the certificate is
     checked against the hinted name; the address check covers an internal host holding a real
-    certificate. The issuer metadata `_discover` fetches afterwards is not checked here (that request is
-    older than this guard).
+    certificate. The issuer metadata `_discover` fetches afterwards goes through `_OutsideOnly`.
     """
     with contextlib.suppress(Exception):
         parts = urllib.parse.urlsplit(str(url or ''))
@@ -264,6 +285,46 @@ async def _public_https_url(url):
         addresses = await asyncio.wait_for(_resolve(host), _RESOLVE_TIMEOUT)
         return bool(addresses) and all(_is_public_address(a) for a in addresses)
     return False
+
+
+class _InsideAddress(Exception):
+    """A public server pointed the sign-in lookup at a machine on the owner's own network."""
+
+
+class _OutsideOnly:
+    """Keeps the sign-in lookup of a public MCP server on the public Internet.
+
+    The sign-in server, its endpoints and any redirect are all named by the MCP server, so for a
+    public one none of them may lead to this machine or the network around it. A server the owner
+    runs on that network is free to name others there. A host that cannot be looked up is let
+    through: the request fails by itself, or a proxy knows the name."""
+
+    def __init__(self, mcp_url):
+        self._mcp_host = urllib.parse.urlsplit(mcp_url).hostname or ''
+        self._known = {}
+
+    async def _is_inside(self, host):
+        if host not in self._known:
+            addresses = ()
+            with contextlib.suppress(Exception):
+                addresses = await asyncio.wait_for(_resolve(host), _RESOLVE_TIMEOUT)
+            self._known[host] = any(not _is_public_address(a) for a in addresses)
+        return self._known[host]
+
+    async def allows(self, url):
+        host = urllib.parse.urlsplit(str(url or '')).hostname or ''
+        if not host or host == self._mcp_host:
+            return True
+        return not await self._is_inside(host) or await self._is_inside(self._mcp_host)
+
+    def answered(self, url):
+        """`url` was fetched, so its host has passed the check already."""
+        self._known[urllib.parse.urlsplit(url).hostname] = False
+
+    async def __call__(self, request):
+        """httpx request hook: runs for every request, each hop of a redirect included."""
+        if not await self.allows(request.url):
+            raise _InsideAddress(str(request.url.host))
 
 
 def _origins_match(a, b):
@@ -406,20 +467,26 @@ async def _probe_resource_metadata(client, url):
     return None
 
 
-async def _authorization_metadata(client, candidates):
-    """The first candidate that answers 200 with both an authorize and a token endpoint."""
+async def _authorization_metadata(client, candidates, outside):
+    """The first candidate that answers 200 with both an authorize and a token endpoint, none of them
+    in a place `outside` refuses."""
     for candidate in dict.fromkeys(candidates):
         with contextlib.suppress(Exception):
             answer = await client.get(candidate)
             doc = answer.json() if answer.status_code == 200 else {}
-            if doc.get('authorization_endpoint') and doc.get('token_endpoint'):
+            if not (doc.get('authorization_endpoint') and doc.get('token_endpoint')):
+                continue
+            outside.answered(candidate)
+            named = [doc.get('token_endpoint'), doc.get('registration_endpoint')]
+            if all([await outside.allows(endpoint) for endpoint in named]):
                 return doc
     return None
 
 
 async def _discover(url):
     """Authorization server metadata for one MCP url, as a dict, or None."""
-    async with _client(follow_redirects=True) as client:
+    outside = _OutsideOnly(url)
+    async with _client(follow_redirects=True, event_hooks={'request': [outside]}) as client:
         www_scope, issuer, prm_scopes, prm_resource = await _challenge(client, url)
         if not issuer:
             probed = await _probe_resource_metadata(client, url)
@@ -432,7 +499,7 @@ async def _discover(url):
         candidates = _authorization_metadata_urls(issuer) if issuer else []
         candidates += _authorization_metadata_urls(url)
         candidates += [origin + _AS_WELL_KNOWN, origin + _OIDC_WELL_KNOWN]
-        found = await _authorization_metadata(client, candidates)
+        found = await _authorization_metadata(client, candidates, outside)
         if found is not None:
             found['_www_scope'], found['_prm_scopes'] = www_scope, prm_scopes
             found['_prm_resource'] = prm_resource
@@ -863,8 +930,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
     if not target:
         return _error('Kết nối không tồn tại', 'Connection does not exist')
     auth = (target.get('connector') or {}).get('auth') or {}
-    saved = _load()
-    ent = saved.get(conn_id) or {}
+    ent = _entry(conn_id)
     declared = bool(auth.get('authorize_url') and auth.get('token_url'))
     if declared:
         plan, refusal = _declared_plan(conn_id, auth, redirect_uri)
@@ -924,8 +990,12 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         ent['resource'] = plan['resource']
     else:
         ent.pop('resource', None)
-    saved[conn_id] = ent
-    _save(saved)
+    # The provider took its time to answer, and a token may have been refreshed meanwhile: only this
+    # entry is written, with the tokens now in the store. A single-use refresh token put back in its
+    # old form signs the account out.
+    current = _entry(conn_id)
+    ent.update({name: current[name] for name in _TOKEN_FIELDS if name in current})
+    _keep_entry(conn_id, ent)
     link = plan['authorize_endpoint'] + '?' + urllib.parse.urlencode(query)
     return {'ok': True, 'url': link, 'paste': True} if plan['paste'] else {'ok': True, 'url': link}
 
@@ -1144,6 +1214,15 @@ async def handle_callback(state, code, error='', error_description=''):
 # ---- keeping the token fresh --------------------------------------------------------------------
 
 
+def _keep_refreshed(conn_id, ent):
+    """Save a refreshed token; when the store is held the new token still serves this call."""
+    try:
+        _keep_entry(conn_id, ent)
+    except OSError as e:
+        print(f'[oauth refresh] not saved: {e}', file=sys.stderr)
+    return ent
+
+
 async def _refresh(conn_id, ent):
     if ent.get('provider') == 'meta':
         # Facebook has NO refresh token: the current access token itself is exchanged again through
@@ -1159,8 +1238,7 @@ async def _refresh(conn_id, ent):
             access_token=secrets_store.encrypt(renewed['access_token']),
             expires_at=time.time() + float(renewed.get('expires_in') or 5184000),
         )
-        _keep_entry(conn_id, ent)
-        return ent
+        return _keep_refreshed(conn_id, ent)
     refresh_token = secrets_store.decrypt(ent.get('refresh_token', ''))
     if not (refresh_token and ent.get('token_endpoint') and ent.get('client_id')):
         return None
@@ -1195,8 +1273,7 @@ async def _refresh(conn_id, ent):
         ent['scopes'] = str(token['scope'])
     if token.get('refresh_token'):
         ent['refresh_token'] = secrets_store.encrypt(token['refresh_token'])
-    _keep_entry(conn_id, ent)
-    return ent
+    return _keep_refreshed(conn_id, ent)
 
 
 # One refresh at a time per connection. Discovery, the health sweep and parallel tool calls all ask for
@@ -1382,8 +1459,9 @@ def status(conn_id):
 
 
 def forget(conn_id):
-    saved = _load()
-    if conn_id in saved:
-        del saved[conn_id]
-        _save(saved)
+    with _STORE_LOCK:
+        saved = _load()
+        if conn_id in saved:
+            del saved[conn_id]
+            _save(saved)
     return {'ok': True}

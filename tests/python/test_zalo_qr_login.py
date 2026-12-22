@@ -13,7 +13,8 @@ What this file pins down:
   5. when no QR ever appears the error says so and quotes the last stderr line, not "expired";
   6. a JSON line preceded by terminal noise is still understood;
   7. a CLI that both prints success and saves the account yields one connection, not two;
-  8. closing the dialog cancels the Zalo sign-in, as it already did for the other QR flows.
+  8. closing the dialog cancels the Zalo sign-in, as it already did for the other QR flows;
+  9. a CLI that shows a QR and leaves quietly without saving an account adds no connection.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -100,6 +101,11 @@ elif mode == 'noqr':
 elif mode == 'noise':
     event = {'event': 'qr', 'dataUrl': 'data:image/png;base64,QUFB'}
     print('\x1b[2K' + json.dumps(event), flush=True)
+elif mode in ('leaves', 'leaves-saved'):
+    print(json.dumps({'event': 'qr', 'dataUrl': 'data:image/png;base64,QUFB'}), flush=True)
+    if mode == 'leaves-saved':
+        store_account('555', 'Shop E')
+    sys.exit(0)
 elif mode == 'both':
     write_qr_slowly()
     wait_until_scanned()
@@ -282,6 +288,24 @@ try:
         'success line plus saved account: a single connection',
         len(added_connections) == 1,
         added_connections,
+    )
+
+    # 9: a clean exit counts only when an account was saved
+    before = len(added_connections)
+    sid = begin('leaves')
+    home = session_home(sid)
+    check(
+        'no account saved: the sign-in is not called done',
+        eventually(lambda: phase(sid) == 'error'),
+        status_of(sid),
+    )
+    check('no account saved: no empty connection', len(added_connections) == before)
+    check('no account saved: the folder goes', eventually(lambda: not os.path.exists(home)))
+    sid = begin('leaves-saved')
+    check(
+        'an account saved before a quiet exit is connected',
+        eventually(lambda: phase(sid) == 'done') and len(added_connections) == before + 1,
+        status_of(sid),
     )
 
     # 8: closing the dialog cancels the Zalo sign-in like the other QR flows

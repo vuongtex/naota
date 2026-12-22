@@ -455,6 +455,16 @@ for relative in (
         not any(dash in repo_text(relative) for dash in BANNED_DASHES),
     )
 
+two_spellings = temp_dir('naota-wiki-two-')
+put_note(two_spellings, '07 - Wiki/Cu.md', 'cũ')
+put_note(two_spellings, 'wiki/Moi.md', 'mới')
+found_notes, _ = wr.scan(two_spellings)
+expect(
+    'a brain with both "07 - Wiki" and "wiki" has both searched',
+    sorted(note.rel for note in found_notes) == ['07 - Wiki/Cu.md', 'wiki/Moi.md'],
+    found_notes,
+)
+
 index_engine.close()
 print(f"\n{'ALL OK' if not failures else str(len(failures)) + ' FAIL'}")
 sys.exit(1 if failures else 0)

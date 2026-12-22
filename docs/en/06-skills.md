@@ -58,13 +58,11 @@ Choosing a skill puts `/slug ` in the chat box and leaves the cursor there; type
 
 On Telegram, sending `/<slug>` (followed by your request if needed) does the same. The one exception: while the engine is OpenRouter, Naota answers that skills need the Claude CLI engine and asks you to send /cli first.
 
-## The router shows at most 20 skills
+## Can I switch on many skills?
 
-The list of skills Naota puts into the system prompt and into the description of the `naota_use_skill` tool **stops at 20 skills**. The rest is folded into one line: "…(+N more skills, see `Naota/index.md`)".
+Yes, there is no limit. The list of names in the system prompt holds about 150 skills (4,000 characters). A skill beyond it is still suggested from what you type, still found by `naota_use_skill(find=...)`, and can still be called with `/slug`.
 
-What that means: if more than 20 skills are enabled in your brain, number 21 onwards are **not in the router**, so on engines that rely on the router (ChatGPT/Codex, OpenRouter, the OpenAI/Anthropic/Google Gemini APIs) they will not fire by themselves. They are not broken and can still be loaded: calling `/slug` yourself works as usual, because `naota_use_skill` accepts any enabled slug, not only the 20 listed.
-
-What to do: switch off the skills you do not use, so the 20 places in the router go to the ones you actually want Naota to pick up by itself.
+Still, switch off what you do not use: with fewer look-alikes, Naota picks the right one more often.
 
 ## System skills and your own skills
 
@@ -247,7 +245,7 @@ On the **Assistants** page, when you create or edit an agent, there is a **Skill
 ## Common problems
 
 - **You pressed 💾 Save changes but the skill is not in the list:** most likely `description` broke a rule (over 1,024 characters, or starting with "Activate when..."). The server refused to save, and the page just went back to the list without showing the error. Press **+ Skill** again, keep the description under 1,024 characters, drop the empty opening and save again.
-- **You made a skill but Naota never uses it:** check three things in this order. First, is it **switched on** (the card is not faded and the box is ticked)? Second, does `description` clearly say what the skill does? Third, are more than 20 skills switched on in the brain? If so, yours may be outside the router; switch some others off, or call it yourself with `/slug`.
+- **You made a skill but Naota never uses it:** check three things in this order. First, is it **switched on** (the card is not faded and the box is ticked)? Second, does `description` clearly say what the skill does? Third, is there another skill much like it? If so, switch off the one you do not use, or call yours with `/slug`.
 - **The list is empty although you made skills:** check that you are in the right brain. Skills come from the selected brain's `skills/`, so a different brain shows a different list.
 - **Switching on or off says the state could not be changed:** usually a folder permission problem or a locked folder. See [Troubleshooting & FAQ](17-troubleshooting.md).
 - **A skill says "no usage seen" although you know it is used:** that is expected. Naota only counts loads through `naota_use_skill`; Claude Code's native loading is not counted. Do not delete a skill because of that label.
