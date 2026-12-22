@@ -292,9 +292,10 @@ def _model_key(text: str) -> str:
 
 
 def muc_effort() -> tuple:
-    import engine
+    """Naota's reasoning levels, lowest first (read from engine on each call, never cached)."""
+    from engine import REASONING_LEVELS
 
-    return tuple(engine.REASONING_LEVELS)
+    return (*REASONING_LEVELS,)
 
 
 def chuan_effort(v: Any) -> Optional[str]:
@@ -550,22 +551,22 @@ def luot_xong(sid: str) -> None:
     If an outside AI's job here is unread, wait CHO_DOC_S seconds (a pending naota_chat_result may
     still collect it) and only then ring. Never blocks: the wait runs as a background task.
     """
-    if sid in _notice_pending or 'bao' not in _HOST or not co_viec(sid):
+    already_waiting = sid in _notice_pending
+    if already_waiting or 'bao' not in _HOST or not co_viec(sid):
         return
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop().create_task(_notify_when_unread(sid))
     except RuntimeError:
-        return
+        return  # called outside the event loop: nothing to schedule on
     _notice_pending.add(sid)
-    loop.create_task(_notify_when_unread(sid))
 
 
 async def _notify_when_unread(sid: str) -> None:
     try:
         await asyncio.sleep(CHO_DOC_S)
-        if _dang_chay(sid):
-            return  # a queued follow-up message is running; its own end calls us again
-        jobs = _load_jobs()
+        # A queued follow-up turn may have started meanwhile. Its own end calls luot_xong again,
+        # so this round finds nothing to ring about and bows out.
+        jobs = [] if _dang_chay(sid) else _load_jobs()
         waiting = [j for j in jobs if j['sid'] == sid and not j.get('doc') and not j.get('bao')]
         if not waiting:
             return
@@ -735,20 +736,23 @@ def attach_unread(tool: str, result: str, source: str) -> str:
     A JSON object result gets it as a key; anything else gets one tagged line appended, so an
     `ERROR:` result keeps its prefix.
     """
-    if tool in UNREAD_SKIP_TOOLS:
-        return result
-    extra = unread_results(source)
+    extra = None if tool in UNREAD_SKIP_TOOLS else unread_results(source)
     if not extra:
         return result
-    if result.startswith('{'):
-        try:
-            parsed = json.loads(result)
-        except ValueError:
-            parsed = None
-        if isinstance(parsed, dict):
-            parsed['unread_results'] = extra
-            return json.dumps(parsed, ensure_ascii=False)
-    return result + '\n\n[unread_results] ' + json.dumps(extra, ensure_ascii=False)
+    as_object = _json_object(result) if result.startswith('{') else None
+    if as_object is None:
+        return f'{result}\n\n[unread_results] {json.dumps(extra, ensure_ascii=False)}'
+    as_object['unread_results'] = extra
+    return json.dumps(as_object, ensure_ascii=False)
+
+
+def _json_object(text: str) -> Optional[dict]:
+    """`text` parsed as a JSON object, or None when it is not valid JSON or not an object."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 # ------------------------------------------------------------------------ find, read, send, wait
@@ -857,28 +861,31 @@ class _OneShotSocket:
     """
 
     def __init__(self, frame: dict):
-        self._outbox = [json.dumps(frame, ensure_ascii=False)]
+        self.cookies: Dict[str, str] = {}  # no browser, so no session cookie
         self.received: List[dict] = []
-        self.cookies: Dict[str, str] = {}
+        self._frame: Optional[str] = json.dumps(frame, ensure_ascii=False)
 
     async def accept(self):
-        return None
+        """Nothing to negotiate: the socket counts as open from the start."""
+
+    async def close(self, code: int = 1000):
+        """The handler may close; there is no peer to tell."""
 
     async def receive_text(self):
-        if not self._outbox:
+        frame, self._frame = self._frame, None
+        if frame is None:
             from starlette.websockets import WebSocketDisconnect
 
             raise WebSocketDisconnect()
-        return self._outbox.pop(0)
+        return frame
 
     async def send_text(self, s):
+        # Keep what the server says (busy, error...) for the caller; skip anything not JSON.
         try:
-            self.received.append(json.loads(s))
-        except Exception:
-            pass
-
-    async def close(self, code: int = 1000):
-        return None
+            decoded = json.loads(s)
+        except Exception:  # noqa: BLE001 - a frame we cannot read is simply not recorded
+            return
+        self.received.append(decoded)
 
 
 def _last_message_id(st, sid: str) -> int:
@@ -1195,11 +1202,13 @@ def _gate_brain(st) -> str:
 
 
 def _last_used_path() -> str:
-    try:
-        import mcp_hub
+    """Path of the brain used last, per mcp_hub; '' when that cannot be read, in which case
+    naota_brains simply marks no brain as the last one."""
+    from importlib import import_module
 
-        return mcp_hub.last_used_brain()
-    except Exception:  # noqa: BLE001 - naota_brains then simply marks no brain as last used
+    try:
+        return import_module('mcp_hub').last_used_brain()
+    except Exception:  # noqa: BLE001
         return ''
 
 

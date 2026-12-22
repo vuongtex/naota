@@ -409,36 +409,40 @@ class WhatsAppBot(HangLuot):
         stt_fn=None,
         **_ignored,
     ):
+        # `token` is either the parsed credential dict or the packed string the settings store.
         creds = dict(token) if isinstance(token, dict) else split_credentials(token)
         self.phone_number_id = str(creds.get('phone_number_id') or '')
         self.token = str(creds.get('access_token') or '')
         self.app_secret = str(creds.get('app_secret') or '')
-        self.bot_id = self.phone_number_id
-        self.bot_username = ''
-        # Callbacks the gateway drives. WhatsApp has no buttons here, so no callback handler.
-        self.answer_fn = answer_fn
-        self.command_fn = command_fn
-        self.callback_fn = None
-        self.precheck_fn = precheck_fn
-        self.event_fn = event_fn
-        self.stt_fn = stt_fn
-        self.download_dir = download_dir
-        self.commands = list(commands or [])
+        # The phone number id doubles as the bot id; the display name comes from whoami at start.
+        self.bot_id, self.bot_username = self.phone_number_id, ''
         self.chat_ids = parse_chat_ids(chat_id)
+        self.commands = list(commands or [])
         self.giau_trang_thai = bool(giau_trang_thai)
         self.doc_moi_tin_nhom = False
-        # Run state shared with HangLuot and the supervisor.
-        self.status = 'off'
-        self.last_error = ''
-        self.loi_danh_tinh = ''
-        self._stop = False
-        self._task = None
-        self._current = {}
-        self._cho = {}
-        self._client = None
-        # When anyone last wrote in, which decides whether the 24 hour window is open.
+        self.download_dir = download_dir
+
+        # What the gateway calls into. Messages here carry no inline buttons, so `callback_fn`
+        # is accepted for a uniform signature and then dropped.
+        hooks = {
+            'answer_fn': answer_fn,
+            'command_fn': command_fn,
+            'callback_fn': None,
+            'precheck_fn': precheck_fn,
+            'event_fn': event_fn,
+            'stt_fn': stt_fn,
+        }
+        for attr, hook in hooks.items():
+            setattr(self, attr, hook)
+
+        # Run state read by HangLuot and by the supervisor.
+        self.status, self.last_error, self.loi_danh_tinh = 'off', '', ''
+        self._stop, self._task, self._client = False, None, None
+        self._current, self._cho = {}, {}  # chat -> running Task / messages queued behind it
+        # Time of the latest inbound message: WhatsApp only allows free-form replies inside the
+        # 24 hour window that it opens.
         self.last_inbound = 0.0
-        # Recently seen message ids, oldest first (a dict keeps insertion order).
+        # Message ids seen lately, oldest first (dict order), so a redelivered webhook is ignored.
         self._recent_ids = {}
 
     # Talking to Graph
@@ -761,16 +765,10 @@ class WhatsAppBot(HangLuot):
                 tools.append(tool_name)
 
         try:
-            try:
-                reply = await self.answer_fn(text, meta, progress)
-            except asyncio.CancelledError:
-                return
-            except Exception as exc:
-                print(f'[whatsapp turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
-                # Customer-facing bots stay quiet about technical failures.
-                from telegram_bot import _im_khi_hong
-
-                reply = _im_khi_hong() if self.giau_trang_thai else f'⚠ {type(exc).__name__}: {exc}'
+            outcome = await self._answer_once(text, meta, progress)
+            if outcome is None:
+                return  # /stop cancelled the turn
+            reply = outcome[0]
             quiet = False
             if isinstance(reply, dict):
                 files = reply.get('files') or []
@@ -791,6 +789,21 @@ class WhatsAppBot(HangLuot):
                     await self._send(client, chat, f'⚠ {Path(str(file_path)).name}: {err}')
         finally:
             typing_task.cancel()
+
+    async def _answer_once(self, text, meta, progress):
+        """answer_fn's reply wrapped in a 1-tuple, or None when the turn was cancelled. A crash
+        becomes a stand-in reply; customer-facing bots say nothing about technical failures."""
+        try:
+            return (await self.answer_fn(text, meta, progress),)
+        except asyncio.CancelledError:
+            return None
+        except Exception as exc:
+            print(f'[whatsapp turn failed] {type(exc).__name__}: {exc}', file=sys.stderr)
+            if not self.giau_trang_thai:
+                return (f'⚠ {type(exc).__name__}: {exc}',)
+            from telegram_bot import _im_khi_hong
+
+            return (_im_khi_hong(),)
 
     # Start and stop
 
@@ -827,36 +840,41 @@ class WhatsAppBot(HangLuot):
                 file=sys.stderr,
             )
         _REGISTRY[self.phone_number_id] = self
-        self.status = 'polling'
-        self.last_error = ''
+        self.status, self.last_error = 'polling', ''
+        # Webhooks deliver the messages; this task only holds the registry slot until stop().
         try:
-            while not self._stop:
+            while True:
+                if self._stop:
+                    break
                 await asyncio.sleep(3600)
         finally:
             self._unregister()
 
     def _unregister(self):
-        if _REGISTRY.get(self.phone_number_id) is self:
-            _REGISTRY.pop(self.phone_number_id, None)
+        """Free the registry slot, unless a newer bot for the same number already holds it."""
+        holder = _REGISTRY.get(self.phone_number_id)
+        if holder is self:
+            del _REGISTRY[self.phone_number_id]
 
     def start(self):
-        self._stop = False
-        self.status = 'starting'
-        if self._task is None or self._task.done():
+        self._stop, self.status = False, 'starting'
+        running = self._task is not None and not self._task.done()
+        if not running:
             self._task = asyncio.create_task(self._stay_registered())
 
     def stop(self):
         self._stop = True
         self.status = 'stopped'
         self._unregister()
-        for running in list(self._current.values()):
-            if running and not running.done():
-                running.cancel()
+        turns = list(self._current.values())
         self._current.clear()
         self._cho.clear()
-        if self._task:
-            self._task.cancel()
-            self._task = None
+        for turn in turns:
+            if turn and not turn.done():
+                turn.cancel()
+        keeper, self._task = self._task, None
+        if keeper:
+            keeper.cancel()
         client, self._client = self._client, None
         if client:
             # Outside a running loop there is nothing to schedule the close on; let it go.

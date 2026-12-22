@@ -17,6 +17,7 @@ bot; now the caller hears one sentence, once, and the group shows up on the bot 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import hashlib
 import itertools
@@ -2915,10 +2916,9 @@ def _bao_hop_thu(bot_id: str, cfg: BotRecord, meta: Optional[TurnMeta], loi: str
     group = str(turn.get('chat_title') or '') if turn.get('chat_type') == 'group' else ''
     where_vi = f' trong nhóm {group}' if group else ''
     where_en = f' in the group {group}' if group else ''
-    try:
+    signed_out = False
+    with contextlib.suppress(Exception):  # an unreadable error simply is not a sign-in loss
         signed_out = signin_loss.is_signin_error(loi)
-    except Exception:  # noqa: BLE001
-        signed_out = False
     # A lost sign-in has a single fix that is not on the Chatbot page: say it first.
     fix = ''
     if signed_out:
@@ -3332,15 +3332,17 @@ def _person_took_over(
         return True
     if staff_yielding(cfg, meta or {}):
         return True
-    private = (meta or {}).get('chat_type') != 'group'
-    if channel != 'zalo_personal' or not since or not private:
+    in_group = (meta or {}).get('chat_type') == 'group'
+    if in_group or channel != 'zalo_personal' or not since:
         return False
-    try:
-        import zalo_personal_channel as zc
+    # Personal Zalo: did the owner type into this private chat after `since`? A failed look
+    # counts as "no", so the bot is never silenced by a lookup error.
+    typed = False
+    with contextlib.suppress(Exception):
+        from zalo_personal_channel import owner_typed_after
 
-        return zc.owner_typed_after(aid, chat_id, since)
-    except Exception:  # noqa: BLE001
-        return False
+        typed = owner_typed_after(aid, chat_id, since)
+    return typed
 
 
 def _pick_for_this_bot(pick, cfg) -> dict:
@@ -4169,12 +4171,10 @@ async def manual_answer(
     Returns `{'ok', 'text', 'silent', 'meta', 'code', 'error'}`."""
 
     async def stage(code: str) -> None:
-        if not progress or not code:
-            return
-        try:
-            await progress(code)
-        except Exception:  # noqa: BLE001 - a courtesy, never the job
-            pass
+        # Progress is a courtesy to the page: a failing callback must never sink the reply.
+        if progress and code:
+            with contextlib.suppress(Exception):
+                await progress(code)
 
     async def engine_progress(line: str) -> None:
         await stage(_manual_stage(line))
@@ -4201,9 +4201,9 @@ async def manual_answer(
             'Bot đang soạn cho cuộc chat này, chờ một chút',
             'The bot is already drafting for this chat, wait a moment',
         )
-    _MANUAL_BUSY.add(conv_id)
     meta = manual_meta(conv, last)
-    recent = []
+    _MANUAL_BUSY.add(conv_id)
+    recent: list = []
     if follow_up:
         # Nothing of this turn to cut from history, and the old media was already answered.
         meta['message_id'] = ''
@@ -4291,14 +4291,7 @@ async def manual_answer(
         return {'ok': False, 'code': 'engine', 'error': f'{type(e).__name__}: {str(e)[:200]}'}
     finally:
         _MANUAL_BUSY.discard(conv_id)
-        if draft and undo:
-            try:
-                undo(session_key, keep)
-            except Exception as e:  # noqa: BLE001
-                print(
-                    f'[chatbot {bot_id}] gỡ dấu vết bản nháp lỗi: {type(e).__name__}',
-                    file=sys.stderr,
-                )
+        _undo_draft_trace(bot_id, undo if draft else None, session_key, keep)
     if isinstance(out, dict) and engine_notice(out.get('text')):
         out = engine_notice(out.get('text'))  # a plan notice as the "answer" is a failed turn
     if isinstance(out, str):
@@ -4452,11 +4445,21 @@ def learn_from_owner(
                 file=sys.stderr,
             )
             return {**result, 'path': rel, 'reason': 'attach_failed'}
-    try:
+    # The bot answers from the new note on its next turn, so the cached grounding goes.
+    with contextlib.suppress(Exception):
         chatbot_grounding.xoa_cache()
-    except Exception:  # noqa: BLE001
-        pass
     return {'learned': True, 'path': rel, 'reason': ''}
+
+
+def _undo_draft_trace(bot_id, undo, session_key, keep) -> None:
+    """Remove what a draft-only turn left in the engine session. A failure is logged, not raised:
+    the draft itself is already done."""
+    if not undo:
+        return
+    try:
+        undo(session_key, keep)
+    except Exception as e:  # noqa: BLE001
+        print(f'[chatbot {bot_id}] gỡ dấu vết bản nháp lỗi: {type(e).__name__}', file=sys.stderr)
 
 
 def manual_done(
@@ -4470,8 +4473,9 @@ def manual_done(
     cfg = chatbot_store.get_bot(bot_id)
     if not cfg:
         return result
-    cfg = apply_chat_partner(cfg, meta, conv=conv)  # named as the partner it was written as
-    cfg = apply_chat_reply_when(cfg, meta, conv=conv)
+    # Seen as the partner, and with the reply rule, the message was written under.
+    for adjust in (apply_chat_partner, apply_chat_reply_when):
+        cfg = adjust(cfg, meta, conv=conv)
     record_bot_message(cfg, meta, text)
     note_open_question(cfg, meta, text)
     try:
@@ -5263,8 +5267,9 @@ def quen_bot(bot_id: str) -> None:
     Separate from `stop_bot` on purpose: a stop and start (new token, edited config) must keep the approval
     queue the owner just looked at."""
     stop_bot(bot_id)
-    _NHOM_CHO.pop(bot_id, None)
     _DA_BAO_HOP_THU.discard(bot_id)
+    if bot_id in _NHOM_CHO:
+        del _NHOM_CHO[bot_id]
     for key in [k for k in _BELL_TASKS if k and k[0] == bot_id]:
         runner = _BELL_TASKS.pop(key, None)
         if runner is not None and not runner.done():

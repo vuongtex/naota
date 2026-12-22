@@ -161,6 +161,16 @@ keep_voice_job = _forward('keep_voice_job')
 cancel_voice_jobs = _forward('cancel_voice_jobs')
 
 
+def _decode_frame(raw: str) -> dict | None:
+    """A frame from the page as a dict, or None for anything else. The page only ever sends JSON
+    objects, so text that does not parse, or parses to a list or a number, is ignored."""
+    try:
+        frame = json.loads(raw)
+    except ValueError:
+        return None
+    return frame if isinstance(frame, dict) else None
+
+
 async def _chat_socket(ws):
     """The receive loop of the chat box, for one connection.
 
@@ -214,11 +224,13 @@ async def _chat_socket(ws):
     writing = asyncio.Lock()
 
     async def send_client(obj):
-        async with writing:
-            try:
-                await ws.send_text(json.dumps(obj))
-            except Exception:  # noqa: BLE001 - a page that went away only misses frames
-                pass
+        # A page that has gone away simply misses the frame; the turn itself carries on.
+        try:
+            frame = json.dumps(obj)
+            async with writing:
+                await ws.send_text(frame)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _drop_client():
         # The runtime gave up on a page stuck for chat_runtime.STUCK_S. Closing the socket makes the
@@ -618,12 +630,13 @@ async def _chat_socket(ws):
                 for piece in pieces:
                     await send_raw(voice_frame('stream', piece))
 
+            # A partner's chat speaks with that partner's prompt. The helper logs what goes wrong
+            # inside it; any other error just leaves the Naota voice in place for this lane.
             try:
-                # A partner's chat speaks with that partner's prompt. The helper logs its own
-                # failures; any other error keeps the Naota voice and the lane goes on.
-                conf = _voice_brain_conf(conf, conv_sid, brain)
-            except Exception:  # noqa: BLE001 - the Naota voice stays
-                pass
+                partner_conf = _voice_brain_conf(conf, conv_sid, brain)
+            except Exception:  # noqa: BLE001
+                partner_conf = conf
+            conf = partner_conf
             try:
                 voice_engine = await voice_brain.get_brain(conv_sid, conf)
                 quick = localefmt.chu('Naota đang trả lời nhanh...', 'Naota is answering quickly...')
@@ -876,13 +889,13 @@ async def _chat_socket(ws):
             and Zalo /stop drop theirs as well). The page gets `steer_dropped` with the steer ids,
             or with `client_ids` for messages that had none, so nothing still reads as "runs
             next"; the messages stay in the history and can be sent again."""
-            # every half second, for ten minutes at most, until that turn is gone
-            for _ in range(1200):
-                if not _CHAT_RUNTIME.get_job(conv_sid):
-                    break
+            # Look every half second, ten minutes at most, until that turn has gone.
+            looks = 0
+            while _CHAT_RUNTIME.get_job(conv_sid):
+                if looks == 1200:
+                    return
+                looks += 1
                 await asyncio.sleep(0.5)
-            else:
-                return
             if getattr(after, 'stopped', False):
                 dropped = {'type': 'steer_dropped', 'session_id': conv_sid, 'ids': list(ids or []),
                            'client_ids': [cid for cid in client_ids if cid]}
@@ -920,11 +933,11 @@ async def _chat_socket(ws):
             owner is in finishes first (ten minutes of waiting at most) and is never cut. The
             opening message is saved as a marked user message, so the chat later shows why Naota
             spoke up by itself."""
-            for _ in range(120):  # a look every 5 seconds, ten minutes in all
-                if not _CHAT_RUNTIME.get_job(conv_sid):
-                    break
+            looks = 0  # one look every 5 seconds, ten minutes in all
+            while _CHAT_RUNTIME.get_job(conv_sid) and looks < 120:
+                looks += 1
                 await asyncio.sleep(5)
-            else:
+            if _CHAT_RUNTIME.get_job(conv_sid):
                 await push_to_chat(conv_sid, 'Việc chạy nền đã xong nhưng hội thoại bận quá lâu nên '
                                              'chưa làm tiếp được. Nhắn "làm tiếp" để làm nốt.')
                 return
@@ -1074,11 +1087,8 @@ async def _chat_socket(ws):
 
         while True:
             raw = await _real_ws.receive_text()
-            try:
-                payload = json.loads(raw)
-            except ValueError:  # not JSON: the page never sends that, so it is dropped
-                payload = None
-            if not isinstance(payload, dict):
+            payload = _decode_frame(raw)
+            if payload is None:
                 continue
             # One bad message must not take the socket down. An error here once ended this
             # handler: the socket closed, the page dialled again, its `hello` resent the message
@@ -1088,6 +1098,12 @@ async def _chat_socket(ws):
             # the socket keeps serving the rest.
             try:
                 action = payload.get('action')
+                if action == "ping":
+                    # The page asks "still there?" after a quiet spell. A socket that died
+                    # without a close frame never answers, so the page drops it and dials again
+                    # (_checkSocket in app.js).
+                    await send_client({"type": "pong"})
+                    continue
                 if action == 'reset':
                     continue  # the page keeps its own chats; reset no longer stops a turn
                 if action == "typing":
@@ -1095,11 +1111,6 @@ async def _chat_socket(ws):
                     # for idling, so the message lands on a warm one (warm_pool.prewarm, same
                     # budget).
                     warm_pool.POOL.prewarm(str(payload.get('session_id') or ''))
-                    continue
-                if action == "ping":
-                    # "Still there?" after a quiet spell. A socket that died without closing
-                    # sends no pong, so the page drops it and dials again (_checkSocket, app.js).
-                    await send_client({"type": "pong"})
                     continue
                 if action == "stop":
                     chat_sid = payload.get('session_id') or ''
@@ -1458,7 +1469,7 @@ async def _chat_socket(ws):
             except Exception as failure:  # noqa: BLE001 - see the comment above this try
                 await _message_failed(payload, failure)
     except WebSocketDisconnect:
-        pass
+        return  # the page closed the socket: the normal way out
     finally:
-        # only this page's subscription ends; the jobs keep running and store their own results
+        # Only this page stops listening. Its jobs run on and save their own results.
         _CHAT_RUNTIME.remove_client(client_id)
