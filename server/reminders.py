@@ -530,6 +530,8 @@ class RemindersDeps:
     notify_ready: Optional[Callable[[], tuple]] = None
     # (source, ref, brain=, title=, error=, request=, chat=) -> report a broken run to Naota Core.
     incident_hook: Optional[Callable] = None
+    # (source, ref) -> the reminder worked, so an incident waiting for its retry closes.
+    incident_worked: Optional[Callable] = None
     # (brain, slug) -> the system prompt of a Partners-page assistant; raises when it is gone.
     # None: every task runs on the brain's plain Naota prompt.
     build_agent_prompt: Optional[Callable[[str, str], str]] = None
@@ -1283,6 +1285,10 @@ class RemindersFeature:
             state = 'fail'
         else:
             state = 'ok'
+        cleared = self.deps.incident_worked
+        if cleared and mode == 'task' and not (outcome.failed or outcome.stopped):
+            with contextlib.suppress(Exception):
+                cleared('reminder', str(rem.get('id') or ''))
         title = rem.get('label') or rem.get('text', '')
         if not (outcome.put_off and rem.get('put_off')):  # one line for the wait, not one per try
             work_log.append(
