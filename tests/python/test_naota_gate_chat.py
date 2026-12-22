@@ -1,19 +1,19 @@
-"""Naota Gate: AI bên ngoài đọc và nhắn vào hội thoại của Naota như chủ gõ tay.
+"""Naota Gate chat tools: an outside AI reads and writes Naota chats the way the owner would by hand.
 
-    python tests/run.py naota_gate_chat -v      (KHÔNG mạng)
+    python tests/run.py naota_gate_chat -v      (offline)
 
-Người dùng báo 02/11: ChatGPT giao việc cho Naota qua Kanban nên không ai biết việc chạy tới đâu, và Naota không học
-được gì vì trao đổi không đi qua khung chat. File này chạy THẬT vòng chat web (`main._chat_socket`) với engine API giả
-(HTTP của nhà cung cấp giả lập), và khoá:
+Background (owner report, 02/11): ChatGPT handed work to Naota through Kanban, so nobody could follow a job and
+Naota learned nothing, because the exchange never passed through a chat. This file drives the real web chat loop
+(`main._chat_socket`) with a fake API engine (the provider's HTTP is faked) and pins:
 
-1. Tin gửi qua Gate chạy thành một lượt chat bình thường: lưu tin chủ (kèm khối nguồn), lưu câu trả lời, ghi nhật ký
-   hội thoại (thứ vòng tự học đọc), báo `external_message` cho tab đang mở.
-2. Phiên đang trả lời thì tin thành tin GÕ THÊM, không bị từ chối, và vẫn được trả lời.
-3. Không đọc, không gửi vào hội thoại của khách (bot) hay phiên nhóm.
-4. Bốn tool chỉ có ở cửa Gate; tool GỬI chỉ ở mức Toàn quyền.
-5. Khối nguồn không lọt ra tên hội thoại, trang chia sẻ, bong bóng.
-6. Ghi chép: AI bên ngoài lưu phần đáng giữ của cuộc chat bên nó vào Naota, không chạy lượt nào của
-   Naota, nhưng vẫn vào Lịch sử, nhật ký và vòng tự học; mỗi cuộc chat bên ngoài một hội thoại "Từ <AI>: <tên>".
+1. A message sent through the Gate is an ordinary chat turn: the owner message is stored with a source header, the
+   reply is stored, the conversation log (read by self-learning) gets the turn, the open tab gets `external_message`.
+2. While a chat is still answering, a new message becomes a follow-up: accepted, and answered too.
+3. Customer (bot) chats and group sessions can be neither read nor written.
+4. The chat tools exist only behind the Gate door; sending needs Full access, notes need Draft or Full.
+5. The source header never shows in chat titles, share pages or bubbles.
+6. Notes: the outside AI files what is worth keeping from its own chat; no Naota turn runs, yet the note lands in
+   History, the conversation log and self-learning, one chat "Từ <AI>: <title>" per outside conversation.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -25,493 +25,548 @@ os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 import tempfile
 from pathlib import Path
 
-_STATE = tempfile.mkdtemp(prefix='naota-gate-chat-')
-os.environ['NAOTA_STATE_DIR'] = _STATE
+os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-tools-')
 
 import main  # noqa: E402
 import engine  # noqa: E402
-import chat_bridge as CB  # noqa: E402
+import chat_bridge as bridge  # noqa: E402
 import mcp_hub  # noqa: E402
 import sessions  # noqa: E402
 import share_render  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
-_fails = []
+red = []
 
 
-def check(name, cond, info=None):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or info is None else f'  ({info})'))
-    if not cond:
-        _fails.append(name)
+def check(label, passed, why=None):
+    note = '' if passed or why is None else f'  ({why})'
+    print(('ok   ' if passed else 'FAIL ') + label + note)
+    if not passed:
+        red.append(label)
 
 
-class _Resp:
-    def __init__(self, data):
-        self.status_code, self._data, self.text, self.headers = 200, data, json.dumps(data), {}
+# ---------------------------------------------------------------------------
+# A fake provider: it answers "ĐÃ LÀM: <last line the owner wrote>", after a delay the test can stretch.
+# ---------------------------------------------------------------------------
+delay = {'seconds': 0.02}
+engine_calls = []
+
+
+class FakeHttpReply:
+    def __init__(self, payload):
+        self.status_code = 200
+        self.headers = {}
+        self._payload = payload
+        self.text = json.dumps(payload)
 
     def json(self):
-        return self._data
+        return self._payload
 
 
-CHAM = {'s': 0.02}
+def last_owner_line(messages):
+    owner_texts = [m.get('content') for m in messages if m.get('role') == 'user']
+    text = str(owner_texts[-1] if owner_texts else '').strip()
+    return text.splitlines()[-1] if text else ''
 
 
-class _FakeClient:
-    """Như OpenRouter: trả lời bằng chữ, nhắc lại câu cuối của chủ để test biết lượt nào trả lời tin nào."""
+class FakeProvider:
+    count_calls = False
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *args, **kwargs):
         pass
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *a):
+    async def __aexit__(self, *exc):
         return False
 
     async def post(self, url, headers=None, json=None):
-        msgs = (json or {}).get('messages') or []
-        cuoi = next((m.get('content') for m in reversed(msgs) if m.get('role') == 'user'), '')
-        await asyncio.sleep(CHAM['s'])
-        dong = str(cuoi or '').strip().splitlines()[-1] if str(cuoi or '').strip() else ''
-        return _Resp(
+        if FakeProvider.count_calls:
+            engine_calls.append(url)
+        await asyncio.sleep(delay['seconds'])
+        said = last_owner_line((json or {}).get('messages') or [])
+        return FakeHttpReply(
             {
-                'choices': [{'message': {'content': 'ĐÃ LÀM: ' + dong[:120]}}],
+                'choices': [{'message': {'content': 'ĐÃ LÀM: ' + said[:120]}}],
                 'usage': {'prompt_tokens': 1, 'completion_tokens': 1},
             }
         )
 
 
-RUNTIME = ChatRuntime()
-main._CHAT_RUNTIME = RUNTIME
-main.cfgmod.gate_active = lambda: False
-main._chat_provider = lambda _cfg: ('openrouter', 'api', 'test-key', 'test-model')
-main._reasoning_level = lambda _cfg: 'off'
-NHAT_KY = []
-main.log_conversation = lambda brain, u, j: NHAT_KY.append((u, j))
-main.usage_store.record = lambda *a, **k: None
-engine.httpx.AsyncClient = _FakeClient
-
-
-async def _none(*a, **k):
+async def returns_none(*args, **kwargs):
     return None
 
 
-async def _false(*a, **k):
+async def returns_false(*args, **kwargs):
     return False
 
 
-main._schedule_cancel_action = _none
-main.compaction.maybe_compact = _false
-HOC = []
+conversation_log = []
+learning_queue = []
 
 
-async def _hoc(brain, sid, u, j):
-    HOC.append((sid, u, j))
+async def queue_learning(brain, sid, owner_text, reply_text):
+    learning_queue.append((sid, owner_text, reply_text))
 
 
-main.learn_feature.enqueue = _hoc
+runtime = ChatRuntime()
+main._CHAT_RUNTIME = runtime
+main.cfgmod.gate_active = lambda: False
+main._chat_provider = lambda _cfg: ('openrouter', 'api', 'test-key', 'test-model')
+main._reasoning_level = lambda _cfg: 'off'
+main.log_conversation = lambda brain, owner, reply: conversation_log.append((owner, reply))
+main.usage_store.record = lambda *a, **k: None
+main._schedule_cancel_action = returns_none
+main.compaction.maybe_compact = returns_false
+main.learn_feature.enqueue = queue_learning
+engine.httpx.AsyncClient = FakeProvider
 
-BRAIN = main._brain_key(str(Path(tempfile.mkdtemp(prefix='brain-gate-')).resolve()))
-# A brain has its system skills from startup on (main syncs every brain when it starts). This one is made after
-# startup, so sync it now; otherwise the first turn that draws the skill router syncs it and the reply is followed
-# by a "skills created" notice.
+# ---------------------------------------------------------------------------
+# The brain and its chats
+# ---------------------------------------------------------------------------
+BRAIN = main._brain_key(str(Path(tempfile.mkdtemp(prefix='gate-brain-')).resolve()))
+# Brains made before startup get their system skills at startup. This one comes later, so sync it here, or the
+# first turn that builds the skill router would sync it and add a "skills created" notice after the reply.
 main.system_sync.ensure_synced(main._brain_root(BRAIN))
-ss = main.get_store()
-WEB = ss.create_session(brain=BRAIN, engine='test', model='test', title='Viết Web bán nước mắm')
-ss.append_message(WEB, 'user', 'Làm trang web bán nước mắm giúp anh')
-ss.append_message(WEB, 'assistant', 'Em đã dựng xong bản nháp trang chủ.')
-BOT = ss.create_session(
-    brain=BRAIN, engine='test', model='test', title='Viết web khách hỏi', channel='bot:shop'
-)
-ss.append_message(BOT, 'user', 'khách hỏi giá web')
-DOI_TAC = ss.create_session(
-    brain=BRAIN, engine='test', model='test', title='Cộng sự viết bài', channel='agent:viet-bai'
-)
-
-SU_KIEN = []
+store = main.get_store()
 
 
-async def _nghe(ev):
-    SU_KIEN.append(ev)
+def new_chat(title, channel=None):
+    extra = {'channel': channel} if channel else {}
+    return store.create_session(brain=BRAIN, engine='test', model='test', title=title, **extra)
 
 
-RUNTIME.add_client('test-tab', _nghe)
+OWNER_CHAT = new_chat('Viết Web bán cà phê rang xay')
+store.append_message(OWNER_CHAT, 'user', 'Dựng giúp anh trang web bán cà phê rang xay')
+store.append_message(OWNER_CHAT, 'assistant', 'Em làm xong bản nháp trang chủ rồi.')
+CUSTOMER_CHAT = new_chat('Viết web khách hỏi', channel='bot:shop')
+store.append_message(CUSTOMER_CHAT, 'user', 'khách hỏi giá web')
+COWORKER_CHAT = new_chat('Cộng sự viết bài', channel='agent:viet-bai')
+
+tab_events = []
 
 
-def chay(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+async def open_tab(event):
+    tab_events.append(event)
 
 
-asyncio.set_event_loop(asyncio.new_event_loop())
+runtime.add_client('test-tab', open_tab)
+
+loop = asyncio.new_event_loop()
+asyncio.set_event_loop(loop)
+
+
+def run(coro):
+    return loop.run_until_complete(coro)
+
+
+def session_count():
+    return len(store.list_sessions(limit=400, channel='*'))
+
+
+def owner_texts(sid):
+    return [m['content'] for m in store.get_messages(sid) if m['role'] == 'user']
+
 
 # ============================================================
-# 1. Tìm và đọc
+# 1. Finding and reading chats
 # ============================================================
-kq = CB.tim('viet web')
-ids = [r['id'] for r in kq['results']]
-check("tìm theo tên, không phân biệt dấu: 'viet web' ra 'Viết Web bán nước mắm'", WEB in ids, kq)
-check('hội thoại của khách (bot) không bao giờ hiện ra', BOT not in ids, ids)
-check('tìm theo nội dung tin cũng ra', WEB in [r['id'] for r in CB.tim('nước mắm')['results']])
-check('không từ khoá thì trả hội thoại mới nhất', WEB in [r['id'] for r in CB.tim('')['results']])
-d = CB.doc(WEB, 10)
+found = bridge.tim('viet web')
+found_ids = [row['id'] for row in found['results']]
+check("search ignores diacritics: 'viet web' finds 'Viết Web bán cà phê rang xay'", OWNER_CHAT in found_ids, found)
+check('a customer (bot) chat never shows up in search', CUSTOMER_CHAT not in found_ids, found_ids)
 check(
-    'đọc hội thoại trả tin cũ trước, đủ vai',
-    d['ok'] and [m['role'] for m in d['messages']] == ['user', 'assistant'],
-    d,
+    'search also matches the text of old messages',
+    OWNER_CHAT in [row['id'] for row in bridge.tim('rang xay')['results']],
 )
-check('đọc hội thoại của khách bị từ chối', not CB.doc(BOT)['ok'])
+check(
+    'an empty query lists the newest chats',
+    OWNER_CHAT in [row['id'] for row in bridge.tim('')['results']],
+)
+history = bridge.doc(OWNER_CHAT, 10)
+check(
+    'reading a chat gives the messages oldest first with their roles',
+    history['ok'] and [m['role'] for m in history['messages']] == ['user', 'assistant'],
+    history,
+)
+check('reading a customer chat is refused', not bridge.doc(CUSTOMER_CHAT)['ok'])
 
 # ============================================================
-# 2. Gửi: chạy thành một lượt chat thật
+# 2. Sending runs a real chat turn
 # ============================================================
-SU_KIEN.clear()
-r = chay(CB.gui(WEB, 'Anh đã duyệt màu cam. Làm tiếp trang giỏ hàng.', 'ChatGPT'))
-check('gửi vào khung Trò chuyện: lượt bắt đầu', r.get('ok') and r.get('mode') == 'started', r)
-kq = chay(CB.ket_qua(WEB, r['after_id'], 10))
+tab_events.clear()
+sent = run(bridge.gui(OWNER_CHAT, 'Anh chốt tông nâu đất. Làm tiếp trang thanh toán.', 'ChatGPT'))
+check('sending into an owner chat starts a turn', sent.get('ok') and sent.get('mode') == 'started', sent)
+outcome = run(bridge.ket_qua(OWNER_CHAT, sent['after_id'], 10))
 check(
-    'đọc kết quả: Naota trả lời đúng tin vừa gửi',
-    kq.get('status') == 'done' and 'trang giỏ hàng' in kq.get('answer', ''),
-    kq,
+    'the result is the reply to that very message',
+    outcome.get('status') == 'done' and 'trang thanh toán' in outcome.get('answer', ''),
+    outcome,
 )
-tin = ss.get_messages(WEB)
-chu = [m for m in tin if m['role'] == 'user'][-1]['content']
-check('tin lưu kèm khối nguồn ở đầu', chu.startswith(CB.KHOI_GATE) and 'ChatGPT' in chu, chu[:120])
-check('nguon_cua đọc lại đúng tên', CB.nguon_cua(chu) == 'ChatGPT')
+stored_owner = owner_texts(OWNER_CHAT)[-1]
 check(
-    'câu trả lời lưu vào kho phiên',
-    tin[-1]['role'] == 'assistant' and 'ĐÃ LÀM' in tin[-1]['content'],
+    'the stored owner message starts with the Gate source header',
+    stored_owner.startswith(bridge.KHOI_GATE) and 'ChatGPT' in stored_owner,
+    stored_owner[:120],
 )
+check('nguon_cua reads the source name back', bridge.nguon_cua(stored_owner) == 'ChatGPT')
+last_stored = store.get_messages(OWNER_CHAT)[-1]
 check(
-    'lượt ghi nhật ký hội thoại (đầu vào của vòng tự học)',
-    any('trang giỏ hàng' in u for u, _ in NHAT_KY),
-    NHAT_KY[-1:] if NHAT_KY else None,
-)
-ext = [e for e in SU_KIEN if e.get('type') == 'external_message']
-check(
-    'tab đang mở nhận external_message kèm nguồn, trước khi chữ trả lời chạy',
-    ext
-    and ext[0]['session_id'] == WEB
-    and ext[0]['source'] == 'ChatGPT'
-    and SU_KIEN.index(ext[0])
-    < next(
-        (i for i, e in enumerate(SU_KIEN) if e.get('type') in ('stream', 'response')), len(SU_KIEN)
-    ),
-    [e.get('type') for e in SU_KIEN][:8],
+    'the reply is stored in the session',
+    last_stored['role'] == 'assistant' and 'ĐÃ LÀM' in last_stored['content'],
 )
 check(
-    'lượt phát sự kiện lượt chat cho tab đang xem (chữ chạy, turn_done)',
-    any(e.get('type') == 'turn_done' and e.get('session_id') == WEB for e in SU_KIEN),
-    sorted({e.get('type') for e in SU_KIEN}),
+    'the turn reaches the conversation log that self-learning reads',
+    any('trang thanh toán' in owner for owner, _ in conversation_log),
+    conversation_log[-1:] or None,
 )
-d = CB.doc(WEB, 4)
+kinds = [event.get('type') for event in tab_events]
+pushed = [event for event in tab_events if event.get('type') == 'external_message']
+first_text_at = next(
+    (i for i, kind in enumerate(kinds) if kind in ('stream', 'response')), len(tab_events)
+)
 check(
-    "đọc lại: tin qua Gate có 'via' và chữ đã gỡ khối",
-    any(m.get('via') == 'ChatGPT' and not m['text'].startswith('[') for m in d['messages']),
-    d['messages'],
+    'the open tab gets external_message with the source before any reply text',
+    bool(pushed)
+    and pushed[0]['session_id'] == OWNER_CHAT
+    and pushed[0]['source'] == 'ChatGPT'
+    and tab_events.index(pushed[0]) < first_text_at,
+    kinds[:8],
+)
+check(
+    'the tab watching the chat gets the usual turn events, turn_done included',
+    any(e.get('type') == 'turn_done' and e.get('session_id') == OWNER_CHAT for e in tab_events),
+    sorted(set(kinds)),
+)
+recent = bridge.doc(OWNER_CHAT, 4)['messages']
+check(
+    "read back, a Gate message carries 'via' and its text has no header",
+    any(m.get('via') == 'ChatGPT' and not m['text'].startswith('[') for m in recent),
+    recent,
 )
 
 # ============================================================
-# 3. Phiên đang bận: tin thành tin gõ thêm
+# 3. A busy chat turns the next message into a follow-up
 # ============================================================
-CHAM['s'] = 0.6
+delay['seconds'] = 0.6
 
 
-async def _hai_tin():
-    r1 = await CB.gui(WEB, 'Việc A: viết mô tả sản phẩm.', 'Claude')
+async def two_jobs_in_a_row():
+    first = await bridge.gui(OWNER_CHAT, 'Việc A: viết mô tả gói cà phê.', 'Claude')
     await asyncio.sleep(0.1)
-    r2 = await CB.gui(WEB, 'Việc B: thêm nút đặt hàng.', 'Claude')
-    kq = await CB.ket_qua(WEB, r1['after_id'], 20)
-    return r1, r2, kq
+    second = await bridge.gui(OWNER_CHAT, 'Việc B: thêm nút đặt mua.', 'Claude')
+    waited = await bridge.ket_qua(OWNER_CHAT, first['after_id'], 20)
+    return first, second, waited
 
 
-r1, r2, kq = chay(_hai_tin())
+first, second, waited = run(two_jobs_in_a_row())
 check(
-    'tin thứ hai lúc đang trả lời: nhận, thành tin gõ thêm',
-    r1.get('mode') == 'started' and r2.get('ok') and r2.get('mode') == 'queued',
-    (r1, r2),
+    'a second message while answering is accepted as a follow-up',
+    first.get('mode') == 'started' and second.get('ok') and second.get('mode') == 'queued',
+    (first, second),
 )
 check(
-    'chờ qua cả lượt gõ thêm: cả hai việc đều có trả lời',
-    kq.get('status') == 'done' and 'Việc B' in kq.get('answer', ''),
-    kq,
+    'waiting on the first covers the follow-up turn as well',
+    waited.get('status') == 'done' and 'Việc B' in waited.get('answer', ''),
+    waited,
 )
-CHAM['s'] = 0.02
+delay['seconds'] = 0.02
 
 # ============================================================
-# 4. Ranh giới kênh và nội dung
+# 4. Which chats and which messages are allowed
 # ============================================================
-check('không gửi vào hội thoại của khách', not chay(CB.gui(BOT, 'xin chào', 'ChatGPT'))['ok'])
-check('không gửi vào hội thoại không tồn tại', not chay(CB.gui('khong-co', 'x', 'ChatGPT'))['ok'])
-check('không gửi tin rỗng', not chay(CB.gui(WEB, '   ', 'ChatGPT'))['ok'])
-check('không gửi tin quá dài', not chay(CB.gui(WEB, 'a' * (CB.MAX_TIN + 1), 'ChatGPT'))['ok'])
-# A job that names no chat opens a NEW chat instead of landing in the newest one the owner has open.
-truoc_web = len(ss.get_messages(WEB))
-so_phien = len(ss.list_sessions(limit=400, channel='*'))
-r = chay(CB.gui('', 'Kiểm tra swap của VPS.', 'Claude', title='Thêm swap cho VPS'))
-check(
-    'không đưa id: mở hội thoại MỚI, có tên AI đặt',
-    r.get('ok') and r.get('new') and r['id'] != WEB and r.get('title') == 'Thêm swap cho VPS',
-    r,
-)
-kq = chay(CB.ket_qua(r['id'], r['after_id'], 10)) if r.get('ok') else {}
-check(
-    'hội thoại mới chạy lượt thật và trả lời',
-    kq.get('status') == 'done' and 'swap' in kq.get('answer', ''),
-    kq,
-)
-check('hội thoại đang mở không bị chen tin', len(ss.get_messages(WEB)) == truoc_web)
-moi = ss.get_session(r['id']) or {}
-check(
-    'hội thoại mới là khung Trò chuyện của chủ, cùng brain',
-    moi.get('channel') == 'web' and main._brain_key(moi.get('brain')) == BRAIN,
-    moi,
-)
-r = chay(CB.gui('', 'Việc thứ hai không tên.', 'Claude'))
-if r.get('ok'):
-    chay(CB.ket_qua(r['id'], r['after_id'], 10))
-check(
-    'không có title: lượt đầu đặt tên từ tin, không lộ khối Gate',
-    r.get('ok') and ((ss.get_session(r['id']) or {}).get('title') or '').startswith('Việc thứ hai'),
-    ss.get_session(r.get('id', '')),
-)
-dem = len(ss.list_sessions(limit=400, channel='*'))
-r = chay(CB.gui('', 'x', 'Claude', effort='khong-co-muc-nay'))
-check(
-    'hội thoại mới mà gửi lỗi thì không để lại hội thoại rỗng',
-    not r.get('ok') and len(ss.list_sessions(limit=400, channel='*')) == dem,
-    r,
-)
-check(
-    'không đưa id mà tin rỗng: từ chối, không mở gì',
-    not chay(CB.gui('', '  ', 'Claude'))['ok']
-    and len(ss.list_sessions(limit=400, channel='*')) == dem,
-)
-check('chat với Cộng sự thì gửi được', CB.gui_duoc('agent:viet-bai') and CB.gui_duoc('web'))
-check(
-    'phiên nhóm và quy trình thì không',
-    not CB.gui_duoc('team:x') and not CB.gui_duoc('workflow:x') and not CB.gui_duoc('telegram'),
-)
-check(
-    'tên nguồn bị làm sạch: không phá được khối', CB.ten_nguon('Evil] [x.\nhack') == 'Evil x hack'
-)
-check("tên nguồn trống thì là 'AI'", CB.ten_nguon('') == 'AI')
+refusals = {
+    'a customer chat': (CUSTOMER_CHAT, 'xin chào'),
+    'a chat that does not exist': ('khong-co', 'x'),
+    'a blank message': (OWNER_CHAT, '   '),
+    'a message over the size limit': (OWNER_CHAT, 'a' * (bridge.MAX_TIN + 1)),
+}
+for what, (sid, text) in refusals.items():
+    check(f'sending is refused for {what}', not run(bridge.gui(sid, text, 'ChatGPT'))['ok'])
 
-# ============================================================
-# 5. Cửa Gate của hub
-# ============================================================
-GATE = {'source': 'ChatGPT'}
-
-
-def ten_tool(mode, gate):
-    res = chay(
-        mcp_hub._handle_one({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}, mode, gate=gate)
-    )
-    return [t['name'] for t in res['result']['tools']]
-
-
-full = ten_tool('full', GATE)
+# No chat id: a NEW chat opens instead of the job landing in whatever chat the owner has open.
+owner_chat_size = len(store.get_messages(OWNER_CHAT))
+fresh = run(bridge.gui('', 'Kiểm tra swap của VPS.', 'Claude', title='Thêm swap cho VPS'))
 check(
-    'Toàn quyền: đủ năm tool chat',
-    all(t in full for t in CB.TOOLS),
-    [t for t in full if 'chat' in t],
+    'no id: a NEW chat opens with the title the AI gave',
+    fresh.get('ok')
+    and fresh.get('new')
+    and fresh['id'] != OWNER_CHAT
+    and fresh.get('title') == 'Thêm swap cho VPS',
+    fresh,
 )
-sug = ten_tool('suggest', GATE)
+fresh_result = run(bridge.ket_qua(fresh['id'], fresh['after_id'], 10)) if fresh.get('ok') else {}
 check(
-    'Chỉ đọc: không có tool gửi, vẫn tìm và đọc được',
-    'naota_chat_send' not in sug and 'naota_chat_find' in sug and 'naota_chat_read' in sug,
+    'the new chat runs a real turn and answers',
+    fresh_result.get('status') == 'done' and 'swap' in fresh_result.get('answer', ''),
+    fresh_result,
 )
-khong = ten_tool('full', None)
+check('the chat the owner had open gets nothing extra', len(store.get_messages(OWNER_CHAT)) == owner_chat_size)
+fresh_row = store.get_session(fresh['id']) or {}
 check(
-    'không qua cửa Gate (engine của chính Naota): không có tool chat nào',
-    not any(t in khong for t in CB.TOOLS),
+    "the new chat is the owner's web chat in the same brain",
+    fresh_row.get('channel') == 'web' and main._brain_key(fresh_row.get('brain')) == BRAIN,
+    fresh_row,
 )
-
-
-def goi(name, args, mode='full', gate=GATE):
-    res = chay(
-        mcp_hub._handle_one(
-            {
-                'jsonrpc': '2.0',
-                'id': 2,
-                'method': 'tools/call',
-                'params': {'name': name, 'arguments': args},
-            },
-            mode,
-            gate=gate,
-        )
-    )
-    return res['result']['content'][0]['text'], res['result']['isError']
-
-
-txt, loi = goi('naota_chat_send', {'id': WEB, 'message': 'thử'}, mode='suggest')
-check('gọi tool gửi ở mức Chỉ đọc: báo lỗi rõ, không gửi', loi and 'Full access' in txt, txt)
-txt, loi = goi('naota_chat_find', {'query': 'viet web'})
-check('tool tìm qua hub trả JSON có hội thoại', not loi and WEB in txt, txt[:200])
-txt, loi = goi('naota_chat_send', {'id': WEB, 'message': 'Gửi qua hub nhé.', 'wait_seconds': 10})
-kq = json.loads(txt) if not loi else {}
+untitled = run(bridge.gui('', 'Việc thứ hai không tên.', 'Claude'))
+if untitled.get('ok'):
+    run(bridge.ket_qua(untitled['id'], untitled['after_id'], 10))
+untitled_row = store.get_session(untitled.get('id', '')) or {}
 check(
-    'tool gửi qua hub: chờ luôn câu trả lời trong cùng một lần gọi',
-    kq.get('ok')
-    and (kq.get('result') or {}).get('status') == 'done'
-    and 'Gửi qua hub' in (kq.get('result') or {}).get('answer', ''),
-    txt[:300],
+    'no title: the first turn names the chat from the message, without the Gate header',
+    untitled.get('ok') and (untitled_row.get('title') or '').startswith('Việc thứ hai'),
+    untitled_row,
+)
+before = session_count()
+bad = run(bridge.gui('', 'x', 'Claude', effort='khong-co-muc-nay'))
+check(
+    'a new chat whose send fails leaves no empty chat behind',
+    not bad.get('ok') and session_count() == before,
+    bad,
 )
 check(
-    'nguồn lấy từ cửa Gate',
-    CB.nguon_cua([m for m in ss.get_messages(WEB) if m['role'] == 'user'][-1]['content'])
-    == 'ChatGPT',
+    'no id and a blank message: refused, nothing opened',
+    not run(bridge.gui('', '  ', 'Claude'))['ok'] and session_count() == before,
 )
-txt, loi = goi(
-    'naota_chat_result', {'id': WEB, 'after_id': kq.get('after_id', 0), 'wait_seconds': 0}
+check(
+    'a coworker chat and a web chat accept Gate messages',
+    bridge.gui_duoc('agent:viet-bai') and bridge.gui_duoc('web'),
 )
-check('tool đọc kết quả gọi lại được', not loi and '"done"' in txt, txt[:200])
+check(
+    'team, workflow and telegram sessions do not',
+    not any(bridge.gui_duoc(channel) for channel in ('team:x', 'workflow:x', 'telegram')),
+)
+check(
+    'a source name cannot break out of the header',
+    bridge.ten_nguon('Evil] [x.\nhack') == 'Evil x hack',
+)
+check("a blank source name becomes 'AI'", bridge.ten_nguon('') == 'AI')
 
 # ============================================================
-# 5b. Ghi chép
+# 5. The Gate door of the hub
 # ============================================================
-GOI_ENGINE = []
-_post_goc = _FakeClient.post
+CHATGPT_DOOR = {'source': 'ChatGPT'}
 
 
-async def _post_dem(self, *a, **k):
-    GOI_ENGINE.append(1)
-    return await _post_goc(self, *a, **k)
+def listed_tools(mode, gate):
+    request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}
+    answer = run(mcp_hub._handle_one(request, mode, gate=gate))
+    return [tool['name'] for tool in answer['result']['tools']]
 
 
-_FakeClient.post = _post_dem
-NHAT_KY.clear()
-HOC.clear()
-SU_KIEN.clear()
-auto = ten_tool('auto', GATE)
+def call_tool(name, arguments, mode='full', gate=CHATGPT_DOOR):
+    request = {
+        'jsonrpc': '2.0',
+        'id': 2,
+        'method': 'tools/call',
+        'params': {'name': name, 'arguments': arguments},
+    }
+    answer = run(mcp_hub._handle_one(request, mode, gate=gate))['result']
+    return answer['content'][0]['text'], answer['isError']
+
+
+at_full = listed_tools('full', CHATGPT_DOOR)
 check(
-    'mức Ghi nháp: có tool ghi chép, không có tool gửi',
-    'naota_chat_note' in auto and 'naota_chat_send' not in auto,
+    'Full access lists every chat tool',
+    all(name in at_full for name in bridge.TOOLS),
+    [name for name in at_full if 'chat' in name],
 )
-check('mức Chỉ đọc: không có tool ghi chép', 'naota_chat_note' not in ten_tool('suggest', GATE))
-txt, loi = goi('naota_chat_note', {'title': 'Viết Web', 'asked': 'x'}, mode='suggest')
-check('gọi ghi chép ở mức Chỉ đọc: báo lỗi, không lưu', loi and 'Draft or Full' in txt, txt)
-txt, loi = goi(
+at_suggest = listed_tools('suggest', CHATGPT_DOOR)
+check(
+    'Read only: find and read are there, send is not',
+    'naota_chat_send' not in at_suggest
+    and 'naota_chat_find' in at_suggest
+    and 'naota_chat_read' in at_suggest,
+)
+without_door = listed_tools('full', None)
+check(
+    "outside the Gate (Naota's own engine) no chat tool is listed",
+    not any(name in without_door for name in bridge.TOOLS),
+)
+
+text, failed = call_tool('naota_chat_send', {'id': OWNER_CHAT, 'message': 'thử'}, mode='suggest')
+check('send at Read only: a clear error and nothing sent', failed and 'Full access' in text, text)
+text, failed = call_tool('naota_chat_find', {'query': 'viet web'})
+check('find through the hub returns JSON naming the chat', not failed and OWNER_CHAT in text, text[:200])
+text, failed = call_tool(
+    'naota_chat_send', {'id': OWNER_CHAT, 'message': 'Gửi qua hub nhé.', 'wait_seconds': 10}
+)
+hub_sent = {} if failed else json.loads(text)
+hub_result = hub_sent.get('result') or {}
+check(
+    'send through the hub can wait for the reply inside the same call',
+    hub_sent.get('ok')
+    and hub_result.get('status') == 'done'
+    and 'Gửi qua hub' in hub_result.get('answer', ''),
+    text[:300],
+)
+check(
+    'the source comes from the Gate door',
+    bridge.nguon_cua(owner_texts(OWNER_CHAT)[-1]) == 'ChatGPT',
+)
+text, failed = call_tool(
+    'naota_chat_result',
+    {'id': OWNER_CHAT, 'after_id': hub_sent.get('after_id', 0), 'wait_seconds': 0},
+)
+check('the result tool can be called again later', not failed and '"done"' in text, text[:200])
+
+# ============================================================
+# 5b. Notes
+# ============================================================
+FakeProvider.count_calls = True
+conversation_log.clear()
+learning_queue.clear()
+tab_events.clear()
+
+at_draft = listed_tools('auto', CHATGPT_DOOR)
+check(
+    'Draft level: the note tool is listed, send is not',
+    'naota_chat_note' in at_draft and 'naota_chat_send' not in at_draft,
+)
+check('Read only: no note tool', 'naota_chat_note' not in listed_tools('suggest', CHATGPT_DOOR))
+text, failed = call_tool('naota_chat_note', {'title': 'Viết Web', 'asked': 'x'}, mode='suggest')
+check('a note at Read only: an error, nothing stored', failed and 'Draft or Full' in text, text)
+
+text, failed = call_tool(
     'naota_chat_note',
     {
-        'title': 'Kế hoạch Tết',
-        'asked': 'Anh muốn chạy quảng cáo nước mắm dịp Tết',
-        'answered': 'Gợi ý 3 phương án ngân sách.',
-        'decided': 'Chốt phương án 2: 5 triệu/tuần, vì vừa túi tiền.',
+        'title': 'Khuyến mãi hè',
+        'asked': 'Anh muốn chạy quảng cáo cà phê đá mùa hè',
+        'answered': 'Đưa ra ba mức ngân sách để anh chọn.',
+        'decided': 'Chốt mức 2: 3 triệu mỗi tuần, vừa sức quỹ.',
     },
     mode='auto',
 )
-kq = json.loads(txt) if not loi else {}
-SID_GC = kq.get('id', '')
-check('ghi chép ở mức Ghi nháp: lưu được, trả mã hội thoại', not loi and SID_GC, txt)
-row = ss.get_session(SID_GC) or {}
+NOTE_CHAT = '' if failed else json.loads(text).get('id', '')
+check('a note at Draft level is stored and returns the chat id', not failed and NOTE_CHAT, text)
+note_row = store.get_session(NOTE_CHAT) or {}
 check(
-    "hội thoại mới mang tên 'Từ ChatGPT: <tên>' và nằm trong Lịch sử",
-    row.get('title') == 'Từ ChatGPT: Kế hoạch Tết'
-    and SID_GC in [r['id'] for r in ss.list_sessions(limit=50)],
-    row.get('title'),
+    "the note chat is titled 'Từ ChatGPT: <title>' and shows in History",
+    note_row.get('title') == 'Từ ChatGPT: Khuyến mãi hè'
+    and NOTE_CHAT in [row['id'] for row in store.list_sessions(limit=50)],
+    note_row.get('title'),
 )
-tin = ss.get_messages(SID_GC)
+first_note = store.get_messages(NOTE_CHAT)[0]
 check(
-    'lưu tin của chủ kèm nhãn nguồn, đủ ba phần',
-    tin[0]['role'] == 'user'
-    and CB.nguon_cua(tin[0]['content']) == 'ChatGPT'
-    and 'phương án 2' in tin[0]['content']
-    and 'Chủ đã chốt' in tin[0]['content'],
-    tin[0]['content'][:200],
+    'the note is an owner message with the source label and all three parts',
+    first_note['role'] == 'user'
+    and bridge.nguon_cua(first_note['content']) == 'ChatGPT'
+    and 'mức 2' in first_note['content']
+    and 'Chủ đã chốt' in first_note['content'],
+    first_note['content'][:200],
 )
-check('Naota không chạy lượt nào (không gọi engine)', not GOI_ENGINE)
-check('ghi chép vào nhật ký hội thoại', any('phương án 2' in u for u, _ in NHAT_KY), NHAT_KY)
+check('no Naota turn ran (the engine was never called)', not engine_calls)
 check(
-    'ghi chép vào hàng đợi tự học', any(sid == SID_GC and 'phương án 2' in u for sid, u, _ in HOC)
+    'the note is in the conversation log',
+    any('mức 2' in owner for owner, _ in conversation_log),
+    conversation_log,
 )
 check(
-    'tab đang mở thấy tin và dòng xác nhận ngay',
-    any(e.get('type') == 'external_message' and e.get('session_id') == SID_GC for e in SU_KIEN)
-    and any(e.get('type') == 'push' and e.get('session_id') == SID_GC for e in SU_KIEN),
+    'the note is queued for self-learning',
+    any(sid == NOTE_CHAT and 'mức 2' in owner for sid, owner, _ in learning_queue),
 )
-txt, loi = goi(
+check(
+    'the open tab sees the message and the confirmation line right away',
+    any(e.get('type') == 'external_message' and e.get('session_id') == NOTE_CHAT for e in tab_events)
+    and any(e.get('type') == 'push' and e.get('session_id') == NOTE_CHAT for e in tab_events),
+)
+text, failed = call_tool(
     'naota_chat_note',
-    {'title': '  kế hoạch   TẾT ', 'asked': 'Thêm kênh Zalo nữa nhé', 'decided': 'Thêm Zalo'},
+    {'title': '  khuyến mãi   HÈ ', 'asked': 'Thêm kênh Zalo nữa nhé', 'decided': 'Thêm Zalo'},
     mode='full',
 )
 check(
-    'cùng tên cuộc chat (khác hoa thường, khoảng trắng): ghi tiếp vào cùng hội thoại',
-    not loi and json.loads(txt)['id'] == SID_GC and len(ss.get_messages(SID_GC)) == 4,
-    txt,
+    'the same title (other case, extra spaces) keeps writing into the same chat',
+    not failed and json.loads(text)['id'] == NOTE_CHAT and len(store.get_messages(NOTE_CHAT)) == 4,
+    text,
 )
-txt, loi = goi(
-    'naota_chat_note', {'title': 'Kế hoạch Tết', 'asked': 'Claude nói'}, gate={'source': 'Claude'}
+text, failed = call_tool(
+    'naota_chat_note',
+    {'title': 'Khuyến mãi hè', 'asked': 'Claude nói'},
+    gate={'source': 'Claude'},
+)
+claude_note = {} if failed else json.loads(text)
+check(
+    "a note from Claude gets its own chat 'Từ Claude: ...'",
+    not failed
+    and claude_note['id'] != NOTE_CHAT
+    and claude_note['title'] == 'Từ Claude: Khuyến mãi hè',
+    text,
+)
+text, failed = call_tool(
+    'naota_chat_note',
+    {'id': OWNER_CHAT, 'asked': 'Anh chốt tông nâu đất cho trang chủ', 'decided': 'Tông nâu đất'},
 )
 check(
-    "Claude ghi chép: hội thoại riêng 'Từ Claude: ...'",
-    not loi
-    and json.loads(txt)['id'] != SID_GC
-    and json.loads(txt)['title'] == 'Từ Claude: Kế hoạch Tết',
-    txt,
+    'with an id the note goes straight into that existing chat',
+    not failed
+    and json.loads(text)['id'] == OWNER_CHAT
+    and 'Tông nâu đất' in owner_texts(OWNER_CHAT)[-1],
+    text,
 )
-txt, loi = goi(
-    'naota_chat_note', {'id': WEB, 'asked': 'Anh duyệt màu cam cho trang chủ', 'decided': 'Màu cam'}
-)
+text, failed = call_tool('naota_chat_note', {'id': CUSTOMER_CHAT, 'asked': 'x'})
+check('a note never goes into a customer chat', failed, text)
+text, failed = call_tool('naota_chat_note', {'asked': 'thiếu tên'})
+check('neither title nor id: a clear error', failed and 'title is required' in text, text)
+text, failed = call_tool('naota_chat_note', {'title': 'x', 'answered': 'chỉ có câu trả lời'})
+check('nothing the owner asked or decided: not stored', failed, text)
+check('after all those notes Naota still ran no turn', not engine_calls)
+
+store.delete(NOTE_CHAT)
+text, failed = call_tool('naota_chat_note', {'title': 'Khuyến mãi hè', 'asked': 'Ghi lại sau khi xoá'})
 check(
-    'ghi thẳng vào một hội thoại có sẵn khi đưa id',
-    not loi
-    and json.loads(txt)['id'] == WEB
-    and 'Màu cam' in [m for m in ss.get_messages(WEB) if m['role'] == 'user'][-1]['content'],
-    txt,
+    'once the owner deletes the note chat, the next note opens a new one',
+    not failed and json.loads(text)['id'] != NOTE_CHAT,
+    text,
 )
-txt, loi = goi('naota_chat_note', {'id': BOT, 'asked': 'x'})
-check('không ghi vào hội thoại của khách', loi, txt)
-txt, loi = goi('naota_chat_note', {'asked': 'thiếu tên'})
-check('thiếu cả title lẫn id: báo lỗi rõ', loi and 'title is required' in txt, txt)
-txt, loi = goi('naota_chat_note', {'title': 'x', 'answered': 'chỉ có câu trả lời'})
-check('không có gì chủ nói hay chốt: không lưu', loi, txt)
-check('Naota vẫn không chạy lượt nào sau mọi ghi chép', not GOI_ENGINE)
-ss.delete(SID_GC)
-txt, loi = goi('naota_chat_note', {'title': 'Kế hoạch Tết', 'asked': 'Ghi lại sau khi xoá'})
-check(
-    'chủ xoá hội thoại ghi chép: lần ghi sau mở hội thoại mới',
-    not loi and json.loads(txt)['id'] != SID_GC,
-    txt,
-)
+
 import localefmt  # noqa: E402
 
-_nn_goc = localefmt.ngon_ngu_giao_dien
+real_ui_language = localefmt.ngon_ngu_giao_dien
 localefmt.ngon_ngu_giao_dien = lambda *a, **k: 'en'
-txt, loi = goi('naota_chat_note', {'title': 'Launch plan', 'asked': 'English UI'})
-localefmt.ngon_ngu_giao_dien = _nn_goc
+try:
+    text, failed = call_tool('naota_chat_note', {'title': 'Launch plan', 'asked': 'English UI'})
+finally:
+    localefmt.ngon_ngu_giao_dien = real_ui_language
 check(
-    "giao diện tiếng Anh: hội thoại ghi chép tên 'From ChatGPT: ...'",
-    not loi and json.loads(txt)['title'] == 'From ChatGPT: Launch plan',
-    txt,
+    "with an English UI the note chat is titled 'From ChatGPT: ...'",
+    not failed and json.loads(text)['title'] == 'From ChatGPT: Launch plan',
+    text,
 )
-_FakeClient.post = _post_goc
-khoi_gc = CB.khoi_ghi_chep('ChatGPT') + 'x'
+FakeProvider.count_calls = False
+
+note_header = bridge.khoi_ghi_chep('ChatGPT') + 'x'
 check(
-    'khối ghi chép cùng tiền tố: tên hội thoại và trang chia sẻ đều gỡ được',
-    share_render.chu_nguoi_go(khoi_gc) == 'x' and sessions.title_from_message(khoi_gc) == 'x',
+    'the note header shares the Gate prefix, so titles and share pages strip it',
+    share_render.chu_nguoi_go(note_header) == 'x' and sessions.title_from_message(note_header) == 'x',
 )
 
 # ============================================================
-# 6. Khối nguồn không lọt ra chỗ người đọc
+# 6. The source header stays out of what people read
 # ============================================================
-tho = CB.khoi('ChatGPT') + 'làm tiếp trang giỏ hàng'
+raw = bridge.khoi('ChatGPT') + 'làm tiếp trang thanh toán'
 check(
-    'tên hội thoại bỏ khối Gate',
-    sessions.title_from_message(tho) == 'làm tiếp trang giỏ hàng',
-    sessions.title_from_message(tho),
+    'chat titles drop the Gate header',
+    sessions.title_from_message(raw) == 'làm tiếp trang thanh toán',
+    sessions.title_from_message(raw),
 )
-check('trang chia sẻ bỏ khối Gate', share_render.chu_nguoi_go(tho) == 'làm tiếp trang giỏ hàng')
-app = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-check('dashboard gỡ khối Gate như các khối ngữ cảnh khác', "'[GỬI QUA NAOTA GATE:'" in app)
-check('dashboard vẽ bong bóng khi nhận external_message', "pkt.type === 'external_message'" in app)
-check(
-    'bong bóng tin cũ đọc nhãn nguồn từ chữ gốc',
-    "appendUserMessage(cleanText, parsedAtts, timeMs, gateSource(msg.content || ''))" in app,
-)
-for f in ('vi', 'en'):
-    d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{f}.json').read_text(encoding='utf-8'))
-    check(f'i18n {f}: có chat.via_gate với {{src}}', '{src}' in d.get('chat.via_gate', ''))
+check('share pages drop the Gate header', share_render.chu_nguoi_go(raw) == 'làm tiếp trang thanh toán')
+
+dashboard_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
+dashboard_pins = {
+    'the dashboard strips the Gate header like the other context headers': "'[GỬI QUA NAOTA GATE:'",
+    'the dashboard draws a bubble on external_message': "pkt.type === 'external_message'",
+    'old bubbles read the source label from the raw text': (
+        "appendUserMessage(cleanText, parsedAtts, timeMs, gateSource(msg.content || ''))"
+    ),
+}
+for label, needle in dashboard_pins.items():
+    check(label, needle in dashboard_js)
+for lang in ('vi', 'en'):
+    strings = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
+    check(f'i18n {lang}: chat.via_gate has a {{src}} slot', '{src}' in strings.get('chat.via_gate', ''))
 
 print()
-print('ALL PASS' if not _fails else f'{len(_fails)} FAIL: {_fails}')
-raise SystemExit(1 if _fails else 0)
+print(f'{len(red)} FAIL: {red}' if red else 'ALL PASS')
+raise SystemExit(1 if red else 0)

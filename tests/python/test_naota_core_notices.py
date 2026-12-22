@@ -1,263 +1,289 @@
-"""System notices: server read state, asking Naota Core, push hygiene.
+"""System notices: read marks kept on the server, asking Naota Core about one, and clean pushes.
 
-    python tests/python/test_naota_core_notices.py
+Run by hand:  python tests/python/test_naota_core_notices.py
 
-Spec: (Naota Core goal, sections 7, 8 and 15).
+Covers parts 7, 8 and 15 of the Naota Core goal:
 
-- the News tab's read set lives on the server: the same on every device, unchanged by switching brains;
-- "Ask Naota Core" copies the notice, with its source and time, into the person's own Naota Core chat of the right
-  brain, once; the shared notice is not changed;
-- a push device is bound to the login it subscribed under: logout drops it, and an ended login receives nothing;
-- "hide content" sends a push that only says something arrived.
+* which News items were read is stored by the server, so every device and every brain agree;
+* opening a notice in Naota Core copies it (source, time, a "snapshot" warning) into that person's
+  Naota Core chat of the right brain, one time only, and leaves the shared notice as it was;
+* a push device belongs to the login that subscribed it: logging out removes it and an ended login
+  is skipped;
+* with "hide content" on, a push only says that something arrived.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER  # noqa: F401  (puts server/ on sys.path)
+
 import asyncio
+import contextlib
+import json
 import os
 import re
 import tempfile
 from pathlib import Path
 
-STATE = tempfile.mkdtemp(prefix='naota-core-notice-')
-os.environ['NAOTA_STATE_DIR'] = STATE
+os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-notices-state-')
 
 import inbox  # noqa: E402
-import naota_core  # noqa: E402
 import main  # noqa: E402
-
-# Naota Core rings only urgent notices by default (that default is tested in test_notify_commander.py). This
-# file checks how important notices are routed, so every group rings from "important" up, as before.
+import naota_core  # noqa: E402
 import notify_policy  # noqa: E402
-
-for _g in notify_policy.GROUPS:
-    notify_policy.set_mode(_g, 'important')
 import webpush  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-fails = []
+# Naota Core rings for urgent notices only unless told otherwise (see test_notify_commander.py).
+# These checks are about important notices, so every group is lowered to "important".
+for group in notify_policy.GROUPS:
+    notify_policy.set_mode(group, 'important')
+
+failed = []
 
 
-def check(name, cond, extra=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
+def check(label, passed, detail=''):
+    line = ('ok   ' if passed else 'FAIL ') + label
+    if detail and not passed:
+        line += f'  [{str(detail)[:300]}]'
+    print(line)
+    if not passed:
+        failed.append(label)
 
 
-def run(coro):
-    return asyncio.new_event_loop().run_until_complete(coro)
+# One loop for the whole file: Python 3.14 has no implicit loop for get_event_loop() any more.
+LOOP = asyncio.new_event_loop()
+
+
+def wait(coro):
+    return LOOP.run_until_complete(coro)
+
+
+@contextlib.contextmanager
+def patched(owner, attr, value):
+    saved = getattr(owner, attr)
+    setattr(owner, attr, value)
+    try:
+        yield
+    finally:
+        setattr(owner, attr, saved)
 
 
 main.cfgmod.gate_active = lambda: False
-client = TestClient(main.app, base_url='http://127.0.0.1')
-store = main.get_store()
-A = Path(tempfile.mkdtemp(prefix='naota-notice-a-'))
-B = Path(tempfile.mkdtemp(prefix='naota-notice-b-'))
+http = TestClient(main.app, base_url='http://127.0.0.1')
+sessions = main.get_store()
+brain_open = Path(tempfile.mkdtemp(prefix='naota-notices-open-'))
+brain_job = Path(tempfile.mkdtemp(prefix='naota-notices-job-'))
+key_open = main._brain_key(str(brain_open))
+key_job = main._brain_key(str(brain_job))
 
-NEWS = {
+
+def news_item(item_id, kind, title, summary, body):
+    return {
+        'id': item_id,
+        'kind': kind,
+        'title': title,
+        'summary': summary,
+        'body': body,
+        'published_at': '2026-10-16',
+    }
+
+
+FEED = {
     'items': [
-        {
-            'id': 'release:9.9.9',
-            'kind': 'update',
-            'title': 'NAOTA v9.9.9',
-            'summary': 'Bản mới',
-            'body': '• điểm 1',
-            'published_at': '2026-10-16',
-        },
-        {
-            'id': 'ann:bao-tri',
-            'kind': 'community',
-            'title': 'Bảo trì tối nay',
-            'summary': '22h-23h',
-            'body': '',
-            'published_at': '2026-10-16',
-        },
+        news_item('release:9.9.9', 'update', 'NAOTA v9.9.9', 'Bản mới', '• điểm 1'),
+        news_item('ann:bao-tri', 'community', 'Bảo trì tối nay', '22h-23h', ''),
     ]
 }
 
 
-async def fake_news():
-    return NEWS
+async def canned_feed():
+    return FEED
 
 
-main._notifications_data = fake_news
+main._notifications_data = canned_feed
 
-# ---- 1. read state of the News tab on the server ----
+
+def read_state():
+    return http.get('/notifications/read').json()
+
+
+def mark(**body):
+    http.post('/notifications/read', json=body)
+
+
+def cite(source, item_id, brain=None):
+    body = {'source': source, 'id': item_id}
+    if brain is not None:
+        body['brain'] = str(brain)
+    return http.post('/naota-core/cite', json=body)
+
+
+# == Part 1: News read marks live on the server ==
+check('nothing is marked read at first', read_state() == {'read': [], 'initialized': False})
+mark(ids=['ann:bao-tri'])
+check('a mark made on one device is what every device reads', read_state()['read'] == ['ann:bao-tri'])
+mark(ids=['ann:bao-tri'])
+check('marking the same item again does not add a second entry', read_state()['read'] == ['ann:bao-tri'])
+mark(all=True, initialized=True)
+state = read_state()
 check(
-    'starts empty', client.get('/notifications/read').json() == {'read': [], 'initialized': False}
-)
-client.post('/notifications/read', json={'ids': ['ann:bao-tri']})
-check(
-    'marking on one device is visible to every device',
-    client.get('/notifications/read').json()['read'] == ['ann:bao-tri'],
-)
-client.post('/notifications/read', json={'ids': ['ann:bao-tri']})
-check(
-    'marking twice keeps one entry',
-    client.get('/notifications/read').json()['read'] == ['ann:bao-tri'],
-)
-client.post('/notifications/read', json={'all': True, 'initialized': True})
-st = client.get('/notifications/read').json()
-check(
-    'read all marks every item shown, first-run pass recorded',
-    set(st['read']) == {'ann:bao-tri', 'release:9.9.9'} and st['initialized'] is True,
-    st,
-)
-js = (ROOT / 'dashboard' / 'notifications.js').read_text(encoding='utf-8')
-check(
-    'the dashboard reads and writes it on the server (old local set pushed up once)',
-    "fetch('/notifications/read'" in js
-    and "postJson('/notifications/read', body)" in js
-    and 'sendNewsRead({ ids: localOnly, initialized: true })' in js
-    and 'sendNewsRead({ all: true })' in js,
+    '"read all" covers every shown item and records the first-run pass',
+    set(state['read']) == {'ann:bao-tri', 'release:9.9.9'} and state['initialized'] is True,
+    state,
 )
 
-# ---- 2. ask Naota Core about a notice ----
-it = inbox.add('⚠ Bộ não AI ngừng trả lời', kind='system', source='system')
-rep = inbox.add(
+panel_js = (ROOT / 'dashboard' / 'notifications.js').read_text(encoding='utf-8')
+check(
+    'the dashboard keeps read marks on the server and uploads its old local list once',
+    all(
+        needle in panel_js
+        for needle in (
+            "fetch('/notifications/read'",
+            "postJson('/notifications/read', body)",
+            'sendNewsRead({ ids: localOnly, initialized: true })',
+            'sendNewsRead({ all: true })',
+        )
+    ),
+)
+
+
+# == Part 2: opening a notice in Naota Core ==
+outage = inbox.add('⚠ Bộ não AI ngừng trả lời', kind='system', source='system')
+job_report = inbox.add(
     "✅ Việc 'Tổng hợp' đã hoàn thành.\nchi tiết",
     kind='report',
     source='kanban',
     label='Kanban',
-    brain=main._brain_key(str(B)),
-)
-r = client.post('/naota-core/cite', json={'source': 'inbox', 'id': it['id'], 'brain': str(A)})
-sid = r.json().get('id')
-msgs = store.get_messages(sid)
-check(
-    'a system notice opens in Naota Core of the brain open now',
-    r.status_code == 200 and sid == naota_core.current_default(main._brain_key(str(A))) and msgs,
-    r.text,
-)
-txt = str(msgs[-1]['content']) if msgs else ''
-check(
-    'the copy says what it is, where from, and that it is a snapshot',
-    'Bộ não AI ngừng trả lời' in txt
-    and 'không phải trạng thái hiện tại' in txt
-    and f"<!-- naota-cite:inbox:{it['id']} -->" in txt
-    and msgs[-1]['role'] == 'assistant',
-    txt,
-)
-again = client.post(
-    '/naota-core/cite', json={'source': 'inbox', 'id': it['id'], 'brain': str(A)}
-).json()
-check(
-    'asking twice reuses the copy',
-    again['reused'] is True and len(store.get_messages(sid)) == len(msgs),
-)
-r = client.post(
-    '/naota-core/cite', json={'source': 'inbox', 'id': rep['id'], 'brain': str(A)}
-).json()
-check(
-    'a report goes to Naota Core of ITS brain, not the brain open now',
-    r['id'] == naota_core.current_default(main._brain_key(str(B))) and r['id'] != sid,
-)
-r = client.post(
-    '/naota-core/cite', json={'source': 'news', 'id': 'ann:bao-tri', 'brain': str(A)}
-).json()
-check(
-    'a news item can be asked about too',
-    r['id'] == sid and 'Bảo trì tối nay' in str(store.get_messages(sid)[-1]['content']),
-)
-check('the shared notice is unchanged', inbox.get(it['id'])['body'] == '⚠ Bộ não AI ngừng trả lời')
-check(
-    'an unknown notice is a 404',
-    client.post('/naota-core/cite', json={'source': 'inbox', 'id': 'x'}).status_code == 404,
-)
-check(
-    'tapping a notice with no chat of its own opens it in Naota Core (no separate Ask button)',
-    re.search(
-        r"hidePanel\(\);\s*if \(!item\.session_id\) \{\s*askCore\('inbox', item\.id\);\s*return;",
-        js,
-    )
-    is not None
-    and "openCommand('agent', 'naota-core', cited.id)" in js,
-)
-check(
-    'no notice card carries an Ask Naota Core button any more',
-    'nutHoi' not in js and 'noti-ask' not in js,
+    brain=key_job,
 )
 
-# ---- 3. push devices bound to a login ----
+first = cite('inbox', outage['id'], brain_open)
+core_open = first.json().get('id')
+history = sessions.get_messages(core_open)
+check(
+    'a system notice opens in Naota Core of the brain on screen',
+    first.status_code == 200 and core_open == naota_core.current_default(key_open) and bool(history),
+    first.text,
+)
+copy_text = str(history[-1]['content']) if history else ''
+check(
+    'the copied message names the notice, its origin, and says it is a snapshot',
+    'Bộ não AI ngừng trả lời' in copy_text
+    and 'không phải trạng thái hiện tại' in copy_text
+    and f"<!-- naota-cite:inbox:{outage['id']} -->" in copy_text
+    and bool(history)
+    and history[-1]['role'] == 'assistant',
+    copy_text,
+)
+second = cite('inbox', outage['id'], brain_open).json()
+check(
+    'opening the same notice again reuses the earlier copy',
+    second['reused'] is True and len(sessions.get_messages(core_open)) == len(history),
+)
+for_job = cite('inbox', job_report['id'], brain_open).json()
+check(
+    "a job report opens in Naota Core of the job's brain, not the one on screen",
+    for_job['id'] == naota_core.current_default(key_job) and for_job['id'] != core_open,
+)
+for_news = cite('news', 'ann:bao-tri', brain_open).json()
+check(
+    'a News item can be opened in Naota Core as well',
+    for_news['id'] == core_open
+    and 'Bảo trì tối nay' in str(sessions.get_messages(core_open)[-1]['content']),
+)
+check(
+    'the shared notice itself is left untouched',
+    inbox.get(outage['id'])['body'] == '⚠ Bộ não AI ngừng trả lời',
+)
+check('a notice id that does not exist answers 404', cite('inbox', 'x').status_code == 404)
+tap_opens_core = re.search(
+    r"hidePanel\(\);\s*if \(!item\.session_id\) \{\s*askCore\('inbox', item\.id\);\s*return;",
+    panel_js,
+)
+check(
+    'tapping a notice without its own chat opens it in Naota Core (no extra Ask button)',
+    tap_opens_core is not None and "openCommand('agent', 'naota-core', cited.id)" in panel_js,
+)
+check(
+    'notice cards no longer have an Ask Naota Core button',
+    'nutHoi' not in panel_js and 'noti-ask' not in panel_js,
+)
+
+
+# == Part 3: push subscriptions belong to a login ==
 webpush.SUBS_FILE.unlink(missing_ok=True)
-sub = {'endpoint': 'https://push.example/abc', 'keys': {}}
-orig_mh = webpush.ma_hoa
-webpush.ma_hoa = lambda *a, **k: b''
-try:
-    ok, _ = webpush.dang_ky(
-        {'endpoint': 'https://push.example/abc', 'keys': {'p256dh': 'p', 'auth': 'a'}},
-        'Phone',
-        phien=main._phien_bam('tok-1'),
-    )
-    webpush.dang_ky(
-        {'endpoint': 'https://push.example/def', 'keys': {'p256dh': 'p', 'auth': 'a'}},
-        'Laptop',
-        phien=main._phien_bam('tok-2'),
-    )
-finally:
-    webpush.ma_hoa = orig_mh
+
+
+def subscribe(path, label, token):
+    endpoint = {'endpoint': f'https://push.example/{path}', 'keys': {'p256dh': 'p', 'auth': 'a'}}
+    return webpush.dang_ky(endpoint, label, phien=main._phien_bam(token))
+
+
+with patched(webpush, 'ma_hoa', lambda *a, **k: b''):
+    phone_ok, _ = subscribe('abc', 'Phone', 'tok-1')
+    subscribe('def', 'Laptop', 'tok-2')
+
 subs = webpush.danh_sach_sub()
 check(
-    'a subscription keeps a hash of its login, never the token',
-    ok and subs and all(s.get('phien') and 'tok-' not in str(s) for s in subs),
+    'each subscription stores a hash of its login, never the token itself',
+    phone_ok and bool(subs) and all(s.get('phien') and 'tok-' not in str(s) for s in subs),
     subs,
 )
 check(
-    'an ended login receives nothing (filtered before any network call)',
-    run(webpush.gui_het('t', 'b', phien_hop_le=set())) == (0, 0, []),
+    'a login that has ended gets nothing, filtered before any network call',
+    wait(webpush.gui_het('t', 'b', phien_hop_le=set())) == (0, 0, []),
 )
-check('no login required (local use): nothing filtered', main._phien_con_hieu_luc() is None)
+check('when no login is required (local use) nothing is filtered', main._phien_con_hieu_luc() is None)
+
 main.cfgmod.SESSIONS[main.cfgmod._session_key('tok-2')] = 9e12
-client.cookies.set('naota_session', 'tok-2')
-client.post('/auth/logout')
-client.cookies.clear()
-left = [s['nhan'] for s in webpush.danh_sach_sub()]
-check('logout drops that device, the other one stays', left == ['Phone'], left)
-
-# ---- 4. hidden preview ----
-seen = []
+http.cookies.set('naota_session', 'tok-2')
+http.post('/auth/logout')
+http.cookies.clear()
+labels_left = [s['nhan'] for s in webpush.danh_sach_sub()]
+check('logging out removes that device and keeps the other', labels_left == ['Phone'], labels_left)
 
 
-async def fake_push(title, body, url='/', tag='naota', phien_hop_le=None, **_kw):
-    seen.append((title, body))
+# == Part 4: "hide content" pushes ==
+pushed = []
+
+
+async def capture_push(title, body, url='/', tag='naota', phien_hop_le=None, **_kw):
+    pushed.append((title, body))
     return 1, 0, []
 
 
-orig = webpush.gui_het
-webpush.gui_het = fake_push
-try:
-    client.post('/settings', data={'section': 'push', 'data': '{"preview": "hidden"}'})
+def set_preview(mode):
+    http.post('/settings', data={'section': 'push', 'data': json.dumps({'preview': mode})})
 
-    async def go():
-        await main._bo_vao_hom_thu('', 'Doanh thu hôm nay 12.500.000đ', kind='report')
-        await asyncio.sleep(0.05)
 
-    asyncio.get_event_loop().run_until_complete(go())
+async def file_revenue_report():
+    await main._bo_vao_hom_thu('', 'Doanh thu hôm nay 12.500.000đ', kind='report')
+    await asyncio.sleep(0.05)  # the push itself is sent from a background task
+
+
+with patched(webpush, 'gui_het', capture_push):
+    set_preview('hidden')
+    wait(file_revenue_report())
     check(
-        'hidden preview: the push does not carry the text',
-        seen and seen[-1][0] == 'Naota' and '12.500.000' not in seen[-1][1],
-        seen,
+        'preview hidden: the push shows only "Naota", not the report text',
+        bool(pushed) and pushed[-1][0] == 'Naota' and '12.500.000' not in pushed[-1][1],
+        pushed,
     )
-    client.post('/settings', data={'section': 'push', 'data': '{"preview": "full"}'})
-    asyncio.get_event_loop().run_until_complete(go())
-    # Two push lines, the result then the next step; a one-line report is all title.
+    set_preview('full')
+    wait(file_revenue_report())
+    # A push has two lines (result, then next step); a one-line report sits entirely in the title.
     check(
-        'full preview again: the text is back',
-        seen and '12.500.000' in seen[-1][0] + seen[-1][1],
-        seen,
+        'preview full again: the report text is back in the push',
+        bool(pushed) and '12.500.000' in pushed[-1][0] + pushed[-1][1],
+        pushed,
     )
-finally:
-    webpush.gui_het = orig
+
 check(
-    'the inbox keeps the full report whatever the preview',
+    'the bell keeps the whole report whatever the preview setting',
     '12.500.000' in inbox.danh_sach(1)[0]['body'],
 )
 
+LOOP.close()
 print()
-if fails:
-    print(f'FAIL - {len(fails)} check(s)')
+if failed:
+    print(f'FAIL - {len(failed)} check(s)')
     raise SystemExit(1)
 print('OK - test_naota_core_notices: all pass')
