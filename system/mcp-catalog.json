@@ -24,9 +24,9 @@
     },
     "default_perm": "readonly",
     "tool_meta": {
-      "danger": ["COMPOSIO_MULTI_EXECUTE_TOOL", "COMPOSIO_REMOTE_WORKBENCH", "COMPOSIO_REMOTE_BASH_TOOL"],
+      "read": ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_WAIT_FOR_CONNECTIONS"],
       "write": ["COMPOSIO_MANAGE_CONNECTIONS"],
-      "read": ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_WAIT_FOR_CONNECTIONS", "COMPOSIO_GET_TOOL_SCHEMAS"]
+      "danger": ["COMPOSIO_MULTI_EXECUTE_TOOL", "COMPOSIO_REMOTE_BASH_TOOL", "COMPOSIO_REMOTE_WORKBENCH"]
     },
     "call_rules": {
       "COMPOSIO_MULTI_EXECUTE_TOOL": {
@@ -551,11 +551,11 @@
       "token_url": "https://oauth2.googleapis.com/token",
       "_scopes_doc": "Server MCP Lịch của Google KHÔNG nhận mỗi một scope gộp 'auth/calendar'. Tài liệu chính thức (Configure the Calendar MCP server) đòi các scope NHỎ: calendar.calendarlist.readonly, calendar.events.readonly và calendar.events.freebusy. Thiếu freebusy thì suggest_time (tìm giờ trống) trả ACCESS_TOKEN_SCOPE_INSUFFICIENT, dù đăng nhập thành công và list_calendars vẫn chạy. Vẫn giữ 'calendar' và 'calendar.events' cho nhóm tool ghi (create_event nhận một trong hai).",
       "scopes": [
-        "openid", "email",
+        "openid", "email", "https://www.googleapis.com/auth/calendar",
+        "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
         "https://www.googleapis.com/auth/calendar.events.readonly",
-        "https://www.googleapis.com/auth/calendar.events.freebusy",
-        "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/calendar.events"
+        "https://www.googleapis.com/auth/calendar.events.freebusy"
       ],
       "authorize_params": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
       "fields": [{

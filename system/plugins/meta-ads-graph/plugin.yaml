@@ -7,8 +7,8 @@ min_mode: readonly
 enabled: true
 tools:
   - meta_ads_accounts
-  - meta_ads_campaigns
   - meta_ads_insights
+  - meta_ads_campaigns
   - meta_ads_get
 hooks: []
 description: >-
