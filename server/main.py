@@ -4679,6 +4679,7 @@ def restart_zalo_bot():
         _ZALO_BOT = zalo_bot.ZaloBot(token, "", _zalo_answer, _zalo_command, download_dir=_zalo_inbox_dir,
                                      download_ok_fn=_zalo_download_ok, stt_fn=_stt_nghe,
                                      precheck_fn=_zalo_precheck)
+        _ZALO_BOT.doorman = _zalo_doorman
         _ZALO_BOT.start()
         _release_admin_token("zalo")
     return _ZALO_BOT is not None
@@ -4738,6 +4739,7 @@ from routes.owner_chat_channels import (  # noqa: E402,F401
     prune_pairing_queue as _zalo_don_cho,
     zalo_answer as _zalo_answer,
     zalo_command as _zalo_command,
+    zalo_doorman as _zalo_doorman,
     zalo_download_ok as _zalo_download_ok,
     zalo_inbox_dir as _zalo_inbox_dir,
     zalo_precheck as _zalo_precheck,

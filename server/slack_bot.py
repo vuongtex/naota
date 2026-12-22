@@ -629,6 +629,13 @@ class SlackBot(HangLuot):
                 ),
             )
             return
+        notice = self._stranger_notice(meta)
+        if notice is not None:
+            if notice:
+                asked_in = ev.get('thread_ts') or (ev.get('ts') if group_chat else None)
+                self._thread[chat] = str(asked_in) if asked_in else None
+                await self._send(client, chat, notice)
+            return
         body = await self._readable(client, self._without_own_mention(ev.get('text')))
         # Slack claims every message starting with "/" as its own slash command and rejects it
         # before Naota sees it, so "!stop", "!new"... stand in for the slash commands of other
