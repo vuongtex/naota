@@ -90,51 +90,49 @@ một hai câu chung chung kiểu "bạn là chuyên gia X". Khung có sáu ph�
    một tràng "không được".
 
 Một lời dặn tốt thường dài 10 đến 25 dòng. Viết xong, đọc lại như thể mình là agent mới vào việc:
-đã đủ để làm mà không phải hỏi thêm chưa? Thân một skill cũng theo khung này, chỉ thay phần 1 bằng
-phần tả lúc nào skill được dùng.
+đã đủ để làm mà không phải hỏi thêm chưa? Thân skill thì viết theo mục Skill, không theo
+khung lời dặn agent này.
 
 ### Skill -> `skills/<slug>/SKILL.md`
-```
+
+Một skill dạy trợ lý làm trọn một việc và ra kết quả dùng được ngay. Việc chỉ là trỏ sang skill khác thì không cần skill.
+
+**Xem cái đang có.** Có skill gần giống thì sửa nó, giữ cách xếp và phần còn đúng, đừng đổi sang khuôn này cho giống. Không sửa hay nhân bản skill hệ thống: `naota-builder`, `ingest-source`, `query-wiki`, `lint-wiki`, `notes`, `html-to-webcake`, `security-audit`.
+
+**Thử cho chắc.** Skill sắp nhắc file nào thì mở file đó, nhắc lệnh nào thì chạy lệnh đó, đúng rồi mới viết vào. Chưa thử được, hoặc thử là gửi đi thật, thì hỏi chủ.
+
+**Khuôn phần đầu file:**
+
+```yaml
 ---
-name: <tên skill>
-description: <câu đầu nói thẳng skill làm được gì, sau đó là lúc nào dùng; TỐI ĐA 1.024 ký tự. Ví dụ "Tóm tắt biên bản họp thành danh sách việc cần làm. Dùng khi có biên bản, ghi âm hay ghi chú cuộc họp.">
-group: <Marketing|Bán hàng|Nội dung|Vận hành|Tài chính|AI|Năng suất|Cá nhân>
+name: "<tên việc, dễ đọc>"
+description: "<làm được gì. Dùng khi người dùng nói gì>"
+group: "<đúng một, ưu tiên cái đang dùng - Marketing, Bán hàng, Nội dung, Vận hành, Tài chính, AI, Năng suất, Cá nhân>"
 ---
-<hướng dẫn chi tiết cho AI, đọc khi skill được gọi>
 ```
 
-#### Chuẩn viết skill (bắt buộc, và chỉ có bạn giữ)
+Giữ nháy kép quanh cả giá trị; bên trong không có nháy kép hay dấu `\` (như `C:\Users`), cần thì dùng nháy đơn và dấu `/`. Sai là mất cả ba trường.
 
-**Không có lưới đỡ nào.** Skill viết theo tài liệu này được ghi thẳng ra đĩa. Nó không đi qua
-`POST /skills`, nên server không kiểm gì. Lint CI cũng chỉ soát skill HỆ THỐNG, không soát skill
-trong `skills/` của brain. Sai chuẩn ở dưới thì không hiện lỗi nào cả: skill cứ lặng lẽ hỏng lúc
-chạy. Bạn là người gác duy nhất.
+Slug là tên thư mục: chữ thường không dấu, nối gạch ngang, tối đa 64 ký tự. Có dấu thì NAOTA không nạp được.
 
-1. `description` **dài tối đa 1.024 ký tự** (theo chuẩn Agent Skills, `skill_router.SKILL_DESC_MAX`).
-   Naota tìm skill bằng cả đoạn mô tả, cộng với mục `## Khi nào dùng` trong thân file. Vì vậy mô tả
-   phải nói rõ skill làm gì và lúc nào dùng, bằng đúng những chữ người dùng hay nói. Chữ nằm sau ký
-   tự thứ 1.024 không được tính khi tìm, nên viết dài thì đếm lại cho chắc.
-2. `description` mở đầu bằng chính năng lực. Đừng mở bằng "Kích hoạt khi...", "Sử dụng skill này
-   khi...": skill nào cũng mở như thế, nên cụm đó tốn 29 ký tự mà không giúp phân biệt gì.
-   Nên viết: `Tóm tắt biên bản họp thành danh sách việc cần làm.`
-   Không nên: `Kích hoạt khi người dùng muốn tóm tắt biên bản...`
-3. `description` có dấu hai chấm thì bọc cả giá trị trong nháy kép. Không bọc thì YAML tưởng đó là
-   một cặp khoá và giá trị.
-4. Các câu ví dụ người dùng hay nói thì để trong thân file, ở mục `## Khi nào dùng`. Ở đó không bị
-   cắt và chỉ được đọc khi skill đã nạp. Mô tả để tìm, thân file để làm.
-5. Thứ tự các mục trong thân: `## Khi nào dùng` / `## Chuẩn bị` / `## Cách chạy` /
-   `## Quy trình` / `## Bẫy` / `## Kiểm chứng`. Mục nào không có nội dung thật thì bỏ hẳn, đừng
-   bịa cho đủ.
-6. Không bịa cờ lệnh, đường dẫn hay API mà bạn chưa thấy trong nguồn. Chưa thấy thì đừng viết.
-7. Thân file chừng 100 dòng cho skill đơn giản, 200 dòng cho skill phức tạp. Dài hơn thì chuyển
-   phần đọc thêm xuống `skills/<slug>/references/<chủ-đề>.md`, script xuống `skills/<slug>/scripts/`,
-   rồi trỏ tới bằng đường dẫn tương đối. Naota chép cả cây thư mục của skill sang `.claude/skills`
-   (chỗ Claude Code tự nạp skill), nên với skill trong brain, `references/` và `scripts/` dùng được
-   ở cả hai đường: qua bộ định tuyến của Naota lẫn khi Claude Code tự nạp. Skill HỆ THỐNG (đi kèm
-   app, cài vào brain khi đồng bộ hệ thống) cũng được chép cả thư mục con. Trước kia chỉ có mỗi
-   `SKILL.md` được chép, nên skill hệ thống nào cần `tools/` đều hỏng ở mọi brain. Giờ skill hệ
-   thống có thư mục con là dùng được.
-8. Đừng viết skill chỉ để chuyển tiếp sang một skill khác.
+**Mô tả quyết định skill có được tìm thấy không.** Câu đầu nói đủ việc làm được, trong 150 ký tự, vì có nơi chỉ giữ chừng đó. Sau đó mới tới lúc dùng, bằng lời người dùng hay gõ. Cả mô tả tối đa 1024 ký tự. Không mở đầu bằng "Kích hoạt khi", "Dùng skill này khi", "Sử dụng skill này khi", "Skill này dùng", "Skill này được dùng", "Use this skill when", "Activate when": skill nào cũng vậy thì không phân biệt được. Ví dụ tốt:
+
+```yaml
+description: "Lập danh sách khách còn nợ tiền hàng và soạn sẵn tin nhắc cho từng người, chờ chủ duyệt. Dùng khi chủ hỏi 'ai chưa trả tiền', 'nhắc nợ giúp anh', 'công nợ tới đâu rồi'."
+```
+
+**Thân skill:**
+- `## Khi nào dùng`: giữ đúng tên; tối đa 8 gạch đầu dòng, mỗi dòng một câu người dùng hay nói.
+- `## Chủ nhận được gì`: kết quả trông ra sao, để ở đâu, kèm mẫu ngắn.
+- `## Lấy thông tin ở đâu`: file, công cụ, kỳ số liệu; thiếu thì hỏi gì.
+- `## Các bước`: làm gì, chọn theo gì, chỗ nào chờ chủ duyệt. Lỗi từng gặp ghi ngay ở bước gây ra nó.
+- `## Soát lại`: so kết quả với nguồn nào rồi mới giao; lệch thì quay về bước nào.
+
+Việc nhỏ, một nguồn và vài bước, chỉ cần mục đầu và `## Các bước`. Việc lớn hơn thì đủ năm mục.
+
+**Giữ file gọn.** Mỗi lần dùng là nạp cả `SKILL.md`; quá 12.000 ký tự thì NAOTA không tự nạp nữa. Bảng dài, script, phần ít dùng để ở `references/` hay `scripts/` trong thư mục skill; thân ghi đường dẫn tương đối và lúc nào mở.
+
+**Tự kiểm.** Lưu thẳng ra đĩa thì không có gì chặn hay báo lỗi. Mở lại file, soát slug, ba trường, câu đầu và độ dài mô tả, file kèm. Mục Lịch sử (tự học) nếu có sẵn thì giữ nguyên, đừng tự viết thêm.
 
 ### Workflow -> `<brain>/workflows/<slug>.md` (nằm thẳng ở gốc brain, không phải Naota/workflows)
 ```

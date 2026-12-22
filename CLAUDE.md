@@ -146,7 +146,7 @@ A plugin is a Python folder. It adds a **tool** any engine can call (through the
 **SAFETY (MANDATORY):** a plugin made in chat is ALWAYS `enabled: false`, and you never switch it on. It runs REAL PYTHON inside the server, so tell the user it stays off until they turn it on in the app (`NAOTA_ENABLE_USER_PLUGINS=false` switches off every user plugin). Set `min_mode` to what it really does: `readonly`, `safe` for file writes, `full` for outside actions. Never copy a SYSTEM plugin (`system/plugins/`) into the vault.
 
 ### Getting better while working
-- Fix a skill or workflow only during a turn that uses it, right when a concrete flaw shows up. Add the lesson to its Pitfalls/Lessons; do not rewrite it.
+- Fix a skill or workflow only in the turn using it, when a specific flaw shows: patch that spot or note the lesson in its file, never rewrite it all.
 - Agents learn from a `NAOTA_LESSON: ...` line, which the app writes into their memory. Never tell an agent to edit its own memory file.
 - Never create a background loop that upgrades skills or agents in bulk.
 - When the owner asks to improve Naota, an assistant or the system, use `naota_improve`. It backs up and can undo; `source` reaches Naota's code, `update` updates the app. Give the owner the undo id.

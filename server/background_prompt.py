@@ -41,7 +41,7 @@ CLAUDE_MD_PATH = Path(__file__).resolve().parent.parent / 'CLAUDE.md'
 # sha256 of the CLAUDE.md this contract was last checked against. Editing CLAUDE.md makes
 # tests/python/test_background_prompt.py fail until someone reads the new rule, carries it into
 # CONTRACT when a background job needs it, and moves this hash.
-REVIEWED_CLAUDE_MD_SHA256 = 'fa3a504a19eae8c20bc8f3e5816f0a2eeec7f0a1f944992d9048a0f7a84121cd'
+REVIEWED_CLAUDE_MD_SHA256 = '4c9db3ac51758202c2604c048f88dfe5f7d5721a94b938ce38e74940f6acd7f5'
 DEFAULT_BASIS_POINTS = 1000  # 10% of background jobs
 SALT = 'background-prompt-v1'
 _ALL_POINTS = 10_000
@@ -236,8 +236,8 @@ _SECTIONS = (
                 'system plugins (`system/plugins/`).'
             ),
             (
-                'Improve a skill or workflow only during the run that uses it, when a specific '
-                'flaw just surfaced (add to Pitfalls/Lessons). '
+                'Fix a skill/workflow only while using it, on a specific flaw: patch it or note the lesson in '
+                'that file, no full rewrite. '
                 'Agents learn through a `NAOTA_LESSON: ...` line. '
                 'Never bulk-upgrade skills or agents. '
                 'A task to improve Naota itself: '

@@ -922,6 +922,10 @@ _legacy(
     '614d78decdd8501f983bbb1fc14a7de491f1bdbc28817b062c87a3dfaaec8b8e',
     # before the g4/g5 rewrite of the wording (December 2026)
     '2d278f7b81c00ea61ffc508a5f8fed02330d98de204878881b654b5e1bfc6895',
+    # copy shipped up to 1.174.0 (commit 4c0e91e0), before the g11 rewrite of the skill-writing standard
+    '693f8ee95a0e9a1b16fd70cfa5f3f7128e770fe924e3949dc43fc9cfbd069c9f',
+    # copy shipped with 1.0.0 (commit 8b2c2888)
+    '1e8dffd74eaea013891dbea344fd87c2f84905c7af72864ded16ed57a5c5e600',
 )
 _legacy(
     'skills/lint-wiki',

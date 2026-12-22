@@ -485,7 +485,7 @@ SELF_STARTED_TURN = turn_origin.SELF_STARTED_TURN  # a ContextVar, read in Learn
 
 
 # ------------------------------------------------------------------------------------------------------------
-# Text of the learning prompt. The fork reads it in Vietnamese; every piece is kept word for word, only
+# Text of the learning prompt. The fork reads it in Vietnamese; the pieces are
 # assembled from a table (see LearnFeature._build_prompt).
 # ------------------------------------------------------------------------------------------------------------
 _REASON_FIELD = '"reason":"BẮT BUỘC khi op=update: sửa gì và vì sao, dẫn từ hội thoại",'
@@ -573,41 +573,32 @@ _PROMPT_DISCIPLINE = (
 )
 
 
-def _skill_rules() -> str:
-    limit = skill_router.SKILL_DESC_MAX
-    return (
-        'CHUẨN VIẾT SKILL (bắt buộc, Python sẽ CHẶN nếu vi phạm):\n'
-        f'  1. description TỐI ĐA {limit} ký tự: nói skill làm gì và khi nào dùng, bằng chữ'
-        ' người dùng hay nói (Naota tìm skill theo toàn bộ mô tả). Phần vượt trần bị bỏ qua khi'
-        ' tìm.\n' + _SKILL_RULES_REST
+def skill_writing_brief(limit: int) -> str:
+    """Return the Vietnamese rule block; `limit` caps the description length."""
+    lines = (
+        'CHUẨN VIẾT SKILL (bạn chỉ trả JSON, Python ghi file):',
+        '- Hội thoại hay việc nền cho thấy skill đang có làm sai, làm thiếu thì sửa chính nó, đừng tạo slug na ná.'
+        ' Không có bằng chứng thì để yên. Cấm đụng nhãn `[hệ thống, cấm sửa]`, `[chủ đã khoá]`.',
+        '- Sửa: op="update", đúng slug cũ. Mở `skills/<slug>/SKILL.md` đọc trước; `body` là TOÀN BỘ thân sau sửa,'
+        ' đoạn không gửi là mất. Giữ cách xếp cũ và nguyên mục Lịch sử (tự học), đừng tự viết thêm vào đó.'
+        ' `reason` bắt buộc: sửa gì, bằng chứng nào. `description` trống là giữ bản cũ.',
+        '- Tạo: op="create", slug không dấu, nối gạch ngang, tối đa 60 ký tự; đủ `description` và một `group`.',
+        '- Lệnh, đường dẫn, tham số chỉ lấy từ hội thoại hoặc file bạn vừa mở; không thấy ở đó thì không ghi.',
+        f'- `description` tối đa {limit} ký tự: mở bằng kết quả người dùng có được, gói trong 150 ký tự,'
+        ' rồi mới kể những câu họ hay nói khi cần.'
+        ' Cấm mở đầu kiểu "Kích hoạt khi", "Dùng skill này khi", "Sử dụng skill này khi", "Skill này dùng", "Skill này được dùng", "Use this skill when", "Activate when".',
+        '- `body` làm trọn một việc, không chỉ trỏ sang skill khác. Skill mới xếp:'
+        ' `## Khi nào dùng` (đúng tên này, gạch đầu dòng câu người dùng hay nói),'
+        ' `## Chủ nhận được gì`, `## Lấy thông tin ở đâu`, `## Các bước` (lỗi từng gặp ghi ngay ở bước gây ra),'
+        ' `## Soát lại` (so với nguồn nào, lệch thì về bước nào).'
+        ' Việc nhỏ chỉ cần mục đầu và `## Các bước`.',
+        '- Python bỏ đề xuất: thiếu slug hay thân; mô tả phạm luật trên; thân có khoá bí mật hay câu bảo AI bỏ qua'
+        ' chỉ dẫn; tạo trùng slug; sửa sai slug, thiếu `reason`; skill hệ thống, chủ đã khoá hoặc đã tắt.'
+        ' Sau đó một AI khác soát lại. Python không bắt được cách xếp mục, `group`, điều bịa: bạn tự soát.',
     )
+    return '\n'.join(lines) + '\n\n'
 
 
-_SKILL_RULES_REST = (
-    "  2. description nêu THẲNG năng lực. KHÔNG mở đầu bằng 'Kích hoạt khi...', 'Sử dụng skill"
-    " này khi...' - mọi skill đều mở như vậy nên nó đốt ngân sách mà không phân biệt gì. Tốt:"
-    " 'Tóm tắt biên bản họp thành danh sách việc cần làm.'\n"
-    '  3. description có dấu hai chấm thì phải bọc cả giá trị trong nháy kép, kẻo YAML hiểu'
-    ' nhầm thành mapping.\n'
-    "  4. Ví dụ trigger đầy đủ đưa vào body, mục '## Khi nào dùng' - KHÔNG nhét vào"
-    ' description.\n'
-    "  5. body theo thứ tự mục: '## Khi nào dùng' / '## Chuẩn bị' / '## Cách chạy' / '## Quy"
-    " trình' / '## Bẫy' / '## Kiểm chứng'. Mục nào không có nội dung thật thì bỏ, đừng bịa.\n"
-    '  6. KHÔNG bịa flag, đường dẫn, API chưa thấy trong hội thoại. Không thấy thì đừng'
-    ' viết.\n'
-    '  7. body khoảng 100 dòng cho skill đơn giản, 200 cho skill phức tạp.\n'
-    '  8. KHÔNG tạo skill kiểu router chỉ trỏ sang skill khác.\n'
-    '  9. group BẮT BUỘC, chọn nhóm sát nhất với skill đã có.\n'
-    '  10. SỬA SKILL ĐÃ CÓ thay vì đẻ bản sao - đây là lối MẶC ĐỊNH khi một skill dưới đây'
-    ' vừa lộ ra chỗ sai: hội thoại hoặc việc nền cho thấy nó thiếu bước, chỉ sai đường'
-    ' dẫn/flag, hay có một cái bẫy chưa ghi → trả op="update" với ĐÚNG slug đó, body là bản'
-    ' ĐẦY ĐỦ sau khi sửa (giữ nguyên phần còn đúng), kèm reason nêu sửa gì và vì sao. TUYỆT'
-    ' ĐỐI không tạo slug gần giống (\u2026-v2, \u2026-moi, \u2026-ban-sua).\n'
-    '  11. KHÔNG update chỉ để chữ đẹp hơn: phải có BẰNG CHỨNG trong batch này rằng làm theo'
-    ' skill cũ đã ra kết quả sai hoặc thiếu. Không có thì để yên. Skill hệ thống'
-    ' (naota-builder, ingest-source, query-wiki, lint-wiki, notes, html-to-webcake,'
-    ' security-audit) và skill ghi [chủ đã khoá] thì cấm đụng.\n\n'
-)
 _TASK_RULES = (
     'TASK (chống spam backlog): worker nền là HEADLESS - chỉ đọc/ghi file TRONG brain này và'
     ' đọc dữ liệu qua MCP. Nó KHÔNG có tay user, KHÔNG có trình duyệt đã đăng nhập, KHÔNG được'
@@ -1608,7 +1599,7 @@ class LearnFeature:
             _KIND_WORKFLOW if on['workflow'] else '',
             _KIND_TASK,
             _PROMPT_DISCIPLINE.replace('{today}', _today()),
-            _skill_rules() if on['skill'] else '',
+            skill_writing_brief(skill_router.SKILL_DESC_MAX) if on['skill'] else '',
             _TASK_RULES if on['task'] else '',
             _AGENT_RULES if on['agent'] else '',
             _WORKFLOW_RULES if on['workflow'] else '',

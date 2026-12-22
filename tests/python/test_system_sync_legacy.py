@@ -49,6 +49,13 @@ for key, old_hash in PINNED.items():
         current = system_sync.skill_hash(shipped[key][3])
         check(f'{key}: hash bản cũ khác bản đang phát hành', current != old_hash)
 
+# Copies of naota-builder that shipped later on: up to 1.174.0, and with 1.0.0.
+for old_hash in (
+    '693f8ee95a0e9a1b16fd70cfa5f3f7128e770fe924e3949dc43fc9cfbd069c9f',
+    '1e8dffd74eaea013891dbea344fd87c2f84905c7af72864ded16ed57a5c5e600',
+):
+    check(f'naota-builder {old_hash[:8]} is a known shipped copy', old_hash in system_sync.LEGACY_HASHES['skills/naota-builder'])
+
 # The mechanism itself: an untouched old copy is replaced, an edited one is kept.
 brain = Path(tempfile.mkdtemp(prefix='legacy-g5-'))
 try:
