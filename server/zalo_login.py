@@ -585,9 +585,13 @@ def _exit_code(attempt_id, proc):
 
 @_locked
 def _close_out(attempt, exit_code):
-    # A clean exit after a QR was displayed, with no success event seen, counts as a success.
-    if exit_code == 0 and attempt.get('qr') and attempt.get('state') not in _CLOSED_STATES:
-        _finish_once(attempt, {})
+    # A clean exit after a QR was displayed, with no success event seen, counts as a success when
+    # the CLI saved an account; without one the connection added here could never do anything.
+    saved = account_ids(attempt['home']) if exit_code == 0 and attempt.get('qr') else ()
+    if saved and attempt.get('state') not in _CLOSED_STATES:
+        names = _registry(attempt['home'])
+        own_id = next(iter(names), None) or min(saved)
+        _finish_once(attempt, {'ownId': own_id, 'displayName': names.get(own_id, '')})
     parts = [localefmt.chu('Đăng nhập chưa hoàn tất', 'Sign-in did not complete')]
     if exit_code:
         parts.append(f' (exit {exit_code})')
