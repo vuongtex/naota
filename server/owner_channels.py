@@ -176,9 +176,14 @@ class OwnerChannel:
             stalest = min(self.queue, key=lambda queued: self.queue[queued].get('ts', 0))
             self.queue.pop(stalest, None)
 
+    def doorman(self, meta):
+        """None for a person the owner allowed; anyone else joins the pairing queue and is told so."""
+        return None if self._sender_id(meta) in self.allowed() else self._enqueue_stranger(meta)
+
     def precheck(self, text, meta):
-        known_person = self._sender_id(meta) in self.allowed()
-        return None if known_person else {'reply': self._enqueue_stranger(meta)}
+        """Asked again before a turn: the owner may have removed the person while they waited."""
+        notice = self.doorman(meta)
+        return None if notice is None else {'reply': notice}
 
     # ----- turns -----
 
@@ -212,7 +217,7 @@ class OwnerChannel:
         if self._usable(section):
             hooks = self.deps
             transport_class = self._transport()
-            # No allow-list for the transport: `precheck` deals with strangers and hands out codes.
+            # No allow-list for the transport: the doorman deals with strangers and hands out codes.
             started = transport_class(
                 self._credentials(section),
                 '',
@@ -222,6 +227,7 @@ class OwnerChannel:
                 precheck_fn=self.precheck,
                 stt_fn=hooks.get('stt'),
             )
+            started.doorman = self.doorman
             self.bot = started
             started.start()
         return self.bot is not None

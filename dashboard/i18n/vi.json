@@ -3782,6 +3782,7 @@
   "store.add_to_brain_failed": "Chưa cài được vào bộ não này.",
   "store.btn.install": "Cài vào máy",
   "store.removed_from_brain": "Bộ não không còn gì của gói này, vì bạn đã xoá hết. Muốn có lại thì bấm Cài.",
+  "store.installed_note.title": "Đã cài, có một điều cần biết",
   "store.installed_renamed.title": "Đã cài, có vài mục mang tên mới",
   "store.installed_renamed.body": "Mục cùng tên đã bị bạn đổi tên hay sửa. Naota để nguyên bản đó, bản của gói được cài tên mới:",
   "store.installed_renamed.row": "{goc} đổi thành {moi}",

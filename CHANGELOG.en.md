@@ -16,6 +16,10 @@ NAOTA release history. Newest first.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
 - **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
 
+### Security
+- **Strangers can no longer run commands on your own channels.** On Slack, WhatsApp, Discord, Lark and the owner's Zalo bot, somebody you had not allowed could still type commands such as /memory or /tasks and see your data. Now they only get a code to ask for access, and the files and voice notes they send are not downloaded. People you allowed, and the bots that answer customers, work as before.
+- **Deleting a chat deletes that chat only.** An odd chat id could once wipe the settings of the whole machine; that is now blocked.
+
 ## [1.174.0] - 2026-12-22
 ### Added
 - **Switch each built-in bot rule on or off.** The bot form has a new "Rules the bot always follows" part: reply in the customer's language, stay out of private chats on personal Zalo, stay out of group small talk, tell you when a customer needs a person, send pictures, split long replies, react with emoji... Every rule is on by default, so existing bots work as before.

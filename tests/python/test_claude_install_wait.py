@@ -191,6 +191,55 @@ del os.environ['NAOTA_CLAUDE_BIN']
 new_engine()
 expect('... until it is taken away', os.environ.get('NAOTA_CLAUDE_CLI', '') != str(own))
 
+# The two waits in a row: the scheduler holds its rounds first, then a reminder that came due waits
+# inside its own turn while the rounds go on. Real ticks, real waits; only the turn is a stand-in.
+import claude_install_wait  # noqa: E402
+
+found['path'] = None
+row = {'id': 'r1', 'mode': 'task', 'status': 'pending', 'due_at': 1.0, 'text': 'report'}
+feature = reminders.RemindersFeature.__new__(reminders.RemindersFeature)
+feature._load = lambda brain: {'reminders': [row]}
+feature._dang_chay, feature._started, feature._background = set(), {}, set()
+answers = []
+
+
+async def one_firing(brain, rem):
+    async with feature.lock:
+        if await claude_install_wait.arrived():
+            answers.append(rem['id'])
+            row['status'] = 'done'
+
+
+feature._fire = one_firing
+claude_install_wait.POLL_S = 0.02
+
+
+async def rounds(count):
+    for _ in range(count):
+        if not cli_autoinstall.claude_on_its_way():
+            await feature._tick_brain('brain')
+        await asyncio.sleep(0.01)
+
+
+async def first_start():
+    feature._io, feature.lock, feature.script_lock = asyncio.Lock(), asyncio.Lock(), asyncio.Lock()
+    state('installing')
+    await rounds(5)
+    held = (list(answers), set(feature._dang_chay))
+    state('installing', began=int(time.time()) - cli_autoinstall.HOLD_JOBS_S - 5)
+    await rounds(10)
+    waiting = (list(answers), set(feature._dang_chay))
+    arrive()
+    await rounds(10)
+    await feature.cho_viec_nen()
+    return held, waiting
+
+
+held, waiting_now = asyncio.run(first_start())
+expect('while the scheduler holds, a due reminder is left alone, still pending', held == ([], set()), held)
+expect('after that it starts once and waits, whatever the later rounds see', waiting_now == ([], {'r1'}), waiting_now)
+expect('it runs exactly once when Claude arrives: not twice, not lost', answers == ['r1'] and row['status'] == 'done', (answers, row))
+
 home.cleanup()
 if failures:
     print(f'\nĐỎ {len(failures)} mục: ' + ', '.join(failures))

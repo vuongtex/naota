@@ -18,6 +18,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
 - **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
+### Bảo mật
+- **Người lạ không còn gõ lệnh được vào kênh riêng của bạn.** Trước đây trên Slack, WhatsApp, Discord, Lark và bot Zalo của chủ, người chưa được bạn cho phép vẫn gõ được lệnh như /memory, /tasks và xem được dữ liệu. Giờ họ chỉ nhận một mã để xin phép. Tệp và tin thoại họ gửi cũng không bị tải về. Người bạn đã cho phép và bot trả lời khách dùng y như cũ.
+- **Xoá một cuộc chat chỉ xoá đúng cuộc chat đó.** Một mã chat lạ từng có thể làm mất dữ liệu cài đặt của cả máy, giờ đã chặn.
+
 ## [1.174.0] - 2026-12-22
 ### Thêm mới
 - **Tự bật tắt từng luật có sẵn của bot.** Trong ô sửa bot có mục mới "Luật bot luôn theo": trả lời theo tiếng của khách, không xen chuyện riêng trên Zalo cá nhân, không xen chuyện phiếm trong nhóm, báo bạn khi khách cần người thật, gửi ảnh, chia tin ngắn, thả cảm xúc... Mặc định luật nào cũng bật, bot cũ chạy y như trước.

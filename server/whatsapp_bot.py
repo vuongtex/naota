@@ -728,6 +728,11 @@ class WhatsAppBot(HangLuot):
             )
             await self._send(client, chat, refusal)
             return
+        notice = self._stranger_notice(meta)
+        if notice is not None:
+            if notice:
+                await self._send(client, chat, notice)
+            return
         text = await self._message_text(client, msg, chat)
         if not text:
             return

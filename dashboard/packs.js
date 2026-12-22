@@ -612,16 +612,22 @@
 			closeDialog();
 			if (typeof opts.sauKhiCai === 'function') opts.sauKhiCai(result);
 			else redrawPage(el);
-			announceRenames(d, result);
+			announceResult(d, result);
 		};
 	}
 
-	// The brain already held an item of the same name (the owner edited the pack's copy, removed the
-	// pack and installed it again), so the pack's copy went in under a new name. Say which, or the
-	// owner looks for the old name on the Partners page and concludes the install did nothing.
-	function announceRenames(d, result) {
+	// Installed, but not exactly as the consent screen promised: files of the source were left out
+	// (`warning`, a ready sentence from the server), or items went in under a new name. The second
+	// happens when the brain already held an item of that name (the owner edited the pack's copy,
+	// removed the pack and installed it again): say which, or the owner looks for the old name on the
+	// Partners page and concludes the install did nothing.
+	function announceResult(d, result) {
 		const renamed = ((result && result.vault) || {}).doi_ten || [];
-		if (!renamed.length) return;
+		const warning = (result && result.warning) || '';
+		if (!renamed.length && !warning) return;
+		const leftOut = warning
+			? warnBox('vang', 'info', tw('store.inspect.skipped.title'), escapeHtml(warning))
+			: '';
 		const rows = renamed
 			.map((item) => {
 				const names = {
@@ -631,13 +637,16 @@
 				return `<li>${tw('store.installed_renamed.row', names)}</li>`;
 			})
 			.join('');
+		const renamedList = renamed.length
+			? `<p class="goim-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul>`
+			: '';
 		openDialog(
 			dialogHeader(
 				d,
-				escapeHtml(tw('store.installed_renamed.title')),
+				escapeHtml(tw(renamed.length ? 'store.installed_renamed.title' : 'store.installed_note.title')),
 				escapeHtml(localized(d.name, d.id)),
 			) +
-				`<div class="goim-than"><p class="goim-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul></div>` +
+				`<div class="goim-than">${leftOut}${renamedList}</div>` +
 				`<div class="goim-chan2"><button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
 			true,
 		);

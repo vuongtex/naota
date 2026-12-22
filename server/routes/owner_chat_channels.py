@@ -164,6 +164,12 @@ def zalo_allowed_ids() -> list:
     return parse_chat_ids(cfgmod.read_settings().get('zalo_bot', {}).get('chat_id'))
 
 
+def zalo_doorman(meta):
+    """The owner's Zalo bot serves allowed chats only, commands included; see `zalo_precheck` for
+    why an empty list lets nobody in."""
+    return None if zalo_download_ok((meta or {}).get('chat_id')) else queue_stranger(meta)
+
+
 def zalo_precheck(text, meta):
     """Gate that runs before any turn is spent; an unknown chat lands in the pairing queue.
 

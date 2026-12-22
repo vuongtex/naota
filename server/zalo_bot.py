@@ -1086,6 +1086,11 @@ class ZaloBot(HangLuot):
         if not allowed:
             await self._send(client, chat, 'Bạn không có quyền dùng bot Naota này.')
             return
+        notice = self._stranger_notice(meta)
+        if notice is not None:
+            if notice:
+                await self._send(client, chat, notice)
+            return
         body = str(message.get('text') or '').strip()
         # A file event may carry its caption as `text`; the file must not get lost behind it.
         if not body or (event not in _HANDLED_EVENTS and find_file(message)):

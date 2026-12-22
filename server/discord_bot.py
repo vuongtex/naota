@@ -484,6 +484,12 @@ class DiscordBot(HangLuot):
                 ),
             )
             return
+        notice = self._stranger_notice(meta)
+        if notice is not None:
+            if notice:
+                self._reply_to[chat] = meta['message_id'] if in_server else None
+                await self._send(client, chat, notice)
+            return
         text = self._without_my_mention(message.get('content'))
         # Discord reserves "/" for registered slash commands, so "!stop", "!new" and so on stand in
         # for the slash commands of the other channels (Slack does the same).

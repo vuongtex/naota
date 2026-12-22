@@ -3782,6 +3782,7 @@
   "store.add_to_brain_failed": "It could not be installed in this brain.",
   "store.btn.install": "Install now",
   "store.removed_from_brain": "Nothing from this pack is left in the brain, since you deleted it all. Hit Install to bring it back.",
+  "store.installed_note.title": "Installed, with one thing to know",
   "store.installed_renamed.title": "Installed; a few items have new names",
   "store.installed_renamed.body": "An item by that name was renamed or changed by you. Naota left it as is and put the pack's version in under this new name:",
   "store.installed_renamed.row": "{goc} is now {moi}",
