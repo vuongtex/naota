@@ -199,7 +199,7 @@ check(
   'with several pages the first shows only its own items',
   startsWith('<i>1</i><i>2</i>') && !has(box.innerHTML, '<i>3</i>'),
 );
-check('the bar shows the total item count', /Trang 1\/3 · 5 mục/.test(box.innerHTML));
+check('the bar shows the total item count', /Trang 1\/3 · (có )?5 mục/.test(box.innerHTML));
 check('on the first page Prev is disabled', /data-pg="prev" disabled/.test(box.innerHTML));
 buttons[NEXT].onclick();
 check('Next moves to the following page', startsWith('<i>3</i><i>4</i>'));

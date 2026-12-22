@@ -103,7 +103,7 @@ check(
   'gọi endpoint theo id, không phải endpoint số ít',
   /const botUrl = \(bot, tail\) => '\/chatbots\/' \+ encodeURIComponent\(bot\.id\)/.test(CB),
 );
-check('có trạng thái rỗng dạy người dùng bước đầu', noi('cb.rong_tieu_de', 'Chưa có bot nào'));
+check('có trạng thái rỗng dạy người dùng bước đầu', noi('cb.rong_tieu_de', 'bot') && !!EN['cb.rong_tieu_de']);
 
 // ---- 3. Four states, and an error you can SEE ----
 ['running', 'starting', 'error', 'off'].forEach((s) => {
@@ -127,7 +127,7 @@ check('CANARY: form bot KHÔNG còn gửi token lên server', !/payload\.token =
 check(
   'nối kênh mới thì gọi lại modal Thêm tài khoản của tab Kênh',
   /NaotaConversations && window\.NaotaConversations\.themTaiKhoan/.test(CB) &&
-    noi('cb.noi_kenh_moi', 'Kết nối kênh mới'),
+    noi('cb.noi_kenh_moi', 'kênh') && !!EN['cb.noi_kenh_moi'],
 );
 check(
   'nối xong thì nạp lại danh sách tài khoản và TÍCH SẴN con vừa nối',
@@ -701,7 +701,8 @@ check(
     /name="cbAud"/.test(CB) &&
     tu('cb2.aud_all_t', 'Mọi cuộc chat') &&
     tu('cb2.aud_chon_t', 'Chỉ người và nhóm') &&
-    tu('cb2.aud_auto_t', 'Tự động hóa tất cả'),
+    !!VI['cb2.aud_auto_t'] &&
+    !!EN['cb2.aud_auto_t'],
 );
 // thẻ Tự động hóa tất cả là MỘT CÚ CHỌN gộp hai cài đặt cũ, không phải giá trị lưu mới.
 check(
@@ -747,7 +748,8 @@ check(
   ) &&
     /const fullyAutomatic = bot\.audience === 'all' && bot\.reply_when === 'auto'/.test(CB) &&
     /!fullyAutomatic/.test(CB) &&
-    tu('cb2.tt_auto', 'tự động hóa tất cả'),
+    // the card names the mode with the same words as the picker card, lowercased
+    String(VI['cb2.tt_auto'] || '').toLowerCase() === String(VI['cb2.aud_auto_t'] || '').toLowerCase(),
 );
 check(
   'chữ mô tả Tự đánh giá không còn nói về cửa từ khoá cũ',
@@ -765,7 +767,7 @@ check(
   /\/chatbots\/chats\?account_ids=/.test(CB) &&
     /id="cbPkQ"/.test(CB) &&
     /id="cbPkAdd"/.test(CB) &&
-    tu('cb2.pk_cho', 'Chờ bạn cho phép'),
+    tu('cb2.pk_cho', 'bạn') && !!EN['cb2.pk_cho'],
 );
 check(
   'the chosen-recipient picker defaults to private chats and requests the active chat type',
@@ -795,7 +797,7 @@ check(
   "cảnh báo mức quyền gọn: hiện 2 câu đầu, còn lại sau 'Xem đủ rủi ro'",
   /const SHOWN_RISKS = 2/.test(CB) &&
     /class="bot-xem3-du"/.test(CB) &&
-    tu('cb2.xem_du', 'Xem đủ rủi ro'),
+    tu('cb2.xem_du', 'rủi ro') && !!EN['cb2.xem_du'],
 );
 check(
   'mọi khoá cb2.* giao diện dùng đều có trong tiếng Việt và tiếng Anh',

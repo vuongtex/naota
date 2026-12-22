@@ -71,7 +71,7 @@ check(
   /href="\/files\/raw\?brain=[^"]*path=attachments%2Fa\.png"/.test(vaultImage),
   vaultImage,
 );
-check('title hints at the behaviour', /title="Bấm để xem phóng to"/.test(vaultImage), vaultImage);
+check('title hints at the behaviour', vaultImage.includes('title="' + viDictionary['chat.att_zoom'] + '"'), vaultImage);
 
 // ---------- 2. wikilink and external images use the lightbox too ----------
 // The ask was that every image in chat should behave the same way.

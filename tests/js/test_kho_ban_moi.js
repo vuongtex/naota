@@ -123,8 +123,17 @@ check(
 // showed "v1.0.1" right on the "Installed on this machine" line, telling the user they ran 1.0.1 when
 // they ran 1.0.0.
 const outdatedCard = packs.theKho(installedAt('1.0.0', '1.0.1'));
-check('the card says which version is running', outdatedCard.indexOf('Đang chạy v1.0.0') >= 0);
-check('the card says which version the store has', outdatedCard.indexOf('kho có v1.0.1') >= 0);
+// The wording lives in vi.json (store.running_store_has); read it there instead of pinning the text.
+const runningLine = JSON.parse(readDashboard('i18n', 'vi.json'))['store.running_store_has'] || '';
+const [runningHalf, storeHalf] = runningLine.split('{kho}')[0].split('{cai}');
+check(
+  'the card says which version is running',
+  !!runningHalf && outdatedCard.indexOf(runningHalf + '1.0.0') >= 0,
+);
+check(
+  'the card says which version the store has',
+  !!storeHalf && outdatedCard.indexOf(storeHalf + '1.0.1') >= 0,
+);
 check(
   'the card no longer shows the bare store number as if it were the running one',
   outdatedCard.indexOf('· v1.0.1 ·') < 0,
@@ -170,7 +179,7 @@ const viDictionary = JSON.parse(readDashboard('i18n', 'vi.json'));
 check(
   'and it says when the catalogue was fetched',
   /store\.catalog_at/.test(packsJs) &&
-    (viDictionary['store.catalog_at'] || '').includes('Danh mục lúc'),
+    (viDictionary['store.catalog_at'] || '').includes(' lúc {luc}'),
 );
 
 // The styles must really exist, or the banner and badges render as bare text nobody notices.

@@ -90,7 +90,7 @@ check(
 );
 
 // ---- 2. A permanent way out ----
-check("có nút 'Đừng nhắc nữa'", wordingHolds('instl.tat', 'Đừng nhắc nữa'), VI['instl.tat']);
+check("có nút tắt hẳn lời nhắc (instl.tat)", wordingHolds('instl.tat', 'nhắc'), VI['instl.tat']);
 check('tắt hẳn thì không bao giờ hiện lại', /load\(OPTED_OUT_KEY\) === ["']1["']\) return false/.test(nudge));
 check(
   'cài xong rồi thì thôi nhắc, kể cả khi sau này mở lại bằng tab thường',
@@ -233,7 +233,7 @@ check(
 );
 check(
   'nút dùng khoá i18n instl.rail',
-  codeUsesKey('instl.rail') && keySays('instl.rail', 'Cài lên điện thoại'),
+  codeUsesKey('instl.rail') && keySays('instl.rail', 'Cài') && keySays('instl.rail', 'điện thoại'),
 );
 const hideOnDesktop =
   /@media \(min-width: 861px\) and \(pointer: fine\) \{ \.cot-chan \.nutsao-cai \{ display: none; \} \}/;

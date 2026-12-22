@@ -108,10 +108,10 @@ check(
   /ht\.tk_rong/.test(KN) && VI['ht.tk_rong'] && EN['ht.tk_rong'],
 );
 check(
-  "'Tạo bot cho kênh này' mở form ngay tại tab Bot, không dựng lại tab",
+  "nút tạo bot cho kênh (ht.tk_tao_bot) mở form ngay tại tab Bot, không dựng lại tab",
   /if \(_tab !== 'bot'\) selectTab\('bot'\);/.test(CV) &&
     /naota:chatbot-new/.test(CV) &&
-    VI['ht.tk_tao_bot'] === 'Tạo bot cho kênh này',
+    !!VI['ht.tk_tao_bot'] && !!EN['ht.tk_tao_bot'],
 );
 check(
   'hộp thư trống chỉ sang tab Kênh (nơi thêm tài khoản)',

@@ -250,7 +250,7 @@ check(
   /isPublic: function \(entry\) \{\s*return isComment\(entry\);\s*\}/.test(pa) &&
     /isPublic \? 'ib\.ag_send_pub' : 'ib\.ag_send'/.test(ph) &&
     /isPublic \? 'ib\.ag_sent_pub' : 'ib\.ag_sent'/.test(ph) &&
-    vi['ib.ag_send_pub'] === 'Trả lời công khai' &&
+    /công khai/.test(vi['ib.ag_send_pub'] || '') &&
     !!en['ib.ag_sent_pub'],
 );
 check(

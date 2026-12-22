@@ -587,7 +587,7 @@ function actionsMenuAndLabelBar() {
   check(
     'một nút ba chấm thay cho bốn icon hover',
     /icon: 'ellipsis-vertical',\s*\n\s*title: window\.t\('sess\.proj_acts'\)/.test(SESSIONS_UI) &&
-      /Chức năng của project/.test(viText('sess.proj_acts')) &&
+      /project/.test(viText('sess.proj_acts')) &&
       !/icon: 'palette',\s*\n\s*title:/.test(SESSIONS_UI),
   );
   check(

@@ -64,7 +64,7 @@ const tim = renderReaction(
 check(
   'a heart: the emoji, who, and the message quoted',
   tim.indexOf('❤️') !== -1 &&
-    tim.indexOf('Lan thả cảm xúc vào') !== -1 &&
+    tim.indexOf(window.t('ht.react_on', { who: 'Lan' }).split('{quote}')[0]) !== -1 &&
     tim.indexOf('50k một bông') !== -1 &&
     tim.indexOf('10:20') !== -1,
 );
@@ -75,7 +75,7 @@ check(
 const bo = renderReaction({ metadata: { reaction: { removed: true, code: '' } } }, 'khach', 'Lan');
 check(
   'taken back: says so, dimmed',
-  bo.indexOf('Lan bỏ cảm xúc') !== -1 && bo.indexOf('hthoai-camxuc khach off') !== -1,
+  bo.indexOf(window.t('ht.react_off', { who: 'Lan' })) !== -1 && bo.indexOf('hthoai-camxuc khach off') !== -1,
 );
 const la = renderReaction(
   { metadata: { reaction: { emoji: '👍', target_text: '' } } },
@@ -84,7 +84,7 @@ const la = renderReaction(
 );
 check(
   "unknown target: 'a message', never a guess",
-  la.indexOf('Hoa thả cảm xúc vào một tin') !== -1,
+  la.indexOf(window.t('ht.react_any', { who: 'Hoa' })) !== -1,
 );
 const xau = renderReaction(
   { metadata: { reaction: { emoji: '<b>', target_text: '<script>x</script>' } } },
@@ -103,7 +103,7 @@ const noName = renderReaction(
 );
 check(
   "a customer's reaction without a name takes the customer's name, never 'Bot'",
-  noName.indexOf('Minh Đông Y thả cảm xúc vào') !== -1 && noName.indexOf('Bot') === -1,
+  noName.indexOf(window.t('ht.react_on', { who: 'Minh Đông Y' }).split('{quote}')[0]) !== -1 && noName.indexOf('Bot') === -1,
 );
 conv.chat_type = 'group';
 conv.title = 'Nhóm học viên';
@@ -114,7 +114,7 @@ const inGroup = renderReaction(
 );
 check(
   "in a group (the chat is named after the group) it says 'Khách'",
-  inGroup.indexOf('Khách thả cảm xúc vào một tin') !== -1,
+  inGroup.indexOf(window.t('ht.react_any', { who: 'Khách' })) !== -1,
 );
 check(
   "the bot's own reaction still says the bot",

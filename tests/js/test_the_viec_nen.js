@@ -208,7 +208,7 @@ m = msgGia('x');
 V.ve(m, { kind: 'loop', status: 'timeout', title: 'a' });
 check(
   'loại không có nhãn riêng thì rơi về nhãn chung',
-  m._bubble._html.indexOf('Việc nền quá giờ') !== -1,
+  m._bubble._html.indexOf(VI['viec.st_timeout']) !== -1,
 );
 
 // ---- 7. Unverified acceptance state on done and review task cards ----

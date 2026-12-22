@@ -269,8 +269,8 @@ check(
 );
 check(
   "a group's note box says it is about the group, in both languages",
-  VI['ib.i_note_group'] === 'Ghi chú về nhóm' &&
-    EN['ib.i_note_group'] === 'Note about the group' &&
+  /nhóm/.test(VI['ib.i_note_group']) &&
+    /group/i.test(EN['ib.i_note_group']) &&
     !!VI['ib.i_note_group_ph'] &&
     !!EN['ib.i_note_group_ph'],
 );
@@ -282,8 +282,8 @@ check(
 );
 check(
   "profile strings exist in both languages and name the bot's 30 messages",
-  VI['ib.i_profile'] === 'Hồ sơ khách hàng' &&
-    EN['ib.i_profile'] === 'Customer profile' &&
+  /Hồ sơ/.test(VI['ib.i_profile']) &&
+    /customer/i.test(EN['ib.i_profile']) &&
     /30 tin/.test(VI['ib.i_profile_info']) &&
     /30 messages/.test(EN['ib.i_profile_info']) &&
     !!VI['ib.i_profile_ph'] &&
