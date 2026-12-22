@@ -9,15 +9,7 @@ BEFORE requesting a certificate; if it lost public access it would get 401 inste
 certificate issuing on production would break.
 """
 
-import asyncio
-import contextlib
-import os
-import re
-import secrets
-import socket
-import threading
-import time
-import urllib.request
+import asyncio, contextlib, os, re, secrets, socket, threading, time, urllib.request  # noqa: E401
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -26,8 +18,7 @@ import httpx
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 
-import config as cfgmod
-import localefmt
+import config as cfgmod, localefmt  # noqa: E401
 
 
 @dataclass

@@ -29,15 +29,7 @@ Everything here is a plain function with explicit inputs; main.py plugs in the u
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import difflib
-import hashlib
-import json
-import os
-import re
-import threading
-import time
+import asyncio, contextlib, difflib, hashlib, json, os, re, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable
 

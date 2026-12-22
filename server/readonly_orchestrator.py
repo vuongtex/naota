@@ -10,33 +10,24 @@ How a task flows:
 
 from __future__ import annotations
 
-import asyncio
-import fnmatch
-import hashlib
-import json
-import math
-import re
-import time
-import unicodedata
+import asyncio, fnmatch, hashlib, json, math, re, time, unicodedata  # noqa: E401
 from dataclasses import dataclass, replace
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
-import capability_resolver
-import context_compiler
-import context_runtime
-import lang as lang_mod
-import lang_registry
-import lexicon
-import engine
-import fast_path_runtime
-import secrets_store
+import capability_resolver, context_compiler, context_runtime, engine, fast_path_runtime  # noqa: E401
+import lang as lang_mod, lang_registry, lexicon, secrets_store  # noqa: E401
 from capability_executor import CapabilityExecutor
 
 
 ORCHESTRATOR_POLICY_VERSION = 'readonly-orchestrator-v1'
-STATE_SCHEMA_VERSION = 1
+STATE_SCHEMA_VERSION = 1  # bumped when the stored task state changes shape
+
+# Callables the caller plugs in:
+# (discovery mode, brain) -> (tool list, routes) currently on offer
 Discoverer = Callable[[str, str], Awaitable[tuple[list[dict], dict]]]
+# (event type, fields) -> pushes one progress event to the chat
 Emitter = Callable[[str, dict], Awaitable[None]]
+# streams the closing answer from the gathered evidence
 FinalGenerator = Callable[[str, str, str, list[dict], str], AsyncIterator[dict]]
 
 _READ_EFFECTS = ('none', 'read')
@@ -160,33 +151,37 @@ def _distinct_evidence(state: dict) -> int:
 
 @dataclass(frozen=True)
 class OrchestratorPolicy:
+    # who gets the multi-round runner at all
+    version: str
     mode: str
-    allocation_basis_points: int
     salt: str
+    allocation_basis_points: int
     channels: tuple[str, ...]
     provider_kinds: tuple[str, ...]
-    registry_max_age_seconds: int
-    min_resolver_score: float
-    estimator_safety_factor: float
-    max_candidate_manifests: int
-    max_cycles: int
-    max_total_steps: int
-    max_parallel: int
-    max_model_rounds: int
-    max_evidence: int
-    max_task_input_tokens: int
-    max_task_output_tokens: int
-    max_cost_usd: float
-    max_deadline_extensions: int
-    deadline_seconds: int
-    planner_output_tokens: int
-    argument_output_tokens: int
-    min_information_gain: float
-    per_evidence_excerpt_chars: int
-    failure_repeat_limit: int
+    # which capabilities may be offered to the planner
     capability_profiles: tuple[dict, ...]
     quota_profiles: tuple[dict, ...]
-    version: str
+    registry_max_age_seconds: int
+    max_candidate_manifests: int
+    min_resolver_score: float
+    # how far one task may go
+    max_cycles: int
+    max_parallel: int
+    max_total_steps: int
+    max_model_rounds: int
+    max_evidence: int
+    failure_repeat_limit: int
+    min_information_gain: float
+    # spend and time
+    estimator_safety_factor: float
+    max_cost_usd: float
+    max_task_input_tokens: int
+    max_task_output_tokens: int
+    planner_output_tokens: int
+    argument_output_tokens: int
+    per_evidence_excerpt_chars: int
+    deadline_seconds: int
+    max_deadline_extensions: int
 
     @classmethod
     def from_settings(cls, settings: dict) -> 'OrchestratorPolicy':
@@ -319,29 +314,30 @@ class OrchestratorAdmission:
     provider: str = ''
     model: str = ''
     actor_id: str = ''
+    rejection_message: str = ''
+    # filled in only when the task is admitted
     policy: OrchestratorPolicy | None = None
-    quota_rule: dict | None = None
     candidates: tuple[dict, ...] = ()
-    profiles: dict | None = None
     routes: dict | None = None
+    profiles: dict | None = None
     compile_request: context_compiler.CompileRequest | None = None
+    quota_rule: dict | None = None
+    estimated_cost_usd: float = 0.0
     estimated_input_tokens: int = 0
     reserved_output_tokens: int = 0
-    estimated_cost_usd: float = 0.0
-    rejection_message: str = ''
 
 
 @dataclass(frozen=True)
 class OrchestratorResult:
+    task_id: str
+    evidence_refs: tuple[str, ...]
+    status: str
     text: str
     model: str
-    status: str
-    task_id: str
     stop_reason: str
+    cost_usd: float
     tokens_in: int
     tokens_out: int
-    cost_usd: float
-    evidence_refs: tuple[str, ...]
     model_rounds: int = 0
 
 

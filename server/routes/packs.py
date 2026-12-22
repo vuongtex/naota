@@ -22,21 +22,14 @@ with a `sha256`. `POST /packs/install` only proceeds when the caller hands back 
 sha256, which ties what was shown on screen to what actually gets installed.
 """
 
-import asyncio
-import inspect
-import sys
+import asyncio, inspect, sys  # noqa: E401
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-import pack_install
-import packs
-import packs_fetch
-import packs_store
-import localefmt
-import config as cfgmod
+import pack_install, packs, packs_fetch, packs_store, localefmt, config as cfgmod  # noqa: E401
 
 # Raster images only. An SVG served from our own origin is inert inside <img>, but it runs
 # script when opened directly in a tab, which would be XSS on the dashboard origin.
@@ -104,8 +97,7 @@ def _vault():
 
 
 def _catalog_parts():
-    import core_off
-    import mcp_catalog
+    import core_off, mcp_catalog  # noqa: E401
 
     return core_off, mcp_catalog
 

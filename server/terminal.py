@@ -30,23 +30,10 @@ seconds is closed."""
 
 from __future__ import annotations
 
-import asyncio
-import codecs
-import contextlib
-import os
-import queue
-import select
-import shutil
-import signal
-import subprocess
-import sys
-import threading
-import time
-import uuid
+import asyncio, codecs, contextlib, os, queue, select, shutil, signal, subprocess, sys, threading, time, uuid  # noqa: E401
 from pathlib import Path
 
-import winproc
-import localefmt
+import winproc, localefmt  # noqa: E401
 
 IS_WINDOWS = os.name == 'nt'
 
@@ -54,10 +41,7 @@ IS_WINDOWS = os.name == 'nt'
 # the pipe mode is used.
 CO_PTY = False
 with contextlib.suppress(ImportError):
-    import fcntl
-    import pty
-    import struct
-    import termios
+    import fcntl, pty, struct, termios  # noqa: E401
 
     CO_PTY = not IS_WINDOWS
 

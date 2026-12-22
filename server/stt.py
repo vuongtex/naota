@@ -14,8 +14,7 @@ Every function answers with a dict holding `ok`. A failure carries `ly_do` (a ma
 message that could not be heard must never break a bot's receive loop.
 """
 
-import re
-import sys
+import re, sys  # noqa: E401
 
 import httpx
 
@@ -176,8 +175,7 @@ _ECHO_MIN_WORDS = 4
 
 
 def _sound_key(text: str) -> str:
-    import nghe_sua
-    import phien_am
+    import nghe_sua, phien_am  # noqa: E401
 
     return nghe_sua.khoa_am(''.join(phien_am.doc_cum(text).split()))
 
@@ -644,10 +642,7 @@ async def _as_mp3(data: bytes, ten_file: str) -> bytes:
 
     For formats Gemini refuses (Zalo's .m4a, a browser's .webm). Goes through files, not pipes:
     an .m4a often keeps its index at the end, which ffmpeg cannot reach through a pipe."""
-    import asyncio
-    import os
-    import shutil
-    import tempfile
+    import asyncio, os, shutil, tempfile  # noqa: E401
 
     import winproc
 

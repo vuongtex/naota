@@ -17,13 +17,7 @@ It only acts on a real server launch (`uvicorn main:app` or `python main.py`); a
 main is left alone. NAOTA_PORT_GUARD=0 switches it off.
 """
 
-import contextlib
-import os
-import signal
-import socket
-import subprocess
-import sys
-import time
+import contextlib, os, signal, socket, subprocess, sys, time  # noqa: E401
 from pathlib import Path
 
 import winproc

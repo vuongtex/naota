@@ -24,26 +24,11 @@ Plugin code is real Python running inside the server process, so:
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import copy
-import importlib.util
-import inspect
-import json
-import os
-import re
-import sys
-import threading
+import asyncio, contextlib, copy, importlib.util, inspect, json, os, re, sys, threading  # noqa: E401
 from pathlib import Path
 from typing import Any, Callable
 
-import fastyaml
-import kept
-import localefmt
-import mcp_catalog
-import plugin_tool_calls
-import turn_context
-import yaml
+import fastyaml, kept, localefmt, mcp_catalog, plugin_tool_calls, turn_context, yaml  # noqa: E401
 from config import STATE_DIR
 
 PROJECT_ROOT = Path(__file__).parents[1]

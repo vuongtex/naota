@@ -15,23 +15,12 @@ mid-turn handoff of the deliverable, independent review, and method trials."""
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import contextlib
-import json
-import os
-import re
-import secrets
-import sys
-import time
+import asyncio, hashlib, contextlib, json, os, re, secrets, sys, time  # noqa: E401
 from dataclasses import asdict, dataclass, field, replace as dataclasses_replace
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-import fastyaml
-import resonance_grants as G
-import resonance_heartbeat as HB
-import resonance_learning as L
+import fastyaml, resonance_grants as G, resonance_heartbeat as HB, resonance_learning as L  # noqa: E401
 
 RECEIPT_STATUSES = ('succeeded', 'failed', 'uncertain', 'cancelled')
 ACTION_ID_RE = re.compile(r'^[A-Za-z0-9_-]{6,80}$')
@@ -271,9 +260,10 @@ class TextTurn:
     """Text and measurements of one text-only turn, before the host acts on it."""
 
     text: str = ''
-    usage: Optional[dict] = None
-    tool_calls: int = 0
+    # called: the engine was actually asked; usage None means nothing was measured
     called: bool = False
+    tool_calls: int = 0
+    usage: Optional[dict] = None
     engine_info: dict = field(default_factory=dict)
     error_code: str = ''
     error_detail: str = ''
@@ -299,11 +289,11 @@ class GoalDeps:
 
     engine_factory: Callable[[str, str], tuple]
     budget: CallBudget
-    clock: Callable[[], float] = time.time
-    max_wall_s: int = 600
-    # Last safety net in case the engine ignores its own max_wall_s.
-    wall_grace_s: float = 30.0
     tag: str = 'resonance'
+    clock: Callable[[], float] = time.time
+    # Wall time for one turn, then a grace period kept for an engine that overruns its own limit.
+    max_wall_s: int = 600
+    wall_grace_s: float = 30.0
     # Goal store (resonance_store.GoalStore).
     store: Any = None
     # principal: who is acting. evidence: put(goal, action_id, text, metadata) -> id (raises on
@@ -560,10 +550,12 @@ class GoalRejected(Exception):
 
 @dataclass(frozen=True)
 class RouteDecision:
+    """Where one chat message goes. Built positionally: (kind, reason, message_ref[, goal_id])."""
+
     kind: str
     reason: str
     message_ref: str
-    goal_id: Optional[str] = None
+    goal_id: Optional[str] = None  # set when the message belongs to a goal already open
 
 
 def enabled_for(brain_root) -> bool:

@@ -18,18 +18,15 @@ Only plain reads matching ALLOWED_PATHS run: nothing with a side effect
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
-import re
+import asyncio, contextlib, json, re  # noqa: E401
 
 import httpx
 from fastapi.responses import JSONResponse, StreamingResponse
 
 import web_security
 
-BATCH_MAX = 40
-PATH_MAX = 600
+BATCH_MAX = 40  # reads served per request; extra entries are ignored
+PATH_MAX = 600  # longest path accepted in one entry
 # Applied with asyncio.wait_for inside the stream. httpx's own timeout never fires over
 # ASGITransport (there is no network I/O to time), so a read that hung used to keep the whole batch
 # open and its page waiting.

@@ -19,19 +19,16 @@ owner wanted time only.
 
 from __future__ import annotations
 
-import contextlib
-import json
-import re
-import time
+import contextlib, json, re, time  # noqa: E401
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Query
 
-import my_tasks as my_tasks_mod
-import work_log
+import my_tasks as my_tasks_mod, work_log  # noqa: E401
 
 MINUTES = {'kanban': 20, 'reminder': 10, 'notify': 2, 'loop': 5, 'watch': 3}
 KINDS = tuple(MINUTES)

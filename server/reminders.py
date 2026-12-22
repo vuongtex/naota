@@ -28,17 +28,7 @@ RemindersDeps.
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import contextvars
-import inspect
-import json
-import os
-import re
-import shutil
-import sys
-import time
-import uuid
+import asyncio, contextlib, contextvars, inspect, json, os, re, shutil, sys, time, uuid  # noqa: E401
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -46,19 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine
-import channel_context
-import cron_util
-import job_recipes
-import job_scorecard
-import kept
-import localefmt
-import memory_control
-import notice_text
-import once_ledger
-import turn_context
-import winproc
-import work_log
+import aux_engine, channel_context, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -536,10 +514,10 @@ class RemindersDeps:
     atomic_write_text: Callable[[Any, str], None]
     # async (chat_id, text, **card) -> (ok, error)
     send_telegram: Callable
-    build_system_prompt: Callable[[str], str]
     aux_model: Callable[[], Optional[str]]
-    safe_tools: List[str]
+    build_system_prompt: Callable[[str], str]
     readonly_tools: List[str]
+    safe_tools: List[str]
     # () -> the brains the scheduler visits
     scheduler_brains: Callable[[], List[str]]
     # apply_mcp(cli, mode=, brain=): attach the MCP servers Naota manages, at that level

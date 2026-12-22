@@ -57,27 +57,18 @@ The module never imports main.py: main hands its helpers in through LoopDeps via
 from __future__ import annotations
 
 import localefmt  # configured timezone instead of a hard-coded UTC+7
-import asyncio
-import contextlib
-import sys
-import json
-import kept
-import re
-import time
-import unicodedata
+import asyncio, contextlib, sys, json, kept, re, time, unicodedata  # noqa: E401
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
 
-import yaml
-import fastyaml
+import yaml, fastyaml  # noqa: E401
 from fastapi import APIRouter, Form, Query
 
 from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
-import job_scorecard
-import turn_context
+import job_scorecard, turn_context  # noqa: E401
 import verify_rubric  # the six criteria every independent check uses (idea referenced from Harness2)
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
@@ -264,14 +255,16 @@ def _text_field(fm: dict, key: str, default: str = '') -> str:
 class LoopDeps:
     """Helpers main.py injects, so this module never has to import it."""
 
-    build_system_prompt: Callable[[str], str]
-    brain_root: Callable[[str], str]
-    aux_model: Callable[[], Optional[str]]
-    atomic_write_text: Callable[[Any, str], None]
+    # where things live and how files are written
     project_root: Path
     state_dir: Path
-    safe_tools: List[str]
+    brain_root: Callable[[str], str]
+    atomic_write_text: Callable[[Any, str], None]
+    # the engine a round runs on, and which tools it may touch
+    aux_model: Callable[[], Optional[str]]
+    build_system_prompt: Callable[[str], str]
     readonly_tools: List[str]
+    safe_tools: List[str]
     # async notify(text): broadcast to every admin, used when a loop pauses itself.
     notify: Optional[Callable] = None
     # async report(owner_chat, text, *, quiet=False): tell whoever asked for the loop after

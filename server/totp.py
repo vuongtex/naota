@@ -14,13 +14,7 @@ every step at or below it afterwards, otherwise a code someone glimpsed stays us
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import secrets
-import time
-import sys
-import unicodedata
+import base64, hashlib, hmac, secrets, time, sys, unicodedata  # noqa: E401
 from io import BytesIO
 from urllib.parse import quote
 

@@ -22,17 +22,12 @@ Rules this store keeps:
 
 from __future__ import annotations
 
-import json
-import math
-import secrets
-import sqlite3
-import time
+import json, math, secrets, sqlite3, time  # noqa: E401
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-import config as cfgmod
-import team_migration
+import config as cfgmod, team_migration  # noqa: E401
 
 # One value table shared by direct chats and team chats (spec 14.1 and T2 design 4.1): six emoji
 # stored exactly as given ("none" clears it), quality reasons (several allowed) as the review

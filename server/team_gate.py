@@ -34,17 +34,11 @@ What each provider can enforce (`provider_support`):
 
 from __future__ import annotations
 
-import os
-import re
-import secrets
-import shlex
-import threading
+import os, re, secrets, shlex, threading  # noqa: E401
 from pathlib import Path
 from typing import Any, Optional
 
-import own_writes
-import team_approval
-import turn_context
+import own_writes, team_approval, turn_context  # noqa: E401
 
 GATED = 'gated'
 FULL = 'full'

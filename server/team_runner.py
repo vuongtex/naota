@@ -21,19 +21,7 @@ buys an extra turn past the caps.
 
 from __future__ import annotations
 
-import asyncio
-import collections
-import contextlib
-import functools
-import hashlib
-import json
-import logging
-import math
-import os
-import re
-import threading
-import time
-import unicodedata
+import asyncio, collections, contextlib, functools, hashlib, json, logging, math, os, re, threading, time, unicodedata  # noqa: E401
 from typing import Any, Awaitable, Callable
 
 import localefmt  # two-language strings (chu)
@@ -2765,8 +2753,7 @@ class TeamRunner:
         on) and `editable` (a ceiling exists for that cap). No row ever says "every limit lifted": server and
         provider rows always apply.
         """
-        import agent_budget
-        import agent_pulse
+        import agent_budget, agent_pulse  # noqa: E401
 
         caps = (team or self._team(team_id))['caps']
         grant = self.teams.active_authority(team_id) if auth is _UNPINNED else auth

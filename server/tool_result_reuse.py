@@ -37,13 +37,7 @@ NAOTA_RESULT_REPEAT_REFS=0|1 switch part 1 alone, which is how tools/quality_eva
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
-import hashlib
-import json
-import os
-import threading
-import time
+import contextlib, contextvars, hashlib, json, os, threading, time  # noqa: E401
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 

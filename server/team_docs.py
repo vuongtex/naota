@@ -14,8 +14,7 @@ short tree.
 
 from __future__ import annotations
 
-import re
-import shutil
+import re, shutil  # noqa: E401
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
 

@@ -13,9 +13,7 @@ Về an toàn: HTML thô viết trong file .md luôn bị escape, không bao gi�
 trang, và nhiều ghi chú trong brain do AI viết, nên cho chạy HTML thô là phá chính lớp cách ly.
 """
 
-import html as _html
-import json
-import re
+import html as _html, json, re  # noqa: E401
 from urllib.parse import quote
 
 # Content-Security-Policy of the two kinds of page.
@@ -525,15 +523,24 @@ def trang_loi(message: str) -> str:
 # delete probe, so a page opened somewhere storage works (a downloaded copy on file://, or a
 # future change to the sandbox) keeps the data it already saved.
 POLYFILL_LUU_TRU = """<script>/* naota: kho lưu trữ tạm cho trang chia sẻ (gốc null) */
-(function(){function kho(){var m=Object.create(null);function ks(){return Object.keys(m);}
-return{getItem:function(k){k=String(k);return k in m?m[k]:null;},
-setItem:function(k,v){m[String(k)]=String(v);},removeItem:function(k){delete m[String(k)];},
-clear:function(){m=Object.create(null);},
-key:function(i){var a=ks();i=Number(i);return i>=0&&i<a.length?a[i]:null;},
-get length(){return ks().length;}};}
-["localStorage","sessionStorage"].forEach(function(ten){
-try{var s=window[ten];s.setItem("__naota_thu__","1");s.removeItem("__naota_thu__");return;}catch(e){}
-try{Object.defineProperty(window,ten,{value:kho(),configurable:true});}catch(e){}});})();
+(function(){
+var PROBE="__naota_thu__";
+function memoryStore(){
+var data=Object.create(null);
+function names(){return Object.keys(data);}
+return{
+get length(){return names().length;},
+key:function(n){var all=names();n=Number(n);return n>=0&&n<all.length?all[n]:null;},
+getItem:function(name){name=String(name);return name in data?data[name]:null;},
+setItem:function(name,value){data[String(name)]=String(value);},
+removeItem:function(name){delete data[String(name)];},
+clear:function(){data=Object.create(null);}};}
+function usable(area){
+try{var real=window[area];real.setItem(PROBE,"1");real.removeItem(PROBE);return true;}catch(e){return false;}}
+["localStorage","sessionStorage"].forEach(function(area){
+if(usable(area))return;
+try{Object.defineProperty(window,area,{value:memoryStore(),configurable:true});}catch(e){}});
+})();
 </script>
 """
 
