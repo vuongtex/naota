@@ -1638,7 +1638,7 @@ class _BuiltinKit:
         path.write_text(body, encoding='utf-8')
         if self.tracked(path):
             coding_files.ghi_nhan_ghi(self.coding_sid, path)
-            self.touched(path)
+            await asyncio.to_thread(self.touched, path)
         reply = f'Đã ghi {path.name} ({len(body)} ký tự)'
         return f'{reply}\n{notice}' if notice else reply
 
@@ -1666,7 +1666,7 @@ class _BuiltinKit:
             str(params.get('path') or path.name),
         )
         if self.tracked(path) and not report.startswith('ERROR'):
-            self.touched(path)
+            await asyncio.to_thread(self.touched, path)
         return f'{report}\n{notice}' if notice else report
 
     async def search_files(self, args):
@@ -1909,7 +1909,7 @@ class _BuiltinKit:
             )
         self.log_terminal(command, output, risky)
         if not output.startswith('ERROR'):
-            self.touched()
+            await asyncio.to_thread(self.touched)
         return f'{output}\n{notice}' if notice else output
 
     async def process(self, args):

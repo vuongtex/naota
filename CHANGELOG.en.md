@@ -7,7 +7,7 @@ NAOTA release history. Newest first.
 ## [1.175.0] - 2026-12-23
 ### Fixed
 - **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
-- **Going back to a restore point while coding no longer loses files.** NAOTA saves the present state first, then puts files back. A file that cannot go back safely is left alone and listed with the reason.
+- **Going back to a restore point while coding no longer loses files.** NAOTA saves the present state first, then puts files back. A file that cannot go back safely is left alone and listed with the reason. A file another program has open keeps working, and a database in use is not touched, with the reason given.
 - **NAOTA no longer edits the wrong place in a file.** When the text to change does not match exactly, NAOTA stops and shows the closest passage instead of guessing.
 - **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
 - **Reading past messages and pictures of a Zalo group works again.** Zalo changed how messages are fetched, so this had been failing. Group messages can be read from the moment you connected Zalo here; Zalo does not hand out older ones, and NAOTA says so when some may be missing.
