@@ -1582,8 +1582,23 @@ def move_to_trash(brain_dir: str, trash_dir: str, name: str) -> str | None:
     raise last_error
 
 
+_TRASH_STAMP = re.compile(r'__(\d{8}-\d{6})(?:-\d+)?$')
+
+
+def _trashed_at(entry: Path) -> float:
+    """When this entry was thrown away: the time in its name, or the folder's mtime when that is
+    later. The mtime alone is wrong: a move keeps it, so a brain untouched for a month looked
+    expired the moment it was deleted."""
+    changed = entry.stat().st_mtime
+    named = _TRASH_STAMP.search(entry.name)
+    if named:
+        with contextlib.suppress(ValueError, OverflowError):
+            changed = max(changed, time.mktime(time.strptime(named.group(1), '%Y%m%d-%H%M%S')))
+    return changed
+
+
 def gc_trash(trash_dir: str, days: int = 30) -> int:
-    """Delete trash entries whose folder mtime is older than <days>. Returns how many."""
+    """Delete trash entries thrown away more than <days> ago. Returns how many."""
     trash = Path(trash_dir)
     if not trash.is_dir():
         return 0
@@ -1591,7 +1606,7 @@ def gc_trash(trash_dir: str, days: int = 30) -> int:
     removed = 0
     for entry in trash.iterdir():
         with contextlib.suppress(Exception):
-            if entry.is_dir() and entry.stat().st_mtime < cutoff:
+            if entry.is_dir() and _trashed_at(entry) < cutoff:
                 shutil.rmtree(str(entry))
                 removed += 1
     return removed
