@@ -228,6 +228,8 @@ that first. Below, one line per module, grouped by topic.
     thinking levels, provider settings.
   - `brain_paths`, `routes/file_manager`: brain folders, export/import, Studio files, File Manager.
   - `improvement_loops`, `scheduler_glue`: self-improving loops, learn, the schedulers' glue.
+  - `schedule_overview` with `schedule_overview_glue`: the Tasks page list of every brain's loops and
+    reminders, the per-machine schedule switch, and the brains background sweeps visit.
   - `chat_background`, `capabilities_index`, `routes/media_plugins`, `routes/app_update`: background
     work of a chat, the capabilities index, plugins and image generation, version and app update
     (still only on the owner's Update button).

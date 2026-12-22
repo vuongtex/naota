@@ -5,14 +5,13 @@ Each scheduler is its own module (tasks.py, reminders.py, my_tasks.py, webhook_l
 web_watch.py, scout.py, incident_desk.py) and is registered in main.py, where the route order is
 pinned. What they need from the app arrives as small callables, and those callables live here:
 
-- which brains a sweep visits (`background_brains`) and how an outside brain joins the sweep,
-- whether a phone channel is wired or failing, for the Tasks page (display only, never a gate),
 - text-only model turns in an empty sandbox for anything that quotes text Naota did not write
   (a customer's chat, a web page, an error message),
 - the webhook actions (workflow, tool, task) and the page watch hooks,
 - incident triage, delivery and retries,
 - the prompt-cache rules for subscription chats (keep-warm, rotation after a cold pause),
-- the routes /incidents, /sentinel/scan, /cache-keepwarm, /schedules/this-machine and /viec/all.
+- the routes /incidents, /sentinel/scan and /cache-keepwarm; /schedules/this-machine and /viec/all
+  are mounted here too, at their pinned spot, and answered by schedule_overview_glue.py.
 
 main.py owns the feature objects and the names tests swap (`_brain_root`, `claude_engine`,
 `_notify_owner`, ...). They come in through `SchedulerDeps`, every field resolved in main at call
@@ -28,10 +27,9 @@ import time
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
-from fastapi import APIRouter, Body, Form
+from fastapi import APIRouter, Body
 
 import aux_engine
-import brain_label
 import cache_keepwarm
 import compaction
 import config as cfgmod
@@ -39,8 +37,8 @@ import customer_profile
 import localefmt
 import mcp_client
 import mcp_hub
-import owner_channels
 import plugins_host
+import schedule_overview_glue
 import sentinel
 import tasks as tasks_mod
 import turn_context
@@ -52,7 +50,6 @@ from improvement_loops import (
     alert_owner_telegram,
     owner_telegram_id,
 )
-from telegram_bot import parse_chat_ids as tg_parse_ids
 
 
 class SchedulerDeps(NamedTuple):
@@ -99,6 +96,7 @@ def configure(deps: SchedulerDeps) -> None:
     """Hand over main's objects; called before any scheduler is built."""
     global _deps
     _deps = deps
+    schedule_overview_glue.configure(deps)
 
 
 def register(app) -> APIRouter:
@@ -120,104 +118,6 @@ def _aux_swap(engine, **options):
 
 def _notify_owner(*args, **kwargs):
     return _deps.notify_owner(*args, **kwargs)
-
-
-# ---- which brains a sweep visits ----------------------------------------------------------------
-
-def background_brains():
-    """Brains every background sweep must visit (Kanban dispatcher, reminders): the folders in
-    BRAINS_DIR plus the outside folders the loop scheduler knows.
-
-    Reminders once went by `loop_feature.scheduler_brains` alone, which only knows the default
-    brain and brains where a loop was touched, so a reminder in a brain without loops stayed due
-    for ever."""
-    paths = []
-    try:
-        paths = [
-            str(child) for child in Path(_deps.brains_dir()).iterdir()
-            if child.is_dir() and not child.name.startswith('.')
-        ]
-    except Exception:
-        pass
-    paths += _safely(lambda: list(_deps.loop_feature().scheduler_brains() or []), [])
-    return list(dict.fromkeys(paths))
-
-
-def register_outside_brain(brain: str) -> None:
-    """Record a brain kept outside BRAINS_DIR with the loop scheduler so the sweep finds it after a
-    restart. Folders directly under BRAINS_DIR are found by listing and need no record."""
-    try:
-        where = Path(_brain_root(brain)).resolve()
-        inside = where.parent == Path(_deps.brains_dir()).resolve()
-        if inside and not where.name.startswith('.'):
-            return
-        _deps.loop_feature().register_brain(str(where))
-    except Exception:
-        return
-
-
-# ---- phone channels, as the Tasks page shows them ---------------------------------------------
-
-def missing_phone_channel() -> tuple:
-    """(has_phone_channel, what_is_missing) for the Tasks page; it never blocks anything, and one
-    working channel is enough."""
-    try:
-        settings = cfgmod.read_settings()
-    except Exception:
-        return True, ''  # settings unreadable: no false alarm
-    gaps = []
-    for key, name in (('telegram', 'Telegram'), ('zalo_bot', 'Zalo')):
-        bot = settings.get(key, {}) or {}
-        on, token = bot.get('enabled'), bot.get('token')
-        if on and token and tg_parse_ids(bot.get('chat_id')):
-            return True, ''
-        if not on:
-            gaps.append(localefmt.chu(f'bot {name} chưa bật', f'{name} bot is not enabled'))
-        elif not token:
-            gaps.append(localefmt.chu(f'bot {name} chưa có token', f'{name} bot has no token'))
-        else:
-            gaps.append(localefmt.chu(f'bot {name} chưa có Chat ID được phép',
-                                      f'{name} bot has no allowed Chat ID'))
-    for channel in owner_channels.ALL:
-        gap = channel.missing()
-        if not gap:
-            return True, ''
-        gaps.append(gap)
-    return False, localefmt.chu(' và ', ' and ').join(gaps)
-
-
-def live_channel_warning() -> str:
-    """A reporting bot that is set up but failing right now (revoked token, a second poller...),
-    worded for the Tasks page. Such errors can heal on their own, so they never block work.
-    Empty when all is well."""
-
-    def short(err) -> str:
-        return (err or '')[:160]
-
-    try:
-        found = []
-        tg = _deps.telegram_bot()
-        if tg and tg.status in ('error', 'conflict'):
-            found.append(localefmt.chu(
-                f'bot Telegram đang lỗi ({tg.status}): {short(tg.last_error)}',
-                f'Telegram bot error ({tg.status}): {short(tg.last_error)}',
-            ))
-        zb = _deps.zalo_bot()
-        if zb and zb.status == 'error':
-            found.append(localefmt.chu(
-                f'bot Zalo đang lỗi: {short(zb.last_error)}',
-                f'Zalo bot error: {short(zb.last_error)}',
-            ))
-        for channel in owner_channels.ALL:
-            bot = channel.bot
-            if bot and bot.status == 'error':
-                found.append(localefmt.chu(
-                    f'{channel.label} đang lỗi: {short(bot.last_error)}',
-                    f'{channel.label} error: {short(bot.last_error)}',
-                ))
-        return '; '.join(found)
-    except Exception:
-        return ''
 
 
 async def voice_note_path(brain, text) -> str:
@@ -665,7 +565,7 @@ async def save_keepwarm(payload: dict = Body(None)):
     return {'ok': True, **section}
 
 
-# ---- scheduled work on this machine, and the Tasks page overview --------------------------------
+# ---- the money meter, then the routes of the Tasks page overview ---------------------------------
 
 async def budget_tick() -> None:
     """Token budget and weekly report every 10 minutes, not every scheduler round: each check is a
@@ -681,125 +581,8 @@ async def budget_tick() -> None:
         await _deps.weekly_report()
 
 
-def schedules_run_here() -> bool:
-    """Whether scheduled work may fire on this machine. Reminders and loops travel with the brain
-    repo to every machine but settings.json does not, so the per-machine switch lives there;
-    otherwise one reminder would fire on every machine running Naota."""
-    return not cfgmod.read_settings().get('schedules_off_here')
-
-
-@router.get('/schedules/this-machine', name='schedules_this_machine_get')
-async def read_machine_switch():
-    return {'ok': True, 'runs': schedules_run_here()}
-
-
-@router.post('/schedules/this-machine', name='schedules_this_machine_set')
-async def save_machine_switch(runs: str = Form('1')):
-    on = runs.strip().lower() in ('1', 'true', 'on', 'yes')
-    cfgmod.update_settings({'schedules_off_here': not on})
-    return {'ok': True, 'runs': schedules_run_here()}
-
-
-@router.get('/viec/all', name='viec_all')
-async def tasks_overview():
-    """Tasks page overview. Reading every brain's loop files is slow, so it runs in a worker
-    thread; on the event loop it used to stall every other request while the page polled."""
-    return await asyncio.to_thread(tasks_overview_sync)
-
-
-def _safely(call, fallback):
-    """call(), or `fallback` when it raises: the Tasks page shows whatever it can read."""
-    try:
-        return call()
-    except Exception:
-        return fallback
-
-
-def _brain_entry(name: str, path: str, is_default: bool) -> dict:
-    """Loops and live reminders of one brain, each tagged with the brain it lives in. A brain with
-    work is registered with the loop scheduler, so a reminder there keeps running after a restart
-    even when no loop was ever created in it."""
-    loops_api = _deps.loop_feature()
-
-    def tagged(view: dict) -> dict:
-        view['brain_name'], view['brain_path'] = name, path
-        return view
-
-    def loop_views():
-        states = loops_api.read_state(path)
-        return [tagged(loops_api.loop_view(path, loop, states))
-                for loop in loops_api.list_loops(path)]
-
-    loops = _safely(loop_views, [])
-    pending = _safely(
-        lambda: [tagged(view) for view in _deps.reminders_feature().live_views(path)], [])
-    if loops or pending:
-        loops_api.register_brain(path)  # it has work, so the background sweep must visit it
-    return {'name': name, 'path': path, 'is_default': is_default, 'loops': loops,
-            'reminders': pending}
-
-
-def _listed_folders(root: Path) -> list:
-    def visible():
-        found = [child for child in root.iterdir()
-                 if child.is_dir() and not child.name.startswith('.')]
-        found.sort(key=lambda child: child.name.lower())
-        return found
-
-    return _safely(visible, [])
-
-
-def tasks_overview_sync():
-    """Loops and pending reminders of EVERY brain, for the Tasks page.
-
-    Each item carries brain_name and brain_path, so its buttons act on the brain it lives in, not
-    the one picked in the sidebar. Brains are found by listing the folder rather than only the
-    registered ones, so work created from Telegram in a brain never opened on the dashboard still
-    shows. The folder is listed directly instead of through list_brains(), whose recursive note
-    count took seconds on a big brain and let a VPS proxy cut /viec/all with a 504."""
-    loops_api = _deps.loop_feature()
-    loops_api.ensure_migrated()
-    root = Path(_deps.brains_dir())
-    _safely(lambda: root.mkdir(parents=True, exist_ok=True), None)
-    default_dir = _safely(lambda: _deps.default_brain_dir().resolve(), None)
-    brains, seen = [], set()
-    for folder in _listed_folders(root):
-        real = _safely(folder.resolve, None)
-        if real is not None:
-            seen.add(str(real))
-        same = real is not None and default_dir is not None and real == default_dir
-        brains.append(_brain_entry(brain_label.display(folder), str(folder), same))
-    # Brains the scheduler knows outside BRAINS_DIR (an outside folder, a legacy loop_config
-    # brain) run their loops too, so they show, but only when they have work.
-    for ident in _safely(loops_api.scheduler_brains, []):
-        try:
-            folder = _brain_root(ident)
-            real = str(Path(folder).resolve())
-        except Exception:
-            continue
-        if real in seen or not os.path.isdir(folder):
-            continue
-        seen.add(real)
-        entry = _brain_entry(brain_label.display(folder), folder, False)
-        if entry['loops'] or entry['reminders']:
-            brains.append(entry)
-    ready, reason = _deps.reminders_feature().notify_status()
-    has_phone, missing = missing_phone_channel()
-    running = loops_api._running  # (brain, slug) of the loop running now, or None
-    # notify.ok is almost always true now that the inbox always receives. A missing Telegram or
-    # Zalo is a note with its own keys rather than "error"; "warn" is a set-up bot failing now.
-    return {
-        'brains': brains,
-        'running': loops_api.lock.locked(),
-        'running_slug': running[1] if running else '',
-        'notify': {
-            'ok': ready,
-            'error': reason,
-            'warn': live_channel_warning(),
-            'kenh_ngoai': bool(has_phone),
-            'thieu_kenh_ngoai': missing,
-        },
-    }
+# /schedules/this-machine and /viec/all, after the routes above (route_table.json pins the order).
+schedule_overview_glue.mount(router)
 
 
 def notify_ready() -> tuple:
@@ -807,5 +590,5 @@ def notify_ready() -> tuple:
 
     Creation was once refused until a Telegram or Zalo bot existed, since a result with nowhere to
     go looks forgotten. The server inbox now always receives, and the missing phone channels are
-    only described by `missing_phone_channel`."""
+    only described on the Tasks page."""
     return True, ''

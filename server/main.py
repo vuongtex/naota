@@ -2298,21 +2298,19 @@ scheduler_glue.configure(scheduler_glue.SchedulerDeps(
     weekly_report=lambda: _bao_cao_tuan_neu_toi_gio(),
 ))
 # Old names of the scheduler glue, read as main.<name> by tests and by the code below.
-from scheduler_glue import _customer_profile_ask, schedules_run_here  # noqa: E402,F401
-from scheduler_glue import background_brains as _background_brains  # noqa: E402,F401
+import schedule_overview_glue  # noqa: E402
+from schedule_overview_glue import background_brains as _background_brains  # noqa: E402,F401
+from schedule_overview_glue import missing_phone_channel as _kenh_con_thieu  # noqa: E402,F401
+from scheduler_glue import _customer_profile_ask  # noqa: E402,F401
 from scheduler_glue import cold_cache_decision as _cold_cache_decision  # noqa: E402,F401
 from scheduler_glue import cold_cache_note as _cold_cache_note  # noqa: E402,F401
 from scheduler_glue import cold_cache_rotate as _cold_cache_rotate  # noqa: E402,F401
 from scheduler_glue import incident_post as _incident_post  # noqa: E402,F401
-from scheduler_glue import missing_phone_channel as _kenh_con_thieu  # noqa: E402,F401
 from scheduler_glue import notify_ready as _notify_ready  # noqa: E402,F401
 from scheduler_glue import order_draft_ask as _order_draft_ask  # noqa: E402,F401
 from scheduler_glue import order_pos_call as _order_pos_call  # noqa: E402,F401
 from scheduler_glue import order_pos_specs as _order_pos_specs  # noqa: E402,F401
-from scheduler_glue import read_machine_switch as schedules_this_machine_get  # noqa: E402,F401
-from scheduler_glue import save_machine_switch as schedules_this_machine_set  # noqa: E402,F401
 from scheduler_glue import scout_run as _scout_run  # noqa: E402,F401
-from scheduler_glue import tasks_overview as viec_all  # noqa: E402,F401
 from scheduler_glue import webhook_call_tool as _webhook_call_tool  # noqa: E402,F401
 from scheduler_glue import webhook_list_tools as _webhook_list_tools  # noqa: E402,F401
 from scheduler_glue import webhook_run_workflow as _webhook_run_workflow  # noqa: E402,F401
@@ -2438,7 +2436,7 @@ _scout_mod.configure(_scout_run)
 reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
     **_PER_BRAIN_STORE_DEPS, **_BACKGROUND_ENGINE_DEPS,
     build_system_prompt=_background_system_prompt, aux_swap=_aux_swap,
-    register_brain=scheduler_glue.register_outside_brain,
+    register_brain=schedule_overview_glue.register_outside_brain,
     send_telegram=_bao_nhac_hen, notify_ready=_notify_ready,
     aux_swap_spec=_aux_swap_spec, readonly_tools=READONLY_TOOLS,
     make_voice=lambda brain, text: scheduler_glue.voice_note_path(brain, text),
@@ -2921,16 +2919,16 @@ async def _security_alert_watch() -> None:
     await _repeat_forever(10, "security alert", _security_alert_round)
 
 
-# Loops and reminders fire only on the machine that keeps the schedules (schedules_run_here).
+# Loops and reminders fire by themselves only on the machine that keeps the schedules.
 async def _tick_loops() -> None:
     # One due loop per tick at most (the most overdue), one at a time under the global lock.
-    if schedules_run_here():
+    if schedule_overview_glue.service.may_run("loop"):
         await loop_feature.tick()
 
 
 async def _tick_reminders() -> None:
     # The owner's reminders are scheduled work; habit reminders of the Mine tab run on any machine.
-    if schedules_run_here():
+    if schedule_overview_glue.service.may_run("reminder"):
         await reminders_feature.tick()
     await my_tasks_feature.tick()
     asyncio.create_task(_KEEPWARM.tick())  # prompt-cache keep-warm, off until switched on

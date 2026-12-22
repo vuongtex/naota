@@ -2,7 +2,8 @@
 
     python tests/run.py viec_xuyen_brain
 
-Five pieces are covered:
+Four pieces are covered (the all-brains list of GET /viec/all is in
+test_schedule_overview_glue.py):
 - Moving a loop between brains: success (file moves, runtime state follows), slug clash
   (refused, NOTHING overwritten), same brain on both sides (refused).
 - Moving a reminder: the record lands in the right brain and keeps its id and chat_id; same
@@ -11,8 +12,6 @@ Five pieces are covered:
   creation time).
 - Telegram /brain is remembered: set it, "restart", read back the same brain; a deleted brain
   falls back to the default and its entry is cleaned (piece 5).
-- GET /viec/all: every item carries the right brain_name/brain_path (piece 1, all brains in
-  one list).
 
 No network: everything calls plain functions or writes into temp folders.
 """
@@ -206,22 +205,6 @@ check(
     Path(main._tg_brain('chat999')).name != 'TestBrainX',
 )
 check('D: entry brain đã xoá được dọn khỏi map', 'chat999' not in main._TG_BRAIN_MAP)
-
-
-# ---------------- E. GET /viec/all tags every item with its brain (piece 1) ----------------
-jobs_brain = Path(main.BRAINS_DIR) / 'ViecBrain'
-write_text(
-    jobs_brain / 'Naota' / 'loops' / 'test-loop.md',
-    '---\ntype: loop\nname: Test Loop\nslug: test-loop\nenabled: false\n'
-    'goal: custom\nmode: suggest\ninterval_min: 120\n---\n\nlam viec gi do moi vong\n',
-)
-overview = asyncio.run(main.viec_all())
-group = next((b for b in overview.get('brains', []) if b.get('name') == 'ViecBrain'), None)
-check('E: /viec/all trả nhóm brain ViecBrain', group is not None)
-check('E: nhóm có loop vừa tạo', bool(group and group.get('loops')))
-first_loop = group['loops'][0] if group and group.get('loops') else {}
-check('E: item loop gắn brain_name đúng', first_loop.get('brain_name') == 'ViecBrain')
-check('E: item loop gắn brain_path đúng', first_loop.get('brain_path') == group.get('path'))
 
 
 print()
