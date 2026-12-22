@@ -140,7 +140,7 @@ def _check_owner_text(text, limit):
     if size > limit:
         raise ValueError('recipe_text_too_large')
     # The raw owner text is inspected first: redaction or JSON encoding could otherwise hide a
-    # credential, or a grader marker copied in from another tree.
+    # credential, or a grading result pasted along with it.
     if redact(text) != text:
         raise ValueError('recipe_contains_credentials')
     refuse_grader_verdicts({'procedure.md': text})

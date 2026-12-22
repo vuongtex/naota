@@ -969,6 +969,8 @@ _legacy(
     'skills/security-audit',
     # older wording (December 2026)
     'fae384a2a60a601d89d9efb7ece0eef41a4c3cad37e5e415f2971ecf677360f6',
+    # copy shipped up to 1.174.0, before the source credit line
+    '8424c9ad65daae4bbf7256c30391439d4489a42510d2cd2bcf66be3b41c548ac',
 )
 _legacy(
     'skills/security-audit/AI-AND-LLM.md',

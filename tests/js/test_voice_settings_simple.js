@@ -374,8 +374,48 @@ const base = (call, extra = {}) =>
     'tự lưu xong thì đường gọi của nút mic nạp lại',
     r.refreshes.length === 1 && $('giongTthai').textContent === 'settings.vc_saved',
   );
+  // Hear a voice: made on demand by the owner's own ChatGPT session (voice-sample.js).
+  const tried = [];
+  let letGo;
+  r.ctx.window.NaotaLiveSample = {
+    play: (voice, hooks) => {
+      tried.push(voice);
+      hooks.onFetch();
+      return new Promise((resolve, reject) => (letGo = { resolve, reject }));
+    },
+  };
+  const breathe = () => new Promise((resolve) => setTimeout(resolve, 5));
   $('giongThu2').onclick();
-  check('ChatGPT Live: Nghe thử phát mẫu thu sẵn', r.ctx.played === '/static/voices/maple.mp3');
+  check(
+    'ChatGPT Live: Nghe thử nhờ phiên ChatGPT đọc giọng đang chọn, nút khoá lại khi chờ',
+    tried.join() === 'maple' &&
+      $('giongThu2').disabled === true &&
+      $('giongThu2').textContent === 'settings.vc_try_busy' &&
+      $('giongSampleNote').textContent === 'settings.vc_try_first',
+  );
+  letGo.resolve();
+  await breathe();
+  check(
+    'ChatGPT Live: nghe xong thì nút mở lại, dòng báo tắt',
+    $('giongThu2').disabled === false &&
+      $('giongThu2').textContent === 'qs.test_voice' &&
+      $('giongSampleNote').hidden === true,
+  );
+  const saysWhy = async (code, key) => {
+    $('giongThu2').onclick();
+    letGo.reject(Object.assign(new Error(code), { code }));
+    await breathe();
+    check(
+      `ChatGPT Live: lỗi ${code} thì báo ${key} và nút mở lại`,
+      $('giongSampleNote').textContent === key &&
+        $('giongSampleNote').hidden === false &&
+        $('giongThu2').disabled === false,
+    );
+  };
+  await saysWhy('no_login', 'settings.vc_detail_no_login');
+  await saysWhy('quota', 'settings.vc_detail_quota');
+  await saysWhy('timeout', 'settings.vc_try_timeout');
+  await saysWhy('something new', 'settings.vc_try_failed');
   $('giongMay').value = 'basic';
   await $('giongMay').onchange();
   check(

@@ -70,26 +70,26 @@ with tempfile.TemporaryDirectory() as tmp:
     check('prompt chỉ rõ ĐƯỜNG DẪN file MEMORY.md', 'MEMORY.md' in prompt)
     check(
         'prompt có luật tự bồi đắp qua marker (model đề xuất, code ghi)',
-        '# Learning while you work' in prompt and 'NAOTA_LESSON' in prompt,
+        '# A lesson for next time' in prompt and 'NAOTA_LESSON' in prompt,
     )
     lesson_format = (
         '`NAOTA_LESSON: when: <',
         '| do: <',
         '| evidence: <',
-        'without real evidence from this run is discarded',
+        'Naota drops a line that has none, so do not fill it with a guess',
     )
     check(
         'the rule asks for situation, action and evidence, and says a guess is discarded',
         all(piece in prompt for piece in lesson_format),
     )
-    check('luật CẤM agent tự sửa file bộ nhớ', 'Do NOT edit the memory file yourself' in prompt)
+    check('luật CẤM agent tự sửa file bộ nhớ', 'Leave the memory file alone' in prompt)
     check(
         'luật có phanh chống ghi vụn vặt và chống lặp',
-        'write no NAOTA_LESSON' in prompt and 'never repeat a lesson already in memory' in prompt,
+        'most turns need none' in prompt and 'Skip a lesson your memory already holds' in prompt,
     )
     check(
         'the cap in the rule is the real cap',
-        f'only the newest {main._BAI_HOC_TRAN} are kept' in prompt,
+        f'keeps the latest {main._BAI_HOC_TRAN} lessons' in prompt and '{cap}' not in prompt,
     )
 
     # Once memory exists, its content must reach the prompt as before.

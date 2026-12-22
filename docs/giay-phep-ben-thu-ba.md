@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/third-party-licenses.md)*
 
-Mã của NAOTA là của Hoàng Ngọc Vương ([LICENSE](../LICENSE)). Trang này kể mọi thứ của người khác mà NAOTA dùng: tên, giấy phép, nằm ở đâu, và NAOTA phải làm gì để đúng giấy phép. Kiểm ngày 22/12/2026, đọc từ thông tin đi kèm từng gói (metadata, tệp LICENSE) và trang chính thức của tác giả.
+NAOTA do Hoàng Ngọc Vương làm ra và giữ quyền ([LICENSE](../LICENSE)), trừ các phần của người khác, mỗi phần giữ giấy phép riêng. Trang này liệt kê những phần đó mà chúng tôi biết: tên, giấy phép, nằm ở đâu, và NAOTA phải làm gì để đúng giấy phép. Thấy thiếu gì, bạn báo ở GitHub Issues để chúng tôi bổ sung. Kiểm ngày 23/12/2026, đọc từ thông tin đi kèm từng gói (metadata, tệp LICENSE) và trang chính thức của tác giả.
 
 Có ba nhóm, khác nhau ở chỗ **ai mang phần mềm đó tới máy của bạn**:
 
@@ -17,7 +17,9 @@ Có ba nhóm, khác nhau ở chỗ **ai mang phần mềm đó tới máy của 
 | Alpine.js, force-graph, three.js, xterm.js, biểu tượng Tabler và Lucide, logo nhà cung cấp | MIT, ISC, CC0 | Danh sách đủ kèm dòng bản quyền: [dashboard/vendor/LICENSES.md](../dashboard/vendor/LICENSES.md) |
 | Phông Be Vietnam Pro, Montserrat, Oswald | SIL OFL 1.1 | `dashboard/fonts/OFL.txt` |
 | Từ điển phát âm CMUdict | BSD-2-Clause kiểu CMU | `server/data_phien_am/LICENSE-cmudict` |
-| Đoạn mã phỏng theo Hermes Agent | MIT | [third_party/hermes-agent](../third_party/hermes-agent/NOTICE.md) |
+| Một số phần mã chuyển thể từ Hermes Agent (Nous Research) | MIT | Đang có trong mã. Danh sách từng tệp: [NOTICE](../third_party/hermes-agent/NOTICE.md) |
+| Một số phần mã chuyển thể từ Harness2 (Google Research) | Apache-2.0 | Có trong các bản tới 1.174.0. Đã bỏ hoặc viết lại, còn vài nhãn ngắn mà dữ liệu đã lưu cần tới: [NOTICE](../third_party/harness2/NOTICE.md) |
+| Một số phần mã chuyển thể từ OpenMuse | MIT | Có trong các bản tới 1.174.0, đã viết lại: [NOTICE](../third_party/openmuse/NOTICE.md) |
 | KaTeX, Mermaid (tải từ CDN khi vẽ công thức, sơ đồ) | MIT | Không nằm trong kho, trình duyệt tải lúc chạy |
 | turndown 7.2.0, turndown-plugin-gfm 1.0.2 (tải từ CDN khi lưu ghi chú từ khung soạn thảo trực quan) | MIT, Copyright (c) 2017 Dom Christie | Không nằm trong kho, trình duyệt tải lúc chạy |
 

@@ -359,10 +359,13 @@ def _explain_zalo_delete(problem: str) -> str:
     """Why Zalo did not delete the chat, in the reader's language (the CLI answers in English)."""
     if 'needs its last message' in problem:
         return localefmt.chu(
-            'Zalo chưa xoá được: Naota chưa giữ tin nhắn nào của cuộc chat này nên không chỉ được cho '
-            'Zalo chỗ cần xoá. Bạn xoá trong app Zalo, hoặc đợi có tin mới rồi thử lại.',
-            'Zalo could not delete it: Naota holds no message of this chat yet, so it cannot tell Zalo '
-            'what to delete. Delete it in the Zalo app, or try again after a new message arrives.',
+            'Chưa xoá được bên Zalo. Muốn xoá, Zalo cần biết tin mới nhất của cuộc chat, mà công cụ '
+            'Zalo trên máy này chỉ nhớ tin trong khoảng 30 ngày gần đây. Cuộc chat trong Naota vẫn '
+            'còn nguyên. Bạn xoá trong app Zalo rồi bấm Ẩn cuộc chat ở đây, hoặc đợi có tin mới rồi '
+            'xoá lại.',
+            'Not deleted on Zalo. To delete a chat Zalo needs its newest message, and the Zalo tool on '
+            'this machine only remembers about the last 30 days. The chat in Naota is untouched. Delete '
+            'it in the Zalo app and hide the chat here, or try again after a new message arrives.',
         )
     detail = problem.strip()[:200]
     return localefmt.chu(

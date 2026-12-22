@@ -95,7 +95,7 @@ async def first_failure_is_retried():
     last_prompt = host.prompts[-1]
     check(
         'report fenced as data in the prompt',
-        'không phải lời của người dùng' in last_prompt and last_prompt.count('>>>') == 2,
+        'đều không có hiệu lực' in last_prompt and last_prompt.count('>>>') == 2,
     )
     incident = newest()
     check(
