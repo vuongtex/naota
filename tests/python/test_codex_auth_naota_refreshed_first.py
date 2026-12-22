@@ -1,19 +1,18 @@
-"""Naota refreshing the ChatGPT token first never brings the spent token back.
+"""When Naota renews the ChatGPT token before Codex does, the used-up token must never come back.
 
-    python tests/run.py codex_auth_naota_refreshed_first     (no network, CODEX_HOME in a temp folder)
+    python tests/run.py codex_auth_naota_refreshed_first     (offline; CODEX_HOME is a temp folder)
 
-Seen in use: ChatGPT signed out "for no reason", at the same time as Claude Code. The trace:
+The bug in the wild: ChatGPT signed out out of nowhere, together with Claude Code. What happened:
 
-    settings R1 = disk R1 (Naota bridged its pair to ~/.codex/auth.json)
-    a bot, an image, a voice turn or the model list calls valid_creds -> Naota refreshes -> settings R2, disk still R1
-    the next Codex turn calls write_codex_auth -> "disk differs, so Codex rotated it" -> copies R1 over R2
-    R2 is lost for good; R1 was spent -> "refresh token was already used", for Naota and for Codex alike
+    Naota and ~/.codex/auth.json both hold pair R1 (Naota had bridged it)
+    a bot / image / voice turn / model list asks valid_creds -> Naota renews -> settings R2, file still R1
+    the next Codex turn runs write_codex_auth, sees the file differ, assumes Codex renewed, copies R1 back
+    R2 is gone, R1 is already spent at OpenAI -> "refresh token was already used" everywhere
 
-`tests/python/test_codex_auth_khong_giam_len_nhau.py` covers the other direction (Codex rotated first); this file covers
-Naota rotating first, plus two refreshes at once.
+The opposite order (Codex renews first) lives in `tests/python/test_codex_auth_khong_giam_len_nhau.py`.
+This file covers Naota renewing first, and several renewals racing each other.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
 import base64
 import json
 import os
@@ -21,6 +20,8 @@ import sys
 import tempfile
 import threading
 import time
+
+from _paths import ROOT, SERVER  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-codex-first-')
 os.environ['CODEX_HOME'] = tempfile.mkdtemp(prefix='naota-codex-first-home-')
@@ -32,215 +33,202 @@ except Exception:
 import config as cfgmod  # noqa: E402
 import openai_oauth  # noqa: E402
 
-_fails = []
+RED = []
 
 
-def check(name, cond, extra=None):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or extra is None else f'  [{extra}]'))
-    if not cond:
-        _fails.append(name)
+def check(label, passed, detail=None):
+    line = ('ok   ' if passed else 'FAIL ') + label
+    if not passed and detail is not None:
+        line += f'  [{detail}]'
+    print(line)
+    if not passed:
+        RED.append(label)
 
 
-def _jwt(claims):
-    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b'=').decode()
-    return 'x.' + body + '.y'
+def fake_jwt(payload):
+    """header.payload.signature with a readable payload; Naota only decodes the middle part."""
+    middle = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip('=')
+    return f'x.{middle}.y'
 
 
-def _at(name, exp):
-    """An access token that names itself and carries its expiry, like a real ChatGPT JWT."""
-    return _jwt({'name': name, 'exp': int(exp)})
+def access_token(label, expires):
+    """A ChatGPT-style access token that carries a label (for debugging) and its expiry."""
+    return fake_jwt({'name': label, 'exp': int(expires)})
 
 
-ID_TOKEN = _jwt(
-    {'https://api.openai.com/auth': {'chatgpt_account_id': 'acc-1', 'chatgpt_plan_type': 'plus'}}
+ACCOUNT = 'acc-1'
+IDENTITY = fake_jwt(
+    {'https://api.openai.com/auth': {'chatgpt_account_id': ACCOUNT, 'chatgpt_plan_type': 'plus'}}
 )
 
 
-def _set_naota(rt, at, expires_at):
-    cfg = cfgmod.read_settings()
-    cfg['model']['openai_oauth'] = {
-        'access_token': at,
-        'refresh_token': rt,
-        'id_token': ID_TOKEN,
-        'account_id': 'acc-1',
-        'plan': 'plus',
-        'expires_at': expires_at,
-    }
-    cfgmod.write_settings(cfg)
-
-
-def _set_disk(rt, at):
-    p = openai_oauth._codex_auth_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(
-        json.dumps(
-            {
-                'OPENAI_API_KEY': None,
-                'tokens': {
-                    'id_token': ID_TOKEN,
-                    'access_token': at,
-                    'refresh_token': rt,
-                    'account_id': 'acc-1',
-                },
-            }
-        ),
-        encoding='utf-8',
+def naota_holds(refresh, access, expires_at):
+    """Put a token pair into Naota's own settings."""
+    settings = cfgmod.read_settings()
+    settings['model']['openai_oauth'] = dict(
+        refresh_token=refresh,
+        access_token=access,
+        id_token=IDENTITY,
+        account_id=ACCOUNT,
+        plan='plus',
+        expires_at=expires_at,
     )
+    cfgmod.write_settings(settings)
 
 
-def _naota():
-    return cfgmod.read_settings()['model'].get('openai_oauth') or {}
+def codex_file_holds(refresh, access):
+    """Put a token pair into Codex's auth.json, shaped the way the Codex CLI writes it."""
+    path = openai_oauth._codex_auth_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tokens = dict(refresh_token=refresh, access_token=access, id_token=IDENTITY, account_id=ACCOUNT)
+    path.write_text(json.dumps({'OPENAI_API_KEY': None, 'tokens': tokens}), encoding='utf-8')
 
 
-def _disk():
+def naota_refresh():
+    return (cfgmod.read_settings()['model'].get('openai_oauth') or {}).get('refresh_token')
+
+
+def codex_file():
     return openai_oauth.doc_codex_auth()
 
 
-class _Resp:
-    def __init__(self, data):
-        self._d = data
+class TokenEndpoint:
+    """Stands in for OpenAI's token URL: every refresh token is accepted exactly once."""
+
+    def __init__(self):
+        self.used = set()
+        self.calls = []
+        self.lock = threading.Lock()
+
+    def reset(self, *already_used):
+        self.used = set(already_used)
+        self.calls = []
+
+    def post(self, url, data=None, **_kw):
+        token = (data or {}).get('refresh_token')
+        with self.lock:
+            self.calls.append(token)
+        time.sleep(0.05)  # wide enough for racing threads to overlap
+        with self.lock:
+            if token in self.used:
+                raise RuntimeError('refresh token was already used')
+            self.used.add(token)
+            number = len(self.used) + 1
+        return _Reply(
+            access_token=access_token(f'AT{number}', time.time() + 3600),
+            refresh_token=f'R{number}',
+            id_token=IDENTITY,
+            expires_in=3600,
+        )
+
+
+class _Reply:
+    def __init__(self, **body):
+        self.body = body
 
     def raise_for_status(self):
-        pass
+        return None
 
     def json(self):
-        return self._d
+        return self.body
 
 
-SPENT = set()  # refresh tokens OpenAI has already taken
-POSTS = []
+openai = TokenEndpoint()
+openai_oauth.httpx.post = openai.post
+
+T0 = time.time()
+EXPIRED_AT1 = access_token('AT1', T0 - 100)
+LIVE_AT2 = access_token('AT2', T0 + 3600)
 
 
-def _fake_post(url, data=None, **kw):
-    """OpenAI's token endpoint: each refresh token works once, then it is "already used"."""
-    rt = (data or {}).get('refresh_token')
-    POSTS.append(rt)
-    time.sleep(0.05)
-    if rt in SPENT:
-        raise RuntimeError('refresh token was already used')
-    SPENT.add(rt)
-    n = len(SPENT) + 1
-    return _Resp(
-        {
-            'access_token': _at(f'AT{n}', time.time() + 3600),
-            'refresh_token': f'R{n}',
-            'id_token': ID_TOKEN,
-            'expires_in': 3600,
-        }
-    )
+def alive(creds):
+    return bool(creds) and not creds.get('stale')
 
 
-openai_oauth.httpx.post = _fake_post
-now = time.time()
-
-# ---- 1. The incident: Naota refreshes first, then a Codex turn runs ----
-SPENT.clear()
-POSTS.clear()
-old_at = _at('AT1', now - 100)  # expired
-_set_naota('R1', old_at, now - 160)
-_set_disk('R1', old_at)  # bridged earlier: the same pair on disk
-creds = openai_oauth.valid_creds()  # a bot, an image or the model list
-check('Naota refreshes once with R1', POSTS == ['R1'] and creds and not creds.get('stale'), POSTS)
+# ---- A. The reported case: Naota renews, then Codex takes a turn ----
+openai.reset()
+naota_holds('R1', EXPIRED_AT1, T0 - 160)
+codex_file_holds('R1', EXPIRED_AT1)  # same pair on both sides, as after a bridge
+got = openai_oauth.valid_creds()
+check('Naota renews exactly once, using R1', openai.calls == ['R1'] and alive(got), openai.calls)
+check("Naota's settings now carry R2", naota_refresh() == 'R2', naota_refresh())
 check(
-    'settings hold the new pair R2',
-    _naota().get('refresh_token') == 'R2',
-    _naota().get('refresh_token'),
+    'CANARY: R2 is copied into Codex auth.json right away',
+    codex_file().get('refresh_token') == 'R2',
+    codex_file().get('refresh_token'),
 )
-check(
-    "CANARY: the new pair is written to Codex's file at once",
-    _disk().get('refresh_token') == 'R2',
-    _disk().get('refresh_token'),
-)
-openai_oauth.write_codex_auth()  # the next Codex turn
-check(
-    'CANARY: a Codex turn never brings the spent R1 back',
-    _naota().get('refresh_token') == 'R2',
-    _naota().get('refresh_token'),
-)
-
-# ---- 2. Same, when the copy to disk did not happen (an older Naota wrote settings only) ----
-SPENT.clear()
-POSTS.clear()
-SPENT.add('R1')
-live_at = _at('AT2', now + 3600)
-_set_naota('R2', live_at, now + 3540)
-_set_disk('R1', old_at)  # the spent pair, issued earlier
-ok = openai_oauth.write_codex_auth()
-check(
-    'CANARY: an OLDER pair on disk is not taken',
-    _naota().get('refresh_token') == 'R2',
-    _naota().get('refresh_token'),
-)
-check(
-    'it is overwritten with the live pair instead',
-    ok is True and _disk().get('refresh_token') == 'R2',
-    _disk(),
-)
-
-# ...and valid_creds, once R2's access token expired, refreshes with R2, not with the spent R1 from disk.
-POSTS.clear()
-_set_naota('R2', _at('AT2', now - 10), now - 70)
-_set_disk('R1', old_at)
-creds = openai_oauth.valid_creds()
-check(
-    'valid_creds refreshes with its own R2, never with the older R1 on disk', POSTS == ['R2'], POSTS
-)
-check('  and the session is alive', bool(creds) and not creds.get('stale'), creds)
-
-# ---- 3. Codex really rotated (its pair was issued later): taken, as before ----
-SPENT.clear()
-POSTS.clear()
-_set_naota('R5', _at('AT5', now - 10), now - 70)
-_set_disk('R6', _at('AT6', now + 3600))
-creds = openai_oauth.valid_creds()
-check(
-    'a NEWER pair on disk is taken without refreshing',
-    POSTS == [] and _naota().get('refresh_token') == 'R6',
-    (POSTS, _naota().get('refresh_token')),
-)
-_set_naota('R5', _at('AT5', now + 100), now + 40)
-_set_disk('R7', _at('AT7', now + 3600))
 openai_oauth.write_codex_auth()
 check(
-    'write_codex_auth takes a newer pair from disk',
-    _naota().get('refresh_token') == 'R7',
-    _naota().get('refresh_token'),
+    'CANARY: the following Codex turn does not restore the spent R1',
+    naota_refresh() == 'R2',
+    naota_refresh(),
 )
 
-# ---- 4. Two refreshes at once: only one reaches OpenAI ----
-SPENT.clear()
-POSTS.clear()
-_set_naota('R1', old_at, now - 160)
-_set_disk('R1', old_at)
-results = []
-threads = [
-    threading.Thread(target=lambda: results.append(openai_oauth.valid_creds())) for _ in range(4)
-]
-for t in threads:
-    t.start()
-for t in threads:
-    t.join()
-check('CANARY: four threads, one refresh', POSTS == ['R1'], POSTS)
+# ---- B. The file kept the old pair (an older Naota only updated its settings) ----
+openai.reset('R1')
+naota_holds('R2', LIVE_AT2, T0 + 3540)
+codex_file_holds('R1', EXPIRED_AT1)
+wrote = openai_oauth.write_codex_auth()
+check('CANARY: an older pair in the file is ignored', naota_refresh() == 'R2', naota_refresh())
 check(
-    'every thread gets a live token',
-    len(results) == 4 and all(r and not r.get('stale') for r in results),
-    results,
+    'and the file gets the live pair written over it',
+    wrote is True and codex_file().get('refresh_token') == 'R2',
+    codex_file(),
 )
 
-# ---- 5. The old rule really lost the session (proves the canaries above can fail) ----
-SPENT.clear()
-SPENT.add('R1')
-_set_naota('R2', live_at, now + 3540)
-_set_disk('R1', old_at)
-openai_oauth._nhan_token_tu_codex(_disk())  # what "different means newer" did
+# Once AT2 expires, the renewal must use Naota's R2, not the stale R1 still in the file.
+openai.calls = []
+naota_holds('R2', access_token('AT2', T0 - 10), T0 - 70)
+codex_file_holds('R1', EXPIRED_AT1)
+got = openai_oauth.valid_creds()
+check('renewal after expiry uses R2, never the older R1 from the file', openai.calls == ['R2'], openai.calls)
+check('the renewed session works', alive(got), got)
+
+# ---- C. Codex genuinely renewed (its pair is newer): Naota adopts it ----
+openai.reset()
+naota_holds('R5', access_token('AT5', T0 - 10), T0 - 70)
+codex_file_holds('R6', access_token('AT6', T0 + 3600))
+openai_oauth.valid_creds()
 check(
-    'CANARY of the canaries: the old rule put the spent R1 back',
-    _naota().get('refresh_token') == 'R1',
-    _naota().get('refresh_token'),
+    'a newer pair in the file is adopted with no call to OpenAI',
+    openai.calls == [] and naota_refresh() == 'R6',
+    (openai.calls, naota_refresh()),
+)
+naota_holds('R5', access_token('AT5', T0 + 100), T0 + 40)
+codex_file_holds('R7', access_token('AT7', T0 + 3600))
+openai_oauth.write_codex_auth()
+check('write_codex_auth adopts a newer pair from the file', naota_refresh() == 'R7', naota_refresh())
+
+# ---- D. Four callers renew at the same moment ----
+openai.reset()
+naota_holds('R1', EXPIRED_AT1, T0 - 160)
+codex_file_holds('R1', EXPIRED_AT1)
+answers = []
+workers = [threading.Thread(target=lambda: answers.append(openai_oauth.valid_creds())) for _ in '1234']
+for w in workers:
+    w.start()
+for w in workers:
+    w.join()
+check('CANARY: four racing callers send a single renewal', openai.calls == ['R1'], openai.calls)
+check(
+    'and all four come back with a working token',
+    len(answers) == 4 and all(alive(a) for a in answers),
+    answers,
+)
+
+# ---- E. Proof the canaries bite: the old "different means newer" rule loses the session ----
+openai.reset('R1')
+naota_holds('R2', LIVE_AT2, T0 + 3540)
+codex_file_holds('R1', EXPIRED_AT1)
+openai_oauth._nhan_token_tu_codex(codex_file())
+check(
+    'CANARY check: the old rule did put the spent R1 back',
+    naota_refresh() == 'R1',
+    naota_refresh(),
 )
 
 print()
-if _fails:
-    print(f'FAILED {len(_fails)}: {_fails}')
+if RED:
+    print(f'FAILED {len(RED)}: {RED}')
     sys.exit(1)
 print('All passed')

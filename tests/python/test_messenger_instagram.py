@@ -17,6 +17,7 @@ Checked here, most damaging breakage first:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -25,10 +26,8 @@ from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-messenger-ig-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 

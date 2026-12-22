@@ -190,13 +190,16 @@ function fakeEl(goal) {
     },
   };
 }
+// Each POST the card makes, with its JSON body parsed; serverSays() sets the next answer.
 const sent = [];
-function serverSays(body) {
-  global.fetch = (url, opts) => {
-    sent.push({ url, body: JSON.parse(opts.body) });
-    return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
-  };
-}
+let serverAnswer = null;
+global.fetch = async (url, opts) => {
+  sent.push({ url, body: JSON.parse(opts.body) });
+  return { status: 200, json: async () => serverAnswer };
+};
+const serverSays = (body) => {
+  serverAnswer = body;
+};
 global.window = { confirm: () => true };
 const afterGoal = Object.assign({}, pending, {
   scope: Object.assign({}, pending.scope, {

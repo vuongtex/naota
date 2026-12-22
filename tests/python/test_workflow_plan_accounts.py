@@ -13,6 +13,7 @@ replaced by a scripted engine.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -29,10 +30,8 @@ os.environ['HOME'] = str(HOME_DIR)
 os.environ['USERPROFILE'] = str(HOME_DIR)
 for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
     os.environ.pop(variable, None)
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import main  # noqa: E402
 import config as cfgmod  # noqa: E402

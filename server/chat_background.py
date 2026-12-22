@@ -213,13 +213,14 @@ async def adopt_leftover_jobs(tag: str, brain: str, owner_chat: str, final_text:
 
 
 def _how_it_ended(outcome: str, took: str) -> tuple:
-    """(status for the inbox card, opening sentence) of a finished background command."""
+    """(status for the inbox card, opening sentence) of a finished background command. The
+    opening repeats the card label (viec.job_done / viec.job_cancelled) so card and text agree."""
     if outcome == "huy":
-        return "cancelled", f"Đã dừng việc chạy nền sau {took}."
+        return "cancelled", f"Việc chạy nền đã được dừng (chạy được {took})."
     if outcome == "bo_theo_doi":
         return "timeout", (f"Việc chạy nền vẫn chưa xong sau {took}, Naota ngừng theo dõi để khỏi "
                            "treo mãi. Nó vẫn đang chạy trên máy.")
-    return "done", f"Việc chạy nền đã xong sau {took}."
+    return "done", f"Việc chạy nền xong rồi, mất {took}."
 
 
 def _followup_prompt(what: str, took: str, new_files: list, instruction: str) -> str:

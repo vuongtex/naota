@@ -135,20 +135,18 @@ const doc = {
   createElement: (t) => new FakeEl(t),
   querySelector: () => null,
 };
-const ctx = {
-  window: {
-    t: (k) => k,
-    ic: (n) => '<i ' + n + '>',
-    addEventListener() {},
-    removeEventListener() {},
-    matchMedia: () => ({ matches: false }),
-  },
-  document: doc,
-  Event,
-};
-vm.createContext(ctx);
-vm.runInContext(SRC, ctx);
-const AP = ctx.window.NaotaAgentPicker;
+// Load the picker script into a fresh sandbox and hand back what it put on window.
+function loadPicker(source) {
+  const noop = () => {};
+  const fakeWin = { t: (k) => k, ic: (n) => '<i ' + n + '>' };
+  fakeWin.addEventListener = noop;
+  fakeWin.removeEventListener = noop;
+  fakeWin.matchMedia = () => ({ matches: false });
+  const sandbox = vm.createContext({ window: fakeWin, document: doc, Event });
+  vm.runInContext(source, sandbox);
+  return sandbox.window.NaotaAgentPicker;
+}
+const AP = loadPicker(SRC);
 check('module exposes NaotaAgentPicker.enhance', AP && typeof AP.enhance === 'function');
 
 const AGENTS = [

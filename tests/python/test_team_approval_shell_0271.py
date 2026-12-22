@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from collections import defaultdict, deque
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-shell-')
@@ -56,20 +57,25 @@ class ScriptedEngines:
     """Replays queued answers per (agent, role); an answer may be an async function of the request."""
 
     def __init__(self):
-        self.script = {}
+        self.script = defaultdict(deque)  # (agent, role) -> answers not given yet
         self.calls = []
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.script[agent, role].extend(answers)
+
+    async def next_answer(self, agent_key, role, req):
+        """The oldest queued answer (awaited if it is a function), or a default line once empty."""
+        queued = self.script.get((agent_key, role))
+        if not queued:
+            return f'{agent_key} {role} xong'
+        answer = queued.popleft()
+        return await answer(req) if callable(answer) else answer
 
     def engine_for(self, team, agent_key, role):
         async def reply(req):
             self.calls.append({**req, 'agent': agent_key})
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
-            if callable(answer):
-                answer = await answer(req)
-            return {'text': answer, 'tokens_in': 5, 'tokens_out': 3}
+            text = await self.next_answer(agent_key, role, req)
+            return {'text': text, 'tokens_in': 5, 'tokens_out': 3}
 
         return 'fake', 'fake-model', reply
 

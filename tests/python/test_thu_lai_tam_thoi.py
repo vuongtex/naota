@@ -535,25 +535,26 @@ class ScriptedHttpClient:
     steps = []
     posts = 0
 
-    def __init__(self, *a, **kw):
-        pass
+    def __init__(self, *args, **kwargs):
+        self.client_options = kwargs
+
+    @classmethod
+    def _next_step(cls):
+        cls.posts += 1
+        return cls.steps.pop(0)
+
+    async def post(self, *args, **kwargs):
+        step = self._next_step()
+        if isinstance(step, BaseException):
+            raise step
+        reply = {'choices': [{'message': {'content': step}}], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1}}
+        return httpx.Response(200, json=reply, request=httpx.Request('POST', 'https://x'))
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *a):
+    async def __aexit__(self, *exc_info):
         return False
-
-    async def post(self, *a, **kw):
-        ScriptedHttpClient.posts += 1
-        step = ScriptedHttpClient.steps.pop(0)
-        if isinstance(step, BaseException):
-            raise step
-        body = {
-            'choices': [{'message': {'content': step}}],
-            'usage': {'prompt_tokens': 1, 'completion_tokens': 1},
-        }
-        return httpx.Response(200, json=body, request=httpx.Request('POST', 'https://x'))
 
 
 def run_tool_loop(steps):

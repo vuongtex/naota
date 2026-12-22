@@ -39,17 +39,18 @@ function installFakeBrowser() {
       storedLang = value;
     },
   };
-  global.document = {
-    documentElement: { setAttribute() {} },
-    querySelectorAll: () => [],
-  };
-  global.window = { addEventListener() {}, dispatchEvent() {} };
-  global.CustomEvent = function () {};
-  global.fetch = (url) => {
-    const langMatch = /\/static\/i18n\/(\w+)\.json/.exec(String(url));
-    const dictionary = langMatch && dictionaries[langMatch[1]];
-    return Promise.resolve({ ok: !!dictionary, json: () => Promise.resolve(dictionary || {}) });
-  };
+  const noop = () => undefined;
+  Object.assign(global, {
+    document: { querySelectorAll: () => [], documentElement: { setAttribute: noop } },
+    window: { dispatchEvent: noop, addEventListener: noop },
+    CustomEvent: function FakeEvent() {},
+    // Serve /static/i18n/<lang>.json from the dictionaries read above; anything else is a 404.
+    fetch: (url) => {
+      const lang = (String(url).match(/\/static\/i18n\/(\w+)\.json/) || [])[1];
+      const body = lang ? dictionaries[lang] : undefined;
+      return Promise.resolve({ ok: body !== undefined, json: async () => body || {} });
+    },
+  });
 }
 
 // [label, raw category name, expected label]; the actual value is printed on a miss.

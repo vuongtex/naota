@@ -1,73 +1,94 @@
-"""Nói "Naota" mà máy nghe chép "Naôta" thì Naota vẫn hiểu là gọi mình.
+"""Gọi "Naota" mà máy nghe ra "Naôta": Naota vẫn biết người dùng đang gọi chính mình.
 
-Việc gỡ lớp sửa tên ở cửa WebSocket cùng lúc với việc chặn AI viết lại câu, và dặn bộ não
-giọng "không tự đoán tên người". Kết quả: Naota đáp "anh nói là Naôta" và
-bong bóng giữ nguyên "Naôta". Test này giữ cả ba mắt xích: lớp sửa tất định, chỗ gọi nó trước
-khi lưu tin, và lời dặn bộ não giọng.
+Từng có lúc lớp sửa tên ở cửa WebSocket bị gỡ đúng lúc AI bị cấm viết lại câu, còn bộ não giọng
+được dặn "đừng đoán tên người". Hệ quả: Naota trả lời "anh nói là Naôta" và bong bóng chat cũng
+giữ chữ "Naôta". File này khoá ba chỗ cùng lúc:
+
+1. lớp sửa tất định `nghe_sua.sua` (chỉ sửa khi người nói gọi Naota, không sửa người thứ ba);
+2. cửa WebSocket gọi lớp đó TRƯỚC khi lưu tin vào phiên, và báo kèm chữ thô;
+3. lời dặn của bộ não giọng và của bộ não chính: hiểu câu theo ngữ cảnh.
 """
 
 import os
-from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import sys
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, 'server'))
+from _paths import main_family_source  # noqa: E402  (main.py và các module tách ra từ nó)
+
+_SERVER_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'server'
+)
+if _SERVER_DIR not in sys.path:
+    sys.path.insert(0, _SERVER_DIR)
 
 import nghe_sua  # noqa: E402
 import voice_brain  # noqa: E402
 
+# Câu nghe từ mic -> câu Naota phải lưu. Cặp giống hệt nhau nghĩa là "để yên".
+CAU_MIC = {
+    'Ok bây giờ giọng nói chắc là tốt rồi đúng không Naôta': (
+        'Ok bây giờ giọng nói chắc là tốt rồi đúng không Naota'
+    ),
+    'Naôta ơi': 'Naota ơi',
+    # Nhắc tới người khác tên Naôta: không phải gọi Naota.
+    'nhắn cho Naôta là mai họp': 'nhắn cho Naôta là mai họp',
+    # Câu không có tên nào.
+    'Em phải trả lời vâng': 'Em phải trả lời vâng',
+}
 
-class TenNaota(unittest.TestCase):
-    def test_cau_that_cua_nguoi_dung(self):
-        tv = nghe_sua.vocabulary({})
-        self.assertEqual(
-            nghe_sua.sua('Ok bây giờ giọng nói chắc là tốt rồi đúng không Naôta', tv),
-            'Ok bây giờ giọng nói chắc là tốt rồi đúng không Naota',
-        )
-        self.assertEqual(nghe_sua.sua('Naôta ơi', tv), 'Naota ơi')
-        # Người thứ ba và câu không có tên thì để yên.
-        self.assertEqual(nghe_sua.sua('nhắn cho Naôta là mai họp', tv), 'nhắn cho Naôta là mai họp')
-        self.assertEqual(nghe_sua.sua('Em phải trả lời vâng', tv), 'Em phải trả lời vâng')
+# Bản AI đề nghị viết lại mà Naota NHẬN: chỉ đổi cách nghe sai một tên riêng.
+VIET_LAI_NHAN = {
+    'mở trang mô đồ': 'mở trang Models',
+    'mở web kếch': 'mở Webcake',
+    'chạy quảng cáo trên phây búc': 'chạy quảng cáo trên Facebook',
+}
 
-    def test_websocket_sua_ten_truoc_khi_luu(self):
-        src = main_family_source()
-        i_sua = src.find('fixed = nghe_sua.sua(speech, vocabulary)')
-        i_luu = src.find(
+# Bản viết lại Naota phải BỎ, vì nó đổi nghĩa câu (người, ngày, kênh, phủ định, số tiền).
+VIET_LAI_BO = {
+    'Em phải trả lời vâng': 'Em phải trở thành Vân',
+    'nhắn khách mai họp': 'nhắn sếp mốt họp',
+    'gửi email cho khách': 'gửi Zalo cho khách',
+    'Đừng gửi tin cho khách': 'Gửi tin cho khách',
+    'chuyển 500 nghìn': 'chuyển 5 triệu',
+}
+
+
+class GoiTenNaotaQuaMic(unittest.TestCase):
+    def test_lop_sua_ten_chi_sua_khi_goi_naota(self):
+        tu_vung = nghe_sua.vocabulary({})
+        for nghe, mong in CAU_MIC.items():
+            with self.subTest(nghe=nghe):
+                self.assertEqual(nghe_sua.sua(nghe, tu_vung), mong)
+
+    def test_cua_websocket_sua_truoc_roi_moi_luu(self):
+        ma = main_family_source()
+        cho_sua = ma.find('fixed = nghe_sua.sua(speech, vocabulary)')
+        cho_luu = ma.find(
             'store.append_message(conv_sid, "user", user_message, client_msg_id=client_msg or None)'
         )
-        self.assertGreater(i_sua, 0, 'cửa WebSocket phải sửa tên nghe nhầm cho tin từ mic')
-        self.assertGreater(i_luu, i_sua, 'phải sửa trước khi lưu tin vào phiên')
-        self.assertIn('"raw": raw_speech', src, 'phải báo bong bóng kèm chữ thô, không âm thầm')
+        self.assertGreater(cho_sua, 0, 'tin từ mic phải qua lớp sửa tên ở cửa WebSocket')
+        self.assertGreater(cho_luu, cho_sua, 'sửa xong mới được lưu tin vào phiên')
+        self.assertIn('"raw": raw_speech', ma, 'bong bóng phải nhận cả chữ thô, không sửa ngầm')
 
-    def test_bo_nao_giong_hieu_theo_ngu_canh(self):
-        p = voice_brain.SYSTEM_PROMPT
-        self.assertIn('HIỂU CÂU THEO NGỮ CẢNH', p)
-        self.assertIn("không nói người dùng đã nói 'Nauta'", p)
+    def test_bo_nao_giong_doc_cau_theo_ngu_canh(self):
+        loi_dan = voice_brain.SYSTEM_PROMPT
+        self.assertIn('HIỂU CÂU THEO NGỮ CẢNH', loi_dan)
+        self.assertIn("không nói người dùng đã nói 'Nauta'", loi_dan)
         self.assertNotIn('NGUYÊN VĂN', voice_brain.GHI_CHU_TAT_LOC)
 
-    def test_bo_nao_chinh_duoc_dan_hieu_theo_ngu_canh(self):
+    def test_bo_nao_chinh_cung_duoc_dan(self):
         import channel_context
 
-        self.assertIn('SPEECH RECOGNITION', channel_context.build_channel_block('dashboard'))
+        khoi_kenh = channel_context.build_channel_block('dashboard')
+        self.assertIn('SPEECH RECOGNITION', khoi_kenh)
 
-    def test_rao_dien_giai(self):
-        nhan = [
-            ('mở trang mô đồ', 'mở trang Models'),
-            ('mở web kếch', 'mở Webcake'),
-            ('chạy quảng cáo trên phây búc', 'chạy quảng cáo trên Facebook'),
-        ]
-        bo = [
-            ('Em phải trả lời vâng', 'Em phải trở thành Vân'),
-            ('nhắn khách mai họp', 'nhắn sếp mốt họp'),
-            ('gửi email cho khách', 'gửi Zalo cho khách'),
-            ('Đừng gửi tin cho khách', 'Gửi tin cho khách'),
-            ('chuyển 500 nghìn', 'chuyển 5 triệu'),
-        ]
-        for o, p in nhan:
-            self.assertEqual(voice_brain.safe_transcript_rewrite(o, p), p, o)
-        for o, p in bo:
-            self.assertEqual(voice_brain.safe_transcript_rewrite(o, p), o, o)
+    def test_rao_chan_ban_viet_lai(self):
+        for goc, de_nghi in VIET_LAI_NHAN.items():
+            with self.subTest(nhan=goc):
+                self.assertEqual(voice_brain.safe_transcript_rewrite(goc, de_nghi), de_nghi)
+        for goc, de_nghi in VIET_LAI_BO.items():
+            with self.subTest(bo=goc):
+                self.assertEqual(voice_brain.safe_transcript_rewrite(goc, de_nghi), goc)
 
 
 if __name__ == '__main__':

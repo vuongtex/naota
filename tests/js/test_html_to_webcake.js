@@ -182,28 +182,28 @@ check(
   sampleSpec.theme.colors.ink === 'rgba(0,0,0,1)',
 );
 
-// A row of buttons, a kicker, and a 3 column grid holding four cards.
+// A kicker, a heading, two buttons side by side, and a 3 column grid holding four cards.
 const layoutItems = allItems(
   specOf(`<html><head><style>
-  body{background:#fff;color:#333}
-  .cta-row{display:flex;gap:14px}
-  .btn{background:#ff5500;color:#fff;padding:14px 28px;border-radius:8px}
-  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-  .card{background:#f7f7f7;border-radius:12px;padding:20px}
-  .kick{text-transform:uppercase;letter-spacing:.18em;font-size:13px}
-  h2{line-height:1.1}
+  h2{line-height:1.1;font-size:34px}
+  .eyebrow{letter-spacing:.2em;text-transform:uppercase;font-size:12px}
+  body{color:#222;background:#ffffff}
+  .grid3{gap:24px;display:grid;grid-template-columns:repeat(3,1fr)}
+  .tile{padding:18px;background:#eef2f5;border-radius:10px}
+  .actions{gap:12px;display:flex}
+  .cta{color:#fff;background:#0a7d4f;border-radius:6px;padding:12px 24px}
 </style></head><body>
   <section>
-    <p class="kick">van de</p>
-    <h2>Tieu de</h2>
-    <div class="cta-row"><a class="btn" href="https://a.vn">Mua ngay</a><a class="btn" href="https://b.vn">Xem them</a></div>
+    <p class="eyebrow">cau chuyen</p>
+    <h2>Mot tieu de lon</h2>
+    <div class="actions"><a class="cta" href="https://dang-ky.vn">Dang ky</a><a class="cta" href="https://tim-hieu.vn">Tim hieu</a></div>
   </section>
   <section>
-    <div class="g3">
-      <div class="card"><span class="ico">🧠</span><h3>Hoi xong la quen</h3><p>Mo ta mot</p></div>
-      <div class="card"><span class="ico">📊</span><h3>Khong biet so</h3><p>Mo ta hai</p></div>
-      <div class="card"><span class="ico">💸</span><h3>Ton them tien</h3><p>Mo ta ba</p></div>
-      <div class="card"><span class="ico">🔑</span><h3>The thu tu</h3><p>Mo ta bon</p></div>
+    <div class="grid3">
+      <div class="tile"><span class="ico">📌</span><h3>Ghi chu roi rac</h3><p>Dong mot</p></div>
+      <div class="tile"><span class="ico">📈</span><h3>So lieu mo ho</h3><p>Dong hai</p></div>
+      <div class="tile"><span class="ico">🧾</span><h3>Chi phi phat sinh</h3><p>Dong ba</p></div>
+      <div class="tile"><span class="ico">🎯</span><h3>Muc tieu cuoi</h3><p>Dong bon</p></div>
     </div>
   </section>
 </body></html>`),
@@ -214,7 +214,10 @@ check(
   'B13. both buttons sit in one row',
   hasItem(layoutItems, (it) => it.kind === 'row' && it.cols.length === 2),
 );
-check('B14. button keeps its real href', buttons[0].href === 'https://a.vn');
+check(
+  'B14. each button keeps its own real href, in order',
+  buttons.map((b) => b.href).join(' ') === 'https://dang-ky.vn https://tim-hieu.vn',
+);
 const cardRows = layoutItems.filter((it) => it.kind === 'cardsRow');
 const leftoverRow = layoutItems.find((it) => it.kind === 'row' && it.cols.length === 1);
 check(
@@ -226,12 +229,14 @@ check(
   !!leftoverRow && Math.abs(leftoverRow.cols[0].w - 1 / 3) < 0.02,
 );
 const firstCard = cardRows[0].cards[0];
-check('B16. card title is not mistaken for an icon', firstCard.title === 'Hoi xong la quen');
-check('B17. the emoji before the title becomes the card icon', firstCard.icon === '🧠');
-const kicker = layoutItems.find((it) => /VAN DE/.test(String(it.html || '')));
+check('B16. card title is not mistaken for an icon', firstCard.title === 'Ghi chu roi rac');
+check('B17. the emoji before the title becomes the card icon', firstCard.icon === '📌');
+const kicker = layoutItems.find((it) => /CAU CHUYEN/.test(String(it.html || '')));
 check('B18. text-transform:uppercase is baked into the text', !!kicker);
 check('B19. letter-spacing is carried into the spec', !!kicker && kicker.letterSpacing > 2);
-const subHeading = layoutItems.find((it) => it.kind === 'heading' && /Tieu de/.test(it.text || ''));
+const subHeading = layoutItems.find(
+  (it) => it.kind === 'heading' && /Mot tieu de lon/.test(it.text || ''),
+);
 check(
   'B20. heading line-height is carried into the spec',
   !!subHeading && subHeading.lineHeight === 1.1,

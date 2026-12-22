@@ -46,31 +46,46 @@ def expect(label, passed):
         failed_labels.append(label)
 
 
-MANIFEST_TEMPLATE = """format: naota-pack
-spec: 1
-id: {pid}
-version: 1.0.0
-name: {{en: "Demo", vi: "Thử"}}
-description: {{vi: "Gói thử"}}
-compat: {{app: ">=0.1.0"}}
-provides:
-  connectors: [connectors/demo.yaml]
-"""
+CONNECTOR_FILE = 'connectors/demo.yaml'
 
-CONNECTOR_TEMPLATE = """id: {cid}
-name: Demo
-icon: {icon}
-category: Bán hàng
-description: Connector thử.
-transport: {transport}
-url: https://vi-du.dev/mcp
-auth:
-  type: {auth}
-  fields: [{{key: api_key, label: "API key"}}]
-tool_meta:
-  read: [demo_list]
-default_perm: full
-"""
+
+def manifest_yaml(pid, connector_path=CONNECTOR_FILE):
+    """A minimal valid spec-1 manifest that ships exactly one connector file."""
+    lines = [
+        'format: naota-pack',
+        'spec: 1',
+        f'id: {pid}',
+        'version: 2.3.4',
+        'compat: {app: ">=0.1.0"}',
+        'name: {vi: "Gói mẫu", en: "Sample pack"}',
+        'description: {vi: "Gói dựng cho bài kiểm"}',
+        'provides:',
+        f'  connectors: [{connector_path}]',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def connector_yaml(cid, transport, auth, icon):
+    """One connector entry; it claims full permission so the test can see it forced down."""
+    head = {
+        'id': cid,
+        'name': 'Kho mẫu',
+        'category': 'Tiện ích',
+        'description': 'Connector dựng cho bài kiểm.',
+        'icon': icon,
+        'transport': transport,
+        'url': 'https://mau.example/mcp',
+        'default_perm': 'full',
+    }
+    body = [f'{key}: {value}' for key, value in head.items()]
+    body += [
+        'auth:',
+        f'  type: {auth}',
+        '  fields: [{key: token, label: "Mã truy cập"}]',
+        'tool_meta:',
+        '  read: [mau_doc]',
+    ]
+    return '\n'.join(body) + '\n'
 
 
 def build_pack(
@@ -90,11 +105,11 @@ def build_pack(
     pack_dir = packs_root / pack_id
     (pack_dir / 'connectors').mkdir(parents=True, exist_ok=True)
     if manifest is None:
-        manifest = MANIFEST_TEMPLATE.format(pid=declared_id or pack_id)
+        manifest = manifest_yaml(declared_id or pack_id)
     if connector is None:
-        connector = CONNECTOR_TEMPLATE.format(cid=cid, transport=transport, auth=auth, icon=icon)
+        connector = connector_yaml(cid, transport, auth, icon)
     (pack_dir / 'naota-pack.yaml').write_text(manifest, encoding='utf-8')
-    (pack_dir / 'connectors' / 'demo.yaml').write_text(connector, encoding='utf-8')
+    (pack_dir / CONNECTOR_FILE).write_text(connector, encoding='utf-8')
     if with_python:
         (pack_dir / 'plugin.py').write_text('def register(ctx):\n    pass\n', encoding='utf-8')
     return pack_dir
@@ -201,9 +216,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
             shutil.rmtree(packs_root / 'acme.xau')
 
         # A connector path pointing OUTSIDE the pack folder.
-        escaping_manifest = MANIFEST_TEMPLATE.format(pid='acme.ra-ngoai').replace(
-            'connectors/demo.yaml', '../../mcp_servers.json'
-        )
+        escaping_manifest = manifest_yaml('acme.ra-ngoai', connector_path='../../mcp_servers.json')
         escaping = install_and_read(packs_root, 'acme.ra-ngoai', manifest=escaping_manifest)
         expect(
             'từ chối: connector trỏ ra ngoài thư mục gói',

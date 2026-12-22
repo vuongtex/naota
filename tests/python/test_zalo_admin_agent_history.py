@@ -16,6 +16,7 @@ trên chat." This file pins the behaviour through the real Zalo admin functions 
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -28,10 +29,8 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = (
     'testserver'  # the TestClient host, as in test_workflow_runs_api.py
 )
 
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import main  # noqa: E402
 import chatbot_runtime  # noqa: E402

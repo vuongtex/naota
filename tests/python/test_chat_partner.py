@@ -26,10 +26,8 @@ import tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-partner-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime as rt  # noqa: E402
 import chatbot_store  # noqa: E402

@@ -332,15 +332,17 @@ def check_router():
 class ScriptedEngine:
     """Engine stub that yields a fixed list of events and counts how often it was queried."""
 
+    unavailable = False
+
     def __init__(self, events, provider=None):
         self.events = events
         self.ran = 0
-        self.session_id = None
+        self.reset_session()
         if provider:
             self.provider = provider
 
     def is_available(self):
-        return True
+        return not self.unavailable
 
     def reset_session(self):
         self.session_id = None

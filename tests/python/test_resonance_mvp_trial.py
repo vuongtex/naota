@@ -108,19 +108,20 @@ def method_of(prompt):
 class Engine:
     """Answers from a (method, case) -> text table; the text "ERROR" simulates an engine failure."""
 
+    max_wall_s = None
+
     def __init__(self, table, on_query=None):
-        self.table = table
-        self.on_query = on_query
+        self.table, self.on_query = table, on_query
         self.prompts = []
-        self.max_wall_s = None
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
         self.prompts.append(prompt)
-        if self.on_query:
-            self.on_query(prompt)
+        hook = self.on_query
+        if hook is not None:
+            hook(prompt)
         case = case_of(prompt)
         scripted = self.table.get((method_of(prompt), case), '')
         if scripted == 'ERROR':

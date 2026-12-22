@@ -9,6 +9,7 @@ turn on Cộng hưởng, issue a key) go to a stand-in that just records each ca
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import collections
 import json
 import os
 import tempfile
@@ -89,17 +90,21 @@ class ScriptedEngines:
     """Replays queued answers per (agent, role); an answer may be an async function of the request."""
 
     def __init__(self):
-        self.script = {}
-        self.calls = []
+        self.queued = collections.defaultdict(collections.deque)  # (agent, role) -> answers
+        self.calls = []  # every request any engine was given, in order
 
     def say(self, agent, role, *answers):
-        self.script.setdefault((agent, role), []).extend(answers)
+        self.queued[agent, role].extend(answers)
+
+    def next_answer(self, agent_key, role):
+        # Nothing queued for this pair: the agent simply reports the step done.
+        pending = self.queued.get((agent_key, role))
+        return pending.popleft() if pending else f'{agent_key} {role} xong'
 
     def engine_for(self, team, agent_key, role):
         async def answer_turn(req):
             self.calls.append(req)
-            waiting = self.script.get((agent_key, role)) or []
-            answer = waiting.pop(0) if waiting else f'{agent_key} {role} xong'
+            answer = self.next_answer(agent_key, role)
             if callable(answer):
                 answer = await answer(req)
             return {'text': answer}

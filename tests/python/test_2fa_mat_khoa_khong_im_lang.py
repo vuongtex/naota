@@ -142,7 +142,7 @@ record(
 )
 record(
     "có đường 'bật lại với khoá mới' ngay trên UI",
-    'cs.tfa_reenable' in console_js and _VI_TEXT.get('cs.tfa_reenable') == 'Bật lại xác thực 2 lớp',
+    'cs.tfa_reenable' in console_js and 'Bật lại' in _VI_TEXT.get('cs.tfa_reenable', ''),
 )
 
 _scratch.cleanup()

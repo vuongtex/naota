@@ -16,12 +16,17 @@ import unittest
 from improvement_store import _hash, _json
 import test_improvement_native_observation as G
 
-try:
-    trace_checks = importlib.import_module('improvement_native_trace_checks')
-except ModuleNotFoundError as error:
-    if error.name != 'improvement_native_trace_checks':
+def _optional_module(name):
+    """Import `name`, or return None when that module itself is absent (a broken import still raises)."""
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as missing:
+        if missing.name == name:
+            return None
         raise
-    trace_checks = None
+
+
+trace_checks = _optional_module('improvement_native_trace_checks')
 
 PURPOSES = ('adapter_version', 'auth_status', 'sdk_version', 'query')
 TOOLS = ['mcp__fixture__fixture_read', 'mcp__skill__skill_asset_read']
@@ -456,12 +461,14 @@ def _native_read_events(tool, args, observation, response):
 class TrialFourConsumerTests(unittest.TestCase):
     def records(self):
         from test_improvement_trial_checks import TrialChecksTests
-        from improvement_sandbox import _effective_hash, trial_system_prompt
-        from improvement_read_outcome_broker import PinnedReadOutcomeBroker
-        from improvement_read_outcome_proof import correlate_read_outcomes
 
+        # Start from the trial-checks fixture, then lift its manifest and request to version 4.
         record = TrialChecksTests()
         record.setUp()
+        from improvement_read_outcome_broker import PinnedReadOutcomeBroker
+        from improvement_read_outcome_proof import correlate_read_outcomes
+        from improvement_sandbox import _effective_hash, trial_system_prompt
+
         manifest, request, workspace = record.manifest, record.request, record.workspace
         view = {'view_id': 'view-a', 'view_hash': 'a' * 64, 'binding_hash': 'b' * 64}
         manifest.update(version=4, effective_view=view)

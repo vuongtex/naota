@@ -278,11 +278,16 @@ class InertEngine:
         await checkpoint('sdk')
         client = profile.create_client(options)
         transport = client._custom_transport
-        try:
+
+        async def open_and_send():
+            # Connect, let the profile arm itself, then hand the prompt over after the input gate.
             await transport.connect()
             await profile.before_query()
             await checkpoint('input')
             await transport.write(_frame(prompt))
+
+        try:
+            await open_and_send()
             await checkpoint('receive')
             sid = '11111111-1111-4111-8111-111111111111'
             for event in profile.observe(
@@ -508,15 +513,15 @@ class QualificationQueryTests(unittest.IsolatedAsyncioTestCase):
         # qualification. The full installed closure is checked by its own root gate,
         # and containment here comes from cmd.exe alone.
         site_packages = Path(sysconfig.get_path('purelib'))
-        self.guardian['imports'] = dict(site_packages=str(site_packages), files={})
-        self.policy['bootstrap']['imports'] = self.guardian['imports']
+        bootstrap_imports = dict(site_packages=str(site_packages), files={})
+        # One shared object: the guardian manifest and the trial bootstrap must not drift apart.
+        self.guardian['imports'] = self.policy['bootstrap']['imports'] = bootstrap_imports
         # Every candidate scan hands back copies of these exact manifests.
         self.candidate['manifests'].update(guardian=self.guardian, trial=self.policy['bootstrap'])
         self.session.cleanup()
         from improvement_claude import profile_hash
 
-        self.config['profile_hash'] = profile_hash()
-        self.static['profile_hash'] = self.config['profile_hash']
+        self.config['profile_hash'] = self.static['profile_hash'] = profile_hash()
         reviewed_key = (
             sys.platform,
             *(self.config[field] for field in _PIN_FIELDS),
@@ -727,9 +732,8 @@ class QualificationQueryTests(unittest.IsolatedAsyncioTestCase):
 
         result = await self.execute()
         self.assertEqual(result.domain, 'qualification')
-        self.assertIs(result.supported, False)
-        self.assertIs(result.account_ready, False)
-        self.assertIs(result.business_proof, False)
+        for flag in ('supported', 'account_ready', 'business_proof'):
+            self.assertIs(getattr(result, flag), False, flag)
         self.assertFalse(hasattr(result, 'capability_hash'))
         session.close()
         cold_assets, cold_principal = session.open_forensic(

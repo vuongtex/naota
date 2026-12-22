@@ -20,23 +20,31 @@ os.environ['NAOTA_STATE_DIR'] = _STATE
 
 import resonance_store as RS  # noqa: E402
 
-_fails = []
+_fails: list[str] = []
 
 
 def check(name, cond, info=None):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or info is None else f'  ({info})'))
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    _fails.append(name)
+    print('FAIL ' + name + ('' if info is None else f'  ({info})'))
 
 
 def raises(exc, fn):
+    """True chỉ khi fn() ném đúng loại exc; ném loại khác hay không ném đều là False."""
+    caught = None
     try:
         fn()
-    except exc:
-        return True
-    except Exception as e:  # noqa: BLE001
-        print(f'     (ném sai loại: {type(e).__name__}: {e})')
+    except BaseException as err:  # noqa: BLE001
+        caught = err
+    if caught is None:
         return False
+    if isinstance(caught, exc):
+        return True
+    if not isinstance(caught, Exception):
+        raise caught
+    print(f'     (ném sai loại: {type(caught).__name__}: {caught})')
     return False
 
 

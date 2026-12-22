@@ -54,7 +54,7 @@ const h = LUI.partHtml(view, {});
 check(
   'tiêu đề Hạn mức tự chạy và hạn mức hôm nay',
   h.includes(vi['lessons.title']) &&
-    vi['lessons.title'] === 'Hạn mức tự chạy' &&
+    vi['teams.limits.agent_daily_calls'].includes(vi['lessons.title']) &&
     h.includes(
       vi['lessons.budget_line']
         .replace('{used}', '2')

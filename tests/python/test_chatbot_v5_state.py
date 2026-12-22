@@ -16,6 +16,7 @@ Pins the server side of the new Chatbot page:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -26,10 +27,8 @@ os.environ['NAOTA_STATE_DIR'] = _STATE
 os.environ['NAOTA_SESSIONS_DB'] = str(Path(_STATE) / 'sessions.db')
 os.environ['BRAINS_DIR'] = str(Path(_STATE) / 'brains')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402

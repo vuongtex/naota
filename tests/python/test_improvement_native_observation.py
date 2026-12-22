@@ -14,7 +14,8 @@ import unittest
 from pathlib import Path
 
 # server/ alone is enough: the observation grammar has to import with no application setup.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
+SERVER_DIR = Path(__file__).resolve().parents[2] / 'server'
+sys.path.insert(0, str(SERVER_DIR))
 
 
 def load_codec():

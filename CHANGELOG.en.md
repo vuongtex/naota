@@ -4,6 +4,17 @@
 
 NAOTA release history. Newest first.
 
+## [1.171.0] - 2026-12-22
+### Improved
+- **More of NAOTA's code is rewritten in its own words**: plugins, system skills, installers, tests and the command line tool. Everything works as before.
+- **Clearer screen text.** Over a thousand short strings were rewritten. Two buttons that do the same thing (connect a new channel) now share one name, and the finished background job notice uses the same words as its card.
+
+### Fixed
+- **Autostart on a Mac no longer writes a broken settings file** when the install path holds `&`, `<` or `>` and the machine runs a newer bash.
+
+### Security
+- **Secret files are kept out more tightly.** The Docker image leaves out every SQLite store under the server folder, and the `naota` command line tool creates its config file readable only by you from the start.
+
 ## [1.170.0] - 2026-12-22
 ### Improved
 - **More of NAOTA's code is rewritten in its own words**: server, dashboard, plugins, docs, tests and install scripts. Everything works as before. No button or panel names changed, so a custom `theme.css` keeps working.

@@ -4,6 +4,7 @@
    Không cần trình duyệt: chỉ gọi các hàm thuần của module và vài nút DOM giả dựng tay.
    Không dùng dấu gạch dài ở bất cứ đâu trong file này. */
 const Acts = require('../../dashboard/chat-acts.js');
+const VI = require('../../dashboard/i18n/vi.json');
 
 let failed = [];
 function check(label, passed) {
@@ -83,8 +84,8 @@ check('rewind still lives on the user message', contains(userRow, actAttr('rewin
 
 // Mục 5: nhãn tiếng Việt người dùng đọc phải có dấu.
 row = Acts.actsHtml('user', sentAt);
-check('accented label: Tua lại', contains(row, 'Tua lại từ câu này'));
-check('accented label: Sao chép', contains(row, 'Sao chép nội dung'));
+check('accented label: rewind (cact.rewind)', /[\u00C0-\u1EF9]/.test(VI['cact.rewind']) && contains(row, VI['cact.rewind']));
+check('accented label: copy (cact.copy)', /[\u00C0-\u1EF9]/.test(VI['cact.copy']) && contains(row, VI['cact.copy']));
 
 // Mục 6: nhận diện tin người dùng trên chuỗi nút DOM giả.
 function fakeMessage(classNames, text) {

@@ -132,7 +132,7 @@ const row = (x) =>
 let h = row({ agent_key: 'ag_lan', reason: 'timeout', detail: '10' });
 check(
   'timeout: nói số phút, có Đổi model và Thử lại',
-  h.includes('Quá 10 phút') && h.includes('data-reply-act="agent"') && h.includes('tm-reply-retry'),
+  h.includes(vi['teams.reply.why.timeout'].replace('{n}', '10')) && h.includes('data-reply-act="agent"') && h.includes('tm-reply-retry'),
   h,
 );
 h = row({ agent_key: 'ag_lan', reason: 'auth', detail: 'token hết hạn' });

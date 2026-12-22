@@ -1,12 +1,19 @@
-name: Việc chạy nền
-name_en: "Background jobs"
 slug: naota-job
+name: Việc chạy nền
+name_en: Background jobs
 version: 1.0.0
-description: Theo dõi lệnh chạy ngầm engine bỏ lại (render, build, tải về). Dặn trước "xong thì làm tiếp gì", xem việc đang chạy, dừng một việc. Xong là Naota tự báo về đúng khung chat và tự làm tiếp.
-description_en: "Tracks background commands an engine leaves running (render, build, download). Say in advance \"when it's done, do this next\", see running jobs, stop one. When it finishes Naota reports back to the right chat and carries on by itself."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
+enabled: true
 tools:
   - naota_job
 hooks: []
+description: >-
+  Trông các lệnh mà engine để chạy ngầm (render, build, tải file). Có thể dặn trước "chạy xong thì
+  làm tiếp việc này", xem việc nào còn đang chạy, hoặc dừng một việc. Khi lệnh xong, Naota báo về
+  đúng khung chat đã giao rồi tự làm phần tiếp theo.
+description_en: >-
+  Keeps watch over commands an engine left running in the background (render, build, download).
+  You can say ahead of time "once it finishes, do this", check what is still running, or stop a
+  job. When a command ends Naota reports to the chat that started it and goes on with the next
+  step itself.

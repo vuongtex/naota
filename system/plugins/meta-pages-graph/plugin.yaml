@@ -1,12 +1,10 @@
 slug: meta-pages-graph
 name: Facebook Trang (Graph API)
-name_en: "Facebook Pages (Graph API)"
-author: Naota (bundled)
+name_en: Facebook Pages (Graph API)
 version: 1.1.0
-enabled: true
+author: Naota (bundled)
 min_mode: full
-description: Làm việc với Fanpage Facebook qua Graph API. Phần chỉ đọc gồm danh sách Trang, bài đã đăng, bình luận, bài hẹn giờ và số liệu của Trang hay từng bài. Phần cần toàn quyền gồm đăng bài, ảnh, album (đăng ngay hoặc hẹn giờ), đăng video, sửa chữ bài, xoá bài và trả lời bình luận. Trang lấy từ thẻ Facebook Messenger ở trang Kết nối, hoặc từ kết nối "Facebook Trang" trong Kho khi đã cài.
-description_en: "Works with Facebook Pages over the Graph API. Read-only: the list of Pages, published posts, comments, scheduled posts and insights for a Page or a single post. Full access: publish posts, photos and albums (now or at a set time), publish videos, edit a post's text, delete posts and reply to comments. Pages come from the Facebook Messenger card on the Connections page, or from the store's Facebook Pages connection once installed."
+enabled: true
 tools:
   - fb_pages_list
   - fb_page_posts
@@ -21,3 +19,15 @@ tools:
   - fb_page_delete
   - fb_page_reply
 hooks: []
+description: >-
+  Quản lý Fanpage Facebook bằng Graph API. Ở mức chỉ đọc: xem danh sách Trang, bài đã lên, bình
+  luận, bài đang hẹn giờ, số liệu của cả Trang hay một bài. Ở mức toàn quyền: đăng bài chữ, ảnh,
+  album (ngay hoặc hẹn giờ), đăng video, sửa chữ của bài, xoá bài, trả lời bình luận. Danh sách
+  Trang lấy từ thẻ Facebook Messenger ở trang Kết nối, hoặc từ kết nối "Facebook Trang" của Kho
+  nếu đã cài.
+description_en: >-
+  Runs Facebook Pages through the Graph API. At read-only level: list Pages, published posts,
+  comments, scheduled posts and numbers for a whole Page or one post. At full access: publish text
+  posts, photos and albums (right away or scheduled), publish videos, change a post's text, delete
+  posts and answer comments. Pages are taken from the Facebook Messenger card on the Connections
+  page, or from the store's "Facebook Pages" connection if installed.

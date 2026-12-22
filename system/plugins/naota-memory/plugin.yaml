@@ -1,11 +1,18 @@
 slug: naota-memory
 name: Trí nhớ qua chat
-name_en: "Memory from chat"
-description: Cho Naota xem, sửa, quên ghi nhớ của brain, bật tắt việc lưu ghi nhớ mới, sửa hồ sơ chung và thu hồi bài học của trợ lý khi người dùng nhắn. Thay cho các danh sách trí nhớ và bài học từng nằm ở cột Cài đặt. Chỉ phiên của chủ thấy tool này.
-description_en: "Lets Naota list, edit and forget the brain's memories, switch new memories on or off, edit the shared profile and revoke an assistant's lessons when the person asks in chat. Replaces the memory and lesson lists that used to sit in the settings column. Only the owner's own sessions see this tool."
-tools:
-  - naota_memory
+name_en: Memory from chat
+version: 1.0.0
+author: Naota (bundled)
 min_mode: safe
 enabled: true
-author: Naota (bundled)
-version: "1.0.0"
+tools:
+  - naota_memory
+description: >-
+  Khi người dùng nhắn, Naota xem, sửa hoặc xoá ghi nhớ của brain, bật hay tắt việc ghi nhớ mới,
+  sửa hồ sơ chung và rút lại bài học của một trợ lý. Đây là chỗ thay cho mấy danh sách trí nhớ,
+  bài học trước kia nằm trong cột Cài đặt. Tool này chỉ có trong phiên của chủ.
+description_en: >-
+  When the person asks in chat, Naota lists, edits or forgets the brain's memories, turns saving
+  of new memories on or off, edits the shared profile and takes back an assistant's lessons. It
+  replaces the memory and lesson lists that once lived in the settings column. The tool exists
+  only in the owner's sessions.

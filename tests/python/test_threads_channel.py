@@ -27,6 +27,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import contextlib
 import os
 import sys
 import tempfile
@@ -35,10 +36,8 @@ from urllib.parse import parse_qs, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-threads-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import httpx  # noqa: E402
 

@@ -1,12 +1,18 @@
 slug: naota-reply-policy
 name: Bộ phán xử của bot nhóm
-name_en: "Group bot reply judge"
-description: Cho Naota đọc số liệu bộ phán xử (bot nói hay im trong nhóm, vì sao, bị chấm sai ở đâu) và chỉnh nó khi chủ nhờ, rồi hoàn lại được. Chỉ phiên của chủ thấy hai tool này, bot chăm khách không bao giờ thấy.
-description_en: "Lets Naota read the reply judge's numbers (when a group bot spoke or stayed silent, why, where it was marked wrong) and tune it when the owner asks, with undo. Only the owner's own sessions see these two tools; customer-facing bots never do."
+name_en: Group bot reply judge
+version: 1.0.0
+author: Naota (bundled)
+min_mode: readonly
+enabled: true
 tools:
   - naota_reply_policy
   - naota_reply_policy_tune
-min_mode: readonly
-enabled: true
-author: Naota (bundled)
-version: "1.0.0"
+description: >-
+  Cho Naota đọc số liệu của bộ phán xử (bot trong nhóm đã nói hay im, vì sao, chấm sai ở chỗ nào)
+  và chỉnh lại nó khi chủ nhờ, chỉnh rồi vẫn hoàn lại được. Hai tool này chỉ có trong phiên của
+  chủ, bot tiếp khách không bao giờ thấy.
+description_en: >-
+  Lets Naota read the reply judge's numbers (whether a group bot spoke or kept quiet, why, and
+  where it was judged wrong) and adjust it when the owner asks, with a way back. Both tools exist
+  only in the owner's sessions; bots that talk to customers never get them.

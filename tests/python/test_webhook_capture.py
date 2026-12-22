@@ -147,7 +147,7 @@ def check_real_capture():
     staff_id = 'abafe6f1-1708-4eda-896a-e180520504e5'  # an invented staff account id
     masked = wt.mask_payload(
         {
-            'id': 739,
+            'id': 1206,
             'creator': {'id': staff_id},
             'editor_id': staff_id,
             'assigning_seller_id': staff_id,
@@ -158,7 +158,7 @@ def check_real_capture():
     check(
         'masked view: a staff account id (creator, editor, seller) is hidden, the order id still shows',
         not any(piece in json.dumps(masked) for piece in ('abafe6f', '4eda', '896a'))
-        and masked['id'] == 739,
+        and masked['id'] == 1206,
         masked,
     )
     fixture_text = REAL_ORDER_FIXTURE.read_text(encoding='utf-8')
@@ -250,7 +250,7 @@ async def check_prompt_gets_whole_order():
     order_prompt = next((text for text in prompts if '"event_type"' in text), '')
     check(
         'prompt: a four-item POSCake order reaches the AI whole (order id, total, every item, no cut)',
-        '"id": 739' in order_prompt
+        f'"id": {order["id"]}' in order_prompt
         and '"total_price"' in order_prompt
         and order_prompt.count('"variation_info"') == 4
         and 'đã cắt' not in order_prompt,

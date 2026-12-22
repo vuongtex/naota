@@ -50,19 +50,24 @@ def expect(label, passed, detail=''):
         failed.append(label)
 
 
-HELP_TEXT = """Usage: grok [OPTIONS] [COMMAND]
-  -p, --single <PROMPT>          Direct prompt
-      --prompt-file <PATH>       Read prompt from file
-  -m, --model <MODEL>            Model
-  -r, --resume <ID>              Resume session
-      --output-format <FORMAT>   plain | json | streaming-json
-      --permission-mode <MODE>   bypassPermissions | defaultMode
-      --allow <RULE>
-      --deny <RULE>
-      --max-turns <N>
-      --no-auto-update
-      --device-auth
-"""
+# The flags a current `grok --help` lists. Only the flag names matter to grok_cli (it looks them
+# up as substrings), so the descriptions are kept clear of words it also probes for.
+_GROK_FLAGS = (
+    ('-p, --single <PROMPT>', 'Run one prompt and exit'),
+    ('    --prompt-file <PATH>', 'Take the prompt from a file'),
+    ('-m, --model <MODEL>', 'Which model answers'),
+    ('-r, --resume <ID>', 'Continue an earlier session'),
+    ('    --output-format <FORMAT>', 'plain | json | streaming-json'),
+    ('    --permission-mode <MODE>', 'bypassPermissions | defaultMode'),
+    ('    --allow <RULE>', ''),
+    ('    --deny <RULE>', ''),
+    ('    --max-turns <N>', ''),
+    ('    --no-auto-update', ''),
+    ('    --device-auth', ''),
+)
+HELP_TEXT = 'Usage: grok [OPTIONS] [COMMAND]\n' + ''.join(
+    f'  {flag:<30} {about}'.rstrip() + '\n' for flag, about in _GROK_FLAGS
+)
 EXEC_BITS = stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH
 
 

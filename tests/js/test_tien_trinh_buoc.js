@@ -478,7 +478,7 @@ check(
 );
 check(
   'thinking + tool: summary counts tools only',
-  S.tomTat(mix).nhan === 'Đã chạy 1 bước',
+  S.tomTat(mix).nhan === require('../../dashboard/i18n/vi.json')['app.steps_done'].replace('{n}', '1'),
   S.tomTat(mix).nhan,
 );
 // Drawing: running with only thinking says so; the thought wraps in the opened list.

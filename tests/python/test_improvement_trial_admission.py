@@ -105,14 +105,17 @@ class AdmissionTests(unittest.TestCase):
         )
         self.admission = A.TrialAdmission(self.host)
         self.verified = {'supported': True, 'reason': None, 'capability_hash': 'c' * 64}
+        # Other suites stop `verify_patch` themselves, so it stays an attribute.
         self.verify_patch = patch.object(ClaudeTrialAdapter, 'verify', return_value=self.verified)
-        self.verify = self.verify_patch.start()
         self.addCleanup(self.verify_patch.stop)
+        self.verify = self.verify_patch.start()
 
     # Public fixture helpers, called from other suites as well.
 
     def admit(self, **changes):
-        return self.admission.admit(self.owner, {**self.public, **changes})
+        request = dict(self.public)
+        request.update(changes)
+        return self.admission.admit(self.owner, request)
 
     def count(self, table):
         return self.f.count(table)

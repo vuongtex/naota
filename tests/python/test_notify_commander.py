@@ -16,6 +16,7 @@ Spec: naota-core-chi-huy-thong-bao sections 3 to 6. No network, no model.
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
@@ -25,10 +26,8 @@ from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-notify-cmd-')
 os.environ['NAOTA_STATE_DIR'] = STATE
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import inbox  # noqa: E402
 import main  # noqa: E402
@@ -36,17 +35,16 @@ import mcp_hub  # noqa: E402
 import notify_policy as NP  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-fails = []
-
-
 def check(name, cond, extra=''):
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
-    )
-    if not cond:
-        fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    detail = f'  [{str(extra)[:300]}]' if extra else ''
+    print('FAIL ' + name + detail)
+    fails.append(name)
+
+
+fails = []  # labels of failed checks; a non-empty list makes the run exit 1
 
 
 if STATE not in str(NP.STORE):
@@ -65,26 +63,30 @@ KB = main._brain_key(str(BR))
 cfg = main.cfgmod.read_settings()
 cfg.setdefault('telegram', {}).update({'enabled': True, 'token': '123:abc', 'chat_id': '111'})
 main.cfgmod.write_settings(cfg)
-sent, pushes = [], []
+# Outbound traffic is captured, never sent: channel messages as (owner_chat, text), web pushes as args.
+sent = []
+pushes = []
 
 
-async def fake_channel(owner_chat, text, **kw):
+async def _capture_channel(owner_chat, text, **_kw):
     sent.append((owner_chat, text))
     return True, ''
 
 
-async def fake_push(*a, **k):
-    pushes.append(a)
+async def _capture_push(*args, **_kw):
+    pushes.append(args)
     return 0
 
 
-main._gui_qua_kenh = fake_channel
-main.webpush.gui_het = fake_push
+main.webpush.gui_het = _capture_push
+main._gui_qua_kenh = _capture_channel
 core = main.naota_core.default_session(main.get_store(), KB, same_brain=main._cung_brain)
 
 
 def items():
-    return {x['title']: x for x in inbox.danh_sach(300)}
+    """Inbox rows keyed by title (the latest 300 are plenty for this test)."""
+    rows = inbox.danh_sach(300)
+    return dict((row['title'], row) for row in rows)
 
 
 # ---- 1. the default: urgent only ----

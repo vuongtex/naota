@@ -9,16 +9,20 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
+_HERE = str(Path(__file__).parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 import _e2e_pilot_guard as G  # noqa: E402
-
-_fails = []
 
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
+    verdict = 'ok   ' if cond else 'FAIL '
+    print(verdict + name)
+    if verdict.startswith('FAIL'):
         _fails.append(name)
+
+
+_fails = []
 
 
 env = {

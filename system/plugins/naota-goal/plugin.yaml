@@ -1,11 +1,20 @@
-name: Mục tiêu (Hệ thống cộng hưởng)
-name_en: "Goals (Resonance)"
 slug: naota-goal
+name: Mục tiêu (Hệ thống cộng hưởng)
+name_en: Goals (Resonance)
 version: 1.0.0
-description: "Khi người dùng giao một việc phải theo đuổi tiếp sau lượt chat, bộ não dùng plugin này để lập mục tiêu lâu dài; khi người dùng nói thêm ý thì cập nhật mục tiêu đang mở. Host soát đề xuất theo tiêu chí SMART và lưu lại từng revision. Chỉ hiện ở brain đã bật Hệ thống cộng hưởng."
-description_en: "When the user hands over work that must carry on after the chat turn, the brain uses this plugin to set a lasting goal, and updates the open goal when the user adds more. The host checks each proposal against SMART and keeps every revision. Shown only in brains where Resonance is on."
 author: Naota (bundled)
-enabled: true
 min_mode: safe
-tools: [naota_goal, naota_submit_deliverable]
+enabled: true
+tools:
+  - naota_goal
+  - naota_submit_deliverable
 hooks: []
+description: >-
+  Khi người dùng giao một việc còn phải theo tiếp sau lượt chat này, bộ não dùng plugin để đặt một
+  mục tiêu dài hạn, và sửa mục tiêu đang mở khi người dùng bổ sung ý. Host chấm từng đề xuất theo
+  SMART và giữ lại mọi bản sửa. Plugin chỉ xuất hiện ở brain đã bật Hệ thống cộng hưởng.
+description_en: >-
+  When the user assigns work that has to continue after this chat turn, the brain uses the plugin
+  to set a long-running goal, and revises the open goal as the user adds detail. The host grades
+  each proposal against SMART and keeps every revision. It appears only in brains with Resonance
+  switched on.

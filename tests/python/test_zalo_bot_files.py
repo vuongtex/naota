@@ -31,7 +31,7 @@ import vision_input
 import zalo_attachments
 import zalo_bot as zb
 
-fails = []
+fails: list[str] = []
 
 
 def check(name, cond, extra=''):

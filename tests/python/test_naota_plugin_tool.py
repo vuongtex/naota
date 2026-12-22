@@ -1,9 +1,10 @@
-"""naota_plugin: Naota creates, reads and edits user plugins in place from chat.
+"""The naota_plugin tool: writing, reading, editing and removing user plugins from a chat.
 
     python tests/run.py naota_plugin_tool
 
-No network. Drives the tool through the same route every engine uses (plugins_host.plugin_tools),
-so the per-op permission levels are tested on the real call path.
+Offline. Every call goes through plugins_host.plugin_tools, the very path an engine takes, so the
+permission level of each op is checked where it is really enforced. The story runs in order: a
+plugin is created, switched on by the owner, edited, refused bad input, then deleted.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -14,408 +15,413 @@ import sys
 import tempfile
 from pathlib import Path
 
-os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ptool-')
-try:
+os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plugtool-state-')
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
-import plugins_host  # noqa: E402
+import mcp_hub  # noqa: E402
 import plugin_authoring  # noqa: E402
+import plugins_host  # noqa: E402
 
-fails = []
-
-
-def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
-    if not cond:
-        fails.append(name)
+failed = []
 
 
-VAULT = tempfile.mkdtemp(prefix='naota-ptool-vault-')
-GLOBAL = plugins_host.global_plugins_dir()
+def check(label, ok, detail=''):
+    print(('ok   ' if ok else 'FAIL ') + label + ('' if ok or not detail else f'  [{detail}]'))
+    if not ok:
+        failed.append(label)
 
 
-def call(mode, args):
-    _tools, route = plugins_host.plugin_tools(mode, VAULT)
+BRAIN = tempfile.mkdtemp(prefix='naota-plugtool-brain-')
+USER_DIR = plugins_host.global_plugins_dir()
+SLUG = 'vat-calc'
+HOME = USER_DIR / SLUG
+BACKUP = USER_DIR / plugin_authoring.STAGING / 'bak' / SLUG
+
+MANIFEST = '\n'.join(
+    [
+        'name: Tinh VAT',
+        f'slug: {SLUG}',
+        'version: 1.0.0',
+        'description: Tinh thue VAT 10 phan tram',
+        'author: Naota',
+        'enabled: true',
+        'min_mode: readonly',
+        'tools: [vat_calc]',
+        'hooks: []',
+        '',
+    ]
+)
+CODE = '\n'.join(
+    [
+        'def register(ctx):',
+        '    def handler(args, ctx):',
+        "        return str(round(float(args.get('amount') or 0) * 1.1, 2))",
+        "    ctx.register_tool(name='vat_calc', description='VAT', handler=handler, min_mode='readonly')",
+        '',
+    ]
+)
+BOTH = {'plugin.yaml': MANIFEST, 'plugin.py': CODE}
+
+
+def renamed_tool(new_name):
+    """The sample plugin with its single tool called something else."""
+    return {k: v.replace('vat_calc', new_name) for k, v in BOTH.items()}
+
+
+def raw(level, **args):
+    """Text answer of naota_plugin when called at the given permission level."""
+    route = plugins_host.plugin_tools(level, BRAIN)[1]
     return asyncio.run(route['naota_plugin']['call'](args))
 
 
-def jcall(mode, args):
-    out = call(mode, args)
+def parsed(level, **args):
+    text = raw(level, **args)
     try:
-        return json.loads(out)
+        return json.loads(text)
     except ValueError:
-        return {'_raw': out}
+        return {'_raw': text}
 
 
-def desc(slug):
-    return next((d for d in plugins_host.describe(VAULT) if d['slug'] == slug), None)
+def write(level='auto', **args):
+    return parsed(level, op='write', **args)
 
 
-YAML = (
-    'name: Tinh VAT\nslug: vat-calc\nversion: 1.0.0\ndescription: Tinh thue VAT 10 phan tram\n'
-    'author: Naota\nenabled: true\nmin_mode: readonly\ntools: [vat_calc]\nhooks: []\n'
-)
-PY = (
-    'def register(ctx):\n'
-    '    def handler(args, ctx):\n'
-    "        return str(round(float(args.get('amount') or 0) * 1.1, 2))\n"
-    "    ctx.register_tool(name='vat_calc', description='VAT', handler=handler, min_mode='readonly')\n"
-)
+def entry(slug):
+    for item in plugins_host.describe(BRAIN):
+        if item['slug'] == slug:
+            return item
+    return None
 
-# ---- 0. the tool exists, everywhere, owner only ----
-tools, route = plugins_host.plugin_tools('suggest', VAULT)
+
+def served(level='full'):
+    return {t['fn'] for t in plugins_host.plugin_tools(level, BRAIN)[0]}
+
+
+def code_on_disk():
+    return (HOME / 'plugin.py').read_text(encoding='utf-8')
+
+
+# == who can see the tool, and at which level ==
+listed, routes = plugins_host.plugin_tools('suggest', BRAIN)
+check('read-only level still lists naota_plugin', 'naota_plugin' in {t['fn'] for t in listed})
+meta = routes['naota_plugin']
 check(
-    'naota_plugin is listed even at the read-only level',
-    any(t['fn'] == 'naota_plugin' for t in tools),
+    'the route is marked as a write that needs safe',
+    (meta['effect'], meta['required_mode']) == ('write', 'safe'),
 )
-check(
-    'route metadata says it can write',
-    route['naota_plugin']['effect'] == 'write' and route['naota_plugin']['required_mode'] == 'safe',
-)
-import mcp_hub  # noqa: E402
+check('customer bots never get naota_plugin', 'naota_plugin' in mcp_hub.OWNER_ONLY_TOOLS)
 
-check(
-    'naota_plugin is owner-only (a customer bot never sees it)',
-    'naota_plugin' in mcp_hub.OWNER_ONLY_TOOLS,
-)
-
-# ---- 1. list/read work at every level; write/delete need safe ----
-for mode in ('suggest', 'auto', 'full'):
-    r = jcall(mode, {'op': 'list'})
-    check(f'list works in {mode}', 'user_plugins' in r, r)
-    ro = {x['slug'] for x in r.get('system_and_pack_plugins_read_only', [])}
+for level in ('suggest', 'auto', 'full'):
+    answer = parsed(level, op='list')
+    check(f'op=list answers at {level}', 'user_plugins' in answer, answer)
+    locked = {x['slug'] for x in answer.get('system_and_pack_plugins_read_only', [])}
     check(
-        f'list marks system plugins read-only in {mode}',
-        'datetime-vn' in ro and 'naota-plugin' in ro,
+        f'op=list at {level} shows system plugins as read-only',
+        {'datetime-vn', 'naota-plugin'} <= locked,
     )
 
-out = call(
-    'suggest', {'op': 'write', 'slug': 'vat-calc', 'files': {'plugin.yaml': YAML, 'plugin.py': PY}}
+text = raw('suggest', op='write', slug=SLUG, files=BOTH)
+check('suggest is too weak to write', text.startswith('ERROR') and not HOME.exists(), text)
+check('suggest is too weak to delete', raw('suggest', op='delete', slug=SLUG).startswith('ERROR'))
+text = raw('suggest', op='bogus')
+check('a misspelt op is held to the top level', text.startswith('ERROR') and 'safe' in text)
+
+# == first write: installed in the user folder and always off ==
+made = write(slug=SLUG, files=BOTH)
+check(
+    'first write succeeds and says created',
+    made.get('ok') is True and made.get('created') is True,
+    made,
 )
 check(
-    'suggest mode cannot write', out.startswith('ERROR') and not (GLOBAL / 'vat-calc').exists(), out
+    'it is placed in the global user folder',
+    Path(made.get('path', '')) == HOME and (HOME / 'plugin.py').is_file(),
 )
-out = call('suggest', {'op': 'delete', 'slug': 'vat-calc'})
-check('suggest mode cannot delete', out.startswith('ERROR'))
-out = call('suggest', {'op': 'bogus'})
+check('enabled: true in the manifest is overridden to off', made.get('enabled') is False)
+info = entry(SLUG)
 check(
-    'an unknown op needs the strongest level (no typo slips past the gate)',
-    'safe' in out and out.startswith('ERROR'),
+    'describe() lists it as a user plugin that is off and not loaded',
+    bool(info) and (info['source'], info['enabled'], info['loaded']) == ('user', False, False),
+    info,
+)
+check(
+    'the saved manifest reads enabled: false',
+    plugins_host._read_manifest(HOME)[0].get('enabled') is False,
+)
+check('the answer asks the owner to switch it on', bool(made.get('tell_owner')))
+check('an off plugin does not serve its tool', 'vat_calc' not in served())
+check(
+    'temporary staging folders never show up as plugins',
+    not any(x['slug'].startswith('.') for x in plugins_host.describe(BRAIN)),
 )
 
-# ---- 2. create installs OFF in the global dir, even when the yaml says enabled: true ----
-r = jcall(
-    'auto', {'op': 'write', 'slug': 'vat-calc', 'files': {'plugin.yaml': YAML, 'plugin.py': PY}}
-)
-check('create ok', r.get('ok') is True and r.get('created') is True, r)
+import main  # noqa: E402
+
+page = asyncio.run(main.plugins_list(brain=BRAIN))
 check(
-    'create lands in the global dir',
-    Path(r.get('path', '')) == GLOBAL / 'vat-calc'
-    and (GLOBAL / 'vat-calc' / 'plugin.py').is_file(),
+    'GET /plugins includes the new user plugin',
+    any((p['slug'], p['source']) == (SLUG, 'user') for p in page['plugins']),
 )
-check('create is OFF despite enabled: true in the yaml', r.get('enabled') is False)
-d = desc('vat-calc')
+plugin_authoring.rebuild_index(BRAIN)
+index_md = Path(BRAIN) / 'Naota' / 'index.md'
 check(
-    'describe() shows it as a user plugin, off',
-    d and d['source'] == 'user' and d['enabled'] is False and d['loaded'] is False,
-    d,
-)
-check(
-    'manifest on disk says enabled: false',
-    plugins_host._read_manifest(GLOBAL / 'vat-calc')[0].get('enabled') is False,
-)
-check('result tells the owner to turn it on', bool(r.get('tell_owner')))
-check(
-    'its tool is not served while off',
-    'vat_calc' not in {t['fn'] for t in plugins_host.plugin_tools('full', VAULT)[0]},
-)
-check(
-    'no staging leftovers are scanned as plugins',
-    all(not x['slug'].startswith('.') for x in plugins_host.describe(VAULT)),
+    'the operations index mentions it',
+    index_md.is_file() and SLUG in index_md.read_text(encoding='utf-8'),
 )
 
-import main  # noqa: E402  (GET /plugins and the operations index)
-
-lst = asyncio.run(main.plugins_list(brain=VAULT))
+# == reading ==
+got = parsed('suggest', op='read', slug=SLUG)
+files = got.get('files', {})
 check(
-    'GET /plugins lists it',
-    any(p['slug'] == 'vat-calc' and p['source'] == 'user' for p in lst['plugins']),
-)
-plugin_authoring.rebuild_index(VAULT)
-idx = Path(VAULT) / 'Naota' / 'index.md'
-check(
-    'operations index rebuilt with the plugin',
-    idx.is_file() and 'vat-calc' in idx.read_text(encoding='utf-8'),
-)
-
-# ---- 3. read ----
-r = jcall('suggest', {'op': 'read', 'slug': 'vat-calc'})
-check(
-    'read returns the files',
-    set(r.get('files', {})) == {'plugin.py', 'plugin.yaml'}
-    and 'def register' in r['files']['plugin.py'],
-    r,
-)
-out = call('suggest', {'op': 'read', 'slug': 'datetime-vn'})
-check('read refuses a system plugin', out.startswith('ERROR'))
-
-# ---- 4. owner enables it; a code update switches it OFF again ----
-check('owner enables it', plugins_host.set_enabled('vat-calc', True, VAULT)['ok'])
-check(
-    'served once on', 'vat_calc' in {t['fn'] for t in plugins_host.plugin_tools('full', VAULT)[0]}
-)
-r = jcall(
-    'auto', {'op': 'write', 'slug': 'vat-calc', 'files': {'README.md': '# VAT\nHow to use it.\n'}}
+    'op=read hands back both files',
+    set(files) == {'plugin.yaml', 'plugin.py'} and 'def register' in files.get('plugin.py', ''),
+    got,
 )
 check(
-    'docs-only update keeps it ON',
-    r.get('ok') and r.get('enabled') is True and desc('vat-calc')['enabled'],
-    r,
-)
-y2 = YAML.replace('Tinh thue VAT 10 phan tram', 'Tinh thue VAT (10%)')
-r = jcall('auto', {'op': 'write', 'slug': 'vat-calc', 'files': {'plugin.yaml': y2}})
-check(
-    'description-only yaml change keeps it ON',
-    r.get('enabled') is True and r.get('declarations_changed') is False,
-    r,
-)
-r = jcall(
-    'auto', {'op': 'write', 'slug': 'vat-calc', 'files': {'plugin.py': PY.replace('1.1', '1.08')}}
-)
-check(
-    'code update switches it OFF',
-    r.get('ok') and r.get('enabled') is False and r.get('switched_off') is True,
-    r,
-)
-check('code update OFF on disk', desc('vat-calc')['enabled'] is False)
-check(
-    'code update is really applied',
-    '1.08' in (GLOBAL / 'vat-calc' / 'plugin.py').read_text(encoding='utf-8'),
-)
-check(
-    'previous version kept as backup',
-    '1.1'
-    in (GLOBAL / plugin_authoring.STAGING / 'bak' / 'vat-calc' / 'plugin.py').read_text(
-        encoding='utf-8'
-    ),
-)
-check('README carried over', (GLOBAL / 'vat-calc' / 'README.md').is_file())
-plugins_host.set_enabled('vat-calc', True, VAULT)
-y3 = y2.replace('min_mode: readonly', 'min_mode: full')
-r = jcall('auto', {'op': 'write', 'slug': 'vat-calc', 'files': {'plugin.yaml': y3}})
-check(
-    'min_mode change switches it OFF',
-    r.get('enabled') is False and r.get('declarations_changed') is True,
-    r,
-)
-plugins_host.set_enabled('vat-calc', True, VAULT)
-r = jcall('auto', {'op': 'write', 'slug': 'vat-calc', 'remove': ['README.md']})
-check(
-    'removing a doc file keeps it ON',
-    r.get('ok') and r.get('enabled') is True and not (GLOBAL / 'vat-calc' / 'README.md').exists(),
-    r,
+    'op=read will not open a system plugin',
+    raw('suggest', op='read', slug='datetime-vn').startswith('ERROR'),
 )
 
-# ---- 5. refused inputs (nothing changes on disk) ----
-before = (GLOBAL / 'vat-calc' / 'plugin.py').read_text(encoding='utf-8')
+# == editing an enabled plugin: what keeps it on, what turns it off ==
+check('the owner can switch it on', plugins_host.set_enabled(SLUG, True, BRAIN)['ok'])
+check('once on, its tool is served', 'vat_calc' in served())
 
-
-def refused(label, files, slug='vat-calc', scope=None, extra=None):
-    args = {'op': 'write', 'slug': slug, 'files': files}
-    if scope:
-        args['scope'] = scope
-    args.update(extra or {})
-    out = call('full', args)
-    check(label, out.startswith('ERROR'), out)
-    return out
-
-
-refused("traversal '..' refused", {'../evil.py': 'x = 1\n'})
-refused('nested traversal refused', {'lib/../../evil.py': 'x = 1\n'})
-refused('absolute path refused', {'/etc/evil.py': 'x = 1\n'})
-refused('windows drive path refused', {'C:/evil.py': 'x = 1\n'})
-refused('backslash path refused', {'lib\\evil.py': 'x = 1\n'})
-refused('hidden file refused', {'.env.txt': 'x'})
-refused('bad extension refused', {'run.sh': 'rm -rf /\n'})
-refused('binary-ish extension refused', {'blob.so': 'x'})
-refused('oversize file refused', {'big.txt': 'a' * (plugin_authoring.MAX_FILE_BYTES + 1)})
-refused(
-    'oversize manifest refused',
-    {'plugin.yaml': YAML + '# ' + 'a' * plugin_authoring.MAX_MANIFEST_BYTES + '\n'},
-)
-refused('bad slug refused', {'plugin.yaml': YAML, 'plugin.py': PY}, slug='../x')
-refused('uppercase slug refused', {'plugin.yaml': YAML, 'plugin.py': PY}, slug='VatCalc')
-refused('system slug collision refused', {'plugin.yaml': YAML, 'plugin.py': PY}, slug='datetime-vn')
-refused(
-    'own system slug collision refused', {'plugin.yaml': YAML, 'plugin.py': PY}, slug='naota-plugin'
-)
-out = refused('syntax error refused', {'plugin.py': 'def register(ctx)\n    pass\n'})
-check('syntax error names file and line', 'plugin.py' in out and '1' in out, out)
+doc = write(slug=SLUG, files={'README.md': '# VAT\nHow to use it.\n'})
 check(
-    'syntax error leaves the old code untouched',
-    (GLOBAL / 'vat-calc' / 'plugin.py').read_text(encoding='utf-8') == before,
+    'adding a README leaves it on',
+    bool(doc.get('ok')) and doc.get('enabled') is True and entry(SLUG)['enabled'],
+    doc,
 )
-refused('syntax error in a helper module refused', {'helpers.py': 'x = = 1\n'})
-refused('create without plugin.py refused', {'plugin.yaml': YAML}, slug='half')
-refused(
-    'missing min_mode refused',
-    {'plugin.yaml': YAML.replace('min_mode: readonly\n', ''), 'plugin.py': PY},
-    slug='nomode',
+
+new_desc = MANIFEST.replace('Tinh thue VAT 10 phan tram', 'Tinh thue VAT (10%)')
+edit = write(slug=SLUG, files={'plugin.yaml': new_desc})
+check(
+    'changing only the description leaves it on',
+    edit.get('enabled') is True and edit.get('declarations_changed') is False,
+    edit,
 )
-refused(
-    'invalid min_mode refused',
-    {'plugin.yaml': YAML.replace('min_mode: readonly', 'min_mode: root'), 'plugin.py': PY},
+
+edit = write(slug=SLUG, files={'plugin.py': CODE.replace('1.1', '1.08')})
+check(
+    'new code switches it off',
+    bool(edit.get('ok')) and edit.get('enabled') is False and edit.get('switched_off') is True,
+    edit,
+)
+check('the off state is on disk too', entry(SLUG)['enabled'] is False)
+check('the new code is what got written', '1.08' in code_on_disk())
+check(
+    'the old code is kept in the backup folder',
+    '1.1' in (BACKUP / 'plugin.py').read_text(encoding='utf-8'),
+)
+check('the README survives a code edit', (HOME / 'README.md').is_file())
+
+plugins_host.set_enabled(SLUG, True, BRAIN)
+stricter = new_desc.replace('min_mode: readonly', 'min_mode: full')
+edit = write(slug=SLUG, files={'plugin.yaml': stricter})
+check(
+    'raising min_mode switches it off',
+    edit.get('enabled') is False and edit.get('declarations_changed') is True,
+    edit,
+)
+
+plugins_host.set_enabled(SLUG, True, BRAIN)
+edit = write(slug=SLUG, remove=['README.md'])
+check(
+    'removing a doc file leaves it on',
+    bool(edit.get('ok')) and edit.get('enabled') is True and not (HOME / 'README.md').exists(),
+    edit,
+)
+
+# == input that must be turned away without touching disk ==
+untouched = code_on_disk()
+
+
+def must_refuse(label, files, slug=SLUG, **more):
+    text = raw('full', op='write', slug=slug, files=files, **more)
+    check(label, text.startswith('ERROR'), text)
+    return text
+
+
+bad_paths = [
+    ('a ../ path', '../evil.py'),
+    ('a ../ hidden deeper in the path', 'lib/../../evil.py'),
+    ('an absolute path', '/etc/evil.py'),
+    ('a drive letter', 'C:/evil.py'),
+    ('a backslash', 'lib\\evil.py'),
+]
+for what, name in bad_paths:
+    must_refuse(f'write refuses {what}', {name: 'x = 1\n'})
+must_refuse('write refuses a dot file', {'.env.txt': 'x'})
+must_refuse('write refuses a shell script', {'run.sh': 'rm -rf /\n'})
+must_refuse('write refuses a shared library name', {'blob.so': 'x'})
+too_big = 'a' * (plugin_authoring.MAX_FILE_BYTES + 1)
+must_refuse('write refuses a file over the size cap', {'big.txt': too_big})
+fat_manifest = MANIFEST + '# ' + 'a' * plugin_authoring.MAX_MANIFEST_BYTES + '\n'
+must_refuse('write refuses a manifest over its cap', {'plugin.yaml': fat_manifest})
+for what, slug in (
+    ('a slug that climbs folders', '../x'),
+    ('a slug with capitals', 'VatCalc'),
+    ('the slug of a system plugin', 'datetime-vn'),
+    ('the slug of naota-plugin itself', 'naota-plugin'),
+):
+    must_refuse(f'write refuses {what}', BOTH, slug=slug)
+
+answer = must_refuse(
+    'write refuses code that does not parse', {'plugin.py': 'def register(ctx)\n    pass\n'}
+)
+check('the parse error points at the file and line', 'plugin.py' in answer and '1' in answer, answer)
+check('after a parse error the working code is unchanged', code_on_disk() == untouched)
+must_refuse('write refuses a helper module that does not parse', {'helpers.py': 'x = = 1\n'})
+
+
+def variant(old, new):
+    return {'plugin.yaml': MANIFEST.replace(old, new), 'plugin.py': CODE}
+
+
+never_made = ['half', 'nomode', 'badmode', 'shadow1', 'shadow2', 'yamlbomb', 'scoped']
+must_refuse('a new plugin needs plugin.py', {'plugin.yaml': MANIFEST}, slug='half')
+must_refuse(
+    'a manifest must state min_mode', variant('min_mode: readonly\n', ''), slug='nomode'
+)
+must_refuse(
+    'min_mode must be a known level',
+    variant('min_mode: readonly', 'min_mode: root'),
     slug='badmode',
 )
-refused(
-    'tool name of the core refused',
-    {'plugin.yaml': YAML.replace('[vat_calc]', '[naota_read_file]'), 'plugin.py': PY},
+must_refuse(
+    'a plugin may not reuse a core tool name',
+    variant('[vat_calc]', '[naota_read_file]'),
     slug='shadow1',
 )
-refused(
-    'tool name of a system plugin refused',
-    {'plugin.yaml': YAML.replace('[vat_calc]', '[naota_task]'), 'plugin.py': PY},
+must_refuse(
+    'a plugin may not reuse a system plugin tool name',
+    variant('[vat_calc]', '[naota_task]'),
     slug='shadow2',
 )
-refused(
-    'unsafe yaml tag refused',
-    {'plugin.yaml': "!!python/object/apply:os.system ['true']\n", 'plugin.py': PY},
+must_refuse(
+    'python object tags in yaml are refused',
+    {'plugin.yaml': "!!python/object/apply:os.system ['true']\n", 'plugin.py': CODE},
     slug='yamlbomb',
 )
-refused('non-mapping yaml refused', {'plugin.yaml': '- a\n- b\n', 'plugin.py': PY}, slug='yamllist')
-refused('files must be a map', ['plugin.py'], slug='notamap')
-refused('non-text content refused', {'plugin.py': 42}, slug='nottext')
-refused('too many files refused', {f'f{i}.txt': 'x' for i in range(plugin_authoring.MAX_FILES + 1)})
-refused('bad scope refused', {'plugin.yaml': YAML, 'plugin.py': PY}, slug='scoped', scope='system')
-refused('cannot remove plugin.py', {}, extra={'remove': ['plugin.py']})
+must_refuse(
+    'a yaml list instead of a mapping is refused',
+    {'plugin.yaml': '- a\n- b\n', 'plugin.py': CODE},
+    slug='yamllist',
+)
+must_refuse('files given as a list are refused', ['plugin.py'], slug='notamap')
+must_refuse('a number as file content is refused', {'plugin.py': 42}, slug='nottext')
+crowd = {f'n{i}.txt': 'x' for i in range(plugin_authoring.MAX_FILES + 1)}
+must_refuse('more files than allowed are refused', crowd)
+must_refuse('an unknown scope is refused', BOTH, slug='scoped', scope='system')
+must_refuse('plugin.py cannot be removed', {}, remove=['plugin.py'])
 check(
-    'nothing half-written for refused creates',
-    not any(
-        (GLOBAL / s).exists()
-        for s in ('half', 'nomode', 'badmode', 'shadow1', 'shadow2', 'yamlbomb', 'scoped')
-    ),
+    'refused new plugins leave no folder behind',
+    not any((USER_DIR / s).exists() for s in never_made),
 )
 
-# symlinked plugin folder is never written through
-real = Path(tempfile.mkdtemp(prefix='naota-ptool-elsewhere-'))
-(real / 'plugin.py').write_text(PY, encoding='utf-8')
-(real / 'plugin.yaml').write_text(YAML, encoding='utf-8')
-link = GLOBAL / 'linked'
+outside = Path(tempfile.mkdtemp(prefix='naota-plugtool-outside-'))
+for name, body in BOTH.items():
+    (outside / name).write_text(body, encoding='utf-8')
 try:
-    os.symlink(real, link, target_is_directory=True)
-    out = refused('symlinked plugin folder refused', {'plugin.py': PY + '\n# x\n'}, slug='linked')
-    check(
-        'symlinked folder untouched', '# x' not in (real / 'plugin.py').read_text(encoding='utf-8')
-    )
+    os.symlink(outside, USER_DIR / 'linked', target_is_directory=True)
 except (OSError, NotImplementedError):
     print('skip symlink checks (no symlink support)')
+else:
+    must_refuse(
+        'a plugin folder that is a symlink is refused',
+        {'plugin.py': CODE + '\n# x\n'},
+        slug='linked',
+    )
+    check(
+        'the symlink target is not written',
+        '# x' not in (outside / 'plugin.py').read_text(encoding='utf-8'),
+    )
 
-# ---- 6. brain scope ----
-r = jcall(
-    'auto',
-    {
-        'op': 'write',
-        'slug': 'brain-only',
-        'scope': 'brain',
-        'files': {
-            'plugin.yaml': YAML.replace('vat_calc', 'brain_calc'),
-            'plugin.py': PY.replace('vat_calc', 'brain_calc'),
-        },
-    },
-)
+# == other ways to write ==
+made = write(slug='brain-only', scope='brain', files=renamed_tool('brain_calc'))
 check(
-    'brain scope lands in <vault>/plugins',
-    r.get('ok') and Path(r['path']) == Path(VAULT) / 'plugins' / 'brain-only',
-    r,
+    'scope=brain puts it under <brain>/plugins',
+    bool(made.get('ok')) and Path(made['path']) == Path(BRAIN) / 'plugins' / 'brain-only',
+    made,
 )
+info = entry('brain-only') or {}
 check(
-    'brain plugin is off and listed as vault',
-    (desc('brain-only') or {}).get('source') == 'vault' and desc('brain-only')['enabled'] is False,
-)
-
-r = jcall(
-    'auto',
-    {
-        'op': 'write',
-        'slug': 'as-text',
-        'files': json.dumps(
-            {
-                'plugin.yaml': YAML.replace('vat_calc', 'text_calc'),
-                'plugin.py': PY.replace('vat_calc', 'text_calc'),
-            }
-        ),
-    },
-)
-check('files sent as JSON text are accepted', r.get('ok') is True and r.get('enabled') is False, r)
-
-# ---- 7. warnings: manifest tools vs registered names ----
-r = jcall(
-    'auto',
-    {
-        'op': 'write',
-        'slug': 'mismatch',
-        'files': {'plugin.yaml': YAML.replace('[vat_calc]', '[other_tool]'), 'plugin.py': PY},
-    },
-)
-check(
-    'mismatched tool names saved with a warning',
-    r.get('ok') and any('other_tool' in w for w in r.get('warnings', [])),
-    r,
+    'a brain plugin is listed as vault and is off',
+    info.get('source') == 'vault' and info.get('enabled') is False,
 )
 
-# ---- 8. delete: only what this tool created, only when off ----
-plugins_host.set_enabled('vat-calc', True, VAULT)
-out = call('auto', {'op': 'delete', 'slug': 'vat-calc'})
-check('delete refuses a plugin that is ON', out.startswith('ERROR'), out)
-plugins_host.set_enabled('vat-calc', False, VAULT)
-r = jcall('auto', {'op': 'delete', 'slug': 'vat-calc'})
+made = write(slug='as-text', files=json.dumps(renamed_tool('text_calc')))
 check(
-    'delete removes an off plugin it created',
-    r.get('ok') and not (GLOBAL / 'vat-calc').exists() and desc('vat-calc') is None,
-    r,
+    'files may arrive as a JSON string',
+    made.get('ok') is True and made.get('enabled') is False,
+    made,
 )
-check(
-    'delete keeps a backup',
-    (GLOBAL / plugin_authoring.STAGING / 'bak' / 'vat-calc' / 'plugin.py').is_file(),
-)
-hand = GLOBAL / 'hand-made'
-hand.mkdir(parents=True)
-(hand / 'plugin.yaml').write_text(YAML.replace('vat_calc', 'hand_tool'), encoding='utf-8')
-(hand / 'plugin.py').write_text(PY.replace('vat_calc', 'hand_tool'), encoding='utf-8')
-plugins_host.set_enabled('hand-made', False, VAULT)
-out = call('auto', {'op': 'delete', 'slug': 'hand-made'})
-check('delete refuses a plugin the owner installed', out.startswith('ERROR') and hand.is_dir(), out)
-out = call('auto', {'op': 'delete', 'slug': 'datetime-vn'})
-check('delete refuses a system plugin', out.startswith('ERROR'))
 
-# ---- 9. hub: the owner's session has it, a bot does not ----
-_lazy_on = mcp_hub._lazy_on
+made = write(slug='mismatch', files=variant('[vat_calc]', '[other_tool]'))
+check(
+    'a manifest naming a tool the code never registers is saved with a warning',
+    bool(made.get('ok')) and any('other_tool' in w for w in made.get('warnings', [])),
+    made,
+)
+
+# == deleting ==
+plugins_host.set_enabled(SLUG, True, BRAIN)
+text = raw('auto', op='delete', slug=SLUG)
+check('an enabled plugin cannot be deleted', text.startswith('ERROR'), text)
+plugins_host.set_enabled(SLUG, False, BRAIN)
+gone = parsed('auto', op='delete', slug=SLUG)
+check(
+    'an off plugin made by the tool is deleted',
+    bool(gone.get('ok')) and not HOME.exists() and entry(SLUG) is None,
+    gone,
+)
+check('the deleted plugin is still in the backup folder', (BACKUP / 'plugin.py').is_file())
+
+by_hand = USER_DIR / 'hand-made'
+by_hand.mkdir(parents=True)
+for name, body in renamed_tool('hand_tool').items():
+    (by_hand / name).write_text(body, encoding='utf-8')
+plugins_host.set_enabled('hand-made', False, BRAIN)
+text = raw('auto', op='delete', slug='hand-made')
+check(
+    'a plugin the owner copied in by hand is not deleted',
+    text.startswith('ERROR') and by_hand.is_dir(),
+    text,
+)
+check(
+    'a system plugin is not deleted',
+    raw('auto', op='delete', slug='datetime-vn').startswith('ERROR'),
+)
+
+# == the hub: owner chat yes, bot no ==
+saved_lazy = mcp_hub._lazy_on
 mcp_hub._lazy_on = lambda n, chars: False
-_t, r_owner = asyncio.run(mcp_hub.discover_all('full', vault_root=VAULT, force_refresh=True))
-_t, r_bot = asyncio.run(
-    mcp_hub.discover_all('full', vault_root=VAULT, force_refresh=True, for_bot=True)
-)
-mcp_hub._lazy_on = _lazy_on
-check('hub serves naota_plugin to the owner', 'naota_plugin' in r_owner)
-check('hub hides naota_plugin from a bot', 'naota_plugin' not in r_bot)
+try:
+    owner_routes = asyncio.run(
+        mcp_hub.discover_all('full', vault_root=BRAIN, force_refresh=True)
+    )[1]
+    bot_routes = asyncio.run(
+        mcp_hub.discover_all('full', vault_root=BRAIN, force_refresh=True, for_bot=True)
+    )[1]
+finally:
+    mcp_hub._lazy_on = saved_lazy
+check('the owner session gets naota_plugin from the hub', 'naota_plugin' in owner_routes)
+check('a bot session does not', 'naota_plugin' not in bot_routes)
 
-# ---- 10. text rules ----
-for f in (
-    SERVER / 'plugin_authoring.py',
-    ROOT / 'system' / 'plugins' / 'naota-plugin' / 'plugin.py',
-    ROOT / 'system' / 'plugins' / 'naota-plugin' / 'plugin.yaml',
-):
-    t = f.read_text(encoding='utf-8')
-    check(f'no em/en dash in {f.name}', '\u2014' not in t and '\u2013' not in t)
-skill = (ROOT / '.claude' / 'skills' / 'naota-builder' / 'SKILL.md').read_text(encoding='utf-8')
+# == wording rules in the shipped files ==
+plugin_dir = ROOT / 'system' / 'plugins' / 'naota-plugin'
+for path in (SERVER / 'plugin_authoring.py', plugin_dir / 'plugin.py', plugin_dir / 'plugin.yaml'):
+    body = path.read_text(encoding='utf-8')
+    check(f'{path.name} has no em or en dash', not any(ch in body for ch in ('\u2014', '\u2013')))
+guide = (ROOT / '.claude' / 'skills' / 'naota-builder' / 'SKILL.md').read_text(encoding='utf-8')
 check(
-    'naota-builder teaches naota_plugin op=write', 'naota_plugin' in skill and 'op=write' in skill
+    'the naota-builder skill shows naota_plugin with op=write',
+    'naota_plugin' in guide and 'op=write' in guide,
 )
 
 print()
-if fails:
-    print(f'FAILED {len(fails)}: ' + '; '.join(fails))
+if failed:
+    print(f'FAILED {len(failed)}: ' + '; '.join(failed))
     sys.exit(1)
 print('PASS')

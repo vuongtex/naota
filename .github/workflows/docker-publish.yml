@@ -1,124 +1,112 @@
 name: Build & Publish Docker image (GHCR)
 
-# Đường ra của ảnh Docker chính thức: ghcr.io/vuongtex/naota. VPS và Hostinger Docker Manager
-# kéo ảnh dựng sẵn ở đây về chạy, không ai phải tự build.
+# Nơi ra đời của ảnh Docker chính thức ghcr.io/vuongtex/naota. VPS và Docker Manager của Hostinger
+# kéo thẳng ảnh này về chạy, không ai phải tự build.
 #
-# Điều cấm (anh Vương chốt 21/12/2026): số bản đã phát hành thì ảnh của nó không bao giờ bị thay.
-# Máy khách chỉ được lên mã mới khi chính khách bấm Cập nhật. Ngày trước, merge nào vào main cũng
-# đẩy đè :latest và cả tag số bản đang có, nên khách nào dựng lại container (Redeploy, compose up)
-# là ăn mã mới trong khi số bản vẫn y nguyên. Bây giờ workflow hỏi GHCR trước: số bản trong file
-# VERSION đã có ảnh thì dừng ở đó, không build, không đẩy. Merge không tăng VERSION thì không ảnh
-# nào đổi.
+# Luật cứng (anh Vương chốt 21/12/2026): một số bản đã phát hành thì ảnh của số bản đó đứng yên
+# mãi mãi. Máy khách chỉ nhận mã mới khi chính khách bấm Cập nhật. Trước đây merge nào vào main
+# cũng ghi đè :latest lẫn tag số bản hiện có, nên khách nào dựng lại container (Redeploy, compose
+# up) là chạy mã mới dưới cái số bản cũ. Giờ thì hỏi GHCR trước: số bản trong file VERSION đã có
+# ảnh rồi thì dừng, không build, không đẩy. Merge mà không tăng VERSION thì không ảnh nào bị đổi.
 on:
   push:
     branches: [main]
-    # Chỉ bỏ qua những file tài liệu không hề đi vào ảnh.
-    # CLAUDE.md không thuộc nhóm này: nó là system prompt được chép vào ảnh, sửa nó phải build lại.
-    paths-ignore:
-      - "README.md"
-      - "DEPLOY.md"
-      - ".learn/**"
+    # Chỉ bỏ qua tài liệu không hề vào ảnh. CLAUDE.md thì khác: nó là system prompt được chép vào
+    # ảnh, sửa nó là phải build lại, nên không có trong danh sách này.
+    paths-ignore: [ "README.md", "DEPLOY.md", ".learn/**" ]
   workflow_dispatch:
 
 jobs:
   build-and-push:
-    # Chạy tay chỉ có tác dụng trên main (bản vá bảo mật). Job này ghi tag :latest mà mọi máy
-    # Docker kéo về, nên không thể để ai đó bấm Run workflow trên một nhánh chưa duyệt rồi xuất
-    # bản ảnh của nhánh đó.
+    # Bấm chạy tay chỉ có tác dụng trên main (bản vá bảo mật). Job này ghi :latest, tag mà mọi
+    # máy Docker kéo về, nên không thể để một nhánh chưa ai duyệt được đem ra xuất bản bằng nút
+    # Run workflow.
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Lấy mã
+        uses: actions/checkout@v4
 
-      # GHCR chỉ nhận tên ảnh chữ thường. Số bản đọc từ file VERSION, bỏ mọi khoảng trắng.
+      # Tên ảnh trên GHCR phải viết thường. Số bản lấy từ file VERSION, bỏ hết khoảng trắng.
       - name: Tên ảnh và số bản
         run: |
-          kho="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
-          so_ban="$(tr -d '[:space:]' < VERSION)"
-          printf 'IMAGE=ghcr.io/%s\nAPP_VERSION=%s\n' "$kho" "$so_ban" >> "$GITHUB_ENV"
+          {
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "APP_VERSION=$(tr -d '[:space:]' < VERSION)"
+          } >> "$GITHUB_ENV"
 
       - name: Đăng nhập GHCR
         uses: docker/login-action@v3
         with:
+          password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Chỗ giữ điều cấm ở đầu file. GHCR đã có tag của số bản này thì PUBLISH=false và mọi bước
-      # phía sau tự đứng yên: :latest và tag số bản vẫn trỏ vào ảnh cũ. File VERSION rỗng thì
-      # dừng hẳn với lỗi, vì không có số bản thì không biết đâu là bản đã phát hành.
+      # Đây là chỗ giữ luật cứng ở đầu file. GHCR đã có tag của số bản này thì PUBLISH=false, mọi
+      # bước sau tự bỏ qua, :latest và tag số bản vẫn trỏ vào ảnh cũ. VERSION rỗng thì dừng hẳn với
+      # lỗi: không có số bản thì không thể biết bản nào đã phát hành.
       - name: Chỉ xuất bản khi có số bản mới
-        shell: bash
         run: |
-          if [ -z "$APP_VERSION" ]; then
-            echo "File VERSION rỗng, không xác định được số bản." >&2
-            exit 1
-          fi
-          da_co_anh() { docker buildx imagetools inspect "$IMAGE:$APP_VERSION" > /dev/null 2>&1; }
-          if da_co_anh; then
-            echo "PUBLISH=false" >> "$GITHUB_ENV"
-            echo "Bản $APP_VERSION đã nằm trên GHCR: giữ nguyên ảnh cũ, máy khách không bị đổi gì." >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$APP_VERSION" ] || { echo "File VERSION rỗng, không xác định được số bản." >&2; exit 1; }
+          if docker buildx imagetools inspect "$IMAGE:$APP_VERSION" > /dev/null 2>&1; then
+            phat_hanh=false
+            ghi_chu="Bản $APP_VERSION đã nằm trên GHCR: giữ nguyên ảnh cũ, máy khách không bị đổi gì."
           else
-            echo "PUBLISH=true" >> "$GITHUB_ENV"
-            echo "Bản mới $APP_VERSION: build và xuất bản." >> "$GITHUB_STEP_SUMMARY"
+            phat_hanh=true
+            ghi_chu="Bản mới $APP_VERSION: build và xuất bản."
           fi
+          echo "PUBLISH=$phat_hanh" >> "$GITHUB_ENV"
+          echo "$ghi_chu" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: docker/setup-buildx-action@v3
+      - name: Buildx
         if: env.PUBLISH == 'true'
+        uses: docker/setup-buildx-action@v3
 
-      - uses: actions/setup-node@v4
+      - name: Node 22 (để hỏi npm)
         if: env.PUBLISH == 'true'
-        with:
-          node-version: '22'
+        uses: actions/setup-node@v4
+        with: { node-version: '22' }
 
-      # Dockerfile cài hai CLI theo số bản truyền vào qua build-arg. Truyền chữ @latest cố định thì
-      # khoá cache gha không bao giờ đổi, lớp npm cũ được dùng lại mãi và ảnh mới vẫn mang CLI cũ
-      # (đã có lần model mới như Sonnet 5.5 không tới được VPS vì chuyện này). Nên hỏi npm số bản
-      # thật rồi truyền vào: CLI có bản mới là khoá cache đổi và lớp đó được cài lại.
-      - name: Hỏi npm số bản Codex CLI mới nhất
+      # Dockerfile cài Codex CLI và Claude Code theo số bản truyền vào bằng build-arg. Nếu chỉ
+      # truyền chữ "latest" thì khoá cache gha không bao giờ đổi: lớp npm cũ được dùng lại mãi, ảnh
+      # mới vẫn mang CLI cũ (đã từng có model mới, Sonnet 5.5, không tới được VPS vì vậy). Nên hỏi
+      # npm số bản thật: CLI ra bản mới là khoá cache đổi theo và lớp đó được cài lại.
+      - name: Hỏi npm số bản mới nhất của Codex CLI và Claude Code
         if: env.PUBLISH == 'true'
-        shell: bash
         run: |
-          mau='^[0-9]+\.[0-9]+\.[0-9]+$'
-          ban="$(npm view @openai/codex@latest version)"
-          if ! [[ $ban =~ $mau ]]; then
-            echo "npm trả về số bản Codex CLI không hợp lệ: '$ban'" >&2
-            exit 1
-          fi
-          printf 'CODEX_CLI_VERSION=%s\n' "$ban" >> "$GITHUB_ENV"
-          printf 'Codex CLI: %s\n' "$ban" >> "$GITHUB_STEP_SUMMARY"
+          ghi_so_ban() {
+            local bien="$1" ten="$2" so="$3"
+            if [[ ! $so =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "npm trả về số bản $ten không hợp lệ: '$so'" >&2
+              exit 1
+            fi
+            echo "$bien=$so" >> "$GITHUB_ENV"
+            echo "$ten: $so" >> "$GITHUB_STEP_SUMMARY"
+          }
+          ghi_so_ban CODEX_CLI_VERSION "Codex CLI" "$(npm view @openai/codex@latest version)"
+          ghi_so_ban CLAUDE_CLI_VERSION "Claude Code" "$(npm view @anthropic-ai/claude-code@latest version)"
 
-      - name: Hỏi npm số bản Claude Code mới nhất
-        if: env.PUBLISH == 'true'
-        shell: bash
-        run: |
-          mau='^[0-9]+\.[0-9]+\.[0-9]+$'
-          ban="$(npm view @anthropic-ai/claude-code@latest version)"
-          if ! [[ $ban =~ $mau ]]; then
-            echo "npm trả về số bản Claude Code không hợp lệ: '$ban'" >&2
-            exit 1
-          fi
-          printf 'CLAUDE_CLI_VERSION=%s\n' "$ban" >> "$GITHUB_ENV"
-          printf 'Claude Code: %s\n' "$ban" >> "$GITHUB_STEP_SUMMARY"
-
-      # NAOTA_IMAGE_SOURCE là dấu của ảnh chính thức: Dockerfile đưa nó vào biến môi trường của
-      # container, nhờ đó app biết mình đang chạy từ ảnh nào.
+      # NAOTA_IMAGE_SOURCE đánh dấu ảnh chính thức: Dockerfile chuyển nó thành biến môi trường của
+      # container, nhờ vậy app biết mình đang chạy từ ảnh nào.
       - name: Build và đẩy ảnh
         if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
         with:
-          context: .
-          push: true
           build-args: |
-            CODEX_CLI_VERSION=${{ env.CODEX_CLI_VERSION }}
-            CLAUDE_CLI_VERSION=${{ env.CLAUDE_CLI_VERSION }}
             NAOTA_IMAGE_SOURCE=${{ env.IMAGE }}
-          tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ env.IMAGE }}:${{ env.APP_VERSION }}
+            CLAUDE_CLI_VERSION=${{ env.CLAUDE_CLI_VERSION }}
+            CODEX_CLI_VERSION=${{ env.CODEX_CLI_VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.APP_VERSION }}
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest

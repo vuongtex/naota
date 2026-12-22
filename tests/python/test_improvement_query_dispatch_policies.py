@@ -11,9 +11,11 @@ import unittest
 from improvement_query_dispatch import validate_query_dispatch
 
 
-CLI = r'C:\Trusted Tools\claude.exe'
-CWD = r'D:\Trial Workspace\owned'
-PROMPT = 'Owner rule\nCafé "quoted" \\tail'
+# Paths with spaces and a prompt with a newline, quotes, a backslash and non-ASCII text:
+# every value the command line has to carry without mangling.
+CLI = r'C:\Naota Bin\agent cli\claude.exe'
+CWD = r'D:\Thu Nghiem\vung lam viec'
+PROMPT = 'Luật của chủ\nBánh mì "trong ngoặc" \\cuối'
 SAMPLE = 'mcp__fixture__fixture_read'
 ABILITY = 'mcp__skill__skill_asset_read'
 

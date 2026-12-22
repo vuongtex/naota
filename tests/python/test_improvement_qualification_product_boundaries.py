@@ -25,10 +25,12 @@ import test_improvement_qualification_operation_binding as fixture
 
 
 class QualificationProductBoundaryTests(unittest.TestCase):
+    # Same owner, brain and staged association as the operation-binding suite.
     setUp = fixture.QualificationOperationBindingTests.setUp
+    EXPERIMENT = 'association-experiment'
 
     def experiment(self):
-        return self.plans.records.get(self.owner, 'association-experiment')
+        return self.plans.records.get(self.owner, self.EXPERIMENT)
 
     def count(self, table):
         with closing(self.store._conn()) as conn:

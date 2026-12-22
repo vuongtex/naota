@@ -1,11 +1,16 @@
 slug: naota-core-name
 name: Tên và phong cách của Naota Core
-name_en: "Naota Core's name and style"
-description: Cho người dùng đặt tên riêng và phong cách nói chuyện cho Naota Core của brain này, ngay trong chat. Tên hiện trên trang Cộng sự. Chỉ phiên của chủ thấy tool này.
-description_en: "Lets the person give this brain's Naota Core its own name and way of talking, right in chat. The name shows on the Partners page. Only the owner's own sessions see this tool."
-tools:
-  - naota_core_name
+name_en: Naota Core's name and style
+version: 1.0.0
+author: Naota (bundled)
 min_mode: safe
 enabled: true
-author: Naota (bundled)
-version: "1.0.0"
+tools:
+  - naota_core_name
+description: >-
+  Ngay trong chat, cho người dùng đặt cho Naota Core của brain này một cái tên riêng và một giọng
+  nói chuyện riêng. Tên mới hiện ở trang Cộng sự. Tool này chỉ có trong phiên của chủ.
+description_en: >-
+  From chat, lets the person give this brain's Naota Core a name of its own and its own manner of
+  speaking. The new name appears on the Partners page. The tool exists only in the owner's
+  sessions.

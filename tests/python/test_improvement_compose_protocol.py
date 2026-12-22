@@ -276,22 +276,30 @@ class ComposeProtocolTests(unittest.TestCase):
             self.protocol.parse_compose_output(duplicate_key_text, self.data)
 
     def test_input_is_bounded_two_distinct_angles_exact_hashes_and_observation_groups(self):
-        projection_edits = [
-            lambda d: d['candidates'].append(copy.deepcopy(d['candidates'][0])),
-            lambda d: d['candidates'][1]['patch'].update(angle='execution'),
-            lambda d: d['candidates'][0].update(content_hash='e' * 64),
-            lambda d: d['baseline'].update(hash='e' * 64),
-            lambda d: d['baseline']['layout'].update(editable_start=0),
-            lambda d: d['tuning'][1].update(observations=[]),
-            lambda d: d['tuning'][1]['observations'][0]['ref'].update(kind='holdout'),
-            lambda d: d.update(round=2),
-            lambda d: d['candidates'][0].update(qualification_pass=True),
+        foreign_hash = 'e' * 64
+        # (where in the projection, fields forced there): each one alone must be refused.
+        forced_fields = [
+            (('candidates', 1, 'patch'), {'angle': 'execution'}),  # both angles now the same
+            (('candidates', 0), {'content_hash': foreign_hash}),
+            (('baseline',), {'hash': foreign_hash}),
+            (('baseline', 'layout'), {'editable_start': 0}),
+            (('tuning', 1), {'observations': []}),
+            (('tuning', 1, 'observations', 0, 'ref'), {'kind': 'holdout'}),
+            ((), {'round': 2}),
+            (('candidates', 0), {'qualification_pass': True}),
         ]
         refused = []
-        for edit in projection_edits:
+        for path, fields in forced_fields:
             edited = copy.deepcopy(self.data)
-            edit(edited)
+            node = edited
+            for step in path:
+                node = node[step]
+            node.update(fields)
             refused.append(edited)
+        # A third candidate (a copy of the first) breaks the two-candidate bound.
+        three_candidates = copy.deepcopy(self.data)
+        three_candidates['candidates'].append(copy.deepcopy(three_candidates['candidates'][0]))
+        refused.append(three_candidates)
         for candidate in refused:
             with self.subTest(variant=candidate), self.assertRaises((ValueError, PermissionError)):
                 self.protocol.render_compose_input(candidate)

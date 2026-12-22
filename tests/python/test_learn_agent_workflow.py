@@ -374,17 +374,25 @@ def test_update_writes_the_legacy_file_without_splitting(tmp_path):
     assert _first_task(brain, 'Naota/workflows') == 'Viết thẳng từ {{input}}'
 
 
-OWNER_AGENT = """---
-type: agent
-name: Vai chủ tự đặt tên
-slug: viet-email
-role: vai cũ
-skills: [ky-nang-cu]
-model: opus
-updated: 2026-01-01
----
-prompt cũ
-"""
+def _agent_md(name, role, body, **more_fields):
+    """An agent file the way the owner left it: frontmatter (slug always AGENT_SLUG), then body."""
+    fields = {'type': 'agent', 'name': name, 'slug': AGENT_SLUG, 'role': role, **more_fields}
+    header = ''.join(f'{key}: {value}\n' for key, value in fields.items())
+    return f'---\n{header}---\n{body}'
+
+
+OWNER_NAME = 'Bé Na lễ tân'
+OWNER_ROLE = 'nhận đặt lịch spa'
+OWNER_SKILL = 'dat-lich-cu'
+OWNER_BODY = 'lời dặn gốc của chủ'
+OWNER_AGENT = _agent_md(
+    OWNER_NAME,
+    OWNER_ROLE,
+    OWNER_BODY + '\n',
+    skills=f'[{OWNER_SKILL}]',
+    model='sonnet',
+    updated='2026-02-03',
+)
 
 
 def test_update_agent_keeps_owner_model_and_name(tmp_path):
@@ -400,11 +408,11 @@ def test_update_agent_keeps_owner_model_and_name(tmp_path):
     report = brain.promote({'agents': [tighten]})
     assert report['agents_updated'] == [AGENT_SLUG] and report['agents'] == [], report
     header, body = _fm(brain.agent_file())
-    assert header['name'] == 'Vai chủ tự đặt tên', 'the name the owner chose is kept'
-    assert header['model'] == 'opus', 'the model the owner picked for the agent is kept'
-    assert header['role'] == 'vai cũ', 'the role text is the owner text too'
-    assert 'prompt cũ' in body and '- Viết tối đa 5 câu.' in body
-    assert header['skills'] == ['ky-nang-cu'], 'empty skills on update means untouched, not cleared'
+    assert header['name'] == OWNER_NAME, 'the name the owner chose is kept'
+    assert header['model'] == 'sonnet', 'the model the owner picked for the agent is kept'
+    assert header['role'] == OWNER_ROLE, 'the role text is the owner text too'
+    assert OWNER_BODY in body and '- Viết tối đa 5 câu.' in body
+    assert header['skills'] == [OWNER_SKILL], 'empty skills on update means untouched, not cleared'
     assert HISTORY_HEADING in body and 'dài dòng' in body
 
 
@@ -422,17 +430,14 @@ def test_two_agent_edits_keep_the_earlier_trace(tmp_path):
 
 # ---- Incident: an owner rule ("no markdown on Zalo") vanished after a few rounds ----
 
-ZALO_AGENT = """---
-type: agent
-name: Chăm khách Zalo
-slug: viet-email
-role: Trả lời khách trên Zalo
----
-Bạn là nhân viên chăm khách.
-
-## Điều cấm
-- Nhắn tin Zalo thì KHÔNG dùng markdown (Zalo hiện nguyên dấu sao).
-"""
+ZALO_RULES_HEADING = '## Việc không làm'
+ZALO_AGENT = _agent_md(
+    'Lễ tân Zalo',
+    'Nhắn khách đặt lịch trên Zalo',
+    'Bạn là lễ tân của tiệm.\n\n'
+    f'{ZALO_RULES_HEADING}\n'
+    '- Tin Zalo KHÔNG dùng markdown, vì Zalo hiện nguyên dấu sao.\n',
+)
 
 
 def test_update_with_new_body_is_blocked_and_zalo_rule_survives(tmp_path):
@@ -442,7 +447,7 @@ def test_update_with_new_body_is_blocked_and_zalo_rule_survives(tmp_path):
     _write(brain.agent_file(), ZALO_AGENT)
     rewrite = _agent_update(
         'Chủ muốn trả lời ngắn hơn',
-        body='Bạn là nhân viên chăm khách.\n1. Trả lời ngắn gọn, có **in đậm** giá.',
+        body='Bạn là lễ tân của tiệm.\n1. Báo giá thật gọn, có **in đậm** giá.',
     )
     report = brain.promote({'agents': [rewrite]})
     assert report['agents_updated'] == [], report
@@ -459,7 +464,7 @@ def test_zalo_rule_survives_many_learning_rounds(tmp_path):
         report = brain.promote({'agents': [tip]})
         assert report['agents_updated'] == [AGENT_SLUG], report
     _, body = _fm(brain.agent_file())
-    assert 'KHÔNG dùng markdown' in body and '## Điều cấm' in body
+    assert 'KHÔNG dùng markdown' in body and ZALO_RULES_HEADING in body
     assert (
         'Mẹo trả lời số 24.' in body and 'Mẹo trả lời số 0.' not in body
     ), 'the learned additions section is capped; the owner part is not'
@@ -516,34 +521,42 @@ def test_append_history_leaves_owner_text_alone(tmp_path):
 # numbered rules, `###` blocks and paragraphs the owner appended at the end of the file were
 # dropped on the next learning round; the guard skipped exactly that region and never noticed.
 
-AGENT_WITH_RULES_BELOW_HISTORY = """---
-type: agent
-name: Trợ lý Zalo
-slug: viet-email
-role: Trả lời phụ huynh trên Zalo
----
-Bạn là trợ lý lớp học.
-21. Mốc hẹn và câu xác nhận theo mẫu đã duyệt.
-
-## Bổ sung (tự học)
-- Đọc hết các tin liền nhau rồi trả một lần.
-
-## Lịch sử (tự học)
-- [2026-10-14] Huấn luyện lại giọng nhắn Zalo.
-
-22. THÔNG BÁO SAU BUỔI HỌC: ảnh bảng điểm cả lớp gửi vào nhóm phụ huynh.
-### TIN NGOÀI VIỆC LỚP CỦA HỌC SINH
-Học sinh kể chuyện riêng thì vẫn đáp một câu ngắn; dấu hiệu tự hại thì báo thầy ngay.
-- Không bỏ lửng tin nào của học sinh.
-TIN XÁC NHẬN NGẮN: "Dạ vâng ạ" là đủ, không mở thêm câu hỏi.
-"""
-
+OLD_HISTORY_LINE = '- [2026-10-14] Chỉnh lại giọng nhắn Zalo.'
+OWNER_BULLET_UNDER_SUBHEADING = '- Không để tin nào của khách chưa trả lời.'
+# Owner text of every shape after the history section: a numbered rule, a ### block, a plain
+# paragraph, a "- " bullet under that block and an all-caps label line.
+OWNER_TAIL = (
+    '8. NHẮC LỊCH HÔM TRƯỚC: gửi giờ hẹn và địa chỉ tiệm vào tin riêng của khách.',
+    '### KHÁCH HỎI NGOÀI DỊCH VỤ',
+    'Khách hỏi chuyện khác thì vẫn đáp một câu ngắn; khách than đau sau liệu trình thì báo chủ ngay.',
+    OWNER_BULLET_UNDER_SUBHEADING,
+    'TIN CẢM ƠN NGẮN: "Dạ em cảm ơn chị" là đủ, không hỏi thêm.',
+)
+AGENT_WITH_RULES_BELOW_HISTORY = _agent_md(
+    'Lễ tân spa',
+    'Nhắn khách của tiệm trên Zalo',
+    '\n'.join(
+        [
+            'Bạn là lễ tân tiệm spa.',
+            '7. Giờ hẹn và câu chốt lịch theo mẫu chủ đã duyệt.',
+            '',
+            '## Bổ sung (tự học)',
+            '- Gom các tin khách gửi liền nhau rồi trả một lần.',
+            '',
+            HISTORY_HEADING,
+            OLD_HISTORY_LINE,
+            '',
+            *OWNER_TAIL,
+            '',
+        ]
+    ),
+)
 OWNER_LINES_BELOW_HISTORY = (
-    '22. THÔNG BÁO SAU BUỔI HỌC',
-    '### TIN NGOÀI VIỆC LỚP CỦA HỌC SINH',
-    'dấu hiệu tự hại thì báo thầy ngay',
-    '- Không bỏ lửng tin nào của học sinh.',
-    'TIN XÁC NHẬN NGẮN',
+    '8. NHẮC LỊCH HÔM TRƯỚC',
+    '### KHÁCH HỎI NGOÀI DỊCH VỤ',
+    'báo chủ ngay',
+    OWNER_BULLET_UNDER_SUBHEADING,
+    'TIN CẢM ƠN NGẮN',
 )
 
 
@@ -561,7 +574,7 @@ def test_learning_keeps_owner_rules_below_history(tmp_path):
     _, body = _fm(brain.agent_file())
     for line in OWNER_LINES_BELOW_HISTORY:
         assert line in body, f'owner line lost: {line}'
-    assert 'Mẹo số 2.' in body and '- [2026-10-14] Huấn luyện lại' in body and 'vòng 2' in body
+    assert 'Mẹo số 2.' in body and OLD_HISTORY_LINE in body and 'vòng 2' in body
 
 
 def test_append_history_keeps_owner_paragraphs_after_section(tmp_path):
@@ -570,7 +583,7 @@ def test_append_history_keeps_owner_paragraphs_after_section(tmp_path):
         assert line in result, f'owner line lost: {line}'
     history = result.split(HISTORY_HEADING + '\n', 1)[1].split('\n\n', 1)[0].splitlines()
     assert history == [
-        '- [2026-10-14] Huấn luyện lại giọng nhắn Zalo.',
+        OLD_HISTORY_LINE,
         '- [2026-10-15] lý do',
     ], history
 
@@ -584,14 +597,13 @@ def test_guard_catches_the_old_deletion_style(tmp_path):
     old_style_write = (
         before.split(HISTORY_HEADING)[0]
         + HISTORY_HEADING
-        + '\n- [2026-10-14] Huấn luyện lại giọng nhắn Zalo.\n'
-        '- Không bỏ lửng tin nào của học sinh.\n- [2026-10-15] lý do'
+        + f'\n{OLD_HISTORY_LINE}\n{OWNER_BULLET_UNDER_SUBHEADING}\n- [2026-10-15] lý do'
     )
     missing = agent_rules.missing_owner_lines(before, old_style_write, learn_mod._AGENT_MANAGED)
-    assert any('THÔNG BÁO SAU BUỔI HỌC' in m for m in missing) and any(
-        'TIN XÁC NHẬN NGẮN' in m for m in missing
+    assert any('NHẮC LỊCH HÔM TRƯỚC' in m for m in missing) and any(
+        'TIN CẢM ƠN NGẮN' in m for m in missing
     ), missing
-    assert any('Không bỏ lửng' in m for m in missing), 'an owner bullet under ### is owner text too'
+    assert any('Không để tin nào' in m for m in missing), 'an owner bullet under ### is owner text too'
 
 
 def test_append_history_dedups_and_keeps_ten_lines(tmp_path):

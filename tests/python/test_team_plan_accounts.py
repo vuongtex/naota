@@ -13,6 +13,7 @@ engines); no model is called.
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
@@ -28,10 +29,8 @@ os.environ['HOME'] = str(_FAKE_HOME)
 os.environ['USERPROFILE'] = str(_FAKE_HOME)
 for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
     os.environ.pop(variable, None)
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import main  # noqa: E402
 import config as cfgmod  # noqa: E402
@@ -40,7 +39,7 @@ import plan_accounts as P  # noqa: E402
 import team_engine  # noqa: E402
 import team_runner as TR  # noqa: E402
 
-fails = []
+fails: list[str] = []
 CLAUDE = 'anthropic-cli'
 ACCOUNTS = ('main', 'acc_b')
 WEEKLY = "You've hit your weekly limit · resets 7am (Asia/Ho_Chi_Minh)"
@@ -96,20 +95,23 @@ def wake_all():
 class Engine:
     """Fake plan engine: `script[account id]` lists the events that account answers with."""
 
-    ran = []
+    ran: list = []  # account ids in the order their turns ran, shared by every instance
+    session_id = None  # never resumes: each turn starts a new thread
 
     def __init__(self, script):
         self.script = script
-        self.session_id = None
 
-    def is_available(self):
+    @staticmethod
+    def is_available():
         return True
 
     async def query(self, prompt):
         account = getattr(self, 'account_id', 'untouched')
         Engine.ran.append(account)
-        default = [{'type': 'final', 'content': f'Báo cáo quảng cáo, chạy trên {account}.'}]
-        for event in self.script.get(account, default):
+        events = self.script.get(account)
+        if events is None:
+            events = [{'type': 'final', 'content': f'Báo cáo quảng cáo, chạy trên {account}.'}]
+        for event in events:
             yield event
 
 

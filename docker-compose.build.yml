@@ -1,16 +1,22 @@
-# ============================================================================
-# NAOTA - BUILD TỪ SOURCE (thay vì pull image GHCR).
-#   docker compose -f docker-compose.build.yml up -d --build
-# Dùng khi: tự host registry riêng, fork sửa code, hoặc test image trước khi đẩy.
-# ============================================================================
+# Dựng ảnh NAOTA ngay trên máy này từ mã nguồn, không kéo ảnh có sẵn trên GHCR về.
+#
+# Lệnh chạy:   docker compose -f docker-compose.build.yml up -d --build
+#
+# Khi nào cần: bạn sửa mã trong bản fork của mình, tự giữ registry riêng, hoặc muốn chạy thử một
+# ảnh trước khi đẩy nó lên. Còn lại thì dùng docker-compose.yml, nhanh hơn vì khỏi dựng.
+#
+# Ảnh dựng xong mang luôn tên ghcr.io/vuongtex/naota:latest, nên volume và các lệnh quen thuộc
+# của docker-compose.yml vẫn dùng y nguyên.
 services:
   naota:
+    image: ghcr.io/vuongtex/naota:latest
     build:
       context: .
       args:
+        # Bản Claude Code CLI cài vào ảnh; mặc định là bản mới nhất lúc dựng.
         CLAUDE_CLI_VERSION: ${CLAUDE_CLI_VERSION:-latest}
-    image: ghcr.io/vuongtex/naota:latest
-    container_name: ${NAOTA_NAME:-naota}          # đổi trong .env khi chạy nhiều bản trên một máy
+    # Chạy nhiều bản trên cùng một máy thì mỗi bản đặt NAOTA_NAME riêng trong .env.
+    container_name: ${NAOTA_NAME:-naota}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -19,15 +25,16 @@ services:
       - "${NAOTA_HOST_PORT:-7777}:7777"
     volumes:
       - naota-data:/data
-      - naota-brains:/brains      # đổi sang  ./brains:/brains  nếu muốn git-backup (chown -R 10001 ./brains)
+      # Muốn sao lưu brain bằng git thì đổi thành ./brains:/brains (nhớ chown -R 10001 ./brains).
+      - naota-brains:/brains
       - claude-auth:/home/naota/.claude
       - codex-auth:/home/naota/.codex
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,os,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.getenv('NAOTA_PORT','7777')+'/health',timeout=4).status==200 else 1)"]
+      start_period: 25s
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 25s
 
 volumes:
   naota-data:

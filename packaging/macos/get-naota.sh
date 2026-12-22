@@ -1,16 +1,11 @@
 #!/bin/bash
-# ------------------------------------------------------------
 # NAOTA for macOS in one line, with no "cannot be opened" warning:
-#
 #   curl -fsSL https://raw.githubusercontent.com/vuongtex/naota/main/packaging/macos/get-naota.sh | bash
-#
 # It downloads the same Naota-macOS.dmg as the website, copies NAOTA.app into Applications
 # and runs the first-time setup right here in this Terminal window.
-#
 # Why Gatekeeper says nothing: it only checks files marked with the quarantine flag, and that
 # flag is set by the browser when it saves a download. curl does not set it. The app has no
 # Apple Developer ID signature yet, so a browser download gets stopped and this one does not.
-# ------------------------------------------------------------
 set -euo pipefail
 
 URL="https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg"
@@ -37,8 +32,12 @@ MNT="$(hdiutil attach -nobrowse -readonly "${DMG}" | awk -F'\t' '/\/Volumes\//{p
 [ -d "${MNT}/NAOTA.app" ] || { echo "The disk image has no NAOTA.app"; exit 1; }
 
 # /Applications when this account may write there (an admin), otherwise ~/Applications.
-DEST="/Applications"
-[ -w "${DEST}" ] || { DEST="${HOME}/Applications"; mkdir -p "${DEST}"; }
+if [ -w /Applications ]; then
+  DEST=/Applications
+else
+  DEST="${HOME}/Applications"
+  mkdir -p "${DEST}"
+fi
 APP="${DEST}/NAOTA.app"
 
 # Only the bundle is replaced. The brain lives in ~/Naota and is never touched from here.

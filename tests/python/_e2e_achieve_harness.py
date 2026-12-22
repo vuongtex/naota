@@ -20,21 +20,23 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, field
+from typing import Callable
 
 
 class GateClosed(Exception):
     """Raised when a costly step is refused because a check already failed."""
 
 
+@dataclass(eq=False)
 class Checks:
     """Collects check results and owns the cost gate. Technical failures (host or runner) and
     contract failures (script mismatch) both shut the gate."""
 
-    def __init__(self, echo=print):
-        self.log = []
-        self.fails = []
-        self.contract = []
-        self.echo = echo
+    echo: Callable[..., object] = print
+    log: list = field(default_factory=list)
+    fails: list = field(default_factory=list)
+    contract: list = field(default_factory=list)
 
     def check(self, name, cond, kind='technical') -> bool:
         passed = bool(cond)

@@ -23,21 +23,24 @@ import plugins_host  # noqa: E402
 import resonance as R  # noqa: E402
 import resonance_store as RS  # noqa: E402
 
-_fails = []
+failed_checks = []
 
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+    else:
+        print('FAIL ' + name)
+        failed_checks.append(name)
 
 
 def raises(exc, fn):
+    """True when fn() raises `exc`; any other exception propagates."""
     try:
         fn()
+        return False
     except exc:
         return True
-    return False
 
 
 BRAIN = str(Path(tempfile.mkdtemp(prefix='brain-r-')).resolve())
@@ -660,7 +663,7 @@ check(
     and 'Chỉ tiêu người dùng nêu: 10 hồ sơ' in out,
 )
 
-if _fails:
-    print(f'\n{len(_fails)} FAIL:', _fails)
+if failed_checks:
+    print(f'\n{len(failed_checks)} FAIL:', failed_checks)
     sys.exit(1)
 print('\nOK')

@@ -110,38 +110,40 @@ function stub(tag) {
   };
   return el;
 }
-const ls = {};
-const winListeners = {};
-const fired = [];
-let fetchPlan = [];
+// Recorded traffic of the fake browser: what was posted, what the server is scripted to answer,
+// which window events fired, and the localStorage contents.
 const posts = [];
+let fetchPlan = [];
+const fired = [];
+const ls = {};
+// A tiny event bus standing in for window.addEventListener / dispatchEvent.
+const winListeners = {};
+function listenersOf(type) {
+  if (!winListeners[type]) winListeners[type] = [];
+  return winListeners[type];
+}
+function translate(key, vars) {
+  const text = vi[key];
+  if (typeof text !== 'string') return key;
+  return Object.entries(vars || {}).reduce((acc, [name, val]) => acc.replace('{' + name + '}', val), text);
+}
 const win = {
-  t: (k, v) => {
-    let s = vi[k];
-    if (typeof s !== 'string') return k;
-    if (v)
-      Object.keys(v).forEach((x) => {
-        s = s.replace('{' + x + '}', v[x]);
-      });
-    return s;
-  },
+  t: translate,
   ic: (n) => '<svg data-ic="' + n + '"/>',
   localStorage: {
-    getItem: (k) => (k in ls ? ls[k] : null),
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null),
     setItem: (k, v) => {
       ls[k] = String(v);
     },
   },
   navigator: { mediaDevices: { getUserMedia() {} } },
-  addEventListener(k, fn) {
-    (winListeners[k] = winListeners[k] || []).push(fn);
-  },
-  removeEventListener(k, fn) {
-    winListeners[k] = (winListeners[k] || []).filter((f) => f !== fn);
+  addEventListener: (type, fn) => listenersOf(type).push(fn),
+  removeEventListener(type, fn) {
+    winListeners[type] = listenersOf(type).filter((f) => f !== fn);
   },
   dispatchEvent(ev) {
     fired.push(ev);
-    (winListeners[ev.type] || []).slice().forEach((f) => f(ev));
+    for (const f of listenersOf(ev.type).slice()) f(ev);
     return true;
   },
   NaotaNav: {

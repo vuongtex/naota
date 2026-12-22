@@ -33,9 +33,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PY_DIR = ROOT / 'tests' / 'python'
-JS_DIR = ROOT / 'tests' / 'js'
+TESTS_DIR = Path(__file__).resolve().parent
+ROOT = TESTS_DIR.parent
+PY_DIR, JS_DIR = TESTS_DIR / 'python', TESTS_DIR / 'js'
 
 # Seconds each file took last time. Only used to balance the groups: a stale or missing entry can
 # make one group a few minutes longer, but never drops or repeats a test, because the file list

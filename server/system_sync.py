@@ -930,6 +930,9 @@ _legacy(
     '68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60',
     # before the g4/g5 rewrite of the wording (December 2026)
     '50689096e6d626a0a5594de32208fcbf19777a0c4f3780481d95cd8bedd7c480',
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    '348557d70b3bb3e1cc8c06f8db99f9b5584a7ec316f93a3d3d9eef03fd8b39ce',
+    '638e238d8bc0501d3b7153ad7c37cbddb842b032523953f6d39e0c088d867957',
 )
 _legacy(
     'skills/query-wiki',
@@ -938,11 +941,16 @@ _legacy(
     'e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d',
     # before the g4/g5 rewrite of the wording (December 2026)
     '0fda471fdc8d29bab8d46e475bdec2a1e5abc66fbc5be3d3c92dc29992f153e5',
+    # copies shipped up to 1.170.0 (commits 44267904, 4c0e91e0), before the g8 rewrite
+    'e97d5f4909b6d0ad8f9bd25b3195a052bc9d4fb5806448046273a2a01a3507bd',
+    '27e7d69e1023e8beb059642ef6843369d788d3303352548a28cb82545ea6523a',
 )
 _legacy(
     'skills/notes',
     # before the g4/g5 rewrite of the wording (December 2026)
     '1859ac62a878788b25011f6ff2f3142751b2ccb44b34298d5a2b5c19f267c60d',
+    # copies shipped up to 1.170.0 (commits 4c0e91e0), before the g8 rewrite
+    '35311b9b4bf6a3ea0aee41c3c6e0ccd37c24a5f659f36f4638f4621b84f40456',
 )
 _legacy(
     'skills/html-to-webcake',
@@ -1014,6 +1022,8 @@ _legacy(
     'skills/security-audit/report-schema.json',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '6575c9de4a62255699ea052ebf9a49ebfb373a32891bcd89af6f55cc84b35519',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    '8d5ec0eade2245884209bc21041057671833e68ca96515a4ab04e1bcfb407e1c',
 )
 _legacy(
     'skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md',
@@ -1029,6 +1039,8 @@ _legacy(
     'skills/security-audit/validate-coverage-ledger.cjs',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '2eb280bd2e33c002916f86db9b29f9edfedb6454e5db973c766290465b868ac8',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    'd80373f2a477b88901a20d495e4b7ba15699f6412d4f90fa42998f0fc94457a2',
 )
 _legacy(
     'skills/security-audit/validate-coverage-ledger.test.cjs',
@@ -1039,6 +1051,8 @@ _legacy(
     'skills/security-audit/validate-findings.cjs',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     'e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283',
+    # copies shipped up to 1.170.0 (commits 6d400b24), before the g8 rewrite
+    'd688133c91a52022eb9a19d55812070ee57de3ddcf85f97bd6e26988aedfc210',
 )
 _legacy(
     'skills/security-audit/validate-findings.test.cjs',
@@ -1054,6 +1068,29 @@ _legacy(
     'skills/security-audit/WEB-PROTOCOL-AND-AUTH.md',
     # before the g6 rewrite in NAOTA's own words (December 2026)
     '4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-from-html.js',
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    '72301bb100090292b1a654a0bd0b78dd1f547db6f4eefb91f4891580d5927a33',
+    'a8fb33f136b2ee42055123e1039e4c7bd57ef19b9cb5300ff91e4c54ee152e5a',
+    'db7582670674d0862a92040ed473bf8e37bb3bfd34cce3baae16e9c6370db8cb',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-html.js',
+    # copies shipped up to 1.170.0 (commits 265bca5c, 3ffe5810, 8b2c2888), before the g8 rewrite
+    '41e689f7ba572cc5e376809d02c380d655109267d77786af8d79bda2661d1d6d',
+    '412444ec38ed11dd356a5c137655dc856bd9a52a3a8d91fb709fc3d0589f78fe',
+    '7ff8890e89a70fc2979abbdb19e42e4864d82dff3bfc0c148f46f22413cae5b1',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-pke.js',
+    # copies shipped up to 1.170.0 (commits 3ffe5810, 8b2c2888), before the g8 rewrite
+    '70deede8f22c8ca1502f22125399d7be73b513797450520ac35dd4223713a39a',
+    '953a3440e4cfacd868b57c4b2c8e5789d5145efd1ae3ddb787d8e15264f6a090',
 )
 
 # ---- RETIRED_HASHES data ----

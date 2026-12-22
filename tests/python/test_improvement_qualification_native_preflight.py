@@ -472,16 +472,25 @@ def store_snapshot(session):
     return rows, calls
 
 
+def _host_fixture():
+    """The Windows host-guardian fixture this class builds on (temp source tree, guardian, policy).
+
+    Looked up through a function on purpose: a module-level name bound to a TestCase class would
+    make pytest collect and run that whole class a second time from this file."""
+    return kernel.HostGuardianWindowsTests
+
+
 @unittest.skipUnless(os.name == 'nt', 'actual Windows guardian/worker/image kernel capabilities')
 class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
-    cleanup_diagnostic = kernel.HostGuardianWindowsTests.cleanup_diagnostic
-    persist = kernel.HostGuardianWindowsTests.persist
+    persist = _host_fixture().persist
+    cleanup_diagnostic = _host_fixture().cleanup_diagnostic
 
     # asyncSetUp and cleanup are also borrowed unbound by
     # test_improvement_qualification_query, so they only use module helpers.
     async def asyncSetUp(self):
+        # Set before the fixture runs: cleanup() reads it even if setup stops half way.
         self.qualification = None
-        await kernel.HostGuardianWindowsTests.asyncSetUp(self)
+        await _host_fixture().asyncSetUp(self)
         for name in KERNEL_SOURCE_COPIES:
             shutil.copyfile(SERVER / name, self.source / name)
         (self.source / 'improvement_claude.py').write_text(RUNTIME_STUB, encoding='utf-8')
@@ -509,11 +518,13 @@ class QualificationKernelTests(unittest.IsolatedAsyncioTestCase):
         self.qualification = open_session(self.config, self.candidate['fingerprint'])
 
     async def cleanup(self):
-        if self.qualification is not None:
-            await self.qualification.aclose_native()
-            self.assertFalse(self.qualification._owners)
-            self.qualification.cleanup()
-        await kernel.HostGuardianWindowsTests.cleanup(self)
+        session = self.qualification
+        if session is not None:
+            await session.aclose_native()
+            # Closing must release every native owner the session held.
+            self.assertFalse(session._owners)
+            session.cleanup()
+        await _host_fixture().cleanup(self)
 
     def _rewrite_source(self, name, edit):
         """Edit one guarded source file and reopen the Session over the new snapshot."""

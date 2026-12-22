@@ -16,13 +16,16 @@ from pathlib import Path
 
 import sentinel  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def check(name, cond, why=''):
+    """One ok/FAIL line; a failing check may say what it actually saw."""
+    if cond:
+        print('ok   ' + name)
+        return
+    fails.append(name)
+    print('FAIL ' + name + (f'  [{why}]' if why else ''))
 
 
 now = time.time()

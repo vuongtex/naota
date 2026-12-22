@@ -33,7 +33,7 @@ import config as cfgmod  # noqa: E402
 import pack_vault  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-fails = []
+fails: list[str] = []
 
 
 def check(name, cond, extra=''):

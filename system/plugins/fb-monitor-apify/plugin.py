@@ -19,23 +19,30 @@ from __future__ import annotations
 import json
 import re
 
+# Apify endpoints and the two public actors (ids as Apify spells them in its URLs).
 APIFY = 'https://api.apify.com/v2/acts'
 CONNECTOR_ID = 'facebook-monitor'
 PAGES_ACTOR = 'apify~facebook-posts-scraper'
 GROUPS_ACTOR = 'apify~facebook-groups-scraper'
+_RUN_PATH = 'run-sync-get-dataset-items'
+_RUN_WAIT_S = 305  # Apify stops a synchronous run at 300 s; leave it room to answer
 
 _GROUP_MARK = '/groups/'
 _MAX_POSTS = 50
 _TEXT_CAP = 500
+_DEFAULT_LIMIT = 20
 
-# Each normalised field and the raw keys the actors use for it, tried in this order.
-_SHARE_KEYS = ('shares', 'shareCount', 'sharesCount', 'share_count', 'reshareCount')
-_REACTION_KEYS = ('likes', 'likesCount', 'reactionsCount', 'reactions', 'totalReactionsCount')
-_COMMENT_KEYS = ('comments', 'commentsCount', 'commentCount')
-_TEXT_KEYS = ('text', 'message', 'postText', 'caption')
-_URL_KEYS = ('url', 'postUrl', 'facebookUrl', 'topLevelUrl')
-_TIME_KEYS = ('time', 'timestamp', 'date', 'publishedTime')
-_SOURCE_KEYS = ('groupTitle', 'pageName', 'groupUrl', 'facebookId')
+# The actors do not agree on field names. For every field of a normalised post, the raw names
+# that may hold it, best guess first.
+_ALIASES = {
+    'text': ('text', 'message', 'postText', 'caption'),
+    'url': ('url', 'postUrl', 'facebookUrl', 'topLevelUrl'),
+    'time': ('time', 'timestamp', 'date', 'publishedTime'),
+    'source': ('groupTitle', 'pageName', 'groupUrl', 'facebookId'),
+    'shares': ('shares', 'shareCount', 'sharesCount', 'share_count', 'reshareCount'),
+    'reactions': ('likes', 'likesCount', 'reactionsCount', 'reactions', 'totalReactionsCount'),
+    'comments': ('comments', 'commentsCount', 'commentCount'),
+}
 
 _NOT_CONNECTED = (
     "Chưa kết nối Apify. Vào trang Kết nối, chọn 'Theo dõi Facebook (Apify)', đăng ký "
@@ -70,7 +77,7 @@ _SCHEMA = {
 
 
 def _store():
-    """The connection store module, or None when it cannot be imported here."""
+    """The server's connection store, or None when this runs outside the server."""
     try:
         import mcp_store
     except Exception:
@@ -79,131 +86,163 @@ def _store():
 
 
 def _connected_id():
+    """Id of the owner's facebook-monitor connection, None when there is none."""
     store = _store()
-    if store is None:
-        return None
-    for conn in store.list_connections():
-        if conn.get('connector_id') == CONNECTOR_ID:
-            return conn['id']
-    return None
+    rows = store.list_connections() if store is not None else []
+    match = next((row for row in rows if row.get('connector_id') == CONNECTOR_ID), None)
+    return match['id'] if match else None
 
 
 def _secrets():
-    store = _store()
-    if store is None:
-        return {}
     conn_id = _connected_id()
-    if not conn_id:
+    store = _store() if conn_id else None
+    if store is None:
         return {}
     return store.connection_secrets(conn_id) or {}
 
 
 def _token():
-    value = (_secrets().get('apify_token') or '').strip()
-    return value or None
+    return (_secrets().get('apify_token') or '').strip() or None
 
 
 def _check():
-    return None if _token() else _NOT_CONNECTED
+    if _token():
+        return None
+    return _NOT_CONNECTED
 
 
-async def _run(actor, token, input_obj):
-    """Run one actor synchronously; return its dataset items or {'__error': reason}."""
-    import httpx
+def _failure(reason):
+    return {'__error': reason}
 
-    endpoint = f'{APIFY}/{actor}/run-sync-get-dataset-items'
-    try:
-        # Apify cuts a synchronous run at 300 s, so wait a little longer than that.
-        async with httpx.AsyncClient(timeout=305) as client:
-            resp = await client.post(endpoint, params={'token': token}, json=input_obj)
-    except Exception as exc:
-        return {'__error': f'{type(exc).__name__}: {exc}'}
+
+def _read_reply(resp):
+    """Dataset items from an Apify reply, or the {'__error': ...} that explains why not."""
     try:
         payload = resp.json()
     except Exception:
-        return {'__error': f'HTTP {resp.status_code}: {resp.text[:200]}'}
-    if isinstance(payload, dict) and payload.get('error'):
-        err = payload['error']
-        detail = err.get('message') if isinstance(err, dict) else err
-        return {'__error': str(detail)}
+        return _failure(f'HTTP {resp.status_code}: {resp.text[:200]}')
     if isinstance(payload, list):
         return payload
-    return {'__error': f'Apify trả dữ liệu lạ: {str(payload)[:200]}'}
+    problem = payload.get('error') if isinstance(payload, dict) else None
+    if problem:
+        return _failure(str(problem.get('message') if isinstance(problem, dict) else problem))
+    return _failure(f'Apify trả dữ liệu lạ: {str(payload)[:200]}')
 
 
-def _as_count(value):
-    """An integer count from an int/float or a digit string with separators, else None."""
-    if isinstance(value, bool):
+async def _run(actor, token, input_obj):
+    """Run one actor and wait for it; its dataset items, or {'__error': reason}."""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=_RUN_WAIT_S) as client:
+            resp = await client.post(
+                f'{APIFY}/{actor}/{_RUN_PATH}', params={'token': token}, json=input_obj
+            )
+    except Exception as exc:
+        return _failure(f'{type(exc).__name__}: {exc}')
+    return _read_reply(resp)
+
+
+def _count(value):
+    """A whole count from a number or from digits with thousand marks ('1,234'), else None."""
+    if isinstance(value, bool):  # bool is an int subclass but never a count
         return None
     if isinstance(value, (int, float)):
         return int(value)
     if isinstance(value, str):
-        digits = value.replace(',', '').replace('.', '').strip()
-        if digits.isdigit():
-            return int(digits)
+        bare = value.strip().replace(',', '').replace('.', '')
+        return int(bare) if bare.isdigit() else None
     return None
 
 
-def _num(post, *keys):
-    for key in keys:
-        count = _as_count(post.get(key))
-        if count is not None:
-            return count
-    return 0
+def _number(post, field):
+    counts = (_count(post.get(name)) for name in _ALIASES[field])
+    return next((n for n in counts if n is not None), 0)
 
 
-def _first(post, keys):
-    """The first truthy value among `keys`, or '' when none is set."""
-    for key in keys:
-        if post.get(key):
-            return post[key]
-    return ''
+def _pick(post, field):
+    """The first non-empty raw value for `field`, or ''."""
+    return next((post[name] for name in _ALIASES[field] if post.get(name)), '')
 
 
 def _shares(p):
-    return _num(p, *_SHARE_KEYS)
+    return _number(p, 'shares')
+
+
+def _author(post):
+    who = post.get('author') or post.get('user')
+    if isinstance(who, dict):
+        who = who.get('name') or who.get('id')
+    return who or ''
 
 
 def _norm(p):
-    author = p.get('author') or p.get('user')
-    if isinstance(author, dict):
-        author = author.get('name') or author.get('id')
+    """One post in the shape the tool returns, whatever actor produced it."""
     return {
-        'text': (_first(p, _TEXT_KEYS) or '')[:_TEXT_CAP],
-        'url': _first(p, _URL_KEYS),
+        'text': (_pick(p, 'text') or '')[:_TEXT_CAP],
+        'url': _pick(p, 'url'),
         'shares': _shares(p),
-        'reactions': _num(p, *_REACTION_KEYS),
-        'comments': _num(p, *_COMMENT_KEYS),
-        'time': str(_first(p, _TIME_KEYS)),
-        'author': author or '',
-        'source': _first(p, _SOURCE_KEYS),
+        'reactions': _number(p, 'reactions'),
+        'comments': _number(p, 'comments'),
+        'time': str(_pick(p, 'time')),
+        'author': _author(p),
+        'source': _pick(p, 'source'),
     }
 
 
 def _split_urls(val):
-    if isinstance(val, list):
-        pieces = [str(item).strip() for item in val]
-    elif isinstance(val, str):
-        pieces = [item.strip() for item in re.split(r'[\s,]+', val)]
+    if isinstance(val, str):
+        raw = re.split(r'[\s,]+', val)
+    elif isinstance(val, list):
+        raw = [str(item) for item in val]
     else:
-        return []
-    return [piece for piece in pieces if piece]
+        raw = []
+    return [part.strip() for part in raw if part.strip()]
 
 
-def _int_arg(raw, default, low, high=None):
-    """Clamp an integer argument into [low, high]; an unreadable value gives `default`."""
+def _bounded(raw, default, low, high=None):
+    """`raw` as an int no smaller than `low` (nor above `high`); junk gives `default`."""
     try:
-        number = max(low, int(raw or default))
+        value = int(raw or default)
     except (TypeError, ValueError):
         return default
-    return number if high is None else min(high, number)
+    value = max(low, value)
+    return value if high is None else min(value, high)
 
 
 def _error_row(item):
     """A readable line for an error record that an actor mixed into its dataset."""
-    line = f"{item.get('url') or '?'}: {item.get('error')}"
-    detail = str(item.get('errorDescription') or '')[:120]
-    return f'{line} - {detail}' if detail else line
+    note = str(item.get('errorDescription') or '')[:120]
+    head = f"{item.get('url') or '?'}: {item.get('error')}"
+    return head + (f' - {note}' if note else '')
+
+
+def _by_actor(urls):
+    """Group links go to the groups actor, everything else to the Pages actor."""
+    groups = [u for u in urls if _GROUP_MARK in u]
+    pages = [u for u in urls if _GROUP_MARK not in u]
+    return ((PAGES_ACTOR, pages), (GROUPS_ACTOR, groups))
+
+
+async def _scrape(token, urls, limit):
+    posts, errors = [], []
+    for actor, targets in _by_actor(urls):
+        if not targets:
+            continue
+        request = {'startUrls': [{'url': u} for u in targets], 'resultsLimit': limit}
+        items = await _run(actor, token, request)
+        if isinstance(items, dict) and items.get('__error'):
+            errors.append(f"{actor}: {items['__error']}")
+            continue
+        for item in filter(lambda row: isinstance(row, dict), items):
+            # Actors can mix error records into the dataset (not_available when a Page hides its
+            # feed from logged-out visitors). Read as posts they would show zero shares and pass
+            # a failed scrape off as a good one, so they are reported as errors.
+            if item.get('error'):
+                errors.append(_error_row(item))
+            else:
+                posts.append(_norm(item))
+    return posts, errors
 
 
 async def _monitor(args, ctx):
@@ -214,39 +253,12 @@ async def _monitor(args, ctx):
     urls = _split_urls(args.get('urls') or args.get('url'))
     if not urls:
         return "ERROR: thiếu 'urls' (danh sách link Trang/Nhóm CÔNG KHAI cần theo dõi)."
-    limit = _int_arg(args.get('limit'), 20, 1, 100)
-    min_shares = _int_arg(args.get('min_shares'), 0, 0)
-
-    plan = (
-        (PAGES_ACTOR, [u for u in urls if _GROUP_MARK not in u]),
-        (GROUPS_ACTOR, [u for u in urls if _GROUP_MARK in u]),
-    )
-    posts, errors = [], []
-    for actor, targets in plan:
-        if not targets:
-            continue
-        body = {'startUrls': [{'url': u} for u in targets], 'resultsLimit': limit}
-        items = await _run(actor, token, body)
-        if isinstance(items, dict) and items.get('__error'):
-            errors.append(f"{actor}: {items['__error']}")
-            continue
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            # An actor can slip error records into the dataset (not_available when a Page
-            # hides its feed from logged-out visitors). Counting them as empty posts with zero
-            # shares made a failed scrape look like a successful one, so report them instead.
-            if item.get('error'):
-                errors.append(_error_row(item))
-                continue
-            posts.append(_norm(item))
-
-    kept = sorted(
-        (post for post in posts if post['shares'] >= min_shares),
-        key=lambda post: post['shares'],
-        reverse=True,
-    )[:_MAX_POSTS]
-    if not kept and errors:
+    limit = _bounded(args.get('limit'), _DEFAULT_LIMIT, 1, 100)
+    floor = _bounded(args.get('min_shares'), 0, 0)
+    posts, errors = await _scrape(token, urls, limit)
+    ranked = sorted(posts, key=lambda post: post['shares'], reverse=True)
+    kept = [post for post in ranked if post['shares'] >= floor][:_MAX_POSTS]
+    if errors and not kept:
         return 'ERROR: ' + '; '.join(errors)
     return json.dumps({'count': len(kept), 'posts': kept, 'errors': errors}, ensure_ascii=False)
 
@@ -254,9 +266,9 @@ async def _monitor(args, ctx):
 def register(ctx):
     ctx.register_tool(
         name='fb_monitor',
+        description=_DESCRIPTION,
+        handler=_monitor,
+        schema=_SCHEMA,
         min_mode='readonly',
         check_fn=_check,
-        handler=_monitor,
-        description=_DESCRIPTION,
-        schema=_SCHEMA,
     )

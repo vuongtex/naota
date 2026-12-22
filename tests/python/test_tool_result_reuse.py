@@ -28,6 +28,7 @@ import json
 import os
 import tempfile
 import threading
+from contextlib import AbstractAsyncContextManager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -405,36 +406,35 @@ def response_completed(output):
     return {'type': 'response.completed', 'response': {'output': output}}
 
 
-class SseStream:
+class _OwnContext(AbstractAsyncContextManager):
+    """`async with x` yields x itself and lets every error through."""
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+
+class SseStream(_OwnContext):
     status_code = 200
 
     def __init__(self, events):
         self.events = events
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        pass
-
     async def aiter_lines(self):
-        for event in self.events:
-            yield 'data: ' + json.dumps(event)
+        lines = ['data: ' + json.dumps(event) for event in self.events]
+        for line in lines:
+            yield line
 
 
-class ResponsesClient:
+class ResponsesClient(_OwnContext):
+    """Serves one scripted round per stream() call and keeps a copy of each request input."""
+
     def __init__(self, rounds):
-        self.rounds = iter(rounds)
         self.inputs = []
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        pass
+        self.rounds = iter(rounds)
 
     def stream(self, *a, **kw):
-        self.inputs.append(copy.deepcopy(kw['json']['input']))
+        sent = kw['json']['input']
+        self.inputs.append(copy.deepcopy(sent))
         return SseStream(next(self.rounds))
 
 

@@ -27,18 +27,14 @@ from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix='naota-upimg-')
 os.environ.setdefault('NAOTA_STATE_DIR', _TMP)
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import image_gen  # noqa: E402
 import image_vision  # noqa: E402
 import mcp_hub  # noqa: E402
 import turn_context  # noqa: E402
 import vision_input  # noqa: E402
-
-fails = []
 
 
 def check(name, cond, them=''):
@@ -47,6 +43,9 @@ def check(name, cond, them=''):
         return
     fails.append(name)
     print('FAIL ' + name + (f'  [{them}]' if them else ''))
+
+
+fails: list[str] = []  # names check() recorded as FAIL
 
 
 # A genuine 1x1 PNG. With Pillow present vision_input.load really opens it, so a fake header fails.

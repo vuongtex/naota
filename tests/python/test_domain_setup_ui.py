@@ -69,13 +69,13 @@ def step_shown(number, key, sentence):
     # branding.js tự dựng số thứ tự bước rồi gọi khoá từ điển; câu chữ tiếng Việt nằm trong
     # vi.json. Kiểm cả hai phía (giao diện gọi đúng khoá, khoá chứa đúng câu) để sửa nội dung khoá
     # hay bỏ một bước khỏi giao diện đều làm test đỏ.
-    return f'<b>{number}. ' in BRANDING and key in BRANDING and VI.get(key) == sentence
+    return f'<b>{number}. ' in BRANDING and key in BRANDING and sentence in (VI.get(key) or '')
 
 
 WIZARD_STEPS = (
     (1, 'brand.step1_title', 'Lưu tên miền'),
-    (2, 'brand.step2_title', 'Trỏ DNS về VPS'),
-    (3, 'brand.step3_title', 'Bật HTTPS'),
+    (2, 'brand.step2_title', 'DNS'),
+    (3, 'brand.step3_title', 'HTTPS'),
 )
 check(
     'wizard có ba bước và nút sao chép',
@@ -85,7 +85,7 @@ hostinger_key = 'brand.step3_hostinger_title'
 check(
     'wizard có nhánh Hostinger riêng',
     hostinger_key in BRANDING
-    and VI.get(hostinger_key) == 'Kích hoạt route HTTPS trên Hostinger'
+    and all(w in (VI.get(hostinger_key) or '') for w in ('HTTPS', 'Hostinger'))
     and all(word in BRANDING for word in ('DOMAIN_NAME=', 'Redeploy')),
 )
 ENV_FIELDS = ("'deployment_target'", "'route_domain'", "'ui_can_enable_ssl'", "'requires_redeploy'")

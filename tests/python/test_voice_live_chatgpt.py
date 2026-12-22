@@ -45,17 +45,16 @@ class FakeAppServer:
     """Records requests, answers thread/start, and feeds notifications to one subscriber."""
 
     def __init__(self):
-        self.calls = []
-        self.queue = None
-        self.unsubscribed = []
+        self.calls, self.unsubscribed = [], []
+        self.queue = self.subscribed_to = None
 
     async def request(self, method, params=None, timeout=30.0):
         self.calls.append((method, params or {}))
-        if method == 'thread/start':
-            return {'thread': {'id': THREAD_ID}}
-        return {}
+        # Only thread/start carries a payload; every other method acks with an empty object.
+        return {'thread': {'id': THREAD_ID}} if method == 'thread/start' else {}
 
     def subscribe(self, thread_id):
+        self.subscribed_to = thread_id
         self.queue = asyncio.Queue()
         return self.queue
 
@@ -63,8 +62,7 @@ class FakeAppServer:
         self.unsubscribed.append(thread_id)
 
     def push(self, method, **params):
-        params.setdefault('threadId', THREAD_ID)
-        self.queue.put_nowait({'method': method, 'params': params})
+        self.queue.put_nowait(notification(method, **{'threadId': THREAD_ID, **params}))
 
     def params_of(self, method):
         return [params for name, params in self.calls if name == method]

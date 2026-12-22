@@ -19,12 +19,11 @@ import json
 import os
 import sys
 import tempfile
+from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-decide-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_reply_policy as rp  # noqa: E402
 import chatbot_reply_policy_store as st  # noqa: E402
@@ -201,25 +200,26 @@ for name, jj in (
     )
 d = run(rp.decide(ev(Q, ts=NOW + 4), P, store=st, ask=None, doc_search=docs_yes, now=NOW + 4))
 check('chưa nối model: im', d.verdict == 'silent' and d.silence_code == 'policy_error')
-old_t = rp.JUDGE_TIMEOUT_S
-rp.JUDGE_TIMEOUT_S = 0.05
-import inspect  # noqa: E402
-
-_orig = rp.run_judge
+# A judge slower than its deadline: both the module deadline and the one run_judge gets are cut to
+# 50 ms for this one decide(), then restored by the patches.
+_real_run_judge = rp.run_judge
 
 
-async def _fast(ask, prompt, timeout=0.05):
-    return await _orig(ask, prompt, timeout=0.05)
+async def _judge_with_short_deadline(ask, prompt, timeout=None):
+    return await _real_run_judge(ask, prompt, timeout=0.05)
 
 
-rp.run_judge = _fast
-d = run(
-    rp.decide(
-        ev(Q, ts=NOW + 4), P, store=st, ask=Judge(delay=1.0), doc_search=docs_yes, now=NOW + 4
+with (
+    mock.patch.object(rp, 'JUDGE_TIMEOUT_S', 0.05),
+    mock.patch.object(rp, 'run_judge', _judge_with_short_deadline),
+):
+    d = run(
+        rp.decide(
+            ev(Q, ts=NOW + 4), P, store=st, ask=Judge(delay=1.0), doc_search=docs_yes, now=NOW + 4
+        )
     )
-)
 check('model chậm quá thời hạn: im', d.verdict == 'silent' and d.silence_code == 'policy_error', d)
-rp.run_judge, rp.JUDGE_TIMEOUT_S = _orig, old_t
+check('the slow-judge patches are undone', rp.run_judge is _real_run_judge)
 
 j = Judge()
 d = run(rp.decide(ev(Q, ts=NOW + 5), P, store=st, ask=j, doc_search=docs_no, now=NOW + 5))

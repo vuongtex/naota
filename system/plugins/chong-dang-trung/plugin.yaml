@@ -1,13 +1,18 @@
-name: Chống đăng trùng
-name_en: "Duplicate post guard"
 slug: chong-dang-trung
+name: Chống đăng trùng
+name_en: Duplicate post guard
 version: 1.0.0
-description: Chặn đăng lại một bài có chữ giống hệt bài vừa đăng lên cùng kênh, cùng trang trong 24 giờ, dù lệnh đến từ việc lặp, lịch nhắc hay khung chat. Bình luận và tin nhắn không bị chặn.
-description_en: "Blocks publishing a post whose text matches one already published to the same channel and account in the last 24 hours, whether a loop, a reminder or a chat asked for it. Comments and messages are never blocked."
 author: Naota (bundled)
-enabled: true
 min_mode: readonly
+enabled: true
 tools: []
 hooks:
   - pre_tool_call
   - post_tool_call
+description: >-
+  Không cho cùng một bài (chữ y hệt) lên lại một kênh, một trang trong vòng 24 giờ kể từ lần đăng
+  trước, bất kể lệnh đăng đến từ khung chat, lời nhắc hẹn hay việc lặp. Bình luận và tin nhắn vẫn
+  đi bình thường.
+description_en: >-
+  Stops the same post text from going out twice to one channel and account within 24 hours, no
+  matter whether chat, a reminder or a loop sent it. Comments and messages pass through untouched.

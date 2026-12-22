@@ -1,25 +1,20 @@
 {
   "_doc": "Tệp này ĐÃ ĐÔNG LẠI. Kho gói thật giờ nằm ở repo riêng https://github.com/vuongtex/naota-store. Tệp vẫn được giữ vì các bản Naota cũ đọc thẳng đường dẫn này, bỏ đi thì máy chưa cập nhật thấy kho trống. Vì thế địa chỉ tải bên dưới là địa chỉ ĐẦY ĐỦ, dẫn sang kho mới. Đừng thêm gói vào đây; gói mới thêm ở repo kho.",
-  "format": "naota-pack-index",
-  "format_version": 1,
-  "updated": "2026-09-05",
+  "format": "naota-pack-index", "format_version": 1, "updated": "2026-09-05",
   "store": {"name": "Kho cài đặt Naota", "url": "https://github.com/vuongtex/naota-store"},
-  "packs": [
-    {
-      "id": "naota.tinh-gia", "kind": "tool", "tier": "code", "version": "1.0.0",
-      "name": {"vi": "Tính giá bán", "en": "Pricing helper"},
-      "description": {
-        "vi": "Đưa vào giá vốn, nhận lại giá bán: tính theo biên lợi nhuận hay theo phần cộng thêm, có VAT, làm tròn lên số dễ nhìn.",
-        "en": "Give it the cost, get a selling price: by margin or by markup, VAT included, rounded up to an easy number."
-      },
-      "category": "ban-hang", "category_label": {"vi": "Bán hàng", "en": "Sales"},
-      "author": {"name": "Naota"}, "verified": true, "updated": "2026-09-04",
-      "homepage": "https://github.com/vuongtex/naota-store",
-      "download": {
-        "url": "https://raw.githubusercontent.com/vuongtex/naota-store/main/dist/naota-tinh-gia-1.0.0.zip",
-        "sha256": "704d4857f2581f5390b28edbf87d7875d8fd7488d3dd308cd73297c42e1d4e1f",
-        "size": 5276
-      }
+  "packs": [{
+    "id": "naota.tinh-gia", "kind": "tool", "tier": "code", "version": "1.0.0",
+    "name": {"vi": "Tính giá bán", "en": "Pricing helper"},
+    "description": {
+      "vi": "Đưa vào giá vốn, nhận lại giá bán: tính theo biên lợi nhuận hay theo phần cộng thêm, có VAT, làm tròn lên số dễ nhìn.",
+      "en": "Give it the cost, get a selling price: by margin or by markup, VAT included, rounded up to an easy number."
+    },
+    "category": "ban-hang", "category_label": {"vi": "Bán hàng", "en": "Sales"}, "author": {"name": "Naota"},
+    "verified": true, "updated": "2026-09-04", "homepage": "https://github.com/vuongtex/naota-store",
+    "download": {
+      "url": "https://raw.githubusercontent.com/vuongtex/naota-store/main/dist/naota-tinh-gia-1.0.0.zip",
+      "sha256": "704d4857f2581f5390b28edbf87d7875d8fd7488d3dd308cd73297c42e1d4e1f",
+      "size": 5276
     }
-  ]
+  }]
 }

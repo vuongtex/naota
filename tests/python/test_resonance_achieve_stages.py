@@ -95,13 +95,16 @@ class FakeEngine:
         self.prompts = []
         self.max_wall_s = None
 
+    available = True
+
     def is_available(self):
-        return True
+        return self.available
 
     async def query(self, prompt):
-        self.queries += 1
         self.prompts.append(prompt)
-        text = self.texts[min(self.queries - 1, len(self.texts) - 1)]
+        self.queries = len(self.prompts)
+        # Past the end of the script the last text repeats.
+        text = self.texts[min(self.queries, len(self.texts)) - 1]
         yield {'type': 'final', 'content': text, 'tokens_in': 10, 'tokens_out': 20}
 
 

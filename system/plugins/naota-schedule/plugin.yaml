@@ -1,11 +1,20 @@
-name: Đặt việc định kỳ & nhắc hẹn
-name_en: "Recurring jobs & reminders"
 slug: naota-schedule
+name: Đặt việc định kỳ & nhắc hẹn
+name_en: Recurring jobs & reminders
 version: 1.0.0
 author: Naota (bundled)
-description: "Nói trong chat là có việc chạy theo lịch: đặt, xem, sửa hay huỷ việc lặp lại và lời nhắc hẹn. Tool tự chọn chỗ cất: việc lặp theo khoảng cách thành file Naota/loops/<slug>.md (mở sửa được trong Obsidian), còn lời nhắc một lần hay lịch giờ cố định (cron 5 trường) vào kho nhắc hẹn. Không còn phải tự viết YAML hay gọi curl."
-description_en: "Say it in chat and the job runs on schedule: set, list, edit or cancel repeating jobs and reminders. The tool picks where each one lives: interval jobs become a file at Naota/loops/<slug>.md (editable in Obsidian), while one-off reminders and fixed-time schedules (5-field cron) go to the reminder store. No more hand-written YAML or curl calls."
-enabled: true
 min_mode: safe
-tools: [naota_schedule]
+enabled: true
+tools:
+  - naota_schedule
 hooks: []
+description: >-
+  Chỉ cần nói trong chat là có việc chạy theo lịch: tạo, xem, sửa, huỷ việc lặp lại và lời nhắc.
+  Tool tự quyết nơi lưu: việc lặp theo khoảng thời gian thành file Naota/loops/<slug>.md (mở sửa
+  được bằng Obsidian), còn lời nhắc một lần hay lịch giờ cố định (cron 5 trường) vào kho nhắc hẹn.
+  Khỏi phải tự viết YAML hay gõ curl.
+description_en: >-
+  Just say it in chat and a job runs on a schedule: create, list, change or cancel repeating jobs
+  and reminders. The tool decides where each is kept: interval jobs become the file
+  Naota/loops/<slug>.md (open it in Obsidian to edit), while one-time reminders and fixed-time
+  schedules (5-field cron) go into the reminder store. No YAML to write by hand, no curl to type.

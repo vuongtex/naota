@@ -13,6 +13,7 @@ Những điều file này giữ:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import inspect
+import contextlib
 import json
 import os
 import re
@@ -22,10 +23,8 @@ import tempfile
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-rp-api-')
 # TestClient gửi Host là testserver; cách làm giống test_workflow_runs_api.py.
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import chatbot_reply_policy as rp  # noqa: E402,F401
 import chatbot_reply_policy_store as st  # noqa: E402
@@ -270,11 +269,13 @@ engine_kwargs = {}
 
 
 class FakeCli:
+    """CLI engine stand-in: keeps the build arguments in engine_kwargs, answers one verdict."""
+
+    disallowed_tools = mcp_config = None
+    mcp_strict = False
+
     def __init__(self, **kwargs):
         engine_kwargs.update(kwargs)
-        self.disallowed_tools = None
-        self.mcp_config = None
-        self.mcp_strict = False
 
     def is_available(self):
         return True

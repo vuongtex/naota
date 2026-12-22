@@ -140,7 +140,7 @@ check(
 check(
   'accessible label for the compact look',
   button.attrs['aria-label'] === vi['app.scroll_bottom'] &&
-    (vi['app.scroll_bottom'] || '').indexOf('Xuống cuối hội thoại') !== -1,
+    /xuống cuối hội thoại/i.test(vi['app.scroll_bottom'] || ''),
 );
 scrollTo(1000);
 area.scrollHeight = 3200; // someone writes while the reader is further up

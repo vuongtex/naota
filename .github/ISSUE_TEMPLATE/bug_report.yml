@@ -1,58 +1,60 @@
 name: Report a bug
-description: Something in Naota broke, gave a wrong result or stopped responding.
+description: Naota crashed, answered wrongly, or stopped reacting.
 title: "[Bug] "
-labels: ["bug"]
+labels: [ bug ]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking a few minutes on this. Write in English or in Vietnamese (bạn cứ viết tiếng Việt).
-        If what you found is a security hole, do not post it here: SECURITY.md explains the private way to send it.
-  - type: textarea
-    id: problem
+        Thank you for writing this up. English or Vietnamese, whichever is easier (bạn cứ viết tiếng Việt).
+        Found a security hole? Please keep it off this public page and follow SECURITY.md to report it privately.
+
+  - id: problem
+    type: textarea
     attributes:
       label: What went wrong?
-      description: The steps you took, the result you expected, and the result you actually got.
-    validations:
-      required: true
-  - type: textarea
-    id: repro
+      description: What you did, what you expected to happen, and what happened instead.
+    validations: { required: true }
+
+  - id: repro
+    type: textarea
     attributes:
-      label: Steps to see it again
+      label: How can we see it happen?
       placeholder: |
-        1. Go to Models in the menu
-        2. Click the ... button
-        3. This error appears: ...
-    validations:
-      required: true
-  - type: input
-    id: naota-version
+        1. Open Models from the menu
+        2. Press the ... button
+        3. This message shows up: ...
+    validations: { required: true }
+
+  - id: naota-version
+    type: input
     attributes:
       label: Naota version
-      description: Shown under Settings → Updates, and also stored in the VERSION file at the root of your install.
+      description: Settings → Updates shows it. The VERSION file at the root of your install has it too.
       placeholder: "1.0.0"
-    validations:
-      required: true
-  - type: dropdown
-    id: setup
+    validations: { required: true }
+
+  - id: setup
+    type: dropdown
     attributes:
-      label: How is Naota installed?
+      label: Where does Naota run?
       options:
         - Docker container on a VPS
         - Hostinger Docker Manager
         - Linux or macOS, via install.sh
         - Windows, via install.ps1
         - Something else
-    validations:
-      required: true
-  - type: input
-    id: engine
+    validations: { required: true }
+
+  - id: engine
+    type: input
     attributes:
-      label: Which brain (model engine) is active?
-      placeholder: "for example Claude Code, ChatGPT through Codex, OpenRouter"
-  - type: textarea
-    id: evidence
+      label: Which brain (model engine) was in use?
+      placeholder: "e.g. Claude Code, ChatGPT through Codex, OpenRouter"
+
+  - id: evidence
+    type: textarea
     attributes:
       label: Logs and screenshots
-      description: A few lines from server/naota.log (or from `docker compose logs`) plus a screenshot usually cut the fixing time a lot. Remove every API key and token first.
+      description: A few lines of server/naota.log (or `docker compose logs`) and one screenshot usually make the fix much faster. Strip out every API key and token before pasting.
       render: text

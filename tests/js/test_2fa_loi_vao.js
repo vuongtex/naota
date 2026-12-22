@@ -6,7 +6,7 @@
 
    1. The **Account** page (console.js renderAccount): everything, including the 2FA setup
       flow with its QR code.
-   2. The **"Tài khoản đăng nhập"** block inside #quickSet (index.html), embedded into the
+   2. The sign-in block (data-i18n="setm.auth") inside #quickSet (index.html), embedded into the
       **Settings** page at render time: only change password, sign out, turn sign-in off.
 
    2FA was once added to (1) and forgotten in (2). The damage was not "a missing button": a user
@@ -43,10 +43,10 @@ function check(label, passed) {
 // ---- 1. The entry point exists, inside the account block of #quickSet ----
 check('index.html có điểm neo #datTfaHang', /id="datTfaHang"/.test(indexHtml));
 const quickSettings = indexHtml.slice(indexHtml.indexOf('id="quickSet"'));
-const accountBlock = quickSettings.slice(quickSettings.indexOf('Tài khoản đăng nhập'));
+const accountBlock = quickSettings.slice(quickSettings.indexOf('data-i18n="setm.auth"'));
 const anchorAt = accountBlock.indexOf('id="datTfaHang"');
 check(
-  "điểm neo nằm trong khối 'Tài khoản đăng nhập', không lạc sang khối khác",
+  'the anchor sits inside the sign-in block (setm.auth), not in some other block',
   anchorAt >= 0 && anchorAt < accountBlock.indexOf('</div>\n      </div>') + 4000,
 );
 check(

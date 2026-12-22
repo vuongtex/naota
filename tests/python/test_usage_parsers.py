@@ -14,14 +14,12 @@ from pathlib import Path
 
 import usage_parsers as up  # noqa: E402
 
-_fails = []
+_fails: list[str] = []
 
 
 def check(name, cond):
-    if cond:
-        print('OK   ' + name)
-    else:
-        print('FAIL ' + name)
+    print(('OK   ' if cond else 'FAIL ') + name)
+    if not cond:
         _fails.append(name)
 
 

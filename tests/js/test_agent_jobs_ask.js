@@ -13,27 +13,32 @@ const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.j
 
 let fails = 0;
 function check(name, cond, extra) {
-  console.log(
-    (cond ? 'ok   ' : 'FAIL ') + name + (cond || !extra ? '' : '  ' + String(extra).slice(0, 700)),
-  );
-  if (!cond) fails++;
+  if (cond) {
+    console.log('ok   ' + name);
+    return;
+  }
+  fails++;
+  console.log('FAIL ' + name + (extra ? '  ' + String(extra).slice(0, 700) : ''));
 }
+// Vietnamese string for key k with {name} slots filled from v; unknown slots stay as written.
 function T(k, v) {
-  let s = vi[k] || k;
-  if (v) s = s.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m));
-  return s;
+  const template = vi[k] || k;
+  if (!v) return template;
+  return template.replace(/\{(\w+)\}/g, (slot, name) => (name in v ? String(v[name]) : slot));
 }
 
-const winL = {};
+// A tiny window event bus. Each change swaps in a new array, so a dispatch walks a stable list.
+const windowListeners = new Map();
+const listenersFor = (type) => windowListeners.get(type) || [];
 global.window = {
-  addEventListener(t, f) {
-    (winL[t] = winL[t] || []).push(f);
+  addEventListener(type, fn) {
+    windowListeners.set(type, [...listenersFor(type), fn]);
   },
-  removeEventListener(t, f) {
-    winL[t] = (winL[t] || []).filter((x) => x !== f);
+  removeEventListener(type, fn) {
+    windowListeners.set(type, listenersFor(type).filter((other) => other !== fn));
   },
-  dispatchEvent(e) {
-    (winL[e.type] || []).slice().forEach((f) => f(e));
+  dispatchEvent(ev) {
+    for (const fn of listenersFor(ev.type)) fn(ev);
     return true;
   },
 };
@@ -44,28 +49,31 @@ global.confirm = (m) => {
   confirmAsked.push(m);
   return confirmAnswer;
 };
-global.setTimeout = () => ({});
-global.clearTimeout = () => {};
-global.setInterval = () => ({ unref() {} });
-global.clearInterval = () => {};
-const flush = () => new Promise((r) => setImmediate(r));
+// Timers never fire here: the card is driven by explicit awaits on flush().
+const noop = () => {};
+Object.assign(global, {
+  setTimeout: () => ({}),
+  clearTimeout: noop,
+  setInterval: () => ({ unref: noop }),
+  clearInterval: noop,
+});
+const flush = () => new Promise((done) => setImmediate(done));
 
+// Every request is recorded with its FormData flattened; respond() decides the JSON reply.
 let calls = [];
 let respond = () => ({ ok: true });
-global.fetch = function (url, o) {
-  o = o || {};
-  const form = {};
-  if (o.body && typeof o.body.forEach === 'function')
-    o.body.forEach((v, k) => {
-      form[k] = v;
-    });
+function formFields(body) {
+  const fields = {};
+  if (body && typeof body.forEach === 'function') body.forEach((value, key) => (fields[key] = value));
+  return fields;
+}
+global.fetch = function (url, opts) {
+  const o = opts || {};
+  const form = formFields(o.body);
   calls.push({ url, o, form });
-  const j = respond(url, o, form);
-  return Promise.resolve({
-    ok: j.ok !== false,
-    status: j.ok === false ? 400 : 200,
-    json: () => Promise.resolve(j),
-  });
+  const reply = respond(url, o, form);
+  const ok = reply.ok !== false;
+  return Promise.resolve({ ok, status: ok ? 200 : 400, json: async () => reply });
 };
 
 const AJ = require(path.join(ROOT, 'dashboard', 'agent-jobs.js'));

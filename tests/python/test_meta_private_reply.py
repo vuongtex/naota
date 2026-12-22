@@ -21,16 +21,15 @@ Ordered by how much a break would hurt:
 
 import _paths  # noqa: E402,F401  (puts server/ on sys.path)
 
+import contextlib
 import os
 import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-meta-priv-')
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_accounts  # noqa: E402
 import conversations  # noqa: E402

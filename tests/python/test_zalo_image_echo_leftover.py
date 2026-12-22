@@ -32,10 +32,8 @@ import time
 
 _STATE = tempfile.mkdtemp(prefix='naota-zalo-image-echo-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import conversations  # noqa: E402
 import zalo_personal_channel as zc  # noqa: E402

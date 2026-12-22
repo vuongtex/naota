@@ -251,14 +251,16 @@ class FakeLink:
         else:
             self.provider = provider
         self.model = 'm'
-        self.events = events or []
+        self.events = list(events or ())
         self.ran = 0
 
+    available = True
+
     def is_available(self):
-        return True
+        return self.available
 
     def reset_session(self):
-        pass
+        return None  # nothing is kept between runs
 
     async def query(self, prompt):
         self.ran += 1
@@ -527,7 +529,6 @@ check(
     and 'refusal = content or True' in source
     and 't.limit_frame(_ModelText(t.answer), "claude-code",' in source,
 )
-reset()
 
 
 # ---- 6. ChatGPT paths that knock on the plan's HTTP door themselves ---------------------------
@@ -540,6 +541,7 @@ import voice_live  # noqa: E402
 
 GPT_LOCK = 'ChatGPT 401: Your OpenAI account has been deactivated, please check your email for more information.'
 GPT_LOCK_BODY = GPT_LOCK.split(': ', 1)[1]
+reset()  # section 6 starts with no ban, notice or cooldown left over from section 5
 
 
 async def owner_turn(factory):

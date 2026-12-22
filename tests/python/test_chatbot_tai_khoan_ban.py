@@ -16,6 +16,7 @@ one). The server supplies that list, and two things can go wrong:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import contextlib
 import os
 import sys
 import tempfile
@@ -23,10 +24,8 @@ import tempfile
 STATE_DIR = tempfile.mkdtemp(prefix='naota-tkban-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
+with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import channel_accounts  # noqa: E402
 import chatbot_store  # noqa: E402

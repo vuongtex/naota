@@ -25,10 +25,20 @@ import time
 STATE_DIR = tempfile.mkdtemp(prefix='naota-httlg-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+
+
+def _utf8_stdout():
+    """Print Vietnamese labels on any console; a stream that refuses is left alone."""
+    reconfigure = getattr(sys.stdout, 'reconfigure', None)
+    if reconfigure is None:
+        return
+    try:
+        reconfigure(encoding='utf-8')
+    except (OSError, ValueError):
+        pass
+
+
+_utf8_stdout()
 
 import channels  # noqa: E402
 import chatbot_reply_policy_store as rps  # noqa: E402

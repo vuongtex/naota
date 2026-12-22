@@ -564,16 +564,16 @@ codex_runs = []
 
 
 class FakeCodexEngine:
-    def __init__(self, **kwargs):
-        self.cwd = kwargs.get('cwd')
-        self.model = kwargs.get('model')
-        self.instructions = kwargs.get('instructions') or ''
-        self.session_id = None
-        self.extra_config = []
-        self.steer = False
+    # Plain attributes main.py reads off a Codex engine; set together, defaults first.
+    session_id = None
+    steer = False
 
-    def is_available(self):
-        return True
+    def __init__(self, cwd=None, model=None, instructions=None, **_unused):
+        self.cwd, self.model = cwd, model
+        self.instructions = instructions or ''
+        self.extra_config = []
+
+    is_available = staticmethod(lambda: True)
 
     async def query(self, prompt):
         codex_runs.append({'instructions': self.instructions, 'model': self.model})

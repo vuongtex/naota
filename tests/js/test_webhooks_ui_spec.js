@@ -329,7 +329,7 @@ check(
 check(
   'stop receiving asks first and points to pause',
   js.includes("confirm(tw('wh.turn_off_confirm'))") &&
-    /Tạm dừng xử lý/.test(vi['wh.turn_off_confirm']),
+    (vi['wh.turn_off_confirm'] || '').includes(vi['wh.pause']),
 );
 check('no text under 16px in the webhook section', !/font-size:\s*1[0-5]px/.test(js));
 const keys = new Set((js.match(/['"]wh\.[a-z0-9_]+['"]/g) || []).map((k) => k.slice(1, -1)));

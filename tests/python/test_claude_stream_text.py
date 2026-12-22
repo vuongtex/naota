@@ -57,10 +57,8 @@ def texts(evs):
 
 
 def run(msgs):
-    out = []
-    for m in msgs:
-        out.extend(eng.map_message(m)[0])
-    return out
+    """Feed the messages through the engine in order; flatten the events each one produced."""
+    return [ev for msg in msgs for ev in eng.map_message(msg)[0]]
 
 
 def turn():

@@ -95,29 +95,27 @@ def make_codex(first_account_events):
     accounts_run = []
 
     class FakeCodex:
-        def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
-            self.session_id = None
-            self.profile = None
-            self.extra_config = []
-            self.codex_home = None
+        # What the chat route may set on the engine before a turn; a codex_home means account 2.
+        session_id = None
+        profile = None
+        codex_home = None
 
-        def is_available(self):
+        def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
+            self.extra_config = []
+
+        @staticmethod
+        def is_available():
             return True
 
         async def query(self, prompt):
-            account = 'acc2' if self.codex_home else 'main'
-            accounts_run.append(account)
-            if account == 'main':
+            if not self.codex_home:
+                accounts_run.append('main')
                 for event in first_account_events:
                     yield event
                 return
+            accounts_run.append('acc2')
             yield {'type': 'text', 'content': SECOND_ACCOUNT_ANSWER}
-            yield {
-                'type': 'final',
-                'content': SECOND_ACCOUNT_ANSWER,
-                'tokens_in': 10,
-                'tokens_out': 5,
-            }
+            yield {'type': 'final', 'content': SECOND_ACCOUNT_ANSWER, 'tokens_in': 10, 'tokens_out': 5}
 
     return FakeCodex, accounts_run
 

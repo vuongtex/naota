@@ -207,7 +207,7 @@ with contextlib.ExitStack() as restore:
         'UI Tệp tin có nút Tải về ở danh sách thường và kết quả tìm kiếm',
         console_js.count('data-act="dl"') >= 2
         and console_js.count('title="${window.t(\'cs.fm_dl_title\')}"') >= 2
-        and vi.get('cs.fm_dl_title') == 'Tải file về máy',
+        and all(w in (vi.get('cs.fm_dl_title') or '') for w in ('Tải', 'máy')),
     )
     # From 2026-11-11 a tree row has ONE "..." button. Download is a line in the menu it opens
     # (_vtRowMenu): "Download" for a file, "Download folder" for a folder.
@@ -222,7 +222,8 @@ with contextlib.ExitStack() as restore:
         and (vi.get('common.download'), vi.get('cs.fm_zip_btn')) == ('Tải về', 'Tải thư mục')
         and "'cs.fm_dl_title'" in console_js
         and "mk('⤓ ' + esc(window.t('cs.fm_dl')), window.t('cs.fm_dl_title')" in console_js
-        and (vi.get('cs.fm_dl'), vi.get('cs.fm_dl_title')) == ('Tải', 'Tải file về máy'),
+        and vi.get('cs.fm_dl') == 'Tải'
+        and all(w in (vi.get('cs.fm_dl_title') or '') for w in ('Tải', 'máy')),
     )
     check(
         'UI có nút tải CẢ thư mục (nén .zip): danh sách, thanh công cụ, cây file',

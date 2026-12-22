@@ -19,13 +19,14 @@ import voice_brain  # noqa: E402
 import voice_live  # noqa: E402
 import voice_persona  # noqa: E402
 
-fails = []
-
 
 def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         fails.append(name)
+    print(('ok   ' if cond else 'FAIL ') + name)
+
+
+fails = []
 
 
 # --- the pure builders ---

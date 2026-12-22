@@ -31,9 +31,8 @@ import resonance_learning as L  # noqa: E402
 import resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
-RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
-
 failures = []
+RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
 
 
 def check(name, cond, info=None):
@@ -101,18 +100,20 @@ class FakeEngine:
     def __init__(self, fn=smart, on_query=None):
         self.fn = fn
         self.on_query = on_query
-        self.queries = 0
         self.prompts = []
+        self.queries = 0
+        self.offline = False
         self.max_wall_s = None
 
     def is_available(self):
-        return True
+        return not self.offline
 
     async def query(self, prompt):
-        self.queries += 1
         self.prompts.append(prompt)
-        if self.on_query:
-            self.on_query(self.queries, prompt)
+        self.queries = len(self.prompts)
+        hook = self.on_query
+        if hook is not None:
+            hook(self.queries, prompt)
         reply = self.fn(prompt, self.queries)
         if isinstance(reply, dict):
             yield reply
@@ -236,28 +237,35 @@ class World:
         self.revise(created.id, understanding='Ghi chú tổng hợp hai việc cho tuần sau', text=USER2)
         return self.g(created.id)
 
+    def g(self, gid):
+        return self.store.get(P, gid)
+
     def tick(self, limit=5):
         return asyncio.run(R.tick(self.store, self.clock(), lambda b: self.deps, limit=limit))
 
     def earliest_due(self, gid):
         return min((wake['due_at'] for wake in self.store.wakes(P, gid)), default=None)
 
+    def _beat_at(self, moment):
+        """Đưa đồng hồ tới `moment` (không bao giờ lùi) rồi chạy một nhịp."""
+        self.clock.t = max(self.clock.t, moment)
+        self.tick()
+
     def step(self, gid):
         """Một nhịp ở mốc lịch sớm nhất của mục tiêu (đồng hồ không lùi). Hết lịch thì trả False."""
         due = self.earliest_due(gid)
-        if due is None:
-            return False
-        self.clock.t = max(self.clock.t, due)
-        self.tick()
-        return True
+        if due is not None:
+            self._beat_at(due)
+        return due is not None
 
     def until(self, gid, pred, max_steps=40):
-        for _ in range(max_steps):
-            if pred():
-                return True
-            if not self.step(gid):
-                break
-        return pred()
+        """Chạy từng nhịp tới khi `pred()` đúng, tối đa `max_steps` nhịp hoặc tới lúc hết lịch."""
+        taken = 0
+        while not pred():
+            if taken >= max_steps or not self.step(gid):
+                return pred()
+            taken += 1
+        return True
 
     def run_days(self, gid, days):
         end = self.clock.t + days * DAY
@@ -265,19 +273,18 @@ class World:
             due = self.earliest_due(gid)
             if due is None or due > end:
                 break
-            self.clock.t = max(self.clock.t, due)
-            self.tick()
+            self._beat_at(due)
         self.clock.t = max(self.clock.t, end)
 
-    def g(self, gid):
-        return self.store.get(P, gid)
+    @staticmethod
+    def _newest(rows):
+        return rows[-1] if rows else None
 
     def lessons(self, gid):
         return self.store.method_lessons(P, gid)
 
     def lesson(self, gid):
-        rows = self.lessons(gid)
-        return rows[-1] if rows else None
+        return self._newest(self.lessons(gid))
 
     def lesson_status(self, gid):
         return (self.lesson(gid) or {}).get('status')
@@ -286,8 +293,7 @@ class World:
         return self.store.holds(P, gid)
 
     def hold(self, gid):
-        rows = self.holds(gid)
-        return rows[-1] if rows else None
+        return self._newest(self.holds(gid))
 
     def hold_status(self, gid):
         return (self.hold(gid) or {}).get('status')
@@ -1798,13 +1804,19 @@ def slow(store, name, delay, seen, gate=None, fail=None):
     """Bọc một hàm của kho: ghi lại luồng gọi, chờ `delay` giây, và (nếu `fail`) hỏng đúng số lần đó."""
     original = getattr(store, name)
 
+    def failing_now():
+        # `fail` là [số lần còn phải hỏng]; mỗi lần hỏng trừ đi một.
+        if fail is None or not fail[0]:
+            return False
+        fail[0] -= 1
+        return True
+
     def wrapped(*args, **kwargs):
         seen.append((name, threading.get_ident()))
         if gate is not None:
             gate.set()
         _time.sleep(delay)
-        if fail is not None and fail[0]:
-            fail[0] -= 1
+        if failing_now():
             raise RuntimeError('kho chậm rồi hỏng')
         return original(*args, **kwargs)
 

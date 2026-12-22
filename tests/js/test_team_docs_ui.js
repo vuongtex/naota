@@ -285,15 +285,15 @@ check(
 check(
   'typing strip unfolded: one entry per member, replying vs working, with the picture, list above the toggle',
   (tyOpen.match(/doi-go2-ai/g) || []).length === 2 &&
-    tyOpen.includes('Lan đang trả lời') &&
-    tyOpen.includes('Minh Anh đang làm việc') &&
+    tyOpen.includes(vi['teams.typing_reply'].replace('{name}', 'Lan')) &&
+    tyOpen.includes(vi['teams.typing_work'].replace('{name}', 'Minh Anh')) &&
     tyOpen.indexOf('doi-go2-ds') < tyOpen.indexOf('doi-go2-tong') &&
     tyOpen.includes('aria-expanded="true"'),
   tyOpen,
 );
 check(
   'typing strip with one member: the named line, nothing to fold',
-  tyOne.includes('Minh Anh đang làm việc') && !tyOne.includes('data-typing-toggle'),
+  tyOne.includes(vi['teams.typing_work'].replace('{name}', 'Minh Anh')) && !tyOne.includes('data-typing-toggle'),
   tyOne,
 );
 check(
@@ -366,7 +366,7 @@ check(
   'pinned strip: the newest pin, the count, and that the team follows them',
   pins.includes('Chốt màu cam') &&
     !pins.includes('Giá sỉ 50k') &&
-    pins.includes('Đã ghim · 2') &&
+    pins.includes(vi['teams.pins_title'].replace('{n}', '2')) &&
     pins.includes(vi['teams.pins_note']),
   pins,
 );

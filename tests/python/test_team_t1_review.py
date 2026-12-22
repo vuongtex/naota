@@ -966,10 +966,8 @@ def section_r5():
         task = asyncio.ensure_future(world.runner.run_replies(submitted))
         await asyncio.sleep(0.1)
         task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        # Wait for the cancelled turn to unwind; its CancelledError is expected and swallowed.
+        await asyncio.gather(task, return_exceptions=True)
 
     with patch.object(
         world.teams, 'acquire_busy', side_effect=delayed(world.teams.acquire_busy, 0.3)

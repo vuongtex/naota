@@ -61,7 +61,11 @@ check('a null frame is blocked without throwing', !UiActions.validate(null).ok);
 // chỗ {ten}, nên model vẫn nhận nguyên câu như trước chứ không phải mã khoá trần.
 check(
   'validation errors are readable text with placeholders filled',
-  judge('eval', 'x').error === 'action không hỗ trợ: eval' &&
+  judge('eval', 'x').error ===
+    JSON.parse(fs.readFileSync(path.join(repoRoot, 'dashboard', 'i18n', 'vi.json'), 'utf8'))[
+      'ui.err_action'
+    ].replace('{action}', 'eval') &&
+    judge('eval', 'x').error.indexOf('eval') > 0 &&
     judge('scroll', 'left').error.indexOf('chat_bottom') > 0,
 );
 

@@ -15,6 +15,7 @@ What is pinned down:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
+import contextlib
 import os
 import shutil
 import sys
@@ -24,10 +25,8 @@ from pathlib import Path
 
 STATE_DIR = Path(tempfile.mkdtemp(prefix='naota-qr-login-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE_DIR)
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import localefmt  # noqa: E402
 import mcp_catalog  # noqa: E402

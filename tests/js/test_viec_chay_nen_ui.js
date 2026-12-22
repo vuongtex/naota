@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const D = path.join(__dirname, '..', '..', 'dashboard');
 const V = require(path.join(D, 'chat-viec.js'));
+const VI = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
 
 let hong = 0;
 function check(ten, dk) {
@@ -12,7 +13,7 @@ function check(ten, dk) {
 }
 
 const the = V.dauThe({ kind: 'job', status: 'done', title: 'ffmpeg -i a.mp4 b.mp4', id: 'j1' });
-check('thẻ việc chạy nền có nhãn riêng', the.includes('Việc chạy nền đã xong'));
+check('thẻ việc chạy nền có nhãn riêng', the.includes(VI['viec.job_done']));
 check(
   'thẻ việc chạy nền không có nút mở trang (không trang nào liệt kê nó)',
   !the.includes('viec-mo'),

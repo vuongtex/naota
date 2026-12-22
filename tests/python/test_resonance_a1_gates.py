@@ -33,6 +33,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from fastapi.testclient import TestClient  # noqa: E402
+
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1g-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
@@ -43,11 +45,6 @@ import resonance as R  # noqa: E402
 import resonance_store as RS  # noqa: E402
 import turn_context  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
-
-# A4: the project owner grants the scope right after a goal is formed (D1); see
-# _resonance_agent.preapprove.
-RA.preapprove()
-from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []
 
@@ -62,6 +59,10 @@ def check(label, passed, info=None):
 BRAIN = main._brain_key(str(Path(tempfile.mkdtemp(prefix='brain-a1g-')).resolve()))
 OWNER = RS.Principal('owner', 'owner', BRAIN)
 store = main._resonance_store()
+# A4: the project owner grants the scope right after a goal is formed (D1). The patch sits on the
+# GoalStore class, so `store` above and every store reopened later get it; see
+# _resonance_agent.preapprove. No goal exists before this line.
+RA.preapprove()
 USER = 'Em lo giúp anh bản hướng dẫn nhận hàng Docs/hd.md, sửa tới khi anh thấy dùng được.'
 DELIV = 'Docs/hd.md'
 GOOD = '# Hướng dẫn nhận hàng\n\n## Lỗi hay gặp\n\n- Thiếu phiếu\n'
@@ -285,19 +286,22 @@ check(
 
 
 class Eng:
+    """Answers every query with `text`; `on_query` runs first, mid-turn, when given."""
+
+    available = True
+    max_wall_s = None
+
     def __init__(self, text=GOOD, on_query=None):
-        self.text = text
-        self.on_query = on_query
-        self.queries = 0
-        self.max_wall_s = None
+        self.text, self.on_query, self.queries = text, on_query, 0
 
     def is_available(self):
-        return True
+        return self.available
 
     async def query(self, prompt):
         self.queries += 1
-        if self.on_query:
-            self.on_query()
+        hook = self.on_query
+        if hook is not None:
+            hook()
         yield {'type': 'final', 'content': self.text}
 
 

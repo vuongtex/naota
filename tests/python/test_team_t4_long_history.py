@@ -31,7 +31,6 @@ import team_long_memory as TLM  # noqa: E402
 import team_runner as TR  # noqa: E402
 import team_store  # noqa: E402
 
-fails = []
 DAY = 86400
 KEPT_HEADING = '## Luôn giữ dù lịch sử dài'
 BULLET = ('-', '  -')
@@ -46,6 +45,9 @@ def check(name, cond, extra=''):
     print(('ok   ' if cond else 'FAIL ') + name + shown)
     if not cond:
         fails.append(name)
+
+
+fails: list[str] = []  # names check() recorded as FAIL
 
 
 class ReadCounter:

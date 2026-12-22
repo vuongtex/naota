@@ -15,14 +15,13 @@ from pathlib import Path
 import mcp_store  # noqa: E402
 import secrets_store  # noqa: E402
 
-_fails = []
+_fails: list[str] = []
 
 
 def check(name, cond):
-    mark = 'ok  ' if cond else 'FAIL'
-    print(f'{mark} {name}')
     if not cond:
         _fails.append(name)
+    print(('ok  ' if cond else 'FAIL') + ' ' + name)
 
 
 # Point the store at a throwaway folder so nothing touches the real connection list.

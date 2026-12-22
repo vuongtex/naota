@@ -1,23 +1,24 @@
 name: Translations
 
-# Machine translations live in docs/i18n/<code>/ (Vietnamese is kept by hand and is not checked).
-# This job points out the ones whose English source was edited after the translation was made.
-# It only warns and never turns the build red: a translation that lags behind still helps more
-# than no translation, and fixing the English README must never wait on it.
+# docs/i18n/<code>/ holds machine translations of the English docs (the Vietnamese copy is
+# written by hand and not part of this check). Whenever the English source changes after a
+# translation was made, this job flags that translation as behind. It only leaves warnings and
+# a summary, never a red build: a slightly old translation still beats none, and an English fix
+# should never be held up by it.
 on:
   push:
     branches:
       - main
     paths:
+      - 'docs/i18n/**'
       - 'README.md'
       - 'QUICKSTART.en.md'
-      - 'docs/i18n/**'
       - 'tools/check_translations.py'
   pull_request:
     paths:
+      - 'docs/i18n/**'
       - 'README.md'
       - 'QUICKSTART.en.md'
-      - 'docs/i18n/**'
       - 'tools/check_translations.py'
   workflow_dispatch:
 
@@ -26,11 +27,12 @@ jobs:
     name: Stale translations
     runs-on: ubuntu-latest
     steps:
-      - name: Get the code
+      - name: Check out the repository
         uses: actions/checkout@v4
-      - name: Python 3.12
+
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Compare each translation with its source
+        with: { python-version: "3.12" }
+
+      - name: Flag translations older than their English source
         run: python tools/check_translations.py --github

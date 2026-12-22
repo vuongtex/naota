@@ -19,21 +19,23 @@ blindly trust the server.
 from __future__ import annotations
 
 import ui_bridge
-import ui_targets  # page/group names and Vietnamese aliases, shared with the voice shortcut
 
-# The page and group tables live in server/ui_targets.py. They used to be defined here, which
-# left the voice shortcut (main.py, the NAOTA_UI: line) unable to look them up, so any page named
-# in Vietnamese came back from the dashboard as "page does not exist". These names re-export it.
-PAGES = ui_targets.PAGES
-ALIASES = ui_targets.ALIASES
-GROUPS = ui_targets.GROUPS
-GROUP_ALIASES = ui_targets.GROUP_ALIASES
-SCROLL_TARGETS = ui_targets.SCROLL_TARGETS
-resolve_page = ui_targets.resolve_page
-resolve_group = ui_targets.resolve_group
-resolve_scroll = ui_targets.resolve_scroll
-normalize_target = ui_targets.normalize_target
-_khong_dau = ui_targets.khong_dau
+# The page and group tables live in server/ui_targets.py and are shared with the voice shortcut
+# (main.py, the NAOTA_UI: line). They used to be defined here, which left that shortcut unable to
+# look them up, so any page named in Vietnamese came back as "page does not exist". The names
+# stay importable from this module because tests and older callers reach them through it.
+from ui_targets import (  # noqa: F401  (re-exported)
+    ALIASES,
+    GROUP_ALIASES,
+    GROUPS,
+    PAGES,
+    SCROLL_TARGETS,
+    normalize_target,
+    resolve_group,
+    resolve_page,
+    resolve_scroll,
+)
+from ui_targets import khong_dau as _khong_dau
 
 ACTIONS = ("open_page", "open_file", "open_task", "scroll", "open_group", "sidebar")
 
@@ -127,14 +129,12 @@ def _done_text(action, target, detail):
 async def _ui(args, ctx) -> str:
     given = args or {}
     action = str(given.get("action") or "").strip().lower()
-    target = str(given.get("target") or "")
-    refusal = check_target(action, target)
+    raw_target = str(given.get("target") or "")
+    refusal = check_target(action, raw_target)
     if refusal:
         return "ERROR: [failed] " + refusal
-    target = normalize_target(action, target)
-    session = str(given.get("session_id") or "").strip()
-    if session.startswith("web:"):
-        session = session[len("web:") :]
+    target = normalize_target(action, raw_target)
+    session = str(given.get("session_id") or "").strip().removeprefix("web:")
     outcome = await ui_bridge.request(action, target, session_id=session)
     if not outcome.get("ok"):
         return "ERROR: [failed] " + (outcome.get("detail") or "dashboard không thực hiện được")
@@ -165,19 +165,22 @@ def _description() -> str:
     )
 
 
+_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": [*ACTIONS]},
+        "target": {"type": "string", "description": "trang, file, mã việc, nhóm hay hướng cuộn"},
+        "session_id": {"type": "string", "description": "mã phiên web; bỏ trống là mọi tab"},
+    },
+    "required": ["action", "target"],
+}
+
+
 def register(ctx):
     ctx.register_tool(
         name="naota_ui",
         description=_description(),
         handler=_ui,
+        schema=_SCHEMA,
         min_mode="safe",
-        schema={
-            "type": "object",
-            "properties": {
-                "action": {"type": "string", "enum": list(ACTIONS)},
-                "target": {"type": "string"},
-                "session_id": {"type": "string"},
-            },
-            "required": ["action", "target"],
-        },
     )

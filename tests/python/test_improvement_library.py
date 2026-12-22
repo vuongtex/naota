@@ -155,18 +155,14 @@ class ExportImportTests(unittest.TestCase):
 class LibraryStoreTests(procedure_base.AgentProcedureBase):
     def setUp(self):
         super().setUp()
-        import improvement_bundle as B
-        import improvement_routing as R
+        import improvement_bundle
+        import improvement_routing
 
-        self.routing = R.Routing(self.assets)
-        self.bundles = B.Bundles(self.assets, activations=self.activations, procedures=self.service)
-        self.governance = L.Governance(
-            self.assets,
-            activations=self.activations,
-            procedures=self.service,
-            routing=self.routing,
-            bundles=self.bundles,
-        )
+        # Routing, bundles and governance all work over the same activations and procedures.
+        shared = {'activations': self.activations, 'procedures': self.service}
+        self.routing = improvement_routing.Routing(self.assets)
+        self.bundles = improvement_bundle.Bundles(self.assets, **shared)
+        self.governance = L.Governance(self.assets, routing=self.routing, bundles=self.bundles, **shared)
 
     # --- helpers -----------------------------------------------------------------
 

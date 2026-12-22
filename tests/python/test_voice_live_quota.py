@@ -33,10 +33,8 @@ FAKE_HOME = SANDBOX / 'home'
 for home_var in ('HOME', 'USERPROFILE'):
     os.environ[home_var] = str(FAKE_HOME)
 os.environ.pop('CODEX_HOME', None)
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import codex_realtime  # noqa: E402
 import limit_learner  # noqa: E402
@@ -103,20 +101,22 @@ def check_limit_parsing():
 
 # ---- ChatGPTLive: one report on handshake, code quota mid-call ----
 class StubAppServer:
+    """Codex app-server stand-in: opens thread th-1 and hands out one event queue per subscribe."""
+
+    REPLIES = {'thread/start': {'thread': {'id': 'th-1'}}}
+
     def __init__(self):
-        self.queue = None
+        self.queue = None  # the queue of the latest subscribe(); tests push server events into it
 
     async def request(self, method, params=None, timeout=30.0):
-        if method == 'thread/start':
-            return {'thread': {'id': 'th-1'}}
-        return {}
+        return dict(self.REPLIES.get(method, {}))
 
     def subscribe(self, thread_id):
-        self.queue = asyncio.Queue()
-        return self.queue
+        self.queue = fresh = asyncio.Queue()
+        return fresh
 
     def unsubscribe(self, thread_id):
-        pass
+        return None
 
 
 async def check_provider():

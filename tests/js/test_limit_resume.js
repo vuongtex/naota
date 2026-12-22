@@ -3,6 +3,9 @@
    Only the pure helpers are exercised (describe / fmtWhen / fmtLeft): the card text has to
    match the state the server sends, and the "time left" line has to read naturally. No DOM. */
 const limitResume = require('../../dashboard/limit-resume.js');
+// Expected wording is read from vi.json with the {name} slots filled, the way the module does it.
+const VI = require('../../dashboard/i18n/vi.json');
+const say = (key, vars) => VI[key].replace(/\{(\w+)\}/g, (whole, name) => String((vars || {})[name]));
 
 const failedLabels = [];
 function check(label, passed) {
@@ -21,10 +24,10 @@ const describeAt = (status) => limitResume.describe(status, NOW);
 // --- fmtLeft: remaining time in words ---
 const leftCases = [
   ['fmtLeft: 0 gives empty', 0, ''],
-  ['fmtLeft: 30 s reads as under a minute', 30, 'còn dưới 1 phút'],
-  ['fmtLeft: 42 minutes', 42 * MINUTE + 5, 'còn 42 phút'],
-  ['fmtLeft: 1 hour 5 minutes', HOUR + 5 * MINUTE, 'còn 1 giờ 5 phút'],
-  ["fmtLeft: a whole 2 hours has no trailing ' 0 phut'", 2 * HOUR, 'còn 2 giờ'],
+  ['fmtLeft: 30 s reads as under a minute', 30, say('lres.left_under_min')],
+  ['fmtLeft: 42 minutes', 42 * MINUTE + 5, say('cs.si_left_min', { so: 42 })],
+  ['fmtLeft: 1 hour 5 minutes', HOUR + 5 * MINUTE, say('cs.si_left_hm', { gio: 1, phut: 5 })],
+  ["fmtLeft: a whole 2 hours has no trailing ' 0 phut'", 2 * HOUR, say('lres.left_hour', { gio: 2 })],
 ];
 for (const [label, seconds, expected] of leftCases) {
   check(label, limitResume.fmtLeft(seconds) === expected);
@@ -33,7 +36,7 @@ for (const [label, seconds, expected] of leftCases) {
 // --- fmtWhen: clock time, plus the date when it is not today ---
 const whenCases = [
   ['fmtWhen: same day shows hour:minute only', NOW + 3661, '11:01'],
-  ['fmtWhen: another day adds day/month', NOW + DAY * 2, '10:00 ngày 07/09'],
+  ['fmtWhen: another day adds day/month', NOW + DAY * 2, say('lres.when_other_day', { gio: '10:00', ngay: '07/09' })],
   ['fmtWhen: 0 gives empty', 0, ''],
 ];
 for (const [label, epoch, expected] of whenCases) {
@@ -45,7 +48,7 @@ for (const [label, epoch, expected] of whenCases) {
   const booked = describeAt({ state: 'scheduled', auto: true, resume_at: NOW + 42 * MINUTE });
   check(
     'scheduled: states the time and how long is left',
-    booked.text === 'Tự chạy lại lúc 10:42' && booked.left === 'còn 42 phút',
+    booked.text === say('lres.auto_at', { gio: '10:42' }) && booked.left === say('cs.si_left_min', { so: 42 }),
   );
   check(
     'scheduled: checkbox and run-now button shown, not busy',
@@ -54,7 +57,7 @@ for (const [label, epoch, expected] of whenCases) {
   const overdue = describeAt({ state: 'scheduled', auto: true, resume_at: NOW - 5 });
   check(
     'scheduled but past due: waiting on the server',
-    /chờ máy chủ/.test(overdue.text) && overdue.left === '',
+    overdue.text === say('lres.due_waiting') && overdue.left === '',
   );
 }
 
@@ -63,19 +66,19 @@ for (const [label, epoch, expected] of whenCases) {
   const manual = describeAt({ state: 'off', auto: false, reason: 'off', resume_at: NOW + 600 });
   check(
     'off: names the reset time and says it will not re-run',
-    manual.text === 'Tới 10:10 mới có lượt lại. Naota sẽ không tự chạy lại.' &&
+    manual.text === say('lres.off_at', { gio: '10:10' }) &&
       manual.showAuto &&
       !manual.auto,
   );
   const noReset = describeAt({ state: 'off', auto: false, reason: 'no_reset' });
   check(
     'no_reset: explains, and has NO checkbox (turning it on would mean nothing)',
-    /không nói lúc nào/.test(noReset.text) && !noReset.showAuto && noReset.showNow,
+    noReset.text === say('lres.no_reset') && !noReset.showAuto && noReset.showNow,
   );
   const partial = describeAt({ state: 'off', auto: false, reason: 'partial' });
   check(
     'partial: quota ran out mid-answer, only a re-run button, no checkbox',
-    /giữa chừng/.test(partial.text) && !partial.showAuto && partial.showNow && !partial.busy,
+    partial.text === say('lres.partial') && !partial.showAuto && partial.showNow && !partial.busy,
   );
   const exhausted = describeAt({
     state: 'off',
@@ -101,10 +104,10 @@ for (const [label, epoch, expected] of whenCases) {
   const running = describeAt({ state: 'running' });
   check(
     'running: busy, no button',
-    running.busy && !running.showNow && /Đang chạy lại/.test(running.text),
+    running.busy && !running.showNow && running.text === say('lres.running'),
   );
   const done = describeAt({ state: 'done', done_at: NOW + 60 });
-  check('done: says when it re-ran', done.text === 'Đã chạy lại lúc 10:01.' && !done.showNow);
+  check('done: says when it re-ran', done.text === say('lres.done', { gio: '10:01' }) && !done.showNow);
   const supersededByMessage = describeAt({ state: 'cancelled' });
   check(
     'cancelled: explains a newer message replaced it',
@@ -120,7 +123,7 @@ for (const [label, epoch, expected] of whenCases) {
   const pending = describeAt({ state: 'pending', resume_at: NOW + 600 });
   check(
     'pending (no resume frame yet): only the reset time, no buttons',
-    pending.text === 'Hạn mức mở lại lúc 10:10.' && !pending.showNow && !pending.showAuto,
+    pending.text === say('lres.reset_at', { gio: '10:10' }) && !pending.showNow && !pending.showAuto,
   );
   check('null input does not throw', typeof describeAt(null).text === 'string');
 }
