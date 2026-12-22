@@ -589,6 +589,20 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
 # ============================================================
 # Staff side: a message in the staff chat
 # ============================================================
+def _typed_words(text: Any) -> str:
+    """What the staff member typed: without the lines a channel writes for a photo, file, video or sticker (they
+    may name a folder of the server, and are no answer)."""
+    import conversations
+
+    words = str(text or '').strip()
+    while words.startswith('[') and conversations.loai_tin_tu_chu(words) != 'text':
+        end = words.find(']')
+        if end < 0:
+            break
+        words = words[end + 1 :].strip()
+    return words
+
+
 def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dict]:
     """Called by the bot's precheck for every incoming message. None = not an answer to a request: the message goes
     on as before. {} = it was taken here (an answer being passed on, or a "which request?" note sent): the bot does not
@@ -607,7 +621,7 @@ def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dic
         return None
     if m.get('member_join') or m.get('reaction'):
         return None
-    words = str(text or '').strip()
+    words = _typed_words(text)
     if not words or words in _NO_WORDS or words in _no_words_runtime():
         return None
     bot_id = str((cfg or {}).get('id') or '')
