@@ -12,7 +12,7 @@ What this file pins down:
   1. The server command starts at once; the installs happen in the background.
   2. Both CLIs get installed and their state files say "ok". A CLI that is already there is not
      touched. A download that fails says "failed", and the next boot tries again.
-  3. NAOTA_AUTO_INSTALL_CLIS=0 turns the whole thing off.
+  3. NAOTA_AUTO_INSTALL_CLIS=0 turns both off.
   4. The Models page reads the states back: "installing", "failed", "ok". An "installing" that
      never finishes turns into "failed", and outside Docker (no state folder) the answer is "".
 """
@@ -175,10 +175,13 @@ def check_switched_off():
     with TemporaryDirectory() as workdir:
         result, _, _, state_dir = boot(workdir, NAOTA_AUTO_INSTALL_CLIS='0')
         time.sleep(1)  # leave time for a background install that should not exist
-        nothing_left = not state_dir.exists() and not Path(workdir, 'curl.log').exists()
+        # Claude Code has a switch of its own (test_docker_claude_npm), so the folder may exist.
+        states = {name: read_state(state_dir, name) for name in CLIS}
+        nothing_left = not any(states.values()) and not Path(workdir, 'curl.log').exists()
         expect(
-            'NAOTA_AUTO_INSTALL_CLIS=0: nothing installed, no state written',
+            'NAOTA_AUTO_INSTALL_CLIS=0: neither agy nor grok is installed, no state written',
             result.returncode == 0 and nothing_left,
+            states,
         )
 
 

@@ -221,7 +221,7 @@ claude_wanted() {   # the version this image asks for; empty when "latest" was n
         echo "$pin"
         return
     fi
-    read -r for_naota known < "$claude_store/latest" 2>/dev/null || return 0
+    read -r for_naota known 2>/dev/null < "$claude_store/latest" || return 0
     if [ "$for_naota" = "$claude_naota" ]; then echo "$known"; fi
 }
 
