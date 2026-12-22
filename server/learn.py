@@ -40,6 +40,7 @@ import fastyaml  # libyaml-backed YAML loader, falls back to the pure Python one
 import git_brain
 import localefmt
 import skill_router
+import store_guard
 import system_sync  # is_system_skill: learning never rewrites a skill the app ships
 import turn_origin  # SELF_STARTED_TURN: who opened the turn
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
@@ -866,20 +867,12 @@ class LearnFeature:
     def _saved_config(self) -> tuple[Record, bool]:
         """(what is saved, whether the file may be written). A file that is only locked right now must not be
         replaced by the defaults; a damaged one is set aside first. Either way the last good read stands in."""
-        path = self.config_path
         try:
-            saved = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-            if not isinstance(saved, dict):
-                raise ValueError('not an object')
-        except ValueError as exc:
-            _warn('learn config damaged, set aside', exc)
-            with contextlib.suppress(OSError):
-                path.replace(path.with_name(f'{path.name}.damaged-{int(time.time())}'))
-                return json.loads(self._good_config), True
+            saved = store_guard.read_json(self.config_path)
+        except store_guard.StoreLocked:
             return json.loads(self._good_config), False
-        except OSError as exc:
-            _warn('learn config read', exc)
-            return json.loads(self._good_config), False
+        if saved is None:
+            return json.loads(self._good_config), True
         self._good_config = json.dumps(saved)
         return saved, True
 

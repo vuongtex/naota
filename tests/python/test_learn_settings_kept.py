@@ -67,7 +67,7 @@ def test_damaged_settings_are_set_aside(folder):
     good = learner.config_path.read_text('utf-8')
     learner.config_path.write_text(good[:-40], encoding='utf-8')
     learner.read_config()
-    aside = [p for p in Path(folder).iterdir() if p.name.startswith('learn_config.json.damaged-')]
+    aside = [p for p in Path(folder).iterdir() if p.name.startswith('learn_config.broken-')]
     assert len(aside) == 1 and aside[0].read_text('utf-8') == good[:-40]
     assert json.loads(learner.config_path.read_text('utf-8'))
 
@@ -78,7 +78,7 @@ def test_locked_settings_are_not_replaced(folder):
     config['enabled'] = False
     learner.write_config(config)
     before = learner.config_path.read_bytes()
-    with mock.patch.object(Path, 'read_text', side_effect=PermissionError('in use')):
+    with mock.patch.object(Path, 'read_bytes', side_effect=PermissionError('in use')):
         learner.read_config()
     assert learner.config_path.read_bytes() == before
 

@@ -23,10 +23,10 @@ import secrets
 import threading
 import time
 import unicodedata
-from contextlib import suppress
 
 import config
 import localefmt
+import store_guard
 
 _STORE_LOCK = threading.RLock()
 STORE = config.STATE_DIR / 'share_links.json'
@@ -63,13 +63,15 @@ _MISSING = (None, None)
 
 
 def _read_raw() -> dict:
-    stored = None
-    with suppress(Exception):
-        stored = json.loads(STORE.read_text(encoding='utf-8'))
-    return stored if isinstance(stored, dict) else {}
+    """Every link. While the file cannot be read, an empty stand-in that `_write_raw` refuses to save."""
+    try:
+        return store_guard.read_json(STORE, tell=('link chia sẻ', 'share links')) or {}
+    except store_guard.StoreLocked:
+        return store_guard.Held()
 
 
 def _write_raw(links: dict) -> None:
+    store_guard.refuse_held(STORE, links)
     STORE.parent.mkdir(parents=True, exist_ok=True)
     staging = STORE.with_suffix('.json.tmp')
     staging.write_text(json.dumps(links, ensure_ascii=False, indent=2), encoding='utf-8')

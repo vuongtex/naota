@@ -48,6 +48,7 @@ import share_render
 import share_stats
 import share_store
 import skill_router
+import store_guard
 import system_sync
 import usage_store
 import vault_tree_prefs
@@ -1092,7 +1093,7 @@ async def share_create(body: dict = Body(...)):
     label = str(body.get('nhan') or '').strip() or _automatic_name({'brain': brain, 'path': rel})
     try:
         link = share_store.create(brain, rel, label)
-    except ValueError as exc:
+    except (ValueError, store_guard.StoreLocked) as exc:
         return _refuse(400, ok=False, error=str(exc))
     # Relative on purpose: the browser adds location.origin, the server would have to trust Host.
     return {'ok': True, 'token': link['token'], 'path': share_store.public_path(link)}

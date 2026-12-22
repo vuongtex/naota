@@ -24,7 +24,7 @@ import hashlib, json, os, re, sys, threading, time, unicodedata, contextlib  # n
 from pathlib import Path
 from typing import Any
 
-import fastyaml, main_prompt_rendering, yaml  # noqa: E401
+import fastyaml, main_prompt_rendering, store_guard, yaml  # noqa: E401
 
 _LOCK = threading.RLock()
 FORGOTTEN = 'forgotten.json'
@@ -208,18 +208,10 @@ def is_forgotten(memory_dir: Path, *, slug: str = '', text: str = '') -> bool:
 
 
 def _forgotten_to_extend(memory_dir: Path) -> list[dict]:
-    """The stored list, about to be written back with one more entry. A damaged file is set aside for a person to
-    repair, and one that is only locked raises OSError: neither may turn into an empty list."""
-    store = _forgotten_file(memory_dir)
-    if not store.exists():
-        return []
-    try:
-        if isinstance(json.loads(store.read_text(encoding='utf-8')), dict):
-            return forgotten(memory_dir)
-    except ValueError:
-        pass
-    store.replace(store.with_name(f'{store.name}.damaged-{int(time.time())}'))
-    return []
+    """The stored list, about to be written back with one more entry. A damaged file is set aside and one that is
+    only held by another program raises StoreLocked: neither may turn into an empty list."""
+    stored = store_guard.read_json(_forgotten_file(memory_dir)) or {}
+    return [entry for entry in stored.get('items') or [] if isinstance(entry, dict)]
 
 
 def _record_forgotten(memory_dir: Path, slug: str, title: str, body: str) -> None:

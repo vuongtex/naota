@@ -42,7 +42,7 @@ def test_damaged_forgotten_list_is_set_aside(folder):
     store.write_text('{"items": [{"slug": "cu", "fp": "abc"}', encoding='utf-8')
     mc.forget_memory(memory, 'mot')
     assert mc.is_forgotten(memory, slug='mot')
-    aside = [p for p in memory.iterdir() if p.name.startswith(mc.FORGOTTEN + '.')]
+    aside = [p for p in memory.iterdir() if p.name.startswith('forgotten.broken-')]
     assert len(aside) == 1 and '"cu"' in aside[0].read_text('utf-8')
 
 
@@ -50,14 +50,14 @@ def test_unreadable_forgotten_list_stops_the_forget(folder):
     memory = brain(folder)
     store = memory / mc.FORGOTTEN
     store.write_text(json.dumps({'items': [{'slug': 'cu', 'fp': 'abc'}]}), encoding='utf-8')
-    real = Path.read_text
+    real = Path.read_bytes
 
-    def locked(self, *args, **kw):
+    def locked(self):
         if self.name == mc.FORGOTTEN:
             raise PermissionError('in use')
-        return real(self, *args, **kw)
+        return real(self)
 
-    with mock.patch.object(Path, 'read_text', locked), contextlib.suppress(OSError):
+    with mock.patch.object(Path, 'read_bytes', locked), contextlib.suppress(OSError):
         mc.forget_memory(memory, 'mot')
     assert mc.is_forgotten(memory, slug='cu'), 'the earlier list was replaced'
 
