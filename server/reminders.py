@@ -36,7 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine, channel_context, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
+import aux_engine, channel_context, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -225,6 +225,8 @@ def is_transient_error(err: str) -> bool:
     """True when a failed run's error reads like a short network outage (DNS, refused or reset
     connection, unreachable host), so the same run a few minutes later may well succeed."""
     message = str(err or '')
+    if cli_autoinstall.is_not_yet_text(message):
+        return True  # Claude Code was still being installed (claude_install_wait)
     if not _NETWORK_ERROR.search(message):
         return False
     return not _LASTING_ERROR.search(message)

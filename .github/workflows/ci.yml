@@ -275,7 +275,7 @@ jobs:
             docker logs --tail 80 "$1"; echo "$1: /health không trả lời"; return 1
           }
           cho_cai() {
-            for _ in $(seq 1 90); do
+            for _ in $(seq 1 240); do
               case "$(trang_thai "$1")" in "$2") return 0 ;; esac
               sleep 2
             done
@@ -285,20 +285,49 @@ jobs:
           echo "1. Ảnh không mang theo Claude Code."
           docker run --rm --entrypoint sh "$anh" -c '! command -v claude && ! find / -path "*claude_agent_sdk/_bundled*" 2>/dev/null | grep -q .'
           echo "2. Không có mạng: server vẫn lên, thẻ Claude báo cài chưa được."
-          docker run -d --name khong-mang --network none "$anh"
+          docker run -d --name khong-mang --network none -e NAOTA_CLAUDE_RETRY_DELAYS= "$anh"
           cho_server khong-mang
           cho_cai khong-mang failed
           docker rm -f khong-mang
-          echo "3. Có mạng: server lên ngay, Claude Code tự cài và chạy được."
+          # Hai bản thật trên npm: bản mới nhất và bản ngay trước nó.
+          moi=$(npm view @anthropic-ai/claude-code@latest version)
+          cu=$(npm view @anthropic-ai/claude-code versions --json | MOI="$moi" python3 -c 'import json, os, sys; so = json.load(sys.stdin); print(so[so.index(os.environ["MOI"]) - 1])')
+          so_ban() { docker exec "$1" claude --version 2>/dev/null | cut -d" " -f1; }
+          phai_la() { [ "$(so_ban "$1")" = "$2" ] || { echo "$1: claude trả lời '$(so_ban "$1")', cần '$2'"; docker exec "$1" tail -n 40 /data/home/.cli-auto-install/install.log; return 1; }; }
+          chay() { ten="$1"; ban="$2"; shift 2; docker run -d --name "$ten" -v nha:/data -e NAOTA_CLAUDE_CLI_VERSION="$ban" "$@" "$anh"; }
           docker volume create nha
-          docker run -d --name co-mang -v nha:/data "$anh"
+          echo "3. Có mạng: server lên ngay, Claude Code $cu tự cài và chạy được."
+          chay co-mang "$cu"
           cho_server co-mang
           cho_cai co-mang ok
-          docker exec co-mang claude --version
+          phai_la co-mang "$cu"
           docker rm -f co-mang
-          echo "4. Dựng lại container (như khi cập nhật): còn nguyên, không tải lại."
-          docker run -d --name dung-lai --network none -v nha:/data "$anh"
+          echo "4. Lên bản $moi mà container bị tắt ngang lúc đang tải, rồi mất mạng: bản $cu vẫn chạy."
+          chay dut "$moi"
+          for _ in $(seq 1 120); do docker exec dut sh -c 'du -sk /data/home/.naota-claude/.npm-cache 2>/dev/null | awk "{ exit !(\$1 > 5000) }"' && break; sleep 0.5; done
+          docker kill dut; docker rm -f dut
+          chay mat-mang "$moi" --network none -e NAOTA_CLAUDE_RETRY_DELAYS=
+          cho_server mat-mang
+          phai_la mat-mang "$cu"
+          cho_cai mat-mang kept
+          phai_la mat-mang "$cu"
+          docker rm -f mat-mang
+          echo "5. Có mạng lại: bản $cu trả lời suốt lúc tải, xong thì thành $moi."
+          chay len-ban "$moi"
+          while [ "$(trang_thai len-ban)" != "ok" ]; do
+            nghe=$(so_ban len-ban)
+            case "$nghe" in "$cu"|"$moi") ;; *) echo "đang tải mà claude trả lời '$nghe'"; docker exec len-ban tail -n 40 /data/home/.cli-auto-install/install.log; exit 1 ;; esac
+            [ "$(trang_thai len-ban)" != "failed" ] && [ "$(trang_thai len-ban)" != "kept" ] || { docker exec len-ban tail -n 40 /data/home/.cli-auto-install/install.log; exit 1; }
+            sleep 1
+          done
+          phai_la len-ban "$moi"
+          docker exec len-ban sh -c 'du -sh /data/home/.naota-claude /data/home/.naota-claude/versions/*; [ ! -e /data/home/.naota-claude/.npm-cache ]'
+          docker rm -f len-ban
+          echo "6. Dựng lại container (như khi cập nhật): còn nguyên, không tải lại."
+          chay dung-lai "$moi" --network none
           cho_server dung-lai
           cho_cai dung-lai ok
-          docker exec dung-lai claude --version
+          phai_la dung-lai "$moi"
           docker rm -f dung-lai
+          echo "7. Chạy thẳng một lệnh claude trên máy mới (docker compose run ... claude auth login)."
+          docker run --rm "$anh" claude --version

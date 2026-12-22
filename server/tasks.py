@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Form, Query
 
-import aux_engine, channel_context, job_scorecard  # noqa: E401
+import aux_engine, channel_context, cli_autoinstall, job_scorecard  # noqa: E401
 import limit_learner  # same "plan quota is used up" patterns the chat uses
 import limit_resume  # borrow the chat's grace and max-wait numbers instead of a second set
 import localefmt  # times shown in the owner's time zone, not the server's
@@ -915,6 +915,8 @@ def _plan_from_meta(metadata) -> limit_learner.SubscriptionLimit | None:
 
 
 def _looks_transient(error: str) -> bool:
+    if cli_autoinstall.is_not_yet_text(error):
+        return True  # Claude Code was still being installed (claude_install_wait)
     lowered = (error or '').lower()
     return any(marker in lowered for marker in TasksFeature._TRANSIENT_MARKERS)
 
@@ -1435,7 +1437,8 @@ class TasksFeature:
 
     async def _specify_stage(self, task: Job, lease_id: str, outcome: dict) -> None:
         job_id = str(task['id'])
-        spec, error = await asyncio.wait_for(self._specify(task), timeout=SPECIFIER_TIMEOUT_SECONDS)
+        limit = SPECIFIER_TIMEOUT_SECONDS + cli_autoinstall.extra_time_s()
+        spec, error = await asyncio.wait_for(self._specify(task), timeout=limit)
         quota = self._het_luot(error, '') if error else None
         if quota:
             outcome['task'] = self._hoan_vi_het_luot(job_id, lease_id, quota)
@@ -1553,7 +1556,10 @@ class TasksFeature:
             writer = memory_control.background_writer(task.get('brain_root'), level)
             card = job_scorecard.run(f'kanban:{route}', 'kanban', 'Kanban ' + route, settle=False)
             with writer, card as score:
-                run = await asyncio.wait_for(self._execute(task), timeout=self._tran_giay_viec())
+                limit = self._tran_giay_viec()
+                if limit is not None:
+                    limit += cli_autoinstall.extra_time_s()
+                run = await asyncio.wait_for(self._execute(task), timeout=limit)
         finally:
             turn_context.reset(token)
         return (*run, score)

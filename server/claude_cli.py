@@ -420,12 +420,22 @@ def native_claude_exe(cli: str | None) -> str | None:
     return str(chosen) if chosen is not None else cli
 
 
+def _own_claude_bin() -> str:
+    """The binary the owner names in NAOTA_CLAUDE_BIN, or '' when unset or gone."""
+    named = (os.environ.get('NAOTA_CLAUDE_BIN') or '').strip()
+    return named if named and _first_existing([Path(named)]) else ''
+
+
 def claude_cli_for_sdk() -> str | None:
     """The `cli_path` for claude-agent-sdk, or '' to let the SDK use its own bundled binary.
 
     Never a .cmd/.bat on Windows (the SDK refuses those, and its Windows wheel bundles a working
     claude.exe), and never the SDK's own `_bundled` binary (see claude_sdk_engine)."""
-    picked = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (tim_binary('claude') or '')
+    picked = (
+        (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
+        or _own_claude_bin()
+        or (tim_binary('claude') or '')
+    )
     if not picked or '_bundled' in picked.replace('\\', '/'):
         return ''
     picked = native_claude_exe(picked) or ''
@@ -438,7 +448,8 @@ _SDK_CLI_ENV = {'set': ''}
 
 
 def use_native_claude_for_sdk() -> None:  # idempotent
-    """Windows: point NAOTA_CLAUDE_CLI at a native claude.exe when PATH finds npm's shim.
+    """Point NAOTA_CLAUDE_CLI at the binary NAOTA_CLAUDE_BIN names; on Windows also at a native
+    claude.exe when PATH finds npm's shim.
 
     Why an environment variable: claude_sdk_engine.py and `tim_binary` are both pinned (the native
     qualification evidence hashes the first, improvement_trial_selection the second), and the one
@@ -446,11 +457,21 @@ def use_native_claude_for_sdk() -> None:  # idempotent
     trial resolver on one executable. When only the shim exists it is set to the SDK's bundled
     claude.exe: the engine drops a "_bundled" path and the SDK takes that file. A user's own value
     is respected unless it names a batch script the SDK would refuse."""
-    if not _is_windows():
-        return
     current = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
     mine = _SDK_CLI_ENV['set']
     user_owned = bool(current) and current != mine
+    if not user_owned:
+        # NAOTA_CLAUDE_BIN is what the Models card reports (find_claude_cli); the engine has to run
+        # that same file, on every system.
+        named = native_claude_exe(_own_claude_bin()) or ''
+        if named and not (_is_windows() and is_batch_script(named)):
+            os.environ['NAOTA_CLAUDE_CLI'] = _SDK_CLI_ENV['set'] = named
+            return
+    if not _is_windows():
+        if mine and not user_owned:  # NAOTA_CLAUDE_BIN was taken away again
+            os.environ.pop('NAOTA_CLAUDE_CLI', None)
+            _SDK_CLI_ENV['set'] = ''
+        return
     base = current if user_owned else (tim_binary('claude') or '')
     if not is_batch_script(base):
         if current and not user_owned:
@@ -1705,6 +1726,11 @@ def claude_engine(system_prompt=None, cwd=None, tag='chat', allowed_tools=None, 
         import claude_exit_reason
 
         claude_exit_reason.install()
+    with _reported('[claude] install wait wrapper not installed'):
+        # A turn due while the container is still installing Claude Code waits for it.
+        import claude_install_wait
+
+        claude_install_wait.install()
     with _reported('[claude] native CLI lookup failed'):
         # 2026-11-10 (owner incident): the SDK refuses npm's claude.cmd on Windows.
         use_native_claude_for_sdk()

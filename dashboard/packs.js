@@ -586,6 +586,13 @@
 				licenseTick.focus();
 				return;
 			}
+			// A fetch takes as long as the network does: the button is off and turns until it is over.
+			const install = document.getElementById('pkCai');
+			if (install.disabled) return;
+			const label = install.innerHTML;
+			install.disabled = true;
+			install.setAttribute('aria-busy', 'true');
+			install.innerHTML = `${icon('loader', { cls: 'ic-spin' })} ${tw('store.inspect.install_busy')}`;
 			note.textContent = tw(d.fetch ? 'store.inspect.fetch.working' : 'store.installing');
 			const result = await postJson('/packs/install', {
 				staging_id: d.staging_id,
@@ -596,6 +603,9 @@
 				brain: openBrain(),
 			});
 			if (!result || !result.ok) {
+				install.disabled = false;
+				install.removeAttribute('aria-busy');
+				install.innerHTML = label;
 				note.textContent = (result && result.error) || tw('store.install_failed');
 				return;
 			}
@@ -1770,6 +1780,11 @@
 		if ((plan.connectors || []).length) {
 			losses.push(`<li>${tw('store.rm.services', { count: plan.connectors.length })}</li>`);
 		}
+		if (plan.claude_plugin) {
+			losses.push(
+				`<li>${tw('store.rm.claude_plugin', { name: `<code>${escapeHtml(plan.claude_plugin)}</code>` })}</li>`,
+			);
+		}
 		// Connections of the pack go WITH it, and that is said plainly rather than hidden behind a
 		// tick box: a dead connection left behind still leaves its credentials on disk.
 		if (live.length) {
@@ -1838,6 +1853,8 @@
 			}
 			closeDialog();
 			redrawPage(el);
+			// Something could not be taken away (a Claude Code plugin, say): the reply says what and how.
+			if ((reply.errors || []).length) showError(tw('store.rm.title'), reply.errors.join(' '));
 		};
 	}
 

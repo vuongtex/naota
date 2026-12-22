@@ -114,11 +114,13 @@ the OpenAI API, so an API key cannot make them.
 |---|---|---|---|---|
 | [KaTeX](https://github.com/KaTeX/KaTeX) | 0.16.11, pinned by SRI hash | MIT | Copyright (c) 2013-2020 Khan Academy and other contributors | `dashboard/chat-render.js`, formulas in chat |
 | [Mermaid](https://github.com/mermaid-js/mermaid) | 10.x | MIT | Copyright (c) 2014-2022 Knut Sveidqvist | `dashboard/chat-render.js`, diagrams in chat |
+| [turndown](https://github.com/mixmark-io/turndown) | 7.2.0 | MIT | Copyright (c) 2017 Dom Christie | `dashboard/console.js`, HTML to Markdown |
+| [turndown-plugin-gfm](https://github.com/mixmark-io/turndown-plugin-gfm) | 1.0.2 | MIT | Copyright (c) 2017 Dom Christie | `dashboard/console.js`, tables and lists for turndown |
 
 ## Full licence texts
 
 Copied word for word from the LICENSE file of each project, at the version listed above.
-KaTeX and Mermaid are not stored in the repository, so their texts are not repeated here.
+These libraries are not stored in the repository, so their texts are not repeated here.
 
 ### Alpine.js 3.14.1 (MIT)
 
