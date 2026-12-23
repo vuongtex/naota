@@ -121,6 +121,8 @@ server/packs/
 server/packs-staging/
 server/packs-state/
 server/packs-store-cache.json
+# Bản đồ ghi chú đệm sẵn (note_scan.py): có đường dẫn ghi chú của máy
+server/graph-cache/
 
 # Cấu hình vòng lặp, tự học, số đo
 server/loop_config.json

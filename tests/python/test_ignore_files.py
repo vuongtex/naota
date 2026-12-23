@@ -131,6 +131,7 @@ RUN = [
     'server/naota.log',
     'server/tools/naota-zalo/node_modules/naota-zalo/src/index.js',
     'server/plan_bans.json',
+    'server/graph-cache/0a1b.json',
 ]
 NANG = [
     'server/brains-backup/.git/objects/x',

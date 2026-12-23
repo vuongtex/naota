@@ -182,6 +182,7 @@ server/plan-names-cache.json
 server/packs-store-cache.json
 # Đồ thị đệm, tin đã đọc, kết quả thử kết nối
 server/cache/
+server/graph-cache/
 server/news_read.json
 server/connect_smoke.json
 server/md_hong_da_soi.json
