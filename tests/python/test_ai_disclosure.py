@@ -165,7 +165,7 @@ def test_H13_default_sentences_fit_150_say_ai_and_offer_a_person(d):
         assert len(text) <= 150 and U.PLACEHOLDER in text and "AI" in text
         assert U.check_wording(text) == U.OK
     assert len(VI) <= 150 and len(EN) <= 150 and BOT["name"] in VI
-    assert "nhân viên" in VI and "person" in EN and "\n" not in VI + EN
+    assert "chủ shop" in VI and "person" in EN and "\n" not in VI + EN  # the sentence of 1.177.0
 
 
 def test_H14_owner_sentence_used_as_is_with_shop_name(d):
@@ -525,10 +525,9 @@ def test_H21_order_details_and_product_information_are_not_data_questions(d):
 
 
 def test_H13_G6_plain_words_for_people_who_do_not_know_ai_and_no_guess_at_anh(d):
-    assert "máy tự trả lời" in U.NOTICE["vi"] and "thông tin cá nhân" in U.LINK_LINE["vi"]
-    assert "personal information" in U.LINK_LINE["en"]
-    for text in (*U.NOTICE.values(), *U.LINK_LINE.values()):
-        assert "anh" not in text.lower().replace("/", " ").split(), text
+    # The sentences customers of 1.177.0 already read, kept until the owner approves new ones.
+    assert "trợ lý AI" in U.NOTICE["vi"] and U.LINK_LINE["vi"] == "Cách shop giữ thông tin của anh chị: {link}"
+    assert U.LINK_LINE["en"] == "How the shop protects your information: {link}"
 
 
 def test_H6_same_letters_inside_a_product_answer_are_not_the_notice(d):

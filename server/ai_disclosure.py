@@ -24,26 +24,24 @@ OK, MISSING, DENIAL = "ok", "missing", "denial"
 
 # Customer-facing sentences: one table per sentence, the caller's picker chooses.
 NOTICE = {
-    "vi": "Dạ em là trợ lý AI (máy tự trả lời) của {shop} ạ. Cần gặp nhân viên thì mình "
-          "cứ nhắn, em báo người của shop vào hỗ trợ ạ.",
-    "en": "Hi, I'm the AI assistant of {shop}. If you'd like to talk to a person, "
-          "just say so and I'll let the team know.",
+    "vi": "Dạ em là trợ lý AI của {shop}, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé.",
+    "en": "Hi, I am the AI assistant of {shop}. If you would like to talk to the shop owner in person, "
+          "just tell me.",
 }
 LINK_LINE = {
-    "vi": "Bấm vào đây để xem shop giữ và dùng thông tin cá nhân của khách ra sao: {link}",
-    "en": "See how the shop keeps and uses your personal information: {link}",
+    "vi": "Cách shop giữ thông tin của anh chị: {link}",
+    "en": "How the shop protects your information: {link}",
 }
 
 # Owner-facing reasons, (vi, en), handed to the caller's pick(vi, en).
 _REASON = {
-    MISSING: ("Câu này chưa nói rõ đây là AI hay máy trả lời tự động. Thêm một ý như "
-              "\"trợ lý AI\" hoặc \"trả lời tự động\" rồi lưu lại nhé.",
-              "This sentence does not say that an AI or an automated assistant is replying. "
-              "Add words such as \"AI assistant\" or \"automated reply\", then save again."),
-    DENIAL: ("Câu này nói bot là người thật hoặc không phải AI. Luật buộc bot nói thật "
-             "mình là AI, nên câu này không dùng được.",
-             "This sentence says the bot is a real person or is not an AI. The law requires "
-             "the bot to say it is an AI, so this sentence cannot be used."),
+    MISSING: ("Câu này chưa nói rõ đây là AI. Hãy giữ một chữ như \"trợ lý AI\", \"trợ lý ảo\" "
+              "hay \"trả lời tự động\".",
+              "This sentence does not say it is an AI. Keep words like \"AI assistant\", "
+              "\"virtual assistant\" or \"automated reply\"."),
+    DENIAL: ("Câu này nói bot không phải AI hay là người thật. Luật không cho bot nhận mình là người.",
+             "This sentence says the bot is not an AI or is a real person. The law does not allow "
+             "a bot to pose as a person."),
 }
 _FALLBACK_NOTE = ("Bot đang dùng câu mẫu. ", "The bot is using the default sentence. ")
 

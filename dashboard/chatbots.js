@@ -1544,7 +1544,7 @@
 			'<div class="bot-gio-truc cb-cot">' +
 			`<label for="cbAiText">${escHtml(window.t('cb.ai_text'))}</label>` +
 			'</div>' +
-			`<textarea id="cbAiText" rows="4" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
+			`<textarea id="cbAiText" rows="2" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
 			'<div class="cb-ai-lam">' +
 			`<button type="button" class="s-btn-ghost" id="cbAiReset">${ic('undo-2')} ${escHtml(window.t('cb.ai_text_reset'))}</button>` +
 			'</div>' +
