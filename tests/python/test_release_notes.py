@@ -127,7 +127,7 @@ def test_H25_long_file_is_quick():
     start = time.perf_counter()
     for _ in range(20):
         world.notes.page()
-    assert (time.perf_counter() - start) / 20 < 0.02
+    assert time.perf_counter() - start < 0.4  # all 20
     start = time.perf_counter()
     parse(text)
     assert time.perf_counter() - start < 0.5

@@ -265,7 +265,7 @@ def test_quick_and_last_use_reaches_disk_in_a_minute():
     start = time.perf_counter()
     for raw in raws:
         keys.check(raw, "/chat")
-    assert (time.perf_counter() - start) / 50 < 0.02  # a busy CI machine; 0.1 ms on a quiet one
+    assert time.perf_counter() - start < 1.0  # all 50, on a busy CI machine; 0.1 ms each on a quiet one
     assert api_keys.SAVE_DELAY + 2.5 < 60 and keys._later._timer.daemon
 
 

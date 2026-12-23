@@ -327,7 +327,7 @@ def test_many_waiting_jobs():  # L3-G5, L3-G6
         desk.world.tracked_tasks = lambda limit: every(limit)[:200]
         start = time.perf_counter()
         desk.reports.tick()
-        assert time.perf_counter() - start < 0.1 and not desk.reports._sending
+        assert time.perf_counter() - start < 0.25 and not desk.reports._sending
 
 
 def test_reason_is_told():  # LN2

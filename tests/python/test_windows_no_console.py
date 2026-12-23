@@ -96,24 +96,40 @@ def is_allowed(file_name, function_name):
     return (file_name, function_name) in INTENTIONAL_WINDOWS or whole_file in INTENTIONAL_WINDOWS
 
 
-def hides_console(call: str, preceding: str) -> bool:
-    # The flag may be in the call itself, or built into kwargs a few lines earlier.
+# `NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else ...`, passed on as `**NO_WINDOW`.
+FLAG_DICT = re.compile(r'^(_?NO_WINDOW) = \{"creationflags": 0x08000000\} if WINDOWS else ', re.M)
+FLAG_IMPORT = re.compile(r'^from fs_paths import [^\n]*\bNO_WINDOW\b', re.M)
+
+
+def flag_dicts(source: str) -> set:
+    names = set(FLAG_DICT.findall(source))
+    if FLAG_IMPORT.search(source) and FLAG_DICT.search((ROOT / 'server' / 'fs_paths.py').read_text(encoding='utf-8')):
+        names.add('NO_WINDOW')
+    return names
+
+
+def hides_console(call: str, preceding: str, dicts=()) -> bool:
+    # The flag may be in the call itself, in a named dict, or built into kwargs a few lines earlier.
     if 'creationflags' in call or 'kwargs_no_window' in call:
         return True
-    return 'creationflags' in preceding and '**kwargs' in call
+    if any('**' + name in call for name in dicts):
+        return True
+    built = 'creationflags' in preceding and '**kwargs' in call
+    return built or ('extra = {"creationflags": 0x08000000' in preceding and '**extra' in call)
 
 
 def unprotected_spawns(source_files):
     found = []
     for path in source_files:
         source = path.read_text(encoding='utf-8')
+        dicts = flag_dicts(source)
         for match in SPAWN_CALL.finditer(source):
             call = call_text(source, match.end() - 1)
             function_name = enclosing_function(source, match.start())
             if is_allowed(path.name, function_name):
                 continue
             preceding = source[max(0, match.start() - LOOKBACK_CHARS) : match.start()]
-            if hides_console(call, preceding):
+            if hides_console(call, preceding, dicts):
                 continue
             line_number = source[: match.start()].count('\n') + 1
             found.append(f'{path.name}:{line_number} trong {function_name or "<module>"}()')
