@@ -506,12 +506,20 @@ def flagged_in_a_channel(patch):
     )
 
 
+# Only a turn that never finishes waits this long; a busy machine must not turn the file red.
+PAGE_PATIENCE_S = 60
+
+
 class OneMessageSocket:
-    """A chat page that sends one question and leaves once the turn is over."""
+    """A chat page that sends one question and leaves once it has seen every frame in `stay_for`.
+
+    The rerun card goes out in a task of its own, right after `turn_done`, so a page that wants to
+    see it has to stay for it."""
 
     cookies = {}
 
-    def __init__(self, sid):
+    def __init__(self, sid, stay_for):
+        self.stay_for = stay_for
         ask = {'message': 'Doanh thu?', 'brain': 'brain', 'session_id': sid}
         self.unsent, self.sent = json.dumps(ask), []
 
@@ -528,9 +536,8 @@ class OneMessageSocket:
         if self.unsent:
             ask, self.unsent = self.unsent, None
             return ask
-        for _ in range(400):
-            if self.frames('turn_done'):
-                break
+        deadline = time.monotonic() + PAGE_PATIENCE_S
+        while time.monotonic() < deadline and not all(map(self.frames, self.stay_for)):
             await asyncio.sleep(0.02)
         raise WebSocketDisconnect()
 
@@ -564,9 +571,9 @@ def flagged_in_the_web_chat(patch):
     patch(main.usage_store, 'record', lambda *a, **k: None)
     patch(main.learn_feature, 'enqueue', nothing)
 
-    def turn(sid, events):
+    def turn(sid, events, stay_for=('turn_done',)):
         """(socket, answers shown, answers saved) of one owner turn."""
-        runtime, socket = ChatRuntime(), OneMessageSocket(sid)
+        runtime, socket = ChatRuntime(), OneMessageSocket(sid, stay_for)
         store = SessionStore(os.path.join(folder, sid + '.db'))
         patch(main, '_CHAT_RUNTIME', runtime)
         patch(main, 'get_store', lambda: store)
@@ -576,9 +583,8 @@ def flagged_in_the_web_chat(patch):
 
         async def drive():
             await main.websocket_endpoint(socket)
-            for _ in range(60):
-                if runtime.get_job(sid) is None:
-                    break
+            deadline = time.monotonic() + PAGE_PATIENCE_S
+            while time.monotonic() < deadline and runtime.get_job(sid) is not None:
                 await asyncio.sleep(0.02)
 
         asyncio.run(drive())
@@ -590,7 +596,7 @@ def flagged_in_the_web_chat(patch):
     def cards(socket):
         return [frame['limit'] for frame in socket.frames('error') if 'limit' in frame]
 
-    socket, shown, saved = turn('w1', ending(MIXED))
+    socket, shown, saved = turn('w1', ending(MIXED), ('turn_done', 'resume'))
     check('web chat: a flagged refusal becomes the waiting card', cards(socket) and not shown, shown)
     check(
         'web chat: with the time the plan reopens',
