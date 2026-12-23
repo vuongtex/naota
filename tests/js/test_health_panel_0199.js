@@ -36,6 +36,13 @@ check(
   issue.includes('zalo token expired &lt;b&gt;') && issue.includes('Báo cáo'),
 );
 
+// A scan that did not come back is not a clean bill of health.
+const said = (reply) => H.issuesHtml(reply);
+check('no answer says so', said({}).includes('hp.scan_failed') && !said({}).includes('hp.no_issues'));
+check('an empty scan says there is nothing', said({ issues: [] }).includes('hp.no_issues'));
+const broken = said({ issues: [{ count: 1, error: 'kanban.sqlite3: x', examples: [{ source: 'store', title: 'kanban.sqlite3' }] }] });
+check('an unreadable store has its own label', broken.includes('hp.src_store') && broken.includes('kanban.sqlite3'));
+
 if (fails) {
   console.log(`\n${fails} FAILED`);
   process.exit(1);
