@@ -3,16 +3,16 @@
   "_doc": "Kho mẫu kết nối MCP đi kèm NAOTA. Mỗi mục là một khuôn: chạy ở đâu (địa chỉ hoặc lệnh), đăng nhập kiểu gì, tool nào đọc, tool nào ghi. Khi người dùng nối một tài khoản thật, Naota lưu thành một connection trong mcp_servers.json (server/mcp_store.py). status chỉ nhận ready, beta hoặc soon. Rà lại toàn bộ ngày 2026-07-04 (ghi chép ke-hoach-ket-noi-hub).",
   "connectors": [{
     "id": "composio", "name": "Composio", "category": "Kho ứng dụng", "icon": "puzzle", "status": "beta",
-    "description": "Nối Composio một lần là dùng được hơn 500 app: Gmail, Notion, Google Sheets, GitHub, Linear, Slack... Naota tự tìm tool, tự nối từng app và làm việc qua Composio. Bạn không phải cài riêng cho mỗi app. Chỉ cần dán API key (ck_...).",
+    "description": "Nối ứng dụng chưa có thẻ riêng trong Naota bằng một mã khoá. Ví dụ: xem bảng hàng tồn trong Airtable, thêm việc vào Trello.",
     "transport": "http", "url": "https://connect.composio.dev/mcp",
     "auth": {
       "type": "apikey",
       "fields": [{
-        "key": "api_key", "label": "API key Composio", "placeholder": "Ví dụ: ck_...",
+        "key": "api_key", "label": "API key (Composio)", "placeholder": "Bắt đầu bằng ck_",
         "header": "x-consumer-api-key: {api_key}"
       }],
       "guide_url": "https://docs.composio.dev/docs/composio-connect",
-      "guide": "Làm một lần:\n1. Vào Composio For You, bấm Connect my agent, rồi chọn kiểu MCP client.\n2. Trong trang hướng dẫn nối, chép consumer key (mở đầu bằng ck_). Naota gửi key này qua header x-consumer-api-key tới https://connect.composio.dev/mcp.\nKhông dùng Project API key (ak_...), cũng không dùng MCP server tạo trong Platform.\n3. Dán key vào ô dưới, bấm Kết nối. Thẻ đã nối rồi thì bấm Kết nối lại để đổi key, xong bấm Kiểm tra.\n\nCần thêm Calendar hay app khác thì vào Composio For You, mục Connect Apps.\nNối thêm app không đổi consumer key đang lưu trong Naota. Nối xong là Naota tìm được tool, mở link đăng nhập app và làm việc qua Composio.\n\nLƯU Ý: ở mức Chỉ đọc, Naota chỉ xem dữ liệu app đã nối (lịch, thư, danh sách file...) và danh sách tài khoản. Muốn Naota sửa, gửi hay xoá thì nâng lên Toàn quyền."
+      "guide": "1. Mở dashboard.composio.dev, đăng nhập hoặc tạo tài khoản.\n2. Ở Composio For You, bấm Connect my agent, chép consumer API key (gửi qua header x-consumer-api-key).\nKhoá cho người viết phần mềm (ak_...) không dùng được.\n3. Dán vào ô bên dưới, bấm Nối vào. Đừng gửi khoá cho ai, kể cả trong khung chat.\n4. Ở Composio, mở Apps, chọn ứng dụng, Connected Accounts, bấm Connect ở nhóm Yours rồi đồng ý. Làm lại với từng ứng dụng.\n5. Hỏi thử: \"Composio làm được gì trong Trello?\".\n\nGói miễn phí giới hạn lượt mỗi tháng, một việc có thể tốn nhiều lượt. Giá: composio.dev/pricing.\nThôi dùng: Connected Accounts, dấu ba chấm, Disconnect."
     },
     "gateway": {
       "execute_tool": "COMPOSIO_MULTI_EXECUTE_TOOL",
@@ -52,56 +52,56 @@
         ]
       },
       "COMPOSIO_MANAGE_CONNECTIONS": {"items": "toolkits", "key": "action", "default": "add", "else": "write", "read_values": ["list"]}},
-    "risk": "Mọi việc trên app thật (đọc thư, gửi thư, sửa bảng, mở issue...) đều đi qua MỘT tool chung của Composio.\nNaota soi TỪNG lệnh bên trong qua tên lệnh. Tên có chữ đọc (LIST, GET, FETCH, SEARCH...) thì là đọc. Còn lại đều là ghi.\n\nChỉ đọc: xem dữ liệu của app đã nối (lịch, thư, danh sách file) và xem đang nối tài khoản nào. Lệnh nào không chắc là đọc thì bị chặn.\n\nGhi nháp: được nối thêm app. Composio gửi link, bạn tự đăng nhập, Naota không thấy mật khẩu.\n\nToàn quyền: Naota làm được MỌI việc trên app đã nối, kể cả gửi tin, sửa và xoá dữ liệu thật.\nChỉ bật khi thật cần. Naota không làm quá quyền bạn đã cho từng app bên Composio."
+    "risk": "Chỉ xem: đọc dữ liệu của ứng dụng đã nối. Lệnh nào không chắc là đọc thì bị chặn.\n\nGhi nháp: nối thêm, đổi tên, gỡ ứng dụng ở Composio. Gỡ là gỡ thật.\n\nToàn quyền: sửa, xoá, gửi tin trong mọi ứng dụng đã nối, chạy lệnh trên máy Composio.\nAI hiểu sai thì tin tới nhầm khách, dữ liệu mất, có thứ không lấy lại được. Xong việc thì hạ về Chỉ xem.\n\nChỉ nối ứng dụng đang cần. Có thẻ riêng như Gmail thì dùng thẻ đó.\n\nDữ liệu đi qua Composio, một công ty bên ngoài. Cân nhắc trước khi nối nơi có thông tin khách."
   }, {
     "id": "cloudflare", "name": "Cloudflare", "category": "Lập trình", "icon": "/static/logos/cloudflare.jpg",
     "group": "cloudflare",
-    "group_line": "Dán API token, tự chọn quyền cho từng mảng. Gói Cloudflare Deploy (Wrangler) dùng chung token này.",
+    "group_line": "Tự tạo khoá rồi dán vào. Hợp khi muốn khoanh vùng: chỉ cho xem, hoặc chỉ cho sửa một tên miền.",
     "status": "beta",
-    "description": "Làm mọi việc của Cloudflare ngay trong chat qua MCP chính thức: DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, số liệu truy cập, Zero Trust. Chỉ cần dán API token. Token cho phép tới đâu thì Naota làm tới đó.",
+    "description": "Nhờ AI kiểm tra và sửa tên miền, DNS, Workers, kho file R2 trên Cloudflare. Bạn tự tạo khoá nên tự quyết AI đụng được tới đâu. Muốn AI xem được tài khoản của bạn, phải chọn mức Toàn quyền.",
     "transport": "http", "url": "https://mcp.cloudflare.com/mcp",
     "auth": {
       "type": "apikey",
       "fields": [{
-        "key": "api_token", "label": "API token Cloudflare",
-        "placeholder": "Dán token vừa tạo ở dash.cloudflare.com...",
+        "key": "api_token", "label": "API token của Cloudflare",
+        "placeholder": "Dán khoá vừa chép vào đây",
         "header": "Authorization: Bearer {api_token}"
       }, {
         "key": "account_id", "label": "Account ID (không bắt buộc)",
-        "placeholder": "Chỉ cần khi token thấy nhiều tài khoản. Nằm ở cột phải trang tổng quan Cloudflare",
+        "placeholder": "Dãy chữ và số, có thể bỏ trống",
         "optional": true
       }],
       "guide_url": "https://github.com/cloudflare/mcp#readme",
-      "guide": "Làm một lần:\n1. Vào dash.cloudflare.com, mở My Profile (Hồ sơ), chọn API Tokens, bấm Create Token.\n2. Muốn Naota làm được hết thì chọn Create Custom Token.\nCho quyền Edit ở các mảng bạn dùng (Zone, DNS, Workers Scripts, Pages, Workers KV, R2, D1, Firewall...) và thêm Account Resources : Read.\nChỉ cần xem thì cho quyền Read.\n3. Ở Zone Resources, chọn All zones hoặc chỉ các tên miền cần quản lý.\n4. Có deploy bằng gói 'Cloudflare Deploy (Wrangler)' thì token cần thêm Workers Scripts : Edit và Cloudflare Pages : Edit.\n5. KHÔNG bật Client IP Address Filtering (lọc theo IP): MCP của Cloudflare chưa nhận token có lọc IP.\n6. Bấm tạo, chép token NGAY vì đóng trang là mất, rồi dán vào ô dưới. Ô Account ID chỉ cần khi token thấy nhiều tài khoản.\n\nToken là hàng rào: token cho gì thì Naota làm nấy. Lỡ lộ token thì vào lại trang đó bấm Roll hoặc Delete.",
+      "guide": "Mở https://dash.cloudflare.com/profile/api-tokens, bấm Create Token, chọn mẫu Read all resources để chỉ xem.\nTạo xong chép khoá ngay, dán vào ô bên dưới. Đừng gửi khoá cho ai.",
       "steps": [{
-        "text": "Vào trang API Tokens của Cloudflare, bấm Create Token.",
-        "link": "https://dash.cloudflare.com/profile/api-tokens", "link_label": "Mở API Tokens"
+        "text": "Đăng nhập Cloudflare, mở trang khoá API, bấm Create Token.",
+        "link": "https://dash.cloudflare.com/profile/api-tokens", "link_label": "Mở trang API Tokens"
       }, {
-        "text": "Chọn Create Custom Token. Cần làm hết thì cho Edit ở các mảng bạn dùng (Zone, DNS, Workers, Pages, KV, R2, D1, Firewall) và thêm Account Resources : Read. Chỉ xem thì cho Read."
+        "text": "Chọn mẫu khoá. Chỉ để AI xem: Read all resources. Để AI sửa DNS: Edit zone DNS, rồi chọn đúng một tên miền. Dùng gói Cloudflare Deploy thì thêm Workers Scripts: Edit và Cloudflare Pages: Edit."
       }, {
-        "text": "Để phần lọc theo IP ở trạng thái tắt: token có giới hạn IP thì MCP của Cloudflare chưa chấp nhận."
+        "text": "Bỏ trống Client IP Address Filtering, khoá có lọc IP sẽ không nối được."
       }, {
-        "text": "Token hiện ra thì chép liền, dán vào ô bên dưới, bấm Kết nối.",
+        "text": "Bấm Create Token, chép khoá ngay vì chỉ hiện một lần. Dán vào ô đầu tiên, bấm Nối vào.",
         "link": "https://github.com/cloudflare/mcp#readme", "link_label": "Tài liệu Cloudflare"
       }]
     },
     "default_perm": "readonly", "tool_meta": {"read": ["docs", "search"], "danger": ["execute"]},
     "thay_goi": ["naota.cloudflare"],
-    "risk": "MCP của Cloudflare có đúng 3 tool:\n- docs: đọc tài liệu.\n- search: tìm API cần gọi.\n- execute: chạy mã gọi API Cloudflare thật.\n\nexecute gọi được MỌI API mà token cho: từ xem số liệu tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không đoán trước được một lần execute là đọc hay xoá, nên xếp nó vào nhóm nguy hiểm.\n\nỞ Chỉ đọc và Ghi nháp, Naota chỉ đọc tài liệu và tìm API. Tài khoản không bị đụng tới.\n\nỞ Toàn quyền, Naota làm thật. Sai một bản ghi DNS là web hay email có thể ngừng ngay. Xoá Worker hay bucket là mất dữ liệu.\n\nChắc ăn nhất: nếu Naota chỉ cần đọc số liệu, hãy tạo token CHỈ có quyền Read rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì."
+    "risk": "DNS chỉ đường cho khách tới web và thư tới hộp thư. AI sửa là có hiệu lực, không chờ ai duyệt. Sai thì khách không vào được, thư không tới.\n\nChỉ xem và Ghi nháp: AI chỉ tra tài liệu Cloudflare và tìm API. Chưa xem được tên miền hay số liệu.\n\nToàn quyền: AI làm được mọi việc khoá cho phép.\n- Khoá Read all resources: chỉ đọc, nhưng đọc được nhiều thông tin tài khoản.\n- Khoá Edit zone DNS: sửa DNS của tên miền bạn chọn. Hãy bảo AI chép lại các dòng đang có trước khi sửa.\n- Khoá có thêm quyền sửa Workers, kho file: AI xoá được chương trình và file, có thể mất hẳn.\n- Khoá có quyền ghi Registrar: mua được tên miền. Cloudflare trừ tiền thẻ đã lưu, không hoàn lại.\n\nNghi lộ khoá thì vào trang API Tokens của Cloudflare xoá ngay."
   }, {
     "id": "cloudflare-oauth", "name": "Cloudflare (đăng nhập web)", "category": "Lập trình",
     "icon": "/static/logos/cloudflare.jpg", "group": "cloudflare",
-    "group_line": "Đăng nhập trên web: bấm một lần, không cần token. Quyền chọn lúc đăng nhập, muốn đổi thì nối lại.",
+    "group_line": "Đăng nhập Cloudflare rồi tự chọn quyền. Hợp với người không muốn tạo và dán mã.",
     "status": "beta",
-    "description": "Cùng MCP chính thức của Cloudflare nhưng không cần tạo API token. Bấm Kết nối, đăng nhập Cloudflare, tick quyền muốn cho ngay trên trang Cloudflare. Quản lý DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, số liệu truy cập.",
+    "description": "Hỏi Naota về tên miền và trang web ở Cloudflare: đang trỏ về đâu, lượt xem ra sao, sửa giúp khi cần. Đăng nhập Cloudflare là nối được, không phải dán mã. Riêng gói Cloudflare Deploy không dùng được kết nối này, hãy nối bằng thẻ Cloudflare dán khoá.",
     "transport": "http", "url": "https://mcp.cloudflare.com/mcp",
     "auth": {
       "type": "oauth", "fields": [], "guide_url": "https://github.com/cloudflare/mcp#readme",
-      "guide": "Bấm Kết nối, đăng nhập tài khoản Cloudflare, rồi chọn quyền cho Naota ngay trên trang Cloudflare.\n\nNaota tự đăng ký theo chuẩn OAuth mà MCP của Cloudflare có sẵn. Không phải tạo token, không phải dán key. Cloudflare cũng khuyên đi đường này.\n\nQuyền bạn tick lúc đăng nhập là hàng rào. Chỉ cần xem số liệu thì chỉ tick quyền đọc. Sau này thiếu quyền thì bấm Kết nối lại và tick thêm.\n\nCó nhiều Account Cloudflare thì nói rõ trong chat là làm ở tài khoản nào.\n\nGói Cloudflare Deploy (Wrangler) chưa chạy được bằng kết nối này. Gói đó cần đường Dán API token."
+      "guide": "Bấm Mở trang đăng nhập. Vào bằng tài khoản đang giữ tên miền.\n- Có nhiều tài khoản: chỉ chọn cái cho Naota dùng.\n- Quyền: lần đầu chọn Read only (chỉ đọc), có thể nằm trong Edit Permissions.\nBấm Authorize, rồi quay về Naota tải lại trang.\n\nMuốn Naota đọc tên miền, số liệu của bạn, đổi kết nối sang mức Toàn quyền. Đã chọn Read only thì Naota vẫn chỉ đọc.\n\nBáo thiếu quyền, hoặc danh sách trống dù bạn có tên miền: đăng nhập lại, cho thêm quyền còn thiếu.\n\nMuốn ngắt: vào hồ sơ của bạn ở Cloudflare, mở Manage OAuth authorizations, bấm Revoke ở dòng ứng dụng này."
     },
     "default_perm": "readonly", "tool_meta": {"read": ["docs", "search"], "danger": ["execute"]},
     "thay_goi": ["naota.cloudflare-oauth"],
-    "risk": "MCP của Cloudflare có đúng 3 tool:\n- docs: đọc tài liệu.\n- search: tìm API cần gọi.\n- execute: chạy mã gọi API Cloudflare thật.\n\nexecute gọi được MỌI API trong phần quyền bạn đã cho: từ xem số liệu tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không đoán trước được một lần execute là đọc hay xoá, nên xếp nó vào nhóm nguy hiểm.\n\nỞ Chỉ đọc và Ghi nháp, Naota chỉ đọc tài liệu và tìm API. Tài khoản không bị đụng tới.\n\nỞ Toàn quyền, Naota làm thật. Sai một bản ghi DNS là web hay email có thể ngừng ngay. Xoá Worker hay bucket là mất dữ liệu.\n\nChắc ăn nhất: nếu Naota chỉ cần đọc số liệu, lúc đăng nhập CHỈ tick quyền đọc rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì."
+    "risk": "Sửa sai một dòng tên miền, khách có thể không mở được trang, email gửi tới bạn có thể bị lạc.\n\nChỉ xem và Ghi nháp: Naota chỉ tra tài liệu Cloudflare và tìm API. Chưa đọc hay sửa tên miền.\n\nToàn quyền: làm mọi việc trong quyền bạn đã cho ở Cloudflare.\nNếu cho cả quyền sửa, Naota có thể đổi nơi tên miền trỏ về, đổi cài đặt bảo vệ, đưa mã mới lên, xoá dữ liệu. Có thứ xoá rồi không lấy lại được.\nVài dịch vụ tính tiền theo mức dùng, bật thêm hay dùng nhiều thì hoá đơn có thể tăng.\n\nĐể an toàn:\n- Chọn Read only khi đăng nhập Cloudflare. Cần sửa gì mới cho thêm đúng quyền đó.\n- Trước khi sửa, nhờ Naota ghi lại các dòng đang có để đặt lại được.\n- Sửa xong, mở thử trang web và gửi thử một email."
   }, {
     "id": "zalo", "name": "Zalo Agent MCP", "category": "Nhắn tin", "icon": "/static/logos/zalo.png",
     "status": "beta",
@@ -258,9 +258,9 @@
   }, {
     "id": "google-sheets", "name": "Google Sheets", "category": "Văn phòng",
     "icon": "/static/logos/google-sheets.png", "group": "google",
-    "group_line": "Bảng tính Google Sheets: Naota đọc số và ghi số vào.",
+    "group_line": "Chỉ bảng tính, bạn tự chọn thư mục.",
     "status": "beta",
-    "description": "Naota mở bảng tính Google để đọc và ghi. Ví dụ: cuối ngày tự chép doanh thu, tồn kho, công nợ vào Sheets. Nối bằng service account (một tài khoản máy), nên không có bước đăng nhập.",
+    "description": "Hỏi số trong bảng: mai ai làm ca sáng, tiền điện bao nhiêu. Naota ghi dòng, sửa ô khi bạn giao, chỉ trong thư mục bạn chia sẻ. File Excel phải lưu thành Google Trang tính. Nên nối bằng máy tính. Nối xong hỏi thử: Naota thấy bảng nào?",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "Ghim mcp<2. mcp-google-sheets chỉ ghi `mcp>=1.8.0`, KHÔNG có mức trần, trong khi mcp 2.0 đã bỏ mcp.server.fastmcp. uvx giải phụ thuộc lại mỗi lần chạy nên luôn kéo mcp 2.x về, và gói chết ngay dòng import đầu (ModuleNotFoundError) trước khi in được gì ra stdout. Đã làm lại lỗi và thử cách sửa ngày 2026-08-16.",
     "args": ["--with", "mcp<2", "mcp-google-sheets@latest"],
@@ -268,16 +268,16 @@
     "auth": {
       "type": "apikey",
       "fields": [{
-        "key": "service_account", "label": "Service account JSON (dán TOÀN BỘ file key)",
-        "placeholder": "Ví dụ: { \"type\": \"service_account\", \"project_id\": ... }",
+        "key": "service_account", "label": "Nội dung file khoá JSON (mở file, chép hết rồi dán vào đây)",
+        "placeholder": "Dán từ dấu { đầu tiên đến dấu } cuối cùng",
         "env": "SERVICE_ACCOUNT_PATH", "file": true, "multiline": true
       }, {
         "key": "folder_id",
-        "label": "ID thư mục Drive để làm việc (thư mục đã share cho email service account)",
-        "placeholder": "Phần cuối đường dẫn thư mục, ví dụ 1AbCdEf...", "env": "DRIVE_FOLDER_ID"
+        "label": "Mã thư mục Google Drive (trên thanh địa chỉ khi mở thư mục)",
+        "placeholder": "Phần sau /folders/, bỏ từ dấu ? trở đi", "env": "DRIVE_FOLDER_ID"
       }],
       "guide_url": "https://github.com/xing5/mcp-google-sheets",
-      "guide": "Bạn cần một service account (tài khoản máy của Google) và một thư mục Drive cho nó làm việc.\n\n1. Ở console.cloud.google.com, tạo project rồi bật hai API: Google Sheets API, Google Drive API.\n2. Vào IAM > Service Accounts, tạo tài khoản mới. Mở tài khoản đó, tạo key kiểu JSON và tải về.\n3. Trong Drive, share thư mục làm việc cho email của service account, chọn quyền Editor.\n4. Dán nội dung file JSON và ID thư mục vào hai ô dưới.\n\nBấm Test. Xanh là xong."
+      "guide": "1. Gom bảng vào một thư mục trên Google Drive, dán mã thư mục vào ô.\n2. Ở console.cloud.google.com, tạo project, bấm Enable cho Google Sheets API và Google Drive API.\n3. Vào IAM > Service Accounts, bấm Create service account, đặt tên, Done. Chép email.\nBấm vào email đó, mở Keys, Add key, Create new key, JSON, Create. File .json chỉ tải một lần, mất thì tạo lại.\n4. Chia sẻ thư mục cho email đó: Người xem, cần ghi thì Người chỉnh sửa.\n5. Mở file .json bằng Notepad, chép hết vào ô khoá, bấm Nối vào."
     },
     "default_perm": "safe",
     "tool_meta": {
@@ -293,23 +293,23 @@
         "*share*", "*delete*"
       ]
     },
-    "risk": "Mặc định là Ghi nháp. Ở mức này Naota tạo bảng mới và sửa bảng thật trong Drive, có thể ghi đè số cũ.\n\nLên Toàn quyền thì Naota còn CHIA SẺ được bảng cho người khác. Chia sẻ là đưa số liệu kinh doanh ra ngoài, nên nó nằm ở mức nguy hiểm (Google Keep cũng xếp vậy).\n\nNaota chỉ với tới thư mục Drive nào bạn đã share cho service account, ngoài ra không thấy gì."
+    "risk": "Chỉ xem: đọc bảng.\nGhi nháp (mức lúc mới nối): ghi thẳng vào bảng thật, có thể đè số, đổi công thức, xoá dòng, cột, không chờ duyệt. Hãy thử trên bản sao.\nToàn quyền: thêm chia sẻ bảng, nhầm email là lộ.\n\nAi có file khoá JSON đều mở được bảng đã chia sẻ. Đừng gửi ai. Lỡ lộ thì xoá khoá trên Google Cloud.\n\nChương trình do cộng đồng viết, không phải của Google."
   }, {
     "id": "google-search-console", "name": "Google Search Console", "category": "Marketing", "icon": "search",
     "key_family": "google", "status": "beta",
-    "description": "Số liệu SEO của web: khách gõ từ gì thì thấy trang bạn, bao nhiêu lần hiện, bao nhiêu lần bấm, trang nào đứng đầu.",
+    "description": "Tuần này web ít khách hơn mà chưa rõ vì sao? Hỏi Naota: trang nào tụt lượt bấm, khách tìm chữ gì, trang nào Google chưa có. Số lấy từ Search Console của bạn. Chỉ xem, không sửa web.",
     "transport": "stdio", "command": "npx", "args": ["-y", "mcp-server-gsc@latest"],
     "lenh_cu": [{"command": "npx", "args": ["-y", "mcp-server-gsc"]}],
     "requires": {"node": ">=18"},
     "auth": {
       "type": "apikey",
       "fields": [{
-        "key": "service_account", "label": "Service account JSON (dán TOÀN BỘ file key)",
-        "placeholder": "Ví dụ: { \"type\": \"service_account\", ... }",
+        "key": "service_account", "label": "Mở file JSON vừa tải, chép hết chữ, dán vào đây",
+        "placeholder": "Dán từ dấu { đầu tiên đến dấu } cuối cùng",
         "env": "GOOGLE_APPLICATION_CREDENTIALS", "file": true, "multiline": true
       }],
       "guide_url": "https://github.com/ahonn/mcp-server-gsc",
-      "guide": "Làm một lần:\n1. Trong Google Cloud Console, tạo service account và key JSON. Nhớ bật Search Console API.\n2. Vào Search Console > Cài đặt > Người dùng và quyền, thêm email của service account.\n3. Dán nội dung file JSON vào đây."
+      "guide": "1. Web phải có sẵn ở search.google.com/search-console, bạn là chủ sở hữu.\n2. Ở console.cloud.google.com, chọn hoặc tạo dự án, bấm Enable cho Google Search Console API.\n3. Vào IAM > Service Accounts, bấm Create service account, chép email.\nBấm vào email: Keys, Add key, Create new key, JSON, Create.\n4. Ở Search Console, vào Cài đặt, Người dùng và quyền, thêm email đó, mức Bị hạn chế.\n5. Dán nội dung file JSON vào ô bên dưới, bấm Nối vào."
     },
     "tool_meta": {
       "read": [
@@ -326,13 +326,13 @@
       ]
     },
     "default_perm": "readonly",
-    "risk": "Mặc định là Chỉ đọc: Naota xem số liệu tìm kiếm, sitemap và kiểm tra trang.\n\nGhi nháp: thêm trang web và gửi sitemap cho Google.\n\nToàn quyền: GỠ trang web và XOÁ sitemap khỏi Search Console."
+    "risk": "Hiện nay mức nào cũng chỉ xem số liệu, vì phần thêm web, gửi sơ đồ web và gỡ web đang tắt.\nNếu phần đó được bật, Ghi nháp là thêm và gửi thật, còn gỡ thì cần Toàn quyền.\nFile JSON là chìa khoá xem số liệu, đừng gửi ai."
   }, {
     "id": "google-workspace", "name": "Google Workspace (Gmail, Lịch, Drive, Docs)", "category": "Văn phòng",
     "icon": "mail", "group": "google",
-    "group_line": "Một kết nối cho Gmail, Lịch, Drive, Docs, Sheets. Máy phải có màn hình. VPS thì chọn thẻ Lịch, Gmail riêng.",
+    "group_line": "Nối một lần cho Gmail, Lịch, Drive, Docs, Sheets. Cần máy tính có màn hình. Ở máy chủ thì chọn thẻ Gmail và thẻ Lịch.",
     "status": "beta",
-    "description": "Một kết nối dùng chung cho Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks... Bạn tự tạo OAuth client một lần, khoảng 10 phút, làm theo từng bước có sẵn. Lần đầu dùng, trình duyệt bật lên NGAY TRÊN MÁY CHẠY NAOTA để bạn bấm đồng ý, nên máy đó cần có màn hình.",
+    "description": "Hỏi một câu, Naota tìm giúp trong Gmail, Lịch, Drive, Docs, Sheets, Slides, Forms, danh bạ và việc cần làm. Naota còn soạn tài liệu, ghi bảng tính, đặt lịch hẹn. Phải cài trên máy tính có màn hình.",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "Từ 2026-11-14 dùng tier 'complete' thay cho 'core', sau khi một khách không làm được việc với Forms, Drive và Sheets. Core chỉ có 43 tool và thiếu đúng những tool dùng hằng ngày: sửa câu hỏi form (batch_update_form), đọc câu trả lời (list_form_responses); liệt kê thư mục Drive, đổi tên, chuyển, sao chép file (list_drive_items, update_drive_file, copy_drive_file); xem các tab của bảng tính, thêm tab, ghi thêm dòng (get_spreadsheet_info, create_sheet, append_table_rows). Thẻ hứa Sheets, Forms, Drive mà model không có tool để làm. Complete có 119 tool. Hub vốn giấu bộ tool lớn sau ô tìm (core 43 tool cũng đã quá ngưỡng 40), nên prompt không phình ra. Phạm vi OAuth đi theo dịch vụ, không theo tier, nên phiên đăng nhập cũ vẫn dùng được. Lệnh cũ giữ trong lenh_cu để kết nối cũ chuyển sang lệnh mới.",
     "args": ["workspace-mcp@latest", "--tool-tier", "complete"],
@@ -351,38 +351,38 @@
       "type": "apikey",
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
-        "placeholder": "Ví dụ: xxxx.apps.googleusercontent.com", "env": "GOOGLE_OAUTH_CLIENT_ID"
+        "placeholder": "Có đuôi .apps.googleusercontent.com", "env": "GOOGLE_OAUTH_CLIENT_ID"
       }, {
-        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Ví dụ: GOCSPX-...",
+        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Thường bắt đầu bằng GOCSPX-",
         "env": "GOOGLE_OAUTH_CLIENT_SECRET"
       }, {
         "key": "user_email",
-        "label": "Email Google của bạn (nên điền: bỏ trống thì mỗi lần gọi tool lại phải khai)",
-        "placeholder": "Ví dụ: ten@gmail.com", "env": "USER_GOOGLE_EMAIL", "optional": true
+        "label": "Địa chỉ Gmail sẽ dùng (nên điền để đỡ nhầm tài khoản)",
+        "placeholder": "Như ten@gmail.com", "env": "USER_GOOGLE_EMAIL", "optional": true
       }],
       "guide_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
-      "guide": "TRƯỚC HẾT: kết nối này chạy ngay TRÊN MÁY CÀI NAOTA. Lần đầu dùng, trình duyệt của chính máy đó bật lên để bạn đồng ý.\nNaota nằm trên VPS (không có màn hình) thì đừng dùng thẻ này. Chọn hai thẻ Lịch và Gmail riêng, đăng nhập ngay trong dashboard.\n\nPhần chuẩn bị trên Google Cloud, khoảng 10 phút:\n1. Ở console.cloud.google.com, tạo project mới hoặc dùng lại project của thẻ Lịch, Gmail.\n2. Bật API cho từng dịch vụ. Nhóm chính: Gmail API, Google Calendar API, Google Drive API, Google Docs API.\nMuốn thêm Sheets, Slides, Forms, Danh bạ, Việc cần làm: Google Sheets API, Google Slides API, Google Forms API,\nPeople API, Google Tasks API. Sót API nào thì chỉ nhóm tool đó báo lỗi, phần còn lại vẫn chạy.\n3. Màn hình đồng ý OAuth: chọn External, ghi email Google của bạn vào Test users (bỏ qua là Google chặn ngay).\n4. Tạo OAuth client kiểu 'Ứng dụng dành cho máy tính' (Desktop app).\nKiểu này KHÔNG có ô URI chuyển hướng. Chỉ thẻ Lịch, Gmail mới cần ô đó, nên ở đây thấy trống là đúng.\n\nPhần trong Naota:\n5. Thả file JSON của client vào ô dưới (Client ID và Secret tự điền), hoặc chép tay hai giá trị.\n6. Ghi email Google vào ô email, bấm Kết nối.\n\nLần đầu dùng tool Google, trình duyệt trên máy chạy Naota sẽ mở.\nThấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục: đây là app bạn tự tạo.\nNhớ TICK HẾT các ô quyền. Ô nào bỏ trống thì nhóm tool của ô đó không chạy.",
+      "guide": "Naota phải cài trên máy tính có màn hình. Naota ở máy chủ (VPS) thì chọn thẻ Gmail và thẻ Lịch.\nTrong Google Cloud, tạo dự án, bật dịch vụ cần dùng (như Google Calendar API, Google Sheets API), thêm email của bạn vào Test users.\nTạo mã loại Desktop app rồi dán hai mã vào ô.\nLúc đăng nhập Google, TICK HẾT các ô quyền.",
       "steps": [{
-        "text": "ĐỌC TRƯỚC: thẻ này chạy ngay trên máy cài Naota, và lần đầu dùng nó bật trình duyệt CỦA MÁY ĐÓ để bạn đồng ý. Naota nằm trên VPS không có màn hình thì bỏ thẻ này, chọn hai thẻ Google Calendar và Gmail riêng: hai thẻ đó đăng nhập ngay trong dashboard."
+        "text": "Naota phải cài trên máy tính có màn hình, vì trang đăng nhập Google mở trên máy đó. Naota ở máy chủ (VPS) thì chọn thẻ Gmail và thẻ Lịch."
       }, {
-        "text": "Trên Google Cloud, tạo một project mới, hoặc dùng lại project bạn đã làm cho thẻ Lịch, Gmail.",
+        "text": "Tạo một project mới, bằng đúng tài khoản Google đang giữ lịch, thư, sổ sách của cửa hàng. Dùng tài khoản đó từ đầu đến cuối.",
         "link": "https://console.cloud.google.com/projectcreate", "link_label": "Tạo project"
       }, {
-        "text": "Bật API cho từng dịch vụ. Nhóm chính: Gmail API, Google Calendar API, Google Drive API, Google Docs API. Cần thêm Sheets, Slides, Forms, Danh bạ, Việc cần làm thì bật Google Sheets API, Google Slides API, Google Forms API, People API, Google Tasks API. Sót API nào thì chỉ nhóm tool đó báo lỗi, phần còn lại vẫn chạy.",
+        "text": "Tìm từng dịch vụ cần dùng rồi bấm Enable: Gmail API, Google Calendar API, Google Drive API, Google Docs API, Google Sheets API, Google Slides API, Google Forms API, Google Tasks API. Danh bạ có tên là People API. Thiếu dịch vụ nào thì chỉ phần đó không chạy, phần còn lại vẫn chạy.",
         "link": "https://console.cloud.google.com/apis/library", "link_label": "Mở thư viện API"
       }, {
-        "text": "Ở màn hình đồng ý OAuth, chọn External, ghi email Google của bạn vào Test users. Bỏ qua bước này là Google chặn ngay khi đăng nhập.",
+        "text": "Email công ty thuộc Google Workspace thì chọn Internal là đủ. Gmail thường thì chọn External, bấm Add users ở mục Test users và thêm email của bạn. Thiếu tên trong danh sách này là Google không cho vào.",
         "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý"
       }, {
-        "text": "Tạo OAuth client kiểu 'Ứng dụng dành cho máy tính' (Desktop app). Kiểu này KHÔNG có ô URI chuyển hướng. Chỉ thẻ Lịch, Gmail mới cần ô đó, nên ở đây không thấy là đúng, khỏi đi tìm.",
+        "text": "Chọn loại Desktop app, bỏ qua ô AI-powered agent rồi bấm Create. Loại này KHÔNG có ô URI chuyển hướng. Chép ngay Client ID và Client secret, vì secret chỉ hiện đủ lần này.",
         "link": "https://console.cloud.google.com/apis/credentials/oauthclient",
         "link_label": "Tạo OAuth client"
       }, {
         "text": "Thả file JSON của client vào ô bên dưới, Naota tự điền Client ID và Secret. Không có file thì chép tay hai giá trị vào hai ô."
       }, {
-        "text": "Ghi email Google vào ô email rồi bấm Kết nối. Bỏ trống ô email thì mỗi lần gọi tool server lại hỏi dùng tài khoản nào."
+        "text": "Điền địa chỉ Gmail sẽ dùng vào ô email để đỡ nhầm tài khoản, rồi bấm Nối vào."
       }, {
-        "text": "Lần đầu Naota dùng tool Google, trình duyệt trên máy chạy Naota sẽ mở. Thấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục: đây là app bạn tự tạo. Nhớ TICK HẾT các ô quyền, ô nào bỏ trống thì nhóm tool đó không chạy."
+        "text": "Trang đăng nhập mở trên máy cài Naota, nên hãy ngồi ở máy đó. TICK HẾT các ô quyền rồi đồng ý. Google báo ứng dụng chưa được xác minh thì bấm Nâng cao, Tiếp tục, vì đó là ứng dụng bạn tự tạo. Còn để Testing thì cứ 7 ngày phải đăng nhập lại."
       }]
     },
     "default_perm": "safe",
@@ -414,13 +414,13 @@
       "update_drive_file": {"key": "trashed", "else": "write", "danger_values": ["true"]}
     },
     "ghi_da_can_nhac": ["generate_trigger_code", "start_google_auth", "download_chat_attachment", "get_gmail_attachment_content"],
-    "risk": "Mặc định là Ghi nháp. Ở mức này Naota làm được khá nhiều việc thật:\n- soạn thư nháp, tạo lịch hẹn, tạo tài liệu mới;\n- SỬA tài liệu sẵn có, DI CHUYỂN, đổi tên, sao chép file trong Drive;\n- sửa câu hỏi Google Form, thêm hay đổi tên tab, ghi thêm dòng vào Sheets;\n- qua tool gộp (manage_event, manage_task...), sửa và xoá từng sự kiện lịch hay từng việc lẻ.\n\nLên Toàn quyền, Naota thêm được những việc nặng tay: GỬI EMAIL THẬT, XOÁ file và thư, CHẠY hàm Apps Script bằng tài khoản Google của bạn,\nCHIA SẺ file hay lịch cho người khác, xoá cả một tab, một danh sách việc hay một nhóm danh bạ, tạo bộ lọc Gmail, xuất bản Apps Script.\n\nChỉ cần đọc thì hạ xuống Chỉ đọc."
+    "risk": "Ghi nháp (mức lúc mới nối) sửa thẳng dữ liệu thật:\n- ghi đè bảng tính, sửa tài liệu, thêm dòng vào Sheets, sửa câu hỏi Google Form, sửa mã Apps Script;\n- tạo, đổi tên, di chuyển file Drive;\n- thêm, sửa, xoá hẹn, việc, danh bạ. Hẹn có khách mời thì Google có thể gửi thư báo khách.\n\nToàn quyền: gửi email, tin Google Chat, chạy Apps Script, xoá file và thư, CHIA SẺ file hay lịch, tạo bộ lọc Gmail.\nGửi rồi không lấy lại được.\n\nChỉ cần đọc và tìm thì hạ xuống Chỉ xem.\n\nPhần nối do cộng đồng viết, giữ đăng nhập Google ở máy cài Naota. Đừng nối ở máy dùng chung."
   }, {
     "id": "google-tasks", "name": "Google Tasks", "category": "Văn phòng", "icon": "list-todo",
     "group": "google",
-    "group_line": "Danh sách việc cần làm: xem, thêm, hẹn ngày, đánh dấu xong. Chỉ xin quyền Tasks.",
+    "group_line": "Hợp với người ghi việc trong Google Tasks, muốn nhờ Naota đọc và ghi giúp.",
     "status": "beta",
-    "description": "Việc cần làm trong Google Tasks: xem danh sách, thêm việc, hẹn ngày xong, gạch việc đã làm. Thẻ này chỉ xin quyền Tasks, không chạm Gmail hay Drive. Đăng nhập bằng OAuth client bạn tự tạo, khoảng 10 phút, có chỉ từng bước.",
+    "description": "Hỏi hôm nay còn việc gì, việc nào trễ hạn. Nhờ Naota ghi việc, đổi ngày, đánh dấu xong trong Google Tasks. Naota phải chạy trên máy tính có màn hình. Phần mềm nối do cộng đồng làm, không phải của Google.",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "Chung server workspace-mcp với thẻ google-workspace nhưng chỉ nạp phần tasks. Phải dùng tier complete vì list_task_lists chỉ có ở tier đó. Thiếu nó thì không biết ID danh sách để đọc việc.",
     "args": ["workspace-mcp@latest", "--tools", "tasks", "--tool-tier", "complete"],
@@ -435,38 +435,38 @@
       "type": "apikey",
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
-        "placeholder": "Ví dụ: xxxx.apps.googleusercontent.com", "env": "GOOGLE_OAUTH_CLIENT_ID"
+        "placeholder": "Có đuôi .apps.googleusercontent.com", "env": "GOOGLE_OAUTH_CLIENT_ID"
       }, {
-        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Ví dụ: GOCSPX-...",
+        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Dạng GOCSPX-...",
         "env": "GOOGLE_OAUTH_CLIENT_SECRET"
       }, {
         "key": "user_email",
-        "label": "Email Google của bạn (nên điền: bỏ trống thì mỗi lần gọi tool lại phải khai)",
-        "placeholder": "Ví dụ: ten@gmail.com", "env": "USER_GOOGLE_EMAIL", "optional": true
+        "label": "Gmail có Google Tasks bạn muốn dùng (nên điền)",
+        "placeholder": "Dạng ten@gmail.com", "env": "USER_GOOGLE_EMAIL", "optional": true
       }],
       "guide_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
-      "guide": "TRƯỚC HẾT: kết nối này chạy ngay TRÊN MÁY CÀI NAOTA. Lần đầu dùng Google Tasks, trình duyệt của chính máy đó bật lên để bạn đồng ý.\nNaota nằm trên VPS (không có màn hình) thì đường này không dùng được.\n\nĐã nối Google Workspace rồi? Dùng lại đúng Client ID và Secret đó, chỉ cần làm thêm bước 2 (bật API).\n\nChưa có thì làm từ đầu, khoảng 10 phút:\n1. Ở console.cloud.google.com, tạo project hoặc chọn project đang có.\n2. Bật Google Tasks API cho project đó.\n3. Màn hình đồng ý OAuth: chọn External, ghi email Google của bạn vào Test users (bỏ qua là Google chặn ngay).\n4. Tạo OAuth client kiểu 'Ứng dụng dành cho máy tính' (Desktop app). Kiểu này KHÔNG có ô URI chuyển hướng, trống là đúng.\n5. Thả file JSON của client vào ô dưới, hoặc chép tay Client ID và Secret.\n6. Ghi email Google vào ô email, bấm Kết nối.\n\nLần đầu dùng, thấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục: đây là app bạn tự tạo.\nNhớ TICK HẾT các ô quyền.",
+      "guide": "Tạo mã loại Desktop app tại https://console.cloud.google.com/apis/credentials/oauthclient , bật Google Tasks API.\nThêm Gmail của bạn vào Test users, rồi dán hai mã vào ô.",
       "steps": [{
-        "text": "ĐỌC TRƯỚC: thẻ này chạy ngay trên máy cài Naota, và lần đầu dùng nó bật trình duyệt CỦA MÁY ĐÓ để bạn đồng ý. Naota nằm trên VPS không có màn hình thì đường này không dùng được."
+        "text": "Trang Google mở trên máy chạy Naota, nên hãy ngồi ở máy đó. Máy chủ thuê (VPS) không có màn hình thì không nối được."
       }, {
-        "text": "Đã nối Google Workspace hay một thẻ Google khác thì DÙNG LẠI key đó (dòng Dùng lại key ở đầu khung này). Lúc đó chỉ còn bước bật API."
+        "text": "Đã có mã Desktop app từ thẻ Google Workspace thì dùng lại mã đó (bấm Dùng lại key này), chỉ cần bật thêm Google Tasks API."
       }, {
-        "text": "Trên Google Cloud, tạo project (hoặc chọn project đang có), rồi bật Google Tasks API.",
+        "text": "Chọn hoặc tạo dự án, mở trang Google Tasks API rồi bấm Enable (Bật).",
         "link": "https://console.cloud.google.com/apis/library/tasks.googleapis.com",
-        "link_label": "Bật Tasks API"
+        "link_label": "Mở Tasks API"
       }, {
-        "text": "Ở màn hình đồng ý OAuth, chọn External, ghi email Google của bạn vào Test users. Bỏ qua bước này là Google chặn ngay khi đăng nhập.",
-        "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý"
+        "text": "Ở mục Test users (người dùng thử), thêm Gmail đang chứa việc của bạn. Thiếu bước này thì Google có thể chặn lúc đăng nhập.",
+        "link": "https://console.cloud.google.com/auth/audience", "link_label": "Vào màn hình đồng ý"
       }, {
-        "text": "Tạo OAuth client kiểu 'Ứng dụng dành cho máy tính' (Desktop app). Kiểu này KHÔNG có ô URI chuyển hướng, không thấy là đúng.",
+        "text": "Chọn loại Desktop app, đặt tên rồi bấm Create. Chép ngay Client ID và Client secret, vì mã bí mật chỉ hiện đủ một lần. Đừng gửi hai mã cho ai.",
         "link": "https://console.cloud.google.com/apis/credentials/oauthclient",
-        "link_label": "Tạo OAuth client"
+        "link_label": "Trang tạo OAuth client"
       }, {
         "text": "Thả file JSON của client vào ô bên dưới, Naota tự điền Client ID và Secret. Không có file thì chép tay hai giá trị vào hai ô."
       }, {
-        "text": "Ghi email Google vào ô email rồi bấm Kết nối. Bỏ trống ô email thì mỗi lần gọi tool server lại hỏi dùng tài khoản nào."
+        "text": "Điền các ô bên dưới, bấm Nối vào, rồi hỏi Naota: Tuần này tôi còn việc gì chưa xong?"
       }, {
-        "text": "Lần đầu Naota dùng tool Google Tasks, trình duyệt trên máy chạy Naota sẽ mở. Thấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục: đây là app bạn tự tạo. Nhớ TICK HẾT các ô quyền."
+        "text": "Trang Google mở ra thì chọn Gmail vừa thêm, tích hết các ô quyền, đồng ý, rồi hỏi lại. Google có thể cảnh báo ứng dụng chưa xác minh, vì đó là ứng dụng bạn tự tạo. Còn để Testing thì cứ 7 ngày phải đăng nhập lại. Cách nối này chỉ lưu ngày, không lưu giờ: hẹn 15 giờ thì ghi giờ vào tên việc."
       }]
     },
     "default_perm": "safe",
@@ -481,11 +481,11 @@
         "manage_task_list", "*delete*"
       ]
     },
-    "risk": "Mặc định là Ghi nháp. Naota TẠO và SỬA việc thật trong Google Tasks: thêm việc, dời hạn, đánh dấu xong. Nó còn xoá được từng việc lẻ, vì tool gộp manage_task có lệnh delete.\n\nLên Toàn quyền, Naota thêm được việc TẠO, ĐỔI TÊN và XOÁ nguyên một DANH SÁCH. Xoá danh sách là mất sạch việc bên trong, không cứu lại được.\n\nThẻ này chỉ có quyền Google Tasks. Gmail, Drive, Lịch nó không đọc được."
+    "risk": "Chỉ xem: đọc danh sách và việc.\n\nGhi nháp (mức lúc mới nối): thêm, sửa, đổi ngày, đánh dấu xong, xoá từng việc, không chờ bạn duyệt.\nXoá việc được giao từ Google Docs, Chat là mất cả bản gốc.\n\nToàn quyền: tạo, đổi tên, dọn việc đã xong, xoá cả danh sách. Xoá là mất hết việc bên trong, không lấy lại được.\n\nMáy cài Naota giữ quyền vào Google Tasks. Đừng nối ở máy dùng chung."
   }, {
     "id": "google-ads", "name": "Google Ads", "category": "Quảng cáo", "icon": "/static/logos/google-ads.webp",
     "status": "beta",
-    "description": "Đọc số Google Ads bằng MCP chính thức của Google: chiến dịch, tiền đã tiêu, chuyển đổi, từ khoá, lịch sử thay đổi (truy vấn GAQL). Mặc định chỉ đọc. Chạy trên máy, cần một Google Cloud project và OAuth client, không cần developer token. Chuẩn bị một lần, khoảng 10 phút.",
+    "description": "Hôm qua quảng cáo Google tiêu bao nhiêu, từ khoá nào tốn mà không ra khách, chiến dịch nào kém tuần trước? Naota lấy số trong tài khoản của bạn để trả lời. Cần một dự án Google Cloud được Google cho xem tài khoản thật.",
     "transport": "stdio", "command": "uvx", "args": ["google-ads-mcp@latest"],
     "lenh_cu": [{
       "command": "uvx",
@@ -498,25 +498,25 @@
       "authorize_params": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
-        "placeholder": "Ví dụ: xxxx.apps.googleusercontent.com"
+        "placeholder": "Có đuôi .apps.googleusercontent.com"
       }, {
-        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Ví dụ: GOCSPX-..."
+        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Dạng GOCSPX-..."
       }, {
         "key": "developer_token",
-        "label": "Developer token (không bắt buộc: Google thôi đòi rồi, chỉ điền nếu còn token cũ)",
-        "placeholder": "Không có thì bỏ trống", "env": "GOOGLE_ADS_DEVELOPER_TOKEN", "optional": true
+        "label": "Developer token (Google đã bỏ từ 09/09/2026)",
+        "placeholder": "Người mới để trống", "env": "GOOGLE_ADS_DEVELOPER_TOKEN", "optional": true
       }, {
         "key": "login_customer_id",
-        "label": "ID tài khoản quản lý MCC (không bắt buộc: dùng khi tài khoản ads nằm dưới MCC hay agency)",
-        "placeholder": "Đủ 10 chữ số, viết liền", "env": "GOOGLE_ADS_LOGIN_CUSTOMER_ID", "optional": true
+        "label": "Mã tài khoản người quản lý (chỉ điền khi bạn vào tài khoản quảng cáo qua tài khoản này)",
+        "placeholder": "Chỉ gõ số, bỏ dấu gạch ngang", "env": "GOOGLE_ADS_LOGIN_CUSTOMER_ID", "optional": true
       }, {
         "key": "adc_json",
-        "label": "Hoặc dán file ADC nếu bạn đã tự chạy gcloud (đăng nhập ở trên thì bỏ trống)",
-        "placeholder": "Ví dụ: { \"type\": \"authorized_user\", \"refresh_token\": ... }",
+        "label": "File đăng nhập Google làm sẵn (chỉ dành cho người kỹ thuật)",
+        "placeholder": "Đăng nhập bằng nút Google thì để trống ô này",
         "env": "GOOGLE_APPLICATION_CREDENTIALS", "file": true, "multiline": true, "optional": true
       }],
       "guide_url": "https://console.cloud.google.com/google/ads-apis/overview",
-      "guide": "Cần trước: không cài gì cả. Mỗi lần chạy, Naota tự kéo bản chính thức mới nhất của Google từ PyPI.\n\nPhần chuẩn bị trên Google Cloud, khoảng 10 phút:\n1. Ở console.cloud.google.com, tạo project, bật Google Ads API.\n2. Mở trang Google Ads API của project (nút bên dưới), bấm 'Apply for access' để lên mức Explorer.\nMức Test có sẵn chỉ đọc tài khoản thử. Explorer đọc được tài khoản thật, thường duyệt trong vài phút.\n3. Google Auth Platform > Audience: chọn External, ghi email của bạn vào Test users.\n4. Google Auth Platform > Clients: tạo OAuth client ID kiểu 'Ứng dụng web'.\n5. Ở ô 'URI chuyển hướng được ủy quyền', thêm đúng địa chỉ này:\nhttp://localhost:7777/connect/oauth/callback\nNaota chạy trên VPS thì thêm dòng thứ hai: https://<tên-miền>/connect/oauth/callback\n\nPhần trong Naota:\n6. Điền Client ID và Client Secret vào ô dưới, bấm nút đăng nhập, rồi cho phép Naota đọc Google Ads trên trang Google.\n\nNhững thứ KHÔNG cần: developer token, tài khoản quản lý MCC. Quyền giờ đi theo Google Cloud project.\nÔ developer token chỉ để cho ai còn giữ token cũ.\nNaota tự viết file đăng nhập, nên bạn không phải cài Google Cloud CLI, cũng không phải chạy lệnh nào.\n\nGỡ rối:\n- Thấy 'ứng dụng chưa được xác minh': bấm Nâng cao > Tiếp tục, đây là app bạn tự tạo.\n- App còn ở chế độ Testing thì 7 ngày Google lại huỷ đăng nhập. Bấm đăng nhập lại, hoặc vào Audience > Publish app để dùng lâu.\n- Đã tự chạy gcloud trước đó: dán nội dung file application_default_credentials.json vào ô cuối, Naota dùng luôn."
+      "guide": "1. Vào ads.google.com bằng Gmail định dùng. Phải thấy đúng tài khoản quảng cáo cần hỏi, chưa thấy thì nhờ người quản lý thêm bạn vào.\n2. Ở console.cloud.google.com, chọn hoặc tạo một dự án, bấm Enable cho Google Ads API. Các bước sau đều làm trong dự án này.\n3. Mở trang Google Ads API của dự án (link cuối hướng dẫn), bấm Apply for access, xin Explorer access.\nThiếu bước này, Naota chỉ xem được tài khoản thử.\n4. Vào Google Auth Platform > Audience. Gmail thường thì chọn External, thêm Gmail của bạn vào Test users.\nĐể ở Testing thì cứ 7 ngày phải đăng nhập lại, bấm Publish app thì hết.\n5. Vào Clients, bấm Create client, chọn Web application. Dán nguyên địa chỉ dưới đây vào Authorized redirect URIs, bấm Create.\nhttp://localhost:7777/connect/oauth/callback\nNaota ở tên miền riêng: https://<tên-miền>/connect/oauth/callback\nLệch một chữ là báo lỗi redirect_uri_mismatch.\n6. Chép ngay Client ID và Client secret vào hai ô bên dưới, vì secret chỉ hiện đủ một lần. Đừng gửi secret cho ai. Ba ô còn lại thường để trống.\n7. Bấm Lưu rồi mở trang đăng nhập, vào bằng Gmail ở bước đầu.\nGoogle ghi cả quyền sửa vì không tách riêng quyền xem; mức bạn chọn trong Naota mới chặn việc sửa.\nGoogle báo chưa xác minh thì chỉ đi tiếp nếu đúng ứng dụng bạn tạo. Không phải chạy lệnh nào."
     },
     "validate": {"tool": "customers_list_accessible_customers", "args": {}},
     "oauth_file": {"format": "google_adc", "env": "GOOGLE_APPLICATION_CREDENTIALS", "ext": ".json"},
@@ -532,7 +532,7 @@
         "labels_*", "assets_upload_video_asset", "*"
       ]
     },
-    "risk": "Mặc định là Chỉ đọc: Naota xem số, không đổi được gì trong tài khoản quảng cáo.\n\nGhi nháp: Naota TẠO thêm asset (tiêu đề, ảnh, sitelink, chú thích) trong Google Ads.\n\nToàn quyền: thêm TẠO, SỬA, XOÁ nhãn, gắn hay gỡ nhãn ở chiến dịch và nhóm quảng cáo, TẢI VIDEO từ máy lên YouTube làm asset, SỬA từ khoá phủ định.\nNhãn đã xoá thì mất hẳn. Video tải lên nằm lại trên kênh YouTube của bạn.\n\nTool mới mà Google thêm về sau, Naota xếp vào Toàn quyền cho tới khi kiểm xong."
+    "risk": "Chỉ xem: đọc tiền đã tiêu, lượt bấm, từ khoá.\nGhi nháp: thêm tiêu đề, ảnh, đường dẫn phụ vào tài khoản.\nToàn quyền: sửa thẳng tài khoản đang chạy, như từ khoá phủ định, nhãn, tải video lên YouTube.\nChặn nhầm từ thì mất khách, bỏ nhầm thì tốn tiền. AI có thể tự sửa luôn, không chờ bạn.\n\nSố liệu gửi tới AI bạn đang dùng."
   }, {
     "id": "google-analytics", "name": "Google Analytics (GA4)", "category": "Marketing",
     "icon": "chart-column", "status": "beta",
@@ -602,9 +602,9 @@
   }, {
     "id": "google-calendar", "name": "Google Calendar", "category": "Văn phòng",
     "icon": "/static/logos/google-calendar.png", "group": "google",
-    "group_line": "Xem lịch, tìm giờ rảnh, tạo và sửa lịch hẹn. Đăng nhập trong dashboard, VPS cũng chạy.",
+    "group_line": "Xem lịch hẹn, tìm giờ trống và đặt hẹn. Dùng chung được hai mã với thẻ Gmail.",
     "status": "beta",
-    "description": "Lịch Google qua MCP chính thức của Google: xem lịch, tìm giờ rảnh, tạo và sửa lịch hẹn, nhắc việc. Đăng nhập Google ngay trong dashboard, chạy được cả trên VPS. Chuẩn bị một lần, khoảng 10 phút: tạo OAuth client và ghi danh Developer Preview của Google.",
+    "description": "Hỏi hôm nay hẹn với ai, tuần này còn giờ nào trống, rồi nhờ Naota ghi hẹn mới hoặc dời hẹn cũ. Hợp với tiệm nhận khách đặt giờ, người hay đi gặp đối tác. Lịch hẹn phải nằm trên Google.",
     "transport": "http", "url": "https://calendarmcp.googleapis.com/mcp/v1",
     "auth": {
       "type": "oauth", "provider": "google", "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
@@ -617,12 +617,12 @@
       "authorize_params": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
-        "placeholder": "Ví dụ: xxxx.apps.googleusercontent.com"
+        "placeholder": "Có đuôi .apps.googleusercontent.com"
       }, {
-        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Ví dụ: GOCSPX-..."
+        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Dạng GOCSPX-..."
       }],
       "guide_url": "https://console.cloud.google.com/apis/credentials",
-      "guide": "Server MCP Lịch của Google còn ở giai đoạn Developer Preview, nên có hai việc bắt buộc:\nghi danh chương trình (miễn phí) và bật một API MCP riêng. Thiếu một trong hai thì vẫn đăng nhập được, nhưng gọi tool bị chặn 403.\n\nPhần chuẩn bị trên Google, khoảng 10 phút:\n1. Ghi danh Google Workspace Developer Preview Program bằng đúng tài khoản Google sẽ đăng nhập (nút bên dưới).\n2. Ở console.cloud.google.com, tạo project, bật CẢ BA API: Google Calendar API, Google Calendar MCP API\n(gõ 'Calendar MCP' trong thư viện API, có nút bên dưới) và People API (cần khi tìm giờ rảnh có người dự).\n3. Màn hình đồng ý OAuth: chọn External, ghi email của bạn vào Test users.\n4. Quyền dữ liệu (Data Access) > Thêm hoặc bớt phạm vi: dán đủ 5 phạm vi Lịch sau, rồi Cập nhật và Lưu.\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/calendar.events\nhttps://www.googleapis.com/auth/calendar.calendarlist.readonly\nhttps://www.googleapis.com/auth/calendar.events.readonly\nhttps://www.googleapis.com/auth/calendar.events.freebusy\n5. Thông tin xác thực: tạo OAuth client ID kiểu 'Ứng dụng web'.\n6. Ở ô 'URI chuyển hướng được ủy quyền', thêm đúng địa chỉ này:\nhttp://localhost:7777/connect/oauth/callback\nNaota chạy trên VPS thì thêm dòng thứ hai: https://<tên-miền>/connect/oauth/callback\n\nPhần trong Naota:\n7. Dán Client ID và Client Secret vào đây, bấm Kết nối, rồi đăng nhập Google và đồng ý.\nThấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao > Tiếp tục: đây là app bạn tự tạo.\nMàn hình đồng ý có một ô tick cho mỗi nhóm quyền. TICK HẾT, ô nào bỏ thì tool của ô đó không chạy.\n\nVì sao phải đủ 5 phạm vi: server MCP của Google không nhận mỗi phạm vi gộp 'calendar'.\nTìm giờ rảnh (suggest_time) cần đúng 'calendar.events.freebusy'. Thiếu nó thì đăng nhập vẫn xanh, list_calendars vẫn chạy,\nnhưng hễ xem rảnh bận là Google trả ACCESS_TOKEN_SCOPE_INSUFFICIENT, gỡ ra cài lại mấy lần cũng thế.\n\nĐăng nhập xong mà Test vẫn báo thiếu quyền: xem lại bước 1, 2 và 4, ba bước hay sót nhất.",
+      "guide": "Theo trang của Google kèm đây, lấy Client ID và Client Secret, dán vào hai ô rồi đăng nhập.",
       "steps": [{
         "text": "Ghi danh Google Workspace Developer Preview (miễn phí) bằng ĐÚNG tài khoản Google bạn sẽ đăng nhập. Không ghi danh thì vẫn đăng nhập được, nhưng gọi tool bị chặn 403.",
         "link": "https://developers.google.com/workspace/preview", "link_label": "Mở trang ghi danh"
@@ -635,19 +635,19 @@
         "link": "https://console.cloud.google.com/apis/library/people.googleapis.com",
         "link_label": "Bật People API"
       }, {
-        "text": "Ở màn hình đồng ý OAuth, chọn External, ghi email của bạn vào Test users.",
+        "text": "Chọn External thì bấm Add users và thêm email của mình. Còn để Testing thì cứ 7 ngày phải đăng nhập lại.",
         "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý"
       }, {
         "text": "Vào Quyền dữ liệu > Thêm hoặc bớt phạm vi, dán đủ 5 phạm vi Lịch: calendar, calendar.events, calendar.calendarlist.readonly, calendar.events.readonly, calendar.events.freebusy. Thiếu freebusy thì tìm giờ rảnh báo thiếu quyền, dù đăng nhập vẫn thành công.",
         "link": "https://console.cloud.google.com/auth/scopes", "link_label": "Mở Quyền dữ liệu"
       }, {
-        "text": "Tạo OAuth client kiểu 'Ứng dụng web', rồi thêm địa chỉ dưới đây vào ô 'URI chuyển hướng được ủy quyền'.",
+        "text": "Chọn Web application. Ở Authorized redirect URIs, bấm + Add URI rồi dán nguyên địa chỉ bên dưới. Giữ dấu chọn ở Use this client for an AI-powered agent.",
         "link": "https://console.cloud.google.com/apis/credentials/oauthclient",
         "link_label": "Tạo OAuth client", "copy": "redirect"
       }, {
-        "text": "Tải file JSON của client về (hoặc chép Client ID và Secret), thả file vào ô bên dưới rồi bấm Kết nối. Google hiện 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục."
+        "text": "Chép Client ID và Client Secret vào hai ô ở đây, bấm Lưu rồi mở trang đăng nhập. Chọn đúng tài khoản lúc nãy và cho phép hết các quyền về lịch."
       }, {
-        "text": "ĐĂNG NHẬP LẠI MÀ GOOGLE KHÔNG HIỆN LẠI CÁC Ô TICK QUYỀN? Đó là thói quen của Google: quyền nào bạn đã cho thì lần sau nó bỏ qua, không hỏi nữa. Muốn được hỏi lại từ đầu, mở trang quyền của tài khoản Google, gỡ Naota ra khỏi danh sách ứng dụng, rồi quay về đây bấm Kết nối.",
+        "text": "ĐĂNG NHẬP LẠI MÀ GOOGLE KHÔNG HIỆN LẠI CÁC Ô TICK QUYỀN? Đó là thói quen của Google: quyền nào bạn đã cho thì lần sau nó bỏ qua, không hỏi nữa. Muốn được hỏi lại từ đầu, mở trang quyền của tài khoản Google, gỡ Naota ra khỏi danh sách ứng dụng, rồi quay về đây bấm Lưu rồi mở trang đăng nhập.",
         "link": "https://myaccount.google.com/permissions", "link_label": "Gỡ quyền cũ trên Google"
       }],
       "setup": {
@@ -680,13 +680,13 @@
         "delete_event", "*delete*"
       ]
     },
-    "risk": "Ghi nháp: Naota TẠO và SỬA lịch hẹn thật trên lịch của bạn (ví dụ \"nhắc tôi gọi nhà cung cấp thứ 5\").\n\nToàn quyền: thêm được việc XOÁ lịch hẹn.\n\nChỉ cần xem lịch thì để Chỉ đọc."
+    "risk": "Chỉ xem: đọc hẹn, tên và số của khách.\nGhi nháp: thêm, dời hẹn thật, đáp lời mời.\nToàn quyền: xoá được hẹn.\nGoogle thường tự gửi thư báo khách, không rút lại được. Lời mời lạ có thể lừa AI."
   }, {
     "id": "gmail", "name": "Gmail", "category": "Văn phòng", "icon": "/static/logos/gmail.webp",
     "group": "google",
-    "group_line": "Đọc và tìm thư, soạn nháp, gắn nhãn. Gửi thư thật thì phải mở mức Được làm hết.",
+    "group_line": "Tìm thư, tóm tắt thư và soạn thư trả lời khách.",
     "status": "beta",
-    "description": "Gmail qua MCP chính thức của Google: đọc và tìm thư, soạn NHÁP, gắn nhãn cho hộp thư gọn gàng. Ở mức Chỉ xem và Viết nháp, Naota không gửi được thư nào: thư dừng ở bản nháp để bạn tự bấm gửi. Cần tạo OAuth client và ghi danh Developer Preview của Google một lần.",
+    "description": "Hỏi Naota: khách nào đang chờ trả lời, báo giá cũ nằm ở thư nào. Naota tìm và tóm tắt thư, soạn thư trả lời, xếp thư theo nhãn. Muốn Naota tự gửi thư thì bạn mở mức Toàn quyền.",
     "transport": "http", "url": "https://gmailmcp.googleapis.com/mcp/v1",
     "auth": {
       "type": "oauth", "provider": "google", "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
@@ -700,14 +700,14 @@
       "authorize_params": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
       "fields": [{
         "key": "client_id", "label": "OAuth Client ID",
-        "placeholder": "Ví dụ: xxxx.apps.googleusercontent.com"
+        "placeholder": "Có đuôi .apps.googleusercontent.com"
       }, {
-        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Ví dụ: GOCSPX-..."
+        "key": "client_secret", "label": "OAuth Client Secret", "placeholder": "Thường bắt đầu bằng GOCSPX-"
       }],
       "guide_url": "https://console.cloud.google.com/apis/credentials",
-      "guide": "Server MCP Gmail của Google còn ở giai đoạn Developer Preview, nên có hai việc bắt buộc:\nghi danh chương trình (miễn phí) và bật một API MCP riêng. Thiếu một trong hai thì vẫn đăng nhập được, nhưng gọi tool bị chặn 403.\nĐã nối Google Calendar rồi? Dùng CHUNG được OAuth client đó: chỉ bật thêm Gmail API, Gmail MCP API và khai phạm vi Gmail ở Quyền dữ liệu.\n\nPhần chuẩn bị trên Google, khoảng 10 phút:\n1. Ghi danh Google Workspace Developer Preview Program bằng đúng tài khoản Google sẽ đăng nhập (nút bên dưới).\n2. Ở console.cloud.google.com, tạo project, bật CẢ HAI API: Gmail API và Gmail MCP API (gõ 'Gmail MCP' trong thư viện API, có nút bên dưới).\n3. Màn hình đồng ý OAuth: chọn External, ghi email của bạn vào Test users.\n4. Thông tin xác thực: tạo OAuth client ID kiểu 'Ứng dụng web'.\n5. Ở ô 'URI chuyển hướng được ủy quyền', thêm đúng địa chỉ này:\nhttp://localhost:7777/connect/oauth/callback\nNaota chạy trên VPS thì thêm dòng thứ hai: https://<tên-miền>/connect/oauth/callback\n\nPhần trong Naota:\n6. Dán Client ID và Client Secret vào đây, bấm Kết nối, rồi đăng nhập Google và đồng ý.\nThấy 'ứng dụng chưa được xác minh' thì bấm Nâng cao > Tiếp tục: đây là app bạn tự tạo.\nMàn hình đồng ý có một ô tick cho mỗi nhóm quyền. TICK HẾT, ô nào bỏ thì tool của ô đó không chạy.\n\nĐăng nhập xong mà Test vẫn báo thiếu quyền: xem lại ba chỗ hay sót nhất là ghi danh, bật API và khai phạm vi.",
+      "guide": "Theo trang của Google kèm đây, lấy Client ID và Client Secret, dán vào hai ô rồi đăng nhập.\n\nKHI BỊ LỖI\n\ninvalid token: key thiếu ô dành cho AI. Sửa key, không được thì tạo key mới.\nredirect_uri_mismatch: dán lại đúng địa chỉ quay về, rồi chờ từ 5 phút tới vài giờ để Google nhận.\nMất kết nối sau khi đổi mật khẩu Gmail: đăng nhập lại từ Naota.",
       "steps": [{
-        "text": "Đã nối Google Calendar thì DÙNG LẠI key đó (dòng Dùng lại key ở đầu khung này). Lúc đó với Gmail chỉ còn bước 2.",
+        "text": "Đã có key từ thẻ Google Calendar thì bấm Dùng lại key này, rồi bật thêm Gmail API và Gmail MCP API.",
         "link": "", "link_label": ""
       }, {
         "text": "Ghi danh Google Workspace Developer Preview (miễn phí) bằng ĐÚNG tài khoản Google bạn sẽ đăng nhập. Không ghi danh thì vẫn đăng nhập được, nhưng gọi tool bị chặn 403.",
@@ -723,13 +723,13 @@
         "text": "Vào Quyền dữ liệu > Thêm hoặc bớt phạm vi, dán đủ 4 phạm vi Gmail: gmail.modify, gmail.readonly, gmail.compose, gmail.labels. Ba cái sau vốn nằm trong gmail.modify nên không cho thêm quyền gì, chỉ để khớp danh sách mỗi tool của Google đòi.",
         "link": "https://console.cloud.google.com/auth/scopes", "link_label": "Mở Quyền dữ liệu"
       }, {
-        "text": "Tạo OAuth client kiểu 'Ứng dụng web', rồi thêm địa chỉ dưới đây vào ô 'URI chuyển hướng được ủy quyền'.",
+        "text": "Chọn Web application. Ở Authorized redirect URIs, bấm + Add URI rồi dán nguyên địa chỉ bên dưới. Giữ dấu chọn ở Use this client for an AI-powered agent.",
         "link": "https://console.cloud.google.com/apis/credentials/oauthclient",
         "link_label": "Tạo OAuth client", "copy": "redirect"
       }, {
-        "text": "Tải file JSON của client về (hoặc chép Client ID và Secret), thả file vào ô bên dưới rồi bấm Kết nối. Google hiện 'ứng dụng chưa được xác minh' thì bấm Nâng cao, rồi Tiếp tục."
+        "text": "Chép Client ID và Client Secret vào hai ô bên dưới, bấm Lưu rồi mở trang đăng nhập. Chọn đúng Gmail lúc nãy, tick hết các ô quyền."
       }, {
-        "text": "ĐĂNG NHẬP LẠI MÀ GOOGLE KHÔNG HIỆN LẠI CÁC Ô TICK QUYỀN? Đó là thói quen của Google: quyền nào bạn đã cho thì lần sau nó bỏ qua, không hỏi nữa. Muốn được hỏi lại từ đầu, mở trang quyền của tài khoản Google, gỡ Naota ra khỏi danh sách ứng dụng, rồi quay về đây bấm Kết nối.",
+        "text": "ĐĂNG NHẬP LẠI MÀ GOOGLE KHÔNG HIỆN LẠI CÁC Ô TICK QUYỀN? Đó là thói quen của Google: quyền nào bạn đã cho thì lần sau nó bỏ qua, không hỏi nữa. Muốn được hỏi lại từ đầu, mở trang quyền của tài khoản Google, gỡ Naota ra khỏi danh sách ứng dụng, rồi quay về đây bấm Lưu rồi mở trang đăng nhập.",
         "link": "https://myaccount.google.com/permissions", "link_label": "Gỡ quyền cũ trên Google"
       }],
       "setup": {
@@ -756,7 +756,7 @@
         "apply_sensitive_*", "*filter*", "*delete*", "*forwarding*", "*delegate*"
       ]
     },
-    "risk": "Ghi nháp cho Naota SOẠN NHÁP thư, gắn và gỡ nhãn trong hộp thư của bạn.\n\nỞ mức này Naota không gửi được. Thư dừng ở bản nháp để bạn tự bấm gửi.\n\nToàn quyền cho Naota GỬI, TRẢ LỜI, CHUYỂN TIẾP thư thật, bỏ thư vào thùng rác, đánh dấu thư rác và tạo bộ lọc. Thư gửi rồi không rút lại được.\n\nChỉ cần đọc và tìm thư thì cứ để Chỉ đọc."
+    "risk": "Chỉ xem (mức lúc mới nối): Naota đọc thư, thư nháp, nhãn. Nội dung thư được đưa cho AI bạn đang dùng.\n\nGhi nháp chỉ đổi trong hộp thư, khách không nhận gì: soạn, sửa thư nháp; tạo, gắn, gỡ nhãn; lấy thư khỏi thùng rác, thư rác.\n\nToàn quyền thì khách nhận thư thật từ địa chỉ của bạn: thư mới, trả lời, chuyển tiếp. Gửi rồi không lấy lại được.\nNó cũng bỏ thư vào thùng rác, báo thư rác. Tạo bộ lọc có thể không chạy.\n\nThư lạ có thể giấu lệnh lừa AI gửi thư ra ngoài. Chỉ mở Toàn quyền khi thật cần."
   }, {
     "id": "http-api", "name": "API tuỳ chỉnh (API key)", "category": "Khác", "icon": "key-round",
     "status": "beta",
@@ -818,9 +818,9 @@
     "risk": "Mặc định là Ghi nháp: Naota TẠO NHÁP bài trên Substack của bạn. Chưa đăng, chưa gửi cho ai.\n\nMuốn Naota ĐĂNG BÀI THẬT thì nâng kết nối này lên Toàn quyền. Kể cả khi đó, Naota chỉ đăng khi bạn bảo thẳng trong chat. Loop chạy nền không bao giờ tự đăng.\n\nMặc định bài chỉ lên web, KHÔNG gửi email. Chỉ khi bạn nói rõ \"gửi email cho người đăng ký\" thì Naota mới bật gửi mail. Mail gửi rồi KHÔNG rút lại được.\n\nSession token mở toàn quyền tài khoản Substack, nên giữ kín như mật khẩu. Bạn đăng xuất làm token hết hạn thì kết nối lại."
   }, {
     "id": "google-keep", "name": "Google Keep", "category": "Văn phòng", "icon": "notebook", "group": "google",
-    "group_line": "Ghi chú Keep: tìm, tạo, ghim. Cần token TOÀN QUYỀN tài khoản, cân nhắc kỹ trước khi nối.",
+    "group_line": "Cho người ghi việc trong Google Keep. Lấy mã bằng máy tính, Google không hỗ trợ.",
     "status": "beta",
-    "description": "Đọc và sửa ghi chú Google Keep: tìm note, tạo note và danh sách việc, gắn nhãn, ghim, cất vào lưu trữ. LƯU Ý: Keep không có API chính thức, nên phải dùng master token có TOÀN QUYỀN tài khoản Google (không phải OAuth giới hạn như Gmail, Lịch). Naota chỉ làm với ghi chú, nhưng ai cầm được token là vào được cả tài khoản.",
+    "description": "Tìm lại ghi chú, xem danh sách mua hàng, ghi nhanh việc cần làm vào Google Keep. Đường nối này không chính thức, cần chìa khoá toàn quyền mở được cả tài khoản Google, không giới hạn phạm vi. Nên dùng một tài khoản riêng.",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "ĐỪNG chạy `uvx keep-mcp`: gói keep-mcp khai một console script tên `mcp` (server.cli:main), trùng tên CLI của MCP SDK (mcp.cli:app), mà SDK lại là phụ thuộc của chính gói đó, nên lệnh chạy nhầm sang CLI của SDK. Gọi module `server/__main__.py` là cách duy nhất không bị lẫn.",
     "args": ["--from", "keep-mcp@latest", "python", "-m", "server"],
@@ -833,40 +833,40 @@
         "env": "GOOGLE_EMAIL"
       }, {
         "key": "app_password",
-        "label": "App Password 16 ký tự (Naota đổi sang token, KHÔNG giữ chuỗi này)",
-        "placeholder": "Ví dụ: abcd efgh ijkl mnop", "optional": true
+        "label": "App Password, 16 chữ (cách phụ, có oauth_token thì bỏ trống)",
+        "placeholder": "Dạng abcd efgh ijkl mnop", "optional": true
       }, {
         "key": "oauth_token",
-        "label": "Hoặc dán oauth_token lấy trong trình duyệt (khi Google từ chối App Password, xem cuối hướng dẫn)",
+        "label": "Mã oauth_token vừa chép (cách nên dùng)",
         "placeholder": "Dạng oauth2_4/...", "optional": true
       }, {
         "key": "master_token",
-        "label": "Hoặc dán master token bạn tự lấy (dùng App Password ở trên thì bỏ trống)",
+        "label": "Master token (chỉ điền khi đã có sẵn)",
         "placeholder": "Dạng aas_et/...", "env": "GOOGLE_MASTER_TOKEN", "optional": true
       }, {
         "key": "unsafe_mode",
-        "label": "Cho sửa MỌI note: gõ true nếu muốn (bỏ trống thì chỉ sửa note Naota tạo)",
-        "placeholder": "Bỏ trống là an toàn", "env": "UNSAFE_MODE", "optional": true
+        "label": "Cho sửa cả ghi chú không do Naota tạo? Nên bỏ trống",
+        "placeholder": "Gõ true nếu thật sự cần", "env": "UNSAFE_MODE", "optional": true
       }],
       "exchange": {
         "handler": "google_master_token", "inputs": ["google_email", "app_password", "oauth_token"],
         "output": "master_token", "drop": ["app_password", "oauth_token"]
       },
       "guide_url": "https://github.com/feuerdev/keep-mcp",
-      "guide": "Tài khoản gmail thường không có API chính thức cho Google Keep. Nên Naota đăng nhập bằng App Password rồi tự đổi ra token.\n\nCẢNH BÁO: token đó có TOÀN QUYỀN tài khoản Google (Gmail, Drive, Photos...), mạnh ngang mật khẩu.\n\nĐường chính, một lần:\n1. Bật xác minh 2 bước cho tài khoản Google.\n2. Bấm nút bên dưới, tạo App Password, chép chuỗi 16 ký tự (dính dấu cách cũng được).\n3. Dán email và chuỗi đó vào ô dưới, bấm Kết nối.\nNaota đổi chuỗi lấy token, cất token, KHÔNG giữ App Password.\n\nÔ unsafe_mode: bỏ trống thì Naota chỉ sửa note do nó tạo. Gõ true thì nó sửa được mọi note, kể cả note của bạn.\n\nGoogle từ chối (hay gặp khi Naota ở trên VPS): tự lấy master token trên máy cá nhân rồi dán vào ô Master token.\nBáo 'Google từ chối đăng nhập' dù chuỗi đúng: Google đang đóng dần đường App Password. Đi đường lui oauth_token:\n1. Mở nút 'Mở trang lấy oauth_token' bên dưới trong TAB ẨN DANH, đăng nhập đúng tài khoản, bấm Tôi đồng ý.\n2. Ngay tab đó, F12 > Application > Cookies > accounts.google.com, tìm cookie tên oauth_token (giá trị bắt đầu bằng oauth2_4/).\n3. Chép giá trị vào ô oauth_token, bấm Kết nối NGAY: cookie chỉ dùng được một lần và mau hết hạn. Naota đổi nó ra master token, không lưu cookie.",
+      "guide": "Trên máy tính, mở https://accounts.google.com/EmbeddedSetup, đăng nhập, bấm I agree.\nNhấn F12, vào Application, Cookies, chép ô Value của dòng oauth_token.\nDán ngay vào Naota cùng email. Giữ kín mã như mật khẩu.",
       "steps": [{
-        "text": "CẢNH BÁO: Keep không có API chính thức, nên phải dùng token TOÀN QUYỀN tài khoản Google (mạnh ngang mật khẩu). Nghĩ kỹ rồi hãy nối."
+        "text": "Nên dùng một tài khoản Google riêng. Cách nên dùng là lấy mã oauth_token ở bước cuối. App Password là cách phụ, Google hay từ chối."
       }, {
-        "text": "Bật xác minh 2 bước cho tài khoản Google. Chưa bật thì không tạo được App Password.",
+        "text": "Dùng App Password thì tài khoản phải bật xác minh 2 bước.",
         "link": "https://myaccount.google.com/security", "link_label": "Mở trang Bảo mật"
       }, {
-        "text": "Tạo App Password, chép chuỗi 16 ký tự (dính dấu cách cũng được).",
-        "link": "https://myaccount.google.com/apppasswords", "link_label": "Tạo App Password"
+        "text": "Tạo App Password, mật khẩu 16 chữ Google cấp riêng cho một ứng dụng.",
+        "link": "https://myaccount.google.com/apppasswords", "link_label": "Trang tạo App Password"
       }, {
-        "text": "Dán Email và App Password vào ô bên dưới, bấm Kết nối. Naota đổi sang token và KHÔNG giữ App Password."
+        "text": "Dán email và App Password vào ô bên dưới, bấm Nối vào."
       }, {
-        "text": "Google không nhận App Password? Mở trang EmbeddedSetup trong tab ẩn danh, đăng nhập, bấm Tôi đồng ý, rồi lấy cookie oauth_token (F12 > Application > Cookies, giá trị bắt đầu bằng oauth2_4/). Dán vào ô oauth_token và bấm Kết nối NGAY, vì cookie chỉ dùng được một lần.",
-        "link": "https://accounts.google.com/EmbeddedSetup", "link_label": "Mở EmbeddedSetup"
+        "text": "Lấy mã oauth_token: trên máy tính, bấm nút này, đăng nhập, bấm I agree. Nhấn F12, vào Application, Cookies, https://accounts.google.com, chép ô Value của dòng oauth_token. Dán vào ô oauth_token cùng email, bấm Nối vào ngay vì mã mau hỏng và chỉ dùng một lần.",
+        "link": "https://accounts.google.com/EmbeddedSetup", "link_label": "Vào EmbeddedSetup"
       }],
       "setup": {
         "links": [{
@@ -892,12 +892,12 @@
         "replace_list_items"
       ]
     },
-    "risk": "Thẻ này chạy bằng Google MASTER TOKEN. Token đó có TOÀN QUYỀN tài khoản Google (Gmail, Drive, Photos), khác hẳn OAuth giới hạn của Gmail hay Lịch.\n\nGhi nháp: Naota tạo, sửa, ghim, cất lưu trữ, gắn nhãn note thật trong Keep.\n\nToàn quyền: thêm BỎ VÀO THÙNG RÁC, XOÁ note và CHIA SẺ note cho người khác.\n\nÔ UNSAFE_MODE mà bạn gõ true thì Naota sửa được cả note bạn tự viết, không riêng note nó tạo."
+    "risk": "Chương trình do người ngoài Google viết, có thể hỏng bất cứ lúc nào.\n\nMã đăng nhập (master token) mở được cả thư, file, ảnh. Đừng gửi ai. Nghi lộ thì đổi mật khẩu ngay.\n\nChỉ xem: đọc mọi ghi chú.\nGhi nháp: thêm, sửa thật, có thể đè chữ cũ, xoá dòng; tải ảnh về máy chạy Naota.\nToàn quyền: xoá ghi chú, nhãn; mời, gỡ người xem; thay cả danh sách, dòng cũ mất hẳn.\n\nNaota chỉ sửa ghi chú có nhãn keep-mcp. Gõ true ở ô cuối là bỏ rào này."
   }, {
     "id": "notebooklm", "name": "Google NotebookLM", "category": "Văn phòng", "icon": "notebook",
     "_group_doc": "CỐ Ý để ngoài nhóm \"google\". Nhóm đó gồm các thẻ dùng chung MỘT key OAuth client: Naota dựng sẵn màn đăng nhập Google và chọn phạm vi cho từng dịch vụ. NotebookLM không có OAuth, nó mượn cookie phiên của trình duyệt, nên cách đăng nhập và rủi ro khác hẳn. Xếp chung là hứa một kiểu cài một chỗ mà nó không làm được.",
     "status": "beta",
-    "description": "Làm việc với notebook trên Google NotebookLM: xem các notebook, đọc nguồn, hỏi đáp trong notebook, thêm nguồn, lưu ghi chú, tạo tóm tắt và audio ở Studio. LƯU Ý: NotebookLM chưa có API chính thức, nên Naota phải mượn PHIÊN ĐĂNG NHẬP của trình duyệt (cookie Google), không phải OAuth giới hạn như Gmail, Lịch.",
+    "description": "Hỏi bảng giá, chính sách, tài liệu tập huấn bạn để trong NotebookLM, câu trả lời có dẫn nguồn. Làm được cả bản âm thanh, video, câu hỏi ôn tập. Google nay gọi NotebookLM là Gemini Notebook.",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "Tên gói (notebooklm-py) khác tên lệnh (notebooklm-mcp), nên bắt buộc có `--from`. Phải kèm extra [mcp] vì fastmcp không nằm trong phụ thuộc lõi: thiếu nó thì lệnh vẫn khởi động nhưng chết ngay lúc import. Cùng loại bẫy đã ghi ở thẻ google-keep. Server MCP do CHÍNH thư viện cung cấp (console script notebooklm-mcp, transport stdio), Naota không viết lớp bọc nào.",
     "args": ["--from", "notebooklm-py[mcp]@latest", "notebooklm-mcp"],
@@ -907,23 +907,23 @@
       "type": "apikey",
       "_fields_doc": "KHÔNG có ô hồ sơ (NOTEBOOKLM_PROFILE), và ĐỪNG thêm lại. Hễ thấy biến đó, thư viện BỎ QUA NOTEBOOKLM_AUTH_JSON, đi tìm file storage_state.json của hồ sơ trong HOME cô lập (trống vì isolate_home), rồi chết với FileNotFoundError. Người dùng chỉ thấy 'process đóng stdout'. Đã làm lại lỗi cả hai chiều ngày 14/08/2026. Nhiều tài khoản đã tách sẵn nhờ isolate_home: mỗi kết nối một HOME riêng theo slug.",
       "fields": [{
-        "key": "auth_json", "label": "Phiên đăng nhập (dán toàn bộ file storage_state.json)",
-        "placeholder": "Ví dụ: {\"cookies\":[{\"name\":\"SID\",\"value\":\"...\"}],\"origins\":[]}",
+        "key": "auth_json", "label": "Phiên đăng nhập Google (chữ trong storage_state.json)",
+        "placeholder": "Dán cả file, từ dấu { đầu tiên đến dấu } cuối cùng",
         "env": "NOTEBOOKLM_AUTH_JSON"
       }],
       "guide_url": "https://github.com/teng-lin/notebooklm-py#readme",
-      "guide": "NotebookLM chưa có API chính thức, nên Naota mượn PHIÊN ĐĂNG NHẬP trong trình duyệt của bạn.\n\nCẢNH BÁO: chuỗi dán vào đây là cookie phiên Google, mạnh ngang việc đang đăng nhập tài khoản, KHÔNG phải OAuth giới hạn. Chỉ làm trên máy bạn tin.\n\nLàm trên MÁY CÁ NHÂN có trình duyệt (VPS không làm được), một lần:\n1. Máy chưa có uv thì cài uv.\n2. Chạy: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   Trình duyệt bật lên. Đăng nhập Google, vào notebooklm.google.com một lần.\n3. Mở file lệnh đó vừa tạo: ~/.notebooklm/profiles/default/storage_state.json\n   (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Chép TOÀN BỘ nội dung.\n4. Dán vào ô phía trên, bấm Kết nối.\n\nPhiên Google hết hạn: chạy lại bước 2, dán chuỗi mới.\nNhiều tài khoản: thêm một kết nối cho mỗi tài khoản, dán phiên của tài khoản đó. Mỗi kết nối cất phiên ở chỗ riêng.",
+      "guide": "Trên máy tính, cài uv (docs.astral.sh/uv), chạy lệnh uvx --from \"notebooklm-py[browser]\" notebooklm login, đăng nhập Google.\nRồi dán chữ trong file storage_state.json vào ô bên dưới. File này là cookie phiên Google, đừng gửi cho ai.",
       "steps": [{
-        "text": "CẢNH BÁO: đây là cookie phiên Google (mạnh ngang việc đang đăng nhập), không phải OAuth giới hạn. Nghĩ kỹ rồi hãy nối."
+        "text": "Nên dùng một tài khoản Google riêng cho shop, chỉ để tài liệu cần hỏi."
       }, {
-        "text": "Cài uv trên máy đang chạy Naota. Naota dùng uvx để bật server MCP của notebooklm-py.",
+        "text": "Dùng máy tính có màn hình. Cài uv, một chương trình nhỏ miễn phí. Máy chạy Naota cũng cần có uv.",
         "link": "https://docs.astral.sh/uv/getting-started/installation/",
-        "link_label": "Cài uv"
+        "link_label": "Hướng dẫn cài uv"
       }, {
-        "text": "Trên MÁY CÁ NHÂN có trình duyệt, chạy uvx --from \"notebooklm-py[browser]\" notebooklm login, đăng nhập Google và mở NotebookLM một lần.",
+        "text": "Mở PowerShell (Windows) hoặc Terminal (Mac), chạy uvx --from \"notebooklm-py[browser]\" notebooklm login, đăng nhập Google tới khi vào được NotebookLM.",
         "link": "https://notebooklm.google.com/", "link_label": "Vào NotebookLM"
       }, {
-        "text": "Mở file ~/.notebooklm/profiles/default/storage_state.json, chép hết vào ô bên dưới, bấm Kết nối."
+        "text": "Mở file storage_state.json trong thư mục ~/.notebooklm/profiles/default bằng Notepad hoặc TextEdit, chép hết, dán vào ô bên dưới, bấm Nối vào. Đừng gửi file cho ai. Muốn hỏi NotebookLM thì bấm Sửa quyền, chọn Ghi nháp."
       }],
       "setup": {
         "links": [{
@@ -952,7 +952,7 @@
       ]
     },
     "rate_limit": {"calls_per_min": 20},
-    "risk": "Thẻ này chạy bằng COOKIE PHIÊN Google, mạnh ngang việc đang đăng nhập tài khoản Google của bạn. Nó không phải OAuth giới hạn như Gmail hay Lịch.\n\nChỉ đọc: xem các notebook, đọc nguồn, xem trạng thái. Không đổi gì.\n\nGhi nháp: thêm tạo notebook, thêm nguồn, lưu ghi chú, hỏi đáp trong notebook, tạo tóm tắt và audio ở Studio. Những việc này ăn vào hạn mức NotebookLM của bạn.\n\nToàn quyền: thêm XOÁ notebook, xoá nguồn và CHIA SẺ notebook cho người khác. Chia sẻ nhầm thì gỡ được, nhưng có khi người kia đã đọc. Vì vậy nó ở mức cao nhất.\n\nnotebooklm-py là thư viện KHÔNG chính thức, dựa vào giao thức nội bộ của NotebookLM. Google đổi giao thức là kết nối này có thể hỏng.",
+    "risk": "Đây không phải OAuth giới hạn: ai lấy được phiên đăng nhập này có thể vào nhiều thứ trong tài khoản Google, không riêng NotebookLM.\nNên dùng tài khoản riêng. Nghi lộ thì đăng xuất thiết bị lạ và đổi mật khẩu Google.\n\nChương trình không chính thức, do cộng đồng làm, có thể hỏng khi Google đổi trang.\n\nChỉ xem: xem danh sách sổ, đọc và tìm trong tài liệu, chưa hỏi được NotebookLM.\nGhi nháp: hỏi, thêm tài liệu, sửa ghi chú, đổi tên, làm âm thanh, video. Thay đổi là thật và tốn lượt dùng của gói NotebookLM.\nToàn quyền: xoá sổ, tài liệu, ghi chú, các bản đã làm; mời, gỡ người xem, mở sổ cho ai có đường dẫn.\nMở nhầm là lộ giá nhập, thông tin khách.\n\nAI có thể sai, xem lại nguồn trước khi báo khách.",
     "purge_warning": "Xoá kết nối này là mất phiên Google đã dán. Muốn dùng lại phải lấy cookie trong trình duyệt thêm lần nữa."
   }, {
     "id": "asana", "name": "Asana", "category": "Văn phòng", "icon": "/static/logos/asana.svg",
