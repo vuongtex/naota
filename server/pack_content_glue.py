@@ -7,7 +7,13 @@ front matter reader, the language picker, the skill name check and the model pic
 
 from __future__ import annotations
 
+import json
+import ntpath
+import os
+import posixpath
 import sys
+import threading
+import uuid
 from pathlib import Path
 
 import fastyaml
@@ -59,9 +65,87 @@ def _assign_model(agent_file: Path, keep: dict) -> None:
         raise
 
 
+def ledger_file(pack_id: str) -> Path:
+    """Where the record of what pack `pack_id` placed in brains is kept."""
+    return Path(DATA_DIR) / 'packs-state' / f'{pack_id}.json'
+
+
+# One change of a record at a time: the unit writes it, then the step below rewrites it.
+_record_guard = threading.RLock()
+
+
+def _is_full(where: str) -> bool:
+    """A full path of either family: the record may have been written on another system."""
+    return posixpath.isabs(where) or ntpath.isabs(where)
+
+
+def _fill_paths(root, items) -> bool:
+    changed = False
+    for row in items.values() if isinstance(items, dict) else ():
+        where = row.get('duong') if isinstance(row, dict) else None
+        if isinstance(where, str) and where and not _is_full(where):
+            row['duong'] = str(Path(str(root), where))
+            changed = True
+    return changed
+
+
+def keep_readable_by_older_releases(pack_id: str) -> None:
+    """Make every `duong` of the pack's record a full path again.
+
+    Releases up to 1.176.0 look an item up by the full path kept there, in the per-brain part and
+    in the flat `brain` / `items` pair alike; `pack_content` writes the path relative to the brain
+    and reads both spellings. After a downgrade a relative path made the Store call the pack
+    gone: Install was offered again, and a second install left `-2` copies behind. A record that
+    cannot be read or written is left as it is: the install itself already succeeded.
+    """
+    target = ledger_file(pack_id)
+    with _record_guard:
+        try:
+            body = json.loads(target.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return
+        if not isinstance(body, dict):
+            return
+        per_brain = body.get('brains')
+        changed = False
+        for root, part in per_brain.items() if isinstance(per_brain, dict) else ():
+            if root and isinstance(part, dict):
+                changed |= _fill_paths(root, part.get('items'))
+        if isinstance(body.get('brain'), str) and body['brain']:
+            changed |= _fill_paths(body['brain'], body.get('items'))
+        if not changed:
+            return
+        draft = target.with_name(f'.{target.name}.{uuid.uuid4().hex}.tmp')
+        try:
+            draft.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding='utf-8')
+            os.replace(draft, target)
+        except OSError as exc:
+            print(f'[pack record] {pack_id}: {type(exc).__name__}: {exc}', file=sys.stderr)
+        finally:
+            draft.unlink(missing_ok=True)
+
+
+class _Content(PackContent):
+    """The unit, with the record kept readable by older releases after each change."""
+
+    def install(self, pack_id, pack_dir, brain):
+        with _record_guard:
+            try:
+                return super().install(pack_id, pack_dir, brain)
+            finally:
+                keep_readable_by_older_releases(pack_id)
+
+    def remove(self, pack_id):
+        with _record_guard:
+            try:
+                return super().remove(pack_id)
+            finally:
+                keep_readable_by_older_releases(pack_id)
+
+
 def content() -> PackContent:
     """The unit, bound to the state folder in use right now."""
-    return PackContent(
+    return _Content(
         DATA_DIR,
         normalise=_normalise,
         read_front=_front_matter,
@@ -69,11 +153,6 @@ def content() -> PackContent:
         skill_name_ok=_skill_name_ok,
         assign_model=_assign_model,
     )
-
-
-def ledger_file(pack_id: str) -> Path:
-    """Where the record of what pack `pack_id` placed in brains is kept."""
-    return Path(DATA_DIR) / 'packs-state' / f'{pack_id}.json'
 
 
 def carried(pack_dir) -> dict:
