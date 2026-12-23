@@ -50,7 +50,8 @@ ALIASES = {
     "naota store": "packs", "cho ung dung": "packs",
     "kenh": "channels", "telegram": "channels", "zalo": "channels",
     "kenh cua toi": "channels",
-    "muc dung": "usage", "token": "usage", "chi phi": "usage",
+    # "dung" is what is left of "Mức dùng" once the lead-in "muc" is taken off.
+    "muc dung": "usage", "dung": "usage", "token": "usage", "chi phi": "usage",
     # A bare "hoi thoai" stays the chat page (people are used to it); the customer inbox needs
     # "khách" or "hộp thư" in the phrase (see conversations below).
     "tro chuyen": "chat", "hoi thoai": "chat",
