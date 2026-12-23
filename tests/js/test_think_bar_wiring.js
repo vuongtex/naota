@@ -159,6 +159,25 @@ test('Models page: each card and the background model open the bar with Fast mod
   assert(/auxiliary: \{ reasoning: level \}/.test(sheet) && /profile: \{ provider: pid, reasoning: level \}/.test(sheet));
 });
 
+test('Models page: the label "Mức suy nghĩ" is drawn once, by the sheet, not a second time by the bar', () => {
+  const at = CONSOLE.indexOf("if (button.dataset.ordpop === 'eff') {");
+  const sheet = CONSOLE.slice(at, CONSOLE.indexOf('opened(button, sheet, sliderUi);', at));
+  // The sheet draws its title once and the bar goes into that same sheet.
+  assert.strictEqual(sheet.split("t('models.eff_title')").length - 1, 1);
+  assert(/shell\(wrapper, 'suc-noi', t\('models\.eff_title'\), caption\)/.test(sheet));
+  assert(/bar\.mount\(sheet\.body, \{/.test(sheet));
+  assert(/popover\.className = 'ord-pop xep-tam ' \+ cssClass;/.test(CONSOLE));
+  // Both say the same words to the owner, so only one of them may show.
+  assert.strictEqual(VI['models.eff_title'], 'Mức suy nghĩ');
+  assert.strictEqual(VI['thinkbar.title'], VI['models.eff_title']);
+  const rules = dash('console.css').split('}').filter((rule) => /\.nthink-title\b/.test(rule));
+  assert.strictEqual(rules.length, 1);
+  assert(/\.ord-pop\.suc-noi \.nthink-title \{ display: none;/.test(rules[0] + '}'));
+  // Only that sheet: under the chat box and in the Inbox the bar's title is the only one.
+  assert(!/nthink-title/.test(dash('style.css')));
+  assert.notStrictEqual(VI['eff.title'], VI['thinkbar.title']);
+});
+
 test('Inbox agent chat: the bar opens on the discussion level, without a Fast mode switch', () => {
   const at = AGENT_CHAT.indexOf('\tfunction openEffort(c) {');
   const open = AGENT_CHAT.slice(at, AGENT_CHAT.indexOf('\n\t}\n', at));

@@ -230,6 +230,9 @@ body.in-console .man-lam { display: none; }
 .xep-mtxt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xep-cacthe2 .mauchon-noi { left: 0; width: min(340px, calc(100vw - 32px)); }
 .xep-cacthe2 .suc-noi { left: 0; }
+/* The sheet of the Models page already carries the thinking-level title; the bar's own copy of it is not drawn a second time. */
+.ord-pop.suc-noi .nthink-title { display: none; }
+.ord-pop.suc-noi .nthink-head { justify-content: flex-end; }
 .xep-cacthe2 :is(.mauchon-muc, .mauchon-tim) { font-size: var(--fs-ui); }
 .phu-nay-lam1.xep-cacthe2 { flex-wrap: nowrap; margin-top: 0; }
 .phu-nay-lam1.xep-cacthe2 :is(.mauchon-noi, .suc-noi) { left: auto; right: 0; }
