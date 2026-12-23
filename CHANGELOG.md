@@ -12,7 +12,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ### Sửa lỗi
 - **Logo của Gmail, Slack, n8n, Shopify và các hãng khác về đúng hình quen thuộc.**
-- **Ghi chú đang mở không ghi đè phần Naota hay máy khác vừa sửa.** NAOTA hỏi bạn giữ bản nào. Bản còn lại được cất trong thư mục ban-cat-rieng.
+- **Ghi chú đang mở không ghi đè phần Naota hay máy khác vừa sửa.** NAOTA hỏi bạn giữ bản nào. Lấy bản mới thì chữ của bạn được cất trong thư mục ban-cat-rieng.
 - **Hẹn "mỗi ngày lúc 7 giờ sáng" chạy đúng 7 giờ sáng**, không còn thành 7 tiếng một lần. Thiếu sáng hay tối thì NAOTA hỏi lại.
 - **Bạn nhận cuộc chat lúc bot đang soạn thì bot bỏ câu đó.**
 - **Nhân viên trả lời một câu ngắn thì bot biết để nhường.**

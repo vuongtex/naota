@@ -452,6 +452,11 @@ mỗi ngày 2 tiếng một lần | 120
 mỗi ngày 30 phút một lần | 30
 mỗi ngày 8h một lần | rewrite
 mỗi ngày 20h một lần | rewrite
+mỗi ngày 7h30 phút một lần | rewrite
+mỗi ngày 7h30 một lần | rewrite
+mỗi ngày 1.5 tiếng một lần | 90
+cứ 20h30 | rewrite
+cứ 1h30 một lần | 90
 hàng ngày 8 giờ 1 lần | rewrite
 cứ 20h | rewrite
 cứ 8h | rewrite

@@ -10,7 +10,7 @@ NAOTA release history. Newest first.
 
 ### Fixed
 - **Gmail, Slack, n8n, Shopify and other service logos look the way you know them again.**
-- **An open note no longer overwrites what Naota or another device just changed.** NAOTA asks which version to keep. The other one is stored in the ban-cat-rieng folder.
+- **An open note no longer overwrites what Naota or another device just changed.** NAOTA asks which version to keep. If you take the new one, your text is stored in the ban-cat-rieng folder.
 - **"Every day at 7 in the morning", said in Vietnamese, runs at 7 am**, not every 7 hours. If morning or evening is missing, NAOTA asks.
 - **If you take over a chat while the bot is writing, the bot drops that reply.**
 - **A short reply from your staff is noticed, so the bot steps aside.**

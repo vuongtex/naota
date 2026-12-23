@@ -101,10 +101,10 @@ _FORMS = {
     'monthly': (rf'{_MONTHLY} {_CLOCK}', rf'{_CLOCK} {_MONTHLY}'),
     'every': (
         rf'(?P<n>\d+(?:[.,]\d+)?) ?(?P<unit>{_UNIT})',
-        rf'(?:moi |cu(?! \d+ ?(?:h|gio)$) |cach ){_AMOUNT}{_ONCE}',
+        rf'(?:moi |cu(?! \d+ ?(?:h|gio)(?: ?\d\d?(?: ?(?:phut|p))?| ruoi)?$) |cach ){_AMOUNT}{_ONCE}',
         rf'{_AMOUNT} (?:1|moi) lan',
         # Not with "8h" or "8 gio": that is once a day at eight, not every eight hours.
-        rf'(?:moi|hang) ngay (?=\S+ ?(?:phut|p|tieng)\b){_AMOUNT} 1 lan',
+        rf'(?:moi|hang) ngay (?=\d+(?:[.,]\d+)? ?(?:phut|p|tieng)\b){_AMOUNT} 1 lan',
         rf'(?:moi|hang|tung) (?P<unit>phut|gio|tieng|ngay|tuan|thang){_ONCE}',
         rf'(?:moi |cu )?(?P<nua>nua) (?:tieng|gio){_ONCE}',
         # A loop has no hour to start from: it runs every N from the moment the owner turns it on.
