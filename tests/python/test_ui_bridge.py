@@ -135,10 +135,21 @@ def plugin_target_checks(plugin):
     for words, page in spoken_pages:
         expect(f"resolve_page: '{words}' -> {page}", plugin.resolve_page(words) == page)
     # The names the sidebar shows today, read from the dictionaries so a rename cannot slip by.
-    for page in ('tasks', 'files', 'models', 'mcp', 'channels', 'learn', 'packs', 'plugins', 'logins', 'usage'):
+    for page in (
+        'tasks', 'files', 'models', 'mcp', 'channels', 'learn', 'packs', 'plugins', 'logins', 'usage',
+    ):  # fmt: skip
         for lang in ('vi', 'en'):
             label = ui_label(f'page.{page}.label', lang)
             expect(f"resolve_page: '{label}' -> {page}", plugin.resolve_page(label) == page)
+    # "Mức dùng" starts with the lead-in "mục". It must open Usage, and nothing that merely contains
+    # "dung" may: an alias that short once sent all of these to the Usage page.
+    for words in ('mức dùng', 'trang Mức dùng', 'mở mức dùng'):
+        expect(f"resolve_page: '{words}' -> usage", plugin.resolve_page(words) == 'usage')
+    for words in (
+        'mở ứng dụng', 'ứng dụng', 'nội dung', 'trang người dùng', 'người dùng', 'dừng', 'sử dụng',
+        'xây dựng', 'dùng',
+    ):  # fmt: skip
+        expect(f"resolve_page: '{words}' names no page", plugin.resolve_page(words) == '')
     for lang in ('vi', 'en'):
         label = ui_label('nav.group.nang_luc', lang)
         expect(f"resolve_group: '{label}' -> nang_luc", plugin.resolve_group(label) == 'nang_luc')

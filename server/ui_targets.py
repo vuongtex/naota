@@ -50,8 +50,8 @@ ALIASES = {
     "naota store": "packs", "cho ung dung": "packs",
     "kenh": "channels", "telegram": "channels", "zalo": "channels",
     "kenh cua toi": "channels",
-    # "dung" is what is left of "Mức dùng" once the lead-in "muc" is taken off.
-    "muc dung": "usage", "dung": "usage", "token": "usage", "chi phi": "usage",
+    # "muc dung" is looked up before the lead-in "muc" is taken off (see _KEPT_WHOLE).
+    "muc dung": "usage", "token": "usage", "chi phi": "usage",
     # A bare "hoi thoai" stays the chat page (people are used to it); the customer inbox needs
     # "khách" or "hộp thư" in the phrase (see conversations below).
     "tro chuyen": "chat", "hoi thoai": "chat",
@@ -136,6 +136,10 @@ SCROLL_TARGETS = ("top", "bottom", "page_top", "page_bottom", "chat_top", "chat_
 # about a sidebar group ("nhóm việc" -> Tasks, "nhóm code" -> Code) and break commands people use.
 _WHOLE_PHRASE = {'nhom': 'teams'}
 
+# A page name that itself begins with a lead-in word. Taking "muc" off "Mức dùng" leaves "dung", and
+# an alias that short would also match "ứng dụng", "nội dung", "người dùng" and "dừng".
+_KEPT_WHOLE = frozenset({'muc dung'})
+
 
 @dataclass(frozen=True)
 class _Vocabulary:
@@ -204,7 +208,7 @@ def khong_dau(s: str) -> str:
 def _without_lead_ins(text: str, lead_ins: tuple) -> str:
     """Peel lead-in words off the front until none of them is left."""
     stripped = True
-    while stripped:
+    while stripped and text not in _KEPT_WHOLE:
         stripped = False
         for lead in lead_ins:
             if text.startswith(lead):
