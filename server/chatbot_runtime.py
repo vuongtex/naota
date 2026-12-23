@@ -4650,7 +4650,6 @@ async def _relay_staff_answer(req: dict) -> dict:
         reply = bot_reaction.pick(reply)[0].strip()
     if not reply or is_silent_answer(reply):
         return fail(localefmt.chu('bot không viết câu trả lời', 'the bot wrote no reply'))
-    joined = message_split.as_block(reply)
     chat = meta['chat_id']
     conversation = conversations.conversation_id_of(channel, account, chat)
     price_held = await asyncio.to_thread(
@@ -4658,12 +4657,12 @@ async def _relay_staff_answer(req: dict) -> dict:
         cfg,
         meta,
         f"{req.get('question') or ''}\n{req.get('answer') or ''}",
-        bot_split.joined(reply),
+        message_split.as_block(reply),
         price_check.take(bot_id, chat, started),
         conversation,
     )
     drafting = bool(price_held) or conversations.che_do(channel, account, chat) in ('human', 'draft')
-    split_here = bot_split.splits(channel, chat) and bot_rules.is_on(cfg, 'split_messages')
+    route = message_split.Route(channel, chat, bot_rules.is_on(cfg, 'split_messages'))
     reply = bot_disclosure.apply(
         cfg,
         reply,
@@ -4671,10 +4670,10 @@ async def _relay_staff_answer(req: dict) -> dict:
         channel,
         account,
         chat,
-        split_mark=bot_split.SPLIT_MARK if split_here else '',
+        split_mark=message_split.MARK if route.splits else '',
         remember=not drafting,
     )
-    joined = bot_split.joined(reply)
+    joined = message_split.as_block(reply)
     chatbot_log.ghi(
         bot_id,
         {
@@ -4699,7 +4698,6 @@ async def _relay_staff_answer(req: dict) -> dict:
             who = meta['user_name'] or chat
             _goi_chu(cfg, who, price_check.owner_note(price_held, who), meta)
         return {**result, 'ok': True, 'draft': True}
-    route = message_split.Route(channel, chat, bot_rules.is_on(cfg, 'split_messages'))
     outgoing = reply if route.splits else joined
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
     staff_requests.set_relay(req.get('id') or 0, staff_requests.RELAY_SENDING)

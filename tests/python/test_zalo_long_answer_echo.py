@@ -15,7 +15,7 @@ What is pinned here:
   1. a later part the live feed missed is recognised from what the bot remembers sending (`_DA_GUI`);
   2. a later part the live feed already treated as an echo is not stored again (the reported case);
   3. the same after a restart, with nothing remembered: the part sits inside the stored answer;
-  4. short parts the bot split on purpose (`bot_split`), and a picture the bot sent;
+  4. short parts the bot split on purpose (`message_split`), and a picture the bot sent;
   5. the owner typing on the phone still makes the bot step aside, live or recovered, even when the
      words repeat something the bot or the owner already sent.
 """
@@ -228,7 +228,7 @@ def split_parts_and_pictures():
     split_answer = 'Da chi oi[TACH_TIN]Lop toi thu hai con hai cho a[TACH_TIN]Ok a'
     parts = bot_replies('c4', split_answer, 120)
     check(
-        'bot_split: three messages',
+        'split answer: three messages',
         parts == ['Da chi oi', 'Lop toi thu hai con hai cho a', 'Ok a'],
         parts,
     )
@@ -241,11 +241,11 @@ def split_parts_and_pictures():
     live_feed(*split_echoes())
     recover(split_echoes())
     check(
-        "bot_split: no part is stored as the owner's, however short",
+        "split answer: no part is stored as the owner's, however short",
         owner_texts('c4') == [],
         owner_texts('c4'),
     )
-    check('bot_split: the bot does not step aside', not steps_aside('c4'), zc._TAY)
+    check('split answer: the bot does not step aside', not steps_aside('c4'), zc._TAY)
     zc.ghi_da_gui_anh(ACCOUNT, 'c4', 1)
     live_feed(zalo_message('c4-img', 'c4', '', 60, mine=True, kind='chat.photo'))
     recover([zalo_message('c4-img', 'c4', '', 60, mine=True, kind='chat.photo')])
