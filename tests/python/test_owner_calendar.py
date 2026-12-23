@@ -126,6 +126,14 @@ class Calendar(unittest.TestCase):
         answer, _calls = self.ask([custom], {'items': [event('Họp')]})
         self.assertEqual(answer['events'][0]['source'], 'Của tôi')
 
+    def test_a_window_of_300_events_and_a_300_character_title_reach_the_page_whole(self):
+        long_title = 'Họp ' + 'x' * 296  # release 1.176.0 showed 300 events and 300 characters of a title
+        rows = [event(long_title)] + [event(f'Việc {n:03}', NOON + timedelta(minutes=n)) for n in range(1, 300)]
+        answer, _calls = self.ask([connection()], {'items': rows})
+        self.assertEqual(len(answer['events']), 300)
+        self.assertEqual(answer['events'][0]['title'], long_title)
+        self.assertEqual(answer['events'][-1]['title'], 'Việc 299')
+
     def test_nothing_linked_and_a_failing_server(self):
         answer, calls = self.ask([connection(connector_id='gmail')], {})
         self.assertEqual((answer['ok'], answer['connected'], calls), (True, False, []))

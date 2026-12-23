@@ -78,7 +78,7 @@ class Tests(unittest.TestCase):
 
     def test_h4_google_names(self):
         self.assertEqual(sent(**{"properties": V3["properties"], "required": ["calendarId"]}), {
-            "calendarId": "primary", "timeMin": DAY[0], "timeMax": DAY[1], "maxResults": 250, "singleEvents": True})
+            "calendarId": "primary", "timeMin": DAY[0], "timeMax": DAY[1], "maxResults": 300, "singleEvents": True})
 
     def test_h4_other_names_and_types(self):
         optional = {"anyOf": [STR, {"type": "null"}]}
@@ -140,7 +140,7 @@ class Tests(unittest.TestCase):
         plain = {"title": "Dài\n\u202e" + "x" * 999, "start_time": "2026-12-23T08:00:00", "endTime": "2026-12-23T09:00:00"}
         first, again = run([plain])[0]["events"][0], run([plain])[0]["events"][0]
         self.assertTrue(first["id"] and first["id"] == again["id"] != run([{**plain, "title": "z"}])[0]["events"][0]["id"])
-        self.assertEqual((len(first["title"]), first["title"][:5], first["start"]), (200, "Dài x", "2026-12-23T08:00:00"))
+        self.assertEqual((len(first["title"]), first["title"][:5], first["start"]), (300, "Dài x", "2026-12-23T08:00:00"))
         whole = run([{"title": "Lễ", "start": {"date": "2026-12-23"}, "end": {"date": "2026-12-24"}},
                      {"title": "Tết", "start": "2026-12-22T17:00:00Z", "end": "2026-12-23T17:00:00Z", "allDay": True}])[0]["events"]
         self.assertEqual({(e["start"], e["end"], e["all_day"]) for e in whole}, {("2026-12-23", "2026-12-24", True)})
@@ -160,6 +160,17 @@ class Tests(unittest.TestCase):
         self.assertNotRegex(half["error"], "bi-mat|x.vn")
         failed = run("ERROR: hết hạn")[0]
         self.assertEqual((failed["ok"], failed["connected"], failed["error"]), (False, True, "Lịch Google: hết hạn"))
+
+    def test_h9_three_hundred_events(self):
+        rows = [ev(f"v{i:03}", f"2026-12-23T{i // 60:02}:{i % 60:02}:00+07:00") for i in reversed(range(301))]
+        half = lambda c: rows[1:151] if c is GOOGLE else rows[151:]  # exactly 300, split over two connections
+        self.assertEqual(titles(half, conns=[GOOGLE, {"connector_id": "google-workspace", "label": "B"}]),
+                         [f"v{i:03}" for i in range(300)])
+        self.assertEqual(titles(rows), [f"v{i:03}" for i in range(300)])  # 301: the latest one is dropped
+
+    def test_h10_title_of_three_hundred(self):
+        self.assertEqual(titles([ev("t" * 300)]), ["t" * 300])
+        self.assertEqual(titles([ev("t" * 301)]), ["t" * 300])
 
     def test_n1_hanging_server(self):
         async def stubborn():

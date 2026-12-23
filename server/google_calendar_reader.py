@@ -7,8 +7,8 @@ import json
 import re
 from datetime import datetime, timedelta
 
-MAX_EVENTS, SOURCE_TIMEOUT = 250, 15.0
-MAX_TITLE, MAX_PLACE, MAX_ID, MAX_ERROR = 200, 300, 1024, 160
+MAX_EVENTS, SOURCE_TIMEOUT = 300, 15.0  # 300: floor set by H9
+MAX_TITLE, MAX_PLACE, MAX_ID, MAX_ERROR = 300, 300, 1024, 160  # title 300: floor set by H10
 MAX_NESTING, MAX_BAD_JSON = 3, 200
 
 LISTING = {"list", "search", "find", "query", "browse"}
