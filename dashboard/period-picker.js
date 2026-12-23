@@ -249,7 +249,7 @@
       for (let index = 0; index < CELLS; index++) {
         if (index % 7 === 0) row = make("tr", "", rows);
         const box = make("td", "", row, { role: "gridcell" });
-        const cell = { box, day: null, dim: false };
+        const cell = { box, day: null, dim: false, marks: false };
         cell.button = makeButton("npk-day", box, () => pressDay(cell.day));
         cells.push(cell);
       }
@@ -277,6 +277,8 @@
      place, never replaced, so keyboard focus survives every action. */
   function paint() {
     const { ui, choice, first, view } = live;
+    const shown = shownCells();
+    const firstMonth = firstShownMonth();
     const now = today();
     const half = first !== null;
     const span = half ? [first, first] : spanOf(choice);
@@ -295,13 +297,16 @@
         const day = start - weekdayOf(start) + position;
         // Days before the earliest month could not be stored as four-digit years.
         cell.day = day < firstOf(EARLIEST_MONTH - 1) ? null : day;
-        cell.dim = monthOf(day) !== index;
+        const home = monthOf(day);
+        cell.dim = home !== index;
+        // A dim copy speaks for its day only while the day's own month is off screen.
+        cell.marks = shown.includes(cell) && (!cell.dim || home < firstMonth || home > view);
       });
     });
     const stop = cursorCell();
     allCells().forEach((cell) => {
       if (cell.day === null) blankCell(cell);
-      else paintDay(cell, now, cell.dim ? null : span, half, cell === stop);
+      else paintDay(cell, now, cell.marks ? span : null, half, cell === stop);
     });
 
     ui.back.forEach((b) => b.setAttribute("aria-disabled", String(view <= EARLIEST_MONTH)));
@@ -337,11 +342,11 @@
   }
 
   /* A dim cell repeats a day of the month before or after. It can be pressed
-     like any day, but today and the period are drawn (and spoken) only in the
-     day's own month, so no day is ever marked twice. */
-  function paintDay({ box, button, day, dim }, now, span, half, isStop) {
+     like any day. Today and the period are drawn (and spoken) in exactly one
+     visible cell of a day: its own month's, or the dim copy when that is all there is. */
+  function paintDay({ box, button, day, dim, marks }, now, span, half, isStop) {
     const [mark, spokenMark] = markOf(day, span, half);
-    const isToday = day === now && !dim;
+    const isToday = day === now && marks;
     const spoken = [
       say("nperiod.day.read", {
         weekday: say(WEEKDAYS_FULL[weekdayOf(day)]),
@@ -503,7 +508,7 @@
       if (box.width || box.height) live.box = box;
     }
     const { panel } = live.ui;
-    const gap = 6;
+    const gap = 4;
     const edge = 8;
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
@@ -525,11 +530,12 @@
 
   function onResize() {
     const cell = focusedCell();
-    if (cell && monthOf(cell.day) < firstShownMonth()) {
+    if (cell && !shownCells().includes(cell)) {
       // Turning to one month would hide the focused day: follow it instead.
       moveCursor(cell.day);
     } else {
-      keepCursorShown();
+      // Phones also resize when the address bar slides away: a dim day in use must stay put.
+      if (!cursorCell()) keepCursorShown();
       paint();
     }
     place();

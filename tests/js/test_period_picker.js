@@ -614,11 +614,11 @@ const spot = (w) => {
 test("[H22] below the button, above it near the bottom, inside every edge, again after resize", () => {
   const w = makeWorld();
   w.open(P("d7"));
-  same(spot(w), [100, 86]);
+  same(spot(w), [100, 84]);
   w.api.close();
   w.opener.rect = { left: 1150, top: 750, bottom: 780, right: 1190, width: 40, height: 30 };
   w.open(P("d7"));
-  same(spot(w), [492, 344]);
+  same(spot(w), [492, 346]);
   w.size(900, 420);
   fire(w, w.win, "resize");
   same(spot(w), [192, 12]);
@@ -744,7 +744,7 @@ test("[H29] [H7] phone 360px: a dim day after a full period starts a new one, fo
   same(phoneCells(w).filter((e) => e.tabIndex === 0), [dim]);
   assert.ok(w.status().includes("29/03/2027") && !w.status().includes("05/04/2027"));
   assert.strictEqual(w.apply().disabled, true);
-  assert.strictEqual(dim.getAttribute("data-mark"), "");
+  assert.strictEqual(dim.getAttribute("data-mark"), "half"); // H30: March is not on screen
   w.key("Enter");
   assert.strictEqual(w.doc.activeElement, dim);
   w.key("Tab");
@@ -783,7 +783,7 @@ test("[H29] [H8] a dim day can be pressed up to today, not from tomorrow on", ()
   same(w.received, [R("2027-03-11", "2027-03-11")]);
 });
 
-test("[H29] [H10] two months: period, today and spoken state only in the day's own month", () => {
+test("[H29] [H10] two months: period, today and spoken state only in the day's own month when it is shown", () => {
   const w = makeWorld();
   w.open(R("2027-02-27", "2027-03-02"));
   const selected = () => w.cells().filter((e) => e.parent.getAttribute("aria-selected") === "true").map(iso);
@@ -839,6 +839,226 @@ test("[H29] [H26] arrow keys from a dim cell go on to the day's own month", () =
   w.key("Tab");
   w.key("Tab", { shiftKey: true });
   assert.strictEqual(w.doc.activeElement, w.day("2027-03-31"));
+});
+
+/* ---------- H30: a dim copy is marked when it is all there is ---------- */
+const visible = (w) => (w.win.innerWidth <= 640 ? phoneCells(w) : w.cells());
+// Every visible cell that shows or says it is chosen: [day, mark, dim or plain].
+function chosen(w) {
+  const cells = visible(w).filter((e) => e.getAttribute("data-mark"));
+  same(cells, visible(w).filter((e) => e.parent.getAttribute("aria-selected") === "true"));
+  same(w.marked(), cells, "nothing is marked in the month the phone hides");
+  return cells.map((e) => [iso(e).slice(5), e.getAttribute("data-mark"), e.getAttribute("data-dim") ? "dim" : "plain"]);
+}
+
+test("[H30] phone: a pressed dim day is marked at once, twice in place is one day", () => {
+  setNow(2027, 4, 15);
+  const w = makeWorld({ width: 360, height: 640, lang: "en" });
+  w.open(P("today"));
+  const cell = w.dim("2027-03-30")[0];
+  w.click(cell);
+  same(chosen(w), [["03-30", "half", "dim"]]);
+  same([iso(cell), cell.textContent], ["2027-03-30", "30"]);
+  assert.strictEqual(cell.getAttribute("aria-label"), "Tuesday, 30 March 2027, chosen, the other end is still missing");
+  w.click(cell);
+  same(chosen(w), [["03-30", "only", "dim"]]);
+  w.click(cell);
+  w.click(w.day("2027-04-02"));
+  same(chosen(w), [
+    ["03-30", "start", "dim"], ["03-31", "between", "dim"], ["04-01", "between", "plain"], ["04-02", "end", "plain"],
+  ]);
+  w.click(w.apply());
+  same(w.received, [R("2027-03-30", "2027-04-02")]);
+});
+
+test("[H30] two months: the dim copy is marked only outside the months on screen", () => {
+  setNow(2027, 5, 20);
+  const w = makeWorld();
+  w.open(P("today"));
+  w.click(w.dim("2027-03-30")[0]);
+  same(chosen(w), [["03-30", "half", "dim"]]);
+  w.click(w.dim("2027-05-01")[0]); // faint in April, plain in May
+  same(chosen(w).filter((c) => c[2] === "dim"), [["03-30", "start", "dim"], ["03-31", "between", "dim"]]);
+  same(chosen(w).length, 2 + 30 + 1);
+  same(chosen(w).pop(), ["05-01", "end", "plain"]);
+});
+
+test("[H30] same rule for a preset, the period at opening, turning months and resizing", () => {
+  setNow(2027, 4, 3);
+  const w = makeWorld({ width: 360, height: 640 });
+  const week = [["03-29", "start", "dim"], ["03-30", "between", "dim"], ["03-31", "between", "dim"],
+    ["04-01", "between", "plain"], ["04-02", "between", "plain"], ["04-03", "end", "plain"]];
+  w.open(P("week"));
+  same(chosen(w), week);
+  w.click(w.button("nperiod.preset.today"));
+  w.click(w.button("nperiod.preset.week"));
+  same(chosen(w), week);
+  w.click(w.button("nperiod.nav.month_back"));
+  const turned = week.map(([day, mark], i) => [day, mark, i < 3 ? "plain" : "dim"]);
+  same(chosen(w), turned);
+  w.click(w.button("nperiod.nav.month_forward"));
+  w.size(1000, 700);
+  fire(w, w.win, "resize");
+  same(chosen(w), week.map(([day, mark]) => [day, mark, "plain"]));
+  w.size(360, 640);
+  fire(w, w.win, "resize");
+  same(chosen(w), week);
+  w.api.close();
+  w.open(null, { allowAll: true });
+  same(chosen(w), []);
+});
+
+test("[H30] [H27] phone: a resize while standing on a dim day changes no day", () => {
+  setNow(2027, 4, 15);
+  const w = makeWorld({ width: 360, height: 640 });
+  w.open(P("today"));
+  const cell = w.dim("2027-03-30")[0];
+  w.click(cell);
+  w.size(360, 700); // the address bar slid away
+  fire(w, w.win, "resize");
+  same([iso(cell), w.doc.activeElement === cell, cell.tabIndex], ["2027-03-30", true, 0]);
+  same(chosen(w), [["03-30", "half", "dim"]]);
+  w.click(w.button("nperiod.preset.today"));
+  w.click(cell);
+  w.click(w.button("nperiod.close"));
+  same(w.received, []);
+});
+
+test("[H30] today is marked on its dim copy when its month is not on screen", () => {
+  setNow(2027, 4, 1);
+  const w = makeWorld({ width: 360, height: 640, lang: "en" });
+  w.open(P("last_month"));
+  const current = () => visible(w).filter((e) => e.getAttribute("aria-current") === "date");
+  same(current(), w.dim("2027-04-01"));
+  assert.strictEqual(current()[0].getAttribute("aria-label"), "Thursday, 1 April 2027, today");
+  w.click(w.button("nperiod.nav.month_forward"));
+  same(current(), [w.day("2027-04-01")]);
+});
+
+/* ---------- The style sheet: a small cascade, enough for one flat file ---------- */
+const CSS = fs.readFileSync(path.join(DASHBOARD, "period-picker.css"), "utf8").replace(/\/\*[^]*?\*\//g, "");
+const RULES = [];
+(function read(text, media) {
+  for (let at = 0; ;) {
+    const open = text.indexOf("{", at);
+    if (open < 0) return;
+    let end = open + 1;
+    for (let depth = 1; depth; end++) depth += text[end] === "{" ? 1 : text[end] === "}" ? -1 : 0;
+    const head = text.slice(at, open).trim();
+    const inside = text.slice(open + 1, end - 1);
+    if (head[0] === "@") read(inside, head);
+    else for (const selector of head.split(",")) {
+      const own = inside.split(";").map((d) => d.split(/:([^]*)/).slice(0, 2).map((x) => x.trim())).filter((d) => d[1]);
+      RULES.push({ media, selector: selector.trim(), own, weight: (selector.match(/[.[]/g) || []).length });
+    }
+    at = end;
+  }
+})(CSS, "");
+function fits(element, simple) {
+  if (simple.includes(":")) return false; // hover, focus and pseudo elements are not the resting state
+  return simple.match(/\[[^\]]+\]|\.[\w-]+|[\w-]+|\*/g).every((part) => {
+    if (part === "*") return true;
+    if (part[0] === ".") return element.className.split(" ").includes(part.slice(1));
+    if (part[0] !== "[") return element.tag === part;
+    const [name, value] = part.slice(1, -1).split("=");
+    const has = element.getAttribute(name);
+    return value === undefined ? has !== null : has === value.replace(/"/g, "");
+  });
+}
+function matches(element, selector) {
+  const parts = selector.split(/\s+/);
+  if (!fits(element, parts.pop())) return false;
+  for (let e = element.parent; e && parts.length; e = e.parent) if (fits(e, parts[parts.length - 1])) parts.pop();
+  return parts.length === 0;
+}
+function styleOf(w, element, finger) {
+  const applies = (media) => !media || (media.includes("max-width")
+    ? w.win.innerWidth <= parseInt(media.split("max-width:")[1], 10) : media.includes("coarse") && finger);
+  const style = {};
+  RULES.filter((r) => applies(r.media) && matches(element, r.selector))
+    .sort((a, b) => a.weight - b.weight) // stable: later rules win
+    .forEach((r) => r.own.forEach(([name, value]) => { style[name] = value; }));
+  return style;
+}
+const least = (style, side) => Math.max(parseFloat(style[side]) || 0, parseFloat(style["min-" + side]) || 0);
+
+test("[H31] every press area is at least as large as customers have today", () => {
+  for (const lang of ["vi", "en"]) for (const finger of [false, true]) for (const width of [320, 360, 640, 641, 860, 861, 1200]) {
+    const w = makeWorld({ width, lang });
+    w.open(P("d7"), { allowAll: true });
+    const phone = width <= 640;
+    const css = (e) => styleOf(w, e, finger);
+    const atLeast = (e, wide, high) => {
+      const got = [least(css(e), "width"), least(css(e), "height")];
+      assert.ok(got[0] >= wide && got[1] >= high, [width, finger, e.className, got].join(" "));
+    };
+    const panel = css(w.dialogs()[0]);
+    const cell = parseFloat(panel["--npk-cell"]);
+    const pad = 2 * parseFloat(css(w.quick()[0].parent.parent).padding);
+    const table = css(phoneMonth(w));
+    if (phone) {
+      assert.strictEqual(table.width, "100%");
+      const asked = { 320: 39.7, 360: 45.4, 640: 85.4 }[width];
+      assert.ok((width - pad) / 7 >= asked);
+    } else {
+      assert.strictEqual(table.width, "calc(var(--npk-cell) * 7)");
+      assert.ok(cell >= 40);
+      const months = 14 * cell + 16;
+      const column = css(w.quick()[0].parent).flex.match(/(\d+)px/);
+      assert.strictEqual(!!column, width > 860);
+      if (column) assert.ok(Number(column[1]) >= 211);
+      assert.ok(months + (column ? Number(column[1]) + 16 : 0) + pad + 2 <= width - 16, "fits " + width);
+    }
+    assert.ok(cell >= 38);
+    visible(w).forEach((e) => same([css(e).height, css(e).width], ["var(--npk-cell)", "100%"]));
+    w.quick().forEach((e) => atLeast(e, phone ? 116 : width > 860 ? 0 : 173, phone ? 38 : 42));
+    ["year_back", "month_back", "month_forward", "year_forward"].forEach((k) => atLeast(w.button("nperiod.nav." + k), 30, 32));
+    atLeast(w.button("nperiod.close"), 53, 36);
+    atLeast(w.apply(), 74, 36);
+  }
+});
+
+const THEMES = {
+  light: { "--panel-solid": "#ffffff", "--text": "#0e1116", "--text2": "#3c414a", "--text3": "#5c616b" },
+  dark: { "--panel-solid": "#0e1116", "--text": "#f4f3ef", "--text2": "#c9cbd0", "--text3": "#9a9ea8" },
+};
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const luminance = (rgb) => rgb.map((v) => v / 255)
+  .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+// Luminance of an element's text on the panel, its opacity included.
+function ink(style, theme) {
+  const under = channels(theme["--panel-solid"]);
+  const top = channels(theme[style.color.slice(4, -1)]);
+  const opacity = Number(style.opacity || 1);
+  return luminance(top.map((v, i) => v * opacity + under[i] * (1 - opacity)));
+}
+
+test("[H32] a locked arrow still reads as an arrow, and as locked", () => {
+  const w = makeWorld();
+  w.open(P("d7"));
+  const open = w.button("nperiod.nav.month_back");
+  const locked = w.button("nperiod.nav.month_forward");
+  same([open, locked].map((e) => e.getAttribute("aria-disabled")), ["false", "true"]);
+  for (const [name, theme] of Object.entries(THEMES)) {
+    const panel = luminance(channels(theme["--panel-solid"]));
+    const [on, off] = [open, locked].map((e) => ink(styleOf(w, e), theme));
+    assert.ok(contrast(off, panel) >= 3, name + " " + contrast(off, panel));
+    assert.ok(contrast(on, off) >= 2, name + " differs only " + contrast(on, off));
+  }
+});
+
+test("[H30] [H29] colours: a marked dim day looks like a marked plain day, the rest stay faint", () => {
+  setNow(2027, 4, 3);
+  const w = makeWorld({ width: 360, height: 640 });
+  w.open(P("week"));
+  const look = (e) => { const { color, background } = styleOf(w, e); return [color, background]; };
+  same(look(w.dim("2027-03-30")[0]), look(w.day("2027-04-02")));
+  same(look(w.dim("2027-03-29")[0]), look(w.day("2027-04-03")));
+  w.click(w.button("nperiod.preset.today"));
+  same(look(w.dim("2027-03-30")[0]), ["var(--text3)", "transparent"]);
+  same(look(w.day("2027-04-02")), ["var(--text)", "transparent"]);
 });
 
 test("[L1] a broken value opens with nothing chosen and can be repaired", () => {

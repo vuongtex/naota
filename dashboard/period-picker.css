@@ -9,7 +9,7 @@
 }
 
 .npk-panel {
-  --npk-cell: 36px;
+  --npk-cell: 40px;
   position: absolute;
   left: var(--npk-x, 8px);
   top: var(--npk-y, 8px);
@@ -28,7 +28,7 @@
   box-shadow: var(--shadow-3);
   font-family: var(--font);
   font-size: var(--fs-ui);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 .npk-panel:focus { outline: none; }
 .npk-panel *, .npk-panel *::after { box-sizing: border-box; }
@@ -36,7 +36,7 @@
 .npk-panel button { font-family: inherit; touch-action: manipulation; }
 .npk-panel button:focus-visible {
   outline: 2px solid var(--accent2);
-  outline-offset: 1px;
+  outline-offset: 2px;
   position: relative;
   z-index: 1;
 }
@@ -47,14 +47,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 6px 6px 16px;
+  padding: 4px 4px 4px 12px;
   border-bottom: 1px solid var(--hairline);
 }
 .npk-title {
   margin: 0;
   font-family: var(--font-head);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 700;
 }
 .npk-body {
   flex: 1 1 auto;
@@ -65,39 +65,41 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin; /* fits in the padding, so it never covers Sundays */
 }
 
 .npk-icon {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text2);
-  font-size: 20px;
+  font-size: 24px;
   line-height: 1;
   cursor: pointer;
 }
+.npk-head .npk-icon { min-width: 53px; min-height: 36px; }
 .npk-icon:hover { background: var(--surface-2); color: var(--text); }
 .npk-icon[aria-disabled="true"] {
   background: transparent;
   color: var(--text3);
-  opacity: .45;
+  opacity: .7; /* the faintest that still has 3:1 on the panel */
   cursor: default;
 }
 
 /* Quick choices */
 .npk-quick {
-  flex: 0 0 176px;
+  flex: 0 0 212px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .npk-quick-item {
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 42px;
+  padding: 4px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -111,14 +113,14 @@
   background: var(--accent-wash);
   border-color: var(--accent-line);
   color: var(--accent-ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* Calendar */
 .npk-calendar { flex: none; }
 .npk-nav { display: flex; align-items: center; }
 .npk-months-title { flex: 1; min-width: 0; display: flex; }
-.npk-month-title { flex: 1; text-align: center; font-weight: 600; }
+.npk-month-title { flex: 1; text-align: center; font-weight: 700; }
 .npk-months { display: flex; gap: 16px; }
 .npk-month {
   width: calc(var(--npk-cell) * 7);
@@ -127,11 +129,11 @@
   border-spacing: 0;
 }
 .npk-month th {
-  height: 26px;
+  height: 24px;
   padding: 0;
   color: var(--text2);
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: 400;
   text-align: center;
 }
 .npk-month td { height: calc(var(--npk-cell) + 2px); padding: 1px 0; }
@@ -152,8 +154,9 @@
 }
 .npk-day[hidden] { display: none; }
 .npk-day:hover { background: var(--surface-2); }
-/* Days of the month before or after: fainter, same size and press area. */
-.npk-day[data-dim] { color: var(--text3); }
+/* Days of the month before or after: fainter, same size and press area.
+   Once marked they look like any other marked day. */
+.npk-day[data-dim][data-mark=""] { color: var(--text3); }
 .npk-day[aria-disabled="true"] {
   background: transparent;
   color: var(--text3);
@@ -180,9 +183,9 @@
   position: absolute;
   left: 50%;
   bottom: 4px;
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -193,41 +196,41 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px 10px 16px;
+  padding: 12px;
   border-top: 1px solid var(--hairline);
 }
 /* No basis of its own, so a long hint wraps instead of widening the panel.
    Its room is always kept, so nothing moves when it appears. */
-.npk-status { flex: 1 1 0; width: 0; min-width: 0; min-height: 42px; }
-.npk-status-dates { font-weight: 600; font-variant-numeric: tabular-nums; }
+.npk-status { flex: 1 1 0; width: 0; min-width: 0; min-height: calc(1.45em + 1.45 * var(--fs-sm)); }
+.npk-status-dates { font-weight: 700; font-variant-numeric: tabular-nums; }
 .npk-status-hint { color: var(--text2); font-size: var(--fs-sm); }
-.npk-apply { flex: none; min-height: 40px; }
+.npk-apply { flex: none; min-width: 74px; min-height: 44px; }
 
 /* Fingers need more room than a mouse pointer. */
 @media (pointer: coarse) {
-  .npk-panel { --npk-cell: 40px; }
-  .npk-icon { width: 40px; height: 40px; }
-  .npk-quick-item { min-height: 40px; }
+  .npk-panel { --npk-cell: 41px; }
+  .npk-icon { width: 44px; height: 44px; }
 }
 
 /* Two months still fit, but not next to the quick choices. */
-@media (max-width: 840px) {
-  .npk-body { flex-direction: column; gap: 10px; }
+@media (max-width: 860px) {
+  .npk-body { flex-direction: column; gap: 12px; }
   .npk-quick {
     flex: none;
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     width: calc(var(--npk-cell) * 14 + 16px);
   }
-  .npk-quick-item { border-color: var(--border); }
+  .npk-quick-item { min-width: 173px; border-color: var(--border); }
+  .npk-status { min-height: calc(1.45em + 2.9 * var(--fs-sm)); }
 }
 
 /* Phone: a sheet at the bottom edge with one month. */
 @media (max-width: 640px) {
-  .npk-layer { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+  .npk-layer { background: color-mix(in srgb, var(--bg) 50%, transparent); }
   .npk-panel {
-    --npk-cell: 40px;
+    --npk-cell: 41px;
     left: 0;
     right: 0;
     top: auto;
@@ -239,13 +242,13 @@
     font-size: var(--fs-body);
   }
   .npk-quick { width: auto; }
-  .npk-quick-item { min-height: 38px; }
+  .npk-quick-item { min-width: 116px; min-height: 38px; }
   .npk-quick-item, .npk-day { font-size: var(--fs-body); }
-  .npk-icon { width: 40px; height: 40px; }
+  .npk-icon { width: 44px; height: 44px; }
   .npk-calendar, .npk-month { width: 100%; }
   .npk-month-left { display: none; }
-  .npk-status { min-height: 58px; }
-  .npk-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .npk-status { min-height: calc(1.45em + 4.35 * var(--fs-sm)); }
+  .npk-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* High contrast mode drops backgrounds: draw the period with borders. */

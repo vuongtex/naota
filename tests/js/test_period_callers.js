@@ -161,10 +161,10 @@ const BROKEN = [
       const urls = Object.values(groups).flat().filter((url) => url.includes('/static/' + file + '?v='));
       assert.strictEqual(urls.length, 2, file);
       assert.strictEqual(new Set(urls).size, 1, file + ' has two addresses');
-      assert.ok(Number(urls[0].split('?v=')[1]) >= 2, file + ' still has the address of the copy without faint days');
+      assert.ok(Number(urls[0].split('?v=')[1]) >= 3, file + ' still has the address of an older copy');
     }
     const css = read('period-picker.css');
-    const faint = /\.npk-day\[data-dim\] \{ color: var\((--[\w-]+)\); \}/.exec(css);
+    const faint = /\.npk-day\[data-dim\]\[data-mark=""\] \{ color: var\((--[\w-]+)\); \}/.exec(css);
     assert.ok(faint, 'no rule for the faint days');
     const page = read('style.css');
     const dark = page.slice(page.indexOf('--text: #f4f3ef'), page.indexOf(':root[data-theme="light"] {'));
