@@ -53,7 +53,12 @@ class Tag {
   }
   set value(text) { this.typed = String(text); }
   set innerHTML(markup) {
-    if (this.page.activeElement && this.contains(this.page.activeElement)) this.page.activeElement = null;
+    const held = this.page.activeElement;
+    if (held && held !== this && this.contains(held)) { // a browser reports both for a control it takes off the page
+      if (held.typed !== null) held.send('change');
+      held.send('focusout');
+      this.page.activeElement = null;
+    }
     this.children = [];
     let open = this;
     for (const piece of markup.match(/<[^>]+>|[^<]+/g) || []) {
@@ -127,7 +132,11 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
   body.children.push(pane);
   page.getElementById = (id) => body.querySelector('#' + id);
   const heard = {};
+  const timers = new Map();
+  let timerId = 0;
   const win = {
+    setTimeout: (run, ms) => { timers.set(++timerId, { run, ms }); return timerId; },
+    clearTimeout: (id) => timers.delete(id),
     document: page, URLSearchParams, Intl, lang,
     localStorage: {
       getItem: (key) => (key in store ? store[key] : null),
@@ -146,7 +155,7 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
     },
   };
   for (const file of ['period-picker.js', 'shop-stats.js', 'shop-stats-tab.js']) new Function('window', 'module', read(file))(win, undefined);
-  const out = { win, store, pane, body, asked: [], toasts: [], went: [], logos: [], pictures: [], opened: null };
+  const out = { win, page, store, pane, body, asked: [], toasts: [], went: [], logos: [], pictures: [], opened: null };
   // The picker's own panel needs a real page, so opening it is recorded and the choice is handed back by the test.
   win.NaotaPeriod = Object.assign({}, win.NaotaPeriod, { open: (options) => { out.opened = options; }, isOpen: () => false, close() {} });
   if (info) win.NaotaInfo = { btn: (name) => `<button type="button" class="info-i" aria-label="${name}"></button>`, body: (html) => `<div class="info-body" hidden>${html}</div>` };
@@ -169,6 +178,14 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
   out.text = (selector) => (selector ? out.$(selector) : pane).textContent.replace(/\s+/g, ' ').trim();
   out.press = async (selector) => { out.$(selector).send('click'); await settle(); };
   out.choose = async (selector, value) => { const el = out.$(selector); el.value = value; el.send('change'); await settle(); };
+  // The owner has stopped touching the page: every wait in progress ends. Returns how long the longest one was.
+  out.pause = async () => {
+    const due = [...timers.values()];
+    timers.clear();
+    for (const { run } of due) run();
+    await settle();
+    return Math.max(0, ...due.map((timer) => timer.ms));
+  };
   out.speak = (language) => { win.lang = language; for (const fn of [...(heard['naota:i18n'] || [])]) fn(); };
   out.listening = () => (heard['naota:i18n'] ? heard['naota:i18n'].size : 0);
   out.numbers = () => out.asked.filter((call) => call.where.startsWith('/conversations/insights')).map((call) => call.where);
@@ -300,13 +317,14 @@ async function test(name, run) {
     // One argument only: the page's toast would read a second one as an Undo action.
     assert.deepStrictEqual(page.toasts, [[WORDS.vi['sst.sent.app']]]);
     await page.choose('#sst-at', '06:30');
+    await page.pause();
     assert.deepStrictEqual(page.asked.pop().init.body, { form: { action: 'save', at: '06:30' } });
     await page.choose('#sst-keep', '0');
     assert.strictEqual(page.asked.filter((call) => call.where === '/privacy/settings' && call.init).length, 0, 'unchanged choice saves nothing');
     await page.press('#sst-waiting');
     assert.deepStrictEqual(page.went, ['you']);
     assert.deepStrictEqual(page.logos, [['zalo', '18px'], ['telegram', '18px']]);
-    has(page.$('#sst-period').children.map((kid) => kid.name).join(), 'svg');
+    assert.ok(page.$('#sst-period').querySelector('svg'));
   });
 
   await test('host: the tab file missing says which file is not ready, and draws nothing', async () => {
@@ -517,13 +535,17 @@ async function test(name, run) {
     } });
     const saves = () => page.asked.filter((call) => call.init && call.where === '/conversations/morning-report').map((call) => call.init.body.form);
     for (const at of ['11:50', '04:00', '11:59']) {
-      await page.choose('#sst-at', at); // picked on a wheel or a clock: no key pressed
+      await page.choose('#sst-at', '05:00'); // picked on a wheel or a clock: no key pressed, several "change" on the way
+      await page.choose('#sst-at', at);
+      const wait = await page.pause();
+      assert.ok(wait > 0 && wait <= 2000, 'saved by itself soon after the last step');
       assert.deepStrictEqual(saves().pop(), { action: 'save', at });
       assert.strictEqual(page.$('#sst-at').value, at);
     }
     assert.strictEqual(saves().length, 3);
     for (const at of ['03:59', '12:00', '']) {
       await page.choose('#sst-at', at);
+      await page.pause();
       assert.strictEqual(page.$('#sst-at').value, '11:59', at + ' shows the time the server holds');
     }
     assert.strictEqual(saves().length, 3, 'a time outside the window is never sent');
@@ -554,8 +576,8 @@ async function test(name, run) {
     const spark = page.$('.sst-headline').children[0];
     assert.ok(silent(spark) && spark.classList.contains('sst-spark'));
     assert.deepStrictEqual(drawn(spark), ['sparkles']);
-    assert.strictEqual(page.$('.sst-headline').children[1].name, 'h3');
-    const titles = [...page.pane.querySelectorAll('h4'), page.$('.sst-h4')];
+    assert.strictEqual(page.$('.sst-headline').children[1].getAttribute('role'), 'heading');
+    const titles = page.$('.sst-tiles').querySelectorAll('.sst-h4');
     assert.deepStrictEqual(titles.map((title) => (silent(title.children[0]) ? drawn(title.children[0])[0] : 'none')), ['users', 'zap', 'hand', 'inbox']);
     const words = WORDS.vi;
     assert.deepStrictEqual(titles.map((title) => title.textContent.trim()), [words['sst.tile.chats'], words['sst.tile.wait'], words['sst.tile.human'], words['sst.tile.waiting']]);
@@ -591,6 +613,67 @@ async function test(name, run) {
     const quiet = await chatbotPage({ answer: (where) => (where.startsWith('/conversations/insights') ? insights({}, {}) : where.startsWith('/privacy') ? PRIVACY : MORNING) });
     assert.strictEqual(quiet.pane.querySelectorAll('.sst-peak').length, 0, 'no message, no ring');
     assert.ok(quiet.$('.sst-spark'), 'the A.I. square is there on an empty period too');
+  });
+
+  /* ---------- after the look in a real browser, 23/12/2026 ---------- */
+
+  await test('[must] one typed time is one save, a slow server gets the times one by one, and the last one typed stays', async () => {
+    const gates = [];
+    const held = Object.assign({}, MORNING, { on: true });
+    const page = await chatbotPage({ answer: async (where, init) => {
+      if (where.startsWith('/conversations/insights')) return BUSY;
+      if (where.startsWith('/privacy')) return PRIVACY;
+      if (!init) return Object.assign({}, held);
+      const gate = { form: init.body.form };
+      gates.push(gate);
+      await new Promise((open) => { gate.open = open; });
+      held.at = gate.form.at || held.at;
+      return Object.assign({}, held);
+    } });
+    const box = page.$('#sst-at');
+    const type = async (at) => {
+      box.focus();
+      box.send('keydown', { key: '0' });
+      box.value = at;
+      box.send('change');
+      box.send('keydown', { key: 'Enter' });
+      await settle();
+    };
+    await type('06:45');
+    assert.deepStrictEqual(gates.map((gate) => gate.form), [{ action: 'save', at: '06:45' }]);
+    await type('08:20'); // the first save is still unanswered
+    assert.strictEqual(gates.length, 1, 'never two saves on the way at once');
+    gates[0].open();
+    await settle();
+    assert.strictEqual(page.$('#sst-at').value, '08:20', 'the older answer does not bring the older time back');
+    assert.strictEqual(page.page.activeElement, page.$('#sst-at'));
+    page.speak('en');
+    gates[1].open();
+    await settle();
+    page.$('#sst-at').send('focusout');
+    await page.pause();
+    assert.strictEqual(gates.length, 2);
+    assert.strictEqual(held.at, '08:20');
+    assert.strictEqual(page.$('#sst-at').value, '08:20');
+    assert.strictEqual(page.toasts.length, 2);
+  });
+
+  await test('accounts are called by name, never by our channel code; two of one name carry the name of the channel the server sends', async () => {
+    const accounts = [
+      { id: 'zalo_personal:1', name: 'Shop Hoa', channel: 'zalo_personal' },
+      { id: 'telegram:2', name: 'Shop Hoa', channel: 'telegram' },
+      { id: 'messenger:3', name: 'Page sỉ', channel: 'messenger' },
+      { id: 'zalo_personal:84', name: 'zalo_personal:84', channel: 'zalo_personal' },
+    ];
+    const channels = [{ id: 'zalo_personal', nhan: 'Zalo cá nhân' }, { id: 'telegram', nhan: 'Telegram' }, { id: 'messenger', nhan: 'Messenger' }];
+    const shown = async (list) => {
+      const page = await chatbotPage({ answer: (where) => (where.startsWith('/conversations/insights')
+        ? insights({ ai: 5, by_account: { 'zalo_personal:84': { ai: 5 } } }, {}, { accounts, channels: list }) : where.startsWith('/privacy') ? PRIVACY : MORNING) });
+      lacks(page.text(), 'zalo_personal');
+      return page.$('#sst-pick').querySelectorAll('option').slice(1).map((o) => o.textContent).concat(page.text('.sst-name'));
+    };
+    assert.deepStrictEqual(await shown(channels), ['Shop Hoa (Zalo cá nhân)', 'Shop Hoa (Telegram)', 'Page sỉ', 'Zalo cá nhân 84', 'Zalo cá nhân 84']);
+    assert.deepStrictEqual(await shown([]), ['Shop Hoa', 'Shop Hoa', 'Page sỉ', '84', '84']);
   });
 
   console.log(count - red + '/' + count + ' passed');

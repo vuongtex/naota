@@ -5,48 +5,78 @@
   --sst-you: var(--text3);
   --sst-good: #4cc38a;
   --sst-bad: #ff8f80;
+  /* Where each number comes from: quyet-dinh.md, checked by thu_con_so.js. */
+  --sst-near: 6px; /* between things of one group */
+  --sst-apart: 14px; /* between groups */
+  --sst-inset: 4px; /* between words and their frame */
+  --sst-line: 1.55;
+  --sst-tap: 34px; /* height of anything pressed */
+  --sst-mark: 5px; /* a yellow strip must be this thick to be seen on white */
+  --sst-dim: .75;
+  /* The page's sizes, never below what customers read today. */
+  --sst-text: max(14px, var(--fs-md));
+  --sst-small: max(13px, var(--fs-sm));
+  --sst-mid: max(15px, var(--fs-lg));
+  --sst-lead-size: max(19px, var(--fs-lg));
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sst-apart);
   color: var(--text);
-  font-size: var(--fs-md);
+  font-size: var(--sst-text);
+  line-height: var(--sst-line);
 }
 :root[data-theme="light"] .sst {
   --sst-good: #17693f;
   --sst-bad: #b3261e;
 }
+.sst * { box-sizing: border-box; } /* so 100% wide never means 100% plus padding */
 .sst [hidden] { display: none; }
-.sst h3, .sst h4, .sst p { margin: 0; }
-.sst h3 { font-size: var(--fs-lg); }
-.sst h4, .sst-h4 { font-size: var(--fs-sm); font-weight: 600; color: var(--text2); }
-.sst small { font-size: var(--fs-xs); color: var(--text2); }
+/* Server words can be one long string, so any place may break. */
+.sst p { margin: 0; overflow-wrap: anywhere; }
+.sst-title { min-width: 0; color: var(--text); font-size: var(--sst-mid); font-weight: bold; letter-spacing: normal; text-transform: none; }
+.sst-headline .sst-title { font-size: var(--sst-lead-size); }
+.sst-h4 { font-size: var(--sst-small); font-weight: bold; color: var(--text2); }
+.sst small { font-size: var(--sst-small); color: var(--text2); }
 
-.sst-top, .sst-line, .sst-more, .sst-ask, .sst-legend {
+.sst-top, .sst-ask, .sst-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--sst-near) var(--sst-apart);
 }
-.sst-settings { display: grid; gap: 10px; }
-.sst-morning, .sst-privacy {
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
+/* One frame for both blocks. Two columns as soon as both fit: the deletion block then moves up beside the report's first line
+   (dense), the report's options stay below, full width. auto-fill, so its place does not depend on what is shown. */
+.sst-settings {
+  --sst-tap: 40px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 363px), 1fr));
+  grid-auto-flow: dense;
+  align-items: center;
+  gap: 3px var(--sst-apart);
+  padding: 5px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-1);
+  font-size: var(--sst-small);
 }
-.sst-more { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hairline); align-items: flex-start; }
-.sst-why, .sst-note { color: var(--text2); font-size: var(--fs-sm); }
+.sst-settings:not(:has(> :not([hidden]))) { display: none; }
+.sst-morning, .sst-mr-head, .sst-mr-rest { display: contents; }
+.sst-mr-head .sst-why, .sst-more { grid-column: 1 / -1; }
+.sst-privacy { grid-column: -2 / -1; }
+.sst-line, .sst-choice { display: flex; align-items: center; gap: var(--sst-near); min-width: 0; }
+.sst-line .sst-btn { flex: none; } /* the report's name wraps, the button beside it does not */
+.sst-line:has(> .sst-note), .sst-choice:has(> .sst-note) { flex-wrap: wrap; }
+.sst-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sst-near); }
+.sst-more { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--sst-apart); }
+/* The reason takes the room its box has, and never asks for more: a long one wraps under the box. */
+.sst-zalo { flex: 1 1 auto; display: grid; justify-items: start; min-width: 0; }
+.sst-zalo .sst-why { width: 0; min-width: 100%; }
+.sst-why, .sst-note { color: var(--text2); font-size: var(--sst-small); }
 .sst-note { flex-basis: 100%; }
-.sst-ask {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--sst-bad);
-  border-radius: var(--radius-sm);
-}
-.sst-ask p { flex: 1 1 260px; }
+.sst-ask { margin-top: var(--sst-near); padding: var(--sst-near) var(--sst-apart); border: 1px solid var(--sst-bad); border-radius: var(--radius-sm); }
+.sst-ask p { flex-basis: 100%; } /* the question first, the two answers under it */
 
 .sst-btn, .sst select, .sst-at {
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: var(--sst-tap);
+  padding: var(--sst-inset) var(--sst-apart);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -54,90 +84,121 @@
   font: inherit;
   cursor: pointer;
 }
-.sst select, .sst-at { max-width: 100%; background: var(--panel-solid); }
+.sst select { text-overflow: ellipsis; }
+.sst select, .sst-at { min-width: 0; max-width: 100%; background: var(--panel-solid); }
+.sst-settings .sst-btn, .sst-settings select, .sst-settings .sst-at { padding: 0 var(--sst-near); }
 .sst-btn:hover { background: var(--surface-3); }
 .sst-danger { border-color: var(--sst-bad); color: var(--sst-bad); }
-.sst-period { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; text-align: left; }
-.sst-period span { color: var(--text2); font-size: var(--fs-sm); }
-.sst-field, .sst-tick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.sst-tick { cursor: pointer; }
+/* One row: picture, words, arrow. Only the words wrap, and both pictures stay level with their first line. */
+.sst-period {
+  display: inline-grid;
+  grid-auto-flow: column;
+  place-content: center start;
+  align-items: start;
+  gap: var(--sst-near);
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+.sst-period .sst-ico { height: calc(var(--sst-line) * 1em); }
+.sst-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sst-near); min-width: 0; }
+.sst-when span { color: var(--text2); font-size: var(--sst-small); }
+.sst-field, .sst-tick { display: inline-flex; align-items: center; gap: var(--sst-near); min-width: 0; max-width: 100%; }
+/* Room for an everyday name; a longer one is cut here and whole in the opened list. */
+.sst-account { min-width: 0; max-width: min(100%, 428px); }
+.sst-account .sst-field { display: flex; }
+.sst-account .sst-field span { flex: none; }
+.sst-tick { min-height: var(--sst-tap); cursor: pointer; }
 /* Pictures take the colour and the height of the words next to them. */
 .sst-ico { display: inline-flex; flex: none; align-items: center; justify-content: center; font-style: normal; }
-.sst-tiles .sst-ico > * { width: 1em; height: 1em; }
-.sst-tiles h4, .sst-tiles .sst-h4, .sst-headline { display: flex; align-items: center; gap: 6px; }
-.sst-headline { gap: 8px; }
-.sst-headline h3 { min-width: 0; }
-/* 2em: the 1em picture with half an em of A.I. colour on every side. */
-.sst-spark { width: 2em; height: 2em; border-radius: var(--radius-sm); background: var(--sst-ai); color: var(--on-accent2); font-size: var(--fs-lg); }
-.sst-spark > * { width: 1em; height: 1em; }
+.sst-tiles .sst-ico > *, .sst-spark > * { width: 1em; height: 1em; }
+.sst-h4, .sst-headline { display: flex; align-items: center; gap: var(--sst-near); }
+.sst-spark { width: 38px; height: 38px; border-radius: var(--radius-sm); background: var(--sst-ai); color: var(--on-accent2); font-size: var(--sst-lead-size); }
 .sst-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent2-solid); }
-.sst-tick:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+/* Locked: the words stay fully readable, the frame and the dim box say it cannot be ticked. */
+.sst-tick:has(input:disabled) { padding: 0 var(--sst-near); border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--text); opacity: 100%; cursor: not-allowed; }
+.sst-tick input:disabled { opacity: var(--sst-dim); }
 
-.sst-body { display: grid; gap: 14px; }
-.sst-body, .sst-morning, .sst-privacy { transition: opacity .15s; }
-.sst [aria-busy="true"] { opacity: .55; }
+.sst-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sst-apart); container-type: inline-size; }
+.sst-body, .sst-line, .sst-more, .sst-privacy { transition: opacity .18s; }
+.sst-body[aria-busy="true"], .sst-privacy[aria-busy="true"], [aria-busy="true"] .sst-line, [aria-busy="true"] > .sst-more { opacity: var(--sst-dim); }
 .sst-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sst-near);
   min-width: 0;
-  padding: 16px;
+  padding: var(--sst-apart);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--panel-solid);
 }
-.sst-first, .sst-error { min-height: 220px; align-items: center; justify-content: center; text-align: center; }
+.sst-first, .sst-error { min-height: 180px; align-items: center; justify-content: center; text-align: center; }
 .sst-empty { color: var(--text2); }
-.sst-hero { border-left: 4px solid var(--accent-solid); }
-.sst-delta { color: var(--text2); font-size: var(--fs-sm); }
+.sst-hero { border-left: var(--sst-mark) solid var(--accent-solid); }
+.sst-delta { color: var(--text2); font-size: var(--sst-small); }
 .sst-good { color: var(--sst-good); }
 .sst-bad { color: var(--sst-bad); }
 
-.sst-facts, .sst-tiles, .sst-lists { display: grid; gap: 14px; }
-.sst-facts, .sst-tiles { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
-.sst-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.sst-facts, .sst-tiles, .sst-lists { display: grid; gap: var(--sst-apart); }
+.sst-facts { grid-template-columns: minmax(0, 1fr); }
+/* Two by two, or four: never three and one. The tab's own width decides, see the end of this file. */
+.sst-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-wrap: anywhere; }
+.sst-tiles .sst-card { padding: 10px; }
+.sst-lists { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .sst-fact { display: flex; flex-direction: column; }
-.sst-fact b, .sst-big { font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.sst-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.sst-pair div { display: flex; flex-direction: column; min-width: 0; }
-.sst-pair b { font-size: var(--fs-lg); }
+.sst-fact b, .sst-big { font-size: 24px; font-variant-numeric: tabular-nums; }
+/* Side by side when each side holds the longest time, one above the other when not. */
+.sst-pair { display: flex; flex-wrap: wrap; gap: var(--sst-near); }
+.sst-pair div { flex: 1 1 118px; display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 0 var(--sst-near); min-width: 0; }
+.sst-pair .sst-delta { flex-basis: 100%; }
+.sst-pair b { font-size: var(--sst-mid); }
 .sst-waiting { font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.sst-waiting:hover { background: var(--surface-2); }
-.sst-go { display: inline-flex; align-items: center; gap: 4px; color: var(--accent2-ink); }
+/* Somebody waits. Painted inside the frame, so nothing moves when it comes or goes; the darker edge carries it on white. */
+.sst-due {
+  border-color: var(--accent-ink);
+  background-image: linear-gradient(var(--accent-wash), var(--accent-wash));
+  box-shadow: inset 0 0 0 var(--sst-mark) var(--accent-solid);
+}
+.sst-waiting:hover { background-color: var(--surface-2); }
+.sst-go { display: inline-flex; align-items: center; gap: var(--sst-near); color: var(--accent2-ink); }
 
-.sst-chart { display: flex; align-items: stretch; height: 120px; border-bottom: 1px solid var(--border); }
+/* The height is all bar: room for the ring comes on top of it. */
+.sst-chart { --sst-gap: 1px; --sst-ring: 3px; box-sizing: content-box; display: flex; align-items: stretch; height: 120px; padding-top: var(--sst-ring); border-bottom: 1px solid var(--border); }
 .sst-col {
   flex: 1 1 0;
   display: flex;
   align-items: flex-end;
   min-width: 0;
-  padding: 0 1px;
+  padding: 0 2px;
   border: 0;
   background: none;
   cursor: pointer;
 }
-.sst-col i { flex: 1; border-radius: 3px 3px 0 0; background: var(--sst-fill, var(--sst-ai)); }
+.sst-col i { flex: 1; border-radius: 2px 2px 0 0; background: var(--sst-fill, var(--sst-ai)); }
 .sst-col.sst-rest { --sst-fill: var(--sst-you); }
-/* Busiest hour: a still ring, half the bar's colour, 1px so it stays inside the column's own side padding. */
-.sst-peak i { box-shadow: 0 0 0 1px color-mix(in srgb, var(--sst-fill, var(--sst-ai)) 50%, transparent); }
+/* Busiest hour: a still frame in the bar's own colour, set off by a gap. The bar gives up the room, so it stays in its column. */
+.sst-peak { padding: 0 var(--sst-ring); }
+.sst-peak i { box-shadow: 0 0 0 var(--sst-gap) var(--panel-solid), 0 0 0 var(--sst-ring) var(--sst-fill, var(--sst-ai)); }
 .sst-col:hover, .sst-col:focus { background: var(--surface-3); }
 /* One track per hour: 0h, 6h, 12h start under their column, 18h gives its last track to 23h at the right edge. */
-.sst-axis { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; }
+.sst-axis { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); color: var(--text2); font-size: max(11.5px, var(--fs-xs)); white-space: nowrap; }
 .sst-axis span { grid-column: span 6; }
 .sst-axis span:nth-child(4) { grid-column: span 5; }
 .sst-axis span:last-child { grid-column: span 1; justify-self: end; }
 /* Two lines kept free, so a longer hint never moves the page. */
-.sst-readout { min-height: 2.8em; line-height: 1.4; }
-.sst-legend { color: var(--text2); font-size: var(--fs-sm); }
-.sst-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.sst-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--sst-ai); }
+.sst-readout { min-height: calc(2 * var(--sst-line) * 1em); }
+.sst-legend { color: var(--text2); font-size: var(--sst-small); }
+.sst-legend span { display: inline-flex; align-items: center; gap: var(--sst-near); }
+.sst-legend i { width: 1em; height: 1em; border-radius: 2px; background: var(--sst-ai); }
 .sst-legend .sst-rest i, .sst-legend .sst-you i { background: var(--sst-you); }
 
 .sst-row {
+  position: relative;
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sst-near);
   width: 100%;
-  padding: 8px;
+  padding: var(--sst-near);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -147,30 +208,53 @@
   cursor: pointer;
 }
 .sst-row:hover, .sst-row:focus, .sst-row.sst-open { background: var(--surface-2); }
-.sst-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
-.sst-name span { overflow-wrap: anywhere; }
-.sst-bar { display: flex; height: 10px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-3); }
+.sst-name { display: flex; align-items: center; gap: var(--sst-near); min-width: 0; font-weight: bold; }
+.sst-name span { min-width: 0; overflow-wrap: anywhere; }
+.sst-bar { grid-area: 2 / 1; display: flex; height: 12px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
+.sst-used { display: flex; flex: none; }
 .sst-bar .sst-ai { background: var(--sst-ai); }
 .sst-bar .sst-you { background: var(--sst-you); }
-.sst-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--text2); font-size: var(--fs-sm); }
-/* Its room is reserved, so hovering never shifts the rows below. */
-.sst-extra { visibility: hidden; color: var(--text); }
-.sst-row:hover .sst-extra, .sst-row:focus .sst-extra, .sst-open .sst-extra { visibility: visible; }
-.sst-foot { color: var(--text2); font-size: var(--fs-sm); }
-
-.sst button:focus-visible, .sst select:focus-visible, .sst input:focus-visible {
-  outline: 2px solid var(--accent2);
-  outline-offset: 2px;
+.sst-nums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sst-apart); color: var(--text2); font-size: var(--sst-small); }
+.sst-share { color: var(--text); font-size: var(--sst-mid); }
+/* Lies over the bar and the gaps around it: no room is kept for it, nothing moves, no word is covered. */
+.sst-extra {
+  grid-area: 2 / 1 / 3 / 2;
+  position: absolute; top: 50%; right: 0; transform: translateY(-50%); visibility: hidden;
+  max-width: 100%; padding: 0 var(--sst-near); border-radius: var(--radius-xs);
+  background: var(--panel-solid); color: var(--text); font-size: var(--sst-small);
 }
+.sst-row:hover .sst-extra, .sst-row:focus .sst-extra, .sst-open .sst-extra { visibility: visible; }
+.sst-foot { color: var(--text2); font-size: var(--sst-small); }
 
-@media (max-width: 640px) {
-  .sst-lists { grid-template-columns: minmax(0, 1fr); }
+.sst button:focus-visible, .sst select:focus-visible, .sst input:focus-visible { outline: 3px solid var(--accent2); outline-offset: 2px; }
+
+@container (width >= 600px) {
+  .sst-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (width >= 625px) {
+  .sst-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width >= 564px) {
+  .sst-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (width >= 535px) {
+  .sst-chart { --sst-gap: 2px; --sst-ring: 5px; }
+}
+@container (width < 322px) {
+  .sst-axis span:last-child { justify-self: center; }
+}
+@media (max-width: 570px) {
   .sst select, .sst-at { font-size: 16px; }
 }
 @media (pointer: coarse) {
-  .sst-btn, .sst select, .sst-at, .sst-tick { min-height: 44px; }
+  .sst, .sst-settings { --sst-tap: 44px; }
   .sst select, .sst-at { font-size: 16px; }
 }
+/* Room for a mouse, or a tablet: a phone on its side is a wide window too, but a low one, and keeps what a finger needs. */
+@media (min-width: 761px) and (min-height: 571px), (min-width: 761px) and (pointer: fine) {
+  .sst-settings { --sst-tap: 32px; }
+  .sst-settings select, .sst-settings .sst-at { font-size: var(--sst-small); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sst-body, .sst-morning, .sst-privacy { transition: none; }
+  .sst-body, .sst-line, .sst-more, .sst-privacy { transition: none; }
 }

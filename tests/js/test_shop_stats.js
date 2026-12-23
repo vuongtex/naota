@@ -38,11 +38,13 @@ class Element {
   set textContent(s) { this.kids = [String(s)]; }
   get value() {
     const options = this.all((e) => e.tag === 'option');
-    return this.picked ?? (options.find((o) => 'selected' in o.attrs) || options[0] || this).attrs.value;
+    return this.picked ?? (options.find((o) => 'selected' in o.attrs) || options[0] || this).attrs.value ?? '';
   }
   set value(v) { this.picked = v; }
   set innerHTML(html) {
-    if (this.doc.activeElement && this.contains(this.doc.activeElement)) this.doc.activeElement = null;
+    const active = this.doc.activeElement;
+    // Browsers still report "change" and "focusout" for a focused control that is taken off the page.
+    if (active && active !== this && this.contains(active)) active.blur(true);
     this.kids = [];
     let at = this;
     for (const [, tag, text] of html.matchAll(/<([^>]+)>|([^<]+)/g)) {
@@ -82,7 +84,18 @@ class Element {
     for (let at = this; at && !event.stopped; at = at.parent) for (const fn of at.handlers[name] || []) fn(event);
     return event;
   }
-  focus() { this.doc.activeElement = this; this.fire('focusin'); }
+  focus() {
+    if (this.doc.activeElement === this) return;
+    this.doc.activeElement?.blur();
+    this.doc.activeElement = this;
+    this.fire('focusin');
+  }
+  blur(removed = false) {
+    if (this.doc.activeElement !== this) return;
+    this.doc.activeElement = null;
+    if (removed) this.fire('change');
+    this.fire('focusout');
+  }
 }
 
 /** The neighbour's date picker, frozen on 2026-12-23. */
@@ -118,7 +131,10 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
   body.kids.push(box);
   doc.getElementById = (id) => body.querySelector(`#${id}`);
   const heard = {};
+  const clock = { now: 0, jobs: new Map() };
   const win = {
+    setTimeout: (fn, ms) => { const id = clock.jobs.size + 1; clock.jobs.set(id, { fn, at: clock.now + ms }); return id; },
+    clearTimeout: (id) => { if (clock.jobs.has(id)) clock.jobs.get(id).fn = null; },
     document: doc, lang, URLSearchParams, Intl,
     localStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
     addEventListener: (n, fn) => (heard[n] ||= new Set()).add(fn),
@@ -145,6 +161,7 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
       const name = `${form ? 'POST' : 'GET'} ${where}`;
       const input = { ...(form || Object.fromEntries(new URLSearchParams(query || ''))) };
       calls.push({ name, input });
+      if (calls.length > 60) await new Promise(() => {}); // a save loop must fail the test, not hang it
       const answer = await (typeof all[name] === 'function' ? all[name](input) : all[name]);
       if (answer instanceof Error) throw answer;
       return answer;
@@ -159,6 +176,22 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
   p.click = (sel) => { p.$(sel).fire('click'); return settle(); };
   p.pick = (sel, value) => { const el = p.$(sel); el.value = String(value); el.fire('change'); return settle(); };
   p.tick = (sel) => { const el = p.$(sel); if (!el.disabled) { el.checked = !el.checked; el.fire('change'); } return settle(); };
+  p.wait = (ms) => {
+    clock.now += ms;
+    for (const job of clock.jobs.values()) if (job.fn && job.at <= clock.now) { const { fn } = job; job.fn = null; fn(); }
+    return settle();
+  };
+  // The time box as browsers drive it: a "change" after every typed part and every step of the picker.
+  const at = () => p.$('#sst-at');
+  p.key = (key) => at().fire('keydown', { key });
+  const report = (value) => { at().value = value; at().fire('change'); };
+  p.type = (...parts) => { at().focus(); for (const part of parts) { p.key('1'); report(part); } };
+  p.spin = (...steps) => { at().focus(); at().fire('pointerdown'); steps.forEach(report); };
+  p.enter = () => { p.key('Enter'); at().fire('change'); return settle(); };
+  p.leave = () => { p.doc.activeElement?.blur(); return settle(); };
+  p.set = (...parts) => { p.type(...parts); return p.enter(); };
+  p.shows = () => at().value;
+  p.times = () => p.asked(`POST ${REPORT}`).filter((form) => 'at' in form).map((form) => form.at);
   p.say = (language) => { win.lang = language; for (const fn of heard['naota:i18n'] || []) fn(); };
   p.tab = win.NaotaShopStats.mount(box, port);
   await settle();
@@ -208,8 +241,7 @@ test('2, 6.2: picking a range reloads, is remembered in the contract shape, butt
   const button = p.$('#sst-period');
   button.fire('click');
   assert.ok(p.picker.opened.anchor === button && p.picker.opened.value.preset === 'd7');
-  p.picker.choose({ from: '2026-11-01', to: '2026-11-05' });
-  await settle();
+  p.picker.choose({ from: '2026-11-01', to: '2026-11-05' }); await settle();
   assert.strictEqual(p.$('#sst-period'), button);
   assert.strictEqual(p.stored['naota.stats.range'], '{"from":"2026-11-01","to":"2026-11-05"}');
   assert.strictEqual(p.asked(INSIGHTS)[1].from, '2026-11-01');
@@ -342,7 +374,6 @@ test('3 accounts: sorted, split bar, customer count, silent ones dropped, names 
   assert.deepStrictEqual(rows.map((r) => r.querySelector('.sst-name').textContent.trim()), ['Shop <b>A</b>', 'Kho', 'Tài khoản đã gỡ (old)']);
   for (const part of ['A.I. lo 80%', 'A.I. 48', 'Bạn 12', 'Khách nhắn 70 tin']) has(rows[0].textContent, part);
   has(rows[0].attrs['aria-label'], 'Khách nhắn 70 tin');
-  assert.deepStrictEqual(rows[0].querySelector('.sst-bar').kids.map((k) => k.attrs.style), ['width:80%', 'width:20%']);
   assert.ok(rows[0].querySelector('.logo-zalo'));
   rows[0].fire('click');
   assert.ok(rows[0].classList.contains('sst-open'));
@@ -361,14 +392,11 @@ test('3: old numbers stay dimmed while loading, late answers are ignored', async
   const gates = { '': later(), 'zalo:1': later(), 'telegram:2': later() };
   gates[''].open(insights({ ai: 5 }));
   const p = await page({ routes: { [INSIGHTS]: (q) => gates[q.account].promise } });
-  p.pick('#sst-pick', 'zalo:1');
-  p.pick('#sst-pick', 'telegram:2');
+  p.pick('#sst-pick', 'zalo:1'); p.pick('#sst-pick', 'telegram:2');
   has(p.text('.sst-hero'), '5 tin');
   assert.strictEqual(p.$('.sst-body').attrs['aria-busy'], 'true');
-  gates['telegram:2'].open(insights({ ai: 22 }, {}, { account: 'telegram:2' }));
-  await settle();
-  gates['zalo:1'].open(insights({ ai: 11 }, {}, { account: 'zalo:1' }));
-  await settle();
+  gates['telegram:2'].open(insights({ ai: 22 }, {}, { account: 'telegram:2' })); await settle();
+  gates['zalo:1'].open(insights({ ai: 11 }, {}, { account: 'zalo:1' })); await settle();
   has(p.text('.sst-hero'), '22 tin');
   assert.strictEqual(p.$('.sst-body').attrs['aria-busy'], 'false');
 });
@@ -376,12 +404,10 @@ test('3: old numbers stay dimmed while loading, late answers are ignored', async
 test('3: failed load says why, old numbers go, retry works', async () => {
   let down = false;
   const p = await page({ routes: { [INSIGHTS]: () => (down ? new Error('mất <mạng>') : insights({ ai: 5 })) } });
-  down = true;
-  await p.tab.refresh();
+  down = true; await p.tab.refresh();
   has(p.text('.sst-body'), 'mất <mạng>');
   assert.strictEqual(p.$('.sst-hero'), null);
-  down = false;
-  await p.click('#sst-retry');
+  down = false; await p.click('#sst-retry');
   has(p.text('.sst-hero'), '5 tin');
 });
 
@@ -403,17 +429,15 @@ function morningServer(start, answer = {}) {
 test('4: off by default, turning on saves one field, shows the options and says so', async () => {
   const p = await page({ routes: morningServer() });
   assert.strictEqual(p.$('#sst-on').checked, false);
-  assert.strictEqual(p.$('#sst-at'), null);
-  p.$('#sst-on').focus();
-  p.tick('#sst-on');
+  assert.ok(p.$('.sst-more').hidden);
+  p.$('#sst-on').focus(); p.tick('#sst-on');
   assert.strictEqual(p.$('#sst-on').checked, false, 'shows what the server holds until it answers');
   await settle();
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`), [{ action: 'save', on: '1' }]);
   assert.strictEqual(p.$('#sst-on').checked, true);
   assert.strictEqual(p.doc.activeElement.id, 'sst-on');
   assert.deepStrictEqual(p.toasts, [['Đã bật báo cáo sáng, gửi lúc 07:00 mỗi ngày', 'ok']]);
-  p.pick('#sst-at', '05:30');
-  await p.tick('#sst-pos');
+  p.type('05:30'); p.leave(); await p.tick('#sst-pos');
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`).slice(1), [{ action: 'save', at: '05:30' }, { action: 'save', pos: '1' }]);
   assert.strictEqual(p.$('#sst-at').value, '05:30');
   assert.deepStrictEqual(p.toasts.slice(1).map((x) => x[0]), ['Đã đổi giờ gửi báo cáo thành 05:30', 'Báo cáo sẽ kèm số bán hàng']);
@@ -446,8 +470,7 @@ test('4: feature off or Zalo not ready is disabled with the reason, Zalo can be 
 test('4: test send works while off, tells where it went, no double send', async () => {
   const sendTo = async (send) => {
     const p = await page({ routes: morningServer({}, { send }) });
-    p.click('#sst-send');
-    await p.click('#sst-send');
+    p.click('#sst-send'); await p.click('#sst-send');
     assert.deepStrictEqual(p.asked(`POST ${REPORT}`), [{ action: 'send' }]);
     return p.toasts[0];
   };
@@ -484,15 +507,13 @@ test('5: server choices; turning on asks first, saying it cannot be undone', asy
 
 test('5: saying no (button or Escape) or a failed save returns the choice', async () => {
   const p = await page({ routes: { [`POST ${PRIVACY}`]: new Error('đĩa đầy') } });
-  p.pick('#sst-keep', 30);
-  p.click('#sst-keep-no');
+  p.pick('#sst-keep', 30); p.click('#sst-keep-no');
   assert.strictEqual(p.$('#sst-keep').value, '0');
   p.pick('#sst-keep', 30);
   assert.ok(p.doc.activeElement.fire('keydown', { key: 'Escape' }).stopped);
   assert.strictEqual(p.$('#sst-keep').value, '0');
   assert.strictEqual(p.asked(`POST ${PRIVACY}`).length, 0);
-  p.pick('#sst-keep', 30);
-  await p.click('#sst-keep-yes');
+  p.pick('#sst-keep', 30); await p.click('#sst-keep-yes');
   assert.strictEqual(p.$('#sst-keep').value, '0');
   has(p.toasts[0][0], 'đĩa đầy');
 });
@@ -521,23 +542,13 @@ test('N2, N3: late dictionary and language switch repaint words and numbers', as
 
 test('K1: report time to the minute; 04:00 and 11:59 are saved, 03:59 and 12:00 show the server value again', async () => {
   const p = await page({ routes: morningServer({ on: true, at: '06:45' }) });
-  const at = () => p.$('#sst-at');
-  const sent = () => p.asked(`POST ${REPORT}`).map((form) => form.at);
-  assert.deepStrictEqual([at().value, at().type, at().attrs.min, at().attrs.max], ['06:45', 'time', '04:00', '11:59']);
+  const { value, type, attrs } = p.$('#sst-at');
+  assert.deepStrictEqual([value, type, attrs.min, attrs.max], ['06:45', 'time', '04:00', '11:59']);
   assert.deepStrictEqual(['04:00', '11:50', '11:59', '03:59', '12:00', '', '07:60'].map(p.win.NaotaShopStats.calc.validAt), [true, true, true, false, false, false, false]);
-  for (const good of ['04:00', '11:59']) assert.strictEqual((await p.pick('#sst-at', good), at().value), good);
-  for (const bad of ['03:59', '12:00', '']) assert.strictEqual((await p.pick('#sst-at', bad), at().value), '11:59');
-  at().fire('keydown', { key: '7' });
-  await p.pick('#sst-at', '10:07');
-  assert.deepStrictEqual(sent(), ['04:00', '11:59'], 'typed digits wait for leaving the box or Enter');
-  at().fire('focusout');
-  await settle();
-  at().fire('keydown', { key: '5' });
-  p.pick('#sst-at', '08:15');
-  at().fire('keydown', { key: 'Enter' });
-  at().fire('focusout');
-  await settle();
-  assert.deepStrictEqual([sent().slice(2), at().value, p.toasts.at(-1)[0]], [['10:07', '08:15'], '08:15', 'Đã đổi giờ gửi báo cáo thành 08:15']);
+  const leaveWith = async (time) => { p.type(time); await p.leave(); return p.shows(); };
+  for (const good of ['04:00', '11:59']) assert.strictEqual(await leaveWith(good), good);
+  for (const bad of ['03:59', '12:00', '']) assert.strictEqual(await leaveWith(bad), '11:59');
+  assert.deepStrictEqual(p.times(), ['04:00', '11:59']);
 });
 
 const shown = (el, icon) => assert.ok(el.classList.contains('sst-ico') && el.attrs['aria-hidden'] === 'true' && el.querySelector(`.icon-${icon}`), icon);
@@ -545,9 +556,7 @@ const shown = (el, icon) => assert.ok(el.classList.contains('sst-ico') && el.att
 test('K2: the period button ends with a down arrow in every state', async () => {
   const p = await page();
   shown(p.$('#sst-period').kids.at(-1), 'chevron-down');
-  p.click('#sst-period');
-  p.picker.choose({ from: '2026-11-01', to: '2026-11-05' });
-  await settle();
+  p.click('#sst-period'); p.picker.choose({ from: '2026-11-01', to: '2026-11-05' }); await settle();
   shown(p.$('#sst-period').kids.at(-1), 'chevron-down');
   shown((await page({ picker: null })).$('#sst-period').kids.at(-1), 'chevron-down');
 });
@@ -556,12 +565,12 @@ test('K3, K4: A.I. square left of the headline, a named picture before each tile
   for (const p of [await showing({ ai: 48 }, {}), await page()]) {
     const [square, headline] = p.$('.sst-headline').kids;
     shown(square, 'sparkles');
-    assert.ok(square.classList.contains('sst-spark') && headline.tag === 'h3');
-    const names = p.$('.sst-tiles').kids.filter((kid) => kid.tag).map((tile) => tile.querySelector('h4') || tile.querySelector('.sst-h4'));
+    assert.ok(square.classList.contains('sst-spark') && headline.attrs.role === 'heading');
+    const names = p.$('.sst-tiles').kids.filter((kid) => kid.tag).map((tile) => tile.querySelector('.sst-h4'));
     ['users', 'zap', 'hand', 'inbox'].forEach((icon, i) => shown(names[i].kids[0], icon));
   }
   const bare = await page({ icons: false, routes: { [INSIGHTS]: insights({ ai: 5, hours: Array(24).fill(1) }) } });
-  assert.deepStrictEqual([bare.$('.sst-ico'), bare.$('.sst-headline').kids[0].tag, bare.$('#sst-period').kids.at(-1).tag], [null, 'h3', 'span'], 'no picture leaves no empty box');
+  assert.deepStrictEqual([bare.$('.sst-ico'), bare.$('.sst-headline').kids[0].tag, bare.$('#sst-period').kids.at(-1).tag], [null, 'div', 'span'], 'no picture leaves no empty box');
 });
 
 test('K5, K6: only the hour the sentence names has the ring; five axis labels ending at 23h', async () => {
@@ -571,17 +580,263 @@ test('K5, K6: only the hour the sentence names has the ring; five axis labels en
   assert.deepStrictEqual(p.$$('.sst-peak').map((column) => column.id), ['sst-hour-9']);
   assert.deepStrictEqual(p.$('.sst-axis').kids.map((label) => label.textContent), ['0h', '6h', '12h', '18h', '23h']);
   assert.strictEqual((await page()).$('.sst-peak'), null);
-  const css = read('shop-stats.css');
-  has(css, '.sst-peak i { box-shadow: 0 0 0 1px'); // no wider than the 1px side padding of a column
-  assert.ok(css.includes('padding: 0 1px;') && !/animation|@keyframes/.test(css));
+});
+
+/** A server that answers only when told to. most: the largest number of saves ever waiting together. */
+async function slowPage() {
+  const routes = morningServer({ on: true });
+  const [waiting, save] = [[], routes[`POST ${REPORT}`]];
+  let most = 0;
+  routes[`POST ${REPORT}`] = (form) => new Promise((done) => {
+    waiting.push((why) => done(why ? new Error(why) : save(form)));
+    most = Math.max(most, waiting.length);
+  });
+  return Object.assign(await page({ routes }), {
+    held: routes[`GET ${REPORT}`], most: () => most, answer: (why) => { waiting.shift()(why); return settle(); },
+  });
+}
+
+test('K7.1: typed time and Enter, then leaving: one save, one message, nothing more ever', async () => {
+  const p = await page({ routes: morningServer({ on: true }) });
+  p.type('06:00', '06:04', '06:45'); await p.wait(9000);
+  assert.deepStrictEqual(p.times(), [], 'half a time is never sent');
+  await p.enter();
+  for (let i = 0; i < 5; i += 1) await p.wait(9000);
+  assert.strictEqual(p.doc.activeElement?.id, 'sst-at', 'typing can go on');
+  await p.leave(); await p.wait(9000);
+  assert.deepStrictEqual([p.times(), p.toasts], [['06:45'], [['Đã đổi giờ gửi báo cáo thành 06:45', 'ok']]]);
+});
+
+test('K7.2: leaving saves once; a picker that reports many changes saves once, by itself or on leaving', async () => {
+  const p = await page({ routes: morningServer({ on: true }) });
+  p.type('06:45'); await p.leave(); p.spin('07:45', '08:45'); await p.wait(1000);
+  p.spin('08:10', '08:20'); await p.wait(1000);
+  assert.deepStrictEqual(p.times(), ['06:45']);
+  await p.wait(9000); await p.leave(); p.spin('09:20', '09:30'); await p.leave();
+  await p.wait(9000);
+  assert.deepStrictEqual(p.times(), ['06:45', '08:20', '09:30']);
+  p.type('10:30'); // keys first, then the picker opened from the keyboard
+  p.key(' ');
+  p.$('#sst-at').value = '10:40';
+  p.$('#sst-at').fire('change'); await p.wait(9000);
+  p.spin('11:40'); // the picker first, then keys: the wait must not send half a time
+  p.type('01:40'); await p.wait(9000); p.type('11:15'); p.tab.destroy(); await settle();
+  assert.deepStrictEqual(p.times().slice(3), ['10:40', '11:15']);
+});
+
+test('K7.3, K7.8: unchanged, out of range or empty: no save; a failed save says why once and is not retried', async () => {
+  const p = await slowPage();
+  p.$('#sst-at').focus(); await p.enter();
+  for (const parts of [['06:00', '07:00'], ['03:59'], ['12:00'], ['']]) {
+    await p.set(...parts);
+    assert.strictEqual(p.shows(), '07:00');
+  }
+  assert.deepStrictEqual(p.times(), []);
+  await p.set('06:45'); p.key('Shift'); await p.answer('đĩa đầy');
+  assert.strictEqual(p.shows(), '07:00');
+  await p.leave(); await p.wait(9000);
+  assert.deepStrictEqual([p.times(), p.toasts], [['06:45'], [['Chưa lưu được: đĩa đầy', 'error']]]);
+});
+
+test('K7.4, K7.5: the last time set wins on a slow server, saves never wait side by side', async () => {
+  const p = await slowPage();
+  await p.set('06:45'); await p.set('12:30');
+  assert.strictEqual(p.shows(), '06:45', 'back to the last good time, not to the server one');
+  await p.set('08:00');
+  await p.set('07:00'); // where it started, still a real change
+  assert.deepStrictEqual(p.times(), ['06:45']);
+  for (let i = 0; i < 3; i += 1) assert.strictEqual((await p.answer(), p.shows()), '07:00');
+  assert.deepStrictEqual([p.times(), p.held().at, p.most()], [['06:45', '08:00', '07:00'], '07:00', 1]);
+  assert.deepStrictEqual(p.toasts.map(([text]) => text.slice(-5)), ['06:45', '08:00', '07:00']);
+});
+
+test('K7.6: first save fails and the second works, then the other way round', async () => {
+  for (const [first, second, end] of [['lỗi', '', '08:00'], ['', 'lỗi', '06:45']]) {
+    const p = await slowPage();
+    await p.set('06:45'); await p.set('08:00'); await p.answer(first);
+    assert.strictEqual(p.shows(), '08:00');
+    await p.answer(second);
+    assert.deepStrictEqual([p.shows(), p.held().at, p.toasts.length], [end, end, 2]);
+  }
+});
+
+test('K7.7: an old answer, a new language, fresh numbers or another tick leave half a time and the caret alone', async () => {
+  const p = await slowPage();
+  await p.set('06:45');
+  await p.tick('#sst-on'); // turning the report off must wait for the box to be left
+  const box = p.$('#sst-at');
+  p.type(''); await p.answer(); p.say('en'); await p.tab.refresh(); await p.answer();
+  await p.wait(9000);
+  assert.ok(p.$('#sst-at') === box && p.doc.activeElement === box);
+  assert.deepStrictEqual([p.shows(), p.held().on, p.$('.sst-more').hidden], ['', false, false]);
+  await p.leave();
+  assert.deepStrictEqual([p.shows(), p.times(), p.$('.sst-more').hidden], ['06:45', ['06:45'], true]);
+});
+
+test('K7: leaving the box by pressing a tick keeps that tick; a queued time is sent even after the tab is gone', async () => {
+  const p = await slowPage();
+  p.type('06:45');
+  const tick = p.$('#sst-pos');
+  await p.leave(); await p.answer();
+  assert.strictEqual(p.$('#sst-pos'), tick, 'not redrawn between press and release');
+  p.tick('#sst-pos'); p.type('08:00'); p.tab.destroy(); await settle(); await p.answer();
+  await p.answer();
+  assert.deepStrictEqual([p.held().at, p.held().pos, p.toasts.length], ['08:00', true, 1]);
+});
+
+test('K9: names only; the channel name tells twins apart; codes are never shown', async () => {
+  const accounts = [['zalo_personal:11', 'Lan'], ['zalo_oa:22', 'Lan'], ['zalo_oa:33', 'zalo_oa:33'], ['tele:44', 'tele:44'], ['zalo_oa:55', 'Kho']]
+    .map(([id, name]) => ({ id, name, channel: id.split(':')[0] }));
+  const by_account = Object.fromEntries(accounts.map((a, i) => [a.id, { ai: 9 - i, human: 0, customer: 0 }]));
+  const channels = [{ id: 'zalo_personal', nhan: 'Zalo <cá nhân>', extra: 1 }, { id: 'zalo_oa', nhan: 'Zalo OA' }];
+  const names = async (extra) => {
+    const p = await showing({ by_account }, {}, { accounts, ...extra });
+    const options = p.$('#sst-pick').all((e) => e.tag === 'option').slice(1).map((o) => o.textContent);
+    assert.deepStrictEqual(p.$$('.sst-row').map((r) => r.querySelector('.sst-name').textContent.trim()), options);
+    return options;
+  };
+  assert.deepStrictEqual(await names({ channels }), ['Lan (Zalo <cá nhân>)', 'Lan (Zalo OA)', 'Zalo OA 33', '44', 'Kho']);
+  assert.deepStrictEqual(await names(), ['Lan', 'Lan', '33', '44', 'Kho']);
+});
+
+test('K8, K10 to K14: what a test without a real browser can see of the layout', async () => {
+  const css = read('shop-stats.css').replace(/\/\*.*?\*\//gs, '');
+  const rule = (selector) => { const at = css.indexOf(`\n${selector} {`); assert.ok(at >= 0, selector); return css.slice(at, css.indexOf('}', at)); };
+  const p = await showing({ hours: Array(24).fill(1), ai: 1 }, {});
+  assert.deepStrictEqual(p.$('#sst-period').kids.map((kid) => kid.attrs.class), ['sst-ico', 'sst-when', 'sst-ico']); // K10: only the words may wrap
+  assert.ok(!rule('.sst-period').includes('wrap'));
+  for (const grid of ['.sst', '.sst-body']) has(rule(grid), 'grid-template-columns: minmax(0, 1fr)'); // K8
+  assert.ok(!/overflow(-x)?: *(hidden|clip)/.test(rule('.sst') + rule('.sst-body') + rule('.sst-card')));
+  assert.ok(!/tiles[^}]*auto-f|auto-f[^}]*tiles/.test(css) && !/repeat\(3[^}]*sst-tiles|sst-tiles \{[^}]*repeat\(3/.test(css)); // K11
+  has(rule('.sst-peak'), 'padding: 0 var(--sst-ring)'); // K12: the ring stays inside its own column
+  has(rule('.sst-peak i'), '0 0 0 var(--sst-ring)');
+  assert.ok(!/animation|@keyframes/.test(css));
+  assert.strictEqual(p.box.all((e) => /^h\d$/.test(e.tag)).length, 0); // K13: no tag the page around can restyle
+  assert.strictEqual(p.box.all((e) => e.attrs.role === 'heading' && e.attrs['aria-level'] === '3').length, 4);
+  has(rule('.sst-title'), 'text-transform: none');
+  assert.ok(!/opacity: *0?\.|text[23]/.test(rule('.sst-tick:has(input:disabled)'))); // K14
+});
+
+/** What an account's bar paints on a track of 300px: [whole, A.I. part, owner part]. */
+function painted(row) {
+  const width = (el) => (el ? el.attrs.style.match(/([\d.]+)%/)[1] / 100 : 0);
+  const used = row.querySelector('.sst-bar').kids[0];
+  const whole = Math.max(Number((used.attrs.style.match(/max\(([\d.]+)px/) || [])[1] || 0), width(used) * 300);
+  return [whole, ...['.sst-ai', '.sst-you'].map((side) => Math.round(whole * width(used.querySelector(side))))];
+}
+const bars = async (...replies) => {
+  const by_account = Object.fromEntries(replies.map(([ai, human, customer = 0], i) => [`zalo:${i}`, { ai, human, customer }]));
+  const rows = (await showing({ by_account }, {})).$$('.sst-row');
+  return rows.map((row) => ({ paint: painted(row), text: row.textContent, share: row.querySelector('.sst-share').textContent }));
+};
+
+test('K15.1: 50 replies fill the bar, 10 fill a fifth; each is split by its own A.I. and owner replies', async () => {
+  const [a, b] = await bars([40, 10], [5, 5]);
+  assert.deepStrictEqual([a.paint, b.paint], [[300, 240, 60], [60, 30, 30]]);
+  assert.deepStrictEqual([a.share, b.share], ['A.I. lo 80%', 'A.I. lo 50%']);
+});
+
+test('K15.2: one reply next to 5,000 still shows, and the order of lengths is the order of counts', async () => {
+  const [top, middle, last] = (await bars([4000, 1000], [1, 0], [900, 100])).map((bar) => bar.paint[0]);
+  assert.ok(top === 300 && top > middle && middle > last && last >= 2, [top, middle, last].join());
+});
+
+test('K15.3, K15.4: a silent side has no colour, equals are both full, a lone one is full, customer messages do not count', async () => {
+  const [ai, human] = await bars([9, 0], [0, 9]);
+  assert.deepStrictEqual([ai.paint, human.paint, ai.share, human.share], [[300, 300, 0], [300, 0, 300], 'A.I. lo 100%', 'A.I. lo 0%']);
+  assert.deepStrictEqual((await bars([1, 2])).map((bar) => bar.paint), [[300, 100, 200]]);
+  const [busy, chatty] = await bars([20, 0, 1], [1, 1, 9000]);
+  assert.deepStrictEqual([busy.paint[0], chatty.paint[0]], [300, 30]);
+  has(chatty.text, 'Khách nhắn 9.000 tin');
+});
+
+const due = (p) => p.$('#sst-waiting').classList.contains('sst-due');
+test('K16.5: the waiting tile stands out from one waiting chat on, and only then', async () => {
+  for (const [needs_you, want] of [[0, false], [undefined, false], [null, false], [1, true], [12, true]]) {
+    assert.strictEqual(due(await showing({}, {}, { needs_you })), want, String(needs_you));
+  }
+});
+
+test('K16.6: fresh numbers put the mark on and take it off, the tile opens the list either way', async () => {
+  let needs_you = 0;
+  const p = await page({ routes: { [INSIGHTS]: () => insights({}, {}, { needs_you }) } });
+  const seen = [];
+  for (needs_you of [0, 2, 0]) { await p.tab.refresh(); seen.push(due(p)); p.click('#sst-waiting'); }
+  assert.deepStrictEqual([seen, p.waitingOpened], [[false, true, false], 3]);
+});
+
+test('8d, K16: nothing is smaller than what customers have today, the mark takes no room', () => {
+  const css = read('shop-stats.css').replace(/\/\*.*?\*\//gs, '');
+  const declared = (selector, prop) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, selector);
+    const hit = css.slice(at, css.indexOf('}', at)).match(new RegExp(`[ {;]${prop}: ([^;]+);`));
+    return hit ? hit[1].replace(/var\((--sst-[\w-]+)\)/g, (_, name) => declared('.sst', name)) : '';
+  };
+  const least = (selector, prop, floor) => assert.ok(parseFloat(declared(selector, prop).replace('max(', '')) >= floor, `${selector} ${prop}: ${declared(selector, prop)}`);
+  least('.sst-btn, .sst select, .sst-at', 'min-height', 34);
+  least('.sst-settings', '--sst-tap', 40);
+  for (const [selector, floor] of [['.sst', 14], ['.sst-headline .sst-title', 19], ['.sst-title', 15], ['.sst-pair b', 15], ['.sst-share', 15],
+    ['.sst-fact b, .sst-big', 24], ['.sst-h4', 13], ['.sst small', 13], ['.sst-why, .sst-note', 13], ['.sst-delta', 12.5],
+    ['.sst-nums', 12.5], ['.sst-legend', 12.5], ['.sst-foot', 12.5], ['.sst-axis', 11.5]]) least(selector, 'font-size', floor);
+  least('.sst-chart', 'height', 120);
+  assert.strictEqual(declared('.sst-chart', 'box-sizing'), 'content-box', 'room for the ring is on top of the 120px');
+  // Thresholds may only change the two sizes that are checked here.
+  const later = [...css.slice(css.indexOf('@container')).matchAll(/font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+  assert.ok(Math.min(...later) >= 15);
+  assert.ok(/inset/.test(declared('.sst-due', 'box-shadow')) && !/border-width|padding|animation/.test(css.match(/\n\.sst-due \{[^}]*/)[0]));
+});
+
+const CSS = read('shop-stats.css').replace(/\/\*.*?\*\//gs, '');
+test('K11, K17: blocks sit side by side no later than customers are used to, tiles are two or four in a row', () => {
+  const from = Object.fromEntries([...CSS.matchAll(/@container \(width >= (\d+)px\) \{\s*(\S+) \{ grid-template-columns: repeat\((\d)/g)].map((m) => [m[2], [Number(m[1]), m[3]]]));
+  for (const [name, most, columns] of [['.sst-tiles', 614, '4'], ['.sst-facts', 586, '3'], ['.sst-lists', 652, '2']]) {
+    assert.ok(from[name][0] <= most && from[name][1] === columns, `${name}: ${from[name]}`);
+  }
+  assert.deepStrictEqual([...CSS.matchAll(/\.sst-tiles \{ grid-template-columns: ([^;]+)/g)].map((m) => m[1][7]), ['2', '4']);
+});
+
+test('K18: every control and reason is in sight in each state, the reason right under the box it locks', async () => {
+  const always = ['#sst-on', '#sst-send', '#sst-keep'];
+  const info = { btn: (n) => `<button class="i">${n}</button>`, body: (h) => `<div hidden>${h}</div>` };
+  for (const [state, open] of [[{ on: true, zalo_ready: false }, true], [{ on: true }, true], [{}, false], [{ allowed: false }, false]]) {
+    const p = await page({ info, routes: morningServer(state) });
+    for (const id of [...always, ...(open ? ['#sst-at', '#sst-pos', '#sst-zalo'] : [])]) {
+      for (let at = p.$(id); at; at = at.parent) assert.ok(!at.hidden, `${id} in ${JSON.stringify(state)}`);
+    }
+    assert.deepStrictEqual([p.$$('.i').length, p.$('.sst-more').hidden], [2, !open]);
+    const why = p.$('.sst-why');
+    assert.strictEqual(Boolean(why), state.zalo_ready === false || state.allowed === false);
+    if (open && why) assert.ok(why.parent === p.$('#sst-zalo').parent.parent);
+  }
+  assert.ok(/\.sst-settings:not\(:has\(> :not\(\[hidden\]\)\)\) \{ display: none/.test(CSS), 'two unread blocks leave no empty frame');
+  assert.ok(/min-width: 761px\)[^{]*\{\s*\.sst-settings \{ --sst-tap: 32px/.test(CSS));
+});
+
+test('K19: the extra figure is outside the lines that take room, and lies on the bar', async () => {
+  const p = await showing({ by_account: { 'zalo:1': { ai: 4, human: 1, customer: 7 } }, by_bot: { b1: 4 } }, {});
+  for (const extra of p.$$('.sst-extra')) assert.ok(extra.parent.classList.contains('sst-row'));
+  assert.ok(/\.sst-extra \{[^}]*grid-area: 2 \/ 1 \/ 3 \/ 2;\s*position: absolute/.test(CSS) && /\.sst-bar \{ grid-area: 2 \/ 1;/.test(CSS));
+});
+
+test('K20: the "i" of the deletion block shares a box with its picker, the one of the report a row that never wraps', async () => {
+  const p = await page({ info: { btn: () => '<button class="i">i</button>', body: () => '<div hidden></div>' } });
+  assert.deepStrictEqual(p.$$('.i').map((mark) => mark.parent.attrs.class), ['sst-line', 'sst-choice']);
+  assert.strictEqual(p.$('.sst-choice').kids.find((kid) => kid.tag).id, 'sst-keep');
+  assert.ok(!/wrap/.test(CSS.match(/\n\.sst-line, \.sst-choice \{[^}]*/)[0]));
+});
+
+test('K21: a number and its unit cannot be parted, with the A.I. and the owner, in the tile and on top', async () => {
+  const p = await page({ lang: 'en', routes: { [INSIGHTS]: insights({ ai: 78, wait_ai: 252, wait_human: 0.1 }) } });
+  assert.deepStrictEqual(p.$('.sst-pair').all((e) => e.tag === 'b').map((b) => b.textContent), ['4.2\u00a0minutes', 'under 1\u00a0second']);
+  assert.strictEqual(p.$$('.sst-fact')[1].querySelector('b').textContent, '1.3\u00a0hours');
 });
 
 test('N4: a settings block that could not be read is read again on Retry and on refresh, a shown one is not', async () => {
   let down = true;
   const flaky = (data) => () => (down ? new Error('x') : data);
   const p = await page({ routes: { [INSIGHTS]: flaky(insights({ ai: 5 })), [`GET ${REPORT}`]: flaky({ ...MORNING }), [`GET ${PRIVACY}`]: new Error('x') } });
-  down = false;
-  await p.click('#sst-retry');
+  down = false; await p.click('#sst-retry');
   assert.ok(!p.$('.sst-morning').hidden && p.$('.sst-privacy').hidden);
   has(p.text('.sst-hero'), '5 tin');
   await p.tab.refresh();
@@ -591,12 +846,9 @@ test('N4: a settings block that could not be read is read again on Retry and on 
 test('6.4: destroy empties the box, stops listening, ignores late answers', async () => {
   const gate = later();
   const p = await page({ routes: { [INSIGHTS]: () => gate.promise } });
-  p.click('#sst-period');
-  p.tab.destroy();
+  p.click('#sst-period'); p.tab.destroy();
   assert.strictEqual(p.picker.opened, null);
-  gate.open(insights({ ai: 5 }));
-  await settle();
-  p.say('en');
+  gate.open(insights({ ai: 5 })); await settle(); p.say('en');
   assert.deepStrictEqual([p.box.kids.length, p.heard['naota:i18n'].size], [0, 0]);
 });
 
