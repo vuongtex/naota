@@ -117,7 +117,7 @@ Gửi tay ở một cuộc chat ở chế độ **Để A.I. trả lời** nghĩ
 
 Hai điều nên biết:
 
-- Lượt bot đang soạn dở đúng lúc bạn tiếp quản vẫn gửi nốt câu đó. Cắt ngang một câu đang gửi còn khó hiểu hơn với khách.
+- Bot đang soạn dở đúng lúc bạn tiếp quản thì bỏ câu đó, khách không nhận hai câu chồng nhau. Câu đã bắt đầu gửi thì vẫn tới khách.
 - Tiếp quản tính theo **từng cuộc chat**, không tắt bot. Các khách khác vẫn được bot trả lời.
 
 ## Bàn với Agent
