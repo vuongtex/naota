@@ -17,8 +17,9 @@ SUDO=""
 # Giá trị không nằm trong ngoặc kép thì phần " # ghi chú" ở cuối dòng không thuộc về nó.
 dotenv_get() {
   [ -f .env ] || return 0
-  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1 | tr -d '\r' |
-    sed -e "/^[^\"']/s/[[:space:]]#.*$//" -e 's/^#.*$//' -e 's/[[:space:]]*$//' -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
+  sed -E -n "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env | tail -1 | tr -d '\r' |
+    sed -e "s/^\(\"[^\"]*\"\)[[:space:]]*#.*$/\1/" -e "s/^\('[^']*'\)[[:space:]]*#.*$/\1/" \
+      -e "/^[^\"']/s/[[:space:]]#.*$//" -e 's/^#.*$//' -e 's/[[:space:]]*$//' -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
 # Mỗi bản Naota trên cùng một VPS có .env riêng, và tên bản nằm trong đó. Bỏ qua bước này thì
@@ -104,23 +105,27 @@ restart_with_launchd() {
   echo "==> Asked launchd to restart Naota. Logs: server/naota.log"
 }
 
-# Thư mục nào đang giữ dữ liệu. install.sh luôn chạy nohup với server/, kể cả khi .env ghi chỗ khác, nên
-# .env chỉ được theo khi dữ liệu thật sự nằm ở đó, không thì Naota mở lên như máy mới tinh.
+# install.sh luôn chạy nohup với server/, kể cả khi .env ghi chỗ khác. Vì vậy .env chỉ được theo khi dữ
+# liệu nằm ở đó mà server/ không có gì. Hai nơi đều có thì không đoán: vẫn dùng server/ và báo ra.
+has_data() { [ -f "$1/settings.json" ] || [ -f "$1/conversations.db" ]; }
+
 data_folder() {
-  local named="${NAOTA_STATE_DIR:-}" db=conversations.db newest
+  local named="${NAOTA_STATE_DIR:-}" usual="$PWD/server"
   if [ -z "$named" ]; then
     named="$(dotenv_get NAOTA_STATE_DIR)"
     case "$named" in
       ""|/*) ;;
-      *) named="$PWD/server/$named" ;;
+      *) named="$usual/$named" ;;
     esac
-    newest="$(ls -t "$PWD/server/$db"* "$named/$db"* 2>/dev/null | head -1 || true)"
-    case "$newest" in
-      ""|"$named/"*) ;;
-      *) named="" ;;
-    esac
+    if [ -z "$named" ] || [ "$named" -ef "$usual" ] || ! has_data "$named"; then
+      named="$usual"
+    elif has_data "$usual"; then
+      echo "!! Data found in both $usual and $named (.env)." >&2
+      echo "   Keeping $usual, as before. To use the other: NAOTA_STATE_DIR=\"$named\" ./update.sh" >&2
+      named="$usual"
+    fi
   fi
-  printf '%s\n' "${named:-$PWD/server}"
+  printf '%s\n' "$named"
 }
 
 # Không có systemd hay launchd: tắt tiến trình đang giữ cổng rồi chạy nền lại như install.sh.
