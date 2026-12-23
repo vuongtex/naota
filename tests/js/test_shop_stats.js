@@ -846,12 +846,12 @@ test('K23: only the row pointed at last shows its extra figure, by mouse, finger
 });
 
 const BLOCKS = ['.sst-top', '.sst-hero', '.sst-tiles', '.sst-morning', '.sst-privacy', '.sst-chart', '.sst-foot'];
-const PHONE_ORDER = BLOCKS.join(' ');
 const WIDE_ORDER = [0, 3, 4, 1, 2, 5, 6].map((i) => BLOCKS[i]).join(' ');
+const PHONE_ORDER = WIDE_ORDER; // 1.177.0 keeps the settings on top on phones too
 const FULL = insights({ ai: 5, hours: Array(24).fill(1), by_account: { 'zalo:1': { ai: 4, human: 1, customer: 7 } } });
 const fullPage = (width, routes) => page({ width, routes: { ...morningServer({ on: true }), [INSIGHTS]: FULL, ...routes } });
 
-test('K22.1: up to 760px the figures are read before the settings, from 761px after them, every control on both sides', async () => {
+test('K22.1: the settings are read before the figures at every width, every control on both sides', async () => {
   for (const width of [320, 360, 760, 761, 820, 1280]) {
     const p = await fullPage(width);
     for (const now of [width, width > 760 ? 760 : 761, width]) {
@@ -895,16 +895,16 @@ test('K22.3: the caret stays on any control; the question, an open row and the h
   assert.deepStrictEqual([p.text('.sst-readout'), p.asked('POST /privacy/settings').length], [read, 0]);
 });
 
-test('K22.4: without figures the settings follow the frame that says so; reloads leave the typing alone; a closed tab hears nothing', async () => {
+test('K22.4: without figures the settings still come first; reloads leave the typing alone; a closed tab hears nothing', async () => {
   const gate = later();
   let answer = gate.promise; const p = await fullPage(360, { [INSIGHTS]: () => answer });
   const frame = ['.sst-top', '.sst-first', '.sst-error', '.sst-morning', '.sst-privacy'];
-  assert.strictEqual(p.order(...frame), '.sst-top .sst-first .sst-morning .sst-privacy');
+  assert.strictEqual(p.order(...frame), '.sst-top .sst-morning .sst-privacy .sst-first');
   await p.tick('#sst-pos');
   assert.ok(p.$('#sst-pos').checked, 'usable while loading');
   p.type(''); const box = p.$('#sst-at');
   gate.open(new Error('mất mạng')); await settle();
-  assert.strictEqual(p.order(...frame), '.sst-top .sst-error .sst-morning .sst-privacy');
+  assert.strictEqual(p.order(...frame), '.sst-top .sst-morning .sst-privacy .sst-error');
   assert.ok(p.$$('.sst-body')[1].hidden, 'no empty box, so no gap after the settings');
   answer = FULL; p.tab.refresh();
   assert.ok(!p.$('.sst-settings').attrs['aria-busy'] && p.$$('.sst-body').every((part) => part.attrs['aria-busy'] === 'true'));
@@ -914,7 +914,7 @@ test('K22.4: without figures the settings follow the frame that says so; reloads
   p.tab.destroy(); p.resize(1280, 360); assert.strictEqual(p.box.kids.length, 0);
   const half = await fullPage(360, { [`GET ${REPORT}`]: new Error('x') });
   assert.ok(half.$('.sst-morning').hidden && !half.$('.sst-privacy').hidden);
-  assert.strictEqual(half.order('.sst-tiles', '.sst-privacy', '.sst-chart'), '.sst-tiles .sst-privacy .sst-chart');
+  assert.strictEqual(half.order('.sst-tiles', '.sst-privacy', '.sst-chart'), '.sst-privacy .sst-tiles .sst-chart');
 });
 
 /** A report whose reason is in the language of the moment it was asked; answers wait in `gates` once `slow` is on. */

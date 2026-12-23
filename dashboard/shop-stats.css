@@ -1,7 +1,7 @@
 /* Customer inbox, Stats tab. Every class starts with sst. */
 .sst {
   /* The two sides of a reply. Text next to each bar repeats what the colour says. */
-  --sst-ai: var(--accent2-solid);
+  --sst-ai: var(--ib-ai);
   --sst-you: var(--text3);
   --sst-good: #4cc38a;
   --sst-bad: #ff8f80;

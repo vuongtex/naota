@@ -18,7 +18,7 @@
   const SECONDS_SAVED = 60; // per A.I. reply; the screen tells the owner this rule
   const AT_FIRST = '04:00'; // the server only sends inside this window
   const AT_LAST = '11:59';
-  const WIDE_WINDOW = '(min-width: 761px)'; // the same edge as in the CSS; below it the figures come before the settings
+  const WIDE_WINDOW = '(min-width: 761px)'; // the same edge as in the CSS
   const PICKER_REST_MS = 1650; // a picker reports every step; no news for this long means the owner is done
 
   const t = (key, vars) => (typeof root.t === 'function' ? root.t(key, vars) : key);
@@ -398,8 +398,7 @@
     const wideWindow = root.matchMedia?.(WIDE_WINDOW);
     function place() {
       const active = root.document.activeElement;
-      if (!wideWindow || wideWindow.matches) settingsBox.after(figuresBox);
-      else settingsBox.before(figuresBox);
+      settingsBox.after(figuresBox); // at every width, as in the released version
       if (active && figuresBox.contains(active)) active.focus({ preventScroll: true });
       if (active === atBox) atBox.scrollIntoView({ block: 'nearest' });
     }

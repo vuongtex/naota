@@ -704,9 +704,9 @@ async function test(name, run) {
     assert.deepStrictEqual(await shown([]), ['Shop Hoa', 'Shop Hoa', 'Page sỉ', '84', '84']);
   });
 
-  await test('[must] up to 760px the numbers come before the settings, from 761px after them; crossing keeps a half typed time and saves nothing', async () => {
+  await test('[must] the settings come before the numbers at every width; crossing 760px keeps a half typed time and saves nothing', async () => {
     const page = await chatbotPage({ width: 360 });
-    const PHONE = 'hero tiles morning privacy chart';
+    const PHONE = 'morning privacy hero tiles chart'; // as in 1.177.0
     const WIDE = 'morning privacy hero tiles chart';
     assert.strictEqual(page.order(), PHONE);
     const box = page.$('#sst-at');
