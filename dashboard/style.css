@@ -1198,10 +1198,7 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
   flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; overscroll-behavior-x: none; display: flex; flex-direction: column; gap: var(--gap-lg);
   /* The chat box takes most of the height and flexes with the window; the panels below keep
      scrolling. */
-  min-height: clamp(280px, 46vh, 620px);
-  /* Room for the 6px a new message rises (fadeIn below). Without it the scroll height shrinks on
-     every frame of that rise, which chat-follow.js reads as someone scrolling up. */
-  padding-bottom: 6px; }
+  min-height: clamp(280px, 46vh, 620px); }
 /* An empty chat shows a hint; its words are in the dictionary (data-i18n-empty fills
    data-empty-hint), so every language gets its own. */
 .transcript:empty::after { content: attr(data-empty-hint); font-size: 14px; font-style: italic; color: var(--text3); }

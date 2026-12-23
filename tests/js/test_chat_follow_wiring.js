@@ -177,10 +177,34 @@ check('CSS: a round button stuck to the end of the list, a pill when something i
   assert.match(rule('#moiTinNut.has-new, .nt-new-msg.has-new'), /width: auto[\s\S]*var\(--accent\)/);
   assert.match(rule('#moiTinNut.show, .nt-new-msg.show'), /display: inline-flex/);
 });
-check('CSS: a new message rising into place never shortens the chat', () => {
-  const rise = Number(/@keyframes fadeIn \{\s*0% \{ opacity: 0; transform: translateY\((\d+)px\)/.exec(css)[1]);
-  const room = Number(/\n\.transcript \{[^}]*padding-bottom: (\d+)px/.exec(css)[1]);
-  assert.ok(room >= rise);
+check('main chat: while a new message rises into place, the chat is looked at on every frame', () => {
+  assert.match(css, /@keyframes fadeIn \{\s*0% \{ opacity: 0; transform: translateY\(6px\)/);
+  assert.ok(!/\n\.transcript \{[^}]*padding-bottom/.test(css), 'no visible room at the end');
+  let now = 0;
+  let looks = 0;
+  let frames = [];
+  let start;
+  const env = {
+    chatArea: { addEventListener: (type, fn) => (start = type === 'animationstart' && fn) },
+    chatFollow: { isFollowing: () => (looks += 1) },
+    performance: { now: () => now },
+    requestAnimationFrame: (fn) => frames.push(fn),
+  };
+  const names = Object.keys(env);
+  new Function(...names, between(app, 'let riseEndsAt = 0;', '\nfunction watchRise() {') .replace('\nfunction watchRise() {', '') +
+    between(app, 'function watchRise() {', '\n}\n'))(...names.map((name) => env[name]));
+  now = 1000;
+  start({ animationName: 'spin' });
+  assert.equal(frames.length, 0);
+  start({ animationName: 'fadeIn' });
+  start({ animationName: 'fadeIn' });
+  assert.equal(frames.length, 1, 'one loop, however many messages');
+  while (frames.length) {
+    now += 16;
+    frames.splice(0).forEach((fn) => fn());
+  }
+  assert.ok(now >= 1200 && looks >= 12, 'covers the whole 0.2 s');
+  assert.ok(now < 1400, 'then stops');
 });
 check('loaded before both chats, words in both languages, the former module is gone', () => {
   assert.ok(napTruoc('chat-follow.js', ['app.js', 'teams.js']));

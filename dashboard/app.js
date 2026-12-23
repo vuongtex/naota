@@ -5174,6 +5174,21 @@ const chatFollow = window.followChat(chatArea, {
 	id: 'moiTinNut',
 });
 const newMsgButton = chatFollow.button;
+// A new message rises 6px into place (fadeIn in style.css), so the chat gets a
+// little shorter on every frame of that rise and the browser moves the scroll
+// position up with it. Looking on each of those frames lets chat-follow.js see
+// that for what it is, not as the owner scrolling up.
+let riseEndsAt = 0;
+chatArea.addEventListener('animationstart', (ev) => {
+	if (ev.animationName !== 'fadeIn') return;
+	const idle = riseEndsAt < performance.now();
+	riseEndsAt = performance.now() + 300;
+	if (idle) requestAnimationFrame(watchRise);
+});
+function watchRise() {
+	chatFollow.isFollowing();
+	if (performance.now() < riseEndsAt) requestAnimationFrame(watchRise);
+}
 
 // olderAnchor: when PREPENDING older messages (scrolling up to load more), every
 // bubble built must go BEFORE the oldest one shown, not at the end. Setting an
