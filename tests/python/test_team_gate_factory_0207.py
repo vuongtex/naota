@@ -1,8 +1,8 @@
-"""What the real factory `main._team_engine_for` builds for a Work step when the team is GATED.
+"""What the real engines of main.py (`team_engines.Engines`) build for a Work step when the team is GATED.
 
     python tests/python/test_team_gate_factory_0207.py
 
-Only `team_engine.build` and `build_tools` are replaced (by stub engines); the stores are real
+Only the last step, the provider's own engine class, is replaced by a stub; the stores are real
 SQLite files in a temp folder and no model runs. For each provider the checks look at the hub
 level, the native level, the turn key, Claude's PreToolUse hook, and whether a provider that
 cannot stop its own tools before they run is turned away.
@@ -19,9 +19,13 @@ TEMP = Path(tempfile.mkdtemp(prefix='naota-team-gate-fw-'))
 # servers never leak in.
 CODEX_CONFIG_HOME = Path(tempfile.mkdtemp(prefix='codex-home-', dir=TEMP))
 
-import main, aux_engine, sessions, task_store, team_engine, team_gate  # noqa: E402
-import team_runner as TR, team_store, turn_context  # noqa: E402
+import main, aux_engine, sessions, task_store, team_engine, team_engines, team_gate, team_host  # noqa: E402
+import turn_context  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
 from claude_sdk_engine import ClaudeSDK  # noqa: E402
+
+# Every engine class is replaced below, so the guard against real engines may let the builders run.
+os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '0'
 
 failures = []
 
@@ -104,9 +108,11 @@ def build_world(label, work_mode=None):
         teams=teams,
         tasks=tasks,
         sessions=chats,
-        engine_for=main._team_engine_for,
+        engine_for=None,
         agent_info=agent_identity,
     )
+    for port, value in team_host.room_ports(runner.api).items():
+        setattr(runner.room.kit.ports, port, value)
     return runner, teams, tasks, teams.get(team_id)
 
 
@@ -115,20 +121,20 @@ def run_one_job(label, provider, work_mode=None):
     builds = []
     TURNS_SEEN.clear()
 
-    def fake_build_tools(spec, base, tag, settings=None, mode='full', codex_profile=None):
+    def provider_engine(engines, card, model, base, tag, settings, level):
         engine = StubEngine()
-        builds.append({'base': base, 'mode': mode, 'spec': spec, 'eng': engine})
+        builds.append({'base': base, 'mode': level, 'provider': card, 'eng': engine})
         return engine
 
+    def use_card(self, agent, tools):
+        return team_engine.Choice(provider, 'm')
+
     runner, teams, tasks, team = build_world(label, work_mode)
-    spec = {'provider': provider, 'model': 'm', 'source': 'agent', 'note': ''}
     with (
-        patch.object(main, '_team_agent_info', side_effect=agent_identity),
         patch.object(main.claude_cli, '_codex_home', return_value=CODEX_CONFIG_HOME),
-        patch.object(team_engine, 'choose_spec', return_value=spec),
-        patch.multiple(
-            team_engine, build=lambda *args, **options: StubEngine(), build_tools=fake_build_tools
-        ),
+        patch.object(team_engine.ModelRunner, 'choose', use_card),
+        patch.object(team_engines.Engines, '_with_tools', provider_engine),
+        patch.object(team_engines, 'text_engine', lambda *args: (StubEngine(), True)),
     ):
         job_id = runner.submit(
             team['team_id'],

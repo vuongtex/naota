@@ -9,10 +9,11 @@ very same model answered fine in a one-to-one chat (that path already used the
 stand-in key "local"). Background jobs use the same engine class, and their
 `query` replied "No API key for ollama-local".
 
-Locked down here, without Ollama and without network:
+Locked down here, without Ollama and without network (the Team engines come from the port of main.py's own team
+side, `team_engines.Engines`):
   1. api_key_for: endpoint set and no key -> "local"; a saved key takes priority; no endpoint -> "" (still not ready)
   2. the text-only Team engine on Ollama Local is available, and its turn reaches Ollama with the stand-in key
-  3. the Team engine with tools (team_engine.build_tools) and a background engine are available as well
+  3. the Team engine with tools and a background engine are available as well
   4. with no endpoint the Team engine is still refused, with a clear reason"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -21,7 +22,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ollama-team-'))
 
-import aux_engine, engine, team_engine  # noqa: E402
+import aux_engine, engine, main, team_engines  # noqa: E402
 
 failures = []
 
@@ -43,8 +44,7 @@ OLLAMA_SPEC = {'provider': 'ollama-local', 'model': 'qwen2.5-coder:14b'}
 
 
 class SandboxedBase:
-    """The sandboxed Claude engine a Team turn builds before swapping engines; only
-    the attributes team_engine reads."""
+    """The Claude engine a background job hands over before swapping engines; only the attributes read there."""
 
     system_prompt = 'Bạn là trợ lý nhóm.'
     allowed_tools = ['naota_nothing']
@@ -56,6 +56,13 @@ class SandboxedBase:
 
 def settings_are(settings):
     return patch.object(aux_engine.cfgmod, 'read_settings', return_value=settings)
+
+
+ENGINES = main._TEAM_API.room.kit.ports.engines
+MODEL = OLLAMA_SPEC['model']
+BRAIN = tempfile.mkdtemp(prefix='naota-ollama-team-brain-')
+# Building an engine object calls no model; the stream below is a fake.
+os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '0'
 
 
 # ---- 1. The key ----
@@ -79,18 +86,20 @@ async def fake_ollama_stream(api_key, model, messages, reasoning='off'):
 
 
 async def run_query(team):
-    return [event async for event in team.query('Tóm tắt việc hôm nay.')]
+    return [event async for event in team.run('Tóm tắt việc hôm nay.')]
 
 
 with settings_are(ENDPOINT_ONLY), patch.object(engine, 'ollama_local_stream', fake_ollama_stream):
     try:
-        team = team_engine.build(OLLAMA_SPEC, SandboxedBase(), 'team-test', ENDPOINT_ONLY)
-    except team_engine.TeamEngineUnavailable as refused:
+        running, locked = ENGINES.build_text('ollama-local', MODEL, 'Bạn là trợ lý nhóm.', 'team-test')
+        team = running.engine
+        check('2. the Team engine is locked to text only', locked is True)
+    except team_engines.EngineUnavailable as refused:
         team = None
-        check('2. the Team engine builds', False, refused.reason)
+        check('2. the Team engine builds', False, refused)
     if team is not None:
         check('2. the Team engine is available', team.is_available())
-        events = asyncio.run(run_query(team))
+        events = asyncio.run(run_query(running))
         check(
             "2. no 'no API key' error",
             not any(event.get('type') == 'error' for event in events),
@@ -112,25 +121,26 @@ with settings_are(ENDPOINT_ONLY), patch.object(engine, 'ollama_local_stream', fa
 # ---- 3. A Team turn with tools, and a background engine ----
 with settings_are(ENDPOINT_ONLY):
     try:
-        tool_team = team_engine.build_tools(
-            OLLAMA_SPEC, SandboxedBase(), 'team-test', ENDPOINT_ONLY, mode='auto'
-        )
+        tool_team = ENGINES.build_tools(
+            'ollama-local', MODEL, 'Bạn là trợ lý nhóm.', 'team-test', cwd=BRAIN, brain=BRAIN
+        ).engine
         check('3. the Team engine with tools is available', tool_team.is_available())
-    except team_engine.TeamEngineUnavailable as refused:
-        check('3. the Team engine with tools builds', False, refused.reason)
+        check('3. and it really has its tools', not getattr(tool_team, 'no_tools', False))
+    except team_engines.EngineUnavailable as refused:
+        check('3. the Team engine with tools builds', False, refused)
     background = aux_engine._build_api(OLLAMA_SPEC, SandboxedBase(), 'auto', 'reminder:test')
     check('3. a background engine on Ollama Local is available', background.is_available())
 
 # ---- 4. No endpoint: refused, and the reason says why ----
 with settings_are(NO_ENDPOINT):
     try:
-        team_engine.build(OLLAMA_SPEC, SandboxedBase(), 'team-test', NO_ENDPOINT)
+        ENGINES.build_text('ollama-local', MODEL, 'Bạn là trợ lý nhóm.', 'team-test')
         check('4. no endpoint is refused', False)
-    except team_engine.TeamEngineUnavailable as refused:
+    except team_engines.EngineUnavailable as refused:
         check(
             '4. no endpoint is refused with the Models page hint',
-            'Ollama' in refused.reason,
-            refused.reason,
+            'Ollama' in str(refused),
+            refused,
         )
 
 if failures:

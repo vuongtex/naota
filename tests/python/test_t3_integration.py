@@ -41,7 +41,8 @@ def refuse_real_engine(*_args, **_kwargs):
     raise RealEngineUsed('test tried to build a REAL engine')
 
 
-main.team_engine.build = refuse_real_engine
+team_engines = main._TEAM_API.room.kit.ports.engines
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 main.claude_engine = refuse_real_engine
 main.CodexCLI = refuse_real_engine
 check(

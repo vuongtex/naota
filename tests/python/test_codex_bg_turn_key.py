@@ -17,12 +17,14 @@ Covered here, offline and with no model:
   4. no bound turn: nothing is added, so a job that nobody scheduled still cannot dispatch.
 """
 
-import _paths, contextlib, os, tempfile  # noqa: E401,E402
+import _paths, contextlib, os, tempfile, types  # noqa: E401,E402
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-bg-turn-'))
 
-import aux_engine, config as cfgmod, team_dispatch, turn_context  # noqa: E401,E402
+import aux_engine, config as cfgmod, turn_context  # noqa: E401,E402
+from team_dispatch import Dispatcher  # noqa: E402
+from team_texts import TeamError  # noqa: E402
 
 failures = []
 
@@ -78,12 +80,16 @@ def bound_turn(kenh, **details):
         turn_context.reset(token)
 
 
+dispatcher = Dispatcher(types.SimpleNamespace(ports=None))
+
+
 def dispatch_answer(turn):
-    """True when the team dispatch check admits this turn, otherwise the refusal it raised."""
+    """True when the team dispatch check admits this turn, otherwise the refusal it raised.
+    The tool hands the check an empty turn when nobody is behind the call."""
     try:
-        team_dispatch.check_caller(turn)
-    except team_dispatch.DispatchError as refusal:
-        return str(refusal)
+        dispatcher.check_caller(turn or {})
+    except TeamError as refusal:
+        return refusal.text()
     return True
 
 

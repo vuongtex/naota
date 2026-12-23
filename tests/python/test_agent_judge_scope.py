@@ -17,7 +17,7 @@ os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
 from _judge_world import World, batch, check, finish, keys_in  # noqa: E402
 import agent_judge as AJ  # noqa: E402
-import team_store  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 SECRET = 'BIMATNHOMA'
 TEAM_A_NAME = 'Đội vận hành'

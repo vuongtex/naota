@@ -10,10 +10,12 @@ exactly as it was.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import asyncio
 import os
 import re
 import sys
 import tempfile
+from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-recall-')
 os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-recall-brains-')
@@ -23,7 +25,9 @@ os.environ['NAOTA_AGENT_RECALL_ENRICH'] = '0'
 import main  # noqa: E402
 import agent_recall  # noqa: E402
 import chat_recall  # noqa: E402
-import team_runner  # noqa: E402
+import _team_harness  # noqa: E402
+import sessions  # noqa: E402
+import task_store  # noqa: E402
 
 BRAIN = 'brain'
 AGENT = 'lcx'
@@ -141,10 +145,33 @@ check(
 )
 
 
-class _RecallOnlyRunner(team_runner.TeamRunner):
-    def __init__(self, recall_fn):
-        # Skip the real constructor: _recall reads nothing but this attribute.
-        self.recall_block = recall_fn
+def member_prompt(recall_fn):
+    """The prompt a member's work step sends to its model, with `recall_fn` as the recall hook."""
+    folder, prompts = Path(tempfile.mkdtemp(prefix='naota-recall-team-')), []
+
+    async def answer(request):
+        prompts.append(request['prompt'])
+        return {'text': 'Xong.'}
+
+    teams = _team_harness.TeamStore(folder / 'team.sqlite3')
+    tasks = task_store.TaskStore(folder / 'kanban.sqlite3')
+    chats = sessions.SessionStore(db_path=folder / 'chat.db')
+    runner = _team_harness.TeamRunner(
+        teams=teams,
+        tasks=tasks,
+        sessions=chats,
+        engine_for=lambda *_args: ('fake', 'fake-model', answer),
+        agent_info=lambda _root, key: {'slug': key, 'name': key, 'system': ''},
+        recall_block=recall_fn,
+    )
+    team_id = _team_harness.new_team_id()
+    chat = chats.create_session(brain=str(folder), channel=f'team:{team_id}')
+    teams.create_team(str(folder), 'Đội', '', chat, team_id=team_id, members=[('k', 'k')])
+    tasks.enqueue_team(
+        str(folder), team_id, 'Báo giá', 'body text', source_ref='manual:1', assignee_key='k'
+    )
+    asyncio.run(runner.dispatch_once())
+    return prompts[0] if prompts else ''
 
 
 def fake_recall(brain, key, query):
@@ -155,18 +182,12 @@ def broken_recall(*_args):
     return 1 / 0
 
 
-member_text = _RecallOnlyRunner(fake_recall)._recall(
-    {'brain_id': 'b'}, 'k', 'body text', {'title': 'Báo giá'}
-)
-check(
-    'team turn: the recall block joins the member prompt',
-    member_text.startswith('\n\n[RECALLED MEMORY')
-    and 'Báo giá' in member_text
-    and 'body text' in member_text,
-)
+recalled = re.search(r'\[RECALLED MEMORY: x\]\n(.*?)\[END', member_prompt(fake_recall), re.S)
+check('team turn: the recall block joins the member prompt', recalled and 'body text' in recalled[1])
+check('team turn: the title of the job is searched too', recalled and 'Báo giá' in recalled[1])
 check(
     'team turn: a broken recall costs nothing',
-    _RecallOnlyRunner(broken_recall)._recall({'brain_id': 'b'}, 'k', 'x', None) == '',
+    'body text' in member_prompt(broken_recall),
 )
 
 # Section 6: the naota_recall tool itself.

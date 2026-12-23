@@ -16,8 +16,9 @@ from types import SimpleNamespace
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-react-')
 WORK_ROOT = Path(tempfile.mkdtemp(prefix='naota-team-react-w-'))
 
-import sessions, task_store, team_runner as TR, team_store, resonance_store as RS  # noqa: E402
-import agent_ledger as AL, feedback_projector as FP  # noqa: E402
+import sessions, task_store, resonance_store as RS  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
+import agent_ledger as AL, feedback_projector as FP, team_prompts  # noqa: E402,E401
 
 failures = []
 
@@ -30,8 +31,9 @@ def check(name, cond, extra=''):
 
 
 SIX_REACTIONS = ('like', 'love', 'haha', 'wow', 'sad', 'angry')
-OWNER_BLOCK = 'Phản hồi gần đây của chủ nhóm'
-PEER_BLOCK = 'Góp ý của đồng đội'
+FEEDBACK_BLOCK = '## NGƯỜI KHÁC THẤY BẠN LÀM THẾ NÀO'
+OWNER_BLOCK = '### Của chủ'
+PEER_BLOCK = '### Của đồng đội'
 
 
 class NumberedEngine:
@@ -281,7 +283,8 @@ check(
 )
 check(
     'có câu dặn cố định',
-    TR.FEEDBACK_NOTE in prompt and 'đừng coi là chấm điểm' in TR.FEEDBACK_NOTE,
+    f'{FEEDBACK_BLOCK}\n{team_prompts.FEEDBACK}' in prompt
+    and 'chứ không phải chấm điểm' in team_prompts.FEEDBACK,
 )
 check('chỉ phản hồi của nhóm này', 'SECRET_B_FEEDBACK' not in prompt)
 check('chỉ phản hồi về tin của chính agent này', 'MINH_ONLY' not in prompt)
@@ -508,7 +511,7 @@ lan_reply = [
 ][-1]
 check(
     'thả lên tin của chính mình: ghi chú trên tin, không lọt khối NAOTA_TEAM',
-    any('chính mình' in note for note in lan_reply['meta'].get('notes') or [])
+    any('react' in note for note in lan_reply['meta'].get('notes') or [])
     and 'NAOTA_TEAM' not in lan_reply['content'],
     lan_reply['meta'],
 )
@@ -558,7 +561,7 @@ runner._agent_react(
     LAN,
     {'op': 'react', 'message_id': draft, 'value': 'love'},
     [],
-    f"{lan_turn['turn_id']}#rx0",
+    f"{lan_turn['turn_id']}#op0",
 )
 check(
     'xử lý lặp cùng lượt (nonce theo lượt): không ghi lần hai',
@@ -576,7 +579,7 @@ prompt = ask_minh('@minh tiếp', 'ar4')
 # Only the owner's reactions teach; a teammate's bare emoji is a gesture, not feedback.
 check(
     "a teammate's bare emoji is not feedback: Minh's next turn does not see it",
-    PEER_BLOCK not in prompt and 'từ: Lan' not in prompt,
+    PEER_BLOCK not in prompt and '(Lan)' not in prompt,
     prompt[-800:],
 )
 scripted.lines[LAN] = [
@@ -589,7 +592,7 @@ check(
     'lượt kế của Minh thấy góp ý của đồng đội, tách khỏi phản hồi của chủ',
     PEER_BLOCK in prompt
     and '(love)' in prompt
-    and 'từ: Lan' in prompt
+    and '(Lan)' in prompt
     and OWNER_BLOCK not in prompt,
     prompt[-800:],
 )
@@ -605,7 +608,7 @@ runner.react(
 prompt = ask_minh('@minh lần nữa', 'ar5')
 check(
     'khối phản hồi của chủ có trục nói/im',
-    'nói/im: Đáng lẽ nên nói' in prompt and 'Thiếu số liệu' in prompt,
+    'Đáng lẽ nên nói' in prompt.split(OWNER_BLOCK)[-1] and 'Thiếu số liệu' in prompt,
     prompt[-900:],
 )
 check(

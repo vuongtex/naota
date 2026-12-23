@@ -19,16 +19,18 @@ from _t4_host import (
     drain,
     fakes,
     finish,
+    host,
     main,
     new_team,
     send,
     sent,
     toggle_auto,
 )
-import asyncio, sqlite3, re, subprocess, sys, time  # noqa: E402
+import asyncio, os, sqlite3, re, subprocess, sys, time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-import agent_pulse as AP, config as cfgmod, sessions as SS, team_store as TS  # noqa: E402
+import agent_pulse as AP, config as cfgmod, sessions as SS  # noqa: E402
+import _team_harness as TS  # noqa: E402
 
 STATE = Path(cfgmod.STATE_DIR)
 DAY = 86400
@@ -64,7 +66,7 @@ def packets_about(events, message_id):
 
 
 def reply_rows(team_id, message_id):
-    return api.teams().replies_for(team_id, [message_id]).get(message_id) or []
+    return api.room.replies.store.of(team_id, [message_id]).get(message_id) or []
 
 
 toggle_auto('minh', True)
@@ -211,11 +213,9 @@ check(
     pulse_view,
 )
 
-# A genuine restart: a NEW runner (as in a new process) meets one running job that never reached
-# the engine and one whose turn had. The first runs on to done; the second's turn ends
+# A genuine restart: the team side recovers (as in a new process) with one running job that never
+# reached the engine and one whose turn had. The first runs on to done; the second's turn ends
 # "interrupted" and is counted once.
-import team_runner as TRM  # noqa: E402,F401
-
 task_db = main.tasks_feature.store
 RESUME_TEAM, RESUME_KEYS = new_team('Khởi động lại', members=('lan', 'minh'), leader='lan')
 resume_job = send(
@@ -227,9 +227,9 @@ resume_job = send(
     run=False,
 )
 task_db.claim_team_next(RESUME_TEAM['team_id'], 'tien-trinh-cu')
-# The old process claimed the job and made its first step (as _claim_batch does), then died before
+# The old process claimed the job and made its first step, then died before
 # the turn reached the engine.
-api.teams().add_step(
+reopened_teams.add_step(
     resume_job['task_id'], RESUME_TEAM['team_id'], 'work', RESUME_KEYS['minh'], 1, 'làm phần dở', []
 )
 MID_TEAM, MID_KEYS = new_team('Khởi động lại 2', members=('lan', 'minh'), leader='lan')
@@ -242,53 +242,47 @@ engine_job = send(
     run=False,
 )
 task_db.claim_team_next(MID_TEAM['team_id'], 'tien-trinh-cu')
-engine_step = api.teams().add_step(
+engine_step = reopened_teams.add_step(
     engine_job['task_id'], MID_TEAM['team_id'], 'work', MID_KEYS['minh'], 1, 'làm', []
 )
-engine_turn = api.teams().reserve_turn(
+reopened_teams.claim_step(engine_step['step_id'])
+engine_turn = reopened_teams.reserve_turn(
     MID_TEAM['team_id'], engine_job['task_id'], engine_step['step_id'], MID_KEYS['minh'], 'work'
 )
-api.teams().mark_engine(engine_turn, 'fake', 'fake-model')
+reopened_teams.mark_engine(engine_turn, 'fake', 'fake-model')
 previous_runner = api.runner()
 api._runner = None  # a new process: the runner is rebuilt from deps
 fresh_runner = api.runner()
 check(
     'khởi động lại: bộ chạy mới là đối tượng khác, pool trống',
-    fresh_runner is not previous_runner and not fresh_runner._pool,
+    fresh_runner is not previous_runner and not api.room.jobs.runs,
 )
-recovery = fresh_runner.recover()
+api.room.loop._recovered = False
+host.run(api.room.loop.recover)
 check(
     'phục hồi: việc chưa tới engine được nhận lại để chạy tiếp',
-    resume_job['task_id'] in recovery['resumed'],
-    recovery,
+    task_db.get_task(resume_job['task_id'])['status'] == 'team_queued',
+    task_db.get_task(resume_job['task_id']),
 )
 # 16/11/2026, the owner asked that teams carry on by themselves after every update, so such a job
 # is no longer parked for a Continue click; it goes on with a fresh step
 # (tests/python/test_team_resume_after_restart.py).
 check(
     'phục hồi: việc có lượt đã tới engine tự làm tiếp bằng một bước mới',
-    engine_job['task_id'] in recovery['resumed']
-    and task_db.get_task(engine_job['task_id'])['status'] == 'team_running',
-    (recovery, task_db.get_task(engine_job['task_id'])['status']),
+    task_db.get_task(engine_job['task_id'])['status'] == 'team_queued'
+    and [s['status'] for s in api.teams().steps(engine_job['task_id'])]
+    == ['interrupted', 'queued'],
+    (task_db.get_task(engine_job['task_id']), api.teams().steps(engine_job['task_id'])),
 )
 engine_turn_row = next(
-    t for t in api.teams().turns(MID_TEAM['team_id']) if t['turn_id'] == engine_turn
+    t for t in reopened_teams.turns(MID_TEAM['team_id']) if t['turn_id'] == engine_turn
 )
 check(
     'phục hồi: lượt đã tới engine chốt interrupted (tính một lần, không hoàn)',
     engine_turn_row['status'] == 'interrupted',
 )
 calls_before_resume = fakes.team_calls
-
-
-async def resume_on_fresh_runner():
-    fresh_runner._bind_loop()
-    await fresh_runner.resume_jobs(recovery['resumed'])
-    await fresh_runner.wait_jobs()
-
-
-asyncio.run(resume_on_fresh_runner())
-drain()
+dispatch()
 resumed_task = task_db.get_task(resume_job['task_id'])
 check(
     'bộ chạy mới chạy tiếp việc dở tới xong bằng engine giả',
@@ -472,23 +466,37 @@ try:
 except Exception as ex:  # noqa: BLE001
     sane, verdict = False, f'{type(ex).__name__}: {ex}'
 check('đồng hồ lùi 1 giờ: đánh giá nhịp không lỗi, bậc và trạng thái hợp lệ', sane, verdict)
-real_clock = runner.clock
-runner.clock = lambda: now - 2 * DAY
+prompts, scripted = [], host.engines.engine_for
+
+
+def engine_that_keeps_prompts(team, key, role):
+    provider, model, run = scripted(team, key, role)
+
+    async def keep(request):
+        prompts.append(request['prompt'])
+        return await run(request)
+
+    return provider, model, keep
+
+
+real_clock = api.room.kit.now
+api.room.kit.now = lambda: now - 2 * DAY
+host.engines.engine_for = engine_that_keeps_prompts
 try:
-    prompt = runner._context(api.teams().get(TID), KEYS['minh'], 'member_reply', None, None)
+    send(TID, 'Minh xem lại giúp', mentions=[KEYS['minh']], cm='clock-back')
 finally:
-    runner.clock = real_clock
-feedback_heading = '## Phản hồi gần đây của chủ nhóm'
+    api.room.kit.now, host.engines.engine_for = real_clock, scripted
+prompt = prompts[0]
+feedback_heading = '## NGƯỜI KHÁC THẤY BẠN LÀM THẾ NÀO'
 feedback = prompt.split(feedback_heading)[1].split('\n## ')[0] if feedback_heading in prompt else ''
 check(
     'đồng hồ bộ chạy lùi 2 ngày: khối phản hồi vẫn có đúng dòng của tin đó (phản hồi không biến mất)',
-    f'[#{MID}]' in feedback and 'cảm xúc:' in feedback,
+    f'tin #{MID} ' in feedback and '(haha)' in feedback,
     prompt[-1500:],
 )
 
 # ----- blocked teams and sleeping agents do not hold a slot -----
-runner = api.runner()
-runner.max_parallel_teams = 1
+os.environ['NAOTA_TEAM_PARALLEL'] = '1'
 BLOCKED_A, BLOCKED_A_KEYS = new_team('Bị chặn A', members=('tuan',), leader='tuan')
 BLOCKED_B, BLOCKED_B_KEYS = new_team('Bị chặn B', members=('tuan',), leader='tuan')
 BUSY_C, BUSY_C_KEYS = new_team('Có việc C', members=('lan',), leader='lan')
@@ -505,8 +513,7 @@ for team, team_keys in ((BLOCKED_A, BLOCKED_A_KEYS), (BLOCKED_B, BLOCKED_B_KEYS)
     )
     fakes.team_error = RuntimeError('engine giả lỗi giữa lượt')
     try:
-        claimed = asyncio.run(runner.dispatch_once(wait=True))
-        drain()
+        claimed = dispatch()
     finally:
         fakes.team_error = None
     doomed_status = task_db.get_task(doomed['task_id'])['status']
@@ -515,7 +522,7 @@ for team, team_keys in ((BLOCKED_A, BLOCKED_A_KEYS), (BLOCKED_B, BLOCKED_B_KEYS)
         doomed['task_id'] in claimed and doomed_status == 'team_blocked',
         (claimed, doomed_status),
     )
-    check(f"{team['name']}: việc bị chặn trả chỗ pool ngay", not runner._pool, runner._pool)
+    check(f"{team['name']}: việc bị chặn trả chỗ pool ngay", not api.room.jobs.runs, api.room.jobs.runs)
 
 # Team C's agent is hibernating in team C's context, yet the job it was given still runs: duties do
 # not follow the proactive pulse.
@@ -535,8 +542,7 @@ c_job = send(
     cm='c-job',
     run=False,
 )
-claimed = asyncio.run(runner.dispatch_once(wait=True))
-drain()
+claimed = dispatch()
 check(
     'pool một chỗ, hai nhóm vừa bị chặn trong lượt: nhóm C có việc vẫn được nhận và chạy',
     c_job['task_id'] in claimed,
@@ -544,7 +550,7 @@ check(
 )
 c_status = task_db.get_task(c_job['task_id'])['status']
 check('việc của agent đang ngủ đông vẫn chạy xong (nghĩa vụ giữ)', c_status == 'done', c_status)
-check('không nhóm bị chặn nào giữ chỗ trong pool sau lượt', not runner._pool, runner._pool)
+check('không nhóm bị chặn nào giữ chỗ trong pool sau lượt', not api.room.jobs.runs, api.room.jobs.runs)
 check(
     'pulse ngủ đông không giữ khoá bận của agent', api.teams().busy_of(BUSY_C_KEYS['lan']) is None
 )

@@ -48,7 +48,7 @@ _NO_REAL_SERVICES = {
     'NAOTA_NO_REAL_JUDGE_ENGINE': '1',
     'NAOTA_NO_REAL_REVIEW_ENGINE': '1',
     # Group, sweep and learning turns go through `main._team_engine_for`. A test that did not swap
-    # `team_engine.build` is stopped here rather than starting a real CLI.
+    # the room's engines is stopped here rather than starting a real CLI.
     'NAOTA_NO_REAL_TEAM_ENGINE': '1',
     # Starting the real server must not fetch a browser.
     'NAOTA_SKIP_BROWSER': '1',
@@ -276,6 +276,7 @@ MAIN_PARTS = (
     'routes/owner_chat_channels.py',
     'routes/bot_webhooks.py',
     'team_host.py',
+    'team_engines.py',
     'app_guards.py',
     'memory_layout.py',
     'prompt_assembly.py',

@@ -17,7 +17,7 @@ import json, os
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
 from _judge_world import World, check, finish, keys_in  # noqa: E402
-import agent_judge as AJ, agent_ledger as AL, team_store  # noqa: E402
+import agent_judge as AJ, agent_ledger as AL, team_caps  # noqa: E402
 
 ROLES = {
     'lan': 'Điều phối',
@@ -38,6 +38,20 @@ def picks(**by_key):
         },
         ensure_ascii=False,
     )
+
+
+def refuses_cap(value):
+    try:
+        team_caps.clean({'react_k': value})
+    except team_caps.TeamError:
+        return True
+    return False
+
+
+def next_prompt(world, slug):
+    """The prompt of the member's next turn, after the owner calls them by name."""
+    world.send('Báo lại giúp mình nhé', mentions=[slug])
+    return [c['prompt'] for c in world.eng.calls if c['agent'] == world.k(slug)][-1]
 
 
 # ═════ pure parts ═════
@@ -93,9 +107,9 @@ check(
 )
 check(
     'team cap react_k: default 2, owner may change it, at most 8',
-    team_store.DEFAULT_CAPS['react_k'] == 2
-    and 'react_k' in team_store.OWNER_CAPS
-    and team_store.CAP_MAX['react_k'] == 8,
+    team_caps.effective({})['react_k'] == 2
+    and team_caps.clean({'react_k': 8}) == {'react_k': 8}
+    and refuses_cap(9),
 )
 
 # ═════ owner's message: the judge picks, the host puts at most react_k ═════
@@ -266,11 +280,12 @@ check(
     "a teammate's emoji on an assistant's message opens no wake reason for its author",
     AL.WakeReasons(w2.gs).reasons(agent_key=w2.k('minh')) == [],
 )
-peer = w2.runner._peer_feedback_lines(T2, w2.k('minh'))
+prompt2 = next_prompt(w2, 'minh')
+peer = [line for line in prompt2.splitlines() if f'tin #{mid_m} "' in line]
 check(
     "Minh's next turn sees Lan's review but not Hoa's bare emoji",
-    len(peer) == 1 and 'Lan' in peer[0] and 'Hoa' not in ' '.join(peer),
-    peer,
+    len(peer) == 1 and 'Rõ' in peer[0] and 'Lan' in peer[0] and 'Hoa' not in peer[0],
+    peer or prompt2,
 )
 
 # ═════ the `react` op may now put an emoji on the owner's message, emoji only ═════
@@ -357,10 +372,10 @@ for i in range(20):
         mi,
         [{'decision_id': 0, 'agent_key': wf.k('hoa'), 'react': 'like', 'score': 0.5}],
     )
-peer2 = wf.runner._peer_feedback_lines(TF, wf.k('minh'))
+peer2 = next_prompt(wf, 'minh')
 check(
     "twenty bare emoji later, Lan's review still reaches Minh",
-    any('Thiếu số liệu' in x for x in peer2),
+    'Thiếu số liệu' in peer2,
     peer2,
 )
 

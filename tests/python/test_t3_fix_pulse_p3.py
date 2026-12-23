@@ -24,7 +24,8 @@ os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-pp3-w-'))
 
 import agent_ledger, agent_pulse, agent_pulse_host as pulse_host, feedback_projector  # noqa: E402
-import resonance_store, sessions, task_store, team_runner, team_store  # noqa: E402
+import resonance_store, sessions, task_store  # noqa: E402
+import _team_harness as team_runner, _team_harness as team_store  # noqa: E402
 
 DAY = 86400.0
 START = 2_000_000_000.0
@@ -344,7 +345,7 @@ def near(value, target):
 minh_part = finish_step('work', members['minh'], [], 'Phần Minh')
 hoa_part = finish_step('work', members['hoa'], [], 'Phần Hoà')
 finish_step('synthesize', members['lan'], [minh_part, hoa_part], 'Tổng hợp')
-shares = runner.result_shares(kanban.get_task(job))
+shares = runner.room.control.contributors(kanban.get_task(job))
 check(
     'phần chia khi có bản tổng hợp: 0.4 / 0.4 cho người làm, 0.2 cho người tổng hợp (6.5)',
     near(shares.get(members['minh'], 0), 0.4)

@@ -30,7 +30,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-signin-l
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import _bot_harness, main, routing_book, plan_accounts, signin_loss, team_runner  # noqa: E402
+import _bot_harness, main, routing_book, plan_accounts, signin_loss, team_engine  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -646,22 +646,21 @@ def _workflow_and_team(mp):
         available is False and 'ChatGPT' in why,
         why,
     )
-    spec = main.team_engine.choose_spec(
-        LUNA,
-        CHATGPT,
-        {'provider': 'anthropic-cli', 'model': 'opus'},
-        main._agent_model_provider,
-        lambda sp: main._agent_spec_available(sp, {}),
-    )
-    on_main = spec['provider'] == 'anthropic-cli' and spec['source'] == 'main'
+    runner = main._TEAM_API.room.turns.runner
+    engines = runner.ports.engines
+    mp.setattr(engines, 'main', lambda: ('anthropic-cli', 'opus'))
+    mp.setattr(engines, 'priority', lambda: [])
+    choice = runner.choose({'model': LUNA, 'provider': CHATGPT}, False)
     check(
         'team: the turn runs on the main model and says why',
-        on_main and 'đăng nhập' in spec['note'],
-        str(spec),
+        (choice.provider, choice.model) == ('anthropic-cli', 'opus')
+        and any('đăng nhập' in note for note in choice.notes),
+        str(choice),
     )
     _forget_marks()
-    err = team_runner.EngineOutcomeError('error_event', LOST)
-    nothing_next = main._team_quota_next(CHATGPT, SimpleNamespace(account_id='main'), err) == {}
+    refusal = team_engine.Answer(error=LOST)
+    on_card = team_engine.Choice(CHATGPT, LUNA)
+    nothing_next = not runner._after(on_card, refusal, {'id': 'main', 'name': 'ChatGPT'})
     check(
         'team: a turn refused for a lost sign-in marks the card',
         nothing_next and main._signed_out_until(CHATGPT) > 0,

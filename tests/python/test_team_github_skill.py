@@ -13,7 +13,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
-import re
+import threading
 from pathlib import Path
 from unittest import mock
 
@@ -32,10 +32,10 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh')):
 )
 
 import main  # noqa: E402
-import team_runner  # noqa: E402
 import github_repos  # noqa: E402
 import github_work  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
+from _team_harness import LiveHost  # noqa: E402
 
 fails: list[str] = []
 
@@ -55,8 +55,8 @@ async def _quiet(ev):
 
 
 main._CHAT_RUNTIME.publish = _quiet
-main._TEAM_API.deps.spawn = lambda job: job.close() if hasattr(job, 'close') else None
-main._TEAM_API.kick = lambda: None
+api = main._TEAM_API
+api.deps.letter = api.deps.phone = None
 main.cfgmod.gate_active = lambda: False
 client = TestClient(main.app, base_url='http://127.0.0.1')
 H = {'origin': 'http://127.0.0.1'}
@@ -75,7 +75,6 @@ r = client.post(
 team = r.json()['team']
 tid, sid = team['team_id'], team['session_id']
 team = main._TEAM_API.teams().get(tid)
-runner = main._TEAM_API.runner()
 
 # ---- the team behind a conversation ----
 check(
@@ -135,42 +134,96 @@ check(
     seen,
 )
 
-got = []
-old_hook = runner.job_done
-runner.job_done = lambda t, k: got.append((t['team_id'], k.get('id')))
-try:
-    runner._job_done(team, 't_none')
-finally:
-    runner.job_done = old_hook
-check('the runner calls its job_done hook with the team and the job', got == [(tid, 't_none')], got)
-
-
-def _boom(t, k):
-    raise RuntimeError('push failed')
-
-
-runner.job_done = _boom
-try:
-    runner._job_done(team, 't_none')
-    check('a failing job_done hook never breaks the runner', True)
-except Exception as e:  # noqa: BLE001
-    check('a failing job_done hook never breaks the runner', False, e)
-finally:
-    runner.job_done = old_hook
 check(
-    'main wires the hooks into the team runner',
-    runner.job_done is main._team_job_done and runner.skill_block is main._team_skill_block,
+    'main wires the hooks into the team side',
+    api.deps.job_done is main._team_job_done and api.deps.skill_block is main._team_skill_block,
 )
-check(
-    'every path that closes a job as done tells the host',
-    len(
-        re.findall(
-            r'self\._job_done\(team, \w+\)',
-            Path(team_runner.__file__).read_text(encoding='utf-8'),
-        )
+
+# ---- live jobs with a scripted engine: every way a job closes as done tells the host ----
+tasks = main.tasks_feature.store
+prompts = []
+may_answer = threading.Event()
+may_answer.set()
+
+
+async def _answer(req):
+    prompts.append(req['prompt'])
+    while not may_answer.is_set():
+        await asyncio.sleep(0.01)
+    return {'text': f'Xong phần {len(prompts)}.'}
+
+
+live = LiveHost(main, lambda team, agent_key, role: ('fake', 'm', _answer))
+live.__enter__()
+minh = next(m['agent_key'] for m in r.json()['team']['members'] if m['slug'] == 'minh')
+sent_count = 0
+
+
+def send(text, as_job=False):
+    global sent_count
+    sent_count += 1
+    body = {'text': text, 'mentions': [minh], 'as_job': as_job, 'client_msg_id': f'm{sent_count}'}
+    sent = live.client.post(f'/teams/{tid}/messages', params={'brain': b}, json=body)
+    assert sent.status_code == 200, sent.text
+    return sent.json()
+
+
+def job_state(task_id):
+    row = tasks.get_task(task_id)
+    return row['status'], row.get('block_kind') or ''
+
+
+def set_criteria(task_id, criteria):
+    url = f'/teams/{tid}/tasks/{task_id}/acceptance'
+    put = live.client.put(url, params={'brain': b}, json={'criteria': criteria})
+    assert put.status_code == 200, put.text
+    return url
+
+
+try:
+    got = []
+    api.deps.job_done = lambda t, k: got.append((t['team_id'], k.get('id'), k.get('status')))
+    plain = send('Làm bảng giá', as_job=True)['task_id']
+    live.idle()
+    check(
+        'the hook is called with the team and the job',
+        got == [(tid, plain, 'done')],
+        (got, job_state(plain)),
     )
-    == 3,
-)
+
+    got.clear()
+    may_answer.clear()
+    (BR / 'gia.md').write_text('Giá sỉ 50.000đ', encoding='utf-8')
+    checked = send('Làm bảng giá có tiêu chí', as_job=True)['task_id']
+    set_criteria(checked, [{'kind': 'file_contains', 'path': 'gia.md', 'must_contain': ['50.000đ']}])
+    may_answer.set()
+    live.idle()
+    check('a job whose criteria passed tells the host', got == [(tid, checked, 'done')], (got, job_state(checked)))
+
+    got.clear()
+    may_answer.clear()
+    shown = send('Làm bảng giá để chủ xem', as_job=True)['task_id']
+    url = set_criteria(shown, [{'kind': 'owner_confirm'}])
+    may_answer.set()
+    live.idle()
+    check(
+        'a job waiting for the owner to accept it is not told yet',
+        got == [] and job_state(shown) == ('team_blocked', 'acceptance_review'),
+        (got, job_state(shown)),
+    )
+    live.client.post(url + '/decide', params={'brain': b}, json={'decision': 'accept', 'decision_key': 'k1'})
+    live.idle()
+    check('a job the owner accepted tells the host', got == [(tid, shown, 'done')], (got, job_state(shown)))
+
+    def _boom(t, k):
+        raise RuntimeError('push failed')
+
+    api.deps.job_done = _boom
+    broken = send('Làm bảng giá lần nữa', as_job=True)['task_id']
+    live.idle()
+    check('a failing job_done hook never breaks the job', job_state(broken) == ('done', ''), job_state(broken))
+finally:
+    api.deps.job_done = lambda t, k: None
 
 # ---- GitHub news lands in the team chat ----
 inbox = []
@@ -217,10 +270,13 @@ def _jobs():
     ]
 
 
+may_answer.clear()  # the job stays where it can be counted
 before = len(_jobs())
-started = asyncio.run(main._github_start_turn(sid, fix))
-again = asyncio.run(main._github_start_turn(sid, fix))
+started = live.run(main._github_start_turn, sid, fix)
+again = live.run(main._github_start_turn, sid, fix)
 jobs = _jobs()
+may_answer.set()
+live.idle()
 check(
     'a fix round of a team chat starts as a team job',
     started is True and again is True,
@@ -259,19 +315,20 @@ check('its frontmatter does not', 'description:' not in blk)
 check('unknown or unsafe names are skipped', 'khong-co' not in blk and 'etc' not in blk)
 check('no known skill: no block', main._team_skill_block(team, ['khong-co']) == '')
 text = '[SKILL: viet-email\nHãy dùng skill này để làm việc dưới đây.]\n\nViết email cho khách sỉ'
-check(
-    "the runner finds the /skill block in the turn's text",
-    'Tối đa 120 chữ' in runner._skills(team, text),
-)
-check(
-    'or in the job it works on',
-    'Tối đa 120 chữ' in runner._skills(team, 'Làm phần của bạn', '', text),
-)
-check('no block: no skills', runner._skills(team, 'Viết email cho khách sỉ') == '')
-check(
-    'the same skill twice is read once',
-    runner._skills(team, text, text).count('Tối đa 120 chữ') == 1,
-)
+
+
+def prompt_of(message, as_job=False):
+    prompts.clear()
+    send(message, as_job)
+    live.idle()
+    return prompts[0]
+
+
+check("a turn finds the /skill block in the turn's text", 'Tối đa 120 chữ' in prompt_of(text))
+check('or in the job it works on', 'Tối đa 120 chữ' in prompt_of(text, as_job=True))
+check('no block: no skills', 'Tối đa 120 chữ' not in prompt_of('Viết email cho khách sỉ'))
+check('the same skill twice is read once', prompt_of(f'{text}\n{text}').count('Tối đa 120 chữ') == 1)
+live.__exit__(None, None, None)
 
 print('\n' + ('XANH' if not fails else f'ĐỎ: {len(fails)} lỗi'))
 raise SystemExit(1 if fails else 0)

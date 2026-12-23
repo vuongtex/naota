@@ -22,14 +22,14 @@ Only scripted engines, no model is called.
 """
 
 from _paths import ROOT, SERVER  # also puts server/ on sys.path; must precede tempfile
-from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
-import asyncio, json, os, tempfile, types
+import asyncio, json, os, tempfile, threading, types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-steer-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 
-import sessions, steer_inbox, task_store, team_store, team_runner as TR  # noqa: E402
+import main, sessions, steer_inbox, task_store, team_links, team_prompts  # noqa: E402
+import _team_harness as team_store, _team_harness as TR  # noqa: E402
 
 # agent key -> (slug, display name); An is the deputy of every team built here.
 TEAM_AGENTS = {'ag_an': ('an', 'An'), 'ag_binh': ('binh', 'Binh')}
@@ -51,6 +51,7 @@ class GatedEngine:
     def __init__(self):
         self.calls = []
         self.gates = {}  # agent_key -> asyncio.Event list, one per upcoming call
+        self.during = None  # async fn(request) awaited before every answer
 
     def engine_for(self, team, agent_key, role):
         async def answer(req):
@@ -58,6 +59,8 @@ class GatedEngine:
             pending = self.gates.get(agent_key) or []
             if pending:
                 await pending.pop(0).wait()
+            if self.during:
+                await self.during(req)
             text = f'{agent_key} answer {len(self.calls)}'
             return {'text': text, 'tokens_in': 1, 'tokens_out': 1}
 
@@ -72,6 +75,7 @@ def build_team(name):
     ts = task_store.TaskStore(folder / 'kanban.sqlite3')
     tm = team_store.TeamStore(folder / 'team.sqlite3')
     engine = GatedEngine()
+    cleared = []  # keys of the notices taken back
 
     def agent_info(brain, key):
         slug, display = TEAM_AGENTS[key]
@@ -85,6 +89,8 @@ def build_team(name):
         agent_info=agent_info,
         publish=lambda ev: None,
         notify=lambda team_id, text: None,
+        steer=team_links.Steer(lambda provider: True),
+        notice_done=cleared.append,
     )
     team_id = team_store.new_team_id()
     session_id = ss.create_session(brain='B', channel=f'team:{team_id}', title=name)
@@ -92,7 +98,9 @@ def build_team(name):
     for key, (slug, _display) in TEAM_AGENTS.items():
         tm.add_member(team_id, key, slug)
     tm.set_leader(team_id, 'ag_an')
-    return types.SimpleNamespace(ss=ss, tm=tm, engine=engine, runner=runner, team=tm.get(team_id))
+    return types.SimpleNamespace(
+        ss=ss, tm=tm, engine=engine, runner=runner, team=tm.get(team_id), cleared=cleared
+    )
 
 
 def agent_messages(ss, team):
@@ -120,11 +128,10 @@ def merge_section():
         first = runner.submit(
             tid, 'Text on the images should be short and in English', client_msg_id='m1'
         )
-        check('a fresh owner message may fold earlier ones', first.get('merge') is True, first)
-        first_run = asyncio.ensure_future(runner.run_message(first))
+        first_run = asyncio.ensure_future(runner.run_replies(first))
         await wait_for_condition(lambda: len(engine.calls) == 1)
         second = runner.submit(tid, 'It is an international project', client_msg_id='m2')
-        second_run = asyncio.ensure_future(runner.run_message(second))
+        second_run = asyncio.ensure_future(runner.run_replies(second))
         await asyncio.gather(first_run, second_run)
         return first, second
 
@@ -156,7 +163,6 @@ def merge_section():
         and prompt.index('Text on the images') < prompt.index('international project'),
         prompt[-600:],
     )
-    check('1 the answering turn is told the last message wins', 'LAST one is the newest' in prompt)
     posted = agent_messages(env.ss, env.team)
     check(
         '1 exactly one answer posted, as a reply to the newer message',
@@ -166,11 +172,6 @@ def merge_section():
     turn_statuses = [t['status'] for t in tm.turns(tid)]
     check('1 the stopped turn is not counted as ok', turn_statuses.count('ok') == 1, turn_statuses)
 
-    # Try again on an old message must never pull newer ones in, so it carries no `merge` flag.
-    retried = runner.retry_reply(tid, first['message_id'], 'ag_an') or {}
-    check('retry submitted carries no merge flag', 'merge' not in retried)
-
-
 def sealed_section():
     """2. An answer that has already come back is posted, not thrown away."""
     env = build_team('sealed')
@@ -179,27 +180,30 @@ def sealed_section():
 
     async def answer_already_in():
         first = runner.submit(tid, 'First question', client_msg_id='s1')
-        # The engine has answered (on_result sealed the turn) but posting is slow, and a newer
+        # The engine has answered but posting waits for the lock of the owner's changes, and a newer
         # message shows up in that gap.
-        holding = {}
-        accept = runner._accept
-        let_post = asyncio.Event()
-        plain_io = runner._io
+        lock = runner.room.kit.lock
+        letting_go, held = threading.Event(), threading.Event()
 
-        async def io_that_holds_accept(fn, *args, **kw):
-            if fn == accept and not holding:
-                holding['held'] = True
-                await let_post.wait()
-            return await plain_io(fn, *args, **kw)
+        def hold_the_lock():
+            with lock:
+                held.set()
+                letting_go.wait(20)
 
-        runner._io = io_that_holds_accept
-        first_run = asyncio.ensure_future(runner.run_message(first))
-        await wait_for_condition(lambda: holding.get('held'))
-        second = runner.submit(tid, 'Second question', client_msg_id='s2')
-        second_run = asyncio.ensure_future(runner.run_message(second))
+        still_writing = asyncio.Event()
+        engine.gates['ag_an'] = [still_writing]
+        first_run = asyncio.ensure_future(runner.run_replies(first))
+        await wait_for_condition(lambda: engine.calls)
+        threading.Thread(target=hold_the_lock, daemon=True).start()
+        await asyncio.to_thread(held.wait, 20)
+        still_writing.set()
+        live = next(iter(runner.room.replies._all.values()))
+        check('2 setup: the answer is in, its post is not', await wait_for_condition(lambda: live.answered))
+        second_sent = asyncio.create_task(asyncio.to_thread(runner.submit, tid, 'Second question', client_msg_id='s2'))
         await asyncio.sleep(0.05)
-        let_post.set()
-        await asyncio.gather(first_run, second_run)
+        letting_go.set()
+        second = await second_sent
+        await asyncio.gather(first_run, runner.run_replies(second))
         return first, second
 
     first, second = asyncio.run(answer_already_in())
@@ -217,7 +221,7 @@ def sealed_section():
     newest_prompt = engine.calls[-1]['prompt']
     check(
         '2 the newer turn only carries its own message',
-        'First question' not in newest_prompt.split('The team owner just wrote')[-1],
+        f"Tin #{second['message_id']} của chủ đang chờ" in newest_prompt,
         newest_prompt[-400:],
     )
 
@@ -228,63 +232,63 @@ def steer_section():
     runner, tm = env.runner, env.tm
     tid = env.team['team_id']
     words = 'Use English text on every image'
-    tag = 'team-abc-turn1'
+    note, waiting = [], []
+
+    async def step_reads_mid_way(req):
+        if req['role'] != 'work':
+            return
+        sid, tag = f"team:{tid}:{req['agent_key']}", req['turn_id']
+        check('3 the hook of Claude Code finds the step by its tag', steer_inbox.INBOX.has_tag(tag))
+        check('3 the tools of an API engine find it by the turn', steer_inbox.current_sid() == sid)
+        sent = runner.submit(tid, words, client_msg_id='t1')
+        waiting.append(sent['message_id'])
+        relayed = asyncio.create_task(runner.run_replies(sent))
+        env.relayed = relayed
+        await wait_for_condition(lambda: (tm.reply(tid, sent['message_id'], 'ag_an') or {})['reason'] == 'waiting_busy')
+        note.append(steer_inbox.INBOX.take_note_for_tag(tag))
+        steered = await wait_for_condition(
+            lambda: tm.reply(tid, sent['message_id'], 'ag_an')['reason'] == 'steered'
+        )
+        row = tm.reply(tid, sent['message_id'], 'ag_an')
+        check('3 the waiting reply says it was read mid-way', steered and row['status'] == 'running', row)
+        env.tag, env.sid = tag, sid
 
     async def message_during_step():
-        step_req = {}
-        with runner._steer_open(tid, 'ag_an', step_req):
-            check(
-                '3 the step gets its inbox key',
-                step_req.get('steer_sid') == runner.steer_sid(tid, 'ag_an'),
-            )
-            steer_inbox.INBOX.attach_tag(step_req['steer_sid'], tag)
-            check(
-                '3 the Claude Code hook finds the step by its tag', steer_inbox.INBOX.has_tag(tag)
-            )
-            sent = runner.submit(tid, words, client_msg_id='t1')
-            # While the step runs, the reply is queued and claimed: it is waiting on the member.
-            attempt = tm.claim_reply(tid, sent['message_id'], 'ag_an')
-            check(
-                '3 the message is handed to the running step',
-                runner._steer_into_step(tid, 'ag_an', sent['message_id'], words),
-            )
-            note = steer_inbox.INBOX.take_note_for_tag(tag)
-            check("3 the step reads the owner's own words", words in note, note)
-            await asyncio.sleep(0.05)
-            await runner.wait_background()
-            row = tm.reply(tid, sent['message_id'], 'ag_an')
-            check(
-                '3 the waiting reply says it was read mid-way',
-                row['status'] == 'running' and row['reason'] == 'steered',
-                row,
-            )
-            body = runner._reply_body(
-                tid, 'ag_an', sent['message_id'], [(sent['message_id'], 'Use English text')]
-            )
-            check('3 the reply after the step only confirms', 'You already read' in body, body)
-            tm.settle_reply(tid, sent['message_id'], 'ag_an', 'done', attempt=attempt)
-        check(
-            '3 the inbox closes with the step',
-            not steer_inbox.INBOX.running(step_req['steer_sid'])
-            and not steer_inbox.INBOX.has_tag(tag),
-        )
-        check(
-            '3 no step running: nothing is handed over',
-            not runner._steer_into_step(tid, 'ag_an', 999, 'x'),
-        )
+        env.engine.during = step_reads_mid_way
+        runner.submit(tid, 'Make five images', mentions=['ag_an'], as_job=True, client_msg_id='j1')
+        await runner.dispatch_once()
+        await env.relayed
 
     asyncio.run(message_during_step())
-
-    import claude_sdk_engine  # noqa: F401
+    check("3 the step reads the owner's own words", note and words in note[0], note)
+    after = [call for call in env.engine.calls if call['role'] != 'work']
+    confirm = team_prompts.REPLY_STEERED.format(mids=f'#{waiting[0]}')
+    check(
+        '3 the reply after the step only confirms',
+        len(after) == 1 and confirm in after[0]['prompt'],
+        [call['prompt'][-300:] for call in after],
+    )
+    check(
+        '3 the inbox closes with the step',
+        not steer_inbox.INBOX.running(env.sid) and not steer_inbox.INBOX.has_tag(env.tag),
+    )
 
     # The Claude engine file is held to its native form (test_plan_limits CANARY), so the team step
-    # turns the steer hook on per engine in main._team_engine_for, and the hook reads by tag.
-    main_source = main_family_source()
-    claude_source = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
+    # turns the steer hook on per engine, and the hook reads by tag.
+    engines = main._TEAM_API.room.kit.ports.engines
+    folder = str(STATE)
+    os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '0'  # building the engine object calls no model
+    step_engine = engines.build_tools(
+        'anthropic-cli', '', 'SYS', 'tu_steer', cwd=folder, brain=folder, steerable=True
+    ).engine
+    before_open = step_engine._steer_on()
+    token = steer_inbox.INBOX.open('team:t:a', tag='tu_steer')
     check(
-        '3 the team step switches the Claude steer hook on for its own engine only',
-        'engine._steer_on = lambda _t=tag: steer_inbox.INBOX.has_tag(_t)' in main_source,
+        '3 the team step switches the Claude steer hook on for its own engine, while its inbox is open',
+        before_open is False and step_engine._steer_on() is True,
     )
+    steer_inbox.INBOX.close('team:t:a', tag='tu_steer', token=token)
+    claude_source = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
     check(
         '3 the Claude steer hook reads the turn by its tag',
         'take_note_for_tag(self.tag)' in claude_source,
@@ -344,9 +348,8 @@ def approval_section(script):
     """5. An answered approval request stops ringing."""
     env = build_team('approval')
     runner, team = env.runner, env.team
-    sent, cleared = [], []
+    sent, cleared = [], env.cleared
     runner._notify_fn = lambda team_id, text, ref='': sent.append((team_id, text, ref))
-    runner.notice_done = cleared.append
     request = runner.approvals.create(
         team_id=team['team_id'],
         task_id='job1',
@@ -359,7 +362,7 @@ def approval_section(script):
     )
     approval_id = request['approval_id']
     runner._approval_card(team, 'job1', 'st1', None, request)
-    ref = TR.TeamRunner.approval_ref(approval_id)
+    ref = runner.approval_ref(approval_id)
     check('5 the approval notice is filed under its own key', sent and sent[-1][2] == ref, sent)
     check(
         '5 a Reply (Ask) on the card clears its notice',
@@ -376,11 +379,6 @@ def approval_section(script):
     runner.approvals.close_task('job1', 'cancelled', 'job ended', ('pending',))
     runner._refresh_card(team, runner.approvals.get(approval_id))
     check('5 a closed request clears its notice', cleared == [ref], cleared)
-    # Hosts whose notify takes no `ref` (older code, other tests) still receive the notice.
-    delivered = []
-    runner._notify_fn = lambda team_id, text: delivered.append(text)
-    runner._notify(team['team_id'], 'hello', ref='x')
-    check('5 a notify without ref still delivers', delivered == ['hello'], delivered)
 
     import inbox
 
@@ -394,11 +392,33 @@ def approval_section(script):
     )
     check('5 an empty key clears nothing', inbox.read_by_dedup('') == 0)
     check('5 the dashboard sends the card id with a Reply', 'approval_id: data.ap' in script)
-    main_source = main_family_source()
-    check(
-        "5 the host wires notify(ref) to the bell's dedup and clears it",
-        'dedup=str(ref or "")' in main_source and "'notice_done': '_team_notice_done'" in main_source,
-    )
+
+    # The host's own letter box, on the running server.
+    main._TEAM_API.deps.phone = None
+    brain = STATE / 'host-brain'
+    (brain / 'agents').mkdir(parents=True)
+    (brain / 'agents' / 'an.md').write_text('---\nname: An\nrole: Deputy\n---\nYou are An.\n', encoding='utf-8')
+    with TR.LiveHost(main, env.engine.engine_for) as host:
+        made = host.client.post(
+            '/teams', params={'brain': str(brain)}, json={'name': 'Host', 'members': ['an'], 'leader_slug': 'an'}
+        ).json()['team']
+        host_runner = host.api.runner()
+        card = host_runner.approvals.create(
+            team_id=made['team_id'], task_id='job9', step_id='st9', team_rev=1,
+            requested_by=made['leader_key'], kind='question', title='Swap 5 photos', action='Replace them',
+        )
+        host_runner._approval_card(made, 'job9', 'st9', None, card)
+
+        def letters():
+            return [one for one in inbox.danh_sach() if 'Swap 5 photos' in str(one)]
+
+        async def arrived():
+            return await wait_for_condition(letters)
+
+        host.run(arrived)
+        check('5 the host files the letter in the owner inbox, unread', [bool(x.get('read')) for x in letters()] == [False], letters())
+        host_runner.approval_answered(made['team_id'], card['approval_id'])
+        check('5 and takes it back once the card is answered', [bool(x.get('read')) for x in letters()] == [True], letters())
 
 
 merge_section()

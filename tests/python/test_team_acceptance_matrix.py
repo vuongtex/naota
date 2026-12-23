@@ -43,7 +43,7 @@ MATRIX = [
         ),
         'team_store, agent_judge (ngữ cảnh), agent_lessons (L)',
         [
-            ('test_team_t1_goal_host.py', ['H7 đổi tag: thành viên, vai, trạng thái']),
+            ('test_team_manage.py', ['def test_update_rules', 'def test_members_join_leave_return']),
             (
                 'test_agent_judge_scope.py',
                 [
@@ -87,12 +87,9 @@ MATRIX = [
             'Trưởng nhóm chia việc, thành viên góp ý, người làm sửa đúng bản đang xét; chủ chốt hay chặn thì nhóm '
             'chờ đúng chỗ'
         ),
-        'team_runner (bước, bản), agent_peer_feedback (L)',
+        'team_jobs (bước, bản), agent_peer_feedback (L)',
         [
-            (
-                'test_team_t1_review.py',
-                ['R7 kế hoạch: yêu cầu mới KHÔNG bị chốt bằng kết quả bản cũ'],
-            ),
+            ('test_team_jobs.py', ['def test_vt41_amend', 'def test_vt52_closing_loses_to_a_change_elsewhere']),
             ('test_team_queue.py', ['TC18 bị chặn: rời chỗ chạy']),
             (
                 'test_team_peer_feedback.py',
@@ -249,15 +246,9 @@ MATRIX = [
             'A đang làm việc ưu tiên, B và C chờ: chạy theo thứ tự A, C, B; không cắt ngang A; hai lần đánh thức '
             'không vượt trần chung'
         ),
-        'task_store (team_prio), team_runner._claim_batch',
+        'task_store (team_prio), team_jobs.claim_ready',
         [
-            (
-                'test_team_t1_goal.py',
-                [
-                    'G2 thứ tự engine của nhóm: A, C, B',
-                    'G2 kick thứ hai lúc A chạy không mở thêm việc',
-                ],
-            )
+            ('test_team_jobs.py', ['def test_vt40_priority', 'def test_vt15_limits_set_by_the_server_owner'])
         ],
         None,
         None,
@@ -266,10 +257,10 @@ MATRIX = [
         '12',
         'T1',
         'Sửa yêu cầu, bớt thành viên, đổi trưởng nhóm, rút quyền, huỷ ở mọi mép; bản cũ không được chốt đè bản mới',
-        'team_runner (accept_lock, authority_pin)',
+        'team_turn, team_jobs, team_service (chung một khoá)',
         [
-            ('test_team_t1_goal.py', ['G1a thu hồi rồi cấp lại giữa lượt']),
-            ('test_team_t1_review.py', ['R3 bỏ thành viên trong khoá chấp nhận']),
+            ('test_team_turn.py', ['def test_lt8_authority_is_the_row_at_admission', 'def test_lt61_owner_change_waits_for_the_commit']),
+            ('test_team_jobs.py', ['def test_vt50_people_leaving']),
             ('test_team_authority.py', ['TC34 thu hồi giữa lượt']),
             ('test_team_t4_ops.py', ['tin không @ do trưởng nhóm MỚI trả lời']),
         ],
@@ -296,10 +287,7 @@ MATRIX = [
                 'test_feedback_projector.py',
                 ['lỗi kho resonance: project không ném, reaction vẫn lưu, dòng giữ pending'],
             ),
-            (
-                'test_team_t1_review.py',
-                ['R4 phục hồi sau restart: lượt chưa tới mốc hoàn đúng một lần'],
-            ),
+            ('test_team_turn.py', ['def test_old_store_is_opened_and_cleaned', 'def test_lt3_lt4_refunds_and_the_server_ledger']),
         ],
         None,
         None,
@@ -600,15 +588,9 @@ MATRIX = [
         'T4.a',
         'T4',
         'Lịch sử dài: nhóm 5.000 tin vẫn giữ yêu cầu, quyết định, nguồn góp và phản hồi; số lần đọc kho có trần',
-        'team_long_memory, team_runner._older_summary',
+        'team_context',
         [
-            (
-                'test_team_t4_long_history.py',
-                [
-                    'số lần đọc kho mỗi lượt KHÔNG tăng theo độ dài lịch sử',
-                    'nhóm 5.000 tin: còn nguồn đóng góp của kết quả gần nhất',
-                ],
-            )
+            ('test_team_turn.py', ['def test_lt48_reads_do_not_grow', 'def test_lt40_to_lt46_the_prompt'])
         ],
         None,
         None,

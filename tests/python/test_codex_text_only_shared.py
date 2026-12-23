@@ -5,7 +5,7 @@
 An Auto goal whose background engine was ChatGPT (Codex) never ran: `resonance.pick_text_only_link`
 rejected every engine with native tools, and `aux_engine.strip_tools` only cleared Codex's MCP, so
 Codex still had its shell. The group turn already had a tested text-only recipe for Codex
-(team_engine). That recipe now lives in `claude_cli` and is shared: `strip_tools` applies it, and
+(now team_engines). That recipe now lives in `claude_cli` and is shared: `strip_tools` applies it, and
 the Resonance gate accepts a Codex link only while `codex_is_text_only` holds.
 """
 
@@ -14,7 +14,7 @@ import copy, os, tempfile, types  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-text-only-'))
 
-import aux_engine, claude_cli, resonance as R, team_engine  # noqa: E401,E402
+import aux_engine, claude_cli, resonance as R, team_engines  # noqa: E401,E402
 from claude_cli import CodexCLI, codex_is_text_only, codex_text_only  # noqa: E402
 
 fails: list[str] = []
@@ -107,11 +107,21 @@ for description, loosen in LOOSENINGS:
     check(f'check refuses: {description}', not codex_is_text_only(loosened))
 check('check refuses a Codex never put in text-only mode', not codex_is_text_only(tooled_codex()))
 
-# 3. A single recipe: the group turn uses the same function and the same list.
+# 3. A single recipe: the engine a text-only group turn gets holds exactly what the recipe sets.
+really_available = aux_engine.availability
+aux_engine.availability = lambda spec, settings=None: (True, '')
+try:
+    shut_in = types.SimpleNamespace(cwd=tempfile.mkdtemp(prefix='cx-team-'), system_prompt='x')
+    group_turn, locked = team_engines.text_engine('openai-oauth', 'gpt-5.5', shut_in, 'team', {})
+finally:
+    aux_engine.availability = really_available
+recipe_alone = codex_text_only(CodexCLI(cwd=shut_in.cwd, tag='team', model='gpt-5.5'))
 check(
-    'team_engine uses the shared recipe',
-    team_engine.codex_text_only is codex_text_only
-    and team_engine.CODEX_OFF_FEATURES == claude_cli.CODEX_TEXT_ONLY_OFF_FEATURES,
+    'a text-only group turn uses the shared recipe',
+    locked is True
+    and codex_is_text_only(group_turn)
+    and group_turn.extra_config == recipe_alone.extra_config,
+    group_turn.extra_config,
 )
 
 # 4. strip_tools (judge, reply policy, Auto goal...) now makes Codex text-only, not just MCP-free.

@@ -172,7 +172,7 @@
 	//              [{ name, path, uid, busy, err }] for an upload (`path` is the staged path /upload returned, empty
 	//              while it uploads or when it failed).
 	// state.links: ["https://..."]
-	const DOCS_MAX = 10; // files, and links: the most the server takes at creation (team_api.CREATE_DOCS_MAX)
+	const DOCS_MAX = 10; // files, and links: the most the server takes at creation (team_desk_links.DOCUMENTS_MAX)
 
 	const docsBusy = (state) => listOf(state.docs).some((doc) => doc.busy);
 

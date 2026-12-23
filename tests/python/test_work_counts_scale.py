@@ -29,7 +29,8 @@ os.environ['BRAINS_DIR'] = str(Path(STATE) / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs, sessions as sessions_mod, task_store as TS, team_store  # noqa: E402
+import agent_jobs, sessions as sessions_mod, task_store as TS  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failures = []
 

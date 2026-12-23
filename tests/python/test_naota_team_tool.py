@@ -2,8 +2,8 @@
 
     python tests/run.py naota_team_tool
 
-Dùng host thật (`main`, `team_api.current()`). Không có tin nào gửi vào nhóm, nên không lượt nhóm nào
-được mở và không model nào bị gọi: nếu có, `engine_for` bên dưới sẽ báo lỗi ngay.
+Dùng host thật (`main.app` đang chạy, `team_api.current()`). Không có tin nào gửi vào nhóm, nên không lượt nhóm
+nào được mở và không model nào bị gọi: nếu có, `_forbid_turn` bên dưới sẽ ghi lại và ca cuối báo lỗi.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -29,7 +29,7 @@ HOME = new_brain('home', ('lan', 'minh', 'hoa'))
 OTHER = new_brain('other')
 
 import main, mcp_hub, team_api  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import _team_harness as TR  # noqa: E402
 
 bad = []
 
@@ -44,18 +44,17 @@ async def _swallow(_packet):
     return None
 
 
-def _drop_job(job):
-    if asyncio.iscoroutine(job):
-        job.close()
+turns_opened = []
 
 
 def _forbid_turn(team, key, role):
+    turns_opened.append((key, role))
     raise AssertionError('naota_team mở một lượt nhóm, việc này không được xảy ra')
 
 
 main._CHAT_RUNTIME.publish = _swallow
-main._TEAM_API.deps.spawn = _drop_job
-main._TEAM_API.deps.engine_for = _forbid_turn
+host = TR.LiveHost(main, _forbid_turn)
+host.__enter__()
 
 # Nạp plugin như host làm, rồi lấy ra đúng cái handler nó đăng ký.
 registered = []
@@ -65,40 +64,43 @@ def make_ctx(root):
     return SimpleNamespace(
         vault_root=root,
         slug='naota-team',
-        register_tool=lambda *a, **kw: registered.append((a, kw)),
+        register_tool=lambda **kw: registered.append(kw),
         register_hook=lambda *a, **kw: None,
     )
 
 
-plugin_file = ROOT / 'system' / 'plugins' / 'naota-team' / 'plugin.py'
+plugin_file = ROOT / 'system' / 'plugins' / 'naota-team' / '__init__.py'
 runpy.run_path(str(plugin_file), run_name='naota_team_plugin')['register'](make_ctx(str(HOME)))
-pos, named = registered[0] if registered else ((None, None, None), {})
+spec = registered[0] if registered else {}
 check(
     'plugin chỉ đăng ký một tool tên naota_team, cấp quyền safe',
-    len(registered) == 1 and pos[0] == 'naota_team' and named.get('min_mode') == 'safe',
+    len(registered) == 1 and spec.get('name') == 'naota_team' and spec.get('min_mode') == 'safe',
     registered,
 )
-handler = pos[2]
+handler = spec['handler']
 check('naota_team nằm trong nhóm tool riêng của chủ', 'naota_team' in mcp_hub.OWNER_ONLY_TOOLS)
-check('host đã gắn TeamOps cho team_api.current()', isinstance(team_api.current(), team_api.TeamOps))
 
 
 def tool(root=HOME, **args):
     where = str(root) if root else ''
-    return asyncio.run(handler(args, make_ctx(where)))
+    return host.run(handler, args, make_ctx(where))
 
 
-ops = team_api.current()
-store = ops.api.teams
+check('host đã gắn tool vào phần team của máy chủ', not tool(op='list_agents').startswith('ERROR'))
+store = team_api.current().teams
 
 
 def home_teams():
     return store().list_teams(main._brain_key(str(HOME)))
 
 
+def leader_slug(team_id):
+    leader = store().get(team_id)['leader_key']
+    return next((m['slug_at_join'] for m in store().members(team_id) if m['agent_key'] == leader), None)
+
+
 def leader_is(team_id, slug):
-    team = store().get(team_id)
-    return team['leader_key'] == ops.member_key(team, slug)
+    return leader_slug(team_id) == slug
 
 
 def agent_text(slug):
@@ -131,7 +133,7 @@ said = tool(
         {'name': 'Người tóm tắt', 'role': 'Tóm tắt sau thảo luận', 'model': 'haiku'},
     ],
 )
-check('create trả lời đã tạo nhóm và nêu trợ lý mới', said.startswith('Đã tạo nhóm') and 'nguoi-phan-bien' in said, said)
+check('create trả lời đã tạo nhóm và nêu trợ lý mới', said.startswith('Đã lập team') and 'nguoi-phan-bien' in said, said)
 critic, summer = agent_text('nguoi-phan-bien'), agent_text('nguoi-tom-tat')
 check(
     'file trợ lý mới mang model và provider như đã xin',
@@ -146,7 +148,7 @@ check(
     'brain có một nhóm, ba người, Lan cầm trịch',
     len(listed) == 1
     and len(store().members(first['team_id'])) == 3
-    and first['leader_key'] == ops.member_key(first, 'lan'),
+    and leader_is(first['team_id'], 'lan'),
     listed,
 )
 team_id = first.get('team_id')
@@ -161,11 +163,11 @@ check(
 
 # -- tìm và đổi nhóm --
 check('get tìm được nhóm bằng tên, không phân biệt hoa thường', 'Phòng thử 3 AI' in tool(op='get', team='phòng thử 3 ai'))
-check('list hiện model riêng của thành viên', '[sonnet]' in tool(op='list'))
+check('list hiện model riêng của thành viên', 'model sonnet' in tool(op='list'))
 check('brain khác không lấy được nhóm này', tool(root=OTHER, op='get', team=team_id).startswith('ERROR'))
 
 said = tool(op='update', team=team_id, name='Phòng thử')
-check('update đổi được tên nhóm', 'Phòng thử |' in said and store().get(team_id)['name'] == 'Phòng thử', said)
+check('update đổi được tên nhóm', '"Phòng thử"' in said and store().get(team_id)['name'] == 'Phòng thử', said)
 said = tool(op='add_member', team=team_id, slug='hoa')
 check('add_member đưa Hoa vào, nhóm thành bốn người', 'hoa' in said and len(store().members(team_id)) == 4, said)
 said = tool(op='remove_member', team=team_id, member='hoa')
@@ -234,8 +236,8 @@ check(
 )
 check('xoá nhóm không xoá file trợ lý', (HOME / 'agents' / 'nguoi-phan-bien.md').is_file())
 
-# -- trang Nhóm đi qua cùng TeamOps --
-web = TestClient(main.app, base_url='http://127.0.0.1:8080')
+# -- trang Nhóm đi qua cùng phần quản lý team --
+web = host.client
 q = {'brain': str(HOME)}
 made = web.post('/teams', params=q, json={'name': 'Nhóm route', 'members': ['lan', 'minh'], 'leader_slug': 'lan'}).json()
 route_id = made['team']['team_id']
@@ -299,4 +301,7 @@ owner_sees, bot_sees = asyncio.run(through_hub())
 check('hub: phiên của chủ tìm được naota_team', owner_sees)
 check('hub: bot chăm khách KHÔNG thấy naota_team', not bot_sees)
 
+host.idle()
+check('không lượt nhóm nào được mở', turns_opened == [], turns_opened)
+host.__exit__(None, None, None)
 raise SystemExit(1 if bad else 0)

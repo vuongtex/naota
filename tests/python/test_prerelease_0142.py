@@ -14,8 +14,10 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-prerelease-0142-')
 WORK = Path(tempfile.mkdtemp(prefix='naota-prerelease-0142-w-'))
 
-import agent_jobs, resonance_store as RS, sessions, task_store, team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import agent_jobs, resonance_store as RS, sessions, task_store  # noqa: E402
+import _team_harness as TR  # noqa: E402
+import _team_harness as team_store  # noqa: E402
+import team_engine, team_turn  # noqa: E401,E402
 
 failures = []
 
@@ -121,14 +123,13 @@ check(
 # Mặc định không có trần nào (0 là không giới hạn); biến môi trường vẫn đặt được trần.
 check(
     'mặc định cả lượt chat lẫn bước việc nhóm đều không có trần (0)',
-    TR.TURN_TIMEOUT_S == 0.0 and TR.STEP_TIMEOUT_S == 0.0,
+    team_engine.timeout_s(True) is None and team_engine.timeout_s(False) is None,
 )
 os.environ['NAOTA_TEAM_TURN_TIMEOUT'] = '10'
 os.environ['NAOTA_TEAM_STEP_TIMEOUT'] = '5000'
 check(
     'trần đặt qua biến môi trường vẫn giữ mức sàn',
-    TR._team_cap('NAOTA_TEAM_TURN_TIMEOUT', 30.0) == 30.0
-    and TR._team_cap('NAOTA_TEAM_STEP_TIMEOUT', 60.0) == 5000.0,
+    team_engine.timeout_s(True) == 30 and team_engine.timeout_s(False) == 5000,
 )
 for variable in ('NAOTA_TEAM_TURN_TIMEOUT', 'NAOTA_TEAM_STEP_TIMEOUT'):
     os.environ.pop(variable)
@@ -148,41 +149,35 @@ def slow_engine(team, agent_key, role):
     """An engine that takes 0.6 s: longer than the chat cap below, well under the step cap."""
 
     async def answer(request):
-        await request['engine_started']()
         await asyncio.sleep(0.6)
         return {'text': 'xong'}
 
-    answer.marks_engine = True
     return 'anthropic-cli', 'haiku', answer
 
 
+jobs = task_store.TaskStore(team_dir / 'kanban.sqlite3')
 runner = TR.TeamRunner(
     teams=teams,
-    tasks=task_store.TaskStore(team_dir / 'kanban.sqlite3'),
+    tasks=jobs,
     sessions=team_chats,
     engine_for=slow_engine,
     agent_info=lambda root, key: {'slug': 'a', 'name': 'A', 'system': 'S'},
     publish=lambda event: None,
 )
-runner.turn_timeout = 0.2
-runner.step_timeout = 5
-
-
-def take_turn(kind, text):
-    return asyncio.run(runner._turn(teams.get(team_id), 'ag_a', kind, text))
-
-
-reply = take_turn('leader_reply', 'chào')
+team_turn.timeout_s = lambda replying: 0.2 if replying else 5
+[reply] = asyncio.run(runner.run_replies(runner.submit(team_id, 'chào', client_msg_id='c1')))
 check(
     'lượt trả lời chat bị trần ngắn cắt và báo lỗi timeout',
-    reply.get('status') == 'error' and reply.get('reason') == 'timeout',
+    reply['status'] == 'error' and reply['reason'] == 'timeout',
     reply,
 )
-step = take_turn('work', 'làm việc')
+sent = runner.submit(team_id, 'làm việc', mentions=['ag_a'], as_job=True, client_msg_id='c2')
+asyncio.run(runner.dispatch_once())
+job = jobs.get_task(sent['task_id'])
 check(
     'bước việc nhóm theo trần riêng nên không bị trần chat cắt',
-    step.get('status') != 'error' or step.get('reason') != 'timeout',
-    step,
+    job['status'] == 'done' and job['result'] == 'xong',
+    job,
 )
 
 print()

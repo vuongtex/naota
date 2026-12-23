@@ -29,8 +29,8 @@ import improvement_activation
 import improvement_api
 import resonance_store
 import skill_router
-import team_engine
-import team_runner
+import team_engines
+from team_engine import Reader
 from team_host import MainNames
 
 host = MainNames()
@@ -128,20 +128,35 @@ def read_team(root, team_id):
 
 
 def team_contract(root, team_id, task_id):
-    """Hash of the named job's acceptance criteria (team_acceptance): the contract both arms of a
+    """Hash of the named job's acceptance criteria: the contract both arms of a
     trial are judged on."""
-    import team_acceptance
-    criteria = team_acceptance.AcceptanceStore(host._TEAM_API.teams().path).get(task_id)
+    criteria = host._TEAM_API.acceptance.contract_of(task_id)
     if not criteria or criteria.get('team_id') != team_id:
         raise PermissionError('team_task_unavailable')
     return _improvement_store()._hash({field: criteria.get(field) for field in CONTRACT_FIELDS})
 
 
 def engine_spec(model, provider, settings):
-    """The engine `_team_engine_for` would pick for this model, falling back to the main one."""
-    return team_engine.choose_spec(
-        model, provider, host._effective_main(settings), host._agent_model_provider,
-        lambda candidate: aux_engine.availability(candidate, settings))
+    """The engine a text turn of the team would pick for this model, falling back to the main one."""
+    note, main = '', host._effective_main(settings)
+    if model:
+        card = host._agent_model_provider(model, provider or '')
+        own = {'provider': card, 'model': model, 'source': 'agent', 'note': ''}
+        ready, why = (aux_engine.availability(own, settings) if team_engines.text_only_supported(card)
+                      else (False, 'chưa chạy được lượt nhóm chỉ chữ (còn công cụ native không tắt riêng được)'))
+        if ready:
+            return own
+        note = (f"Model riêng của trợ lý ({card}) chưa dùng được: {str(why or '').strip().rstrip('.')}. "
+                'Lượt này chạy bằng model chính.')
+    return {'provider': main.get('provider') or aux_engine.CLAUDE, 'model': main.get('model') or '',
+            'source': 'main', 'note': note}
+
+
+def text_only_engine(spec, sandbox, tag, settings):
+    engine, locked = team_engines.text_engine(spec['provider'], spec.get('model') or '', sandbox, tag, settings)
+    if not locked:
+        raise team_engines.EngineUnavailable('engine Claude không có cổng chặn công cụ')
+    return engine
 
 
 def main_spec(settings):
@@ -194,16 +209,18 @@ def text_call(system, prompt, tag, spec=None):
     settings = _settings()
     sandbox = host._reply_policy_sandbox_engine(system, tag, cwd_name='improvement_loop_cwd',
                                                 bare=False)
-    engine = team_engine.build(spec or main_spec(settings), sandbox, tag, settings)
+    engine = text_only_engine(spec or main_spec(settings), sandbox, tag, settings)
     effort = (settings.get('model') or {}).get('reasoning') or host.AGENT_REASONING_DEFAULT
     question = host._team_reasoning(engine, effort, prompt)
 
     async def answer():
-        collected = team_runner.TextOnlyOutcome()
+        collected = Reader()
         async for event in engine.query(question):
-            collected.note(event)
-        result = collected.result()
-        return str(result.get('text')) if isinstance(result, dict) else str(result or '')
+            collected.feed(event)
+        result = collected.answer()[0]
+        if not result.ok or collected.tools:
+            raise RuntimeError(result.error or result.kind or 'engine gọi công cụ trong lượt chỉ chữ')
+        return result.text
 
     async def within_limit():
         try:
@@ -220,9 +237,9 @@ def probe(spec, tag, settings):
     """Build (and drop) a text-only engine, so one that cannot run fails before any run starts."""
     sandbox = host._reply_policy_sandbox_engine('probe', tag, cwd_name='improvement_loop_cwd')
     try:
-        team_engine.build(spec, sandbox, tag, settings)
-    except team_engine.TeamEngineUnavailable as refusal:
-        raise PermissionError(f'engine_unavailable: {refusal.reason}') from None
+        text_only_engine(spec, sandbox, tag, settings)
+    except team_engines.EngineUnavailable as refusal:
+        raise PermissionError(f'engine_unavailable: {refusal}') from None
 
 
 def loop_engines(root):
@@ -291,7 +308,7 @@ def _background_model(settings):
     """The background model the Models page sets for "tự học", when it is available and can
     answer text-only; None otherwise."""
     spec = aux_engine.read_spec(settings, tag='auto-learning')
-    if not team_engine.text_only_supported(spec.get('provider')):
+    if not team_engines.text_only_supported(spec.get('provider')):
         return None
     if not aux_engine.availability(spec, settings)[0]:
         return None
@@ -304,7 +321,7 @@ def learning_spec():
     has no text-only path (Grok Build, Antigravity) the background model set for "tự học" is used,
     so nobody has to change a setting."""
     settings = _settings()
-    if team_engine.text_only_supported(host._effective_main(settings).get('provider')):
+    if team_engines.text_only_supported(host._effective_main(settings).get('provider')):
         return None
     return _background_model(settings)
 

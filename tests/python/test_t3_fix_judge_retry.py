@@ -65,6 +65,11 @@ def retry_run(w, mid, key):
     return out[0]
 
 
+def retried_as_volunteer(result, key):
+    live = (result or {}).get('live')
+    return bool(live) and (live.kind, live.agent_key) == ('volunteer', key)
+
+
 def calls_since(w, start, slug):
     return [c for c in w.eng.calls[start:] if c['agent'] == w.k(slug)]
 
@@ -101,7 +106,7 @@ result = retry_run(w, mid, minh)
 roles = [c['role'] for c in calls_since(w, start, 'minh')]
 check(
     'Thử lại tin của chủ: giữ vai tự lên tiếng (volunteers), không thành lời gọi trực tiếp',
-    result and result.get('volunteers') == [minh],
+    retried_as_volunteer(result, minh),
     result,
 )
 check(
@@ -160,7 +165,7 @@ except Exception as exc:  # noqa: BLE001
     error2 = exc
 check(
     "Thử lại trên tin của agent: không ném 'không tìm thấy tin của chủ nhóm', giữ vai tự lên tiếng",
-    error2 is None and result2 and result2.get('volunteers') == [w2.k('hoa')],
+    error2 is None and retried_as_volunteer(result2, w2.k('hoa')),
     (result2, error2),
 )
 state = w2.js.get_decision(rel_id)

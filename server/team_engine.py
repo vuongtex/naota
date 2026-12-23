@@ -1,202 +1,363 @@
-"""The engine for one team chat turn: the INTERACTIVE CHAT and HAND-OFF contract, kept apart from
-the Resonance contract.
+"""Picking a model for an assistant, running it once, and reading what comes back.
 
-Team turns used to build their engine with `main._resonance_engine`, which is the Resonance
-contract: the BACKGROUND model, accepting only the two text-only mechanisms that were verified
-(the `can_use_tool` gate for Claude, `no_tools` for API engines). On a machine whose background
-model was Codex (ChatGPT plan), `resonance.pick_text_only_link` refused before any model call, the
-runner counted that as an engine build failure, and the caller dropped the failed result. The team
-went silent without a single line of explanation.
+Used by team turns, and by the other units that need a text-only answer (the judge,
+an assistant looking around or reviewing itself) without a team turn.
+"""
 
-The contract here:
-- Model: the assistant's own (`model` + `model_provider` in its agent file). With none set, or a
-  provider that cannot run yet (missing key, CLI not installed), the turn uses the MAIN model from
-  the Models page. Never the background model, never a third provider, no fallback chain: when the
-  chosen provider cannot run text only, the turn shows the reason in the chat and the owner changes
-  the assistant's model or presses Retry.
-- Permissions: the team turn's existing limits stay (ruling R3): text only, an empty folder, no MCP,
-  no hub. Any tool event that leaks out still fails the turn (`team_runner.TextOnlyOutcome`); no
-  escalation, no Auto. The exception is the Work and Help turns of a team job
-  (`team_runner.TOOL_ROLES`), which run WITH tools like a private chat (`build_tools`). Chat,
-  planning, summary, sweep and learning turns stay text only.
+import asyncio
+import shutil
+import tempfile
+import time
+from collections import deque
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass, field
+from typing import Any
 
-How each provider is kept text only:
-- `anthropic-cli`: the caller's sandboxed Claude engine (`allowed_tools` matching no tool, no MCP).
-- `openai-oauth` (Codex): no `-p` profile (that is where the hub lives), `mcp_servers={}`, the
-  native tools turned off with `features.*` flags, and ALWAYS `--sandbox read-only`, even when the
-  machine sets `NAOTA_CODEX_SANDBOX=off`. A text-only turn runs no command, so a broken sandbox in
-  Docker does not spoil the answer, and the tool that remains (`apply_patch`) is refused by Codex's
-  policy layer ("writing is blocked by read-only sandbox"). Verified with Codex 0.153.4 against a
-  fake Responses server: the tool list sent to the model held only `request_user_input` and
-  `apply_patch`, and an `apply_patch` writing outside the folder was refused.
-- API engines: `no_tools` (the hub is never asked, the model is offered no tool).
-- Grok Build and Antigravity: no verified text-only mechanism yet (Grok keeps native read tools,
-  `agy` reads MCP from the machine's shared file). The turn reports a clear error instead of
-  running on some other provider."""
+from team_kit import env_number
 
-from __future__ import annotations
-
-from typing import Any, Callable, Optional
-
-import aux_engine
-
-# The Codex text-only recipe lives in claude_cli and is shared by team turns,
-# `aux_engine.strip_tools` and a goal's Auto turns. These two names stay for older callers.
-from claude_cli import CODEX_TEXT_ONLY_OFF_FEATURES as CODEX_OFF_FEATURES  # noqa: F401
-from claude_cli import codex_text_only
-
-CLAUDE = aux_engine.CLAUDE
-CODEX = aux_engine.CODEX
-
-_NOT_READY = 'provider chưa sẵn sàng'
+SUBSCRIPTIONS = frozenset(("antigravity-cli", "anthropic-cli", "grok-cli", "openai-oauth"))
+NO_TEXT_ONLY = frozenset(("antigravity-cli", "grok-cli"))
 
 
-class TeamEngineUnavailable(RuntimeError):
-    """No text-only engine can be built for the chosen provider; `reason` is for the owner."""
-
-    def __init__(self, reason: str, provider: str = ''):
-        super().__init__(reason)
-        self.reason, self.provider = reason, provider
+def slot_limits():
+    return {"cli": env_number("NAOTA_TEAM_CLI_SLOTS", 3, 1, 64), "api": env_number("NAOTA_TEAM_API_SLOTS", 6, 1, 64),
+            "tools": env_number("NAOTA_TEAM_TOOL_SLOTS", 3, 1, 64)}
 
 
-def _provider_of(spec) -> str:
-    return str(spec.get('provider') or CLAUDE)
+def timeout_s(replying):
+    name, least = ("NAOTA_TEAM_TURN_TIMEOUT", 30) if replying else ("NAOTA_TEAM_STEP_TIMEOUT", 60)
+    value = env_number(name, 0, 0, 10 ** 9)
+    return max(least, value) if value > 0 else None
 
 
-def _model_of(spec) -> str:
-    return str(spec.get('model') or '')
+class SlotGate:
+    """First come, first served places per key."""
 
+    def __init__(self):
+        self._used, self._queues = {}, {}
 
-def _is_api(provider) -> bool:
-    return provider in aux_engine.API_PROVIDERS
-
-
-def text_only_supported(provider: str) -> bool:
-    """Claude (gate), Codex (flags plus read-only sandbox) and API engines run text only."""
-    name = str(provider or '')
-    return name in {CLAUDE, CODEX} or _is_api(name)
-
-
-def tools_supported(provider: str) -> bool:
-    """Every provider with a background builder can run a Work/Help turn WITH tools."""
-    name = str(provider or '')
-    with_builder = {CLAUDE, CODEX, aux_engine.GROK_CLI, aux_engine.ANTIGRAVITY}
-    return name in with_builder or _is_api(name)
-
-
-def choose_spec(
-    agent_model: str,
-    agent_provider: str,
-    main: dict,
-    resolve: Callable[[str, str], str],
-    available: Callable[[dict], tuple],
-    tools: bool = False,
-) -> dict:
-    """The {provider, model, source, note} a team turn of one assistant runs on."""
-    # `resolve(model, provider)` is the agent provider rule (main._agent_model_provider) and
-    # `available(spec)` returns (ok, reason). When the assistant's own model cannot run, the main
-    # model is used and `note` says why (shown on the message). `tools=True` asks for a Work/Help
-    # turn with tools, where Grok Build and Antigravity also qualify.
-    note = ''
-    own = str(agent_model or '').strip()
-    if own:
-        provider = resolve(own, str(agent_provider or ''))
-        candidate = {'provider': provider, 'model': own, 'source': 'agent', 'note': ''}
-        fits = tools_supported if tools else text_only_supported
-        if fits(provider):
-            usable, reason = available(candidate)
+    @asynccontextmanager
+    async def hold(self, key, limit):
+        queue = self._queues.setdefault(key, deque())
+        if queue or self._used.get(key, 0) >= limit:
+            ticket = asyncio.get_running_loop().create_future()
+            queue.append(ticket)
+            try:
+                await ticket
+            except asyncio.CancelledError:
+                if ticket.done() and not ticket.cancelled():
+                    self._leave(key)  # the place was handed over just before the cut
+                raise
         else:
-            # Grok Build, Antigravity: no verified text-only mechanism. Run on the main model and
-            # SAY so on the message, rather than silently switching or failing every message.
-            usable = False
-            reason = 'chưa chạy được lượt nhóm chỉ chữ (còn công cụ native không tắt riêng được)'
-        if usable:
-            return candidate
-        why = str(reason or '').strip().rstrip('.')
-        note = (
-            f'Model riêng của trợ lý ({provider}) chưa dùng được: {why}. '
-            'Lượt này chạy bằng model chính.'
-        )
-    fallback = dict(main or {})
-    return {
-        'provider': str(fallback.get('provider') or CLAUDE),
-        'model': str(fallback.get('model') or ''),
-        'source': 'main',
-        'note': note,
-    }
+            self._used[key] = self._used.get(key, 0) + 1
+        try:
+            yield
+        finally:
+            self._leave(key)
+
+    def _leave(self, key):
+        queue = self._queues[key]
+        while queue:
+            ticket = queue.popleft()
+            if not ticket.done():
+                ticket.set_result(None)  # the place passes on, so the count stays
+                return
+        self._used[key] -= 1
 
 
-def _require_ready(provider: str, model: str, settings) -> None:
-    ready, reason = aux_engine.availability({'provider': provider, 'model': model}, settings)
-    if not ready:
-        raise TeamEngineUnavailable(str(reason or _NOT_READY), provider)
+@dataclass
+class Choice:
+    provider: str
+    model: str
+    effort: str = ""
+    notes: list = field(default_factory=list)
 
 
-def build(spec: dict, base: Any, tag: str, settings: Optional[dict] = None) -> Any:
-    """A text-only engine for `spec`, or TeamEngineUnavailable when none can be built."""
-    # `base` is the sandboxed Claude engine (empty folder, no MCP, a gate refusing every tool) the
-    # caller built with the assistant's system prompt.
-    provider, model = _provider_of(spec), _model_of(spec)
-    if provider == CLAUDE:
-        if not getattr(base, 'allowed_tools', None):
-            raise TeamEngineUnavailable('engine Claude không có cổng chặn công cụ', provider)
-        base.model = model or None
-        return base
-    _require_ready(provider, model, settings)
-    prompt = getattr(base, 'system_prompt', None)
-    if provider == CODEX:
-        from claude_cli import CodexCLI
-
-        cli = CodexCLI(
-            cwd=getattr(base, 'cwd', None), tag=tag, model=model or None, instructions=prompt
-        )
-        return codex_text_only(cli)
-    if _is_api(provider):
-        engine = aux_engine._ApiAuxEngine(
-            provider=provider,
-            model=model,
-            system_prompt=prompt,
-            vault_root=None,
-            mode='suggest',
-            tag=tag,
-        )
-        engine.no_tools = True
-        return engine
-    message = (
-        f'{provider} chưa chạy được lượt nhóm chỉ chữ (còn công cụ native không tắt riêng cho '
-        'lượt này được). Đổi model của trợ lý ở trang Cộng sự sang Claude, ChatGPT (Codex) hay '
-        'một model API'
-    )
-    raise TeamEngineUnavailable(message, provider)
+@dataclass
+class Answer:
+    ok: bool = False
+    text: str = ""
+    kind: str = ""
+    error: str = ""
+    touched: bool = False
+    provider: str = ""
+    model: str = ""
+    tools: Any = 0
+    tokens_in: Any = None
+    tokens_out: Any = None
+    cost_usd: Any = None
+    limit: Any = None
+    race: bool = False
+    cut: bool = False
+    notes: list = field(default_factory=list)
 
 
-def build_tools(
-    spec: dict,
-    base: Any,
-    tag: str,
-    settings: Optional[dict] = None,
-    mode: str = 'full',
-    codex_profile: Optional[Callable[[], Any]] = None,
-) -> Any:
-    """An engine WITH tools for the Work/Help turn of a team job."""
-    # `base` is the Claude engine the caller built as for a private chat: cwd is the team's work
-    # folder (or the brain), the MCP hub is attached at level `mode`, `naota_vault` is the brain.
-    # Other providers go through the background builders (`aux_engine._build_*`), so permissions
-    # follow one path: the hub gates by level, as do Codex's sandbox and Grok's deny flags. Like a
-    # full background job there is no fallback chain: a provider that cannot run says so clearly.
-    provider, model = _provider_of(spec), _model_of(spec)
-    if provider == CLAUDE:
-        base.model = model or None
-        return base
-    _require_ready(provider, model, settings)
-    target = {'provider': provider, 'model': model}
-    if provider == CODEX:
-        return aux_engine._build_codex(target, base, mode, tag, codex_profile)
-    builders = {
-        aux_engine.GROK_CLI: aux_engine._build_grok,
-        aux_engine.ANTIGRAVITY: aux_engine._build_antigravity,
-    }
-    builder = builders.get(provider) or (aux_engine._build_api if _is_api(provider) else None)
-    if builder is None:
-        raise TeamEngineUnavailable(f'{provider} chưa dựng được lượt làm việc có công cụ', provider)
-    return builder(target, base, mode, tag)
+class Reader:
+    """Folds a runner's events into one answer."""
+
+    def __init__(self):
+        self.text, self.final, self.errors = [], None, []
+        self.calls = self.results = 0
+        self.total, self.each = None, []
+
+    def feed(self, event):
+        kind = event.get("type")
+        if kind == "text":
+            self.text.append(str(event.get("content") or ""))
+        elif kind == "final":
+            self.final = event
+        elif kind == "usage":
+            if "input_tokens" in event or "output_tokens" in event:
+                self.total = (event.get("input_tokens"), event.get("output_tokens"))
+            else:
+                self.each.append((event.get("input"), event.get("output")))
+        elif kind in ("tool_call", "tool_use"):
+            self.calls += 1
+        elif kind == "tool_result":
+            self.results += 1
+        elif kind == "error" and not event.get("resume_failed"):
+            self.errors.append(event)
+
+    @property
+    def tools(self):
+        return max(self.calls, self.results)
+
+    def tokens(self):
+        if self.total:
+            return self.total
+        if self.each:
+            return tuple(None if None in side else sum(side) for side in zip(*self.each))
+        final = self.final or {}
+        return final.get("tokens_in"), final.get("tokens_out")
+
+    def spent(self):
+        """Only the numbers reported so far, for a call that was cut."""
+        tokens_in, tokens_out = self.tokens()
+        return Answer(tokens_in=tokens_in, tokens_out=tokens_out, cost_usd=(self.final or {}).get("cost_usd"))
+
+    def answer(self):
+        final = self.final or {}
+        said = str(final.get("content") or "")
+        body = said if said.strip() else "".join(self.text)
+        race = any(e.get("auth_refresh_race") for e in [final, *self.errors])
+        signed_out = race or any(e.get("subtype") == "auth" for e in [final, *self.errors])
+        failed = bool(self.errors or final.get("is_error") or signed_out or not self.final or not body.strip())
+        told = [str(e.get("content") or "").strip() for e in self.errors] + ([said.strip()] if final.get("is_error") or signed_out else [])
+        tokens_in, tokens_out = self.tokens()
+        return Answer(ok=not failed, text="" if failed else body, kind="auth" if signed_out else "",
+                      error=next((t for t in told if t), "") if failed else "", tokens_in=tokens_in, tokens_out=tokens_out,
+                      cost_usd=final.get("cost_usd")), race
+
+
+async def finish(task):
+    """Wait for a task to be over, however often we are cut meanwhile."""
+    cut = None
+    while not task.done():
+        try:
+            await asyncio.wait({task})
+        except asyncio.CancelledError as exc:
+            cut = exc
+    if cut:
+        raise cut
+
+
+class ModelRunner:
+    def __init__(self, kit):
+        self.kit, self.ports = kit, kit.ports
+        self.slots = SlotGate()
+
+    # choosing
+
+    def usable(self, provider, tools, own=False):
+        """(can run this kind of turn now, why not). own: asked for the assistant's own model."""
+        if not tools and provider in NO_TEXT_ONLY:
+            return False, self.kit.say("kind_unsupported")
+        try:
+            ready, why = self.ports.engines.ready(provider, tools, own)
+        except Exception as exc:
+            return False, str(exc)
+        return bool(ready), why or ""
+
+    def shown(self, provider, model):
+        return f"{self.label(provider)} {model}".strip()
+
+    def label(self, provider):
+        return self.kit.quiet("engines", "label", provider) or provider
+
+    def choose(self, agent, tools):
+        engines, notes = self.ports.engines, []
+        own = agent.get("model") or ""
+        own_provider = (agent.get("provider") or engines.provider_of(own)) if own else ""
+        why_own = why_main = ""
+        pick = None
+        if own:
+            ready, why_own = self.usable(own_provider, tools, own=True)
+            if ready:
+                pick = own_provider, own, agent.get("effort")
+        main_provider, main_model = engines.main()
+        if not pick:
+            ready, why_main = self.usable(main_provider, tools)
+            if ready:
+                pick = main_provider, main_model, None if own else agent.get("effort")
+        if not pick:
+            for provider, model in engines.priority():
+                if provider != main_provider and self.usable(provider, tools)[0]:
+                    pick = provider, model, None
+                    break
+        # Nothing is ready: run the main model so the owner sees its own error.
+        provider, model, effort = pick or (main_provider, main_model, None if own else agent.get("effort"))
+        used = self.shown(provider, model)
+        if own and (provider, model) != (own_provider, own):
+            notes.append(self.kit.say("own_model_off", own=self.shown(own_provider, own), why=why_own, used=used))
+        elif not own and pick and provider != main_provider:
+            notes.append(self.kit.say("main_model_off", main=self.shown(main_provider, main_model), why=why_main, used=used))
+        return Choice(provider, model, effort or self.kit.quiet("engines", "effort", provider) or "", notes)
+
+    # running
+
+    async def run(self, choice, system, prompt, label, *, tools=None, timeout=None, on_start=None, on_end=None, scope=None,
+                  record=None, on_spent=None):
+        """Run a model to its end. `tools` holds the working folder and gate, or None for a text-only turn.
+
+        on_start(provider, model) runs right before each model call and may raise to stop it.
+        on_end() runs on the loop the moment the final outcome is known.
+        on_spent(answer) gets the numbers of each model call as it ends, also when the run is cut.
+        """
+        limits = slot_limits()
+        places = "cli" if choice.provider in SUBSCRIPTIONS else "api"
+        folder = self.slots.hold(("folder", tools["folder_key"]), limits["tools"]) if tools else nullcontext()
+        async with folder, self.slots.hold(("provider", choice.provider), limits[places]):
+            answer = await self._attempts(choice, system, prompt, label, tools, timeout, on_start, scope, record or {}, on_spent)
+            if on_end:
+                on_end(answer)
+        return answer
+
+    async def _attempts(self, choice, system, prompt, label, tools, timeout, on_start, scope, record, on_spent):
+        kit, accounts, notes, hops = self.kit, self.ports.accounts, list(choice.notes), 0
+        deadline = None
+        spare = None if tools else await kit.io(tempfile.mkdtemp, prefix="naota-team-")
+        try:
+            while True:
+                account = await kit.io(kit.quiet, "accounts", "current", choice.provider)
+                try:
+                    runner, extra = await kit.io(self._build, choice, system, label, tools, spare, account)
+                except Exception as exc:
+                    return Answer(error=str(exc) or type(exc).__name__, provider=choice.provider, model=choice.model, notes=notes)
+                if on_start:
+                    await on_start(choice.provider, choice.model)
+                if deadline is None and timeout:
+                    deadline = time.monotonic() + timeout
+                began, reader = kit.now(), Reader()
+                try:
+                    try:
+                        answer = await self._call(reader, runner, prompt + extra, label, tools is None, deadline, timeout, scope)
+                    finally:
+                        spent = reader.spent()
+                        if on_spent and (spent.tokens_in, spent.tokens_out, spent.cost_usd) != (None, None, None):
+                            on_spent(spent)
+                    answer.provider, answer.model, answer.touched, answer.notes = choice.provider, choice.model, True, notes
+                    following = await kit.io(self._after, choice, answer, account)
+                except asyncio.CancelledError:
+                    await kit.io(self._record, choice, record, "interrupted", spent, began, account)
+                    raise
+                await kit.io(self._record, choice, record, "ok" if answer.ok else "error", answer, began, account)
+                if not following or answer.tools != 0 or hops >= (accounts.max_hops() if accounts else 0):
+                    return answer
+                hops += 1
+                notes.append(kit.say("account_switched", old=(account or {}).get("name") or "?", new=following.get("name") or "?"))
+        finally:
+            if spare:
+                await kit.io(shutil.rmtree, spare, ignore_errors=True)
+
+    def _build(self, choice, system, label, tools, spare, account):
+        engines = self.ports.engines
+        if tools:
+            runner = engines.build_tools(choice.provider, choice.model, system, label, cwd=tools["cwd"], brain=tools["brain"],
+                                         mode="gated" if tools.get("gate_id") else "full", gate_id=tools.get("gate_id"),
+                                         steerable=bool(tools.get("steerable")))
+        else:
+            runner, locked = engines.build_text(choice.provider, choice.model, system, label, cwd=spare)
+            if locked is not True:
+                raise RuntimeError(self.kit.say("not_locked", used=self.shown(choice.provider, choice.model)))
+        if account:
+            runner.set_account(account)
+        extra = runner.set_effort(choice.effort) if choice.effort else ""
+        return runner, f"\n\n{extra}" if isinstance(extra, str) and extra else ""
+
+    async def _call(self, reader, runner, prompt, label, text_only, deadline, timeout, scope):
+        kit = self.kit
+
+        async def consume():
+            with scope() if scope else nullcontext():
+                stream = runner.run(prompt)
+                try:
+                    async for event in stream:
+                        reader.feed(event)
+                        if text_only and reader.tools:
+                            break
+                finally:
+                    if hasattr(stream, "aclose"):
+                        await stream.aclose()
+
+        task, late = asyncio.get_running_loop().create_task(consume()), False
+        try:
+            left = None if deadline is None else max(0.0, deadline - time.monotonic())
+            done, _ = await asyncio.wait({task}, timeout=left)
+            late = not done
+        finally:
+            if not task.done() or (text_only and reader.tools):
+                try:
+                    await kit.io(kit.quiet, "engines", "stop", label)
+                finally:
+                    task.cancel()
+                    await finish(task)
+        crash = None if task.cancelled() else task.exception()
+        if crash:
+            reader.errors.append({"content": str(crash) or type(crash).__name__})
+        elif task.cancelled() and not late:
+            reader.errors.append({"content": ""})
+        answer, race = reader.answer()
+        answer.tools = reader.tools if getattr(runner, "reports_tools", True) else (reader.tools or None)
+        if late:
+            answer.ok, answer.text, answer.kind = False, "", "timeout"
+            answer.error = f"{timeout / 60:g}"
+        elif text_only and reader.tools:
+            answer.ok, answer.text, answer.kind, answer.error = False, "", "", kit.say("tool_in_text")
+        elif not answer.ok and not answer.error:
+            answer.error = kit.say("no_answer")
+        answer.race = race
+        return answer
+
+    def _after(self, choice, answer, account):
+        """Quota and sign-in consequences. Returns the next account of the same plan, if any."""
+        kit = self.kit
+        if answer.ok:
+            limit = kit.quiet("accounts", "printed_limit", choice.provider, answer.text)
+            if limit:
+                answer.ok, answer.error, answer.text = False, answer.text.strip(), ""
+        elif answer.kind in ("", "auth"):
+            limit = kit.quiet("accounts", "limit_of", choice.provider, answer.error) if not answer.kind else None
+            if not limit and (answer.kind == "auth" or kit.quiet("accounts", "is_signed_out", choice.provider, answer.error)):
+                answer.kind = "auth"
+                if not answer.race:  # two processes refreshing at once does not mean the plan is signed out
+                    kit.quiet("accounts", "signed_out", choice.provider, answer.error)
+        else:
+            limit = None
+        answer.limit = limit
+        if limit and account:
+            return kit.quiet("accounts", "rest", choice.provider, account, limit.get("until"), answer.error)
+        return None
+
+    def _record(self, choice, record, status, answer, began, account):
+        entry = dict(record, provider=choice.provider, model=choice.model, status=status, started_at=began,
+                     ended_at=self.kit.now(), account=(account or {}).get("id"))
+        if choice.provider in SUBSCRIPTIONS:
+            entry.update(tokens_in=answer.tokens_in, tokens_out=answer.tokens_out, cost_usd=answer.cost_usd, run_only=False)
+        else:
+            entry.update(run_only=True)  # API models log every call themselves
+        self.kit.quiet("usage", "record", entry)
+
+    async def ask_text(self, agent, system, prompt, label, timeout=None, record=None):
+        """A text-only answer outside any team turn."""
+        choice = await self.kit.io(self.choose, agent, False)
+        return await self.run(choice, system, prompt, label, timeout=timeout, record=record)

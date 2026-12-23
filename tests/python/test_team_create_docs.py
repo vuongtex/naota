@@ -47,7 +47,7 @@ for rel, text in BRAIN_FILES.items():
 outside = Path(tempfile.mkdtemp(prefix='naota-outside-')) / 'secret.md'
 outside.write_text('not for a team', encoding='utf-8')
 
-M._TEAM_API.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
+M._TEAM_API.deps.describe = None  # no other brain looks at a picture here
 client = TestClient(M.app, base_url='http://127.0.0.1:8080')
 BRAIN_QUERY = f'?brain={brain}'
 chat_store = M.get_store()
@@ -220,17 +220,17 @@ check(
     broken_body,
 )
 
-# No more than CREATE_DOCS_MAX of each kind is taken.
-import team_api  # noqa: E402
+# No more than DOCUMENTS_MAX of each kind is taken.
+from team_desk_links import DOCUMENTS_MAX  # noqa: E402
 
-too_many_links = [f'https://example.com/{item}' for item in range(team_api.CREATE_DOCS_MAX + 5)]
+too_many_links = [f'https://example.com/{item}' for item in range(DOCUMENTS_MAX + 5)]
 capped = client.post(
     f'/teams{BRAIN_QUERY}',
     json={'name': 'Nhiều link', 'members': ['lan'], 'leader_slug': 'lan', 'links': too_many_links},
 )
 check(
     'links beyond the cap are left out',
-    capped.json()['documents']['links'] == team_api.CREATE_DOCS_MAX,
+    capped.json()['documents']['links'] == DOCUMENTS_MAX == 10,
     capped.json().get('documents'),
 )
 

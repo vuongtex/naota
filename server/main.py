@@ -4886,7 +4886,6 @@ del _resonance_group
 
 # -- Team chat groups (T1, spec team-chat) --
 import team_api  # noqa: E402
-import team_engine  # noqa: F401,E402  (read as main.<name>)
 import team_host  # noqa: E402
 
 # Team machinery that no test patches lives in team_host.py. It looks up the names of this module
@@ -4908,7 +4907,6 @@ from team_host import (  # noqa: E402,F401
     auto_is_on as _agent_judge_resonance_on,
     build_judge as _agent_judge_build,
     clarify_sentence as _judge_clarify_template,
-    clear_team_notice as _team_notice_done,
     CODEX_SERVER_NAME as _CODEX_SERVER_NAME_RE,
     codex_profile_mcp_servers as _codex_profile_mcp_servers,
     codex_user_mcp_servers as _codex_user_mcp_servers,
@@ -4917,9 +4915,7 @@ from team_host import (  # noqa: E402,F401
     DM_RELEASE_TASKS as _JUDGE_DM_TASKS,
     doc_adder as _team_doc_adder,
     docs_block as _team_docs_block,
-    EFFORT_SETTING_CARDS as _EFFORT_SETTING_PROVIDERS,
     failure_logged as _failure_logged,
-    fallback_main_model as _team_main,
     gate_alternatives as _team_gate_choices,
     gate_refusal as _gate_refusal,
     gate_support as _team_gate_support,
@@ -4935,24 +4931,20 @@ from team_host import (  # noqa: E402,F401
     JUDGE_VIEW_ADDED as _JUDGE_VIEW_REGISTERED,
     LEARNING_SLOT as _TEAM_LEARNING,
     mandate_senses as _MandateDeps,
+    member_engine as _team_engine_for,
     member_recall_block as _team_recall_block,
-    member_turn_level as _team_turn_level,
     mirror_judge_store as _learned_judge,
     mirror_resonance_store as _learned_resonance,
     MIRROR_TASKS as _LEARNED_MIRROR_TASKS,
-    notify_team_owner as _team_notify,
     own_model_available as _agent_spec_available,
-    OWNER_WAIT_PATTERN as _TEAM_ASKS_OWNER,
     pinned_folder as _team_pinned_cwd,
     plan_limit_hit as _step_limit_hit,
     PlanRotation as _PlanRotation,
     private_chat_history as _judge_private_history,
-    record_member_usage as _team_record_usage,
     release_dm_waits as _judge_dm_release_sync,
     release_dm_waits_later as _judge_dm_release_bg,
     report_failure as _report_failure,
     resonance_db_present as _resonance_db_present,
-    rest_after_member_failure as _team_quota_next,
     rest_and_pick_next_account as _step_quota_next,
     resumed_at_of as _agent_judge_resumed_at,
     send_for_judge as _judge_send,
@@ -4966,14 +4958,11 @@ from team_host import (  # noqa: E402,F401
     stream_step as _step_run,
     team_agent_info as _team_agent_info,
     team_ceiling as _team_ceiling,
-    TEAM_ENGINE_BUILD_REAL as _TEAM_ENGINE_BUILD_REAL,
-    TEAM_ENGINE_BUILD_TOOLS_REAL as _TEAM_ENGINE_BUILD_TOOLS_REAL,
-    team_engine_for as _team_engine_for,
     team_files_folder as _team_files_dest,
     team_history as _judge_team_history,
     team_learning as _team_learning,
-    TEAM_WORK_MODE,
-    TeamAdmin as _TeamAdmin,
+    team_letter as _team_letter,
+    team_phone as _team_phone,
     UNDECIDED_STEP_EVENTS as _STEP_RUN_QUIET,
 )
 

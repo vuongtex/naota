@@ -41,7 +41,7 @@ import job_marks  # noqa: E402
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-main._TEAM_API.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
+main._TEAM_API.room.replies.launch = lambda *args, **kwargs: None  # no reply actually runs
 http = TestClient(main.app, base_url='http://127.0.0.1:8080')
 IN_BRAIN = {'brain': str(BRAIN)}
 

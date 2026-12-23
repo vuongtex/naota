@@ -21,7 +21,8 @@ os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-agent-calls-w-'))
 
 import agent_ledger as ledger_mod, resonance_store as store_mod, sessions, task_store  # noqa: E402
-import team_runner as TR, team_store  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
+from team_turn import TurnRequest  # noqa: E402
 
 fails = []
 
@@ -296,18 +297,20 @@ record(
     team_db.turns(team_ctx['team_id']),
 )
 record(
-    'trần đầy: kết cục lỗi lý do server_ceiling, chi tiết cap',
+    'trần đầy: kết cục lỗi lý do server_ceiling, không chi tiết thừa',
     replies
     and replies[0]['status'] == 'error'
     and replies[0]['reason'] == 'server_ceiling'
-    and replies[0]['detail'] == 'server_ceiling',
+    and replies[0]['detail'] == '',
     replies,
 )
 record('trần đầy: không thêm dòng sổ nào', call_ledger.used() == 2 and len(call_ledger.rows()) == 2)
-turn_out = run(runner._turn(team_ctx, 'lan', 'leader_reply', 'x'))
+turn_out = run(
+    runner.room.turns.run(TurnRequest(team_ctx['team_id'], 'lan', 'leader_reply', 'x'))
+)
 record(
-    '_turn trả {status: cap, cap: server_ceiling}',
-    turn_out == {'status': 'cap', 'cap': 'server_ceiling'},
+    'một lượt trả status cap, lý do server_ceiling',
+    (turn_out.status, turn_out.reason, turn_out.message_id) == ('cap', 'server_ceiling', None),
     turn_out,
 )
 
@@ -355,7 +358,7 @@ record(
     and [thread['status'] for thread in team_db.turns(team_ctx['team_id'])] == ['ok'],
     replies,
 )
-turn_out = runner.ceiling.reconcile(team_db, now=time.time() + ledger_mod.RECONCILE_GRACE_S + 60)
+turn_out = runner.api.deps.ceiling().reconcile(team_db, now=time.time() + ledger_mod.RECONCILE_GRACE_S + 60)
 row = ledger_mod.CallLedger(core_store).rows()[0]
 record('đối soát sau đó sửa dòng sổ theo lượt nhóm (ok)', row['status'] == 'ok', (turn_out, row))
 
@@ -383,7 +386,7 @@ core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = wor
     'bad-reserve-nocap', BadReserve
 )
 run(runner.run_replies(runner.submit(team_ctx['team_id'], 'Chào', client_msg_id='m1')))
-runner.ceiling.reconcile(team_db, now=time.time() + ledger_mod.RECONCILE_GRACE_S + 60)
+runner.api.deps.ceiling().reconcile(team_db, now=time.time() + ledger_mod.RECONCILE_GRACE_S + 60)
 record(
     'kho chung lỗi lúc giữ chỗ (không đặt trần): lượt chạy, đối soát dựng lại dòng counted',
     len(fake_engine.calls) == 1
@@ -394,13 +397,13 @@ record(
 
 # Section 6: reconciliation of missing and surplus mirror rows.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('reconcile')
-TC = runner.ceiling
+TC = runner.api.deps.ceiling()
 call_ledger = ledger_mod.CallLedger(core_store)
 t_ref = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_reply')
 TC.reserve(
     {'turn_id': t_ref, 'team_id': team_ctx['team_id'], 'agent_key': 'lan', 'role': 'leader_reply'}
 )
-team_db.refund_turn(t_ref)
+team_db.turn_table.refund(t_ref)
 t_miss = team_db.reserve_turn(team_ctx['team_id'], None, None, 'minh', 'member_reply')
 team_db.mark_engine(t_miss, 'fake', 'm')
 t_done = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_reply')
@@ -467,7 +470,7 @@ record(
 # Section 6b: a team turn is not refunded just by age; there is a 120 second grace window (design
 # 9.1, corrected after the second T1 review round).
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('no-age')
-TC = runner.ceiling
+TC = runner.api.deps.ceiling()
 call_ledger = ledger_mod.CallLedger(core_store)
 wait = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_reply')
 TC.reserve(
@@ -501,7 +504,7 @@ young = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_rep
 TC.reserve(
     {'turn_id': young, 'team_id': team_ctx['team_id'], 'agent_key': 'lan', 'role': 'leader_reply'}
 )
-team_db.refund_turn(young)
+team_db.turn_table.refund(young)
 TC.reconcile(team_db)
 record(
     'cửa sổ ân hạn: dòng sổ mới hơn 120 giây không bị đụng',
@@ -527,8 +530,16 @@ record(
     [claim_result['status'] for claim_result in call_ledger.rows(mirror_ref=f'team_turn:{half}')]
     == ['running'],
 )
-lost = runner._reserve_both(team_ctx, None, None, 'lan', 'leader_reply')
-runner._refund_if_unmarked(lost)
+
+
+def _no_engine(*_args, **_kwargs):
+    raise RuntimeError('không dựng được engine')
+
+
+runner.engines.build_text = _no_engine
+lost = run(
+    runner.room.turns.run(TurnRequest(team_ctx['team_id'], 'lan', 'leader_reply', 'x'))
+).turn_id
 record(
     'đường hoàn trước engine (lease_lost lúc chờ khoá, busy_long, lỗi dựng engine): hoàn cả hai kho',
     team_db.turn(lost)['status'] == 'refunded'
@@ -541,7 +552,7 @@ record(
 
 # Section 7: a restart between reserve and settle.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('restart')
-TC = runner.ceiling
+TC = runner.api.deps.ceiling()
 a = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_reply')
 TC.reserve(
     {'turn_id': a, 'team_id': team_ctx['team_id'], 'agent_key': 'lan', 'role': 'leader_reply'}
@@ -565,7 +576,7 @@ r2 = TR.TeamRunner(
     agent_info=lambda root, key: {'slug': key, 'name': key, 'system': ''},
     ceiling=ledger_mod.TeamCeiling(gs2),
 )
-r2.recover()
+run(r2.recover())
 L2 = ledger_mod.CallLedger(gs2)
 record(
     'restart: lượt chưa tới mốc engine hoàn cả hai kho',
@@ -967,9 +978,9 @@ for idx in range(5):
     team_db.settle_turn(tid_b, 'ok')
     ids.append(tid_b)
 later = time.time() + ledger_mod.RECONCILE_GRACE_S + 60
-p1 = runner.ceiling.reconcile(team_db, now=later, batch=2)
-p2 = runner.ceiling.reconcile(team_db, now=later + 1, batch=2)
-p3 = runner.ceiling.reconcile(team_db, now=later + 2, batch=2)
+p1 = runner.api.deps.ceiling().reconcile(team_db, now=later, batch=2)
+p2 = runner.api.deps.ceiling().reconcile(team_db, now=later + 1, batch=2)
+p3 = runner.api.deps.ceiling().reconcile(team_db, now=later + 2, batch=2)
 built = {claim_result['mirror_ref'] for claim_result in ledger_mod.CallLedger(core_store).rows()}
 record(
     'đối soát theo lô: mỗi lần tối đa batch dòng, các lần sau quét tiếp, cuối cùng đủ cả 5, không trùng',

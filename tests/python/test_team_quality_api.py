@@ -1,9 +1,9 @@
-"""The owner's HTTP routes for opt-in quality contracts and read-only usage, on fake engines only."""
+"""The owner's HTTP routes for opt-in quality contracts and read-only usage, on a running main.app with scripted
+engines only."""
 
 import _paths  # noqa: F401  (server/ on sys.path, test switches on)
-import asyncio, os, tempfile, unittest
+import os, tempfile, unittest
 from pathlib import Path
-from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-quality-api-')
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-quality-brain-'))
@@ -16,7 +16,7 @@ for slug in ('leader', 'maker'):
     )
 
 import main  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import _team_harness as TR  # noqa: E402
 
 OBSERVE_POLICY = {'enabled': True, 'limit_migration': 'observe'}
 OWNER_CONFIRM = [{'kind': 'owner_confirm', 'target': 'message'}]
@@ -24,7 +24,7 @@ TEAM_API = main._TEAM_API
 
 
 def fake_engine_returning(reply, model='fake-model'):
-    """Stand-in for engine_for whose run() hands back `reply` straight away."""
+    """An engine script whose run hands back `reply` straight away."""
 
     def engine_for(team, key, role):
         async def answer(request):
@@ -35,20 +35,13 @@ def fake_engine_returning(reply, model='fake-model'):
     return engine_for
 
 
-def close_without_running(coro):
-    return coro.close() if hasattr(coro, 'close') else None
-
-
-def drop_notification(*args):
-    return None
-
-
 class QualityRoutes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # The team API must never start real background work or send notices while these run.
-        TEAM_API.deps.spawn, TEAM_API.deps.notify = close_without_running, drop_notification
-        cls.client = TestClient(main.app, base_url='http://127.0.0.1:8080')
+        # No letter may leave for a real inbox or phone while these run.
+        TEAM_API.deps.letter = TEAM_API.deps.phone = None
+        cls.host = cls.enterClassContext(TR.LiveHost(main, fake_engine_returning({'text': 'Xong.'})))
+        cls.client = cls.host.client
 
     def setUp(self):
         self.own_brain = f'?brain={BRAIN}'
@@ -119,44 +112,34 @@ class QualityRoutes(unittest.TestCase):
         self.assertEqual(usage.json()['usage']['cost_behavior'], 'observe_only')
         self.assertStatus(self.client.get(self.url('/tasks/not-this-team/usage')), 404)
 
-    def test_fallback_job_waits_for_owner_decision_tied_to_version(self):
-        queued = []
-        draft = {'text': 'A completed draft for owner review.', 'tokens_in': 2, 'tokens_out': 3}
-        self.enterContext(
-            mock.patch.object(TEAM_API.deps, 'engine_for', fake_engine_returning(draft))
-        )
-        self.enterContext(mock.patch.object(TEAM_API.deps, 'spawn', queued.append))
-
-        def close_leftovers():
-            for job in queued:
-                if hasattr(job, 'close'):
-                    job.close()
-
-        self.addCleanup(close_leftovers)
-
-        self.assertStatus(self.put_policy(dict(OBSERVE_POLICY, reference_usd=0)), 200)
+    def finished_job(self, reply, text, client_msg_id, criteria=None):
+        """A job for `maker` whose engine answers `reply`, once all its team work is over."""
+        self.host.engines.engine_for = fake_engine_returning(reply)
+        # Paused, so that the job can be given its criteria before anyone starts on it.
+        self.assertStatus(self.client.patch(self.url(), json={'status': 'paused'}), 200)
         posted = self.client.post(
             self.url('/messages'),
             json={
-                'text': 'Prepare a draft.',
+                'text': text,
                 'as_job': True,
                 'mentions': [self.maker_key()],
-                'client_msg_id': 'quality-fallback',
+                'client_msg_id': client_msg_id,
             },
         )
         self.assertStatus(posted, 200)
         task_id = posted.json()['task_id']
+        if criteria:
+            saved = self.client.put(self.url(f'/tasks/{task_id}/acceptance'), json={'criteria': criteria})
+            self.assertStatus(saved, 200)
+        self.assertStatus(self.client.patch(self.url(), json={'status': 'active'}), 200)
+        for _ in range(3):  # the acceptance check runs in a thread of its own after the job
+            self.assertTrue(self.host.idle())
+        return task_id
 
-        async def drain():
-            job_runner = TEAM_API.runner()
-            await job_runner.dispatch_once(wait=True)
-            while queued:
-                job = queued.pop(0)
-                if asyncio.iscoroutine(job):
-                    await job
-            await job_runner.wait_jobs()
-
-        asyncio.run(drain())
+    def test_fallback_job_waits_for_owner_decision_tied_to_version(self):
+        draft = {'text': 'A completed draft for owner review.', 'tokens_in': 2, 'tokens_out': 3}
+        self.assertStatus(self.put_policy(dict(OBSERVE_POLICY, reference_usd=0)), 200)
+        task_id = self.finished_job(draft, 'Prepare a draft.', 'quality-fallback')
         acceptance_path, acceptance = self.read_acceptance(task_id)
         self.assertEqual(acceptance['status'], 'review', acceptance)
         self.assertNotEqual(self.task_status(task_id), 'done')
@@ -181,26 +164,8 @@ class QualityRoutes(unittest.TestCase):
         self.assertEqual(self.task_status(task_id), 'done')
 
     def test_old_style_decision_without_snapshot_still_works(self):
-        job_runner = TEAM_API.runner()
-        legacy = fake_engine_returning(
-            {'text': 'Legacy draft', 'tokens_in': 1, 'tokens_out': 1}, model='fake'
-        )
-        self.enterContext(mock.patch.object(job_runner, 'engine_for', legacy))
-        team_id = self.team['team_id']
-        task_id = job_runner.submit(
-            team_id,
-            'Prepare legacy draft',
-            as_job=True,
-            mentions=[self.maker_key()],
-            client_msg_id='legacy-draft',
-        )['task_id']
-        job_runner.set_acceptance(team_id, task_id, OWNER_CONFIRM)
-
-        async def finish_job():
-            await job_runner.dispatch_once(wait=True)
-            await job_runner.wait_jobs()
-
-        asyncio.run(finish_job())
+        legacy = {'text': 'Legacy draft', 'tokens_in': 1, 'tokens_out': 1}
+        task_id = self.finished_job(legacy, 'Prepare legacy draft', 'legacy-draft', OWNER_CONFIRM)
         acceptance_path, acceptance = self.read_acceptance(task_id)
         self.assertEqual(acceptance['status'], 'review', acceptance)
         decided = self.client.post(
@@ -212,6 +177,7 @@ class QualityRoutes(unittest.TestCase):
             },
         )
         self.assertStatus(decided, 200)
+        self.assertEqual(self.task_status(task_id), 'done')
 
 
 if __name__ == '__main__':

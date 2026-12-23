@@ -65,8 +65,10 @@ def refuse_real_engine(*args, **kwargs):
 
 
 # Chặn sẵn: không lối nào dẫn tới model thật.
+team_engines = main._TEAM_API.room.kit.ports.engines
 for owner, attr in (
-    (main.team_engine, 'build'),
+    (team_engines, 'build_text'),
+    (team_engines, 'build_tools'),
     (main, 'claude_engine'),
     (main, 'CodexCLI'),
     (main, '_resonance_engine'),
@@ -394,7 +396,7 @@ check(
     {src['source_ref'] for src in wake.sources(reasons[0]['id'])} == fresh_refs,
 )
 minh = resonance.agent(BK, 'minh')
-toggled = main._TeamAdmin().set_resonance(str(BR), 'minh', True, 'leader:test')
+toggled = main._TEAM_API.runner().admin.set_resonance(str(BR), 'minh', True, 'leader:test')
 check(
     'lệnh set_resonance của trưởng nhóm ghi resumed_at',
     toggled.get('enabled') is True and (resonance.resumed_at(minh['agent_key']) or 0) > 0,

@@ -211,7 +211,7 @@ def part_c_guards():
         bool(auto) and bool(auto.get('enabled')) and auto.get('status') == 'active',
         auto,
     )
-    made = main._TeamAdmin().create_agent(str(NEW), 'Naota Core', 'r', 'p')
+    made = main._TEAM_API.runner().admin.create_agent(str(NEW), 'Naota Core', 'r', 'p')
     check('C: a team leader making "Naota Core" does not land on the reserved slug', made != SLUG)
 
     package = BytesIO()

@@ -14,12 +14,14 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
+from types import SimpleNamespace
 
 STATE = tempfile.mkdtemp(prefix='naota-alert-tg-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
 import main  # noqa: E402
 import notice_glue  # noqa: E402
+from team_service import TeamService  # noqa: E402
 
 fails = []
 
@@ -105,20 +107,29 @@ run(
 check("a calm 'ran it again' notice is not copied to Telegram", tg_sent() == [], sent)
 
 # ---- 2. teams ----
+def team_notice(text):
+    """A stopped job, told the way the team side does: a letter to the inbox and one to the phone."""
+    team = {'muted': False, 'session_id': 'team-session', 'brain_id': main._brain_key('brain')}
+    ports = SimpleNamespace(
+        fire=lambda send, item: run(send(item)), inbox=main._team_letter, phone=main._team_phone
+    )
+    TeamService(SimpleNamespace(get=lambda team_id: team), ports).notify_owner('tm', text, False)
+
+
 sent.clear()
-run(main._team_notify('team-session', 'Việc nhóm "Viết bài" bị chặn: Trợ lý gặp lỗi khi làm'))
+team_notice('Việc nhóm "Viết bài" bị chặn: Trợ lý gặp lỗi khi làm')
 check("a blocked team job reaches the owner's Telegram", len(tg_sent()) == 1, sent)
 
 # ---- 3. nobody to send to, or the owner turned the group off ----
 set_tg('111,222')
 sent.clear()
-run(main._team_notify('team-session', 'Việc nhóm "Viết bài" bị chặn: x'))
+team_notice('Việc nhóm "Viết bài" bị chặn: x')
 check('several ids and no owner link: nothing sent', tg_sent() == [], sent)
 
 set_tg('111')
 notice_glue.rules.set_group('team', 'off')
 sent.clear()
-run(main._team_notify('team-session', 'Việc nhóm "Viết bài" bị chặn: y'))
+team_notice('Việc nhóm "Viết bài" bị chặn: y')
 check('team group turned off: nothing sent', tg_sent() == [], sent)
 notice_glue.rules.set_group('team', 'urgent')
 

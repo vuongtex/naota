@@ -2,25 +2,29 @@
 
 Run it with `python tests/run.py team_spawn_worker_798`.
 
-Why it broke: route bodies execute on a worker thread (`TeamApi.io` goes through run_io). The
-`PUT /teams/{id}/tasks/{task}/acceptance` body queued its recheck with
-`api._spawn(api.runner().recheck(task_id))`, and `_spawn` relied on `asyncio.ensure_future`,
-which wants an event loop on the thread that CALLS it. From the worker thread that raised
-"RuntimeError: There is no current event loop in thread 'asyncio_0'" after the job had already
-switched to acceptance_checking, so nothing ever moved it on. `_spawn` now forwards work from a
-worker thread to the main loop, and this test calls it through `io` exactly like the route.
+Why it broke: route bodies execute on a worker thread, and the body of
+`PUT /teams/{id}/tasks/{task}/acceptance` queued its recheck in a way that wanted an event loop on
+the thread that CALLS it. From the worker thread that raised "RuntimeError: There is no current
+event loop in thread 'asyncio_0'" after the job had already switched to acceptance_checking, so
+nothing ever moved it on. The checks go through the real address of a running main.app, with a
+scripted engine: the job must leave acceptance_checking on its own after such a save.
 """
 
 from _paths import SERVER  # noqa: E402,F401
 import asyncio
-import contextlib
 import os
 import tempfile
-import threading
+from pathlib import Path
 
-os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-team-spawn-798-'))
+os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-spawn-798-')
+BRAIN = Path(tempfile.mkdtemp(prefix='naota-team-spawn-798-brain-')).resolve()
+(BRAIN / 'agents').mkdir()
+(BRAIN / 'agents' / 'lan.md').write_text(
+    '---\nname: Lan\nrole: Thành viên\n---\nBạn là Lan.\n', encoding='utf-8'
+)
 
-import team_api  # noqa: E402
+import main  # noqa: E402
+import _team_harness as TR  # noqa: E402
 
 failures = []
 
@@ -32,82 +36,69 @@ def check(label, passed, shown_on_fail=None):
         failures.append(label)
 
 
-def bare_team_api():
-    """A TeamApi whose stores and lookups are all empty stubs: only scheduling is exercised."""
-    deps = team_api.TeamApiDeps(
-        brain_key=str,
-        session_store=lambda: None,
-        task_store=lambda: None,
-        resonance_store=lambda: None,
-        agents_meta=lambda root: [],
-        agent_info=lambda root, key: None,
-        engine_for=lambda *a: None,
+def engine_for(team, agent_key, role):
+    async def answer(request):
+        return {'text': 'Đã viết xong bản nháp.'}
+
+    return 'fake', 'fake-model', answer
+
+
+NEEDS_FILE = {'criteria': [{'kind': 'file_exists', 'path': 'out/bai.md'}], 'fix_rounds': 0}
+Q = {'brain': str(BRAIN)}
+kanban = main.tasks_feature.store
+
+with TR.LiveHost(main, engine_for) as host:
+    web = host.client
+    made = web.post('/teams', params=Q, json={'name': 'Nội dung', 'members': ['lan'], 'leader_slug': 'lan'})
+    team = made.json()['team']
+    path = f"/teams/{team['team_id']}"
+
+    def turns():
+        return web.get(f'{path}/turns', params=Q).json()['turns']
+
+    # A paused team keeps the job waiting until its criteria are in place.
+    web.patch(path, params=Q, json={'status': 'paused'})
+    job = web.post(
+        f'{path}/messages', params=Q,
+        json={'text': 'Viết bài', 'as_job': True, 'client_msg_id': 'j1', 'mentions': [team['leader_key']]},
+    ).json()['task_id']
+    first = web.put(f'{path}/tasks/{job}/acceptance', params=Q, json=NEEDS_FILE)
+    web.patch(path, params=Q, json={'status': 'active'})
+    host.idle()
+    host.run(asyncio.sleep, 0.3)
+    host.idle()
+    stopped = kanban.get_task(job)
+    check(
+        'setup: without its file the job stops at acceptance_failed',
+        first.status_code == 200 and stopped['block_kind'] == 'acceptance_failed',
+        (first.text, stopped['status'], stopped['block_kind']),
     )
-    return team_api.TeamApi(deps)
 
-
-async def schedule_from_route_body():
-    api = bare_team_api()
-    recheck_ran = asyncio.Event()
-
-    async def fake_recheck():
-        recheck_ran.set()
-
-    def acceptance_body():
-        # Same shape as the body teams_acceptance_put hands to `io`.
-        api._spawn(fake_recheck())
-        return {'ok': True}
-
-    reply = await api.io(acceptance_body)
-    # A timeout is not an error here: the check below reports a recheck that never ran.
-    with contextlib.suppress(asyncio.TimeoutError):
-        await asyncio.wait_for(recheck_ran.wait(), 2)
-    # One extra loop tick lets the finished task drop out of api._bg.
-    await asyncio.sleep(0)
-    return reply, recheck_ran.is_set(), len(api._bg)
-
-
-async def schedule_on_loop_thread():
-    api = bare_team_api()
-    # Pretend the API was started on this very loop and thread.
-    api._loop_thread = threading.get_ident()
-    api._loop = asyncio.get_running_loop()
-    job_ran = asyncio.Event()
-
-    async def background_job():
-        job_ran.set()
-
-    api._spawn(background_job())
-    await asyncio.wait_for(job_ran.wait(), 2)
-    return job_ran.is_set()
-
-
-reply, recheck_ran, still_held = asyncio.run(schedule_from_route_body())
-check(
-    'a recheck queued from a route body (worker thread) actually runs',
-    reply == {'ok': True} and recheck_ran,
-    (reply, recheck_ran),
-)
-check('a finished background job is no longer held', still_held == 0, still_held)
-check(
-    'queuing from the loop thread itself behaves as it always did',
-    asyncio.run(schedule_on_loop_thread()),
-)
-
-source = (SERVER / 'team_api.py').read_text(encoding='utf-8')
-route_start = source.index('async def teams_acceptance_put(')
-route_end = source.index('async def teams_acceptance_decide(')
-acceptance_route = source[route_start:route_end]
-check(
-    'the acceptance route still queues the recheck from inside its io body',
-    'api._spawn(api.runner().recheck(task_id))' in acceptance_route
-    and 'return await _in_job(team_id, task_id, brain, set_criteria)' in acceptance_route
-    and 'return api.io(body)' in source,
-)
-check(
-    '_spawn forwards work from another thread to the main loop',
-    'loop.call_soon_threadsafe(self._spawn, value)' in source,
-)
+    # The save that used to park the job: there is a product, so it is checked again, not made again.
+    (BRAIN / 'out').mkdir()
+    (BRAIN / 'out' / 'bai.md').write_text('Bài viết', encoding='utf-8')
+    turns_before = len(turns())
+    saved = web.put(f'{path}/tasks/{job}/acceptance', params=Q, json=NEEDS_FILE)
+    for _ in range(100):
+        now = kanban.get_task(job)
+        if now['status'] == 'done':
+            break
+        host.run(asyncio.sleep, 0.05)
+    check(
+        'a recheck queued from a route body (worker thread) actually runs and closes the job',
+        saved.status_code == 200 and now['status'] == 'done',
+        (saved.text, now['status'], now['block_kind'], now['block_reason']),
+    )
+    check(
+        'and no model was asked again for it',
+        len(turns()) == turns_before == 1,
+        turns(),
+    )
+    for _ in range(100):
+        if not host.api.main._running:
+            break
+        host.run(asyncio.sleep, 0.05)
+    check('a finished background job is no longer held', not host.api.main._running, host.api.main._running)
 
 if failures:
     raise SystemExit(f'{len(failures)} FAIL')

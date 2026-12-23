@@ -474,7 +474,7 @@ check(
 )
 
 # A team chat
-slug = main._TeamAdmin().create_agent(
+slug = main._TEAM_API.runner().admin.create_agent(
     B, 'Kiểm thử viên', 'Kiểm thử API và viết test', 'Bạn kiểm thử phần mềm.'
 )
 check(

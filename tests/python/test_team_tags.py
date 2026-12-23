@@ -24,8 +24,9 @@ for slug, display in (('lan', 'Lan'), ('minh', 'Minh')):
     )
 
 import main  # noqa: E402
-import team_store  # noqa: E402
+import team_service  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from team_texts import TeamError  # noqa: E402
 
 fails = []
 BRAIN = {'brain': str(BRAIN_DIR)}
@@ -40,8 +41,8 @@ def check(name, cond, extra=''):
 
 
 api = main._TEAM_API
-# Close any coroutine handed to spawn so no background reply actually runs.
-api.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
+# No background reply actually runs.
+api.room.replies.launch = lambda *args, **kwargs: None
 client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 
 
@@ -65,7 +66,7 @@ def stored(team):
 
 
 # ---- cleaning ----
-clean = team_store.clean_tags
+clean = team_service.clean_tags
 messy = ['  Web  bán hàng ', 'web bán HÀNG', '', 'Q4']
 check(
     'tags are trimmed, inner spaces collapsed, empties and case duplicates dropped (first spelling kept)',
@@ -75,13 +76,13 @@ check(
 check('a comma separated string is accepted', clean('A, B ,a') == ['A', 'B'])
 check(
     'at most TAGS_MAX tags of at most TAG_CHARS characters',
-    len(clean([f't{i}' for i in range(20)])) == team_store.TAGS_MAX
-    and len(clean(['x' * 80])[0]) == team_store.TAG_CHARS,
+    len(clean([f't{i}' for i in range(20)])) == team_service.TAGS_MAX == 8
+    and len(clean(['x' * 80])[0]) == team_service.TAG_CHARS == 40,
 )
 try:
     clean(42)
     refused = False
-except team_store.TeamError:
+except TeamError:
     refused = True
 check('a non-list is refused', refused)
 

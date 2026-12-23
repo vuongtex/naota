@@ -26,7 +26,7 @@ for agent_slug, agent_name in (('lan', 'Lan'), ('minh', 'Minh')):
     )
 
 import main  # noqa: E402
-import team_api  # noqa: E402
+import team_job_views  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []
@@ -39,7 +39,7 @@ def check(name, cond, extra=''):
         failures.append(name)
 
 
-main._TEAM_API.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
+main._TEAM_API.room.replies.launch = lambda *args, **kwargs: None  # no reply actually runs
 client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 SAME_ORIGIN = {'origin': 'http://127.0.0.1:8080'}
 BRAIN_PARAM = {'brain': str(BRAIN)}
@@ -71,7 +71,8 @@ def post_job(text, number):
 
 
 def add_step(task, kind, member, brief):
-    team_db.add_step(task, team_id, kind, key_of[member], 1, brief, [])
+    job = {'id': task, 'team_id': team_id, 'team_rev': 1}
+    team_db.add_step(job, {'kind': kind, 'agent': key_of[member], 'brief': brief})
 
 
 def fetch_queue():
@@ -98,7 +99,7 @@ check(
 check(
     'a long brief is cut to a couple of lines and its whitespace is folded',
     steps
-    and len(steps[1]['brief']) == team_api.STEP_BRIEF_MAX
+    and len(steps[1]['brief']) == team_job_views.CARD_BRIEF == 240
     and steps[1]['brief'].startswith('Viết phần mở đầu cho trang'),
     steps and steps[1]['brief'][:80],
 )
@@ -131,7 +132,7 @@ for number in range(1, 36):
 shown = fetch_queue()['finished']
 check(
     'the Finished list still shows the newest jobs only',
-    len(shown) == team_api.FINISHED_SHOWN,
+    len(shown) == team_job_views.RECENT == 30,
     len(shown),
 )
 marked = client.post(
@@ -164,7 +165,7 @@ check(
     and [s['brief'] for s in report['steps']] == ['Làm việc số 1', 'Gom kết quả', 'Làm thêm'],
     report,
 )
-check('step_agents of no jobs is empty', team_db.step_agents([]) == {})
+check('step_agents of no jobs is empty', team_db.steps_of([]) == {})
 
 if failures:
     print('\nFAILED ' + str(len(failures)))

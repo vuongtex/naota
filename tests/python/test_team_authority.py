@@ -14,7 +14,8 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-auth-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-auth-w-'))
 
-import sessions, task_store, team_runner as TR, team_store  # noqa: E402
+import sessions, task_store  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
 
 failures = []
 
@@ -128,8 +129,8 @@ def build_world(label):
             'slug': slug,
             'name': agent['name'],
             'system': agent['prompt'],
-            'model': '',
-            'model_provider': '',
+            'model': agent.get('model', ''),
+            'model_provider': agent.get('provider', ''),
         }
 
     runner = TR.TeamRunner(
@@ -194,7 +195,10 @@ check(
 check(
     'TC31 giới hạn: lệnh quản trị bị bỏ, có ghi chú, không thêm thành viên',
     not teams.is_active_member(team['team_id'], 'ag_hoa')
-    and "Lệnh 'add_member' cần quyền tự quyết, đã bỏ" in team_messages(chats, team)[-1]['meta']['notes'],
+    and any(
+        "'add_member'" in note and 'đã bỏ' in note
+        for note in team_messages(chats, team)[-1]['meta']['notes']
+    ),
     team_messages(chats, team)[-1]['meta']['notes'],
 )
 check(
@@ -563,14 +567,9 @@ check(
     teams.member(team['team_id'], 'ag_minh')['managed_by_team'] == 0,
 )
 
-# #2: the provider of a turn is whatever engine_for really returns, never guessed separately.
+# #2: the provider of a turn is the one the member would really run on, never guessed separately.
 runner, teams, tasks, chats, engines, host, team = build_world('rv2')
-provider_by_agent = {'ag_lan': 'anthropic-cli'}
-base_engine_for = engines.engine_for
-engines.engine_for = lambda team, key, role: (provider_by_agent.get(key, 'aux'),) + tuple(
-    base_engine_for(team, key, role)[1:]
-)
-runner.engine_for = engines.engine_for
+host.agents['lan'].update(model='claude-opus-5-5', provider='anthropic-cli')
 runner.grant_authority(
     team['team_id'],
     dict(
@@ -620,7 +619,7 @@ opened_job = [
 ][0]
 check(
     'review #4: nguồn của việc trưởng nhóm mở không thành số tin giả',
-    runner._source_id(opened_job) == [],
+    not runner._source_id(opened_job),
     opened_job['source_ref'],
 )
 
@@ -658,7 +657,12 @@ owner_says(runner, team, 'Nhiều việc', 'm1')
 check(
     'review #8: tối đa 10 lệnh quản trị mỗi lượt, phần thừa có ghi chú',
     len(tasks.team_queue(team['team_id'])['waiting']) == 10
-    and any('10 lệnh' in n for n in team_messages(chats, team)[-1]['meta']['notes']),
+    and any(
+        '10 lệnh' in note
+        for message in team_messages(chats, team)
+        if message['author_kind'] == 'agent'
+        for note in message['meta']['notes']
+    ),
     len(tasks.team_queue(team['team_id'])['waiting']),
 )
 

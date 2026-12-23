@@ -209,26 +209,41 @@ check(
     save_agent(avatar_image='x.png').status_code == 400,
 )
 
-import team_store  # noqa: E402
-
-teams = team_store.TeamStore()
-created_team = teams.create_team('brain', 'Ra mắt', '', 'sess-1')
-team_id = created_team['team_id'] if isinstance(created_team, dict) else created_team
-check('new team: no picture of its own yet', (teams.get(team_id) or {}).get('avatar_image') == '')
-check(
-    'team: set a picture', teams.update(team_id, avatar_image=stored).get('avatar_image') == stored
+whole_app = TestClient(
+    main.app, base_url='http://127.0.0.1:8080', headers={'origin': 'http://127.0.0.1:8080'}
 )
-check('team: clear the picture', teams.update(team_id, avatar_image='').get('avatar_image') == '')
+made = whole_app.post(
+    '/teams', params={'brain': 'brain'}, json={'name': 'Ra mắt', 'members': [agent_slug]}
+).json()
+team_url = f"/teams/{made['team']['team_id']}"
 
-team_api_source = open(os.path.join(ROOT, 'server', 'team_api.py'), encoding='utf-8').read()
+
+def patch_team(**fields):
+    return whole_app.patch(team_url, params={'brain': 'brain'}, json=fields)
+
+
+def team_picture():
+    return whole_app.get(team_url, params={'brain': 'brain'}).json()['team']['avatar_image']
+
+
+check('new team: no picture of its own yet', team_picture() == '')
 check(
-    'PATCH /teams: only pictures in the store (hop_le), empty clears it',
-    'avatar_upload.hop_le(picture)' in team_api_source
-    and "_EDITABLE_TEAM_FIELDS = ('name', 'description', 'status', 'avatar_image', 'tags')"
-    in team_api_source
-    and 'fields = {key: body[key] for key in _EDITABLE_TEAM_FIELDS if key in body}'
-    in team_api_source,
-)  # tags is editable too
+    'team: set a picture',
+    patch_team(avatar_image=stored).json()['team']['avatar_image'] == stored
+    and team_picture() == stored,
+)
+refused = [patch_team(avatar_image=odd) for odd in ('x.png', 'f' * 20 + '.png')]
+check(
+    'PATCH /teams: only pictures in the store',
+    [answer.status_code for answer in refused] == [400, 400] and team_picture() == stored,
+    [answer.text for answer in refused],
+)
+check(
+    'PATCH /teams: a field that is not editable is left alone',
+    patch_team(session_id='other', name='Ra mắt 2').json()['team']['session_id']
+    == made['team']['session_id'],
+)
+check('team: clear the picture', patch_team(avatar_image='').status_code == 200 and team_picture() == '')
 check('no em dash', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 
 print()

@@ -227,7 +227,8 @@ def refuse_real_engine(*args, **kwargs):
 
 def block_real_engines():
     """Close every route to a real engine; hand back the original judge ask for the guard check."""
-    main.team_engine.build = refuse_real_engine
+    engines = main._TEAM_API.room.kit.ports.engines
+    engines.build_text = engines.build_tools = refuse_real_engine
     main._reply_policy_sandbox_engine = refuse_real_engine
     original_ask = main._agent_judge_ask
     main._agent_judge_ask = refuse_real_engine

@@ -21,7 +21,8 @@ os.environ['BRAINS_DIR'] = BRAINS_HOME
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_judge_store, agent_lessons, chatbot_reply_policy_store as policy, chatbot_store, config, git_brain, learned_mirror, resonance_store, team_store  # noqa: E402
+import agent_judge_store, agent_lessons, chatbot_reply_policy_store as policy, chatbot_store, config, git_brain, learned_mirror, resonance_store  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failures = []
 

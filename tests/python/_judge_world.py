@@ -23,8 +23,8 @@ import feedback_projector as projector_mod
 import resonance_store as resonance_store_mod
 import sessions
 import task_store
-import team_runner as team_runner_mod
-import team_store
+import _team_harness as team_runner_mod
+import _team_harness as team_store
 
 TEMP = Path(tempfile.mkdtemp(prefix='naota-judge-world-'))
 _counter = [0]

@@ -25,7 +25,7 @@ BRAIN_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-pm-brain-'))
 
 import main  # noqa: E402
 import resonance_store  # noqa: E402
-import team_store  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failures = []
 
@@ -47,10 +47,10 @@ def refuse_real_engine(*args, **kwargs):
     raise RealEngineBuilt('test tried to build a REAL engine')
 
 
-main.team_engine.build = refuse_real_engine
+team_engines = main._TEAM_API.room.kit.ports.engines
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 for engine_hook in ('claude_engine', 'CodexCLI', '_pulse_engine_for', '_team_engine_for'):
     setattr(main, engine_hook, refuse_real_engine)
-main._TEAM_API.deps.spawn = lambda coro: coro.close()
 
 # One brain, the agent lan switched on, and a team whose only member is lan.
 BRAIN_KEY = main._brain_key(str(BRAIN_DIR))
@@ -58,7 +58,7 @@ owner = resonance_store.Principal('owner', 'owner', BRAIN_KEY)
 AGENT = main._resonance_store().agent_set_enabled(owner, 'lan', True)['agent_key']
 
 chats = main.get_store()
-team_db = main._TEAM_API.teams()
+team_db = team_store.TeamStore(main._TEAM_API.teams().path)
 TEAM_ID = team_store.new_team_id()
 TEAM_SESSION = chats.create_session(brain=BRAIN_KEY, channel=f'team:{TEAM_ID}')
 team_db.create_team(BRAIN_KEY, 'Đội A', '', TEAM_SESSION, team_id=TEAM_ID)

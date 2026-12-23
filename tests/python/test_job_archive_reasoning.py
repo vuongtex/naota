@@ -41,7 +41,7 @@ def check(name, cond, extra=''):
 
 
 api = main._TEAM_API
-api.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
+api.room.replies.launch = lambda *args, **kwargs: None  # no reply actually runs
 client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 H = {'origin': 'http://127.0.0.1:8080'}
 B = str(BR)

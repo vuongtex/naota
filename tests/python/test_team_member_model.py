@@ -4,8 +4,8 @@
 
 Asked for by the owner: "trong team nhìn được model của các thành viên, như vậy sẽ dễ kiểm soát
 hơn". The team meta holds the model a team turn would try first (the assistant's own model, or
-the main model when it has none); member_views hands it through only while the assistant file
-is still confirmed to belong to that member. A real TeamStore on throwaway SQLite, a fake
+the main model when it has none); the page of the team hands it through only while the assistant
+file is still confirmed to belong to that member. A real store on throwaway SQLite, a fake
 registry, and no model call.
 """
 
@@ -13,7 +13,8 @@ from _paths import ROOT, main_family_source  # noqa: E402,F401
 import tempfile
 from pathlib import Path
 
-import team_api, team_store  # noqa: E402
+import sessions, task_store, team_api  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failures = []
 
@@ -26,7 +27,7 @@ def check(name, cond, extra=''):
 
 
 class FakeRegistry:
-    """Only the lookup member_views needs: agent key -> registry row."""
+    """Only the lookup a member card needs: agent key -> registry row."""
 
     def __init__(self, rows):
         self.rows = rows
@@ -62,27 +63,30 @@ REGISTRY_STATUS = {
 
 work_dir = Path(tempfile.mkdtemp(prefix='naota-team-model-'))
 brain_root = str(work_dir)
+chats = sessions.SessionStore(db_path=work_dir / 'chat.db')
+jobs = task_store.TaskStore(work_dir / 'kanban.sqlite3')
 registry = FakeRegistry(
     {key: {'slug': slug, 'status': status} for key, (slug, status) in REGISTRY_STATUS.items()}
 )
 api = team_api.TeamApi(
     team_api.TeamApiDeps(
         brain_key=lambda b: brain_root,
-        session_store=lambda: None,
-        task_store=lambda: None,
+        session_store=lambda: chats,
+        task_store=lambda: jobs,
         resonance_store=lambda: registry,
         agents_meta=lambda r: AGENTS_META,
         agent_info=lambda r, k: None,
-        engine_for=lambda *a: None,
+        room_ports=lambda api: {'engines': None},
+        store_path=work_dir / 'team.sqlite3',
     )
 )
-api._teams = team_store.TeamStore(work_dir / 'team.sqlite3')
+teams = team_store.TeamStore(work_dir / 'team.sqlite3')
 team_id = team_store.new_team_id()
-api._teams.create_team(brain_root, 'Blog', '', 'sess-1', team_id=team_id)
+teams.create_team(brain_root, 'Blog', '', 'sess-1', team_id=team_id)
 for key, (slug, _) in REGISTRY_STATUS.items():
-    api._teams.add_member(team_id, key, slug)
+    teams.add_member(team_id, key, slug)
 
-card_of = {view['agent_key']: view for view in api.member_views(api._teams.get(team_id))}
+card_of = {view['agent_key']: view for view in api.views.detail(team_id)['members']}
 check(
     'an assistant with its own model: engine, model, not the main one',
     card_of['k_an']['model'] == {'model': 'claude-opus-5-5', 'label': 'Claude Code', 'main': False},

@@ -1,8 +1,6 @@
 """Blocking work (SQLite, file writes) pushed onto worker threads so the event loop stays free.
 
-The helpers began life inside ``team_runner``. During the T3 performance pass they moved to this
-small module, which lets ``agent_judge`` and the layer-3 pulse share them without pulling in all
-of ``team_runner``; that module still re-exports ``run_io`` under its old name.
+Shared by the team side, ``agent_judge`` and the layer-3 pulse.
 
 Four tools live here:
 

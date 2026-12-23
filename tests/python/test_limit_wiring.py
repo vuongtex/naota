@@ -31,9 +31,9 @@ with contextlib.suppress(Exception):
 import httpx  # noqa: E402
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import aux_engine, engine, limit_glue, limit_reader, localefmt, main# noqa: E401,E402
+import aux_engine, engine, limit_glue, limit_reader, localefmt, main  # noqa: E401,E402
 import _bot_harness as chatbot_runtime  # noqa: E402
-import model_limits, resonance, resume_book, routing_book, tasks, team_host, team_retry  # noqa: E401,E402
+import model_limits, resonance, resume_book, routing_book, tasks, team_host, team_plan  # noqa: E401,E402
 import telegram_core, voice_brain, voice_live  # noqa: E401,E402
 import routes.runtime_page as runtime_page  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
@@ -308,16 +308,12 @@ def callers_that_wait(patch):
     check('team step: spent, with its time', hit == (True, float(SOON)), hit)
     hit = team_host.plan_limit_hit('anthropic-cli', 'boom')
     check('team step: any other error is not', hit == (False, 0.0), hit)
-    again = team_retry.plan(
-        {'status': 'error', 'error': NOTICE, 'tool_calls': 0},
-        role='writer',
-        tool_roles=(),
-        failures=1,
-        provider='anthropic-cli',
-    )
+    spent = main._TEAM_API.room.kit.ports.accounts.limit_of('anthropic-cli', NOTICE)
+    failure = {'kind': '', 'text': NOTICE, 'touched': True, 'tools': 0, 'limit': spent}
+    again = team_plan.retry_at(failure, 0, 3, time.time())
     check(
         'team retry: runs again after the plan reopens',
-        again and again['kind'] == 'limit' and again['at'] >= SOON,
+        again and again[1] == 'limit' and SOON <= again[0] < SOON + 120,
         again,
     )
     check('goals: the same time', resonance._subscription_reset(NOTICE, time.time()) == SOON)

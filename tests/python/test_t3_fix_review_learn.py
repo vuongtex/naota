@@ -32,7 +32,8 @@ WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-learn-w-'))
 
 import agent_judge, agent_judge_store, agent_ledger, agent_review  # noqa: E402
 import auto_budget, auto_budget_store  # noqa: E401,E402
-import feedback_projector, resonance_store, sessions, team_store  # noqa: E402
+import feedback_projector, resonance_store, sessions  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 mark_fake = getattr(agent_judge, 'mark_test_fake', lambda fn: fn)
 failures = []

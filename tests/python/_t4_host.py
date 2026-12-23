@@ -12,11 +12,10 @@ The underscore in the file name marks a helper module; it is not a test by itsel
 """
 
 from _paths import ROOT  # noqa: F401 - also puts server/ on sys.path and sets the temp folder
-import asyncio
-import inspect
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # main reads these when it is imported, so they have to be set first.
@@ -50,29 +49,60 @@ _write_agent_profiles(BR)
 sys.path.insert(0, str(Path(ROOT) / 'tools'))
 import main  # noqa: E402 - only once the environment above is in place
 import team_adaptive_bench as bench_mod  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402 - after main, like the other imports
+from _team_harness import LiveHost  # noqa: E402 - after main, like the other imports
 
 fakes = bench_mod.install_guards(main)
 api = main._TEAM_API
+room = api.room
 sent = []
-spawned_jobs = []
+started_jobs = []  # ids of the jobs the scheduler took, in order
 _failed = []
+_problems = []  # what background work of the team side raised
+_held = [False]  # while set, no job is taken and no reply starts
 
 
 async def _record_broadcast(event):
     sent.append(event)
 
 
-def _ignore_notice(session_id, text):
-    return None
+async def _claim_unless_held(claim=room.jobs.claim_ready):
+    if not _held[0]:
+        await claim()
 
 
-# Keep whatever the host would broadcast or schedule, so each test chooses when background work
-# actually runs.
+def _launch_unless_held(*args, launch=room.replies.launch, **kwargs):
+    if not _held[0]:
+        launch(*args, **kwargs)
+
+
+def _start_and_note(task, start=room.jobs.start):
+    started_jobs.append(task['id'])
+    return start(task)
+
+
+def _watch(unit, name):
+    """Note what background tasks raise, besides the log line the unit writes itself."""
+    ended = getattr(unit, name)
+
+    def noted(task):
+        ended(task)
+        if not task.cancelled() and task.exception():
+            _problems.append(task.exception())
+
+    setattr(unit, name, noted)
+
+
+# What the host broadcasts is kept; the owner's inbox and phone stay out of it.
 main._CHAT_RUNTIME.publish = _record_broadcast
-api.deps.spawn = spawned_jobs.append
-api.deps.notify = _ignore_notice
-c = TestClient(main.app, base_url='http://127.0.0.1:8080')
+api.deps.letter = api.deps.phone = None
+room.jobs.claim_ready = _claim_unless_held
+room.replies.launch = _launch_unless_held
+room.jobs.start = _start_and_note
+_watch(api.main, '_finished')
+_watch(room.kit, '_ended')
+host = LiveHost(main, fakes.team_engine_for)
+host.__enter__()
+c = host.client
 Q = f'?brain={BR}'
 
 
@@ -85,54 +115,38 @@ def check(name, cond, extra=''):
     _failed.append(name)
 
 
-def _take_jobs():
-    """Empty the capture list, oldest first. Anything that is not a coroutine is dropped."""
-    taken = [job for job in spawned_jobs if inspect.iscoroutine(job)]
-    del spawned_jobs[:]
-    return taken
-
-
-async def _await_captured(tolerate, swallowed):
-    """Await captured jobs until none are left. Jobs spawned while one runs join the end of the
-    list, so they run after the jobs that were already waiting, as in the real event loop."""
-    while batch := _take_jobs():
-        for position, job in enumerate(batch):
-            try:
-                await job
-            except Exception as error:  # noqa: BLE001
-                if not tolerate:
-                    # Put back what had not run yet, ahead of anything this job spawned.
-                    spawned_jobs[:0] = batch[position + 1 :]
-                    raise
-                swallowed.append(error)
+def _settle(timeout_s=60):
+    """Wait until the team side is still. Jobs held back by `send(run=False)` do not count."""
+    end, quiet = time.time() + timeout_s, 0
+    while quiet < 4:
+        assert time.time() < end, 'team work does not come to an end'
+        busy = room.replies._all or room.jobs.runs or api.main._running
+        if not busy and not _held[0]:
+            assert host.idle(timeout_s), 'team work does not come to an end'
+            busy = api.main._running
+        quiet = 0 if busy else quiet + 1
+        time.sleep(0.02)
 
 
 def drain(tolerate=False):
-    """Run each captured background job, plus the jobs they spawn in turn, and then wait for the
-    runner's own jobs (at most 50 rounds). With `tolerate`, a job that raises (a send on a
-    closed websocket, for instance) is swallowed the way an event loop handles a failed background
-    task; the swallowed errors are returned."""
-    swallowed = []
-
-    async def settle():
-        api.runner()._bind_loop()
-        rounds = 0
-        while rounds < 50:
-            rounds += 1
-            await _await_captured(tolerate, swallowed)
-            await api.runner().wait_jobs()
-            if not spawned_jobs:
-                break
-
-    asyncio.run(settle())
-    return swallowed
+    """Wait for everything the last requests started. An error of background work is raised here; with
+    `tolerate` (a send on a closed websocket, for instance) the errors are returned instead."""
+    _settle()
+    problems = _problems[:]
+    del _problems[:]
+    if problems and not tolerate:
+        raise problems[0]
+    return problems
 
 
 def dispatch():
-    """One scheduler pass on the runner, waited for, then everything it queued."""
-    runner = api.runner()
-    asyncio.run(runner.dispatch_once(wait=True))
+    """Let the scheduler take every waiting job, also those held back, and see the work to its end.
+    Returns the ids of the jobs it took."""
+    _held[0] = False
+    before = len(started_jobs)
+    api.kick()
     drain()
+    return started_jobs[before:]
 
 
 def new_team(name, members=('lan', 'minh', 'hoa'), leader='lan'):
@@ -146,16 +160,10 @@ def new_team(name, members=('lan', 'minh', 'hoa'), leader='lan'):
     return team, {member['slug']: member['agent_key'] for member in team['members']}
 
 
-def _drop_spawned():
-    """Throw the captured jobs away without running them, for tests that need a job (a scheduler
-    wake-up, for example) to stay queued. Closing each coroutine avoids a never-awaited warning."""
-    for job in _take_jobs():
-        job.close()
-
-
 def send(team_id, text, mentions=(), as_job=False, cm=None, run=True):
-    """Post an owner message through the route. `run=False` drops the background work instead of
-    running it, so team work is left queued and no reply has happened yet."""
+    """Post an owner message through the route and wait for what follows. With `run=False` team work is
+    left queued, until the next `dispatch()` or `send()`, and no reply is written to this message."""
+    _held[0] = not run
     resp = c.post(
         f'/teams/{team_id}/messages{Q}',
         json={
@@ -166,10 +174,7 @@ def send(team_id, text, mentions=(), as_job=False, cm=None, run=True):
         },
     )
     assert resp.status_code == 200, resp.text
-    if run:
-        drain()
-    else:
-        _drop_spawned()
+    drain()
     return resp.json()
 
 
@@ -186,6 +191,7 @@ def guards_ok():
 
 
 def finish():
+    host.__exit__(None, None, None)
     check(
         'không engine thật nào được dựng hay gọi (chốt còn nguyên)',
         guards_ok(),

@@ -633,7 +633,8 @@ class TeamEngine:
 def obligations_are_not_slowed_by_the_pulse():
     # Layer 3 must not delay obligations: the real team runner with a fake engine, while the
     # agent's pulse is paused, hibernating or switched off.
-    import sessions, task_store, team_runner as TR, team_store  # noqa: PLC0415
+    import sessions, task_store  # noqa: PLC0415
+    import _team_harness as TR, _team_harness as team_store  # noqa: PLC0415
 
     for state in ('paused', 'hibernating', 'off'):
         brain = WORK_DIR / f'oblig-{state}'

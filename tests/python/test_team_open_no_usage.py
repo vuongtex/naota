@@ -43,17 +43,8 @@ def check(name, passed, detail=''):
     print(line)
 
 
-def close_without_running(coro):
-    return coro.close() if hasattr(coro, 'close') else None
-
-
-def drop_notification(*args):
-    return None
-
-
-# No background work and no notifications during the test.
-main._TEAM_API.deps.spawn = close_without_running
-main._TEAM_API.deps.notify = drop_notification
+# No letters or phone messages during the test.
+main._TEAM_API.deps.letter = main._TEAM_API.deps.phone = None
 client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 in_brain = f'?brain={BRAIN}'
 
@@ -126,15 +117,7 @@ with mock.patch.object(team_usage, 'team_usage', counting_team_usage):
     check_team_open()
     check_usage_route()
 
-# Source checks: the team route and the dashboard no longer deal in quality_usage.
-team_api_code = (Path(ROOT) / 'server' / 'team_api.py').read_text(encoding='utf-8')
-check(
-    'source: GET /teams/{id} builds its answer without the usage block',
-    'view["quality_usage"]' not in team_api_code
-    and "'team': team_view, 'typing': typing, 'pinned': pinned" in team_api_code
-    and 'team_view = api.view(team)' in team_api_code
-    and 'typing = api.teams().active_turns(team_id)' in team_api_code,
-)
+# Source check: the dashboard no longer deals in quality_usage.
 dashboard_scripts = sorted((Path(ROOT) / 'dashboard').glob('*.js'))
 dashboard_js = ''.join(script.read_text(encoding='utf-8') for script in dashboard_scripts)
 check(

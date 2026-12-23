@@ -48,7 +48,9 @@ def refuse_real_engine(*args, **kwargs):
     raise RealEngineUsed('test tried to build a REAL engine')
 
 
-main.team_engine.build = refuse_real_engine
+team_engines = main._TEAM_API.room.kit.ports.engines
+real_builders = team_engines.build_text, team_engines.build_tools
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 main.claude_engine = refuse_real_engine
 main.CodexCLI = refuse_real_engine
 
@@ -109,7 +111,7 @@ check(
     os.environ.get('NAOTA_NO_REAL_TEAM_ENGINE') == '1',
 )
 # Simulate a test that forgot to swap the team engine out.
-main.team_engine.build = main._TEAM_ENGINE_BUILD_REAL
+team_engines.build_text, team_engines.build_tools = real_builders
 sandbox_attempts = []
 real_sandbox_builder = main._reply_policy_sandbox_engine
 
@@ -148,14 +150,14 @@ async def run_team_turn():
 
 turn_error = asyncio.run(run_team_turn())
 check(
-    'test quên thay team_engine.build: lượt nhóm dừng ở chốt (EngineUnavailable), không dựng engine, không mốc engine',
+    'test quên thay hàm dựng engine nhóm: lượt nhóm dừng ở chốt (EngineUnavailable), không dựng engine, không mốc engine',
     turn_error is not None
     and 'NAOTA_NO_REAL_TEAM_ENGINE' in str(turn_error)
     and not sandbox_attempts
     and not engine_start_marks,
     (turn_error, sandbox_attempts),
 )
-main.team_engine.build = refuse_real_engine
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 main._reply_policy_sandbox_engine = real_sandbox_builder
 
 # Several threads asking for the judge at the same moment must share one instance.

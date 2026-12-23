@@ -16,7 +16,6 @@ import os
 import tempfile
 import traceback
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 _TMP = Path(tempfile.mkdtemp(prefix='naota-usage-cost-'))
@@ -214,12 +213,12 @@ def section_isolation():
 
 
 def tally(events):
-    import team_runner as TR
+    from team_engine import Reader
 
-    collector = TR.TextOnlyOutcome()
+    reader = Reader()
     for event in events:
-        collector.note(event)
-    return collector.result()
+        reader.feed(event)
+    return vars(reader.answer()[0])
 
 
 def section_outcome():
@@ -278,10 +277,7 @@ def section_team():
     """A team turn writes exactly one usage line, an API team turn none extra."""
     os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
     import main
-    import team_engine
-
-    def build(spec, base, tag, settings=None, **_kw):
-        return FakeEngine()
+    import team_engines
 
     agent = {
         'slug': 'one',
@@ -294,7 +290,9 @@ def section_team():
     reset_events()
     with (
         patch.object(main, '_team_agent_info', return_value=agent),
-        patch.multiple(main.team_engine, build=build, build_tools=build),
+        patch.object(main, '_reply_policy_sandbox_engine', return_value=None),
+        patch.object(team_engines, '_real_engines_allowed'),
+        patch.object(team_engines, 'text_engine', return_value=(FakeEngine(), True)),
     ):
         provider, model, run = main._team_engine_for(team, 'agent-one', 'member')
         calls = []
@@ -327,13 +325,32 @@ def section_team():
     )
 
     reset_events()
-    spent = SimpleNamespace(tokens_in=10, tokens_out=5, cost_usd=None)
-    main._team_record_usage('deepseek', 'deepseek-flash', spent)
+    record_api_turn(main)
+    written = lines()
     check(
         'CANARY: API team turns are not recorded twice (the API engine records them itself)',
-        lines() == [],
+        [row for row in written if row.get('event_kind') != 'execution'] == []
+        and not any(row['in'] or row['out'] or row['cost'] for row in written),
+        written,
     )
-    check('CANARY: team_engine still the real module object', team_engine is main.team_engine)
+
+
+def record_api_turn(main):
+    """One text-only turn of a member on an API model, whose engine books its own calls."""
+    import team_engines
+
+    api_turn = {'slug': 'two', 'name': 'Two', 'system': 'x', 'model': 'deepseek-flash', 'model_provider': 'deepseek'}
+    team = {'brain_id': str(_TMP / 'brain'), 'team_id': 'tm-usage-2', 'session_id': ''}
+    with (
+        patch.object(main, '_team_agent_info', return_value=api_turn),
+        patch.object(main, '_reply_policy_sandbox_engine', return_value=None),
+        patch.object(team_engines, '_real_engines_allowed'),
+        patch.object(team_engines, 'own_model_available', return_value=(True, '')),
+        patch.object(team_engines, 'text_engine', return_value=(FakeEngine(), True)),
+    ):
+        provider, _, run = main._team_engine_for(team, 'agent-two', 'member')
+        check('the member runs on its API model', provider == 'deepseek', provider)
+        asyncio.run(run({'turn_id': 'turn-2', 'system': 'sys', 'prompt': 'Write'}))
 
 
 SECTIONS = {

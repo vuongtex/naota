@@ -120,7 +120,7 @@
 		'leader_changed',
 		'lease_lost',
 	];
-	// Caps the owner can edit (team_store.OWNER_CAPS). The first four also accept "no limit", stored as null.
+	// Caps the owner can edit (team_caps.OWNER). The first four also accept "no limit", stored as null.
 	var OWNER_CAP_FIELDS = [
 		'task_turns',
 		'task_steps',
@@ -184,7 +184,7 @@
 		account: 'teams.limits.account',
 	};
 	// Caps a full-authority leader may move, always inside the owner's ceiling. There is no daily reply cap any
-	// more (team_store.FIXED_CAPS).
+	// more (team_caps.FIXED).
 	var AUTHORITY_CAPS = ['task_turns', 'task_steps', 'help_depth'];
 	var AUTHORITY_CAP_KEYS = {
 		task_turns: 'teams.cap.task_turns',
@@ -894,7 +894,7 @@
 
 	// ---- tags ---- Teams sharing a project can share a tag. The filter bar, dropdown and picker are the
 	// Partners page widgets from tag-picker.js; a row's tags appear in its tooltip. The server normalises tags
-	// (team_store.clean_tags).
+	// (team_service).
 	var TAG_NONE = '\u0001none'; // sentinel for "untagged", same as the Partners page
 
 	function tagStoreKey(str) {
@@ -1254,8 +1254,8 @@
 		no_leader: 'teams.reply.why.no_leader',
 		server_ceiling: 'teams.reply.why.server_ceiling',
 	};
-	var STUCK_QUEUE_SECONDS = 600; // mirrors team_store.STUCK_QUEUED_S; past this a queued reply offers Retry
-	var LEADER_POSITION = '__leader__'; // mirrors team_runner.LEADER_SLOT: message sent while no leader was set
+	var STUCK_QUEUE_SECONDS = 600; // mirrors team_replies.STALE_S; past this a queued reply offers Retry
+	var LEADER_POSITION = '__leader__'; // mirrors team_replies.LEADER_ROW: message sent while no leader was set
 
 	// Extra fix-it action per failure kind besides Retry: model or login trouble opens the assistant settings
 	// or Models page; a missing leader opens the member list.
@@ -6765,7 +6765,7 @@
 		});
 	}
 
-	// ---- pinned messages ---- Pins already feed every member turn (team_runner._context); this strip shows
+	// ---- pinned messages ---- Pins already feed every member turn (team_context.py); this strip shows
 	// the newest pin, the count and that the team follows them. Tap a pin to jump, open the list to see or
 	// unpin all.
 	function pinsHtml(pinList, open, context) {

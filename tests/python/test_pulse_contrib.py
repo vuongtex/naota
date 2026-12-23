@@ -20,7 +20,8 @@ os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-contrib-w-'))
 
 import agent_pulse as AP, feedback_projector as FP, resonance_store as RS, sessions  # noqa: E402
-import task_store, team_runner as TR, team_store  # noqa: E402
+import task_store  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
 
 
 def check(name, cond, extra=''):
@@ -391,7 +392,7 @@ check(
     and [s['value'] for s in AP.signals(gs, K['minh']) if s['source_ref'] == f'accept:pp:{pd}']
     == [0.6],
 )
-authors = r.result_authors(ts.get_task(task))
+authors = list(r.room.control.contributors(ts.get_task(task)))
 check(
     'người nộp kết quả của bản hiện tại: bước làm và tổng hợp đã áp',
     set(authors) == set(K.values()),
@@ -406,7 +407,7 @@ check(
     and near(sum(s['share'] for s in rv), 1.0),
     rv,
 )
-shares_c = r.result_shares(ts.get_task(task))
+shares_c = r.room.control.contributors(ts.get_task(task))
 r.cancel_job(task, owner_cancel=True)  # route chủ huỷ việc (team_api)
 cc = [s for k in K.values() for s in AP.signals(gs, k) if s['source_ref'] == f'cancel:{task}']
 # Có bản tổng hợp: phân bổ như phản hồi trên bản tổng hợp (6.5, review T3 P P3), không chia đều.

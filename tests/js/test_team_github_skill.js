@@ -77,9 +77,9 @@ check(
   TM.copyTextOf({ author_kind: 'owner', content: sent }) === 'gửi khách sỉ',
 );
 check(
-  'the server reads the same block (team_runner.SKILL_BLOCK_RE)',
-  /\[SKILL:\\s\*\(\[A-Za-z0-9_-\]\+\)/.test(
-    fs.readFileSync(path.join(ROOT, 'server', 'team_runner.py'), 'utf8'),
+  'the server reads the same block (team_context.SKILL_MARK)',
+  /\[SKILL:\\s\*\(\[\\w-\]\+\)/.test(
+    fs.readFileSync(path.join(ROOT, 'server', 'team_context.py'), 'utf8'),
   ),
 );
 

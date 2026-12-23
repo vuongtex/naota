@@ -221,10 +221,11 @@ def install_guards(main, fakes: FakeModels | None = None) -> FakeModels:
     import agent_judge  # noqa: WPS433
 
     fake_judge = agent_judge.mark_test_fake(fakes.judge_ask)
-    main.team_engine.build = _refuse_real_engine
     for attr in BLOCKED_MAIN_BUILDERS:
         setattr(main, attr, _refuse_real_engine)
-    main._TEAM_API.deps.engine_for = fakes.team_engine_for
+    import team_fake_engines  # noqa: WPS433
+
+    team_fake_engines.install(main._TEAM_API, fakes.team_engine_for)
     main._team_engine_for = fakes.team_engine_for
     main._agent_judge_ask = fake_judge
     main._pulse_engine_for = fakes.pulse_engine_for
@@ -241,8 +242,8 @@ def guards_hold(main) -> list:
     open_paths = [
         attr for attr in BLOCKED_MAIN_BUILDERS if getattr(main, attr) is not _refuse_real_engine
     ]
-    if main.team_engine.build is not _refuse_real_engine:
-        open_paths.append('team_engine.build')
+    if type(main._TEAM_API.room.kit.ports.engines).__name__ != 'ScriptedEngines':
+        open_paths.append('engine của phòng nhóm')
     open_paths.extend(flag for flag in FAKE_ENGINE_FLAGS if os.environ.get(flag) != '1')
     live_judge = main._agent_judge()
     if live_judge is not None and not getattr(live_judge.ask, 'naota_test_fake', False):
@@ -457,7 +458,7 @@ class _BenchRun:
         return f'bench-{self._nonce_seq}'
 
     async def _wait_team_jobs(self) -> None:
-        await self.main._TEAM_API.runner().wait_background()
+        await self.main._TEAM_API.room.kit.idle()
 
     # -- dựng dữ liệu --
 
@@ -819,6 +820,7 @@ class _BenchRun:
             transport=transport, base_url='http://127.0.0.1:8080', timeout=120
         ) as client:
             self.client = client
+            self.main._TEAM_API.main.bind()
             seed_seconds = await self._seed_world()
             operations = self._build_operations()
             if self.sampler is not None:
@@ -827,7 +829,9 @@ class _BenchRun:
             await self._wait_team_jobs()
             isolated = await self._measure_isolated(operations)
             concurrent = await self._measure_concurrent(operations)
-            pool = self.main._TEAM_API.runner()
+            pool = self.main._TEAM_API.room.jobs
+            from team_jobs import job_limits  # noqa: WPS433
+
             fakes = self.fakes
             self.report.update(
                 {
@@ -843,8 +847,8 @@ class _BenchRun:
                         'review_turns': fakes.review_calls,
                     },
                     'pool': {
-                        'max_parallel_teams': pool.max_parallel_teams,
-                        'held_after': len(pool._pool),
+                        'max_parallel_teams': job_limits()['teams'],
+                        'held_after': len(pool.runs),
                     },
                     'dataset': self._dataset_info(),
                     'ws_events_published': len(self.published_types),

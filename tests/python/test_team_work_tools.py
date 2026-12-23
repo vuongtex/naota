@@ -3,8 +3,8 @@
     python tests/run.py team_work_tools
 
 Requirement: a team needs the full set of permissions to get work done. The test goes through the
-REAL factory `main._team_engine_for` (only `team_engine.build` and `build_tools` are swapped for
-fake engines) and real SQLite stores in a temp folder. No model is ever called.
+REAL engines of main.py (`team_engines.Engines`; only the provider's own engine is swapped for a
+fake one) and real SQLite stores in a temp folder. No model is ever called.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -15,8 +15,11 @@ from unittest.mock import patch
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-tools-')
 TEMP = Path(tempfile.mkdtemp(prefix='naota-team-tools-w-'))
 
-import main, aux_engine, sessions, task_store, team_engine, team_runner as TR  # noqa: E402
-import team_store  # noqa: E402
+import main, aux_engine, sessions, task_store, team_engines, team_host, team_prompts  # noqa: E402
+import _team_harness as TR  # noqa: E402
+import _team_harness as team_store  # noqa: E402
+
+MAIN_CARD = ('anthropic-cli', '')
 
 failed = []
 
@@ -63,8 +66,8 @@ class Engine:
 made = 0
 
 
-def world(label, engine_for=None, work_mode='full'):
-    """work_mode 'full': these cases check the private-chat permission level, which the owner picks
+def world(label, engine_for=None, work_mode='full', work_dir=None):
+    """Without `engine_for` the runner gets the engine ports of main.py. work_mode 'full': these cases check the private-chat permission level, which the owner picks
     (`teams.work_mode`); test_team_gate_factory_0207.py covers the gated default."""
     global made
     made += 1
@@ -84,9 +87,13 @@ def world(label, engine_for=None, work_mode='full'):
         teams=teams,
         tasks=tasks,
         sessions=chats,
-        engine_for=engine_for or main._team_engine_for,
+        engine_for=engine_for,
         agent_info=ident,
+        work_dir=work_dir or main._team_pinned_cwd,
     )
+    if engine_for is None:
+        for port, value in team_host.room_ports(runner.api).items():
+            setattr(runner.room.kit.ports, port, value)
     return runner, teams, tasks, chats, teams.get(team_id), folder
 
 
@@ -107,34 +114,32 @@ TOOL_RUN = [
     {'type': 'final', 'content': 'Đã ghi web/index.html và deploy, link: https://x.pages.dev'},
 ]
 
-# === the real factory: Work steps are made by build_tools with the member's toolkit
+# === the real engines: Work steps are made by build_tools with the member's toolkit
 text_builds, tool_builds = [], []
 
 
-def fake_build(spec, base, tag, settings=None):
-    text_builds.append(base)
+def fake_text_engine(provider, model, sandbox, tag, settings):
+    text_builds.append(sandbox)
+    return Engine(TOOL_RUN), True
+
+
+def fake_with_tools(engines, provider, model, shell, tag, settings, level):
+    tool_builds.append({'base': shell, 'mode': level, 'provider': provider})
     return Engine(TOOL_RUN)
 
 
-def fake_build_tools(spec, base, tag, settings=None, mode='full', codex_profile=None):
-    tool_builds.append({'base': base, 'mode': mode, 'spec': spec, 'codex_profile': codex_profile})
-    return Engine(TOOL_RUN)
-
-
-def fake_engines(*more, with_tools=True):
-    """Swap the engine builders (build_tools too unless told otherwise) and clear the records."""
+def fake_engines(*more, allowed=True):
+    """Swap the provider engines and clear the records; `allowed` lifts the guard against real engines."""
     text_builds.clear()
     tool_builds.clear()
     stack = contextlib.ExitStack()
     stack.enter_context(patch.object(main, '_team_agent_info', side_effect=ident))
+    stack.enter_context(patch.dict(os.environ, {'NAOTA_NO_REAL_TEAM_ENGINE': '0' if allowed else '1'}))
+    stack.enter_context(patch.object(team_engines.Engines, 'main', lambda self: MAIN_CARD))
+    stack.enter_context(patch.object(team_engines, 'text_engine', fake_text_engine))
+    stack.enter_context(patch.object(team_engines.Engines, '_with_tools', fake_with_tools))
     for extra in more:
         stack.enter_context(extra)
-    if with_tools:
-        stack.enter_context(
-            patch.multiple(team_engine, build=fake_build, build_tools=fake_build_tools)
-        )
-    else:
-        stack.enter_context(patch.object(team_engine, 'build', fake_build))
     return stack
 
 
@@ -183,14 +188,10 @@ check(
     'the tool engine is not the empty team sandbox',
     base is not None and 'team_cwd' not in str(base.cwd),
 )
-check(
-    'tool turns on Codex receive the Naota MCP profile',
-    tool_builds and tool_builds[0]['codex_profile'] is main._write_codex_profile,
-)
 prompt = (base.system_prompt or '') if base is not None else ''
 check(
     'the Work prompt has the tool note and not the text-only note',
-    base is not None and TR.WORK_TOOLS_NOTE in prompt and TR.TEXT_ONLY_NOTE not in prompt,
+    base is not None and team_prompts.WITH_TOOLS in prompt and team_prompts.NO_TOOLS not in prompt,
 )
 turns = teams.turns(team['team_id'])
 work_turns = [(x['role'], x['status'], x['tokens_in']) for x in turns if x['role'] == 'work']
@@ -213,7 +214,7 @@ check(
     [getattr(x['base'], 'cwd', None) for x in tool_builds],
 )
 
-# Chat replies remain text only: made by `build`, and a tool call breaks the turn.
+# Chat replies remain text only: made by the text-only builder, and a tool call breaks the turn.
 runner, teams, tasks, chats, team, folder = world('reply')
 with fake_engines():
     outs = asyncio.run(
@@ -231,123 +232,96 @@ check(
     getattr(text_builds[0], 'cwd', None) if text_builds else None,
 )
 
-# Test guard: when build_tools is left real, no real engine gets built.
+# Test guard: with the switch on, not even a builder gets to run.
 runner, teams, tasks, chats, team, folder = world('guard')
-with fake_engines(with_tools=False):
+with fake_engines(allowed=False):
     job = one_job(runner, team, 'Làm', 'g1')
 check(
     'NAOTA_NO_REAL_TEAM_ENGINE also blocks a real tool engine (job blocked, nothing built)',
-    tasks.get_task(job)['status'] == 'team_blocked',
+    tasks.get_task(job)['status'] == 'team_blocked' and not tool_builds,
     tasks.get_task(job),
 )
 
 
-# === what a tool turn promises as its outcome
-def outcome_of(events):
-    outcome = TR.ToolTurnOutcome()
-    for event in events:
-        outcome.note(event)
-    return outcome
-
-
-good = outcome_of(TOOL_RUN)
-check(
-    'ToolTurnOutcome: tool calls are fine, the final is the answer, calls get counted',
-    good.result()['text'].startswith('Đã ghi') and good.tool_calls == 1,
-)
-BROKEN = [
-    ([{'type': 'final', 'content': 'x', 'is_error': True}], 'final_error'),
-    ([{'type': 'tool_call', 'name': 'Bash'}], 'no_final'),
-    ([{'type': 'final', 'content': '  '}], 'empty'),
-    (
-        [{'type': 'final', 'content': 'ok'}, {'type': 'error', 'content': 'socket'}],
-        'error_after_final',
-    ),
-]
-for events, kind in BROKEN:
-    try:
-        outcome_of(events).result()
-        raised = None
-    except TR.EngineOutcomeError as ex:
-        raised = ex.kind
-    check(f'ToolTurnOutcome keeps the error rules: {kind}', raised == kind, raised)
-
-# === team_engine: which providers do tool turns, and how they are built
-main_spec = {'provider': 'anthropic-cli', 'model': ''}
-
-
-def choose(**kw):
-    return team_engine.choose_spec(
-        'grok-4', 'grok-cli', main_spec, lambda m, p: p, lambda s: (True, ''), **kw
-    )
-
-
-picked = choose(tools=True)
-check(
-    'choose_spec(tools=True) leaves a Grok Build member on Grok Build',
-    picked['provider'] == 'grok-cli' and picked['source'] == 'agent',
-    picked,
-)
-picked = choose()
-check(
-    'choose_spec without tools still moves Grok Build to the main model (text-only contract)',
-    picked['source'] == 'main',
-    picked,
-)
-
-
-class Base:
-    def __init__(self):
-        self.cwd = self.naota_vault = str(TEMP)
-        self.tag, self.system_prompt = 't', 'SYS'
-        self.naota_mode, self.model = 'full', None
-
-
+# === team_engines: which providers do tool turns, and how they are built
+real = main._TEAM_API.room.turns.runner
+engines = main._TEAM_API.room.kit.ports.engines
+grok_member = {'model': 'grok-4', 'provider': 'grok-cli'}
 ready = patch.object(aux_engine, 'availability', return_value=(True, ''))
-claude_base = Base()
+claude_main = patch.object(team_engines.Engines, 'main', lambda self: MAIN_CARD)
+with ready, claude_main:
+    with_tools, text_only = real.choose(grok_member, True), real.choose(grok_member, False)
 check(
-    "build_tools on Claude: hands back the caller's engine with the member's model",
-    team_engine.build_tools({'provider': 'anthropic-cli', 'model': 'claude-x'}, claude_base, 't')
-    is claude_base
-    and claude_base.model == 'claude-x',
+    'a tool turn leaves a Grok Build member on Grok Build',
+    (with_tools.provider, with_tools.model, with_tools.notes) == ('grok-cli', 'grok-4', []),
+    with_tools,
 )
-with ready:
-    built = team_engine.build_tools(
-        {'provider': 'openrouter', 'model': 'm'}, Base(), 't', mode='full'
-    )
 check(
-    'build_tools on an API: a tool-calling API engine on the brain at the full level',
+    'a text turn still moves Grok Build to the main model (text-only contract), and says so',
+    text_only.provider == 'anthropic-cli' and 'grok-4' in ' '.join(text_only.notes),
+    text_only,
+)
+
+brain_folder = str(TEMP / 'brain')
+os.makedirs(brain_folder, exist_ok=True)
+allowed = patch.dict(os.environ, {'NAOTA_NO_REAL_TEAM_ENGINE': '0'})
+
+
+def tool_engine(provider, model):
+    """A tool engine as a full-mode step gets it; constructing it calls no model."""
+    return engines.build_tools(provider, model, 'SYS', 't', cwd=brain_folder, brain=brain_folder).engine
+
+
+with ready, allowed:
+    claude = tool_engine('anthropic-cli', 'claude-x')
+check(
+    "Claude: Claude Code itself, with the member's model and prompt, in the step's folder",
+    type(claude) is type(main.claude_engine(tag='t'))
+    and (claude.model, claude.system_prompt, claude.tag) == ('claude-x', 'SYS', 't')
+    and Path(claude.cwd) == Path(brain_folder),
+    vars(claude),
+)
+with ready, allowed, patch.object(aux_engine, 'api_key_for', return_value='test-key'):
+    built = tool_engine('openrouter', 'm')
+check(
+    'an API: a tool-calling API engine on the brain at the full level',
     isinstance(built, aux_engine._ApiAuxEngine)
     and not getattr(built, 'no_tools', False)
     and built.naota_mode == 'full'
-    and built.vault_root == str(TEMP),
+    and Path(built.vault_root) == Path(brain_folder),
     vars(built),
 )
-codex_spy = patch.object(
-    aux_engine, '_build_codex', side_effect=lambda sp, base, mode, tag, prof: ('codex', mode, prof)
-)
-with ready, codex_spy:
-    built = team_engine.build_tools(
-        {'provider': 'openai-oauth', 'model': 'gpt'},
-        Base(),
-        't',
-        mode='full',
-        codex_profile=main._write_codex_profile,
-    )
+codex_calls = []
+
+
+def codex_spy(spec, base, level, tag, profile):
+    codex_calls.append((spec, level, profile))
+    return Engine(TOOL_RUN)
+
+
+with (
+    ready,
+    allowed,
+    patch.object(aux_engine, '_build_codex', codex_spy),
+    patch.object(main.openai_oauth, 'write_codex_auth', return_value=None),
+):
+    tool_engine('openai-oauth', 'gpt')
 check(
-    'build_tools on Codex: the background Codex builder, given the hub profile and the level',
-    built == ('codex', 'full', main._write_codex_profile),
-    built,
+    'Codex: the background Codex builder, given the Naota hub profile and the level',
+    codex_calls
+    and codex_calls[0][1:] == ('full', main._write_codex_profile)
+    and codex_calls[0][0]['model'] == 'gpt',
+    codex_calls,
 )
-with patch.object(aux_engine, 'availability', return_value=(False, 'chưa đăng nhập')):
+with allowed, patch.object(aux_engine, 'availability', return_value=(False, 'chưa đăng nhập')):
     try:
-        team_engine.build_tools({'provider': 'openai-oauth', 'model': 'gpt'}, Base(), 't')
+        tool_engine('openai-oauth', 'gpt')
         reason = None
-    except team_engine.TeamEngineUnavailable as ex:
-        reason = ex.reason
+    except team_engines.EngineUnavailable as ex:
+        reason = str(ex)
 check(
-    'build_tools: a provider that is not ready explains why (no quiet fallback)',
-    reason == 'chưa đăng nhập',
+    'a provider that is not ready explains why (no quiet fallback)',
+    reason == 'Không dựng được engine: chưa đăng nhập',
     reason,
 )
 
@@ -375,29 +349,30 @@ def two_jobs(label, slots=None, own_folders=False):
     """Two teams in the SAME brain with one job each; the pool runs them next to each other (each
     team already runs one job at a time)."""
     watch = Overlap()
-    runner, teams, tasks, chats, team, folder = world(label, engine_for=watch.engine_for)
+
+    def folder_of(row):
+        # every team has pinned a working folder of its own
+        own = TEMP / f"{label}-{row['team_id']}"
+        own.mkdir(exist_ok=True)
+        return str(own)
+
+    runner, teams, tasks, chats, team, folder = world(
+        label, engine_for=watch.engine_for, work_dir=folder_of if own_folders else None
+    )
     second = add_team(teams, chats, folder, label + '-2')
+    teams.set_work_mode(second, 'full')
     # Distinct members, because a member already runs one turn at a time (its busy lock); the lock
     # under test here is the one on the brain.
     for i, (team_id, who) in enumerate([(team['team_id'], 'agent-two'), (second, 'agent-one')]):
         runner.submit(
             team_id, f'Việc {i}', mentions=[who], as_job=True, client_msg_id=f'{label}{i}'
         )
-    if slots is not None:
-        runner.tool_slots = slots
-    if own_folders:
-        # every team has pinned a working folder of its own
-        runner.work_dir = lambda t: '/work/' + t['team_id']
-
-    async def drain():
-        await runner.dispatch_once()
-        await runner.wait_jobs()
-
-    asyncio.run(drain())
+    with patch.dict(os.environ, {'NAOTA_TEAM_TOOL_SLOTS': str(slots)} if slots else {}):
+        asyncio.run(runner.dispatch_once())
     return watch
 
 
-# One tool slot per working folder (the pinned one, else the brain), TOOL_SLOTS wide.
+# Tool slots go by working folder (the pinned one, else the brain).
 default = two_jobs('slots-default')
 single = two_jobs('slots-one', slots=1)
 separate = two_jobs('slots-one-own-folders', slots=1, own_folders=True)
@@ -416,24 +391,13 @@ check(
     separate.peak == 2,
     (separate.peak, separate.roles),
 )
-tool_turns = [tool_turn for role, tool_turn in single.roles if role in TR.TOOL_ROLES]
+tool_turns = [tool_turn for role, tool_turn in single.roles if role == 'work']
 check('both Work steps were tool turns', all(tool_turns) and len(tool_turns) >= 2, single.roles)
 
-# === wording
-check('TOOL_ROLES is exactly Work and Help', TR.TOOL_ROLES == ('work', 'help'))
-check(
-    'the tool note has the member do the work, not send the owner to a private chat',
-    'TỰ LÀM' in TR.WORK_TOOLS_NOTE and 'chat riêng' in TR.WORK_TOOLS_NOTE,
-)
-check(
-    'the text-only note steers the member to a job rather than a private chat',
-    'giao thành việc' in TR.TEXT_ONLY_NOTE
-    and 'Đừng bảo chủ nhóm chuyển sang chat riêng' in TR.TEXT_ONLY_NOTE,
-)
 LONG_DASHES = (chr(0x2014), chr(0x2013))
-for name in ('team_runner.py', 'team_engine.py', 'team_docs.py'):
-    source = (ROOT / 'server' / name).read_text(encoding='utf-8')
-    check(f'{name} has no long dash', not any(dash in source for dash in LONG_DASHES))
+for path in sorted((ROOT / 'server').glob('team_*.py')):
+    source = path.read_text(encoding='utf-8')
+    check(f'{path.name} has no long dash', not any(dash in source for dash in LONG_DASHES))
 
 print()
 print(('FAIL - ' + str(len(failed)) + ' check(s)') if failed else 'PASS - test_team_work_tools')

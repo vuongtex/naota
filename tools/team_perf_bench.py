@@ -114,8 +114,6 @@ def _load_app():
     import main as server  # noqa: E402
     from fastapi.testclient import TestClient  # noqa: E402
 
-    # no background work: a spawned coroutine is closed instead of run
-    server._TEAM_API.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
     return server, TestClient(server.app, base_url='http://127.0.0.1:8080')
 
 

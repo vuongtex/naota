@@ -314,32 +314,50 @@ finally:
     main._codex_effort, main._co_effort_lui = originals
 
 
-def team_level(member, route):
-    return main._team_turn_level(member, route, settings)
+team_side = main._TEAM_API
+real_availability, aux_engine.availability = aux_engine.availability, lambda spec, cfg=None: (True, '')
+
+
+def team_turn(slug, tools=True):
+    """(provider, effort) that a turn of this team member would run with."""
+    profile = team_side.room.kit.ports.agents.get(team_side.register_agent(BRAIN, slug)['agent_key'])
+    choice = team_side.room.turns.runner.choose(profile, tools)
+    return choice.provider, choice.effort
 
 
 # A team member's level: on its own model, on MAIN by choice, or on a stand-in card.
-member = {'reasoning': 'low'}
-check(
-    'team member on its own model: its own level',
-    team_level(member, {'source': 'agent', 'provider': 'openai-oauth'}) == 'low',
-)
-check(
-    'team member following MAIN by choice: its own level',
-    team_level(member, {'source': 'main', 'provider': 'anthropic-cli', 'note': ''}) == 'low',
-)
+clear_rests()
+for tools in (True, False):
+    check(
+        f'team member on its own model: its own level (tools={tools})',
+        team_turn('minh', tools) == ('openai-oauth', 'low'),
+        team_turn('minh', tools),
+    )
+    check(
+        f'team member following MAIN by choice: its own level (tools={tools})',
+        team_turn('lan', tools) == ('anthropic-cli', 'high'),
+        team_turn('lan', tools),
+    )
+main._SIGNED_OUT['openai-oauth'] = time.time() + 600
 check(
     "team member whose model cannot run: the stand-in card's setting",
-    team_level(member, {'source': 'main', 'provider': 'anthropic-cli', 'note': 'x'}) == 'medium',
+    team_turn('minh') == ('anthropic-cli', 'medium'),
+    team_turn('minh'),
 )
+rest('anthropic-cli')
 check(
     "team member following MAIN while MAIN rests: the next card's setting",
-    team_level(member, {'source': 'main', 'provider': 'groq', 'note': ''}) == 'low'
-    and team_level(
-        {'reasoning': 'ultra'}, {'source': 'main', 'provider': 'openai-oauth', 'note': ''}
-    )
-    == 'xhigh',
+    team_turn('lan') == ('openai-oauth', 'xhigh'),
+    team_turn('lan'),
 )
+main._SIGNED_OUT['openai-oauth'] = time.time() + 600
+check(
+    'and the card after that when the next one is signed out',
+    team_turn('lan') == ('groq', 'low'),
+    team_turn('lan'),
+)
+clear_rests()
+aux_engine.availability = real_availability
 
 # The background chain: Codex, Grok and Antigravity links receive the step's effort.
 applied = []

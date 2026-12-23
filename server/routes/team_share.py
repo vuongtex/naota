@@ -119,15 +119,14 @@ def _not_ready():
 
 
 def _op_refusal(error):
-    return _refusal(error.code, error.vi, error.en)
+    return JSONResponse(error.payload(localefmt.chu), status_code=error.status)
 
 
-def _team_zip(ops, brain, team_id):
+def _team_zip(api, brain, team_id):
     """(zip bytes, download name) of one team: partners, their skills, `naota-team.json`."""
     deps = _deps()
     share_bundle, team_bundle = _bundles()
-    api = deps.team_api()
-    row = ops.team(ops.root(brain), team_id)
+    row = api.service.in_brain(api.brain_root(brain), team_id)
     members = [m for m in api.teams().members(team_id) if m.get('slug_at_join')]
     slugs = [m['slug_at_join'] for m in members]
     leader = next((m['slug_at_join'] for m in members if m['agent_key'] == row.get('leader_key')), '')
@@ -138,7 +137,7 @@ def _team_zip(ops, brain, team_id):
         skills_root=deps.skills_dir(brain), include_deps=True,
         system_slugs=system_sync.system_skill_slugs(), app_version=deps.app_version())
     if not archive:
-        raise team_api.OpError(400, 'Team chưa có cộng sự nào để chia sẻ', 'The team has no partners to share')
+        raise team_api.RouteRefusal(400, 'Team chưa có cộng sự nào để chia sẻ', 'The team has no partners to share')
     manifest = team_bundle.team_manifest(row, slugs, leader, notes)
     filename = share_bundle._safe_name(row.get('name') or 'team') + TEAM_FILE_SUFFIX
     return team_bundle.add_team_entry(archive, manifest), filename
@@ -146,12 +145,12 @@ def _team_zip(ops, brain, team_id):
 
 @router.get('/teams/{team_id}/export')
 async def teams_export(team_id: str, brain: str = 'brain'):
-    ops = team_api.current()
-    if ops is None:
+    api = team_api.current()
+    if api is None:
         return _not_ready()
     try:
-        data, filename = await asyncio.to_thread(_team_zip, ops, brain, team_id)
-    except team_api.OpError as error:
+        data, filename = await asyncio.to_thread(_team_zip, api, brain, team_id)
+    except team_api.TeamError as error:
         return _op_refusal(error)
     return Response(content=data, media_type='application/zip',
                     headers={'Content-Disposition': f'attachment; filename="{filename}"'})
@@ -167,10 +166,10 @@ def _imported_description(manifest):
     return f'{about}\n\n{bullets}' if about else bullets
 
 
-def _bring_team_in(ops, brain, data, filename, manifest):
+def _bring_team_in(api, brain, data, filename, manifest):
     deps = _deps()
     share_bundle, team_bundle = _bundles()
-    root = ops.root(brain)
+    root = api.brain_root(brain)
     result = share_bundle.import_bundle(data, filename, agents_dir=deps.agents_dir(brain),
                                         workflows_dir=deps.workflows_dir(brain),
                                         skills_root=deps.skills_dir(brain), overwrite=False)
@@ -178,18 +177,18 @@ def _bring_team_in(ops, brain, data, filename, manifest):
     if any(str(item).startswith('skill:') for item in added):
         with contextlib.suppress(Exception):
             system_sync.mirror_skills(deps.brain_root(brain))
-    members, missing = team_bundle.resolve_members(manifest, added, kept, ops.slugs(root))
+    members, missing = team_bundle.resolve_members(
+        manifest, added, kept, {agent['slug'] for agent in api.service.ports.agents(root)})
     if not members:
-        raise team_api.OpError(400, 'Không cộng sự nào của team nhập được',
-                               "None of the team's partners could be added")
+        raise team_api.RouteRefusal(400, 'Không cộng sự nào của team nhập được',
+                                    "None of the team's partners could be added")
     leader = manifest.get('leader')
     if leader not in members:
         leader = ''
-    made = ops.create(brain, root, manifest['name'], members, leader,
-                      _imported_description(manifest)[:2000], '')
+    made = api.service.create(root, manifest['name'], members, leader, _imported_description(manifest)[:2000])
     with contextlib.suppress(Exception):
         deps.rebuild_index(deps.brain_root(brain))
-    return {'ok': True, 'team': deps.team_api().view(made['team']), 'imported': added, 'kept': kept,
+    return {'ok': True, 'team': api.view(made['team']), 'imported': added, 'kept': kept,
             'missing': missing, 'errors': result.get('errors', [])}
 
 
@@ -204,13 +203,13 @@ async def teams_import(file: UploadFile = File(...), brain: str = Form('brain'),
         return _refusal(400, 'Đây không phải file team của Naota', 'This is not a Naota team file')
     if preview in ('1', 'true'):
         return summary
-    ops = team_api.current()
-    if ops is None:
+    api = team_api.current()
+    if api is None:
         return _not_ready()
     manifest = team_bundle.read_team_entry(data)
     try:
-        return await asyncio.to_thread(_bring_team_in, ops, brain, data, file.filename, manifest)
-    except team_api.OpError as error:
+        return await asyncio.to_thread(_bring_team_in, api, brain, data, file.filename, manifest)
+    except team_api.TeamError as error:
         return _op_refusal(error)
 
 
@@ -780,8 +779,8 @@ class _Assignment:
         # The very path of a job message posted in the team with an @-mention: team job, team
         # queue, idempotent on client_msg_id. No new permission path.
         try:
-            posted = api.runner().submit(team_id, found['content'], mentions=[found['key']], as_job=True,
-                                         client_msg_id='aj-' + agent_jobs.clean_nonce(self.nonce))
+            posted = api.submit(team_id, found['content'], mentions=[found['key']], as_job=True,
+                                client_msg_id='aj-' + agent_jobs.clean_nonce(self.nonce))
         except Exception as exc:  # noqa: BLE001 - a TeamError carries text the owner can read
             return JSONResponse({'ok': False, 'error': str(exc)}, status_code=400)
         created, task_id = bool(posted.get('created')), posted.get('task_id')

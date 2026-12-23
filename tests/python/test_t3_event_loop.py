@@ -3,7 +3,7 @@
 
     python tests/run.py t3_event_loop -v
 
-Cách đo giống R5 (tests/python/test_team_t1_review.py) và test_resonance_perf.py: dùng kho thật
+Cách đo giống test_resonance_perf.py: dùng kho thật
 nhưng cố ý làm chậm (time.sleep mỗi lần kho phán xử hay kho resonance mở kết nối SQLite, và trong
 các hàm kho chính), đồng thời cho một nhịp hẹn giờ 5 ms chạy liên tục. Chỉ cần một thao tác I/O
 lọt lên luồng event loop là khoảng nghỉ dài nhất vượt 100 ms. Engine là bản giả, không gọi model.
@@ -120,7 +120,6 @@ team_world = World('loop-team', enabled=('lan', 'minh', 'hoa'), roles=REVENUE_RO
 team_world.jeng.decide = lambda prompt: batch(
     **{team_world.k('minh'): ('speak', 0.95), team_world.k('hoa'): ('silent', 0.1)}
 )
-team_world.runner._bind_loop()
 team_submit = team_world.runner.submit(team_world.team_id, TEAM_QUESTION, client_msg_id='loop-1')
 calls_on_loop.clear()
 
@@ -246,7 +245,6 @@ check(
 # ---- 2. Huỷ ngay sau khi giữ chỗ: dòng sổ được hoàn, không gọi engine ----
 
 cancel_world = World('loop-cancel', enabled=('lan', 'minh', 'hoa'), roles=REVENUE_ROLES)
-cancel_world.runner._bind_loop()
 cancel_submit = cancel_world.runner.submit(
     cancel_world.team_id, TEAM_QUESTION, client_msg_id='loop-3'
 )
@@ -532,7 +530,8 @@ def refuse_real_engine(*args, **kwargs):
     raise AssertionError('test không được dựng engine thật')
 
 
-main.team_engine.build = refuse_real_engine
+team_engines = main._TEAM_API.room.kit.ports.engines
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 main._team_engine_for = refuse_real_engine
 main._pulse_engine_for = refuse_real_engine
 session_store = main.get_store()

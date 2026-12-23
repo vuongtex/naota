@@ -4,11 +4,11 @@
 
 Customer report, 10/11/2026: a Claude Code card with two accounts. Account 1 hit its weekly
 limit; chat and background work had already moved to the second account, yet every team member
-answered "You've hit your weekly limit · resets 7am (Asia/Ho_Chi_Minh)". The team engine factory
-(`main._team_engine_for`) never picked a plan account, so team turns always ran on account 1.
+answered "You've hit your weekly limit · resets 7am (Asia/Ho_Chi_Minh)". Team engines never picked a
+plan account, so team turns always ran on account 1.
 
-Runs through the REAL factory (only `team_engine.build` / `build_tools` are swapped for fake
-engines); no model is called.
+Runs through the REAL engines and accounts of main.py (`team_engines`); only the provider's own
+engine is swapped for a fake one, so no model is called.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -28,8 +28,10 @@ for variable in ('CODEX_HOME', 'GROK_HOME', 'CLAUDE_CONFIG_DIR'):
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main, config as cfgmod, routing_book as R, plan_accounts as P, team_engine  # noqa: E402
-import team_runner as TR  # noqa: E402
+import main, config as cfgmod, routing_book as R, plan_accounts as P, team_engines  # noqa: E402
+
+# Every engine is replaced below, so the guard against real engines may let the builders run.
+os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '0'
 
 fails: list[str] = []
 CLAUDE = 'anthropic-cli'
@@ -121,15 +123,16 @@ def team_turn(script, tool_turn=False):
     """One team turn through the real factory: the result or None, the error or None, accounts used."""
     Engine.ran = []
 
-    def build(spec, base, tag, settings=None):
-        return Engine(script)
+    def text_engine(*_args):
+        return Engine(script), True
 
-    def build_tools(spec, base, tag, settings=None, mode='full', codex_profile=None):
+    def with_tools(*_args):
         return Engine(script)
 
     with (
         patch.object(main, '_team_agent_info', return_value=MEMBER),
-        patch.multiple(team_engine, build=build, build_tools=build_tools),
+        patch.object(team_engines, 'text_engine', text_engine),
+        patch.object(team_engines.Engines, '_with_tools', with_tools),
     ):
         _provider, _model, run = main._team_engine_for(
             TEAM, 'agent-mkt', 'work' if tool_turn else 'member_reply'
@@ -149,7 +152,8 @@ def team_turn(script, tool_turn=False):
 
 
 def is_outcome_error(error):
-    return isinstance(error, TR.EngineOutcomeError)
+    """The model was reached and gave no usable answer (not: no engine could be built)."""
+    return isinstance(error, team_engines.EngineFailed)
 
 
 # ---- 1. One account: nothing changes, the provider's own sentence is the error ----
@@ -160,12 +164,12 @@ check('one account: the turn runs once, on account 1', turn.ran == ['main'], tur
 check(
     "one account: the provider's sentence is the turn's error, as before",
     is_outcome_error(turn.error)
-    and turn.error.kind == 'final_error'
+    and turn.error.kind == ''
     and 'weekly limit' in turn.error.detail,
     turn.error,
 )
 check(
-    'one account: no tool was called, so a job step may still retry on its own (team_retry)',
+    'one account: no tool was called, so a job step may still retry on its own (team_plan)',
     getattr(turn.error, 'team_tool_calls', None) == 0,
 )
 

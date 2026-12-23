@@ -24,47 +24,50 @@ os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 
 import usage_store, usage_index, turn_context, team_usage
 
-CLI_SPEC = {'provider': 'anthropic-cli', 'model': 'claude-sonnet-5', 'note': ''}
 CLI_MODEL = 'claude-sonnet-5'
 TEAM_ID = 'team-1'
 TASK_ID = 'task-1'
 
 
-async def _engine_started(*args):
-    return None
-
-
-def host_request(task_id, turn_id, **extra):
-    """What the team runner passes a host engine for a single text turn."""
-    return dict(
-        team_id=TEAM_ID,
-        task_id=task_id,
-        turn_id=turn_id,
-        system='system',
-        prompt='prompt',
-        tool_turn=False,
-        engine_started=_engine_started,
-        **extra,
-    )
-
-
 @contextmanager
-def host_engine(fake, *more_patches):
-    """Make main._team_engine_for hand back `fake` for agent 'one', on the CLI spec."""
-    import main, team_engine
+def host_team(fake, folder):
+    """A team led by 'one' on main.py's real engine ports, with `fake` as the engine the leader's card builds."""
+    import main, sessions, task_store, team_engine, team_engines, team_host
+    import _team_harness as harness
 
+    folder.mkdir()
+    (folder / 'agents').mkdir()
+    chats = sessions.SessionStore(db_path=folder / 'chat.db')
+    teams = harness.TeamStore(folder / 'team.sqlite3')
+    runner = harness.TeamRunner(
+        teams=teams,
+        tasks=task_store.TaskStore(folder / 'kanban.sqlite3'),
+        sessions=chats,
+        engine_for=None,
+        agent_info=lambda root, key: {'slug': 'one', 'name': 'One', 'system': 'system'},
+    )
+    for name, port in team_host.room_ports(runner.api).items():
+        setattr(runner.room.kit.ports, name, port)
+    session_id = chats.create_session(brain=str(folder), channel=f'team:{TEAM_ID}')
+    teams.create_team(
+        str(folder), 'Usage', '', session_id, team_id=TEAM_ID, members=[('agent-one', 'one')], leader_key='agent-one'
+    )
     with (
-        patch.object(main, '_team_agent_info', return_value={'slug': 'one'}),
-        patch.object(team_engine, 'choose_spec', return_value=CLI_SPEC),
-        patch.object(team_engine, 'build', return_value=fake),
+        patch.dict(os.environ, {'NAOTA_NO_REAL_TEAM_ENGINE': '0'}),
+        patch.object(main.claude_cli, 'cancel_all'),
+        patch.object(
+            team_engine.ModelRunner, 'choose', lambda *args: team_engine.Choice('anthropic-cli', CLI_MODEL)
+        ),
+        patch.object(team_engines, 'text_engine', return_value=(fake, True)),
     ):
-        for started in more_patches:
-            started.start()
-        try:
-            yield main
-        finally:
-            for started in reversed(more_patches):
-                started.stop()
+        yield runner
+
+
+def leader_job(runner):
+    """A job for the leader alone: its one turn is a text turn of role `plan`. Returns the job id."""
+    sent = runner.submit(TEAM_ID, 'Prepare a draft.', as_job=True, client_msg_id='job')
+    asyncio.run(runner.dispatch_once())
+    return sent['task_id']
 
 
 class ScriptedCli:
@@ -169,9 +172,6 @@ class TeamUsageProjection(unittest.TestCase):
 
     def task_totals(self):
         return team_usage.task_usage(TEAM_ID, TASK_ID)
-
-    def team_row(self):
-        return {'team_id': TEAM_ID, 'brain_id': str(self.case_dir), 'session_id': ''}
 
     @contextmanager
     def inside_team_turn(self):
@@ -310,33 +310,44 @@ class TeamUsageProjection(unittest.TestCase):
                 self.assertGreater(self.task_totals()['coverage']['telemetry_errors'], 0)
 
     def test_host_turn_is_bound_and_cancelled_usage_is_kept(self):
-        import main
-
         observed = []
 
-        class StopsAfterUsage:
+        class HangsAfterUsage:
             model = CLI_MODEL
             session_id = 'new-session'
+            reached = None
 
             def is_available(self):
-                observed.append(turn_context.current())
                 return True
 
             async def query(self, prompt):
                 observed.append(turn_context.current())
                 yield {'type': 'usage', 'input_tokens': 15, 'output_tokens': 4}
-                raise asyncio.CancelledError()
+                self.reached.set()
+                await asyncio.sleep(60)
 
-        with host_engine(StopsAfterUsage(), patch.object(main.claude_cli, 'cancel_all')):
-            _, _, run_turn = main._team_engine_for(self.team_row(), 'one', 'plan')
-            request = host_request(TASK_ID, 'turn-1', step_id='step-1', attempt=2, job_revision=3)
-            with self.assertRaises(asyncio.CancelledError):
-                asyncio.run(run_turn(request))
-        self.assertEqual(observed[0]['execution']['job_revision'], 3)
-        self.assertEqual(observed[1]['execution']['role'], 'plan')
-        totals = self.task_totals()
-        self.assertEqual((totals['tokens_in'], totals['tokens_out']), (15, 4))
+        fake = HangsAfterUsage()
+        with host_team(fake, self.case_dir / 'team') as runner:
+
+            async def cancel_while_running():
+                fake.reached = asyncio.Event()
+                task_id = runner.submit(TEAM_ID, 'Prepare a draft.', as_job=True, client_msg_id='job')['task_id']
+                runner.amend_job(task_id, 'With numbers.')
+                await runner.dispatch_once(wait=False)
+                await asyncio.wait_for(fake.reached.wait(), 20)
+                await runner.room.kit.io(lambda: runner.cancel_job(task_id, owner_cancel=True))
+                await runner.wait_background()
+                return task_id
+
+            task_id = asyncio.run(cancel_while_running())
+            turn = runner.teams.turns(TEAM_ID)[0]
+        execution = observed[0]['execution']
+        self.assertEqual(execution['job_revision'], 2)
+        self.assertEqual(execution['role'], 'plan')
+        self.assertEqual((execution['task_id'], execution['turn_id']), (task_id, turn['turn_id']))
+        totals = team_usage.task_usage(TEAM_ID, task_id)
         self.assertEqual(totals['statuses'].get('cancelled'), 1)
+        self.assertEqual((totals['tokens_in'], totals['tokens_out']), (15, 4))
         self.assertIsNone(turn_context.current())
 
     def test_tool_loop_counts_the_dropped_attempt_and_every_round(self):
@@ -549,19 +560,49 @@ class TeamUsageProjection(unittest.TestCase):
             ([{'type': 'usage', 'input_tokens': None, 'output_tokens': 0}, dict(final)], (None, 0)),
         ]
         for number, (events, expected) in enumerate(cases):
-            task_id = f'partial-{number}'
             with self.subTest(events=events):
-                with host_engine(ScriptedCli(events)) as main:
-                    _, _, run_turn = main._team_engine_for(self.team_row(), 'one', 'plan')
-                    answer = asyncio.run(run_turn(host_request(task_id, task_id)))
+                with host_team(ScriptedCli(events), self.case_dir / f'partial-{number}') as runner:
+                    task_id = leader_job(runner)
+                    turn = runner.teams.turns(TEAM_ID)[0]
                 stored = team_usage.task_usage(TEAM_ID, task_id)
-                self.assertEqual((answer['tokens_in'], answer['tokens_out']), expected)
+                self.assertEqual((turn['role'], turn['status']), ('plan', 'ok'))
+                self.assertEqual((turn['tokens_in'], turn['tokens_out']), expected)
                 self.assertEqual((stored['tokens_in'], stored['tokens_out']), expected)
                 self.assertEqual(stored['coverage']['tokens_complete'], None not in expected)
                 self.assertEqual(stored['statuses'], {'completed': 1})
 
+    def test_host_claude_turn_is_linked_to_its_transcript(self):
+        projects = self.case_dir / 'claude'
+        projects.mkdir()
+        fake = ScriptedCli(
+            [{'type': 'final', 'content': 'Finished', 'tokens_in': 300, 'tokens_out': 30}]
+        )
+        fake.session_id = None
+
+        async def query(prompt):
+            fake.session_id = 'fresh-turn'  # Claude Code names its session once it runs
+            for item in fake.events:
+                yield item
+
+        fake.query = query
+        with patch.dict(os.environ, {'NAOTA_CLAUDE_PROJECTS_DIR': str(projects)}):
+            with host_team(fake, self.case_dir / 'team') as runner:
+                task_id = leader_job(runner)
+            usage = {'input_tokens': 300, 'output_tokens': 30}
+            line = {
+                'type': 'assistant',
+                'sessionId': 'fresh-turn',
+                'entrypoint': 'sdk',
+                'timestamp': '2026-10-22T12:00:00Z',
+                'message': {'id': 'msg-1', 'model': CLI_MODEL, 'usage': usage},
+            }
+            (projects / 'session.jsonl').write_text(json.dumps(line) + '\n', encoding='utf-8')
+            usage_index.refresh()
+            totals = team_usage.task_usage(TEAM_ID, task_id)
+        self.assertEqual((totals['tokens_in'], totals['requests']), (300, 1))
+
     def test_text_outcome_sums_only_directions_every_event_reported(self):
-        import team_runner
+        import team_engine
 
         cases = [
             ([{'input': 10, 'output': 2}, {'input': 5, 'output': 3}], (15, 5)),
@@ -571,31 +612,27 @@ class TeamUsageProjection(unittest.TestCase):
         ]
         for events, expected in cases:
             with self.subTest(events=events):
-                tally = team_runner.TextOnlyOutcome()
+                tally = team_engine.Reader()
                 for counts in events:
-                    tally.note({'type': 'usage', **counts})
-                tally.note({'type': 'final', 'content': 'Finished'})
-                summed = tally.result()
-                self.assertEqual((summed['tokens_in'], summed['tokens_out']), expected)
+                    tally.feed({'type': 'usage', **counts})
+                tally.feed({'type': 'final', 'content': 'Finished'})
+                summed, _ = tally.answer()
+                self.assertEqual((summed.tokens_in, summed.tokens_out), expected)
 
     def test_bad_host_endings_are_errors_that_keep_their_usage(self):
-        import team_runner
-
         usage_event = {'type': 'usage', 'input_tokens': 15, 'output_tokens': 4}
         endings = [
-            (None, 'no_final'),
-            ({'type': 'final', 'content': ''}, 'empty'),
-            ({'type': 'final', 'content': 'Refresh', 'auth_refresh_race': True}, 'auth'),
+            ('no_final', None),
+            ('empty', {'type': 'final', 'content': ''}),
+            ('auth', {'type': 'final', 'content': 'Refresh', 'auth_refresh_race': True}),
         ]
-        for number, (last_event, kind) in enumerate(endings):
-            task_id = f'invalid-{number}'
+        for kind, last_event in endings:
             with self.subTest(kind=kind):
                 events = [usage_event] if last_event is None else [usage_event, last_event]
-                with host_engine(ScriptedCli(events)) as main:
-                    _, _, run_turn = main._team_engine_for(self.team_row(), 'one', 'plan')
-                    with self.assertRaises(team_runner.EngineOutcomeError) as raised:
-                        asyncio.run(run_turn(host_request(task_id, task_id)))
-                    self.assertEqual(raised.exception.kind, kind)
+                with host_team(ScriptedCli(events), self.case_dir / f'invalid-{kind}') as runner:
+                    task_id = leader_job(runner)
+                    self.assertEqual([turn['status'] for turn in runner.teams.turns(TEAM_ID)], ['error'])
+                    self.assertEqual(runner.tasks.get_task(task_id)['status'], 'team_blocked')
                 stored = team_usage.task_usage(TEAM_ID, task_id)
                 self.assertEqual((stored['tokens_in'], stored['tokens_out']), (15, 4))
                 self.assertEqual(stored['statuses'], {'error': 1})

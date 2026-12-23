@@ -220,9 +220,20 @@ that first. Below, one line per module, grouped by topic.
   - `compliance`: customer data rights and advertising limits (Vietnamese law).
 - `workflow_runner.py`: the workflow plumbing split out of `main.py` (steps, model routing,
   checkpoints); the runners themselves stay in `main.py`, which tests patch.
-- `team_host.py`: team engine host code split out of `main.py` (plan-account rotation for team
-  steps, gated steps, leader admin commands, the per-assistant judge, learned mirror, team
-  documents). It reads `main.py` names at call time, so a test patching `main.<name>` still works.
+- `team_api.py`: where the team side is put together, once: stores, units, the room, `/teams/*`. Around it:
+  - `team_room.py` joins the chat and jobs of a team: `team_chat`, `team_replies` (who answers the owner), `team_turn`
+    with `team_engine`, `team_context`, `team_prompts`, `team_directives` (one member turn), `team_jobs`, `team_job_run`,
+    `team_job_control`, `team_job_views`, `team_plan`, `team_loop` (jobs, steps, the beat), `team_words` (sentences).
+    Everything outside is handed in as `team_kit.Ports`; the room starts nothing on import.
+  - `team_service.py`, `team_store.py`, `team_views.py`, `team_caps.py`: teams, members, limits, what the page reads.
+    `acceptance_*.py`: criteria, checks, decisions, quality settings. `team_dispatch`, `team_tool`, `team_report`: jobs
+    given from another chat and the `naota_team` tool. `agent_profiles.py` writes assistant files.
+  - `team_runner.py`, `team_records.py`: the parts around the room: the judge, approval cards, a leader's full
+    authority, reactions and remarks.
+  - `team_links.py`, `team_desk_links.py`, `team_engines.py`: the ports over this server's stores, hooks and engines.
+- `team_host.py`: host code split out of `main.py` (plan-account rotation for workflow steps, gated steps, agent files,
+  the per-assistant judge, learned mirror, team documents). It reads `main.py` names at call time, so a test patching
+  `main.<name>` still works.
   The second split (wave 2, December 2026) moved the rest of the logic out of `main.py`. Each new
   module is written fresh and registered, or handed `main.py`'s names, at the spot of its old block:
   - `app_guards`, `memory_layout`, `prompt_assembly`: CSRF and sign-in gates, the static mount,

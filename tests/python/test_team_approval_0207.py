@@ -18,7 +18,8 @@ STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
 import mcp_catalog, mcp_client, mcp_hub, plugins_host, sessions, task_store, team_approval  # noqa: E402
-import team_gate, team_runner as TR, team_store, turn_context  # noqa: E402
+import team_gate, turn_context  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402,E401
 
 failures = []
 
@@ -133,7 +134,7 @@ def build_world(name, work_mode=None):
         teams.add_member(team_id, agent_key, slug)
     teams.set_leader(team_id, 'ag_lan')
     if work_mode:
-        teams.set_work_mode(team_id, work_mode)
+        runner.api.service.set_work_mode(team_id, work_mode)
     return runner, teams, tasks, chats, engines, teams.get(team_id), published, inbox
 
 
@@ -651,12 +652,14 @@ fresh_runner = TR.TeamRunner(
     engine_for=engines.engine_for,
     agent_info=lambda b, k: {'slug': MEMBERS[k][0], 'name': MEMBERS[k][1], 'system': ''},
 )
-report = fresh_runner.recover()
+calls_before = len(engines.calls)
+run_sync(fresh_runner.restart())
 check(
     'recover: the waiting job is neither resumed nor failed',
-    job_id not in report['resumed']
-    and job_id not in report['blocked']
-    and tasks.get_task(job_id)['block_kind'] == 'waiting_user',
+    tasks.get_task(job_id)['status'] == 'team_blocked'
+    and tasks.get_task(job_id)['block_kind'] == 'waiting_user'
+    and len(engines.calls) == calls_before,
+    tasks.get_task(job_id),
 )
 check(
     'recover: the request is still pending in the new process',

@@ -27,10 +27,10 @@ import agent_pulse
 import agent_pulse_host
 import localefmt
 import memory_control
-import team_api
 import turn_context
 import workflow_chat_glue
 from team_host import MainNames, forward
+from team_kit import Refused
 
 host = MainNames()
 
@@ -565,15 +565,12 @@ def propose(key, ctx, item, src):
 def _decide_team_proposal(team, proposal, decision):
     if proposal.get('message_id') is None:
         raise ValueError('đề xuất không gắn tin của nhóm')
-    runner = host._TEAM_API.runner()
-    message_id = int(proposal['message_id'])
+    chat, message_id = host._TEAM_API.room.chat, int(proposal['message_id'])
     try:
         if decision == 'accepted':
-            task_id = runner.accept_proposal(team['team_id'], message_id)
-            host._TEAM_API.kick()
-            return {'task_id': task_id}
-        runner.reject_proposal(team['team_id'], message_id)
-    except team_api.TeamError as refusal:
+            return {'task_id': chat.accept(team['team_id'], message_id)['task_id']}
+        chat.reject(team['team_id'], message_id)
+    except Refused as refusal:
         raise ValueError(str(refusal))
     return {'rejected': True}
 

@@ -13,10 +13,10 @@ import tempfile
 from collections import abc
 from pathlib import Path
 
+import acceptance_check
 import improvement_blobs as blobs
 import improvement_cases as cases
 import improvement_store as store
-import team_acceptance as TA
 
 _VERDICT_FAIL = 'fail'
 _VERDICT_PASS = 'pass'
@@ -25,6 +25,7 @@ _REASON_BY_VERDICT = {
     _VERDICT_PASS: 'evaluated',
     _VERDICT_FAIL: 'criterion_failed',
 }
+VERDICTS = (_VERDICT_PASS, _VERDICT_FAIL, _VERDICT_UNKNOWN)
 _MAX_REFS = 100
 _MAX_DECISIONS = 1000
 _ID_CHARS = 128
@@ -39,7 +40,7 @@ def _file_digest(path) -> str:
 # evaluations distinguishable from new ones.
 _PINNED_SOURCES = {
     'evaluator': __file__,
-    'acceptance': TA.__file__,
+    'acceptance': acceptance_check.__file__,
     'artifact_guards': blobs.__file__,
     'contracts': cases.__file__,
     'canonical_json': store.__file__,
@@ -73,7 +74,7 @@ class OwnerDecision:
     criterion_id: str  # the owner_confirm criterion it answers
     output_hash: str  # sha256 of the artifact the owner saw
     contract_hash: str  # hash of the contract in force at the time
-    verdict: str  # one of team_acceptance.VERDICTS
+    verdict: str  # one of VERDICTS
 
 
 class _Unavailable(ValueError):
@@ -237,7 +238,7 @@ def _host_checker_verdict(config, private, artifact, registry):
         well_formed = (
             isinstance(outcome, dict)
             and not set(outcome) - {'verdict', 'reason'}
-            and outcome.get('verdict') in TA.VERDICTS
+            and outcome.get('verdict') in VERDICTS
         )
         if not well_formed:
             return _VERDICT_UNKNOWN, 'invalid_checker_result'
@@ -250,11 +251,12 @@ def _host_checker_verdict(config, private, artifact, registry):
 
 
 def _structural(kind, config, copy_root, evidence):
-    """A team_acceptance check over the host copy; adds its deterministic findings to `evidence`."""
+    """An acceptance_check over the host copy; adds its deterministic findings to `evidence`."""
     try:
         cases.output_path(config['path'])
-        prepared = TA.clean_criteria([{'kind': kind, **config}])[0]
-        verdict, found = TA.check_one(prepared, copy_root)
+        prepared = acceptance_check.clean_criteria([{'kind': kind, **config}])[0]
+        checked = acceptance_check.check_one(copy_root, prepared)
+        verdict, found = checked['verdict'], checked['evidence']
     except (ValueError, OSError):
         return _VERDICT_UNKNOWN, 'structural_checker_unavailable'
     # The temporary copy's mtime says nothing about the trial product, so only the stable
@@ -281,7 +283,7 @@ def _judge(criterion, private, artifact, registry, decisions, contract_hash, cop
 def _criteria_rows(contract, private, artifact, registry, decisions):
     contract_hash = store._hash(contract)
     outcome_rows = []
-    # team_acceptance only ever reads this copy made by the host: it is not handed the solver's
+    # acceptance_check only ever reads this copy made by the host: it is not handed the solver's
     # workspace or anything that runs commands, and every criterion sees the same bytes.
     with tempfile.TemporaryDirectory(prefix='improvement-check-') as scratch:
         copy_root = Path(scratch)
@@ -327,7 +329,7 @@ def _check_decisions(decisions):
     if not (isinstance(decisions, (list, tuple)) and len(decisions) <= _MAX_DECISIONS):
         raise ValueError('invalid_owner_decisions')
     for decision in decisions:
-        trusted = isinstance(decision, OwnerDecision) and decision.verdict in TA.VERDICTS
+        trusted = isinstance(decision, OwnerDecision) and decision.verdict in VERDICTS
         if not trusted:
             raise ValueError('invalid_owner_decision')
         cases._text(decision.case_id, _ID_CHARS)

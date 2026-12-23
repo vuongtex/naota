@@ -7,8 +7,8 @@ What it pins down:
 - the `{"op": "peer_feedback", "message_id", "note"}` command: the host decides from the turn
   whether it came from the leader or a teammate, and ties it to the message, the job and the
   revision;
-- it shows once, in the receiver's NEXT turn in the SAME team, under the heading "Góp ý của đồng
-  đội (không phải yêu cầu của chủ, không phải sự thật đã kiểm)", and never in another team;
+- it shows once, in the receiver's NEXT turn in the SAME team, under its own heading with a line
+  saying it is neither a request of the owner nor a checked fact, and never in another team;
 - feedback on one's own message, on the owner's message or on a message outside the team is
   dropped with a note;
 - late output (the author was removed from the team mid-turn) and feedback on a cancelled job or a
@@ -27,7 +27,8 @@ os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-peer-w-')) / 'w'
 
 import agent_lessons as ALS, resonance_store as RS, sessions, task_store  # noqa: E402
-import team_runner as TR, team_store  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
+import team_directives, team_prompts  # noqa: E401,E402
 
 failures = []
 
@@ -56,12 +57,14 @@ job_states = {}
 learning = ALS.TeamLearning(lambda: goals, task_state=lambda tid: job_states.get(tid))
 replies = {}
 prompts_seen = {LEAD: [], MEMBER: [], PEER: []}
+systems_seen = {}
 mid_turn_hook = None
 
 
 def engine_for(team, key, role):
     async def reply(request):
         prompts_seen[key].append(request['prompt'])
+        systems_seen[key] = request['system']
         if mid_turn_hook:
             mid_turn_hook(key)
         text = replies.get(key, QUIET_REPLY)
@@ -165,7 +168,7 @@ turn_for(TEAM_ONE, MEMBER)
 prompt = latest_prompt(MEMBER)
 check(
     'lượt kế tiếp của B trong nhóm 1 có mục góp ý đúng tiêu đề, người gửi, vai, mã tin',
-    ALS.PEER_HEADER in prompt
+    'GÓP Ý ĐỒNG ĐỘI MỚI GỬI BẠN' in prompt
     and 'Thiếu nguồn số liệu ở đoạn hai' in prompt
     and 'Trưởng' in prompt
     and 'trưởng nhóm' in prompt
@@ -174,7 +177,9 @@ check(
 )
 check(
     'khối nói rõ không phải yêu cầu của chủ, nhiều trợ lý đồng ý không là bằng chứng độc lập',
-    'không phải yêu cầu của chủ' in prompt and 'không phải bằng chứng độc lập' in prompt,
+    ALS.PEER_NOTE in prompt
+    and 'không phải luật hay yêu cầu của chủ nhóm' in ALS.PEER_NOTE
+    and 'không phải bằng chứng độc lập' in ALS.PEER_NOTE,
 )
 turn_for(TEAM_ONE, MEMBER)
 check('đã giao thì lượt sau không hiện lại', 'Thiếu nguồn số liệu' not in latest_prompt(MEMBER))
@@ -215,7 +220,11 @@ replies[PEER] = QUIET_REPLY
 replies[LEAD] = '\n'.join(feedback_reply(member_latest, f'Góp ý {n}') for n in range(5))
 turn_for(TEAM_ONE, LEAD)
 capped = [row for row in feedback_rows() if row['note'].startswith('Góp ý ')]
-check(f'tối đa {TR.PEERS_PER_TURN} góp ý mỗi lượt', len(capped) == TR.PEERS_PER_TURN)
+check(
+    'tối đa 3 góp ý mỗi lượt',
+    len(capped) == team_directives.PER_TURN['peer_feedback'] == 3,
+    capped,
+)
 replies[LEAD] = QUIET_REPLY
 turn_for(TEAM_ONE, MEMBER)  # hands over everything still waiting
 
@@ -288,7 +297,10 @@ with closing(goals._conn()) as conn:
         conn.execute('SELECT COUNT(*) FROM pulse_signals').fetchone()[0] if has_table else 0
     )
 check('góp ý không tạo tín hiệu hữu ích (không vào ước lượng, không tự thưởng)', signal_count == 0)
-check('lời nhắc có hướng dẫn lệnh góp ý', TR.PEER_HINT.split(':')[0] in latest_prompt(MEMBER))
+check(
+    'lời nhắc có hướng dẫn lệnh góp ý',
+    team_prompts.BLOCK_HELP['peer_feedback'] in systems_seen[MEMBER],
+)
 
 print(f"\n{'ĐỎ' if failures else 'XANH'}: {len(failures)} lỗi")
 raise SystemExit(1 if failures else 0)

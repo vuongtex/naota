@@ -369,16 +369,16 @@ class ImprovementEvaluationTests(unittest.TestCase):
     # The evaluator itself
 
     def test_changing_the_structure_checker_code_changes_the_evaluator_pin(self):
-        edited = self.root / 'changed-team-acceptance.py'
+        edited = self.root / 'changed-acceptance-check.py'
         edited.write_text('# A changed independently installed checker', encoding='utf-8')
-        # A second copy of the evaluator module, looking at another team acceptance file.
+        # A second copy of the evaluator module, looking at another acceptance checker file.
         spec = importlib.util.spec_from_file_location(
             '_evaluation_changed_dependency', evaluation.__file__
         )
         copy_module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = copy_module
         try:
-            with patch.object(evaluation.TA, '__file__', str(edited)):
+            with patch.object(evaluation.acceptance_check, '__file__', str(edited)):
                 spec.loader.exec_module(copy_module)
             self.assertNotEqual(copy_module.EVALUATOR_PIN['hash'], evaluation.EVALUATOR_PIN['hash'])
         finally:
@@ -398,7 +398,7 @@ class ImprovementEvaluationTests(unittest.TestCase):
         self.assertEqual(self.seen, [])
         self.assertNotIn('private storage path', str(outcome))
 
-    def test_every_structure_kind_follows_team_acceptance_rules(self):
+    def test_every_structure_kind_follows_acceptance_check_rules(self):
         kinds = [
             ('file_exists', {'path': ANSWER}, 'pass'),
             ('file_contains', {'path': ANSWER, 'must_contain': ['VALUE'], 'min_chars': 3}, 'pass'),

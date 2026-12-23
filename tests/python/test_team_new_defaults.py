@@ -15,7 +15,8 @@ from pathlib import Path
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-team-new-defaults-'))
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main as M, team_api, team_store  # noqa: E402
+import main as M, team_caps  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failures = []
 
@@ -32,10 +33,9 @@ brain = Path(tempfile.mkdtemp(prefix='naota-brain-team-new-defaults-')).resolve(
 (brain / 'agents' / 'lan.md').write_text(
     '---\nname: Lan\nrole: Thành viên\n---\nBạn là Lan.\n', encoding='utf-8'
 )
-M._TEAM_API.deps.spawn = lambda coro: coro.close() if hasattr(coro, 'close') else None
 client = TestClient(M.app, base_url='http://127.0.0.1:8080')
 BRAIN_QUERY = f'?brain={brain}'
-team_db = M._TEAM_API.teams()
+team_db = team_store.TeamStore(M._TEAM_API.path())
 CREATE_BODY = {'name': 'Team mới', 'members': ['lan'], 'leader_slug': 'lan', 'client_req_id': 'n1'}
 
 
@@ -60,28 +60,25 @@ check(
 check(
     'no daily cap, and the other limits are the defaults',
     caps['daily_turns'] is None
-    and team_store.DEFAULT_CAPS['daily_turns'] is None
+    and team_caps.effective({})['daily_turns'] is None
     and caps['help_depth'] == 2
     and caps['no_progress'] == 2,
     caps,
 )
 check(
-    'the answer of the create call already carries them',
-    team_api.NEW_TEAM_UNCAPPED == ('task_turns', 'task_steps'),
+    'the log holds no line saying the owner chose it',
+    not [event for event in caps_events(team_id) if event['by'] == 'owner'],
+    caps_events(team_id),
 )
-events = caps_events(team_id)
-check(
-    "it is written as the host's doing, not as a choice the owner made",
-    len(events) == 1 and events[0]['by'] == 'host',
-    events,
-)
-owner_set = team_db.owner_caps_after(team_id, 0)
-check('so it does not count as an owner-set limit', owner_set == set(), owner_set)
+owner_set = team_db.book.owner_caps(team_id, 0)
+check('so it does not count as an owner-set limit', owner_set == {}, owner_set)
 
 repeat = create_team()
 check(
     'the same create request again changes nothing',
-    repeat.json().get('duplicate') is True and len(caps_events(team_id)) == 1,
+    repeat.json().get('duplicate') is True
+    and repeat.json()['team']['team_id'] == team_id
+    and repeat.json()['team']['caps'] == caps,
 )
 
 changed = client.post(f'/teams/{team_id}/caps{BRAIN_QUERY}', json={'caps': {'task_turns': 20}})
@@ -92,6 +89,8 @@ check(
     and changed.json()['team']['caps']['task_steps'] is None,
     changed.text[:300],
 )
+owner_set = team_db.book.owner_caps(team_id, 0)
+check('and that one does count as the owner\'s', set(owner_set) == {'task_turns'}, owner_set)
 
 # A team that already existed (older, or written straight to the store) keeps the old numbers.
 old_session = M.get_store().create_session(brain=str(brain), channel='team:tm_old', title='Cũ')

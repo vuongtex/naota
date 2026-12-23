@@ -164,7 +164,7 @@ tid, _ = w4.ts.enqueue_team(
     chat_id=f'team:{w4.team_id}',
 )
 task = w4.ts.get_task(tid)
-w4.tm.add_step(tid, w4.team_id, 'synthesize', w4.k('hoa'), 1, 'tổng hợp', ['4242'], None)
+w4.tm.add_step(tid, w4.team_id, 'synthesize', w4.k('hoa'), 1, 'tổng hợp', [4242], None)
 got = w4.runner._related_receivers(w4.team, w4.k('minh'), task, None, 4242, [])
 check(
     'quan hệ có cấu trúc từ việc: điều phối (job), bước có input_refs trỏ tin (input_ref); tác giả vẫn trong danh sách '

@@ -159,8 +159,7 @@ check(
 # Codex in the background (loops, reminders, kanban, team turns) never gets the bolt. It must force
 # the normal tier, or a config.toml saying service_tier = "priority" would run all of them fast.
 import aux_engine  # noqa: E402
-import team_engine  # noqa: E402
-from claude_cli import CodexCLI  # noqa: E402
+from claude_cli import CodexCLI, codex_text_only  # noqa: E402
 
 
 class LoopJob:
@@ -176,7 +175,7 @@ check(
     DEFAULT_TIER in background.extra_config,
     background.extra_config,
 )
-team_turn = team_engine.codex_text_only(CodexCLI(cwd='.', tag='team', model='gpt-x'))
+team_turn = codex_text_only(CodexCLI(cwd='.', tag='team', model='gpt-x'))
 check(
     'team Codex turns force the normal tier',
     DEFAULT_TIER in team_turn.extra_config,

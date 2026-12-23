@@ -108,14 +108,14 @@ check(
     vt,
 )
 check(
-    'lời nhắc lượt tự lên tiếng nói rõ không ai gọi', vt and 'Không ai gọi bạn' in vt[0]['prompt']
+    'lời nhắc lượt tự lên tiếng nói rõ không ai gọi', vt and 'không gọi bạn' in vt[0]['prompt']
 )
 mirror = [
     r
     for r in w3.ledger.rows()
     if r['mirror_ref'].startswith('team_turn:') and r['purpose'] == 'reply'
 ]
-vol_turns = [t for t in w3.tm.turns_since(0) if t['role'] == 'member_volunteer']
+vol_turns = [t for t in w3.tm.turns(w3.team_id) if t['role'] == 'member_volunteer']
 vm = (
     [r for r in mirror if r['mirror_ref'] == f"team_turn:{vol_turns[0]['turn_id']}"]
     if vol_turns

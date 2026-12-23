@@ -756,8 +756,8 @@ async def delete_agent(slug: str = Form(...), brain: str = Form('brain')):
             team_root, gone_key = _main().brain_key(brain), retired['agent_key']
 
             def mark_gone():
-                with teams.guard():
-                    teams.teams().mark_agent_gone(team_root, gone_key)
+                for left in teams.service.agent_deleted(team_root, gone_key, by='host'):
+                    teams.room.control.member_left(left['team_id'], gone_key)
 
             await asyncio.to_thread(mark_gone)
     except Exception as exc:  # noqa: BLE001

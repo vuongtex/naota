@@ -8,7 +8,7 @@ in total, only to read the registry, and that was about 80% of the time. Reading
 batch cut GET /teams from roughly 85 ms to 33 ms. Opening a team was measured too: it costs the
 same at 1,500 or 15,000 messages, since those reads are paged and use an index."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT  # noqa: E402,F401
 import json
 import tempfile
 from pathlib import Path
@@ -49,13 +49,38 @@ def test_batched_registry_lookup_uses_a_single_connection(monkeypatch):
     assert goals.agents_by_keys('/brain', []) == {} and len(conn_calls) == 2
 
 
-def test_team_routes_share_one_registry_read():
-    source = (SERVER / 'team_api.py').read_text(encoding='utf-8')
-    listing = section(source, "@app.get('/teams')", '@app.')
-    assert listing.count('_regs_of(') == 1 and 'api.faces(row, meta, own_members, regs)' in listing
-    views = section(source, 'def member_views(', '\n    def ')
-    assert 'rs.agent_by_key(' not in views and '_regs_of(rs, root, members)' in views
-    assert 'rs.agent_by_key(' not in section(source, 'def authors(', '\n    def ')
+def test_team_routes_share_one_registry_read(monkeypatch):
+    import main
+    from fastapi.testclient import TestClient
+
+    brain = Path(tempfile.mkdtemp(prefix='naota-team-speed-')).resolve()
+    (brain / 'agents').mkdir()
+    slugs = ['lan', 'minh', 'hoa']
+    for slug in slugs:
+        (brain / 'agents' / f'{slug}.md').write_text(
+            f'---\nname: {slug}\nrole: Helper\n---\nStay in scope.\n', encoding='utf-8'
+        )
+    client = TestClient(main.app, base_url='http://127.0.0.1:8080')
+    params = {'brain': str(brain)}
+    for number in range(4):
+        body = {'name': f'Team {number}', 'members': slugs, 'leader_slug': 'lan'}
+        team = client.post('/teams', params=params, json=body).json()['team']
+
+    registry = main._resonance_store()
+    batches, singles = [], []
+    in_batch, one_by_one = registry.agents_by_keys, registry.agent_any
+    monkeypatch.setattr(
+        registry, 'agents_by_keys', lambda root, keys: batches.append(keys) or in_batch(root, keys)
+    )
+    for name in ('agent_any', 'agent_by_key'):
+        monkeypatch.setattr(registry, name, lambda *args: singles.append(args) or one_by_one(*args))
+    listed = client.get('/teams', params=params).json()['teams']
+    assert len(listed) == 4 and all(len(row['faces']) == 3 for row in listed)
+    assert len(batches) == 1 and not singles, (batches, singles)
+    batches.clear()
+    opened = client.get(f"/teams/{team['team_id']}", params=params).json()['team']
+    assert len(opened['members']) == len(opened['authors']) == 3
+    assert len(batches) == 1 and not singles, (batches, singles)
 
 
 def test_loading_notes_and_default_tab():

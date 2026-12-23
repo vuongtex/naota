@@ -49,7 +49,8 @@ def refuse_real_engine(*_args, **_kwargs):
     raise RealEngineUsed('test tried to build a REAL engine')
 
 
-main.team_engine.build = refuse_real_engine
+team_engines = main._TEAM_API.room.kit.ports.engines
+team_engines.build_text = team_engines.build_tools = refuse_real_engine
 main.claude_engine = refuse_real_engine
 main.CodexCLI = refuse_real_engine
 
@@ -237,7 +238,7 @@ import team_dispatch  # noqa: E402
 
 check(
     'lượt Auto tính là việc nền chủ cho phép (được giao việc cho nhóm như nhắc hẹn)',
-    'pulse' in team_dispatch.SCHEDULED,
+    team_dispatch.may_dispatch({'kenh': 'pulse'}) and not team_dispatch.may_dispatch({'kenh': 'zalo'}),
 )
 
 if failed_labels:

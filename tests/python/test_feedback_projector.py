@@ -27,7 +27,7 @@ SCRATCH = Path(mkdtemp(prefix='naota-fb-proj-w-'))
 import agent_ledger  # noqa: E402
 import feedback_projector  # noqa: E402
 import sessions  # noqa: E402
-import team_store  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 from resonance_store import GoalStore, Principal  # noqa: E402
 
 Projector = feedback_projector.FeedbackProjector

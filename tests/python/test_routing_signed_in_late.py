@@ -268,12 +268,13 @@ def check_background_chain(mp):
 
 
 def check_team_fallback(mp):
-    settings = {'model': SAVED_MODEL}
     use_saved_settings(mp)
     forget_sign_in_state()
+    mp.setattr(aux_engine, 'availability', lambda spec, settings=None: (True, ''))
+    member = {'model': '', 'provider': '', 'effort': None}  # an assistant with no model of its own
 
-    def team_provider(**kwargs):
-        return main._team_main(settings, **kwargs)['provider']
+    def team_provider(tools=False):
+        return main._TEAM_API.room.turns.runner.choose(member, tools).provider
 
     check('nothing signed out -> a team turn falls back to MAIN', team_provider() == CLAUDE)
     mark_signed_out(CLAUDE)

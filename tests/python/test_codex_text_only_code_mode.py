@@ -5,7 +5,7 @@ The model called it, got "code-mode host is disabled" back, and told the team it
 read the config". The text-only variant therefore switches every code mode flag off."""
 
 import _paths  # noqa: F401
-import team_engine
+import claude_cli
 
 CODE_MODE_FEATURES = ('code_mode', 'code_mode_only', 'code_mode_host')
 # What the team turn had before: code mode on and a model pinned.
@@ -23,7 +23,7 @@ class CodexTurnStub:
         self.extra_config = list(TEAM_TURN_CONFIG)
 
 
-restricted = team_engine.codex_text_only(CodexTurnStub())
+restricted = claude_cli.codex_text_only(CodexTurnStub())
 config = restricted.extra_config
 
 for feature in CODE_MODE_FEATURES:

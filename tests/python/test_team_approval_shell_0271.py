@@ -18,7 +18,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-shell-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
 os.environ.setdefault('NAOTA_NO_REAL_TEAM_ENGINE', '1')
 
-import sessions, task_store, team_approval, team_gate, team_runner as TR, team_store  # noqa: E402
+import sessions, task_store, team_approval, team_gate  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
 
 failures = []
 

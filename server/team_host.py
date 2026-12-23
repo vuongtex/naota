@@ -1,14 +1,14 @@
 """Host side of team chats and of the per-assistant judge, next to main.py.
 
-Here: plan-account rotation for workflow steps and team turns, the checks behind a gated Team
-step, the usage line of a member turn, the leader's admin commands, team notices, the judge (its
-store, hooks and private-chat release), the learned-knowledge mirror loop, team documents and
-skills, and what a department mandate may read. Also the engine factory of a team member, the
-member lookup by durable key and the Codex config readers.
+Here: plan-account rotation for workflow steps, the checks behind a gated Team step, agent files for
+whoever creates or edits an assistant, letters to the owner, the judge (its store, hooks and
+private-chat release), the learned-knowledge mirror loop, team documents and skills, and what a
+department mandate may read. Also the member lookup by durable key and the Codex config readers. The
+engines of team turns are in team_engines.py.
 
 This module reads main.py's names through ``host`` each time it needs one, so a test that patches
 ``main.<name>`` reaches the code here too. That holds for the functions that live here and are
-patched on main (``_team_engine_for``, ``_team_agent_info``, ``_codex_user_mcp_servers``): wherever this module calls one of them it goes through ``host``.
+patched on main (``_team_agent_info``, ``_codex_user_mcp_servers``): wherever this module calls one of them it goes through ``host``.
 main.py hands its namespace over in ``register`` and imports these functions back under their old
 names.
 """
@@ -17,8 +17,7 @@ import contextlib
 import os
 import re
 import sys
-import time
-import uuid
+import threading
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,7 +25,6 @@ import agent_judge
 import agent_judge_store
 import agent_ledger
 import agent_lessons
-import agent_rules
 import agent_tags
 import aux_engine
 import claude_cli
@@ -38,20 +36,13 @@ import limit_glue
 import localefmt
 import mandate_host
 import mcp_hub
-import routing_book
 import naota_core
-import openai_oauth
 import plan_accounts
-import plan_pause
 import project_context
 import resonance_store
 import skill_router
-import steer_inbox
-import team_engine
+import team_engines
 import team_gate
-import team_runner
-import turn_context
-import usage_store
 
 
 class MainNames:
@@ -92,7 +83,7 @@ def _text_of(event):
     return str((event or {}).get('content') or '')
 
 
-# ================================================================ a member's memory and effort
+# ================================================================ a member's memory
 
 
 def member_recall_block(root, agent_key, query):
@@ -103,26 +94,6 @@ def member_recall_block(root, agent_key, query):
         return ''
     slug = (member or {}).get('slug')
     return host._agent_recall_block(root, slug, query).rstrip() if slug else ''
-
-
-# Cards that take the effort level through a setting of their own instead of the prompt.
-EFFORT_SETTING_CARDS = ('openai-oauth', 'grok-cli', 'antigravity-cli')
-
-
-def apply_member_effort(eng, level, prompt, prov=''):
-    """Make `eng` think at the member's own level and give back the prompt to send.
-
-    ChatGPT (Codex), Grok Build and Antigravity get their effort setting through `prov`, Claude
-    Code its effort flag (or the legacy prompt keyword), API engines `reasoning`; any other engine
-    keeps its default."""
-    if prov in EFFORT_SETTING_CARDS:
-        host._link_effort(eng, prov, level)
-    elif hasattr(eng, 'effort'):
-        prompt = host._cli_do_sau(eng, level, prompt)
-    elif hasattr(eng, 'reasoning'):
-        with contextlib.suppress(Exception):
-            eng.reasoning = level
-    return prompt
 
 
 # ================================================================ can a gated step run here
@@ -195,42 +166,6 @@ def gate_alternatives(current, settings):
     usable = [card for card in cards if card != current and _gate_usable(card, settings)]
     extra = {'ollama-local': 'Ollama Local'}
     return [host._TG_NHAN_NGAN.get(card) or extra.get(card, card) for card in usable]
-
-
-# ================================================================ usage of a member turn
-
-
-def record_member_usage(provider, model, outcome, *, execution=None, status=None,
-                        expected_requests=None):
-    """Write one member turn into the usage ledger (Settings > Usage, usage-events.jsonl) as a chat
-    turn does; before this, team runs on Claude Code or Codex never showed there. An API engine
-    already logs each model call itself (`_ApiAuxEngine`), so it only adds the execution event. A
-    broken ledger never fails the turn."""
-    try:
-        card = str(provider or '')
-        if card in aux_engine.API_PROVIDERS:
-            _log_api_execution(card, model, execution, status, expected_requests)
-        else:
-            _log_cli_turn(card, model, outcome, execution, status)
-    except Exception as exc:  # noqa: BLE001
-        usage_store.note_telemetry_error(execution)
-        _warn('[team usage]', exc)
-
-
-def _log_api_execution(card, model, execution, status, expected_requests):
-    if execution:
-        errors = usage_store.telemetry_errors(execution['team_id'], execution.get('task_id'),
-                                              execution.get('execution_id'))
-        usage_store.record(card, model or '?', None, None, execution=execution, event_kind='execution',
-                           status=status, expected_requests=expected_requests, telemetry_errors=errors)
-
-
-def _log_cli_turn(card, model, outcome, execution, status):
-    spent_in, spent_out = outcome.tokens_in, outcome.tokens_out
-    if execution or spent_in or spent_out:
-        cost = getattr(outcome, 'cost_usd', None)
-        usage_store.record(card, model or '?', spent_in, spent_out, cost,
-                           execution=execution, event_kind='cli_fallback', status=status)
 
 
 # ================================================================ plan accounts of a step or turn
@@ -309,89 +244,6 @@ def _account_switch_note(models, card, tired, fresh):
         f"Using {name} ({new_label or f'account {new_no}'}) because "
         f"{old_label or f'account {old_no}'} is out of quota.",
     )
-
-
-# ================================================================ which model a member turn uses
-
-
-def own_model_available(spec, settings=None):
-    """`aux_engine.availability` for an assistant's own model that also honours the signed-out mark
-    (2026-11-12): a plan card known to have lost its sign-in cannot run it, so
-    `team_engine.choose_spec` moves the turn to the main model and says why. The reason is part of
-    that Vietnamese note."""
-    card = str((spec or {}).get('provider') or '')
-    if not host._signed_out_until(card):
-        return aux_engine.availability(spec, settings)
-    name = host._route_name(card)
-    if plan_pause.paused(card):
-        why = f'{name} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models'
-    elif card == 'anthropic-cli' and not float(host._SIGNED_OUT.get(card, 0) or 0) > time.time():
-        # The CLI says "not signed in", which may mean it never was (see _route_view).
-        why = f'{name} chưa đăng nhập, cần đăng nhập ở trang Models'
-    else:
-        why = f'{name} mất đăng nhập, cần đăng nhập lại ở trang Models'
-    return False, why
-
-
-def _stand_in_card(models, conf, main_card, tools):
-    connected = host._routing_connected_ids(conf)
-    fits = team_engine.tools_supported if tools else team_engine.text_only_supported
-    for card in host._routing_order(models, connected):
-        usable = card != main_card and card in connected and fits(card)
-        if usable and host._route_ready(models, card):
-            return {'provider': card, 'model': routing_book.card(models, card).get('model') or ''}
-    return None
-
-
-def fallback_main_model(settings, tools=False):
-    """The main model a member turn falls back to when its own cannot run: MAIN when it is ready,
-    otherwise the first ready card, in usage order, that supports this kind of turn.
-
-    Seen in the field: Claude Code (MAIN) and ChatGPT signed out, Antigravity signed in, and members
-    "fell back" to the very Claude Code that could not run. Text-only turns run on Claude Code,
-    ChatGPT or API cards (`team_engine.text_only_supported`); turns with tools also on Grok Build
-    and Antigravity."""
-    conf = settings or {}
-    main_spec = host._effective_main(conf)
-    models = conf.get('model') or {}
-    stand_in = None
-    try:
-        if not host._route_ready(models, main_spec['provider']):
-            stand_in = _stand_in_card(models, conf, main_spec['provider'], tools)
-    except Exception as exc:  # noqa: BLE001 - MAIN runs and reports its own error
-        _warn('[team] fallback card', exc)
-    return stand_in or main_spec
-
-
-def member_turn_level(info, used, settings):
-    """Thinking level of one member turn: the member's own, on its own model or on the main model
-    it follows on purpose. When the turn changed card (a `choose_spec` note) or the followed main
-    model is out of quota and another card stands in, that card's Models page level applies."""
-    own_level = (info or {}).get('reasoning') or host.AGENT_REASONING_DEFAULT
-    ran_on = used or {}
-    if ran_on.get('source') == 'main':
-        card = str(ran_on.get('provider') or '')
-        if ran_on.get('note') or card != host._effective_main(settings or {}).get('provider'):
-            return host._chat_reasoning((settings or {}).get('model') or {}, card)
-    return own_level
-
-
-def rest_after_member_failure(provider, eng, error):
-    """`rest_and_pick_next_account` for a failed member turn, counting only errors the ENGINE
-    reported (not a tool call refused by the text-only contract, nor an empty answer).
-
-    Since 2026-11-12 an error showing the plan lost its sign-in marks the card (`_note_signin_lost`).
-    The turn does not move then (no fallback chain); while the mark lasts a retry is built on the
-    main model (`own_model_available`)."""
-    reported = isinstance(error, team_runner.EngineOutcomeError)
-    if not reported or error.kind not in ('final_error', 'error_event'):
-        return {}
-    if not host._signin_lost_text(provider, error.detail):
-        return rest_and_pick_next_account(provider, eng, error.detail)
-    account = getattr(eng, 'account_id', None)
-    account = account if isinstance(account, str) and account else None
-    host._note_signin_lost(provider, account=account, text=error.detail)
-    return {}
 
 
 # ================================================================ a workflow step on a plan card
@@ -562,173 +414,86 @@ async def stream_step(build, prompt):
             yield item
 
 
-# ================================================================ the leader's admin commands
+# ================================================================ agent files, for whoever creates or edits them
 
 
-def _free_agent_slug(folder, stem):
-    """`stem`, else stem-2, stem-3...: the first that is neither a Naota Core slug nor a file."""
-    def taken(slug):
-        return naota_core.is_core_slug(slug) or (folder / f'{slug}.md').exists()
+class AgentFiles:
+    """What `agent_profiles.AgentProfiles` needs from this server: the files, the models and the Auto switch."""
 
-    suffix = 1
-    slug = stem
-    while taken(slug):
-        suffix += 1
-        slug = f'{stem}-{suffix}'
-    return slug
+    def __init__(self):
+        self._extra = threading.local()
 
+    @property
+    def lock(self):
+        return host._AGENT_META_LOCK
 
-def _agent_file(root, slug):
-    """(frontmatter, body, path) of an assistant. A missing file is FileNotFoundError, and a file
-    whose frontmatter is missing or unreadable is refused: writing it back would wipe the
-    assistant's name, role, model and tags (review T3)."""
-    md_file = host._agent_md_path(root, slug)
-    if md_file is None:
-        raise FileNotFoundError(slug)
-    fields, body = host._read_md(md_file)
-    if not fields:
-        raise ValueError('file trợ lý không có frontmatter đọc được, không sửa')
-    return fields, body, md_file
+    def agents_dir(self, brain):
+        folder = host._agents_dir(brain)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
+    def read_profile(self, path):
+        return host._read_md(path)
 
-class TeamAdmin:
-    """What a full-authority team leader's admin commands do on the host (T3, spec 13). The runner
-    calls these during acceptance, on a worker thread, holding `accept_lock` (lock order:
-    accept_lock, then _AGENT_META_LOCK, as in `delete_agent`)."""
+    def write_profile(self, path, front, body):
+        extra, self._extra.fields = getattr(self._extra, 'fields', None), None
+        if extra and front.get('model') == extra.get('model'):
+            front = {**front, **extra}
+        if front.get('tags'):
+            agent_tags.write_tags(front, front['tags'])
+        host._write_md(path, front, body)
 
-    def exists(self, root, slug):
-        return bool(host._agent_md_path(root, slug))
+    def make_slug(self, name):
+        return host._ascii_slug(name) or 'tro-ly'
 
-    def register(self, root, slug):
-        return host._TEAM_API.register_agent(root, slug)
+    def reserved_slugs(self, brain):
+        return (naota_core.SLUG,)
 
-    def create_agent(self, root, name, role, prompt, model="", model_provider="", tags=None) -> str:
-        """Create a new assistant and never overwrite an existing one: a taken slug becomes -2, -3
-        and so on. It is tagged "Nhóm" (or with `tags`) so it never shows untagged. `model` and
-        `model_provider` come from the `naota_team` tool; an unknown provider is dropped and
-        `_agent_model_provider` infers it."""
-        stem = host._ascii_slug(name) or 'tro-ly'
-        own_model = str(model or '').strip()
-        own_card = str(model_provider or '').strip()
-        tag_list = list(tags or [])
-        # No model given: pick one that suits the job from the cards this machine runs (agent_model_pick).
-        job = {'name': name, 'role': role, 'tags': tag_list}
-        picked = {} if own_model else host._auto_agent_model(job, prompt or '')
-        body = (prompt or '').strip() or role or name
-        with host._AGENT_META_LOCK:
-            folder = host._agents_dir(root)
-            folder.mkdir(parents=True, exist_ok=True)
-            slug = _free_agent_slug(folder, stem)
-            fields = {'type': 'agent', 'name': name, 'slug': slug, 'role': role, 'skills': [],
-                      'model': own_model, 'updated': host._today()}
-            if own_model and own_card in host.AGENT_PROVIDERS:
-                fields['model_provider'] = own_card
-            fields.update(picked)
-            agent_tags.write_tags(fields, agent_tags.normalize_tags(tag_list or ['Nhóm']))
-            host._write_md(folder / f'{slug}.md', fields, body)
-        return slug
+    def clean_tags(self, tags):
+        return list(agent_tags.normalize_tags(tags))
 
-    def set_model(self, root, slug, model, model_provider="") -> dict:
-        """Give an assistant its own model; an empty `model` sends it back to the main one. Only the
-        model fields of the file change."""
-        new_model = str(model or '').strip()
-        new_card = str(model_provider or '').strip()
-        with host._AGENT_META_LOCK:
-            fields, body, md_file = _agent_file(root, slug)
-            fields['model'] = new_model
-            if new_model and new_card in host.AGENT_PROVIDERS:
-                fields['model_provider'] = new_card
-            else:
-                fields.pop('model_provider', None)
-            fields['updated'] = host._today()
-            host._write_md(md_file, fields, body)
-        return {'slug': slug, 'model': new_model, 'model_provider': fields.get('model_provider', '')}
-
-    @staticmethod
-    def providers() -> list:
+    def providers(self):
         return list(host.AGENT_PROVIDERS)
 
-    def edit_prompt(self, root, slug, prompt) -> None:
-        with host._AGENT_META_LOCK:
-            fields, _old_body, md_file = _agent_file(root, slug)
-            fields['updated'] = host._today()
-            host._write_md(md_file, fields, prompt)
+    def choose_model(self, name, role, tags, prompt):
+        """A model that suits the job, from the cards this machine runs (agent_model_pick). It may also bring a
+        thinking level, which goes into the file with it."""
+        picked = host._auto_agent_model({'name': name, 'role': role, 'tags': tags}, prompt or '') or {}
+        self._extra.fields = dict(picked)
+        return picked.get('model') or '', picked.get('model_provider') or ''
 
-    _load = staticmethod(_agent_file)
+    def today(self):
+        return host._today()
 
-    def set_resonance(self, root, slug, on, by) -> dict:
-        """The leader's `set_resonance` command, rules already checked by the runner (an assistant
-        this team manages, under the full-authority line pinned for the turn,
-        `team_runner._apply_admin`). Turning it on wakes the assistant's goals right away, like the
-        owner's own toggle (`POST /resonance/agents/toggle`), instead of waiting up to 6 hours for
-        `agent_recheck` (GOAL T1)."""
-        enable = bool(on)
-        if enable and not host._agent_md_path(root, slug):
-            raise FileNotFoundError(slug)
-        store = host._resonance_store()
-        brain_key = host._brain_key(root)
-        owner = resonance_store.Principal('owner', by, brain_key)
-        row = store.agent_set_enabled(owner, slug, enable)
-        if not enable or row is None:
-            return {'enabled': False}
-        # Auto is on and saved already, so a failed wake-up must not make the whole command "not
-        # applied" (review T1 #5): the error goes back for the team log and agent_recheck still
-        # wakes the goals later.
-        try:
-            store.wake_agent_goals(brain_key, row['agent_key'])
-        except Exception as exc:  # noqa: BLE001
-            print(f'[team set_resonance wake] {slug}: {type(exc).__name__}: {exc}', file=sys.stderr)
-            return {'enabled': True, 'wake_error': f'{type(exc).__name__}: {str(exc)[:200]}'}
-        return {'enabled': True}
+    def _owner(self, brain, by):
+        return resonance_store.Principal('owner', by, host._brain_key(brain))
+
+    def set_auto(self, brain, slug, on, by):
+        host._resonance_store().agent_set_enabled(self._owner(brain, by), slug, bool(on))
+
+    def wake_goals(self, brain, slug):
+        key = host._brain_key(brain)
+        row = host._resonance_store().agent(key, slug) or {}
+        if row.get('agent_key'):
+            host._resonance_store().wake_agent_goals(key, row['agent_key'])
 
 
-# ================================================================ team notices
-
-# Notices that wait on the owner (named in the team, acceptance, approval, still waiting) count as
-# urgent questions; the rest (a blocked job, a failed acceptance) is an important team notice. The
-# phrases are the ones team_runner writes.
-_OWNER_WAIT_PHRASES = (
-    'gọi bạn trong nhóm', 'called you in team',
-    'chờ bạn nghiệm thu', 'waits for your acceptance',
-    'xin duyệt', 'asks for approval',
-    'vẫn đang chờ bạn', 'still waiting for you',
-)
-OWNER_WAIT_PATTERN = re.compile('|'.join(_OWNER_WAIT_PHRASES), re.I)
+# ================================================================ letters to the owner
 
 
-async def notify_team_owner(session_id, text, ref=''):
-    message = str(text or '')
-    waits_on_owner = OWNER_WAIT_PATTERN.search(message) is not None
-    bucket, weight = ("question", "urgent") if waits_on_owner else ("team", "important")
-    # filed under `ref`, so `clear_team_notice` (main._team_notice_done) marks it read on an answer
-    await host._bo_vao_hom_thu(host.WEB_CHAT_PREFIX + str(session_id), text, kind='report',
-                               label=localefmt.chu('Team', 'Team'), source='team',
-                               group=bucket, level=weight, dedup=str(ref or ""))
-    # A team notice always means blocked, failed or waiting on the owner, so the phone gets it as
-    # urgent too (Naota Core rings only for urgent by default; the team or group can be muted).
-    try:
-        await host._alert_owner_telegram(message, source='team', group=bucket, level='urgent')
-    except Exception as exc:  # noqa: BLE001 - a missing phone copy never breaks the team
-        print(f'[team notify] Telegram copy failed: {type(exc).__name__}: {exc}', file=sys.stderr)
+async def team_letter(item):
+    """One letter in the owner's inbox; `ref` files it so that an answer can mark it read."""
+    await host._bo_vao_hom_thu(
+        item['chat'], item['text'], kind='report', label=item['label'], source=item['source'], group=item['kind'],
+        level=item['level'], dedup=str(item.get('ref') or ''))
 
 
-async def clear_team_notice(ref):
-    """The owner answered a team's approval request: its bell notice turns read and open tabs
-    reload the bell."""
-    if await asyncio.to_thread(inbox.read_by_dedup, str(ref or '')):
-        try:
-            await host._CHAT_RUNTIME.publish({'type': 'inbox', 'session_id': '', 'cleared': True})
-        except Exception as exc:  # noqa: BLE001 - the bell catches up on its next load
-            print(f'[inbox] bắn WebSocket lỗi: {type(exc).__name__}: {exc}', file=sys.stderr)
+async def team_phone(item):
+    """The same words on the phone: a team only writes when it is stopped or waits for the owner."""
+    await host._alert_owner_telegram(item['text'], source=item['source'], group=item['kind'], level=item['level'])
 
 
 # ================================================================ team members and their engines
-
-# The engine builders as imported, before any test swaps them (see `_refuse_real_builder`).
-TEAM_ENGINE_BUILD_REAL = team_engine.build
-TEAM_ENGINE_BUILD_TOOLS_REAL = team_engine.build_tools
-# A team Work/Help turn runs at the level of a private chat with that member.
-TEAM_WORK_MODE = 'full'
 
 
 def team_agent_info(root, agent_key, surface=None):
@@ -797,6 +562,23 @@ def codex_profile_mcp_servers():
     return _other_than_naota(ours.get('mcp_servers'))
 
 
+def own_model_available(spec, settings=None):
+    return team_engines.own_model_available(host, spec, settings)
+
+
+def apply_member_effort(eng, level, prompt, prov=''):
+    return team_engines.apply_effort(host, eng, level, prompt, prov)
+
+
+def member_engine(team, agent_key, role):
+    """Engine of one assistant outside a team turn: a look around, a self-review (`team_engines.engine_for`)."""
+    return team_engines.engine_for(host, host._TEAM_API, team, agent_key, role)
+
+
+def room_ports(api):
+    return team_engines.room_ports(host, api, gate_support, gate_alternatives, plan_limit_hit)
+
+
 def step_engine(eng, provider: str):
     """Aim a workflow step's plan engine at the account whose turn it is. A card with extra
     accounts comes back wrapped in `PlanRotation`; one account (or Claude Code on an API key)
@@ -824,283 +606,6 @@ def failure_logged(where):
         yield
     except Exception as exc:  # noqa: BLE001
         report_failure(where, exc)
-
-
-def _refuse_real_builder(current, real):
-    """With NAOTA_NO_REAL_TEAM_ENGINE=1, a test that forgot to fake the team engine stops here
-    instead of starting a real CLI (team, scan and learning turns share this factory). A faked
-    builder is not the real one and passes."""
-    if current is real and os.environ.get('NAOTA_NO_REAL_TEAM_ENGINE') == '1':
-        raise team_runner.EngineUnavailable('NAOTA_NO_REAL_TEAM_ENGINE: không dựng engine nhóm thật')
-
-
-def _built_or_refused(build):
-    """Run one `team_engine` builder; its refusal becomes the runner's."""
-    try:
-        return build()
-    except team_engine.TeamEngineUnavailable as refusal:
-        raise team_runner.EngineUnavailable(refusal.reason)
-
-
-def _ready(engine, card):
-    is_available = getattr(engine, 'is_available', None)
-    if callable(is_available) and not is_available():
-        raise team_runner.EngineUnavailable(f'engine {card} chưa sẵn sàng (kiểm tra trang Models)')
-    return engine
-
-
-def _tool_calls(tracker) -> int:
-    return int(getattr(tracker, 'tool_calls', 0) or 0)
-
-
-class _MemberTurns:
-    """Engine factory of one team member (see `team_engine_for`)."""
-
-    def __init__(self, team, agent_key, role):
-        self.team, self.agent_key, self.role = team, agent_key, role
-        self.brain = team['brain_id']
-        self.info = host._team_agent_info(self.brain, agent_key) or {}
-        self.cfg = cfgmod.read_settings() or {}
-        self.text_spec = self._spec(False)
-        self.tool_spec = self._spec(True)
-
-    def _spec(self, tools):
-        """The member's own model, or the main model when it has none or cannot run it."""
-        settings = self.cfg
-        return team_engine.choose_spec(
-            self.info.get('model') or '', self.info.get('model_provider') or '',
-            fallback_main_model(settings, tools=tools), host._agent_model_provider,
-            lambda spec: own_model_available(spec, settings), tools=tools)
-
-    def _team_folder(self):
-        sid = self.team.get('session_id') or ''
-        # A broken folder binding means working in the brain itself.
-        with contextlib.suppress(Exception):
-            return coding_store.cwd_cua_phien(sid) if sid else ''
-        return ''
-
-    def tool_engine(self, system, tag, gate_id=''):
-        """Engine of a Work/Help step.
-
-        It works in the team's pinned folder (or the brain), with the hub at private-chat level
-        and brain files through `naota_vault`. Behind a gate (`work_mode`, team_gate.py) the hub
-        runs `gated`, native tools run at `auto` (Codex sandbox, Grok deny) and Claude gets a
-        PreToolUse hook; a provider that cannot stop its own tools beforehand is refused here,
-        with the reason, before anything starts."""
-        _refuse_real_builder(team_engine.build_tools, TEAM_ENGINE_BUILD_TOOLS_REAL)
-        spec, cfg = self.tool_spec, self.cfg
-        card = str(spec.get('provider') or aux_engine.CLAUDE)
-        codex = card == aux_engine.CODEX
-        if gate_id:
-            support = gate_support(card)
-            if not support['ok']:
-                raise team_runner.EngineUnavailable(team_gate.unsupported_text(
-                    support['reason'], assistant=self.info.get('name') or '',
-                    choices=tuple(gate_alternatives(card, cfg))))
-        brain_dir = str(host._brain_root(self.brain))
-        folder = self._team_folder()
-        if gate_id and codex and not folder:
-            # Codex's own file tools write anywhere below their folder with no hook in between,
-            # so an unpinned gated step works in the team's folder inside the brain, away from
-            # plugins/ and settings. Other brain files stay reachable through the gated hub tool.
-            own = Path(brain_dir) / 'teams' / str(self.team['team_id'])
-            own.mkdir(parents=True, exist_ok=True)
-            folder = str(own)
-        folder = folder or brain_dir
-        hub_mode = team_gate.HUB_MODE if gate_id else TEAM_WORK_MODE
-        shell = host.claude_engine(system_prompt=system, cwd=folder, tag=tag)
-        host._apply_mcp(shell, mode=hub_mode, brain=self.brain)
-        native_mode = TEAM_WORK_MODE
-        if gate_id:
-            shell.team_gate = gate_id
-            team_gate.set_roots(gate_id, [folder, brain_dir])
-            native_mode = 'auto' if card in (aux_engine.CODEX, aux_engine.GROK_CLI) else hub_mode
-        engine = _built_or_refused(lambda: team_engine.build_tools(
-            spec, shell, tag, cfg, mode=native_mode, codex_profile=host._write_codex_profile))
-        if gate_id and codex:
-            # Codex natives keep their offline `auto` sandbox; hub tools get the gated level and
-            # the turn key, so only an approved outside action goes out. ChatGPT apps outside the
-            # hub and shell network stay off.
-            mcp_hub.dat_codex_team_gated(engine.extra_config, tat_server=host._codex_user_mcp_servers())
-            engine.hub_turn = True
-        if codex:
-            with contextlib.suppress(Exception):  # Codex reports a sign-in problem by itself
-                openai_oauth.write_codex_auth()
-        aim_at_plan_account(engine, card)  # same account choice (rotation) as a chat turn
-        if card == aux_engine.CLAUDE and steer_inbox.INBOX.has_tag(tag):
-            # The owner's messages to this member reach the step after each tool call. ClaudeSDK
-            # turns its steer hook on only for chat tags, so this engine gets it here, and
-            # claude_sdk_engine.py keeps the bytes its qualification pinned (test_plan_limits
-            # CANARY). The hook finds the step by tag.
-            engine._steer_on = lambda _t=tag: steer_inbox.INBOX.has_tag(_t)
-        return _ready(engine, spec['provider'])
-
-    def text_engine(self, system, tag):
-        _refuse_real_builder(team_engine.build, TEAM_ENGINE_BUILD_REAL)
-        spec = self.text_spec
-        # bare=False: member turns keep the preset their sessions and gate hooks were checked with.
-        sandbox = host._reply_policy_sandbox_engine(system, tag, cwd_name='team_cwd', bare=False)
-        engine = _built_or_refused(lambda: team_engine.build(spec, sandbox, tag, self.cfg))
-        aim_at_plan_account(engine, str(spec.get('provider') or aux_engine.CLAUDE))
-        return _ready(engine, spec['provider'])
-
-    async def attempt(self, req, tag, tools, spec, card):
-        """Build an engine and stream one try: (engine, tracker, outcome or None, error or None)."""
-        if tools:
-            engine = await asyncio.to_thread(self.tool_engine, req['system'], tag,
-                                             str(req.get('team_gate') or ''))
-        else:
-            engine = await asyncio.to_thread(self.text_engine, req['system'], tag)
-        prompt = apply_member_effort(engine, member_turn_level(self.info, spec, self.cfg), req['prompt'], card)
-        # The tool spec can differ from the text one (Grok Build, Antigravity): report what runs.
-        await req['engine_started'](*((spec['provider'], spec['model']) if tools else ()))
-        tracker = team_runner.ToolTurnOutcome() if tools else team_runner.TextOnlyOutcome()
-        execution = dict((turn_context.current() or {}).get('execution') or {})
-        resumed = bool(getattr(engine, 'session_id', None))
-        events = engine.query(prompt)
-        outcome = failure = None
-        status = 'error'
-        try:
-            async for event in events:
-                tracker.note(event)
-            outcome = tracker.result()
-            # Claude Code may print its out-of-quota sentence as the answer instead of an error;
-            # posted as a reply, it would keep every other account from ever getting the turn.
-            said = outcome['text']
-            if host._het_luot_ap_dao(said) and plan_limit_hit(card, said)[0]:
-                raise team_runner.EngineOutcomeError('final_error', said.strip()[:200])
-            status = 'completed'
-        except asyncio.CancelledError:
-            status = 'cancelled'
-            try:
-                await asyncio.to_thread(claude_cli.cancel_all, tag)
-            finally:
-                with contextlib.suppress(BaseException):  # the generator is being cancelled
-                    await events.aclose()
-            raise
-        except Exception as exc:
-            # The runner learns how many tools a failed turn called (team_retry): only zero lets a
-            # Work/Help step retry by itself. A text-only turn never calls any.
-            with contextlib.suppress(Exception):  # some exception types take no new attributes
-                exc.team_tool_calls = _tool_calls(tracker)
-            failure = exc
-        finally:
-            execution['cli_session_id'] = getattr(engine, 'session_id', None)
-            execution['cli_session_new'] = not resumed
-            # Usage is written on every way out and never changes how the turn ran.
-            record_member_usage(spec['provider'], getattr(engine, 'model', None) or spec.get('model') or '',
-                                tracker, execution=execution, status=status,
-                                expected_requests=getattr(engine, 'usage_request_count', None))
-        return engine, tracker, outcome, failure
-
-    def _lessons(self, req, text):
-        """(lessons and rules to keep, text without them).
-
-        A NAOTA_RULE counts as the owner's rule only when the turn answers the owner's own
-        message (team_runner.REPLY_ROLES); otherwise it has to pass the evidence check, like a
-        workflow step's. Kept rules are stored as team-scoped lessons."""
-        rules, rest = agent_rules.extract_rules(text)
-        lessons, cleaned = host._boc_bai_hoc(rest)
-        if req.get('role') not in team_runner.REPLY_ROLES:
-            rules = host._rules_without_owner(rules, f"team {self.info.get('slug') or ''}")
-        return [*lessons, *rules], cleaned
-
-    async def answer(self, req):
-        # Each turn has its own tag: a cancelled or timed-out turn (team_runner.TURN_TIMEOUT_S)
-        # kills exactly its own engine process before the busy lock goes, so a retry never
-        # overlaps a process that is still alive.
-        tag = f"team-{str(req['team_id'])[-8:]}-{str(req.get('turn_id') or '')[-10:]}"
-        tools = bool(req.get('tool_turn'))
-        spec = self.tool_spec if tools else self.text_spec
-        card = str(spec.get('provider') or aux_engine.CLAUDE)
-        if tools and req.get('steer_sid'):
-            # The owner's messages to this member reach the step at its next tool call (Claude
-            # Code hook by tag; the API engines read the turn's inbox from context).
-            steer_inbox.INBOX.attach_tag(str(req.get('steer_sid')), tag)
-        # An account out of quota rests and the turn moves to the card's next account, like a chat
-        # turn (spec 6.4); `switched` is the line the message carries when that happened.
-        hops, switched = 0, ''
-        engine, tracker, outcome, failure = await self.attempt(req, tag, tools, spec, card)
-        while failure is not None:
-            # The tired account rests in any case. The turn only runs again when it called no tool:
-            # a refusal comes before any work, and doing real work twice could send or post twice.
-            spare = await asyncio.to_thread(rest_after_member_failure, card, engine, failure)
-            if not spare or hops >= host.REROUTE_MAX_HOPS or _tool_calls(tracker):
-                raise failure
-            hops, switched = hops + 1, spare['status']
-            print(f"[plan accounts] team {tag}: {card} account has no quota left, retrying on {spare['id']}",
-                  file=sys.stderr)
-            engine, tracker, outcome, failure = await self.attempt(req, tag, tools, spec, card)
-        slug = self.info.get('slug') or ''
-        learned, cleaned = self._lessons(req, outcome['text'])
-
-        def commit():
-            now = (host._team_agent_info(self.brain, self.agent_key) or {}).get('slug')
-            if not slug or now != slug:
-                raise RuntimeError('agent đã đổi danh tính, không ghi bài học')
-            if learned and self.team.get('session_id'):
-                # Lessons of a team turn go to this team's own scope (self source, tagged with the
-                # turn, job and step), never to MEMORY.md, so nothing leaks into other teams or
-                # private chats.
-                refs = ['turn:' + str(req.get('turn_id') or '')]
-                for label, field in (('task', 'task_id'), ('step', 'step_id')):
-                    if req.get(field):
-                        refs.append(f'{label}:{req[field]}')
-                agent_lessons.record_self_lessons(host._resonance_store(), agent_key=self.agent_key,
-                                                  context_ref=f"team:{self.team['team_id']}",
-                                                  lessons_=learned, source_refs=refs)
-            host._log_agent_run(self.brain, slug, '', cleaned)
-
-        return {
-            'text': cleaned,
-            'tokens_in': outcome['tokens_in'],
-            'tokens_out': outcome['tokens_out'],
-            'cost_usd': outcome.get('cost_usd'),
-            'lessons': learned,
-            'commit': commit,
-            'engine_note': ' '.join(note for note in (spec.get('note') or '', switched) if note),
-        }
-
-    async def run(self, req):
-        # Bind the turn context before any asyncio.to_thread, so engine constructors and CLI
-        # correlation see it.
-        context = turn_context.current() or turn_context.make('team', chat_id=req.get('team_id'))
-        if req.get('once_key'):
-            # A tool step logs its outside actions once per step chain (once_ledger.py, keyed on
-            # `job`), so after a restart it can run again without sending or posting twice.
-            context['job'] = str(req.get('once_key'))
-        fields = ('team_id', 'task_id', 'step_id', 'turn_id', 'attempt', 'job_revision')
-        meta = {field: req.get(field) for field in fields}
-        meta.update(role=self.role, purpose=req.get('purpose') or self.role, execution_id=uuid.uuid4().hex)
-        context['execution'] = turn_context.execution_metadata(meta)
-        token = turn_context.bind(context)
-        try:
-            return await self.answer(req)
-        finally:
-            turn_context.reset(token)
-
-
-def team_engine_for(team, agent_key, role):
-    """Engine factory for one team member's turns: (provider, model, run).
-
-    A text turn runs in the reply-policy sandbox (empty folder, no MCP, every tool refused). A
-    Work/Help turn (`tool_turn`) runs like a private chat with the member, behind the team's tool
-    gate when there is one. The model is the member's own, or the main model when it has none or
-    cannot run it (`team_engine.choose_spec`); the background model is never used here.
-
-    The engine is fully built and checked before `req["engine_started"]` is awaited, so a failed
-    build raises `EngineUnavailable` early and the turn is refunded. Outcomes follow the text-only
-    contract (`team_runner.TextOnlyOutcome`): an error, a sign-in failure, a tool call or a missing
-    or empty final is a failed turn. NAOTA_LESSON / NAOTA_RULE lines are only read here; `commit`
-    writes them once the runner accepted the output, after checking that the durable key still
-    names the same slug."""
-    turns = _MemberTurns(team, agent_key, role)
-
-    async def member_turn(req):
-        return await turns.run(req)
-
-    member_turn.marks_engine = True
-    return turns.text_spec['provider'], turns.text_spec['model'], member_turn
 
 
 def resonance_db_present():
@@ -1760,24 +1265,19 @@ def _member_info(root, key):
     return host._team_agent_info(root, key, 'team')
 
 
-def _team_brain_root(team):
-    return Path(host._brain_root(team['brain_id']))
-
-
 # TeamApiDeps fields taken from main.py once, when the deps are built: name on main.py.
 _TEAM_API_TAKEN = {
-    'agents_meta': '_resonance_agents_meta', 'engine_for': '_team_engine_for',
-    'notify': '_team_notify', 'notice_done': '_team_notice_done', 'ceiling': '_team_ceiling',
-    'projector': '_feedback_projector', 'learning': '_team_learning', 'attach': '_team_attach',
-    'docs_block': '_team_docs_block', 'describe': '_team_describe',
-    'work_dir': '_team_pinned_cwd', 'report': '_notify_owner', 'job_done': '_team_job_done',
-    'skill_block': '_team_skill_block',
+    'agents_meta': '_resonance_agents_meta', 'ceiling': '_team_ceiling', 'projector': '_feedback_projector',
+    'learning': '_team_learning', 'attach': '_team_attach', 'docs_block': '_team_docs_block',
+    'describe': '_team_describe', 'work_dir': '_team_pinned_cwd', 'report': '_notify_owner',
+    'job_done': '_team_job_done', 'skill_block': '_team_skill_block',
 }
 # TeamApiDeps fields that call main.py's name anew on every use.
 _TEAM_API_FORWARDED = {
     'brain_key': '_brain_key', 'session_store': 'get_store', 'resonance_store': '_resonance_store',
     'judge': '_agent_judge', 'contrib_reader': '_team_contrib_reader',
-    'recall_block': '_team_recall_block', 'mandate_deps': '_MandateDeps',
+    'recall_block': '_team_recall_block', 'mandate_deps': '_MandateDeps', 'letter': '_team_letter',
+    'phone': '_team_phone',
 }
 
 
@@ -1790,8 +1290,9 @@ def team_api_deps(deps_type):
         task_store=lambda: host.tasks_feature.store,
         agent_info=_member_info,
         broadcast=lambda event: host._CHAT_RUNTIME.publish(event),
-        admin=host._TeamAdmin(),
+        agent_files=AgentFiles(),
+        letter_read=inbox.read_by_dedup,
         owner_name=_owner_username,
         check_command=mandate_host.run_owner_command,
-        brain_root=_team_brain_root,
+        room_ports=room_ports,
     )

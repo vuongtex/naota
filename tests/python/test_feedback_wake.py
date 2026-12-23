@@ -30,10 +30,10 @@ SCRATCH = Path(mkdtemp(prefix='naota-fb-wake-w-'))
 import agent_ledger  # noqa: E402
 import sessions  # noqa: E402
 import task_store  # noqa: E402
-import team_store  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 from feedback_projector import FeedbackProjector  # noqa: E402
 from resonance_store import GoalStore, Principal  # noqa: E402
-from team_runner import TeamRunner  # noqa: E402
+from _team_harness import TeamRunner  # noqa: E402
 
 failures = []
 

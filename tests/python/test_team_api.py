@@ -2,8 +2,8 @@
 
     python tests/run.py team_api
 
-Không gọi model: engine của lượt nhóm được thay bằng engine giả; việc nền (lượt trả lời, điều phối) gom lại rồi chạy
-trong test thay vì tạo task nền.
+Không gọi model: engine của lượt nhóm được thay bằng engine giả. main.app chạy thật (`LiveHost`), nên việc nền (lượt
+trả lời, điều phối) tự chạy như trên máy chủ; `drain()` chờ tới khi không còn gì đang chạy.
 """
 
 import _paths  # noqa: F401  (nạp trước: đưa server/ vào sys.path)
@@ -23,7 +23,8 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh'), ('hoa', 'Hoa')):
 (BR2 / 'agents').mkdir()
 
 import main  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+from team_texts import TeamError  # noqa: E402
+import _team_harness as TR  # noqa: E402
 
 fails = []
 
@@ -36,10 +37,8 @@ def check(name, cond, extra=''):
     fails.append(name)
 
 
-# What the fake wiring records: WS events, background jobs waiting to run, inbox notices, model calls.
+# What the fake wiring records: WS events and model calls.
 sent = []
-spawned = []
-inbox = []
 calls = []
 # Scripted replies per (agent_key, role); an empty queue falls back to "<agent> <role> xong".
 script = {}
@@ -58,39 +57,29 @@ class FakeModel:
         return {'text': text, 'tokens_in': 3, 'tokens_out': 2}
 
 
-# The name matters: a later check reads it off the spawned coroutine.
 async def fake_publish(ev):
     sent.append(ev)
 
 
 api = main._TEAM_API
 main._CHAT_RUNTIME.publish = fake_publish
-api.deps.engine_for = lambda team, agent_key, role: ('fake', 'fake-model', FakeModel(agent_key, role))
-api.deps.notify = lambda session_id, text: inbox.append((session_id, text))
-api.deps.spawn = spawned.append
-
-
-async def _run_backlog():
-    # Jobs may queue further jobs, so keep popping until the list stays empty.
-    while spawned:
-        pending = spawned.pop(0)
-        if asyncio.iscoroutine(pending):
-            await pending
-    await api.runner().wait_jobs()
+api.deps.letter = api.deps.phone = None
+host = TR.LiveHost(main, lambda team, agent_key, role: ('fake', 'fake-model', FakeModel(agent_key, role)))
+host.__enter__()
+c = host.client
+kanban = main.tasks_feature.store
 
 
 def drain():
-    """Chạy hết việc nền đã gom (lượt trả lời, điều phối), kể cả việc nền do việc nền sinh ra."""
-    asyncio.run(_run_backlog())
+    """Chờ mọi việc nền của nhóm (lượt trả lời, điều phối) chạy xong."""
+    if not host.idle():
+        raise SystemExit('việc nền của nhóm không dừng')
 
 
-def dispatch():
-    runner = api.runner()
-    asyncio.run(runner.dispatch_once(wait=True))
-    drain()
+def set_status(status):
+    return c.patch(f'/teams/{TID}{Q}', json={'status': status})
 
 
-c = TestClient(main.app, base_url='http://127.0.0.1:8080')
 Q = f'?brain={BR}'
 
 r = c.post(
@@ -156,15 +145,14 @@ check(
     r.status_code == 200 and r.json()['replies'] == [keys['lan']],
     r.text,
 )
-n_spawn = len(spawned)
 r2 = c.post(f'/teams/{TID}/messages{Q}', json={'text': 'Chào nhóm', 'client_msg_id': 'm1'})
 check(
     'gửi lại cùng client_msg_id: cùng tin, không thêm lượt',
     r2.json()['message_id'] == r.json()['message_id']
-    and r2.json()['created'] is False
-    and len(spawned) == n_spawn,
+    and r2.json()['created'] is False,
 )
 drain()
+check('gửi lại không mở thêm lượt nào', len(calls) == 1, len(calls))
 page = c.get(f'/teams/{TID}/messages{Q}').json()
 check(
     'trang tin: tin chủ rồi câu trả lời của trưởng nhóm',
@@ -172,11 +160,13 @@ check(
     and page['messages'][1]['author_ref'] == keys['lan'],
 )
 check('WS: có gói team_message', any(e.get('type') == 'team_message' for e in sent))
+c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'mentions': 1}})
 r = c.post(
     f'/teams/{TID}/messages{Q}',
-    json={'text': 'x', 'client_msg_id': 'm2', 'mentions': [keys['lan'], keys['minh'], 'a', 'b']},
+    json={'text': 'x', 'client_msg_id': 'm2', 'mentions': [keys['lan'], keys['minh']]},
 )
-check('quá trần @: 400 nói rõ trần', r.status_code == 400 and '3' in r.json()['error'], r.text)
+check('quá trần @: 400 nói rõ trần', r.status_code == 400 and '1' in r.json()['error'], r.text)
+c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'mentions': 3}})
 
 # Sổ quyết định vào khối nhóm
 mid_owner = page['messages'][0]['id']
@@ -186,13 +176,14 @@ calls.clear()
 c.post(f'/teams/{TID}/messages{Q}', json={'text': 'Tiếp nhé', 'client_msg_id': 'm3'})
 drain()
 check(
-    'khối nhóm có sổ quyết định',
+    'lượt sau đọc được quyết định đã ghim, kèm nội dung tin',
     calls
-    and 'Sổ quyết định' in calls[-1]['prompt']
-    and 'Chào nhóm' in calls[-1]['prompt'].split('Sổ quyết định', 1)[1],
+    and 'QUYẾT ĐỊNH CHỦ ĐÃ GHIM' in calls[-1]['prompt']
+    and 'Chào nhóm' in calls[-1]['prompt'].split('QUYẾT ĐỊNH CHỦ ĐÃ GHIM', 1)[1][:200],
 )
 
-# Giao việc, hàng đợi, Ưu tiên
+# Giao việc, hàng đợi, Ưu tiên. Nhóm tạm dừng thì việc nằm chờ, nên xem được thứ tự hàng.
+set_status('paused')
 ja = c.post(
     f'/teams/{TID}/messages{Q}',
     json={'text': 'Việc A', 'client_msg_id': 'j1', 'as_job': True, 'mentions': [keys['minh']]},
@@ -230,15 +221,17 @@ check('sửa yêu cầu: revision 2', r.status_code == 200 and r.json()['revisio
 r = c.post(f'/teams/{TID}/tasks/{jb}/cancel{Q}')
 check(
     'huỷ việc chờ',
-    r.status_code == 200 and main.tasks_feature.store.get_task(jb)['status'] == 'cancelled',
+    r.status_code == 200 and kanban.get_task(jb)['status'] == 'cancelled',
 )
-dispatch()
-dispatch()
+set_status('active')
+drain()
 check(
     'điều phối: C rồi A chạy xong',
-    main.tasks_feature.store.get_task(jc)['status'] == 'done'
-    and main.tasks_feature.store.get_task(ja)['status'] == 'done',
+    kanban.get_task(jc)['status'] == 'done'
+    and kanban.get_task(ja)['status'] == 'done',
 )
+work_calls = [x['task_id'] for x in calls if x['task_id'] in (ja, jc)]
+check('điều phối: C được làm trước A', work_calls and work_calls[0] == jc, work_calls)
 d = c.get(f'/teams/{TID}/tasks/{ja}{Q}').json()
 check(
     'chi tiết việc: các bước và tin của việc',
@@ -256,6 +249,7 @@ script[(keys['lan'], 'leader_reply')] = [
 c.post(f'/teams/{TID}/messages{Q}', json={'text': 'Tuần này?', 'client_msg_id': 'm4'})
 drain()
 card = c.get(f'/teams/{TID}/messages{Q}').json()['messages'][-1]
+set_status('paused')
 r = c.post(f"/teams/{TID}/messages/{card['id']}/accept{Q}")
 check(
     'Tạo việc từ đề xuất: một việc vào hàng',
@@ -265,6 +259,8 @@ check(
     == r.json()['task_id'],
 )
 c.post(f"/teams/{TID}/tasks/{r.json()['task_id']}/cancel{Q}")
+set_status('active')
+drain()
 
 # Thành viên, trưởng nhóm, trần, trạng thái
 r = c.post(f'/teams/{TID}/members{Q}', json={'slug': 'hoa'})
@@ -279,18 +275,24 @@ check('bỏ trưởng nhóm', r.status_code == 200 and r.json()['team']['leader_
 jn = c.post(
     f'/teams/{TID}/messages{Q}', json={'text': 'Việc chung', 'client_msg_id': 'j4', 'as_job': True}
 ).json()['task_id']
-dispatch()
+drain()
 check(
     'không trưởng nhóm: việc chung bị chặn no_leader',
-    main.tasks_feature.store.get_task(jn)['block_kind'] == 'no_leader',
+    kanban.get_task(jn)['block_kind'] == 'no_leader',
 )
+set_status('paused')
 r = c.post(f'/teams/{TID}/leader{Q}', json={'agent_key': keys['hoa']})
 check(
     'chọn trưởng nhóm mới: việc no_leader về hàng',
-    r.status_code == 200 and main.tasks_feature.store.get_task(jn)['status'] == 'team_queued',
+    r.status_code == 200 and kanban.get_task(jn)['status'] == 'team_queued',
 )
 r = c.post(f'/teams/{TID}/leader{Q}', json={'agent_key': 'ag_nguoi_la'})
-check('trưởng nhóm phải là thành viên: 400', r.status_code == 400)
+v = c.get(f'/teams/{TID}{Q}').json()['team']
+check(
+    'trưởng nhóm phải là thành viên: từ chối, trưởng nhóm giữ nguyên',
+    r.status_code == 404 and r.json()['ok'] is False and v['leader_key'] == keys['hoa'],
+    r.text,
+)
 r = c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'help_depth': 3}})
 check('đổi trần', r.status_code == 200 and r.json()['team']['caps']['help_depth'] == 3)
 # 17/11/2026: nhóm không còn trần lượt mỗi ngày. Trang cũ còn gửi daily_turns thì vẫn lưu được, trần vẫn không giới hạn.
@@ -303,15 +305,17 @@ check(
 check(
     'trần sai: 400', c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'bay': 1}}).status_code == 400
 )
-r = c.patch(f'/teams/{TID}{Q}', json={'status': 'paused'})
+r = set_status('paused')
+api.kick()
+drain()
 check(
     'tạm dừng nhóm: không nhận việc mới',
-    r.status_code == 200 and not asyncio.run(api.runner().dispatch_once()),
+    r.status_code == 200 and kanban.get_task(jn)['status'] == 'team_queued',
 )
-c.patch(f'/teams/{TID}{Q}', json={'status': 'active'})
+set_status('active')
 drain()
-dispatch()
-check('tiếp tục nhóm: việc chạy', main.tasks_feature.store.get_task(jn)['status'] == 'done')
+check('tiếp tục nhóm: việc chạy', kanban.get_task(jn)['status'] == 'done')
+set_status('paused')
 jw = c.post(
     f'/teams/{TID}/messages{Q}', json={'text': 'Việc chờ', 'client_msg_id': 'j5', 'as_job': True}
 ).json()['task_id']
@@ -341,10 +345,12 @@ check(
 )
 task_turns0 = v['caps']['task_turns']
 c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'task_turns': 0}})
-dispatch()
+set_status('active')
+drain()
+set_status('paused')
 check(
     'T5 hết lần trả lời của việc: việc chặn cap_reached',
-    main.tasks_feature.store.get_task(jw)['block_kind'] == 'cap_reached',
+    kanban.get_task(jw)['block_kind'] == 'cap_reached',
 )
 r = c.post(f'/teams/{TID}/tasks/{jw}/extend{Q}')
 check(
@@ -352,7 +358,7 @@ check(
     r.status_code == 200
     and r.json()['cap'] == 'task_turns'
     and r.json()['value'] == 6
-    and main.tasks_feature.store.get_task(jw)['status'] == 'team_queued',
+    and kanban.get_task(jw)['status'] == 'team_queued',
     r.text,
 )
 check(
@@ -361,6 +367,8 @@ check(
 )
 c.post(f'/teams/{TID}/tasks/{jw}/cancel{Q}')
 c.post(f'/teams/{TID}/caps{Q}', json={'caps': {'task_turns': task_turns0}})
+set_status('active')
+drain()
 
 # Ảnh đại diện đúng ảnh trợ lý đang dùng; ảnh nhóm ghép từ ảnh thành viên; ghim nhóm
 v = c.get(f'/teams/{TID}{Q}').json()['team']
@@ -469,23 +477,23 @@ check(
 )
 
 # Việc đang chạy nhưng không còn ai chạy (đã dừng ở điểm điều phối lúc tạm dừng) phải bị huỷ khi lưu trữ.
+set_status('paused')
 jr = c.post(
     f'/teams/{TID}/messages{Q}',
     json={'text': 'Việc treo', 'client_msg_id': 'j6', 'as_job': True, 'mentions': [keys['lan']]},
 ).json()['task_id']
-c.patch(f'/teams/{TID}{Q}', json={'status': 'paused'})
-idle = main.tasks_feature.store.claim_team_next(TID, 'w-cu')['id']
+idle = kanban.claim_team_next(TID, 'w-cu')['id']
 r = c.patch(f'/teams/{TID}{Q}', json={'status': 'archived'})
 check(
     'lưu trữ nhóm: huỷ mọi việc chờ',
     r.status_code == 200
-    and {main.tasks_feature.store.get_task(x)['status'] for x in (jw, jr) if x != idle}
+    and {kanban.get_task(x)['status'] for x in (jw, jr) if x != idle}
     == {'cancelled'},
 )
 check(
     'lưu trữ nhóm: việc đang chạy mà không còn ai chạy cũng bị huỷ, không treo mãi',
-    main.tasks_feature.store.get_task(idle)['status'] == 'cancelled',
-    main.tasks_feature.store.get_task(idle)['status'],
+    kanban.get_task(idle)['status'] == 'cancelled',
+    kanban.get_task(idle)['status'],
 )
 check(
     'nhóm lưu trữ không nhận đề xuất thành việc',
@@ -503,7 +511,8 @@ drain()
 page = c.get(f'/teams/{TID}/messages{Q}&limit=200').json()['messages']
 am = [m for m in page if m['author_kind'] == 'agent'][0]
 om = [m for m in page if m['author_kind'] == 'owner'][0]
-turns0 = len(c.get(f'/teams/{TID}/turns{Q}').json()['turns'])
+turns0, calls0 = len(c.get(f'/teams/{TID}/turns{Q}').json()['turns']), len(calls)
+sent.clear()
 r = c.post(
     f"/teams/{TID}/messages/{am['id']}/reaction{Q}",
     json={'value': 'sad', 'reasons': ['too_long'], 'comment': 'Gọn hơn', 'nonce': 'rx1'},
@@ -562,15 +571,14 @@ r = c.post(
 check(
     'nonce đã dùng cho tin khác: 409 (hợp đồng T2), không báo đã lưu', r.status_code == 409, r.text
 )
-kinds = [getattr(getattr(x, 'cr_code', None), 'co_name', '') for x in spawned]
+drain()
 check(
     'route reaction: không mở lượt nào, chỉ đẩy gói WS',
     len(c.get(f'/teams/{TID}/turns{Q}').json()['turns']) == turns0
-    and not ({'run_replies', 'dispatch_once'} & set(kinds))
-    and 'fake_publish' in kinds,
-    kinds,
+    and len(calls) == calls0
+    and any(e.get('type') == 'team_message' for e in sent),
+    [e.get('type') for e in sent],
 )
-drain()
 
 # T3: Toàn quyền qua route của chủ, thao tác host thật (_TeamAdmin) cho lệnh quản trị.
 r = c.post(
@@ -636,7 +644,7 @@ check(
     c.post(f"/teams/{TID}/members/{k3['minh']}/managed{Q}", json={'on': True}).status_code
     in (404, 409),
 )
-adm = main._TeamAdmin()
+adm = api.runner().admin
 before = (BR / 'agents' / 'lan.md').read_bytes()
 s1 = adm.create_agent(str(BR), 'Lan', 'Người viết', 'Bạn viết.')
 check(
@@ -658,7 +666,7 @@ check(
 try:
     adm.edit_prompt(str(BR), 'hong', 'Lời nhắc mới')
     refused = False
-except ValueError:
+except TeamError:
     refused = True
 check(
     'T3 review #5: file không có frontmatter thì không sửa (không xoá tên, vai, model)',
@@ -704,25 +712,30 @@ check(
     and c.get(f'/teams/{T3ID}/search?brain={BR2}&q=ra%20mat').status_code == 404,
 )
 
+host.__exit__(None, None, None)
+
 # Vòng nền: cài mới (chưa có team.sqlite3 lúc khởi động) thì KHÔNG chạy phục hồi về sau, kẻo chặn nhầm việc đang chạy.
 import dataclasses, team_api  # noqa: E402
 
 fresh_path = Path(tempfile.mkdtemp(prefix='team-fresh-')) / 'team.sqlite3'
-api2 = team_api.TeamApi(dataclasses.replace(api.deps, store_path=fresh_path, spawn=spawned.append))
-api2.prime()
-tm2 = api2.teams()
+
+
+def next_start():
+    return team_api.TeamApi(dataclasses.replace(api.deps, store_path=fresh_path))
+
+
+api2 = next_start()
+asyncio.run(api2.room.loop.recover())
+tm2 = TR.TeamStore(fresh_path)
 t2 = tm2.create_team(
     str(BR), 'Mới', '', main.get_store().create_session(brain=str(BR), channel='team:tm_x')
 )
 tu = tm2.reserve_turn(t2['team_id'], None, None, 'ag_x', 'leader_reply')
-asyncio.run(api2.tick())
+asyncio.run(api2.room.loop.recover())
 check(
     'cài mới: lượt đang giữ chỗ không bị phục hồi nhầm (không hoàn lượt)',
     tm2.turn(tu)['status'] == 'reserved',
 )
-api3 = team_api.TeamApi(dataclasses.replace(api.deps, store_path=fresh_path, spawn=spawned.append))
-api3.prime()
-asyncio.run(api3.tick())
+asyncio.run(next_start().room.loop.recover())
 check('khởi động lại khi đã có kho: phục hồi chạy một lần', tm2.turn(tu)['status'] == 'refunded')
-spawned.clear()
 raise SystemExit(1 if fails else 0)

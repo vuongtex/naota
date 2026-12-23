@@ -351,7 +351,8 @@ AL.mark_peer_delivered(st, [f1], 'turn:t9')
 check('đã giao thì lượt sau không hiện lại', AL.pending_peer_feedback(st, 'A', K, 0) == [])
 
 # ═════ qua main.py: chat riêng và lượt nhóm (engine GIẢ, dựng engine thật thì ném ngay) ═════
-import main, team_engine  # noqa: E402
+import main, _team_harness  # noqa: E402
+from team_turn import TurnRequest  # noqa: E402
 
 
 def _no_real_engine(*a, **k):
@@ -359,7 +360,9 @@ def _no_real_engine(*a, **k):
 
 
 main._reply_policy_sandbox_engine = lambda *a, **k: object()
-team_engine.build = _no_real_engine
+room = main._TEAM_API.room
+team_engines = room.kit.ports.engines
+team_engines.build_text = team_engines.build_tools = _no_real_engine
 
 brain = str(TEMP / 'brain')
 Path(brain, 'agents').mkdir(parents=True)
@@ -417,58 +420,72 @@ check(
     sp[-800:],
 )
 
-team = {'brain_id': main._brain_key(brain), 'team_id': 'Z', 'session_id': 's-z'}
+teams = _team_harness.TeamStore(main._TEAM_API.teams().path)
+team_chat = main.get_store().create_session(brain=main._brain_key(brain), channel='team:Z')
+teams.create_team(main._brain_key(brain), 'Nhóm Z', '', team_chat, team_id='Z', members=[(key, 'viet')])
+teams.set_work_mode('Z', 'full')
 TEAM_LESSON = (
     'when: báo kết quả cho nhóm Z | do: kèm bảng tóm tắt | evidence: trưởng nhóm hỏi lại số tổng'
 )
 
 
 class FakeEng:
-    def query(self, prompt):
-        async def gen():
-            yield {
-                'type': 'final',
-                'content': 'Kết quả nhóm.\nNAOTA_LESSON: when: báo kết quả cho nhóm Z | do: kèm '
-                'bảng tóm tắt | evidence: trưởng nhóm hỏi lại số tổng\n',
-            }
+    """An engine whose answer carries a lesson. `meanwhile` runs while it is still writing."""
 
-        return gen()
+    def __init__(self, meanwhile=None):
+        self.meanwhile = meanwhile
 
+    def set_effort(self, level):
+        return ''
 
-team_engine.build = lambda spec, base, tag, settings=None: FakeEng()
-_prov, _model, run = main._team_engine_for(team, key, 'member_reply')
-
-
-async def _started():
-    return None
+    async def run(self, prompt):
+        if self.meanwhile:
+            self.meanwhile()
+        yield {'type': 'final', 'content': f'Kết quả nhóm.\nNAOTA_LESSON: {TEAM_LESSON}\n'}
 
 
-res = asyncio.run(
-    run(
-        {
-            'team_id': 'Z',
-            'turn_id': 'turn-77',
-            'system': 's',
-            'prompt': 'p',
-            'engine_started': _started,
-            'task_id': 't_9',
-            'step_id': 'st_1',
-        }
-    )
-)
-team_engine.build = _no_real_engine
+def use_engine(engine):
+    team_engines.build_text = lambda *a, **k: (engine, True)
+    team_engines.build_tools = lambda *a, **k: engine
+
+
+team_engines.main = lambda: ('fake', 'fake-model')
+team_engines.ready = lambda provider, tools, own=False: (True, '')
+team_engines.priority = lambda: []
+
+
+def team_turn(role, **more):
+    return asyncio.run(room.turns.run(TurnRequest('Z', key, role, 'p', **more)))
+
+
+use_engine(FakeEng(meanwhile=lambda: teams.remove_member('Z', key)))
+late = team_turn('member_reply')
+stored = main.get_store().team_message(team_chat, late.message_id)
 check(
-    'lượt nhóm: bài học chỉ được BÓC ở đây, chưa ghi gì (R3)',
-    res['lessons'] == [TEAM_LESSON] and TEAM_LESSON not in [r['text'] for r in AL.lessons(gs, key)],
+    'lượt nhóm không được nhận: bài học chỉ được BÓC và cất ở tin, chưa ghi gì (R3)',
+    late.status == 'member_left'
+    and stored['content'] == 'Kết quả nhóm.'
+    and stored['meta'].get('held_lessons') == [TEAM_LESSON]
+    and TEAM_LESSON not in [r['text'] for r in AL.lessons(gs, key)],
+    (late, stored),
 )
-res['commit']()
+teams.add_member('Z', key, 'viet')
+use_engine(FakeEng())
+tasks = main.tasks_feature.store
+task_id, _ = tasks.enqueue_team(
+    main._brain_key(brain), 'Z', 'Việc', 'Làm việc', source_ref='manual:1', assignee_key=key
+)
+tasks.claim_team_next('Z', 'w-test')
+step = teams.add_step(task_id, 'Z', 'work', key, 1, 'làm', [])
+taken = team_turn('work', task=tasks.get_task(task_id), step=step)
 zl = [r for r in AL.lessons(gs, key, scope='team:Z') if r['text'] == TEAM_LESSON]
 check(
-    'lượt nhóm: commit ghi team:<id>, nguồn self, gắn lượt/việc/bước',
+    'lượt nhóm được nhận: ghi team:<id>, nguồn self, gắn lượt/việc/bước',
     len(zl) == 1
     and zl[0]['source'] == 'self'
-    and set(zl[0]['source_refs']) >= {'turn:turn-77', 'task:t_9', 'step:st_1'},
-    zl,
+    and set(zl[0]['source_refs'])
+    >= {f'turn:{taken.turn_id}', f'task:{task_id}', f"step:{step['step_id']}"},
+    (taken, zl),
 )
 check(
     'lượt nhóm: MEMORY.md không nhận bài học nhóm', 'nhóm Z' not in memf.read_text(encoding='utf-8')
@@ -477,7 +494,12 @@ check(
     'lượt nhóm sau không đổi chat riêng: lời nhắc chat riêng không có bài học nhóm Z',
     TEAM_LESSON not in main._agent_turn_system_prompt(brain, 'viet', ''),
 )
-team_engine.build = lambda spec, base, tag, settings=None: FakeEng()
+
+
+async def _started(*_args):
+    return None
+
+
 _p, _m, run2 = main._pulse_engine_for(key, f'dm:{key}', 'scan')
 res2 = asyncio.run(
     run2(
@@ -490,7 +512,6 @@ res2 = asyncio.run(
         }
     )
 )
-team_engine.build = _no_real_engine
 before = len(AL.lessons(gs, key, status=None))
 res2['commit']()
 check(

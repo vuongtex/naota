@@ -18,7 +18,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-resume-w
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main, resume_book, resume_glue, routing_book, tasks, team_retry, web_chat_commands  # noqa: E401,E402
+import main, resume_book, resume_glue, routing_book, tasks, team_plan, web_chat_commands  # noqa: E401,E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -490,8 +490,9 @@ def shared_numbers_and_old_frames():
           tasks.LIMIT_GRACE_SECONDS == resume_book.MARGIN_SECONDS
           and tasks.LIMIT_MAX_WAIT_SECONDS == resume_book.HORIZON_SECONDS)
     check('team jobs read the same two numbers',
-          team_retry.LIMIT_GRACE_S == resume_book.MARGIN_SECONDS
-          and team_retry.LIMIT_MAX_WAIT_S == resume_book.HORIZON_SECONDS)
+          team_plan.QUOTA_PAD_S == resume_book.MARGIN_SECONDS
+          and team_plan.QUOTA_WAIT_MAX_S == resume_book.HORIZON_SECONDS,
+          (team_plan.QUOTA_PAD_S, resume_book.MARGIN_SECONDS))
     check('the numbers are the ones release 1.175.0 used',
           (resume_book.MARGIN_SECONDS, resume_book.HORIZON_SECONDS, resume_book.MAX_ATTEMPTS)
           == (OLD_MARGIN, OLD_HORIZON, OLD_FRAMES[0]['max_attempts']))

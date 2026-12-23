@@ -36,7 +36,7 @@ from typing import Any, Callable, Iterable, Sequence
 import reaction_values as RV
 import sqlite_tune
 import subscription_context_store
-import team_migration
+from team_db import backup_before_upgrade
 
 # A conversation id (uuid hex) as the dashboard knows it; never an engine's own thread id.
 ChatId = str
@@ -699,9 +699,9 @@ class SessionStore:
         os.makedirs(self.db_path.parent, exist_ok=True)
         # An existing store is copied once before the author columns and before the reaction tables appear, so a
         # downgrade can restore it.
-        team_migration.snapshot_once(self.db_path, 'messages', 'author_kind')
-        team_migration.snapshot_before_table(
-            self.db_path, 'messages', 'dm_reactions', DM_REACTION_SNAPSHOT_SUFFIX
+        backup_before_upgrade(self.db_path, '.pre-team-chat', 'messages', column='author_kind')
+        backup_before_upgrade(
+            self.db_path, DM_REACTION_SNAPSHOT_SUFFIX, 'messages', new_table='dm_reactions'
         )
         # Shared with FastAPI's worker threads; a short busy timeout because _write retries by itself; and
         # autocommit mode, since transactions are opened explicitly.
@@ -1098,6 +1098,37 @@ class SessionStore:
             ' ORDER BY id DESC LIMIT ?',
         )
         return [_team_message_dict(row) for row in reversed(rows)]
+
+    def team_messages_by_id(self, message_ids: Iterable[int]) -> list[Record]:
+        """Messages by id, whatever their chat, each with its `session_id`."""
+        ids = [int(one) for one in message_ids if one is not None]
+        found: list[Record] = []
+        for at in range(0, len(ids), 500):
+            part = ids[at : at + 500]
+            rows = self._read(
+                f'SELECT session_id, {self._TEAM_FIELDS} FROM messages WHERE id IN ({_placeholders(len(part))})',
+                part,
+            )
+            found += [_team_message_dict(row) for row in rows]
+        return found
+
+    def team_messages_before(
+        self, session_id: ChatId, before: tuple[float, int] | None, limit: int
+    ) -> list[Record]:
+        """The `limit` messages before a (ts, id) cursor, or the newest ones, oldest first. For readers that
+        walk a whole chat; the page of the dashboard is `get_team_messages_page`."""
+        where, params = self._before_cursor('session_id = ?', [session_id], before)
+        rows = self._team_select(
+            where, params + [max(1, int(limit))], ' ORDER BY ts DESC, id DESC LIMIT ?'
+        )
+        return [_team_message_dict(row) for row in reversed(rows)]
+
+    def team_last_messages(self, session_ids: Iterable[ChatId]) -> dict[ChatId, Record]:
+        """The newest message of each chat, for a list of teams."""
+        found: dict[ChatId, Record] = {}
+        for sid in session_ids:
+            found.update((sid, row) for row in self.team_messages_before(sid, None, 1))
+        return found
 
     def team_message(self, session_id: ChatId, message_id: int) -> Record | None:
         rows = self._team_select('session_id = ? AND id = ?', (session_id, int(message_id)))

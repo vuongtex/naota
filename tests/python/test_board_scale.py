@@ -39,7 +39,8 @@ os.environ['BRAINS_DIR'] = str(state_dir / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs, sessions, task_store, tasks, team_store  # noqa: E402
+import agent_jobs, sessions, task_store, tasks  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failed = []
 
@@ -680,7 +681,8 @@ for team_number in range(4):
         )
         for seq, kind in enumerate(STEP_KINDS[: 1 + job_number % 3]):
             member_key = MEMBERS[(job_number + seq) % 3][0]
-            teams.add_step(job_id, team['team_id'], kind, member_key, 1, 'b', [])
+            job = {'id': job_id, 'team_id': team['team_id'], 'team_rev': 1}
+            teams.add_step(job, {'kind': kind, 'agent': member_key, 'brief': 'b'})
         if job_number < 3:
             picked = store.claim_team_next(team['team_id'], 'w', max_running=None)
             if picked and job_number < 2:
@@ -694,8 +696,8 @@ team_job_ids = [
 bulk_steps = teams.steps_of(team_job_ids + ['t_none', team_job_ids[0]])
 check(
     'steps_of returns for each job what steps returns, in order',
-    all(bulk_steps[job_id] == teams.steps(job_id) for job_id in team_job_ids)
-    and bulk_steps['t_none'] == []
+    all(bulk_steps.get(job_id, []) == teams.steps(job_id) for job_id in team_job_ids)
+    and not bulk_steps.get('t_none')
     and sum(map(len, bulk_steps.values())) > 20,
 )
 

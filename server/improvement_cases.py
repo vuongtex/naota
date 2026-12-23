@@ -152,11 +152,11 @@ def _string_list_ok(items, most: int, longest: int) -> bool:
 
 def _check_open_config(kind, config):
     """Configuration of a check described in the open, the same way a team acceptance criterion
-    is cleaned (team_acceptance.clean_criteria)."""
+    is cleaned (acceptance_check.clean_criteria)."""
     if not isinstance(kind, str) or kind not in _OPEN_KINDS:
         raise ValueError('unsupported_trial_criterion')
     _fields(config, *_OPEN_KINDS[kind])
-    import team_acceptance as TA
+    import acceptance_check
 
     path = config.get('path')
     if 'path' in config and (not isinstance(path, str) or len(path) > 400):
@@ -168,7 +168,7 @@ def _check_open_config(kind, config):
         floor = config['min_chars']
         if type(floor) is not int or floor < 0:
             raise ValueError('invalid_trial_criterion_config')
-    TA.clean_criteria([{'kind': kind, **config}])
+    acceptance_check.clean_criteria([{'kind': kind, **config}])
 
 
 def _check_versioned_ref(ref):
@@ -277,9 +277,9 @@ def validate_public_contract(public):
             raise ValueError('invalid_public_trial_criterion')
         config = item.get('config')
         _fields(config, *_OPEN_KINDS[kind])
-        import team_acceptance as TA
+        import acceptance_check
 
-        TA.clean_criteria([{'kind': kind, **config}])
+        acceptance_check.clean_criteria([{'kind': kind, **config}])
     if categories != set(_CATEGORIES):
         raise ValueError('business_criteria_required')
     return public

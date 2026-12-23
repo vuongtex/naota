@@ -16,7 +16,8 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-release-')
 
-import team_store, ui_targets  # noqa: E402
+import sessions, task_store, ui_targets  # noqa: E402
+import _team_harness as team_store  # noqa: E402
 
 failed_names = []
 
@@ -232,17 +233,29 @@ def check_upgrade(store, path, stamp):
 
 
 def check_new_operations(store, path):
-    store.set_pinned('tm_old', True)
-    store.set_identity('tm_old', 'ag_cu', {'slug': 'cu', 'name': 'Cũ', 'avatar': None})
+    desk = team_store.TeamRunner(
+        teams=store,
+        tasks=task_store.TaskStore(path.parent / 'kanban.sqlite3'),
+        sessions=sessions.SessionStore(db_path=path.parent / 'chat.db'),
+        engine_for=None,
+        agent_info=lambda root, key: None,
+    ).api
+    desk.service.pin('tm_old', True)
+    store.book.save_identities({'ag_cu': {'slug': 'cu', 'name': 'Cũ', 'avatar': None}})
     gone = [p for p in store.members('tm_old', include_removed=True) if p['agent_key'] == 'ag_cu']
     check(
         'pinning and saving an identity both work on the migrated file',
         store.get('tm_old')['pinned_at'] is not None and gone[0]['identity']['name'] == 'Cũ',
     )
+    page = desk.views.detail('tm_old')
     check(
-        'asking for the per-job block record on the migrated file gives None when none exists',
-        store.cap_record('tm_old', 't_x') is None,
+        'the page of the migrated team opens, with the departed member still named as an author',
+        [m['agent_key'] for m in page['members']] == ['ag_lan']
+        and page['authors']['ag_cu']['name'] == 'Cũ',
+        page,
     )
+    shown = {row['turn_id']: row['status'] for row in store.turns('tm_old')}
+    check('the legacy turn is still in the book of turns', shown == {'tu_1': 'ok'}, shown)
     second = team_store.TeamStore(path)
     check(
         'a second open raises nothing and sees the data written after the upgrade',

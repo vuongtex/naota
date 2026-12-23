@@ -4,11 +4,11 @@ Run with: python tests/run.py t3_fix_pulse_cancel -v
 
 Before the fix, `cancel_job` charged -0.4 to whoever had delivered a result every single time,
 including when the cancel came from a team lead's `interrupt` order (one agent signalling against
-another, which 6.1 does not allow), from archiving a team, or from `cancel_idle_running`. The team
+another, which 6.1 does not allow), or from archiving a team. The team
 runner, projector and pulse store below are all real; no engine is called at any point.
 """
 
-from _paths import ROOT
+from _paths import ROOT  # noqa: F401 - also puts server/ on sys.path
 import tempfile
 from pathlib import Path
 
@@ -17,8 +17,8 @@ import feedback_projector
 import resonance_store
 import sessions
 import task_store
-import team_runner
-import team_store
+import _team_harness as team_runner
+import _team_harness as team_store
 
 WORKDIR = Path(tempfile.mkdtemp(prefix='naota-fix-cancel-'))
 failures = []
@@ -111,15 +111,14 @@ check(
 signals = cancel_signals_for(job)
 check('trưởng nhóm ngắt: KHÔNG có tín hiệu -0,4 cho người nộp kết quả', signals == [], signals)
 
-# 2. Archiving the team (cancel_idle_running) is not the owner speaking either.
+# 2. Archiving the team is not the owner speaking either.
 job = delivered_job(2)
 claimed = board.claim_team_next(team_id, 'w-test')
 status = board.get_task(job)['status']
 check('chuẩn bị: việc 2 đang team_running', claimed and status == 'team_running', status)
-check(
-    'lưu trữ nhóm / huỷ việc treo (cancel_idle_running): huỷ một việc',
-    runner.cancel_idle_running(team_id, 'nhóm đã lưu trữ') == 1,
-)
+runner.room.control.archive_jobs(team_id)
+status = board.get_task(job)['status']
+check('lưu trữ nhóm: việc treo của tiến trình đã tắt bị huỷ', status == 'cancelled', status)
 signals = cancel_signals_for(job)
 check('lưu trữ nhóm: KHÔNG phạt người đã nộp kết quả', signals == [], signals)
 
@@ -132,23 +131,6 @@ check(
     len(signals) == 1
     and (signals[0]['value'], signals[0]['agent_key']) == (-0.4, agent_keys['minh']),
     signals,
-)
-
-
-# 4. In the source, the owner's route is the one place that passes owner_cancel=True.
-def read_server_file(name):
-    return (ROOT / 'server' / name).read_text(encoding='utf-8')
-
-
-team_api_code = read_server_file('team_api.py')
-check(
-    'route chủ huỷ việc (team_api) là đường duy nhất truyền owner_cancel=True',
-    team_api_code.count('owner_cancel=True') == 1
-    and 'cancel_job(task_id, owner_cancel=True)' in team_api_code,
-)
-runner_code = read_server_file('team_runner.py').replace('owner_cancel: bool = False', '')
-check(
-    'bộ chạy nhóm không tự truyền owner_cancel=True ở đâu', 'owner_cancel=True)' not in runner_code
 )
 
 if failures:

@@ -19,7 +19,7 @@ from unicodedata import category as char_category, normalize as unicode_normaliz
 from uuid import uuid4
 
 import store_guard
-import team_migration
+from team_db import backup_before_upgrade
 
 # One job, run or event as handed to callers: a plain dict decoded from its row.
 Job = dict[str, Any]
@@ -349,8 +349,8 @@ class TaskStore:
         self.path = store_file = Path(path)
         store_file.parent.mkdir(parents=True, exist_ok=True)
         # An existing store is copied once before the team-lane columns are added (restore on downgrade).
-        team_migration.snapshot_once(self.path, 'tasks', 'lane')
-        team_migration.snapshot_once(self.path, 'tasks', 'acceptance_ready', suffix=_PRE_ACCEPTANCE)
+        backup_before_upgrade(self.path, '.pre-team-chat', 'tasks', column='lane')
+        backup_before_upgrade(self.path, _PRE_ACCEPTANCE, 'tasks', column='acceptance_ready')
         self.quality_prepare = self.quality_prepare_task = None
         # Brains whose old kanban.json is waiting to be imported (it could not be opened yet); their
         # mirror must not be written, or it would replace that file.
@@ -1777,12 +1777,20 @@ class TaskStore:
             self._exec(sql, team_id, int(enabled))
             db.commit()
 
-    def set_acceptance_ready(self, task_id: str, revision: int, contract_version: int) -> None:
+    def quality_required(self, team_id: str) -> bool:
+        with self._locked():
+            flag = self._one('SELECT enabled FROM team_quality_required WHERE team_id=?', team_id)
+        return bool(flag and flag[0])
+
+    def set_acceptance_ready(
+        self, task_id: str, revision: int, contract_version: int, ready: bool = True
+    ) -> None:
+        """Open (or shut, with `ready=False`) the gate that lets this revision of a job be claimed."""
         sql = """
-            UPDATE tasks SET acceptance_ready=1, acceptance_revision=?, acceptance_contract_version=?
+            UPDATE tasks SET acceptance_ready=?, acceptance_revision=?, acceptance_contract_version=?
             WHERE id=? AND team_rev=?"""
         with self._locked() as db:
-            self._exec(sql, revision, contract_version, task_id, revision)
+            self._exec(sql, int(ready), revision, contract_version, task_id, revision)
             db.commit()
 
     def claim_team_next(
@@ -1792,6 +1800,8 @@ class TaskStore:
         lease_s: int = 90,
         max_running: int | None = 1,
         task_id: str | None = None,
+        max_teams: int | None = None,
+        expected_version: int | None = None,
     ) -> Job | None:
         """Take the head of a team's queue when the team has a free slot (one running job by default).
 
@@ -1800,7 +1810,8 @@ class TaskStore:
 
         2026-11-12: `task_id` picks a specific waiting job instead of the head. The team runner uses it when
         a team may run several jobs at once (`max_running` > 1) and the head belongs to a busy assistant. A
-        job no longer waiting, or of another team, gives None."""
+        job no longer waiting, or of another team, gives None. `max_teams` counts the OTHER teams with a job
+        running; `expected_version` refuses a queue that changed since the caller looked."""
         team_id = f'{team_id}'
         # Preparation in another store happens before the claim on purpose: a crash leaves the job unready.
         prepare = self.quality_prepare
@@ -1814,6 +1825,16 @@ class TaskStore:
                 last_heartbeat_at=?, current_run_id=?, {_NO_BLOCK}, updated_at=?
             WHERE id=? AND status='team_queued'"""
         with self._writing():
+            if expected_version is not None and self._queue_rev(team_id) != int(expected_version):
+                return None
+            if max_teams is not None:
+                others = self._one(
+                    "SELECT COUNT(DISTINCT team_id) AS n FROM tasks WHERE lane='team' AND team_id<>? "
+                    "AND status='team_running'",
+                    team_id,
+                )['n']
+                if int(others) >= int(max_teams):
+                    return None
             busy = self._one(busy_sql, team_id)['n']
             # `max_running=None` lifts the cap on a team's parallel jobs (team_runner, 17/11/2026).
             full = max_running is not None and int(busy) >= max(1, int(max_running))
@@ -1921,6 +1942,15 @@ class TaskStore:
         fields.update(acceptance_decision=decision_key, expected_rev=expected_rev)
         move = self._move_team_job
         return move(task_id, _BLOCKED_ONLY, 'team_blocked', 'team_reblocked', **fields)
+
+    def team_block_decided(
+        self, task_id: str, kind: str, reason: str, *, expected_rev=None, decision_key=None
+    ) -> str | None:
+        """Stop a job, running or already stopped, once per `decision_key` (the checks of its result)."""
+        fields = dict(block_kind=kind, block_reason=reason, run_status='blocked')
+        fields.update(acceptance_decision=decision_key, expected_rev=expected_rev)
+        move = self._move_team_job
+        return move(task_id, TEAM_OPEN_STATUS, 'team_blocked', 'team_blocked', **fields)
 
     def team_unblock(self, task_id: str, *, decision_key=None, expected_rev=None) -> str | None:
         fields = {'acceptance_decision': decision_key, 'expected_rev': expected_rev}
@@ -2072,9 +2102,9 @@ class TaskStore:
             return changed
 
     def team_set_retry_at(self, task_id: str, at: float) -> None:
-        """When a job blocked by a temporary error runs again by itself (`team_retry`). The team lane borrows
+        """When a job blocked by a temporary error runs again by itself (`team_plan.retry_at`). The team lane borrows
         the Kanban `not_before` column; 0 clears it. The team claim ignores it: only the retry tick reads it,
-        and only for jobs blocked with `team_retry.BLOCK_KIND`."""
+        and only for jobs blocked as `auto_retry`."""
         with self._locked() as db:
             sql = "UPDATE tasks SET not_before=? WHERE id=? AND lane='team'"
             self._exec(sql, float(at or 0.0), str(task_id))

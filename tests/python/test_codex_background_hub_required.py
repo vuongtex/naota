@@ -674,11 +674,11 @@ def check_override_scope():
     builders = sorted(
         name for name, text in sources.items() if re.search(r'\b_build_codex\(', text)
     )
-    # Team Work and Help turns reuse the builder through team_engine.build_tools, but their tag
+    # Team Work and Help turns reuse the builder through team_engines.Engines.build_tools, but their tag
     # ("team-<id>-<turn>") is not a timed lane, so neither override applies to them.
     check(
         '_build_codex is called only from the background router and the team turn builder',
-        builders == ['aux_engine.py', 'team_engine.py'],
+        builders == ['aux_engine.py', 'team_engines.py'],
         builders,
     )
     check(

@@ -116,11 +116,10 @@ async def team_fix(team: dict, text: str) -> bool:
         return False
     message_id = 'github:' + hashlib.sha256(str(text or '').encode('utf-8')).hexdigest()[:24]
     via = {'correlation_id': message_id, 'kenh': 'github'}
-    make_runner = host._TEAM_API.runner
 
     def submit():
-        return make_runner().submit(team['team_id'], text, as_job=True, client_msg_id=message_id,
-                                    via=via)
+        return host._TEAM_API.submit(team['team_id'], text, as_job=True, client_msg_id=message_id,
+                                     via=via)
 
     try:
         taken = await asyncio.to_thread(submit)

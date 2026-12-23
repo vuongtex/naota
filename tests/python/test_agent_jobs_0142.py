@@ -22,7 +22,7 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh'), ('hoa', 'Hoa')):
     )
 
 import main, agent_jobs  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+from _team_harness import LiveHost  # noqa: E402
 
 fails = []
 
@@ -36,8 +36,20 @@ def check(name, cond, extra=''):
 
 
 api = main._TEAM_API
-api.deps.spawn = lambda coro: coro.close()
-client = TestClient(main.app, base_url='http://127.0.0.1:8080')
+
+
+def no_engine(_team, key, role):
+    raise AssertionError(f'không được chạy lượt nào ({key} {role})')
+
+
+async def keep_waiting():
+    """Việc nhóm ở nguyên trong hàng: test này chỉ đọc, không chạy việc."""
+
+
+api.room.jobs.claim_ready = keep_waiting
+host = LiveHost(main, no_engine)
+host.__enter__()
+client = host.client
 B = str(BR)
 
 
@@ -89,10 +101,9 @@ r2 = client.post(
 task2 = r2.json()['task_id']
 teams = api.teams()
 t = main.tasks_feature.store.get_task(task_id)
-# Thêm bước qua bộ chạy (đúng đường của việc thật): Minh làm, Hoa hỗ trợ.
-api.runner()._put_steps(
-    teams.get(tid),
-    t,
+# Thêm bước qua phòng nhóm (đúng đường của việc thật): Minh làm, Hoa hỗ trợ.
+api.room.control.add_steps(
+    t['id'],
     [
         {'kind': 'work', 'agent': keys['minh'], 'brief': 'viết'},
         {'kind': 'help', 'agent': keys['hoa'], 'brief': 'soát số liệu'},
@@ -750,5 +761,6 @@ check(
     'Bạn là Minh' in main.tasks_feature._persona(store.get_task(q2), ROOT_B),
 )
 
+host.__exit__(None, None, None)
 print(('FAIL' if fails else 'PASS') + f' - test_agent_jobs_0142: {len(fails)} lỗi')
 raise SystemExit(1 if fails else 0)

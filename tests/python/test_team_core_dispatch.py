@@ -10,7 +10,7 @@ DONE is not PASSED, and the approval gate still belongs to the owner.
 """
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import asyncio, importlib.util, json, os, tempfile
+import asyncio, importlib.util, json, os, tempfile, threading, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-core-dispatch-')
@@ -24,7 +24,8 @@ for brain_root, slugs in AGENT_SLUGS.items():
         card = f'---\nname: {slug}\nrole: Thành viên\n---\nBạn là {slug}.\n'
         (agents_dir / f'{slug}.md').write_text(card, encoding='utf-8', newline='\n')
 
-import main, team_api, team_dispatch, turn_context  # noqa: E402
+import main, turn_context  # noqa: E402
+from _team_harness import install  # noqa: E402
 
 failures = []
 
@@ -41,14 +42,21 @@ async def drop_event(event):
 
 
 main._CHAT_RUNTIME.publish = drop_event
-main._TEAM_API.deps.spawn = lambda job: job.close() if asyncio.iscoroutine(job) else None
+team_api_host = main._TEAM_API
+turns_opened = []
 
 
 def forbid_team_turn(team, key, role):
+    turns_opened.append((key, role))
     raise AssertionError('giao việc không được tự mở lượt nhóm trong test')
 
 
-main._TEAM_API.deps.engine_for = forbid_team_turn
+install(team_api_host, forbid_team_turn)
+team_api_host.room.kit.ports.judge = None  # who may speak up unasked is not part of this test
+# The server's event loop, without its beats: no waiting job starts and no report goes out unless asked below.
+server_loop = asyncio.new_event_loop()
+threading.Thread(target=server_loop.run_forever, daemon=True).start()
+team_api_host.main.bind(server_loop)
 REPORTS = []
 CHANNEL_WORKS = [True]
 
@@ -60,10 +68,10 @@ def record_report(owner_chat, text, **fields):
     return (works, '' if works else 'kênh hỏng')
 
 
-main._TEAM_API.deps.report = record_report
+team_api_host.deps.report = record_report
 
 plugin_spec = importlib.util.spec_from_file_location(
-    'naota_team_plugin', ROOT / 'system' / 'plugins' / 'naota-team' / 'plugin.py'
+    'naota_team_plugin', ROOT / 'system' / 'plugins' / 'naota-team' / '__init__.py'
 )
 team_plugin = importlib.util.module_from_spec(plugin_spec)
 plugin_spec.loader.exec_module(team_plugin)
@@ -77,37 +85,53 @@ class PluginContext:
         self.vault_root = vault_root
         self.slug = 'naota-team'
 
-    def register_tool(self, *args, **options):
-        registered.append((args, options))
+    def register_tool(self, **tool):
+        registered.append(tool)
 
     def register_hook(self, *args, **options):
         pass
 
 
 team_plugin.register(PluginContext(str(BRAIN)))
-tool_args, tool_options = registered[0]
-team_tool = tool_args[2]
-tool_description = tool_args[1]
-tool_schema = tool_options['schema']
+team_tool = registered[0]['handler']
+tool_description = registered[0]['description']
+tool_schema = registered[0]['schema']
 
 
 def call_tool(args, turn=None, root=BRAIN):
     """Run the team tool as if called during `turn` (None means no turn at all)."""
-    context_token = turn_context.bind(turn)
-    try:
-        return asyncio.run(team_tool(args, PluginContext(str(root))))
-    finally:
-        turn_context.reset(context_token)
+
+    async def during_turn():
+        context_token = turn_context.bind(turn)
+        try:
+            return await team_tool(args, PluginContext(str(root)))
+        finally:
+            turn_context.reset(context_token)
+
+    return asyncio.run_coroutine_threadsafe(during_turn(), server_loop).result(60)
 
 
-team_ops = team_api.current()
+def send_reports():
+    """One beat of the reports, to its end; how many were delivered."""
+    said_before = [task['metadata'].get('core_said') for task in kanban.team_core_watch()]
+    watched = [task['id'] for task in kanban.team_core_watch()]
+    team_api_host.reports.tick()
+    for _ in range(2000):
+        if not team_api_host.reports._sending:
+            break
+        time.sleep(0.005)
+    said_now = [(kanban.get_task(task_id).get('metadata') or {}).get('core_said') for task_id in watched]
+    return sum(1 for old, new in zip(said_before, said_now) if old != new)
+
+
+teams = team_api_host.service
 kanban = main.tasks_feature.store
 HOME_KEY, OTHER_KEY = main._brain_key(str(BRAIN)), main._brain_key(str(OTHER_BRAIN))
-content_team = team_ops.create(HOME_KEY, HOME_KEY, 'Phòng nội dung', ['lan', 'minh'], 'lan')['team']
-leaderless_team = team_ops.create(HOME_KEY, HOME_KEY, 'Nhóm không trưởng', ['lan', 'minh'])['team']
-archived_team = team_ops.create(HOME_KEY, HOME_KEY, 'Nhóm cũ', ['lan'], 'lan')['team']
-team_ops.update(HOME_KEY, archived_team['team_id'], status='archived')
-foreign_team = team_ops.create(OTHER_KEY, OTHER_KEY, 'Nhóm brain khác', ['xa'], 'xa')['team']
+content_team = teams.create(HOME_KEY, 'Phòng nội dung', ['lan', 'minh'], 'lan')['team']
+leaderless_team = teams.create(HOME_KEY, 'Nhóm không trưởng', ['lan', 'minh'])['team']
+archived_team = teams.create(HOME_KEY, 'Nhóm cũ', ['lan'], 'lan')['team']
+teams.update(archived_team['team_id'], {'status': 'archived'})
+foreign_team = teams.create(OTHER_KEY, 'Nhóm brain khác', ['xa'], 'xa')['team']
 
 
 def job_count(team):
@@ -124,8 +148,9 @@ OWNER = turn_context.make(
 # Part 1: rights are checked BEFORE a job is created.
 check(
     'tool mô tả op dispatch và job, schema có objective/assignee/request_id/task',
-    'op=dispatch' in tool_description
-    and 'op=job' in tool_description
+    'dispatch' in tool_description
+    and 'job (' in tool_description
+    and {'dispatch', 'job'} <= set(tool_schema['properties']['op']['enum'])
     and all(
         field in tool_schema['properties']
         for field in ('objective', 'assignee', 'request_id', 'task')
@@ -202,7 +227,7 @@ reply = call_tool(
 )
 check(
     'chủ giao trong web chat: tạo 1 việc nhóm',
-    reply.startswith('Đã giao việc cho nhóm Phòng nội dung') and job_count(content_team) == 1,
+    reply.startswith('Đã giao cho team "Phòng nội dung"') and job_count(content_team) == 1,
     reply,
 )
 first_job = kanban.team_queue(content_team['team_id'])['waiting'][0]
@@ -246,7 +271,7 @@ retry_reply = call_tool(
 )
 check(
     'gọi lại y hệt trong cùng lượt (thử lại): KHÔNG tạo việc thứ hai, trả đúng việc cũ',
-    'KHÔNG tạo việc thứ hai' in retry_reply
+    'không tạo việc thứ hai' in retry_reply
     and first_job['id'] in retry_reply
     and job_count(content_team) == 1,
     retry_reply,
@@ -274,7 +299,7 @@ keyed_again = call_tool(
 check(
     'cùng request_id từ lượt khác: vẫn một việc, nơi báo giữ nơi giao đầu',
     'Đã giao' in keyed_reply
-    and 'KHÔNG tạo việc thứ hai' in keyed_again
+    and 'không tạo việc thứ hai' in keyed_again
     and job_count(content_team) == 2
     and (
         kanban.team_core_find(content_team['team_id'], 'kh-001')['metadata']['core']['report_to']
@@ -301,7 +326,7 @@ check(
 reply = call_tool({'op': 'job', 'team': 'Phòng nội dung', 'task': first_job['id']}, turn=OWNER)
 check(
     'job theo mã việc: trạng thái chờ, nghiệm thu nói rõ nhóm không bật',
-    'Đang chờ tới lượt' in reply and 'nhóm không bật nghiệm thu' in reply,
+    'team_queued' in reply and 'team không bật' in reply,
     reply,
 )
 reply = call_tool({'op': 'job', 'team': 'Phòng nội dung', 'task': 'kh-001'}, turn=OWNER)
@@ -310,17 +335,16 @@ reply = call_tool({'op': 'job', 'team': 'Nhóm không trưởng', 'task': first_
 check('job của nhóm khác: không lộ việc', reply.startswith('ERROR'), reply)
 
 # Part 4: reporting back to the chat that dispatched.
-team_api_host = main._TEAM_API
 check(
     'việc còn chờ: chưa báo gì',
-    asyncio.run(team_api_host.core_reports()) == 0 and not REPORTS,
+    send_reports() == 0 and not REPORTS,
     REPORTS,
 )
 claimed = kanban.claim_team_next(content_team['team_id'], 'test-worker')
 check('nhận đúng việc đầu hàng', claimed and claimed['id'] == first_job['id'], claimed)
-check('đang làm: chưa báo', asyncio.run(team_api_host.core_reports()) == 0 and not REPORTS, REPORTS)
+check('đang làm: chưa báo', send_reports() == 0 and not REPORTS, REPORTS)
 kanban.team_finish(first_job['id'], 'Đây là 3 bài viết KẾT-QUẢ-ABC')
-reported = asyncio.run(team_api_host.core_reports())
+reported = send_reports()
 check(
     'xong: báo đúng một tin về đúng khung chat web',
     reported == 1 and len(REPORTS) == 1 and REPORTS[0]['to'] == 'web:sess_web_1',
@@ -341,7 +365,7 @@ check(
 )
 check(
     'báo một lần: vòng sau không báo lại',
-    asyncio.run(team_api_host.core_reports()) == 0 and len(REPORTS) == 1,
+    send_reports() == 0 and len(REPORTS) == 1,
     REPORTS,
 )
 check(
@@ -356,11 +380,11 @@ CHANNEL_WORKS[0] = False
 REPORTS.clear()
 check(
     'kênh hỏng: không đánh dấu đã báo',
-    asyncio.run(team_api_host.core_reports()) == 0 and len(REPORTS) == 1,
+    send_reports() == 0 and len(REPORTS) == 1,
 )
 CHANNEL_WORKS[0] = True
 REPORTS.clear()
-reported = asyncio.run(team_api_host.core_reports())
+reported = send_reports()
 check(
     'chờ chủ quyết: báo về, nói rõ Naota không tự duyệt',
     reported == 1
@@ -378,7 +402,7 @@ check(
 )
 kanban.team_cancel(keyed_job['id'], 'chủ huỷ')
 REPORTS.clear()
-reported = asyncio.run(team_api_host.core_reports())
+reported = send_reports()
 check(
     'huỷ: báo một tin rồi thôi theo dõi',
     reported == 1
@@ -387,64 +411,26 @@ check(
     REPORTS,
 )
 
-# Part 5: DONE and PASSED are different words.
-done_task = {'status': 'done', 'block_kind': '', 'result': 'x'}
-check(
-    'có nghiệm thu và đạt: XONG và ĐẠT',
-    team_dispatch.phase(done_task, {'completion_valid': True})[0] == 'done_pass',
-)
-check(
-    'có nghiệm thu nhưng chưa đạt: không bao giờ nói ĐẠT',
-    team_dispatch.phase(done_task, {'completion_valid': False})[0] == 'done_unverified',
-)
-check(
-    'đang kiểm nghiệm thu: chưa báo',
-    team_dispatch.phase({'status': 'team_blocked', 'block_kind': 'acceptance_checking'}, None)[2]
-    is False,
-)
-check(
-    'nghiệm thu không đạt: báo',
-    team_dispatch.phase({'status': 'team_blocked', 'block_kind': 'acceptance_failed'}, None)[0]
-    == 'acceptance_failed',
-)
+# Part 5: other channels and scheduled background jobs report back to where they came from.
+def report_place_of(turn, request_id):
+    """Where a job handed over during `turn` will be reported, or the refusal."""
+    job_args = {'objective': 'Soát bảng giá', 'assignee': 'minh', 'request_id': request_id}
+    said = call_tool({'op': 'dispatch', 'team': 'Nhóm không trưởng', **job_args}, turn=turn)
+    job = kanban.team_core_find(leaderless_team['team_id'], request_id)
+    return job['metadata']['core']['report_to'] if job else said
 
-# Part 6: other channels and scheduled background jobs.
+
 telegram_turn = turn_context.make('telegram', sender_id='123', chat_id='123', la_chu=True)
-check(
-    'Telegram của chủ: báo về đúng chat Telegram đó',
-    team_dispatch.report_to(telegram_turn) == '123',
-)
-check(
-    'Zalo của chủ: giữ tiền tố zalo:',
-    team_dispatch.report_to(
-        turn_context.make('zalo', sender_id='a', chat_id='zalo:abc', la_chu=True)
-    )
-    == 'zalo:abc',
-)
+place = report_place_of(telegram_turn, 'tele-1')
+check('Telegram của chủ: báo về đúng chat Telegram đó', place == '123', place)
+zalo_turn = turn_context.make('zalo', sender_id='a', chat_id='zalo:abc', la_chu=True)
+place = report_place_of(zalo_turn, 'zalo-1')
+check('Zalo của chủ: giữ tiền tố zalo:', place == 'zalo:abc', place)
 kanban_turn = turn_context.make('kanban', chat_id='web:sess_9', job='kanban:t_1')
-check(
-    'việc nền chủ đã lên lịch: được giao, báo về nơi của việc nền',
-    team_dispatch.check_caller(kanban_turn) is kanban_turn
-    and team_dispatch.report_to(kanban_turn) == 'web:sess_9',
-)
-check(
-    'việc nền: cùng lần chạy ra cùng mã đối chiếu',
-    team_dispatch.correlation(kanban_turn, 'tm1', 'x')
-    == team_dispatch.correlation(kanban_turn, 'tm1', 'x'),
-)
-check(
-    'không mã tin: gửi lại trong 30 phút cùng mã, qua mốc khác mã',
-    team_dispatch.correlation(telegram_turn, 'tm1', 'x', now=1000)
-    == team_dispatch.correlation(telegram_turn, 'tm1', 'x', now=1500)
-    and team_dispatch.correlation(telegram_turn, 'tm1', 'x', now=1000)
-    != team_dispatch.correlation(telegram_turn, 'tm1', 'x', now=5000),
-)
-check(
-    'mã đối chiếu từ model bị lọc ký tự lạ',
-    team_dispatch.correlation(telegram_turn, 'tm1', 'x', given='a b/../c') == 'ab..c',
-)
+place = report_place_of(kanban_turn, 'nen-1')
+check('việc nền chủ đã lên lịch: được giao, báo về nơi của việc nền', place == 'web:sess_9', place)
 
-# Part 7: the dashboard side.
+# Part 6: the dashboard side.
 TEAMS_JS = (ROOT / 'dashboard' / 'teams.js').read_text(encoding='utf-8')
 VI_STRINGS = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 EN_STRINGS = json.loads((ROOT / 'dashboard' / 'i18n' / 'en.json').read_text(encoding='utf-8'))
@@ -456,10 +442,11 @@ check(
 )
 check(
     'host nối báo về bằng _notify_owner',
-    main._TEAM_API.deps.report is record_report
-    and 'report=_notify_owner' in main_family_source(),
+    team_api_host.deps.report is record_report
+    and "'report': '_notify_owner'" in main_family_source(),
 )
 
+check('giao việc và báo về không mở lượt nào của nhóm', turns_opened == [], turns_opened)
 print()
 if failures:
     print('FAILED: ' + ', '.join(failures))

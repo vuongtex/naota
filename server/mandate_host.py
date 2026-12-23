@@ -105,7 +105,7 @@ def ports_for(api) -> dict:
         runner = api.runner()
         return {'approvals': runner.approvals_view(team_id, task_id),
                 'steps': [{name: step.get(name) for name in STEP_FIELDS} for step in runner.teams.steps(task_id)],
-                'acceptance': runner.acceptance_view(row(team_id), task_id)}
+                'acceptance': api.acceptance.shape(task_id)}
 
     def post(team_id, text, meta):
         return api.runner()._post(row(team_id), text, author_kind='system', meta=meta)

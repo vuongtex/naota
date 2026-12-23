@@ -7,7 +7,7 @@ the whole team uses, and an info panel (members, files, links) behind the team p
 (decision R3), so what a member reads is what the server puts in its prompt. Runs the real host, no model call.
 """
 
-from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
+import _paths  # noqa: F401 - server/ vào sys.path khi nạp _paths
 import os, tempfile
 from pathlib import Path
 
@@ -22,7 +22,8 @@ for slug, name in (('lan', 'Lan'), ('minh', 'Minh')):
 (BR / 'du-an' / 'web' / 'README.md').write_text('# Web\n', encoding='utf-8')
 (BR / 'tai-lieu.md').write_text('Giá sỉ: 50.000đ một chai.\n', encoding='utf-8')
 
-import main, team_docs  # noqa: E402
+import main, team_docs, team_replies  # noqa: E402,E401
+from _team_harness import LiveHost  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 fails = []
@@ -38,12 +39,19 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-async def _swallow_event(ev):
-    """Không phát sự kiện ra ngoài trong lúc test."""
+events = []
 
 
-main._CHAT_RUNTIME.publish = _swallow_event
-main._TEAM_API.deps.spawn = lambda job: job.close() if hasattr(job, 'close') else None
+async def _keep_event(ev):
+    """Giữ sự kiện lại để xem, không phát ra ngoài trong lúc test."""
+    events.append(ev)
+
+
+main._CHAT_RUNTIME.publish = _keep_event
+api = main._TEAM_API
+api.deps.letter = api.deps.phone = None
+launch_replies = api.room.replies.launch
+api.room.replies.launch = lambda *args, **kwargs: None  # replies run only in the live part below
 main.cfgmod.gate_active = lambda: False
 client = TestClient(main.app, base_url='http://127.0.0.1')
 H = {'origin': 'http://127.0.0.1'}
@@ -192,21 +200,7 @@ check(
     'THƯ MỤC LÀM VIỆC CỦA NHÓM' in blk and '- web/' in blk and 'README.md' in blk,
     blk[-500:],
 )
-runner = main._TEAM_API.runner()
-check(
-    'the runner adds the block to every member turn',
-    runner.docs_block is not None
-    and 'THƯ MỤC LÀM VIỆC' in runner._docs(dict(team, session_id=sid, brain_id=main._brain_key(b))),
-)
-src = (ROOT / 'server' / 'team_runner.py').read_text(encoding='utf-8')
-_ctx = src.find('self._context(team, agent_key, role, task, step, authority_pin=pin)')
-_docs_at = src.find('self._docs(team, tool_turn)', _ctx)
-_gap = src.find("'\\n\\n'", _docs_at)
-_body = src.find('body,', _gap)
-check(
-    '_prepare puts it between the team context and the message',
-    -1 < _ctx < _docs_at < _gap < _body and _body - _ctx < 600,
-)
+read_docs = api.room.kit.ports.context.documents
 # a Work/Help turn can open the files and the folder itself, so its block says so instead of "cannot open".
 tblk = main._team_docs_block(dict(team, session_id=sid, brain_id=main._brain_key(b)), tools=True)
 check(
@@ -218,11 +212,9 @@ check(
     tblk[:600],
 )
 check(
-    'tool turns through the runner get the tool wording, chat turns keep the text-only wording',
-    'chạy ngay trong thư mục đó'
-    in runner._docs(dict(team, session_id=sid, brain_id=main._brain_key(b)), True)
-    and 'Lượt nhóm không mở được file'
-    in runner._docs(dict(team, session_id=sid, brain_id=main._brain_key(b))),
+    'tool turns through the room get the tool wording, chat turns keep the text-only wording',
+    'chạy ngay trong thư mục đó' in read_docs(tid, True)
+    and 'Lượt nhóm không mở được file' in read_docs(tid, False),
 )
 check(
     'tree keeps hidden folders out and stops at the cap',
@@ -272,7 +264,7 @@ check(
 )
 
 # ---- pictures are described for the text-only member turns ----
-import asyncio, team_api  # noqa: E402
+import asyncio, threading, time  # noqa: E402,E401
 
 seen = {}
 
@@ -333,84 +325,142 @@ asyncio.run(
 check('no brain could look: nothing is invented', len(store.list_session_files(sid)) == n0)
 check(
     'the host wires the describer into team chat',
-    main._TEAM_API.deps.describe is main._team_describe,
+    api.deps.describe is main._team_describe,
 )
-order = []
+
+# ---- live replies: the picture first, then the turn, and who is writing meanwhile ----
+teams_store = api.teams()
+key = next(m['agent_key'] for m in team['members'] if m['slug'] == 'minh')
+order, prompts = [], []
+may_answer = threading.Event()
+may_answer.set()
 
 
-class _Api:
-    class deps:
-        @staticmethod
-        async def describe(team, pics, caption):
-            order.append('describe')
-
-
-async def _turns():
+async def _answer(req):
     order.append('turns')
+    prompts.append(req['prompt'])
+    while not may_answer.is_set():
+        await asyncio.sleep(0.01)
+    return {'text': 'Đã xem.'}
 
 
-asyncio.run(team_api._described_then(_Api, team, kept_pic, '', _turns))
-check(
-    'the member turns of a message with a picture start only after the picture is described',
-    order == ['describe', 'turns'],
-    order,
-)
+async def _describe_ok(team, pics, caption):
+    await asyncio.sleep(0.1)
+    order.append('describe ' + ','.join(p['name'] for p in pics))
 
 
-class _SlowApi:
-    class deps:
-        @staticmethod
-        async def describe(team, pics, caption):
-            raise RuntimeError('engine down')
+async def _describe_broken(team, pics, caption):
+    raise RuntimeError('engine down')
 
 
-order.clear()
-asyncio.run(team_api._described_then(_SlowApi, team, kept_pic, '', _turns))
-check('a failed description never stops the turns', order == ['turns'], order)
-src = (ROOT / 'server' / 'team_api.py').read_text(encoding='utf-8')
-check(
-    'send and the info panel both describe new pictures',
-    src.count('_described_then(api, team, pictures,') == 2
-    and 'async def _described_then(' in src
-    and 'DESCRIBE_TIMEOUT_S = 120.0' in src,
-)
+async def _describe_stuck(team, pics, caption):
+    await asyncio.sleep(3)
 
-# ---- who is writing right now (the "is typing" strip) ----
-teams_store = main._TEAM_API.teams()
-key = team['members'][0]['agent_key'] if team.get('members') else teams_store.get(tid)['leader_key']
-events = []
-runner = main._TEAM_API.runner()
-runner._publish_fn = lambda ev: events.append(ev)
-turn = teams_store.reserve_turn(tid, None, None, key, 'member_reply')
-check('a turn still waiting for its seat is not typing yet', teams_store.active_turns(tid) == [])
-runner._mark_engine(turn, 'fake', 'm')
-check(
-    'a turn at the engine is typing, and the chat is told',
-    [t['agent_key'] for t in teams_store.active_turns(tid)] == [key]
-    and any(
-        e.get('type') == 'team_typing'
-        and e['team_id'] == tid
-        and e['typing'][0]['agent_key'] == key
-        and e['typing'][0]['role'] == 'member_reply'
-        for e in events
-    ),
-    events,
-)
-g = client.get(f'/teams/{tid}', params={'brain': b}).json()
-check(
-    'opening the team returns who is typing',
-    [t['agent_key'] for t in g.get('typing') or []] == [key],
-    g.get('typing'),
-)
-events.clear()
-runner._settle_turn(turn, 'ok')
-check(
-    'the turn ends: nobody is typing, the chat is told',
-    teams_store.active_turns(tid) == [] and events and events[-1]['typing'] == [],
-    events,
-)
+
+def wait_for(ready, timeout_s=10):
+    end = time.time() + timeout_s
+    while time.time() < end and not ready():
+        time.sleep(0.02)
+    return bool(ready())
+
+
+def typing_now():
+    opened = client.get(f'/teams/{tid}', params={'brain': b}).json()
+    return [(t['agent_key'], t['role']) for t in opened.get('typing') or []]
+
+
+def typing_events():
+    return [e['typing'] for e in events if e.get('type') == 'team_typing' and e['team_id'] == tid]
+
+
+api.room.replies.launch = launch_replies
+with LiveHost(main, lambda team, agent_key, role: ('fake', 'm', _answer)) as live:
+
+    def send_live(text, number, picture=False):
+        body = {'text': text, 'mentions': [key], 'client_msg_id': f'live-{number}'}
+        if picture:
+            up = client.post(
+                '/upload',
+                data={'brain': b},
+                files={'file': (f'hinh-{number}.png', b'\x89PNG %d' % number)},
+            ).json()
+            body['attachments'] = [{'path': up['staged'], 'name': f'hinh-{number}.png'}]
+        order.clear()
+        sent = live.client.post(f'/teams/{tid}/messages', params={'brain': b}, json=body)
+        assert sent.status_code == 200, sent.text
+        return sent.json()
+
+    api.deps.describe = _describe_ok
+    send_live('Hình này là gì', 1, picture=True)
+    live.idle()
+    check(
+        'the member turns of a message with a picture start only after the picture is described',
+        order == ['describe hinh-1.png', 'turns'],
+        order,
+    )
+    docs_at = prompts[-1].find('THƯ MỤC LÀM VIỆC CỦA NHÓM')
+    check(
+        'a member turn reads the documents before the message it answers',
+        -1 < docs_at < prompts[-1].rfind('Hình này là gì'),
+        prompts[-1][:600],
+    )
+    api.deps.describe = _describe_broken
+    send_live('Còn hình này', 2, picture=True)
+    live.idle()
+    check('a failed description never stops the turns', order == ['turns'], order)
+    api.deps.describe, team_replies.IMAGES_WAIT_S = _describe_stuck, 0.2
+    send_live('Hình nữa', 3, picture=True)
+    check('a description that hangs does not hold the turn', wait_for(lambda: 'turns' in order, 2), order)
+    live.idle()
+    api.deps.describe = _describe_ok
+    order.clear()
+    up = client.post(
+        '/upload', data={'brain': b}, files={'file': ('tu-bang.png', b'\x89PNG panel')}
+    ).json()
+    live.client.post(
+        f'/teams/{tid}/files',
+        params={'brain': b},
+        json={'attachments': [{'path': up['staged'], 'name': 'tu-bang.png'}]},
+    )
+    check(
+        'a picture added in the info panel is described too, with no turn',
+        wait_for(lambda: order) and order == ['describe tu-bang.png'],
+        order,
+    )
+
+    # ---- who is writing right now (the "is typing" strip) ----
+    may_answer.clear()
+    events.clear()
+    teams_store.acquire_busy(key, tid, 'elsewhere')
+    send_live('Em viết đi', 4)
+    wait_for(lambda: teams_store.turn_table.open_turns())
+    time.sleep(0.2)
+    check(
+        'a turn still waiting for its seat is not typing yet',
+        typing_now() == [] and teams_store.active_turns(tid) == [] and order == [],
+        (typing_now(), order),
+    )
+    teams_store.release_busy(key, 'elsewhere')
+    wait_for(lambda: order, 30)
+    check(
+        'a turn at the engine is typing, and the chat is told',
+        [t['agent_key'] for t in teams_store.active_turns(tid)] == [key]
+        and [(t['agent_key'], t['role']) for t in typing_events()[-1]] == [(key, 'member_reply')],
+        events,
+    )
+    check('opening the team returns who is typing', typing_now() == [(key, 'member_reply')], typing_now())
+    may_answer.set()
+    live.idle()
+    check(
+        'the turn ends: nobody is typing, the chat is told',
+        teams_store.active_turns(tid) == [] and typing_now() == [] and typing_events()[-1] == [],
+        events,
+    )
+api.room.replies.launch = lambda *args, **kwargs: None
+api.deps.describe = None
 
 # ---- @all, the owner flag, pinned messages ----
+client.post(f'/teams/{tid}/caps', params={'brain': b}, headers=H, json={'caps': {'mentions': 1}})
 r = client.post(
     f'/teams/{tid}/messages',
     params={'brain': b},
@@ -425,39 +475,30 @@ r = client.post(
 )
 allm = store.team_message(sid, r.json().get('message_id') or 0) or {}
 everyone = [m['agent_key'] for m in teams_store.members(tid)]
+lead_key = teams_store.get(tid)['leader_key']
 check(
     '@all calls every active member, leader first, past the per-message @ cap',
     r.status_code == 200
-    and sorted(allm.get('meta', {}).get('mentions') or []) == sorted(everyone)
+    and r.json()['replies'][0] == lead_key
+    and sorted(r.json()['replies']) == sorted(everyone)
     and allm['meta'].get('mention_all') is True,
     (r.text, allm.get('meta')),
 )
-check(
-    'without @all the cap still holds',
-    'if len(wanted) > cap and not mention_all:'
-    in (ROOT / 'server' / 'team_runner.py').read_text(encoding='utf-8'),
+r = client.post(
+    f'/teams/{tid}/messages',
+    params={'brain': b},
+    headers=H,
+    json={'text': 'hai người', 'mentions': everyone, 'as_job': False, 'client_msg_id': 'two'},
 )
-import team_runner  # noqa: E402
+check('without @all the cap still holds', len(everyone) == 2 and r.status_code == 400, r.text)
 
 # only the leader's call to the owner is flagged (test_team_unread_0197.py covers the other members).
-lead_key = teams_store.get(tid)['leader_key']
-mid_ask = runner._post(
-    teams_store.get(tid),
-    '@Chủ nhóm ơi, anh chọn mẫu A hay B?',
-    author_kind='agent',
-    author_ref=lead_key,
-)
-mid_no = runner._post(
-    teams_store.get(tid), 'Em làm xong rồi, gửi @Lan xem.', author_kind='agent', author_ref=lead_key
-)
+mid_ask = api.room.post(tid, 'agent', '@Chủ nhóm ơi, anh chọn mẫu A hay B?', lead_key)
+mid_no = api.room.post(tid, 'agent', 'Em làm xong rồi, gửi @Lan xem.', lead_key)
 check(
     'the leader calling the owner is flagged; calling a teammate is not',
     store.team_message(sid, mid_ask)['meta'].get('asks_owner') is True
     and not store.team_message(sid, mid_no)['meta'].get('asks_owner'),
-)
-check(
-    'team members are told to tag the owner and each other',
-    any('@Chủ nhóm' in line for line in team_runner.INTERNAL_GROUP_NOTE),
 )
 client.post(
     f'/teams/{tid}/messages/{mid_ask}/decision', params={'brain': b}, headers=H, json={'on': True}

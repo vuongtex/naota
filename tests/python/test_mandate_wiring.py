@@ -15,7 +15,8 @@ from types import SimpleNamespace
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-mandate-wiring-')
 HOME = Path(os.environ['NAOTA_STATE_DIR'])
 
-import mandate_host, sessions, task_store, team_runner, team_store  # noqa: E402,E401
+import mandate_host, sessions, task_store  # noqa: E402,E401
+import _team_harness as team_runner, _team_harness as team_store  # noqa: E402,E401
 from mandate_engine import MandateEngine  # noqa: E402
 from said_error import SaidError  # noqa: E402
 
@@ -74,7 +75,7 @@ class World:
             return opens(*args, **kwargs)
 
         senses.open_job = open_job
-        api = SimpleNamespace(teams=lambda: self.teams, runner=lambda: self.runner, kick=self.kick,
+        api = SimpleNamespace(teams=lambda: self.teams, runner=lambda: self.runner.rest, kick=self.kick, acceptance=self.runner.api.acceptance,
                               deps=SimpleNamespace(mandate_deps=(lambda: senses) if observing else None))
         ports = {**mandate_host.ports_for(api), 'now': lambda: self.now, 'midnight': lambda: self.now - self.now % DAY}
         self.engine = MandateEngine(mandate_host.database(api), **ports)

@@ -31,7 +31,7 @@ import agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
 import auto_budget, auto_budget_store  # noqa: E401,E402
 import agent_pulse as AP, agent_pulse_host as PH, agent_review as AR  # noqa: E402
 import feedback_projector as FP, resonance_store as RS, sessions, task_store  # noqa: E402
-import team_runner as TR, team_store  # noqa: E402
+import _team_harness as TR, _team_harness as team_store  # noqa: E402
 
 failed_labels = []
 

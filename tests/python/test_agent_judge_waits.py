@@ -126,7 +126,7 @@ def related_job_change_releases_wait():
     world.now[0] += 30
     world.do(world.runner._judge_job_changed, 'tk_khac', world.team_id)
     check('việc KHÁC đổi trạng thái không gỡ chờ', minh_waits(world)[0]['status'] == 'waiting')
-    world.do(world.runner._block, job_id, 'failed', 'lỗi thử')
+    world.do(world.runner.room.control.block_job, job_id, 'failed', 'lỗi thử')
     waits = minh_waits(world)
     check(
         'việc liên quan bị chặn: gỡ chờ job_change và xét lại',
@@ -190,7 +190,7 @@ def expiry_asks_one_follow_up():
         len(clarifies) == 1
         and len(turns) == 1
         and question in turns[0]['prompt']
-        and 'ĐÚNG MỘT câu' in turns[0]['prompt'],
+        and 'MỘT câu hỏi' in turns[0]['prompt'],
         (clarifies, turns),
     )
     world.now[0] += THIRTY_MINUTES + 1

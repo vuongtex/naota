@@ -7,7 +7,7 @@ It used to be that a job whose step was mid-conversation with the model when the
 down sat blocked as `interrupted` until someone pressed Continue, and a chat reply cut the same
 way offered "Retry". Both now restart on their own. Only two situations still stop and ask: an
 outside action of the step may already have been sent (once_ledger), or the same step has been
-cut by restarts RESTART_RESUME_MAX times. Real stores on temporary SQLite, a fake engine, no
+cut by restarts more than CUTS_ALLOWED times. Real stores on temporary SQLite, a fake engine, no
 model call.
 """
 
@@ -20,7 +20,9 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-resume-')
 os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 STATE_DIR = Path(os.environ['NAOTA_STATE_DIR'])
 
-import once_ledger, sessions, task_store, team_store, team_runner as TR, turn_context  # noqa: E402
+import once_ledger, sessions, task_store, team_plan, turn_context  # noqa: E402
+from team_loop import CUTS_ALLOWED  # noqa: E402
+import _team_harness as team_store, _team_harness as TR  # noqa: E402
 
 failures = []
 
@@ -89,13 +91,12 @@ def open_turn_on(w, task_id, step_id, agent_key):
 
 def job_cut_mid_turn(w, text, number, member='ag_minh'):
     """A job whose Work step had reached the model when the server died: its turn is still open."""
-    submitted = w.runner.submit(
+    sent = w.runner.submit(
         w.team_id, text, mentions=[member], as_job=True, client_msg_id=f'cut-{number}'
     )
-    task_id = submitted['task_id']
+    task_id = sent['task_id']
     w.tasks.claim_team_next(w.team_id, 'old-worker')
-    w.runner.start_job_steps(task_id)
-    step = w.teams.next_queued_step(task_id)
+    step = w.teams.add_step(task_id, w.team_id, 'work', member, 1, text, [sent['message_id']])
     w.teams.claim_step(step['step_id'])
     return task_id, step, open_turn_on(w, task_id, step['step_id'], member)
 
@@ -109,6 +110,11 @@ def queued_steps(w, task_id):
     return [s for s in w.teams.steps(task_id) if s['status'] == 'queued']
 
 
+def restart(w):
+    """The first thing a new server process does, before it takes any job."""
+    asyncio.run(w.runner.recover())
+
+
 def status_of(w, task_id):
     return w.tasks.get_task(task_id)['status']
 
@@ -116,7 +122,7 @@ def status_of(w, task_id):
 # A step cut by the restart runs again by itself.
 w = build_world('resume')
 task_id, step, turn_id = job_cut_mid_turn(w, 'Viết bài', 1)
-report = w.runner.recover()
+restart(w)
 steps = w.teams.steps(task_id)
 check(
     'the cut turn is settled once and its step is marked interrupted',
@@ -125,10 +131,8 @@ check(
 )
 check(
     'the job is not blocked: it is handed back to run on',
-    task_id in report['resumed']
-    and task_id not in report['blocked']
-    and status_of(w, task_id) == 'team_running',
-    (report, status_of(w, task_id)),
+    status_of(w, task_id) == 'team_queued',
+    status_of(w, task_id),
 )
 rerun = [s for s in steps if s['status'] == 'queued']
 check(
@@ -144,29 +148,26 @@ check(
     any('khởi động lại' in line and 'tự làm tiếp' in line for line in system_lines(w)),
     system_lines(w),
 )
-asyncio.run(w.runner.resume_jobs(report['resumed']))
+asyncio.run(w.runner.dispatch_once())
 check(
     'and the job runs to its end with no press from the owner',
     status_of(w, task_id) == 'done'
-    and any(
-        call['agent_key'] == step['agent_key'] and call['role'] == 'work' for call in w.engine.calls
-    ),
-    status_of(w, task_id),
+    and [(call['agent_key'], call['role']) for call in w.engine.calls] == [(step['agent_key'], 'work')],
+    (status_of(w, task_id), len(w.engine.calls)),
 )
 
 # A clean stop: the turn was settled, but the step was left saying "running".
 w = build_world('clean')
 task_id, step, turn_id = job_cut_mid_turn(w, 'Dịch bài', 2)
-w.runner._settle_turn(turn_id, 'interrupted')
-w.teams.release_busy(step['agent_key'], turn_id)
+w.teams.settle_turn(turn_id, 'interrupted')
 check(
     'setup: no open turn, the step still says running',
-    not w.teams.open_turns() and w.teams.step(step['step_id'])['status'] == 'running',
+    not w.teams.turn_table.open_turns() and w.teams.step(step['step_id'])['status'] == 'running',
 )
-report = w.runner.recover()
+restart(w)
 check(
     'a step left running by a clean stop is picked up the same way',
-    task_id in report['resumed']
+    status_of(w, task_id) == 'team_queued'
     and w.teams.step(step['step_id'])['status'] == 'interrupted'
     and [s['status'] for s in w.teams.steps(task_id)].count('queued') == 1,
     w.teams.steps(task_id),
@@ -175,7 +176,7 @@ check(
 # An outside action that may or may not have gone out: stop and ask.
 w = build_world('outside')
 task_id, step, turn_id = job_cut_mid_turn(w, 'Gửi báo giá', 3)
-once_key = TR.once_key(task_id, w.teams.step(step['step_id']))
+once_key = team_plan.step_key(task_id, w.teams.step(step['step_id']))
 
 
 async def never_returns(args):
@@ -201,102 +202,103 @@ check(
     once_ledger.unknowns(once_key),
 )
 w.engine.calls.clear()
-report = w.runner.recover()
+restart(w)
+asyncio.run(w.runner.dispatch_once())
 task = w.tasks.get_task(task_id)
 check(
     'the job stops and asks instead of risking a second send',
-    task_id in report['blocked']
-    and task['status'] == 'team_blocked'
+    task['status'] == 'team_blocked'
     and task['block_kind'] == 'interrupted'
     and 'ra ngoài' in task['block_reason']
+    and '42' in task['block_reason']
     and w.engine.calls == [],
     task,
-)
-check(
-    "no new step was queued behind the owner's back",
-    not queued_steps(w, task_id),
-    w.teams.steps(task_id),
 )
 stored_step = w.teams.step(step['step_id'])
 check(
     'the once key is the same for a retry of the step and different for another step',
-    TR.once_key(task_id, dict(stored_step, step_id='other')) == once_key
-    and TR.once_key(task_id, dict(stored_step, brief='việc khác')) != once_key
+    team_plan.step_key(task_id, dict(stored_step, step_id='other')) == once_key
+    and team_plan.step_key(task_id, dict(stored_step, brief='việc khác')) != once_key
     and once_key.startswith(f'team:{task_id}:'),
 )
 
 # A restart loop: one cut past the limit stops and asks.
 w = build_world('loop')
 task_id, step, turn_id = job_cut_mid_turn(w, 'Tổng hợp số liệu', 4)
-for n in range(TR.RESTART_RESUME_MAX):
-    report = w.runner.recover()
-    next_step = w.teams.next_queued_step(task_id)
+for n in range(CUTS_ALLOWED):
+    restart(w)
+    waiting = queued_steps(w, task_id)
     check(
         f'cut {n + 1}: carries on by itself',
-        task_id in report['resumed'] and next_step is not None,
-        report,
+        status_of(w, task_id) == 'team_queued' and len(waiting) == 1,
+        (status_of(w, task_id), waiting),
     )
-    w.teams.claim_step(next_step['step_id'])
-    turn_id = open_turn_on(w, task_id, next_step['step_id'], next_step['agent_key'])
-report = w.runner.recover()
+    w.tasks.claim_team_next(w.team_id, 'old-worker')
+    w.teams.claim_step(waiting[0]['step_id'])
+    turn_id = open_turn_on(w, task_id, waiting[0]['step_id'], waiting[0]['agent_key'])
+restart(w)
 task = w.tasks.get_task(task_id)
 check(
     'one cut more than the limit stops the job with the reason',
-    task_id in report['blocked']
+    task['status'] == 'team_blocked'
     and task['block_kind'] == 'interrupted'
-    and str(TR.RESTART_RESUME_MAX + 1) in task['block_reason'],
+    and str(CUTS_ALLOWED + 1) in task['block_reason'],
     task,
 )
 check(
     'Continue still works on such a job',
     w.runner.unblock(task_id, 'retry') and status_of(w, task_id) != 'team_blocked',
 )
+asyncio.run(w.runner.dispatch_once())
+check('and the job then runs to its end', status_of(w, task_id) == 'done', status_of(w, task_id))
 
 # Switched off: the behaviour from before this change.
 w = build_world('off')
 task_id, step, turn_id = job_cut_mid_turn(w, 'Soạn email', 5)
 os.environ['NAOTA_RESUME_AFTER_RESTART'] = '0'
 try:
-    report = w.runner.recover()
+    restart(w)
+    asyncio.run(w.runner.dispatch_once())
 finally:
     os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 check(
     'NAOTA_RESUME_AFTER_RESTART=0: the job waits for the owner as before',
-    task_id in report['blocked']
-    and report['replies'] == []
-    and w.tasks.get_task(task_id)['block_kind'] == 'interrupted'
-    and not queued_steps(w, task_id),
-    report,
+    w.tasks.get_task(task_id)['block_kind'] == 'interrupted' and w.engine.calls == [],
+    w.tasks.get_task(task_id),
 )
 
 # A chat reply cut by the restart is answered again.
 w = build_world('reply')
 message_id = w.runner.submit(w.team_id, 'Chào cả nhóm', client_msg_id='hello')['message_id']
-w.runner.started_at = w.runner.started_at + 5  # makes the reply above look like the old process
-report = w.runner.recover()
+DEAD_TURN = "UPDATE team_replies SET turn_id='tu_00112233445566aa' WHERE team_id=?"  # of a process long gone
+w.teams._change(DEAD_TURN, w.team_id)
+os.environ['NAOTA_RESUME_AFTER_RESTART'] = '0'
+restart(w)
+os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 check(
-    'the cut reply is handed back to be answered again',
-    report['replies'] == [{'team_id': w.team_id, 'message_id': message_id, 'agent_key': 'ag_lan'}],
-    report,
+    'left to the owner, its line says the restart cut it',
+    [row['reason'] for row in w.teams.replies_of(w.team_id, message_id)] == ['restart']
+    and w.engine.calls == [],
+    w.teams.replies_of(w.team_id, message_id),
 )
-check(
-    'until then its line says the restart cut it',
-    [row['reason'] for row in w.teams.replies_of(w.team_id, message_id)] == ['restart'],
-)
-asyncio.run(w.runner.retry_cut_replies(report['replies']))
+
+w = build_world('reply-again')
+message_id = w.runner.submit(w.team_id, 'Chào cả nhóm', client_msg_id='hello')['message_id']
+w.teams._change(DEAD_TURN, w.team_id)
+
+
+async def restart_and_answer():
+    await w.runner.recover()
+    await w.runner.wait_background()
+
+
+asyncio.run(restart_and_answer())
 reply_row = w.teams.replies_of(w.team_id, message_id)[0]
 check(
     'the leader answers without the owner pressing Retry',
     reply_row['status'] == 'done'
-    and any(
-        call['agent_key'] == 'ag_lan' and call['role'] == 'leader_reply' for call in w.engine.calls
-    ),
+    and [(call['agent_key'], call['role']) for call in w.engine.calls] == [('ag_lan', 'leader_reply')],
     reply_row,
-)
-vanished = [{'team_id': 'tm_none', 'message_id': 1, 'agent_key': 'ag_lan'}]
-check(
-    'a reply that is gone meanwhile is skipped, not raised',
-    asyncio.run(w.runner.retry_cut_replies(vanished)) is None,
 )
 
 if failures:

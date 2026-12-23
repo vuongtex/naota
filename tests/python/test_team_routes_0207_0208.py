@@ -7,7 +7,7 @@ and live in a throwaway state folder.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio, os, tempfile
+import os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-routes-')
@@ -24,7 +24,7 @@ for agent_slug, agent_name in (('lan', 'Lan'), ('minh', 'Minh')):
 (BRAIN / 'bao-cao' / 'a.md').write_text('1', encoding='utf-8')
 
 import main  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+from _team_harness import LiveHost  # noqa: E402
 
 failures = []
 
@@ -40,12 +40,13 @@ async def ignore_event(ev):
     pass
 
 
-background = []
 scripted_replies = {}
 team_api = main._TEAM_API
 main._CHAT_RUNTIME.publish = ignore_event
-team_api.deps.spawn = background.append
-team_api.deps.notify = lambda sid, text: None
+team_api.deps.letter = team_api.deps.phone = None
+# The test itself decides when mandates are observed.
+beats = team_api.room.loop._periodic
+beats[:] = [beat for beat in beats if beat.name != 'mandates']
 
 
 def fake_engine_for(team, agent_key, role):
@@ -57,24 +58,17 @@ def fake_engine_for(team, agent_key, role):
     return 'fake', 'fake-model', reply
 
 
-team_api.deps.engine_for = fake_engine_for
+host = LiveHost(main, fake_engine_for)
+host.__enter__()
+client = host.client
 
 
 def run_queued_work():
-    """One dispatch, then every coroutine it spawned, then wait for the jobs to settle."""
-
-    async def drain():
-        await team_api.runner().dispatch_once(wait=True)
-        while background:
-            spawned = background.pop(0)
-            if asyncio.iscoroutine(spawned):
-                await spawned
-        await team_api.runner().wait_jobs()
-
-    asyncio.run(drain())
+    """Every job that may run, to its end."""
+    team_api.kick()
+    host.idle()
 
 
-client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 BRAIN_QUERY = f'?brain={BRAIN}'
 
 
@@ -259,6 +253,7 @@ check(
 answer = set_mandate_status('active')
 check('a revoked mandate cannot be switched back on', answer.status_code == 409, answer.text)
 
+host.__exit__(None, None, None)
 print()
 if failures:
     print(f'FAILED {len(failures)}: {failures}')
