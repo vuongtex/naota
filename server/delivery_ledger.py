@@ -39,6 +39,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import message_split
+
 # Longer than any real turn: every tool times out sooner.
 TTL_S = 1800
 MAX_ENTRIES = 2000
@@ -57,7 +59,6 @@ _PATH_LIMIT = 4096
 _CHUNK = 1 << 20
 
 _HTML_COMMENT = re.compile(r'<!--[\s\S]*?-->')
-_SPLIT_TAG = re.compile(r'\[\s*tach_tin\s*\]', re.I)
 
 
 class _Delivery(NamedTuple):
@@ -101,7 +102,8 @@ def norm_text(text: Any) -> str:
     """How a chat app would display `text`, for comparing two sends. Control blocks and split
     markers removed, Markdown and Zalo mention markup removed, whitespace collapsed, case folded."""
     visible = _HTML_COMMENT.sub(' ', str(text or ''))
-    visible = _strip_mentions(_SPLIT_TAG.sub('\n', visible))
+    # The splitter decides what a split mark is, so a mark it would cut on never counts as text here.
+    visible = _strip_mentions(message_split.as_block(visible))
     return ' '.join(visible.split()).casefold()
 
 

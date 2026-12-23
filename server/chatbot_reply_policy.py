@@ -29,7 +29,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import bot_reaction, chatbot_grounding  # noqa: E401
+import bot_reaction, chatbot_grounding, message_split  # noqa: E401
 
 # ---- settings and limits ------------------------------------------------------------------------
 
@@ -205,8 +205,11 @@ def strip_hidden(text: Any) -> str:
 
 
 def _defuse(visible: str) -> str:
-    """Blank out control characters, then internal markers (invisible characters already gone)."""
-    return _INTERNAL_MARKERS.sub(' ', _CONTROL_CHARS.sub(' ', visible))
+    """Blank out control characters, then internal markers (invisible characters already gone).
+
+    The split mark goes first, in every spelling the splitter itself would cut on.
+    """
+    return _INTERNAL_MARKERS.sub(' ', message_split.as_block(_CONTROL_CHARS.sub(' ', visible)))
 
 
 def clean_chat_text(text: Any, limit: int = _CHAT_TEXT_LIMIT) -> str:
