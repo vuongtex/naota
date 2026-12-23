@@ -40,6 +40,7 @@ from starlette.concurrency import run_in_threadpool
 import agent_tags
 import brain_paths
 import config
+import git_brain
 import local_open
 import localefmt
 import md_repair
@@ -343,18 +344,16 @@ def _create_new_file(target: Path, content: str):
 
 # Copies of words that could not go into their file. One folder of its own and a `.txt` ending: beside
 # the file, and as `.md`, a copy of a loop would run, a copy of an assistant or workflow would be listed.
-KEPT_COPIES_DIR = 'ban-cat-rieng'
-
-
+# The path of the file is kept under it, so backup and export treat the copy as that file (git_brain).
 def _keep_aside(brain: str, original: Path, content: str, into: str):
     """Keep `content`, typed into `original`, as `ban-cat-rieng/<its path> (<time>).txt` of the brain. `into` names
     a copy to write again. Answers {ok, kept: path inside the brain}."""
     host = _host()
     root = Path(host.brain_root(brain)).resolve()
-    folder = root / KEPT_COPIES_DIR
+    folder = root / git_brain.KEPT_COPIES_DIR
     if into != 'new':
         again = (root / into).resolve()
-        if again.parent != folder.resolve() or not again.is_file():
+        if folder.resolve() not in again.parents or not again.is_file():
             return _refuse(404, ok=False, error=localefmt.chu('Không thấy bản đã cất', 'The kept copy was not found'))
         host.atomic_write_text(again, content)
         return {'ok': True, 'kept': into}
@@ -362,19 +361,19 @@ def _keep_aside(brain: str, original: Path, content: str, into: str):
         inside = original.resolve().relative_to(root).as_posix()
     except ValueError:
         inside = original.name
-    label = inside.replace('/', ' - ')[-120:].strip(' -.') or 'file'
-    folder.mkdir(parents=True, exist_ok=True)
+    beside = folder / inside
     stamp = time.strftime('%Y-%m-%d %H-%M-%S')
     for extra in ('', *(f' {number}' for number in range(2, 100))):
-        name = f'{label} ({stamp}{extra}).txt'
+        target = beside.with_name(f'{beside.name} ({stamp}{extra}).txt')
         try:
-            with open(folder / name, 'x', encoding='utf-8', newline='') as copy:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, 'x', encoding='utf-8', newline='') as copy:
                 copy.write(content)
         except FileExistsError:
             continue
         except OSError as exc:
             return _refuse(500, ok=False, error=str(exc))
-        return {'ok': True, 'kept': f'{KEPT_COPIES_DIR}/{name}'}
+        return {'ok': True, 'kept': target.relative_to(root).as_posix()}
     return _name_in_use()
 
 

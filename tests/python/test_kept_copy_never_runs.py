@@ -16,6 +16,7 @@ brain.mkdir(parents=True)
 
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
+from routes import notes_share  # noqa: E402
 
 main.app.router.on_startup.clear()
 client = TestClient(main.app, base_url='http://127.0.0.1', client=('127.0.0.1', 5000), headers={'X-Requested-With': 'naota', 'Origin': 'http://127.0.0.1'})
@@ -51,7 +52,12 @@ def everything():
     }
 
 
+CEILING = Path(notes_share._host().safe_path(str(brain), ''))
+
+
 def write(rel, text, **extra):
+    # The dashboard names a file from the top of the folders it may open, not from the brain.
+    rel = (brain / rel).relative_to(CEILING).as_posix()
     answer = client.post('/files/write', data={'brain': str(brain), 'path': rel, 'content': text, **extra})
     return answer.status_code, answer.json()
 
@@ -67,6 +73,21 @@ for rel, text in FILES.items():
     check(f'{rel}: the file itself is untouched', (brain / rel).read_text(encoding='utf-8') == text)
 after = everything()
 check('nothing new runs or is listed', after == before, (before, after))
+
+# Backup, brain export and the shop bot treat a copy as the file it came from.
+import brain_export, chatbot_grounding, git_brain  # noqa: E401,E402
+
+for rel, stays_home in (
+    ('prod.env', True),
+    ('Naota/learned/bots/a.private.json', True),
+    ('memory/conversations/2026-12-23.md', True),
+    ('notes/plan.md', False),
+):
+    copy = write(rel, 'x', aside='new')[1].get('kept') or ''
+    check(f'{rel}: its copy is {"not " if stays_home else ""}backed up', copy and git_brain._backup_skip('Brain/' + copy) is stays_home, copy)
+    check(f'{rel}: a brain file treats both the same', copy and brain_export.kept_out(copy) == brain_export.kept_out(rel), copy)
+check('a shop bot never reads kept copies', 'ban-cat-rieng' in chatbot_grounding.BO_QUA)
+check('nor does learning commit them', 'ban-cat-rieng/' in git_brain._GITIGNORE)
 
 first = kept['agents/viet-bai.md']
 code, answer = write('agents/viet-bai.md', 'thêm nữa', aside=first)
