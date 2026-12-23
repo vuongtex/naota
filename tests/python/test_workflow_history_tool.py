@@ -1,10 +1,14 @@
 """The bundled tool naota_workflow (unit g12 cong-cu-xem-quy-trinh). Codes in names point at its spec."""
 from _paths import ROOT
 import asyncio
+import importlib.util
+import inspect
 import re
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 PLUGIN_DIR = ROOT / 'system' / 'plugins' / 'naota-workflow'
@@ -49,6 +53,34 @@ def call(store, brain="A", lang="vi", **args):
 
 def ids(text):
     return re.findall(r"mã: (\S+)", text)
+
+
+def plain(value):
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and plain(v) for k, v in value.items())
+    return all(map(plain, value)) if isinstance(value, (list, tuple)) else (
+        value is None or isinstance(value, (str, int)) or isinstance(value, float) and abs(value) < float("inf"))
+
+
+def functions(owner, module, prefix=""):
+    for name, value in vars(owner).items():
+        if inspect.isclass(value) and value.__module__ == module.__name__:
+            yield from functions(value, module, f"{prefix}{name}.")
+        yield from ((prefix + name, f) for f in (value, getattr(value, "__func__", None)) if inspect.isfunction(f))
+
+
+def snapshot(text):  # gives the loaded module and the names of functions the app would refuse
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(Path(folder, "run_history.py"))  # its name in the app
+        Path(path).write_text(text, "utf-8")
+        spec = importlib.util.spec_from_file_location("any_name", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    codes = [compile(text, path, "exec", dont_inherit=True)]
+    for code in codes:  # grows while walking, so nested code is reached too
+        codes.extend(c for c in code.co_consts if inspect.iscode(c))
+    return module, {n for n, f in functions(module, module) if f.__closure__ or f.__code__ not in codes
+                    or f.__code__.co_filename != path or not plain([f.__defaults__, f.__kwdefaults__])}
 
 
 class Tests(unittest.TestCase):
@@ -170,6 +202,22 @@ class Tests(unittest.TestCase):
         self.assertTrue(text.endswith(final.strip()))
         self.assertIn("Bước 36", text)
 
+    def test_h8_every_function_can_be_snapshotted(self):
+        module, bad = snapshot(Path(plugin.__file__).read_text("utf-8"))
+        module.register(SimpleNamespace(register_tool=lambda *a, **k: setattr(module, "seen", (a, k))))
+        self.assertIs(module.seen[0][2], dict(functions(module, module))["naota_workflow"])
+        self.assertEqual((bad, plain([module.seen[0][:2], module.seen[1]])), (set(), True))
+
+    def test_h8_the_check_catches_bad_functions(self):
+        _, bad = snapshot("from dataclasses import dataclass\n@dataclass\nclass Made:\n    x: int\n"
+                          "def outer(n): return lambda: n\nkept = outer(1)\ndef odd(key=len): pass\n")
+        self.assertLessEqual({"Made.__init__", "kept", "odd"}, bad)
+
+    def test_h8_optional_ports_by_name_or_order(self):
+        ports = plugin.Ports(1, 2, 3, 4)
+        self.assertEqual((ports.brain_of(Path("A")), round(ports.now() - datetime.now().timestamp())), ("A", 0))
+        self.assertEqual(list(vars(plugin.Ports(1, 2, 3, 4, len, max)).values()), [1, 2, 3, 4, len, max])
+
     def test_both_languages(self):
         self.assertEqual(plugin.VI.keys(), plugin.EN.keys())
         for key, words in plugin.VI.items():
@@ -188,7 +236,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(manifest), set("slug name name_en version author min_mode enabled tools description "
                                             "description_en".split()))
         self.assertEqual((manifest["slug"], manifest["enabled"]), ("naota-workflow", "true"))
-        for file in folder.glob("*.*"):
+        self.assertNotRegex((folder / "plugin.yaml").read_text("utf-8"), r"(?ms): *[&*]|: *\d{4}-\d|^(\w+:).*^\1")  # H8
+        for file in folder.glob("plugin.*"):
             self.assertNotRegex(file.read_text("utf-8"), "[\u2013\u2014]")
 
 

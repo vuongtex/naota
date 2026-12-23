@@ -2,7 +2,6 @@
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Any, Callable
 
@@ -13,17 +12,21 @@ MIN_FIELD = 80     # below this a step's text no longer says what it was about
 NAME_CHARS = 60    # one odd name must not eat the reply
 
 
-@dataclass
+# Written out by hand, with no annotations in class or module bodies: the app only snapshots functions found in this text.
 class Ports:
-    list_runs: Callable[[str, str, int], list[dict]]  # brain, slug ("" is all), how many: newest short records
-    get_run: Callable[[str], dict | None]             # id: one full record
-    timezone: Callable[[], tzinfo]                    # the owner's, not the server's
-    language: Callable[[], str]                       # "vi" or "en", asked at reply time
-    brain_of: Callable[[Any], str] = str              # vault_root -> value stored in run["brain"]
-    now: Callable[[], float] = time.time
+    def __init__(self,
+                 list_runs: Callable[[str, str, int], list[dict]],  # brain, slug ("" is all), how many: newest short records
+                 get_run: Callable[[str], dict | None],             # id: one full record
+                 timezone: Callable[[], tzinfo],                    # the owner's, not the server's
+                 language: Callable[[], str],                       # "vi" or "en", asked at reply time
+                 brain_of: Callable[[Any], str] | None = None,      # vault_root -> value in run["brain"]; None: str
+                 now: Callable[[], float] | None = None):           # None: the machine's clock
+        self.list_runs, self.get_run, self.timezone, self.language = list_runs, get_run, timezone, language
+        self.brain_of = str if brain_of is None else brain_of
+        self.now = time.time if now is None else now
 
 
-_ports: Ports | None = None
+_ports = None  # a Ports once connect() has run
 
 
 def connect(ports: Ports) -> None:
