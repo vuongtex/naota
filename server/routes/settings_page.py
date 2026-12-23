@@ -584,7 +584,7 @@ def _save_telegram_settings(cfg, patch):
         # stranger.
         own = str(patch.get('owner_chat_id') or '').strip()
         bot['owner_chat_id'] = own if own in parse_chat_ids(bot.get('chat_id')) else ''
-    if patch.get('token'):
+    if _fresh_secret(patch.get('token')):  # the masked tail sent back means "keep it"
         bot['token'] = patch['token']
     return None
 
@@ -617,7 +617,7 @@ def _save_push_settings(cfg, patch):
 def _save_zalo_bot_settings(cfg, patch):
     bot = cfg.setdefault('zalo_bot', {'enabled': False, 'token': '', 'chat_id': ''})
     _save_bot_chats(bot, patch)
-    if patch.get('token'):
+    if _fresh_secret(patch.get('token')):  # the masked tail sent back means "keep it"
         bot['token'] = patch['token']
     return None
 
