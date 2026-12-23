@@ -30,9 +30,10 @@ from typing import Any, Callable, NamedTuple
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-import background_status
+import background_promise
 import config as cfgmod
 import channel_context
+import lang as lang_mod
 import localefmt
 import notice_text
 import notify_policy
@@ -104,8 +105,8 @@ def _log(label: str, exc: Exception, what: str = "") -> None:
 # reminders (reminders.json), the voice brain's own queue and the adopted commands. Each of them
 # reports back through `_notify_owner`, so each of them belongs in the strip.
 
-def background_view(brain: str, chat_id: str = "") -> dict:
-    """Live background work of one brain, with the items of this chat marked."""
+def _background_sources(brain: str, chat_id: str = "") -> dict:
+    """What the stores of one brain hold right now, under the names background_promise takes."""
     deps = _deps()
     root = deps.brain_root(brain)
     loops, tasks = deps.loop_feature(), deps.tasks_feature()
@@ -127,9 +128,24 @@ def background_view(brain: str, chat_id: str = "") -> dict:
     voice_session = _session_of(chat_id)
     spoken = _attempt(lambda: voice_brain.pending_tasks(voice_session), []) if voice_session else []
     commands = _attempt(lambda: tien_trinh_nen.dang_chay(brain_root=root), [])
-    return background_status.active_view(
-        kanban, loop_list, due, chat_id=chat_id, orchestration=board, running_loop=current,
-        voice_tasks=spoken, jobs=commands)
+    return dict(tasks=kanban, loops=loop_list, running_loops=[current] if current else [],
+                reminders=due, jobs=commands, voice=spoken, orchestration=board, chat_id=chat_id)
+
+
+def background_view(brain: str, chat_id: str = "") -> dict:
+    """Live background work of one brain, with the items of this chat marked."""
+    return background_promise.background(
+        **_background_sources(brain, chat_id), now=time.time(), pick=localefmt.chu)
+
+
+def _reply_language(text: str) -> str:
+    return lang_mod.detect(text)[0]
+
+
+def _board_switch_hint() -> str:
+    """Where the owner turns the board on, worded as the dashboard words it."""
+    return localefmt.chu('vào trang Việc cần làm bật "AI tự vận hành"',
+                         'go to the Tasks page and switch on "AI self-driving"')
 
 
 @app.get("/background")
@@ -198,7 +214,7 @@ async def adopt_leftover_jobs(tag: str, brain: str, owner_chat: str, final_text:
             # MCP stdio helpers take a few hundred milliseconds to exit. Only turns that did
             # leave something behind pay for this grace period.
             await asyncio.sleep(2.0)
-        promised = bool(background_status.detect_promise(final_text or ""))
+        promised = bool(background_promise.find_promise(final_text or ""))
         adopted = tien_trinh_nen.nhan_nuoi_theo_tag(
             tag, _deps().brain_root(brain), owner_chat, hua=promised, do_sau=depth)
     except Exception as err:  # noqa: BLE001
@@ -335,20 +351,23 @@ async def unbacked_promise_note(brain: str, chat_id: str, final_text: str,
 
     "" when no warning is due. The caller decides where it goes (its own bubble on the
     dashboard, appended on Telegram); the model's answer itself is never blocked or edited."""
-    pattern = background_status.detect_promise(final_text or "")
-    if not pattern:
+    promise = background_promise.find_promise(final_text or "", detect=_reply_language)
+    if not promise:
         return ""
     try:
-        snapshot = background_view(brain, chat_id)
+        sources = _background_sources(brain, chat_id)
     except Exception:
         return ""  # không đọc được kho việc: no warning beats a wrong one
-    if background_status.has_pending_work(snapshot):
+    # Asked of everything the stores hold, not of the few items the strip has room for.
+    if background_promise.has_backing(**sources):
         return ""
-    board = snapshot.get("orchestration") or ""
-    event = {"pattern": pattern, "orchestration": board, "background_count": snapshot.get("count", 0)}
+    board = sources["orchestration"] or ""
+    waiting = background_promise.background(**sources, now=time.time())["count"]
+    event = {"pattern": promise.pattern, "orchestration": board, "background_count": waiting}
     _attempt(lambda: _deps().context_runtime().record_runtime_event(runtime_trace, "promise.unbacked", event),
              None)
-    return background_status.promise_note(board)
+    # The same mark the other lines of fact open with (a dead file link, an empty memory claim).
+    return "⚠ " + background_promise.honest_line(board, localefmt.chu, _board_switch_hint())
 
 
 # ---- File links in an answer ----------------------------------------------------------------

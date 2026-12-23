@@ -46,7 +46,6 @@ BAT_BUOC: tuple[str, ...] = (
     'ACTION_VERBS',  # action verbs (shared with FALSE_ACTION)
     'QUANTITATIVE',  # the answer carries a number with a unit
     'CAPABILITY_DENIAL',  # the assistant claims it "has no tool"
-    'PROMISE',  # promises to report back later
     'REMEMBER',  # the user says "remember this"
     'DENSE',  # a chat turn worth distilling into knowledge
     'STUCK',  # a chatbot admitting it is stuck

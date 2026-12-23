@@ -40,7 +40,7 @@ def report(label: str, ok: bool, detail='') -> None:
 # Each module that puts text together for the owner. Add new ones here.
 MODULES_TO_SCAN = (
     'main.py',
-    'background_status.py',
+    'background_promise.py',
     'memory_receipt.py',
     'workflow_chat.py',
     'resonance.py',
@@ -54,6 +54,9 @@ ALLOWED = {
     ('main.py', 'kèm vai của mình'): 'prompt for a team agent identity, reflexive use ("its role")',
     ('main.py', 'kết thúc phần của mình'): (
         'TEAM_GITHUB_NOTE prompt for team members, reflexive use ("their part")'
+    ),
+    ('background_promise.py', 'tôi tui tớ'): (
+        'word list that recognises a promise in an answer; never shown to anyone'
     ),
     ('workflow_chat.py', 'chị|mình|tôi'): (
         "word lists that recognise what the owner typed; never shown to anyone"
@@ -169,13 +172,13 @@ report(
 
 # ---- Part 3: the reworded notices still carry their message, in Vietnamese -----------------
 from localefmt import bo_ngon_ngu_yeu_cau, dat_ngon_ngu_yeu_cau  # noqa: E402
-from background_status import promise_note  # noqa: E402
+from background_promise import honest_line  # noqa: E402
 from memory_receipt import claim_note  # noqa: E402
 import workflow_chat_glue  # noqa: E402
 
 language_token = dat_ngon_ngu_yeu_cau('vi')
 try:
-    promise_text = promise_note('off')
+    promise_text = honest_line('off')
     memory_text = claim_note()
     skipped_run_text = workflow_chat_glue.not_run_notice(
         workflow_chat_glue.route('sửa quy trình đi')
@@ -189,9 +192,9 @@ def contains_every(text, *pieces):
 
 
 report(
-    'promise note: pronoun-free, still says nothing was queued and how to answer',
+    'promise note: pronoun-free, still says nothing stands behind it and how to answer',
     pronoun_free(promise_text)
-    and contains_every(promise_text, 'KHÔNG đặt việc nền nào', 'làm luôn', 'giao việc nền'),
+    and contains_every(promise_text, 'chưa có gì đứng sau', 'làm ngay', 'giao thành việc nền'),
     promise_text,
 )
 report(

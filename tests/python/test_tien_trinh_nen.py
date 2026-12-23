@@ -16,7 +16,7 @@ from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ttn-')
 import asyncio, subprocess  # noqa: E402
 
-import background_status, tien_trinh_nen as T  # noqa: E402
+import background_promise, tien_trinh_nen as T  # noqa: E402
 
 fails = []
 
@@ -82,7 +82,7 @@ check('việc đang chạy hiện trong danh sách của khung chat', len(T.dang
 check('chưa xong thì nhịp theo dõi không báo gì', T.kiem_mot_luot() == [])
 
 # The status strip and the empty-promise gate both see this job.
-strip = background_status.active_view([], [], [], chat_id='web:abc', jobs=T.dang_chay())
+strip = background_promise.background(chat_id='web:abc', jobs=T.dang_chay())
 first_item = strip['items'][0]
 check(
     'dải trạng thái đếm việc chạy nền là đang chạy',
@@ -90,7 +90,7 @@ check(
 )
 check(
     'có việc chạy nền thì KHÔNG coi lời hứa là hứa suông',
-    background_status.has_pending_work(strip),
+    background_promise.has_backing(jobs=T.dang_chay()),
 )
 
 # Wait past the 1.5 s render so the whole group has exited.
@@ -170,25 +170,7 @@ T._VIEC.clear()
 T._nap()
 check('sổ việc nạp lại được từ đĩa', len(T._VIEC) >= 2)
 
-# ---- 9. The promise detector, on the exact sentences from the real chat ----
-promise = background_status.detect_promise
-check(
-    "bắt 'Đang render nền, xong mình ghép tiếng và gửi video.'",
-    bool(promise('Đang render nền, xong mình ghép tiếng và gửi video.')),
-)
-check("bắt 'khoảng 5 phút nữa xong'", bool(promise('Em đang render, khoảng 5 phút nữa xong.')))
-check(
-    "bắt câu tiếng Anh 'once it is done I will send'",
-    bool(promise('Rendering in the background, once it is done I will add audio and send it.')),
-)
-check(
-    "KHÔNG bắt câu giao hàng ngay 'Xong rồi, em gửi anh file đây.'",
-    promise('Xong rồi, em gửi anh file đây.') == '',
-)
-check(
-    "KHÔNG bắt câu báo kết quả 'Xong rồi anh. Video đã có đủ hình'",
-    promise('Xong rồi anh. Video đã có đủ hình và giọng đọc, file hoàn chỉnh lúc 14:57.') == '',
-)
+# ---- 9. The sentences of the real chat are checked in test_background_promise_wiring.py ----
 
 # ---- 9b. An engine's own helper process (an MCP server) is not mistaken for background work ----
 executable(os.path.join(WORKDIR, 'mcp-server-demo'))

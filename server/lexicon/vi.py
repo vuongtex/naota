@@ -16,7 +16,6 @@ Where each set came from:
                                  is worse than an extra one)
   FALSE_ACTION, ACTION_VERBS,
   QUANTITATIVE, CAPABILITY_DENIAL  context_compiler.DeterministicQualityGate
-  PROMISE                        background_status
   REMEMBER, DENSE                learn.py
   STUCK                          chatbot_runtime
 
@@ -449,103 +448,6 @@ CAPABILITY_DENIAL = (
     'i do not have access to tools',
     'no tools available',
 )
-
-
-# ---------------------------------------------------------------- empty promises
-
-_REPORT = r'\b(bao|gui|cap nhat|thong bao)\b'
-_LATER = r'\b(roi|xong|sau do)\b'
-
-_PROMISE_SOURCES = (
-    (
-        'co_ket_qua',
-        r'\b(co|khi co|khi nao co|neu co)\s+ket qua\b[^.!?]{0,40}?\b'
-        + _ME
-        + r'\b[^.!?]{0,25}?\b(bao|gui|cap nhat|tra loi|noi)\b',
-    ),
-    (
-        'se_bao_lai',
-        r'\b'
-        + _ME
-        + r'\s+(se\s+|xin\s+)?('
-        + _alt(
-            (
-                'bao lai',
-                'bao ngay',
-                'bao anh',
-                'bao chi',
-                'bao ban',
-                'bao sau',
-                'bao lien',
-                'cap nhat lai',
-                'cap nhat cho',
-                'thong bao lai',
-                'thong bao cho',
-                'gui lai ket qua',
-                'quay lai bao',
-                'quay lai voi',
-            )
-        )
-        + r')\b',
-    ),
-    (
-        'xong_em_bao',
-        r'\bxong\s+(roi\s+|thi\s+)?' + _ME + r'\s+(se\s+)?(bao|gui|noi|cap nhat)\b',
-    ),
-    (
-        'cho_em',
-        r'\b(cho|doi)\s+(em|minh)\s+(mot\s+)?(chut|ti|lat|xiu|it phut|vai phut)\b',
-    ),
-    (
-        'doi_roi_tong_hop',
-        r'\b'
-        + _ME
-        + r'\s+se\s+(doi|cho|theo doi)\b[^.!?]{0,60}?'
-        + _LATER
-        + r'[^.!?]{0,30}?\b(tong hop|bao|gui|cap nhat)\b',
-    ),
-    (
-        'dang_lam_se_bao',
-        r'\b'
-        + _ME
-        + r'\s+(dang|se)\s+'
-        + '(do|kiem tra|ra soat|ra lai|tra|tra cuu|tim|chay|lam|phan tich|xu ly|xem lai|doc lai)'
-        + r'\b[^.!?]{0,90}?'
-        + _REPORT,
-    ),
-    (
-        'de_em_lam',
-        r'\b(de|cho)\s+'
-        + _ME
-        + r'\s+(do|kiem tra|ra soat|tra|tra cuu|tim|chay|lam|thu|xem|doc|phan tich|xu ly)'
-        + r'\b[^.!?]{0,80}?'
-        + _LATER
-        + r'[^.!?]{0,30}?\b(bao|gui|cap nhat|thong bao|noi lai|tra loi)\b',
-    ),
-    # Real miss: "Đang render nền, xong mình ghép tiếng và gửi video" slipped past
-    # `xong_em_bao` because work sat between "xong mình" and "gửi". Up to 60 characters may sit
-    # in between here, but "xong rồi em gửi" is not taken (that is usually a delivery happening
-    # now); the tight "xong rồi em báo" case stays with `xong_em_bao`.
-    (
-        'xong_em_lam_roi_gui',
-        r'\bxong\s+(thi\s+)?'
-        + _ME
-        + r'\s+(se\s+)?[^.!?]{0,60}?\b(bao|gui|cap nhat|nop|dua len|chuyen)\b',
-    ),
-    # Background work with a time estimate: "khoảng 5 phút nữa xong", "tầm vài phút nữa là có".
-    (
-        'vai_phut_nua',
-        r'\b(khoang|tam|chung|mat|con)\s+(\d+|vai|mot|hai|ba|nam|muoi|nua)\s*'
-        r'(-\s*\d+\s*)?(phut|tieng|gio|giay)\s+nua\s+(la\s+)?(xong|co ket qua|co)\b',
-    ),
-    (
-        'english',
-        r"\b(i(?:'| wi)?ll|i will|we(?:'| wi)?ll|we will)\s+"
-        + '(get back to you|report back|update you|let you know|keep you posted)'
-        + r'\b',
-    ),
-)
-PROMISE = tuple((label, re.compile(source)) for label, source in _PROMISE_SOURCES)
 
 
 # ---------------------------------------------------------------- memory claims

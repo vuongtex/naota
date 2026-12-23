@@ -115,11 +115,11 @@ check(
 # The ask: a hidden job should update the Tasks page as it runs, because it did not. Before,
 # these jobs lived only in process memory: gone once finished, no trace left, and while they ran
 # there was nowhere to see whether they were alive or dead.
-import background_status as bs  # noqa: E402
+import background_promise as bs  # noqa: E402
 from task_store import TaskStore  # noqa: E402
 
 CHAT = 'web:abc'
-empty = bs.active_view([], [], [], chat_id=CHAT)
+empty = bs.background(chat_id=CHAT)
 check(
     'nothing yet: the strip is hidden', empty['level'] == 'idle' and empty.get('voice_count') == 0
 )
@@ -134,7 +134,7 @@ voice_card = {
     'created_by': 'voice',
 }
 alive = [{'request': SUMMARY_JOB, 'at': 1700000000.0}]
-view = bs.active_view([voice_card], [], [], chat_id=CHAT, voice_tasks=alive)
+view = bs.background(tasks=[voice_card], chat_id=CHAT, voice=alive)
 check('one job = ONE entry, no double count', view['count'] == 1 and view['running_count'] == 1)
 check(
     'voice background jobs can still be counted apart (for the check-in question)',
@@ -142,8 +142,8 @@ check(
 )
 check('it belongs to THIS chat', view['mine_count'] == 1)
 check(
-    'has_pending_work sees it (no more false empty-promise warnings)',
-    bs.has_pending_work(view) is True,
+    'the promise check sees it (no more false empty-promise warnings)',
+    bs.has_backing(tasks=[voice_card]) is True,
 )
 
 # --- 5. card lifecycle: created running, then closed, and the orchestrator must NOT rerun it ---

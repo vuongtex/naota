@@ -36,11 +36,9 @@ from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source  # noqa: E402,F40
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bgstatus-test-'))
 
-import background_status as bg  # noqa: E402
 import channel_context  # noqa: E402
 
 fails = []
-CHAT = 'web:s1'
 
 
 def check(name: str, condition: bool) -> None:
@@ -51,165 +49,13 @@ def check(name: str, condition: bool) -> None:
         fails.append(name)
 
 
-def view(tasks=(), loops=(), reminders=(), mode='off', **extra):
-    return bg.active_view(
-        list(tasks), list(loops), list(reminders), chat_id=CHAT, orchestration=mode, **extra
-    )
-
-
 def read(folder, *parts):
     return folder.joinpath(*parts).read_text(encoding='utf-8')
 
 
-# --- 1. catching the "will report when done" promise ---
-# The REAL sentence from the report, word for word: this one must be caught, no slipping.
-REAL_SENTENCE = (
-    'Em đang dò code để xem trong nhóm bot có lọc tin nhắn (theo mention, reply, hay '
-    'AI tự quyết định) trước khi trả lời hay không, có kết quả em báo ngay.'
-)
-check('catches EXACTLY the sentence of the real case', bool(bg.detect_promise(REAL_SENTENCE)))
-
-PROMISES = [
-    'Ok anh, em sẽ báo lại ngay khi xong nhé.',
-    'Anh chờ em một chút, em kiểm tra rồi nói anh.',
-    'Em đang kiểm tra lại cấu hình, xong em báo anh.',
-    'Em sẽ đợi các agent chạy nền hoàn tất rồi tổng hợp cho anh.',
-    'Để em chạy thử rồi cập nhật cho anh sau.',
-    "I'll get back to you once the check finishes.",
-]
-for sentence in PROMISES:
-    check(f'catches a promise: {sentence[:44]}…', bool(bg.detect_promise(sentence)))
-
-# No false catches. A needless warning under a correct answer teaches the user to distrust the
-# warning itself, which is worse than missing one.
-NOT_PROMISES = [
-    'Doanh thu tuần này 42 triệu, tăng 12% so với tuần trước. Anh nên tăng ngân sách quảng cáo.',
-    'Em đã báo kết quả ở trên rồi ạ.',
-    'Em đã giao 3 việc nền, kết quả sẽ tự hiện ở đây khi xong.',
-    'Anh báo em biết khi nào cần chạy lại nhé.',
-    'Nhóm bot lọc tin nhắn theo mention, code nằm ở telegram_bot.py dòng 240.',
-    'Em không kiểm tra được vì chưa đấu MCP Gmail.',
-]
-for sentence in NOT_PROMISES:
-    check(f'NO false catch: {sentence[:44]}…', not bg.detect_promise(sentence))
-
-quoted = "Đoạn cũ ghi vậy:\n```\nreply = 'xong em báo anh'\n```\nEm đã sửa rồi."
-check(
-    'a promise inside a code block is ignored (the model pasted code, it did not promise)',
-    not bg.detect_promise(quoted),
-)
-check(
-    'Vietnamese marks do not make the pattern miss (đ/Đ mapped by hand, NFKD does not split it)',
-    bool(bg.detect_promise('em đang dò lại rồi báo anh')),
-)
-
-
-# --- 2. compared with REAL background work ---
-RUNNING = {'id': 't_1', 'title': 'So sánh skill', 'status': 'running', 'chat_id': CHAT}
-QUEUED = {'id': 't_2', 'title': 'Rà log', 'status': 'triage', 'chat_id': CHAT}
-LOOP = {'slug': 'canh-doanh-thu', 'name': 'Canh doanh thu', 'enabled': True, 'owner_chat': CHAT}
-REMINDER = {'id': 'r_1', 'label': 'Uống thuốc', 'chat_id': CHAT, 'due_at': 100.0}
-
-nothing = view()
-check('no work at all -> count 0', nothing['count'] == 0)
-check('no work at all -> it really is an empty promise', not bg.has_pending_work(nothing))
-
-running = view([RUNNING], mode='auto')
-check('work running -> count 1', running['count'] == 1 and running['running_count'] == 1)
-check('work running -> NO empty-promise warning', bg.has_pending_work(running))
-check('work with a matching chat_id is marked mine', running['items'][0]['mine'] is True)
-
-elsewhere = view([{**RUNNING, 'chat_id': 'web:s9'}], mode='auto')
-check(
-    'work of ANOTHER conversation still shows, just not as mine',
-    elsewhere['count'] == 1 and elsewhere['mine_count'] == 0,
-)
-
-# The costliest case of this release: work handed out, queued, with orchestration off.
-stuck = view([QUEUED])
-check('orchestration OFF: queued work counts as STANDING STILL', stuck['stalled_count'] == 1)
-check(
-    'orchestration OFF: queued work does NOT rescue the promise (it will not run)',
-    not bg.has_pending_work(stuck),
-)
-moving = view([QUEUED], mode='auto')
-check('orchestration AUTO: queued work does run', bg.has_pending_work(moving))
-check('orchestration AUTO: no longer counted as standing still', moving['stalled_count'] == 0)
-
-# Loops and reminders run on their own scheduler, independent of Kanban orchestration.
-check(
-    'an enabled loop counts as background work even with orchestration off',
-    bg.has_pending_work(view(loops=[LOOP])),
-)
-check('a reminder waiting for its time counts too', bg.has_pending_work(view(reminders=[REMINDER])))
-check(
-    'a DISABLED loop does not count',
-    not bg.has_pending_work(view(loops=[{**LOOP, 'enabled': False}])),
-)
-
-mixed = view([QUEUED, RUNNING], [LOOP], [REMINDER], mode='auto')
-check(
-    "this conversation's work comes first, running before waiting",
-    mixed['items'][0]['status'] == 'running',
-)
-
-
-# --- 2b. the strip level: only CUT INTO the chat box when it is worth it ---
-# The next bug: the strip showed 9 background jobs and the user did not want it cutting into the
-# chat. Those nine were nine REMINDERS waiting for their time: not running, not broken, needing
-# nobody. The strip answers "is anything running for me right now"; a waiting reminder answers
-# "no", and "no" has to stay quiet.
-nine_reminders = [
-    {'id': f'r_{n}', 'label': f'Nhắc {n}', 'chat_id': CHAT, 'due_at': 1e9} for n in range(9)
-]
-waiting = view(reminders=nine_reminders)
-check('9 reminders waiting -> level idle (strip fully hidden)', waiting['level'] == 'idle')
-check('the 9 reminders are still counted, just not shown', waiting['count'] == 9)
-check('an enabled loop not yet due is idle too', view(loops=[LOOP])['level'] == 'idle')
-check('work running -> level run', running['level'] == 'run')
-check('work just handed out with orchestration off -> level stall', stuck['level'] == 'stall')
-check('with orchestration auto, queued work is no longer stall', moving['level'] == 'idle')
-
-# An old backlog must NOT paint the chat box yellow forever: a strip that always shows becomes a
-# strip nobody reads, and then a real failure goes unseen too.
-FORGOTTEN = {
-    'id': 't_cu',
-    'title': 'Việc để quên',
-    'status': 'todo',
-    'chat_id': CHAT,
-    'created_at': 1_000.0,
-    'updated_at': 1_000.0,
-}
-NOW = 1_000_000.0
-old = view([FORGOTTEN], now=NOW)
-check('work queued long ago no longer counts as standing still', old['stalled_count'] == 0)
-check('work queued long ago -> strip hidden', old['level'] == 'idle')
-fresh = view([{**FORGOTTEN, 'created_at': 999_000.0, 'updated_at': 999_000.0}], now=NOW)
-check(
-    'work handed out today still reports as standing still',
-    fresh['stalled_count'] == 1 and fresh['level'] == 'stall',
-)
-check(
-    'standing-still entries come pre-marked so the strip need not guess the rule',
-    fresh['items'][0]['stalled'] is True and waiting['items'][0]['stalled'] is False,
-)
-
-note = bg.promise_note('off')
-check('the correction says plainly there is NO background work', 'KHÔNG đặt việc nền nào' in note)
-check(
-    'the correction also names orchestration being off', 'trang Nhiệm vụ' in note
-)  # the Tasks page
-check('the correction has no em dash (CLAUDE.md rule)', '\u2014' not in note)
-check(
-    'with orchestration auto, promise_note does not blame orchestration',
-    'trang Việc' not in bg.promise_note('auto'),
-)
-# This line is read mid-chat so it must be SHORT: the old three-paragraph version lost readers.
-# The ceiling stays so a later edit that pads the sentence gets stopped here.
-check('the correction is short and clear', len(bg.promise_note('auto')) <= 260)
-check(
-    'the correction still points at what to do next', 'làm luôn' in note and 'giao việc nền' in note
-)
+# Sections 1, 2 and 2b (recognising a promise, comparing it with real background work, the
+# level of the strip) moved with the rules themselves: test_background_promise.py holds the
+# rules, test_background_promise_wiring.py the sentences from real chats and the glue.
 
 
 # --- 3. server: endpoint and hooks ---

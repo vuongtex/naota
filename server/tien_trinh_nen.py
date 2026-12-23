@@ -23,7 +23,7 @@ tức là còn việc chạy ngầm. Đây là điều đọc thẳng từ hệ 
      lượt nối tiếp trong cùng phiên để làm nốt (ghép tiếng, kiểm tra, gửi file).
 
 Lượt nối tiếp được mở khi model đã dặn bằng tool `naota_job` op=then, hoặc khi câu trả lời của
-lượt trước có hứa làm tiếp (bộ bắt lời hứa trong background_status). Lời hứa nhờ vậy được giữ.
+lượt trước có hứa làm tiếp (bộ bắt lời hứa trong background_promise). Lời hứa nhờ vậy được giữ.
 
 Những giới hạn biết trước
 =========================

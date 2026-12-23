@@ -166,7 +166,7 @@ GitHub sync, the operations index and media cleanup. Kanban runs its own dispatc
   fork cannot write; only trusted Python code writes, and only when the brain is a git checkout.
 - **Results inbox**: `inbox.py`, `webpush.py`, stored in `STATE_DIR/inbox.json`. Every
   background result ends up here, and a browser push goes out as well.
-- **Honesty guards**: `background_status.py`, `tien_trinh_nen.py`, `luot_dang_chay.py`. They
+- **Honesty guards**: `background_promise.py`, `tien_trinh_nen.py`, `luot_dang_chay.py`. They
   catch "I will report back" promises that have no job behind them, and take over background
   shell processes an engine left running.
 
@@ -311,7 +311,7 @@ that first. Below, one line per module, grouped by topic.
   that were declared, through the guarded routes, and only its printed output comes back.
 
 **Work that runs in the background**: `tasks.py`, `task_store.py`, `self_improve.py`, `reminders.py`,
-plus `cron_util.py`, `inbox.py`, `webpush.py`, `background_status.py` and `tien_trinh_nen.py`,
+plus `cron_util.py`, `inbox.py`, `webpush.py`, `background_promise.py` and `tien_trinh_nen.py`,
 `luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` with `workflow_chat_glue.py` (the chat box
 of a workflow: run the message or answer it, then report the run), `chat_runtime.py`, `job_recipes.py` (once two runs of a recurring
 reminder on different days agree, it replays its own chain of reads before the model starts).

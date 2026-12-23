@@ -8,7 +8,7 @@ Memory is managed from chat now (it left the settings column), so two guards kee
   stored through `push_to_chat`, which is why it comes back after a refresh (dashboard/chat-nho.js).
 - **No empty claims.** An answer that says "đã nhớ", "đã quên" or "đã thu hồi" while no memory file
   changed and no memory tool logged a write gets a plain factual line under it, the same treatment
-  an empty "xong em báo" gets (`background_status`). Weaker models tend to report success without
+  an empty "xong em báo" gets (`background_promise`). Weaker models tend to report success without
   ever calling the tool.
 
 The files are the judge: `memory/` is scanned once before the turn and once after it. Writes kept
@@ -215,15 +215,13 @@ def _claim_patterns(text):
 
 def detect_claim(text):
     """Name of the "remembered / forgot / revoked" pattern an answer contains, or ""."""
-    # The promise check normalises and drops code the same way, so both look at the same text.
-    import background_status
+    # The promise check reads an answer the same way, so both look at the same words.
+    import background_promise
 
     raw = str(text or '')
     if not raw.strip():
         return ''
-    without_code = background_status._CODE_FENCE.sub(' ', raw)
-    without_code = background_status._INLINE_CODE.sub(' ', without_code)
-    folded = background_status._norm(without_code)
+    folded = background_promise.own_words(raw)
     for name, pattern in _claim_patterns(raw):
         if pattern.search(folded):
             return name
