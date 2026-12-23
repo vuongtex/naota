@@ -15,7 +15,7 @@
 .rsm-status { flex: 1 1 0; min-width: 0; }
 .rsm-tip { display: contents; }
 .rsm-note { flex: 0 0 100%; }
-.rsm-left, .rsm-engine { color: var(--text2); }
+.rsm-left, .rsm-detail, .rsm-engine { color: var(--text2); }
 .rsm-auto, .rsm-row { display: flex; align-items: center; gap: 4px 10px; }
 .rsm-auto { min-height: 44px; cursor: pointer; }
 .rsm-box { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent-solid); }

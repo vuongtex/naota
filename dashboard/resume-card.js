@@ -26,7 +26,6 @@
   }
 
   function remaining(ms, t) {
-    if (ms <= 0) return t('rsm.left.due');
     if (ms < MINUTE) return t('rsm.left.soon');
     const total = Math.floor(ms / MINUTE);
     const hours = Math.floor(total / 60);
@@ -68,8 +67,14 @@
       out.status = t('rsm.opens', { time: opens });
     } else if (rec.phase === 'wait') {
       if (rec.auto) {
-        out.status = rec.at && opens ? t('rsm.scheduled', { time: opens }) : t('rsm.scheduled_unknown');
-        if (rec.deadline) out.left = remaining(rec.deadline - now, t);
+        // The countdown alone decides "due", so a wrong device clock cannot split the two lines.
+        const left = rec.deadline - now;
+        if (rec.deadline && left <= 0) out.status = t('rsm.due');
+        else {
+          out.status = rec.at && opens ? t('rsm.scheduled', { time: opens }) : t('rsm.scheduled_unknown');
+          if (rec.deadline) out.left = remaining(left, t);
+          out.detail = t('rsm.keep_on'); // NAOTA may run on the very computer the customer would shut down
+        }
       } else {
         out.status = whyText(rec, t);
         out.tip = rec.reason === 'partial'; // the one case where asking again may repeat a send
@@ -106,7 +111,7 @@
     status.setAttribute('role', 'status'); // the countdown stays outside so it is not read aloud
     const tip = make('span', 'rsm-tip', head); // outside the status, so it is not read with it
     const left = make('p', 'rsm-left', card);
-    const detail = make('p', 'rsm-left', card);
+    const detail = make('p', 'rsm-detail', card);
     const label = make('label', 'rsm-auto', card);
     const box = make('input', 'rsm-box', label);
     box.type = 'checkbox';

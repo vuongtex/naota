@@ -187,6 +187,27 @@ const tests = {
     // The booked one counts down from the seconds the server gave, whatever this device's clock says.
     p.open('chat-a');
     assert.strictEqual(p.bubble.shown('rsm-left'), VI['rsm.left.in'].replace('{span}', '30 phút'));
+    // The booking lives in the server's memory, so the card says that computer must stay on.
+    assert.strictEqual(p.bubble.shown('rsm-detail'), VI['rsm.keep_on']);
+  },
+
+  'past the time and still waiting: one line says so, with no passed time left on the card'() {
+    for (const [lang, words] of [['vi', VI], ['en', EN]]) {
+      const p = page(lang);
+      p.card.handle({ type: 'hello', resumes: [{ ...OLD_HELLO[0], resume_at: NOW - 60, wait_seconds: 0 }] });
+      p.open('chat-a');
+      assert.deepStrictEqual(['rsm-status', 'rsm-left', 'rsm-detail'].map((name) => p.bubble.shown(name)), [words['rsm.due'], '', '']);
+      assert(p.bubble.one('rsm-box').checked && !p.bubble.one('rsm-now').disabled);
+    }
+  },
+
+  'the guide quotes the sentences the card really shows, in both languages'() {
+    for (const [file, words] of [['docs/10-models-va-engine.md', VI], ['docs/en/10-models-and-engines.md', EN]]) {
+      const guide = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      for (const text of [words['rsm.scheduled'].replace('{time}', 'HH:MM').replace(/\.$/, ''), words['rsm.due'], words['rsm.auto'], words['rsm.now']]) {
+        assert(guide.includes('"' + text + '"'), file + ': ' + text);
+      }
+    }
   },
 
   'only the answer that was cut half-way carries the shared "i" button, with the reminder behind it'() {

@@ -67,6 +67,7 @@ function world() {
     return null;
   };
   w.text = (name) => { const e = w.find(name); return e && !e.hidden ? e.textContent : ''; };
+  w.lines = () => ['rsm-status', 'rsm-left', 'rsm-detail'].map(w.text).filter(Boolean);
   w.box = () => { const e = w.find('rsm-auto'); return e && !e.hidden ? w.find('rsm-box').checked : null; };
   w.canAsk = () => !w.find('rsm-row').hidden && !w.find('rsm-now').disabled;
   w.tick = (on) => { w.find('rsm-box').checked = on; w.find('rsm-box').on.change(); };
@@ -93,22 +94,19 @@ const K = (key, vars) => window.t(key, vars);
 const tests = {
   'T1 example 1: time and countdown, timer stops at zero or when hidden'() {
     const w = world(); w.resume('scheduled');
-    assert(w.text('rsm-status').includes('23:40'));
-    assert.equal(w.text('rsm-left'), 'Còn 2 giờ 30 phút nữa.');
-    w.advance();
-    assert.equal(w.text('rsm-left'), 'Còn 2 giờ 29 phút nữa.');
+    assert(w.text('rsm-status').includes('23:40')); assert.equal(w.text('rsm-left'), 'Còn 2 giờ 30 phút nữa.');
+    w.advance(); assert.equal(w.text('rsm-left'), 'Còn 2 giờ 29 phút nữa.');
     w.doc.hidden = true; w.docOn.visibilitychange(); assert.equal(w.timers.size, 0);
     w.now = T0 + 149 * 60000; w.doc.hidden = false; w.docOn.visibilitychange();
     assert.equal(w.text('rsm-left'), 'Còn 1 phút nữa.');
     while (w.timers.size) w.advance();
-    assert.equal(w.text('rsm-left'), K('rsm.left.due'));
-    assert.equal(w.sent.length, 0); // T12
+    assert.equal(w.text('rsm-status'), K('rsm.due')); assert.equal(w.sent.length, 0); // T12
   },
   'T2 T3 dates and spans'() {
     const { view } = window.NaotaResumeCard;
-    const left = (s) => view({ phase: 'wait', auto: true, at: 1, deadline: T0 + s * 1000 }, T0, K).left;
+    const wait = (s) => view({ phase: 'wait', auto: true, at: 1, deadline: T0 + s * 1000 }, T0, K); const left = (s) => wait(s).left;
     assert.equal(left(59), K('rsm.left.soon')); assert.equal(left(5 * MIN), 'Còn 5 phút nữa.');
-    assert.equal(left(120 * MIN), 'Còn 2 giờ nữa.'); assert.equal(left(-9), K('rsm.left.due'));
+    assert.equal(left(120 * MIN), 'Còn 2 giờ nữa.'); assert.equal(left(-9) + left(0), ''); assert.equal(wait(0).status, K('rsm.due'));
     const at = new Date(2026, 11, 25, 9, 5).getTime() / 1000;
     assert.equal(view({ phase: 'limit', at }, T0, K).status, K('rsm.opens', { time: '09:05 ngày 25/12' }));
     lang = 'en';
@@ -231,9 +229,41 @@ const tests = {
   'T15 every sentence on the card fits in 100 characters, both languages, blanks filled with their longest value'() {
     for (const [l, d] of Object.entries(dicts)) for (const [key, s] of Object.entries(d)) if (key !== 'rsm.tip.partial') assert(s.replace(/\{\w+\}/g, '23 hours 59 minutes').length <= 100, `${l} ${key}`);
   },
-  'N4 chat busy at due time: the card says it is waiting, not that the booking is lost'() {
-    const w = world(); w.resume('scheduled'); w.resume('running'); w.resume('scheduled', { wait_seconds: 0 });
-    assert(w.text('rsm-left') === K('rsm.left.due') && w.text('rsm-status') !== K('rsm.gone') && w.canAsk() && w.box() === true && !w.timers.size);
+  'T17 time runs out on an open page: the main line changes by itself and says it once'() {
+    const w = world(); w.resume('scheduled');
+    while (w.timers.size) { assert(w.lines().join().includes('23:40')); w.advance(); }
+    assert.equal(w.now, T0 + 150 * 60000 + 1); assert.deepEqual(w.lines(), [K('rsm.due')]);
+    assert(w.find('rsm-card').flags.has('rsm-on') && w.box() === true && w.canAsk());
+    w.tick(false); assert.equal(w.text('rsm-status'), K('rsm.why.off')); w.tick(true); assert.deepEqual(w.lines(), [K('rsm.due')]);
+    w.ask(); assert.equal(w.sent.pop().action, 'resume_now');
+  },
+  'T17 N4 due while the chat is busy, or card built after the time: right at once; a new time brings the timed line back'() {
+    const w = world(); w.resume('running'); w.resume('scheduled', { wait_seconds: 0 });
+    assert(w.text('rsm-status') === K('rsm.due') && w.canAsk() && w.box() === true && !w.timers.size);
+    w.clearChat(); w.now = T0 + 152 * 60000;
+    w.api.handle({ type: 'hello', resumes: [w.item({ wait_seconds: 0 })] }); w.bubble(); w.api.opened('a');
+    assert.deepEqual(w.lines(), [K('rsm.due')]);
+    w.resume('scheduled', { resume_at: T0 / 1000 + 160 * MIN, wait_seconds: 8 * MIN });
+    assert.deepEqual(w.lines(), [K('rsm.scheduled', { time: '23:50' }), 'Còn 8 phút nữa.', K('rsm.keep_on')]); assert.equal(w.timers.size, 1);
+  },
+  'T17 L2 wrong device clock: main line and countdown agree'() {
+    for (const hours of [-5, 5]) {
+      const w = world(); w.now += hours * 3600000; w.resume('scheduled');
+      assert(w.text('rsm-status').includes('23:40') && w.text('rsm-left') === 'Còn 2 giờ 30 phút nữa.', hours);
+      w.resume('scheduled', { wait_seconds: 0 }); assert.deepEqual(w.lines(), [K('rsm.due')], hours);
+    }
+  },
+  'T18 booked, time known or not: the computer running NAOTA must stay on; reasons still hold days later'() {
+    const must = { vi: /đóng trang.*điện thoại.*máy đang chạy NAOTA phải còn bật/, en: /close this page.*phone.*computer that runs NAOTA must stay on/ };
+    for (lang of ['vi', 'en']) for (const at of [T0 / 1000 + 7 * 86400, 0]) {
+      const w = world(); w.resume('scheduled', { resume_at: at, wait_seconds: at ? 7 * 86400 : 0 });
+      const all = w.lines().join(' '); assert(must[lang].test(all) && w.lines().every((s) => s.length <= 100) && !/tắt máy|turn off (your|the) computer/i.test(all), all);
+      w.off('off'); assert(!must[lang].test(w.lines().join(' ')));
+    }
+    lang = 'vi'; const wrong = { too_far: /ngày nữa|from now/, max_attempts: /tạm|pause/, max_unknown: /tạm|pause/, off: /giữ|keep/ };
+    for (const d of Object.values(dicts)) for (const [why, never] of Object.entries(wrong)) {
+      const s = d['rsm.why.' + why]; assert(!never.test(s) && /bạn bấm hỏi lại|ask again yourself/.test(s), s);
+    }
   },
   'T10 reload, reconnect, lost bookings'() {
     const w = world(); w.clearChat();
