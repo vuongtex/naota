@@ -726,7 +726,7 @@ for _state in ('archived', 'deleted'):
     )
 check(
     "marks: the counts route passes the owner's marks",
-    'agent_jobs.active_counts(keys, root, marks=job_marks.marks(root),'
+    'agent_jobs.active_counts(keys, root, marks=finished_marks.of_brain(root),'
     in main_family_source(),
 )
 

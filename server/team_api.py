@@ -1400,6 +1400,7 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         short report: result and who did which step) and `archived` (marked Done); deleted ones
         are left out. The archive is a light list (title, who, when) of up to ARCHIVE_SHOWN jobs;
         the page loads one job's report from GET /teams/{id}/tasks/{task_id} when it is opened."""
+        import finished_marks
         import job_marks
 
         history = deps.task_store().team_history(team['team_id'], ARCHIVE_SHOWN)
@@ -1419,8 +1420,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         ]
         split = (jobs, [])
         with contextlib.suppress(Exception):
-            split = job_marks.split(
-                jobs, job_marks.marks(team['brain_id']), archive_max=ARCHIVE_SHOWN
+            split = job_marks.split_jobs(
+                jobs, finished_marks.of_brain(team['brain_id']), ARCHIVE_SHOWN
             )
         shown, archived = split[0][:FINISHED_SHOWN], split[1]
         for job in shown:

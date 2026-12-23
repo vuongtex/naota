@@ -1307,7 +1307,7 @@ def collect(
         # Finished jobs the owner marked Done move to the archive list; deleted ones disappear.
         import job_marks
 
-        jobs, archived = job_marks.split(jobs, marks)
+        jobs, archived = job_marks.split_jobs(jobs, marks)
     source_counts = _tally(jobs, 'source', SOURCES)
     if source in SOURCES:
         jobs = [job for job in jobs if job['source'] == source]

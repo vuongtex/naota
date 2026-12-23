@@ -53,7 +53,7 @@ jobs = [
     {'id': 'c', 'bucket': 'running'},
     {'id': 'd', 'bucket': 'done'},
 ]
-kept, arch = job_marks.split(
+kept, arch = job_marks.split_jobs(
     jobs,
     {
         'a': {'state': 'archived', 'at': 2},

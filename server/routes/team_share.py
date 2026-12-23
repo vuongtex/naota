@@ -30,7 +30,7 @@ import agent_notify
 import aux_engine
 import config as cfgmod
 import inbox
-import job_marks
+import finished_marks
 import localefmt
 import naota_core
 import notify_policy
@@ -51,8 +51,8 @@ def partner_notices():
 
 
 def open_job_marks():
-    """Keep the owner's marks on finished jobs (job_marks.py) in the state folder."""
-    job_marks.configure(Path(cfgmod.STATE_DIR) / 'job_marks.sqlite3')
+    """Keep the owner's marks on finished jobs (finished_marks.py) in the state folder."""
+    finished_marks.open_in(cfgmod.STATE_DIR, lambda brain: _deps().brain_key(brain))
 
 
 class TeamShareDeps(NamedTuple):
@@ -444,18 +444,8 @@ async def json_dict_or_empty(request):
 
 @router.post('/jobs/marks')
 async def jobs_marks(request: Request):
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    ids = body.get('ids')
-    ids = ids if isinstance(ids, list) else []
-    state = str(body.get('state') or '')
-    if not ids or state not in {'', *job_marks.STATES}:
-        return _refusal(400, 'Yêu cầu không hợp lệ', 'Invalid request')
-    brain = _deps().brain_key(str(body.get('brain') or 'brain'))
-    # One write per call, in a thread; the reply says how many rows it changed.
-    return {'ok': True, 'changed': await asyncio.to_thread(job_marks.set_state, brain, ids, state)}
+    status, reply = await asyncio.to_thread(finished_marks.answer, await json_dict_or_empty(request))
+    return JSONResponse(reply, status_code=status)
 
 
 def _key_still_on(root, slug, agent_key) -> bool:
@@ -694,7 +684,7 @@ async def agent_jobs_counts(brain: str = 'brain'):
     def count():
         keys = agent_keys(root)
         ctx = _reader_args(root, brain, any(keys.values()))
-        counts = agent_jobs.active_counts(keys, root, marks=job_marks.marks(root),
+        counts = agent_jobs.active_counts(keys, root, marks=finished_marks.of_brain(root),
                                           runs=_workflow_runs_store(), schedules=lambda: _schedules(root), **ctx)
         return {'ok': True, 'counts': counts}
 
@@ -730,7 +720,7 @@ async def agent_jobs_list(slug: str, brain: str = 'brain', source: str = 'all', 
         key = agent_jobs_key(root, slug)
         ctx = _reader_args(root, brain, key)
         found = agent_jobs.collect(key or '', slug, root, source=source, bucket=bucket, cursor=cursor,
-                                   limit=limit, marks=job_marks.marks(root), runs=_workflow_runs_store(),
+                                   limit=limit, marks=finished_marks.of_brain(root), runs=_workflow_runs_store(),
                                    steps_of=_step_counter(root), schedules=lambda: _schedules(root), **ctx)
         board = deps.tasks_feature()
         found.update(board=board.store.board_mode(root), max_workers=board.max_workers,
