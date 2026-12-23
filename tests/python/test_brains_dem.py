@@ -120,6 +120,20 @@ record(
     every_md == 17,
 )
 
+# 1b. Files that share a name are one dot on the brain map, so the picker counts them once; the folder
+# browser still counts files.
+same_name = build_brain('Brain D', 2)
+for folder in ('one', 'two', 'three'):
+    (same_name / folder).mkdir()
+    (same_name / folder / 'SKILL.md').write_text('x', encoding='utf-8')
+(same_name / 'one' / 'skill.MD').write_text('x', encoding='utf-8')
+clear_count_memory()
+map_dots = main.NOTE_MAP.graph.counts(main.graph_api.make_roots([str(same_name)]))['nodes']
+listed = note_count_of(fetch_brains(), 'Brain D')
+record(f'same-named notes count once, as on the map (got {listed}, map {map_dots})', listed == map_dots == 3)
+record('counting files is unchanged', main._count_md(str(same_name), 100) >= 5)
+shutil.rmtree(same_name)
+
 # 2. Depth is capped: a note buried too deep is left out without breaking the count.
 record(
     f"Brain B counts 3 notes, the file 12 levels down is past the depth cap (got {brains['Brain B']['notes']})",
@@ -152,9 +166,9 @@ real_count_md = main._count_md
 SLOW_COUNT_S = 0.15
 
 
-def slow_count(scan_root, cap):
+def slow_count(scan_root, cap, **how):
     time.sleep(SLOW_COUNT_S)
-    return real_count_md(scan_root, cap)
+    return real_count_md(scan_root, cap, **how)
 
 
 async def worst_heartbeat_ms(work):
@@ -220,10 +234,10 @@ record(
 
 
 # 5. A single broken brain does not take down the list.
-def count_fails_for_a(scan_root, cap):
+def count_fails_for_a(scan_root, cap, **how):
     if 'Brain A' in str(scan_root):
         raise OSError('giả lập ổ đĩa lỗi')
-    return real_count_md(scan_root, cap)
+    return real_count_md(scan_root, cap, **how)
 
 
 try:
@@ -244,12 +258,12 @@ finally:
 counted_roots = []
 
 
-def counting_spy(scan_root, cap):
+def counting_spy(scan_root, cap, **how):
     counted_roots.append(str(scan_root))
-    return real_count_md(scan_root, cap)
+    return real_count_md(scan_root, cap, **how)
 
 
-def count_always_fails(scan_root, cap):
+def count_always_fails(scan_root, cap, **how):
     raise OSError('disk hiccup')
 
 

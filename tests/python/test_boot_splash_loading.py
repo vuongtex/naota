@@ -283,8 +283,10 @@ def test_brain_picker_counts_nodes_and_links_only_once_opened(tmp_path, monkeypa
     picker = dashboard_file('brain-picker.js')
     open_panel = between(picker, 'function openPanel() {', '\n\tfunction closePanel()')
     assert 'requestCounts(select.value);' in open_panel  # fetched when the picker opens...
-    # ...and never at page load: apart from its own body, only the panel's handlers call it.
-    assert picker.split('function openPanel() {', 1)[0].count('requestCounts(') == 1
+    # ...and never at page load: apart from its own body, only a map at the server's ceiling asks.
+    before_panel = picker.split('function openPanel() {', 1)[0]
+    assert before_panel.count('requestCounts(') == 2
+    assert 'if (ask) requestCounts(map.value, true);' in before_panel
     assert "'/graph/counts?'" in picker
     for lang, word in (('vi', 'node'), ('en', 'nodes')):
         words = dictionary(lang)

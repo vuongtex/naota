@@ -34,6 +34,7 @@ import localefmt
 import mcp_hub
 import plugins_host
 import routes.plugin_zip as plugin_zip
+from note_names import is_note_file, name_key, note_stem
 
 _TRUE_WORDS = ("1", "true", "True", "on")
 
@@ -207,7 +208,7 @@ def _entries(folder: str) -> list:
     return found
 
 
-def _count_md(root: str, cap: int, deadline: "float | None" = None) -> int:
+def _count_md(root: str, cap: int, deadline: "float | None" = None, by_name: bool = False) -> int:
     """Number of .md files under `root`, stopping as soon as `cap` is reached.
 
     An older version sliced a recursive glob, which still walked the whole tree first. On a VPS
@@ -216,14 +217,21 @@ def _count_md(root: str, cap: int, deadline: "float | None" = None) -> int:
 
     Symlinks are not followed (one back to a parent loops forever), depth is capped, and a
     branch that cannot be read is skipped rather than ending the count. `deadline` is a
-    time.monotonic() value that caps the time as well."""
+    time.monotonic() value that caps the time as well. `by_name` counts notes the way the brain map
+    draws them: files that share a name are one dot, so they count once."""
     tally = 0
+    seen: set = set()
     to_visit = [(root, 0)]
     while to_visit and (deadline is None or time.monotonic() < deadline):
         folder, depth = to_visit.pop()
         for path, name, is_folder in _entries(folder):
             if not is_folder:
-                if name.endswith(".md"):
+                if is_note_file(name) if by_name else name.endswith(".md"):
+                    if by_name:
+                        key = name_key(note_stem(name))
+                        if key in seen:
+                            continue
+                        seen.add(key)
                     tally += 1
                     if tally >= cap:
                         return tally

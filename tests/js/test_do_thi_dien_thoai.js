@@ -185,6 +185,27 @@ sphere.phat('wheel', {});
 clock.advance(3100);
 check('wheel zoom then 3 idle seconds: recentre', recentres === 1);
 
+// Tapping a dot reaches the page, as a click does. The library reports the tap one frame after the finger lifts, for the
+// dot hovered then, and a lifted finger also "leaves" the graph at once: the hover must outlive that.
+let hoverDrops = 0;
+view._dropHover = () => {
+  hoverDrops++;
+};
+touch('pointerdown', 50, 50);
+release();
+touch('pointerleave', 50, 50);
+clock.advance(100);
+check('CANARY: a tap keeps the dot hovered until the library has reported it', hoverDrops === 0);
+clock.advance(400);
+check('then the hover is dropped, so the graph can rest', hoverDrops === 1);
+hoverDrops = 0;
+touch('pointerleave', 50, 50);
+touch('pointerdown', 60, 60);
+clock.advance(1000);
+check('a finger already back on the graph keeps its hover', hoverDrops === 0);
+mouse('pointerleave', 60, 60);
+check('a mouse leaving drops the hover at once', hoverDrops === 1);
+
 console.log('');
 if (failed.length) {
   console.log('THẤT BẠI ' + failed.length + ': ' + failed.join(', '));

@@ -5726,13 +5726,31 @@ const graphStats = document.getElementById('graphStats');
 // updated machine the graph often loads BEFORE it, t() returns the raw key
 // (`app.graph_stats`) and it would stay that way. An error (models.err) is a
 // prebuilt string and is not stored.
+//
+// The brain picker shows the same numbers: every count drawn here is handed to it
+// (`naota:map-counts`; the property serves a picker that loads later), and it answers
+// `naota:brain-counts` when the server says the brain holds more notes than were
+// counted. The map then carries the same "+" as the picker.
 let lastGraphStats = null;
-function drawGraphStats(num, linkCount) {
-	lastGraphStats = { n: num, l: linkCount };
-	graphStats.textContent = window.t('app.graph_stats', { n: num, l: linkCount });
+function showGraphStats() {
+	if (!lastGraphStats) return;
+	const { n, l, capped } = lastGraphStats;
+	graphStats.textContent = window.t('app.graph_stats', { n: capped ? n + '+' : n, l: l });
 }
-window.addEventListener('naota:i18n', () => {
-	if (lastGraphStats) graphStats.textContent = window.t('app.graph_stats', lastGraphStats);
+function drawGraphStats(brainValue, num, linkCount) {
+	const before = lastGraphStats;
+	const capped = !!(before && before.brain === brainValue && before.capped);
+	lastGraphStats = { brain: brainValue, n: num, l: linkCount, capped: capped };
+	showGraphStats();
+	window.NaotaMapCounts = { value: brainValue, nodes: num || 0, links: linkCount || 0 };
+	window.dispatchEvent(new CustomEvent('naota:map-counts', { detail: window.NaotaMapCounts }));
+}
+window.addEventListener('naota:i18n', showGraphStats);
+window.addEventListener('naota:brain-counts', (ev) => {
+	const told = ev.detail || {};
+	if (!lastGraphStats || lastGraphStats.brain !== told.value) return;
+	lastGraphStats.capped = !!told.capped;
+	showGraphStats();
 });
 const graphSource = document.getElementById('graphSource');
 let graphInstance = null;
@@ -5910,7 +5928,8 @@ async function showNodePopup(graphNode) {
 }
 async function rebuildGraph() {
 	if (!graphInstance) return;
-	graphStats.textContent = window.t('common.loading');
+	const waitWords = window.t('common.loading');
+	graphStats.textContent = waitWords === 'common.loading' ? '…' : waitWords; // no dictionary yet
 	const selectVal = graphSource.value;
 	const searchQuery = selectVal.startsWith('path:')
 		? `path=${encodeURIComponent(selectVal.slice(5))}`
@@ -5918,7 +5937,7 @@ async function rebuildGraph() {
 	try {
 		const pkt = await graphInstance.load(searchQuery);
 		const statNums = pkt.stats || {};
-		drawGraphStats(statNums.total_notes, statNums.total_links);
+		drawGraphStats(selectVal, statNums.total_notes, statNums.total_links);
 		drawConceptLabels(pkt.categories || [], statNums.total_notes || 0);
 	} catch (err) {
 		lastGraphStats = null;
@@ -6039,7 +6058,7 @@ function watchGraph() {
 		const resp2 = graphInstance.addOrUpdate(msg.node, msg.linkTargets, msg.isNew);
 		if (resp2 && resp2.created) {
 			const str = graphInstance.nodeStats();
-			drawGraphStats(str.nodes, str.links);
+			drawGraphStats(selectVal, str.nodes, str.links);
 			// Briefly pulse the label to signal a new note
 			graphStats.classList.add('pulse');
 			setTimeout(() => graphStats.classList.remove('pulse'), 700);
@@ -6115,7 +6134,7 @@ window.addEventListener('naota-catcolors-change', function recolorConceptLabels(
 	document.querySelectorAll('#ykienLabels .ykien-nhan2').forEach((elem) => {
 		const fireEl = elem.querySelector('.tro2-fire');
 		const color = colorMap[elem.dataset.cat || ''];
-		if (fireEl && color) fireEl.style.color = color;
+		if (fireEl && color) fireEl.style.setProperty('--cat', color);
 	});
 });
 
@@ -6172,7 +6191,7 @@ function drawConceptLabels(cats, totalCount) {
 		elem.dataset.cat = categoryKey;
 		elem.innerHTML =
 			`<div class="tro2-ten">${escapeHtml(each.name.toUpperCase())}</div>` +
-			`<div class="tro2-phu">${escapeHtml(window.t('app.cl_notes', { n: each.count }))} · <span class="tro2-fire"${categoryColor ? ` style="color:${categoryColor}"` : ''}>${escapeHtml(window.t('app.cl_share', { p: sharePct }))}</span></div>`;
+			`<div class="tro2-phu">${escapeHtml(window.t('app.cl_notes', { n: each.count }))} · <span class="tro2-fire"${categoryColor ? ` style="--cat:${categoryColor}"` : ''}>${escapeHtml(window.t('app.cl_share', { p: sharePct }))}</span></div>`;
 		// Clicking a category label highlights that cluster in the graph.
 		elem.style.cursor = 'pointer';
 		elem.title = window.t('app.spotlight_cluster', { ten: each.name });
@@ -6191,8 +6210,36 @@ function drawConceptLabels(cats, totalCount) {
 			if (!enabled) elem.classList.add('cl-active');
 		};
 		labelsBox.appendChild(elem);
+		if (narrow) keepLabelClear(elem, hostEl);
 		setTimeout(() => elem.classList.add('show'), 120 + idx * 110);
 	}
+}
+
+// On a phone the counter, the buttons at the right edge and the state line ("ĐANG CHỜ BẠN")
+// sit a few pixels from the corner labels, and the brain area can be 160 to 280px tall, so a
+// percentage alone lets them print over each other. Move a label the few pixels it needs.
+const LABEL_GAP = 4;
+function keepLabelClear(elem, hostEl) {
+	if (!hostEl || !hostEl.clientWidth) return; // the home screen is hidden: nothing to measure
+	const host = hostEl.getBoundingClientRect();
+	const boxOf = (node) => (node && node.getClientRects().length ? node.getBoundingClientRect() : null);
+	const halfW = elem.offsetWidth / 2;
+	const halfH = elem.offsetHeight / 2;
+	const counter = boxOf(graphStats);
+	const stateLine = boxOf(orbState);
+	const top = (counter ? counter.bottom - host.top : 0) + LABEL_GAP + halfH;
+	const bottom = (stateLine ? stateLine.top - host.top : host.height) - LABEL_GAP - halfH;
+	const posY = Math.max(top, Math.min(bottom, (parseFloat(elem.style.top) / 100) * host.height));
+	let right = host.width - LABEL_GAP;
+	hostEl.querySelectorAll('.nao-phu2-bat').forEach((button) => {
+		const box = boxOf(button);
+		if (!box) return;
+		const beside = box.top - host.top < posY + halfH && box.bottom - host.top > posY - halfH;
+		if (beside) right = Math.min(right, box.left - host.left - LABEL_GAP);
+	});
+	const posX = Math.min(right - halfW, (parseFloat(elem.style.left) / 100) * host.width);
+	elem.style.top = posY + 'px';
+	elem.style.left = Math.max(LABEL_GAP + halfW, posX) + 'px';
 }
 
 // Rotating the phone or expanding/collapsing the brain area changes the width,

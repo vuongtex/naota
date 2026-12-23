@@ -839,7 +839,8 @@ class NaotaGraph {
 		});
 		box.addEventListener('pointerleave', (event) => {
 			this._pointerOver = false;
-			this._dropHover();
+			if (event && event.pointerType === 'mouse') this._dropHover();
+			else this._dropHoverAfterTap();
 			this._nhipVe();
 			// A mouse leaving the sphere means it is done looking: start the recentre countdown.
 			if (event && event.pointerType === 'mouse') this._scheduleRecenter();
@@ -885,6 +886,23 @@ class NaotaGraph {
 			// No synthetic events here; the next real move clears the hover.
 		}
 		this._synthetic = false;
+	}
+
+	// A lifted finger leaves the graph in the same instant, before the library reports the tap: it
+	// does that one frame later, for the dot hovered then. Dropping the hover at once made every
+	// tap on a dot land on nothing, so a phone gave no answer at all. Wait out the report first,
+	// and keep the hover if the finger is back by then.
+	_dropHoverAfterTap() {
+		setTimeout(() => {
+			if (this._pointerOver) return;
+			this._dropHover();
+			this._nhipVe();
+		}, NaotaGraph.TAP_REPORT_MS);
+	}
+
+	// Long enough for a few frames on a slow phone, short enough that the lit links go out at once.
+	static get TAP_REPORT_MS() {
+		return 250;
 	}
 
 	/*

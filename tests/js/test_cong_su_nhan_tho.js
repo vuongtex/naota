@@ -170,24 +170,21 @@ check(
 // ===== Phần 3: số note và liên kết trên thanh trên (app.graph_stats) =====
 // Cùng một gốc: số liệu đồ thị về trước bộ chữ thì t() trả mã khoá. Phát hiện khi tái hiện lỗi trên.
 const statsWrites = APP_JS.match(/graphStats\.textContent = window\.t\('app\.graph_stats'/g) || [];
+check('app.graph_stats chỉ được ghi ở một chỗ: showGraphStats', statsWrites.length === 1);
 check(
-  'app.graph_stats chỉ được ghi ở hai chỗ: drawGraphStats và bộ nghe i18n',
-  statsWrites.length === 2,
-);
-check(
-  'drawGraphStats giữ lại cặp số vừa vẽ',
-  /function drawGraphStats\(num, linkCount\) \{\s*lastGraphStats = \{ n: num, l: linkCount \};/.test(
+  'drawGraphStats giữ lại bộ số vừa vẽ rồi mới vẽ',
+  /function drawGraphStats\(brainValue, num, linkCount\) \{[^}]*lastGraphStats = \{ brain: brainValue, n: num, l: linkCount, capped: capped \};\s*showGraphStats\(\);/.test(
     APP_JS,
   ),
 );
-const viaGraphLoad = /drawGraphStats\(statNums\.total_notes, statNums\.total_links\)/.test(APP_JS);
-const viaNewNote = /drawGraphStats\(str\.nodes, str\.links\)/.test(APP_JS);
+const viaGraphLoad =
+  /drawGraphStats\(selectVal, statNums\.total_notes, statNums\.total_links\)/.test(APP_JS);
+const viaNewNote = /drawGraphStats\(selectVal, str\.nodes, str\.links\)/.test(APP_JS);
 check('tải đồ thị và note mới sinh đều vẽ số qua drawGraphStats', viaGraphLoad && viaNewNote);
 check(
-  'bộ chữ về thì vẽ lại cặp số đã giữ',
-  /addEventListener\('naota:i18n', \(\) => \{\s*if \(lastGraphStats\) graphStats\.textContent = window\.t\('app\.graph_stats', lastGraphStats\);/.test(
-    APP_JS,
-  ),
+  'bộ chữ về thì vẽ lại bộ số đã giữ',
+  /addEventListener\('naota:i18n', showGraphStats\);/.test(APP_JS) &&
+    /function showGraphStats\(\) \{\s*if \(!lastGraphStats\) return;/.test(APP_JS),
 );
 check(
   'tải đồ thị hỏng thì bỏ cặp số đã giữ, để dòng báo lỗi không bị ghi đè',

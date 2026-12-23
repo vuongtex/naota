@@ -46,7 +46,25 @@
 		}
 		return names;
 	}
-	const api = { moveItem: moveItem, orderFromOptions: orderFromOptions };
+	// The server stops counting a brain at this many notes (DEFAULT_MAX_NOTES in server/note_scan.py), so a map with
+	// fewer dots shows the whole brain.
+	const COUNT_CEILING = 2000;
+	// What the picker keeps when the map on screen reports its dots and links. `listed` is the brain list's own count;
+	// more notes there than dots means some were left out. `ask` is true when only the server can tell.
+	function countsFromMap(known, map, listed, now) {
+		const full = map.nodes >= COUNT_CEILING;
+		const capped = full && (!!(known && known.capped) || parseInt(listed, 10) > map.nodes);
+		return {
+			entry: { nodes: map.nodes, links: map.links || 0, capped: capped, at: now },
+			ask: full && !capped,
+		};
+	}
+	const api = {
+		moveItem: moveItem,
+		orderFromOptions: orderFromOptions,
+		countsFromMap: countsFromMap,
+		COUNT_CEILING: COUNT_CEILING,
+	};
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	if (!root || typeof document === 'undefined') return;
 	root.NaotaBrainPicker = api;
@@ -121,8 +139,10 @@
 	const fileCountText = (n) => (n ? t('bpick.notes', { n: n }, '{n} nodes') : '');
 
 	// ---- node and link counts, as the graph shows them ----
-	// Fetched only when the panel opens, one brain per request, never at page load, and kept COUNTS_TTL_MS. Until a
-	// brain's answer arrives its row shows the file count the brain list already has.
+	// The brain on the map takes the map's own numbers as soon as they are drawn, so the button and the map agree.
+	// The others are fetched only when the panel opens, one brain per request, and kept COUNTS_TTL_MS; until a brain's
+	// answer arrives its row shows the note count the brain list already has. Page load asks for nothing, except for a
+	// map that reached the server's ceiling: only the server knows whether notes were left out ("2000+").
 	const COUNTS_TTL_MS = 60000;
 	const counts = {}; // value -> {nodes, links, capped, at}
 	const inFlight = {};
@@ -134,9 +154,9 @@
 			: 'source=' + encodeURIComponent(text);
 		return '/graph/counts?' + query;
 	}
-	function requestCounts(value) {
+	function requestCounts(value, always) {
 		const known = counts[value];
-		const fresh = known && Date.now() - known.at < COUNTS_TTL_MS;
+		const fresh = !always && known && Date.now() - known.at < COUNTS_TTL_MS;
 		if (inFlight[value] || fresh || !root.fetch) return;
 		inFlight[value] = true;
 		root
@@ -144,19 +164,40 @@
 			.then((resp) => (resp.ok ? resp.json() : null))
 			.then((body) => {
 				if (!body || typeof body.nodes !== 'number') return;
+				const capped = !!body.capped;
+				// A capped count is a floor, and the open map may already hold a few dots more.
+				const shown = capped && onMap && onMap.value === value ? onMap : { nodes: 0, links: 0 };
 				counts[value] = {
-					nodes: body.nodes,
-					links: body.links || 0,
-					capped: !!body.capped,
+					nodes: Math.max(body.nodes, shown.nodes),
+					links: Math.max(body.links || 0, shown.links),
+					capped: capped,
 					at: Date.now(),
 				};
 				drawButton();
 				if (panel.open && !panel.reorder) drawList();
+				tellMap(value, capped);
 			})
 			.catch(() => {}) // the row simply keeps its file count
 			.then(() => {
 				delete inFlight[value];
 			});
+	}
+	const DEFAULT_VALUE = 'brain'; // the <option> of whichever brain is the default
+	let onMap = null; // {value, nodes, links} of the map drawn last
+	function tellMap(value, capped) {
+		const detail = { value: value, capped: capped };
+		root.dispatchEvent(new CustomEvent('naota:brain-counts', { detail: detail }));
+	}
+	function takeMapCounts(map) {
+		if (!map || !map.value) return;
+		onMap = map;
+		const listed = (findBrain(map.value) || {}).notes;
+		const { entry, ask } = countsFromMap(counts[map.value], map, listed, Date.now());
+		counts[map.value] = entry;
+		// A form being filled in is left alone: only the button follows.
+		drawButton();
+		if (ask) requestCounts(map.value, true);
+		else tellMap(map.value, entry.capped);
 	}
 	const nodeCount = (c) => c.nodes + (c.capped ? '+' : '');
 	function rowCountText(brain) {
@@ -209,6 +250,8 @@
 	}
 	drawButton();
 	select.addEventListener('change', drawButton);
+	root.addEventListener('naota:map-counts', (e) => takeMapCounts(e.detail));
+	takeMapCounts(root.NaotaMapCounts); // the map was drawn before this file ran
 	// Some code assigns select.value without firing "change" (restoring the saved brain, opening a chat on another
 	// brain). Wrapping this element's own value setter makes the button follow every change.
 	try {
@@ -899,9 +942,13 @@
 		if (act === 'make-default') {
 			const target = findBrain(form.value);
 			const newName = target ? target.label : '';
-			run(api && api.setDefault && api.setDefault(form.value), (r) =>
-				t('bpick.default_done', { name: r.label || newName }, '{name} is now the default brain.'),
-			);
+			run(api && api.setDefault && api.setDefault(form.value), (r) => {
+				// The default entry now stands for another folder: its old counts are not its own.
+				delete counts[DEFAULT_VALUE];
+				if (onMap && onMap.value === DEFAULT_VALUE) onMap = null;
+				drawButton();
+				return t('bpick.default_done', { name: r.label || newName }, '{name} is now the default brain.');
+			});
 		}
 		if (act === 'really') {
 			const target = findBrain(form.value);

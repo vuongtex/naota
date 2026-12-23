@@ -1709,7 +1709,7 @@ brains_routes.register(app, brains_routes.BrainsDeps(
     brain_memory_dir=lambda brain: _brain_memory_dir(brain),
     rebuild_index=lambda brain: rebuild_naota_index(brain),
     paths_changed=lambda: _brain_paths_changed(),
-    count_md=lambda path, cap: _count_md(path, cap),
+    count_md=lambda path, cap: _count_md(path, cap, by_name=True),  # the same number as the brain map
     note_cap=lambda: _BRAINS_MD_CAP,
     brain_error=lambda vi, en, status: _brain_error(vi, en, status),
     store=_late("get_store"),
