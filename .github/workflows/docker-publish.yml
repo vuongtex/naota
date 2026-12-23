@@ -54,7 +54,15 @@ jobs:
       - name: Chỉ xuất bản khi có số bản mới
         run: |
           [ -n "$APP_VERSION" ] || { echo "File VERSION rỗng, không xác định được số bản." >&2; exit 1; }
-          if docker buildx imagetools inspect "$IMAGE:$APP_VERSION" > /dev/null 2>&1; then
+          # Chỉ câu trả lời "không có tag này" mới là bản mới. Kho ảnh trục trặc, hết giờ hay từ chối
+          # mà coi là "chưa có" thì sẽ ghi đè một bản đã phát hành, nên các ca đó dừng với lỗi.
+          tra_loi=0
+          loi="$(docker buildx imagetools inspect "$IMAGE:$APP_VERSION" 2>&1 > /dev/null)" || tra_loi=$?
+          if [ "$tra_loi" -ne 0 ] && ! grep -qiE 'not found|manifest unknown|no such manifest' <<< "$loi"; then
+            echo "Chưa hỏi được GHCR về bản $APP_VERSION nên không xuất bản gì: $loi" >&2
+            exit 1
+          fi
+          if [ "$tra_loi" -eq 0 ]; then
             phat_hanh=false
             ghi_chu="Bản $APP_VERSION đã nằm trên GHCR: giữ nguyên ảnh cũ, máy khách không bị đổi gì."
           else
