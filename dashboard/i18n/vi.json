@@ -529,7 +529,7 @@
   "auth.code_ph": "Mã 6 số hoặc mã khôi phục",
   "auth.code_hint": "Gõ dãy số app Authenticator đang hiện. Mất điện thoại thì gõ một mã khôi phục đã cất từ lúc bật.",
   "auth.reset_server": "Dùng Docker hay Hostinger? Vào Environment, ghi mật khẩu mới ở NAOTA_ADMIN_PASSWORD, nhấn Redeploy. Lớp bảo vệ 2FA giữ nguyên.",
-  "auth.submit": "Vào",
+  "auth.submit": "Đăng nhập",
   "auth.show_pw": "Hiện/ẩn mật khẩu",
   "auth.forgot": "Quên mật khẩu?",
   "auth.remember": "Giữ đăng nhập trên máy này",

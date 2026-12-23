@@ -144,7 +144,7 @@ Lưu ý: đây là kênh thử nghiệm (chạy nền Codex). Cần ổn định
    - Linux, macOS: `curl -fsSL https://x.ai/cli/install.sh | bash`
    - Trên Windows, mở PowerShell rồi chạy `irm https://x.ai/cli/install.ps1 | iex`
    - Bản Docker: **bỏ qua bước này**, Naota tự cài lúc khởi động. Đang cài thì thẻ hiện "Bạn đợi khoảng một phút cho ... cài xong trên máy chủ, rồi nhấn Kiểm lại."; chừng một phút sau bấm **Kiểm lại**.
-2. Vào **Chọn Models**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ **xAI Grok Build CLI**, bấm **Vào**. Thẻ hiện một link và một mã. Mở link trên máy bạn (điện thoại cũng được), gõ mã, xác nhận. Thẻ tự đổi sang **● Đã đăng nhập**, không phải bấm thêm gì.
+2. Vào **Chọn Models**, bấm **Thêm nhà cung cấp khác** ở cuối trang, tìm thẻ **xAI Grok Build CLI**, bấm **Đăng nhập**. Thẻ hiện một link và một mã. Mở link trên máy bạn (điện thoại cũng được), gõ mã, xác nhận. Thẻ tự đổi sang **● Đã đăng nhập**, không phải bấm thêm gì.
 3. Thẻ vừa đăng nhập vào cuối **Thứ tự dùng**. Kéo nó lên đầu (hoặc bấm **⇅ Đảo**) cho nó thành MAIN, rồi chọn model bằng chip model trên thẻ.
 
 **Cần gói gì:** Grok Build đi kèm **SuperGrok** hoặc **X Premium+**. Chỉ có API key `XAI_API_KEY` thì CLI vẫn chạy về mặt kỹ thuật, nhưng quyền dùng Grok Build gắn vào GÓI chứ không gắn vào key. Thẻ báo *"Tài khoản đăng nhập không có quyền dùng Grok Build"* tức là chuyện gói, không phải cấu hình sai. Bấm **Kiểm lại** là biết chắc: nút này chạy thử một lượt chat thật chứ không chỉ xem file.

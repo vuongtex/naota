@@ -559,7 +559,7 @@ def auth_status(home=None) -> dict:
         )
     return _signed_out(
         localefmt.chu(
-            'Đã cài Grok CLI nhưng chưa đăng nhập. Bấm "Vào" ngay trên thẻ này.',
+            'Đã cài Grok CLI nhưng chưa đăng nhập. Bấm "Đăng nhập" ngay trên thẻ này.',
             'Grok CLI is installed but not signed in. Click "Log in" on this card.',
         )
     )
@@ -1031,7 +1031,7 @@ def _looks_signed_out(message: str) -> bool:
 
 def signed_out_text() -> str:
     return localefmt.chu(
-        'Grok CLI chưa đăng nhập. Mở trang Chọn Models bấm "Vào", '
+        'Grok CLI chưa đăng nhập. Mở trang Chọn Models bấm "Đăng nhập", '
         'hoặc chạy `grok login --device-auth` trong terminal.',
         'Grok CLI is not signed in. Open the Models page and click "Log in", '
         'or run `grok login --device-auth` in a terminal.',
@@ -1683,7 +1683,7 @@ def _quick_check_error(done) -> str:
     lowered = said.lower()
     if _looks_signed_out(said):
         said = localefmt.chu(
-            'Chưa đăng nhập. Bấm "Vào" trên thẻ này, hoặc chạy `grok login --device-auth`.',
+            'Chưa đăng nhập. Bấm "Đăng nhập" trên thẻ này, hoặc chạy `grok login --device-auth`.',
             'Not signed in. Click "Log in" on this card, or run `grok login --device-auth`.',
         )
     elif any(s in lowered for s in ('subscription', 'not eligible', 'forbidden')):

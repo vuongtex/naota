@@ -447,7 +447,7 @@ check('dò không ra thì nói thẳng và đưa lệnh tự tìm', 'ol.dk_khong
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check(
     'câu hướng dẫn nói là đã điền sẵn, không bắt người dùng tự tìm địa chỉ',
-    'điền sẵn' in vi_strings.get('ol.dk_b4', ''),
+    'đã ghi địa chỉ' in vi_strings.get('ol.dk_b4', ''),
     vi_strings.get('ol.dk_b4'),
 )
 check(
@@ -571,8 +571,8 @@ check(
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 en_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'en.json').read_text(encoding='utf-8'))
 check(
-    'tab gọi là Model trên máy',
-    vi_strings.get('models.tab_local') == 'Model trên máy',
+    'tab gọi là Local Model',
+    vi_strings.get('models.tab_local') == 'Local Model',
     vi_strings.get('models.tab_local'),
 )
 check(
