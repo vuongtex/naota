@@ -447,7 +447,22 @@ mỗi 1 tiếng 30 phút | 90
 mỗi tháng | 43200
 hàng ngày | 1440
 mỗi 3 ngày | 4320
-mỗi ngày 2 giờ một lần | 120
+mỗi ngày 2 giờ một lần | rewrite
+mỗi ngày 2 tiếng một lần | 120
+mỗi ngày 30 phút một lần | 30
+mỗi ngày 8h một lần | rewrite
+mỗi ngày 20h một lần | rewrite
+hàng ngày 8 giờ 1 lần | rewrite
+cứ 20h | rewrite
+cứ 8h | rewrite
+cứ 2h một lần | 120
+mỗi 20h | 1200
+mỗi 24h | 1440
+mỗi 1 ngày bắt đầu lúc 7h sáng | rewrite
+mỗi 7 ngày bắt đầu lúc 7h sáng | rewrite
+mỗi 1 ngày bắt đầu từ bây giờ | 1440
+mỗi thứ hai 0h kém 5 | ask
+ngày 1 hàng tháng 0h kém 5 | ask
 mỗi hai tiếng | 120
 mỗi mười lăm phút | 15
 mỗi 2 tiếng báo doanh thu tháng này | rewrite
@@ -610,8 +625,18 @@ for args, words in (
     answer = tool(**args)
     check(f"{args['op']} with {args['schedule']!r} is refused with what to do", answer.startswith('ERROR') and words in answer, answer)
 check('nothing reached the store', sent == [], sent)
+answer = tool(op='update', id='quet', schedule='0 8 * * 1-6')
+check('a cron line for a loop: told to make a new job and drop this one', answer.startswith('ERROR') and 'op=create' in answer and 'op=cancel' in answer, answer)
 files = [path.name for path in (Path(vault) / 'Naota' / 'loops').glob('*.md')]
 check('and no loop file was made or changed', files == ['quet.md'] and 'interval_min: 180' in loop_text('quet.md'), files)
+
+answer = tool(op='update', id='quet', schedule='mỗi 5 tiếng bắt đầu từ bây giờ')
+check('from now on drops nothing, so nothing is said', 'interval_min: 300' in loop_text('quet.md') and 'giờ bắt đầu' not in answer, answer)
+answer = tool(op='update', id='quet', schedule='mỗi 4 tiếng bắt đầu lúc 7 giờ sáng')
+check('changing a loop says the starting hour is not kept', 'interval_min: 240' in loop_text('quet.md') and 'giờ bắt đầu không giữ được' in answer, answer)
+(Path(vault) / 'Naota' / 'scripts').mkdir(parents=True, exist_ok=True)
+answer = tool(op='create', name='C', script='c.py', schedule='mỗi 3 tiếng bắt đầu lúc 7 giờ sáng')
+check('a script job says it too', 'giờ bắt đầu không giữ được' in answer, answer)
 
 print('\n' + (f'FAILED {len(failed)}: ' + ', '.join(failed[:20]) if failed else 'All checks passed.'))
 sys.exit(1 if failed else 0)

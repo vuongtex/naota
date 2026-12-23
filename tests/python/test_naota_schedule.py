@@ -281,8 +281,8 @@ for said, cron in (
         sched._route_kind(said, False) == 'reminder' and sched._reminder_time_payload(said) == {'cron': cron},
     )
 check(
-    "'mỗi ngày 2 giờ một lần' is still every two hours",
-    sched._route_kind('mỗi ngày 2 giờ một lần', False) == 'loop' and sched._interval_min('mỗi ngày 2 giờ một lần') == 120,
+    "'mỗi ngày 2 giờ một lần' may be two o'clock or every two hours: sent back, never guessed",
+    sched._schedule_problem('mỗi ngày 2 giờ một lần').startswith('ERROR') and sched._interval_min('mỗi ngày 2 tiếng một lần') == 120,
 )
 check("'mỗi 2 tiếng' names no part of the day, so it stays a loop", sched._route_kind('mỗi 2 tiếng', False) == 'loop')
 check(

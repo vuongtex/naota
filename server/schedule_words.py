@@ -46,6 +46,7 @@ def _plain(text: str) -> str:
     said = unicodedata.normalize('NFC', str(text or '')).lower().strip().rstrip('.!')
     # Without its marks "tới" (until) would read as "tối" (evening), "mới" as "mỗi", "cũ" as "cứ".
     said = re.sub(r'\b(tới|mới|cũ)\b', r'<\1>', said)
+    said = said.replace('bây giờ', 'now')  # flat it would read "bảy giờ", seven o'clock
     flat = unicodedata.normalize('NFD', said.replace('đ', 'd'))
     flat = ''.join(ch for ch in flat if not unicodedata.combining(ch))
     flat = re.sub(r'\s*,\s+', ' , ', flat)
@@ -77,7 +78,7 @@ _UNIT_MINUTES = {
 _UNIT = '|'.join(sorted(_UNIT_MINUTES, key=len, reverse=True))
 _AMOUNT = rf'(?P<n>\d+(?:[.,]\d+)?) ?(?P<unit>{_UNIT})(?: (?P<half>ruoi)|(?: ?(?P<rest>\d{{1,2}}) ?(?:phut|p)|(?<=\dh)(?P<rest2>\d{{2}})))?'
 _ONCE = r'(?: 1 lan| moi lan)?'
-_START = rf'(?: ,)? bat dau(?: tu| luc| vao)* (?P<start>bay gio|{_CLOCK})'
+_START = rf'(?: ,)? bat dau(?: tu| luc| vao)* (?P<start>now|{_CLOCK})'
 
 # Each form is matched against the whole sentence.
 _FORMS = {
@@ -100,9 +101,10 @@ _FORMS = {
     'monthly': (rf'{_MONTHLY} {_CLOCK}', rf'{_CLOCK} {_MONTHLY}'),
     'every': (
         rf'(?P<n>\d+(?:[.,]\d+)?) ?(?P<unit>{_UNIT})',
-        rf'(?:moi |cu |cach ){_AMOUNT}{_ONCE}',
+        rf'(?:moi |cu(?! \d+ ?(?:h|gio)$) |cach ){_AMOUNT}{_ONCE}',
         rf'{_AMOUNT} (?:1|moi) lan',
-        rf'(?:moi|hang) ngay {_AMOUNT} 1 lan',
+        # Not with "8h" or "8 gio": that is once a day at eight, not every eight hours.
+        rf'(?:moi|hang) ngay (?=\S+ ?(?:phut|p|tieng)\b){_AMOUNT} 1 lan',
         rf'(?:moi|hang|tung) (?P<unit>phut|gio|tieng|ngay|tuan|thang){_ONCE}',
         rf'(?:moi |cu )?(?P<nua>nua) (?:tieng|gio){_ONCE}',
         # A loop has no hour to start from: it runs every N from the moment the owner turns it on.
@@ -185,6 +187,7 @@ def _time_of(found) -> tuple:
     if _group(found, 'half'):
         minute = 30
     if less:
+        late = late or hour == 0  # back into the evening before: another day for a weekday
         hour, minute = (hour - 1) % 24, 60 - less
     return minute, hour, late
 
@@ -227,7 +230,10 @@ def _reading(form: str, found) -> Reading:
     if form == 'no hour':
         raise _AskOwner('lúc mấy giờ')
     if form == 'every':
-        return Reading(EVERY, minutes=_minutes_of(found), start_dropped=_group(found, 'start') not in ('', 'bay gio'))
+        minutes, starts = _minutes_of(found), _group(found, 'start') not in ('', 'now')
+        if starts and minutes >= 1440:
+            raise _NotAForm  # whole days at an hour: a cron line keeps that hour, a loop would not
+        return Reading(EVERY, minutes=minutes, start_dropped=starts)
     minute, hour, late = _time_of(found)
     if form == 'daily':
         return Reading(CRON, cron=f'{minute} {hour} * * *')

@@ -170,6 +170,14 @@ def _so_phut_chu_ky(schedule: str) -> float | None:
     return reading.minutes if reading is not None and reading.kind == schedule_words.EVERY else None
 
 
+def _start_note(schedule: str) -> str:
+    """Dặn model nói thật khi câu có giờ bắt đầu, vì việc lặp theo khoảng cách không giữ giờ đó."""
+    reading = _read(schedule)
+    if reading is None or not reading.start_dropped:
+        return ""
+    return " Nói rõ: giờ bắt đầu không giữ được, việc đếm từ lúc bật."
+
+
 def _interval_min(schedule: str) -> int | None:
     """Số phút giữa hai vòng của một loop, sàn 5 phút như bộ chạy (self_improve).
 
@@ -332,7 +340,6 @@ def _create_loop_file(
         )
     mode = _muc_hop_le(mode)
     every = _interval_min(schedule)
-    no_start = every is not None and _read(schedule).start_dropped
     if every is None:
         return (
             f"ERROR: không rõ chu kỳ '{schedule}' - nói rõ số + đơn vị (vd '120m', '2 tiếng', "
@@ -367,7 +374,7 @@ def _create_loop_file(
         f"Đã tạo việc lặp '{title}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
         f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào tab "
         "Việc trong dashboard bấm Bật thì nó mới chạy."
-    ) + (" Nói rõ: giờ bắt đầu không giữ được, việc đếm từ lúc bật." if no_start else "") + note
+    ) + _start_note(schedule) + note
 
 
 def _loop_summary(fp: Path) -> dict | None:
@@ -443,6 +450,14 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
     new_schedule = fields.get("schedule")
     if new_schedule:
         every = _interval_min(str(new_schedule))
+        reading = _read(str(new_schedule))
+        fixed_hour = reading is not None and reading.kind == schedule_words.CRON
+        if every is None and (fixed_hour or _is_cron(str(new_schedule))):
+            return (
+                f"ERROR: việc lặp '{slug}' chỉ chạy theo khoảng cách, không nhận giờ cố định "
+                f"'{new_schedule}'. Chưa sửa gì. Muốn chạy theo giờ đó thì gọi op=create việc mới "
+                "với cùng lời dặn, tạo xong mới op=cancel việc này."
+            )
         if every is None:
             return (
                 f"ERROR: không rõ chu kỳ '{new_schedule}' - nói rõ số + đơn vị (vd '120m', "
@@ -472,7 +487,9 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
         return _failed("ghi file loop lỗi", e)
     return (
         f"Đã sửa việc lặp '{meta.get('name') or slug}' (mỗi {meta.get('interval_min')} phút). "
-        "Trạng thái bật/tắt giữ nguyên." + _agent_note(agent)
+        "Trạng thái bật/tắt giữ nguyên."
+        + _start_note(str(new_schedule or ""))
+        + _agent_note(agent)
     )
 
 
@@ -791,7 +808,7 @@ async def _create_script_job(vault_root, args, name, script, schedule) -> str:
     reply = await _post_reminder(payload, brain_name=brain)
     if not str(reply or "").startswith("ERROR"):
         reply += _origin_note(reply, "" if given_chat else turn_chat, "")
-        reply += _agent_note(assistant, "script")
+        reply += _agent_note(assistant, "script") + _start_note(schedule)
     return reply
 
 
