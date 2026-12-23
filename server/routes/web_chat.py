@@ -589,7 +589,7 @@ async def _turn_lane_grok(t):
     if not grok.is_available():
         t.answer = ("⚠ Chưa cài Grok Build CLI trên máy này. Cài một lần:\n\n"
                     f"`{grok_cli.lenh_cai()}`\n\n"
-                    "Rồi bấm \"Vào\" ở thẻ Grok trên trang Chọn Models (chạy "
+                    "Rồi bấm \"Đăng nhập\" ở thẻ Grok trên trang Chọn Models (chạy "
                     "trên VPS cũng được, nó in ra một link và một mã).")
         await t.respond("grok-cli", model or "")
         return

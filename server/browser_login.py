@@ -406,7 +406,7 @@ async def open_signed_in(url: str, login: str = '') -> dict:
     gives ok False with error, plus login and signed_out when they apply."""
     store = login_vault.current()
     if store is None:
-        return _failure(_say('Trang Cookies chưa sẵn sàng', 'The Cookies page is not ready'))
+        return _failure(_say('Trang Phiên đăng nhập chưa sẵn sàng', 'The Saved logins page is not ready'))
     address = str(url or '').strip()
     if not address.lower().startswith(('http://', 'https://')):
         return _failure(

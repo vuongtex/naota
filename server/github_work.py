@@ -1963,7 +1963,7 @@ async def cross_review(
     )
     choice = _tr(
         'Naota chưa merge. Bấm biểu tượng GitHub của cuộc trò chuyện, chọn **Sửa các lỗi này** hoặc'
-        ' **Bỏ qua, merge**, hay nhắn ngay tại đây.',
+        ' **Bỏ duyệt, gộp luôn**, hay nhắn ngay tại đây.',
         "Naota has not merged. Open the chat's GitHub icon and pick **Fix them** or **Skip and"
         ' merge**, or reply right here.',
     )

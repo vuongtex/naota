@@ -566,11 +566,11 @@ _OLLAMA_CLOUD_DOWN = (
     "still valid.",
 )
 _OLLAMA_LOCAL_UNSET = (
-    "Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Local Model để kết nối.",
+    "Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Model trên máy để kết nối.",
     "No Ollama address set - go to the Models page, Local Model tab, to connect.",
 )
 _OLLAMA_LOCAL_DOWN = (
-    "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Chọn Models, tab Local Model để xem lỗi "
+    "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Chọn Models, tab Model trên máy để xem lỗi "
     "cụ thể.",
     "Could not reach Ollama at the saved address. Open the Models page, Local Model tab, "
     "to see the exact error.",

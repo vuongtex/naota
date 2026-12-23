@@ -570,12 +570,12 @@ class FeedbackProjector:
             # (switched off, or sent before it was switched back on) instead of repeating it.
             if not switched_on:
                 why = _localized(
-                    'Cộng hưởng của trợ lý đang tắt', "The assistant's Resonance is off"
+                    'Auto của trợ lý đang tắt', "The assistant's Auto is off"
                 )
             else:
                 why = _localized(
-                    'Phản hồi có trước lúc bật lại Cộng hưởng',
-                    'Sent before Resonance was turned back on',
+                    'Phản hồi có trước lúc bật lại Auto',
+                    'Sent before Auto was turned back on',
                 )
             self._set_status(kind, log_row, log_row['id'], 'stored_only', why)
             return {'route': 'stored_only', 'source_ref': src, 'agent_key': agent_key}

@@ -582,7 +582,7 @@ _TEXTS = {
     'totp_already_on': ('2FA đang bật rồi - tắt trước nếu muốn đổi.',
                         '2FA is already on - turn it off first to change it.'),
     'enrol_expired': ('Phiên bật 2FA đã hết hạn - bấm Bật xác thực 2 lớp lần nữa.',
-                      'The 2FA setup session expired - click Turn on two-factor again.'),
+                      'The 2FA setup session expired - click Turn on two-step sign-in again.'),
     'enrol_bad_code': ('Mã không đúng. Kiểm tra giờ trên điện thoại rồi nhập mã đang hiện.',
                        'Wrong code. Check the time on your phone, then enter the code it shows now.'),
     'totp_not_on': ('2FA chưa bật.', '2FA is not on.'),

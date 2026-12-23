@@ -513,7 +513,7 @@ def _cli_availability(provider: str) -> tuple[bool, str]:
 _ADDRESS_CHECKS = {
     'ollama-local': (
         'ollama_local_endpoint',
-        'Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Local Model.',
+        'Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Model trên máy.',
     ),
     'openai-compat': (
         'openai_compat_base',

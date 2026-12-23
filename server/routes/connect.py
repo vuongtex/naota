@@ -234,8 +234,8 @@ def _local_browser_blocker(request: Request):
             'redirects back to localhost:8000), but you are opening Naota through a public domain, '
             'so the Google sign-in will break halfway with a connection error. On a VPS, use the '
             'separate Calendar and Gmail cards (those two sign in right inside the dashboard). If '
-            'the machine running Naota has a screen and you will click Allow there, click Connect '
-            'again.')}
+            'the machine running Naota has a screen and you will click Allow there, click "I '
+            'know, connect anyway".')}
     if not _DEPS.runs_in_docker():
         return None
     # From inside a container the host's port mapping is invisible, so the one-time step
@@ -248,7 +248,8 @@ def _local_browser_blocker(request: Request):
         'Naota is running in Docker. After you click Allow, Google sends the browser back to '
         'localhost:8000 on your computer, so the container must publish port 8000 (to this '
         'computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml '
-        '-f docker-compose.google.yml up -d. If you already did, click Connect again.')}
+        '-f docker-compose.google.yml up -d. If you already did, click '
+        '"I know, connect anyway".')}
 
 
 @app.post('/connect/add')
