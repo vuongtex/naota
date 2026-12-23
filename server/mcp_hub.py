@@ -1616,6 +1616,10 @@ class _BuiltinKit:
             )
         except ValueError:
             return None, self._outside_write_error(params.get('path'))
+        secret_hit = secret_guard.check_text(str(path))
+        if secret_hit:
+            secret_guard.note_blocked(tool_name, secret_hit, str(params.get('path') or ''))
+            return None, secret_guard.refusal(secret_hit)
         refusal = self._memory_refusal(path) or _ghi_vung_bao_ve(
             path, self.vault_root, self.workspace_root, self.mode, self.for_bot
         )
@@ -1677,6 +1681,7 @@ class _BuiltinKit:
             bool(params.get('replace_all')),
             owner_sid,
             str(params.get('path') or path.name),
+            secret_guard.holds_secrets(path),
         )
         if self.tracked(path) and not report.startswith('ERROR'):
             await asyncio.to_thread(self.touched, path)
@@ -1697,6 +1702,10 @@ class _BuiltinKit:
             else:
                 where = ' (bộ não đang làm việc).'
             return f"ERROR: '{requested}' nằm ngoài nơi tool này được phép tìm" + where
+        secret_hit = secret_guard.check_text(str(target)) if target.is_file() else ''
+        if secret_hit:
+            secret_guard.note_blocked('naota_search_files', secret_hit, requested)
+            return secret_guard.refusal(secret_hit)
         display_root = self.root_of(target)
         if not display_root:
             display_root = str(self.vault_root) if self.vault_root else str(target)
@@ -1710,6 +1719,7 @@ class _BuiltinKit:
             params.get('offset') or 0,
             params.get('context') or 0,
             Path(display_root),
+            giau=secret_guard.holds_secrets,
         )
 
     # -- skills --

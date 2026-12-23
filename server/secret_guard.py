@@ -107,6 +107,23 @@ def check_tool(tool_name: str, tool_input) -> str:
     return check_text(' '.join(piece for piece in pieces if piece))
 
 
+# Env files that only show which names to fill in; everything else called `.env...` holds values.
+_ENV_SAMPLES = frozenset({'example', 'sample', 'template', 'dist', 'defaults'})
+
+
+def is_env_file(path) -> bool:
+    """A `.env` file with real values in it (`.env`, `.env.local`, `prod.env`), not a sample."""
+    name = str(path).replace('\\', '/').rsplit('/', 1)[-1].lower()
+    parts = name.split('.')
+    return 'env' in parts[1:] and parts[-1] not in _ENV_SAMPLES
+
+
+def holds_secrets(path) -> bool:
+    """A file whose lines must not turn up in search results or in the report of an edit: one of
+    Naota's own secret files, or an env file."""
+    return is_env_file(path) or bool(check_text(str(path)))
+
+
 def refusal(hit: str) -> str:
     """The text the model gets back for a refused call, in Vietnamese like Naota's other tool
     messages."""
