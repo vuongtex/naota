@@ -86,11 +86,17 @@ class Ship:
 
     # ---- one repository after a turn (its lock is held)
 
+    def _begin_job(self, sid, name, fresh, cells, fields):
+        """Ledger step. A new job starts without any cell of the last one, also one written a moment ago."""
+        with self.store.together():
+            now = self.store.row(sid, name) if fresh else None
+            return self.store.begin(sid, name, gate={**dict.fromkeys(now["gate"] if now else {}), **cells}, **fields)
+
     async def ship(self, sid, brain, repo, task, auto, info):
-        name, tree, base, store = repo["full_name"], repo["worktree"], repo["base_branch"], self.store
+        name, tree, base = repo["full_name"], repo["worktree"], repo["base_branch"]
         if not tree:
             return
-        row = store.row(sid, name)
+        row = await self.ledger(self.store.row, sid, name)
         gate = row["gate"] if row else {}
         made = gate.get("made") if isinstance(gate.get("made"), dict) else {}
         state = await self._run(self._state, tree, base, made)
@@ -114,8 +120,8 @@ class Ship:
                           pr_node_id="", ci="none", integ="no_pr", merged_sha="", post_merge="", pushed_at=0,
                           rerun_used=0, merge_block=[], checks_summary=[], fix_rounds=0)
             past = [*(gate.get("past") or []), *([row["branch"]] if merged else [])]
-            cells = {**dict.fromkeys(gate), "made": made or None, "past": past or None, "task": task[:TASK_CHARS]}
-        row = store.begin(sid, name, gate=cells, **fields)
+            cells = {"made": made or None, "past": past or None, "task": task[:TASK_CHARS]}
+        row = await self.ledger(self._begin_job, sid, name, fresh, cells, fields)
         if not row:
             return
         gate = row["gate"]
@@ -128,8 +134,8 @@ class Ship:
         if old_head:
             await self._run(self._move_onto_base, tree, base, old_head)
             head = (await self._run(self.desk.git.plain, tree, ["rev-parse", "HEAD"])).out.strip()
-            store.save(sid, name, gate={"passed": head})
-        await self.deliver(store.row(sid, name), repo, head, report)
+            await self.ledger(self.store.save, sid, name, gate={"passed": head})
+        await self.deliver(await self.ledger(self.store.row, sid, name), repo, head, report)
 
     async def _nothing_new(self, row, state, auto):
         """Nothing to push. A fix turn that changed nothing must not leave the job looking busy."""
@@ -137,18 +143,18 @@ class Ship:
             return
         sid, name, gate = row["sid"], row["full_name"], row["gate"]
         if gate.get("ship_failed") and not state["ahead"] and not state["dirty"] and row["pr_number"]:
-            self.store.save(sid, name, gate={"ship_failed": None}, exec="done", stuck_reason="")     # got there another way
+            await self.ledger(self.store.save, sid, name, gate={"ship_failed": None}, exec="done", stuck_reason="")     # got there another way
         if not auto or row["exec"] != "running":
             return
         fix = gate.get("fix") if isinstance(gate.get("fix"), dict) else {}
         if fix.get("kind") == "review" or gate.get("review_open"):
-            self.store.save(sid, name, exec="done", gate={"fix": None})
+            await self.ledger(self.store.save, sid, name, exec="done", gate={"fix": None})
             await self.review_dismissed(sid, name)
             self.recheck(sid, name)
             return
         reason = self._pick("Lượt sửa xong mà mã không đổi gì. Xem trả lời ở trên rồi nhắn cách làm tiếp.",
                             "The fix turn changed no code. Read the answer above, then say how to go on.")
-        self.store.save(sid, name, exec="stuck", stuck_reason=reason, gate={"fix": None})
+        await self.ledger(self.store.save, sid, name, exec="stuck", stuck_reason=reason, gate={"fix": None})
         await self.notify(sid, f"**{name}**\n{reason}", False, f"notify:stuck:{sid}:{name}:same:{state['mark'][:12]}")
 
     async def _check_and_commit(self, row, repo, state):
@@ -163,7 +169,7 @@ class Ship:
         for _again in range(2):                  # someone may edit while the checks run: what was checked is what ships
             await self._run(self._have_base_files, tree, base)
             report = await self._run(self.checker.check, tree, f"origin/{base}", settings["checks"])
-            if not self.store.row(sid, name):
+            if not await self.ledger(self.store.row, sid, name):
                 return report, ""
             if not report["ok"]:
                 await self._local_red(row, state, report)
@@ -173,10 +179,10 @@ class Ship:
                 break
             state = await self._run(self._state, tree, base, made)
         else:
-            self.store.save(sid, name, exec="idle")          # still being edited: the next turn's end comes back here
+            await self.ledger(self.store.save, sid, name, exec="idle")          # still being edited: the next turn's end comes back here
             return report, ""
         if report["empty"]:
-            self.store.save(sid, name, exec="idle")
+            await self.ledger(self.store.save, sid, name, exec="idle")
             return report, ""
         extra = {p: self._file_mark(tree, p) for p in [
             p for _c, p in await self._run(self._changed_paths, tree) if p not in state["paths"]][:MADE_KEPT]}
@@ -190,7 +196,7 @@ class Ship:
         note = row["gate"].get("red_note")
         if isinstance(note, dict):
             await self._run(self._lesson_fixed, row, tree, note, head)
-        self.store.save(sid, name, merge_block=report["merge_block"], gate={
+        await self.ledger(self.store.save, sid, name, merge_block=report["merge_block"], gate={
             "passed": head, "red_mark": None, "red_note": None, "made": made or None, "diff_lines": report["diff_lines"],
             "too_big": report["too_big"], "skipped": report["skipped"],
             "report": {"checks": [{"name": c["name"], "status": c["status"]} for c in report["checks"]],
@@ -218,7 +224,7 @@ class Ship:
         failing = [c for c in report["checks"] if c["status"] == "fail"]
         what = listed(report["failed"]) or self._pick("khoá bí mật trong mã", "secrets in the code")
         line = self.mask(error_line(failing[0]["output"])) if failing else ""
-        self.store.save(sid, name, merge_block=report.get("merge_block") or [], gate={
+        await self.ledger(self.store.save, sid, name, merge_block=report.get("merge_block") or [], gate={
             "red_mark": state["mark"], "ship_failed": None,
             "red_note": {"what": what[:NAME_CHARS], "line": line[:TAIL_CHARS], "head": state["head"]} if not report.get("secrets") else None})
         parts = []
@@ -286,8 +292,10 @@ class Ship:
         return git(tree, ["rev-parse", "HEAD"]).out.strip()
 
     async def deliver(self, row, repo, head, report):
-        """Push a commit that passed, then make sure there is a pull request."""
-        sid, name, store = row["sid"], row["full_name"], self.store
+        """Push a commit that passed, then make sure there is a pull request. row None: the chat was deleted meanwhile."""
+        if not row:
+            return
+        sid, name = row["sid"], row["full_name"]
         try:
             head = await self._run(self._bring_in, row, repo, head)
             branch = await self._run(self._push, row, repo, head)
@@ -296,9 +304,10 @@ class Ship:
             job["pushes"] = (job.get("pushes") or 0) + (0 if again else 1)
             now = self._clock()
             if not again:
-                row = store.save(sid, name, branch=branch, head_sha=head, pushed_at=now, ci="pending", rerun_used=0,
-                                 checks_summary=[], gate={"job": job, "ci_since": now, "passed": head, "hub_tip": None,
-                                                          "reruns": None, "rerun_ids": None, "stuck_head": None})
+                row = await self.ledger(self.store.save, sid, name, branch=branch, head_sha=head, pushed_at=now, ci="pending",
+                                        rerun_used=0, checks_summary=[], sure=True, gate={
+                                            "job": job, "ci_since": now, "passed": head, "hub_tip": None, "reruns": None,
+                                            "rerun_ids": None, "stuck_head": None})
                 if not row:
                     return
             pull = await self._run(self._pull_for, row, repo)
@@ -310,9 +319,10 @@ class Ship:
             await self._push_failed(row, head, None, exc.message, kind, self._pick(
                 "Đã đẩy nhánh nhưng chưa mở được PR: ", "The branch is pushed, but no pull request yet: ") + exc.message)
             return
-        store.save(sid, name, pr_number=pull.get("number") or 0, pr_url=str(pull.get("html_url") or ""),
-                   pr_node_id=str(pull.get("node_id") or ""), exec="done", integ="pr_open", stuck_reason="",
-                   gate={"ship_failed": None})
+        if not await self.ledger(self.store.save, sid, name, pr_number=pull.get("number") or 0,
+                                 pr_url=str(pull.get("html_url") or ""), pr_node_id=str(pull.get("node_id") or ""),
+                                 exec="done", integ="pr_open", stuck_reason="", gate={"ship_failed": None}, sure=True):
+            return
         self._due[(sid, name.lower())] = 0
         text = report.get("text") or (self.checker.summary(report) if "secrets" in report else "")
         await self.notify(sid, self._pick("**{n}**\nĐã đẩy nhánh {b}, đang chờ CI.\nPR: {u}", "**{n}**\nPushed {b}, waiting for CI.\n"
@@ -346,24 +356,25 @@ class Ship:
         tries = (debt.get("tries") or 0) + 1 if isinstance(debt, dict) else 1
         now = self._clock()
         next_at = now + RETRY_AFTER[tries - 1] if tries <= len(RETRY_AFTER) else 0
-        self.store.save(sid, name, exec="stuck", stuck_reason=self.mask(reason), gate={
+        await self.ledger(self.store.save, sid, name, exec="stuck", stuck_reason=self.mask(reason), gate={
             "passed": head, "ship_failed": {"kind": kind, "tries": tries, "at": now, "next_at": next_at,
                                             "task": row["gate"].get("task") or row["title"]}})
         await self.notify(sid, f"**{name}**\n{reason}\n" + self._pick("Mã đã lưu trên máy, không mất.", "The code is committed "
                                                                   "here, nothing is lost."),
                           False, f"notify:shipfail:{sid}:{name}:{head}:{kind}")
 
-    async def _retry_push(self, row):
+    async def _retry_push(self, row, now=False):
         async with self._lock(row["sid"], row["full_name"]):
-            row = self.store.row(row["sid"], row["full_name"])
-            if not row or not row["gate"].get("ship_failed"):
-                return
+            row = await self.ledger(self.store.row, row["sid"], row["full_name"])
+            debt = row["gate"].get("ship_failed") if row else None
+            if not isinstance(debt, dict) or not (now or 0 < (debt.get("next_at") or 0) <= self._clock()):
+                return                                       # paid, or tried again, while this one waited
             repo = await self._repo_of(row)
             if repo:
                 await self.push_again(row, repo)
                 return
-            debt = dict(row["gate"]["ship_failed"], next_at=0)       # detached: nothing here to push any more
-            self.store.save(row["sid"], row["full_name"], gate={"ship_failed": debt})
+            await self.ledger(self.store.save, row["sid"], row["full_name"],       # detached: nothing here to push any more
+                              gate={"ship_failed": {**debt, "next_at": 0}})
 
     async def push_again(self, row, repo):
         """Only the commit that passed goes; whatever is being edited right now stays where it is."""

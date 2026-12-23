@@ -1,6 +1,8 @@
 {
  "ghi_chu": "Số giây mỗi file test chạy, gom các file cùng số giây vào một dòng, chậm nhất ở trên. Chỉ dùng để chia nhóm CI cho đều. Đo lại: python tests/run.py --py --jobs 4 --update-timings",
  "theo_giay": {
+  "363.0": ["test_github_ledger.py"],
+  "232.0": ["test_github_work.py"],
   "201.0": ["test_improvement_recipe_view_reference.py"],
   "116.0": ["test_improvement_recipe_composed.py"],
   "90.8": ["test_improvement_view_authority.py"],

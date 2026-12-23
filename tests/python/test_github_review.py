@@ -93,13 +93,13 @@ async def example():
     assert (engine, model, effort, files) == ("claude", "opus", "high", []) and "Đổi giá" in prompt and "+2" in prompt
     await follow(hub, 21, 2)
     assert row(hub)["integ"] == "ready" and len(hub.app.asked) == 1
-    assert hub.reviewer.gate(SID, W) == {"state": "held", "count": 2}
+    assert await hub.reviewer.gate(SID, W) == {"state": "held", "count": 2}
     await hub.reviewer.fix(SID, W)
     text = hub.app.turns[0]
     assert text.startswith("[Naota GitHub]") and "giá âm" in text and "khi giảm 100%" in text
     await refused(hub.reviewer.fix(SID, W))
     await edit(hub, "3\n", say=text)
-    assert hub.reviewer.gate(SID, "khac/kho") == {"state": "clear", "count": 0} and not hub.reviewer.open_findings(row(hub))
+    assert await hub.reviewer.gate(SID, "khac/kho") == {"state": "clear", "count": 0} and not hub.reviewer.open_findings(row(hub))
     await green(hub)
     await follow(hub, 1)
     assert told(hub, "không thấy lỗi") and row(hub)["integ"] == "merged" and hub.store.metrics(W)[0]["review_findings"] == 2

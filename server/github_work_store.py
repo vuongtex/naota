@@ -1,4 +1,5 @@
 """github_work.db: every job, the steps already done, the queue of next jobs, the numbers."""
+import contextlib
 import json
 import os
 import sqlite3
@@ -12,6 +13,7 @@ _TEXT = ("brain", "branch", "worktree", "base_branch", "head_sha", "pr_url", "pr
 _NUMBERS = ("pr_number", "fix_rounds", "rerun_used")
 _TIMES = ("pushed_at", "created_at", "updated_at")
 _JSON = {"merge_block": list, "checks_summary": list, "gate": dict}
+_MOVES = ("head_sha", "exec", "ci", "integ", "pr_number", "fix_rounds", "rerun_used")      # a job that moved on differs here
 ASKED = 500          # imposed: chats asked about at once, and rows of numbers
 _TABLES = """
 CREATE TABLE IF NOT EXISTS work (sid TEXT NOT NULL, full_name TEXT NOT NULL, PRIMARY KEY (sid, full_name));
@@ -26,7 +28,7 @@ CREATE TABLE IF NOT EXISTS metrics (id INTEGER PRIMARY KEY AUTOINCREMENT, sid TE
 
 
 class WorkStore:
-    """One connection, one lock: calls are short and come from many threads."""
+    """One connection, one lock. Every call may wait for the disk or for another process: never call it on the event loop."""
 
     def __init__(self, path, clock=time.time):
         self._path, self._clock, self._lock, self._db = path, clock, threading.RLock(), None
@@ -53,6 +55,23 @@ class WorkStore:
             if self._db is not None:
                 self._db.close()
                 self._db = None
+
+    @contextlib.contextmanager
+    def together(self):
+        """What is inside is written whole or not at all, and nobody reads or writes in between."""
+        with self._lock:
+            db = self._open()
+            if db.in_transaction:                # inside another one already
+                yield
+                return
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                db.execute("COMMIT")
+            except BaseException:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+                raise
 
     def _all(self, sql, args=()):
         with self._lock:
@@ -83,7 +102,7 @@ class WorkStore:
 
     def begin(self, sid, name, **fields):
         """The only place a job row is made, so a deleted chat stays deleted."""
-        with self._lock:
+        with self.together():
             if str(sid) in self._gone:
                 return None
             if not self.row(sid, name):
@@ -105,6 +124,14 @@ class WorkStore:
             self._do(f"UPDATE work SET {', '.join(k + '=?' for k in fields)} WHERE sid=? AND full_name=?",
                      (*values, row["sid"], row["full_name"]))
             return self.row(sid, name)
+
+    def save_if(self, seen, gate=None, **fields):
+        """save, unless the job moved on since `seen` was read: then None, and nothing is written."""
+        with self.together():
+            now = self.row(seen["sid"], seen["full_name"])
+            if not now or any(now[k] != seen[k] for k in _MOVES):
+                return None
+            return self.save(seen["sid"], seen["full_name"], gate, **fields)
 
     # steps already done
     def claim(self, key, result=""):
@@ -131,7 +158,7 @@ class WorkStore:
 
     # checks of a commit
     def keep_checks(self, name, sha, items):
-        with self._lock:
+        with self.together():
             now = self._clock()
             for item in items:
                 key = (name, sha, item["name"])
@@ -156,6 +183,9 @@ class WorkStore:
         return self._do("UPDATE queue SET state=?, started_at=? WHERE id=? AND sid=? AND state='waiting'",
                         (state, self._clock() if state == "started" else 0, item, str(sid))).rowcount == 1
 
+    def queue_back(self, sid, item):
+        self._do("UPDATE queue SET state='waiting', started_at=0 WHERE id=? AND sid=? AND state='started'", (item, str(sid)))
+
     def queue_last_started(self, sid):
         found = self._all("SELECT text FROM queue WHERE sid=? AND state='started' ORDER BY started_at DESC, id DESC LIMIT 1",
                           (str(sid),))
@@ -173,7 +203,7 @@ class WorkStore:
                          (name, name, ASKED))
 
     def forget(self, sid):
-        with self._lock:
+        with self.together():
             self._gone.add(str(sid))
             self._do("DELETE FROM work WHERE sid=?", (str(sid),))
             self._do("DELETE FROM queue WHERE sid=?", (str(sid),))

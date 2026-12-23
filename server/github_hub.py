@@ -40,19 +40,19 @@ class GitHubHub:
 
     def start(self):
         """Inside the running event loop, once."""
-        self.reviewer.recover()
-        return self.jobs.start()
+        return self.jobs.start(self.reviewer.recover)
 
     async def stop(self):
         await self.jobs.stop()
+        await self.reviewer.stop()
         self.api.close()
-        self.store.close()
+        await self.jobs.ledger(self.store.close)         # after everything still being written
 
     def brief(self, sid, brain):
         return build_brief(sid, brain, self.desk, self.checker.rules, self.store.rows, self.jobs.lessons, self.pick)
 
     def chat_deleted(self, brain, sid):
-        """Returns the working folders kept because they still hold work."""
+        """Returns the working folders kept because they still hold work. Slow: call it in a thread."""
         kept = self.desk.forget_session(brain, sid)
         self.jobs.forget(sid)
         return kept
