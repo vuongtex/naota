@@ -143,7 +143,7 @@
     <!-- ════ Thanh trên cùng: trái (logo, chọn bộ não), giữa (dòng trạng thái), phải (các nút) ════ -->
     <header class="man-tren">
       <!-- Chỉ điện thoại: nút mở ngăn điều hướng. -->
-      <button class="man-hinh-nut dieuh-bat-nut" id="dieuhBat" title="Menu" aria-label="Mở menu" data-i18n-title="top.menu" data-i18n-aria="top.menu_open">
+      <button class="man-hinh-nut dieuh-bat-nut" id="dieuhBat" title="Danh mục" aria-label="Mở menu" data-i18n-title="top.menu" data-i18n-aria="top.menu_open">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
       </button>
 
@@ -439,7 +439,7 @@
                   <div class="nhanh-nhac" id="giongElGiongTin" role="status"></div>
                 </div>
                 <div class="nhanh-truong">
-                  <label class="nhanh-nhan2" for="giongElMohinh" data-i18n="settings.vc_el_model">Model</label>
+                  <label class="nhanh-nhan2" for="giongElMohinh" data-i18n="settings.vc_el_model">Mô hình</label>
                   <select class="nhap-o" id="giongElMohinh"></select>
                 </div>
               </div>
@@ -448,7 +448,7 @@
                    Danh sách loa tự ẩn ở chỗ trình duyệt không chọn được loa (Safari, iPhone); nút thử vẫn còn. -->
               <div class="nhanh-truong giong-truong giong-dev">
                 <div class="giong-lblcol">
-                  <label class="nhanh-nhan2" for="giongMicChon2"><span data-i18n="settings.vc_dev_mic">Mic</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Đọc giải thích" title="Đọc giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
+                  <label class="nhanh-nhan2" for="giongMicChon2"><span data-i18n="settings.vc_dev_mic">Micro</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Đọc giải thích" title="Đọc giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
                   <div class="giong-duoi" id="giongDevNhac" data-i18n="settings.vc_dev_need_perm" hidden>Bấm Thử mic để thấy tên các micro</div>
                 </div>
                 <div class="chuthich-than" hidden data-i18n="settings.vc_dev_info">Naota gọi bằng mic và loa bạn chọn ở đây; trình duyệt khác không đổi theo. Thiết bị bị rút thì máy lấy loại mặc định thay vào. iPhone, Safari không hiện danh sách loa vì chúng tự chọn. Gọi Cơ bản mà nghe qua trình duyệt thì chỉ dùng mic mặc định.</div>
@@ -487,7 +487,7 @@
                     <select class="nhap-o" id="giongNao"></select>
                   </div>
                   <div class="nhanh-truong" id="giongNaoMohinhHang" hidden>
-                    <label class="nhanh-nhan2" for="giongNaoMohinh" data-i18n="settings.vc_brain_model">Model</label>
+                    <label class="nhanh-nhan2" for="giongNaoMohinh" data-i18n="settings.vc_brain_model">Mô hình</label>
                     <select class="nhap-o" id="giongNaoMohinh"></select>
                   </div>
                   <div class="nhanh-nhac" data-i18n="settings.vc_brain_hint">Model này trả lời khi bạn gọi kiểu Cơ bản. Việc cần dữ liệu do model chính lo.</div>
@@ -581,7 +581,7 @@
               <div class="tuychon-duoi" id="domainStatus"></div>
               <div class="tenmien-tlieu">
                 <a href="https://github.com/vuongtex/naota/blob/main/docs/15-thuong-hieu-ten-mien.md" target="_blank" rel="noopener" data-i18n="qs.domain_docs">Cách gắn tên miền ↗</a>
-                <a href="https://github.com/vuongtex/naota/blob/main/DEPLOY.md" target="_blank" rel="noopener" data-i18n="qs.deploy_docs">Hướng dẫn deploy/SSL ↗</a>
+                <a href="https://github.com/vuongtex/naota/blob/main/DEPLOY.md" target="_blank" rel="noopener" data-i18n="qs.deploy_docs">Cách đưa lên máy chủ và SSL ↗</a>
               </div>
             </div>
 
@@ -811,7 +811,7 @@
       <div id="fmList" class="fm-list"></div>
       <div class="fm-foot">
         <span id="fmHint" class="fm-hint"></span>
-        <button class="fm-use" id="tepUse" data-i18n="fm.use">Dùng folder này</button>
+        <button class="fm-use" id="tepUse" data-i18n="fm.use">Chọn thư mục này</button>
       </div>
     </div>
   </div>
@@ -851,7 +851,7 @@
           <label data-i18n="wz.ws_name">Tên hiện ra</label><input id="dau2WsTen" placeholder="NAOTA">
         </div>
         <div class="dat-sec">
-          <h4><span data-i18n="wz.s2">2. Tài khoản admin</span> <span class="dim" data-i18n="wz.s2_rec">(nên làm)</span></h4>
+          <h4><span data-i18n="wz.s2">2. Tài khoản quản trị</span> <span class="dim" data-i18n="wz.s2_rec">(nên làm)</span></h4>
           <div class="dat-ghi" data-i18n="wz.pass_note">Mật khẩu chặn người lạ. Trên VPS phải đặt, máy riêng thì có thể bỏ trống.</div>
           <!-- Mật khẩu gõ hai lần, mỗi ô có con mắt để xem lại (giống ô đăng nhập .dangnhap-pw): gõ nhầm trên bàn
                phím điện thoại thì không tự khoá mình ngoài bản cài mới. -->

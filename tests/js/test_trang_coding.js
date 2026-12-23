@@ -224,12 +224,12 @@ check(
 check(
   'ba chế độ đọc là Plan / Tự động / Toàn quyền',
   // Chữ lấy theo khoá trong i18n: mỗi ngôn ngữ có đủ ba tên, ba tên khác nhau, và chế độ
-  // suggest vẫn gọi đúng là lập kế hoạch ("Kế hoạch" hoặc "Plan").
+  // suggest vẫn gọi đúng là lập kế hoạch (vi "kế hoạch", en "Plan").
   [VI, EN].every((L) => {
     const names = ['suggest', 'auto', 'full'].map((m) => L['coding.mode_' + m]);
     return names.every((n) => typeof n === 'string' && n.trim()) && new Set(names).size === 3;
   }) &&
-    /kế hoạch|\bPlan\b/i.test(VI['coding.mode_suggest']) &&
+    /kế hoạch/i.test(VI['coding.mode_suggest']) &&
     /\bPlan\b/.test(EN['coding.mode_suggest']),
 );
 check(

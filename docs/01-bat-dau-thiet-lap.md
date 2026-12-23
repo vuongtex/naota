@@ -43,7 +43,7 @@ Chạy trên máy cá nhân (localhost) thì mục mật khẩu là tuỳ chọn
 
 ### Bước 3: Tạo admin
 
-Trong mục **2. Tài khoản admin**:
+Trong mục **2. Tài khoản quản trị**:
 
 1. Gõ tên tài khoản vào ô **Tài khoản** (gợi ý mặc định là `admin`).
 2. Gõ mật khẩu vào ô **Mật khẩu**, dài ít nhất 8 ký tự.
@@ -91,9 +91,9 @@ Engine Claude của Naota chạy qua **Claude Agent SDK**, nhưng SDK vẫn gọ
 Đăng nhập xong thì vào trang **Chọn Models** để kiểm và chọn model:
 
 - Phần **◆ Thứ tự dùng** xếp các nhà cung cấp bạn đã nối. Thẻ đứng đầu, có nhãn **Chính**, là model đang dùng cho hội thoại. Bấm vào tên model trên thẻ để chọn model khác.
-- Nút **Thêm nhà cung cấp khác** mở các nhà cung cấp chưa nối. Naota có **mười** nhà cung cấp: Claude Code, OpenAI OAuth (ChatGPT), xAI Grok Build CLI, Google Antigravity CLI, OpenRouter, Anthropic (API), OpenAI (ChatGPT API), Google Gemini (API), Groq (API), Ollama Cloud. Thẻ nào cần key thì có ô dán key, kèm nút **Nối vào** / **Đổi key** / **Gỡ**.
+- Nút **Thêm nhà cung cấp khác** mở các nhà cung cấp chưa nối. Naota có **mười** nhà cung cấp: Claude Code, OpenAI OAuth (ChatGPT), xAI Grok Build CLI, Google Antigravity CLI, OpenRouter, Anthropic (API), OpenAI (ChatGPT API), Google Gemini (API), Groq (API), Ollama Cloud. Thẻ nào cần key thì có ô dán key, kèm nút **Nối vào** / **Thay khoá** / **Gỡ**.
 - Phần **◆ Model việc nền** (dòng phụ "việc lặp lại · bảng việc · lời nhắc · tự học") cho chọn một model rẻ cho các việc chạy nền để đỡ tốn hạn mức. Để **Tự chọn** thì Naota lấy model của nhà cung cấp đang làm Chính. Bấm **Đổi model ▾** để chọn, chọn **Tự chọn (nên dùng)** để trả lại. Chọn nhà cung cấp chưa nối thì thẻ cảnh báo "Bạn chưa nối nơi này, nên việc nền chạy từ Thay thế 1.".
-- Nút **Effort** cạnh tên model trên mỗi thẻ đặt mức suy nghĩ khi trả lời: **Off**, **Nhẹ**, **Vừa**, **Kỹ**, **Extra**, **Ultra**. Mặc định là Off (trả lời nhanh).
+- Nút **Mức nghĩ** cạnh tên model trên mỗi thẻ đặt mức suy nghĩ khi trả lời: **Không nghĩ**, **Nhẹ**, **Vừa**, **Kỹ**, **Rất kỹ**, **Kỹ nhất**. Mặc định là Không nghĩ (trả lời nhanh).
 
 Việc nền chạy được bằng cả nhà cung cấp API, không riêng Claude. Chỗ khác thật sự nằm ở đây: Claude Code và Codex đọc, ghi file thẳng trong brain và chạy được lệnh máy; còn các model API đọc, ghi qua công cụ vault của Naota và không chạy lệnh máy, nên hợp với việc đọc, tổng hợp và ghi chép.
 
@@ -149,7 +149,7 @@ Tab **Giọng nói** chỉ còn một thẻ cho cuộc gọi bằng giọng. Ô 
 
 - Dòng đầu thẻ: đường gọi đang chạy (ChatGPT Live, Live qua API key hoặc Cơ bản), kèm lý do và việc cần làm nếu Naota phải lùi xuống đường thấp hơn.
 - **Giọng Naota**: danh sách giọng theo đường gọi. Chọn giọng là chọn luôn nhà cung cấp (Edge, OpenAI hay ElevenLabs). Có nút **▶ Nghe thử**. Giọng OpenAI cần OpenAI API key ở trang **Chọn Models**.
-- Mục **Nâng cao** gồm **Cách gọi**, **Model trả lời nhanh** và **Model** của nó (chỉ ở đường Cơ bản), **Tốc độ đọc** (chỉ ở đường Cơ bản), API key và Voice ID ElevenLabs (chỉ khi chọn giọng ElevenLabs). Ngôn ngữ nghe tự theo ngôn ngữ giao diện.
+- Mục **Nâng cao** gồm **Cách gọi**, **Model trả lời nhanh** và **Mô hình** của nó (chỉ ở đường Cơ bản), **Tốc độ đọc** (chỉ ở đường Cơ bản), API key và Voice ID ElevenLabs (chỉ khi chọn giọng ElevenLabs). Ngôn ngữ nghe tự theo ngôn ngữ giao diện.
 - **ẢNH ĐẠI DIỆN**: có hai nút, **Chọn ảnh** và **Về ảnh mặc định**.
 - **TÊN MIỀN & SSL**: gõ tên miền, bấm **Lưu rồi kiểm**, đọc hai nhãn `DNS:` và `SSL:`, sau đó bấm **Mở SSL** hoặc **Kiểm lại**.
 

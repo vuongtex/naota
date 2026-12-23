@@ -9,7 +9,7 @@ rejection recorded, a skipped review noted on the PR), 13.1 (a real failure turn
 brain that the next turn reads) and 13.2 (metrics by engine and model).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -200,7 +200,8 @@ def switch_on_findings():
     )
     expect('the findings are NOT pushed to the author by themselves', len(started) == turns_before)
     expect(
-        'the chat shows the findings plus both choices', said('cc1', 'a phải là số âm', 'Bỏ qua')
+        'the chat shows the findings plus both choices, named as the buttons are',
+        said('cc1', 'a phải là số âm', ui_label('gh.review_fix'), ui_label('gh.review_skip')),
     )
     panel = work.session_state('cc1')['repos'][0]['review_open']
     expect('the panel shows the findings still open', panel[0]['problem'] == 'a phải là số âm')

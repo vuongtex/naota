@@ -27,7 +27,7 @@ On a narrow screen, the list and details buttons open the side drawers. Switchin
 
 ## Talking to an agent
 
-1. Choose **Agents** and pick an agent in the left column.
+1. Choose **Assistants** and pick an agent in the left column.
 2. Send a message in the middle. The reply follows the agent's role, instructions and private memory.
 3. Change its name, role, instructions, skills or model on the right and press **Save edits** (or Ctrl+S). The save bar stays at the bottom of the form: it shows "Unsaved changes" with a yellow dot while something is not saved yet, and "Saved" afterwards.
 4. The new conversation button starts a separate chat with the same agent. An agent can have several conversations; open a recent one on the right to carry on.
@@ -111,7 +111,7 @@ A tag is **not** a chat group: tagging an agent does not add it to any group cha
 | **Skills** | The skills in the vault; tick those the agent may use. | Choose skills that suit the role |
 | **Model** | A list with 8 choices; see the table below. | Sonnet for a balance, Opus for hard thinking, Haiku for quick and cheap |
 
-4. Press **New agent** (for an agent that already exists the button reads **Save edits**). If the Name is empty, Naota says "Enter a name".
+4. Press **Add an assistant** (for an agent that already exists the button reads **Save edits**). If the Name is empty, Naota says "Enter a name".
 5. The new card appears in the list with a 🤖 icon, the model name and the skills it was given. With no skills, the card says "no skills yet".
 
 About the Skills field: the list comes from the vault's skill folder. If the vault has no skills, the panel says "No skills in this brain's skills/ folder yet. Make the assistant now, add skills later.". Making skills is explained on the [Skills](06-skills.md) page.
@@ -161,7 +161,7 @@ To be clear: this memory belongs to **one agent**. Naota's shared memory about y
 
 ## Making a Workflow with the form
 
-Make at least one agent on the **Agents** tab before making a workflow.
+Make at least one agent on the **Assistants** tab before making a workflow.
 
 1. Open **Assistants > Processes**.
 2. Press the button at the bottom left to make a workflow.

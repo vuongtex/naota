@@ -79,7 +79,7 @@ Nút mic (hình micro to, bên trái thanh nhập) là nút **gọi Naota**, gi�
 
 1. Bấm mic một lần. Nút chuyển màu đỏ thành **Gác máy**, và một **thanh gọi** hiện ngay trên khung
    chat. Thanh này có tên đường gọi (ví dụ **ChatGPT Live**), trạng thái (Đang nghe, Naota đang nói,
-   Đang xử lý, Đang chờ), đồng hồ cuộc gọi, nút **Tắt mic** và nút **Gác máy**.
+   Đang xử lý, Đang chờ), đồng hồ cuộc gọi, nút **Tắt tiếng** và nút **Gác máy**.
 2. Cứ nói tự nhiên. Lời của cả hai bên hiện thành bong bóng chat như tin thường, nên bảng số, file
    hay kết quả công việc vẫn hiện đủ.
 3. Muốn chen ngang khi Naota đang nói thì cứ nói, Naota sẽ thôi đọc để nghe. Câu trả lời đang viết
@@ -124,7 +124,7 @@ chọn một mức khác thì mức đó vẫn được dùng.
 
 Chỉ cần nói (hoặc gõ). Naota dùng đúng công cụ và báo lại kết quả thật:
 
-- **"Mở trang Việc"**, **"mở file tên X"**, **"cho xem việc vừa giao"**, **"cuộn xuống"**: dashboard
+- **"Mở trang Việc cần làm"**, **"mở file tên X"**, **"cho xem việc vừa giao"**, **"cuộn xuống"**: dashboard
   tự mở đúng chỗ và Naota nói "đã mở". Việc này chỉ chạy khi đang có một tab Naota mở.
 - **"Mở Chrome"**, **"bật Excel lên"**, **"mở trang youtube.com"**, **"tắt Chrome"**, **"đang mở app
   nào"**: Naota mở hoặc đóng app trên **chính máy đang chạy Naota**. Đóng app là đóng nhẹ nhàng (app
@@ -540,7 +540,7 @@ Mấy điều hay gặp:
 - Bạn đang cuộn lên đọc lại mà Naota trả lời tiếp thì khung chat KHÔNG tự nhảy xuống. Một nút
   **↓ Tin mới** hiện ở đáy để bạn bấm xuống khi sẵn sàng.
 
-## Chọn model, chỉnh Effort và badge engine
+## Chọn model, chỉnh Mức nghĩ và badge engine
 
 Ngay dưới ô gõ là một hàng nút, gồm ba thứ xếp cạnh nhau:
 
@@ -548,7 +548,7 @@ Ngay dưới ô gõ là một hàng nút, gồm ba thứ xếp cạnh nhau:
   **Tìm model...** và danh sách nhà cung cấp; mỗi nhà cung cấp mở ra danh sách model của nó. Nhà cung cấp
   chưa cấu hình có ổ khoá 🔒 kèm dòng "+ Thêm API key ở trang Chọn Models".
 - **Chip Mức suy nghĩ** (độ sâu suy nghĩ): tách khỏi chip model vì hay đổi hơn. Bấm vào thì mở thanh trượt sáu
-  nấc **Off / Nhẹ / Vừa / Kỹ / Extra / Ultra**. Đầu trái ghi "Faster", đầu
+  nấc **Không nghĩ / Nhẹ / Vừa / Kỹ / Rất kỹ / Kỹ nhất**. Đầu trái ghi "Nhanh hơn", đầu
   phải ghi "Kỹ hơn", chữ "Nên dùng" nằm dưới Vừa. Kéo bằng chuột, hoặc dùng phím mũi tên, Home,
   End. Model Antigravity đã có sẵn mức trong tên (vd. `-high`) thì thanh trượt bị khoá.
 - **Tia sét Fast mode:** bấm để bật, tia sét chuyển màu cam; bấm lần nữa để tắt. Không có chữ bật tắt;
@@ -671,10 +671,10 @@ khác. Naota không tự đổi giọng.
   Naota dùng đường kế tiếp và nói lý do ở dòng đầu thẻ.
 - **Model trả lời nhanh:** **Tự chọn** (mặc định, có ghi kèm bộ não đang dùng), **Model chính (như gõ
   chữ)**, hoặc một bộ não cụ thể. Bộ não chưa cài hay chưa có key thì ghi "(chưa sẵn)". Ô này (cùng ô
-  **Model** của nó) chỉ hiện khi cuộc gọi chạy ở đường Cơ bản, kể cả khi Tự động phải lùi xuống Cơ bản;
+  **Mô hình** của nó) chỉ hiện khi cuộc gọi chạy ở đường Cơ bản, kể cả khi Tự động phải lùi xuống Cơ bản;
   xem mục **Trả lời nhanh và đường Cơ bản**. Gọi bằng ChatGPT Live hay Live qua API key thì model Live tự
   nghe, tự trả lời, nên ô này ẩn đi.
-- **Model:** model của bộ não đang dùng, ví dụ `gemini-3.8-flash-low` cho Antigravity hay `haiku` cho
+- **Mô hình:** model của bộ não đang dùng, ví dụ `gemini-3.8-flash-low` cho Antigravity hay `haiku` cho
   Claude Code. Mặc định là model của hãng. Mỗi bộ não nhớ model riêng, nên đổi qua lại giữa các bộ não
   không bị lẫn tên model. Ô này ẩn khi chọn Model chính.
 - **Tốc độ đọc:** từ 0,85× tới 1,45×, mặc định 1,10×. Chỉ hiện ở đường Cơ bản.
