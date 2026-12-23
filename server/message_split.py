@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 MARK = "[TACH_TIN]"
 MAX_BUBBLES = 4  # H14: customers get up to four today
-MIN_PAUSE, MAX_PAUSE = 1.0, 2.5  # seconds
+MIN_PAUSE, MAX_PAUSE = 1.2, 1.2  # seconds; one steady pause, as in 1.177.0
 READ_SPEED = 18  # characters per second
 
 # Models misspell the mark (accents, escapes, spaces); a customer must never see it.
@@ -30,7 +30,7 @@ class Traits:
 
 
 _CHANNELS = {
-    "zalo_personal": Traits(True, 1700, "zalo", ("bold", "italic", "color")),
+    "zalo_personal": Traits(True, 1500, "zalo", ("bold", "italic", "color")),  # as in 1.177.0
     "zalo_oa": Traits(True, 1900),
     "messenger": Traits(True, 1900),  # H15: sent whole today
     "telegram": Traits(True, 3500, "telegram", ("bold", "italic")),

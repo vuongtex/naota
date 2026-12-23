@@ -54,9 +54,8 @@ class SplitTest(unittest.TestCase):
             self.assertEqual(got[0].pause, 0)
         text = MARK.join(["ngắn", "vừa " * 9, "c"])
         short, middle = [b.pause for b in Route("telegram", "1", True).bubbles(text)][1:]
-        self.assertEqual(short, 1.0)
-        self.assertTrue(1.0 < middle < 2.5)
-        self.assertEqual(Route("telegram", "1", True).bubbles("x" * 999 + MARK + "b")[1].pause, 2.5)
+        self.assertEqual((short, middle), (1.2, 1.2))  # one steady pause, as in 1.177.0
+        self.assertEqual(Route("telegram", "1", True).bubbles("x" * 999 + MARK + "b")[1].pause, 1.2)
 
     def test_H5_one_block_elsewhere(self):
         self.assertEqual(as_block(THREE), BLOCK)
