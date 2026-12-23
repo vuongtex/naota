@@ -361,17 +361,20 @@ def _save_into_cache(folder: Path, stem: str, ext: str, payload: bytes) -> str:
     return str(final)
 
 
-def _request_once(session, pin, location: str, deadline: float) -> tuple:
+def _request_once(session, location: str, deadline: float) -> tuple:
     """One GET of a download: ('redirect', next url), ('image', (ext, body)) or ('refused', None)."""
+    import httpx
+    import web_address
+
     address = _vet(location)
     remaining = deadline - time.monotonic()
     if not address or remaining <= 0:
         return 'refused', None
-    target, pinned_headers, extensions = pin(location, address)
-    headers = {**pinned_headers, 'User-Agent': _FETCH_AGENT}
+    route = web_address.Route(httpx.URL(location), [address]).request()  # reaches the vetted machine
+    headers = {**route['headers'], 'User-Agent': _FETCH_AGENT}
     wait = min(FETCH_TIMEOUT_S, max(0.5, remaining))
     with session.stream(
-        'GET', target, headers=headers, extensions=extensions, timeout=wait
+        'GET', route['url'], headers=headers, extensions=route['extensions'], timeout=wait
     ) as response:
         moved_to = response.headers.get('location')
         if response.status_code in _REDIRECT_CODES and moved_to:
@@ -391,7 +394,6 @@ def fetch_remote(url: str, deadline: float | None = None) -> str:
     image within MAX_BYTES or time runs out (`deadline` is a `time.monotonic()` value). A URL that
     was downloaded before is served from the cache."""
     import httpx
-    import web_watch
 
     if deadline is None:
         deadline = PICK_DEADLINE_S + time.monotonic()
@@ -402,9 +404,13 @@ def fetch_remote(url: str, deadline: float | None = None) -> str:
         return earlier
     location = url
     try:
-        with httpx.Client(follow_redirects=False, timeout=FETCH_TIMEOUT_S) as session:
+        # No connection is kept: two hosts may share one address, each with its own TLS name.
+        limits = httpx.Limits(max_keepalive_connections=0)
+        with httpx.Client(
+            follow_redirects=False, timeout=FETCH_TIMEOUT_S, limits=limits
+        ) as session:
             for _attempt in range(FETCH_REDIRECTS + 1):
-                kind, value = _request_once(session, web_watch.pinned, location, deadline)
+                kind, value = _request_once(session, location, deadline)
                 if kind == 'image':
                     return _save_into_cache(folder, stem, *value)
                 if kind != 'redirect':

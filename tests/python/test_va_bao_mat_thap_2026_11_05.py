@@ -96,7 +96,7 @@ check(
 )
 
 # ---------------- 17. Fetches are pinned to the vetted address ----------------
-import httpx, socket, web_tools, web_watch  # noqa: E402
+import httpx, socket, web_address, web_tools  # noqa: E402
 
 PUBLIC_IP = '93.184.216.34'
 METADATA_IP = '169.254.169.254'
@@ -110,7 +110,7 @@ def rebinding_getaddrinfo(host, port, *args, **kwargs):
     return [(family, socket.SOCK_STREAM, 6, '', (ip, port))]
 
 
-web_watch.socket.getaddrinfo = rebinding_getaddrinfo
+web_address.socket.getaddrinfo = rebinding_getaddrinfo
 connections = []
 
 
@@ -155,25 +155,22 @@ try:
     check('17. a name that resolves inside is still refused', False)
 except web_tools.LoiWeb:
     check('17. a name that resolves inside is still refused', True)
+
+def reaching(address, ip):
+    """What the client is told for an approved address."""
+    asked = web_address.Route(httpx.URL(address), [ip]).request()
+    return str(asked['url']), asked['headers'], asked['extensions']
+
+
 check(
-    '17. nothing left behind in the vetted table for a refused URL',
-    'https://rebind.example/b' not in web_watch._VETTED,
+    '17. an address that is an IP already keeps its form',
+    reaching('http://1.2.3.4/', '1.2.3.4') == ('http://1.2.3.4/', {'Host': '1.2.3.4'}, {}),
 )
+v6_url, v6_headers, _ = reaching('http://v6.example/x', '2606:2800::1')
 check(
-    '17. pinned(): an IP URL is left alone',
-    web_watch.pinned('http://1.2.3.4/', PUBLIC_IP) == ('http://1.2.3.4/', {}, {}),
-)
-pinned_url, pinned_headers, pinned_ext = web_watch.pinned('http://v6.example/x', '2606:2800::1')
-check(
-    '17. pinned(): IPv6 is bracketed, plain http has no SNI',
-    pinned_url == 'http://[2606:2800::1]/x'
-    and pinned_headers == {'Host': 'v6.example'}
-    and pinned_ext == {},
-    (pinned_url, pinned_headers, pinned_ext),
-)
-check(
-    '17. page watching uses the same pinning',
-    'goi, them, ext = pinned(cur, vetted_ip(cur))' in server_source('web_watch.py'),
+    '17. IPv6 is bracketed and the Host header keeps the name',
+    v6_url == 'http://[2606:2800::1]/x' and v6_headers == {'Host': 'v6.example'},
+    (v6_url, v6_headers),
 )
 
 print()

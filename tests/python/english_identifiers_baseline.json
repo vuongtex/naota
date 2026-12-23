@@ -202,7 +202,6 @@
 "server/voice_brain.py": ["BO_QUA_MARKER", "GHI_CHU_CAU_NGHE", "GHI_CHU_TAT_LOC", "LOI_GAN_NHAT", "MAX_GHEP_ANH", "MAX_GHEP_DIEN_GIAI", "MAX_SUA_TOI_THIEU", "NGHE_MARKER", "NGUONG_DIEN_GIAI", "NGUONG_TU_NGAN_ANH", "VIEC_NEN_TOI_DA", "_BO_QUA_RE", "_DUNG_TU", "_HOI_RE", "_LOI_MAX_CHU", "_NGHE_RE", "_VIEC_DANG_CHAY_RE", "_VIEC_TU", "_chuan_viec", "_giong_am", "_giong_doc", "anh_cu", "anh_moi", "cau_roi_ve_bo_nao_chinh", "co_viec", "dau", "day_viec_nen", "dong", "ghi_loi_lan_nhanh", "la_anh", "la_lenh_dung_viec", "loi", "loi_lan_nhanh_gan_nhat", "moi", "nghe", "noi", "parse_bo_qua", "parse_nghe", "phan", "sua", "tach_nghe_dau", "ten_bo_nao", "viec_trung", "xoa_loi_lan_nhanh"],
 "server/web_security.py": ["_HOST_KY_TU_CAM"],
 "server/web_tools.py": ["BYTE_TOI_DA", "CHUYEN_HUONG_TOI_DA", "DEM_TOI_DA", "DOC_MAC_DINH", "DOC_TOI_DA", "LoiWeb", "NHAC_DU_LIEU", "TIM_MAC_DINH", "TIM_TOI_DA", "_BO_QUA", "_KHOI", "_cat_dong", "_cau_hinh", "_ghi", "_kiem_url", "_pdf_sang_chu", "_sach", "_tai", "chinh", "cuoi", "dau", "doc_ket_qua_ddg", "dong", "goi", "goi_y", "loai", "loi", "nguon", "phan", "them", "trang"],
-"server/web_watch.py": ["dau", "goi", "nhan", "phan", "them", "tien"],
 "server/webhook_store.py": ["viec"],
 "server/webpush.py": ["_ghi_ket_qua", "dang_ky", "danh_sach_sub", "gui_het", "huy_dang_ky", "huy_theo_phien", "khoa_cong_khai", "khoa_rieng_ua", "khoa_tam", "khoa_vapid", "loi", "ma_hoa", "moi", "muc", "nhan", "phien", "phien_hop_le", "ten_dich_vu", "truoc"],
 "server/wechat_bot.py": ["giau_trang_thai"],

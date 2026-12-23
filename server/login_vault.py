@@ -7,7 +7,7 @@ Playwright storage state (cookies plus localStorage), a Netscape cookies.txt fil
 
 What Naota does with a sign-in:
 - fetches pages behind it for any engine (`naota_login` op=fetch);
-- re-checks a page behind it on a schedule (web_watch with `login_id`);
+- re-checks a page behind it on a schedule (watch_desk with `login_id`);
 - since 2026-11-21, loads it into the browser driven by the Playwright connection so Naota can
   click and fill forms while signed in (`naota_login` op=browser, browser_login.py). Only
   sign-ins whose "act" switch is on are loaded there.
@@ -623,7 +623,7 @@ class LoginVaultDeps:
     state_dir: Callable[[], Path]
     # True only for a genuine dashboard session; API tokens get False.
     has_session: Callable[[Request], bool]
-    # async (url, cookies) -> (final_url, title, text); raises web_watch.FetchError.
+    # async (url, cookies) -> (final_url, title, text); raises web_address.PageError.
     fetch: Callable | None = None
     # async (domains) -> '' when the browser no longer holds those sites' cookies, else the reason.
     forget_browser: Callable | None = None
@@ -1097,13 +1097,13 @@ class LoginVault:
             return {'ok': False, 'error': problem}
         if not self.deps.fetch:
             return {'ok': False, 'error': _bilingual('Chưa sẵn sàng', 'Not ready')}
-        import web_watch
+        import web_address
 
         counts_as_use = not check_only
         label = row['name']
         try:
             final_url, title, text = await self.deps.fetch(url, jar)
-        except web_watch.FetchError as exc:
+        except web_address.PageError as exc:
             http_status = getattr(exc, 'status', 0)
             if not looks_signed_out('', '', http_status):
                 self.mark(row['id'], 'error', str(exc), used=counts_as_use)

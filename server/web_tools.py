@@ -13,7 +13,7 @@ Two design choices
   When the owner has keys, better providers go first: Tavily, Brave Search, or a self-hosted SearXNG.
   A provider that fails hands over to the next one, so an expired key never removes search.
 - **Every redirect hop goes through the private-network fence** shared with page watching
-  (`web_watch.check_url`: ports 80/443 only, no localhost, no LAN, no cloud metadata address
+  (`web_address.approve`: ports 80/443 only, no localhost, no LAN, no cloud metadata address
   169.254.169.254). Without it, "please read http://127.0.0.1:8000/admin" would let a model read
   Naota's own admin pages.
 
@@ -77,13 +77,15 @@ def _http_client(**options):
     )
 
 
-def _kiem_url(url: str) -> None:
-    """Private-network fence, the same one page watching uses so the two never disagree."""
-    import web_watch
+def _kiem_url(url: str):
+    """Private-network fence, the same one page watching uses so the two never disagree.
+    Returns the approved route: connect with it, never with a fresh DNS answer."""
+    import watch_wiring  # noqa: F401 - it opens the fence
+    import web_address
 
     try:
-        web_watch.check_url(url)
-    except web_watch.FetchError as exc:
+        return web_address.approve(url)
+    except web_address.PageError as exc:
         raise LoiWeb(str(exc).replace('theo dõi', 'đọc')) from exc
 
 
@@ -490,19 +492,13 @@ async def _tai(url: str) -> tuple[str, str, str]:
     import httpx
 
     current = url
-    async with _http_client() as client:
+    # No connection is kept: two sites may share one address, each with its own TLS name.
+    async with _http_client(limits=httpx.Limits(max_keepalive_connections=0)) as client:
         for _hop in range(_REDIRECTS_MAX + 1):
-            await asyncio.to_thread(_kiem_url, current)
-            import web_watch
-
-            # Connect to the address that was just vetted, not to a fresh DNS answer.
-            target, extra_headers, extensions = web_watch.pinned(
-                current, web_watch.vetted_ip(current)
-            )
+            # The request goes to the machine that was just vetted, not to a fresh DNS answer.
+            route = await asyncio.to_thread(_kiem_url, current)
             try:
-                async with client.stream(
-                    'GET', target, headers=extra_headers, extensions=extensions
-                ) as response:
+                async with client.stream('GET', **route.request()) as response:
                     status = response.status_code
                     if status in _REDIRECT_CODES:
                         location = response.headers.get('location')

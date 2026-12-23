@@ -15,6 +15,7 @@ Offline: every request goes through httpx.MockTransport. What must hold:
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, json, os, sys, tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-web-')
 for key_name in ('TAVILY_API_KEY', 'BRAVE_API_KEY', 'BRAVE_SEARCH_API_KEY', 'SEARXNG_URL'):
@@ -115,6 +116,8 @@ def fake_fence(url):
     fence_checked.append(url)
     if '127.0.0.1' in url or 'localhost' in url:
         raise w.LoiWeb('Địa chỉ này trỏ vào mạng nội bộ, không đọc được.')
+    # The fake network is keyed by host name, so the approved route keeps the name.
+    return SimpleNamespace(request=lambda: {'url': url})
 
 
 w._TRANSPORT = httpx.MockTransport(fake_network)

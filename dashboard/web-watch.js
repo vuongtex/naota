@@ -1,6 +1,6 @@
 // Theo dõi trang web: canh một trang giùm chủ, không tốn token.
 //
-// Phần nặng nằm ở server/web_watch.py: máy chủ tải trang theo lịch, so chữ với lần trước và chỉ báo khi có
+// Phần nặng nằm ở server/watch_desk.py: máy chủ tải trang theo lịch, so chữ với lần trước và chỉ báo khi có
 // chuyện đáng báo (trang đổi, hiện ra một cụm chữ, giá xuống dưới mức đặt). File này chỉ lo phần nhìn.
 //
 // Hai cách gắn:

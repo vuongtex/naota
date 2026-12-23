@@ -10,13 +10,14 @@ read and watch pages behind it. What has to hold for that to be safe and usable:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio, importlib.util, json, sqlite3, sys, time
+import asyncio, importlib.util, json, sys, time
 
 import httpx, pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import login_vault as lv, web_watch as ww
+import login_vault as lv, watch_desk, watch_wiring, web_address
+from web_address import PageError
 
 IN_A_MONTH = time.time() + 30 * 86400
 YESTERDAY = time.time() - 86400
@@ -258,9 +259,9 @@ def test_open_records_ok_signed_out_and_error(tmp_path):
         if url.endswith('/out'):
             return 'https://shopee.vn/buyer/login?next=out', 'Shopee', 'Đăng nhập'
         if url.endswith('/403'):
-            raise ww.FetchError('err', status=403)
+            raise PageError('err', status=403)
         if url.endswith('/down'):
-            raise ww.FetchError('Không tải được trang: ConnectError')
+            raise PageError('Không tải được trang: ConnectError')
         return url, 'Kênh người bán', 'Đơn hàng: 12'
 
     vault = make_vault(tmp_path, fake_fetch)
@@ -290,10 +291,12 @@ def test_cookies_stay_on_their_host_across_redirects(monkeypatch):
     fetch_modes = []
 
     def answer(request):
-        requests_seen.append((str(request.url), request.headers.get('cookie', '')))
+        host = request.headers['host']  # the connection itself goes to the approved address
+        address = f'{request.url.scheme}://{host}{request.url.path}'
+        requests_seen.append((address, request.headers.get('cookie', '')))
         agents.append(request.headers.get('user-agent', ''))
         fetch_modes.append(request.headers.get('sec-fetch-mode', ''))
-        if request.url.host == 'shop.vn':
+        if host == 'shop.vn':
             return httpx.Response(302, headers={'location': 'https://tracker.example/next'})
         return httpx.Response(200, text='<title>T</title><p>ok</p>')
 
@@ -305,22 +308,22 @@ def test_cookies_stay_on_their_host_across_redirects(monkeypatch):
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr(httpx, 'AsyncClient', MockedClient)
-    monkeypatch.setattr(ww, 'check_url', lambda url: 'x')
+    monkeypatch.setattr(web_address, '_look_up', lambda host, port: ['93.184.216.34'])
     jar = [lv._cookie('sid', 'SECRET', '.shop.vn', '/', -1)]
-    final_url, _title, text = run(ww.fetch('https://shop.vn/a', jar))
+    final_url, _title, text = run(watch_wiring.load_signed_in('https://shop.vn/a', jar))
     assert final_url == 'https://tracker.example/next' and 'ok' in text
     assert requests_seen[0] == ('https://shop.vn/a', 'sid=SECRET')
     assert requests_seen[1] == ('https://tracker.example/next', '')
     # With a sign-in the request passes for a browser...
-    assert 'Chrome/' in agents[0] and 'NaotaWatch' not in agents[0]
+    assert 'Chrome/' in agents[0] and 'PageReader' not in agents[0]
     # ...including Sec-Fetch-Mode, without which Facebook answers 400.
     assert fetch_modes == ['navigate', 'navigate']
 
     for seen in (requests_seen, agents, fetch_modes):
         seen.clear()
-    run(ww.fetch('https://shop.vn/a'))
+    run(watch_wiring.load_signed_in('https://shop.vn/a'))
     # An anonymous watch still names itself and does not pose as a browser.
-    assert 'NaotaWatch' in agents[0] and requests_seen[0][1] == ''
+    assert 'PageReader' in agents[0] and requests_seen[0][1] == ''
     assert fetch_modes == ['', '']
 
 
@@ -365,7 +368,7 @@ def test_routes_cover_the_whole_life_of_a_sign_in(tmp_path):
 
 
 def test_watch_opens_with_the_sign_in_and_pauses_once_after_it_expires(tmp_path, monkeypatch):
-    monkeypatch.setattr(ww, 'check_url', lambda url: 'shopee.vn')
+    monkeypatch.setattr(web_address, '_look_up', lambda host, port: ['93.184.216.34'])
     session = {'expired': False}
 
     async def fake_fetch(url, cookies):
@@ -383,81 +386,40 @@ def test_watch_opens_with_the_sign_in_and_pauses_once_after_it_expires(tmp_path,
         messages.append(text)
         return True, ''
 
-    watches = ww.WebWatchFeature(
-        ww.WebWatchDeps(
-            state_dir=lambda: tmp_path, brain_root=lambda brain: str(brain), send=fake_send
+    desk = watch_wiring.connect(
+        FastAPI(),
+        state_dir=tmp_path,
+        brain_root=str,
+        send=fake_send,
+        ask_ai=None,
+        missing_channels=None,
+    )
+
+    async def scenario():
+        # The named sign-in does not cover lazada, so creating that watch fails.
+        with pytest.raises(watch_desk.WatchError, match='Shopee'):
+            await desk.create(brain=str(tmp_path), url='https://lazada.vn/x', login_id='Shopee')
+        watch = await desk.create(
+            brain=str(tmp_path),
+            url='https://shopee.vn/orders',
+            cond='contains',
+            value='Đơn chờ',
+            login_id='Shopee',
         )
-    )
-    # The named sign-in does not cover lazada, so creating that watch fails.
-    assert watches.create('/b', 'https://lazada.vn/x', login_id='Shopee')[1]
-    watch, error = watches.create(
-        '/b', 'https://shopee.vn/orders', 'contains', 'Đơn chờ', login_id='Shopee'
-    )
-    assert not error and watch['login_id'] == login_id
-    run(watches.check(watch['id']))
-    assert messages and 'Đơn chờ' in messages[0]
+        assert watch['login_id'] == login_id
+        await desk.act(watch['id'], 'check_now')
+        assert messages and 'Đơn chờ' in messages[0]
+        session['expired'] = True
+        seen = await desk.act(watch['id'], 'check_now')
+        assert seen['status'] == 'paused' and len(messages) == 2
+        assert "'Shopee'" in messages[1] and 'Cookies' in messages[1]
+        await desk.stop()
 
-    session['expired'] = True
-    watches.store.update(watch['id'], next_at=0)
-    run(watches.check(watch['id']))
-    assert watches.store.get(watch['id'])['status'] == 'paused'
-    assert 'Cookies' in messages[-1]
-    assert len(messages) == 2
-    watches.store.close()
-    vault.store.close()
-
-
-# The watches table as it existed before the login_id column was added.
-_OLD_WATCH_COLUMNS = [
-    ('id', 'TEXT PRIMARY KEY'),
-    ('brain', 'TEXT NOT NULL'),
-    ('title', 'TEXT NOT NULL'),
-    ('url', 'TEXT NOT NULL'),
-    ('cond', 'TEXT NOT NULL'),
-    ('value', "TEXT NOT NULL DEFAULT ''"),
-    ('interval_min', 'INTEGER NOT NULL'),
-    ('owner_chat', "TEXT NOT NULL DEFAULT ''"),
-    ('summarize', 'INTEGER NOT NULL DEFAULT 0'),
-    ('status', "TEXT NOT NULL DEFAULT 'active'"),
-    ('next_at', 'REAL NOT NULL DEFAULT 0'),
-    ('last_at', 'REAL NOT NULL DEFAULT 0'),
-    ('last_hash', "TEXT NOT NULL DEFAULT ''"),
-    ('timeless_hash', "TEXT NOT NULL DEFAULT ''"),
-    ('lines_json', "TEXT NOT NULL DEFAULT '[]'"),
-    ('matched', 'INTEGER NOT NULL DEFAULT 0'),
-    ('alert_seq', 'INTEGER NOT NULL DEFAULT 0'),
-    ('failures', 'INTEGER NOT NULL DEFAULT 0'),
-    ('fail_streak', 'INTEGER NOT NULL DEFAULT 0'),
-    ('last_error', "TEXT NOT NULL DEFAULT ''"),
-    ('checks', 'INTEGER NOT NULL DEFAULT 0'),
-    ('created_at', 'REAL NOT NULL'),
-    ('last_alert', "TEXT NOT NULL DEFAULT ''"),
-    ('last_alert_at', 'REAL NOT NULL DEFAULT 0'),
-]
-OLD_WATCHES_TABLE = 'CREATE TABLE watches (%s)' % ', '.join(f'{c} {t}' for c, t in _OLD_WATCH_COLUMNS)
-
-
-def test_an_older_watch_database_gains_the_login_column(tmp_path):
-    database_path = tmp_path / 'web_watch.sqlite3'
-    legacy = sqlite3.connect(str(database_path))
-    legacy.execute(OLD_WATCHES_TABLE)
-    legacy.commit()
-    legacy.close()
-
-    store = ww.Store(database_path)
-    store.add(
-        {
-            'id': 'w1',
-            'brain': '/b',
-            'title': 't',
-            'url': 'https://a.vn',
-            'cond': 'change',
-            'interval_min': 60,
-            'created_at': 1.0,
-        }
-    )
-    assert store.get('w1')['login_id'] == ''
-    store.close()
+    try:
+        run(scenario())
+    finally:
+        watch_desk.install(None)
+        vault.store.close()
 
 
 # ---- the naota_login tool ----

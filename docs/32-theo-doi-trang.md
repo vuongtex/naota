@@ -43,7 +43,7 @@ Ngưỡng bạn viết kiểu nào cũng được. Có một điều cần nhớ
 
 ## Khi trang không tải được
 
-Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Cho chạy tiếp**.
+Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Cho chạy tiếp**.
 
 ## Nhờ AI tóm tắt (không bắt buộc)
 

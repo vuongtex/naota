@@ -1,229 +1,155 @@
-"""System plugin `naota_watch`: keep an eye on a web page without spending tokens, from any engine.
+"""Chat tool naota_watch: let the AI watch web pages for the owner."""
 
-The tool talks to the running `web_watch` feature object (`web_watch.current()`) inside the server
-process instead of going through HTTP, the same choice `naota_task` makes: there is then no second
-door into the feature that could skip the sign-in check.
+LISTED = 40
 
-Every watch runs in the background, so by the "schedule only when the preconditions hold" rule its
-results must have somewhere to go. The web chat and the inbox always take them, which is why
-creating a watch is never refused. What the tool does is speak up when no outside channel
-(Telegram, Zalo...) is connected, so the model can warn the owner that a closed dashboard means no
-message on the phone.
-"""
+DESCRIPTION = """\
+Watch a web page and message the owner when something happens. Prefer this over a loop whenever they only need to know \
+what is new on a page: checks run on the server and use no AI.
+op=create needs url. condition: change (default, anything different), contains (value = words to wait for), \
+price_below (value = price level: "2 triệu", "1.500.000đ", "350k", "$30"). Optional: interval_minutes 5-10080 \
+(default 60); title; login = name or id of a saved login, for pages behind a sign-in; summarize=true adds a short AI \
+remark to each alert; chat_id = who gets the alerts, copied from the current conversation channel block of your \
+instructions.
+op=list shows the watches of this brain with their ids. op=check_now, pause, resume, delete need id.
+Pass on what the result says about where alerts go and what is missing."""
 
-from __future__ import annotations
-
-import web_watch
-
-try:
-    import luot_dang_chay
-except Exception:  # plugin imported without the server around it
-    luot_dang_chay = None
-
-# Condition keys accepted by web_watch, with the words shown for them. The schema enum reads
-# its values from here, in this order.
-_TEN_DK = {
-    "change": "trang thay đổi",
-    "contains": "xuất hiện cụm chữ",
-    "price_below": "có giá dưới ngưỡng",
-}
-_STATE_WORDS = {"active": "đang canh", "paused": "tạm dừng"}
-_CONTROLS = ("pause", "resume", "check_now", "delete")
-_MAX_LISTED = 40
-
-_NOT_READY = (
-    "ERROR: tính năng theo dõi trang chưa sẵn sàng (máy chủ đang khởi động?). "
-    "Thử lại sau vài giây."
-)
-
-
-def _describe(watch: dict) -> str:
-    """The one-line summary of a watch used by every op."""
-    condition = _TEN_DK.get(watch.get("cond"), watch.get("cond"))
-    if watch.get("value"):
-        condition = f'{condition} "{watch["value"]}"'
-    tail = f" · đã canh {watch.get('checks') or 0} lần"
-    if watch.get("login_id"):
-        tail += " · có đăng nhập"
-    if watch.get("last_error"):
-        tail += f" · lỗi gần nhất: {watch['last_error'][:120]}"
-    fields = (
-        watch["id"],
-        watch["title"],
-        watch["url"],
-        condition,
-        f"{watch['interval_min']} phút/lần",
-        _STATE_WORDS.get(watch.get("status"), watch.get("status")),
-    )
-    return " · ".join(str(field) for field in fields) + tail
-
-
-def _who_gets_reports(args: dict, ctx) -> tuple[str, bool]:
-    """Return (chat_id, guessed). An explicit chat_id is used as is; otherwise the chat that is
-    talking to this brain right now, with guessed=True so the reply can say so."""
-    explicit = str(args.get("chat_id") or "").strip()
-    if explicit or luot_dang_chay is None:
-        return explicit, False
-    try:
-        guessed = luot_dang_chay.doan_chat_id(ctx.vault_root)
-    except Exception:
-        return "", False
-    return guessed, bool(guessed)
-
-
-def _requested_login(args: dict) -> str:
-    """Sign-in to fetch the page with. `login` is the schema field (a name or id from the Cookies
-    page); `login_id` is accepted too because that is what `POST /watch` calls it, and a model
-    that read the HTTP form will copy that spelling."""
-    return str(args.get("login") or args.get("login_id") or "").strip()
-
-
-def _create(feature, args: dict, ctx) -> str:
-    chat_id, guessed = _who_gets_reports(args, ctx)
-    watch, err = feature.create(
-        ctx.vault_root,
-        args.get("url", ""),
-        args.get("condition") or "change",
-        args.get("value", ""),
-        args.get("title", ""),
-        args.get("interval_minutes") or web_watch.DEFAULT_INTERVAL,
-        chat_id,
-        bool(args.get("summarize")),
-        _requested_login(args),
-    )
-    if err:
-        return f"ERROR: {err}"
-
-    cost = "; khi có thay đổi sẽ gọi AI một lần để tóm tắt." if watch.get("summarize") else "."
-    reply = [
-        "Đã tạo mục theo dõi: " + _describe(watch),
-        "Lượt canh đầu chạy trong vòng 30 giây. Mỗi lượt chỉ tải trang và so chữ, không tốn token"
-        + cost,
-    ]
-    if watch["cond"] == "change":
-        reply.append("Lượt đầu chỉ ghi lại trang làm mốc, từ lượt sau mới báo thay đổi.")
-
-    if guessed:
-        reply.append(f"Người nhận báo: tự gắn khung chat đang hỏi ({chat_id}).")
-    elif not chat_id:
-        reply.append(
-            "Chưa gắn người nhận (chat_id): báo sẽ về khung chat Naota Core của brain này và "
-            "hòm thư."
-        )
-
-    probe = feature.deps.channels
-    has_outside, missing = probe() if probe else (True, "")
-    if not has_outside:
-        reply.append(
-            f"LƯU Ý: chưa có kênh ngoài ({missing}), nên báo chỉ nằm trong khung chat web và "
-            "hòm thư, không tới điện thoại. Nói rõ điều này với người dùng."
-        )
-    reply.append(
-        "Quản lý (canh ngay, tạm dừng, xoá) ở trang Việc cần làm, tab Việc của Naota, mục Lặp lại."
-    )
-    return "\n".join(reply)
-
-
-def _list(feature, ctx) -> str:
-    watches = feature.store.list(feature.deps.brain_root(ctx.vault_root))
-    if not watches:
-        return "Chưa có trang nào được theo dõi trong brain này."
-    return "\n".join(_describe(watch) for watch in watches[:_MAX_LISTED])
-
-
-def _belongs_here(feature, watch, ctx) -> bool:
-    """A watch can be steered only from the brain that owns it."""
-    if not watch:
-        return False
-    if not ctx.vault_root:
-        return True
-    return watch.get("brain") == feature.deps.brain_root(ctx.vault_root)
-
-
-async def _control(feature, args: dict, ctx, action: str) -> str:
-    wid = str(args.get("id") or "").strip()
-    before = feature.store.get(wid)
-    if not _belongs_here(feature, before, ctx):
-        return f"ERROR: không thấy mục theo dõi {wid} trong brain này. Gọi op=list để xem mã."
-    after, err = feature.control(wid, action)
-    if err:
-        return f"ERROR: {err}"
-
-    if action == "pause":
-        return "Đã tạm dừng: " + _describe(after)
-    if action == "resume":
-        return "Đã mở lại: " + _describe(after)
-    if action == "delete":
-        return f"Đã xoá mục theo dõi {wid}."
-
-    # check_now: run one check right away and tell what it found.
-    reported = await feature.check(wid)
-    latest = feature.store.get(wid) or before
-    if latest.get("last_error") and not reported:
-        return f"Đã canh ngay {wid} nhưng không tải được trang: {latest['last_error']}"
-    if reported:
-        return f"Đã canh ngay {wid}. Có chuyện mới, đã gửi báo."
-    return f"Đã canh ngay {wid}. Chưa có gì mới so với lần trước."
-
-
-async def _chay(args, ctx) -> str:
-    args = args or {}
-    op = str(args.get("op") or "").strip().lower()
-    if op not in ("create", "list", *_CONTROLS):
-        return "ERROR: op phải là create, list, pause, resume, check_now hoặc delete."
-
-    if op in ("create", "list") and not ctx.vault_root:
-        if op == "create":
-            return "ERROR: chưa biết đang làm việc trên brain nào nên không tạo được mục theo dõi."
-        return "ERROR: chưa biết đang làm việc trên brain nào."
-
-    feature = web_watch.current()
-    if feature is None:
-        return _NOT_READY
-    if op == "create":
-        return _create(feature, args, ctx)
-    if op == "list":
-        return _list(feature, ctx)
-    return await _control(feature, args, ctx, op)
-
-
-_ABOUT = (
-    "Canh một trang web theo lịch mà KHÔNG tốn token mỗi lượt: chỉ tải trang về và so chữ, khi "
-    "có chuyện mới mới báo về khung chat. Dùng thay cho loop khi việc chỉ là canh một trang (giá "
-    "của đối thủ, offer mới, trang chính sách, hàng về). op=create: url, condition = change "
-    "(trang đổi) | contains (xuất hiện cụm chữ, cần value) | price_below (có giá dưới ngưỡng, "
-    "value kiểu 1.500.000đ, 1,5 triệu, 250k, $20); interval_minutes (từ 5 tới 10080, mặc định "
-    "60); title; chat_id lấy ở khối KÊNH HỘI THOẠI HIỆN TẠI; summarize=true để AI tóm tắt mỗi "
-    "lần trang đổi (tốn token, mặc định tắt); login = tên một đăng nhập ở trang Cookies khi "
-    "trang đòi đăng nhập. op=list: liệt kê. op=pause | resume | check_now | delete: cần id."
-)
-
-_SCHEMA = {
+SCHEMA = {
     "type": "object",
     "properties": {
-        "op": {"type": "string", "enum": ["create", "list", *_CONTROLS]},
-        "url": {"type": "string"},
-        "condition": {"type": "string", "enum": list(_TEN_DK)},
-        "value": {
-            "type": "string",
-            "description": "Cụm chữ (contains) hoặc mức giá ngưỡng (price_below)",
-        },
-        "interval_minutes": {"type": "integer"},
+        "op": {"type": "string", "enum": ["check_now", "create", "delete", "list", "pause", "resume"]},
+        "url": {"type": "string", "description": "Full address, starting with http:// or https://"},
+        "condition": {"type": "string", "enum": ["change", "contains", "price_below"]},
+        "value": {"type": "string", "description": "Words for contains, price level for price_below"},
+        "interval_minutes": {"type": "integer", "minimum": 5, "maximum": 10080},
         "title": {"type": "string"},
-        "chat_id": {"type": "string", "description": "Ai nhận báo, ví dụ web:<mã phiên>"},
+        "chat_id": {"type": "string"},
         "summarize": {"type": "boolean"},
-        "login": {
-            "type": "string",
-            "description": "Tên hoặc mã một đăng nhập ở trang Cookies, khi trang đòi đăng nhập",
-        },
-        "id": {
-            "type": "string",
-            "description": "Mã mục theo dõi (op pause/resume/check_now/delete)",
-        },
+        "login": {"type": "string", "description": "Name or id of a saved login"},
+        "id": {"type": "string", "description": "Watch id, starts with w_"},
     },
     "required": ["op"],
 }
 
 
+def _short(text, width):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= width else text[:width - 1] + "…"
+
+
+def _aim(watch):
+    return {"contains": f"words \"{_short(watch['value'], 60)}\" appear",
+            "price_below": f"price below {_short(watch['value'], 40)}"}.get(watch["cond"], "any change")
+
+
+def _place(desk):
+    from watch_alert import place
+    return place(desk.words)
+
+
+async def _create(desk, brain, args):
+    from watch_alert import call
+    chat, guessed = str(args.get("chat_id") or "").strip(), False
+    if not chat and desk.current_chat is not None:
+        try:
+            chat = str(await call(desk.current_chat, brain) or "").strip()
+        except Exception:
+            chat = ""
+        guessed = bool(chat)
+    login = args.get("login") or args.get("login_id") or ""
+    watch = await desk.create(
+        brain=brain, url=args.get("url"), cond=args.get("condition") or "change", value=args.get("value"),
+        title=args.get("title"), interval_min=args.get("interval_minutes"), owner_chat=chat,
+        summarize=args.get("summarize"), login_id=login)
+    if guessed:
+        where = f"to {chat}, the chat talking with this brain now (attached automatically, no chat_id was given)"
+    else:
+        where = f"to {chat}" if chat else "to the Naota Core chat of this brain"
+    out = [f"Created watch {watch['id']}: \"{watch['title']}\", alert when: {_aim(watch)}.",
+           f"Alerts go {where}, and always to the inbox as well.",
+           f"First check: within 30 seconds, then every {watch['interval_min']} minutes."]
+    if watch["cond"] == "change":
+        out.append("The first check only remembers the page as the starting point, so no alert comes from it. "
+                   "Silence after that means nothing changed.")
+    else:
+        out.append("It alerts when this becomes true, also on the first check. Silence means it is not true yet.")
+    out.append("AI cost: none for checking" + (", one short AI remark per alert." if watch["summarize"] else "."))
+    out.append(f"Login: uses the saved login \"{_short(login, 60)}\"." if watch["login_id"]
+               else "Login: none, it reads the public page.")
+    missing = await desk.channels_missing()
+    if missing:
+        out.append(f"TELL THE OWNER: alerts will NOT reach their phone, because this is not connected: {missing}. "
+                   "They still arrive in the chat and the inbox.")
+    out.append(f"To change or stop it: {_place(desk)}.")
+    return "\n".join(out)
+
+
+async def _list(desk, brain):
+    from web_address import without_password
+    watches = await desk.list(brain)
+    if not watches:
+        return "No pages are being watched in this brain."
+    out = [f"{len(watches)} watched pages in this brain:"]
+    for w in watches[:LISTED]:
+        trouble = f" | trouble ({w['failures']} failed in a row): {_short(w['last_error'], 120)}" if w["last_error"] else ""
+        seen = "" if w["last_at"] else " | not checked yet"
+        out.append(f"- {w['id']} | {_short(w['title'], 60)} | {_short(without_password(w['url']), 100)} | {_aim(w)} | "
+                   f"{'running' if w['status'] == 'active' else 'PAUSED'} | every {w['interval_min']} min{seen}{trouble}")
+    if len(watches) > LISTED:
+        out.append(f"... and {len(watches) - LISTED} more, see {_place(desk)}.")
+    return "\n".join(out)
+
+
+def _told(watch):
+    """What a check_now found, in words the AI can pass on."""
+    result = watch["result"]
+    if result == "alerted":
+        return f"Checked {watch['id']}: there is news and the owner has been alerted.\n{watch.get('last_alert', '')}"
+    if result == "busy":
+        return f"{watch['id']} is being checked right now. This is not a result yet; list it again in a minute."
+    if result == "baseline":
+        return f"Checked {watch['id']} for the first time: the page is remembered, there was nothing to compare with yet."
+    if result == "quiet":
+        return f"Checked {watch['id']}: nothing new."
+    if result == "dropped":
+        return f"ERROR: {watch['id']} was stopped or deleted during the check, so there is no result."
+    after = "It is now PAUSED; fix the cause, then use op=resume." if watch.get("status") == "paused" \
+        else "It will be tried again automatically."
+    return f"ERROR: the page could not be loaded: {watch.get('last_error') or 'unexpected error'} {after}"
+
+
+async def naota_watch(args, ctx):
+    args = args or {}
+    op, brain = str(args.get("op") or "").strip(), str(getattr(ctx, "vault_root", None) or "").strip()
+    if op not in SCHEMA["properties"]["op"]["enum"]:
+        return "ERROR: op must be one of check_now, create, delete, list, pause, resume."
+    try:
+        import watch_desk
+        desk = watch_desk.current()
+    except ImportError:
+        desk = None
+    if desk is None:
+        return "ERROR: the server is not ready yet. Try again in a minute."
+    if not brain:
+        return "ERROR: it is not known which brain this chat belongs to. Open the chat inside a brain and try again."
+    try:
+        if op == "create":
+            return await _create(desk, brain, args)
+        if op == "list":
+            return await _list(desk, brain)
+        if not args.get("id"):
+            return f"ERROR: op={op} needs id. Use op=list to find it."
+        watch = await desk.act(args["id"], op, brain=brain)
+    except watch_desk.WatchError as err:
+        hint = " Use op=list to see the ids of this brain." if op not in ("create", "list") else ""
+        return f"ERROR: {err}{hint}"
+    except Exception as err:
+        return f"ERROR: the watch list could not be used ({type(err).__name__}). Try again in a minute."
+    if op == "check_now":
+        return _told(watch)
+    return {"pause": f"Paused {args['id']}. It stays in the list; op=resume starts it again.",
+            "resume": f"Resumed {args['id']}. It is checked again within 30 seconds.",
+            "delete": f"Deleted {args['id']}."}[op]
+
+
 def register(ctx):
-    ctx.register_tool("naota_watch", _ABOUT, _chay, schema=_SCHEMA, min_mode="safe", emoji="👁")
+    ctx.register_tool("naota_watch", DESCRIPTION, naota_watch, schema=SCHEMA, min_mode="safe", emoji="👁")

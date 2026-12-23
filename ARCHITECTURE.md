@@ -341,7 +341,7 @@ reminder on different days agree, it replays its own chain of reads before the m
   terminal output.
 - `web_tools.py`: `naota_web_search` (keyless DuckDuckGo, Tavily, Brave, SearXNG, with
   failover) and `naota_web_fetch` (HTML to markdown, PDF, a paging cache, and a private-network
-  guard it shares with `web_watch.check_url`), for API brains in the owner's chats.
+  guard it shares with `web_address.approve`), for API brains in the owner's chats.
 
 **Adaptive Context Runtime** (rolled out in phases; mostly shadow or canary paths behind
 settings): `context_runtime.py` (trace substrate, `runtime.db`), `adaptive_context_runtime.py`,

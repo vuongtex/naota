@@ -2,7 +2,7 @@
 page watches, scouts and the incident desk.
 
 Each scheduler is its own module (tasks.py, reminders.py, my_tasks.py, webhook_lazy.py,
-web_watch.py, scout.py, incident_desk.py) and is registered in main.py, where the route order is
+watch_desk.py, scout.py, incident_desk.py) and is registered in main.py, where the route order is
 pinned. What they need from the app arrives as small callables, and those callables live here:
 
 - text-only model turns in an empty sandbox for anything that quotes text Naota did not write
@@ -181,10 +181,11 @@ async def order_draft_ask(prompt: str) -> str:
 
 
 async def watch_summarize(prompt: str) -> str:
-    """One to three sentences on what changed on a watched page (the page text is untrusted)."""
+    """One or two sentences on what changed on a watched page (the page text is untrusted). The
+    prompt names the language to answer in."""
     return await _sandbox_text_turn(
         prompt,
-        'Bạn tóm tắt ngắn một thay đổi trên trang web cho chủ shop. Chỉ trả lời bằng chữ, 1-3 câu.',
+        'You tell a shop owner briefly what changed on a web page. Answer with plain text only.',
         'web-watch-summary',
         'web_watch_cwd',
     )

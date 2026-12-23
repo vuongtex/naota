@@ -2330,7 +2330,6 @@ def _old_style_sender(glue_name: str):
 
 
 _webhook_send = _old_style_sender("webhook_send")
-_watch_send = _old_style_sender("watch_send")
 
 
 # What the per-brain stores below (Kanban, reminders, the Mine tab) all take the same way: where a
@@ -2461,13 +2460,14 @@ webhook_feature = webhook_lazy.register(app, {
     "brain_exists": scheduler_glue._webhook_brain_visible,
 })
 
-# Page watches (web_watch.py) cost no tokens: each check downloads the page and compares its text.
+# Page watches (watch_desk.py) cost no tokens: each check downloads the page and compares its text.
 # The owner hears only about real changes, and a model runs only when the watch has the AI summary.
-import web_watch  # noqa: E402
+import watch_wiring  # noqa: E402
 
-watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
-    state_dir=lambda: cfgmod.STATE_DIR, brain_root=lambda name: str(Path(_brain_root(name)).resolve()),
-    summarize=scheduler_glue.watch_summarize, send=_watch_send, channels=_kenh_con_thieu))
+watch_feature = watch_wiring.connect(
+    app, state_dir=lambda: cfgmod.STATE_DIR, brain_root=_brain_root, send=scheduler_glue.watch_send,
+    ask_ai=scheduler_glue.watch_summarize, missing_channels=_kenh_con_thieu)
+app.on_event("shutdown")(watch_feature.stop)
 
 # Numbers for both tabs of the Tasks page (task_stats.py, joined to the app by
 # task_stats_wiring.py), and which chatbot placed a job
@@ -2495,7 +2495,7 @@ import login_vault  # noqa: E402
 
 login_vault.register(app, login_vault.LoginVaultDeps(
     state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
-    forget_browser=browser_login.forget, fetch=web_watch.fetch,
+    forget_browser=browser_login.forget, fetch=watch_wiring.load_signed_in,
 ))
 
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a

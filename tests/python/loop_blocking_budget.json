@@ -4,7 +4,7 @@
 "9": ["resonance.py"],
 "8": ["routes/studio.py"],
 "7": ["chatbot_reply_policy.py"],
-"6": ["lenh_he_thong.py", "web_watch.py"],
+"6": ["lenh_he_thong.py"],
 "5": ["chatbot_reply_policy_review.py", "main.py", "routes/changelog.py"],
 "4": ["compaction.py"],
 "3": ["mcp_hub.py", "stt.py", "web_chat_commands.py"],

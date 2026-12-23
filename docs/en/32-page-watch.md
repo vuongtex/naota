@@ -41,7 +41,7 @@ A watch whose checks keep failing also shows in the **Failed runs** view, with t
 
 ## When the page cannot be loaded
 
-The gap between retries grows: 2, 4, 8, then 16 minutes, never more than 60. After **5 failed checks in a row** the watch pauses on its own and tells you so **one time only**. When the page is back, click **Continue**.
+The gap between retries grows: 2, 4, 8, then 16 minutes. After **5 failed checks in a row** the watch pauses on its own and tells you so **one time only**. When the page is back, click **Continue**.
 
 ## Optional AI summary
 
