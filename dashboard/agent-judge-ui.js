@@ -125,27 +125,27 @@
 	}
 
 	function reactionsModule() {
-		if (hasWindow() && window.NaotaReactions) return window.NaotaReactions;
+		if (hasWindow() && window.NaotaReactionCore) return window.NaotaReactionCore;
 		if (typeof require === 'undefined') return null;
 		try {
-			return require('./reactions.js');
+			return require('./reaction-core.js');
 		} catch (e) {
 			return null;
 		}
 	}
 
 	// The emoji the judge had this assistant put on the message, or the one it wanted to when the team's cap stopped
-	// it. The emoji itself comes from reactions.js, the one file allowed to hold the six emoji characters.
+	// it. The emoji itself comes from reaction-core.js, the one file allowed to hold the six emoji characters.
 	function reactLine(d) {
 		var reactions = reactionsModule();
 		var features = d.features || {};
 		var placed = d.reacted || features.reacted || '';
 		var wanted = d.react || features.react;
 		var capped = !placed && wanted && features.react_skipped === 'react_cap' ? wanted : '';
-		var found = reactions && reactions.emojiOf ? reactions.emojiOf(placed || capped) : null;
-		if (!found) return '';
+		var emoji = reactions ? reactions.emojiOf(placed || capped) : '';
+		if (!emoji) return '';
 		var key = placed ? 'judge.reacted' : 'judge.react_full';
-		return line('cham-duoi agj-react', tw(key, { emoji: found.emoji }));
+		return line('cham-duoi agj-react', tw(key, { emoji: emoji }));
 	}
 
 	function when(ts) {

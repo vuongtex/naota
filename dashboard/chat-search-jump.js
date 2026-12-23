@@ -72,28 +72,26 @@
 		}
 	}
 
-	// Thử để quote-jump tô chữ trong tin dừng hoặc hai tin gần nó nhất về thời gian. Chỉ giao cho
-	// quote-jump khi chắc chữ có ở đó, vì lời báo "không tìm thấy" của nó sẽ sai trong trường hợp này.
+	// Thử để quote-jump tô chữ trong tin dừng hoặc hai tin gần nó nhất về thời gian. Dò thử trước (probe)
+	// và chỉ nhảy khi chắc chữ có ở đó, vì lời báo "không tìm thấy" của nó sẽ sai trong trường hợp này.
 	async function markTerm(jumper, term, target, messages, want, area, sessions) {
 		const byDistance = (a, b) => Math.abs(stampOf(a) - want) - Math.abs(stampOf(b) - want);
 		const neighbours = messages.filter((node) => node !== target).sort(byDistance);
-		const candidates = [target, ...neighbours.slice(0, 2)];
-		const rootsOf = (node) => [node.querySelector('.bubble') || node];
-		let located = null;
-		try {
-			located = jumper.locate(candidates, jumper.fold(jumper.visible(term)), rootsOf, NOT_TEXT);
-		} catch (_err) {
-			located = null;
-		}
-		if (!located) return false;
-		return jumper.go({
+		const search = {
 			quote: term,
-			candidates: () => candidates,
-			roots: rootsOf,
+			messages: () => [target, ...neighbours.slice(0, 2)],
+			ranked: true,
+			textOf: (node) => node.querySelector('.bubble') || node,
+			skip: NOT_TEXT,
 			scroller: area,
 			beforeScroll: () => sessions.hold && sessions.hold(),
 			flashClass: FLASH_CLASS,
-		});
+		};
+		try {
+			return (await jumper.probe(search)) && (await jumper.jump(search));
+		} catch (_err) {
+			return false;
+		}
 	}
 
 	// Mở chat `id` tại kết quả `hit` ({ts, snippet}); `query` là chữ đã gõ. Trả true khi đã tới nơi.

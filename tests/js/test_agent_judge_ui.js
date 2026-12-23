@@ -97,7 +97,7 @@ check(
 check('lý do im theo mã được dịch', html.includes(vi['judge.code.below_threshold']));
 // The emoji the judge had this assistant put on the message shows in its decision row.
 {
-  const JR = require(path.join(ROOT, 'dashboard', 'reactions.js'));
+  const JR = require(path.join(ROOT, 'dashboard', 'reaction-core.js'));
   const reacted = Object.assign({}, silent, {
     decision_id: 11,
     react: 'like',
@@ -116,12 +116,12 @@ check('lý do im theo mã được dịch', html.includes(vi['judge.code.below_t
     hn = UI.decisionHtml(none);
   check(
     'a reacted decision says which emoji it put',
-    hr.includes(vi['judge.reacted'].replace('{emoji}', JR.emojiOf('like').emoji)),
+    hr.includes(vi['judge.reacted'].replace('{emoji}', JR.emojiOf('like'))),
     hr,
   );
   check(
     "over the team's emoji cap: says it wanted to and why not",
-    hf.includes(vi['judge.react_full'].replace('{emoji}', JR.emojiOf('love').emoji)),
+    hf.includes(vi['judge.react_full'].replace('{emoji}', JR.emojiOf('love'))),
     hf,
   );
   check('no emoji picked: no emoji line', !hn.includes('agj-react'), hn);

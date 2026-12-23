@@ -101,8 +101,10 @@ check(
   !/max-width: min\(120ch/.test(ccss),
 );
 check(
-  "the chat has no sideways scroll from the outline bar's negative margin",
-  css.includes('.transcript.cm-co-thanh { padding-right: 34px; overflow-x: hidden; }'),
+  'the outline keeps a gutter of its own on the right, so it never lies on an answer',
+  /setProperty\('padding-right', GUTTER_PX \+ 'px'\)/.test(
+    fs.readFileSync(path.join(D, 'chat-outline.js'), 'utf8'),
+  ),
 );
 check(
   'assistant Settings column: Auto block, goal card and pulse use 13.5px text and 14.5px headings, like the team panel',

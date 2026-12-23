@@ -10,12 +10,13 @@ const { napTruoc, coNap } = require('./_thu_tu_nap'); // load order that underst
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const TM = require(path.join(ROOT, 'dashboard', 'teams.js'));
-const JR0 = require(path.join(ROOT, 'dashboard', 'reactions.js'));
+const JR0 = require(path.join(ROOT, 'dashboard', 'reaction-core.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
 const consoleJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
+const toolsCss = fs.readFileSync(path.join(ROOT, 'dashboard', 'message-tools.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
 const teamsJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'teams.js'), 'utf8');
 
@@ -686,7 +687,7 @@ const rkeys = TM.REACTIONS.map(function (r) {
   return r.key;
 }).concat(
   ['on_point', 'wrong_facts', 'missing', 'too_long', 'unclear', 'off_topic'].map(function (k) {
-    return 'teams.reason.' + k;
+    return JR0.reasonKey(k);
   }),
 );
 check(
@@ -718,8 +719,8 @@ const am = {
 let mh = TM.messageHtml(am, { members: members });
 check(
   'assistant message: reaction corner (outline like) + six-emoji pill, no reasons panel',
-  mh.includes('class="tm-rx-btn" data-rx-toggle="7"') &&
-    (mh.match(/class="tm-rx-pick"/g) || []).length === 6 &&
+  /<button[^>]*class="[^"]*\btm-rx-btn"[^>]*data-rx-toggle="7"/.test(mh) &&
+    (mh.match(/\btm-rx-pick"/g) || []).length === 6 &&
     !mh.includes('tm-reason') &&
     !mh.includes('tm-react-comment') &&
     !mh.includes('tm-react-panel'),
@@ -727,11 +728,10 @@ check(
 );
 check(
   'the latest assistant message keeps its Like visible, older ones on hover',
-  TM.messageHtml(am, { members: members, lastAgent: 7 }).includes('class="tm-rx is-last"') &&
+  TM.messageHtml(am, { members: members, lastAgent: 7 }).includes('tm-rx is-last"') &&
     !mh.includes('is-last') &&
-    /\.tm-rx\.has \.tm-rx-btn, \.tm-rx\.is-last \.tm-rx-btn, \.tm-msg-agent:hover \.tm-rx-btn/.test(
-      css,
-    ),
+    /\.nmsg-rx\.is-last > \.nmsg-rx-btn, \.nmsg-rx\.has-value > \.nmsg-rx-btn/.test(toolsCss) &&
+    /\.doi-tin:hover \.nmsg-rx-btn/.test(toolsCss    ),
 );
 check(
   'owner message has no reaction corner but has Reply/Copy/Pin on hover',
@@ -750,9 +750,9 @@ const withR = Object.assign({}, am, {
 mh = TM.messageHtml(withR, { members: members });
 check(
   'chosen emoji sits in the corner, marked in the pill; old comment text is not shown',
-  /class="tm-rx has"/.test(mh) &&
-    mh.includes('<span class="tm-rx-emoji">\u{1F622}</span>') &&
-    /data-react="sad"[^>]*aria-pressed="true"/.test(mh) &&
+  /tm-rx has-value"/.test(mh) &&
+    /tm-rx-btn"[^>]*><span[^>]*>\u{1F622}<\/span>/u.test(mh) &&
+    /<button[^>]*aria-pressed="true"[^>]*data-react="sad"/.test(mh) &&
     !mh.includes('Gọn'),
   mh,
 );
@@ -760,7 +760,7 @@ mh = TM.messageHtml(am, { members: members, picker: 7 });
 check(
   'long press sheet: six emoji, Reply, Copy, Pin, Close',
   mh.includes('class="doi-tam" data-panel="7"') &&
-    (mh.match(/class="tm-rx-pick"/g) || []).length === 12 &&
+    (mh.match(/\btm-rx-pick"/g) || []).length === 12 &&
     /doi-tam-lam1" data-reply="7"/.test(mh) &&
     /doi-tam-lam1" data-copy="7"/.test(mh) &&
     /doi-tam-lam1" data-react-close="7"/.test(mh),
@@ -775,22 +775,20 @@ check(
 );
 check(
   'thả cảm xúc: nonce giữ theo thao tác (thử lại sau lỗi mạng dùng lại), kèm seen_sha, không mở lượt',
-  /var reactionNonces = jobReplies\.nonceKeeper\(newClientId\)/.test(teamsJs) &&
+  /var reactionNonces = reactionRules\.nonceKeeper\(newClientId\)/.test(teamsJs) &&
     /bodyEl\.nonce = reactionNonces\.take\(keyName, bodyEl\)/.test(teamsJs) &&
-    /reactionNonces\.settle\(keyName, resp\.code\)/.test(teamsJs) &&
-    /reactionNonces\.settle\(keyName, 0\);\s*showNote\(tr\('teams\.err_network'\), retryFn\)/.test(teamsJs) &&
-    /jobReplies\.payload\(\s*valueText,\s*reasonList,\s*axisName,\s*commentText,\s*firstMsg && firstMsg\.content_sha,?\s*\)/.test(
-      teamsJs,
-    ),
+    /reactionNonces\.answered\(keyName, resp\.code\)/.test(teamsJs) &&
+    /showNote\(tr\('teams\.err_network'\), retryFn\)/.test(teamsJs) &&
+    /reactionRules\.requestBody\(\{\s*value: valueText,[\s\S]{0,140}seenSha: firstMsg && firstMsg\.content_sha/.test(teamsJs),
 );
 check(
   'corner press: like, or remove the reaction already there',
-  /return postReaction\(\s*Number\(data\.rxToggle\),\s*jobReplies\.cornerToggle\(removeBtn && removeBtn\.reaction\),?\s*\)/.test(
+  /return postReaction\(\s*Number\(data\.rxToggle\),\s*reactionRules\.cornerNext\(removeBtn && removeBtn\.reaction\),?\s*\)/.test(
     teamsJs,
   ) &&
-    JR0.cornerToggle(null) === 'like' &&
-    JR0.cornerToggle({ value: 'sad' }) === 'none' &&
-    JR0.cornerToggle({ value: 'none' }) === 'like',
+    JR0.cornerNext(null) === 'like' &&
+    JR0.cornerNext({ value: 'sad' }) === 'none' &&
+    JR0.cornerNext({ value: 'none' }) === 'like',
 );
 check(
   'điện thoại: nhấn giữ tin mở bảng, có ngưỡng rung tay',
@@ -801,16 +799,12 @@ check(
   teamsJs.includes("!('reaction' in nameStr)"),
 );
 check(
-  'swipe left past the threshold replies; vertical moves stay scrolling (msg-swipe.js, shared with the main chat)',
-  /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.doi-tin',\s*bubble: '\.doi-bubble',/.test(teamsJs) &&
-    /run: function \(msg\) \{\s*beginReply\(msg\.getAttribute\('data-mid'\)\);\s*\}/.test(teamsJs) &&
+  'swipe left replies, holding opens Reply, Copy, Pin and the emoji (message-gestures.js, hold-sheet.js); unbound on leave',
+  /state\.ungesture = GESTURES\.attach\(node, \{\s*hold: window\.NaotaHoldSheet\.holder\(heldTarget, heldMessage\),/.test(teamsJs) &&
+    /fire: function \(msgEl\) \{\s*beginReply\(msgEl\.getAttribute\('data-mid'\)\);/.test(teamsJs) &&
+    /if \(state\.ungesture\) \{\s*state\.ungesture\(\);/.test(teamsJs) &&
+    /if \(state\.unreact\) \{\s*state\.unreact\(\);/.test(teamsJs) &&
     /\.doi-tin \{ touch-action: pan-y;/.test(css),
-);
-check(
-  'long press uses msg-press.js (Reply, Copy, Pin; emoji on assistant messages); unbound on leave',
-  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.doi-tin'/.test(teamsJs) &&
-    /if \(state\.unpress\) \{\s*state\.unpress\(\);/.test(teamsJs) &&
-    /if \(state\.unswipe\) \{\s*state\.unswipe\(\);/.test(teamsJs),
 );
 check(
   'bảng (bàn phím) đưa focus vào emoji đầu; đóng trả focus về nút góc hay nút Trả lời',
@@ -825,7 +819,7 @@ check(
 );
 check(
   'CSS 375px: six emoji of the sheet share the width',
-  /\.doi-tam \.tm-rx-pick \{ flex: 1 1 0; min-width: 40px; \}/.test(css),
+  /\.nmsg-rx-panel > \.nmsg-rx-pick \{ flex: 1 1 0; width: auto; min-width: 40px; \}/.test(toolsCss),
 );
 check(
   'CSS: sheet display:flex has its own [hidden] rule',
@@ -833,12 +827,11 @@ check(
 );
 
 // ───────────── T2: bảng dùng chung, chip agent, khung lọc theo việc ─────────────
-const JR = require(path.join(ROOT, 'dashboard', 'reactions.js'));
 check(
-  'teams.js không còn bảng emoji riêng: REACTIONS là bảng của reactions.js',
-  TM.REACTIONS === JR.EMOJI &&
+  'teams.js không còn bảng emoji riêng: REACTIONS là bảng của reaction-core.js',
+  JSON.stringify(TM.REACTIONS) === JSON.stringify(JR0.list()) &&
     !/var REACTIONS = \[/.test(teamsJs) &&
-    teamsJs.includes('window.NaotaReactions'),
+    teamsJs.includes('window.NaotaReactionCore'),
 );
 const withS = Object.assign({}, am, {
   reaction: {
@@ -853,7 +846,7 @@ const withS = Object.assign({}, am, {
 mh = TM.messageHtml(withS, { members: members });
 check(
   'host status labels (Received...) are no longer drawn under team messages',
-  !mh.includes('tm-react-status'),
+  !mh.includes('Chờ &lt;lượt&gt;'),
   mh,
 );
 const withA = Object.assign({}, am, {
@@ -871,15 +864,14 @@ const withA = Object.assign({}, am, {
 mh = TM.messageHtml(withA, { members: members });
 check(
   'reaction của agent: chip chỉ đọc có tên agent, không phải nút',
-  mh.includes('class="tm-react-agent"') &&
+  mh.includes('class="nmsg-ag is-answer"') &&
     mh.includes('Minh &lt;b&gt;') &&
-    !/<button[^>]*tm-react-agent/.test(mh),
+    !/<button[^>]*nmsg-ag-btn[^>]*data-(react|rx|mid)/.test(mh),
   mh,
 );
 check(
   'viên reaction nằm trên mép bong bóng, ngoài hàng chân, trước góc Thích',
-  !/<div class="doi-chan">[^]*tm-react-agents/.test(mh) &&
-    mh.indexOf('tm-react-agents') < mh.indexOf('class="tm-rx'),
+  !/<div class="doi-chan">[^]*nmsg-ag/.test(mh) && mh.indexOf('"nmsg-ag') < mh.indexOf('nmsg-rx tm-rx'),
   mh,
 );
 check(
@@ -895,7 +887,7 @@ check(
       ],
     },
     { members: members },
-  ).includes('tm-react-agent'),
+  ).includes('class="nmsg-ag"'),
 );
 check(
   'khung lọc theo việc nhận gói team_message: vẽ lại tin đang hiện, không chèn tin mới',
@@ -923,7 +915,7 @@ check(
 );
 check(
   'sending a reply puts the quote on top and calls the assistant replied to when nobody is @-mentioned',
-  /var textVal = state\.replyTo && quotes \? quotes\.ghep\(state\.replyTo\.quote, wordList\) : wordList;/.test(
+  /var textVal = state\.replyTo && quotes \? quotes\.composeQuote\(state\.replyTo\.quote, wordList\) : wordList;/.test(
     teamsJs,
   ) &&
     /var wordList = skillUse \? skillUse\.rest : typedText;/.test(teamsJs) &&
@@ -1534,8 +1526,8 @@ check(
 );
 check(
   'T5 nhấn giữ mở bảng cho mọi tin (cả tin của chủ)',
-  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.doi-tin',/.test(teamsJs) &&
-    /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.doi-tin',/.test(teamsJs),
+  /return el\.closest\('\.tm-rx-btn'\) \|\| el\.closest\('\.doi-tin'\);/.test(teamsJs) &&
+    /reactions: msgEl\.classList\.contains\('tm-msg-agent'\)/.test(teamsJs),
 );
 
 // Trang chiếm trọn chiều cao, khung soạn một hàng ở đáy.

@@ -1244,9 +1244,9 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
    so it fills an iPad or a laptop pane and only stops on a very wide monitor. One rule for every
    chat: the Chat and Coding pages reach their 900px column, Partners its full pane. */
 .msg-naota .bubble { max-width: min(100ch, 100%); }
-/* A full-width answer reaches the column's right edge, and its reaction corner (.jr-rx, right:
+/* A full-width answer reaches the column's right edge, and its reaction corner (.nmsg-rx, right:
    -6px) would hang past it and be cut off by the chat's overflow-x: hidden. On a computer the chat
-   keeps an 8px gutter for it; the outline bar's 34px (.transcript.cm-co-thanh below) wins when that
+   keeps an 8px gutter for it; the outline's 34px (chat-outline.js sets it) wins when that
    bar is showing. Phones put the corner inside the bubble instead. */
 @media (min-width: 861px) { .transcript { padding-right: 8px; } }
 
@@ -1261,20 +1261,6 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 .tin-nguoi2 .tin-lam { justify-content: flex-end; }
 :is(.msg:hover, .msg.acts-on) .tin-lam, .tin-lam:focus-within { opacity: 1; }
 .tin-gio { margin-right: 4px; font-size: var(--fs-xs); color: var(--text3); }
-/* Swipe a message left to quote it (msg-swipe.js). Touch devices only: vertical scrolling stays
-   with the browser and the horizontal axis is left for the swipe. The quote mark fades in on the
-   right and turns solid once the swipe is far enough that lifting the finger will quote. */
-@media (hover: none) { .msg-naota, .tin-nguoi2 { touch-action: pan-y; } }
-.msg.is-swiping { position: relative; }
-.tin-swipe-dau2 {
-  display: flex; align-items: center; justify-content: center; position: absolute; right: 8px; top: 50%;
-  width: 32px; height: 32px; margin-top: -16px; color: var(--text3);
-  background: var(--bg3); border-radius: var(--radius-round); opacity: 0;
-  transition: background var(--dur-snap) ease, color var(--dur-snap) ease, transform var(--dur-snap) ease;
-  pointer-events: none; }
-.tin-swipe-dau2 svg { width: 18px; height: 18px; }
-.msg.is-armed .tin-swipe-dau2, .doi-tin.is-armed .tin-swipe-dau2 { background: var(--accent);
-  color: var(--on-accent); transform: scale(1.1); }
 .tin-lam1 {
   padding: 3px 6px; font-size: var(--fs-sm); line-height: 1; color: var(--text3);
   background: none; border: 1px solid transparent; border-radius: var(--radius-xs);
@@ -1282,118 +1268,6 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 .tin-lam1:hover { color: var(--text-hi); border-color: var(--border); }
 /* While a turn is running, resend is disabled (app.js puts .busy on #chatArea). */
 .transcript.busy .tin-lam1[data-act="rewind"] { opacity: 0.35; pointer-events: none; }
-
-/* Reactions on answers (chat-reactions.js + reactions.js), like Zalo. A zero-height anchor right
-   after the bubble, as wide as the bubble (same max-width and font so `ch` matches), holds the
-   corner on the bubble's bottom-right edge: the chosen emoji, or an outlined thumbs-up that always
-   shows on the latest answer and on hover for older ones. Pressing it likes; hovering opens six
-   native emoji in a floating pill; a long press does the same on a phone. There are no reasons,
-   axis or comment panel any more. */
-.msg-naota > .camxuc-tro { display: block; max-width: min(100ch, 100%); font-size: 16px; font-family: var(--font-chat);
-  min-width: 0; }
-/* The old rule that let an answer with a wide table (4+ columns) grow past 72ch on the Chat page is
-   gone: every answer there now reaches the full 900px column, so tables already get that room, and
-   its 72ch clamp on the prose would have made table answers narrower to read than the rest. */
-.camxuc-tro[hidden] { display: none; }
-.camxuc-anchor { position: relative; height: 0; }
-.jr-rx { position: absolute; right: -6px; top: -16px; z-index: 3; }
-/* Phone: the answer bubble is as wide as the chat, so a corner hanging 6px outside it (plus its
-   hidden emoji row) made the chat 22px wider than the screen. On narrow screens it sits just inside
-   the bubble edge instead. */
-@media (max-width: 860px) { .jr-rx { right: 4px; } }
-.jr-rx-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 30px; height: 30px; padding: var(--pad-0-sm); color: var(--text3);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  box-shadow: var(--drop-hair); opacity: 0; transition: opacity var(--dur-snap), transform var(--dur-snap);
-  cursor: pointer; }
-.jr-rx-btn svg, .jr-rx-btn .ic { width: 16px; height: 16px; }
-.jr-rx.has .jr-rx-btn, .msg-naota:not(:has(~ .msg-naota)) .jr-rx-btn, .msg-naota:hover .jr-rx-btn, .jr-rx-btn:focus-visible,
-.jr-rx.is-open .jr-rx-btn { opacity: 1; }
-.jr-rx-btn:hover { color: var(--accent-ink); transform: scale(1.08); }
-.camxuc-tro.is-busy .jr-rx-btn { opacity: .6; pointer-events: none; }
-.jr-rx-emoji { font-size: var(--fs-lg); line-height: 1; }
-/* The pill is always laid out but hidden. It fades in at once and only fades out after 0.5 s; an
-   invisible 18px margin around it and a tall bridge down to the button keep the hover while the
-   pointer wanders across the row. */
-.jr-rx-bar {
-  display: flex; gap: 2px; position: absolute; right: 0; bottom: calc(100% + 4px);
-  padding: 4px 6px; white-space: nowrap;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
-  opacity: 0; visibility: hidden; transform: translateY(4px) scale(.97);
-  transition: opacity .16s ease .5s, transform .16s ease .5s, visibility 0s linear .66s; }
-/* The invisible margin reaches down exactly to the 4px gap above the button and NO further. The old
-   bridge was 22px tall and covered the top of the like button, so a tap there (and on a phone any
-   tap, because focusing the button shows the pill under the finger) landed on the bridge and the
-   like never registered. */
-.jr-rx-bar::before { content: ""; position: absolute; inset: -18px -22px -4px; z-index: -1; }
-@media (hover: hover) { .jr-rx:hover .jr-rx-bar { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; } }
-/* Keyboard focus only (:focus-visible), not the focus a tap or click gives the button: on a phone,
-   tapping Like used to pop the pill up under the finger and leave it open. On a phone, the
-   long-press menu is how you pick an emoji. */
-.jr-rx:has(:focus-visible) .jr-rx-bar, .jr-rx.is-open .jr-rx-bar { visibility: visible; opacity: 1;
-  transform: none; transition-delay: 0s; }
-.jr-rx-pick {
-  width: 38px; height: 38px; padding: var(--pad-3xs); font-size: 27px; line-height: 1;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  background: none; border: none; border-radius: var(--radius-round);
-  transition: transform var(--dur-snap) ease; cursor: pointer; }
-.jr-rx-pick:hover, .jr-rx-pick:focus-visible { outline: none; transform: scale(1.28) translateY(-3px); }
-.jr-rx-pick[aria-pressed="true"] { background: var(--accent-wash); }
-@media (prefers-reduced-motion: reduce) { .jr-rx-pick, .jr-rx-btn { transition: none; } }
-/* The row of small buttons under the bubble starts below the corner, so they never overlap. */
-.msg-naota > .camxuc-tro + .tin-lam { margin-top: 8px; }
-/* The chat assistant reacted to the owner's message, shown as in Zalo: one pill on the bubble's
-   bottom edge near its right corner, with the emoji and the count. A zero-height anchor right after
-   the bubble holds it there, like the like corner of an answer; the row of small buttons under the
-   bubble moves down. */
-.tin-nguoi2 > .camxuc-nguoi-troly2 { position: relative; height: 0; align-self: stretch; z-index: 2; }
-.tin-nguoi2 > .camxuc-nguoi-troly2 + .tin-lam { margin-top: 12px; }
-.tin-nguoi2:has(> .camxuc-nguoi-troly2) { margin-bottom: 10px; }
-/* The pill and its card, shared by the owner bubble (here) and nothing else on this page. */
-.jr-react-agent {
-  display: inline-flex; position: relative; border-radius: var(--radius-pill); outline: none;
-  cursor: default; -webkit-tap-highlight-color: transparent; }
-.jr-react-pill { display: inline-flex; gap: 1px; align-items: center; height: 24px; padding: 0 8px 0 5px;
-  font-size: var(--fs-sm); line-height: 1; color: var(--text2); white-space: nowrap; background: var(--bg);
-  border: 1px solid var(--border); border-radius: var(--radius-pill); box-shadow: var(--drop-hair); }
-.jr-react-pill .jr-react-emoji {
-  font-size: var(--fs-ui); line-height: 1;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-.jr-react-n { font-variant-numeric: tabular-nums; margin-left: 4px; }
-/* Keyboard focus rings the pill in the accent colour. */
-.jr-react-agent:focus-visible .jr-react-pill { box-shadow: 0 0 0 2px var(--accent); }
-/* Who reacted: a plain card above the pill, one row per assistant (emoji, name). Shown on hover; on
-   a phone with a tap (focus). */
-.jr-react-who {
-  display: flex; flex-direction: column; gap: var(--gap-sm); position: absolute; right: 0;
-  bottom: calc(100% + 6px); z-index: 5; width: max-content; max-width: min(280px, 80vw);
-  padding: var(--pad-md-xl); font-size: var(--fs-md); line-height: 1.35; color: var(--text);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--drop-card); opacity: 0; visibility: hidden; transform: translateY(3px);
-  transition: opacity var(--dur-snap) ease .15s, transform var(--dur-snap) ease .15s, visibility 0s linear .27s; }
-@media (hover: hover) {
-  .jr-react-agent:hover .jr-react-who {
-    opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-}
-.jr-react-agent:focus .jr-react-who { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.jr-react-row { display: flex; gap: var(--gap-md); align-items: flex-start; overflow-wrap: anywhere; }
-.jr-react-row .jr-react-emoji {
-  flex: none; width: 18px; font-size: var(--fs-body); line-height: 1.2;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
-.jr-react-row .jr-react-name { min-width: 0; }
-@media (prefers-reduced-motion: reduce) { .jr-react-who { transition: none; } }
-.camxuc-camxuc-loi {
-  display: flex; flex-wrap: wrap; gap: var(--gap-sm) var(--gap-lg); align-items: center;
-  margin-top: 18px; font-size: var(--fs-body); color: var(--danger, var(--text2)); }
-.camxuc-camxuc-loi[hidden] { display: none; }
-.camxuc-camxuc-loi .kgian-nut { font-size: var(--fs-body); }
-.jr-react-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
-  clip: rect(0 0 0 0); clip-path: inset(50%); }
-/* Touch screens get finger-sized targets; on a 375px phone the six emoji still fit in the pill,
-   which opens leftwards from the bubble's corner. */
-@media (hover: none) { .jr-rx-btn { height: 36px; min-width: 36px; } .camxuc-camxuc-loi .kgian-nut { min-height: 44px; } }
-@media (max-width: 480px) { .jr-rx-pick { font-size: 28px; width: 40px; height: 40px; } }
 
 /* Copy code block (the floating button in the block's corner). */
 .ma-chep {
@@ -1405,7 +1279,7 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 
 /* Multi-line user messages keep their line breaks and fold when too long. */
 .tin-nguoi2 .bubble .utext { white-space: pre-wrap; word-break: break-word; }
-/* Quote (chat-quote.js): the quoted passage at the start of a user message, shown as a block with a
+/* Quote (message-text.js): the quoted passage at the start of a user message, shown as a block with a
    bar on the left. Its height is capped so a long quote does not push the question out of view. */
 .tin-nguoi2 .bubble .na-uquote {
   display: block; max-height: 7.6em; margin: 0 0 8px; padding: 2px 0 2px 10px;
@@ -1417,19 +1291,12 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
   -webkit-tap-highlight-color: transparent; }
 .tin-nguoi2 .bubble .na-uquote:hover { color: var(--text); background: var(--accent-wash); }
 .tin-nguoi2 .bubble .na-uquote:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-::highlight(nt-quote-hit) { color: inherit; background-color: rgba(255, 150, 70, 0.38); }
-:root[data-theme="light"] ::highlight(nt-quote-hit) { background-color: rgba(255, 170, 60, 0.42); }
 /* A browser without the Highlight API flashes the whole answer instead. */
 .msg.quote-flash .bubble { animation: nt-quote-flash 1.8s ease; }
 @keyframes nt-quote-flash {
   0%, 45% { box-shadow: 0 0 0 3px var(--accent-line); }
   100% { box-shadow: 0 0 0 3px transparent; } }
 @media (prefers-reduced-motion: reduce) { .msg.quote-flash .bubble { outline: 2px solid var(--accent-line); animation: none; } }
-/* The "not found" note: as wide as its words and never wider than the screen (left: 50% on its own
-   halves its room). */
-.mdon-bao2.qj-note {
-  width: max-content; max-width: calc(100vw - 32px); text-align: center;
-  border-radius: var(--radius-xl); }
 .dinh-the.quote-chip { max-width: min(520px, 100%); }
 .dinh-the.quote-chip .the-hinh { color: var(--accent-ink); }
 .tin-nguoi2 .bubble .utext.clamped {
@@ -1470,147 +1337,7 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 .cu-nut:hover { color: var(--text); border-color: var(--text3); }
 .cu-nut:disabled { opacity: 0.7; cursor: default; }
 
-/* ===== Chat: CONVERSATION OUTLINE BAR (chat-marks.js) =====
-
-   Each tick is one question you asked; hovering shows the list so you can jump back to an old
-   prompt. height:0 plus align-self:flex-end is the key pair: .transcript is a VERTICAL flex, so a
-   normal flex item would take a full row and push the messages down. With zero height it takes no
-   row, and what you see is .dau-ray, positioned absolutely inside. sticky top:0 keeps it at the top
-   of the scroll area, and JS sets the ray's real height from the frame's clientHeight. */
-#troMarks { position: sticky; top: 0; height: 0; z-index: 4; flex: none; align-self: flex-end; width: 0;
-  overflow: visible; }
-/* Flush with the RIGHT edge and only as wide as the longest tick (20px on hover or active). The
-   first version was 22px wide and inset by 2px, so it took 24px ON TOP of the bubble text:
-   selecting an old sentence to copy and dragging to the right edge moved the mouse into this strip,
-   the list popped open, covered the text and broke the selection. It pairs with
-   .transcript.cm-co-thanh below: one shrinks the hover area, the other reserves room for it, so the
-   two no longer overlap. */
-.dau-ray { position: absolute; top: 0; right: 0; width: 20px; display: flex; flex-direction: column;
-  gap: calc(var(--cm-cach, 11px) - 2px); align-items: flex-end; justify-content: center; pointer-events: auto; }
-/* The chat keeps a right margin exactly as wide as the outline strip, and ONLY while the strip
-   shows (JS adds the class). Without it the bubbles run to the edge right under the strip, and text
-   under a hover area can never be selected cleanly. */
-/* overflow-x: hidden: the outline's negative margin below made Chromium count 34px of extra width,
-   so the chat had a horizontal scrollbar (the grey bar under the answers) and a sideways swipe slid
-   every bubble left. */
-.transcript.cm-co-thanh { padding-right: 34px; overflow-x: hidden; }
-/* ...and the strip MUST sit inside that margin. #troMarks is 0 wide and aligned flex-end, so it
-   stands at the CONTENT edge; without this negative margin .dau-ray (right:0, 20px wide) covered the
-   last 20px of the bubble (measured in Chromium: strip at 1380-1400, bubble ending at 1400), while
-   the 22px margin stayed empty. The bug: your own message sat too close to the outline, and moving
-   to the end of a sentence to select it opened the list over it. The negative margin equals
-   padding-right, so the strip goes to the outer edge, 14px from the text. */
-.transcript.cm-co-thanh > #troMarks { margin-right: -34px; }
-/* While the mouse button is held (selecting text), the outline strip is TRANSPARENT to the mouse.
-   The two rules above already separate the areas, but people often drag a little past the text
-   edge; this is the last layer, and the only one that also covers dragging from inside the frame to
-   outside. */
-.transcript.cm-dang-chon .dau-ray, .transcript.cm-dang-chon .dau-hop3 { pointer-events: none; }
-.dau-vach {
-  flex: none; width: 13px; height: 2px; padding: 0; background: var(--text3); border: 0; border-radius: 2px;
-  opacity: .38; transition: width .14s, opacity .14s, background .14s;
-  cursor: pointer; }
-.dau-vach:hover { width: 20px; opacity: .85; }
-.dau-ray:focus { outline: none; }
-.dau-ray:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* Tick being read: longer AND darker. A colour change alone is invisible in a row of faint ticks,
-   and the whole point is to see where you are in the conversation at a glance. */
-.dau-vach.active { width: 20px; background: var(--accent); opacity: 1; }
-#troMarks:hover .dau-vach { opacity: .62; }
-#troMarks:hover .dau-vach.active { opacity: 1; }
-
-/* Prompt list, opened on hover. It sits to the LEFT of the ticks because they are already at the
-   frame's right edge. right:100% makes the box's right edge TOUCH the ticks' left edge with no gap.
-   The first version's bug ("it appears too far from the pointer, so I can't reach it"): the box was
-   anchored to the top of the frame while the tick was in the middle, and the space between belonged
-   to no hover area, so a diagonal mouse path closed it. top:50% follows .dau-ray (its real height,
-   set by JS from clientHeight), not #troMarks, which is 0 tall; a percentage of zero is always
-   zero. The same goes for max-height: 100% here is the chat height, so the box never overflows the
-   frame however long the conversation is. */
-.dau-hop3 { position: absolute; top: 50%; right: 100%; transform: translateY(-50%); z-index: 5;
-  display: flex; flex-direction: column; gap: 1px; padding: 6px;
-  width: min(320px, 52vw); max-height: min(420px, calc(100% - 16px)); overflow-y: auto;
-  background: var(--panel-solid); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-2); }
-.dau-hop3[hidden] { display: none; }
-/* flex: none is NOT decoration: without it the list of a long conversation is unreadable. .dau-hop3
-   is a flex column with a max-height, and flex children shrink by default. With more ticks than
-   room the browser does NOT let the box scroll; it shrinks every row in proportion. Measured in
-   real Chromium: with 5 questions each row is 30.8px (readable); with 60 they drop to 12px, exactly
-   the vertical padding, so the text is cut to nothing and the screen shows a pile of faint smudges.
-   .dau-vach just above already has flex:none for this very reason; it was missed here. The old test
-   "60 questions do not overflow the frame" seemed to cover it, but it measured OVERFLOW, and this
-   bug does not overflow: the box fits because the rows are squeezed. It measured the wrong thing. */
-.dau-muc3 {
-  flex: none; padding: 6px 9px; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
-  font-family: var(--font); font-size: 13px; line-height: 1.45; color: var(--text2); text-align: left;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.dau-muc3:hover { color: var(--text); background: var(--surface-2); }
-.dau-muc3.active { font-weight: 600; color: var(--text); background: var(--accent-wash-2); }
-
-/* After the jump, flash the bubble you landed on. Without it the screen has just slid a long way
-   and the reader has to hunt for which question they are on. */
-.tin-nguoi2.cm-vua-nhay .bubble { animation: cmNhay 1.2s ease; }
-@keyframes cmNhay {
-  0%, 100% { box-shadow: 0 0 0 0 transparent; }
-  22% { box-shadow: 0 0 0 3px var(--accent-line); } }
-
-/* ===== Chat: PHONE MODE =====
-
-   Not a smaller tick strip but something else: a button in the top corner that opens a sheet
-   sliding up from the bottom. The tick strip relies on hovering (fingers cannot hover) and on a
-   strip at the right edge (which steals the scroll swipe); remove both and nothing is left of it. */
-.dau-nut2 {
-  display: none; gap: 5px; align-items: center; position: absolute; top: 8px; right: 8px;
-  padding: 5px 10px 5px 8px; font-family: var(--font); font-size: var(--fs-xs); line-height: 1;
-  color: var(--text2); background: var(--panel-solid); border: 1px solid var(--border);
-  border-radius: var(--radius-2xl); box-shadow: var(--shadow-1); opacity: .9;
-  cursor: pointer; }
-/* Three bars drawn in CSS, no SVG: this button lives in a block that JS builds from an HTML string,
-   and the app's icon set loads a different way. Adding a dependency for three bars is not worth it. */
-.dau-nut2-hinh {
-  flex: none; position: relative; width: 12px; height: 9px; border-top: 2px solid currentColor;
-  border-bottom: 2px solid currentColor; }
-.dau-nut2-hinh::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 3px; border-top: 2px solid currentColor; }
-.dau-nut2-so3 { font-variant-numeric: tabular-nums; }
-.dau-nut2:active { background: var(--surface-2); }
-
-/* The sheet is attached to body, so it is anchored to the SCREEN and does not scroll with the chat. */
-.dau-tam-lop { position: fixed; inset: 0; z-index: 120; background: var(--scrim);
-  display: flex; align-items: flex-end; }
-.dau-tam {
-  display: flex; flex-direction: column; width: 100%; max-height: 68vh;
-  background: var(--panel-solid); box-shadow: 0 -8px 40px var(--shadow-veil); border-top-left-radius: 18px;
-  border-top-right-radius: 18px; animation: cmTruot .18s ease-out; }
-@keyframes cmTruot { 0% { opacity: .6; transform: translateY(18px); } 100% { opacity: 1; transform: none; } }
-.dau-tam-dau6 {
-  display: flex; flex: none; align-items: center; justify-content: space-between;
-  padding: 14px 16px 10px; font-family: var(--font); font-size: var(--fs-ui); color: var(--text);
-  border-bottom: 1px solid var(--border); }
-.dau-tam-dong2 {
-  padding: var(--pad-xs-md); font-size: var(--fs-lg); color: var(--text3);
-  background: none; border: 0; cursor: pointer; }
-/* Bottom safe area: on iPhone the Home bar would cover the last item otherwise. */
-.dau-tam-ds3 { overflow-y: auto; padding: 6px 8px calc(10px + env(safe-area-inset-bottom, 0px)); }
-/* Items in the sheet are TAP TARGETS, not lines of text: at least 44px tall for a finger, and
-   allowed two lines because a portrait phone has width to spare, unlike the computer column. */
-.dau-tam .dau-muc3 { width: 100%; min-height: 44px; display: -webkit-box; padding: 11px 12px; overflow: hidden;
-  text-overflow: clip; font-size: var(--fs-md); white-space: normal; -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical; border-radius: var(--radius-md); }
-.dau-so3 { margin-right: 8px; color: var(--text3); font-variant-numeric: tabular-nums; }
-.dau-tam .dau-muc3.active .dau-so3, .tin-lam1.on { color: var(--accent-ink); }
-/* On a computer the numbers are unnecessary: the ticks already show position visually. */
-#troMarks .dau-so3 { display: none; }
-
-/* Answers pinned into the outline (pin button under an answer, chat-marks.js). They sit among the
-   questions in conversation order, marked by a pin instead of a number, in the accent colour on the
-   rail as well. */
-.dau-vach.cm-ghim { height: 3px; background: var(--accent); opacity: .7; }
-#troMarks .dau-muc3.cm-ghim .dau-so3 { display: inline-flex; }
-.dau-muc3.cm-ghim .dau-so3 { display: inline-flex; color: var(--accent-ink); vertical-align: -2px; }
-.dau-muc3.cm-ghim .dau-so3 svg { width: 13px; height: 13px; }
-.msg-naota.cm-vua-nhay .bubble { animation: cmNhay 1.2s ease; }
+.tin-lam1.on { color: var(--accent-ink); }
 /* The pin button appears once the answer is saved (it has a message id); while it streams there is
    nothing to pin. */
 .msg-naota:not([data-mid]) .tin-lam1[data-act="pin"] { display: none; }
@@ -1618,24 +1345,6 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 
 /* A pinned answer keeps its button row visible, so the filled pin shows it is in the outline. */
 .msg-naota[data-pinned] .tin-lam { opacity: 1; }
-
-/* Phones: the button sits ON THE LABEL ROW (JS inserts it into .panel-acts or .trangtro-thanh) and is
-   no longer a sticky layer in the scroll frame; see the exception at the top of chat-marks.js.
-   There the wrapper must be an ordinary cell in the row, and the button is no longer absolutely
-   positioned. */
-.panel-acts > #troMarks, .trangtro-thanh > #troMarks, .kgian-marks-chua > #troMarks {
-  position: static; height: auto; width: auto; display: inline-flex; align-self: auto; }
-.panel-acts > #troMarks .dau-nut2, .trangtro-thanh > #troMarks .dau-nut2, .kgian-marks-chua > #troMarks .dau-nut2 {
-  position: static; padding: 3px 8px 3px 7px; font-size: var(--fs-2xs); box-shadow: none; opacity: 1; }
-
-@media (max-width: 860px) {
-  .dau-ray { display: none; }
-  .dau-nut2 { display: inline-flex; }
-}
-@media (min-width: 861px) { .dau-tam-lop { display: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .tin-nguoi2.cm-vua-nhay .bubble { animation: none; }
-}
 
 /* Activity chip in the transcript: "thinking / calling a tool / writing the answer". It replaces
    the old .tool-bar, which lived outside #chatArea and vanished when the workspace chat was
@@ -6019,77 +5728,21 @@ div.chuthich-than > * { margin: 0; font-size: inherit; }
   .chiaphien-chia-noi :is(.bangphien-ghi, .bangphien-diachi, .bangphien-manage) { font-size: var(--fs-body); }
 }
 
-/* Long press on a message on a touch screen (msg-press.js), in the main chat and Teams. The screen
-   dims, six emoji pop up above the finger (slide across: the one under the finger grows and shows
-   its name, lift to react) and the actions sit in a card at the bottom, as in Zalo. Messages are
-   not selectable on touch screens so iOS does not start its own long-press gesture first; Copy in
-   the card copies the whole message.
-
-   The hold still ended in iOS's own text selection, with its handle on "Reply" in the card: iOS
-   selects the nearest selectable text when the spot under the finger is not selectable, and the
-   card, the lifted copy and the time row under a bubble were still selectable. Now the whole
-   message and the whole layer are not; form fields still are. Android too: pointer: coarse catches
-   phones that misreport hover, and html.mp-holding (set by msg-press.js while the card is open)
-   turns selection off on the whole page in any browser.
-
-   Main chat messages (.msg) are selectable again; there only the reaction corner opens the menu
-   (msg-press.js holdOnly), and holding the text gives the phone's own selection and Copy. */
+/* Holding a message on a touch screen opens the reactions and actions (hold-sheet.js, drawn by
+   message-tools.css) in Teams and on the Conversations page. Their messages are not selectable at
+   rest, or the phone's own selection starts first; form fields still are. Main chat messages stay
+   selectable: there only the reaction corner opens the menu. pointer: coarse catches phones that
+   misreport hover. */
 @media (hover: none), (pointer: coarse) {
-  .mdon-chua .doi-tin, .mdon-chua .jr-rx-btn, .mdon-chua .tm-rx-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  .doi-tin, .hthoai-tin { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; }
-  /* Conversations page: holding a customer message opens Pin / Unpin and Copy. */
-  .mdon-chua .hthoai-tin { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-    -webkit-tap-highlight-color: transparent; }
-  .mdon-chua .doi-tin :is(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; }
+  .doi-tin :is(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; }
 }
-.mdon-lop, .mdon-lop *, html.mp-holding, html.mp-holding * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent; }
-.mdon-lop { position: fixed; inset: 0; z-index: 3200; }
-.mdon-man { position: absolute; inset: 0; background: rgba(0, 0, 0, .32); animation: mp-fade .15s ease; }
-.mdon-thanh {
-  display: flex; gap: 2px; position: absolute; padding: var(--pad-sm-md);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  box-shadow: var(--drop-deep); animation: mp-pop .18s ease; }
-.mdon-chon {
-  display: inline-flex; align-items: center; justify-content: center;
-  position: relative; width: 46px; height: 46px; padding: 0; background: none; border: none;
-  border-radius: var(--radius-round); transition: transform var(--dur-snap) ease;
-  cursor: pointer; }
-.mdon-emoji {
-  font-size: 32px; line-height: 1;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-.mdon-chon.is-on { background: var(--accent-wash); }
-.mdon-lop.is-picking .mdon-chon:not(.la-hot) { transform: scale(.88); }
-.mdon-chon.la-hot { transform: translateY(-14px) scale(1.55); z-index: 1; }
-.mdon-meo {
-  position: absolute; bottom: calc(100% + 2px); left: 50%; padding: var(--pad-3xs-md);
-  font-size: var(--fs-2xs); font-weight: 600; color: var(--c-white); white-space: nowrap;
-  background: rgba(0, 0, 0, .65); border-radius: var(--radius-pill); opacity: 0;
-  transform: translateX(-50%); pointer-events: none; }
-.mdon-chon.la-hot .mdon-meo { opacity: 1; }
-.mdon-tam {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap-xs);
-  position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  max-width: 520px; margin: 0 auto; padding: 10px 8px; background: var(--bg); border-radius: 18px;
-  box-shadow: var(--drop-deep); animation: mp-up .2s ease; }
-.mdon-lam1 {
-  display: flex; flex-direction: column; gap: var(--gap-sm); align-items: center;
-  min-height: 72px; padding: 8px 4px; font: inherit; font-size: var(--fs-md); color: var(--text);
-  background: none; border: none; border-radius: var(--radius-lg);
-  cursor: pointer; }
-.mdon-lam1:active { background: var(--surface-2); }
-.mp-act-ic { display: inline-flex; color: var(--accent-ink); }
-.mp-act-ic svg, .mp-act-ic .ic { width: 26px; height: 26px; }
-.mdon-lam1.is-danger { color: var(--red, var(--c-red-mid)); }
-.mdon-target { position: relative; z-index: 1; }
-.mdon-lop .mdon-lift { position: absolute; display: block; margin: 0; padding: 0; max-width: none; pointer-events: none;
-  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  background: var(--bg); box-shadow: var(--drop-float); animation: mp-fade .15s ease; }
-/* Like Zalo: once the first finger is lifted, hold the lifted copy again to select part of it and
-   copy with the phone's own callout. It beats the no-selection rule above (html.mp-holding *) on
-   specificity. */
-.mdon-lop.is-free .mdon-lift { pointer-events: auto; }
-.mdon-lop.is-free .mdon-lift, .mdon-lop.is-free .mdon-lift * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* Main chat: the assistants' pill (message-tools.css) sits under the left end of the owner's row, where it
+   has always been, and the outline button's three bars keep their familiar uneven gaps. */
+.msg.tin-nguoi2 > .nmsg-ag-zone { align-self: stretch; }
+.msg.tin-nguoi2 > .nmsg-ag-zone > .nmsg-ag { right: auto; bottom: auto; left: 0; top: 0; }
+.nnav-chip .nnav-lines { position: relative; top: 1.5px; box-shadow: 0 -5px currentColor, 0 2px currentColor; }
 /* As wide as its words, up to the screen minus a margin (560px on a wide screen). A box placed at
    left: 50% is otherwise never wider than half the screen, so a sentence wrapped into a narrow
    column and the round corners clipped its first and last lines. One line is still a pill (20px is
@@ -6100,11 +5753,6 @@ div.chuthich-than > * { margin: 0; font-size: inherit; }
   text-wrap: balance;
   pointer-events: none; animation: mp-fade .15s ease; }
 @keyframes mp-fade { 0% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes mp-pop {
-  0% { opacity: 0; transform: translateY(8px) scale(.9); }
-  100% { opacity: 1; transform: none; } }
-@keyframes mp-up { 0% { opacity: 0; transform: translateY(20px); } 100% { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .mdon-man, .mdon-thanh, .mdon-tam { animation: none; } .mdon-chon { transition: none; } }
 
 /* The open chat belongs to another brain (app.js veNhanBrain). */
 .nt-brain-note {

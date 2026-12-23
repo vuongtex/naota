@@ -1,232 +1,191 @@
-/* pin-bar.js: the bar of pinned messages shown above a chat (window.NaotaPinBar).
+/* The look of the pinned-messages bar. Used by the chat with Naota (chat-pins.js) and by the
+   customer inbox, which keeps its own list and handles the clicks itself. */
+(function (root) {
+  'use strict';
+  const K = root.NaotaChatKit || require('./chat-kit.js');
+  const T = root.NaotaMessageText || require('./message-text.js');
 
-   Messages can be pinned to the top of a chat, in customer chats and in the main chat, the way Zalo does it:
+  const KINDS = { image: 'image', file: 'paperclip', voice: 'mic' };
+  const HOVER_TEXT = 600; // all the server sends
 
-   - A single bar over the messages shows the first pin: a chat icon, "Message", then "Who: text" on one line.
-     With more than one pin, "+N pinned" opens the full list; the "..." next to a pin offers "Move to top" and "Unpin".
-   - The open list ("Pinned messages (N)", "Collapse") floats over the messages instead of pushing them down.
-   - Tapping a pin jumps to its message (the host keeps loading older pages until it appears, then highlights it).
+  const idOf = (pin) => String(pin.message_id);
 
-   There are two hosts: customer chats on the Chatbot page (conversations.js, pins in `conversations` metadata.pins)
-   and the main chat of Partners and Chat (chat-pins.js, table `message_pins` of the session store). Each passes a
-   list whose first entry is the one the bar shows. This file only turns that list into HTML, so node tests can run
-   it (tests/js/test_inbox_pins.js, tests/js/test_chat_pins.js). Styles live in pin-bar.css. */
-(function () {
-	'use strict';
+  // The bar is asked to redraw every few seconds with the same pins; reading them once is enough.
+  const reads = new WeakMap();
+  function readPin(pin, state) {
+    const known = reads.get(pin);
+    if (known && known.text === pin.text && known.read === state.read) return known;
+    const got = (state.read && K.safely(() => state.read(pin))) || {};
+    const kind = KINDS[got.kind] ? got.kind : /voice|audio/i.test(pin.message_type || '') ? 'voice' : 'text';
+    let words = got.text != null ? T.oneLine(got.text) : '';
+    if (kind === 'text' && got.text == null) words = T.firstLine(pin.text, K.host.stripHidden);
+    const made = { text: pin.text, read: state.read, kind, words };
+    reads.set(pin, made);
+    return made;
+  }
 
-	var inBrowser = typeof window !== 'undefined';
-	var HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  /** What a pin says after the speaker's name, as a label. */
+  function wordsOf(r) {
+    if (r.kind === 'image') return r.words ? ['nnav.image_with', { text: r.words }] : ['nnav.image'];
+    if (r.kind === 'file') return r.words || ['nnav.file'];
+    if (r.kind === 'voice') return r.words ? ['nnav.voice_with', { text: r.words }] : ['nnav.voice'];
+    return r.words || ['nnav.no_words'];
+  }
+  const nameOf = (pin, state) => T.oneLine((state.nameOf && K.safely(() => state.nameOf(pin), '')) || '');
 
-	function nothing() {
-		return '';
-	}
+  function row(pin, state, i, inList) {
+    const r = readPin(pin, state);
+    const name = nameOf(pin, state);
+    const said = wordsOf(r);
+    const go = K.make('button', 'nnav-pin-go', { 'data-pin-go': idOf(pin) },
+      K.icon('message-circle', 'nnav-pin-ic'),
+      K.make('span', 'nnav-pin-body', null,
+        K.label(K.make('span', 'nnav-pin-tag'), ['nnav.pin_tag'], 'text'),
+        K.make('span', 'nnav-pin-line', null,
+          name && name + ': ',
+          KINDS[r.kind] && K.icon(KINDS[r.kind], 'nnav-pin-kind'),
+          K.label(K.make('span'), said, 'text'))));
+    const full = ['nnav.pin_go', { text: { join: ': ', of: [name, typeof said === 'string' ? T.clip(said, HOVER_TEXT) : said] } }];
+    K.labels(go, { title: pin.gone ? ['pin.gone'] : full, 'aria-label': pin.gone ? { join: '. ', of: [full, ['pin.gone']] } : full });
+    const open = state.menu != null && String(state.menu) === idOf(pin);
+    const el = K.make('div', 'nnav-pin' + (pin.gone ? ' is-gone' : ''), null, go);
+    if (i === 0 && !inList && state.pins.length > 1) {
+      const more = K.make('button', 'ghim-them nnav-pin-more', { 'aria-expanded': state.open ? 'true' : 'false' },
+        K.label(K.make('span'), ['nnav.pins_more', { n: state.pins.length - 1 }], 'text'), K.icon('chevron-down'));
+      el.append(more);
+    }
+    el.append(K.label(K.make('button', 'nnav-pin-dots', {
+      'data-pin-menu': idOf(pin), 'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false',
+    }, K.icon('ellipsis')), ['nnav.pin_menu'], 'aria-label'));
+    return el;
+  }
 
-	function translate(key, vars) {
-		if (inBrowser && window.t) return window.t(key, vars);
-		try {
-			var template = require('./i18n/vi.json')[key] || key;
-			return String(template).replace(/\{(\w+)\}/g, function (whole, name) {
-				return vars && vars[name] != null ? String(vars[name]) : whole;
-			});
-		} catch (err) {
-			return key;
-		}
-	}
+  function menu(pin, first) {
+    const item = (act, key, danger) => K.label(K.make('button', 'ghim-mi nnav-pin-item' + (danger ? ' is-danger' : ''), {
+      role: 'menuitem', 'data-pin-act': act, 'data-mid': idOf(pin),
+    }), [key], 'text');
+    return K.label(K.make('div', 'ghim-bang nnav-pin-menu', { role: 'menu' },
+      first ? null : item('top', 'nnav.pin_top'), item('unpin', 'pin.unpin', true)), ['nnav.pin_menu'], 'aria-label');
+  }
 
-	function asText(value) {
-		return value === null || value === undefined ? '' : String(value);
-	}
+  /** Equal strings mean the screen would look the same. */
+  function signature(state) {
+    if (!state.pins.length) return '';
+    return JSON.stringify([!!state.open, state.menu == null ? null : String(state.menu), K.word('nnav.pin_tag'), K.word('nnav.no_words'),
+      state.pins.map((p) => { const r = readPin(p, state); return [idOf(p), r.kind, r.words, nameOf(p, state), !!p.gone]; })]);
+  }
 
-	function escapeHtml(value) {
-		return asText(value).replace(/[&<>"']/g, function (ch) {
-			return HTML_ESCAPES[ch];
-		});
-	}
+  /** The bar as an element, or null when there are no pins. state: {pins, open, menu, nameOf(pin), read(pin)}. */
+  function render(state) {
+    if (!state.pins.length) return null;
+    const bar = K.label(K.make('div', 'nnav-pins', { role: 'region' }, row(state.pins[0], state, 0, false)), ['nnav.pins_title'], 'aria-label');
+    if (state.open && state.pins.length > 1) {
+      bar.append(K.make('div', 'nnav-pin-all', null,
+        K.make('div', 'nnav-pin-head', null, K.label(K.make('span'), ['nnav.pins_count', { n: state.pins.length }], 'text'),
+          K.make('button', 'ghim-less nnav-pin-less', { 'aria-expanded': 'true' }, K.label(K.make('span'), ['nnav.pins_less'], 'text'), K.icon('chevron-up'))),
+        K.make('div', 'nnav-pin-list', null, ...state.pins.map((p, i) => row(p, state, i, true)))));
+    }
+    const at = state.pins.findIndex((p) => state.menu != null && idOf(p) === String(state.menu));
+    if (at >= 0) bar.append(menu(state.pins[at], at === 0));
+    return bar;
+  }
 
-	function oneLine(value) {
-		return asText(value).replace(/\s+/g, ' ').trim();
-	}
+  /** The bar as an HTML string, to be drawn together with the chat around it; update() then takes it over. */
+  const html = (state) => K.html(() => {
+    const bar = render(state);
+    if (bar) bar.setAttribute('data-nnav-sig', signature(state));
+    return bar;
+  });
 
-	function mediaHelper() {
-		if (inBrowser && window.NaotaHtMedia) return window.NaotaHtMedia;
-		try {
-			return require('./ht-media.js');
-		} catch (err) {
-			return null;
-		}
-	}
+  const OVERLAP = 2; // the menu covers this much of its row
+  /** The menu hangs outside the scrolling list, so the last row cannot cut it. */
+  function placeMenu(bar, limit) {
+    const box = bar.querySelector('.ghim-bang');
+    if (!box) return;
+    const dots = Array.from(bar.querySelectorAll('[data-pin-menu][aria-expanded="true"]')).pop();
+    const b = bar.getBoundingClientRect();
+    const r = dots.closest('.nnav-pin').getBoundingClientRect();
+    const zero = b.top + (bar.clientTop || 0);
+    const h = box.getBoundingClientRect().height;
+    const floor = Math.min(limit ? limit.getBoundingClientRect().bottom : Infinity, root.innerHeight || Infinity);
+    const under = r.bottom - OVERLAP;
+    box.style.setProperty('top', (under + h > floor ? Math.max(0, r.top + OVERLAP - h - zero) : under - zero) + 'px');
+  }
 
-	// The words after "Who:" for one pin: a photo becomes "Photo" (plus its caption), a file its name, text its first
-	// words on one line. `icon` goes in front of the words (Zalo shows a photo icon before "Ảnh").
-	function preview(pin) {
-		var item = pin || {};
-		var media = mediaHelper();
-		var parsed = media ? media.phanTich(item, item.conversation_id) : null;
-		if (parsed && parsed.anh) {
-			var caption = parsed.chu ? ': ' + oneLine(parsed.chu) : '';
-			return { icon: 'image', text: translate('pin.photo') + caption };
-		}
-		if (parsed && parsed.file) return { icon: 'paperclip', text: parsed.file.ten };
-		var raw = item.text || '';
-		var summary = oneLine(media && media.tomTat ? media.tomTat(raw, translate) : raw);
-		var kind = item.message_type;
-		if (summary === '' && kind && kind !== 'text') {
-			return { icon: kind === 'audio' ? 'mic' : 'paperclip', text: kind };
-		}
-		return { icon: '', text: summary };
-	}
+  /** The visible copy of a button: with the list open the same pin is there twice. */
+  function lastOf(bar, attr, value) {
+    return Array.from(bar.querySelectorAll('[' + attr + ']')).filter((el) => el.getAttribute(attr) === value).pop() || null;
+  }
 
-	var LEAD_MARK_RE = /^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
-	var LINK_RE = /!?\[([^\]]*)\]\([^)]*\)/g;
-	var EMPHASIS_RE = /(\*\*|__|\*|~~|`)/g;
-	var TAG_RE = /<[^>]+>/g;
-	var RULE_ONLY_RE = /^[-=|:\s]+$/;
+  let byKeys = true; // how the last button of a bar was pressed
+  /** A click made by Enter or Space counts no presses; one made by a mouse or a finger does. */
+  const listen = (bar) => bar.addEventListener('click', (e) => { byKeys = !(e.detail > 0); }, true);
 
-	// Main-chat answers are markdown: take the first line that has words, minus the marks around them (#, **, `, >,
-	// list bullets, a link's address), so "## Báo cáo **tuần**" comes out as "Báo cáo tuần".
-	function plain(md) {
-		var rows = asText(md)
-			.replace(/```[\s\S]*?```/g, ' ')
-			.split(/\n/);
-		for (var index = 0; index < rows.length; index++) {
-			var stripped = rows[index]
-				.replace(LEAD_MARK_RE, '')
-				.replace(LINK_RE, '$1')
-				.replace(EMPHASIS_RE, '')
-				.replace(TAG_RE, '');
-			var words = oneLine(stripped);
-			if (words && !RULE_ONLY_RE.test(words)) return words;
-		}
-		return '';
-	}
+  const drawn = new WeakMap();
+  /**
+   * Draw `state` into `holder`. Does nothing and returns false when nothing changed. The keyboard
+   * follows: into the menu when it was opened by keys, back to the button it came from when something closes.
+   * Pass `limit` when a box other than the window cuts the menu.
+   */
+  function update(holder, state, limit) {
+    let was = drawn.get(holder) || { sig: '', bar: null, open: false, menu: null };
+    const sig = signature(state);
+    const now = { sig, bar: null, open: !!state.open, menu: state.menu == null ? null : String(state.menu) };
+    const given = holder.querySelector('.nnav-pins[data-nnav-sig]');
+    if (given && given !== was.bar) { // drawn by the page from html()
+      if (was.bar) was.bar.remove();
+      listen(given);
+      was = Object.assign({}, was, { bar: given, sig: given.getAttribute('data-nnav-sig') });
+      if (sig === was.sig) {
+        now.bar = given;
+        drawn.set(holder, now);
+        placeMenu(given, limit);
+        return false;
+      }
+    }
+    const here = was.bar ? was.bar.parentNode === holder : true;
+    if (sig === was.sig && here) return false;
+    const active = root.document.activeElement;
+    const held = was.bar && active && was.bar.contains(active) ? active : null;
+    const list = was.bar && was.bar.querySelector('.nnav-pin-list');
+    const scrolled = list ? list.scrollTop : 0;
+    const bar = render(state);
+    if (was.bar) was.bar.remove();
+    if (bar) { listen(bar); holder.prepend(bar); }
+    now.bar = bar;
+    drawn.set(holder, now);
+    if (!bar) return true;
+    const newList = bar.querySelector('.nnav-pin-list');
+    if (newList) newList.scrollTop = scrolled;
+    placeMenu(bar, limit);
+    if (held) {
+      let to = null;
+      if (now.menu && now.menu !== was.menu) to = byKeys ? bar.querySelector('.ghim-mi') : lastOf(bar, 'data-pin-menu', now.menu);
+      else if (was.menu && !now.menu && held.closest('.ghim-bang, [data-pin-menu]')) to = lastOf(bar, 'data-pin-menu', was.menu);
+      else if (now.open && !was.open) to = bar.querySelector('.ghim-less');
+      else {
+        for (const a of ['data-pin-act', 'data-pin-menu', 'data-pin-go']) {
+          if (!to && held.hasAttribute(a)) to = lastOf(bar, a, held.getAttribute(a));
+        }
+        if (!to && held.classList.contains('ghim-less')) to = bar.querySelector('.ghim-less');
+      }
+      to = to || bar.querySelector('.ghim-them') || bar.querySelector('[data-pin-go]');
+      to.focus({ preventScroll: true });
+    }
+    return true;
+  }
 
-	function button(attrs, inner) {
-		return '<button type="button" ' + attrs + '>' + inner + '</button>';
-	}
+  /** Arrow keys inside an open menu. */
+  function menuKeys(e) {
+    const box = e.target.closest && e.target.closest('.nnav-pin-menu');
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!box || !step) return;
+    e.preventDefault();
+    const items = Array.from(box.querySelectorAll('.ghim-mi'));
+    items[(items.indexOf(e.target) + step + items.length) % items.length].focus();
+  }
 
-	function menuHtml(messageId, alreadyFirst) {
-		var toTop = alreadyFirst
-			? ''
-			: button(
-					'role="menuitem" class="ghim-mi" data-pin-act="top" data-mid="' + messageId + '"',
-					escapeHtml(translate('pin.top')),
-				);
-		var unpin = button(
-			'role="menuitem" class="ghim-mi danger" data-pin-act="unpin" data-mid="' + messageId + '"',
-			escapeHtml(translate('pin.unpin')),
-		);
-		return '<div class="ghim-bang" role="menu">' + toTop + unpin + '</div>';
-	}
-
-	// One pin: the part that leads to the message, then its "...". `who` names the sender (conversations.js knows the
-	// chat, the agent name and the generic names to leave out). `menu`: this pin's menu is open; `first`: it is
-	// already on top, so its menu offers no "Move to top".
-	function rowHtml(p, o) {
-		var icon = o.ic || nothing;
-		var shown = o.preview ? o.preview(p) : preview(p);
-		var sender = o.who ? o.who(p) : p.sender_name || '';
-		var messageId = escapeHtml(p.message_id);
-		var prefix = sender ? sender + ': ' : '';
-		var iconPart = shown.icon ? '<span class="ghim-mic">' + icon(shown.icon) + '</span>' : '';
-		var line = (sender ? escapeHtml(sender) + ': ' : '') + iconPart + escapeHtml(shown.text);
-		var goLabel = translate('pin.go', { text: prefix + shown.text });
-		var optionsLabel = escapeHtml(translate('pin.opts'));
-		var classes = 'ghim-hang' + (p.gone ? ' gone' : '') + (o.menu ? ' menu-on' : '');
-		var goButton = button(
-			'class="ghim-di" data-pin-go="' +
-				messageId +
-				'" aria-label="' +
-				escapeHtml(goLabel) +
-				'" title="' +
-				escapeHtml(p.gone ? translate('pin.gone') : goLabel) +
-				'"',
-			'<span class="ghim-hinh" aria-hidden="true">' +
-				icon('message-circle') +
-				'</span><span class="ghim-chu"><b>' +
-				escapeHtml(translate('pin.kind')) +
-				'</b><span class="ghim-dong">' +
-				line +
-				'</span></span>',
-		);
-		var dotsButton = button(
-			'class="ghim-chams" data-pin-menu="' +
-				messageId +
-				'" aria-haspopup="menu" aria-expanded="' +
-				(o.menu ? 'true' : 'false') +
-				'" aria-label="' +
-				optionsLabel +
-				'" title="' +
-				optionsLabel +
-				'"',
-			icon('ellipsis'),
-		);
-		var menu = o.menu ? menuHtml(messageId, o.first) : '';
-		return (
-			'<div class="' + classes + '">' + goButton + (o.more || '') + dotsButton + menu + '</div>'
-		);
-	}
-
-	// The full bar. `o`: {open, menu (id of the message whose menu is open), ic, who, preview}. No pins gives "".
-	function barHtml(pins, o) {
-		var list = pins || [];
-		var opts = o || {};
-		if (list.length === 0) return '';
-		var icon = opts.ic || nothing;
-		var count = list.length;
-		var drawRow = function (pin, position, extra) {
-			return rowHtml(pin, {
-				ic: icon,
-				who: opts.who,
-				preview: opts.preview,
-				menu: String(opts.menu) === String(pin.message_id),
-				first: position === 0,
-				more: extra,
-			});
-		};
-		var moreButton =
-			count > 1
-				? button(
-						'class="ghim-them" aria-expanded="' + (opts.open ? 'true' : 'false') + '"',
-						escapeHtml(translate('pin.more', { n: count - 1 })) + icon('chevron-down'),
-					)
-				: '';
-		var bar = '<div class="ghim-thanh">' + drawRow(list[0], 0, moreButton) + '</div>';
-		if (!opts.open || count < 2) return bar;
-		var title = escapeHtml(translate('pin.title', { n: count }));
-		var rows = list
-			.map(function (pin, position) {
-				return drawRow(pin, position, '');
-			})
-			.join('');
-		return (
-			bar +
-			'<div class="ghim-khung" role="region" aria-label="' +
-			title +
-			'"><div class="ghim-dau"><b>' +
-			title +
-			'</b>' +
-			button(
-				'class="ghim-less" aria-expanded="true"',
-				escapeHtml(translate('pin.less')) + icon('chevron-up'),
-			) +
-			'</div><div class="ghim-ds">' +
-			rows +
-			'</div></div>'
-		);
-	}
-
-	// Cheap fingerprint of the list so the bar is only redrawn on change (the 5-second poll sends it every time).
-	function sig(pins) {
-		return (pins || [])
-			.map(function (pin) {
-				var gone = pin.gone ? 1 : 0;
-				var text = String(pin.text || '').slice(0, 80);
-				return pin.message_id + ':' + gone + ':' + (pin.sender_name || '') + ':' + text;
-			})
-			.join(',');
-	}
-
-	var api = { preview: preview, plain: plain, rowHtml: rowHtml, barHtml: barHtml, sig: sig };
-	if (inBrowser) window.NaotaPinBar = api;
-	if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})();
+  const api = { signature, render, html, update, menuKeys };
+  root.NaotaPinBar = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

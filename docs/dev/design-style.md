@@ -116,7 +116,7 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
   làm theo cùng kiểu.
 - **Nút mục lục "≡ n/m" không được che tin nhắn.** Trên điện thoại nó đứng ở một hàng nhãn có sẵn: cạnh
   nút phóng to ở màn Naota, cuối thanh của trang Trò chuyện, cuối hàng tên cộng sự ở trang Cộng sự. Màn
-  nào có khung chat mới thì chừa chỗ cho nó ở hàng đầu (`chat-marks.js`, `choNut`).
+  nào có khung chat mới thì chừa chỗ cho nó ở hàng đầu (`chat-outline.js`, `HEADERS`).
 - **Nút cài app:** trong menu luôn có nút "Cài lên điện thoại"; cài rồi thì nút ẩn đi.
 
 ## 4. Màu, chế độ sáng và tối

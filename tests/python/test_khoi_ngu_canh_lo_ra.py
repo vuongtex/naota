@@ -223,11 +223,11 @@ def stripping_behaviour():
 
 
 def marks_bar_reads_dataset_text():
-    # The marks bar reads dataset.text, so it was fixed along with it; keep that path in place.
-    marks_js = (ROOT / 'dashboard' / 'chat-marks.js').read_text(encoding='utf-8')
+    # The outline reads data-text, so it was fixed along with it; keep that path in place.
+    marks_js = (ROOT / 'dashboard' / 'chat-outline.js').read_text(encoding='utf-8')
     check(
-        'CANARY: thanh mốc vẫn lấy nhãn từ dataset.text (đường được sửa lây)',
-        'dataset.text' in marks_js,
+        'CANARY: mục lục vẫn lấy nhãn từ data-text (đường được sửa lây)',
+        "'data-text'" in marks_js,
     )
 
 

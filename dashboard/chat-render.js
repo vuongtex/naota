@@ -1466,12 +1466,12 @@
 			}, 1000);
 		});
 	};
-	// Plain-text copy through the shared helper in chat-acts.js (clipboard API with a textarea
+	// Plain-text copy through the shared helper in message-actions.js (clipboard API with a textarea
 	// fallback on plain HTTP). It loads after this file but before any click; the local copy below
 	// only serves pages without it.
 	const copyToClipboard = (text) => {
-		if (typeof window !== 'undefined' && window.NaotaActs && window.NaotaActs.copy)
-			return window.NaotaActs.copy(text);
+		if (typeof window !== 'undefined' && window.NaotaMessageActions)
+			return window.NaotaMessageActions.copy(text);
 		var area = document.createElement('textarea');
 		area.value = text;
 		area.style.cssText = 'position:fixed;opacity:0';

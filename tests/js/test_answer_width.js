@@ -18,6 +18,8 @@ const path = require('path');
 const D = path.join(__dirname, '../../dashboard');
 const CSS = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
 const CCSS = fs.readFileSync(path.join(D, 'console.css'), 'utf8');
+const TOOLS = fs.readFileSync(path.join(__dirname, '../../dashboard/message-tools.css'), 'utf8');
+const OUTLINE = fs.readFileSync(path.join(__dirname, '../../dashboard/chat-outline.js'), 'utf8');
 
 let fails = [];
 function check(name, cond) {
@@ -35,7 +37,7 @@ check(
 );
 check(
   'the reaction row under an answer is exactly as wide as the answer (its corner sits on the bubble edge)',
-  /\.msg-naota > \.camxuc-tro \{ display: block; max-width: min\(100ch, 100%\);/.test(CSS),
+  /\.camxuc-tro \{ width: var\(--nmsg-w, 100%\); max-width: 100ch; \}/.test(TOOLS),
 );
 check(
   'the background-work line under an answer uses the same measure',
@@ -65,19 +67,19 @@ check(
 // A full-width answer must not lose its reaction corner (right: -6px) to the chat's overflow-x: hidden.
 check(
   'the reaction corner still hangs 6px outside the answer on a computer',
-  /\.jr-rx \{ position: absolute; right: -6px;/.test(CSS),
+  /\.nmsg-rx \{ position: absolute; top: -16px; right: -6px; \}/.test(TOOLS),
 );
 check(
   'on a computer the chat keeps an 8px right gutter for that corner',
   /@media \(min-width: 861px\) \{ \.transcript \{ padding-right: 8px; \} \}/.test(CSS),
 );
 check(
-  "the outline bar's 34px gutter still wins when the bar shows",
-  CSS.includes('.transcript.cm-co-thanh { padding-right: 34px; overflow-x: hidden; }'),
+  "the outline's 34px gutter still wins when it shows",
+  /const GUTTER_PX = 34;/.test(OUTLINE) && /setProperty\('padding-right', GUTTER_PX \+ 'px'\)/.test(OUTLINE),
 );
 check(
   'phones keep the corner inside the bubble',
-  /@media \(max-width: 860px\) \{ \.jr-rx \{ right: 4px; \} \}/.test(CSS),
+  /@media \(max-width: 860px\) \{ \.nmsg-rx:not\(\.tm-rx\) \{ right: 4px; \} \}/.test(TOOLS),
 );
 
 // Teams page: agent answers follow the same cap (their column inherits the 16px chat font, so 100ch is the same width).

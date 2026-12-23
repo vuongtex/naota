@@ -15,7 +15,7 @@
 
    3. Mồi tải tin chỉ được chèn khi còn tin cũ. `.transcript:empty::after` là câu mời "Nói hoặc gõ
       để bắt đầu"; có một node con nằm thường trực thì câu đó lặng lẽ biến mất. app.js đã ghi đúng
-      bẫy này cho #moiTinNut, chat-marks.js cũng vậy.
+      bẫy này cho #moiTinNut, chat-outline.js cũng vậy.
 
    Phần trang Kỹ năng canh chuyện chép khối: repo có sẵn pager() dùng chung cho nhật ký loop,
    trang Tự học và trang Tiết kiệm. Viết thêm bản thứ hai cho Kỹ năng thì lần sửa đầu đã lệch. */

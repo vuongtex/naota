@@ -13,7 +13,7 @@
 
    The composer obeys the shared chat-box conventions (docs/quy-uoc-dev.md, "Khung chat"): a
    `.hthu-cin textarea` so numbered_lines.js continues numbered lists, Enter handled by
-   NaotaActs.enterSends, the mic through NaotaDictate, + and file chips borrowed from the customer
+   NaotaEnterKey (enter-key.js), the mic through NaotaDictate, + and file chips borrowed from the customer
    reply box (.hthu-cong2, .ib-files) with uploads going to /upload like the main chat (pasted
    pictures included), and Send becoming the red Stop while the agent answers. The model and
    effort chips under the box reuse the main chat's model list and effort slider. */
@@ -1984,15 +1984,11 @@
 
 	function wireComposer(box, c, area) {
 		var discussion = stateOf(c.id);
-		var acts = window.NaotaActs;
-		var composing = acts
-			? acts.trackComposition(area)
-			: function () {
-					return false;
-				};
+		var rule = window.NaotaEnterKey;
+		var watch = rule ? rule.watch(area) : null;
 		area.onkeydown = function (ev) {
-			var sends = acts
-				? acts.enterSends(ev, composing())
+			var sends = rule
+				? rule.shouldSend(ev, watch)
 				: ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing;
 			if (!sends) return;
 			ev.preventDefault();

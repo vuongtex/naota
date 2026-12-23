@@ -158,7 +158,7 @@ check(
 check(
   'Ask is a chat message quoting the card or the picked line, calling the member who asked, the card keeps waiting',
   /tr\('teams\.ap\.title'\) \+\s*' · ' \+\s*tr\(rowEl\[0\]\) \+\s*': '/.test(src) &&
-    /quotes\.ghep\(quoteObj, wordList\)/.test(src) &&
+    /quotes\.composeQuote\(quoteObj, wordList\)/.test(src) &&
     /whoVal\.indexOf\('mandate:'\) !== 0 \? findMember\(state\.team\.members, whoVal\)/.test(src) &&
     /request\('POST', teamPath\('\/messages'\), bodyEl\)/.test(src),
 );

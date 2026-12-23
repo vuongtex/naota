@@ -175,8 +175,7 @@
 	// Pins of the open chat (pin-bar.js): server list, full list open, open "..." menu, last drawn signature.
 	var _pins = [],
 		_pinsOpen = false,
-		_pinMenu = '',
-		_pinSig = null;
+		_pinMenu = '';
 	var _listPages = 1,
 		_listHasMore = false,
 		_listLoading = false; // list paging: pages loaded, more available, page in flight
@@ -2845,7 +2844,7 @@
 		}
 		// The private chat view hides the thread's comments; new ones wait in _msgs.
 		if (incoming.length && !privOn(_conv)) appendMessages(incoming);
-		if (pinSig() !== _pinSig) drawPins();
+		drawPins();
 	}
 
 	// Signature of everything the head depends on, including who wrote the last message (it
@@ -3269,17 +3268,13 @@
 					// ignore
 				}
 			}
-			// Enter follows NaotaActs.enterSends: new line on phones, send on computers (Shift+Enter for
+			// Enter follows enter-key.js: new line on phones, send on computers (Shift+Enter for
 			// a new line), never during IME composition.
-			var acts = window.NaotaActs,
-				composeCtx = acts
-					? acts.trackComposition(input)
-					: function () {
-							return false;
-						};
+			var rule = window.NaotaEnterKey,
+				watch = rule ? rule.watch(input) : null;
 			input.onkeydown = function (evt) {
-				var shouldSend = acts
-					? acts.enterSends(evt, composeCtx())
+				var shouldSend = rule
+					? rule.shouldSend(evt, watch)
 					: evt.key === 'Enter' && !evt.shiftKey && !evt.isComposing;
 				if (shouldSend) {
 					evt.preventDefault();
@@ -3352,7 +3347,7 @@
 	// ---- pinned messages
 	// pin-bar.js builds the bar; this file keeps the list, draws it, saves changes through
 	// POST /conversations/<id>/pins and jumps to a message. Pin from the icon under a bubble or
-	// by long press on touch screens (msg-press.js).
+	// by long press on touch screens (hold-sheet.js).
 	var MAX_PINS = 20; // server limit conversations.MAX_PINS
 	function pinAuthor(pin) {
 		var who = senderName(pin);
@@ -3360,24 +3355,33 @@
 			who = _conv.customer_name || _conv.title || '';
 		return who;
 	}
-	function pinSig() {
-		var pinBar = window.NaotaPinBar;
-		return (pinBar ? pinBar.sig(_pins) : '') + '|' + (_pinsOpen ? 1 : 0) + '|' + _pinMenu;
+	// What a pin says: a photo with its caption, a file by its name, a voice message, else the words.
+	function pinWords(pin) {
+		var media = window.NaotaHtMedia;
+		var parsed = media ? media.phanTich(pin, pin.conversation_id) : null;
+		if (parsed && parsed.anh) return { kind: 'image', text: parsed.chu || '' };
+		if (parsed && parsed.file) return { kind: 'file', text: parsed.file.ten };
+		var words = media ? media.tomTat(pin.text || '', window.t) : pin.text || '';
+		var type = pin.message_type;
+		if (!String(words).trim() && type && type !== 'text')
+			return { kind: type === 'audio' ? 'voice' : 'file', text: '' };
+		return { kind: 'text', text: words };
 	}
-	function pinStripHtml() {
-		var pinBar = window.NaotaPinBar;
-		return pinBar
-			? pinBar.barHtml(_pins, { open: _pinsOpen, menu: _pinMenu, ic: ic, who: pinAuthor })
-			: '';
+	function pinState() {
+		return {
+			pins: _pins,
+			open: _pinsOpen,
+			menu: _pinMenu || null,
+			nameOf: pinAuthor,
+			read: pinWords,
+		};
 	}
 	// Slot for the pin bar, drawn with the thread so measurements include it.
 	function pinBarSlot() {
-		var markup = pinStripHtml();
-		_pinSig = pinSig();
+		var pinBar = window.NaotaPinBar;
+		var markup = pinBar ? pinBar.html(pinState()) : '';
 		return (
-			'<div class="hthoai-pinbar' +
-			(_pinsOpen && _pins.length > 1 ? ' open' : '') +
-			'"' +
+			'<div class="hthoai-pinbar"' +
 			(markup ? '' : ' hidden') +
 			'>' +
 			markup +
@@ -3407,18 +3411,15 @@
 			'</button>'
 		);
 	}
-	// Redraw only the bar and the pin marks that changed; a reader at the bottom stays there.
+	// Redraw only the bar and the pin marks that changed; a reader at the bottom stays there. The
+	// 5-second poll calls it too: a bar that says the same is left alone.
 	function drawPins() {
 		var barEl = _host && _host.querySelector('.hthoai-luong .hthoai-pinbar');
-		if (!barEl) return;
+		if (!barEl || !window.NaotaPinBar) return;
 		var msgsEl = _host.querySelector('.hthoai-luong .hthoai-cactin');
 		var atBottom = !!(msgsEl && msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80);
-		var markup = pinStripHtml();
-		_pinSig = pinSig();
-		barEl.innerHTML = markup;
-		barEl.hidden = !markup;
-		barEl.classList.toggle('open', _pinsOpen && _pins.length > 1);
-		if (!msgsEl) return;
+		barEl.hidden = !_pins.length;
+		if (!window.NaotaPinBar.update(barEl, pinState()) || !msgsEl) return;
 		var pinnedMap = pinIdMap();
 		msgsEl.querySelectorAll('.hthoai-tin[data-mid]').forEach(function (msgEl) {
 			var isPinned = !!pinnedMap[msgEl.dataset.mid];
@@ -3490,21 +3491,20 @@
 		}, 2000);
 	}
 
-	function closePinMenus(restoreFocus) {
+	// Escape closes the menu first and the list the next time; a press outside closes both.
+	function closePinMenus(oneStep) {
 		if (!_pinMenu && !_pinsOpen) return;
-		var menuId = restoreFocus && _pinMenu;
+		if (!oneStep || !_pinMenu) _pinsOpen = false;
 		_pinMenu = '';
-		if (!menuId) _pinsOpen = false;
 		drawPins();
-		var focusEl =
-			menuId && _host && _host.querySelector('.hthoai-pinbar [data-pin-menu="' + menuId + '"]');
-		if (focusEl) focusEl.focus();
 	}
 
 	// One listener per thread column; the column survives content redraws.
 	var _pinWatchOn = false;
 	function wirePins(threadEl) {
-		if (!threadEl || threadEl._pinsBound) return;
+		if (!threadEl) return;
+		drawPins(); // takes over the bar drawn with the thread and seats its open menu
+		if (threadEl._pinsBound) return;
 		threadEl._pinsBound = true;
 		threadEl.addEventListener('click', function (evt) {
 			var target =
@@ -3523,8 +3523,6 @@
 			if (target.hasAttribute('data-pin-menu')) {
 				_pinMenu = _pinMenu === target.dataset.pinMenu ? '' : target.dataset.pinMenu;
 				drawPins();
-				var firstItem = _pinMenu && threadEl.querySelector('.ghim-bang .ghim-mi');
-				if (firstItem && evt.detail === 0) firstItem.focus(); // keyboard open: focus the menu
 				return;
 			}
 			if (target.classList.contains('ghim-them')) {
@@ -3537,8 +3535,6 @@
 				_pinsOpen = false;
 				_pinMenu = '';
 				drawPins();
-				var moreBtn = threadEl.querySelector('.ghim-them');
-				if (moreBtn) moreBtn.focus();
 				return;
 			}
 			var targetId = Number(target.dataset.pinGo);
@@ -3550,6 +3546,7 @@
 			goToPin(targetId);
 		});
 		threadEl.addEventListener('keydown', function (evt) {
+			if (window.NaotaPinBar) window.NaotaPinBar.menuKeys(evt);
 			if (
 				evt.key === 'Escape' &&
 				(_pinMenu || _pinsOpen) &&
@@ -3583,21 +3580,16 @@
 				true,
 			);
 		}
-		// Touch screens: long press a message for pin, unpin and copy (msg-press.js).
-		var press = window.NaotaMsgPress;
-		if (press)
-			press.bind(threadEl, {
-				selector: '.hthoai-tin[data-mid]',
-				bubble: '.hthoai-bubble',
-				accept: function (node) {
-					return !node.classList.contains('hthoai-camxuc') && !node.classList.contains('hethong');
-				},
-				actions: function (node) {
+		// Touch screens: long press a message for pin, unpin and copy (hold-sheet.js).
+		var sheet = window.NaotaHoldSheet;
+		if (sheet && window.NaotaMessageGestures)
+			window.NaotaMessageGestures.attach(threadEl, {
+				hold: sheet.holder(heldMessage, function (node) {
 					var msgId = Number(node.dataset.mid);
 					var msg = _msgs.filter(function (entry) {
 						return entry.id === msgId;
 					})[0];
-					if (!msg) return [];
+					if (!msg) return null;
 					var pinned = !!pinIdMap()[msgId];
 					var actions = [
 						{
@@ -3618,9 +3610,23 @@
 								copyText(copyLine);
 							},
 						});
-					return actions;
-				},
+					return {
+						message: node,
+						bubble: node.querySelector('.hthoai-bubble') || node,
+						reactions: null,
+						actions: actions,
+						find: function (mid) {
+							return threadEl.querySelector('.hthoai-tin[data-mid="' + mid + '"]');
+						},
+					};
+				}),
 			});
+	}
+	function heldMessage(node) {
+		var msgEl = node.closest && node.closest('.hthoai-tin[data-mid]');
+		var plain =
+			msgEl && !msgEl.classList.contains('hthoai-camxuc') && !msgEl.classList.contains('hethong');
+		return plain ? msgEl : null;
 	}
 
 	// ---- Info panel
@@ -5767,9 +5773,9 @@
 			'keydown',
 			function (evt) {
 				if (!_conv || !dictOn(_conv) || _chon !== _dictConv) return;
-				var acts = window.NaotaActs;
-				var isSend = acts
-					? acts.enterSends(evt, false)
+				var rule = window.NaotaEnterKey;
+				var isSend = rule
+					? rule.isSend(evt)
 					: evt.key === 'Enter' && !evt.shiftKey && !evt.isComposing;
 				if (!isSend) return;
 				var target = evt.target,
@@ -6140,11 +6146,7 @@
 		// On a personal account the placeholder says the message goes out under the owner's name.
 		var accountName = channel.kind === 'account' ? accLabel(conv) || channel.nhan : '';
 		// The Enter hint is for computers only; on phones Enter adds a line.
-		var touchUi = !!(
-			window.NaotaActs &&
-			window.NaotaActs.touchMain &&
-			window.NaotaActs.touchMain()
-		);
+		var touchUi = !!(window.NaotaEnterKey && window.NaotaEnterKey.isTouchFirst());
 		var placeholder = accountName
 			? t(hasBot ? 'ib.cin_ph_as_ai' : 'ib.cin_ph_as', { ten: accountName })
 			: t(hasBot ? 'ib.cin_ph_ai' : touchUi ? 'ib.cin_ph_touch' : 'ht.gui_ph');

@@ -417,11 +417,11 @@ function checkSafeDraw() {
 
   check(
     'opening a chat draws each message through _safeDraw',
-    /drawSafely\(\s*\(\) => drawStoredMsg\(msg, session\.brain, sessId\),\s*msg,\s*session\.brain,?\s*\)/.test(APP),
+    /drawSafely\(\s*\(\) => drawStoredMsg\(msg, session\.brain\),\s*msg,\s*session\.brain,?\s*\)/.test(APP),
   );
   check(
     'loading older messages draws each one through _safeDraw',
-    APP.includes('drawSafely(() => drawStoredMsg(msg, snap.brain, snap.sid), msg, snap.brain)'),
+    APP.includes('drawSafely(() => drawStoredMsg(msg, snap.brain), msg, snap.brain)'),
   );
   check(
     'the copy restored after a reload draws each message through _safeDraw',

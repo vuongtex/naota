@@ -247,14 +247,12 @@ async function checkJumpWithoutQuote() {
 async function checkJumpWithQuote() {
   const seen = {};
   const quoteJump = {
-    fold: (text) => String(text).toLowerCase(),
-    visible: (text) => text,
-    locate: (candidates, needle) => {
-      seen.cands = candidates.map((candidate) => candidate.i);
-      seen.needle = needle;
-      return { el: candidates[0] };
+    probe: async (request) => {
+      seen.cands = request.messages().map((candidate) => candidate.i);
+      seen.ranked = request.ranked;
+      return true;
     },
-    go: async (request) => {
+    jump: async (request) => {
       seen.go = request;
       return true;
     },
@@ -263,7 +261,7 @@ async function checkJumpWithQuote() {
   await Jump.openAt('s1', { ts: 1100, snippet: '… có >>>Bánh<<< mì' }, 'banh');
   check(
     "the matched word is handed to quote-jump.js, the hit's message searched first",
-    seen.needle === 'bánh' &&
+    seen.ranked === true &&
       seen.cands[0] === 100 &&
       seen.cands.length === 3 &&
       seen.go &&
@@ -275,8 +273,8 @@ async function checkJumpWithQuote() {
 
   const wordMissing = {
     ...quoteJump,
-    locate: () => null,
-    go: async () => {
+    probe: async () => false,
+    jump: async () => {
       seen.goMissing = true;
       return false;
     },

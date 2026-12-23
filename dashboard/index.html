@@ -105,9 +105,11 @@
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=224">
-  <link rel="stylesheet" href="/static/pin-bar.css?v=1">
-  <link rel="stylesheet" href="/static/console.css?v=201">
+  <link rel="stylesheet" href="/static/style.css?v=225">
+  <link rel="stylesheet" href="/static/console.css?v=202">
+  <!-- Sau console.css: phần nhìn của cảm xúc, bảng giữ, dấu vuốt (message-tools), thanh ghim và mục lục (chat-nav). -->
+  <link rel="stylesheet" href="/static/message-tools.css?v=1">
+  <link rel="stylesheet" href="/static/chat-nav.css?v=1">
   <link rel="stylesheet" href="/static/think-bar.css?v=2">
   <link rel="stylesheet" href="/static/resume-card.css?v=3">
   <link rel="stylesheet" href="/static/suggest.css?v=1">
@@ -1042,22 +1044,22 @@
        trong nhóm, file chạy đúng thứ tự khai. -->
   <script id="naota-lazy" type="application/json">{
   "bellpanel": ["/static/bell-panel.js?v=1"],
-  "chatjump": ["/static/chat-search-jump.js?v=2"],
+  "chatjump": ["/static/chat-search-jump.js?v=3"],
   "oauthpaste": ["/static/oauth-paste.js?v=1"],
   "theviec": ["/static/mine-cards.js?v=1"],
   "statusline": ["/static/status-line.js?v=1"],
-  "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
-    "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
+  "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=6",
+    "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=4", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
-  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=50"],
+  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=51"],
   "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=2", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
   "hoithoai": ["/static/inbox-v5.css?v=28", "/static/inbox-compact.css?v=19", "/static/channel-desk.css?v=4",
     "/static/channel-desk-host.css?v=4", "/static/period-picker.css?v=3",
     "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=33",
     "/static/conversations-filters.js?v=11", "/static/period-picker.js?v=3", "/static/inbox-v5.js?v=9",
     "/static/channel-desk.js?v=5", "/static/channel-desk-host.js?v=1",
-    "/static/shop-stats.css?v=4", "/static/shop-stats.js?v=4", "/static/shop-stats-tab.js?v=1", "/static/inbox-agent-chat.js?v=6",
-    "/static/conversations.js?v=59"],
+    "/static/shop-stats.css?v=4", "/static/shop-stats.js?v=4", "/static/shop-stats-tab.js?v=1", "/static/inbox-agent-chat.js?v=7",
+    "/static/conversations.js?v=60"],
   "usage": ["/static/usage.js?v=5"],
   "textsize": ["/static/text-size-box.js?v=1"],
   "webhooks": ["/static/webhooks.css?v=2", "/static/webhooks.js?v=11"],
@@ -1098,7 +1100,7 @@
   <script src="/static/voice.js?v=33"></script>
   <script src="/static/graph.js?v=19"></script>
   <script src="/static/pan-zoom.js?v=1"></script>
-  <script src="/static/chat-render.js?v=37"></script>
+  <script src="/static/chat-render.js?v=38"></script>
   <script src="/static/code-hl.js?v=1"></script>
   <script src="/static/dataview.js?v=2"></script>
   <!-- window.NaotaCopy (chép vào bảng nhớ tạm, có đường lui cho http trần): nhiều màn dùng nên nạp sớm. -->
@@ -1124,26 +1126,35 @@
   <!-- Khung chat. Lệnh "/" hệ thống (chat-goal.js, chat-lenh.js) đứng sau chat-slash.js (đọc menu) và trước
        app.js (sendMessage gọi window.NaotaLenh). upload.js gửi một file lên máy chủ và theo tới lúc biết
        kết quả, dùng chung cho chat chính và chat Nhóm. chat-follow.js bám tin mới nhất, nút về cuối và nhãn "Có tin mới".
-       quote-jump.js bấm trích dẫn thì cuộn về câu gốc. long-paste.js hỏi trước khi dán một đoạn rất dài. -->
+       long-paste.js hỏi trước khi dán một đoạn rất dài. -->
   <script src="/static/chat-ask.js?v=2"></script>
   <script src="/static/resume-card.js?v=3"></script>
   <script src="/static/chat-slash.js?v=7"></script>
   <script src="/static/chat-goal.js?v=2"></script>
   <script src="/static/chat-lenh.js?v=4"></script>
-  <script src="/static/chat-acts.js?v=7"></script>
   <script src="/static/suggest.js?v=1"></script>
   <script src="/static/upload.js?v=1"></script>
   <script src="/static/chat-follow.js?v=1"></script>
-  <script src="/static/chat-quote.js?v=3"></script>
-  <script src="/static/quote-jump.js?v=1"></script>
   <script src="/static/long-paste.js?v=2"></script>
-  <!-- Sáu reaction dùng chung, nhấn giữ tin và vuốt trái để trích dẫn trên điện thoại: cả ba trước
-       chat-reactions.js, app.js, teams.js và mobile-chat.js. -->
-  <script src="/static/reactions.js?v=4"></script>
-  <script src="/static/msg-press.js?v=5"></script>
-  <script src="/static/msg-swipe.js?v=1"></script>
-  <script src="/static/chat-reactions.js?v=8"></script>
-  <script src="/static/chat-marks.js?v=7"></script>
+  <!-- Đồ nghề của một tin nhắn, dùng chung chat chính, trang Nhóm và hộp thư khách, theo đúng thứ tự này và trước
+       app.js, teams.js, conversations.js. chat-kit.js là phần chung (app.js đưa đồ của trang vào qua connect);
+       message-text.js (chữ, trích dẫn), enter-key.js (phím Enter), message-actions.js (hàng nút, chép, gập tin),
+       quote-jump.js (bấm trích dẫn thì về câu gốc), reaction-*.js và chat-reactions.js (cảm xúc),
+       message-gestures.js và hold-sheet.js (vuốt, giữ tin trên điện thoại), pin-bar.js và chat-pins.js (thanh tin
+       ghim), chat-outline.js (mục lục). -->
+  <script src="/static/chat-kit.js?v=1"></script>
+  <script src="/static/message-text.js?v=1"></script>
+  <script src="/static/enter-key.js?v=1"></script>
+  <script src="/static/message-actions.js?v=1"></script>
+  <script src="/static/quote-jump.js?v=2"></script>
+  <script src="/static/reaction-core.js?v=1"></script>
+  <script src="/static/reaction-view.js?v=1"></script>
+  <script src="/static/chat-reactions.js?v=9"></script>
+  <script src="/static/message-gestures.js?v=1"></script>
+  <script src="/static/hold-sheet.js?v=1"></script>
+  <script src="/static/pin-bar.js?v=2"></script>
+  <script src="/static/chat-pins.js?v=3"></script>
+  <script src="/static/chat-outline.js?v=1"></script>
   <!-- Khối tiến trình từng bước: trước app.js, vì app.js gọi window.NaotaSteps ngay khi có tool_call đầu tiên. -->
   <script src="/static/chat-steps.js?v=5"></script>
   <script src="/static/chat-viec.js?v=10"></script>
@@ -1162,10 +1173,9 @@
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=200"></script>
+  <script src="/static/app.js?v=201"></script>
 
-  <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
-  <script src="/static/chat-pins.js?v=2"></script>
+  <!-- Sau app.js: background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/background-strip.js?v=5"></script>
   <!-- Bảng chọn model: model-list.js (window.NaotaModelList) trước model-picker.js và studio.js. models-order.js
        là thứ tự dùng trên trang Models (kéo, đổi chỗ), console.js gọi window.NaotaModelsOrder. -->
@@ -1201,15 +1211,14 @@
   <script src="/static/tag-picker.js?v=1"></script>
   <script src="/static/team-picker.js?v=3"></script>
   <script src="/static/dictate.js?v=11"></script>
-  <script src="/static/composer-dictate.js?v=10"></script>
+  <script src="/static/composer-dictate.js?v=11"></script>
   <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: ht-media.js (trang Hội thoại),
-       pin-bar.js (thanh tin ghim), code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
+       code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
        folder-picker.js (window.NaotaFolderPicker), coding.js (trang Coding, mượn khung chat của app),
        mcp-form-parse.js (đọc cấu hình form "Tự thêm MCP"), health-panel.js (mục Sức khoẻ của trang Công việc),
        web-watch.js (biểu mẫu Theo dõi trang web, mở từ mục Lặp lại của trang Việc cần làm; server/watch_desk.py).
        messenger-connect.js thuộc nhóm lười "packs". -->
   <script src="/static/ht-media.js?v=4"></script>
-  <script src="/static/pin-bar.js?v=1"></script>
   <script src="/static/code-term.js?v=3"></script>
   <script src="/static/folder-picker.js?v=2"></script>
   <script src="/static/coding.js?v=15"></script>

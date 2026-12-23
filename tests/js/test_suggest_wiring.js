@@ -50,7 +50,7 @@ const cases = {
     after(app, "chatInput.addEventListener('input'", 'window.NaotaSuggest.attach(');
   },
   'main chat: a suggestion sees a key before Enter sends'() {
-    after(app.slice(app.indexOf("chatInput.addEventListener('keydown'")), 'suggestCtl.handleKey(ev)', 'enterSends');
+    after(app.slice(app.indexOf("chatInput.addEventListener('keydown'")), 'suggestCtl.handleKey(ev)', 'shouldSend');
   },
   'main chat: asked when a turn ends, never during a voice call'() {
     const from = app.indexOf('suggestCtl &&');

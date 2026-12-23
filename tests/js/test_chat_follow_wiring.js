@@ -106,14 +106,18 @@ check('older messages, and the row that asks for them, go in inside one edit', a
 
 check('every jump to another message stops following first', () => {
   assert.match(app, /hold: \(\) => chatFollow\.release\(\),/);
-  assert.match(app, /beforeScroll: \(\) => chatFollow\.release\(\),/);
+  // The message tools (pins, outline, quoted passages) let go through chat-kit.js, in one place.
+  assert.match(app, /stopFollowing: \(\) => chatFollow\.release\(\),/);
   const order = (text, start, scroll) => {
     const body = text.slice(text.indexOf(start));
     const held = body.search(/(NaotaSessions|sessions)\.hold\(\)/);
     assert.ok(held > 0 && held < body.indexOf(scroll), start);
   };
-  order(read('chat-marks.js'), 'function jumpTo(index) {', 'area.scrollTo(');
-  order(read('chat-pins.js'), 'const glow = (node) => {', 'node.scrollIntoView(');
+  const kitScroll = between(read('chat-kit.js'), 'function scrollTo(box, top, smooth) {', '\n  }\n');
+  const letGo = kitScroll.indexOf('host.stopFollowing');
+  assert.ok(letGo > 0 && letGo < kitScroll.indexOf('box.scrollTo('), 'chat-kit.js scrollTo');
+  for (const name of ['chat-outline.js', 'chat-pins.js', 'quote-jump.js'])
+    assert.match(read(name), /K\.(scrollTo|reveal)\(/, name);
   order(read('chat-search-jump.js'), 'if (!marked) {', 'flash(target)');
   const jumps = teams.split("scrollIntoView({ block: 'center'").slice(0, -1);
   assert.equal(jumps.length, 3);

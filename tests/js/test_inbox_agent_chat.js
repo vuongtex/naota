@@ -93,8 +93,8 @@ check(
     LIST.includes('.hthu-cin textarea'),
 );
 check(
-  'Enter follows the main chat (NaotaActs.enterSends), the mic goes through NaotaDictate',
-  /acts\.enterSends\(ev, composing\(\)\)/.test(AG) && /window\.NaotaDictate/.test(AG),
+  'Enter follows the main chat (enter-key.js), the mic goes through NaotaDictate',
+  /rule\.shouldSend\(ev, watch\)/.test(AG) && /window\.NaotaDictate/.test(AG),
 );
 check(
   "no robot icon in the inbox: the agent's own icon or the A.I. sparkles",

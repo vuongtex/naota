@@ -513,9 +513,9 @@
 					discardRecording();
 					return;
 				}
-				// Enter obeys the chat's own rule (NaotaActs.enterSends): on a phone it stays a new line.
-				var acts = window.NaotaActs;
-				var sends = acts ? acts.enterSends(event, false) : event.key === 'Enter' && !event.shiftKey;
+				// Enter obeys the chat's own rule (enter-key.js): on a phone it stays a new line.
+				var rule = window.NaotaEnterKey;
+				var sends = rule ? rule.isSend(event) : event.key === 'Enter' && !event.shiftKey;
 				// Not only from the text box: focus usually rests on the page (see the notes above).
 				if (sends && enterSendsFrom(event.target, COMPOSER_IDS, card)) {
 					swallow(event);

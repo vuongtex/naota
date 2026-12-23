@@ -1,705 +1,422 @@
-/* The six reactions on answers in a private chat (the main Chat page and the Partners page), T2.
+/* Reactions in the main chat: gives every saved message its id, sends the owner's choice,
+   and keeps what is on screen equal to what the server holds. */
+(function (root) {
+  'use strict';
+  const K = root.NaotaChatKit || require('./chat-kit.js');
+  const T = root.NaotaMessageText || require('./message-text.js');
+  const C = root.NaotaReactionCore || require('./reaction-core.js');
+  const V = root.NaotaReactionView || require('./reaction-view.js');
 
-   Contract: team-chat-t2-contract sections 4 and 6. The emoji table, chips, picker and state all come
-   from reactions.js; this file only wires them onto the answer bubbles of #chatArea (called by app.js):
+  const RECHECK_MOST = 200;
+  const NEWER = 2;
+  const PAIR_MS = 130000;
+  const LATE_MS = 5000;
 
-   - attach(el, info): a bubble that already has a message id (history: `m.id`) gets `data-mid`,
-     `data-sid` and the reaction row. No id means no button (nothing to react to on an unsaved message).
-   - expect(sid, el, entry): the bubble a turn just finalised waits for the `turn_saved` frame to learn
-     its message id (if the frame came FIRST, they are paired at once).
-   - onFrame(data, hint): WS frames `turn_saved` (gives the id to the bubble just finalised, or keeps it
-     until that bubble exists) and `chat_reaction` (redraws every bubble of that message in the pane,
-     including changes made in another tab). turnDone(sid) closes a turn.
-   - refresh(sid, items): after F5 and on socket reconnect, asks again for the reactions of the shown
-     messages and fills in missing ids.
+  /** o: {scroller, liveBubble(), makeNonce}. The rest comes from NaotaChatKit.connect(). */
+  function create(o) {
+    const box = o.scroller;
+    const b = K.bag();
+    const state = new Map(); // chat + message -> value, '' for none
+    const sending = new Set();
+    const failed = new Map(); // chat + message -> {value, text, retry}
+    const log = C.ledger();
+    const nonces = C.nonceKeeper(o.makeNonce);
+    const sidNow = () => { const s = K.safely(K.host.chatId); return s == null || s === '' ? '' : String(s); };
+    const keyOf = (sid, mid) => sid + '\n' + mid;
+    const all = (cls) => Array.from(box.querySelectorAll('.msg' + (cls || '')));
+    const isMine = (msg) => msg.classList.contains('tin-nguoi2');
+    const isDraft = (msg) => msg.classList.contains('tin-nhap-giong');
+    const midOf = (msg) => msg.getAttribute('data-mid');
+    const withId = (sid, mid) => all('[data-mid]').filter((m) => midOf(m) === String(mid) && m.getAttribute('data-sid') === sid);
+    const bubbleOf = (msg) => msg.querySelector('.bubble');
+    const save = () => K.safely(K.host.saveRecords);
+    const asId = (mid) => (Number.isFinite(Number(mid)) && mid !== '' ? Number(mid) : mid);
 
-   Sending: POST /sessions/{sid}/messages/{mid}/reaction?brain=..., with a nonce kept per action
-   (reactions.js nonceKeeper), so Retry after a network drop resends the same nonce. No model call, no
-   turn. Only answer bubbles (role assistant) get a row.
+    // The corner sits at the bubble's edge, so its zone copies the bubble's width; the failure line may use the whole message's.
+    function measure(bubble) {
+      const zone = bubble.nextElementSibling;
+      if (!zone || !zone.classList.contains('camxuc-tro')) return;
+      zone.style.setProperty('--nmsg-w', bubble.offsetWidth + 'px');
+      zone.style.setProperty('--nmsg-room', bubble.parentNode.clientWidth + 'px');
+    }
+    const sizes = root.ResizeObserver && new root.ResizeObserver((list) => list.forEach((x) => measure(x.target)));
+    if (sizes) b.add(() => sizes.disconnect());
 
-   rowHtml and reactionUrl are pure (no DOM, no network) so tests can run them under node. */
-(function () {
-	'use strict';
+    // ---- drawing ------------------------------------------------------------------------
+    function draw(msg) {
+      const info = msg._jr;
+      const mid = midOf(msg);
+      if (!info || !mid || !bubbleOf(msg)) return;
+      if (isMine(msg)) { V.paintAgents(msg, bubbleOf(msg), info.entry.agentReactions); return; }
+      const key = keyOf(msg.getAttribute('data-sid'), mid);
+      let zone = msg.querySelector('.camxuc-tro');
+      if (!zone) {
+        zone = K.make('div', 'camxuc-tro', null, V.corner({ skin: 'chat', mid }));
+        bubbleOf(msg).after(zone);
+        if (sizes) sizes.observe(bubbleOf(msg));
+      }
+      V.paint(zone.querySelector('.nmsg-rx'), { value: state.get(key) || '', busy: sending.has(key) });
+      const f = failed.get(key);
+      if (f) measure(bubbleOf(msg));
+      V.paintError(zone, f && f.text, f && f.retry && (() => send(msg.getAttribute('data-sid'), mid, f.value)));
+    }
+    /** Draw one answer everywhere it is shown and note its reaction in the page's records. */
+    function settle(sid, mid, entries) {
+      const value = state.get(keyOf(sid, mid)) || '';
+      const shown = withId(sid, mid);
+      const records = new Set((entries || []).concat(shown.map((m) => m._jr && m._jr.entry)));
+      records.forEach((r) => { if (r) r.reaction = value ? { value } : null; });
+      shown.forEach(draw);
+    }
 
-	var shared =
-		(typeof window !== 'undefined' && window.NaotaReactions) || require('./reactions.js');
+    function setId(msg, sid, mid, sha) {
+      const entry = msg._jr.entry;
+      msg.setAttribute('data-mid', String(mid));
+      msg.setAttribute('data-sid', sid);
+      entry.mid = asId(mid);
+      if (!isMine(msg)) {
+        if (sha) entry.sha = sha;
+        const key = keyOf(sid, mid);
+        if (!state.has(key)) state.set(key, C.valueOf(entry.reaction));
+        else entry.reaction = state.get(key) ? { value: state.get(key) } : null;
+      }
+      draw(msg);
+      soon();
+    }
 
-	function tw(key, vars) {
-		if (typeof window !== 'undefined' && window.t) return window.t(key, vars);
-		try {
-			var text = require('./i18n/vi.json')[key] || key;
-			return String(text).replace(/\{(\w+)\}/g, function (whole, name) {
-				return vars && vars[name] != null ? String(vars[name]) : whole;
-			});
-		} catch (e) {
-			return key;
-		}
-	}
-	var esc = shared.esc;
+    let queued = false;
+    let lastSid = '';
+    let stale = false;
+    /** Nothing half-paired in one chat may reach the next one. */
+    function followChat() {
+      const sid = sidNow();
+      if (sid !== lastSid) {
+        lastSid = sid;
+        waiting = [];
+        pending = null;
+        paired = null;
+        stale = true;
+        soon();
+      }
+      return sid;
+    }
+    function soon() {
+      if (queued) return;
+      queued = true;
+      Promise.resolve().then(() => {
+        queued = false;
+        const answers = all('.msg-naota');
+        answers.forEach((m, i) => {
+          const c = m.querySelector('.nmsg-rx');
+          if (c) V.paint(c, { last: i === answers.length - 1 });
+        });
+        followChat();
+        if (!stale || !all('').some((m) => m._jr)) return; // nothing drawn yet: decide when it is
+        stale = false;
+        // A chat being born has nothing on the server worth asking for.
+        if (all('').some((m) => eligible(m) && (midOf(m) || !isMine(m)))) refresh();
+      });
+    }
 
-	function icon(name, opts) {
-		return typeof window !== 'undefined' && window.ic ? window.ic(name, opts) : '';
-	}
+    /**
+     * Every message the page draws goes through here with the record it keeps for it.
+     * `saved: false` marks bubbles that never reach the server (errors, receipts); `fresh: true`
+     * says the chat was drawn from the server's own answer, so there is nothing to ask again.
+     */
+    function register(msg, entry, opts) {
+      const sid = followChat();
+      if (opts && opts.fresh) stale = false;
+      msg._jr = { entry: entry || {}, saved: !(opts && opts.saved === false) };
+      if (msg._jr.saved && !isDraft(msg) && msg._jr.entry.mid != null && msg._jr.entry.mid !== '') {
+        setId(msg, sid, msg._jr.entry.mid);
+      } else soon();
+    }
 
-	function reactionUrl(sid, mid, brain) {
-		var path = '/sessions/' + encodeURIComponent(sid) + '/messages/' + encodeURIComponent(mid);
-		return path + '/reaction?brain=' + encodeURIComponent(brain || 'brain');
-	}
+    /** Ids for a bubble pushed with its own id, when the page keeps no record of it. */
+    function giveId(msg, mid, sha) {
+      const sid = followChat();
+      if (!msg._jr) msg._jr = { entry: {}, saved: true };
+      setId(msg, sid, mid, sha);
+    }
 
-	function errorLineHtml(error, mid) {
-		if (!error) return '';
-		var retry = error.retry
-			? '<button type="button" class="kgian-nut" data-react-retry="' +
-				mid +
-				'">' +
-				esc(tw('react.retry')) +
-				'</button>'
-			: '';
-		return (
-			'<div class="camxuc-camxuc-loi" role="alert"><span>' +
-			esc(error.text) +
-			'</span>' +
-			retry +
-			'</div>'
-		);
-	}
+    // ---- which id belongs to which bubble ------------------------------------------------
+    // Pair directly only when nothing can be confused; otherwise ask the server and compare the text.
+    let waiting = []; // finished answers with no id yet: {msg, user, text, at, over}
+    let pending = null; // an id whose answer is not drawn yet: {mid, sha, user, at, doubt}
+    let paired = null; // the turn paired last: the page may draw its answer a second time
 
-	// The reaction corner of one answer (Zalo style). A zero-height anchor placed right after the
-	// bubble pins the corner to the bubble's bottom right: the chosen emoji, or an outline thumbs-up.
-	// Pressing it likes (or removes the reaction); hovering it, or a long press on a phone, shows
-	// the six emoji. Below it sits an error line with Retry.
-	// st: {mid, reaction, open, busy, error: {text, retry}}
-	function rowHtml(state) {
-		var mid = esc(state.mid);
-		var errorLine = errorLineHtml(state.error, mid);
-		var corner = shared.cornerHtml(state.mid, state.reaction, {
-			prefix: 'jr',
-			open: Boolean(state.open),
-			icon: icon('thumbs-up'),
-		});
-		var cls = 'camxuc-tro' + (state.busy ? ' is-busy' : '');
-		return (
-			'<div class="' +
-			cls +
-			'" data-jr-mid="' +
-			mid +
-			'"><div class="camxuc-anchor">' +
-			corner +
-			'</div>' +
-			errorLine +
-			'</div>'
-		);
-	}
+    const bare = (text) => {
+      const s = text == null ? '' : String(text);
+      const cut = K.host.stripHidden ? K.safely(() => K.host.stripHidden(s), s) : s;
+      return T.oneLine(String(cut).replace(/<!--[\s\S]*?(?:-->|$)/g, ' '));
+    };
+    const textOf = (msg) => bare(msg.getAttribute(isMine(msg) ? 'data-text' : 'data-md') || (msg._jr && msg._jr.entry.text));
+    const owners = () => all('.tin-nguoi2').filter((m) => !isDraft(m));
+    const lastOwner = () => owners().pop() || null;
+    function ownerBefore(msg) {
+      const list = all('');
+      for (let i = list.indexOf(msg) - 1; i >= 0; i--) if (isMine(list[i]) && !isDraft(list[i])) return list[i];
+      return null;
+    }
+    const fresh = (x) => Date.now() - x.at <= PAIR_MS;
+    const eligible = (msg) => !!(msg._jr && msg._jr.saved) && !isDraft(msg);
 
-	var paneRoot = null;
-	var settings = {};
-	var nonces = shared.nonceKeeper();
-	// Frames do not arrive in a fixed order: a normal turn sends `response` and then `turn_saved`,
-	// while the voice lane and workflow chat save FIRST (turn_saved before response). Both sides are
-	// kept and whichever comes second pairs them:
-	//   pending[sid]: a finalised bubble waiting for its id; early[sid]: an id that came before its bubble.
-	// Each entry has `at` and `doneAt` (when that turn's turn_done came): more than GRACE_MS after
-	// turn_done it belongs to an old turn and is dropped.
-	var awaitingId = {};
-	var earlyIds = {};
-	var AFTER_DONE_MS = 3000;
-	var EARLY_TTL_MS = 60000;
-	var WAIT_TTL_MS = 120000;
-	// The latest authoritative write per message (a finished POST, a chat_reaction frame). A
-	// refresh() that started BEFORE that write throws its result away.
-	var writeCount = 0;
-	var lastWriteAt = {};
+    function pair(msgs, mid, sha, sid) {
+      msgs.forEach((m) => setId(m, sid, mid, sha));
+      paired = { user: ownerBefore(msgs[0]), text: textOf(msgs[0]), mid, sha, at: Date.now() };
+      waiting = waiting.filter((w) => !msgs.includes(w.msg));
+      pending = null;
+      save();
+    }
 
-	function now() {
-		return Date.now();
-	}
+    function onTurnSaved(ev) {
+      const sid = String(ev.session_id);
+      if (sid !== followChat() || ev.message_id == null) return; // another chat matches itself up when it opens
+      if (withId(sid, ev.message_id).length) return;
+      waiting = waiting.filter((w) => w.msg.isConnected && !midOf(w.msg) && fresh(w));
+      const now = lastOwner();
+      const live = o.liveBubble && K.safely(o.liveBubble);
+      const running = !!live && !waiting.some((w) => w.msg === live) && !midOf(live);
+      const clear = waiting.length && !running && waiting.every((w) => w.text === waiting[0].text && w.user === now);
+      if (clear) { pair(waiting.map((w) => w.msg), ev.message_id, ev.content_sha, sid); return; }
+      pending = {
+        mid: ev.message_id, sha: ev.content_sha, user: now, at: Date.now(), doubt: waiting.length > 0 || !!(pending && fresh(pending)),
+      };
+      const stray = all('.msg-naota').some((m) => eligible(m) && !midOf(m) && ownerBefore(m) === now);
+      if (pending.doubt || stray) refresh();
+    }
 
-	function live(item, maxAge) {
-		if (!item) return false;
-		var at = now();
-		if (!(at - item.at < maxAge)) return false;
-		return !item.doneAt || at - item.doneAt < AFTER_DONE_MS;
-	}
+    /** An answer is complete on screen. May come before or after its id, and twice for one turn. */
+    function bubbleDone(sid, msg, entry, opts) {
+      if (!msg._jr || (entry && msg._jr.entry !== entry)) register(msg, entry, opts);
+      if (String(sid) !== followChat() || midOf(msg) || !eligible(msg)) return;
+      const user = ownerBefore(msg);
+      const text = textOf(msg);
+      if (paired && fresh(paired) && paired.user === user && paired.text === text) {
+        setId(msg, String(sid), paired.mid, paired.sha);
+        save();
+        return;
+      }
+      if (pending && !fresh(pending)) pending = null;
+      if (pending && !pending.doubt && pending.user === user && !waiting.length) {
+        pair([msg], pending.mid, pending.sha, String(sid));
+        return;
+      }
+      if (!waiting.some((w) => w.msg === msg)) waiting.push({ msg, user, text, at: Date.now(), over: false });
+      if (pending) refresh();
+    }
 
-	function keyOf(sid, mid) {
-		return String(sid) + '|' + String(mid);
-	}
+    let lateTimer = 0;
+    /** The turn has ended. If its id is still missing a little later, the notice was lost: ask. */
+    function turnDone(sid) {
+      if (String(sid) !== followChat()) return;
+      waiting.forEach((w) => { w.over = true; });
+      root.clearTimeout(lateTimer);
+      lateTimer = K.later(() => { if (waiting.length) refresh(); }, LATE_MS);
+    }
+    b.add(() => root.clearTimeout(lateTimer));
 
-	function midValue(raw) {
-		return /^\d+$/.test(String(raw)) ? Number(raw) : raw;
-	}
+    /** Give ids to messages drawn without one, only where text and order leave a single answer. */
+    function matchIds(list, sid, mine) {
+      const role = mine ? 'user' : 'assistant';
+      const server = list.filter((m) => m.role === role).map((m) => ({ id: String(m.id), sha: m.content_sha, text: bare(m.content) }));
+      const at = new Map(server.map((s, i) => [s.id, i]));
+      const shown = all(mine ? '.tin-nguoi2' : '.msg-naota').filter((m) => midOf(m) || eligible(m));
+      const used = new Set(shown.map(midOf).filter(Boolean));
+      const after = [];
+      let edge = server.length;
+      for (let i = shown.length - 1; i >= 0; i--) {
+        after[i] = edge;
+        if (at.has(midOf(shown[i]))) edge = at.get(midOf(shown[i]));
+      }
+      const groups = new Map();
+      edge = -1;
+      shown.forEach((m, i) => {
+        if (midOf(m)) { if (at.has(midOf(m))) edge = at.get(midOf(m)); return; }
+        const text = textOf(m);
+        const name = edge + ' ' + after[i] + ' ' + text;
+        if (!text) return;
+        if (!groups.has(name)) groups.set(name, { text, from: edge, to: after[i], msgs: [] });
+        groups.get(name).msgs.push(m);
+      });
+      let changed = false;
+      groups.forEach((g) => {
+        const fits = server.filter((s, i) => i > g.from && i < g.to && s.text === g.text && !used.has(s.id));
+        if (fits.length !== g.msgs.length) return;
+        g.msgs.forEach((m, i) => setId(m, sid, fits[i].id, fits[i].sha));
+        changed = true;
+      });
+      return changed;
+    }
 
-	function notifyChange() {
-		try {
-			if (settings.onChange) settings.onChange();
-		} catch (e) {}
-	}
+    // ---- asking the server ------------------------------------------------------------------
+    let asked = 0;
+    let applied = 0;
+    /** Twice the messages shown, as those of one side may be shown alone, and one newer turn from elsewhere. */
+    const enough = () => Math.min(RECHECK_MOST, 2 * all('').filter(eligible).length + NEWER);
+    /** Call after the live connection comes back; opening a saved copy and the network returning ask by themselves. */
+    async function refresh() {
+      const sid = sidNow();
+      if (!sid) return;
+      const moment = log.now();
+      const turn = ++asked;
+      const over = waiting.filter((w) => w.over);
+      const res = await K.call('/sessions/' + encodeURIComponent(sid) + '/messages?limit=' + enough());
+      const list = res.ok && res.data && res.data.messages;
+      if (!Array.isArray(list) || sid !== sidNow() || turn < applied) return;
+      applied = turn;
+      let changed = matchIds(list, sid, false);
+      changed = matchIds(list, sid, true) || changed;
+      waiting = waiting.filter((w) => !midOf(w.msg) && !over.includes(w));
+      if (pending) {
+        if (withId(sid, pending.mid).length) pending = null;
+        else pending.doubt = waiting.length > 0;
+      }
+      const shown = new Map();
+      all('[data-mid]').forEach((m) => {
+        if (m.getAttribute('data-sid') !== sid || !m._jr) return;
+        shown.set(midOf(m), (shown.get(midOf(m)) || []).concat(m));
+      });
+      for (const m of list) {
+        const msgs = shown.get(String(m.id));
+        if (!msgs) continue;
+        const key = keyOf(sid, m.id);
+        if (m.role !== 'assistant') {
+          if (!Array.isArray(m.agent_reactions) || log.changedSince(key, moment)) continue;
+          for (const el of msgs) changed = setAgents(el, m.agent_reactions) || changed;
+          continue;
+        }
+        for (const el of msgs) {
+          if (m.content_sha && el._jr.entry.sha !== m.content_sha) { el._jr.entry.sha = m.content_sha; changed = true; }
+        }
+        if (sending.has(key) || log.changedSince(key, moment)) continue;
+        const value = C.valueOf(m.reaction);
+        const f = failed.get(key);
+        const reached = f && (C.valueOf(f.value) === value);
+        if (reached) { failed.delete(key); nonces.forget(key); }
+        if (!reached && (state.get(key) || '') === value) continue;
+        state.set(key, value);
+        settle(sid, m.id);
+        changed = true;
+      }
+      if (changed) save();
+    }
+    b.on(root, 'online', () => refresh());
 
-	function brainFor(state) {
-		if (state.brain) return state.brain;
-		try {
-			return (settings.brain && settings.brain()) || 'brain';
-		} catch (e) {
-			return 'brain';
-		}
-	}
+    // ---- the owner's reaction ------------------------------------------------------------------
+    async function send(sid, mid, value) {
+      const key = keyOf(sid, mid);
+      if (!sid || !mid || sending.has(key)) return;
+      const shown = withId(sid, mid);
+      const entries = shown.map((m) => m._jr && m._jr.entry).filter(Boolean);
+      const moment = log.now();
+      sending.add(key);
+      failed.delete(key);
+      shown.forEach(draw); // dimmed, still with its old face until the server has it
+      const res = await K.call(
+        '/sessions/' + encodeURIComponent(sid) + '/messages/' + encodeURIComponent(mid) + '/reaction?brain='
+          + encodeURIComponent((entries.find((e) => e.brain) || {}).brain || K.safely(K.host.brain) || ''),
+        C.requestBody({ value, seenSha: (entries.find((e) => e.sha) || {}).sha, nonce: nonces.take(key, { value }) }),
+      );
+      sending.delete(key);
+      nonces.answered(key, res.status);
+      const told = log.changedSince(key, moment); // the server spoke through another way meanwhile
+      if (res.ok && res.data && res.data.ok !== false) {
+        const kept = 'reaction' in res.data ? C.valueOf(res.data.reaction) : C.valueOf(value);
+        if (!told) { state.set(key, kept); log.touch(key); }
+        if (kept === 'like' || kept === 'love') {
+          root.dispatchEvent(new root.CustomEvent('naota:react-positive', { detail: { value: kept } }));
+        }
+      } else if ((state.get(key) || '') !== C.valueOf(value)) {
+        const refused = (res.status >= 400 && res.status < 500) || (res.ok && !!res.data);
+        const reason = K.reasonOf(res);
+        failed.set(key, {
+          value,
+          retry: !refused,
+          text: !res.status ? ['nmsg.react_offline'] : refused ? ['nmsg.react_refused', { reason }] : ['nmsg.react_failed', { reason }],
+        });
+      }
+      settle(sid, mid, entries);
+      save();
+    }
 
-	function firstBubble(msgEl) {
-		for (var child = msgEl.firstElementChild; child; child = child.nextElementSibling) {
-			if (child.classList.contains('bubble')) return child;
-		}
-		return null;
-	}
+    /** Same rule for the corner strip and the hold sheet: the reaction already there is removed. */
+    const choose = (msg, value) => {
+      const sid = msg.getAttribute('data-sid');
+      const mid = midOf(msg);
+      return send(sid, mid, C.pickNext(state.get(keyOf(sid, mid)), value));
+    };
 
-	// Right after the bubble, so the row sits on the bubble's bottom edge (not under the small buttons).
-	function placeAfterBubble(msgEl, node) {
-		var bubble = firstBubble(msgEl);
-		if (bubble) msgEl.insertBefore(node, bubble.nextSibling);
-		else msgEl.appendChild(node);
-	}
+    function onReaction(ev) {
+      const sid = String(ev.session_id);
+      const key = keyOf(sid, ev.message_id);
+      log.touch(key);
+      state.set(key, C.valueOf(ev.reaction));
+      failed.delete(key);
+      if (!sending.has(key)) nonces.forget(key);
+      settle(sid, ev.message_id);
+      if (sid === sidNow()) save();
+    }
 
-	function htmlNode(html) {
-		var holder = document.createElement('div');
-		holder.innerHTML = html;
-		return holder.firstChild;
-	}
+    // ---- assistants' reactions to the owner --------------------------------------------------------
+    function setAgents(msg, reactions) {
+      if (!msg._jr) msg._jr = { entry: {}, saved: true };
+      const entry = msg._jr.entry;
+      if (JSON.stringify(entry.agentReactions || []) === JSON.stringify(reactions) && !!msg.querySelector('.nmsg-ag') === !!C.summary(reactions).total) return false;
+      entry.agentReactions = reactions;
+      draw(msg);
+      return true;
+    }
 
-	function drawRow(msgEl) {
-		var state = msgEl && msgEl._jr;
-		if (!state) return;
-		var previous = msgEl.querySelector('.camxuc-tro');
-		var node = htmlNode(rowHtml(state));
-		if (previous) previous.parentNode.replaceChild(node, previous);
-		else placeAfterBubble(msgEl, node);
-	}
+    function onAgentReaction(ev) {
+      const sid = String(ev.session_id);
+      if (sid !== sidNow() || ev.message_id == null) return;
+      const list = Array.isArray(ev.agent_reactions) ? ev.agent_reactions : [];
+      let targets = withId(sid, ev.message_id).filter(isMine);
+      if (!targets.length) {
+        const answer = ev.answer_id != null && ev.answer_id !== '' && withId(sid, ev.answer_id)[0];
+        const msg = answer ? ownerBefore(answer) : lastOwner();
+        if (!msg || midOf(msg)) return;
+        // An id older than something already above this message cannot be this message.
+        const shown = all('');
+        if (shown.slice(0, shown.indexOf(msg)).some((m) => Number(midOf(m)) > Number(ev.message_id))) return;
+        if (!msg._jr) msg._jr = { entry: {}, saved: true };
+        setId(msg, sid, ev.message_id);
+        targets = [msg];
+      }
+      log.touch(keyOf(sid, ev.message_id));
+      targets.forEach((m) => setAgents(m, list));
+      save();
+    }
 
-	function attach(msgEl, details) {
-		if (!msgEl || !details || details.mid == null || details.mid === '' || !details.sid)
-			return false;
-		msgEl.dataset.mid = String(details.mid);
-		msgEl.dataset.sid = String(details.sid);
-		if (details.sha) msgEl.dataset.sha = String(details.sha);
-		msgEl._jr = {
-			sid: String(details.sid),
-			mid: String(details.mid),
-			sha: details.sha || '',
-			brain: details.brain || '',
-			reaction: details.reaction || null,
-			entry: details.entry || null,
-			open: false,
-			busy: false,
-			error: null,
-		};
-		drawRow(msgEl);
-		return true;
-	}
+    // ---- wiring ---------------------------------------------------------------------------------------
+    const view = V.attach(box, {
+      onCorner(h) {
+        const msg = h.closest('.msg');
+        send(msg.getAttribute('data-sid'), midOf(msg), C.cornerNext(state.get(keyOf(msg.getAttribute('data-sid'), midOf(msg)))));
+      },
+      onPick: (h, value) => { choose(h.closest('.msg'), value); },
+    });
+    b.add(view.dispose);
+    b.on(root, 'naota:i18n', () => K.relabel(box));
 
-	// Give a just-finalised bubble its message id (a new message has no reaction yet) and write it
-	// into the kept conversation too, so the button survives F5.
-	function giveId(msgEl, sid, mid, sha, entry) {
-		if (entry) {
-			entry.mid = mid;
-			entry.sha = sha || '';
-			entry.reaction = null;
-		}
-		attach(msgEl, { sid: sid, mid: mid, sha: sha || '', reaction: null, entry: entry || null });
-		notifyChange();
-	}
+    return {
+      register,
+      giveId,
+      bubbleDone,
+      turnDone,
+      onTurnSaved,
+      onReaction,
+      onAgentReaction,
+      refresh,
+      choose,
+      valueOf: (msg) => state.get(keyOf(msg.getAttribute('data-sid'), midOf(msg))) || '',
+      openStrip: view.openStrip,
+      dispose: b.dispose,
+    };
+  }
 
-	function expect(sid, msgEl, entry) {
-		if (!sid || !msgEl) return;
-		// A turn with two response frames (rewritten after NAOTA_LESSON is stripped): when the bubble
-		// already has an id, only copy that id into the kept conversation.
-		if (msgEl.dataset.mid) {
-			if (entry && entry.mid == null && msgEl._jr) {
-				entry.mid = midValue(msgEl._jr.mid);
-				entry.sha = msgEl._jr.sha || '';
-				notifyChange();
-			}
-			return;
-		}
-		var arrived = earlyIds[sid];
-		delete earlyIds[sid];
-		if (live(arrived, EARLY_TTL_MS)) {
-			delete awaitingId[sid];
-			giveId(msgEl, sid, arrived.mid, arrived.sha, entry);
-			return;
-		}
-		awaitingId[sid] = { el: msgEl, entry: entry || null, at: now() };
-	}
-
-	// turn_done of a session: a waiting entry lives only GRACE_MS longer (turn_saved may land at the
-	// same moment); after that it belongs to an old turn.
-	function turnDone(sid) {
-		[awaitingId[sid], earlyIds[sid]].forEach(function (item) {
-			if (item && !item.doneAt) item.doneAt = now();
-		});
-	}
-
-	function quoteless(value) {
-		return String(value).replace(/"/g, '');
-	}
-
-	function answerBubbles(sid, mid) {
-		if (!paneRoot) return [];
-		var found = paneRoot.querySelectorAll('.msg-naota[data-mid="' + quoteless(mid) + '"]');
-		return Array.prototype.filter.call(found, function (msgEl) {
-			return msgEl._jr && msgEl._jr.sid === String(sid);
-		});
-	}
-
-	// Write the reaction to every bubble of the message (one tab may show the same message twice).
-	// With `since` (a refresh() result) it is skipped when the message had a newer authoritative
-	// write after that refresh began.
-	function apply(sid, mid, given, quiet, since) {
-		var key = keyOf(sid, mid);
-		if (since == null) lastWriteAt[key] = ++writeCount;
-		else if ((lastWriteAt[key] || 0) > since) return 0;
-		var targets = answerBubbles(sid, mid);
-		targets.forEach(function (msgEl) {
-			var state = msgEl._jr;
-			state.reaction = given || null;
-			// The host just confirmed: any old error line is no longer true.
-			if (since == null) state.error = null;
-			if (state.entry) state.entry.reaction = given || null;
-			drawRow(msgEl);
-		});
-		if (targets.length && !quiet) notifyChange();
-		return targets.length;
-	}
-
-	// ── The chat's assistant reacting to the owner's message: read-only chips under that bubble ──
-	// The same chips as the Team chat (reactions.js agentChipsHtml). `agentRowHtml` is pure for node tests.
-	function agentRowHtml(list) {
-		var chips = shared.agentChipsHtml(list || [], { prefix: 'jr' });
-		if (!chips) return '';
-		return '<div class="camxuc-nguoi-troly2">' + chips + '</div>';
-	}
-
-	// Draw (or redraw) the chips on one owner bubble and remember the message id on it.
-	function markUser(msgEl, details) {
-		if (!msgEl || !details) return false;
-		if (details.mid != null && details.mid !== '') msgEl.dataset.mid = String(details.mid);
-		if (details.sid) msgEl.dataset.sid = String(details.sid);
-		msgEl._jra = details.list || [];
-		var previous = msgEl.querySelector('.camxuc-nguoi-troly2');
-		var html = agentRowHtml(msgEl._jra);
-		if (!html) {
-			if (previous) previous.parentNode.removeChild(previous);
-			return false;
-		}
-		var node = htmlNode(html);
-		if (previous) previous.parentNode.replaceChild(node, previous);
-		else placeAfterBubble(msgEl, node);
-		return true;
-	}
-
-	function hasClass(node, name) {
-		return Boolean(node.classList) && node.classList.contains(name);
-	}
-
-	// A voice draft (.tin-nhap-giong: spoken while a turn runs, not sent yet) is never the message
-	// that was reacted to.
-	function isVoiceDraft(node) {
-		return hasClass(node, 'tin-nhap-giong');
-	}
-
-	// Walk back from the answer to the owner bubble of the same turn.
-	function ownerBefore(answer, mid) {
-		for (var prev = answer.previousElementSibling; prev; prev = prev.previousElementSibling) {
-			if (isVoiceDraft(prev)) continue;
-			if (hasClass(prev, 'tin-nguoi2')) {
-				var otherId = prev.dataset.mid && prev.dataset.mid !== String(mid);
-				return otherId ? null : prev;
-			}
-			if (hasClass(prev, 'msg-naota') && prev.dataset.mid) return null;
-		}
-		return null;
-	}
-
-	// The owner bubble a `chat_agent_reaction` frame is about: by its id, else the owner bubble right
-	// before the answer (`answer_id`) of the same turn, else (an emoji with no words) the last owner
-	// bubble of the open chat.
-	function userBubbleFor(sid, mid, answerId, isOpen) {
-		if (!paneRoot) return null;
-		var exact = paneRoot.querySelector(
-			'.tin-nguoi2[data-mid="' + quoteless(mid) + '"][data-sid="' + quoteless(sid) + '"]',
-		);
-		if (exact) return exact;
-		var answer = answerId ? answerBubbles(sid, answerId)[0] : null;
-		if (answer) return ownerBefore(answer, mid);
-		if (!isOpen) return null;
-		var owners = Array.prototype.filter.call(
-			paneRoot.querySelectorAll('.tin-nguoi2'),
-			function (node) {
-				return !isVoiceDraft(node);
-			},
-		);
-		var last = owners[owners.length - 1] || null;
-		if (!last) return null;
-		return !last.dataset.mid || last.dataset.mid === String(mid) ? last : null;
-	}
-
-	// `entryFor(mid, answerId)` (app.js): the kept copy of that owner message, so a reload draws the
-	// chips again.
-	function onAgentFrame(data, opts) {
-		if (!data || data.type !== 'chat_agent_reaction' || data.message_id == null) return false;
-		var options = opts || {};
-		var msgEl = userBubbleFor(data.session_id, data.message_id, data.answer_id, !!options.isOpen);
-		var list = data.agent_reactions || [];
-		var entry = null;
-		try {
-			if (options.entryFor) entry = options.entryFor(data.message_id, data.answer_id);
-		} catch (e) {
-			entry = null;
-		}
-		if (entry) {
-			entry.mid = midValue(data.message_id);
-			entry.agentReactions = list;
-		}
-		var drawn = msgEl
-			? markUser(msgEl, { sid: data.session_id, mid: data.message_id, list: list })
-			: false;
-		if (entry || drawn) notifyChange();
-		return drawn;
-	}
-
-	function onTurnSaved(data, hint) {
-		var sid = data.session_id;
-		if (!sid || data.message_id == null) return false;
-		var waiting = awaitingId[sid];
-		delete awaitingId[sid];
-		var sha = data.content_sha || '';
-		// The waiting bubble, if still valid and without an id; else the turn's streaming bubble
-		// (a hint from app.js).
-		if (live(waiting, WAIT_TTL_MS) && waiting.el && !waiting.el.dataset.mid) {
-			giveId(waiting.el, sid, data.message_id, sha, waiting.entry);
-			return true;
-		}
-		var streaming = hint && hint.bubble;
-		if (streaming && !streaming.dataset.mid) {
-			giveId(streaming, sid, data.message_id, sha, null);
-			return true;
-		}
-		// No bubble yet (voice lane, workflow chat saving before the response): keep the id for expect().
-		earlyIds[sid] = { mid: data.message_id, sha: sha, at: now() };
-		return false;
-	}
-
-	function onFrame(data, hint) {
-		if (!data) return false;
-		switch (data.type) {
-			case 'turn_saved':
-				return onTurnSaved(data, hint);
-			case 'chat_reaction':
-				return apply(data.session_id, data.message_id, data.reaction || null) > 0;
-			case 'chat_agent_reaction':
-				return onAgentFrame(data, hint);
-			default:
-				return false;
-		}
-	}
-
-	function stateOf(target) {
-		var box = target && target.closest && target.closest('.camxuc-tro');
-		var msgEl = box && box.closest('.msg-naota');
-		return msgEl && msgEl._jr ? msgEl : null;
-	}
-
-	function focusCorner(msgEl) {
-		var btn = msgEl.querySelector('.jr-rx-btn');
-		if (!btn) return;
-		try {
-			btn.focus();
-		} catch (e) {}
-	}
-
-	var pillOwner = null; // the answer whose six-emoji pill a long press opened (phones)
-
-	function setPillOpen(msgEl, open) {
-		if (pillOwner && pillOwner !== msgEl && pillOwner._jr) {
-			pillOwner._jr.open = false;
-			drawRow(pillOwner);
-		}
-		msgEl._jr.open = open;
-		pillOwner = open ? msgEl : null;
-		drawRow(msgEl);
-		var first = open ? msgEl.querySelector('.jr-rx-pick') : null;
-		if (!first) return;
-		try {
-			first.focus({ preventScroll: true });
-		} catch (e) {}
-	}
-
-	function failureFor(code, reply) {
-		if (code === 0) return { text: tw('react.err_network'), retry: true };
-		return { text: tw('react.err', { e: (reply && reply.error) || code }), retry: code >= 500 };
-	}
-
-	// Hearting or liking an answer is the best moment to ask for a GitHub star (star-nudge.js).
-	function announcePositive(reaction) {
-		var kind = (reaction || {}).value;
-		if (kind === 'love' || kind === 'like') {
-			try {
-				window.dispatchEvent(new CustomEvent('naota:react-positive', { detail: { value: kind } }));
-			} catch (e) {}
-		}
-	}
-
-	function postReaction(msgEl, value) {
-		var state = msgEl._jr;
-		var body = shared.payload(value, [], '', '', state.sha);
-		var key = keyOf(state.sid, state.mid);
-		body.nonce = nonces.take(key, body);
-		state.last = { value: value };
-		state.busy = true;
-		state.error = null;
-		drawRow(msgEl);
-		function finish(code, reply) {
-			nonces.settle(key, code);
-			state.busy = false;
-			if (!(code === 200 && reply && reply.ok !== false)) {
-				state.error = failureFor(code, reply);
-				drawRow(msgEl);
-				return;
-			}
-			state.open = false;
-			if (pillOwner === msgEl) pillOwner = null;
-			var confirmed = reply.reaction || null;
-			if (!apply(state.sid, state.mid, confirmed)) {
-				state.reaction = confirmed;
-				drawRow(msgEl);
-			}
-			announcePositive(reply.reaction);
-		}
-		var request = {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body),
-		};
-		return fetch(reactionUrl(state.sid, state.mid, brainFor(state)), request).then(
-			function (res) {
-				return res
-					.json()
-					.catch(function () {
-						return {};
-					})
-					.then(function (reply) {
-						finish(res.status, reply || {});
-					});
-			},
-			function () {
-				finish(0, null);
-			},
-		);
-	}
-
-	function handleClick(e) {
-		var target = e.target;
-		// A press anywhere else closes the pill a long press opened.
-		if (
-			pillOwner &&
-			pillOwner._jr &&
-			pillOwner.contains &&
-			!(target && pillOwner.contains(target))
-		) {
-			pillOwner._jr.open = false;
-			drawRow(pillOwner);
-			pillOwner = null;
-		}
-		var hit =
-			target &&
-			target.closest &&
-			target.closest('[data-rx-toggle],[data-react],[data-react-retry]');
-		var msgEl = hit && stateOf(hit);
-		if (!msgEl || msgEl._jr.busy) return;
-		var state = msgEl._jr;
-		var flags = hit.dataset;
-		if (flags.reactRetry != null)
-			return state.last ? postReaction(msgEl, state.last.value) : undefined;
-		if (flags.rxToggle != null) return postReaction(msgEl, shared.cornerToggle(state.reaction));
-		if (flags.react != null) {
-			return postReaction(msgEl, shared.nextReaction((state.reaction || {}).value, flags.react));
-		}
-	}
-
-	// Esc closes the pill and STOPS there: the page's own Esc (app.js) would also turn off the
-	// speaker and hands-free mode.
-	function handleKey(e) {
-		if (e.key !== 'Escape') return;
-		var msgEl = stateOf(e.target);
-		if (!msgEl || !msgEl._jr.open) return;
-		e.preventDefault();
-		e.stopPropagation();
-		setPillOpen(msgEl, false);
-		focusCorner(msgEl);
-	}
-
-	function norm(text) {
-		return String(text || '')
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/\s+/g, ' ')
-			.trim();
-	}
-
-	// Index just before the server message with id, or `fallback` when none has it.
-	function slotBefore(msgs, id, fallback) {
-		for (var k = msgs.length - 1; k >= 0; k--) {
-			if (String(msgs[k].id) === String(id)) return k - 1;
-		}
-		return fallback;
-	}
-
-	// Bubbles restored from the local copy without an id (saved by an old build, or a missed
-	// turn_saved) are paired with the server's answers from the bottom up. A message with an id is an
-	// anchor; one without is matched by content (hidden blocks removed, whitespace collapsed), at most
-	// two messages off. No match: the bubble stays without a button (never another message's id).
-	function backfill(sid, items, msgs) {
-		var bound = 0;
-		var cursor = msgs.length - 1;
-		for (var i = items.length - 1; i >= 0 && cursor >= 0; i--) {
-			var item = items[i] || {};
-			var entry = item.entry || null;
-			if (entry && entry.mid != null) {
-				cursor = slotBefore(msgs, entry.mid, cursor);
-				continue;
-			}
-			var wanted = norm(entry && entry.text);
-			if (!wanted || !item.el || item.el.dataset.mid) continue;
-			var found = -1;
-			for (var k = cursor; k >= 0 && k >= cursor - 2 && found < 0; k--) {
-				if (norm(msgs[k].content) === wanted) found = k;
-			}
-			if (found < 0) continue;
-			var msg = msgs[found];
-			cursor = found - 1;
-			if (answerBubbles(sid, msg.id).length) continue;
-			var sha = msg.content_sha || '';
-			var reaction = msg.reaction || null;
-			if (entry) {
-				entry.mid = msg.id;
-				entry.sha = sha;
-				entry.reaction = reaction;
-			}
-			attach(item.el, { sid: sid, mid: msg.id, sha: sha, reaction: reaction, entry: entry });
-			bound++;
-		}
-		return bound;
-	}
-
-	// After F5 (and on socket reconnect) the pane is rebuilt from the local copy, while reactions may
-	// have changed on another device or during the outage. Ask for as many messages as are shown (at
-	// most 200), correct reactions from the server and give ids to bubbles still missing one.
-	// items: [{el, entry}] the restored answers in order (optional; without it only bubbles that
-	// already have an id are corrected).
-	function refresh(sid, items) {
-		if (!paneRoot || !sid || typeof fetch !== 'function') return Promise.resolve(0);
-		var shown = items
-			? items.length
-			: paneRoot.querySelectorAll('.msg-naota[data-mid][data-sid="' + quoteless(sid) + '"]').length;
-		if (!shown) return Promise.resolve(0);
-		var limit = Math.min(200, shown * 2 + 10);
-		var since = writeCount;
-		var url = '/sessions/' + encodeURIComponent(sid) + '/messages?limit=' + limit;
-		return fetch(url, { credentials: 'same-origin' })
-			.then(function (res) {
-				return res.json();
-			})
-			.then(function (payload) {
-				var answers = ((payload && payload.messages) || []).filter(function (m) {
-					return m.role === 'assistant' && m.id != null;
-				});
-				var touched = items ? backfill(sid, items, answers) : 0;
-				answers.forEach(function (m) {
-					if ('reaction' in m) touched += apply(sid, m.id, m.reaction || null, true, since);
-				});
-				if (touched) notifyChange();
-				return touched;
-			})
-			.catch(function () {
-				return 0;
-			});
-	}
-
-	function redrawAll() {
-		if (!paneRoot) return;
-		Array.prototype.forEach.call(paneRoot.querySelectorAll('.msg-naota[data-mid]'), drawRow);
-	}
-
-	function bindPress(pressKit) {
-		// Phone: holding the reaction corner opens the msg-press.js emoji row (slide to pick). Holding
-		// the message itself is the phone's own text selection and Copy (the dimmed Reply / Copy card
-		// got in the way of copying); Reply, Copy, Edit and Send again are in the row a tap on the
-		// message shows (.acts-on).
-		pressKit.bind(paneRoot, {
-			selector: '.msg-naota, .tin-nguoi2',
-			bubble: '.bubble',
-			holdOn: '.jr-rx-btn',
-			holdOnly: true,
-			emoji: shared.EMOJI,
-			canReact: function (msgEl) {
-				return !!(msgEl._jr && msgEl.classList.contains('msg-naota'));
-			},
-			current: function (msgEl) {
-				return msgEl._jr && msgEl._jr.reaction ? msgEl._jr.reaction.value : '';
-			},
-			react: function (msgEl, value) {
-				if (!msgEl._jr || msgEl._jr.busy) return;
-				postReaction(msgEl, shared.nextReaction((msgEl._jr.reaction || {}).value, value));
-			},
-		});
-	}
-
-	function quoteButton(msgEl) {
-		return msgEl.querySelector('.tin-lam1[data-act="quote"]');
-	}
-
-	function bindSwipe(swipeKit) {
-		// Phone: swiping a message to the left quotes it, like Zalo. It presses the message's own
-		// Quote button, so the quote is exactly what that button takes (the whole message, Naota's
-		// original markdown).
-		swipeKit.bind(paneRoot, {
-			selector: '.msg-naota, .tin-nguoi2',
-			bubble: '.bubble',
-			can: function (msgEl) {
-				return !!quoteButton(msgEl);
-			},
-			run: function (msgEl) {
-				var btn = quoteButton(msgEl);
-				if (btn) btn.click();
-			},
-		});
-	}
-
-	function init(opts) {
-		settings = opts || {};
-		if (paneRoot || !settings.root) return;
-		paneRoot = settings.root;
-		paneRoot.addEventListener('click', handleClick);
-		paneRoot.addEventListener('keydown', handleKey);
-		var inBrowser = typeof window !== 'undefined';
-		if (inBrowser && window.NaotaMsgPress) bindPress(window.NaotaMsgPress);
-		if (inBrowser && window.NaotaMsgSwipe) bindSwipe(window.NaotaMsgSwipe);
-		// A UI language change redraws the labels of every reaction row.
-		if (inBrowser && window.addEventListener) window.addEventListener('naota:i18n', redrawAll);
-	}
-
-	var api = {
-		init: init,
-		attach: attach,
-		expect: expect,
-		turnDone: turnDone,
-		onFrame: onFrame,
-		apply: apply,
-		refresh: refresh,
-		rowHtml: rowHtml,
-		reactionUrl: reactionUrl,
-		norm: norm,
-		agentRowHtml: agentRowHtml,
-		markUser: markUser,
-		onAgentFrame: onAgentFrame,
-	};
-	if (typeof window !== 'undefined') window.NaotaChatReactions = api;
-	if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})();
+  const api = { create };
+  root.NaotaChatReactions = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,147 @@
+/* The pinned bar (chat with Naota and customer inbox) and the outline of a chat. */
+
+/* ---- pinned bar ---- */
+.nnav-pins {
+  position: sticky; top: 0; z-index: 5; flex: none; align-self: stretch; box-sizing: border-box; min-width: 0;
+  padding: 2px 6px 2px 4px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg2); box-shadow: var(--shadow-1); color: var(--text); font-size: 14px;
+}
+.hthoai-pinbar .nnav-pins { position: relative; }
+.nnav-pins button { box-sizing: border-box; margin: 0; font-family: inherit; cursor: pointer; }
+.nnav-pins svg { display: block; width: 100%; height: 100%; }
+.nnav-pin { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nnav-pin-go {
+  flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; padding: 4px 6px;
+  border: 0; border-radius: 9px; background: none; color: var(--text2); font-size: 14px; font-weight: 400; line-height: 1.35; text-align: left;
+}
+.nnav-pin-go:hover { background: var(--surface-2); }
+.nnav-pin-ic { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.nnav-pin-body { flex: 1; min-width: 0; }
+.nnav-pin-tag, .nnav-pin-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nnav-pin-tag { color: var(--text); font-weight: 600; }
+.nnav-pin-kind { display: inline-block; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; color: var(--text3); }
+.nnav-pin.is-gone .nnav-pin-line { color: var(--text3); }
+.nnav-pin-more {
+  flex: none; display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 8px 0 12px; white-space: nowrap;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); font-size: 14px;
+}
+.nnav-pin-more:hover, .nnav-pin-more[aria-expanded="true"] { border-color: var(--accent-line); background: var(--accent-wash); }
+.nnav-pin-more > :last-child, .nnav-pin-less > :last-child { flex: none; width: 16px; height: 16px; }
+.nnav-pin-dots {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 8px; background: none; color: var(--text2);
+}
+.nnav-pin-dots > span { width: 18px; height: 18px; }
+.nnav-pin-dots:hover, .nnav-pin-dots[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
+@media (max-width: 640px) { .nnav-pin-more { padding: 0 6px 0 9px; } }
+
+/* The open list lies exactly over the bar: -1px puts its border on the bar's border. */
+.nnav-pin-all {
+  position: absolute; top: -1px; left: -1px; right: -1px; z-index: 5; display: flex; flex-direction: column; box-sizing: border-box;
+  max-height: min(60vh, 440px); overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); box-shadow: var(--shadow-2);
+}
+.nnav-pin-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--hairline); background: var(--surface-2); color: var(--text); font-size: 15px; font-weight: 600;
+}
+.nnav-pin-less {
+  flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 8px;
+  border: 0; border-radius: 8px; background: none; color: var(--text2); font-size: 14px;
+}
+.nnav-pin-less:hover { background: var(--bg2); color: var(--text); }
+.nnav-pin-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 2px 4px; }
+.nnav-pin-list .nnav-pin + .nnav-pin { border-top: 1px solid var(--hairline); }
+.nnav-pin-menu {
+  position: absolute; right: 6px; z-index: 7; box-sizing: border-box; min-width: 180px; max-width: calc(100% - 12px); padding: 4px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); box-shadow: var(--shadow-2);
+}
+.nnav-pin-item {
+  position: relative; display: block; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 15px; text-align: left;
+}
+.nnav-pins .nnav-pin-item + .nnav-pin-item { margin-top: 1px; }
+.nnav-pin-item + .nnav-pin-item::before { content: ''; position: absolute; top: -1px; left: 0; right: 0; height: 1px; background: var(--hairline); }
+.nnav-pin-item:hover, .nnav-pin-item:focus { background: var(--surface-2); outline: none; }
+.nnav-pin-item.is-danger { color: var(--danger-ink); }
+
+/* ---- outline: rail and list ---- */
+.nnav-anchor { position: sticky; top: 0; z-index: 4; flex: none; align-self: stretch; height: 0; }
+.nnav-side { position: absolute; right: calc(-1 * var(--nnav-pad, 0px)); top: var(--nnav-top, 0); }
+.nnav-side.is-off { pointer-events: none; }
+.nnav-rail { display: flex; flex-direction: column; justify-content: center; width: 20px; height: var(--nnav-h, 0); cursor: pointer; }
+.nnav-rail:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nnav-rail[hidden], .nnav-list[hidden] { display: none; }
+.nnav-tick { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--nnav-step, 11px); }
+.nnav-tick::before {
+  content: ''; width: 13px; height: 2px; border-radius: 2px; background: var(--text3); opacity: .38;
+  transition: width .14s, background-color .14s, opacity .14s;
+}
+.nnav-tick.is-pin::before { height: 3px; background: var(--accent); opacity: .7; }
+.nnav-tick.is-now::before { width: 20px; background: var(--accent); opacity: 1; }
+.nnav-tick.is-pin.is-now::before { opacity: .7; }
+.nnav-side:hover .nnav-tick::before { opacity: .62; }
+.nnav-side:hover .nnav-tick.is-now::before { opacity: 1; }
+.nnav-tick:hover::before { width: 20px; }
+.nnav-list {
+  position: absolute; right: 100%; top: 50%; display: flex; flex-direction: column; gap: 1px; box-sizing: border-box;
+  width: 320px; max-width: 52vw; max-height: min(420px, calc(var(--nnav-h, 100vh) - 16px)); padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+  transform: translateY(-50%); border: 1px solid var(--border); border-radius: 12px; background: var(--panel-solid); box-shadow: var(--shadow-2);
+}
+.nnav-item, .nnav-row {
+  flex: none; display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; width: 100%; margin: 0; border: 0; background: none;
+  color: var(--text2); font-family: inherit; font-weight: 400; line-height: 1.45; text-align: left; cursor: pointer;
+}
+.nnav-item { padding: 6px 9px; border-radius: 7px; font-size: 13px; }
+.nnav-item:hover { background: var(--surface-2); color: var(--text); }
+.nnav-item.is-now, .nnav-row.is-now { background: var(--accent-wash-2); color: var(--text); font-weight: 600; }
+.nnav-title { min-width: 0; overflow: hidden; }
+.nnav-item .nnav-title { white-space: nowrap; text-overflow: ellipsis; }
+.nnav-no { flex: none; color: var(--text3); }
+.nnav-row.is-now .nnav-no, .nnav-no[aria-hidden] { color: var(--accent-ink); }
+.nnav-no svg { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
+
+/* ---- outline on phones ---- */
+.nnav-chip {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; margin: 0; padding: 3px 8px 3px 7px;
+  white-space: nowrap; border: 1px solid var(--border); border-radius: 16px; background: var(--panel-solid); color: var(--text2);
+  font-family: inherit; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.nnav-chip::after { content: ''; position: absolute; inset: -12px 0; } /* 17 inside the border + 2 x 12 = 41 to touch */
+.nnav-chip:active { background: var(--surface-2); }
+.nnav-chip.is-floating { position: absolute; top: 8px; right: 8px; padding: 5px 10px 5px 8px; font-size: 12px; opacity: .9; box-shadow: var(--shadow-1); }
+.nnav-lines { flex: none; width: 12px; height: 2px; margin: 3.5px 0; background: currentColor; box-shadow: 0 -3.5px currentColor, 0 3.5px currentColor; }
+.nnav-cover { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; background: var(--scrim); }
+.nnav-sheet {
+  display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: 68%; overflow: hidden; border-radius: 18px 18px 0 0;
+  background: var(--panel-solid); box-shadow: 0 -8px 40px var(--shadow-veil); color: var(--text); animation: nnav-up .18s ease-out;
+}
+.nnav-sheet-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border); font-size: 15px; font-weight: 700;
+}
+.nnav-sheet-x {
+  position: relative; flex: none; width: 30px; height: 30px; margin: 0; padding: 0; border: 0; background: none;
+  color: var(--text3); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.nnav-sheet-x::after { content: ''; position: absolute; inset: -5px; }
+.nnav-sheet-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.nnav-row { min-height: 44px; padding: 11px 12px; border-radius: 10px; font-size: 14px; }
+.nnav-row .nnav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+
+/* ---- the message just reached (the customer inbox uses pb-flash by name) ---- */
+.pin-flash .bubble { animation: pb-flash 2s ease-out; }
+.nnav-lit .bubble { animation: nnav-lit 1.2s ease; }
+@keyframes pb-flash {
+  0%, 55% { box-shadow: 0 0 0 3px var(--accent-line); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@keyframes nnav-lit { /* brightest at 0.26 of 1.2 seconds */
+  0%, 100% { box-shadow: 0 0 0 3px transparent; }
+  21.7% { box-shadow: 0 0 0 3px var(--accent-line); }
+}
+@keyframes nnav-up { from { opacity: .6; transform: translateY(18px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nnav-sheet, .pin-flash .bubble, .nnav-lit .bubble { animation: none; }
+  .pin-flash .bubble, .nnav-lit .bubble { box-shadow: 0 0 0 3px var(--accent-line); }
+  .nnav-tick::before { transition: none; }
+}

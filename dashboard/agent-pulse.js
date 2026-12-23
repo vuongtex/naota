@@ -222,16 +222,15 @@
 	}
 
 	function emojiOf(value) {
-		let reactions = (hasWindow() && window.NaotaReactions) || null;
+		let reactions = (hasWindow() && window.NaotaReactionCore) || null;
 		if (!reactions) {
 			try {
-				reactions = require('./reactions.js');
+				reactions = require('./reaction-core.js');
 			} catch (e) {
 				reactions = null;
 			}
 		}
-		const found = reactions && reactions.emojiOf ? reactions.emojiOf(value) : null;
-		return found ? found.emoji || '' : '';
+		return reactions ? reactions.emojiOf(value) : '';
 	}
 
 	function describeFeedback(f) {

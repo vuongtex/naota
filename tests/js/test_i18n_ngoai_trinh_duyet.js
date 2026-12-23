@@ -4,7 +4,7 @@
        python tests/run.py i18n_ngoai_trinh_duyet
 
    Nhiều module (chat-render, dataview, file-editor, background-strip, chat-ask, graph,
-   chat-acts, task-suggest, chat-slash, editor-cmds, ui-actions) được test node require() trực
+   task-suggest, chat-slash, editor-cmds, ui-actions) được test node require() trực
    tiếp. Dưới node `window` không hề được khai báo, nên viết `window.t` là ném ReferenceError chứ
    không ra undefined; chỉ `typeof` mới hỏi an toàn. Vì thế mỗi file có một hàm bọc riêng.
 
@@ -37,7 +37,6 @@ const viDict = JSON.parse(readModule(path.join('i18n', 'vi.json')));
 // Mỗi file và tên hàm dịch bọc ngoài của nó.
 const guardByFile = {
   'background-strip.js': 'tw',
-  'chat-acts.js': 'tw',
   'chat-ask.js': 'tw',
   'chat-render.js': 'tw',
   'chat-slash.js': 'tw',
@@ -45,8 +44,6 @@ const guardByFile = {
   'file-editor.js': 'tw',
   'task-suggest.js': 'tw',
   'ui-actions.js': 'tw',
-  'reactions.js': 'tw',
-  'chat-reactions.js': 'tw',
   'editor-cmds.js': 'translateKey',
   'graph.js': 'graphTw',
 };

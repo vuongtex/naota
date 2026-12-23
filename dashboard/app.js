@@ -1850,7 +1850,7 @@ function onServerMessage(pkt) {
 		// fetch the open chat's reactions again.
 		if (greetedOnce) {
 			try {
-				if (window.NaotaChatReactions && activeSid) window.NaotaChatReactions.refresh(activeSid);
+				if (activeSid) chatReactions.refresh();
 			} catch (err) {}
 		}
 		// Live inbox: a customer chat that changed while the socket was down sent its
@@ -2037,12 +2037,7 @@ function onServerMessage(pkt) {
 		// The chat's assistant reacted with an emoji to the owner's message: chips under
 		// that bubble, stored in convo to survive F5.
 		try {
-			if (window.NaotaChatReactions && window.NaotaChatReactions.onAgentFrame) {
-				window.NaotaChatReactions.onAgentFrame(pkt, {
-					isOpen: isViewed,
-					entryFor: isViewed ? userEntryOf : null,
-				});
-			}
+			chatReactions.onAgentReaction(pkt);
 			// A chat held in the cache but not displayed: reload it so returning to it shows
 			// the chip.
 			if (chatId && chatId !== activeSid && sessionCache.has(chatId))
@@ -2057,8 +2052,8 @@ function onServerMessage(pkt) {
 		// tab. Running turns are untouched, since both packets sit outside TURN_FRAMES
 		// and never rebuild turns[sid].
 		try {
-			if (window.NaotaChatReactions)
-				window.NaotaChatReactions.onFrame(pkt, { bubble: run && run.bubble });
+			if (pkt.type === 'turn_saved') chatReactions.onTurnSaved(pkt);
+			else chatReactions.onReaction(pkt);
 		} catch (err) {}
 		// A chat got its answer while another was on screen (the owner switched away
 		// mid-turn): refresh its stored copy now so switching back shows the answer
@@ -2117,19 +2112,10 @@ function onServerMessage(pkt) {
 			}
 			// A pushed message with a message id gets the six-reaction row immediately, goal
 			// notices included (no separate A3 row any more).
-			if (
-				elm &&
-				pkt.message_id != null &&
-				window.NaotaChatReactions &&
-				window.NaotaChatReactions.attach
-			) {
-				window.NaotaChatReactions.attach(elm, {
-					sid: pkt.session_id,
-					mid: pkt.message_id,
-					sha: pkt.content_sha || '',
-					reaction: null,
-					entry: null,
-				});
+			if (elm && pkt.message_id != null) {
+				chatReactions.register(elm, chatLog[chatLog.length - 1], { fresh: true });
+				chatReactions.giveId(elm, pkt.message_id, pkt.content_sha || '');
+				saveSession();
 			}
 			stickToBottom();
 			// Read background messages aloud only when the user is neither speaking nor
@@ -2436,12 +2422,11 @@ function onServerMessage(pkt) {
 			// The just-finished bubble waits for the turn_saved packet to bring its message
 			// id; the reaction button only appears once that id exists.
 			try {
-				if (window.NaotaChatReactions)
-					window.NaotaChatReactions.expect(
-						chatId,
-						msgNode,
-						answerText.trim() ? (run && run.rec) || chatLog[chatLog.length - 1] : null,
-					);
+				awaitMessageId(
+					chatId,
+					msgNode,
+					answerText.trim() ? (run && run.rec) || chatLog[chatLog.length - 1] : null,
+				);
 			} catch (err) {}
 			// A real answer earns the mascot a short happy beat. If audio is still playing,
 			// pet.js holds the choXong flag and waits for playback to end before jumping, so
@@ -2592,7 +2577,7 @@ function onServerMessage(pkt) {
 		// Any bubble or message id from this turn still waiting to be paired gets only a
 		// short grace period (see chat-reactions.js).
 		try {
-			if (window.NaotaChatReactions) window.NaotaChatReactions.turnDone(chatId);
+			chatReactions.turnDone(chatId);
 		} catch (err) {}
 		// The finished turn may have created or installed a skill, agent or workflow, so
 		// the "/" menu reloads next time rather than reusing the old list.
@@ -2952,8 +2937,10 @@ function paintUnacked(sessId, list) {
 		.map((msg) => normalizeNumberText(chuNguoiGo(msg.content || '')));
 	unackedList.forEach((entry) => {
 		if (entry.sid !== sessId || latest.includes(normalizeNumberText(entry.msg))) return;
-		appendUserMessage(entry.msg, entry.atts || [], entry.at);
-		chatLog.push({ role: 'user', text: entry.msg, atts: entry.atts || [], ts: entry.at });
+		const elm = appendUserMessage(entry.msg, entry.atts || [], entry.at);
+		const record = { role: 'user', text: entry.msg, atts: entry.atts || [], ts: entry.at };
+		chatLog.push(record);
+		chatReactions.register(elm, record, { fresh: true });
 	});
 }
 
@@ -3117,11 +3104,10 @@ function sendMessage(txt, options) {
 	// not carry it.
 	if (
 		quoteDraft &&
-		window.NaotaQuote &&
 		slashInfo.type === 'passthrough' &&
 		!(options && options.adaptive)
 	) {
-		note = window.NaotaQuote.ghep(quoteDraft.text, note);
+		note = window.NaotaMessageText.composeQuote(quoteDraft.text, note);
 		quoteDraft = null;
 		drawChips();
 	}
@@ -3622,28 +3608,6 @@ function noteRouteSwitch(txt) {
 	appendToChat(elm);
 	stickToBottom();
 }
-// Stored copy of the owner's message that an assistant reacted to: found by its
-// id, otherwise the owner message just before the answer `replyId`, otherwise
-// (an emoji with no answer) the owner message at the end of the chat.
-function userEntryOf(msgId, replyId) {
-	for (let idx = chatLog.length - 1; idx >= 0; idx--)
-		if (chatLog[idx].role === 'user' && String(chatLog[idx].mid) === String(msgId))
-			return chatLog[idx];
-	let startIdx = -1;
-	if (replyId) {
-		for (let idx = chatLog.length - 1; idx >= 0; idx--)
-			if (chatLog[idx].role !== 'user' && String(chatLog[idx].mid) === String(replyId)) {
-				startIdx = idx;
-				break;
-			}
-		if (startIdx < 0) return null;
-	} else startIdx = chatLog.length;
-	for (let idx = startIdx - 1; idx >= 0; idx--) {
-		if (chatLog[idx].role === 'user') return chatLog[idx].mid == null ? chatLog[idx] : null;
-		if (replyId) return null;
-	}
-	return null;
-}
 function logTurn(speaker, txt, files, askBlock, steps) {
 	chatLog.push({
 		role: speaker,
@@ -3655,8 +3619,28 @@ function logTurn(speaker, txt, files, askBlock, steps) {
 		// answers lack this field, so messages stored before this version are fine.
 		buoc: steps && window.NaotaSteps && window.NaotaSteps.tomTat(steps).hien ? steps : undefined,
 	});
+	if (speaker === 'user') bindOwnerRecord(chatLog[chatLog.length - 1]);
 	if (chatLog.length > 200) chatLog = chatLog.slice(-200);
 	saveSession();
+}
+// The owner's bubble was drawn just before its record was kept: tie the two together, so an
+// assistant's reaction to the message lands in the stored copy as well.
+function bindOwnerRecord(record) {
+	const drawn = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
+	const last = drawn[drawn.length - 1];
+	if (last && !last._jr) chatReactions.register(last, record, { fresh: true });
+}
+// The bubble a turn just finished. Its message id comes with the turn_saved packet, before or
+// after it (chat-reactions.js pairs them). A turn that answered twice may already have the id
+// while its second record does not.
+function awaitMessageId(chatId, elm, record) {
+	if (!elm) return;
+	if (record && record.mid == null && elm.dataset.mid) {
+		record.mid = Number(elm.dataset.mid) || elm.dataset.mid;
+		record.sha = (elm._jr && elm._jr.entry.sha) || '';
+		saveSession();
+	}
+	chatReactions.bubbleDone(chatId, elm, record);
 }
 function reloadSession() {
 	let str = null;
@@ -3673,7 +3657,6 @@ function reloadSession() {
 	// neither wipes the chat view nor overwrites localStorage with an empty session.
 	if (activeSid && str.brain) prevBrainPath = str.brain;
 	// Rebuild the conversation bubbles.
-	const rebuiltReplies = []; // replies just rebuilt, so refresh() fixes reactions/ids
 	buildingBatch = true;
 	// Each stored message is drawn separately (drawSafely), so one failure no longer
 	// halts the whole restore.
@@ -3690,18 +3673,7 @@ function reloadSession() {
 							return;
 						}
 						const userEl = appendUserMessage(run.text, run.atts || [], run.ts || 0);
-						if (
-							run.agentReactions &&
-							run.agentReactions.length &&
-							window.NaotaChatReactions &&
-							window.NaotaChatReactions.markUser
-						) {
-							window.NaotaChatReactions.markUser(userEl, {
-								sid: activeSid,
-								mid: run.mid,
-								list: run.agentReactions,
-							});
-						}
+						chatReactions.register(userEl, run);
 						return;
 					}
 					// t.brain is missing on messages saved before this version -> fall back to the
@@ -3710,19 +3682,11 @@ function reloadSession() {
 					if (run.buoc && window.NaotaSteps && window.NaotaSteps.tomTat(run.buoc).hien)
 						appendToChat(window.NaotaSteps.ve(null, run.buoc, false));
 					const elm = addAssistantMessage(run.text, run.ts || 0, run.brain || str.brain);
-					rebuiltReplies.push({ el: elm, entry: run });
 					// Messages that have an id (from history or a turn_saved packet) get their
-					// reaction row back; older stored messages without an id get no button.
+					// reaction button back. The local copy may be out of date or lack ids, so
+					// chat-reactions.js asks the server once the whole chat is drawn.
 					try {
-						if (run.mid != null && window.NaotaChatReactions && !elm.classList.contains('tin-nho'))
-							window.NaotaChatReactions.attach(elm, {
-								sid: activeSid,
-								mid: run.mid,
-								sha: run.sha || '',
-								brain: run.brain || str.brain,
-								reaction: run.reaction || null,
-								entry: run,
-							});
+						chatReactions.register(elm, run, { saved: !elm.classList.contains('tin-nho') });
 					} catch (err) {}
 					if (run.pinned && run.mid != null) setPinned(elm, true);
 					// Chips come back only on the LAST message: any later message means the question
@@ -3742,12 +3706,6 @@ function reloadSession() {
 	} finally {
 		buildingBatch = false;
 	}
-	// The local copy may hold stale reactions (changed on another device) or lack
-	// message ids, so re-query all just-rebuilt messages (up to 200).
-	try {
-		if (window.NaotaChatReactions && activeSid)
-			window.NaotaChatReactions.refresh(activeSid, rebuiltReplies);
-	} catch (err) {}
 	if (chatLog.length) stickToBottom(true);
 	// The older-message cursor survives F5 -> scrolling up still loads more without
 	// reopening the conversation from the list.
@@ -3845,7 +3803,7 @@ function drawSafely(drawFn, msg, brainPath) {
 // both when opening a chat and when loading older pages. convo is persisted for
 // the next F5, so it receives the CLEAN text, never the version containing
 // hidden blocks.
-function drawStoredMsg(msg, ownerBrain, ownerSid) {
+function drawStoredMsg(msg, ownerBrain) {
 	const timeMs = msg.ts ? Math.round(msg.ts * 1000) : 0; // server stores epoch seconds (sessions.py)
 	if (msg.role === 'user') {
 		// The server keeps only the sent TEXT (with its context block), not a separate
@@ -3875,12 +3833,7 @@ function drawStoredMsg(msg, ownerBrain, ownerSid) {
 		// Emoji the chat's assistant placed on this message (read-only chips beneath the
 		// bubble).
 		const agentReacts = (msg.agent_reactions || []).length ? msg.agent_reactions : null;
-		try {
-			if (agentReacts && window.NaotaChatReactions && window.NaotaChatReactions.markUser) {
-				window.NaotaChatReactions.markUser(elm, { sid: ownerSid, mid: msg.id, list: agentReacts });
-			}
-		} catch (err) {}
-		return {
+		const record = {
 			role: 'user',
 			text: cleanText,
 			atts: parsedAtts,
@@ -3889,6 +3842,10 @@ function drawStoredMsg(msg, ownerBrain, ownerSid) {
 			mid: msg.id,
 			agentReactions: agentReacts || undefined,
 		};
+		try {
+			chatReactions.register(elm, record, { fresh: true });
+		} catch (err) {}
+		return record;
 	}
 	// ownerBrain is the chat's own brain, so images in a chat belonging to another
 	// brain still resolve; it is kept in convo as well.
@@ -3909,15 +3866,10 @@ function drawStoredMsg(msg, ownerBrain, ownerSid) {
 		};
 		record.pinned = !!msg.pinned; // pinned into the chat contents (marks rail)
 		try {
-			if (window.NaotaChatReactions && !elm.classList.contains('tin-nho'))
-				window.NaotaChatReactions.attach(elm, {
-					sid: ownerSid,
-					mid: msg.id,
-					sha: msg.content_sha || '',
-					brain: ownerBrain,
-					reaction: msg.reaction || null,
-					entry: record,
-				});
+			chatReactions.register(elm, record, {
+				fresh: true,
+				saved: !elm.classList.contains('tin-nho'),
+			});
 		} catch (err) {}
 		if (msg.pinned) setPinned(elm, true);
 		return record;
@@ -3932,7 +3884,7 @@ function addTimestamp(elm, msg) {
 }
 
 // The FIRST bubble in the view. Reverse insertion must anchor to it, not to
-// firstChild: the top of the view holds pre-placed fixtures (#troMarks) that
+// firstChild: the top of the view holds pre-placed fixtures (the outline, the pin bar) that
 // would count as first, and inserting ahead pushes them out of place. With no
 // messages it returns null and appendToChat falls back to inserting before
 // #moiTinNut.
@@ -4006,7 +3958,7 @@ async function loadEarlierMsgs() {
 		chatFollow.edit(() => {
 			outsideAlpine(() =>
 				list.forEach((msg) => {
-					const run = drawSafely(() => drawStoredMsg(msg, snap.brain, snap.sid), msg, snap.brain);
+					const run = drawSafely(() => drawStoredMsg(msg, snap.brain), msg, snap.brain);
 					if (run) added.push(run);
 				}),
 			);
@@ -4347,6 +4299,7 @@ function repaintSession(sessId, session, token, isUpdate) {
 }
 // The drawing half of repaintSession.
 function rebuildChatView(sessId, session) {
+	activeSid = sessId; // before drawing: every message is tied to the chat on screen
 	chatLog = [];
 	clearActivity();
 	removeOlderPrompt();
@@ -4357,7 +4310,7 @@ function rebuildChatView(sessId, session) {
 		outsideAlpine(() =>
 			list.forEach((msg) => {
 				const run = drawSafely(
-					() => drawStoredMsg(msg, session.brain, sessId),
+					() => drawStoredMsg(msg, session.brain),
 					msg,
 					session.brain,
 				);
@@ -4382,7 +4335,6 @@ function rebuildChatView(sessId, session) {
 	// a chat from another brain (via the bell, history or a link) labels its owner.
 	if (session.brain_ui && session.brain_ui !== graphSource.value)
 		drawBrainLabel(session.brain_name || '', session.brain_ui);
-	activeSid = sessId; // next send resumes this exact session on server
 	try {
 		if (window.NaotaInbox) window.NaotaInbox.docPhien(sessId);
 	} catch (err) {}
@@ -4507,15 +4459,7 @@ function announceSessions(why2) {
 	} catch (err) {}
 }
 
-// Button row under a bubble (time + rewind / quote / copy). The real one lives
-// in chat-acts.js so node can test it; this is only a fallback while that file
-// has not loaded.
-function actsHtml(speaker, timeMs, resendable) {
-	return window.NaotaActs ? window.NaotaActs.actsHtml(speaker, timeMs, resendable) : '';
-}
-// An image-only message has no text to resend. For a Naota message, the deciding
-// part is the QUESTION right above it, so look at the latest user message
-// already in the pane (appendToChat inserts in order, so it is present by now).
+// What the owner typed last in the open chat ("/" commands read it).
 function latestUserText() {
 	const userEls = chatArea.querySelectorAll('.tin-nguoi2');
 	const elm = userEls.length ? userEls[userEls.length - 1] : null;
@@ -4683,19 +4627,18 @@ function appendUserMessage(txt, attList, timeMs, sourceVia) {
 	elem.className = 'msg tin-nguoi2';
 	elem.dataset.text = txt || ''; // keep the original text so rewind is exact
 	const attMarkup = attachmentsMarkup(attList);
-	// Long messages (>10 lines or >900 chars) are collapsed behind "Xem thêm"
-	// (chat-acts.js, shared with the Team page)
-	const longText = window.NaotaActs.isLongText(txt);
-	const textMarkup = txt
-		? `<div class="utext${longText ? ' clamped' : ''}">${window.NaotaQuote ? window.NaotaQuote.utextHtml(txt, escapeHtml) : escapeHtml(txt)}</div>` +
-			(longText ? window.NaotaActs.clampButtonHtml(false) : '')
-		: '';
+	// The quoted passage, the words, and "Xem tiếp" on a long message (message-actions.js)
+	const textMarkup = txt ? window.NaotaMessageActions.html.userBody(txt) : '';
 	const sourceLabel = source
 		? `<div class="tin-via">${escapeHtml(window.t('chat.via_gate', { src: source }))}</div>`
 		: '';
 	elem.innerHTML =
 		`${sourceLabel}<div class="bubble">${textMarkup}${attMarkup}</div>` +
-		actsHtml('user', timeMs === undefined ? Date.now() : timeMs, !!(txt || '').trim());
+		window.NaotaMessageActions.html.actionRow({
+			mine: true,
+			text: txt,
+			ts: timeMs === undefined ? Date.now() : timeMs,
+		});
 	if (source) elem.classList.add('msg-gate');
 	patchBrokenImages(elem);
 	appendToChat(elem);
@@ -4890,7 +4833,7 @@ function addAssistantMessage(txt, timeMs, brainPath) {
 	elem.dataset.anhV = String(timeMs === undefined ? Date.now() : timeMs || '');
 	elem.innerHTML =
 		`<div class="bubble">${markdownToHtml(taskInfo.clean, brainPath, elem.dataset.anhV)}</div>` +
-		actsHtml('naota', timeMs === undefined ? Date.now() : timeMs, !!latestUserText().trim());
+		window.NaotaMessageActions.html.actionRow({ ts: timeMs === undefined ? Date.now() : timeMs });
 	if (taskInfo.viec) window.NaotaViec.ve(elem, taskInfo.viec);
 	for (const each of resonance.cards) window.NaotaResonance.ve(elem, each);
 	if (noteInfo.nho) window.NaotaNho.ve(elem, noteInfo.nho);
@@ -4930,7 +4873,8 @@ function makeStreamBubble() {
 	elem.className = 'msg msg-naota';
 	elem.dataset.anhV = String(Date.now()); // fixed for the whole stream: no image reload per frame
 	elem.innerHTML =
-		`<div class="bubble"></div>` + actsHtml('naota', Date.now(), !!latestUserText().trim());
+		`<div class="bubble"></div>` +
+		window.NaotaMessageActions.html.actionRow({ ts: Date.now() });
 	appendToChat(elem);
 	stickToBottom();
 	return elem;
@@ -5176,6 +5120,62 @@ const chatFollow = window.followChat(chatArea, {
 	id: 'moiTinNut',
 });
 const newMsgButton = chatFollow.button;
+// What the message tools (chat-kit.js and the files after it) borrow from this page: the open
+// chat, its older messages, the stored copies of the messages, and letting go of the end of the
+// chat before they scroll to a pin, a mark or a quoted passage.
+window.NaotaChatKit.connect({
+	chatId: () => activeSid,
+	hasOlder: () => !!(oldestMsgEl && oldestMsgEl.con && oldestMsgEl.sid === activeSid),
+	loadingOlder: () => !!(oldestMsgEl && oldestMsgEl.dangTai),
+	async loadOlder() {
+		const snap = oldestMsgEl;
+		const mark = snap && snap.id;
+		await loadEarlierMsgs();
+		if (!snap || !snap.con) return false;
+		// Still the same oldest message although more exist: that page did not arrive.
+		if (snap === oldestMsgEl && snap.id === mark) throw new Error('older messages did not load');
+		return true;
+	},
+	setPinMark: markUnpinned,
+	assistantName: () =>
+		(window.NaotaWorkspace && window.NaotaWorkspace.currentName && window.NaotaWorkspace.currentName()) || '',
+	stripHidden: (md) => window.NaotaVisibleMarkdown(md),
+	brain: currentBrainPath,
+	saveRecords: saveSession,
+	stopFollowing: () => chatFollow.release(),
+});
+window.NaotaMessageActions.attach(); // "Xem tiếp" and the labels, for every chat on the page
+// Reactions on an answer, and the assistants' reactions to the owner (chat-reactions.js).
+const chatReactions = window.NaotaChatReactions.create({
+	scroller: chatArea,
+	liveBubble: () => activeSid && turns[activeSid] && turns[activeSid].bubble,
+});
+// Phones: hold the reaction corner for the six emoji (the text itself keeps the phone's own
+// selection), swipe a message left to press its Quote button.
+window.NaotaMessageGestures.attach(chatArea, {
+	hold: window.NaotaHoldSheet.holder(
+		(node) => node.closest('.camxuc-tro .nmsg-rx-btn'),
+		(corner) => {
+			const elm = corner.closest('.msg');
+			return {
+				message: elm,
+				bubble: elm.querySelector('.bubble'),
+				reactions: {
+					value: chatReactions.valueOf(elm),
+					pick: (value, msgNode) => chatReactions.choose(msgNode, value),
+				},
+				find: (mid) =>
+					[...chatArea.querySelectorAll('.msg-naota[data-mid]')].find(
+						(other) => other.dataset.mid === mid,
+					),
+			};
+		},
+	),
+	swipe: {
+		message: window.NaotaMessageGestures.hasQuote('.msg'),
+		fire: window.NaotaMessageGestures.pressQuote,
+	},
+});
 // A new message rises 6px into place (fadeIn in style.css), so the chat gets a
 // little shorter on every frame of that rise and the browser moves the scroll
 // position up with it. Looking on each of those frames lets chat-follow.js see
@@ -5315,10 +5315,10 @@ function cancelStreamPaint(run) {
 // == Copy and expand actions == Copy code block / copy message / show more on
 // long messages, via event delegation (bubbles rerender constantly while
 // streaming, so no per-button handlers). Shared with the Team chat and the code
-// block Copy button (chat-acts.js): clipboard API, with a textarea fallback over
+// block Copy button (message-actions.js): clipboard API, with a textarea fallback over
 // plain HTTP.
 function copyText(str) {
-	return window.NaotaActs.copy(str);
+	return window.NaotaMessageActions.copy(str);
 }
 function showCopied(button, labelText) {
 	const prevTurn = button.textContent;
@@ -5338,13 +5338,12 @@ function handleMsgAction(button) {
 		// If text inside this message is selected, quote just that; otherwise quote the
 		// whole message. For Naota messages use the source markdown (dataset.md) rather
 		// than rendered text, so bold, lists and links survive in the quote.
-		const selected = window.NaotaActs.selectedIn(msgNode);
+		const selected = window.NaotaMessageActions.selectedText(msgNode);
 		const node = msgNode.querySelector('.bubble');
 		const roleLabel = msgNode.classList.contains('msg-naota')
 			? window.NaotaVisibleMarkdown(msgNode.dataset.md || (node ? node.innerText : ''))
-			: window.NaotaQuote
-				? window.NaotaQuote.tach(msgNode.dataset.text || (node ? node.innerText : '')).rest
-				: msgNode.dataset.text || '';
+			: window.NaotaMessageText.splitQuote(msgNode.dataset.text || (node ? node.innerText : ''))
+					.rest;
 		const txt = (selected || roleLabel || '').trim();
 		if (!txt) return;
 		quoteDraft = { text: txt };
@@ -5396,7 +5395,7 @@ function setPinned(msgNode, enabled) {
 	const node = msgNode.querySelector('.tin-lam1[data-act="pin"]');
 	if (node) {
 		node.classList.toggle('on', !!enabled);
-		node.title = window.t(enabled ? 'cact.unpin' : 'cact.pin');
+		window.NaotaChatKit.relabel(node.parentNode); // the words follow the class
 	}
 	try {
 		chatArea.dispatchEvent(new CustomEvent('nt-pins'));
@@ -5445,30 +5444,20 @@ async function doiGhim(msgNode, button) {
 		chatArea.dispatchEvent(new CustomEvent('nt-pins-saved'));
 	} catch (err) {}
 }
-// Everything the pin bar above the chat (chat-pins.js) needs from here: the open
-// chat, its older messages (tapping a pin not yet loaded pages back to it) and a
-// bubble's pin mark when the bar unpins or moves a pin.
-window.NaotaChatPinHost = {
-	sid: () => activeSid,
-	hasOlder: () => !!(oldestMsgEl && oldestMsgEl.con && oldestMsgEl.sid === activeSid),
-	busy: () => !!(oldestMsgEl && oldestMsgEl.dangTai),
-	loadOlder: () => loadEarlierMsgs(),
-	mark(msgId, enabled) {
-		const elm = [...chatArea.querySelectorAll('.msg-naota[data-mid]')].find(
-			(other) => String(other.dataset.mid) === String(msgId),
-		);
-		if (elm) setPinned(elm, enabled);
-		const record =
-			(elm && elm._jr && elm._jr.entry) ||
-			chatLog.find(
-				(other) => other && other.role === 'naota' && String(other.mid) === String(msgId),
-			);
-		if (record) {
-			record.pinned = enabled;
-			saveSession();
-		}
-	},
-};
+// The pin bar above the chat unpinned a message: its bubble and its stored copy follow.
+function markUnpinned(msgId, enabled) {
+	const elm = [...chatArea.querySelectorAll('.msg-naota[data-mid]')].find(
+		(other) => String(other.dataset.mid) === String(msgId),
+	);
+	if (elm) setPinned(elm, enabled);
+	const record =
+		(elm && elm._jr && elm._jr.entry) ||
+		chatLog.find((other) => other && other.role === 'naota' && String(other.mid) === String(msgId));
+	if (record) {
+		record.pinned = enabled;
+		saveSession();
+	}
+}
 // reads a single answer aloud regardless of the "read answers aloud" setting
 // (force). Pressing again mid-reading stops it; while that answer is being read
 // the button shows a stop square.
@@ -5507,7 +5496,7 @@ function readAloud(msgNode, button) {
 function drawReadBtn(button, enabled) {
 	if (!button) return;
 	button.classList.toggle('on', !!enabled);
-	button.title = window.t(enabled ? 'cact.stop_speak' : 'cact.speak');
+	window.NaotaChatKit.relabel(button.parentNode); // the words follow the class
 	button.innerHTML = ic(enabled ? 'square' : 'volume-2');
 }
 // Puts a question back in the composer UNSENT so it can be edited first.
@@ -5581,26 +5570,26 @@ chatArea.addEventListener('click', (ev) => {
 		return;
 	}
 	// The code block Copy button (chat-render.js) and "Show more" on long messages
-	// (chat-acts.js) are handled at document level so they work in any chat
+	// (message-actions.js) are handled at document level so they work in any chat
 	// container.
 });
 // Tapping the quote at the top of a sent message scrolls to the exact quoted
 // words in the answer above and highlights them briefly (quote-jump.js). If they
 // are no longer on screen, older pages load until they are.
 function scrollToQuoted(quoteEl) {
-	const quoteJump = window.NaotaQuoteJump;
 	const msgNode = quoteEl.closest('.msg');
-	if (!quoteJump || !msgNode || quoteJump.selecting(quoteEl)) return;
-	const quoteText = window.NaotaQuote
-		? window.NaotaQuote.tach(msgNode.dataset.text || '').quote
-		: '';
-	quoteJump.go({
-		quote: quoteText || quoteEl.textContent,
-		candidates: () => quoteJump.before(chatArea.querySelectorAll('.msg'), msgNode),
-		skip: '.na-uquote',
+	// A press that ends a text selection inside the quote is not a jump.
+	if (!msgNode || window.NaotaMessageActions.selectedText(quoteEl)) return;
+	const chatId = activeSid;
+	window.NaotaQuoteJump.jump({
+		quote:
+			window.NaotaMessageText.splitQuote(msgNode.dataset.text || '').quote || quoteEl.textContent,
+		messages: () => window.NaotaQuoteJump.above(chatArea.querySelectorAll('.msg'), msgNode),
+		textOf: (elm) => elm.querySelector('.bubble'),
+		skip: '.ma-dau, script, style, svg, textarea, select, [aria-hidden="true"]',
 		scroller: chatArea,
-		beforeScroll: () => chatFollow.release(),
 		loadOlder: fetchOlderPage,
+		alive: () => activeSid === chatId,
 		flashClass: 'quote-flash',
 	});
 }
@@ -5645,16 +5634,6 @@ chatArea.addEventListener('click', (ev) => {
 	});
 	if (msgNode) msgNode.classList.toggle('acts-on');
 });
-// Six reactions on an answer (T2, chat-reactions.js): tap, change, remove,
-// long-press on phones. Changing a reaction saves the convo so F5 stays correct.
-try {
-	if (window.NaotaChatReactions)
-		window.NaotaChatReactions.init({
-			root: chatArea,
-			brain: currentBrainPath,
-			onChange: saveSession,
-		});
-} catch (err) {}
 function shortToolLabel(tool) {
 	const rawText = String(tool || '').trim();
 	let labelText = rawText || 'Tool',
@@ -6828,7 +6807,7 @@ function autoLearnIfDue() {
 
 // == File attachments -> saved into Sources ==
 let queuedFiles = [];
-// The passage being quoted (chat-quote.js): {text}. It rides at the top of the
+// The passage being quoted (message-text.js): {text}. It rides at the top of the
 // next message sent, then clears itself.
 let quoteDraft = null;
 const attachBar = document.getElementById('attachBar');
@@ -6871,13 +6850,13 @@ function drawChips() {
 		queuedFiles.length > 0 || !!pinnedDoc || !!attachmentNote || !!quoteDraft,
 	);
 	attachBar.innerHTML = '';
-	if (quoteDraft && window.NaotaQuote) {
+	if (quoteDraft) {
 		const chipEl = document.createElement('div');
 		chipEl.className = 'dinh-the quote-chip';
 		chipEl.title = quoteDraft.text.slice(0, 600);
 		chipEl.innerHTML =
 			`<div class="the-hinh">${ic('quote')}</div>` +
-			`<div class="the-tin2"><span class="the-ten">${escapeHtml(window.NaotaQuote.xemTruoc(quoteDraft.text))}</span>` +
+			`<div class="the-tin2"><span class="the-ten">${escapeHtml(window.NaotaMessageText.previewQuote(quoteDraft.text))}</span>` +
 			`<span class="the-phu">${escapeHtml(window.t('app.quote_meta'))}</span></div>` +
 			`<button class="the-x" data-unquote="1" title="${escapeHtml(window.t('app.quote_remove'))}"` +
 			` aria-label="${escapeHtml(window.t('app.quote_remove'))}">${ic('x')}</button>`;
@@ -7328,9 +7307,9 @@ function notifyTyping() {
 	}
 }
 // Enter sends on desktop; during IME composition or on touch screens (Enter =
-// newline) it never sends. The logic lives in chat-acts.js
-// (NaotaActs.enterSends) so Team chat behaves the same.
-const imeState = window.NaotaActs.trackComposition(chatInput);
+// newline) it never sends. The logic lives in enter-key.js
+// (NaotaEnterKey) so Team chat behaves the same.
+const imeWatch = window.NaotaEnterKey.watch(chatInput);
 // After Naota replies, a predicted next message appears grey in the empty box;
 // Tab (or the ">" next to it) accepts it. It persists while the owner types
 // matching text, Right Arrow takes one word, and a draft that diverges is
@@ -7339,7 +7318,7 @@ const imeState = window.NaotaActs.trackComposition(chatInput);
 const suggestCtl = window.NaotaSuggest
 	? window.NaotaSuggest.attach({
 			field: () => chatInput,
-			composing: () => imeState(),
+			composing: () => imeWatch.busy(),
 			maxHeight: () => capChatInput(),
 			// No draft is completed while dictation or a voice call types into the box, or while the
 			// owner is not typing in it.
@@ -7362,10 +7341,7 @@ function redrawSuggest() {
 }
 chatInput.addEventListener('keydown', (ev) => {
 	if (suggestCtl && suggestCtl.handleKey(ev)) return;
-	if (window.NaotaActs.enterSends(ev, imeState())) {
-		ev.preventDefault();
-		sendMessage();
-	}
+	if (window.NaotaEnterKey.shouldSend(ev, imeWatch)) sendMessage();
 });
 sendBtn.addEventListener('click', () => sendMessage());
 

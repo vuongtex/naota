@@ -3,13 +3,13 @@
 
        node tests/js/test_inbox_enter.js
 
-   The rule itself runs for real (chat-acts.js); conversations.js and composer-dictate.js are guarded by their wiring.
+   The rule itself runs for real (enter-key.js); conversations.js and composer-dictate.js are guarded by their wiring.
 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const D = path.join(__dirname, '..', '..', 'dashboard');
-const A = require(path.join(D, 'chat-acts.js'));
+const A = require(path.join(D, 'enter-key.js'));
 const CV = fs.readFileSync(path.join(D, 'conversations.js'), 'utf8');
 const DICT = fs.readFileSync(path.join(D, 'composer-dictate.js'), 'utf8');
 const VI = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
@@ -21,31 +21,35 @@ const check = (name, cond, extra) => {
   if (!cond) fails.push(name);
 };
 
+// enter-key.js asks the page (here: the global object) which pointer is the main one.
+const sends = (event, page) => {
+  globalThis.matchMedia = page.matchMedia;
+  return A.isSend(event);
+};
 const touch = { matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }) };
 const mouse = { matchMedia: () => ({ matches: false }) };
 const key = (o) =>
   Object.assign({ key: 'Enter', shiftKey: false, keyCode: 13, isComposing: false }, o);
 
 // ---- the shared rule ----
-check('phone: Enter is a new line', A.enterSends(key(), false, touch) === false);
+check('phone: Enter is a new line', sends(key(), touch) === false);
 check(
   'computer: Enter sends, Shift+Enter is a new line',
-  A.enterSends(key(), false, mouse) === true &&
-    A.enterSends(key({ shiftKey: true }), false, mouse) === false,
+  sends(key(), mouse) === true &&
+    sends(key({ shiftKey: true }), mouse) === false,
 );
 check(
-  'touchMain is shared so the placeholder can say the right thing',
-  A.touchMain(touch) === true && A.touchMain(mouse) === false,
+  'isTouchFirst is shared so the placeholder can say the right thing',
+  ((globalThis.matchMedia = touch.matchMedia), A.isTouchFirst()) === true &&
+    ((globalThis.matchMedia = mouse.matchMedia), A.isTouchFirst()) === false,
 );
 
 // ---- the reply box ----
 const vt = CV.slice(CV.indexOf('\tfunction drawThread() {'), CV.indexOf('\tfunction setSheet('));
 check(
   'the reply box asks the shared rule, with its own IME tracking',
-  /var acts = window\.NaotaActs,\s*composeCtx = acts\s*\? acts\.trackComposition\(input\)/.test(
-    vt,
-  ) &&
-    /var shouldSend = acts\s*\? acts\.enterSends\(evt, composeCtx\(\)\)/.test(vt) &&
+  /var rule = window\.NaotaEnterKey,\s*watch = rule \? rule\.watch\(input\) : null/.test(vt) &&
+    /var shouldSend = rule\s*\? rule\.shouldSend\(evt, watch\)/.test(vt) &&
     /if \(shouldSend\) \{\s*evt\.preventDefault\(\);\s*sendReply\(conv\);\s*\}/.test(vt),
 );
 check(
@@ -74,7 +78,7 @@ check(
 // ---- dictation ----
 check(
   'dictating: Enter sends the recording only where Enter sends a message',
-  /var sends = acts \? acts\.enterSends\(event, false\)/.test(DICT) &&
+  /var sends = rule \? rule\.isSend\(event\)/.test(DICT) &&
     // not only from the box, also from the page (the focus falls there once the mic hides), see
     // test_dictate_enter_sends.js.
     /if \(sends && enterSendsFrom\(event\.target, /.test(DICT),

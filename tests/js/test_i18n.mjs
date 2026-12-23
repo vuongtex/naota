@@ -207,7 +207,7 @@ for (const [file, dictionary] of DICTIONARIES) {
 // chỉ người dùng mới thấy.
 //
 // Phải bắt cả các HÀM BỌC, không chỉ `t(`. Những module được require() trong test node
-// (chat-render, dataview, file-editor, chat-ask, background-strip, chat-acts, task-suggest,
+// (chat-render, dataview, file-editor, chat-ask, background-strip, task-suggest,
 // chat-slash, editor-cmds, graph) không gọi thẳng window.t mà đi qua một hàm bọc riêng (`tw()`,
 // `dich()`, `graphTw()`) để chạy được ngoài trình duyệt. Regex chỉ bắt `t(` sẽ bỏ sót chúng, vì
 // sau chữ t của `tw(` là chữ w chứ không phải dấu ngoặc.

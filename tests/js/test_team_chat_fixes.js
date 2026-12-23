@@ -98,7 +98,7 @@ check(
     teamsJs,
   ) &&
     /if \(state\.uncard\) \{\s*state\.uncard\(\);\s*state\.uncard = null;\s*\}/.test(teamsJs) &&
-    /text: quotes \? quotes\.ghep\(targetEl\.quote, textVal\) : textVal,\s*mentions: targetEl\.key \? \[targetEl\.key\] : \[\]/.test(
+    /text: quotes \? quotes\.composeQuote\(targetEl\.quote, textVal\) : textVal,\s*mentions: targetEl\.key \? \[targetEl\.key\] : \[\]/.test(
       teamsJs,
     ),
 );

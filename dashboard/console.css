@@ -2607,7 +2607,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
    a whole sentence; wrapping it made the title bar hundreds of pixels tall and PUSHED THE INPUT OFF
    THE SCREEN (measured on a 1024px screen: the input at y=850 of 768). */
 /* Name row: the partner's name, then (on a phone) the chat outline button at the right end
-   (chat-marks.js). */
+   (chat-outline.js). */
 .kgian-idrow {
   display: flex; flex: none; gap: var(--gap-md); align-items: center;
   min-width: 0; margin: 0 2px 8px; }
@@ -4275,47 +4275,7 @@ body.on-teams .cview-head { display: none; }
    Touch screens: a long press opens the sheet under the message. */
 .doi-tin { touch-action: pan-y; position: relative; }
 .tm-msg-agent { margin-bottom: 10px; }
-.doi-bubble { position: relative; transition: transform var(--dur-quick) ease; }
-.doi-tin.is-swiping .doi-bubble { transition: none; }
-.tm-rx { position: absolute; right: -8px; bottom: -14px; z-index: 2; }
-.tm-rx-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 28px; height: 28px; padding: var(--pad-0-sm); color: var(--text3);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  box-shadow: var(--drop-hair); opacity: 0; transition: opacity var(--dur-snap), transform var(--dur-snap);
-  cursor: pointer; }
-.tm-rx-btn .ic, .tm-rx-btn svg { width: 15px; height: 15px; }
-.tm-rx.has .tm-rx-btn, .tm-rx.is-last .tm-rx-btn, .tm-msg-agent:hover .tm-rx-btn, .tm-rx-btn:focus-visible {
-  opacity: 1; }
-.tm-rx-btn:hover { color: var(--accent-ink); transform: scale(1.08); }
-.tm-rx-emoji { font-size: var(--fs-body); line-height: 1; }
-/* The same steadier hover as the main chat (style.css .jr-rx-bar): it fades out only after 0.5 s
-   and has a wide invisible margin. */
-.tm-rx-bar {
-  display: flex; gap: 2px; position: absolute; right: 0; bottom: calc(100% + 4px);
-  padding: var(--pad-xs-sm); white-space: nowrap; background: var(--bg); border: 1px solid var(--border);
-  border-radius: var(--radius-pill); box-shadow: var(--drop-card); opacity: 0; visibility: hidden;
-  transform: translateY(4px) scale(.97);
-  transition: opacity .16s ease .5s, transform .16s ease .5s, visibility 0s linear .66s; }
-/* The margin stops at the gap above the button, with no bridge across it (same fix as .jr-rx-bar in
-   style.css). */
-.tm-rx-bar::before { content: ""; position: absolute; inset: -18px -22px -4px; z-index: -1; }
-@media (hover: hover) {
-  .tm-rx:hover .tm-rx-bar { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-}
-.tm-rx:has(:focus-visible) .tm-rx-bar { opacity: 1; visibility: visible; transform: none;
-  transition-delay: 0s; }
-@keyframes tm-pop {
-  0% { opacity: 0; transform: translateY(4px) scale(.96); }
-  100% { opacity: 1; transform: none; } }
-.tm-rx-pick {
-  width: 36px; height: 36px; padding: var(--pad-3xs); font-size: 26px; line-height: 1;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  background: none; border: none; border-radius: var(--radius-round);
-  transition: transform var(--dur-snap) ease; cursor: pointer; }
-.tm-rx-pick:hover, .tm-rx-pick:focus-visible { outline: none; transform: scale(1.28) translateY(-3px); }
-.tm-rx-pick[aria-pressed="true"] { background: var(--accent-wash); }
-@media (prefers-reduced-motion: reduce) { .tm-rx-pick, .tm-rx-btn, .doi-bubble { transition: none; } .tm-rx-bar { animation: none; } }
+.doi-bubble { position: relative; }
 /* The bubble and its action row (time, Reply, Copy, Pin) stack in one column, the row directly
    under the bubble on its own side, as in the main chat (.tin-lam). Next to the bubble it looked
    cluttered. */
@@ -4338,19 +4298,12 @@ body.on-teams .cview-head { display: none; }
   .doi-hacts { display: none; }
   .doi-tin { -webkit-touch-callout: none; }
 }
-/* Swipe left to reply: msg-swipe.js adds the main chat's quote mark (.tin-swipe-dau2, style.css) on
-   the right. */
 /* Long-press sheet under a message. */
 .doi-tam {
   display: flex; flex: 1 1 100%; flex-direction: column; gap: var(--gap-md);
   margin-top: 4px; padding: var(--pad-md); background: var(--bg); border: 1px solid var(--border);
   border-radius: var(--radius-xl); box-shadow: 0 6px 20px var(--c-shade-12); }
 .doi-tam[hidden] { display: none; }
-.doi-tam .tm-rx-bar {
-  display: flex; justify-content: space-between; position: static;
-  padding: 0; border: none; box-shadow: none; opacity: 1; visibility: visible;
-  transform: none; }
-.doi-tam .tm-rx-pick { width: 44px; height: 44px; font-size: 30px; }
 .doi-tam-lam { display: flex; flex-wrap: wrap; gap: var(--gap-sm); }
 .doi-tam-lam1 {
   display: inline-flex; gap: var(--gap-sm); align-items: center; min-height: 44px;
@@ -4379,49 +4332,9 @@ body.on-teams .cview-head { display: none; }
 @media (hover: hover) {
   :is(.tm-team-wrap:hover, .tm-team-wrap.is-menu) .tm-team-time { visibility: hidden; }
 }
-/* Assistant reactions, as in Zalo: one pill on the bottom edge of the bubble with the emoji and the
-   count; hover (a tap on a phone) opens a plain card of who reacted. An assistant bubble keeps the
-   owner's like corner on its right, so the pill sits just left of it, as in Zalo. */
-.doi-bubble > .tm-react-agents { display: flex; position: absolute; right: 12px; bottom: -13px; z-index: 2; }
-.tm-msg-agent .doi-bubble > .tm-react-agents { right: 30px; }
-.doi-tin:has(.doi-bubble > .tm-react-agents) { margin-bottom: 12px; }
-.tm-react-agents[hidden] { display: none; }
-.tm-react-agent {
-  display: inline-flex; position: relative; border-radius: var(--radius-pill); outline: none;
-  cursor: default; -webkit-tap-highlight-color: transparent; }
-.tm-react-pill {
-  display: inline-flex; gap: 1px; align-items: center; height: 24px;
-  padding: 0 8px 0 5px; font-size: var(--fs-sm); line-height: 1; color: var(--text2); white-space: nowrap;
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  box-shadow: var(--drop-hair); }
-.tm-react-pill .tm-react-emoji {
-  font-size: var(--fs-ui); line-height: 1;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
-.tm-react-n { font-variant-numeric: tabular-nums; margin-left: 4px; }
-/* Keyboard focus rings the pill. */
-.tm-react-agent:focus-visible .tm-react-pill { box-shadow: 0 0 0 2px var(--accent); }
-.tm-react-who {
-  display: flex; flex-direction: column; gap: var(--gap-sm); position: absolute; right: 0;
-  bottom: calc(100% + 6px); z-index: 5; width: max-content; max-width: min(280px, 80vw);
-  padding: var(--pad-md-xl); font-size: var(--fs-md); line-height: 1.35; color: var(--text);
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--drop-card); opacity: 0; visibility: hidden; transform: translateY(3px);
-  transition: opacity var(--dur-snap) ease .15s, transform var(--dur-snap) ease .15s, visibility 0s linear .27s; }
-@media (hover: hover) {
-  .tm-react-agent:hover .tm-react-who {
-    opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-}
-.tm-react-agent:focus .tm-react-who {
-  opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-.tm-react-row { display: flex; gap: var(--gap-md); align-items: flex-start; overflow-wrap: anywhere; }
-.tm-react-row .tm-react-emoji {
-  flex: none; width: 18px; font-size: var(--fs-body); line-height: 1.2;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-align: center; }
-.tm-react-row .tm-react-name { min-width: 0; }
-.tm-react-note { display: block; font-size: var(--fs-sm); color: var(--text3); }
-@media (prefers-reduced-motion: reduce) { .tm-react-who { transition: none; } }
-.tm-react-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
-  clip: rect(0 0 0 0); clip-path: inset(50%); }
+/* Assistant reactions: one pill on the bottom edge of the bubble (message-tools.css); the bubble's own
+   border makes it hang one pixel lower. */
+.doi-bubble > .nmsg-ag { bottom: -13px; }
 .doi-ghim { display: inline-flex; align-items: center; }
 /* T4: search within a team and jump to older messages. */
 .doi-tim { padding: var(--pad-sm-lg); border-bottom: 1px solid var(--border); }
@@ -4692,9 +4605,6 @@ body.kb-open .doi-composer { padding-bottom: 8px; }
   .doi-hang .doi-o { order: -1; flex-basis: 100%; }
   .doi-hang .doi-mic { margin-left: auto; }
   :is(.doi-them2, .doi-truong) select, .doi-them2 .kgian-nut, .doi-truong input { min-height: 44px; }
-  /* 375px: six 44px emoji plus gaps fit the width of the long-press sheet. */
-  .doi-tam .tm-rx-pick { flex: 1 1 0; min-width: 40px; }
-  .tm-rx-btn { min-width: 32px; height: 32px; }
   .doi-tim-nut, .doi-tim-di, .doi-tim-o, .doi-tim-hit, .doi-jump-lui { min-height: 44px; }
   /* Teams page on a phone: drop the shared page header (the list has its own title, the chat its
      own header) and hide the mascot so it does not cover the composer. */
@@ -5404,7 +5314,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .doi-tep.is-img img { width: 160px; max-height: 120px; border-radius: var(--radius-sm); object-fit: cover; }
 .doi-tep.is-img span { padding: 2px 4px; font-size: var(--fs-xs-h); color: var(--text2); }
 
-/* A long owner message collapses to ten lines with "Show more" (chat-acts.js), like the main chat's
+/* A long owner message collapses to ten lines with "Show more" (message-actions.js), like the main chat's
    .utext.clamped. */
 .tm-msg-owner .tm-text.utext.clamped { display: -webkit-box; -webkit-line-clamp: 10; overflow: hidden;
   -webkit-box-orient: vertical; }

@@ -219,39 +219,36 @@
 		{ n: 2, key: 'teams.level_2', desc: 'teams.level_2_desc' },
 		{ n: 3, key: 'teams.level_3', desc: 'teams.level_3_desc' },
 	];
-	// Emoji reactions, chips and picker live in reactions.js (shared with private chat); this file keeps thin
-	// wrappers with the "tm" class prefix.
-	var jobReplies =
-		(typeof window !== 'undefined' && window.NaotaReactions) || require('./reactions.js');
-	var REACTIONS = jobReplies.EMOJI;
-	var COMMENT_LIMIT = jobReplies.COMMENT_MAX;
+	// Emoji reactions: the rules live in reaction-core.js, the drawing in reaction-view.js (both shared with
+	// private chat).
+	var reactionRules =
+		(typeof window !== 'undefined' && window.NaotaReactionCore) || require('./reaction-core.js');
+	var reactionView =
+		(typeof window !== 'undefined' && window.NaotaReactionView) || require('./reaction-view.js');
+	var REACTIONS = reactionRules.list();
 	var INPUT_MAX_HEIGHT = 132; // the composer grows with its text up to about five lines
-	var nextReaction = jobReplies.nextReaction;
+	var nextReaction = reactionRules.pickNext;
 	// One nonce per action: a retry after a network error resends it, success or a 4xx starts a fresh one.
-	var reactionNonces = jobReplies.nonceKeeper(newClientId);
+	var reactionNonces = reactionRules.nonceKeeper(newClientId);
 
 	// Reactions are bare emoji as in common messengers. Correcting an answer is done by replying to it, so this
 	// page sends reasons, axis and comment empty even though the route accepts them. The pill and the corner
-	// widget come from reactions.js.
+	// widget come from reaction-view.js.
 	function reactBarHtml(msg, current) {
-		return jobReplies.barHtml(msg.id, current, { prefix: 'tm' });
+		return reactionView.html.panel({ mid: msg.id, value: current });
 	}
 
 	// The newest assistant message always shows its reaction corner; older ones reveal it on hover.
 	function reactCornerHtml(msg, lastItem) {
-		return jobReplies.cornerHtml(msg.id, msg.reaction, {
-			prefix: 'tm',
-			last: lastItem,
-			icon: iconSvg('thumbs-up'),
-		});
+		return reactionView.html.corner({ mid: msg.id, value: msg.reaction, last: lastItem });
 	}
 
 	// Action row under the bubble (time, reply, copy, pin), shown on hover. Touch devices use swipe-to-reply
 	// and long press instead.
 	function msgActions() {
-		if (typeof window !== 'undefined' && window.NaotaActs) return window.NaotaActs;
+		if (typeof window !== 'undefined' && window.NaotaMessageActions) return window.NaotaMessageActions;
 		try {
-			return require('./chat-acts.js');
+			return require('./message-actions.js');
 		} catch (ev) {
 			return null;
 		}
@@ -259,15 +256,12 @@
 
 	function timeMarkup(msg) {
 		var acts = msgActions();
-		// Team messages store epoch seconds while the shared formatter expects Date input.
-		var millis =
-			Number(msg.ts) > 0 ? (Number(msg.ts) < 1e12 ? Number(msg.ts) * 1000 : Number(msg.ts)) : 0;
-		var tm = acts && millis ? acts.fmtTime(millis) : '';
-		return tm
+		var when = acts && Number(msg.ts) > 0 ? acts.timeWords(Number(msg.ts)) : null;
+		return when
 			? '<span class="doi-gio" title="' +
-					escapeHtml(acts.fmtTimeFull(millis)) +
+					escapeHtml(when.full) +
 					'">' +
-					escapeHtml(tm) +
+					escapeHtml(when.time) +
 					'</span>'
 			: '';
 	}
@@ -346,9 +340,9 @@
 	// Message body: assistant text uses the main chat's markdown renderer so both chats look alike; owner text
 	// stays plain, topped by a quote block when it replies to something.
 	function quoteModule() {
-		if (typeof window !== 'undefined' && window.NaotaQuote) return window.NaotaQuote;
+		if (typeof window !== 'undefined' && window.NaotaMessageText) return window.NaotaMessageText;
 		try {
-			return require('./chat-quote.js');
+			return require('./message-text.js');
 		} catch (ev) {
 			return null;
 		}
@@ -481,7 +475,7 @@
 		if (isMine) {
 			var quotes = quoteModule();
 			var skillParts = skillSplit(textVal);
-			var tm = quotes ? quotes.tach(skillParts.rest) : { quote: '', rest: skillParts.rest };
+			var tm = quotes ? quotes.splitQuote(skillParts.rest) : { quote: '', rest: skillParts.rest };
 			// Attached files render as chips; the stored "paperclip" line meant for team turns is hidden.
 			var fileList = ((msg.meta || {}).files || []).filter(function (fileObj) {
 				return fileObj && fileObj.path;
@@ -489,9 +483,9 @@
 			var restText = fileList.length
 				? tm.rest.replace(/(?:\n\n)?\uD83D\uDCCE [^\n]*$/, '')
 				: tm.rest;
-			// Long messages fold to ten lines behind "Show more", as in chat-acts.js.
+			// Long messages fold to ten lines behind "Show more", as in the main chat (message-actions.js).
 			var acts = msgActions();
-			var isLong = !!(acts && acts.isLongText && acts.isLongText(restText));
+			var isLong = !!(acts && quotes && quotes.isLong(restText));
 			return (
 				skillChipMarkup(skillParts.slug) +
 				(tm.quote ? quoteMarkup(tm.quote) : '') +
@@ -501,7 +495,7 @@
 						'">' +
 						escapeHtml(restText).replace(/\n/g, '<br>') +
 						'</div>' +
-						(isLong ? acts.clampButtonHtml(!!open) : '')
+						(isLong ? acts.html.foldButton(!open) : '')
 					: '') +
 				(fileList.length
 					? '<div class="tm-files">' +
@@ -613,10 +607,23 @@
 			: '';
 	}
 
+	// One plain line: no markdown marks, cut with an ellipsis.
+	function previewLine(quotes, textVal, cnt) {
+		return quotes.clipLine(
+			quotes
+				.readable(textVal, { keepCode: true })
+				.map(function (item) {
+					return item.text;
+				})
+				.join(' '),
+			cnt,
+		);
+	}
+
 	function plainPreview(textVal, cnt) {
 		var quotes = quoteModule();
 		var str = skillSplit(textVal).rest;
-		if (quotes) str = quotes.tach(str).rest;
+		if (quotes) str = quotes.splitQuote(str).rest;
 		// Hidden HTML-comment blocks (NAOTA_CARD, NAOTA_ASK...) never reach a preview.
 		str = str.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<!--[\s\S]*$/, ' ');
 		// Pictures are dropped; markdown and wiki links collapse to their label.
@@ -628,7 +635,7 @@
 				return ln || tm;
 			});
 		return quotes
-			? quotes.xemTruoc(str, cnt || 160)
+			? previewLine(quotes, str, cnt || 160)
 			: str
 					.replace(/\s+/g, ' ')
 					.trim()
@@ -1584,7 +1591,7 @@
 		var footer = decisionMeta;
 		// Leader and member reactions: one read-only pill on the bubble edge; hover or tap lists who reacted. On
 		// assistant bubbles it sits left of the owner's corner.
-		var agentPattern = jobReplies.agentChipsHtml(msg.agent_reactions, { prefix: 'tm' });
+		var agentPattern = reactionView.html.agentPill(msg.agent_reactions, !isMine);
 		var cornerEl = isMine
 			? ''
 			: reactCornerHtml(
@@ -2034,7 +2041,7 @@
 			.replace(/\s+/g, ' ')
 			.slice(0, 400);
 		var quoteObj = tr('teams.jr.quote', { title: tm.title || '' }) + ': ' + reasonText;
-		var textVal = quotes ? quotes.ghep(quoteObj, wordList) : quoteObj + '\n\n' + wordList;
+		var textVal = quotes ? quotes.composeQuote(quoteObj, wordList) : quoteObj + '\n\n' + wordList;
 		if (modeVal === 'ask') {
 			var keyName = stuckAgentName(tm),
 				memberItem = keyName ? findMember(memberList, keyName) : null;
@@ -6315,7 +6322,7 @@
 				: msg.author_ref || tr('teams.system');
 		var quotes = quoteModule();
 		var shortPiece = function (cnt) {
-			return quotes ? quotes.xemTruoc(piece, cnt) : piece.replace(/\s+/g, ' ').slice(0, cnt);
+			return quotes ? previewLine(quotes, piece, cnt) : piece.replace(/\s+/g, ' ').slice(0, cnt);
 		};
 		var isActive = authorMember && findMember(state.team.members, msg.author_ref);
 		return {
@@ -6338,7 +6345,7 @@
 		if (!targetEl || !textVal || state.team.status === 'archived') return;
 		var quotes = quoteModule();
 		var bodyEl = {
-			text: quotes ? quotes.ghep(targetEl.quote, textVal) : textVal,
+			text: quotes ? quotes.composeQuote(targetEl.quote, textVal) : textVal,
 			mentions: targetEl.key ? [targetEl.key] : [],
 			as_job: false,
 			client_msg_id: newClientId(),
@@ -6368,7 +6375,7 @@
 		// Quote only the selected part, read before the redraw clears the selection.
 		var acts = msgActions();
 		var node = state.el.querySelector('.doi-tin[data-mid="' + Number(msg.id) + '"]');
-		state.replyTo = replyTo(msg, acts && acts.selectedIn && node ? acts.selectedIn(node) : '');
+		state.replyTo = replyTo(msg, acts && node ? acts.selectedText(node) : '');
 		if (!state.replyTo) return;
 		state.picker = null;
 		state.pending = null;
@@ -6389,6 +6396,7 @@
 		var quoteJump = typeof window !== 'undefined' && window.NaotaQuoteJump;
 		var hostEl = button && button.closest && button.closest('.doi-tin');
 		if (!quoteJump || !hostEl || !state) return;
+		var teamId = state.activeId;
 		var msgId = hostEl.getAttribute('data-mid'),
 			clientId = hostEl.getAttribute('data-cid');
 		var msg = msgId ? findMsg(Number(msgId)) : null;
@@ -6404,7 +6412,7 @@
 			: part
 				? String(part.text || '')
 				: '';
-		var quoteObj = quotes ? quotes.tach(skillSplit(textVal).rest).quote : '';
+		var quoteObj = quotes ? quotes.splitQuote(skillSplit(textVal).rest).quote : '';
 		var selfEl = function () {
 			return state.el.querySelector(
 				msgId
@@ -6412,14 +6420,18 @@
 					: '.tm-msgs [data-cid="' + String(clientId).replace(/"/g, '') + '"]',
 			);
 		};
-		quoteJump.go({
+		quoteJump.jump({
 			quote: splitQuote(quoteObj).words,
-			candidates: function () {
+			messages: function () {
 				var boxEl = state.el.querySelector('.tm-msgs');
-				return boxEl ? quoteJump.before(boxEl.querySelectorAll('.doi-tin[data-mid]'), selfEl()) : [];
+				return boxEl ? quoteJump.above(boxEl.querySelectorAll('.doi-tin[data-mid]'), selfEl()) : [];
 			},
-			roots: function (node) {
-				return Array.prototype.slice.call(node.querySelectorAll('.tm-text'));
+			textOf: function (node) {
+				return node.querySelectorAll('.tm-text');
+			},
+			skip: '.ma-dau, script, style, svg, textarea, select, [aria-hidden="true"]',
+			alive: function () {
+				return !!state && state.activeId === teamId;
 			},
 			scroller: function () {
 				return state.el.querySelector('.tm-msgs');
@@ -6442,7 +6454,7 @@
 		if (msg.author_kind === 'owner') {
 			var quotes = quoteModule();
 			var skillParts = skillSplit(textVal);
-			return quotes ? quotes.tach(skillParts.rest).rest : skillParts.rest;
+			return quotes ? quotes.splitQuote(skillParts.rest).rest : skillParts.rest;
 		}
 		var viewModel = typeof window !== 'undefined' && window.NaotaVisibleMarkdown;
 		return viewModel ? viewModel(textVal) : textVal;
@@ -6453,7 +6465,7 @@
 		if (!msg) return;
 		var acts = msgActions();
 		var textVal = copyTextOf(msg);
-		// chat-acts.js copies via the clipboard API or a textarea fallback on plain HTTP; the note reports the
+		// message-actions.js copies via the clipboard API or a textarea fallback on plain HTTP; the note reports the
 		// outcome.
 		var runFn = acts && acts.copy ? acts.copy(textVal) : Promise.resolve(false);
 		runFn.then(function (isOk) {
@@ -9397,7 +9409,7 @@
 		var memberItem =
 			whoVal && whoVal.indexOf('mandate:') !== 0 ? findMember(state.team.members, whoVal) : null;
 		var bodyEl = {
-			text: quotes ? quotes.ghep(quoteObj, wordList) : quoteObj + '\n\n' + wordList,
+			text: quotes ? quotes.composeQuote(quoteObj, wordList) : quoteObj + '\n\n' + wordList,
 			mentions:
 				memberItem && (!memberItem.status || memberItem.status === 'active') ? [whoVal] : [],
 			as_job: false,
@@ -9583,7 +9595,7 @@
 					)
 				: null;
 		var wordList = skillUse ? skillUse.rest : typedText;
-		var textVal = state.replyTo && quotes ? quotes.ghep(state.replyTo.quote, wordList) : wordList;
+		var textVal = state.replyTo && quotes ? quotes.composeQuote(state.replyTo.quote, wordList) : wordList;
 		if (skillUse) textVal = SLASH.buildSkillInvocation(skillUse.cmd, textVal, skillUse.mid);
 		if (state.replyTo && state.replyTo.key && !mentionList.length)
 			mentionList = [state.replyTo.key];
@@ -10809,7 +10821,7 @@
 		if (!tm || !(state.el.contains(tm) || (state.pickHost && state.pickHost.contains(tm)))) return;
 		// NAOTA_CARD buttons also carry data-reply (their words); chat-card.js sends them.
 		if (tm.classList && tm.classList.contains('nt-card-btn')) return;
-		// "Show more" on an owner message is toggled by chat-acts.js; remember it so redraws keep it open.
+		// "Show more" on an owner message is toggled by message-actions.js; remember it so redraws keep it open.
 		if (tm.classList && tm.classList.contains('gon2-them')) {
 			var colMark = tm.closest('.doi-tin');
 			var currentUnit = colMark && colMark.querySelector('.utext');
@@ -10934,14 +10946,14 @@
 			var removeBtn = findMsg(Number(data.rxToggle));
 			return postReaction(
 				Number(data.rxToggle),
-				jobReplies.cornerToggle(removeBtn && removeBtn.reaction),
+				reactionRules.cornerNext(removeBtn && removeBtn.reaction),
 			);
 		}
 		if (data.react && data.mid) {
 			var current = findMsg(Number(data.mid));
 			return postReaction(
 				Number(data.mid),
-				nextReaction(current && current.reaction && current.reaction.value, data.react),
+				nextReaction(current && current.reaction, data.react),
 			);
 		}
 		if (data.reply) return beginReply(data.reply);
@@ -11698,13 +11710,13 @@
 	// state without duplicating.
 	function postReaction(msgId, valueText, reasonList, axisName, commentText) {
 		var firstMsg = findMsg(msgId);
-		var bodyEl = jobReplies.payload(
-			valueText,
-			reasonList,
-			axisName,
-			commentText,
-			firstMsg && firstMsg.content_sha,
-		);
+		var bodyEl = reactionRules.requestBody({
+			value: valueText,
+			reasons: reasonList,
+			axis: axisName,
+			comment: commentText,
+			seenSha: firstMsg && firstMsg.content_sha,
+		});
 		var keyName = String(msgId);
 		bodyEl.nonce = reactionNonces.take(keyName, bodyEl);
 		var retryFn = function () {
@@ -11712,7 +11724,7 @@
 		};
 		return request('POST', teamPath('/messages/' + qv(msgId) + '/reaction'), bodyEl).then(
 			function (resp) {
-				reactionNonces.settle(keyName, resp.code);
+				reactionNonces.answered(keyName, resp.code);
 				if (resp.code >= 500)
 					return showNote(tr('teams.err', { e: (resp.j && resp.j.error) || resp.code }), retryFn);
 				if (resp.code !== 200) return showError(resp);
@@ -11723,7 +11735,6 @@
 				renderMessages(false);
 			},
 			function () {
-				reactionNonces.settle(keyName, 0);
 				showNote(tr('teams.err_network'), retryFn);
 			},
 		);
@@ -12007,7 +12018,7 @@
 					return state && state.el ? state.el.querySelector('.doi-o') : null;
 				},
 				composing: function () {
-					return !!(state && state.composing && state.composing());
+					return !!(state && state.enterWatch && state.enterWatch.busy());
 				},
 				maxHeight: function () {
 					return INPUT_MAX_HEIGHT;
@@ -12218,17 +12229,16 @@
 			return;
 		}
 		// Enter rules match the main chat: never during IME composition, and touch screens keep Enter as newline.
-		var acts = msgActions();
+		var enterRule = window.NaotaEnterKey;
 		// While recording, focus usually sits on the mic button; Enter there sends too.
 		var handleMic =
 			state.dictState !== 'idle' && ev.target.classList && ev.target.classList.contains('doi-mic');
 		if (
 			ev.target.classList &&
 			(handleMic || ev.target.classList.contains('doi-o')) &&
-			acts &&
-			acts.enterSends(ev, state.composing && state.composing())
+			enterRule &&
+			enterRule.shouldSend(ev, state.enterWatch)
 		) {
-			ev.preventDefault();
 			sendFn();
 		}
 	}
@@ -12382,6 +12392,64 @@
 		}, 300);
 	}
 
+	// The reaction corner may be held as well as the message it belongs to.
+	function heldTarget(el) {
+		return el.closest('.tm-rx-btn') || el.closest('.doi-tin');
+	}
+	// What a held message offers: six emoji on an assistant's message, and Reply / Copy / Pin.
+	function heldMessage(el) {
+		var msgEl = el.closest('.doi-tin');
+		var ident = msgEl.getAttribute('data-mid');
+		var msg = findMsg(Number(ident));
+		if (!msg) return null;
+		var actions = [
+			{
+				icon: 'reply',
+				label: tr('teams.msg_reply'),
+				run: function () {
+					beginReply(ident);
+				},
+			},
+			{
+				icon: 'copy',
+				label: tr('teams.copy'),
+				run: function () {
+					copyMessage(ident);
+				},
+			},
+		];
+		if (!(msg.meta || {}).decision)
+			actions.push({
+				icon: 'pin',
+				label: tr('teams.decision_pin'),
+				run: function () {
+					request('POST', teamPath('/messages/' + qv(ident) + '/decision'), { on: true }).then(
+						function (resp) {
+							if (resp.code !== 200) return showError(resp);
+							fetchMessages(false);
+						},
+					);
+				},
+			});
+		return {
+			message: msgEl,
+			bubble: msgEl.querySelector('.doi-bubble') || msgEl,
+			reactions: msgEl.classList.contains('tm-msg-agent')
+				? {
+						value: msg.reaction && msg.reaction.value,
+						pick: function (valueText) {
+							var it = findMsg(Number(ident));
+							postReaction(Number(ident), nextReaction(it && it.reaction, valueText));
+						},
+					}
+				: null,
+			actions: actions,
+			find: function (mid) {
+				return state && state.el.querySelector('.doi-tin[data-mid="' + Number(mid) + '"]');
+			},
+		};
+	}
+
 	// Leaving the page (console.js _pageLeave): close panels and timers; the next visit rebuilds from scratch.
 	function leave() {
 		rememberTeam();
@@ -12393,13 +12461,17 @@
 			state.picker = null;
 			endMic();
 			haltReveal();
-			if (state.unpress) {
-				state.unpress();
-				state.unpress = null;
+			if (state.ungesture) {
+				state.ungesture();
+				state.ungesture = null;
 			}
-			if (state.unswipe) {
-				state.unswipe();
-				state.unswipe = null;
+			if (state.unreact) {
+				state.unreact();
+				state.unreact = null;
+			}
+			if (state.enterWatch) {
+				state.enterWatch.dispose();
+				state.enterWatch = null;
 			}
 			if (state.uncard) {
 				state.uncard();
@@ -12583,9 +12655,7 @@
 		node.addEventListener('change', handleChange);
 		node.addEventListener('input', handleInput);
 		node.addEventListener('keydown', handleKey);
-		var attachCtl = msgActions();
-		state.composing =
-			attachCtl && attachCtl.trackComposition ? attachCtl.trackComposition(node) : null;
+		state.enterWatch = window.NaotaEnterKey ? window.NaotaEnterKey.watch(node) : null;
 		// paste and drop belong to this team, not the hidden main chat
 		node.setAttribute('data-localdrop', '');
 		node.addEventListener('paste', handlePaste);
@@ -12603,8 +12673,8 @@
 					storeRename(it.getAttribute('data-rename-for'), it.value);
 			}, 0);
 		});
-		// Phone: long press on a team row opens Pin / Unpin. Message long press (msg-press.js) and swipe to reply
-		// (msg-swipe.js) are bound below.
+		// Phone: long press on a team row opens Pin / Unpin. Holding and swiping a message are
+		// bound below (message-gestures.js).
 		var holdTimer = null,
 			hoverX = 0,
 			hoverY = 0,
@@ -12651,84 +12721,40 @@
 		['pointercancel', 'pointerleave'].forEach(function (cnt) {
 			node.addEventListener(cnt, cancelHold);
 		});
-		// Phone: swipe a message left to reply (msg-swipe.js, same gesture as the main chat). NAOTA_CARD buttons
+		// Phone: swipe a message left to reply (message-gestures.js, same gesture as the main chat). NAOTA_CARD buttons
 		// answer in this team (chat-card.js).
 		var CARD_UI = typeof window !== 'undefined' && window.NaotaCard;
 		if (CARD_UI && CARD_UI.onSend)
 			state.uncard = CARD_UI.onSend(node, function (textVal, button) {
 				sendReplyFromCard(button, textVal);
 			});
-		var SWIPE = typeof window !== 'undefined' && window.NaotaMsgSwipe;
-		if (SWIPE) {
-			state.unswipe = SWIPE.bind(node, {
-				selector: '.doi-tin',
-				bubble: '.doi-bubble',
-				can: function (msg) {
-					return !msg.classList.contains('is-sheet') && !msg.classList.contains('tm-msg-pending');
+		// Hovering, or reaching with the keyboard, opens the six emoji and the card of who reacted.
+		if (reactionView.attach && node.closest)
+			state.unreact = reactionView.attach(node, {
+				get bounds() {
+					return node.querySelector('.tm-msgs') || node;
 				},
-				run: function (msg) {
-					beginReply(msg.getAttribute('data-mid'));
-				},
-			});
-		}
-		// Phone: hold a message for the msg-press.js menu: emoji above the finger and Reply / Copy / Pin below.
-		var MSG_PRESS = typeof window !== 'undefined' && window.NaotaMsgPress;
-		if (MSG_PRESS) {
-			state.unpress = MSG_PRESS.bind(node, {
-				selector: '.doi-tin',
-				bubble: '.doi-bubble',
-				holdOn: '.tm-rx-btn',
-				emoji: REACTIONS,
-				canReact: function (msg) {
-					return msg.classList.contains('tm-msg-agent');
-				},
-				current: function (msg) {
-					var it = findMsg(Number(msg.getAttribute('data-mid')));
-					return it && it.reaction && it.reaction.value !== 'none' ? it.reaction.value : '';
-				},
-				react: function (msg, valueText) {
-					var msgId = Number(msg.getAttribute('data-mid'));
-					var it = findMsg(msgId);
-					postReaction(msgId, nextReaction(it && it.reaction && it.reaction.value, valueText));
-				},
-				actions: function (msg) {
-					var msgId = msg.getAttribute('data-mid');
-					var it = findMsg(Number(msgId));
-					if (!it) return [];
-					var result = [
-						{
-							icon: 'reply',
-							label: tr('teams.msg_reply'),
-							run: function () {
-								beginReply(msgId);
-							},
-						},
-						{
-							icon: 'copy',
-							label: tr('teams.copy'),
-							run: function () {
-								copyMessage(msgId);
-							},
-						},
-					];
-					if (!(it.meta || {}).decision) {
-						result.push({
-							icon: 'pin',
-							label: tr('teams.decision_pin'),
-							run: function () {
-								request('POST', teamPath('/messages/' + qv(msgId) + '/decision'), {
-									on: true,
-								}).then(function (resp) {
-									if (resp.code !== 200) return showError(resp);
-									fetchMessages(false);
-								});
-							},
-						});
-					}
-					return result;
+			}).dispose;
+		// Phone: swipe a message left to reply; hold it for the emoji above the finger and Reply / Copy / Pin below.
+		var GESTURES = typeof window !== 'undefined' && window.NaotaMessageGestures;
+		if (GESTURES && window.NaotaHoldSheet)
+			state.ungesture = GESTURES.attach(node, {
+				hold: window.NaotaHoldSheet.holder(heldTarget, heldMessage),
+				swipe: {
+					message: function (el) {
+						var msgEl = el.closest('.doi-tin');
+						var fixed =
+							!msgEl ||
+							el.closest('button, a, summary') ||
+							msgEl.classList.contains('is-sheet') ||
+							msgEl.classList.contains('tm-msg-pending');
+						return fixed ? null : msgEl;
+					},
+					fire: function (msgEl) {
+						beginReply(msgEl.getAttribute('data-mid'));
+					},
 				},
 			});
-		}
 		renderAll(false);
 		fetchTeams(false);
 	}

@@ -1,387 +1,147 @@
-/* quote-jump.js
-   Tapping the quote block at the top of a sent message brings the chat back to the exact sentence that was quoted
-   and highlights it briefly (owner request, 14/11/2026).
+/* Finds the message a quoted passage came from, scrolls there and lights up exactly those words. */
+(function (root) {
+  'use strict';
+  const K = root.NaotaChatKit || require('./chat-kit.js');
+  const T = root.NaotaMessageText || require('./message-text.js');
+  const A = root.NaotaMessageActions || require('./message-actions.js');
 
-   The quote is stored as plain markdown inside the message ("> ..."), not as a link to a message id, so the lookup is
-   a text search. That keeps it working after a reload, in a reopened chat and with every engine. Only messages above
-   the tapped one are searched, closest first. Both sides are reduced to lowercase letters and digits without accents
-   (markdown on one side, rendered HTML on the other), then:
-     - a full match in any message beats
-     - a partial match, where only the opening or closing words of the quote are found (a quote cut short with an
-       ellipsis, or extra words the renderer added).
-   When nothing matches, older pages are fetched through the caller's loadOlder a limited number of times, then a
-   short note says the source was not found.
+  const PAGES = 8;
+  const LIT_MS = 2600;
+  const HEAD_ROOM = 48;
+  const LOST_MS = 2200;
+  const LIT = 'nmsg-source';
+  const NEVER = '.na-uquote, button, .tin-lam, .camxuc-tro';
+  const INLINE = new Set(['A', 'ABBR', 'B', 'CODE', 'DEL', 'EM', 'I', 'KBD', 'MARK', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U']);
 
-   Callers: app.js (main chat) and teams.js (Team chat). Pure helpers are covered by tests/js/test_quote_jump.js. */
-(function () {
-	'use strict';
+  const boxOf = (o) => (typeof o.scroller === 'function' ? o.scroller() : o.scroller);
+  const listOf = (v) => Array.from((typeof v === 'function' ? v() : v) || []);
 
-	const ANCHOR_LEN = 32; // reduced characters compared at each end for a partial match
-	const LOAD_LIMIT = 8; // older pages fetched at most before giving up
-	const HIGHLIGHT_NAME = 'nt-quote-hit'; // matches ::highlight(nt-quote-hit) in style.css
-	const HIGHLIGHT_MS = 2600;
-	// Elements whose text is never part of what a message says.
-	const IGNORED_SELECTOR =
-		'button, script, style, svg, input, textarea, select, .ma-dau, [aria-hidden="true"]';
+  /** Everything above `message`; a message still waiting to be sent is below all of them. */
+  function above(all, message) {
+    const list = listOf(all);
+    const at = list.indexOf(message);
+    return at < 0 ? list : list.slice(0, at);
+  }
 
-	const translate = (key) => {
-		if (typeof window !== 'undefined' && window.t) return window.t(key);
-		try {
-			const table = require('./i18n/vi.json');
-			return table[key] || key;
-		} catch (err) {
-			return key;
-		}
-	};
+  /** The visible words of some elements as one string, remembering which node holds what. */
+  function gather(els, skip) {
+    const pieces = [];
+    let text = '';
+    const walk = (node) => {
+      if (node.nodeType === 3) {
+        pieces.push({ node, at: text.length });
+        text += node.nodeValue;
+      } else if (node.nodeType === 1 && !node.matches(NEVER) && !(skip && node.matches(skip))) {
+        const block = !INLINE.has(String(node.tagName).toUpperCase());
+        if (block) text += '\n';
+        node.childNodes.forEach(walk);
+        if (block) text += '\n';
+      }
+    };
+    els.forEach(walk);
+    return { text, pieces };
+  }
 
-	// Reducing text to letters and digits. ASCII is handled inline, the rest is memoised.
+  /** Node and offset holding the letter at `index`. */
+  function spot(pieces, index) {
+    let p = pieces[0];
+    for (const next of pieces) {
+      if (next.at > index) break;
+      p = next;
+    }
+    return [p.node, index - p.at];
+  }
 
-	const reducedChars = Object.create(null);
+  /** Best source among the messages on the page now, or null. Among equals the nearest wins, or with `ranked` the first in the list. */
+  function locate(o, prepared, tried) {
+    const quote = prepared || T.prepareQuote(o.quote);
+    const list = listOf(o.messages);
+    if (o.ranked) list.reverse();
+    let best = null;
+    for (let i = list.length - 1; i >= 0 && !(best && best.rank === 3); i--) {
+      const msg = list[i];
+      let hit = tried && tried.get(msg);
+      if (hit === undefined) {
+        const part = o.textOf ? o.textOf(msg) : msg;
+        const words = gather(!part ? [] : part.nodeType ? [part] : Array.from(part), o.skip);
+        const found = T.findQuote(quote, words.text);
+        hit = null;
+        if (found) {
+          const [node, offset] = spot(words.pieces, found.end - 1);
+          hit = { message: msg, rank: found.rank, from: spot(words.pieces, found.start), to: [node, offset + 1] };
+        }
+        if (tried) tried.set(msg, hit);
+      }
+      if (hit && (!best || hit.rank > best.rank)) best = hit;
+    }
+    return best;
+  }
 
-	const reduceChar = (ch) => {
-		const code = ch.charCodeAt(0);
-		if (code < 128) {
-			const isDigit = code >= 48 && code <= 57;
-			const isLower = code >= 97 && code <= 122;
-			if (isDigit || isLower) return ch;
-			const isUpper = code >= 65 && code <= 90;
-			return isUpper ? String.fromCharCode(code + 32) : '';
-		}
-		let known = reducedChars[ch];
-		if (known === undefined) {
-			known = ch
-				.toLowerCase()
-				.normalize('NFD')
-				.replace(/[^\p{L}\p{N}]/gu, '');
-			reducedChars[ch] = known;
-		}
-		return known;
-	};
+  // The dry run and the real jump both go through here, so they always agree.
+  async function seek(o) {
+    const prepared = T.prepareQuote(o.quote);
+    if (!prepared.needles.length) return null;
+    const tried = new WeakMap();
+    const res = await K.pageBack({
+      limit: PAGES,
+      load: o.loadOlder || null,
+      more: o.hasOlder,
+      alive: o.alive,
+      find: () => locate(o, prepared, tried),
+    });
+    return res.hit || null;
+  }
 
-	const fold = (value) => {
-		const source = value == null ? '' : String(value);
-		let result = '';
-		for (const ch of source) result += reduceChar(ch);
-		return result;
-	};
+  function rangeOf(hit) {
+    const range = root.document.createRange();
+    range.setStart(hit.from[0], hit.from[1]);
+    range.setEnd(hit.to[0], hit.to[1]);
+    return range;
+  }
 
-	// Strip from markdown what never shows up as words on screen: comments, fence lines, embeds, link targets,
-	// heading, quote and list markers.
-	const VISIBLE_RULES = [
-		[/<!--[\s\S]*?(?:-->|$)/g, ' '],
-		[/^[ \t]*(?:```|~~~).*$/gm, ' '],
-		[/!\[\[[^\]]*\]\]/g, ' '],
-		[/!\[[^\]]*\]\([^)]*\)/g, ' '],
-		[/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (whole, target, alias) => alias || target],
-		[/\[([^\]]*)\]\([^)]*\)/g, '$1'],
-		[/^[ \t]*(?:>[ \t]?)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)?/gm, ''],
-	];
+  let putOut = null;
+  function light(hit, flashClass) {
+    if (putOut) putOut();
+    const marks = root.CSS && root.CSS.highlights;
+    if (!marks || !root.Highlight) {
+      K.flash(hit.message, flashClass || 'quote-flash', LIT_MS);
+      return;
+    }
+    marks.set(LIT, new root.Highlight(rangeOf(hit)));
+    const timer = K.later(() => putOut(), LIT_MS);
+    putOut = () => { root.clearTimeout(timer); marks.delete(LIT); putOut = null; };
+  }
 
-	const visible = (markdown) => {
-		let text = markdown == null ? '' : String(markdown);
-		for (const [pattern, replacement] of VISIBLE_RULES) text = text.replace(pattern, replacement);
-		return text;
-	};
+  function show(o, hit) {
+    const folded = hit.from[0].parentNode.closest('.clamped');
+    if (folded) A.setFolded(folded.closest('.bubble, .doi-bubble') || folded.parentNode, false);
+    if (o.beforeScroll) K.safely(() => o.beforeScroll(hit.message));
+    K.reveal(boxOf(o), rangeOf(hit).getBoundingClientRect(), HEAD_ROOM);
+    light(hit, o.flashClass);
+  }
 
-	// Locate the reduced quote inside a reduced message. Returns {start, end, exact} with end exclusive, or null.
-	// With allowPartial, the first or last ANCHOR_LEN characters are enough when the whole quote is absent.
-	const findSpan = (haystack, quote, allowPartial) => {
-		const text = String(haystack || '');
-		const wanted = String(quote || '');
-		if (!text || !wanted) return null;
+  let running = null;
+  /**
+   * o: {quote, messages, ranked, textOf, skip, scroller, loadOlder, hasOlder, alive, beforeScroll, flashClass, notFound}.
+   * `scroller` may be a function when the page replaces the box while old messages load.
+   * Resolves true when the words were found and shown. A second call while one runs does nothing.
+   */
+  async function jump(o) {
+    if (running && !(running.alive && !running.alive())) return false; // one search at a time, unless that chat was left
+    running = o;
+    try {
+      const hit = await seek(o);
+      if (o.alive && !o.alive()) return false;
+      if (hit) show(o, hit);
+      else K.say(o.notFound || K.word('nmsg.source_gone'), LOST_MS);
+      return !!hit;
+    } finally { if (running === o) running = null; }
+  }
 
-		const whole = text.indexOf(wanted);
-		if (whole >= 0) return { start: whole, end: whole + wanted.length, exact: true };
-		if (!allowPartial || wanted.length <= ANCHOR_LEN) return null;
+  /** Same search with no message, no scrolling and no light. */
+  const probe = async (o) => !!(await seek(o));
 
-		const opening = wanted.slice(0, ANCHOR_LEN);
-		const closing = wanted.slice(-ANCHOR_LEN);
-		const openAt = text.indexOf(opening);
-		if (openAt < 0) {
-			const closeAt = text.indexOf(closing);
-			if (closeAt < 0) return null;
-			const finish = closeAt + ANCHOR_LEN;
-			return { start: Math.max(0, finish - wanted.length), end: finish, exact: false };
-		}
-		// The page may hold more words than the quote (a code label, list numbers), so allow some slack.
-		const maxWidth = Math.round(wanted.length * 1.5) + 200;
-		const closeAfter = text.indexOf(closing, openAt + 1);
-		if (closeAfter >= 0 && closeAfter + ANCHOR_LEN - openAt <= maxWidth) {
-			return { start: openAt, end: closeAfter + ANCHOR_LEN, exact: false };
-		}
-		return { start: openAt, end: Math.min(text.length, openAt + wanted.length), exact: false };
-	};
-
-	// DOM side: the reduced text of some elements plus, per reduced character, its text node and offset.
-
-	const textMap = (roots, ignore) => {
-		const pieces = [];
-		const nodes = [];
-		const offs = [];
-		const lens = [];
-
-		const collect = (textNode) => {
-			const raw = textNode.data;
-			let pos = 0;
-			while (pos < raw.length) {
-				const width = raw.codePointAt(pos) > 0xffff ? 2 : 1;
-				const reduced = reduceChar(raw.substr(pos, width));
-				for (let n = 0; n < reduced.length; n++) {
-					nodes.push(textNode);
-					offs.push(pos);
-					lens.push(width);
-				}
-				if (reduced) pieces.push(reduced);
-				pos += width;
-			}
-		};
-		const descend = (parent) => {
-			for (let child = parent.firstChild; child; child = child.nextSibling) {
-				if (child.nodeType === 3) collect(child);
-				else if (child.nodeType === 1 && !(child.matches && child.matches(ignore))) descend(child);
-			}
-		};
-
-		for (const root of roots || []) if (root) descend(root);
-		return { text: pieces.join(''), nodes, offs, lens };
-	};
-
-	const spanToRange = (map, span) => {
-		const lastIdx = span.end - 1;
-		const startNode = map.nodes[span.start];
-		const endNode = map.nodes[lastIdx];
-		if (!startNode || !endNode) return null;
-		const range = startNode.ownerDocument.createRange();
-		range.setStart(startNode, map.offs[span.start]);
-		range.setEnd(endNode, map.offs[lastIdx] + map.lens[lastIdx]);
-		return range;
-	};
-
-	// Search candidates (closest first): a full match in any of them wins, partial matches are tried afterwards.
-	const locate = (candidates, quote, rootsOf, ignore) => {
-		const maps = new Array(candidates.length);
-		for (const partial of [false, true]) {
-			for (let idx = 0; idx < candidates.length; idx++) {
-				if (!maps[idx]) maps[idx] = textMap(rootsOf(candidates[idx]), ignore);
-				const span = findSpan(maps[idx].text, quote, partial);
-				if (!span) continue;
-				const range = spanToRange(maps[idx], span);
-				if (range) return { el: candidates[idx], range, exact: span.exact };
-			}
-		}
-		return null;
-	};
-
-	// Scrolling and highlighting.
-
-	const prefersStill = () => {
-		try {
-			return Boolean(
-				window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-			);
-		} catch (err) {
-			return false;
-		}
-	};
-
-	const findScroller = (el) => {
-		let node = el ? el.parentElement : null;
-		while (node) {
-			let overflow = '';
-			try {
-				overflow = getComputedStyle(node).overflowY;
-			} catch (err) {
-				// element no longer in the page
-			}
-			const scrolls = overflow === 'auto' || overflow === 'scroll';
-			if (scrolls && node.scrollHeight > node.clientHeight) return node;
-			node = node.parentElement;
-		}
-		return document.scrollingElement || document.documentElement;
-	};
-
-	// Center the quoted words; a passage taller than 60% of the view is shown from near its top.
-	const bringIntoView = (scroller, range, el) => {
-		let rect = range.getBoundingClientRect();
-		if (!rect || (!rect.width && !rect.height)) rect = el.getBoundingClientRect();
-		const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
-		const frameTop = isPage ? 0 : scroller.getBoundingClientRect().top;
-		const viewHeight = scroller.clientHeight || window.innerHeight;
-		const margin =
-			rect.height > viewHeight * 0.6 ? 48 : Math.max(16, (viewHeight - rect.height) / 2);
-		const target = Math.max(0, scroller.scrollTop + (rect.top - frameTop) - margin);
-		if (!scroller.scrollTo) {
-			scroller.scrollTop = target;
-			return;
-		}
-		scroller.scrollTo({ top: target, behavior: prefersStill() ? 'auto' : 'smooth' });
-	};
-
-	const highlightState = { timer: null, flashedEl: null, flashClass: '' };
-
-	const clearHighlight = () => {
-		if (highlightState.timer) {
-			clearTimeout(highlightState.timer);
-			highlightState.timer = null;
-		}
-		try {
-			if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete(HIGHLIGHT_NAME);
-		} catch (err) {
-			// no Highlight API in this browser
-		}
-		if (highlightState.flashedEl) {
-			highlightState.flashedEl.classList.remove(highlightState.flashClass);
-			highlightState.flashedEl = null;
-		}
-	};
-
-	const tryHighlight = (range) => {
-		try {
-			if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight !== 'function')
-				return false;
-			CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(range));
-			return true;
-		} catch (err) {
-			return false;
-		}
-	};
-
-	// Prefer the CSS Custom Highlight API (the message DOM stays untouched); otherwise flash the whole message.
-	const highlight = (range, el, opts) => {
-		clearHighlight();
-		if (!tryHighlight(range) && el && opts.flashClass) {
-			const cls = opts.flashClass;
-			highlightState.flashClass = cls;
-			el.classList.remove(cls);
-			void el.offsetWidth; // force a reflow so a repeated flash on the same message animates again
-			el.classList.add(cls);
-			highlightState.flashedEl = el;
-		}
-		highlightState.timer = setTimeout(clearHighlight, HIGHLIGHT_MS);
-	};
-
-	const toast = (message) => {
-		if (!message || typeof document === 'undefined') return;
-		const box = document.createElement('div');
-		box.className = 'mdon-bao2 qj-note'; // reuses the floating note style from msg-press.js
-		box.setAttribute('role', 'status');
-		box.textContent = message;
-		document.body.appendChild(box);
-		setTimeout(() => box.remove(), 2200);
-	};
-
-	const reveal = (found, opts) => {
-		// Long user messages are clamped to ten lines; expand first if the words are in the hidden part.
-		const anchor = found.range.startContainer;
-		const elementAt = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
-		if (elementAt && elementAt.closest && elementAt.closest('.utext.clamped')) {
-			const expander = found.el.querySelector('.gon2-them');
-			if (expander) expander.click();
-		}
-		if (opts.beforeScroll) {
-			try {
-				opts.beforeScroll(found.el);
-			} catch (err) {
-				// a failing hook must not stop the jump
-			}
-		}
-		const given = typeof opts.scroller === 'function' ? opts.scroller() : opts.scroller;
-		bringIntoView(given || findScroller(found.el), found.range, found.el);
-		highlight(found.range, found.el, opts);
-	};
-
-	// The members of `list` placed before `from` in document order, closest first.
-	const listBefore = (list, from) => {
-		const earlier = [];
-		for (let idx = 0; idx < list.length; idx++) {
-			const item = list[idx];
-			if (item === from) break;
-			// bit 2 (DOCUMENT_POSITION_PRECEDING): item comes before `from`
-			const precedes =
-				!from || !from.compareDocumentPosition || from.compareDocumentPosition(item) & 2;
-			if (precedes) earlier.push(item);
-		}
-		return earlier.reverse();
-	};
-
-	let running = false;
-
-	/* Options:
-	     quote         the quoted words, as markdown
-	     candidates()  message elements to search, closest first
-	     roots(el)     the parts of a message that hold its words (default: its .bubble)
-	     skip          extra selector to ignore, e.g. the quote block of other messages
-	     scroller      element or function returning one
-	     beforeScroll(el), loadOlder() -> Promise<boolean>, flashClass, missingText
-	   Resolves to true when the words were found. */
-	const jumpTo = (opts) => {
-		const options = opts || {};
-		const quote = fold(visible(options.quote));
-		if (!quote || running) return Promise.resolve(false);
-		running = true;
-
-		const ignore = options.skip ? IGNORED_SELECTOR + ', ' + options.skip : IGNORED_SELECTOR;
-		const rootsOf = options.roots || ((el) => [el.querySelector('.bubble') || el]);
-		let fetched = 0;
-
-		const finish = (found) => {
-			running = false;
-			if (!found) toast(options.missingText || translate('cact.quote_missing'));
-			return found;
-		};
-		const search = () => {
-			let found = null;
-			try {
-				const pool = options.candidates ? options.candidates() : [];
-				found = locate(pool, quote, rootsOf, ignore);
-			} catch (err) {
-				found = null;
-			}
-			if (found) {
-				try {
-					reveal(found, options);
-				} catch (err) {
-					// the words exist; a scroll error does not turn this into "not found"
-				}
-				return Promise.resolve(finish(true));
-			}
-			if (!options.loadOlder || fetched >= LOAD_LIMIT) return Promise.resolve(finish(false));
-			fetched += 1;
-			return Promise.resolve()
-				.then(options.loadOlder)
-				.then(
-					(added) => (added ? search() : finish(false)),
-					() => finish(false),
-				);
-		};
-		return search();
-	};
-
-	// A tap that ends a text selection inside the quote should not trigger a jump.
-	const isSelecting = (el) => {
-		try {
-			const selection = window.getSelection && window.getSelection();
-			if (!selection || selection.isCollapsed || !el) return false;
-			return el.contains(selection.anchorNode);
-		} catch (err) {
-			return false;
-		}
-	};
-
-	const api = {
-		HEAD: ANCHOR_LEN,
-		MAX_LOADS: LOAD_LIMIT,
-		MARK: HIGHLIGHT_NAME,
-		fold,
-		visible,
-		findSpan,
-		textMap,
-		locate,
-		before: listBefore,
-		go: jumpTo,
-		clear: clearHighlight,
-		selecting: isSelecting,
-	};
-	if (typeof window !== 'undefined') window.NaotaQuoteJump = api;
-	if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})();
+  const api = { above, locate, probe, jump };
+  root.NaotaQuoteJump = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

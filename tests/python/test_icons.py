@@ -93,7 +93,7 @@ OBSIDIAN_TASK_MARKS = (
 # Lý do thứ hai, cùng tinh thần "dữ liệu chứ không phải icon": sáu reaction của chat
 # nhóm team (spec team-chat-design mục 14, mở sang chat riêng ở T2). Sáu emoji này là
 # GIÁ TRỊ người dùng chọn và được lưu nguyên, đổi sang icon là đổi sản phẩm. Chỉ đúng
-# sáu ký tự đó, chỉ trong bảng EMOJI của reactions.js (module chung của chat nhóm và
+# sáu ký tự đó, chỉ trong bảng SIX của reaction-core.js (module chung của chat nhóm và
 # chat riêng, hợp đồng team-chat-t2-contract mục 6). Mục 5b bên dưới kiểm sáu cái vẫn
 # còn đủ và không lọt ra ngoài bảng. Mọi file khác (kể cả teams.js) vẫn không có emoji.
 REACTION_GLYPHS = (
@@ -106,7 +106,9 @@ REACTION_GLYPHS = (
     '\U0001f621',  # angry
 )
 ALLOW = {('task-suggest.js', glyph) for glyph in OBSIDIAN_TASK_MARKS}
-ALLOW |= {('reactions.js', glyph) for glyph in REACTION_GLYPHS}
+ALLOW |= {('reaction-core.js', glyph) for glyph in REACTION_GLYPHS}
+# Nút đóng của danh sách mục lục trên điện thoại là chữ ✕ như khách vẫn thấy, không phải icon.
+ALLOW |= {('chat-outline.js', '\u2715')}
 REACTION_EMOJI = [
     '\U0001f44d',
     '\u2764\ufe0f',
@@ -499,11 +501,11 @@ vendor_css_at = INDEX.find('vendor/lucide-icons.css')
 style_at = INDEX.find('static/style.css')
 check('biến CSS nạp TRƯỚC style.css (style.css tham chiếu chúng)', 0 < vendor_css_at < style_at)
 
-# --- 5b. Sáu reaction (chat nhóm và chat riêng) còn đủ, chỉ nằm trong bảng EMOJI của reactions.js ---
-REACT_JS = read_dash('reactions.js')
-reaction_table = re.search(r'var EMOJI = \[(.*?)\];', REACT_JS, re.S)
+# --- 5b. Sáu reaction (chat nhóm và chat riêng) còn đủ, chỉ nằm trong bảng SIX của reaction-core.js ---
+REACT_JS = read_dash('reaction-core.js')
+reaction_table = re.search(r'const SIX = \[(.*?)\];', REACT_JS, re.S)
 check(
-    'reactions.js giữ đủ sáu reaction chức năng 👍 ❤️ 😂 😮 😢 😡 (luật cấm emoji không được làm mất chúng)',
+    'reaction-core.js giữ đủ sáu reaction chức năng 👍 ❤️ 😂 😮 😢 😡 (luật cấm emoji không được làm mất chúng)',
     bool(reaction_table) and all(emoji in reaction_table.group(1) for emoji in REACTION_EMOJI),
 )
 outside_table = REACT_JS.replace(reaction_table.group(0), '') if reaction_table else REACT_JS
@@ -512,17 +514,17 @@ stray_lines = [
     line for line in outside_table.splitlines() if any(bare in line for bare in bare_reactions)
 ]
 check(
-    'emoji reaction chỉ xuất hiện trong bảng EMOJI, không dùng làm trang trí chỗ khác',
+    'emoji reaction chỉ xuất hiện trong bảng SIX, không dùng làm trang trí chỗ khác',
     not stray_lines,
 )
 for line in stray_lines:
     note(line.strip()[:90])
 reaction_chars = ''.join(REACTION_EMOJI)
 other_owners = sorted(
-    {owner for owner, glyph in ALLOW if glyph in reaction_chars} - {'reactions.js'}
+    {owner for owner, glyph in ALLOW if glyph in reaction_chars} - {'reaction-core.js'}
 )
 check(
-    'ngoại lệ sáu reaction chỉ cấp cho reactions.js (teams.js, app.js, mobile-chat.js dùng module, không tự chứa emoji)',
+    'ngoại lệ sáu reaction chỉ cấp cho reaction-core.js (teams.js, app.js, mobile-chat.js dùng module, không tự chứa emoji)',
     not other_owners,
 )
 for owner in other_owners:

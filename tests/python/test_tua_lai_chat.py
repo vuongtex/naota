@@ -3,8 +3,8 @@
     python tests/run.py tua_lai_chat      (no network)
 
 Pressing rewind removes that question and every message after it, puts the question back in the
-composer, and the chat carries on from there. The button itself lives in chat-acts.js and app.js
-(tests/js/test_chat_acts.js covers it). This file covers:
+composer, and the chat carries on from there. The button itself lives in message-actions.js and
+app.js (tests/js/test_message_tools.js covers it). This file covers:
   1. the session store deletes from the chosen user message to the end, keeps everything before,
      and corrects msg_count;
   2. the endpoint locates the question by its text counted from the end (`nth` for repeats),

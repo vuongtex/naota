@@ -11,7 +11,7 @@ const vm = require('vm');
 const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (name) => fs.readFileSync(path.join(dashboardDir, name), 'utf8');
 const renderJs = readDashboard('chat-render.js');
-const chatActsJs = readDashboard('chat-acts.js');
+const copyJs = ['chat-kit.js', 'message-text.js', 'message-actions.js'].map(readDashboard);
 const appJs = readDashboard('app.js');
 const indexHtml = readDashboard('index.html');
 
@@ -23,7 +23,7 @@ function check(label, passed, detail) {
 }
 
 // The smallest browser chat-render.js can load in: it only registers listeners on document and window.
-// `secure` toggles window.isSecureContext, which decides between the clipboard API and execCommand.
+// `secure` toggles window.isSecureContext, which decides between the clipboard API (missing on plain HTTP) and execCommand.
 function loadPage(secure) {
   const listeners = { click: [] };
   const clipboardWrites = [];
@@ -38,8 +38,12 @@ function loadPage(secure) {
       domCalls.push(command);
       return true;
     },
+    activeElement: null,
     createElement: () => ({
       style: {},
+      setAttribute() {},
+      focus() {},
+      setSelectionRange() {},
       select() {},
       remove() {},
       get value() {
@@ -51,23 +55,24 @@ function loadPage(secure) {
     }),
     body: {
       classList: { add() {}, remove() {} },
-      appendChild(node) {
+      append(node) {
         domCalls.push('append:' + node.value);
       },
     },
-  };
-  const fakeWindow = {
-    document: fakeDocument,
-    isSecureContext: secure,
-    addEventListener() {},
-    t: (key) => (key === 'app.copied' ? 'Copied' : key),
-    ic: (name) => '<svg data-ic="' + name + '"></svg>',
   };
   const clipboard = {
     writeText: (text) => {
       clipboardWrites.push(text);
       return Promise.resolve();
     },
+  };
+  const fakeWindow = {
+    document: fakeDocument,
+    isSecureContext: secure,
+    addEventListener() {},
+    navigator: secure ? { clipboard } : {},
+    t: (key) => (key === 'app.copied' ? 'Copied' : key),
+    ic: (name) => '<svg data-ic="' + name + '"></svg>',
   };
   const sandbox = vm.createContext({
     window: fakeWindow,
@@ -80,8 +85,8 @@ function loadPage(secure) {
     Promise,
   });
   vm.runInContext(renderJs, sandbox);
-  // index.html loads chat-acts.js (the shared copy helper) right after chat-render.js.
-  vm.runInContext(chatActsJs, sandbox);
+  // index.html loads message-actions.js (the shared copy helper) after chat-render.js.
+  for (const source of copyJs) vm.runInContext(source, sandbox);
   return { listeners, copied: clipboardWrites, execs: domCalls };
 }
 

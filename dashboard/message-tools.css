@@ -1,0 +1,181 @@
+/* Reactions, the assistants' pill, the failure line, the hold sheet, the swipe mark, the lit source. */
+
+.nmsg-rx, .nmsg-ag, .nmsg-hold-strip { --nmsg-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.nmsg-rx button, .nmsg-rx-panel button, .nmsg-ag button, .nmsg-err button, .nmsg-hold-strip button, .nmsg-hold-sheet button { box-sizing: border-box; margin: 0; cursor: pointer; }
+
+/* ---- corner ---- */
+/* A line of no height right under the bubble and as wide as it; corner and pill hang on it. */
+.camxuc-tro, .nmsg-zone, .nmsg-ag-zone { position: relative; height: 0; }
+.camxuc-tro { width: var(--nmsg-w, 100%); max-width: 100ch; }
+.camxuc-tro + .tin-lam { margin-top: 8px; }
+.camxuc-tro:has(.nmsg-err) { height: auto; }
+.nmsg-rx { position: absolute; top: -16px; right: -6px; }
+.nmsg-rx-btn {
+  position: relative; z-index: 3; display: flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg); box-shadow: var(--drop-hair); color: var(--text3);
+  font-family: var(--nmsg-emoji); font-size: 17px; line-height: 1; opacity: 0; transition: opacity .12s, transform .12s;
+}
+.nmsg-rx-btn svg { display: block; width: 16px; height: 16px; }
+.nmsg-rx.is-last > .nmsg-rx-btn, .nmsg-rx.has-value > .nmsg-rx-btn, .nmsg-rx.is-open > .nmsg-rx-btn,
+.msg:hover .nmsg-rx-btn, .doi-tin:hover .nmsg-rx-btn, .nmsg-rx > .nmsg-rx-btn:focus-visible { opacity: 1; }
+.nmsg-rx.is-busy > .nmsg-rx-btn { opacity: .6; cursor: default; pointer-events: none; }
+.tm-rx { top: auto; bottom: -14px; right: -8px; }
+.tm-rx > .nmsg-rx-btn { z-index: 2; min-width: 28px; height: 28px; font-size: 16px; }
+.tm-rx > .nmsg-rx-btn svg { width: 15px; height: 15px; }
+
+/* ---- strip of six ---- */
+.nmsg-rx-strip {
+  position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 5; display: flex; gap: 2px; padding: 4px 6px;
+  transform: translateX(var(--nmsg-shift, 0)); border: 1px solid var(--border); border-radius: 999px; background: var(--bg);
+  box-shadow: var(--drop-card); animation: nmsg-pop .16s ease;
+}
+/* Still inside for a mouse that slips a little: 18 above, 22 at the sides, 4 below, counted from the outer edge. */
+.nmsg-rx-strip::before { content: ''; position: absolute; z-index: -1; inset: -19px -23px -5px; }
+.nmsg-rx-strip.is-below { bottom: auto; top: calc(100% + 4px); }
+.nmsg-rx-strip.is-below::before { inset: -5px -23px -19px; }
+.nmsg-rx-strip[hidden], .nmsg-ag-card[hidden] { display: none; }
+.nmsg-rx-strip.nmsg-fading { opacity: 0; transition: opacity .16s; }
+.nmsg-rx-pick, .nmsg-hold-pick {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 2px; border: 0; border-radius: 50%; background: none;
+  font-family: var(--nmsg-emoji, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif); font-size: 27px; line-height: 1;
+}
+.nmsg-rx-pick { transition: transform .12s; }
+.nmsg-rx-pick:focus-visible { outline: none; transform: translateY(-3px) scale(1.28); }
+.nmsg-rx-pick[aria-pressed="true"], .nmsg-hold-pick[aria-pressed="true"] { background: var(--accent-wash); }
+.tm-rx-pick { width: 36px; height: 36px; font-size: 26px; }
+/* The team page's message panel: always there, right across. */
+.nmsg-rx-panel { display: flex; justify-content: space-between; }
+.nmsg-rx-panel > .nmsg-rx-pick { width: 44px; height: 44px; font-size: 30px; }
+
+/* ---- the assistants' pill and card ---- */
+.nmsg-ag { position: absolute; right: 12px; bottom: -12px; }
+.nmsg-ag.is-answer { right: 30px; }
+.nmsg-ag-zone + .tin-lam { margin-top: 12px; }
+.msg:has(> .nmsg-ag-zone) { margin-bottom: 10px; }
+.doi-tin:has(.nmsg-ag) { margin-bottom: 12px; }
+.nmsg-ag .nmsg-ag-btn {
+  position: relative; z-index: 2; display: flex; align-items: center; gap: 1px; height: 24px; padding: 0 8px 0 5px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg); box-shadow: var(--drop-hair); font-family: inherit; font-size: 15px; line-height: 1;
+  white-space: nowrap; cursor: default;
+}
+.nmsg-ag-btn > span:not(.nmsg-ag-total) { font-family: var(--nmsg-emoji); } /* not the number: emoji fonts have digits of their own */
+.nmsg-ag .nmsg-ag-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; box-shadow: none; }
+.nmsg-ag-btn svg { display: block; width: 15px; height: 15px; }
+.nmsg-ag-total { margin-left: 4px; color: var(--text2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nmsg-ag-card {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box;
+  width: max-content; max-width: min(280px, 80vw); max-height: 50vh; overflow-y: auto; padding: 8px 12px; transform: translateX(var(--nmsg-shift, 0));
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: var(--drop-card);
+  color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.35; text-align: left; animation: nmsg-rise .12s ease;
+}
+.nmsg-ag-card.is-below { bottom: auto; top: calc(100% + 6px); }
+.nmsg-ag-card.nmsg-fading { opacity: 0; transition: opacity .12s; }
+.nmsg-ag-row { flex: none; display: flex; gap: 8px; }
+.nmsg-ag-emoji { flex: none; width: 18px; font-family: var(--nmsg-emoji); font-size: 16px; line-height: 1; text-align: center; }
+.nmsg-ag-who { min-width: 0; overflow-wrap: anywhere; }
+.nmsg-ag-why { color: var(--text3); font-size: 13px; }
+
+/* ---- failure line ---- */
+.nmsg-err {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; width: max-content; max-width: var(--nmsg-room, 100%);
+  padding-top: 18px; color: var(--text2); font-size: 16px;
+}
+.nmsg-err > span { min-width: 0; overflow-wrap: anywhere; }
+.nmsg-err .nmsg-err-retry {
+  padding: 5px 11px; border: 1px solid var(--btn-line); border-radius: 8px; background: none; color: var(--text2); font-family: inherit; font-size: 16px;
+}
+
+/* ---- holding a message ---- */
+html.nmsg-locked *:not(input):not(textarea) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.nmsg-locked { overscroll-behavior: none; }
+.nmsg-hold {
+  position: fixed; left: 0; right: 0; z-index: 3200; box-sizing: border-box; pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+}
+.nmsg-hold > * { pointer-events: auto; }
+.nmsg-hold-dark { position: fixed; inset: 0; background: rgba(0, 0, 0, .32); animation: nmsg-in .15s ease; }
+.nmsg-hold-bright {
+  position: absolute; overflow: hidden auto; overscroll-behavior: contain; background: var(--bg); box-shadow: var(--drop-float); animation: nmsg-in .15s ease;
+}
+.nmsg-hold-shell {
+  position: static !important; display: block !important; width: 100% !important; max-width: none !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; opacity: 1 !important; transform: none !important; animation: none !important; background: none !important;
+}
+.nmsg-hold-shell > * { box-sizing: border-box; width: 100%; }
+html.nmsg-locked .nmsg-hold-bright.is-free, html.nmsg-locked .nmsg-hold-bright.is-free * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* Controls inside the copy: looked at, never used. */
+.nmsg-hold-bright [inert] { pointer-events: none; }
+html.nmsg-locked .nmsg-hold-bright.is-free [inert], html.nmsg-locked .nmsg-hold-bright.is-free [inert] * { -webkit-user-select: none; user-select: none; }
+.nmsg-hold-strip {
+  position: absolute; display: flex; gap: 2px; box-sizing: border-box; height: 60px; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg); box-shadow: var(--drop-deep); animation: nmsg-lift .18s ease;
+}
+.nmsg-hold-cell { position: relative; flex: none; transition: transform .12s; }
+.nmsg-hold-pick { width: 46px; height: 46px; font-size: 32px; }
+.nmsg-hold-strip.is-picking > .nmsg-hold-cell { transform: scale(.88); }
+.nmsg-hold-strip.is-picking > .nmsg-hold-cell.is-over { z-index: 1; transform: translateY(-14px) scale(1.55); }
+.nmsg-hold-name {
+  position: absolute; left: 50%; bottom: calc(100% + 2px); display: none; padding: 2px 8px; transform: translateX(-50%); border-radius: 999px;
+  background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+.nmsg-hold-cell.is-over > .nmsg-hold-name { display: block; }
+.nmsg-hold-sheet {
+  position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; box-sizing: border-box; max-width: 520px; max-height: 45%; margin: 0 auto; overflow-y: auto;
+  padding: 10px 8px; border-radius: 18px; background: var(--bg); box-shadow: var(--drop-deep); animation: nmsg-up .2s ease;
+}
+.nmsg-hold-act {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 72px; padding: 8px 4px; border: 0; border-radius: 12px;
+  background: none; color: var(--text); font-family: inherit; font-size: 14px; font-weight: 400; text-align: center; overflow-wrap: anywhere;
+}
+.nmsg-hold-act > :first-child { flex: none; width: 26px; height: 26px; color: var(--accent-ink); }
+.nmsg-hold-act svg { display: block; width: 26px; height: 26px; }
+.nmsg-hold-act:active { background: var(--surface-2); }
+.nmsg-hold-act.is-danger { color: var(--red); }
+
+/* ---- swiping ---- */
+.nmsg-swiping { position: relative; }
+.nmsg-swipe-mark {
+  position: absolute; right: 8px; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%;
+  background: var(--bg3); color: var(--text3); opacity: 0; pointer-events: none; transition: background-color .12s, color .12s, transform .12s;
+}
+.nmsg-swipe-mark svg { display: block; width: 18px; height: 18px; }
+.nmsg-swipe-mark.is-armed { transform: scale(1.1); background: var(--accent); color: var(--on-accent); }
+.nmsg-swipe-back { transition: transform .15s ease; }
+
+.nmsg-copybox { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.mdon-bao2.nmsg-note { box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); white-space: normal; border-radius: 14px; }
+
+/* ---- mouse, finger, narrow screens ---- */
+@media (hover: hover) {
+  .nmsg-rx-btn:hover { transform: scale(1.08); color: var(--accent-ink); }
+  .nmsg-rx-pick:hover { transform: translateY(-3px) scale(1.28); }
+  .nmsg-err .nmsg-err-retry:hover { border-color: var(--accent); color: var(--accent-ink); }
+}
+@media (hover: none) {
+  .nmsg-rx:not(.tm-rx) > .nmsg-rx-btn { min-width: 36px; height: 36px; }
+  .nmsg-rx-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .nmsg-err .nmsg-err-retry { min-height: 44px; }
+}
+@media (hover: none), (pointer: coarse) {
+  /* Sideways moves come to us, up and down stay with the browser. */
+  .msg, .doi-tin, .hthoai-tin { touch-action: pan-y pinch-zoom; }
+}
+@media (max-width: 860px) { .nmsg-rx:not(.tm-rx) { right: 4px; } }
+@media (max-width: 760px) {
+  .tm-rx > .nmsg-rx-btn { min-width: 32px; height: 32px; }
+  .nmsg-rx-panel > .nmsg-rx-pick { flex: 1 1 0; width: auto; min-width: 40px; }
+}
+@media (max-width: 480px) { .nmsg-rx:not(.tm-rx) .nmsg-rx-pick { width: 40px; height: 40px; font-size: 28px; } }
+
+@keyframes nmsg-in { from { opacity: 0; } }
+@keyframes nmsg-pop { from { opacity: 0; translate: 0 4px; scale: .97; } }
+@keyframes nmsg-rise { from { opacity: 0; translate: 0 3px; } }
+@keyframes nmsg-lift { from { opacity: 0; translate: 0 8px; scale: .9; } }
+@keyframes nmsg-up { from { opacity: 0; translate: 0 20px; } }
+@media (prefers-reduced-motion: reduce) {
+  .nmsg-rx-btn, .nmsg-rx-strip, .nmsg-rx-pick, .nmsg-ag-card, .nmsg-hold *, .nmsg-swipe-mark, .nmsg-swipe-back { animation: none; transition: none; }
+}
+/* Each alone in its rule: a browser that does not know it drops the whole rule. */
+::highlight(nmsg-source) { background-color: rgba(255, 150, 70, .38); }
+:root[data-theme="light"] ::highlight(nmsg-source) { background-color: rgba(255, 170, 60, .42); }

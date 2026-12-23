@@ -151,7 +151,7 @@ check(
 check(
   'the saved convo entry keeps the attachments too (survives the next F5)',
   // Extra fields (message id, assistant emoji) may follow the attachments.
-  /return \{\s*role: 'user',\s*text: cleanText,\s*atts: parsedAtts,\s*ts: timeMs,\s*voice_metadata: msg\.voice_metadata[\s,]/.test(
+  /const record = \{\s*role: 'user',\s*text: cleanText,\s*atts: parsedAtts,\s*ts: timeMs,\s*voice_metadata: msg\.voice_metadata[\s,]/.test(
     rebuildBody,
   ),
 );

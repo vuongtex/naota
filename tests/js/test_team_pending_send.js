@@ -155,7 +155,7 @@ check('Remove puts the words back into an empty composer', /optIdx\.value = open
 check(
   'a team switch shows only that team\'s own unsent messages (test_team_draft_kept.js); a pending bubble is not swiped',
   /takeTeamDraft\(ident\);/.test(fnBody('selectTeam')) &&
-    /!msg\.classList\.contains\('tm-msg-pending'\)/.test(teamsJs),
+    /msgEl\.classList\.contains\('tm-msg-pending'\);\s*return fixed \? null : msgEl;/.test(teamsJs),
 );
 check(
   'CSS: pending faded, failed in red, 16px on phones',

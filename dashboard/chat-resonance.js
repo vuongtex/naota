@@ -762,7 +762,7 @@
 		holder.innerHTML = '<div class="rs-note pg-loading">' + esc(tw('resonance.loading')) + '</div>';
 		mount(message, holder);
 		load(holder);
-		// Design decision: goal notices use only the six shared reactions (reactions.js), and a reaction on
+		// Design decision: goal notices use only the six shared reactions (reaction-core.js), and a reaction on
 		// a notice wakes the goal to look at the feedback (A2 reason `feedback`). The A3 "useful / not right"
 		// row is no longer drawn, so one message never shows two feedback rows. Its API and store stay.
 		if (A3_REACT_ROW) drawReactRow(message, marker);

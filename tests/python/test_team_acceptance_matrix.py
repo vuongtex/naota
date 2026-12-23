@@ -109,7 +109,7 @@ MATRIX = [
             'Sáu cảm xúc ở chat riêng và chat nhóm: chọn, đổi, bỏ, gắn hash nội dung và nguồn, chạy đúng khi mở '
             'nhiều tab hay khởi động lại'
         ),
-        'sessions.dm_reactions, team_store.team_reactions, dashboard/reactions.js',
+        'sessions.dm_reactions, team_store.team_reactions, dashboard/reaction-core.js',
         [
             (
                 'test_dm_reactions.py',
@@ -123,7 +123,7 @@ MATRIX = [
                 'test_team_reactions.py',
                 ['đúng sáu giá trị, không gộp', 'giữ qua mở lại kho (restart)'],
             ),
-            ('test_reactions_ui.js', ['đúng sáu giá trị theo hợp đồng']),
+            ('test_message_tools_wiring.js', ['six reactions: the values stored since the first version']),
             (
                 'test_team_t4_ops.py',
                 ['tab B đổi sang wow: tab A và tab B đều NHẬN gói team_message'],

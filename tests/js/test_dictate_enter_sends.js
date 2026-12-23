@@ -59,8 +59,8 @@ check(
     !/sends && event\.target === byId\('chatInput'\)/.test(cdSrc),
 );
 check(
-  'main chat: Enter still follows the phone rule (NaotaActs.enterSends)',
-  /var acts = window\.NaotaActs;/.test(cdSrc) && /acts\.enterSends\(event, false\)/.test(cdSrc),
+  'main chat: Enter still follows the phone rule (enter-key.js)',
+  /var rule = window\.NaotaEnterKey;/.test(cdSrc) && /rule\.isSend\(event\)/.test(cdSrc),
 );
 
 // ───────────── customer inbox ─────────────

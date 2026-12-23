@@ -23,9 +23,13 @@ function check(label, passed) {
   if (!passed) failures.push(label);
 }
 
-// Part 1: Enter on a touch screen. The rules live in chat-acts.js (NaotaActs.enterSends) so the
+// Part 1: Enter on a touch screen. The rules live in enter-key.js (NaotaEnterKey) so the
 // Team chat uses the same ones, and they are exercised directly here.
-const { enterSends } = require(fromDashboard('chat-acts.js'));
+const { isSend } = require(fromDashboard('enter-key.js'));
+const enterSends = (event, composing, page) => {
+  globalThis.matchMedia = page.matchMedia;
+  return isSend(event, { busy: () => composing });
+};
 const touchScreen = { matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }) };
 const mouseScreen = { matchMedia: () => ({ matches: false }) };
 const plainEnter = { key: 'Enter', shiftKey: false, keyCode: 13 };
@@ -36,7 +40,7 @@ check(
   enterSends(plainEnter, false, touchScreen) === false,
 );
 // Decided by the pointer, not the width: a touch laptop used with a mouse still sends on Enter.
-check('enterSends ignores the screen width', !/innerWidth/.test(enterSends.toString()));
+check('enterSends ignores the screen width', !/innerWidth/.test(fs.readFileSync(fromDashboard('enter-key.js'), 'utf8')));
 check(
   'with a mouse, Enter sends and Shift+Enter breaks the line',
   enterSends(plainEnter, false, mouseScreen) === true &&
@@ -49,7 +53,7 @@ check(
 );
 check(
   'the main chat keydown handler calls the shared rules',
-  /if \(window\.NaotaActs\.enterSends\(ev, imeState\(\)\)\) \{\s*ev\.preventDefault\(\);\s*sendMessage\(\);\s*\}/.test(
+  /if \(window\.NaotaEnterKey\.shouldSend\(ev, imeWatch\)\) sendMessage\(\);/.test(
     appSource,
   ),
 );

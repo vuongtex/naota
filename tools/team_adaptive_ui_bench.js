@@ -1,6 +1,6 @@
 // Pure render cost of the Teams page under node (T4). This is NOT a browser measurement: there is
 // no layout, no paint and no real DOM, only the time the render functions of dashboard/teams.js and
-// dashboard/reactions.js take to build their HTML strings. Playwright for Python is not in .venv,
+// dashboard/reaction-view.js take to build their HTML strings. Playwright for Python is not in .venv,
 // so the Python bench runs this script instead and records that limit.
 //
 //     node tools/team_adaptive_ui_bench.js --teams 12 --messages 200 --runs 10
@@ -11,7 +11,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const TM = require(path.join(ROOT, 'dashboard', 'teams.js'));
-const RX = require(path.join(ROOT, 'dashboard', 'reactions.js'));
+const RX = require(path.join(ROOT, 'dashboard', 'reaction-view.js'));
 
 function numberFlag(name, fallback) {
   const at = process.argv.indexOf('--' + name);
@@ -173,11 +173,11 @@ report.two_tabs_ws_reactions_simulated = Object.assign(simulated, {
   note: 'mô phỏng, không gọi onTeamEvent: theo mã teams.js mỗi gói team_message vẽ lại cả khung tin của mỗi tab (O(số tin đang hiện)), cộng một lần đọc lại danh sách, hàng đợi, nhóm sau 300 ms (gộp)',
 });
 
-// The reaction corner and the six-emoji pill (reactions.js, which replaced the old chip and picker).
+// The reaction corner and the six-emoji pill (reaction-view.js, which replaced the old chip and picker).
 report.reaction_corner_and_bar_x500 = repeat(() => {
   for (let k = 0; k < 500; k++) {
-    RX.cornerHtml(k, { value: REACTIONS[k % 6] }, { prefix: 'tm', last: k === 499 });
-    RX.barHtml(k, '', { prefix: 'jr' });
+    RX.html.corner({ mid: k, value: REACTIONS[k % 6], last: k === 499 });
+    RX.html.panel({ mid: k, value: '' });
   }
 });
 

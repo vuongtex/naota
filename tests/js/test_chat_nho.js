@@ -72,7 +72,7 @@ check(
   /if \(elm && elm\.classList\.contains\('tin-nho'\)\) \{\s*stickToBottom\(\);\s*announceSessions\(\);\s*return;\s*\}/.test(
     app,
   ) &&
-    (app.match(/window\.NaotaChatReactions && !elm\.classList\.contains\('tin-nho'\)\)/g) || [])
+    (app.match(/saved: !elm\.classList\.contains\('tin-nho'\)/g) || [])
       .length === 2,
 );
 const html = read('index.html');
