@@ -46,7 +46,6 @@ CHAY_RIENG = frozenset(
         'test_dua_token_claude.py',
         'test_terminal.py',
         'test_claude_khong_tu_dang_xuat.py',
-        'test_agent_mute.py',
     }
 )
 

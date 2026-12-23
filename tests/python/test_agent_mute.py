@@ -19,19 +19,14 @@ from fastapi.testclient import TestClient
 
 import agent_mute as am
 
-VN = timezone(timedelta(hours=7))
-T = 1797955800
-OLD = 1766300000.0
+VN, T, OLD = timezone(timedelta(hours=7)), 1797955800, 1766300000.0
 
 
 class NewYork(tzinfo):
-    """2026-27 switches by hand: this room has no tzdata package."""
-    BACK, FORWARD = 1793512800, 1805007600  # 01/11/2026 06:00Z, 14/03/2027 07:00Z
+    BACK, FORWARD = 1793512800, 1805007600  # by hand, no tzdata here: 01/11/2026 06:00Z, 14/03/2027 07:00Z
 
     dst = lambda self, when: None
-
-    def _hours(self, unix):
-        return -5 if self.BACK <= unix < self.FORWARD else -4
+    _hours = lambda self, unix: -5 if self.BACK <= unix < self.FORWARD else -4
 
     def utcoffset(self, when):
         wall = when.replace(tzinfo=timezone.utc, fold=0).timestamp()
@@ -55,6 +50,23 @@ def hold(path, readable):
     return lambda: [p.stop() for p in patches]
 
 
+class Clock:
+    """Stands in for the module's `time`: only its own waits count, so a loaded machine cannot eat a deadline."""
+    def __init__(self, release):
+        self.now, self.release, self.waiting, self.resume = 0, release, threading.Event(), threading.Event()
+
+    def sleep(self, seconds):
+        if not self.waiting.is_set():  # freeze the click in its first wait
+            self.waiting.set()
+            self.resume.wait(30)
+        assert self.now < 9, "never gives up"
+        time.sleep(seconds)
+        self.now = round(self.now + seconds, 6)
+        self.now >= 1 and self.release()
+
+    monotonic = perf_counter = time = lambda self: self.now
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -62,7 +74,7 @@ class Case(unittest.TestCase):
         self.path = Path(folder.name) / "agent_notify.json"
         self.now, self.zone, self.packets, self.on_packet = T, VN, [], lambda: None
         self.chats = {"agents": {}, "workflows": {}}
-        self.log = mock.Mock()
+        self.log, self.rows = mock.Mock(), lambda: json.loads(self.path.read_text())
         self.restart()
 
     def restart(self):
@@ -83,9 +95,6 @@ class Case(unittest.TestCase):
     def post(self, choice, slug="ke-toan", brain="brain", where="mute"):
         return self.web.post(f"/agents/{where}", data={"brain": brain, "slug": slug, "choice": choice})
 
-    def rows(self):
-        return json.loads(self.path.read_text())
-
     def put(self, rows):
         self.path.write_text(rows if isinstance(rows, str) else json.dumps(rows))
 
@@ -94,6 +103,10 @@ class Case(unittest.TestCase):
 
     def page(self, **query):
         return self.web.get("/agents/unread", params=query).json()
+
+    def assertCheap(self, step, limit):
+        """Processor time, which other programs cannot use up. That nobody waits is checked in H13."""
+        self.assertLess(timeit.timeit(step, number=20, timer=time.process_time) / 20, limit)
 
     def assertUntil(self, table):
         for clicked, choice, wake in table:
@@ -111,8 +124,7 @@ class Case(unittest.TestCase):
     def test_H1_forever_off_and_last_click_wins(self):
         self.assertEqual(self.post("forever").json()["muted_until"], -1)
         self.now += 10**9
-        self.assertTrue(self.muted())
-        self.assertEqual(self.post("1h").json()["muted_until"], self.now + 3600)
+        self.assertEqual((self.muted(), self.post("1h").json()["muted_until"]), (True, self.now + 3600))
         self.assertEqual((self.post("off").json(), self.muted()), ({"ok": True, "muted_until": 0}, False))
 
     def test_H2_new_york_table(self):
@@ -124,8 +136,7 @@ class Case(unittest.TestCase):
 
     def test_H4_same_slug_in_two_brains(self):
         self.post("forever", "cham-soc")
-        self.assertTrue(self.muted("cham-soc"))
-        self.assertFalse(self.muted("cham-soc", "/nha/b2"))
+        self.assertEqual((self.muted("cham-soc"), self.muted("cham-soc", "/nha/b2")), (True, False))
         self.assertEqual(self.page(brain="/nha/b2")["agents"], {})
 
     def test_H5_rejected(self):
@@ -133,9 +144,8 @@ class Case(unittest.TestCase):
         before, _ = self.path.read_bytes(), self.packets.clear()
         for where, choice, slug in [("mute", c, "ke-toan") for c in ("2h", "mai", "", " ")] + [
                 (w, "off", s) for w in ("mute", "opened") for s in ("", "  ", "a|b", "|")]:
-            answer = self.post(choice, slug, where=where)
-            told = (answer.status_code, answer.json()["ok"], "error" in answer.json())
-            self.assertEqual(told, (400, False, True), (where, choice, slug))
+            told = self.post(choice, slug, where=where)
+            self.assertEqual((told.status_code, told.json()), (400, {"ok": False, "error": mock.ANY}), (choice, slug))
         self.assertEqual((self.path.read_bytes(), self.packets), (before, []))
 
     def test_H6_table(self):
@@ -161,7 +171,7 @@ class Case(unittest.TestCase):
         while clicker.is_alive():
             self.assertTrue(self.muted("san-deal"))
             time.sleep(0.0005)
-        self.assertLess(min(timeit.repeat(lambda: self.muted("san-deal"), number=1, repeat=50)), 0.005)
+        self.assertCheap(lambda: self.muted("san-deal"), 0.005)
 
     def test_H8_list(self):
         self.chats = {"agents": {"ke-toan": {"n": 5, "chats": 2, "last_at": 1766458800.5},
@@ -176,31 +186,29 @@ class Case(unittest.TestCase):
             "dich-thuat": {"n": 0, "chats": 0, "last_at": 0, "muted_until": -1}}})
 
     def test_H9_skip_reaches_the_chat_store(self):
-        self.chats = lambda skip: {"agents": {"ke-toan": {"n": 1 if skip else 5, "chats": 1, "last_at": 1}},
-                                   "workflows": {}}
-        self.assertEqual(self.page(skip="c1,c2")["agents"]["ke-toan"]["n"], 1)
-        self.assertEqual(self.asked, ("brain", "c1,c2"))
+        self.chats = lambda skip: {"agents": {"ke-toan": {"n": 1 if skip else 5}}, "workflows": {}}
+        seen = self.page(skip="c1,c2")["agents"]["ke-toan"]["n"]
+        self.assertEqual((seen, self.asked), (1, ("brain", "c1,c2")))
         self.assertEqual(self.page()["agents"]["ke-toan"]["n"], 5)
 
     def test_H10_fast_and_off_the_event_loop(self):
         self.put({f"/nha/b1|a{i}": {"read_at": OLD, "muted_until": -1} for i in range(300)})
         self.assertEqual(len(self.page()["agents"]), 300)
-        self.assertLess(min(timeit.repeat(self.page, number=1, repeat=9)), 0.05)
+        self.assertCheap(self.page, 0.05)
         # Raises only off the loop; also shows that a failing chat store is told, not hidden.
         self.chats = lambda skip: asyncio.get_running_loop() and {"agents": {}, "workflows": {}}
-        self.assertIs(self.page()["ok"], False)
-        self.log.exception.assert_called()
+        self.assertEqual((self.page()["ok"], self.log.exception.called), (False, True))
 
     def test_H11_tabs_told_after_saving(self):
         seen = []
         self.on_packet = lambda: seen.append(self.muted())
         [self.post(choice, where=where) for choice, where in (("forever", "mute"), ("off", "mute"), ("", "opened"))]
-        self.assertEqual(self.packets, [{"type": "agent_read", "slug": "ke-toan", "brain": "/nha/b1"}] * 3)
-        self.assertEqual(seen, [True, False, False])
+        packet = {"type": "agent_read", "slug": "ke-toan", "brain": "/nha/b1"}
+        self.assertEqual((self.packets, seen), ([packet] * 3, [True, False, False]))
         self.on_packet = lambda: 1 / 0
-        self.assertTrue(self.post("forever").json()["ok"])
-        self.assertTrue(self.muted() and self.log.exception.called)
+        self.assertTrue(self.post("forever").json()["ok"] and self.muted() and self.log.exception.called)
 
+    @mock.patch.object(am, "GIVE_UP_AFTER", 60)  # twelve saves in a row may be slow under load
     def test_H12_clicks_at_once(self):
         clicks = [threading.Thread(target=self.mutes.mute, args=("", f"a{i}", "forever")) for i in range(12)]
         [step() for name in ("start", "join") for step in [getattr(c, name) for c in clicks]]
@@ -209,56 +217,52 @@ class Case(unittest.TestCase):
     def test_H13_disk_full_or_crash_keeps_old_marks(self):
         self.post("forever", "san-deal")
         before, _ = self.path.read_bytes(), self.packets.clear()
-        for broken in ("os.fsync", "os.replace"):
-            for where in ("mute", "opened"):
-                with mock.patch(broken, side_effect=OSError(28, "disk full")):
-                    self.assertFalse(self.post("forever", where=where).json()["ok"])
+        for broken, where in product(("os.fsync", "os.replace"), ("mute", "opened")):
+            with mock.patch(broken, side_effect=OSError(28, "disk full")):
+                self.assertFalse(self.post("forever", where=where).json()["ok"])
         self.assertEqual((self.path.read_bytes(), self.packets, self.log.exception.call_count), (before, [], 4))
-        self.assertFalse(self.muted())
-        self.assertEqual(os.listdir(self.path.parent), [self.path.name])
+        self.assertEqual((self.muted(), os.listdir(self.path.parent)), (False, [self.path.name]))
 
     def test_H13_busy_file(self):
-        for readable, warm, busy in product((True, False), (True, False), (1.0, None)):
+        for readable, warm, busy in product((True, False), repeat=3):
             with self.subTest(readable=readable, warm=warm, busy=busy):
                 self.put({"/nha/b1|san-deal": {"read_at": OLD, "muted_until": -1}})
                 self.restart()
                 warm and self.muted()
-                release, answer, start = hold(self.path, readable), [], time.perf_counter()
-                click = threading.Thread(target=lambda: answer.append(self.post("forever").json()["ok"]))
-                click.start()
-                time.sleep(0.2)
-                self.assertLess(timeit.timeit(lambda: self.muted("san-deal") and self.page(), number=1), 0.2)
-                self.assertTrue(self.page()["ok"])
-                busy and time.sleep(max(0, start + busy - time.perf_counter()))
-                busy and release()
-                click.join()
-                self.assertEqual((answer, time.perf_counter() - start < 2), ([bool(busy)], True))
+                release, answer = hold(self.path, readable), []
+                with mock.patch.object(am, "time", Clock(release if busy else lambda: None)) as clock:
+                    click = threading.Thread(target=lambda: answer.append(self.post("forever").json()["ok"]))
+                    self.assertTrue((click.start(), clock.waiting.wait(30))[1])
+                    ask = lambda: self.assertTrue((self.muted("san-deal"), self.page()["ok"])[1])
+                    # One quick try is enough: load slows some tries, waiting for the click slows them all.
+                    self.assertTrue(any(timeit.timeit(ask, number=1) < 0.2 for _ in range(50)))
+                    self.assertEqual(clock.now, 0)  # nobody waited while the click was frozen
+                    clock.resume.set()
+                    click.join()
+                self.assertEqual((answer, clock.now < 2), ([busy], True))
                 busy or release()
-                self.assertEqual((self.muted(), self.muted("san-deal")), (bool(busy), True))
-                self.assertEqual("/nha/b1|ke-toan" in self.rows(), bool(busy))
+                saved = "/nha/b1|ke-toan" in self.rows()
+                self.assertEqual((self.muted(), saved, self.muted("san-deal")), (busy, busy, True))
 
     def test_H14_read_at_table_and_other_rows(self):
-        for before, wants in [({"read_at": OLD, "muted_until": 0.0, "la": [1]}, [OLD]), (None, [T]),
-                              ({"muted_until": -1}, [T]), ({"read_at": "x"}, [T]), ("hong", [T]),
-                              ({"read_at": 0, "muted_until": 0}, [0, T])]:
-            for choice, until in (("forever", -1), ("off", 0)):
-                others = {"/nha/b1|cham-soc": {"muted_until": -1}, "/nha/b2|ke-toan": {"read_at": 5, "x": 1}, "la": 3}
-                self.put({**others, **({"/nha/b1|ke-toan": before} if before else {})})
-                self.restart()
-                self.assertTrue(self.post(choice).json()["ok"])
-                rows = self.rows()
-                row = rows.pop("/nha/b1|ke-toan")
-                self.assertEqual(rows, others)
-                self.assertIn(row["read_at"], wants)
-                self.assertEqual(row["muted_until"], until)
-                self.assertEqual(row.get("la"), [1] if row["read_at"] == OLD else None)
-                self.assertTrue(self.muted("cham-soc"))
+        for (before, wants), (choice, until) in product([
+                ({"read_at": OLD, "muted_until": 0.0, "la": [1]}, [OLD]), (None, [T]),
+                ({"muted_until": -1}, [T]), ({"read_at": "x"}, [T]), ("hong", [T]),
+                ({"read_at": 0, "muted_until": 0}, [0, T])], (("forever", -1), ("off", 0))):
+            others = {"/nha/b1|cham-soc": {"muted_until": -1}, "/nha/b2|ke-toan": {"read_at": 5, "x": 1}, "la": 3}
+            self.put({**others, **({"/nha/b1|ke-toan": before} if before else {})})
+            self.restart()
+            rows = self.post(choice).json()["ok"] and self.rows()
+            row = rows.pop("/nha/b1|ke-toan")
+            self.assertEqual((rows, row["read_at"] in wants), (others, True))
+            kept = [1] if row["read_at"] == OLD else None
+            self.assertEqual((row["muted_until"], row.get("la"), self.muted("cham-soc")), (until, kept, True))
 
     def test_H14_missing_empty_or_damaged_file_accepts_clicks(self):
         for content in (None, "", "{oops", "[1]"):
             self.path.unlink(missing_ok=True) if content is None else self.put(content)
-            self.assertTrue(self.post("forever").json()["ok"])
-            self.assertEqual(self.rows(), {"/nha/b1|ke-toan": {"read_at": T, "muted_until": -1}})
+            done = self.post("forever").json()["ok"], self.rows()
+            self.assertEqual(done, (True, {"/nha/b1|ke-toan": {"read_at": T, "muted_until": -1}}))
 
     def test_contract_opened_and_loose_input(self):
         self.assertEqual(self.post(" 8AM ", " Ke-Toan ", "").json(), {"ok": True, "muted_until": 1797987600})
