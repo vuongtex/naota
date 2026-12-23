@@ -35,5 +35,16 @@ for said, typed, same in (
     zalo.ghi_da_gui('n1', 'u1', said)
     check(f'personal Zalo: "{typed[:20]}" after "{said[:20]}"', zalo._la_tieng_vong('n1', 'u1', typed) is same)
 
+# ---- the same after Naota wrote with a Zalo tool
+import zalo_sent_ledger as ledger  # noqa: E402
+
+for said, typed, same in (
+    ('ok', 'ok em gửi rồi nhé', False),
+    ('dạ em gửi anh rồi ạ', 'dạ', False),
+    ('ok', 'ok', True),
+    (long_text, long_text[:85], True),
+):
+    check(f'Zalo tool: "{typed[:20]}" after "{said[:20]}"', ledger._text_matches(said, typed) is same)
+
 print('\n' + ('FAILED: ' + ', '.join(failed) if failed else 'All checks passed.'))
 sys.exit(1 if failed else 0)

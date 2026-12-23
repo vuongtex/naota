@@ -263,11 +263,12 @@ async def sending(account: str, tool: str, args, call: Callable[..., Awaitable])
 
 
 def _text_matches(sent: str, echo: str) -> bool:
+    """A short text must come back whole: the owner typing "ok em gửi rồi" is not the echo of "ok"."""
     head = _PREFIX_CHARS
+    both_long = min(len(sent), len(echo)) >= head
     return bool(sent and echo) and (
         sent == echo
-        or echo.startswith(sent[:head])
-        or sent.startswith(echo[:head])
+        or (both_long and sent[:head] == echo[:head])
         or (len(sent) >= MIN_INSIDE and sent in echo)
     )
 
