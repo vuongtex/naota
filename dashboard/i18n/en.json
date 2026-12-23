@@ -2123,6 +2123,7 @@
   "app.cl_notes": "{n} notes",
   "app.cl_share": "{p}% of vault",
   "app.graph_stats": "{n} nodes · {l} links",
+  "app.graph_stats_partial": "{n}/{total} nodes · {l}/{links} links (only the best-connected notes are drawn)",
   "app.vault_ok_missing": "The brain works, but it lacks: {miss}.",
   "app.vault_bad": "This brain is missing parts Naota needs: {miss}.",
   "app.creating": "Making it...",

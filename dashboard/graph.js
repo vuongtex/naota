@@ -468,6 +468,8 @@ class NaotaGraph {
 			__naotaCatMap: graphColorMap(this._catMap),
 		});
 		const links = (data.edges || []).map((edge) => ({ source: edge.source, target: edge.target }));
+		// A brain larger than the draw limit is drawn in part (stats.left_out notes are not on it).
+		this._partial = Number((data.stats || {}).left_out || 0) > 0;
 
 		const saved = graphLayoutLoad(query);
 		const start = graphLayoutPlace(saved, nodes, links); // '', 'settle' or 'still'
@@ -1126,6 +1128,10 @@ class NaotaGraph {
 		const targets = linkTargets || [];
 		const findNode = (id) => data.nodes.find((other) => other.id === id);
 		let entry = findNode(node.id);
+		// On a partial picture an edited note the draw limit left out stays out until the next
+		// load: joining now would count it twice (it is already in the brain's total). A note
+		// that is really new still appears at once.
+		if (!entry && this._partial && !isNew) return { created: false, skipped: true };
 		if (entry) {
 			entry.label = node.label;
 			entry.path = node.path;

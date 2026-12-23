@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.179.0] - 2026-12-24
+### Fixed
+- **A brain with more than 2,000 notes now shows its real numbers.** The graph used to read only the first 2,000 notes in folder order, losing the rest with their links, and the brain picker said "2000+". NAOTA now reads them all (up to 50,000) and the picker shows the real count.
+- **The graph draws the best-connected notes**, whatever folder they are in, so it stays smooth on a slow machine. The line above the graph says how many are drawn out of the total, for example "2000/5400 nodes".
+- A note you just wrote still appears at once and adds to the total. An older note left off the picture does not join it when edited, so nothing is counted twice.
+
 ## [1.177.0] - 2026-12-23
 ### Added
 - **Undo now works with Claude Code, Codex, Grok and Antigravity too**, in chats with a pinned folder. A reply may take up to 5 seconds longer. If the folder is too large, NAOTA says it cannot undo.
