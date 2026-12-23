@@ -263,7 +263,8 @@ check(
   'computer-width rail: short label, star-sized, icon only when folded',
   /nutsao-cai-short">' \+\s*tr\(['"]instl\.rail_short['"]\)/.test(nudge) &&
     codeUsesKey('instl.rail_short') &&
-    keySays('instl.rail_short', 'Cài lên máy') &&
+    keySays('instl.rail_short', 'Cài app') &&
+    VI['instl.rail_short'].length < VI['instl.rail'].length &&
     css.includes('.cot-chan .nutsao-cai .nutsao-cai-short { display: none; }') &&
     desktopRailRules.every((rule) => rule.test(desktopRailBlock)),
 );

@@ -146,7 +146,9 @@ check(
 check('xoá bot có hỏi lại', /confirm\(/.test(CB));
 check(
   'xoá nói rõ brain và Agent KHÔNG bị xoá',
-  noi('cb.xn_xoa_giu', 'KHÔNG bị xoá') && tu('cb.xn_xoa_giu', 'Bộ não và Agent'),
+  CB.includes('cb.xn_xoa_giu') &&
+    /(Agent[^.]*bộ não|bộ não[^.]*Agent)[^.]*KHÔNG (mất|bị xoá)/i.test(VI['cb.xn_xoa_giu']) &&
+    /(brain and Agent|Agent and brain) are NOT deleted/i.test(EN['cb.xn_xoa_giu']),
 );
 check(
   'form nói rõ bot tạo ra ở trạng thái tắt',
@@ -159,7 +161,8 @@ check(
 // A bot reads the documents listed on its Agent, not the whole brain; the form says so.
 check(
   'form nói rõ bot đọc tài liệu nào',
-  noi('cb2.s_ai_hint', 'chỉ đọc tài liệu ghim ở mục Tài liệu của Agent'),
+  CB.includes('cb2.s_ai_hint') &&
+    /Agent\. Bot chỉ đọc (file|tài liệu) ghim ở mục Tài liệu/.test(VI['cb2.s_ai_hint']),
 );
 // The "what does the bot answer from" choice is gone. Every bot answers from its Agent and the
 // brain's documents, so the form shows no choice and always sends "agent".
@@ -177,7 +180,9 @@ check(
 );
 check(
   'trang nói rõ bot không ghi, không có lệnh quản trị',
-  noi('cb.intro_5', 'không có lệnh quản trị') && tu('cb.intro_5', 'không ghi'),
+  CB.includes('cb.intro_5') &&
+    /ghi file[^.]*lệnh quản trị[^.]*đều bị khoá/i.test(VI['cb.intro_5']) &&
+    /writing[^.]*admin commands are blocked/i.test(EN['cb.intro_5']),
 );
 
 // ---- 5b. Permission level: it may be raised, but what is handed over must be VISIBLE ----
@@ -208,8 +213,13 @@ check(
 check('mức toàn quyền còn hỏi lại một lần nữa', /level === 'full' &&\s*\n?\s*!confirm\(/.test(CB));
 check(
   'cảnh báo nói thẳng người điều khiển là người nhắn cho bot',
-  noi('cb.intro_6', 'người điều khiển bot là người nhắn cho nó') ||
-    noi('cb.mq_full', 'Người điều khiển là người nhắn cho nó'),
+  // Cả phần giới thiệu lẫn chú thích mức Toàn quyền đều phải nói, không chỉ một trong hai.
+  ['cb.intro_6', 'cb.mq_full'].every(
+    (k) =>
+      CB.includes(k) &&
+      /ai nhắn cho bot (cũng|là) ra lệnh được cho (nó|bot)/i.test(VI[k]) &&
+      /anyone who messages (the bot|it) can (give it orders|command it)/i.test(EN[k]),
+  ),
 );
 // CANARY - chữ trên trang phải tả theo LOẠI THAO TÁC, không kể tên việc của một ngành.
 // Bản đầu viết "tạo đơn, tiêu tiền quảng cáo, đăng bài": người dùng Naota để quản lý dự án hay
@@ -257,7 +267,9 @@ check(
 // một rào không tồn tại (câu cũ "giữ nguyên ở MỌI mức" thành lời hứa thừa từ khi đó).
 check(
   'trang nói rõ hai rào giữ nguyên dưới mức Toàn quyền',
-  noi('cb.intro_7', 'không thấy bộ não khác và không chạy được lệnh máy'),
+  CB.includes('cb.intro_7') &&
+    /Chỉ mức Toàn quyền mới cho bot xem bộ não khác và chạy lệnh máy/.test(VI['cb.intro_7']) &&
+    /Only Full power lets the bot see other brains and run commands/.test(EN['cb.intro_7']),
 );
 check('và nói thẳng Toàn quyền chạy như kênh admin', noi('cb.intro_7', 'kênh admin'));
 
@@ -355,9 +367,14 @@ check(
 check('từng lượt hiện NGUỒN bot đã dùng', /turn\.nguon/.test(CB));
 check(
   'lượt không tìm ra tài liệu bị đánh dấu',
-  noi('cb.khong_tai_lieu', 'không tìm thấy tài liệu'),
+  CB.includes('cb.khong_tai_lieu') &&
+    /không (có|tìm thấy) tài liệu/.test(VI['cb.khong_tai_lieu']),
 );
-check('chưa có lượt nào thì dạy bước tiếp theo', noi('cb.chua_luot_goi_y', 'Nhắn thử cho bot'));
+check(
+  'chưa có lượt nào thì dạy bước tiếp theo',
+  CB.includes('cb.chua_luot_goi_y') &&
+    /(gửi|nhắn)[^.]*bot[^.]*thử|nhắn thử cho bot/i.test(VI['cb.chua_luot_goi_y']),
+);
 check('CSS của nhật ký đã có', /\.bot-the2/.test(CSS) && /\.bot-turn/.test(CSS));
 
 // ---- 6c. Cards REFRESH themselves when a bot changes state with nobody clicking ----
@@ -546,7 +563,7 @@ check(
 }
 check(
   'form hỏi KÊNH NGAY Ở ĐẦU, trước cả tên bot',
-  tu('cb.lb_tai_khoan', 'kênh') &&
+  /kênh/i.test(VI['cb.lb_tai_khoan']) &&
     CB.indexOf("window.t('cb.lb_tai_khoan')") > -1 &&
     CB.indexOf('formStepOneHtml(bot, preTicked) +') > -1 &&
     CB.indexOf('formStepOneHtml(bot, preTicked) +') <
@@ -587,7 +604,10 @@ check(
   /const groupsPossible = form\.groupsPossible\(\)/.test(CB) &&
     /groups: groupsPossible \? chatPicker\.pickedIds\('group'\)\.join\('\\n'\) : ''/.test(CB),
 );
-check('thẻ bot nói thẳng khi chưa có kênh nào', noi('cb.chua_token', 'chưa có kênh'));
+check(
+  'thẻ bot nói thẳng khi chưa có kênh nào',
+  CB.includes('cb.chua_token') && /chưa có kênh|cần gắn kênh trước/.test(VI['cb.chua_token']),
+);
 check(
   'mở form từ tab Tài khoản bot với tài khoản tích sẵn',
   /naota:chatbot-new/.test(CB) &&
@@ -706,7 +726,7 @@ check(
     /audienceCard\('nhom'/.test(CB) &&
     /audienceCard\('chon'/.test(CB) &&
     /name="cbAud"/.test(CB) &&
-    tu('cb2.aud_all_t', 'Mọi cuộc chat') &&
+    /^Mọi (cuộc )?chat/.test(VI['cb2.aud_all_t']) &&
     tu('cb2.aud_chon_t', 'Chỉ người và nhóm') &&
     !!VI['cb2.aud_auto_t'] &&
     !!EN['cb2.aud_auto_t'],
@@ -767,7 +787,9 @@ check(
   "chọn 'mọi cuộc chat' phải tick xác nhận rủi ro (server cũng chặn lần nữa)",
   /id="cbAckAud"/.test(CB) &&
     /cb2\.can_ack_aud/.test(CB) &&
-    tu('cb2.aud_all_ack', 'bạn bè và người nhà'),
+    /ai nhắn vào kênh cũng được bot đáp/.test(VI['cb2.aud_all_ack']) &&
+    /người nhà và bạn bè/.test(VI['cb2.aud_all_ack']) &&
+    /family and friends/.test(EN['cb2.aud_all_ack']),
 );
 check(
   'ô chọn người/nhóm lấy danh sách từ Hộp thư qua /chatbots/chats, không bắt dán id',

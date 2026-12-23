@@ -16,6 +16,7 @@ no longer lists every route; the docstring of `moi_route` explains why.
 
 import atexit
 import contextlib
+import json
 import os
 import os as _os
 import shutil
@@ -39,6 +40,17 @@ def _front_of_path(folder: Path) -> None:
 
 
 _front_of_path(SERVER)
+
+
+def ui_label(key: str, lang: str = 'vi') -> str:
+    """The text the screen shows for `key`. Tests that check whether a message names the right
+    page or button read the name here, so renaming it on screen turns a stale message red."""
+    strings = json.loads((DASHBOARD / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
+    text = strings[key]
+    if not text.strip():
+        raise AssertionError(f'{lang}.json has an empty {key}')
+    return text
+
 
 # Switches every test process runs with. No test may let the server build a real judge, review
 # or team engine: a single group message can trigger several model calls in the background, so a

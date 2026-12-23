@@ -95,7 +95,7 @@ for (const [label, epoch, expected] of whenCases) {
   });
   check(
     'too_far: names the date of the reset',
-    /08\/09/.test(distant.text) && /quá xa/.test(distant.text),
+    /08\/09/.test(distant.text) && /xa quá nên không hẹn/.test(distant.text),
   );
 }
 
@@ -118,7 +118,7 @@ for (const [label, epoch, expected] of whenCases) {
   const stopped = describeAt({ state: 'cancelled', reason: 'stopped' });
   check(
     'cancelled by Stop: says the turn was stopped',
-    /bị dừng/.test(stopped.text) && !/tin mới/.test(stopped.text) && !stopped.showNow,
+    /lượt đã (bị )?dừng/i.test(stopped.text) && !/tin mới/.test(stopped.text) && !stopped.showNow,
   );
   const pending = describeAt({ state: 'pending', resume_at: NOW + 600 });
   check(

@@ -21,7 +21,7 @@ Two separate faults, both in the DESIGN rather than in one broken line:
    CLAUDE.md says only a person may set.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio, os, tempfile
 from pathlib import Path
 
@@ -257,7 +257,7 @@ check(
 check(
     "lý do chặn nói rõ VIỆC PHẢI LÀM chứ không nói 'mode=full'",
     'mode=full' not in tasks_mod.LY_DO_CAN_QUYEN
-    and 'Cho phép chạy thật' in tasks_mod.LY_DO_CAN_QUYEN,
+    and f'Bấm "{ui_label("nv.a.grant")}"' in tasks_mod.LY_DO_CAN_QUYEN,
     tasks_mod.LY_DO_CAN_QUYEN,
 )
 check(

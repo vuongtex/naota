@@ -15,7 +15,7 @@ Also: naota_ui rejects unknown pages and `..` paths BEFORE asking the dashboard,
 ui_result branch.
 """
 
-from _paths import ROOT, main_family_source  # noqa: E402,F401
+from _paths import ROOT, main_family_source, ui_label  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -63,11 +63,11 @@ async def bridge_checks():
     async def acking_tab(event):
         frames.append(event)
         if event.get('type') == 'ui_action':
-            ui_bridge.resolve(event['id'], True, 'trang Việc')
+            ui_bridge.resolve(event['id'], True, 'trang Việc cần làm')
 
     runtime.add_client('c1', acking_tab)
     answer = await ui_bridge.request('open_page', 'kanban', session_id='abc')
-    expect('có tab: ok', answer['ok'] is True and answer['detail'] == 'trang Việc')
+    expect('có tab: ok', answer['ok'] is True and answer['detail'] == 'trang Việc cần làm')
     frame = frames[-1]
     expect('frame type ui_action', frame.get('type') == 'ui_action')
     expect(
@@ -134,6 +134,14 @@ def plugin_target_checks(plugin):
     ]
     for words, page in spoken_pages:
         expect(f"resolve_page: '{words}' -> {page}", plugin.resolve_page(words) == page)
+    # The names the sidebar shows today, read from the dictionaries so a rename cannot slip by.
+    for page in ('tasks', 'files', 'models', 'mcp', 'channels', 'learn', 'packs', 'plugins', 'logins', 'usage'):
+        for lang in ('vi', 'en'):
+            label = ui_label(f'page.{page}.label', lang)
+            expect(f"resolve_page: '{label}' -> {page}", plugin.resolve_page(label) == page)
+    for lang in ('vi', 'en'):
+        label = ui_label('nav.group.nang_luc', lang)
+        expect(f"resolve_group: '{label}' -> nang_luc", plugin.resolve_group(label) == 'nang_luc')
     expect(
         "resolve_group: 'mở mục Năng lực' -> nang_luc",
         plugin.resolve_group('mở mục Năng lực') == 'nang_luc',

@@ -267,7 +267,8 @@ function checkLabelsAndRows() {
   for (const key of DRAWER_KEYS) check(`nhãn ${key} có ở cả vi và en`, !!VI[key] && !!EN[key]);
   check(
     'chú thích ghim nói rõ chỉ áp cho RIÊNG cuộc này',
-    /RIÊNG cuộc này/.test(VI['cts.pin_note'] || ''),
+    /chỉ (có tác dụng|áp dụng|dùng) (trong|cho) (riêng )?cuộc này/i.test(VI['cts.pin_note'] || '') &&
+      /in this chat (alone|only)/i.test(EN['cts.pin_note'] || ''),
   );
   const emptyText = VI['cts.files_empty'] || '';
   check(

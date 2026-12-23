@@ -15,7 +15,7 @@ covered up. This file guards four layers:
   4. A mic message that does not take the fast lane is logged exactly ONCE per configuration.
 """
 
-from _paths import ROOT, main_family_source  # noqa: E402,F401
+from _paths import ROOT, main_family_source, ui_label  # noqa: E402,F401
 import io
 import json
 import os
@@ -80,7 +80,8 @@ def error_memory_and_notice():
     check('câu báo nói lượt này đi bộ não chính', 'bộ não chính' in notice)
     # The Voice card no longer has a voice-brain picker (it is chosen automatically), so the
     # place to fix things is the Models page.
-    check('câu báo chỉ chỗ sửa (trang Models)', 'trang Models' in notice)
+    models_page = f"trang {ui_label('page.models.label')}"
+    check('câu báo chỉ chỗ sửa (trang Chọn Models)', models_page in notice)
     check('câu báo không có gạch dài', not has_long_dash(notice))
     check(
         'lỗi rỗng vẫn ra câu đọc được',
@@ -93,8 +94,10 @@ def error_memory_and_notice():
     )
     notice = voice_brain.cau_roi_ve_bo_nao_chinh('antigravity', bad_model)
     check(
-        'lỗi tên model: chỉ ô Model ở thẻ Giọng nói, không bảo vào trang Models',
-        'Chọn lại model ở Cài đặt, Giọng nói, Nâng cao.' in notice and 'trang Models' not in notice,
+        'lỗi tên model: chỉ ô Model ở thẻ Giọng nói, không bảo vào trang Chọn Models',
+        'Chọn lại model ở Cài đặt, Giọng nói, Nâng cao.' in notice
+        and models_page not in notice
+        and 'trang Models' not in notice,
     )
 
 

@@ -309,8 +309,8 @@ check(
   'the private chat view says plainly that nothing was sent privately, by the owner or the A.I.',
   /t\('ht\.priv_none', \{ name: personName \}\)/.test(pvh) &&
     /t\('ht\.priv_none_d'\)/.test(pvh) &&
-    /cả từ bạn lẫn A\.I\./.test(vi['ht.priv_none_d'] || '') &&
-    /the A\.I\./.test(en['ht.priv_none_d'] || ''),
+    /Bạn và A\.I\. chưa nhắn riêng/.test(vi['ht.priv_none_d'] || '') &&
+    /No private messages\b.*from you or the A\.I\./.test(en['ht.priv_none_d'] || ''),
 );
 check(
   'it names the person, the network and the comment it answers, with the (i) on how private messages work',

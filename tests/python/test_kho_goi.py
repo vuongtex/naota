@@ -359,7 +359,7 @@ def grid_basics():
     check(
         'kho hỏng KHÔNG làm hỏng phần gói đã cài',
         "tw('store.catalog_failed_hint')" in PACKS_JS
-        and 'Bạn vẫn cài được gói từ tệp' in VI_STRINGS.get('store.catalog_failed_hint', ''),
+        and 'Bạn vẫn cài được gói từ file .zip' in VI_STRINGS.get('store.catalog_failed_hint', ''),
     )
 
 

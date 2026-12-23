@@ -303,7 +303,11 @@ check(
 off_replies = [
     m.get('content') or '' for m in sessions.get_messages(off_sid) if m['role'] == 'assistant'
 ]
-goal_replies = [text for text in off_replies if 'naota_goal' in text or 'Cộng hưởng' in text]
+goal_replies = [
+    text
+    for text in off_replies
+    if 'naota_goal' in text or 'Auto của trợ lý này' in text or 'bật Auto' in text
+]
 check(
     '1 phiên trợ lý TẮT: nếu model vẫn tìm và gọi naota_goal (danh sách tool của hub chỉ là gợi ý) thì '
     'tool trả ERROR agent_off, không ghi gì',

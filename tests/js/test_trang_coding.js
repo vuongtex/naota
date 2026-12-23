@@ -224,12 +224,12 @@ check(
 check(
   'ba chế độ đọc là Plan / Tự động / Toàn quyền',
   // Chữ lấy theo khoá trong i18n: mỗi ngôn ngữ có đủ ba tên, ba tên khác nhau, và chế độ
-  // suggest vẫn gọi đúng là lập kế hoạch (vi "kế hoạch", en "Plan").
+  // suggest vẫn gọi đúng là lập kế hoạch ("Kế hoạch" hoặc "Plan").
   [VI, EN].every((L) => {
     const names = ['suggest', 'auto', 'full'].map((m) => L['coding.mode_' + m]);
     return names.every((n) => typeof n === 'string' && n.trim()) && new Set(names).size === 3;
   }) &&
-    /kế hoạch/i.test(VI['coding.mode_suggest']) &&
+    /kế hoạch|\bPlan\b/i.test(VI['coding.mode_suggest']) &&
     /\bPlan\b/.test(EN['coding.mode_suggest']),
 );
 check(
@@ -295,7 +295,12 @@ check('dải chip nhét vào chính #modelBar đã mượn', /getElementById\(['
 
 // ---- 6. Hành động phá huỷ phải hỏi lại, và nói rõ cái gì mất ----
 check('rollback hỏi lại', /confirm\(t\(['"]coding\.ckpt_confirm['"]/.test(CD));
-check('câu hỏi rollback nói rõ không hoàn tác', tu('coding.ckpt_confirm', 'không hoàn tác'));
+check(
+  'câu hỏi rollback nói rõ không hoàn tác',
+  /bỏ hẳn phần đã sửa/i.test(VI['coding.ckpt_confirm']) &&
+    /không (lấy lại|hoàn tác) được/i.test(VI['coding.ckpt_confirm']) &&
+    /can't be undone/i.test(EN['coding.ckpt_confirm']),
+);
 // Phép kiểm cũ đòi `var(--warn)`, nhưng bảng màu không hề có token nào tên như vậy. Trình duyệt
 // bỏ qua cả dòng khai báo, thế là chip Toàn quyền lâu nay trông như mọi chip khác, trong khi test
 // vẫn xanh vì chỉ đọc mã chứ không xem token có tồn tại. Giờ phải có màu chữ và màu nền của riêng

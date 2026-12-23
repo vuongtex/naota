@@ -328,16 +328,16 @@ console_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8')
 # Dashboard text lives in the i18n dictionaries and console.js only uses keys. Check BOTH sides:
 # the `pack` branch of the source table calls the right key, AND vi.json gives that key its label.
 vi_labels = json.loads((DASHBOARD / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
-# Since 2026-11-20 the Plugins page is a single list; a store plugin gets a "Naota Store" tag
-# instead of its own group heading.
+# Since 2026-11-20 the Plugins page is a single list; a store plugin gets a tag naming
+# the store page instead of its own group heading.
 tag_markup = (
     'return `<span class="pl-tag pack">${esc(tt("cs.pl_tag_pack"))}',
     'return `<span class="pl-tag pack">${esc(tt(\'cs.pl_tag_pack\'))}',
 )
 check(
-    "a pack's plugin card carries the 'Naota Store' tag",
+    "a pack's plugin card carries a tag with the store page's name",
     any(markup in console_js for markup in tag_markup)
-    and vi_labels.get('cs.pl_tag_pack', '') == 'Naota Store',
+    and vi_labels.get('cs.pl_tag_pack', '') == vi_labels['page.packs.label'] == 'Chợ ứng dụng',
 )
 check(
     'pack plugins are managed only from the store page, never switched one by one',

@@ -68,7 +68,7 @@ for (const k of [
 check(
   'câu hỏi lại nói rõ bot không trả lời và không tính chưa đọc',
   /Bot không trả lời/.test(VI['ht.xn_nhap_cu']) &&
-    /không tính là chưa đọc/.test(VI['ht.xn_nhap_cu']),
+    /không (bị )?tính là chưa đọc/.test(VI['ht.xn_nhap_cu']),
 );
 check(
   'không em dash trong chữ mới',

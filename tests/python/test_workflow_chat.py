@@ -3,7 +3,7 @@
 python tests/run.py workflow_chat
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio, sys
 
 import workflow_chat as wc  # noqa: E402
@@ -66,7 +66,7 @@ expect(
     'the error message without a known step',
     wc.tin_loi(None, '', 'hỏng') == 'Quy trình dừng vì lỗi: hỏng',
 )
-APPROVE_HINT = 'Bấm Duyệt ở cột phải để chạy tiếp.'
+APPROVE_HINT = f"Bấm {ui_label('studio.approve')} ở cột phải để chạy tiếp."
 expect(
     'the waiting-for-approval message carries the question',
     wc.tin_cho_duyet('dang', 'đăng bài?')

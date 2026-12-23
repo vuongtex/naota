@@ -32,7 +32,7 @@ import os
 import re
 import tempfile
 
-from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source  # noqa: E402,F401
+from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source, ui_label  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bgstatus-test-'))
 
@@ -197,8 +197,9 @@ check(
 note = bg.promise_note('off')
 check('the correction says plainly there is NO background work', 'KHÔNG đặt việc nền nào' in note)
 check(
-    'the correction also names orchestration being off', 'trang Nhiệm vụ' in note
-)  # the Tasks page
+    'the correction also names orchestration being off',
+    'AI tự vận hành' in note and f"trang {ui_label('page.tasks.label')}" in note,
+)
 check('the correction has no em dash (CLAUDE.md rule)', '\u2014' not in note)
 check(
     'with orchestration auto, promise_note does not blame orchestration',

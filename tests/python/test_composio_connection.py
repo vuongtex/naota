@@ -19,7 +19,7 @@ COMPOSIO_401_BODY = {
     ),
 }
 REJECTION = 'HTTP 401: ' + json.dumps(COMPOSIO_401_BODY, separators=(',', ':'))
-RECONNECT_HINT = 'Kết nối hoặc Kết nối lại'
+RECONNECT_HINT = f"{_paths.ui_label('models.connect')} hoặc {_paths.ui_label('cs.cn_reconnect')}"
 KEY_PAGE = 'Connect my agent'
 
 

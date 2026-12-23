@@ -164,7 +164,7 @@ def console_has(*snippets):
 
 
 check(
-    'trang Tệp tin tự soi khi vào (không bắt người dùng đi tìm nút)',
+    'trang Tài liệu tự soi khi vào (không bắt người dùng đi tìm nút)',
     console_has('async function soiMdHong()', 'soiMdHong();'),
 )
 check(
@@ -182,8 +182,8 @@ check('chữa xong thì nạp lại danh sách file', console_has('if (fixedCoun
 vietnamese = json.loads((DASHBOARD / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check(
     'báo cả số file chữa hỏng chứ không nuốt đi',
-    console_has('data.loi || []', 'cs.fm_fix_done_c')
-    and 'không ghi được' in vietnamese.get('cs.fm_fix_done_c', ''),
+    console_has('data.loi || []', '<b>${failedCount} file</b>', 'cs.fm_fix_done_c')
+    and 'bị lỗi khi lưu' in vietnamese.get('cs.fm_fix_done_c', ''),
 )
 
 print()

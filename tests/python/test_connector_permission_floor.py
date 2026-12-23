@@ -10,7 +10,7 @@
   6. The hub enforces it end to end, and bookkeeping still knows a harmless read.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER, ui_label  # noqa: F401
 import asyncio, json, os, tempfile  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-floor-')
@@ -183,15 +183,17 @@ check('... in English either', 'no direct send tool' not in english)
 # --- 5. where to raise the level ---
 _ok, why = mc.allowed(mc.get('gmail'), 'safe', 'full', 'send_message', {})
 check('refused at Drafts', not _ok, why)
+PAGE, EDIT = ui_label('page.mcp.label'), ui_label('cs.cn_menu_perm')
+DRAFTS, FULL = ui_label('cs.cn_perm_safe'), ui_label('cs.cn_perm_full')
 check('the refusal names the page, the button and the level',
-      all(word in why for word in ('Kết nối dữ liệu', 'Sửa quyền', 'Được làm hết')), why)  # fmt: skip
+      all(word in why for word in (f'trang {PAGE}', f"'{EDIT}'", f"'{FULL}'")), why)  # fmt: skip
 _ok, why = mc.allowed(None, 'readonly', 'full', 'get_events', {})
-check('an undeclared tool asks for Drafts, not more', not _ok and 'Viết nháp' in why and 'Được làm hết' not in why, why)
+check('an undeclared tool asks for Drafts, not more', not _ok and f"'{DRAFTS}'" in why and FULL not in why, why)
 _ok, why = mc.allowed(mc.get('gmail'), 'full', 'auto', 'send_message', {})
-check('a limited job is told to look at the job', not _ok and 'việc nền' in why and 'Sửa quyền' not in why, why)
+check('a limited job is told to look at the job', not _ok and 'việc nền' in why and EDIT not in why, why)
 
 _ok, why = mc.allowed(None, 'readonly', 'suggest', 'get_events', {})
-check('both the connection and the job are named at once', 'Sửa quyền' in why and 'bot đang chạy' in why, why)
+check('both the connection and the job are named at once', EDIT in why and 'bot đang chạy' in why, why)
 
 # --- 6. through the hub ---
 sent = []

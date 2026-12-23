@@ -208,11 +208,11 @@ def ui_says(key, phrase):
 
 check(
     'giao diện đồng bộ nói rõ chỉ lưu thông tin, không lưu media',
-    ui_says('cs.bk_media_head', 'chỉ đồng bộ chữ (ghi chú, tài liệu), không đồng bộ ảnh và video'),
+    ui_says('cs.bk_media_head', 'ảnh và video ở lại máy, chỉ ghi chú, tài liệu được gửi'),
 )
 check(
     'giao diện nói media vẫn còn trên máy, không bị xoá',
-    ui_says('cs.bk_media_c', 'vẫn nằm nguyên trên máy'),
+    ui_says('cs.bk_media_c', 'vẫn ở trên máy và mở bình thường'),
 )
 check('giao diện chỉ chỗ khác để sao lưu media', ui_says('cs.bk_media_i', 'Drive'))
 check(

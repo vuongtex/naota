@@ -55,11 +55,11 @@ function checkNoJargon() {
 function checkTellsWhatToDo() {
   check(
     'nói rõ là chưa kết nối Model AI',
-    keyCarries(bannerFn, 'cs.eng_nomodel', 'Chưa kết nối Model AI'),
+    keyCarries(bannerFn, 'cs.eng_nomodel', 'Chưa có AI'),
   );
   check(
     'mời người dùng bấm vào',
-    keyCarries(bannerFn, 'cs.eng_nomodel', 'bấm để kết nối'),
+    quotedIn(bannerFn, 'cs.eng_nomodel') && /bấm (để )?(kết )?nối/i.test(viDict['cs.eng_nomodel'] || ''),
   );
 }
 
@@ -82,7 +82,8 @@ function checkTooltip() {
   check('chi tiết kỹ thuật còn trong tooltip', has(bannerFn, bannerVar + '.title'));
   check(
     'tooltip chỉ sang trang Models',
-    keyCarries(bannerFn, 'cs.eng_gotomodels', 'trang Chọn Models'),
+    quotedIn(bannerFn, 'cs.eng_gotomodels') &&
+      /(vào|sang|trang) Chọn Models/i.test(viDict['cs.eng_gotomodels'] || ''),
   );
 }
 
@@ -146,7 +147,9 @@ async function checkRedrawAfterDictionary() {
   const html = page.banner.innerHTML;
   check(
     'từ điển tới thì dải báo vẽ lại bằng câu thật',
-    has(html, 'Chưa kết nối Model AI') && !has(html, 'cs.eng_nomodel'),
+    !!viDict['cs.eng_nomodel'] &&
+      has(html, viDict['cs.eng_nomodel']) &&
+      !has(html, 'cs.eng_nomodel'),
     html,
   );
   const tip = page.banner.title;

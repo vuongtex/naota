@@ -1,4 +1,4 @@
-"""The "Bàn với Agent" panel: from the Conversations page the owner talks over one customer chat
+"""The "Hỏi Agent" panel: from the Conversations page the owner talks over one customer chat
 with the agent that speaks for that chat's bot.
 
 Run it with `python tests/run.py inbox_agent_chat`. Nothing touches the network: only the engine
@@ -297,7 +297,7 @@ check(
 )
 check(
     'the agent prompt knows it is the inbox panel',
-    'Bàn với Agent' in main._agent_chat_prompt(BRAIN_ROOT, 'sale-ha-loc', 'inbox', session_id),
+    f'"{_paths.ui_label("ib.ag_tab")}" panel' in main._agent_chat_prompt(BRAIN_ROOT, 'sale-ha-loc', 'inbox', session_id),
 )
 
 shown = load_panel().get('messages') or []

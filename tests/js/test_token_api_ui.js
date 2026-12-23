@@ -82,7 +82,7 @@ check(
 );
 check(
   'CANARY: nói thẳng là rời trang thì không xem lại được',
-  createBlock.includes('cs.ac_tk_new_hd') && /không xem lại được/.test(viText('cs.ac_tk_new_hd')),
+  createBlock.includes('cs.ac_tk_new_hd') && /rời trang là (hết xem|không xem lại) được/i.test(viText('cs.ac_tk_new_hd')),
 );
 check('có nút sao chép, vì token dài gõ tay dễ sai', /id="tkCopy"/.test(createBlock));
 check('chỉ luôn cách dán vào máy bên kia', /naota login /.test(createBlock));
@@ -138,7 +138,8 @@ check('thu hồi xong thì vẽ lại danh sách', /renderTokens\(\);\s*\n\s*\};
 // là cửa này đóng cho tới khi chính họ mở.
 check(
   'CANARY: nói rõ chưa tạo thì không có đường vào',
-  saysInCode('cs.ac_tk_intro_b', 'chưa tạo thì không đường nào vào'),
+  saysInCode('cs.ac_tk_intro_b', 'chưa có token nào') &&
+    /chưa có token nào, khi đó chỉ vào được bằng trình duyệt/.test(viText('cs.ac_tk_intro_b')),
 );
 
 // ===== 5. CSS đi kèm =====

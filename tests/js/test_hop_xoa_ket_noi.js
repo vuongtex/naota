@@ -109,7 +109,7 @@ function checkAuditToggle() {
   const auditNote = viDict['cs.cn_pg_audit_note'];
   check(
     'dòng giải thích nói mặc định là giữ nhật ký',
-    /mặc định giữ lại/.test(auditNote || ''),
+    /mặc định (là )?giữ (lại )?nhật ký/.test(auditNote || ''),
     auditNote,
   );
 }

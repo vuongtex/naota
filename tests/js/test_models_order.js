@@ -426,7 +426,10 @@ check('cancel stops a sign-in that never finished', /\/plan-accounts\/login-canc
 const warn = (VI['models.pacct_warn'] || '') + ' ' + (VI['models.pacct_warn2'] || '');
 check(
   'the warning is gentle: a risk, no reported case, tell the developer',
-  /nguy cơ/.test(warn) && /chưa ghi nhận/.test(warn) && /nhà phát triển/.test(warn),
+  /có thể (bị )?khoá/.test(warn) &&
+    /chưa ai báo bị/.test(warn) &&
+    // Báo cho nhà phát triển là mở Issue trên GitHub của Naota, câu phải chỉ đúng chỗ đó.
+    /GitHub của Naota[^.]*Issues/.test(warn),
 );
 
 // ---- 3. loading and words ----
