@@ -36,7 +36,7 @@ DELAYED_TOP = 5      # contract (T16): the card prints five rows, five hand-over
 REPEAT_MIN = 2       # the second tick by hand is "doing it again"
 IDEAS_MAX = 3        # contract (T17): three idea boxes on the card
 IDEAS_MOVED = 2      # contract (T17): often-moved tasks come first and take at most two
-UNKNOWN_HOUR = 14    # old ticks without a clock time: the slot nearest to when owners really tick
+UNKNOWN_HOUR = 12    # old ticks without a clock time sit at noon, as in 1.177.0
 ONE = timedelta(days=1)
 T_TASK, T_HABIT, T_APPT, T_NAOTA, T_ON_OK, T_ON_ALL = range(6)
 DONE_COLS = (T_TASK, T_HABIT, T_APPT)

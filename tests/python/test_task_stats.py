@@ -643,7 +643,7 @@ class OwnerSideTests(Base):
         self.assertEqual(me["by_day"]["2026-08-18"], {"task": 1, "habit": 1, "appt": 0})
         self.assertEqual(me["by_day"]["2026-08-17"], {"task": 0, "habit": 1, "appt": 0})
         self.assertEqual({c["d"]: c["n"] for c in me["heat"] if c["n"]}, {"2026-08-16": 1, "2026-08-17": 1, "2026-08-18": 2})
-        self.assertEqual((me["hours"][14], sum(me["hours"]), me["gold"][14]), (4, 4, 4))  # our choice: early afternoon
+        self.assertEqual((me["hours"][12], sum(me["hours"]), me["gold"][12]), (4, 4, 4))  # noon, as in 1.177.0
 
     def test_on_time_overdue_and_who_ticked(self):
         w = self.world()

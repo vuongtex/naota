@@ -8,5 +8,5 @@ enabled: true
 tools:
   - naota_mytask
 hooks: []
-description: Cho AI đang chat với chủ xem và sửa danh sách riêng của chủ ở tab Việc của tôi (việc, lịch hẹn, thói quen) theo lời chủ nói. Chỉ ghi trong lượt chat trực tiếp của chủ; việc nền và bot khách chỉ xem được.
-description_en: Lets the AI chatting with the owner read and edit the owner's own list in the My tasks tab (tasks, appointments, habits) as the owner asks. It writes only during the owner's direct chat turn; background jobs and customer bots can only read.
+description: 'Điều khiển tab Của tôi ở trang Nhiệm vụ bằng lời trong chat: thêm, sửa, xoá việc, lịch hẹn, thói quen (đổi việc lặp thành lịch hẹn, dời giờ, đổi cách lặp, bỏ qua một lần), xem lịch, và đánh dấu xong khi người dùng nói đã làm.'
+description_en: 'Drives the Mine tab on the Tasks page by chat: add, change or remove tasks, appointments and habits (turn a repeating task into an appointment, shift its time, change the repeat pattern, skip once), show the schedule, and mark things done when the user says so.'
