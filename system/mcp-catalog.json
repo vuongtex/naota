@@ -260,7 +260,7 @@
     "icon": "/static/logos/google-sheets.png", "group": "google",
     "group_line": "Chỉ bảng tính, bạn tự chọn thư mục.",
     "status": "beta",
-    "description": "Hỏi số trong bảng: mai ai làm ca sáng, tiền điện bao nhiêu. Naota ghi dòng, sửa ô khi bạn giao, chỉ trong thư mục bạn chia sẻ. File Excel phải lưu thành Google Trang tính. Nên nối bằng máy tính. Nối xong hỏi thử: Naota thấy bảng nào?",
+    "description": "Hỏi số trong bảng: mai ai làm ca sáng, tiền điện bao nhiêu. Naota ghi dòng, sửa ô khi bạn giao, chỉ trong những gì bạn chia sẻ cho nó. File Excel phải lưu thành Google Trang tính. Nên nối bằng máy tính. Nối xong hỏi thử: Naota thấy bảng nào?",
     "transport": "stdio", "command": "uvx",
     "_args_doc": "Ghim mcp<2. mcp-google-sheets chỉ ghi `mcp>=1.8.0`, KHÔNG có mức trần, trong khi mcp 2.0 đã bỏ mcp.server.fastmcp. uvx giải phụ thuộc lại mỗi lần chạy nên luôn kéo mcp 2.x về, và gói chết ngay dòng import đầu (ModuleNotFoundError) trước khi in được gì ra stdout. Đã làm lại lỗi và thử cách sửa ngày 2026-08-16.",
     "args": ["--with", "mcp<2", "mcp-google-sheets@latest"],
@@ -297,7 +297,7 @@
   }, {
     "id": "google-search-console", "name": "Google Search Console", "category": "Marketing", "icon": "search",
     "key_family": "google", "status": "beta",
-    "description": "Tuần này web ít khách hơn mà chưa rõ vì sao? Hỏi Naota: trang nào tụt lượt bấm, khách tìm chữ gì, trang nào Google chưa có. Số lấy từ Search Console của bạn. Chỉ xem, không sửa web.",
+    "description": "Tuần này web ít khách hơn mà chưa rõ vì sao? Hỏi Naota: trang nào tụt lượt bấm, khách tìm chữ gì, trang nào Google chưa có. Số lấy từ Search Console của bạn. Mới nối thì Naota chỉ xem.",
     "transport": "stdio", "command": "npx", "args": ["-y", "mcp-server-gsc@latest"],
     "lenh_cu": [{"command": "npx", "args": ["-y", "mcp-server-gsc"]}],
     "requires": {"node": ">=18"},
@@ -326,7 +326,7 @@
       ]
     },
     "default_perm": "readonly",
-    "risk": "Hiện nay mức nào cũng chỉ xem số liệu, vì phần thêm web, gửi sơ đồ web và gỡ web đang tắt.\nNếu phần đó được bật, Ghi nháp là thêm và gửi thật, còn gỡ thì cần Toàn quyền.\nFile JSON là chìa khoá xem số liệu, đừng gửi ai."
+    "risk": "Chỉ xem (mức lúc mới nối): đọc số liệu tìm kiếm, sơ đồ web, tình trạng từng trang.\nGhi nháp: thêm web và gửi sơ đồ web cho Google thật.\nToàn quyền: gỡ web và xoá sơ đồ web khỏi Search Console.\nFile JSON là chìa khoá xem số liệu, đừng gửi ai."
   }, {
     "id": "google-workspace", "name": "Google Workspace (Gmail, Lịch, Drive, Docs)", "category": "Văn phòng",
     "icon": "mail", "group": "google",
@@ -414,7 +414,7 @@
       "update_drive_file": {"key": "trashed", "else": "write", "danger_values": ["true"]}
     },
     "ghi_da_can_nhac": ["generate_trigger_code", "start_google_auth", "download_chat_attachment", "get_gmail_attachment_content"],
-    "risk": "Ghi nháp (mức lúc mới nối) sửa thẳng dữ liệu thật:\n- ghi đè bảng tính, sửa tài liệu, thêm dòng vào Sheets, sửa câu hỏi Google Form, sửa mã Apps Script;\n- tạo, đổi tên, di chuyển file Drive;\n- thêm, sửa, xoá hẹn, việc, danh bạ. Hẹn có khách mời thì Google có thể gửi thư báo khách.\n\nToàn quyền: gửi email, tin Google Chat, chạy Apps Script, xoá file và thư, CHIA SẺ file hay lịch, tạo bộ lọc Gmail.\nGửi rồi không lấy lại được.\n\nChỉ cần đọc và tìm thì hạ xuống Chỉ xem.\n\nPhần nối do cộng đồng viết, giữ đăng nhập Google ở máy cài Naota. Đừng nối ở máy dùng chung."
+    "risk": "Ghi nháp (mức lúc mới nối) sửa thẳng dữ liệu thật:\n- ghi đè bảng tính, sửa tài liệu, thêm dòng vào Sheets, sửa câu hỏi Google Form, sửa mã Apps Script;\n- tạo, đổi tên, di chuyển file Drive;\n- đổi nhãn thư, thêm, sửa, xoá hẹn, việc, danh bạ. Hẹn có khách mời thì Google có thể gửi thư báo khách.\n\nToàn quyền: gửi email, tin Google Chat, chạy Apps Script, xoá file và thư, CHIA SẺ file hay lịch, tạo bộ lọc Gmail.\nGửi rồi không lấy lại được.\n\nChỉ cần đọc và tìm thì hạ xuống Chỉ xem.\n\nPhần nối do cộng đồng viết, giữ đăng nhập Google ở máy cài Naota. Đừng nối ở máy dùng chung."
   }, {
     "id": "google-tasks", "name": "Google Tasks", "category": "Văn phòng", "icon": "list-todo",
     "group": "google",
@@ -892,7 +892,7 @@
         "replace_list_items"
       ]
     },
-    "risk": "Chương trình do người ngoài Google viết, có thể hỏng bất cứ lúc nào.\n\nMã đăng nhập (master token) mở được cả thư, file, ảnh. Đừng gửi ai. Nghi lộ thì đổi mật khẩu ngay.\n\nChỉ xem: đọc mọi ghi chú.\nGhi nháp: thêm, sửa thật, có thể đè chữ cũ, xoá dòng; tải ảnh về máy chạy Naota.\nToàn quyền: xoá ghi chú, nhãn; mời, gỡ người xem; thay cả danh sách, dòng cũ mất hẳn.\n\nNaota chỉ sửa ghi chú có nhãn keep-mcp. Gõ true ở ô cuối là bỏ rào này."
+    "risk": "Chương trình do người ngoài Google viết, có thể hỏng bất cứ lúc nào.\n\nMã đăng nhập (master token) mở được cả thư, file, ảnh. Đừng gửi ai. Nghi lộ thì đổi mật khẩu ngay.\n\nChỉ xem: đọc mọi ghi chú.\nGhi nháp: thêm, sửa thật, có thể đè chữ cũ, xoá dòng; tải ảnh về máy chạy Naota.\nToàn quyền: xoá ghi chú, nhãn; mời, gỡ người xem; thay cả danh sách, dòng cũ mất hẳn.\n\nĐể trống ô cuối thì chương trình nối chỉ sửa ghi chú do Naota tạo. Gõ true là sửa được mọi ghi chú."
   }, {
     "id": "notebooklm", "name": "Google NotebookLM", "category": "Văn phòng", "icon": "notebook",
     "_group_doc": "CỐ Ý để ngoài nhóm \"google\". Nhóm đó gồm các thẻ dùng chung MỘT key OAuth client: Naota dựng sẵn màn đăng nhập Google và chọn phạm vi cho từng dịch vụ. NotebookLM không có OAuth, nó mượn cookie phiên của trình duyệt, nên cách đăng nhập và rủi ro khác hẳn. Xếp chung là hứa một kiểu cài một chỗ mà nó không làm được.",
