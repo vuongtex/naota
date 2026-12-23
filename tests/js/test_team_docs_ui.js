@@ -235,9 +235,7 @@ check(
 );
 check(
   'a long paste shows the shared preview and lets the owner choose, like the main chat',
-  tj.includes('pasteText.isLong(txtVal)') &&
-    /pasteText\.offer\(\s*txtVal,/.test(tj) &&
-    !tj.includes('PASTE_TXT_CHARS'),
+  tj.includes('window.askLongPaste({'),
 );
 check(
   'pasted bytes are copied while the event runs (phones)',

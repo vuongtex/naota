@@ -5987,6 +5987,11 @@
 	function renderComposer() {
 		var boxEl = state.el.querySelector('.doi-composer');
 		if (!boxEl) return;
+		// The long-paste question holds on to this very text box: redraw once it is answered.
+		if (state.pasteTeam && state.pasteTeam === state.activeId && state.team) {
+			state.composerLate = true;
+			return;
+		}
 		boxEl.hidden = !state.team;
 		if (boxEl.hidden) {
 			boxEl.innerHTML = '';
@@ -7834,8 +7839,8 @@
 	}
 
 	// ---- paste and drop ---- The main chat listens on the whole document, so this page handles paste and drop
-	// first, stops propagation, and marks itself data-localdrop. Long-paste limits and the preview dialog come
-	// from chat-paste.js. File bytes must be read during the event; phones only allow it then.
+	// first, stops propagation, and marks itself data-localdrop. A very long paste is asked about first
+	// (long-paste.js). File bytes must be read during the event; phones only allow it then.
 	function takeFile(fileObj) {
 		var readStore;
 		try {
@@ -7885,25 +7890,46 @@
 			attachDropped(fileList);
 			return;
 		}
-		// Text within the shared limit pastes normally; beyond it the owner picks inline, attach as .txt or cancel
-		// (chat-paste.js).
+		// Moderate text is left to the browser, so Ctrl+Z works; a very long one is asked about first.
 		var inputEl = ev.target;
 		if (!(inputEl && inputEl.classList && inputEl.classList.contains('doi-o'))) return;
-		var pasteText = typeof window !== 'undefined' ? window.NaotaPaste : null;
-		var txtVal = (countdown && countdown.getData('text/plain')) || '';
-		if (!pasteText || !pasteText.isLong(txtVal)) return;
+		var teamAtPaste = state.activeId;
+		var asked = window.askLongPaste({
+			text: countdown && countdown.getData('text/plain'),
+			box: inputEl,
+			attach: function (fileObj) {
+				addAttachments([fileObj]);
+			},
+			isCurrent: function () {
+				return attachAllowed() && state.activeId === teamAtPaste;
+			},
+		});
+		if (!asked) return;
 		ev.preventDefault();
 		ev.stopPropagation();
-		var rangeObj = { start: inputEl.selectionStart, end: inputEl.selectionEnd };
-		pasteText.offer(
-			txtVal,
-			function (valueText) {
-				if (attachAllowed()) pasteText.insertAt(inputEl, rangeObj, valueText);
-			},
-			function (valueText) {
-				if (attachAllowed()) addAttachments([pasteText.textFile(valueText)]);
-			},
-		);
+		var pageState = state;
+		pageState.pasteTeam = teamAtPaste;
+		asked.then(function (outcome) {
+			pageState.pasteTeam = '';
+			if (state !== pageState) return;
+			if (state.composerLate) {
+				state.composerLate = false;
+				redrawComposerInPlace();
+			}
+			if (outcome === 'stale') showNote(tr('paste.stale'));
+		});
+	}
+	// Redraws the composer with the caret where it was.
+	function redrawComposerInPlace() {
+		var wasEl = state.el.querySelector('.doi-o');
+		var hadFocus = wasEl && document.activeElement === wasEl;
+		var fromPos = wasEl ? wasEl.selectionStart : 0;
+		var toPos = wasEl ? wasEl.selectionEnd : 0;
+		renderComposer();
+		var nowEl = state.el.querySelector('.doi-o');
+		if (!hadFocus || !nowEl) return;
+		nowEl.focus();
+		nowEl.setSelectionRange(fromPos, toPos);
 	}
 	var dragDepth = 0;
 	function hasAnyFiles(ev) {

@@ -6559,31 +6559,9 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
   padding: var(--pad-sm-lg); text-align: left; white-space: nowrap;
   border-bottom: 1px solid var(--border); }
 
-/* Long paste preview (chat-paste.js): the whole pasted text, then paste inline / attach as .txt /
-   cancel. */
-.nt-paste-overlay {
-  display: flex; align-items: center; justify-content: center; position: fixed; inset: 0; z-index: 9999;
-  padding: var(--pad-3xl); background: rgba(0, 0, 0, .48); }
-.nt-paste-dialog {
-  display: flex; flex-direction: column; gap: var(--gap-lg); width: min(720px, 100%);
-  max-height: min(90vh, 800px); min-height: 0; padding: 20px; color: var(--text);
-  background: var(--panel-solid, var(--surface-1)); border: 1px solid var(--border);
-  border-radius: var(--radius-2xl); box-shadow: 0 14px 50px var(--c-shade-25); }
-.nt-paste-dialog h2 { margin: 0; font-size: 19px; font-weight: 650; }
-.nt-paste-dialog p { margin: 0; font-size: var(--fs-ui); line-height: 1.5; color: var(--text2); }
-.nt-paste-preview {
-  display: block; flex: 1 1 auto; box-sizing: border-box; width: 100%; min-height: 160px;
-  height: min(48vh, 380px); padding: var(--pad-xl-2xl); overflow: auto;
-  font-size: var(--fs-ui); line-height: 1.6; font-family: inherit; color: var(--text); white-space: pre-wrap;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);
-  resize: vertical; }
-.nt-paste-actions { display: flex; flex-wrap: wrap; gap: var(--gap-md); justify-content: flex-end; }
-.nt-paste-actions .gcard-btn { min-height: 42px; font-size: var(--fs-ui); }
-@media (max-width: 520px) {
-  .nt-paste-dialog { padding: var(--pad-2xl); }
-  .nt-paste-preview { font-size: var(--fs-body); }
-  .nt-paste-actions .gcard-btn { flex: 1 1 auto; }
-}
+/* The three buttons of the long-paste question (long-paste.css) stand side by side: a card button is
+   full width by default. */
+.paste-ask-actions .gcard-btn { width: auto; }
 
 /* .html in the brain editor (html-preview.js): the page itself fills the editor, white like a
    browser tab. */

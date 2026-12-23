@@ -7246,12 +7246,8 @@ window.NaotaAttach = {
 	},
 };
 
-// Pasting an image adds it as an attachment. Text pastes normally; above 12,000
-// characters or 150 lines chat-paste.js offers: paste, attach as .txt, or
-// cancel.
-function pasteAsTextFile(txt) {
-	sendFile(window.NaotaPaste.textFile(txt));
-}
+// Pasting an image adds it as an attachment. Text pastes normally; a very long
+// one is asked about first (long-paste.js): paste, send as .txt, or cancel.
 // Files only go to the main chat while it is visible (Naota screen, or a page
 // with body.on-chat).
 function chatIsVisible() {
@@ -7274,12 +7270,18 @@ document.addEventListener('paste', (ev) => {
 	// Chat box only. Other fields (Connections form, brain naming...) keep ordinary
 	// Ctrl+V.
 	if (ev.defaultPrevented || ev.target !== chatInput) return;
-	const pasteApi = window.NaotaPaste;
-	const pastedText = ev.clipboardData.getData('text/plain') || '';
-	if (!pasteApi || !pasteApi.isLong(pastedText)) return; // moderate text: let the browser paste so Ctrl+Z works
+	const chatAtPaste = activeSid;
+	const asked = window.askLongPaste({
+		text: ev.clipboardData.getData('text/plain'),
+		box: chatInput,
+		attach: (fileObj) => sendFile(fileObj),
+		isCurrent: () => activeSid === chatAtPaste,
+	});
+	if (!asked) return; // moderate text: let the browser paste so Ctrl+Z works
 	ev.preventDefault();
-	const selRange = { start: chatInput.selectionStart, end: chatInput.selectionEnd };
-	pasteApi.offer(pastedText, (val) => pasteApi.insertAt(chatInput, selRange, val), pasteAsTextFile);
+	asked.then((outcome) => {
+		if (outcome === 'stale') flashNote(window.t('paste.stale'));
+	});
 });
 
 // Drag and drop. Boxes with their own drop target (project drawer, Teams, a

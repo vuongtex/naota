@@ -65,6 +65,7 @@
   "paste.cancel": "Cancel",
   "paste.attach": "Send as .txt file",
   "paste.inline": "Paste right in",
+  "paste.stale": "The chat box just changed, so nothing was added. Please paste again.",
   "app.voice_focus_mic_busy": "The mic hasn't fully switched off yet. Tap it again when you want to keep going.",
   "app.voice_focus_waiting": "Go ahead and speak, or tap to carry on",
   "app.voice_focus_click": "Tap to keep talking",

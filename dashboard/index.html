@@ -105,11 +105,12 @@
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=219">
+  <link rel="stylesheet" href="/static/style.css?v=220">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
   <link rel="stylesheet" href="/static/console.css?v=201">
   <link rel="stylesheet" href="/static/think-bar.css?v=2">
   <link rel="stylesheet" href="/static/resume-card.css?v=2">
+  <link rel="stylesheet" href="/static/long-paste.css?v=1">
 
   <!-- Đặt tông sáng/tối đã lưu TRƯỚC khi vẽ, để trang không loé tối rồi mới sáng. Chưa chọn gì là sáng.
        "dim" là tông cũ đã bỏ, tính như tối (theme.js ghi lại sau). "auto" (chỉ khi người dùng tự chọn)
@@ -1047,7 +1048,7 @@
   "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
     "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
-  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=44"],
+  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=45"],
   "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
   "hoithoai": ["/static/inbox-v5.css?v=28", "/static/inbox-compact.css?v=19", "/static/channel-desk.css?v=4",
     "/static/channel-desk-host.css?v=4", "/static/period-picker.css?v=3",
@@ -1122,7 +1123,7 @@
   <!-- Khung chat. Lệnh "/" hệ thống (chat-goal.js, chat-lenh.js) đứng sau chat-slash.js (đọc menu) và trước
        app.js (sendMessage gọi window.NaotaLenh). chat-upload.js là một lần POST /upload có tiến độ, dùng chung
        cho chat chính và chat Nhóm. chat-scroll.js bám tin mới nhất, nút nhảy xuống và nhãn "Tin mới".
-       quote-jump.js bấm trích dẫn thì cuộn về câu gốc. chat-paste.js xem trước đoạn dán dài. -->
+       quote-jump.js bấm trích dẫn thì cuộn về câu gốc. long-paste.js hỏi trước khi dán một đoạn rất dài. -->
   <script src="/static/chat-ask.js?v=2"></script>
   <script src="/static/resume-card.js?v=2"></script>
   <script src="/static/chat-slash.js?v=7"></script>
@@ -1134,7 +1135,7 @@
   <script src="/static/chat-scroll.js?v=2"></script>
   <script src="/static/chat-quote.js?v=3"></script>
   <script src="/static/quote-jump.js?v=1"></script>
-  <script src="/static/chat-paste.js?v=1"></script>
+  <script src="/static/long-paste.js?v=1"></script>
   <!-- Sáu reaction dùng chung, nhấn giữ tin và vuốt trái để trích dẫn trên điện thoại: cả ba trước
        chat-reactions.js, app.js, teams.js và mobile-chat.js. -->
   <script src="/static/reactions.js?v=4"></script>
@@ -1160,7 +1161,7 @@
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=193"></script>
+  <script src="/static/app.js?v=194"></script>
 
   <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/chat-pins.js?v=1"></script>

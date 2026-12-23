@@ -1,0 +1,30 @@
+/* The dialog itself is bare, so a click whose target is the dialog is on the dimmed area. */
+.paste-ask {
+  width: min(720px, 100% - 24px); max-width: none; max-height: none;
+  margin: auto; padding: 0; border: 0; overflow: visible;
+  background: none; color: var(--text);
+}
+.paste-ask::backdrop { background: rgba(0, 0, 0, .55); }
+.paste-ask-frame {
+  display: flex; flex-direction: column; gap: 8px; box-sizing: border-box;
+  max-height: 90vh; max-height: 90dvh; padding: 12px; overflow: auto;
+  background: var(--panel-solid); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+}
+.paste-ask-title { flex: none; margin: 0; font-size: 18px; line-height: 1.3; }
+.paste-ask-note { flex: none; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text2); }
+.paste-ask-preview {
+  flex: 0 1 auto; box-sizing: border-box; width: 100%; margin: 0; padding: 8px;
+  height: 50vh; min-height: 160px; max-height: none; resize: vertical;
+  overflow: auto; overscroll-behavior: contain;
+  font: inherit; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text;
+  color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.paste-ask-preview:focus-visible { outline: 2px solid var(--text2); }
+.paste-ask-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.paste-ask-actions button { min-height: 42px; }
+/* 16px: iPhone zooms the page into any smaller text field. */
+@media (max-width: 744px), (pointer: coarse) { .paste-ask-preview { font-size: 16px; } }
+@media (max-width: 744px) { .paste-ask-actions button { flex: 1 1 auto; } }

@@ -65,6 +65,7 @@
   "paste.cancel": "Thôi",
   "paste.attach": "Gửi dạng file .txt",
   "paste.inline": "Dán thẳng vào chat",
+  "paste.stale": "Ô chat vừa đổi nên chưa dán được, bạn dán lại giúp nhé.",
   "app.voice_focus_mic_busy": "Mic chưa tắt hẳn. Muốn nói tiếp thì bấm mic thêm lần nữa.",
   "app.voice_focus_waiting": "Bạn cứ nói, hoặc bấm để đi tiếp",
   "app.voice_focus_click": "Bấm để nói chuyện tiếp",
