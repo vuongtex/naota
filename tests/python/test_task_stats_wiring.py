@@ -400,8 +400,8 @@ handlers = {
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
 }
 check(
-    'the numbers are worked out on a worker thread (a plain def handler)',
-    isinstance(handlers['tasks_stats'], ast.FunctionDef),
+    'the numbers are worked out on a worker thread, one page of a brain at a time',
+    'await brain_turn.run(' in ast.get_source_segment(wiring_source, handlers['tasks_stats']),
 )
 check(
     'saving hands its work to a thread too',

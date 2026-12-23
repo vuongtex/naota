@@ -8,16 +8,14 @@ import math
 import os
 import re
 import time
+from array import array
 from collections import namedtuple
 from dataclasses import dataclass
 from datetime import date, datetime, time as clock_time, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-try:
-    from . import work_log
-except ImportError:  # loaded as a plain file next to work_log.py
-    import work_log
+import work_log
 
 log = logging.getLogger("naota.task_stats")
 
@@ -401,35 +399,25 @@ def _loops(root, clock: _Clock, a: float, b: float, life: dict) -> list:
     return out
 
 
-def _ledger(root, a: float, b: float, life: dict, seen: dict) -> list:
-    out = []
-    totals = seen["totals"] = work_log.read_totals(root)
-    for kind, n in totals["ok"].items():
+def _ledger(root, a: float, b: float, frm: date, to: date, clock: _Clock, life: dict, seen: dict):
+    """The ledger adds itself up: handing over a full one run by run would cost seconds and memory."""
+    book = work_log.tally(root, a, b, frm, to, clock.zone)
+    for kind, n in book.life.items():
         life[kind] += n
-    for run in work_log.read(root):
-        if run.kind == "reminder":
-            seen["refs"].add(run.ref)
-        if run.status == "stopped":
-            continue  # the owner stopped it: not a result of Naota's
-        if run.status == "ok" and run.ts > totals["upto"]:
-            life[run.stat_kind] += 1
-        if a <= run.ts < b:
-            out.append(Event(run.ts, run.stat_kind, run.status, run.seconds,
-                             f"r:{run.ref}" if run.kind == "reminder" else "", "", ""))
-    return out
+    seen.update(refs=book.refs, since=book.since, upto=book.upto)
+    return book
 
 
 def _old_reminders(ports: Ports, brain: str, a: float, b: float, life: dict, seen: dict) -> list:
     """Last run of reminders the ledger never saw. Matched by id: the two clocks may differ."""
     out = []
-    totals = seen["totals"]
     for r in (ports.reminders(brain) or {}).get("reminders") or []:
         if not isinstance(r, dict):
             continue
         ref, at = str(r.get("id") or ""), r.get("fired_at")
         if not _num(at) or at <= 0 or ref in seen["refs"]:
             continue
-        if totals and totals["since"] and totals["since"] <= at <= totals["upto"]:
+        if seen["since"] and seen["since"] <= at <= seen["upto"]:
             continue  # it ran inside the trimmed stretch, already in the totals
         kind = "notify" if r.get("mode") == "notify" else "reminder"
         status = "fail" if r.get("error") else "ok"
@@ -471,7 +459,13 @@ class _Ai:
         self.rel = dict.fromkeys(STATUSES, 0)
         self.hours = [0] * 24
         self.rows: dict[str, dict] = {}
-        self.timed: list[float] = []
+        self.timed = array("d")
+
+    def row(self, ev: Event, jobs: dict, names: dict | None) -> dict:
+        key, name = _doer(ev, jobs, names)
+        row = self.rows.setdefault(key, {"key": key, "name": "", "n": 0, "ok": 0, "fail": 0, "minutes": 0})
+        row["name"] = row["name"] or name
+        return row
 
     def count(self, first: date, last: date) -> dict:
         out = dict.fromkeys(KINDS, 0)
@@ -481,8 +475,18 @@ class _Ai:
         return out
 
 
-def _scan_ai(events: list, clock: _Clock, frm: date, to: date, minutes: dict, jobs: dict, names) -> _Ai:
+def _scan_ai(events: list, book, clock: _Clock, frm: date, to: date, minutes: dict, jobs: dict, names) -> _Ai:
     ai = _Ai()
+    if book:
+        ai.ok_days, ai.hours = book.ok_days, book.hours
+        for job, kind, status, n in book.groups:
+            ai.rel[status] += n
+            if status != "retry":
+                row = ai.row(Event(None, kind, status, None, job, "", ""), jobs, names)
+                row[status] += n
+                if status == "ok":
+                    row["n"] += n
+                    row["minutes"] += n * minutes[kind]
     for ev in events:
         day, hour = clock.local(ev.ts)
         if ev.status == "ok":
@@ -493,9 +497,7 @@ def _scan_ai(events: list, clock: _Clock, frm: date, to: date, minutes: dict, jo
         ai.rel[ev.status] += 1
         if ev.status == "retry":
             continue  # a retry is neither finished nor broken, and earns no row
-        key, name = _doer(ev, jobs, names)
-        row = ai.rows.setdefault(key, {"key": key, "name": "", "n": 0, "ok": 0, "fail": 0, "minutes": 0})
-        row["name"] = row["name"] or name
+        row = ai.row(ev, jobs, names)
         if ev.status == "ask":
             continue  # T18: waiting for the owner shows the row and adds to no column
         if ev.status == "fail":
@@ -507,6 +509,7 @@ def _scan_ai(events: list, clock: _Clock, frm: date, to: date, minutes: dict, jo
         ai.hours[hour] += 1
         if _num(ev.seconds) and ev.seconds > 0:  # only finished runs that recorded a run time
             ai.timed.append(ev.seconds)
+    ai.timed.extend(book.seconds if book else ())
     return ai
 
 
@@ -561,17 +564,18 @@ def _stats(ports: Ports, brain: str, root, frm, to) -> dict:
     a = clock.at(min(prev_from, to - timedelta(days=WEEKS * 7 - 1)))
     b = min(clock.now + 1, clock.at(to + ONE))
     life = dict.fromkeys(KINDS, 0)
-    seen = {"refs": set(), "totals": None}
+    seen = {"refs": set(), "since": 0.0, "upto": 0.0}
     events = _safe("board events", [], _board, ports, brain, a, b)
     life["kanban"] = _safe("board total", 0, lambda: int(ports.board_done_total(brain) or 0))
     events += _safe("loop log", [], _loops, root, clock, a, b, life)
-    events += _safe("work log", [], _ledger, root, a, b, life, seen)
+    book = _safe("work log", None, _ledger, root, a, b, frm, to, clock, life, seen)
     events += _safe("reminder store", [], _old_reminders, ports, brain, a, b, life, seen)
     events = [ev for ev in events if a <= ev.ts < b]
     # One question per answer, and only when some run could belong to a chatbot.
-    jobs = _who(ports, brain) if any(ev.job and not ev.agent for ev in events) else {}
+    claimable = any(ev.job and not ev.agent for ev in events) or (book and any(job for job, *_ in book.groups))
+    jobs = _who(ports, brain) if claimable else {}
     names = _safe("agent names", None, ports.agent_names, brain)
-    scan = _scan_ai(events, clock, frm, to, minutes, jobs, names if isinstance(names, dict) else None)
+    scan = _scan_ai(events, book, clock, frm, to, minutes, jobs, names if isinstance(names, dict) else None)
 
     now_n, prev_n = scan.count(frm, to), scan.count(prev_from, prev_to)
     ai_done, ai_prev = sum(now_n.values()), sum(prev_n.values())

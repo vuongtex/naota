@@ -28,6 +28,7 @@ from pathlib import Path
 from fastapi import Body, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+import brain_turn
 import config as cfgmod
 import fast_mode
 import kept
@@ -399,7 +400,7 @@ def register_office(app):
     @app.get("/office")
     async def office_get(brain: str = "brain", day: str = ""):
         import office  # noqa: F401
-        return await asyncio.to_thread(_office_build, brain, day)
+        return await brain_turn.run(brain or 'brain', _office_build, brain, day)
 
     # What runs RIGHT NOW (the page polls every 5 seconds while open): the loop iteration,
     # reminders firing, task-board cards in progress, shell work Naota watches. Read only, and

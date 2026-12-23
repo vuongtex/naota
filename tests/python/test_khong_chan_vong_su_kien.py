@@ -27,7 +27,9 @@ def _handler(path: Path, name: str):
 def test_tasks_bots_and_tasks_stats_run_on_a_worker_thread():
     # Plain `def` = FastAPI runs it in its threadpool. `async def` would run job_map / compute on the loop.
     assert isinstance(_handler(SERVER / 'bot_jobs.py', 'tasks_bots'), ast.FunctionDef)
-    assert isinstance(_handler(SERVER / 'task_stats_wiring.py', 'tasks_stats'), ast.FunctionDef)
+    # The numbers go through brain_turn.py: a worker thread too, one page of a brain at a time.
+    assert 'await brain_turn.run(' in _src(SERVER / 'task_stats_wiring.py', 'tasks_stats')
+    assert 'to_thread(build' in _src(SERVER / 'brain_turn.py', 'run')
 
 
 def _src(path: Path, name: str) -> str:

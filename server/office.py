@@ -60,6 +60,11 @@ WAITING = re.compile(r'review|wait|block|approv|duyet|duyệt|owner', re.I)
 VERIFY = re.compile(r'\*\*Kiểm chứng:\*\*\s*(✓|✗)\s*([^\n]*)')
 RUN_HEAD = re.compile(r'^## \[(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})\] ([\w-]+)[^\n]*$', re.M)
 MAX_TEXT = 600
+# What the page shows of the past: the day picker, the activity list, the replay of one day. The
+# ledger answers with the same lengths (work_log.office_view).
+DAYS_SHOWN = 30
+FEED_SHOWN = 30
+DAY_FEED_SHOWN = 400
 
 
 # ---------- scrubbing ----------
@@ -228,10 +233,11 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
         reminders = reminders_raw.get('reminders') or []
     else:
         reminders = reminders_raw if isinstance(reminders_raw, list) else []
-    # The ledger may hold years of runs and this page is opened often: work_log parses only the
-    # lines added since the last read, and a broken line costs only itself.
+    reminders = [r for r in reminders if isinstance(r, dict) and r.get('id')]
     files['work_log'] = work_log.log_path(brain).is_file()
-    work = work_log.read(brain)
+    # The ledger may hold years of runs and this page asks again every 30 seconds: work_log counts
+    # them, and nothing here goes through it run by run.
+    ledger = work_log.office_view(brain, tz, day, [str(r['id']) for r in reminders])
     loop_state = _json(nd / 'loop-state.json')
     files['loop_state'] = loop_state is not None
     loop_state = loop_state if isinstance(loop_state, dict) else {}
@@ -350,13 +356,10 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
 
     # reminders
     for r in reminders:
-        if not isinstance(r, dict) or not r.get('id'):
-            continue
         rid = str(r['id'])
         name = str(r.get('label') or (r.get('text') or '')[:60] or rid)
-        runs = [x for x in work if x.ref == rid]
-        last_run = runs[-1] if runs else None
-        mine = [x for x in runs if _day_of(x.ts, tz) == day]
+        ran = ledger['refs'][rid]
+        last_ts, last_status = (ran['last']['ts'], ran['last']['status']) if ran['last'] else (0.0, '')
         repeat = bool(r.get('cron') or float(r.get('repeat_min') or 0))
         status = str(r.get('status') or '')
         err = scrub(r.get('error') or '', 300)
@@ -366,9 +369,9 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
             state = 'off'
         elif status == 'done' and not repeat:
             state = 'done'
-        elif err or (last_run and last_run.status == 'fail'):
+        elif err or last_status == 'fail':
             state = 'failed'
-        elif not last_run and not r.get('fired_at'):
+        elif not last_status and not r.get('fired_at'):
             state = 'never'
         else:
             state = 'ok'
@@ -386,21 +389,13 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
                     if str(r.get('due_at') or '').replace('.', '', 1).isdigit()
                     else 0,
                 },
-                'last_run': last_run.ts if last_run else float(r.get('fired_at') or 0),
+                'last_run': last_ts if last_status else float(r.get('fired_at') or 0),
                 'result': err
-                or (
-                    'ok'
-                    if last_run and last_run.status == 'ok'
-                    else ('fail' if last_run else '')
-                ),
+                or ('ok' if last_status == 'ok' else ('fail' if last_status else '')),
                 'paused_reason': '',
                 'fail_streak': 0,
                 'state': state,
-                'day': {
-                    'runs': len(mine),
-                    'ok': sum(1 for x in mine if x.status == 'ok'),
-                    'fail': sum(1 for x in mine if x.status == 'fail'),
-                },
+                'day': {'runs': ran['runs'], 'ok': ran['ok'], 'fail': ran['fail']},
             }
         )
 
@@ -475,45 +470,44 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
             )
     issues.sort(key=lambda x: x['level'])
 
-    # activity: reminder runs and loop runs, newest first
+    # activity: the ledger's own cut of each list, joined with the loop runs and cut again. Names are
+    # scrubbed after the cut, so the work does not grow with the ledger. The ledger's runs go in
+    # first: the sorts are stable, so at the same minute they stay ahead of the loops.
     names = {j['id']: j['name'] for j in jobs}
-    feed = [
-        {
-            'ts': x.ts,
-            'job': x.ref,
-            'name': names.get(x.ref, scrub(x.title, 120)),
-            'result': {'ok': 'ok', 'fail': 'fail'}.get(x.status, 'other'),
+
+    def shown(run: dict) -> dict:
+        ref = run['ref']
+        return {
+            'ts': run['ts'],
+            'job': ref,
+            'name': names[ref] if ref in names else scrub(run['title'], 120),
+            'result': run['status'] if run['status'] in ('ok', 'fail') else 'other',
             'note': '',
         }
-        for x in work
+
+    loop_runs = [
+        {
+            'ts': _ts_of(r['day'], r['hm'], tz),
+            'job': r['slug'],
+            'name': names.get(r['slug'], r['slug']),
+            'result': {True: 'verified_ok', False: 'verified_fail'}.get(r['verified'], 'run'),
+            'note': r['note'],
+        }
+        for rs in runs_by_day.values()
+        for r in rs
     ]
-    for d, rs in runs_by_day.items():
-        for r in rs:
-            feed.append(
-                {
-                    'ts': _ts_of(r['day'], r['hm'], tz),
-                    'job': r['slug'],
-                    'name': names.get(r['slug'], r['slug']),
-                    'result': 'verified_ok'
-                    if r['verified'] is True
-                    else ('verified_fail' if r['verified'] is False else 'run'),
-                    'note': r['note'],
-                }
-            )
-    feed.sort(key=lambda x: -x['ts'])
-    # the replay of the chosen day: every run of that day, oldest first, with its clock time
-    day_feed = sorted(
-        (dict(f) for f in feed if _day_of(f['ts'], tz) == day), key=lambda x: x['ts']
-    )[:400]
-    for f in day_feed:
-        f['hm'] = datetime.fromtimestamp(f['ts'], tz).strftime('%H:%M')
-    feed = feed[:30]
+    feed = [shown(run) for run in ledger['latest']] + [dict(f) for f in loop_runs]
+    feed = sorted(feed, key=lambda x: -x['ts'])[:FEED_SHOWN]
     for f in feed:
         f['at'] = _at(f['ts'], tz, today)
+    # the replay of the chosen day: every run of that day, oldest first, with its clock time
+    day_feed = [shown(run) for run in ledger['day_runs']]
+    day_feed += [f for f in loop_runs if _day_of(f['ts'], tz) == day]
+    day_feed = sorted(day_feed, key=lambda x: x['ts'])[:DAY_FEED_SHOWN]
+    for f in day_feed:
+        f['hm'] = datetime.fromtimestamp(f['ts'], tz).strftime('%H:%M')
 
-    days = sorted(
-        set([today] + log_days + [_day_of(x.ts, tz) for x in work]), reverse=True
-    )[:30]
+    days = sorted({today, *log_days, *ledger['days']}, reverse=True)[:DAYS_SHOWN]
     order = (
         BASE_DEPTS
         + sorted(k for k in depts if k not in BASE_DEPTS and k not in ('system', 'unsorted'))

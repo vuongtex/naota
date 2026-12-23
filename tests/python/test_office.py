@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
+import _office_ledger_kit as ledger_kit  # noqa: E402
 import office  # noqa: E402
 
 TZ = ZoneInfo('Asia/Ho_Chi_Minh')
@@ -497,6 +498,29 @@ with tempfile.TemporaryDirectory() as tmp:
         == [{'team': 'Nhóm nội dung', 'leader': 'truong', 'members': ['truong', 'viet']}],
     )
     check('talk: nothing active is empty', office.talk_view(b, []) == {'talk': [], 'meetings': []})
+
+# a ledger with every awkward shape: the page answers what it answered when it read the runs one by one
+with tempfile.TemporaryDirectory() as tmp:
+    b = ledger_kit.small_brain(tmp)
+    answers = json.loads(ledger_kit.ANSWERS.read_text(encoding='utf-8'))
+    check('ledger: every stored question is asked', sorted(answers) == sorted(ledger_kit.QUESTIONS))
+    for question, was in answers.items():
+        got = ledger_kit.answer(office, b, question)
+        differs = [key for key in sorted(set(was) | set(got)) if was.get(key) != got.get(key)]
+        check(f"ledger, {question}: same page as before {differs or ''}", not differs)
+        for key in differs:
+            print('     was', str(was.get(key))[:300], '\n     got', str(got.get(key))[:300])
+    page = office.build(b, ledger_kit.NOW, ledger_kit.VN, '2026-11-05')
+    check('ledger: a busy day replays its first 400 runs', len(page['day_feed']) == 400)
+    check(
+        'ledger: a clock set back, the run written last is the last run',
+        next(j for j in page['jobs'] if j['id'] == 'r_close')['last_at'] == '06/11 09:15',
+    )
+    text = json.dumps(office.build(b, ledger_kit.NOW, ledger_kit.VN), ensure_ascii=False)
+    check(
+        'ledger: titles of runs with no job are masked',
+        'Trang token=' in text and 'sk-ABCDEF' not in text and '/opt/naota' not in text,
+    )
 
 check('scrub masks key=value secrets', 'abc123' not in office.scrub('password: abc123 ok'))
 check('scrub masks Windows paths', 'Users' not in office.scrub(r'lỗi ở C:\Users\x\secret.txt'))

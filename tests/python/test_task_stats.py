@@ -1,17 +1,25 @@
 """Checks for work_log.py and task_stats.py. Run: python tests/python/test_task_stats.py
 
-Each behaviour code of the spec (T1..T19, N1) is named in the test that covers it.
+Each behaviour code of the spec (T1..T28, N1) is named in the test that covers it.
+The large ledger is built in a temporary folder at one eighth; NAOTA_FULL_LEDGER=1 runs it at full size.
 "Now" is fixed by the fake connector; nothing needs a network or a real account.
 """
+import contextlib
 import copy
+import functools
 import json
 import os
+import random
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
-from datetime import date, datetime, timedelta, timezone
+import zlib
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
 from _paths import SERVER  # noqa: E402  - puts server/ on sys.path
@@ -112,6 +120,12 @@ class Base(unittest.TestCase):
     def world(self, *args, **kw) -> World:
         w = World(*args, **kw)
         self.addCleanup(shutil.rmtree, w.dir, True)
+        return w
+
+    def ledger(self, *lines) -> World:
+        w = self.world()
+        (w.dir / "Naota").mkdir()
+        work_log.log_path(w.dir).write_text("".join(lines), "utf-8", newline="\n")
         return w
 
 
@@ -889,7 +903,6 @@ class RangeAndMinutesTests(Base):
 
     def test_many_tasks_and_a_long_ledger_stay_quick(self):
         """Section 6: a brain with hundreds of thousands of tasks must still answer quickly."""
-        import time
         w = self.world()
         day0 = date(2019, 1, 1)
         w.store["tasks"] = [{"id": f"t{i}", "title": "x", "kind": "task", "status": "done", "tags": ["p1"],
@@ -950,5 +963,518 @@ class WiringTests(Base):
         self.assertFalse(any(inspect.iscoroutinefunction(route.endpoint) for route in routes))  # plain def: runs off the event loop
 
 
+SAVED = {  # period -> (done, before, lifetime minutes, at night, average seconds, broken), checksum of the whole answer
+    (None, None): ([29, 20, 20363, 9, 216, 2], 3125665893),
+    ("2026-07-01", "2026-07-31"): ([105, 104, 20363, 36, 209, 8], 2884095200),
+    ("2025-07-16", "2026-08-20"): ([1346, 1341, 20363, 497, 200, 83], 2970193630),
+}
+
+
+class Seaside(tzinfo):
+    """UTC-5 with summer time UTC-4 from 8 March to 1 November 2026, so the check needs no zone database."""
+
+    def fromutc(self, moment):
+        plain = moment.replace(tzinfo=None)
+        summer = datetime(2026, 3, 8, 7) <= plain < datetime(2026, 11, 1, 6)
+        again = datetime(2026, 11, 1, 6) <= plain < datetime(2026, 11, 1, 7)
+        return (plain - timedelta(hours=4 if summer else 5)).replace(tzinfo=self, fold=int(again))
+
+    def utcoffset(self, moment):
+        plain = moment.replace(tzinfo=None, fold=0)
+        first = datetime(2026, 11, 1, 1) <= plain < datetime(2026, 11, 1, 2) and moment.fold
+        return timedelta(hours=-4 if datetime(2026, 3, 8, 2) <= plain < datetime(2026, 11, 1, 2) and not first else -5)
+
+    def dst(self, moment):
+        return self.utcoffset(moment) + timedelta(hours=5)
+
+
+def line(ts, ref="a", status="ok", title="tên", **extra) -> str:
+    return json.dumps({"ts": ts, "kind": "reminder", "ref": ref, "title": title, "status": status, "seconds": 1, **extra}) + "\n"
+
+
+def status_of(roll: float) -> str:
+    return "ok" if roll < .9 else "fail" if roll < .95 else "retry" if roll < .98 else "stopped"
+
+
+class OfficeTests(Base):
+    def test_t20_worked_example_with_the_clock_set_back(self):
+        w = self.world()
+        w.run("pha-che", day="2026-06-05", hm="09:10")
+        w.run("pha-che", "fail", day="2026-06-05", hm="08:40")
+        w.run("dong-cua", "stopped", day="2026-06-03", hm="21:00")
+        got = work_log.office_view(w.dir, TZ, "2026-06-05", ["pha-che", "dong-cua", "chua-chay"])
+        nine, eight, three = at("2026-06-05", "09:10"), at("2026-06-05", "08:40"), at("2026-06-03", "21:00")
+        self.assertEqual(got["refs"], {
+            "pha-che": {"last": {"ts": eight, "status": "fail"}, "runs": 2, "ok": 1, "fail": 1},
+            "dong-cua": {"last": {"ts": three, "status": "stopped"}, "runs": 0, "ok": 0, "fail": 0},
+            "chua-chay": {"last": None, "runs": 0, "ok": 0, "fail": 0}})
+        self.assertEqual(got["days"], ["2026-06-05", "2026-06-03"])
+        self.assertEqual([r["ts"] for r in got["latest"]], [nine, eight, three])
+        self.assertEqual(got["day_runs"], [{"ts": eight, "ref": "pha-che", "title": "job pha-che", "status": "fail"},
+                                           {"ts": nine, "ref": "pha-che", "title": "job pha-che", "status": "ok"}])
+
+    def test_t20_list_lengths_ties_and_runs_outside_the_list(self):
+        noon = at("2026-06-05")
+        old = [line(noon - 86400 * i, f"d{i}") for i in range(40, 0, -1)]
+        w = self.ledger(*old, *[line(noon + i // 2, f"n{i}", ["retry", "stopped"][i % 2]) for i in range(500)])
+        w.run("gia", kind="watch", mode=None, day="2026-06-05", hm="11:00")
+        got = work_log.office_view(w.dir, TZ, date(2026, 6, 5), ["gia"])
+        self.assertEqual(got["days"], [(date(2026, 6, 5) - timedelta(days=i)).isoformat() for i in range(30)])
+        self.assertEqual([r["ref"] for r in got["latest"]], [f"n{i + s}" for i in range(498, 468, -2) for s in (0, 1)])
+        self.assertEqual([r["ref"] for r in got["day_runs"]], ["gia"] + [f"n{i}" for i in range(399)])
+        self.assertEqual((got["refs"]["gia"]["runs"], got["refs"]["gia"]["last"]["status"]), (1, "ok"))
+        self.assertEqual(work_log.office_view(w.dir, TZ, "2026-04-26", [])["day_runs"][0]["ref"], "d40")  # older than the 30 days
+
+    def test_t20_odd_days_and_odd_clocks(self):
+        noon, ahead = at("2026-06-05"), at("2031-01-02")
+        w = self.ledger(line(noon), line(ahead, "a", "fail"), line(1e14, "a", "retry"), line(-1e300, "b"), line(noon, "c"))
+        for day in ("2026-02-31", "2026-06-04", "nonsense", None):
+            got = work_log.office_view(w.dir, TZ, day, ["a", "b"])
+            self.assertEqual((got["day_runs"], got["refs"]["a"]["runs"], got["refs"]["b"]["last"]), ([], 0, None))
+            self.assertEqual(got["refs"]["a"]["last"], {"ts": ahead, "status": "fail"})
+            self.assertEqual((got["days"], [r["ref"] for r in got["latest"]]), (["2031-01-02", "2026-06-05"], ["a", "a", "c"]))
+        none = work_log.office_view(self.world().dir, TZ, "2026-06-05", ["a"])
+        self.assertEqual(none, {"refs": {"a": {"last": None, "runs": 0, "ok": 0, "fail": 0}}, "days": [], "latest": [], "day_runs": []})
+
+    def test_t20_days_follow_the_zone_of_each_question_and_summer_time(self):
+        def utc(*parts):
+            return datetime(*parts, tzinfo=timezone.utc).timestamp()
+        marks = [utc(2026, 3, 8, 4, 59), utc(2026, 3, 8, 5), utc(2026, 3, 9, 3, 59), utc(2026, 3, 9, 4),     # a day of 23 hours
+                 utc(2026, 11, 1, 3, 59), utc(2026, 11, 1, 4), utc(2026, 11, 2, 4, 59), utc(2026, 11, 2, 5)]  # and one of 25
+        w = self.ledger(*[line(ts, f"m{i}") for i, ts in enumerate(marks)])
+        for day, zone, refs in (("2026-03-08", Seaside(), ["m1", "m2"]), ("2026-11-01", Seaside(), ["m5", "m6"]),
+                                ("2026-03-08", TZ, ["m0", "m1"]), ("2026-03-09", TZ, ["m2", "m3"])):
+            self.assertEqual([r["ref"] for r in work_log.office_view(w.dir, zone, day)["day_runs"]], refs)
+        self.assertEqual(work_log.office_view(w.dir, Seaside(), None)["days"],
+                         ["2026-11-02", "2026-11-01", "2026-10-31", "2026-03-09", "2026-03-08", "2026-03-07"])
+
+
+class ChangedLedgerTests(Base):
+    """T26: every answer is about the file on disk at that moment, for the Office page and the stats page alike."""
+    noon = at("2026-08-19")
+
+    def check(self, w, refs):
+        view = work_log.office_view(w.dir, TZ, "2026-08-19", ["a"])
+        self.assertEqual(([r["ref"] for r in view["day_runs"]], view["refs"]["a"]["runs"]), (refs, refs.count("a")))
+        answer = w.stats()
+        self.assertEqual((answer["ai"]["done"], answer["ai"]["saved_total"]), (len(refs), 10 * len(refs)))
+        self.assertEqual([r.ref for r in work_log.read(w.dir)], refs)
+
+    def lines(self, *refs) -> str:
+        return "".join(line(self.noon + i, ref) for i, ref in enumerate(refs))
+
+    def test_t26_1_appended_by_us_by_others_and_half_written(self):
+        w = self.ledger(self.lines("a", "b"))
+        self.check(w, ["a", "b"])
+        w.run("c", hm="12:01")
+        self.check(w, ["a", "b", "c"])
+        text = line(self.noon + 90, "d")
+        for part, refs in ((text[:30], ["a", "b", "c"]), (text[30:], ["a", "b", "c", "d"])):
+            with open(work_log.log_path(w.dir), "a", encoding="utf-8", newline="\n") as f:
+                f.write(part)
+            self.check(w, refs)
+        w.run("e", hm="12:02")
+        self.check(w, ["a", "b", "c", "d", "e"])
+
+    def test_t26_2_a_trim_never_lowers_the_lifetime_total_and_the_old_totals_file_still_counts(self):
+        w = self.ledger(line(self.noon - 100, "old"), line(self.noon + 1, "x"))
+        totals = {"since": self.noon - 900, "upto": self.noon - 50, "ok": {"reminder": 7, "notify": 0, "watch": 0}}
+        (w.dir / "Naota" / work_log.TOTALS_NAME).write_text(json.dumps(totals))
+        self.assertEqual(w.stats()["ai"]["saved_total"], 80)  # "old" is one of the seven
+        w = self.world()
+        for i in range(120):  # the clock jumps back again and again, also around every cut
+            w.run(f"r{i}", day="2026-08-18", hm=f"10:{(i * 7) % 60:02d}", max_bytes=3000, keep_bytes=1500)
+            self.assertEqual(w.stats()["ai"]["saved_total"], 10 * (i + 1))
+        self.assertEqual(set(work_log.read_totals(w.dir)), {"since", "upto", "ok"})
+
+    def test_t26_2_trims_while_others_ask_and_record(self):
+        w = self.world()
+        wrong, stop = [], []
+
+        def ask():
+            while not stop:
+                view = work_log.office_view(w.dir, TZ, "2026-08-19", ["r"])
+                rows, newest = ([int(r["title"]) for r in view[part]] for part in ("day_runs", "latest"))
+                whole = list(range(rows[0], rows[0] + len(rows))) if rows else []
+                if (rows, newest, view["refs"]["r"]["runs"]) != (whole, whole[::-1][:30], len(whole)):
+                    wrong.append((rows, newest))
+
+        askers = [threading.Thread(target=ask) for _ in range(3)]
+        list(map(threading.Thread.start, askers))
+        for i in range(400):
+            work_log.record(w.dir, "reminder", "r", str(i), "ok", ts=self.noon + i, max_bytes=9000, keep_bytes=4000)
+        stop.append(True)
+        list(map(threading.Thread.join, askers))
+        self.assertEqual(wrong, [])
+        self.assertEqual(w.stats()["ai"]["saved_total"], 4000)
+        self.assertLess(work_log.log_path(w.dir).stat().st_size, 9300)
+
+    @unittest.skipUnless(os.name == "nt", "only Windows refuses to replace an open file")
+    def test_t26_2_a_log_held_open_elsewhere_is_trimmed_by_a_later_run(self):
+        w = self.world()
+        for i in range(30):
+            w.run(f"r{i}", hm=f"12:{i:02d}")
+        with open(work_log.log_path(w.dir), "rb"), self.assertLogs("naota.work_log", "WARNING"):
+            w.run("r30", hm="12:30", max_bytes=2000, keep_bytes=1000)
+        self.check(w, [f"r{i}" for i in range(31)])
+        w.run("r31", hm="12:31", max_bytes=2000, keep_bytes=1000)
+        self.assertLess(len(work_log.read(w.dir)), 10)
+        self.assertEqual(w.stats()["ai"]["saved_total"], 320)
+
+    def test_t26_3_replaced_by_another_file(self):
+        base, same = [f"b{i}" for i in range(9)], [f"y{i}" for i in range(9)]
+        shorter, longer = ["a", "z"], ["a"] + [f"z{i}" for i in range(20)]
+        other_machine = base[:5] + [f"q{i}" for i in range(12)]      # same head, different from the middle on
+        only_middle = base[:4] + ["zz"] + base[5:] + ["n1", "n2"]    # even the old last lines sit where they were
+        for new in (shorter, longer, same, other_machine, only_middle):
+            for in_place in (True, False):
+                w = self.ledger(self.lines(*base))
+                path = work_log.log_path(w.dir)
+                self.check(w, base)
+                before = path.stat()
+                target = path if in_place else path.with_name("copy")
+                target.write_text(self.lines(*new), "utf-8", newline="\n")
+                os.utime(target, ns=(before.st_mtime_ns, before.st_mtime_ns + 10**7))
+                if not in_place:
+                    os.replace(target, path)
+                with self.subTest(new=new[-1], in_place=in_place):
+                    self.check(w, new)
+                    w.run("after", hm="12:59")
+                    self.check(w, new + ["after"])
+
+    def test_t26_4_5_removed_back_again_empty_and_damaged(self):
+        w = self.ledger(self.lines("a", "b"))
+        path = work_log.log_path(w.dir)
+        self.check(w, ["a", "b"])
+        path.unlink()
+        self.check(w, [])
+        for text, refs in ((self.lines("a", "c", "d"), ["a", "c", "d"]), ("", []), ("{oops\n\n[]\n\x00\xff\n", []),
+                           ("oops\n" + self.lines("a") + "{}\n" + line(self.noon + 5, "b") + "7\n", ["a", "b"])):
+            path.write_text(text, "utf-8", newline="\n")
+            self.check(w, refs)
+
+
+class SavedAnswerTests(Base):
+    def test_t27_numbers_of_a_small_ledger_have_not_moved(self):
+        """The saved answer came from the code before the ledger was packed into columns."""
+        w, rng = garden(), random.Random(27)
+        self.addCleanup(shutil.rmtree, w.dir, True)
+        with open(work_log.log_path(w.dir), "a", encoding="utf-8", newline="\n") as f:
+            for i in range(3000):
+                status = status_of(rng.random())
+                f.write(line(round(w.now - (3000 - i) * 23000 - rng.random() * 40000, 6), f"r{int(rng.random() * 30)}",
+                             status, kind="watch" if rng.random() < .1 else "reminder", mode="notify" if rng.random() < .25 else "task",
+                             seconds=round(rng.random() * 400, 2)))
+        w.who["jobs"].update({"r:r3": "bot_go", "r:r4": "bot_lan"})
+        for span, saved in SAVED.items():
+            answer = w.stats(*span)
+            ai = answer["ai"]
+            self.assertEqual([ai["done"], ai["prev_done"], ai["saved_total"], ai["night"], ai["avg_seconds"], ai["rel"]["fail"]], saved[0])
+            self.assertEqual(zlib.crc32(json.dumps(answer, sort_keys=True).encode()), saved[1])  # every field
+
+
+# ---------------------------------------------------------------- the full ledger (T21..T25, T28)
+
+FULL = os.environ.get("NAOTA_FULL_LEDGER") == "1"
+SHARE = 1 if FULL else 8
+LIMITS = dict(zip(("mb", "office", "week", "long", "five"), (60, 0.3, 0.5, 2.0, 0.0) if FULL else (7.5, 0.1, 0.15, 0.35, 0.2)))
+PERF_NOW = at("2026-08-20", "15:00")
+TODAY = date(2026, 8, 20)
+LAST_YEAR = "2025-07-09"
+WORDS = "nhắc khách thanh toán đơn giao hàng buổi sáng kiểm tra tồn kho gửi báo cáo doanh thu tuần này".split()
+
+
+def build_ledger(path: Path, size: int, once: int, seed: int = 8) -> list:
+    """Write the busy shop's ledger; return its valid rows (ts, kind, ref, title, status, seconds) as written."""
+    rng = random.Random(seed)
+
+    def title():
+        text = ""
+        while len(text) < 10 or (len(text) < 30 and rng.random() < .7):
+            text = f"{text} {rng.choice(WORDS)}".strip()
+        return text[:40]
+    known = [(f"{rng.getrandbits(40):010x}", title(), "task" if i % 4 else "notify") for i in range(64)]
+
+    def make(ts, single):
+        ref, name, mode = (f"{rng.getrandbits(40):010x}", title(), "task") if single else \
+            (*rng.choice(known[60:])[:2], None) if rng.random() < .07 else rng.choice(known[:60])
+        row = {"ts": ts, "kind": "reminder" if mode else "watch", "ref": ref, "title": name,
+               "status": status_of(rng.random()), "seconds": round(rng.random() * 400, 2)}
+        return {**row, "mode": mode} if mode else row
+    sample = sum(len(json.dumps(make(PERF_NOW - .123456, False), ensure_ascii=False).encode()) + 1 for _ in range(4000))
+    count = round(size / (sample / 4000))
+    singles, rows, step = set(rng.sample(range(count), once)), [], 850 * 86400 / count
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for i in range(count):
+            ts = round(PERF_NOW - (count - i - rng.random()) * step, 6)
+            if rng.random() < 300 / count:
+                ts = round(ts - rng.uniform(120, 400), 6)
+            elif rows and rng.random() < 300 / count:
+                ts = rows[-1][0]
+            row = make(ts, i in singles)
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            rows.append((ts, row.get("mode") == "notify" and "notify" or row["kind"], row["ref"], row["title"], row["status"], row["seconds"]))
+            if i % 50_000 == 25_000:
+                f.write('{"ts": 17, "kind": "remin\n')
+    return rows
+
+
+def expect_view(rows, day: str, refs) -> dict:
+    """The Office answer worked out the plainest way there is."""
+    def show(picked):
+        return [{"ts": r[0], "ref": r[2], "title": r[3], "status": r[4]} for r in picked]
+    days = [datetime.fromtimestamp(r[0], TZ).date().isoformat() for r in rows]
+    about = {ref: {"last": None, "runs": 0, "ok": 0, "fail": 0} for ref in refs}
+    for r, d in zip(rows, days):
+        if r[2] in about:
+            mine = about[r[2]]
+            mine["last"] = {"ts": r[0], "status": r[4]}
+            mine["runs"] += d == day
+            for status in ("ok", "fail"):
+                mine[status] += d == day and r[4] == status
+    return {"refs": about, "days": sorted(set(days), reverse=True)[:30], "latest": show(sorted(rows, key=lambda r: -r[0])[:30]),
+            "day_runs": show(sorted((r for r, d in zip(rows, days) if d == day), key=lambda r: r[0])[:400])}
+
+
+def digest(view) -> list:
+    """A checksum per part, made in small bites: a whole answer as text would weigh on the memory being measured."""
+    return [functools.reduce(lambda crc, item: zlib.crc32(repr(item).encode(), crc), part.items() if name == "refs" else part, 0)
+            for name, part in view.items()]
+
+
+def expect_stats(rows, days: int) -> list:
+    start = at((TODAY - timedelta(days=days - 1)).isoformat(), "00:00")
+    inside = [r for r in rows if r[0] >= start]
+    ok = [r for r in inside if r[4] == "ok"]
+    timed = [r[5] for r in ok if r[5] > 0]
+    before = sum(1 for r in rows if start - days * 86400 <= r[0] < start and r[4] == "ok")
+    return [len(ok), before, {s: sum(r[4] == s for r in inside) for s in ("ok", "retry", "fail")},
+            {k: sum(r[1] == k for r in ok) for k in ("reminder", "notify", "watch")},
+            [sum(datetime.fromtimestamp(r[0], TZ).hour == h for r in ok) for h in range(24)], round(sum(timed) / len(timed)),
+            sum(S.DEFAULT_MINUTES[r[1]] for r in rows if r[4] == "ok")]
+
+
+def private_bytes() -> int | None:
+    """Private memory as the system reports it; None where neither way of asking exists."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        fields = "PeakWorkingSetSize WorkingSetSize a b c d PagefileUsage PeakPagefileUsage PrivateUsage".split()
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [(n, ctypes.c_size_t) for n in fields]
+        ask = ctypes.windll.psapi.GetProcessMemoryInfo
+        ask.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+        got = Counters(cb=ctypes.sizeof(Counters))
+        return got.PrivateUsage if ask(wintypes.HANDLE(-1), ctypes.byref(got), got.cb) else None
+    try:
+        found = re.search(r"RssAnon:\s+(\d+)", Path("/proc/self/status").read_text())
+        return int(found[1]) * 1024 if found else None
+    except OSError:
+        return None
+
+
+class Meter:
+    """Runs a job in a side thread while the main one naps 5 ms at a time, noting late wake-ups and memory."""
+
+    def __init__(self):
+        self.base = private_bytes()
+        self.peak, self.gap, self.times = 0, 0.0, {}
+
+    def memory(self) -> float:
+        now = (private_bytes() or 0) - (self.base or 0)
+        self.peak = max(self.peak, now)
+        return now / 2**20
+
+    def run(self, name, *jobs):
+        out = [None] * len(jobs)
+        together = threading.Barrier(len(jobs) + 1)
+
+        def work(i, job):
+            together.wait()
+            out[i] = job()
+        threads = [threading.Thread(target=work, args=pair) for pair in enumerate(jobs)]
+        list(map(threading.Thread.start, threads))
+        together.wait()
+        started = woke = time.perf_counter()
+        while any(t.is_alive() for t in threads):
+            time.sleep(0.005)
+            now = time.perf_counter()
+            self.gap, woke = max(self.gap, now - woke), now
+            self.memory()
+        self.times[name] = min(self.times.get(name, 1e9), time.perf_counter() - started)
+        return out[0] if len(jobs) == 1 else out
+
+    def report(self, **more) -> dict:
+        self.memory()
+        return {"known": self.base is not None, "peak": self.peak / 2**20, "gap": self.gap, "times": self.times, **more}
+
+
+def brain_at(folder) -> World:
+    w = World(now=("2026-08-20", "15:00"))
+    shutil.rmtree(w.dir)
+    w.brains["main"] = folder
+    return w
+
+
+def timed_record(*args, **kw) -> float:
+    started = time.perf_counter()
+    return time.perf_counter() - started if work_log.record(*args, **kw) else 1e9
+
+
+def child_plain(folder, refs):
+    started = time.perf_counter()
+    with open(work_log.log_path(folder), "rb") as f:
+        for text in f:
+            with contextlib.suppress(ValueError):
+                json.loads(text)
+    return {"plain": time.perf_counter() - started}
+
+
+def child_office(folder, refs):
+    meter, days, got, creep = Meter(), (TODAY.isoformat(), LAST_YEAR), [], 0.0
+    meter.run("first", lambda: work_log.office_view(folder, TZ, days[0], refs[:60]))
+    for _ in range(3):
+        work_log.record(folder, "watch", "new", "mới", "ok", 1, ts=PERF_NOW)  # one new line must not mean reading it all again
+        got = [digest(meter.run(f"office {d} {len(r)}", lambda d=d, r=r: work_log.office_view(folder, TZ, d, r))) for d in days for r in (refs[:60], refs)]
+    for i in range(50):
+        meter.run("office", lambda i=i: work_log.office_view(folder, TZ, TODAY - timedelta(days=i * 16), refs[:60]))
+        creep = meter.memory() if i == 9 else creep
+    return meter.report(answers=got, creep=meter.memory() - creep)
+
+
+def child_stats(folder, refs):
+    w, meter, got = brain_at(folder), Meter(), {}
+    meter.run("first", lambda: w.stats())
+    for _ in range(3):
+        with open(work_log.log_path(folder), "a", encoding="utf-8") as f:
+            f.write("a damaged line from another program\n")
+        for name, days in (("week", 7), ("long", 401)):
+            a = meter.run(name, lambda d=days: w.stats((TODAY - timedelta(days=d - 1)).isoformat(), TODAY.isoformat()))["ai"]
+            got[name] = [a["done"], a["prev_done"], {s: a["rel"][s] for s in ("ok", "retry", "fail")},
+                         {k: a["by_kind"][k]["n"] for k in ("reminder", "notify", "watch")}, a["hours"], a["avg_seconds"], a["saved_total"]]
+    return meter.report(answers=got)
+
+
+def child_five(folder, refs):
+    meter, days = Meter(), [TODAY - timedelta(days=100 * i) for i in range(5)]
+
+    def ask(day):
+        return lambda: work_log.office_view(folder, TZ, day, refs[:60])
+    first = meter.run("five", *[ask(TODAY)] * 5)
+    apart = meter.run("apart", *map(ask, days))
+    return meter.report(same=all(f == first[0] for f in first), answer=first[0],
+                        apart=all(got == ask(day)() for got, day in zip(apart, days)))
+
+
+def child_write(folder, refs):
+    small = Path(folder) / "small"
+    work_log.record(small, "watch", "s", "s", "ok", ts=PERF_NOW)
+    meter, notes = Meter(), {}
+
+    def reading():
+        work_log.office_view(folder, TZ, TODAY, [])
+        notes["read"] = True
+
+    def writing():
+        time.sleep(0.05)
+        notes["record"] = timed_record(folder, "reminder", "mid", "giữa chừng", "ok", ts=PERF_NOW + 1)
+        notes["other"] = len(work_log.office_view(small, TZ, TODAY, [])["latest"])
+        notes["still_reading"] = "read" not in notes
+    meter.run("both", reading, writing)
+    view = work_log.office_view(folder, TZ, TODAY, ["mid"])
+    return meter.report(runs=view["refs"]["mid"]["runs"], newest=view["latest"][0]["ref"], **notes)
+
+
+def child_trim(folder, refs):
+    meter, size = Meter(), work_log.log_path(folder).stat().st_size
+    limits = {"ts": PERF_NOW, "max_bytes": size, "keep_bytes": size * 2 // 3}
+
+    def also():
+        time.sleep(0.03)  # by now the trim is under way: this run must neither wait for it nor get lost
+        meter.times["record"] = timed_record(folder, "watch", "late", "x", "ok", **limits)
+    meter.run("trim", lambda: work_log.record(folder, "watch", "new", "mới", "fail", **limits), also)
+    return {**meter.report(left=work_log.log_path(folder).stat().st_size / size), "total": brain_at(folder).stats()["ai"]["saved_total"]}
+
+
+class FullLedgerTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="stats-full-"))
+        cls.addClassCleanup(shutil.rmtree, cls.dir, True)
+        cls.rows = build_ledger(cls.dir / "ledger", 94_000_000 // SHARE, 20_000 // SHARE)
+        cls.size = (cls.dir / "ledger").stat().st_size
+        cls.refs = list(dict.fromkeys(r[2] for r in reversed(cls.rows)))[:1999] + ["never"]
+
+    def child(self, job, source="ledger") -> dict:
+        folder = Path(tempfile.mkdtemp(dir=self.dir))
+        (folder / "Naota").mkdir()
+        if source:
+            shutil.copyfile(self.dir / source, work_log.log_path(folder))
+        (folder / "refs.json").write_text(json.dumps(self.refs))
+        done = subprocess.run([sys.executable, "-X", "utf8", __file__, "--measure", job, str(folder)], capture_output=True, text=True, encoding="utf-8")
+        shutil.rmtree(folder, True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def measure(self, job, slow, mb=None, source="ledger") -> dict:
+        """Memory is judged on the first run; times may try three fresh processes, since the machine may be busy."""
+        for turn in range(3):
+            got = self.child(job, source)
+            if not turn:
+                print(f"  [{job}] peak +{got['peak']:.1f} MB, latest wake-up {got['gap'] * 1000:.0f} ms, "
+                      + ", ".join(f"{k} {v:.3f}s" for k, v in got["times"].items()), file=sys.stderr)
+                if got["known"]:
+                    self.assertLessEqual(got["peak"], mb or LIMITS["mb"], "memory")
+                else:
+                    print(f"  [{job}] memory check SKIPPED: this system reports no private memory", file=sys.stderr)
+            late = [name for name, took in {"gap": got["gap"], "record": got.get("record", 0), **got["times"]}.items()
+                    for key, limit in {**slow, "gap": 0.1}.items() if name.startswith(key) and took > limit]
+            if not late:
+                return got
+        self.fail(f"{job}: too slow three times over: {late}, {got['times']}, gap {got['gap']:.3f}")
+
+    def test_t21_t22_t23_office_question(self):
+        self.assertLess(abs(self.size * SHARE / 94_000_000 - 1), 0.01)
+        plain = self.child("plain")["plain"]
+        print(f"  [plain] {self.size / 1e6:.1f} MB, {len(self.rows)} runs, bare loop {plain:.2f}s", file=sys.stderr)
+        got = self.measure("office", {"first": 3 * plain, "office": LIMITS["office"]})
+        self.assertLess(got["creep"], 2)  # keeping the 40 later answers would take about 5 MB
+        rows = self.rows + [(PERF_NOW, "watch", "new", "mới", "ok", 1)] * 3
+        asked = [(d, r) for d in (TODAY.isoformat(), LAST_YEAR) for r in (self.refs[:60], self.refs)]
+        for (day, refs), answer in zip(asked, got["answers"]):
+            self.assertEqual(answer, digest(expect_view(rows, day, refs)))
+
+    def test_t21_t22_stats_page(self):
+        got = self.measure("stats", {"week": LIMITS["week"], "long": LIMITS["long"]})
+        self.assertEqual(got["answers"], {"week": expect_stats(self.rows, 7), "long": expect_stats(self.rows, 401)})
+
+    def test_t24_five_people_at_once(self):
+        got = self.measure("five", {"five": 1.5 * self.child("office")["times"]["first"] + LIMITS["five"]})
+        self.assertTrue(got["same"] and got["apart"])
+        self.assertEqual(got["answer"], expect_view(self.rows, TODAY.isoformat(), self.refs[:60]))
+
+    def test_t24_t25_recording_and_another_brain_do_not_wait_for_a_first_read(self):
+        got = self.measure("write", {"record": 0.3} if FULL else {})
+        self.assertEqual((got["still_reading"], got["other"], got["runs"], got["newest"]), (True, 1, 1, "mid"))
+
+    def test_t22_t23_t25_trim(self):
+        got = self.measure("trim", {"trim": 3 * self.child("plain")["plain"], "record": 0.3})
+        self.assertAlmostEqual(got["left"], 2 / 3, 2)
+        self.assertEqual(got["total"], expect_stats(self.rows, 7)[-1] + S.DEFAULT_MINUTES["watch"])
+
+    def test_t28_a_small_or_missing_ledger_costs_little(self):
+        rows = build_ledger(self.dir / "small", 5_000_000, 1_000)
+        self.assertTrue(30_000 < len(rows) < 36_000)
+        self.measure("office", {"office": 0.1}, 6, "small")
+        # Python takes memory in steps of 1 MB, so one step may fall in here whatever the code does.
+        got = self.measure("five", {"five": 0.1}, 2, None)
+        self.assertEqual(got["answer"]["latest"], [])
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=1)
+    if sys.argv[1:2] == ["--measure"]:  # one job in a process of its own, answer on stdout
+        job, where = sys.argv[2], Path(sys.argv[3])
+        print(json.dumps(globals()[f"child_{job}"](where, json.loads((where / "refs.json").read_text()))))
+    else:
+        unittest.main(verbosity=1)

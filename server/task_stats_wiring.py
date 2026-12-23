@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from fastapi import APIRouter, Body, Query
 
+import brain_turn
 import my_tasks as my_tasks_mod
 import task_stats
 
@@ -220,14 +221,15 @@ class TaskStatsWiring:
         return task_stats.save_minutes(self.ports, body, self._pick)
 
     def _add_routes(self, router: APIRouter) -> None:
-        # A plain `def` runs on a worker thread: the numbers read logs and SQLite synchronously.
+        # The numbers read logs and SQLite synchronously: a worker thread does it, one page of a
+        # brain at a time (brain_turn.py), and whoever waits holds no thread.
         @router.get('/tasks/stats')
-        def tasks_stats(
+        async def tasks_stats(
             brain: str = Query(DEFAULT_BRAIN),
             from_: str = Query('', alias='from'),
             to: str = Query(''),
         ):
-            return self.compute(brain, from_, to)
+            return await brain_turn.run(brain or DEFAULT_BRAIN, self.compute, brain, from_, to)
 
         @router.post('/tasks/stats/minutes')
         async def tasks_stats_minutes(payload: Any = Body(None)):

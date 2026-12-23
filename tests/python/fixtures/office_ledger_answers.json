@@ -1,0 +1,4370 @@
+{
+ "today": {
+  "now": 1794060000.0,
+  "day": "2026-11-07",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 4,
+     "ok": 2,
+     "fail": 2
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 12,
+     "ok": 9,
+     "fail": 3
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "below_target",
+    "level": 3,
+    "job": "r_open"
+   },
+   {
+    "kind": "below_target",
+    "level": 3,
+    "job": "r_chat"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [
+   "hm=10:00 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1794020400.0",
+   "hm=10:00 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020400.0",
+   "hm=10:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020460.0",
+   "hm=10:01 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020460.0",
+   "hm=10:02 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020520.0",
+   "hm=10:02 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020520.0",
+   "hm=10:03 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020580.0",
+   "hm=10:03 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020580.0",
+   "hm=10:03 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_ok | ts=1794020580.0",
+   "hm=10:03 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_fail | ts=1794020580.0",
+   "hm=10:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1794020640.0",
+   "hm=10:04 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020640.0",
+   "hm=10:05 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020700.0",
+   "hm=10:05 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020700.0",
+   "hm=10:05 | job=r_open | name=Mở cửa | note= | result=other | ts=1794020700.0",
+   "hm=10:06 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020760.0",
+   "hm=10:06 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020760.0",
+   "hm=10:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020820.0",
+   "hm=10:07 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020820.0",
+   "hm=10:08 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1794020880.0",
+   "hm=10:08 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020880.0",
+   "hm=10:09 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794020940.0",
+   "hm=10:09 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794020940.0",
+   "hm=10:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794021000.0",
+   "hm=10:10 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794021000.0",
+   "hm=10:11 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1794021060.0",
+   "hm=10:11 | job=w_key | name=Trang token=[…] ở […] | note= | result=ok | ts=1794021060.0",
+   "hm=10:11 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_ok | ts=1794021060.0",
+   "hm=10:11 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_fail | ts=1794021060.0"
+  ],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 17,
+   "fails": 5,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "busy day": {
+  "now": 1794060000.0,
+  "day": "2026-11-05",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 4,
+     "ok": 2,
+     "fail": 2
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 1,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 150,
+     "ok": 126,
+     "fail": 14
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [
+   "hm=00:00 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793811600.0",
+   "hm=00:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793812200.0",
+   "hm=00:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793812200.0",
+   "hm=00:10 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793812200.0",
+   "hm=00:10 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_ok | ts=1793812200.0",
+   "hm=00:10 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_fail | ts=1793812200.0",
+   "hm=00:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793812740.0",
+   "hm=00:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793812740.0",
+   "hm=00:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793812740.0",
+   "hm=00:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793813280.0",
+   "hm=00:28 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793813280.0",
+   "hm=00:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793813280.0",
+   "hm=00:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793813820.0",
+   "hm=00:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793813820.0",
+   "hm=00:37 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793813820.0",
+   "hm=00:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793814360.0",
+   "hm=00:46 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793814360.0",
+   "hm=00:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793814360.0",
+   "hm=00:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793814900.0",
+   "hm=00:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793814900.0",
+   "hm=00:55 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793814900.0",
+   "hm=01:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793815440.0",
+   "hm=01:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793815440.0",
+   "hm=01:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793815440.0",
+   "hm=01:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793815980.0",
+   "hm=01:13 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793815980.0",
+   "hm=01:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793815980.0",
+   "hm=01:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793816520.0",
+   "hm=01:22 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793816520.0",
+   "hm=01:22 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793816520.0",
+   "hm=01:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793817060.0",
+   "hm=01:31 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793817060.0",
+   "hm=01:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793817060.0",
+   "hm=01:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793817600.0",
+   "hm=01:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793817600.0",
+   "hm=01:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793817600.0",
+   "hm=01:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793818140.0",
+   "hm=01:49 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793818140.0",
+   "hm=01:49 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793818140.0",
+   "hm=01:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793818680.0",
+   "hm=01:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793818680.0",
+   "hm=01:58 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793818680.0",
+   "hm=02:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793819220.0",
+   "hm=02:07 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793819220.0",
+   "hm=02:07 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793819220.0",
+   "hm=02:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793819760.0",
+   "hm=02:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793819760.0",
+   "hm=02:16 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793819760.0",
+   "hm=02:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793820300.0",
+   "hm=02:25 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793820300.0",
+   "hm=02:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793820300.0",
+   "hm=02:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793820840.0",
+   "hm=02:34 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793820840.0",
+   "hm=02:34 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793820840.0",
+   "hm=02:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793821380.0",
+   "hm=02:43 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793821380.0",
+   "hm=02:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793821380.0",
+   "hm=02:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793821920.0",
+   "hm=02:52 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793821920.0",
+   "hm=02:52 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793821920.0",
+   "hm=03:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793822460.0",
+   "hm=03:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793822460.0",
+   "hm=03:01 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793822460.0",
+   "hm=03:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793823000.0",
+   "hm=03:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793823000.0",
+   "hm=03:10 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793823000.0",
+   "hm=03:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793823540.0",
+   "hm=03:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793823540.0",
+   "hm=03:19 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793823540.0",
+   "hm=03:19 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_ok | ts=1793823540.0",
+   "hm=03:19 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_fail | ts=1793823540.0",
+   "hm=03:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793824080.0",
+   "hm=03:28 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793824080.0",
+   "hm=03:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793824080.0",
+   "hm=03:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793824620.0",
+   "hm=03:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793824620.0",
+   "hm=03:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793824620.0",
+   "hm=03:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793825160.0",
+   "hm=03:46 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793825160.0",
+   "hm=03:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793825160.0",
+   "hm=03:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793825700.0",
+   "hm=03:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793825700.0",
+   "hm=03:55 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793825700.0",
+   "hm=04:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793826240.0",
+   "hm=04:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793826240.0",
+   "hm=04:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793826240.0",
+   "hm=04:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793826780.0",
+   "hm=04:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793826780.0",
+   "hm=04:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793826780.0",
+   "hm=04:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793827320.0",
+   "hm=04:22 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793827320.0",
+   "hm=04:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793827320.0",
+   "hm=04:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793827860.0",
+   "hm=04:31 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793827860.0",
+   "hm=04:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793827860.0",
+   "hm=04:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793828400.0",
+   "hm=04:40 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793828400.0",
+   "hm=04:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793828400.0",
+   "hm=04:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793828940.0",
+   "hm=04:49 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793828940.0",
+   "hm=04:49 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793828940.0",
+   "hm=04:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793829480.0",
+   "hm=04:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793829480.0",
+   "hm=04:58 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793829480.0",
+   "hm=05:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793830020.0",
+   "hm=05:07 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793830020.0",
+   "hm=05:07 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793830020.0",
+   "hm=05:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793830560.0",
+   "hm=05:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793830560.0",
+   "hm=05:16 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793830560.0",
+   "hm=05:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793831100.0",
+   "hm=05:25 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793831100.0",
+   "hm=05:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793831100.0",
+   "hm=05:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793831640.0",
+   "hm=05:34 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793831640.0",
+   "hm=05:34 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793831640.0",
+   "hm=05:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793832180.0",
+   "hm=05:43 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793832180.0",
+   "hm=05:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793832180.0",
+   "hm=05:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793832720.0",
+   "hm=05:52 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793832720.0",
+   "hm=05:52 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793832720.0",
+   "hm=06:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793833260.0",
+   "hm=06:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793833260.0",
+   "hm=06:01 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793833260.0",
+   "hm=06:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793833800.0",
+   "hm=06:10 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793833800.0",
+   "hm=06:10 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793833800.0",
+   "hm=06:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793834340.0",
+   "hm=06:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793834340.0",
+   "hm=06:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793834340.0",
+   "hm=06:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793834880.0",
+   "hm=06:28 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793834880.0",
+   "hm=06:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793834880.0",
+   "hm=06:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793835420.0",
+   "hm=06:37 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793835420.0",
+   "hm=06:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793835420.0",
+   "hm=06:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793835960.0",
+   "hm=06:46 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793835960.0",
+   "hm=06:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793835960.0",
+   "hm=06:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793836500.0",
+   "hm=06:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793836500.0",
+   "hm=06:55 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793836500.0",
+   "hm=07:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793837040.0",
+   "hm=07:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793837040.0",
+   "hm=07:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793837040.0",
+   "hm=07:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793837580.0",
+   "hm=07:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793837580.0",
+   "hm=07:13 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793837580.0",
+   "hm=07:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793838120.0",
+   "hm=07:22 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793838120.0",
+   "hm=07:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793838120.0",
+   "hm=07:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793838660.0",
+   "hm=07:31 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793838660.0",
+   "hm=07:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793838660.0",
+   "hm=07:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793839200.0",
+   "hm=07:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793839200.0",
+   "hm=07:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793839200.0",
+   "hm=07:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793839740.0",
+   "hm=07:49 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793839740.0",
+   "hm=07:49 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793839740.0",
+   "hm=07:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793840280.0",
+   "hm=07:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793840280.0",
+   "hm=07:58 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793840280.0",
+   "hm=08:00 | job=r_open | name=Mở cửa | note= | result=ok | ts=1793840400.0",
+   "hm=08:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793840820.0",
+   "hm=08:07 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793840820.0",
+   "hm=08:07 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793840820.0",
+   "hm=08:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793841360.0",
+   "hm=08:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793841360.0",
+   "hm=08:16 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793841360.0",
+   "hm=08:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793841900.0",
+   "hm=08:25 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793841900.0",
+   "hm=08:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793841900.0",
+   "hm=08:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793842440.0",
+   "hm=08:34 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793842440.0",
+   "hm=08:34 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793842440.0",
+   "hm=08:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793842980.0",
+   "hm=08:43 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793842980.0",
+   "hm=08:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793842980.0",
+   "hm=08:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793843520.0",
+   "hm=08:52 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793843520.0",
+   "hm=08:52 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793843520.0",
+   "hm=09:00 | job=r_stock | name=Kiểm hàng | note= | result=other | ts=1793844000.25",
+   "hm=09:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793844060.0",
+   "hm=09:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793844060.0",
+   "hm=09:01 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793844060.0",
+   "hm=09:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793844600.0",
+   "hm=09:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793844600.0",
+   "hm=09:10 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793844600.0",
+   "hm=09:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793845140.0",
+   "hm=09:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793845140.0",
+   "hm=09:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793845140.0",
+   "hm=09:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793845680.0",
+   "hm=09:28 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793845680.0",
+   "hm=09:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793845680.0",
+   "hm=09:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793846220.0",
+   "hm=09:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793846220.0",
+   "hm=09:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793846220.0",
+   "hm=09:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793846760.0",
+   "hm=09:46 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793846760.0",
+   "hm=09:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793846760.0",
+   "hm=09:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793847300.0",
+   "hm=09:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793847300.0",
+   "hm=09:55 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793847300.0",
+   "hm=10:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793847840.0",
+   "hm=10:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793847840.0",
+   "hm=10:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793847840.0",
+   "hm=10:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793848380.0",
+   "hm=10:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793848380.0",
+   "hm=10:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793848380.0",
+   "hm=10:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793848920.0",
+   "hm=10:22 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793848920.0",
+   "hm=10:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793848920.0",
+   "hm=10:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793849460.0",
+   "hm=10:31 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793849460.0",
+   "hm=10:31 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793849460.0",
+   "hm=10:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793850000.0",
+   "hm=10:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793850000.0",
+   "hm=10:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793850000.0",
+   "hm=10:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793850540.0",
+   "hm=10:49 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793850540.0",
+   "hm=10:49 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793850540.0",
+   "hm=10:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793851080.0",
+   "hm=10:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793851080.0",
+   "hm=10:58 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793851080.0",
+   "hm=11:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793851620.0",
+   "hm=11:07 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793851620.0",
+   "hm=11:07 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793851620.0",
+   "hm=11:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793852160.0",
+   "hm=11:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793852160.0",
+   "hm=11:16 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793852160.0",
+   "hm=11:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793852700.0",
+   "hm=11:25 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793852700.0",
+   "hm=11:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793852700.0",
+   "hm=11:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793853240.0",
+   "hm=11:34 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793853240.0",
+   "hm=11:34 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793853240.0",
+   "hm=11:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793853780.0",
+   "hm=11:43 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793853780.0",
+   "hm=11:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793853780.0",
+   "hm=11:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793854320.0",
+   "hm=11:52 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793854320.0",
+   "hm=11:52 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793854320.0",
+   "hm=12:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793854860.0",
+   "hm=12:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793854860.0",
+   "hm=12:01 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793854860.0",
+   "hm=12:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793855400.0",
+   "hm=12:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793855400.0",
+   "hm=12:10 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793855400.0",
+   "hm=12:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793855940.0",
+   "hm=12:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793855940.0",
+   "hm=12:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793855940.0",
+   "hm=12:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793856480.0",
+   "hm=12:28 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793856480.0",
+   "hm=12:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793856480.0",
+   "hm=12:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793857020.0",
+   "hm=12:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793857020.0",
+   "hm=12:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793857020.0",
+   "hm=12:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793857560.0",
+   "hm=12:46 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793857560.0",
+   "hm=12:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793857560.0",
+   "hm=12:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793858100.0",
+   "hm=12:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793858100.0",
+   "hm=12:55 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793858100.0",
+   "hm=13:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793858640.0",
+   "hm=13:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793858640.0",
+   "hm=13:04 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793858640.0",
+   "hm=13:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793859180.0",
+   "hm=13:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793859180.0",
+   "hm=13:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793859180.0",
+   "hm=13:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793859720.0",
+   "hm=13:22 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793859720.0",
+   "hm=13:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793859720.0",
+   "hm=13:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793860260.0",
+   "hm=13:31 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793860260.0",
+   "hm=13:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793860260.0",
+   "hm=13:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793860800.0",
+   "hm=13:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793860800.0",
+   "hm=13:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793860800.0",
+   "hm=13:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793861340.0",
+   "hm=13:49 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793861340.0",
+   "hm=13:49 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793861340.0",
+   "hm=13:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793861880.0",
+   "hm=13:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793861880.0",
+   "hm=13:58 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793861880.0",
+   "hm=14:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793862420.0",
+   "hm=14:07 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793862420.0",
+   "hm=14:07 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793862420.0",
+   "hm=14:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793862960.0",
+   "hm=14:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793862960.0",
+   "hm=14:16 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793862960.0",
+   "hm=14:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793863500.0",
+   "hm=14:25 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793863500.0",
+   "hm=14:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793863500.0",
+   "hm=14:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793864040.0",
+   "hm=14:34 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793864040.0",
+   "hm=14:34 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793864040.0",
+   "hm=14:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793864580.0",
+   "hm=14:43 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793864580.0",
+   "hm=14:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793864580.0",
+   "hm=14:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793865120.0",
+   "hm=14:52 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793865120.0",
+   "hm=14:52 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793865120.0",
+   "hm=15:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793865660.0",
+   "hm=15:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793865660.0",
+   "hm=15:01 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793865660.0",
+   "hm=15:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793866200.0",
+   "hm=15:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793866200.0",
+   "hm=15:10 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793866200.0",
+   "hm=15:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793866740.0",
+   "hm=15:19 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793866740.0",
+   "hm=15:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793866740.0",
+   "hm=15:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793867280.0",
+   "hm=15:28 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793867280.0",
+   "hm=15:28 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793867280.0",
+   "hm=15:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793867820.0",
+   "hm=15:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793867820.0",
+   "hm=15:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793867820.0",
+   "hm=15:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793868360.0",
+   "hm=15:46 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793868360.0",
+   "hm=15:46 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793868360.0",
+   "hm=15:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793868900.0",
+   "hm=15:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793868900.0",
+   "hm=15:55 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793868900.0",
+   "hm=16:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793869440.0",
+   "hm=16:04 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793869440.0",
+   "hm=16:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793869440.0",
+   "hm=16:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793869980.0",
+   "hm=16:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793869980.0",
+   "hm=16:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793869980.0",
+   "hm=16:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793870520.0",
+   "hm=16:22 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793870520.0",
+   "hm=16:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793870520.0",
+   "hm=16:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793871060.0",
+   "hm=16:31 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793871060.0",
+   "hm=16:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793871060.0",
+   "hm=16:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793871600.0",
+   "hm=16:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793871600.0",
+   "hm=16:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793871600.0",
+   "hm=16:49 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793872140.0",
+   "hm=16:49 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793872140.0",
+   "hm=16:49 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793872140.0",
+   "hm=16:58 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793872680.0",
+   "hm=16:58 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793872680.0",
+   "hm=16:58 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793872680.0",
+   "hm=17:07 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793873220.0",
+   "hm=17:07 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793873220.0",
+   "hm=17:07 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793873220.0",
+   "hm=17:16 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793873760.0",
+   "hm=17:16 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793873760.0",
+   "hm=17:16 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793873760.0",
+   "hm=17:25 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793874300.0",
+   "hm=17:25 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793874300.0",
+   "hm=17:25 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793874300.0",
+   "hm=17:34 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793874840.0",
+   "hm=17:34 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793874840.0",
+   "hm=17:34 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793874840.0",
+   "hm=17:43 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793875380.0",
+   "hm=17:43 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793875380.0",
+   "hm=17:43 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793875380.0",
+   "hm=17:52 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793875920.0",
+   "hm=17:52 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793875920.0",
+   "hm=17:52 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793875920.0",
+   "hm=18:01 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793876460.0",
+   "hm=18:01 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793876460.0",
+   "hm=18:01 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793876460.0",
+   "hm=18:10 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793877000.0",
+   "hm=18:10 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793877000.0",
+   "hm=18:10 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793877000.0",
+   "hm=18:19 | job=r_chat | name=Xem tin nhắn khách | note= | result=fail | ts=1793877540.0",
+   "hm=18:19 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793877540.0",
+   "hm=18:19 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793877540.0",
+   "hm=18:28 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793878080.0",
+   "hm=18:28 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793878080.0",
+   "hm=18:28 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793878080.0",
+   "hm=18:37 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793878620.0",
+   "hm=18:37 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793878620.0",
+   "hm=18:37 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793878620.0",
+   "hm=18:46 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793879160.0",
+   "hm=18:46 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793879160.0",
+   "hm=18:46 | job=r_gone | name=Việc đã gỡ | note= | result=fail | ts=1793879160.0",
+   "hm=18:55 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793879700.0",
+   "hm=18:55 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793879700.0",
+   "hm=18:55 | job=r_gone | name=Việc đã gỡ | note= | result=other | ts=1793879700.0",
+   "hm=19:04 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793880240.0",
+   "hm=19:04 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793880240.0",
+   "hm=19:04 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793880240.0",
+   "hm=19:13 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793880780.0",
+   "hm=19:13 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793880780.0",
+   "hm=19:13 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793880780.0",
+   "hm=19:22 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793881320.0",
+   "hm=19:22 | job=w_price | name=Giá đối thủ | note= | result=fail | ts=1793881320.0",
+   "hm=19:22 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793881320.0",
+   "hm=19:31 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793881860.0",
+   "hm=19:31 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793881860.0",
+   "hm=19:31 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793881860.0",
+   "hm=19:40 | job=r_chat | name=Xem tin nhắn khách | note= | result=other | ts=1793882400.0",
+   "hm=19:40 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793882400.0",
+   "hm=19:40 | job=r_gone | name=Việc đã gỡ | note= | result=ok | ts=1793882400.0"
+  ],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 156,
+   "fails": 16,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "clock set back": {
+  "now": 1794060000.0,
+  "day": "2026-11-06",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 2,
+     "ok": 1,
+     "fail": 1
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 1,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 2,
+     "ok": 1,
+     "fail": 1
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [
+   "hm=09:15 | job=r_close | name=Đóng cửa | note= | result=fail | ts=1793931300.0",
+   "hm=09:15 | job=w_price | name=Giá đối thủ | note= | result=other | ts=1793931300.0",
+   "hm=09:15 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_ok | ts=1793931300.0",
+   "hm=09:15 | job=post-daily | name=Đăng bài mỗi ngày | note=Đã đăng bài | result=verified_fail | ts=1793931300.0",
+   "hm=18:00 | job=r_chat | name=Xem tin nhắn khách | note= | result=ok | ts=1793962800.0",
+   "hm=23:30 | job=r_close | name=Đóng cửa | note= | result=ok | ts=1793982600.0"
+  ],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 5,
+   "fails": 2,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "oldest day": {
+  "now": 1794060000.0,
+  "day": "2026-09-20",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 1,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 1,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [
+   "hm=08:00 | job=r_open | name=Mở cửa | note= | result=ok | ts=1789866000.0",
+   "hm=09:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1789869600.25"
+  ],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 2,
+   "fails": 0,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "day without a run": {
+  "now": 1794060000.0,
+  "day": "2026-10-04",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 0,
+   "fails": 0,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "not on the calendar": {
+  "now": 1794060000.0,
+  "day": "2026-02-31",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/11 17:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "10:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 09:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "01/08 07:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "10:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "10:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 23:30"
+   }
+  ],
+  "day_feed": [],
+  "handoffs": [],
+  "now_at": "21:00:00",
+  "tz": "Asia/Ho_Chi_Minh",
+  "totals": {
+   "runs": 0,
+   "fails": 0,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ },
+ "summer time ends": {
+  "now": 1794060000.0,
+  "day": "2026-11-01",
+  "today": "2026-11-07",
+  "days": [
+   "2026-11-07",
+   "2026-11-06",
+   "2026-11-05",
+   "2026-11-04",
+   "2026-11-03",
+   "2026-11-02",
+   "2026-11-01",
+   "2026-10-31",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26",
+   "2026-10-25",
+   "2026-10-24",
+   "2026-10-23",
+   "2026-10-22",
+   "2026-10-21",
+   "2026-10-20",
+   "2026-10-19",
+   "2026-10-18",
+   "2026-10-17",
+   "2026-10-16",
+   "2026-10-15",
+   "2026-10-14",
+   "2026-10-13",
+   "2026-10-12",
+   "2026-10-11",
+   "2026-10-10",
+   "2026-10-09"
+  ],
+  "files": {
+   "reminders": true,
+   "work_log": true,
+   "loop_state": true,
+   "kanban": false
+  },
+  "depts": [
+   {
+    "id": "marketing",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "post-daily"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   },
+   {
+    "id": "sales",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "care",
+    "base": true,
+    "staff": [],
+    "jobs": [
+     "r_chat"
+    ],
+    "waiting": [],
+    "light": "green",
+    "status": "ok"
+   },
+   {
+    "id": "finance",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "ops",
+    "base": true,
+    "staff": [],
+    "jobs": [],
+    "waiting": [],
+    "light": "grey",
+    "status": "empty"
+   },
+   {
+    "id": "unsorted",
+    "base": false,
+    "staff": [],
+    "jobs": [
+     "r_open",
+     "r_stock",
+     "r_close",
+     "r_never",
+     "r_before"
+    ],
+    "waiting": [],
+    "light": "red",
+    "status": "broken"
+   }
+  ],
+  "jobs": [
+   {
+    "id": "post-daily",
+    "kind": "loop",
+    "name": "Đăng bài mỗi ngày",
+    "dept": "marketing",
+    "dept_guessed": true,
+    "schedule": {
+     "interval_min": 60,
+     "quiet_hours": ""
+    },
+    "last_run": 1794021060.0,
+    "result": "✗",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 22:11",
+    "target": null
+   },
+   {
+    "id": "r_open",
+    "kind": "reminder",
+    "name": "Mở cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794020700.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 1,
+     "ok": 1,
+     "fail": 0
+    },
+    "last_at": "06/11 22:05",
+    "target": 1
+   },
+   {
+    "id": "r_stock",
+    "kind": "reminder",
+    "name": "Kiểm hàng",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793527200.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 8,
+     "ok": 6,
+     "fail": 2
+    },
+    "last_at": "01/11 05:00",
+    "target": null
+   },
+   {
+    "id": "r_chat",
+    "kind": "reminder",
+    "name": "Xem tin nhắn khách",
+    "dept": "care",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1794021060.0,
+    "result": "ok",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "06/11 22:11",
+    "target": 20
+   },
+   {
+    "id": "r_close",
+    "kind": "reminder",
+    "name": "Đóng cửa",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1793931300.0,
+    "result": "fail",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "failed",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "05/11 21:15",
+    "target": null
+   },
+   {
+    "id": "r_never",
+    "kind": "reminder",
+    "name": "Chưa chạy lần nào",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "0 8 * * *",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 0.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "never",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "",
+    "target": null
+   },
+   {
+    "id": "r_before",
+    "kind": "once",
+    "name": "Chạy trước khi có sổ",
+    "dept": "unsorted",
+    "dept_guessed": true,
+    "schedule": {
+     "cron": "",
+     "repeat_min": 0.0,
+     "due_at": 0
+    },
+    "last_run": 1785542400.0,
+    "result": "",
+    "paused_reason": "",
+    "fail_streak": 0,
+    "state": "ok",
+    "day": {
+     "runs": 0,
+     "ok": 0,
+     "fail": 0
+    },
+    "last_at": "31/07 20:00",
+    "target": null
+   }
+  ],
+  "issues": [
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "post-daily"
+   },
+   {
+    "kind": "failed",
+    "level": 1,
+    "job": "r_close"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "sales"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "finance"
+   },
+   {
+    "kind": "dept_empty",
+    "level": 4,
+    "dept": "ops"
+   }
+  ],
+  "feed": [
+   {
+    "ts": 1794064260.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794064260.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:11"
+   },
+   {
+    "ts": 1794063780.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_ok",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794063780.0,
+    "job": "post-daily",
+    "name": "Đăng bài mỗi ngày",
+    "result": "verified_fail",
+    "note": "Đã đăng bài",
+    "at": "10:03"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:11"
+   },
+   {
+    "ts": 1794021060.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:11"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:10"
+   },
+   {
+    "ts": 1794021000.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:10"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:09"
+   },
+   {
+    "ts": 1794020940.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:09"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "06/11 22:08"
+   },
+   {
+    "ts": 1794020880.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:08"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:07"
+   },
+   {
+    "ts": 1794020820.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:07"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:06"
+   },
+   {
+    "ts": 1794020760.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:06"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:05"
+   },
+   {
+    "ts": 1794020700.0,
+    "job": "r_open",
+    "name": "Mở cửa",
+    "result": "other",
+    "note": "",
+    "at": "06/11 22:05"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "06/11 22:04"
+   },
+   {
+    "ts": 1794020640.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:04"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:03"
+   },
+   {
+    "ts": 1794020580.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:03"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:02"
+   },
+   {
+    "ts": 1794020520.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:02"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:01"
+   },
+   {
+    "ts": 1794020460.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:01"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "r_chat",
+    "name": "Xem tin nhắn khách",
+    "result": "fail",
+    "note": "",
+    "at": "06/11 22:00"
+   },
+   {
+    "ts": 1794020400.0,
+    "job": "w_key",
+    "name": "Trang token=[…] ở […]",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 22:00"
+   },
+   {
+    "ts": 1793982600.0,
+    "job": "r_close",
+    "name": "Đóng cửa",
+    "result": "ok",
+    "note": "",
+    "at": "06/11 11:30"
+   }
+  ],
+  "day_feed": [
+   "hm=00:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793505600.0",
+   "hm=01:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793509200.0",
+   "hm=01:00 | job=r_stock | name=Kiểm hàng | note= | result=fail | ts=1793512800.0",
+   "hm=02:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793516400.0",
+   "hm=03:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793520000.0",
+   "hm=04:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793523600.0",
+   "hm=05:00 | job=r_stock | name=Kiểm hàng | note= | result=ok | ts=1793527200.0",
+   "hm=12:00 | job=w_price | name=Giá đối thủ | note= | result=ok | ts=1793552400.0",
+   "hm=20:00 | job=r_open | name=Mở cửa | note= | result=ok | ts=1793581200.0",
+   "hm=21:00 | job=r_stock | name=Kiểm hàng | note= | result=fail | ts=1793584800.25"
+  ],
+  "handoffs": [],
+  "now_at": "09:00:00",
+  "tz": "America/New_York",
+  "totals": {
+   "runs": 9,
+   "fails": 2,
+   "broken": 2,
+   "waiting": null,
+   "empty_depts": 3
+  }
+ }
+}
