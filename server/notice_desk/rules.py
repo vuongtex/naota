@@ -35,8 +35,8 @@ REPEAT_LIMIT, REPEAT_WINDOW = 3, 6 * HOUR
 # How the numbers below were found: thu_con_so.py.
 FEELINGS = {"like": 1, "love": 1, "wow": 1, "haha": 0, "sad": -1, "angry": -1}
 BUTTONS = {"needed": 2, "not_needed": -2}
-SHIFT_SCORE = 7  # four button presses, or seven feelings
-FEEDBACK_WINDOW = 22 * DAY
+SHIFT_SCORE = 4  # two button presses, or four feelings: as released
+FEEDBACK_WINDOW = 30 * DAY  # as released
 MAX_KEYS, MAX_FEEDBACK, MAX_CHANGES = 1440, 1100, 80
 LABEL_LENGTH = 100
 ID_BYTES = 7
@@ -431,11 +431,9 @@ class RuleBook:
         scores = [score_of(f) for f in votes]
         filtered = [score_of(f) for f in votes if f.get("filtered")]
         if sum(scores) <= -SHIFT_SCORE and mode != "off":
-            count = sum(score < 0 for score in scores)
-            return self._put_group(data, group, MODES[step + 1], "core", f"disliked:{count}")
+            return self._put_group(data, group, MODES[step + 1], "core", f"disliked:{sum(scores)}")
         if sum(filtered) >= SHIFT_SCORE and mode != "all":
-            count = sum(score > 0 for score in filtered)
-            return self._put_group(data, group, MODES[step - 1], "core", f"liked:{count}")
+            return self._put_group(data, group, MODES[step - 1], "core", f"liked:{sum(filtered)}")
         return None
 
     # Views

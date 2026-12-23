@@ -412,25 +412,25 @@ class Changing(Case):
 
     def test_h13_dislikes_lower_one_step(self):
         self.rules.set_group("job", "all")
-        self.assertEqual(self.feel("sad", 6) + self.feel("haha", 20), [])
+        self.assertEqual(self.feel("sad", 3) + self.feel("haha", 20), [])
         change, = self.feel("angry", 1)
         self.assertEqual((change["from"], change["to"], change["set_by"]),
                          ("all", "important", "core"))
-        self.assertEqual(self.feel("sad", 6), [])  # starts again from nothing
+        self.assertEqual(self.feel("sad", 3), [])  # starts again from nothing
         self.assertEqual(self.feel("sad", 1)[0]["to"], "urgent")
-        self.assertEqual(self.feel("sad", 7)[0]["to"], "off")
+        self.assertEqual(self.feel("sad", 4)[0]["to"], "off")
         self.assertEqual(self.feel("sad", 9), [])
 
     def test_h13_likes_raise_only_when_filtered(self):
         self.assertEqual(self.feel("love", 9), [])
-        self.assertEqual(self.feel("like", 6, filtered=True), [])
+        self.assertEqual(self.feel("like", 3, filtered=True), [])
         self.assertEqual(self.feel("wow", 1, filtered=True)[0]["to"], "important")
 
     def test_h13_buttons_weigh_more_and_votes_expire(self):
-        self.assertEqual(self.feel("not_needed", 3), [])
+        self.assertEqual(self.feel("not_needed", 1), [])
         self.assertEqual(self.feel("not_needed", 1)[0]["to"], "off")
-        self.feel("sad", 6, group="cost")
-        self.now += 22 * DAY
+        self.feel("sad", 3, group="cost")
+        self.now += 30 * DAY
         self.assertEqual(self.feel("sad", 1, group="cost"), [])
 
     def test_h13_one_message_one_vote(self):
@@ -444,15 +444,15 @@ class Changing(Case):
 
     def test_h14_sentences(self):
         self.rules.set_group("job", "all")
-        text = self.feel("sad", 7)[0]["text"]
-        for part in ("NAOTA", "Kết quả việc", "báo hết", "từ đáng chú ý trở lên", "7 tin",
+        text = self.feel("sad", 4)[0]["text"]
+        for part in ("Em vừa chuyển nhóm", "Kết quả việc", "Tất cả", "Đáng chú ý trở lên", "-4",
                      "Hoàn tác", "bộ lọc"):
             self.assertIn(part, text)
         change = self.rules.set_rule("job|x", "mute", "Đơn mới", by="core", reason="unopened:14:1")
-        self.assertIn("14 lần rung gần nhất bạn mở 1 lần", change["text"])
+        self.assertIn("Bạn chỉ mở 1/14 lần tin này báo lên điện thoại.", change["text"])
         self.lang = "en"
         texts = [c["text"] for c in self.rules.view()["changes"]]
-        self.assertIn("opened 1 of the last 14", texts[0])
+        self.assertIn("You opened only 1 of 14 of these on your phone.", texts[0])
         self.assertIn("Job results", texts[1])
         undone = self.rules.undo(change["id"])["text"]
         self.assertTrue(undone.startswith("Undone") and "Đơn mới" in undone)
@@ -545,15 +545,15 @@ class Phoning(Case):
         self.assertIsNone(self.phone.digest(True))
         self.now = at("2026-03-10 11:30")
         digest = self.phone.digest(True)
-        self.assertEqual(digest.title, "3 tin đáng xem")
-        self.assertEqual(digest.body, "Kết quả việc: 2, Sự cố: 1")
+        self.assertEqual(digest.title, "3 tin đáng xem trong chuông")
+        self.assertEqual(digest.body, "Kết quả việc 2, Sự cố 1")
         self.assertEqual(self.saved("push_policy.json")["digest"]["last_slot"], "2026-03-10 11:30")
         self.phone.engage(digest.nid, "open")
         self.now += MINUTE
         self.phone.hold("m9", "cost", "Tiền", "important", "repeat")
         self.assertIsNone(self.phone.digest(True))
         self.now, self.lang = at("2026-03-10 17:31"), "en"
-        self.assertEqual(self.phone.digest(True).title, "1 notice worth a look")
+        self.assertEqual(self.phone.digest(True).title, "1 notice worth a look in the bell")
         self.assertIsNone(self.new_phone().digest(True))
 
     def test_h17_what_is_queued(self):
@@ -570,7 +570,7 @@ class Phoning(Case):
         self.assertEqual([e["id"] for e in queue], ["e", "f"])
         self.read["e"] = at("2026-03-10 10:00")  # filtered ones are stored as read: no matter
         self.now = at("2026-03-10 12:00")
-        self.assertEqual(self.phone.digest(True).title, "2 tin đáng xem")  # despite the budget
+        self.assertEqual(self.phone.digest(True).title, "2 tin đáng xem trong chuông")  # despite the budget
 
     def test_h17_nobody_to_push_to(self):
         self.phone.hold("m1", "job", "Tin", "important", "mode")
@@ -581,7 +581,7 @@ class Phoning(Case):
         self.assertIsNone(self.phone.digest(True))  # the slot has passed
         self.phone.hold("m2", "job", "Tin", "important", "mode")
         self.now = at("2026-03-10 17:30")
-        self.assertEqual(self.phone.digest(True).title, "1 tin đáng xem")  # m1 does not pile up
+        self.assertEqual(self.phone.digest(True).title, "1 tin đáng xem trong chuông")  # m1 does not pile up
 
     def test_h17_after_the_evening_slot(self):
         self.now = at("2026-03-10 17:31")
@@ -615,7 +615,7 @@ class Phoning(Case):
         self.assertIsNone(self.phone.digest(True))  # yesterday's slot is not made up for
         self.now = at("2026-03-11 16:00")  # on again after noon: that slot once, with both
         digest = self.phone.digest(True)
-        self.assertEqual((digest.slot, digest.title), ("2026-03-11 11:30", "2 tin đáng xem"))
+        self.assertEqual((digest.slot, digest.title), ("2026-03-11 11:30", "2 tin đáng xem trong chuông"))
         self.assertIsNone(self.phone.digest(True))
         self.phone.hold("m3", "job", "Tin", "important", "mode")
         self.now = at("2026-03-13 09:00")
@@ -653,14 +653,14 @@ class Phoning(Case):
         self.assertEqual(self.phone.suggest_mutes(), [])  # four is not yet five
         self.buzz()
         self.assertEqual(self.phone.suggest_mutes(), [])  # the 5th may still be opened
-        self.now += 23 * HOUR - 1
+        self.now += 24 * HOUR - 1
         self.assertEqual(self.phone.suggest_mutes(), [])
         self.now += 1
         found, = self.phone.suggest_mutes()
         self.assertEqual(found, {"key": "job|đơn mới", "label": "Đơn mới", "sent": 5, "opened": 0,
-                                 "reason": "unopened:5:0"})
+                                 "reason": "streak:5:0"})
         change = self.rules.set_rule(found["key"], "mute", found["label"], "core", found["reason"])
-        self.assertIn("5 lần rung gần nhất bạn mở 0 lần", change["text"])
+        self.assertIn("5 lần gần nhất tin này báo lên điện thoại, bạn đều không mở.", change["text"])
         self.assertEqual(self.phone.suggest_mutes(), [])
         self.rung(4)
         self.assertEqual(self.phone.suggest_mutes(), [])  # only fresh rings count
@@ -686,7 +686,7 @@ class Phoning(Case):
 
     def test_h18_k14_opened_under_20_percent(self):
         self.settings["push.daily_budget"] = 0
-        self.rung(11, opened=[9], title="Sớm quá")  # 1 of 11, but too few to judge a rate
+        self.rung(9, opened=[8], title="Sớm quá")  # 1 of 9, but too few to judge a rate
         self.rung(15, opened=[1, 5, 14], title="Vừa đủ")  # 3 of 15 = 20%: not under
         self.rung(12, opened=[6, 11], title="Mười hai")  # 2 of 12 = 16.7%
         found = {f["label"]: f for f in self.phone.suggest_mutes()}
@@ -695,7 +695,7 @@ class Phoning(Case):
         self.assertEqual((found["sent"], found["opened"], found["reason"]), (12, 2, "unopened:12:2"))
         self.lang = "en"
         change = self.rules.set_rule(found["key"], "mute", found["label"], "core", found["reason"])
-        self.assertIn("because you opened 2 of the last 12", change["text"])
+        self.assertIn("You opened only 2 of 12 of these on your phone.", change["text"])
 
     def test_h18_read_elsewhere_means_after_that_ring(self):
         self.settings["push.daily_budget"] = 0
@@ -747,7 +747,7 @@ class Phoning(Case):
         self.assertEqual(judge("vague", True, "because"), "important")
         self.assertEqual(judge("vague", True), "important")
         said = [judge("noisy", True, "error") for _ in range(7)]
-        self.assertEqual(said, ["urgent"] * 4 + ["important"] * 3)
+        self.assertEqual(said, ["urgent"] * 5 + ["important"] * 2)  # judged from the sixth run
         for _ in range(7):
             judge("noisy", False)
         self.assertEqual(judge("noisy", True, "error"), "urgent")
@@ -762,9 +762,9 @@ class Phoning(Case):
                 self.phone.judge_claim(job, bool(claimed), "error")
             return self.phone.judge_claim(job, True, "error")
         self.assertEqual(after([1, 0, 1, 0]), "urgent")  # exactly half keeps its word
-        self.assertEqual(after([1, 1, 0, 1, 0, 0]), "urgent")
+        self.assertEqual(after([1, 1, 0, 1, 0, 0]), "important")  # 4 of 7, this claim counted
         self.assertEqual(after([1, 1, 0, 1, 0]), "important")  # 3 of 5
-        self.assertEqual(after([1, 1, 1, 0]), "important")
+        self.assertEqual(after([1, 1, 1, 0]), "urgent")  # five runs: too new to conclude
         self.assertEqual(after([1, 1, 1]), "urgent")  # too new to conclude
         self.write("push_policy.json", {"act": {"cũ": [1, 1, 1, 0, 1], "hiền": [0, 1, 0, 1]}})
         self.phone = self.new_phone()  # the stored record of an earlier version decides at once
@@ -779,19 +779,19 @@ class Phoning(Case):
         self.rung(4, 0, "Không mở")
         self.rung(4, 4, "Hay mở")
         self.phone.ring("test", "Thử")
-        for _ in range(3):
-            self.buzz("Lẻ")  # rung too few times to be named
+        for _ in range(2):
+            self.buzz("Lẻ")  # rung too few times to be named: under three, as released
         stats = self.phone.stats()
         self.assertEqual((stats["days"], stats["sent"], stats["opened"], stats["today"]),
-                         (7, 16, 5, 3))
-        self.assertEqual(stats["open_rate"], 5 / 16)
+                         (7, 15, 5, 2))
+        self.assertEqual(stats["open_rate"], 5 / 15)
         self.assertEqual([r["label"] for r in stats["least_opened"]], ["Không mở", "Ít mở", "Hay mở"])
         self.assertEqual(set(stats["least_opened"][0]), {"key", "label", "sent", "opened"})
         self.assertEqual(stats["digest_times"], ["11:30", "17:30"])
         self.phone.ring("digest", "Tóm tắt", kind="digest")
         self.phone.ring("digest", "Tóm tắt", kind="digest")
         stats = self.phone.stats()  # digests count as rings but are never named as a kind
-        self.assertEqual((stats["sent"], len(stats["least_opened"])), (18, 3))
+        self.assertEqual((stats["sent"], len(stats["least_opened"])), (17, 3))
         for number in range(4):
             self.rung(4, 0, f"Loại {'abcd'[number]}")
         self.assertEqual(len(self.phone.stats()["least_opened"]), 3)
@@ -845,7 +845,7 @@ class ChatTool(Case):
     def test_set_by_key_or_name(self):
         for name, mode in (("team", "all"), ("Nhóm làm việc", "off"), ("teams", "important"),
                            ("nhom lam viec", "urgent")):
-            self.assertIn(self.tool("set", group=name, mode=mode)[:3], "Bạn đã")
+            self.assertTrue(self.tool("set", group=name, mode=mode).startswith("Em "))
             self.assertEqual(self.mode("team"), (mode, "owner"))
         self.assertTrue(self.tool("set", group="gì đó", mode="all").startswith("ERROR:"))
         self.assertTrue(self.tool("set", group="team", mode="x").startswith("ERROR:"))
@@ -860,7 +860,7 @@ class ChatTool(Case):
         self.assertTrue(said.startswith("ERROR:"))
         self.assertTrue("[agent]" in said and "[suggest]" in said and "[job]" not in said)
         self.assertEqual(self.rules.view()["changes"], [])  # no guessing
-        self.assertIn(self.tool("Set", group=" KẾT  nối ", mode=" All ")[:3], "Bạn")
+        self.assertTrue(self.tool("Set", group=" KẾT  nối ", mode=" All ").startswith("Em "))
         self.assertEqual(self.mode("connection"), ("all", "owner"))
 
     def test_spec6_mute_despite_figures_times_and_punctuation(self):
@@ -869,9 +869,9 @@ class ChatTool(Case):
         for text, key in (("dọn kho xong lần 3", "job|'dọn kho' xong lần #"),
                           ("đồng bộ giá lúc 9h30 lỗi", "job|đồng bộ giá lúc # # lỗi"),
                           ("DONG BO gia luc 7 giờ", "job|đồng bộ giá lúc # # lỗi")):
-            self.assertIn("Bạn đã", self.tool("mute", text=text))
+            self.assertIn("Em sẽ lọc", self.tool("mute", text=text))
             self.assertEqual([r["key"] for r in self.rules.view()["rules"]], [key])
-            self.assertIn("Bạn đã", self.tool("unmute", text=text))
+            self.assertIn("Em bỏ luật riêng", self.tool("unmute", text=text))
         self.assertTrue(self.tool("mute", text="12:30").startswith("ERROR:"))
 
     def test_spec8_loading_the_plugin_again(self):
@@ -1121,13 +1121,13 @@ class Updating(Case):
         self.assertEqual(self.phone.ring("", "Trả lời", kind="answer", sid="chat-1").reason,
                          "repeat")
         self.assertIsNone(self.phone.digest(True))  # the noon digest went out before the update
-        self.assertEqual(self.phone.judge_claim("hay kêu", True, "error"), "important")
+        self.assertEqual(self.phone.judge_claim("hay kêu", True, "error"), "urgent")  # five runs only
         found, = self.phone.suggest_mutes()  # judged at once from the stored history
         self.assertEqual((found["key"], found["sent"], found["opened"]), ("job|tin vặt", 5, 0))
         self.phone.engage("s4", "open")
         self.assertEqual(self.saved("push_policy.json")["sent"][4]["ev"], "open")
         self.now = at("2026-03-10 17:30")  # the stored one and the one refused above
-        self.assertEqual(self.phone.digest(True).title, "2 tin đáng xem")
+        self.assertEqual(self.phone.digest(True).title, "2 tin đáng xem trong chuông")
 
     def test_h23_k19_k20_old_rules_and_changes_stay(self):
         changes = self.rules.view()["changes"]

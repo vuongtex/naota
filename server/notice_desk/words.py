@@ -12,7 +12,7 @@ GROUP_NAMES = {
     "job": ("Kết quả việc", "Job results"),
     "reminder": ("Nhắc lịch", "Reminders"),
     "question": ("Câu hỏi chờ bạn", "Questions for you"),
-    "agent": ("Trợ lý chủ động", "Proactive assistant"),
+    "agent": ("Trợ lý chủ động", "Assistants reaching out"),
     "suggest": ("Gợi ý của trợ lý", "Assistant suggestions"),
     "team": ("Nhóm làm việc", "Teams"),
     "incident": ("Sự cố", "Incidents"),
@@ -24,24 +24,24 @@ GROUP_NAMES = {
     "other": ("Khác", "Other"),
 }
 MODE_NAMES = {
-    "all": ("báo hết", "everything"),
-    "important": ("từ đáng chú ý trở lên", "important and up"),
-    "urgent": ("chỉ tin khẩn", "urgent only"),
-    "off": ("tắt", "off"),
+    "all": ("Tất cả", "Everything"),
+    "important": ("Đáng chú ý trở lên", "Important and up"),
+    "urgent": ("Chỉ tin khẩn", "Urgent only"),
+    "off": ("Tắt", "Off"),
 }
 _LINES = {
-    "group": ('{who} chuyển nhóm "{name}" từ "{old}" sang "{new}"{why}.',
-              '{who} switched "{name}" from "{old}" to "{new}"{why}.'),
+    "group": ('Em vừa chuyển nhóm {name} từ {old} sang {new}.{why}',
+              'I moved the group {name} from {old} to {new}.{why}'),
     "group_kept": ('{who} giữ nhóm "{name}" ở mức "{new}", kể cả tin khẩn{why}.',
                    '{who} kept "{name}" at "{new}", urgent notices included{why}.'),
     "group_owned": ('{who} giữ nhóm "{name}" ở mức "{new}", từ nay đó là lựa chọn của bạn{why}.',
                     '{who} kept "{name}" at "{new}", from now on as your own choice{why}.'),
-    "mute": ('{who} cho loại tin "{name}" vào Đã lọc, không reo nữa{why}.',
-             '{who} moved notices like "{name}" to Filtered, so they stay quiet{why}.'),
-    "always": ('{who} để loại tin "{name}" luôn được báo{why}.',
-               '{who} set notices like "{name}" to always ring{why}.'),
-    "": ('{who} bỏ luật riêng của loại tin "{name}"{why}.',
-         '{who} removed the special rule for notices like "{name}"{why}.'),
+    "mute": ('Em sẽ lọc các tin kiểu "{name}".{why}',
+             'I will filter notices like "{name}".{why}'),
+    "always": ('Em sẽ luôn báo các tin kiểu "{name}".{why}',
+               'I will always ring for notices like "{name}".{why}'),
+    "": ('Em bỏ luật riêng cho các tin kiểu "{name}".{why}',
+         'I removed the rule for notices like "{name}".{why}'),
     "hint": (" Muốn trả lại như cũ thì bấm Hoàn tác trong bộ lọc ở chuông.",
              " To go back, press Undo in the bell's filter."),
     "undone_group": ('Đã hoàn tác: nhóm "{name}" trở về "{old}".',
@@ -54,20 +54,22 @@ _LINES = {
                 'Undone: notices like "{name}" have no special rule now.'),
     "owner": ("Bạn đã", "You"),
     "core": ("NAOTA đã tự", "NAOTA"),
-    "digest": ("{total} tin đáng xem", "{total} notices worth a look"),
-    "digest_one": ("1 tin đáng xem", "1 notice worth a look"),
+    "digest": ("{total} tin đáng xem trong chuông", "{total} notices worth a look in the bell"),
+    "digest_one": ("1 tin đáng xem trong chuông", "1 notice worth a look in the bell"),
 }
 # Reasons are stored as a code plus figures, so old changes follow the language of the day.
 _REASONS = {
-    "not_needed": ("vì bạn bấm Không cần báo", "because you pressed Not needed"),
-    "needed": ("vì bạn bấm Nên báo", "because you pressed Should ring"),
-    "chat": ("theo lời bạn trong chat", "as you asked in chat"),
-    "disliked": ("vì gần đây bạn không thích {0} tin của nhóm này",
-                 "because you recently disliked {0} of its notices"),
-    "liked": ("vì gần đây bạn thích {0} tin đã lọc của nhóm này",
-              "because you recently liked {0} of its filtered notices"),
-    "unopened": ("vì {0} lần rung gần nhất bạn mở {1} lần",
-                 "because you opened {1} of the last {0}"),
+    "not_needed": ("Bạn bấm Không cần báo.", "You pressed Not needed."),
+    "needed": ("Bạn bấm Nên báo lên một tin đã lọc.", "You pressed Needed on a filtered notice."),
+    "chat": ("Bạn nói trong chat.", "You said so in chat."),
+    "disliked": ("Điểm phản hồi của nhóm là {0} (nhiều tin bạn thấy không cần).",
+                 "The group's feedback score is {0} (many notices you found unneeded)."),
+    "liked": ("Bạn đánh giá tốt {0} điểm trên các tin đã lọc của nhóm.",
+              "You rated the group's filtered notices {0} points up."),
+    "streak": ("{0} lần gần nhất tin này báo lên điện thoại, bạn đều không mở.",
+               "You did not open the last {0} of these on your phone."),
+    "unopened": ("Bạn chỉ mở {1}/{0} lần tin này báo lên điện thoại.",
+                 "You opened only {1} of {0} of these on your phone."),
 }
 
 
@@ -83,7 +85,7 @@ def _why(reason: str, say: Say) -> str:
         except IndexError:
             return ""
     # An earlier version or a caller may have stored a sentence; a bare code helps nobody.
-    return f" ({reason.strip().rstrip('.')})" if " " in reason.strip() else ""
+    return " " + reason.strip() if " " in reason.strip() else ""
 
 
 def describe(change: dict, say: Say) -> str:
@@ -108,4 +110,4 @@ def digest_text(counts: dict[str, int], say: Say) -> tuple[str, str]:
     total = sum(counts.values())
     title = say(*_LINES["digest" if total > 1 else "digest_one"]).format(total=total)
     ranked = sorted(counts.items(), key=lambda item: -item[1])
-    return title, ", ".join(f"{group_name(group, say)}: {count}" for group, count in ranked)
+    return title, ", ".join(f"{group_name(group, say)} {count}" for group, count in ranked)

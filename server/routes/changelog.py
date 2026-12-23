@@ -502,6 +502,10 @@ def _with_policy(change: dict | None) -> dict:
     return {'ok': True, 'change': change, **notice_glue.policy()}
 
 
+# The reason kept with a mode or a rule the owner set by hand.
+_OWNER_CHOICE = ('Bạn chọn.', 'Your choice.')
+
+
 @router.get('/notify/policy')
 async def notify_policy_get():
     return {'ok': True, **notice_glue.policy()}
@@ -513,7 +517,7 @@ async def notify_policy_group(payload: dict = Body(None)):
     group = str(body.get('group') or '')
     mode = str(body.get('mode') or '')
     try:
-        return _with_policy(notice_glue.rules.set_group(group, mode))
+        return _with_policy(notice_glue.rules.set_group(group, mode, reason=localefmt.chu(*_OWNER_CHOICE)))
     except BadValue:
         return _refuse('Nhóm hoặc chế độ không hợp lệ', 'Invalid group or mode')
     except OSError:
@@ -526,7 +530,7 @@ async def notify_policy_rule(payload: dict = Body(None)):
     body = payload or {}
     key, rule, label = (str(body.get(name) or '') for name in ('key', 'rule', 'label'))
     try:
-        return _with_policy(notice_glue.rules.set_rule(key, rule, label))
+        return _with_policy(notice_glue.rules.set_rule(key, rule, label, reason=localefmt.chu(*_OWNER_CHOICE)))
     except BadValue:
         return _refuse('Luật không hợp lệ', 'Invalid rule')
     except OSError:

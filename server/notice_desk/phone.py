@@ -24,10 +24,10 @@ STATS_DAYS, LEAST_COUNT = 7, 3
 URGENT_REASONS = ("error", "money", "customer", "question", "deadline")
 # How the numbers below were found: thu_con_so.py.
 STALE = 24 * HOUR  # a notice held after the evening slot is still in the next noon digest
-IGNORED_AFTER = 23 * HOUR
-LEARN_FLOOR = 12  # rings before the rate is looked at
-LEAST_RINGS = 4
-TRUST_MIN, TRUST_RUNS = 4, 8
+IGNORED_AFTER = 24 * HOUR  # as released
+LEARN_FLOOR = 10  # rings before the rate is looked at; as released
+LEAST_RINGS = 3  # as released
+TRUST_MIN, TRUST_RUNS = 5, 8  # judged from the sixth run, as released
 MAX_SENT = 1008
 ANSWER_KEY, DIGEST_KEY, TEST_KEY = f"answer|{ANSWER_SIG}", "digest", "test"
 
@@ -286,7 +286,8 @@ class Phone:
             elif sent < LEARN_FLOOR or opened * LEARN_RATE >= sent:
                 continue
             found.append({"key": key, "label": entries[0]["label"], "sent": sent,
-                          "opened": opened, "reason": f"unopened:{sent}:{opened}"})
+                          "opened": opened,
+                          "reason": f"{'unopened' if opened or sent > LEARN_RINGS else 'streak'}:{sent}:{opened}"})
         if not found:
             return []
         with self._file.lock:
@@ -314,7 +315,8 @@ class Phone:
             data["act"][job] = (past + [int(bool(claims_urgent))])[-TRUST_RUNS:]
             keep_newest(data["act"], MAX_KEYS)
             self._file.save()
-        trusted = len(past) < TRUST_MIN or sum(past) * 2 <= len(past)
+        recent = (past + [1])[-TRUST_RUNS:]  # this claim counts too, as released
+        trusted = len(recent) <= TRUST_MIN or sum(recent) * 2 <= len(recent)
         believed = claims_urgent and reason in URGENT_REASONS and trusted
         return "urgent" if believed else "important"
 
