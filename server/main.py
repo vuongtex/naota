@@ -1823,8 +1823,6 @@ _AN_THU_MUC = file_manager_routes.HIDDEN_FOLDER_NAMES
 _co_thu_muc_con = file_manager_routes.has_visible_subfolder
 _fold_accents = file_manager_routes.fold_accents
 _walk_brain = file_manager_routes.walk_brain
-_MD_HONG_MAX_HIT = file_manager_routes.DAMAGED_MAX_HITS
-_quet_md_hong = file_manager_routes.damaged_notes
 # Folder zips: tests replace the file cap and the chunked copy on main, and routes/notes_share.py
 # reads both through its deps.
 _ZIP_MAX_FILES = file_manager_routes.ZIP_FILE_CAP
@@ -1857,8 +1855,6 @@ notes_share_routes.register(app, notes_share_routes.NotesShareDeps(
     text_exts=lambda: _TEXT_EXTS,
     safe_brain_name=lambda *a: _safe_brain_name(*a),
     direct_local_request=lambda *a: _direct_local_request(*a),
-    damaged_notes=lambda *a: _quet_md_hong(*a),
-    damaged_note_cap=lambda: _MD_HONG_MAX_HIT,
     zip_add=lambda *a: _zip_add(*a),
     zip_max_files=lambda: _ZIP_MAX_FILES,
     reset_kind=lambda: _reset_kind(),
@@ -1898,7 +1894,6 @@ from routes.notes_share import (  # noqa: E402,F401
 )
 files_md_hong = notes_share_routes.files_md_damaged
 files_md_hong_sua = notes_share_routes.files_md_repair
-_md_hong_da_sach = notes_share_routes.brain_marked_clean
 _THU_MUC_LOGIC = notes_share_routes.LOGICAL_FOLDERS
 _ZIP_DONE = notes_share_routes.ZIP_PROGRESS
 _csp_neu_chay_script = notes_share_routes.sandbox_if_scriptable

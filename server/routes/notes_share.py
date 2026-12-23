@@ -17,6 +17,7 @@ and expect these routes to notice.
 
 import asyncio
 import contextlib
+import contextvars
 import dataclasses
 import functools
 import hashlib
@@ -28,7 +29,6 @@ import posixpath
 import re
 import shutil
 import sys
-import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -80,8 +80,6 @@ class NotesShareDeps:
     text_exts: Callable[[], Any]
     safe_brain_name: Callable[..., str]
     direct_local_request: Callable[..., bool]
-    damaged_notes: Callable[..., list]
-    damaged_note_cap: Callable[[], int]
     zip_add: Callable[..., None]
     zip_max_files: Callable[[], int]
     reset_kind: Callable[[], str]
@@ -158,38 +156,22 @@ def _within(folder: Path, target: Path) -> bool:
     return target.parent == folder or folder in target.parents
 
 
-# ---- Damaged notes: the memory of brains already found clean ----
-# The file name predates this module; existing installs already have one on disk.
-_CLEAN_MARKS_FILE = config.STATE_DIR / 'md_hong_da_soi.json'
+# ---- Damaged notes: what md_repair borrows from the app ----
+def _note_repair_hooks(brain: str) -> md_repair.Hooks:
+    """Paths are the Documents page's own (under the browse top); the clean mark sits in the state folder."""
+    host = _host()
+    return md_repair.Hooks(
+        brain_dir=host.brain_root,
+        resolve=lambda doc: host.safe_path(brain, doc),
+        to_doc_path=lambda note: host.files_rel(host.files_root(brain), note),
+        state_dir=config.STATE_DIR,
+    )
 
 
-def _clean_marks() -> dict:
-    try:
-        loaded = json.loads(_CLEAN_MARKS_FILE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return loaded if isinstance(loaded, dict) else {}
-
-
-def brain_marked_clean(broot: str) -> bool:
-    """True once a full check of this brain root found nothing to repair."""
-    try:
-        entry = _clean_marks().get(str(broot), {})
-        return bool(entry.get('sach'))
-    except (AttributeError, ValueError):
-        return False
-
-
-def _remember_check(broot: str, clean: bool) -> None:
-    """Store the result of a full check. A failure is logged and the check simply runs again."""
-    try:
-        marks = _clean_marks()
-        marks[str(broot)] = {'sach': bool(clean), 'ts': time.time()}
-        text = json.dumps(marks, ensure_ascii=False, indent=1)
-        _host().atomic_write_text(_CLEAN_MARKS_FILE, text)
-    except Exception as exc:
-        reason = f'{type(exc).__name__}: {exc}'
-        print(f'[md-hong] could not save the checked mark: {reason}', file=sys.stderr)
+def _reader_pick() -> Callable[[str, str], str]:
+    """pick(Vietnamese, English) for the reader of this request. The request's context is taken here,
+    because the sentences are chosen later, in the thread that does the work."""
+    return functools.partial(contextvars.copy_context().run, localefmt.chu)
 
 
 _IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
@@ -219,52 +201,20 @@ def files_resolve(brain: str = Query('brain'), path: str = Query('')):
 
 @router.get('/files/md-hong', name='files_md_hong')
 async def files_md_damaged(brain: str = Query('brain'), force: str = Query('')):
-    """Read-only: list .md files still carrying the old editor's damage.
-
-    Each brain is checked once. The check reads every note, and the dashboard calls it whenever the Files page opens;
-    on a VPS brain with thousands of notes that meant tens of MB re-read each time, fighting the user's own search for
-    disk and threads (the "folder tree loads very slowly" reports). A clean result is remembered for good, because the
-    damage came from an editor that no longer exists. A dirty result is not remembered, so the repair offer returns.
-    `force=1` re-checks from scratch (for a vault copied in from another machine)."""
-    host = _host()
-    brain_key = str(Path(host.brain_root(brain)).resolve())
-    rescan = str(force or '').strip() in ('1', 'true', 'on')
-    if not rescan and brain_marked_clean(brain_key):
-        return {'items': [], 'cham_nguong': False, 'bo_qua': 'da-soi-sach'}
-    found = await run_in_threadpool(host.damaged_notes, brain)
-    _remember_check(brain_key, not found)
-    return {'items': found, 'cham_nguong': len(found) >= host.damaged_note_cap()}
+    """Read-only: the notes an old editor damaged. A brain found clean is remembered and not read again;
+    `force=1` checks from scratch (a vault copied in from another machine)."""
+    again = str(force or '').strip().lower() in _YES
+    hooks, pick = _note_repair_hooks(brain), _reader_pick()
+    status, reply = await run_in_threadpool(md_repair.scan, hooks, brain, again, pick)
+    return reply if status == 200 else _refuse(status, **reply)
 
 
 @router.post('/files/md-hong/sua', name='files_md_hong_sua')
 async def files_md_repair(brain: str = Form('brain'), paths: str = Form('')):
-    """Repair for real. `paths` is a JSON list of ceiling-relative paths; empty repairs everything the check finds.
-    Writes are atomic, and a brain with git backup keeps every change traceable like any other edit."""
-    host = _host()
-    selected = None
-    if (paths or '').strip():
-        try:
-            selected = {str(item).replace('\\', '/').strip('/') for item in json.loads(paths)}
-        except (ValueError, TypeError):
-            unreadable = localefmt.chu('Danh sách đường dẫn không đọc được',
-                                       'Could not read the path list')
-            return _refuse(400, error=unreadable)
-
-    def repair_selected():
-        repaired, refused = [], []
-        for hit in host.damaged_notes(brain, selected):
-            try:
-                note = host.safe_path(brain, hit['path'])
-                fixed_text, problems = md_repair.sua(note.read_text(encoding='utf-8'))
-                host.atomic_write_text(note, fixed_text)
-            except (OSError, ValueError, UnicodeDecodeError) as exc:
-                refused.append({'path': hit['path'], 'name': hit['name'], 'loi': str(exc)})
-            else:
-                repaired.append({'path': hit['path'], 'name': hit['name'], 'van_de': problems})
-        return repaired, refused
-
-    repaired, refused = await run_in_threadpool(repair_selected)
-    return {'ok': True, 'da_sua': repaired, 'loi': refused}
+    """Repair for real. `paths` is a JSON list of Documents paths; empty repairs every damaged note."""
+    hooks, pick = _note_repair_hooks(brain), _reader_pick()
+    status, reply = await run_in_threadpool(md_repair.repair, hooks, brain, paths, pick)
+    return reply if status == 200 else _refuse(status, **reply)
 
 
 _VIEW_LIMIT = 2_000_000  # bytes the editor opens as text

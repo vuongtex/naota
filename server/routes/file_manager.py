@@ -27,7 +27,6 @@ import brain_label
 import config
 import git_brain
 import localefmt
-import md_repair
 import mcp_hub
 import usage_index
 import vault_tree_prefs
@@ -220,7 +219,7 @@ def brain_import_status(id: str = Query('')):
 # ---- File Manager: listing, Vault tree preferences, search -----------------------------------
 
 HIDDEN_FOLDER_NAMES = ('.', 'node_modules', '__pycache__')
-# Folders brain-wide scans never enter (search, the damaged-note check).
+# Folders brain-wide scans never enter (search).
 SCAN_SKIPPED = {'.git', 'node_modules', '__pycache__', '.obsidian', '.trash', '.venv', '.pytest_cache'}
 
 
@@ -464,46 +463,6 @@ async def files_search(
     start = Path(host._brain_root(brain)).resolve()
     items = await run_in_threadpool(search.run, start)
     return {'items': items, 'q': query, 'mode': how}
-
-
-# ---- Notes damaged by an old editor -----------------------------------------------------------
-# An old visual editor rewrote frontmatter (`---` became `* * *`) and stacked escapes (`1.` turned
-# into `1\.`, then `1\\.`). That path is closed, but damaged files still need repair. md_repair.py
-# detects only what that one bug could produce.
-DAMAGED_MAX_BYTES = 1_000_000  # the same size limit as content search
-DAMAGED_MAX_HITS = 500  # enough for a very large brain without growing without bound
-
-
-def damaged_notes(brain: str, only_paths: set = None) -> list:
-    """Damaged .md files under the brain: [{path, name, van_de, mo_ta}], paths relative to the
-    browse top like /files/list. `only_paths` (top-relative) limits the check to those."""
-    top = host._files_root(brain)
-    found = []
-    for here, _folders, names in walk_brain(Path(host._brain_root(brain)).resolve()):
-        for name in sorted(names):
-            if len(found) >= DAMAGED_MAX_HITS:
-                return found
-            if not name.lower().endswith('.md'):
-                continue
-            note = Path(here) / name
-            rel = None
-            with suppress(ValueError):
-                rel = host._files_rel(top, note)
-            if rel is None or (only_paths is not None and rel not in only_paths):
-                continue
-            text = _small_text(note)
-            problems = md_repair.tim_van_de(text) if text is not None else None
-            if problems:
-                found.append({'path': rel, 'name': name, 'van_de': problems,
-                              'mo_ta': md_repair.mo_ta_van_de(problems)})
-    return found
-
-
-def _small_text(note: Path):
-    with suppress(OSError, ValueError, UnicodeDecodeError):
-        if note.stat().st_size <= DAMAGED_MAX_BYTES:
-            return note.read_text(encoding='utf-8')
-    return None
 
 
 # ---- Folder zips and password reset help (answered by routes/notes_share.py) ------------------
