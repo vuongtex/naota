@@ -11,7 +11,7 @@ function check(name, passed) {
   if (!passed) failed++;
 }
 const start = source.search(/@media\(max-width:640px\)\{\s*\.fm-row/);
-const phone = start < 0 ? '' : source.slice(start, source.indexOf('}`', start));
+const phone = start < 0 ? '' : source.slice(start, source.indexOf('\n    }', start));
 check('rows wrap on a narrow screen', /\.fm-row[^{]*\{flex-wrap:wrap/.test(phone));
 check('the name keeps nearly the whole line and may break', /\.fm-name\{flex:1 1 calc\(100% - \d+px\);white-space:normal/.test(phone));
 check('the buttons take their own line', /\.fm-row-act\{flex:1 1 100%/.test(phone));

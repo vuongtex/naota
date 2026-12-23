@@ -1895,6 +1895,13 @@ ${sectionIcons}
     .fm-row-act button{padding:3px 9px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface-2);color:var(--text3);font-size:13px;white-space:nowrap;cursor:pointer}
     .fm-row-act button:hover{border-color:${blue('.5')};color:var(--text-hi)}
     .fm-row-act button.danger:hover{border-color:rgba(255,120,120,.5);color:var(--red)}
+    /* A phone has no room for name and buttons side by side: the buttons go under the name. */
+    @media(max-width:640px){
+      .fm-row:not(.fm-search-row){flex-wrap:wrap;row-gap:7px}
+      .fm-row:not(.fm-search-row)>.fm-name{flex:1 1 calc(100% - 110px);white-space:normal;overflow-wrap:anywhere}
+      .fm-row:not(.fm-search-row)>.fm-size:empty{display:none}
+      .fm-row:not(.fm-search-row)>.fm-row-act{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
+    }
     /* Mở file trong trang Tệp tin: trình sửa DÍNH vào đúng khung của trang, không popup nữa.
        Cùng một node #noteEditor mà trang Trò chuyện vẫn mượn - một trình sửa, một trải nghiệm. */
     .fm-edit,.fm-page.edit-on>.fm-browse{display:none}
@@ -1917,14 +1924,7 @@ ${sectionIcons}
     .fm-fix-row span{flex:1;min-width:0;color:var(--text2);${ell}}
     .fm-fix-row em{flex:none;font-size:11.5px;font-style:normal;opacity:.8}
     .fm-fix-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-    @media(max-width:700px){.fm-fix-row em{display:none}}
-    /* A phone has no room for name and buttons side by side: the buttons go under the name. */
-    @media(max-width:640px){
-      .fm-row:not(.fm-search-row){flex-wrap:wrap;row-gap:7px}
-      .fm-row:not(.fm-search-row)>.fm-name{flex:1 1 calc(100% - 110px);white-space:normal;overflow-wrap:anywhere}
-      .fm-row:not(.fm-search-row)>.fm-size:empty{display:none}
-      .fm-row:not(.fm-search-row)>.fm-row-act{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
-    }`;
+    @media(max-width:700px){.fm-fix-row em{display:none}}`;
 		const form = `
     .si-grid{display:flex;flex-direction:column;gap:14px;max-width:640px}
     .dong-truong label{display:block;margin-bottom:5px;color:var(--text3);font-size:14px}
