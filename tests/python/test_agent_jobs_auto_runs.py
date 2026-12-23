@@ -20,7 +20,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-autoruns-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-autoruns-w-'))
 
-import agent_budget as AB, agent_jobs, agent_ledger as ALG, agent_pulse as AP  # noqa: E402
+import agent_jobs, agent_ledger as ALG, agent_pulse as AP  # noqa: E402
+import auto_budget, auto_budget_store  # noqa: E401,E402
 import resonance_store as RS  # noqa: E402
 
 DAY = 86400
@@ -111,7 +112,7 @@ def outcome_code(job):
 def owner_case():
     """The owner's report: one self-run today, the number says 1, so the tab must not be empty."""
     call_id = scan({'action': 'none', 'reason': 'nothing new'}, at=NOON)
-    used = AB.usage(store, AGENT_KEY, NOON)['used']
+    used = auto_budget.usage(AGENT_KEY, auto_budget_store.access(store), NOON)['used']
     listing = collect()
     check('the number in the Auto block counts the run', used == 1, used)
     check(
@@ -305,7 +306,7 @@ def counted_exactly():
     reserved = spend('scan', at=NOON + 860, status='reserved')
     listing = collect(limit=100)
     jobs = by_id(listing)
-    used = AB.usage(store, AGENT_KEY, NOON + 900)['used']
+    used = auto_budget.usage(AGENT_KEY, auto_budget_store.access(store), NOON + 900)['used']
     run_cards = [job for job in listing['jobs'] if job['kind'] == 'auto_run']
     check(
         'as many cards as the number says',
@@ -340,7 +341,8 @@ def yesterday_and_open_targets(first_run, did_work, review_run):
     # The tab is a record, so yesterday's runs stay listed while the number restarts every day.
     old_run = scan({'action': 'none'}, at=NOON - DAY)
     check('a run from yesterday is still listed', f'run:{old_run}' in by_id(collect(limit=100)))
-    check("and is not in today's number", AB.usage(store, AGENT_KEY, NOON + 900)['used'] == 14)
+    today = auto_budget.usage(AGENT_KEY, auto_budget_store.access(store), NOON + 900)
+    check("and is not in today's number", today['used'] == 14)
 
     # Where the Open button leads.
     without_principal = agent_jobs.collect(AGENT_KEY, AGENT_SLUG, BRAIN, goals=store, limit=100)
@@ -459,11 +461,11 @@ def missing_store_or_key():
 
 
 def single_definition_in_source():
-    """One meaning of "a self-run": the tab reads rows through agent_budget, which counts them."""
+    """One meaning of "a self-run": the tab reads rows through auto_budget, which counts them."""
     jobs_source = (SERVER / 'agent_jobs.py').read_text(encoding='utf-8')
     check(
-        'the tab asks agent_budget for the runs',
-        'agent_budget' in jobs_source and 'runs(' in jobs_source,
+        'the tab asks auto_budget for the runs',
+        'auto_budget.list_runs(' in jobs_source,
     )
     pulse_source = (SERVER / 'agent_pulse_host.py').read_text(encoding='utf-8')
     check(

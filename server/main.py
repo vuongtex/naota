@@ -160,7 +160,7 @@ import chatbot_store, channel_accounts, brain_ident, conversations, customer_pro
 import zalo_personal_channel, deploy_info, ollama_local, sessions   # noqa: F401,E401,E402  (read as main.<name>)
 # T2/T3: reaction values, the feedback projector, scoped lessons with teammates' feedback, the daily quota of
 # self-started turns (agent_daily_calls), reaction reviews that apply and roll back, and the shared turn ledger.
-import reaction_values, feedback_projector, agent_lessons, agent_budget, agent_review, agent_ledger   # noqa: F401,E401,E402  (read as main.<name>)
+import reaction_values, feedback_projector, agent_lessons, auto_budget_store, agent_review, agent_ledger   # noqa: F401,E401,E402  (read as main.<name>)
 from sessions import get_store  # noqa: E402  (the conversation store: sqlite + fts5)
 # Long chats summarised for API engines, and the "/" commands shared by web and Telegram (/plan /compact /usage).
 import compaction  # noqa: F401,E402  (read as main.<name>)
@@ -5157,7 +5157,7 @@ from learned_tab import (  # noqa: E402,F401
     tick as _learn_tick,
 )
 
-agent_budget.wire(_pulse_store)
+auto_budget_store.wire(_pulse_store)
 agent_review.wire(learned_tab.review_host())
 agent_review.register_with_pulse()
 memory_chat.wire(learned_tab.memory_chat_deps())

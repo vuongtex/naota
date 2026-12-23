@@ -27,7 +27,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-review-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_ROOT = Path(tempfile.mkdtemp(prefix='naota-review-w-'))
 
-import agent_budget as AB, agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import auto_budget, auto_budget_store  # noqa: E401,E402
 import agent_pulse as AP, agent_pulse_host as PH, agent_review as AR  # noqa: E402
 import feedback_projector as FP, resonance_store as RS, sessions, task_store  # noqa: E402
 import team_runner as TR, team_store  # noqa: E402
@@ -556,9 +557,10 @@ def section_busy_quota_engine():
     )
     check('hết hạn mức: ghi sự kiện quota', AP.events(capped.goals, capped.key, kinds=('quota',)))
 
-    # The real agent_budget gate, with the cap set to zero and then lifted.
+    # The real auto_budget gate, with the cap set to zero and then lifted.
     real_budget = ReviewWorld(budget=None)
-    AB.set_cap(real_budget.goals, real_budget.key, 0)
+    access = auto_budget_store.access(real_budget.goals)
+    auto_budget.set_cap(real_budget.key, 0, lambda vi, en: en, store=access)
     msg_id, source = real_budget.react_dm('Tin', value='sad')
     result = real_budget.serve(real_budget.pending()[0])
     check(
@@ -566,7 +568,7 @@ def section_busy_quota_engine():
         result['outcome'] == 'quota' and real_budget.dm_status(msg_id)['status'] == 'waiting_quota',
         result,
     )
-    AB.set_cap(real_budget.goals, real_budget.key, None)
+    auto_budget.set_cap(real_budget.key, None, lambda vi, en: en, store=access)
     real_budget.engine.reply = review_reply('keep', [source])
     result = real_budget.serve(real_budget.pending()[0])
     check('chủ chọn Không giới hạn: lượt chạy', result.get('outcome') == 'served', result)

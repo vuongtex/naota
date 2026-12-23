@@ -11,7 +11,7 @@ read straight from the stores that own it; nothing is copied into a store of its
   idempotency key is `agent:<key>:<slug>:...:<nonce>`).
 - auto: the Resonance goals of the assistant, older goals it reviews, and (owner, 16/11/2026) every
   run it started on its own. Those runs come from the same ledger rows that the "ran N times today"
-  figure counts (`agent_budget.runs`), so the figure and the tab always agree.
+  figure counts (`auto_budget.list_runs`), so the figure and the tab always agree.
 - workflow: workflow runs in which the assistant did at least one step. Steps carry
   `agent_slug`/`agent_key`; older runs only have a display name and are left out, since a name cannot
   safely tell two assistants apart.
@@ -911,14 +911,15 @@ def _run_jobs(
     flags: Optional[dict] = None,
 ) -> list:
     """A card for each run the assistant began by itself, from the ledger rows the daily figure
-    counts (`agent_budget.runs`): looking around, reviewing a reaction or itself, weighing a message
+    counts (`auto_budget.list_runs`): looking around, reviewing a reaction or itself, weighing a message
     to the owner. Still going: In progress. Ended: Done with what it led to (work, a message, a
     proposal, nothing); broken: Done and failed. `window` 0 keeps only runs still going (the badge)."""
     if goals is None or not agent_key or not hasattr(goals, '_conn'):
         return []
-    import agent_budget
+    import auto_budget
+    import auto_budget_store
 
-    rows = agent_budget.runs(goals, agent_key, max(0, window) + 1)
+    rows = auto_budget.list_runs(agent_key, max(0, window) + 1, auto_budget_store.access(goals))
     rows = _trim_finished(
         rows, window, lambda r: r['status'] not in _RUN_OPEN, flags, flag=window > 0
     )

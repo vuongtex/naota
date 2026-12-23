@@ -28,7 +28,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-selfrev-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 TEMP = Path(tempfile.mkdtemp(prefix='naota-selfrev-w-'))
 
-import agent_budget as AB, agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import agent_ledger as ALG, agent_lessons as ALS  # noqa: E402
+import auto_budget, auto_budget_store  # noqa: E401,E402
 import agent_pulse as AP, agent_review as AR, resonance_store as RS  # noqa: E402
 
 DAY = 86400.0
@@ -405,7 +406,8 @@ def closed_list_limits_and_proposals(bench):
     check(
         'học không nâng trần, không cấp quyền: max_tier và hạn mức ngày giữ mặc định',
         pulse_row.get('max_tier', AP.DEFAULT_MAX_TIER) == AP.DEFAULT_MAX_TIER
-        and AB.get_cap(bench.store, bench.key) == AB.DEFAULT_DAILY,
+        and auto_budget.read_cap(bench.key, auto_budget_store.access(bench.store))
+        == auto_budget.DEFAULT_CAP,
     )
     return shared_lesson, stale_lesson
 

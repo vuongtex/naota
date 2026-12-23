@@ -14,7 +14,7 @@ How a tick works:
   - A wake refreshes the estimate and the tier, lists the opportunities inside the assigned scope (each one keyed by
     `(source_ref, version)` and consumed once), and only then, if there is something worth it, calls a model (a
     `scan` turn). Before the engine it first tries the busy lock (busy means a 60 second delay that does not use up an
-    attempt), asks the daily allowance (`agent_budget`, part L), and reserves a row in the shared call ledger
+    attempt), asks the daily allowance (`auto_budget`, part L), and reserves a row in the shared call ledger
     (`obligation = 0`).
   - A `say` action always goes through `agent_judge.judge_proactive` (part J). Without a judge nothing is sent: the
     result is `silent` with reason `judge_unavailable`.
@@ -167,17 +167,14 @@ async def _judge_proactive(
 
 
 def _spend_budget(agent_key: str, purpose: str, at: Optional[float] = None) -> tuple:
-    """Adapter to `agent_budget.try_spend` (part L, the `agent_daily_calls` cap), imported only when needed. Without
+    """Adapter to `auto_budget.can_run` (part L, the `agent_daily_calls` cap), imported only when needed. Without
     that module the call is allowed: the server-wide cap in the call ledger still applies, and self-started turns only
     ever use up to 80% of it."""
-    budget = _optional('agent_budget')
+    budget = _optional('auto_budget')
     if budget is None:
         return True, 'budget_unavailable'
     try:
-        answer = budget.try_spend(agent_key, purpose, at=at)
-        # A bare yes/no carries no reason; a pair is (allowed, why).
-        allowed_why = tuple(answer[:2]) if isinstance(answer, (tuple, list)) else (answer, '')
-        return bool(allowed_why[0]), str(allowed_why[1] or '')
+        return budget.can_run(agent_key, purpose, now=at)
     except Exception as ex:  # noqa: BLE001 - an allowance that cannot be read is a refusal
         return False, f'budget_error: {type(ex).__name__}'
 
@@ -731,10 +728,10 @@ class PulseHost:
             )
 
         chosen = [reason for reason in pending if servable(reason)]
-        budget = _optional('agent_budget')
+        budget = _optional('auto_budget')
         # Order in which the allowance is spent (section 9): reaction_review, then related_review,
         # then wait_unblocked, oldest first within a kind.
-        return chosen if budget is None else budget.sort_by_priority(chosen)
+        return chosen if budget is None else budget.order_reasons(chosen)
 
     def _code_pass(self, now: float) -> tuple:
         store = self.deps.store()

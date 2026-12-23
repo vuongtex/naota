@@ -725,18 +725,15 @@ def _optional_part(name: str):
 
 
 def _default_try_spend(agent_key: str, purpose: str) -> tuple:
-    """The `agent_daily_calls` ceiling (`agent_budget.try_spend`). Without that module the call is
+    """The `agent_daily_calls` ceiling (`auto_budget.can_run`). Without that module the call is
     allowed; the turn still lands in the shared ledger where the budget would count it."""
-    agent_budget = _optional_part('agent_budget')
-    if agent_budget is None:
+    auto_budget = _optional_part('auto_budget')
+    if auto_budget is None:
         return True, ''
     try:
-        answer = agent_budget.try_spend(agent_key, purpose)
-        # The budget may answer a bare bool or an (allowed, why) pair.
-        allowed, why = (answer[0], answer[1:2]) if isinstance(answer, tuple) else (answer, ())
-        return bool(allowed), (str(why[0]) if why else '')
+        return auto_budget.can_run(agent_key, purpose)
     except Exception as ex:  # noqa: BLE001 - a broken budget must block, never mean "unlimited"
-        log.warning('agent_budget.try_spend failed: %s: %s', type(ex).__name__, ex)
+        log.warning('auto_budget.can_run failed: %s: %s', type(ex).__name__, ex)
         return False, 'budget_error'
 
 

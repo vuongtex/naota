@@ -15,7 +15,7 @@
 - L P2-5: a self-review lesson_add needs at least one piece of evidence from the TARGET context.
 - L P3: an owner revert through the P route is recorded as `owner`, not `policy_revert`.
 
-Real stores, the real T2 projector, the real budget (`agent_budget`) and the REAL
+Real stores, the real T2 projector, the real budget (`auto_budget`) and the REAL
 `agent_judge.Judge` with a marked stand-in ask function; the review engine is a stand-in too.
 No real model is called.
 """
@@ -30,7 +30,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-fix-learn-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORK_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-learn-w-'))
 
-import agent_budget, agent_judge, agent_judge_store, agent_ledger, agent_review  # noqa: E402
+import agent_judge, agent_judge_store, agent_ledger, agent_review  # noqa: E402
+import auto_budget, auto_budget_store  # noqa: E401,E402
 import feedback_projector, resonance_store, sessions, team_store  # noqa: E402
 
 mark_fake = getattr(agent_judge, 'mark_test_fake', lambda fn: fn)
@@ -78,7 +79,7 @@ def build_world(judge=None, ask_reply=SPEAK_REPLY, resonance=False):
     """Fresh stores and a ReviewHost for agent `viet`.
 
     With `judge=None` the review uses the REAL Judge class (real judge store, real budget via
-    agent_budget.wire) whose model ask is a marked stand-in.
+    auto_budget_store.wire) whose model ask is a marked stand-in.
     """
     global world_count
     world_count += 1
@@ -89,7 +90,7 @@ def build_world(judge=None, ask_reply=SPEAK_REPLY, resonance=False):
     teams = team_store.TeamStore(folder / 'team.sqlite3')
     owner = resonance_store.Principal('owner', 'owner', str(folder))
     agent = goals.agent_set_enabled(owner, 'viet', True)['agent_key']
-    agent_budget.wire(lambda: goals)
+    auto_budget_store.wire(lambda: goals)
     judge_purposes = []
 
     async def ask_model(prompt, purpose, started):
@@ -475,14 +476,15 @@ check(
 
 # ---- L P3: an empty string is not "no limit"; a change stuck at applying shows up ----
 blank_rejected = False
+cap_access = auto_budget_store.access(reverting.goals)
 try:
-    agent_budget.set_cap(reverting.goals, reverting.agent, '', by='owner')
-except ValueError:
-    blank_rejected = True
+    auto_budget.set_cap(reverting.agent, '', lambda vi, en: en, store=cap_access)
+except auto_budget.BudgetError as refusal:
+    blank_rejected = refusal.status == 400
 check(
     "set_cap(''): lỗi nhập (route trả 400), không âm thầm bỏ trần",
-    blank_rejected and agent_budget.get_cap(reverting.goals, reverting.agent) == 6,
-    agent_budget.get_cap(reverting.goals, reverting.agent),
+    blank_rejected and auto_budget.read_cap(reverting.agent, cap_access) == 6,
+    auto_budget.read_cap(reverting.agent, cap_access),
 )
 stuck_change = reverting.host._record_change(
     reverting.goals,
@@ -509,7 +511,7 @@ check(
 # Pin the clock at 10:00 today (machine time) so four retries an hour apart stay inside one day
 # whenever the test runs. Using the real time made the fourth retry cross midnight after 20:00,
 # reset judge_daily, and turn the test falsely red.
-clock = [agent_budget.day_start(time.time()) + 10 * 3600]
+clock = [auto_budget.day_start(time.time()) + 10 * 3600]
 TEAM_CTX = 'team:tcap'
 
 
@@ -555,7 +557,7 @@ check(
 
 # (b) The judge reports judge_cap AFTER a review: back off to the next day, no new call today.
 late_cap = build_world(judge=CappedJudge())
-clock[0] = agent_budget.day_start(time.time()) + 10 * 3600  # 10:00
+clock[0] = auto_budget.day_start(time.time()) + 10 * 3600  # 10:00
 late_cap.host.deps.clock = lambda: clock[0]
 late_reason = late_cap.wake.add_source(
     late_cap.agent, TEAM_CTX, 'reaction_review', 'rx:team:991', now=clock[0]
@@ -582,7 +584,7 @@ check(
     len(late_cap.engine.calls) == 1,
     len(late_cap.engine.calls),
 )
-clock[0] = agent_budget.day_start(clock[0]) + 86400 + 3600 * 2  # 02:00 the next day
+clock[0] = auto_budget.day_start(clock[0]) + 86400 + 3600 * 2  # 02:00 the next day
 serve_all_waiting(late_cap)
 check(
     'judge_cap: sang ngày mới thì xem lại đúng một lần',

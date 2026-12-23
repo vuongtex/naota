@@ -2753,7 +2753,7 @@ class TeamRunner:
         on) and `editable` (a ceiling exists for that cap). No row ever says "every limit lifted": server and
         provider rows always apply.
         """
-        import agent_budget, agent_pulse  # noqa: E401
+        import agent_pulse, auto_budget  # noqa: E401
 
         caps = (team or self._team(team_id))['caps']
         grant = self.teams.active_authority(team_id) if auth is _UNPINNED else auth
@@ -2772,7 +2772,7 @@ class TeamRunner:
             )
         )
         # Self-started turns per assistant per day (T3 part L design 9), tuned per assistant by the owner.
-        table.append(agent_budget.limits_row())
+        table.append(auto_budget.team_limit_row())
         table.extend(self._leader_limit_rows(grant))
         table.extend(
             dict(key=key, category='server', value=value, unit=unit, unlimited_ok=False)

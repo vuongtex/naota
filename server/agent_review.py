@@ -277,11 +277,11 @@ _LESSON_VIEW_FIELDS = (
 
 def _next_day(now: float) -> float:
     """Local midnight that opens the day after `now`, on the same day boundary the budget counts."""
-    import agent_budget
+    import auto_budget
 
-    today = agent_budget.day_start(float(now))
+    today = auto_budget.day_start(float(now))
     # One spare hour keeps a short (DST) day from snapping back onto the same date.
-    return agent_budget.day_start(today + _DAY_S + 3600.0)
+    return auto_budget.day_start(today + _DAY_S + 3600.0)
 
 
 def _optional_module(name: str):
@@ -604,7 +604,7 @@ class ReviewDeps:
     # (agent_key, context_ref, text, meta) -> {"session_id", "message_id"} or None
     send: Optional[Callable[[str, str, str, dict], Any]] = None
     judge: Any = field(default_factory=JudgeAdapter)
-    # (agent_key, purpose, at, reason_ref=) -> (ok, why); None uses agent_budget.try_spend
+    # (agent_key, purpose, at, reason_ref=) -> (ok, why); None uses auto_budget.can_run
     budget: Optional[Callable[..., tuple]] = None
     publish: Callable[[dict], Any] = lambda ev: None  # event out to the dashboard bus
     judge_payload: Callable[[str], dict] = lambda ctx: {}  # judge view of one context
@@ -616,11 +616,11 @@ class ReviewDeps:
 
 def _budget_from_module(store):
     def spend(key, purpose, at=None, reason_ref=None, units=1):
-        import agent_budget
+        import auto_budget
+        import auto_budget_store
 
-        return agent_budget.try_spend(
-            key, purpose, at, store=store, reason_ref=reason_ref, units=units
-        )
+        access = auto_budget_store.access(store)
+        return auto_budget.can_run(key, purpose, reason_ref, units, store=access, now=at)
 
     return spend
 
@@ -965,9 +965,9 @@ class ReviewHost:
         cap = settings.get('judge_daily', 40)
         if cap is None:
             return True
-        import agent_budget
+        import auto_budget
 
-        since = agent_budget.day_start(now)
+        since = auto_budget.day_start(now)
         with closing(store._conn()) as conn:
             used = int(conn.execute(_TEAM_JUDGE_CALLS_SQL, (ctx, since)).fetchone()[0])
         return used < int(cap)
@@ -1926,8 +1926,9 @@ class ReviewHost:
     # The "lessons" part of the pulse view.
 
     def view_part(self, store, agent_key: str) -> dict:
-        import agent_budget as AB
         import agent_pulse as AP
+        import auto_budget
+        import auto_budget_store
 
         key = str(agent_key)
         ensure(store)
@@ -1960,7 +1961,9 @@ class ReviewHost:
             'legacy': older_notes,
             'changes': [_change_view(change, windows) for change in changes],
             'proposals': [_proposal_view(row) for row in proposals],
-            'budget': AB.usage(store, key, float(self.deps.clock())),
+            'budget': auto_budget.usage(
+                key, auto_budget_store.access(store), float(self.deps.clock())
+            ),
             'reviews': [_review_view(event) for event in reviews],
         }
 
@@ -2035,8 +2038,9 @@ def register_routes(app, deps: LearnRouteDeps) -> None:
     Rolling back a self-review change uses P's route (`POST /agents/{slug}/pulse/revert` with
     `change_id`)."""
     from fastapi.responses import JSONResponse
+    import auto_budget
+    import auto_budget_store
     import localefmt
-    import agent_budget as AB
 
     def refuse(status: int, vi: str, en: str):
         return JSONResponse({'ok': False, 'error': localefmt.chu(vi, en)}, status_code=status)
@@ -2105,13 +2109,21 @@ def register_routes(app, deps: LearnRouteDeps) -> None:
     @app.post('/agents/{slug}/budget')
     async def agent_budget_set(slug: str, request: Request, brain: str = 'brain'):
         body = await read_body(request)
-        if 'daily_calls' not in body:
-            return refuse(400, 'Thiếu hạn mức', 'Missing limit')
 
-        def set_cap(store, key):
-            return {'daily_calls': AB.set_cap(store, key, body.get('daily_calls'), by='owner')}
+        def change():
+            found, problem = locate(slug, brain)
+            if problem is not None:
+                return problem
+            key, store = found
+            target = auto_budget.Target(
+                key, auto_budget_store.access(store), auto_budget.OWNER, localefmt.chu
+            )
+            status, reply = auto_budget.apply_request(
+                body, target, lambda _: lessons_view(store, key)
+            )
+            return JSONResponse(reply, status_code=status)
 
-        return await run_action(slug, brain, set_cap)
+        return await asyncio.to_thread(change)
 
 
 def register_with_pulse() -> bool:

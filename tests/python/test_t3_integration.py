@@ -109,7 +109,7 @@ blank_draft = main._judge_send(
 check('hàm gửi bỏ qua bản nháp rỗng', blank_draft is None)
 
 # ---- part L: reaction review, the lessons section, daily budget, its own sender ----
-import asyncio, agent_budget, agent_ledger, agent_review  # noqa: E402
+import asyncio, agent_ledger, agent_review, auto_budget  # noqa: E402
 
 check(
     'lý do reaction_review có hàm phục vụ của phần L',
@@ -124,9 +124,9 @@ check(
     lessons,
 )
 check(
-    'hạn mức ngày import được và nối kho mặc định (P và J gọi lười try_spend(key, purpose))',
+    'hạn mức ngày import được và nối kho mặc định (P và J gọi lười can_run(key, purpose))',
     all(
-        agent_budget.try_spend(lan_key, purpose) == (True, '')
+        auto_budget.can_run(lan_key, purpose) == (True, '')
         for purpose in ('scan', 'proactive_judge')
     ),
 )

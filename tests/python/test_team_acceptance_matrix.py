@@ -873,7 +873,7 @@ def render(ev, results, sha, when):
         '',
         (
             f"- Ca {', '.join(pend)}: đang chờ phần L của T3 (bài học theo phạm vi `agent_lessons`, góp ý giữa "
-            "đồng đội, tự rà soát `agent_review`, `agent_budget`)."
+            "đồng đội, tự rà soát `agent_review`, `auto_budget`)."
             if pend
             else '- Hết ca chờ phần T3: P, J và L đều đã có.'
         ),
