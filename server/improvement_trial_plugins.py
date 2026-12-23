@@ -82,7 +82,9 @@ _GOAL_FILE = (
 # Pinned once more for the 1.172.0 rewrite: `_visible` and `_turn` import the names they call
 # (`agent_gate`, `current`, `loi_cua_luot`) and `_visible` checks an empty vault before importing.
 # Same reads, same branches, same results; still data-only.
-_GOAL_SOURCE_HASH = 'a0b057416d9a80787dbd957fa13824d8e4ab36dae50068503e508185406a01f6'
+# Pinned for the goal units: `_visible` asks `goal_intake.visible`, which reads the turn and the Auto
+# registry and nothing else.
+_GOAL_SOURCE_HASH = '3437793758bd0b5c751ad5af84c637dabef9c657a1ce0d30edd4a82538f15086'
 _WATCHED_SERVER_FILES = (
     'plugins_host.py',
     'packs.py',

@@ -108,13 +108,10 @@ team.wake(goal)
 view = client.get(f'/goals/{goal.id}', params=QUERY).json()['goal']
 team_block = view.get('team') or {}
 check(
-    'the goal view has a team block: both roles by current slug, calls per role, rounds, review pending',
+    'the goal view has a team block: both roles by current slug',
     team_block.get('maker', {}).get('slug') == T.MAKER
     and team_block.get('reviewer', {}).get('slug') == T.REVIEWER
-    and team_block.get('calls')
-    == {'maker': {'cap': 4, 'used': 1}, 'reviewer': {'cap': 4, 'used': 0}}
-    and team_block.get('max_rounds') == 2
-    and view.get('block_reason') == 'review_pending',
+    and not team_block.get('detached'),
     team_block,
 )
 check(

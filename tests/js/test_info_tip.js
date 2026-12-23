@@ -199,17 +199,6 @@ JI.close(false);
 // Các mục của tab Cài đặt: câu giải thích nằm trong khối i, ngoài mặt không còn.
 ctx.window.NaotaInfo = JI;
 global.window = ctx.window;
-const RAX = require(path.join(ROOT, 'dashboard', 'resonance-agent.js'));
-const ph = RAX.panelHtml({ slug: 'a', status: 'active', enabled: true }, 'ready', [], []);
-const ngoai = ph.split('<div class="chuthich-than" hidden>')[0];
-check(
-  'Auto: đầu mục có nút i, mô tả và lưu ý nằm trong khối ẩn',
-  ph.includes('class="chuthich-i"') &&
-    ph.includes(vi['resonance.auto_desc']) &&
-    !ngoai.includes(vi['resonance.auto_desc']) &&
-    !ngoai.includes(vi['resonance.auto_full']),
-  ngoai,
-);
 const PU = require(path.join(ROOT, 'dashboard', 'agent-pulse.js'));
 const hp = PU.panelHtml(
   { agent_key: 'a', resonance: true, contexts: [], aggregate: { max_tier: 1 } },
@@ -243,5 +232,21 @@ check(
     html.indexOf('/static/info-tip.js') < html.indexOf('/static/resonance-agent.js'),
 );
 
-console.log(fails ? `\n${fails} FAIL` : '\nOK');
-process.exit(fails ? 1 : 0);
+(async function () {
+  const ph = await require('./_goal_page.js').panelHtml(
+      { slug: 'a', status: 'active', enabled: true },
+      'ready',
+    );
+  const ngoai = ph.split('<div class="chuthich-than" hidden>')[0];
+  check(
+    'Auto: đầu mục có nút i, mô tả và lưu ý nằm trong khối ẩn',
+    ph.includes('class="chuthich-i"') &&
+      ph.includes(vi['resonance.auto_desc']) &&
+      !ngoai.includes(vi['resonance.auto_desc']) &&
+      !ngoai.includes(vi['resonance.auto_full']),
+    ngoai,
+  );
+
+  console.log(fails ? `\n${fails} FAIL` : '\nOK');
+  process.exit(fails ? 1 : 0);
+})();

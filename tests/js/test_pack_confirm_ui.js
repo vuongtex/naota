@@ -13,7 +13,7 @@ const path = require('path');
 const REPO = path.join(__dirname, '..', '..');
 const dashboardFile = (name) => path.join(REPO, 'dashboard', name);
 const readDashboard = (name) => fs.readFileSync(dashboardFile(name), 'utf8');
-const agentApi = require(dashboardFile('resonance-agent.js'));
+const agentApi = require('./_goal_page.js').load().auto;
 const strings = {
   vi: JSON.parse(readDashboard('i18n/vi.json')),
   en: JSON.parse(readDashboard('i18n/en.json')),

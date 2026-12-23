@@ -17,6 +17,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-m2r-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 import luot_dang_chay, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
+import _goal_world  # noqa: E402,F401
 
 failed_checks = []
 
@@ -201,8 +202,8 @@ check(
     'không còn gì đổi được áp dụng: không ghi revision mới (relation none)',
     rel_a == 'none'
     and store.get(P, g1.id).revision == 3
-    and any('hạn chót' in k for k in kept_a)
-    and any('10 hồ sơ' in k for k in kept_a),
+    and any('deadline' in k for k in kept_a)
+    and any('targets' in k for k in kept_a),
 )
 # Đúng phép tái hiện vòng 3: câu trích CÓ MẶT trong tin hiện tại nhưng không nói bỏ gì.
 _frozen(
@@ -419,10 +420,6 @@ import sqlite3  # noqa: E402
 _db = Path(_STATE) / 'resonance.sqlite3'
 
 
-def _n_intents():
-    return _counts()['intents']
-
-
 def _counts():
     from contextlib import closing
 
@@ -432,27 +429,6 @@ def _counts():
             for t in ('intents', 'goal_revisions', 'goal_events', 'outbox')
         }
 
-
-_before = _n_intents()
-_bad_frame = R.validate_proposal(
-    {'relevant_quote': 'bảng tổng hợp'}, MSG2, prior=store.get(P, gc.id)
-)
-_bad_frame['constraints'] = []  # giả một khung thiếu ràng buộc lọt tới kho
-check(
-    'kho từ chối revision thiếu ràng buộc',
-    raises(
-        R.GoalRejected,
-        lambda: store.revise(
-            P,
-            gc.id,
-            store.get(P, gc.id).revision,
-            _bad_frame,
-            reason='thử',
-            intent=store.new_intent(P, 'rv', 34, MSG2),
-        ),
-    ),
-)
-check('revision bị từ chối không để lại ý định mồ côi', _n_intents() == _before)
 
 # ───────────── P2-2: tiêu chí phải nói rõ cần kiểm điều gì ─────────────
 for label, crit in (('rỗng', ''), ('chỉ khoảng trắng', '   \n\t ')):
@@ -481,7 +457,7 @@ fr_mix = R.validate_proposal(
 )
 check(
     'danh sách pha trộn: chỉ giữ tiêu chí có nội dung, id đánh lại từ c1',
-    [(c['id'], c['description']) for c in fr_mix['criteria']] == [('c1', 'Báo cáo có đủ 10 hồ sơ')],
+    [(c['id'], ' '.join(c['description'].split())) for c in fr_mix['criteria']] == [('c1', 'Báo cáo có đủ 10 hồ sơ')],
 )
 
 # Qua tool thật: đề xuất delivery với tiêu chí rỗng không để lại mục tiêu nào.
@@ -533,7 +509,7 @@ check(
 )
 check(
     'tool update tin bổ sung: hạn chót còn nguyên và tóm tắt vẫn ghi là hạn người dùng nêu',
-    gt2.horizon == gt.horizon and 'người dùng nêu' in out,
+    gt2.horizon == gt.horizon and "the owner's deadline" in out,
 )
 check('tool update tin bổ sung: chỉ tiêu còn nguyên', list(gt2.targets) == list(gt.targets))
 out = tool(
@@ -550,8 +526,8 @@ out = tool(
 check(
     'tool: bộ não gửi targets=[] ở tin chỉ đổi trình bày thì chỉ tiêu còn, tool báo không áp dụng gì',
     list(store.get(P, gt.id).targets) == list(gt.targets)
-    and 'CHƯA áp dụng' in out
-    and 'KHÔNG có thay đổi nào' in out
+    and 'Not applied' in out
+    and 'Nothing changed' in out
     and store.get(P, gt.id).revision == 2,
 )
 out = tool(
@@ -610,7 +586,7 @@ check(
 )
 check(
     'tool, horizon maintain bị chặn: báo không có thay đổi và phần CHƯA áp dụng',
-    'KHÔNG có thay đổi' in out and 'CHƯA áp dụng' in out,
+    'Nothing changed' in out and 'Not applied' in out,
 )
 out = tool(
     15,
@@ -625,7 +601,7 @@ out = tool(
 )
 check(
     'tool, chỉ gửi remove_targets (trường cũ): báo chưa hỗ trợ, không đổi gì',
-    'KHÔNG có thay đổi' in out
+    'Nothing changed' in out
     and 'remove_targets' in out
     and store.get(P, gm.id) == gm
     and _counts() == _c0,
@@ -652,10 +628,10 @@ check(
 )
 check(
     'tool, pha trộn: báo đã cập nhật KÈM phần CHƯA áp dụng nhắc remove_targets, tóm tắt hiện chỉ tiêu còn giữ',
-    'Đã cập nhật mục tiêu' in out
-    and 'CHƯA áp dụng' in out
+    'Goal updated' in out
+    and 'Not applied' in out
     and 'remove_targets' in out
-    and 'Chỉ tiêu người dùng nêu: 10 hồ sơ' in out,
+    and "Owner's targets: 10 hồ sơ" in out,
 )
 
 if failed_checks:

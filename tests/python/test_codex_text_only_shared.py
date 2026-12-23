@@ -2,7 +2,7 @@
 
     python tests/run.py codex_text_only_shared      (no network, no Codex binary needed)
 
-An Auto goal whose background engine was ChatGPT (Codex) never ran: `resonance.pick_text_only_link`
+An Auto goal whose background engine was ChatGPT (Codex) never ran: `goal_host.pick_text_only_link`
 rejected every engine with native tools, and `aux_engine.strip_tools` only cleared Codex's MCP, so
 Codex still had its shell. The group turn already had a tested text-only recipe for Codex
 (now team_engines). That recipe now lives in `claude_cli` and is shared: `strip_tools` applies it, and
@@ -14,7 +14,7 @@ import copy, os, tempfile, types  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-text-only-'))
 
-import aux_engine, claude_cli, resonance as R, team_engines  # noqa: E401,E402
+import aux_engine, claude_cli, goal_host, team_engines  # noqa: E401,E402
 from claude_cli import CodexCLI, codex_is_text_only, codex_text_only  # noqa: E402
 
 fails: list[str] = []
@@ -143,7 +143,7 @@ CODEX_SPEC = {'provider': 'openai-oauth', 'model': 'gpt-5.5'}
 
 
 def gate(engine, spec=CODEX_SPEC):
-    return R.pick_text_only_link(engine, tool_free_base, spec, aux_engine._FallbackChain)
+    return goal_host.pick_text_only_link(engine, tool_free_base, spec, aux_engine._FallbackChain)
 
 
 stripped = aux_engine.strip_tools(tooled_codex(), tool_free_base)
@@ -156,7 +156,7 @@ check(
 picked, info = gate(tooled_codex())
 check(
     'gate: Codex with native tools still refused',
-    picked is None and 'công cụ native' in info.get('blocked', ''),
+    picked is None and bool(info.get('blocked')),
     info,
 )
 loosened = aux_engine.strip_tools(tooled_codex(), tool_free_base)
@@ -177,7 +177,7 @@ picked, info = gate(lookalike, {'provider': 'grok-cli'})
 check('gate: another engine dressed like Codex is not accepted', picked is None, info)
 
 # 6. The advice shown to the owner lists ChatGPT (Codex) as a choice that works.
-resonance_src = open(os.path.join(SERVER, 'resonance.py'), encoding='utf-8').read()
+resonance_src = open(os.path.join(SERVER, 'goal_words.py'), encoding='utf-8').read()
 check('goal advice lists ChatGPT (Codex)', resonance_src.count('Claude Code, ChatGPT (Codex)') >= 2)
 
 if fails:

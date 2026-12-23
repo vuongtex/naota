@@ -153,12 +153,12 @@ current['mid'] = 44
 reply = call_tool({**CREATE, 'relevant_quote': 'em đề xuất dọn wiki'})
 check(
     "create with a basis absent from the user's words: ERROR saying why",
-    reply.startswith('ERROR') and 'lời người dùng' in reply,
+    reply.startswith('ERROR') and 'quote' in reply,
 )
 reply = call_tool({**CREATE, 'criteria': []})
 check(
     'create without criteria: ERROR mentioning them',
-    reply.startswith('ERROR') and 'tiêu chí' in reply,
+    reply.startswith('ERROR') and 'criterion' in reply,
 )
 check(
     'rule-breaking proposals leave no goal behind',
@@ -245,7 +245,7 @@ ledger.ket_thuc(plain_turn)
 turn_context.reset(token)
 check(
     'a plain chat turn (no agent): ERROR, nothing made',
-    reply.startswith('ERROR') and 'trợ lý' in reply and open_count() == 1,
+    reply.startswith('ERROR') and 'assistant' in reply and open_count() == 1,
 )
 token = turn_context.bind(turn_context.make('telegram', sender_id='123', chat_id='123'))
 reply = call_bare(CREATE)

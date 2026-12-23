@@ -38,7 +38,7 @@ import notice_glue
 import notice_text
 import owner_channels
 import push_presence
-import resonance
+import goal_text
 import telegram_reply_buttons
 import turn_done_notice
 import webpush
@@ -204,9 +204,9 @@ def goal_card_parts(card) -> tuple:
     then saved in the same transaction as the message, and outbox reconciliation trusts that
     receipt rather than a key merely mentioned in the text."""
     block = str(card or '').strip()
-    if not (block and resonance.GOAL_BLOCK_RE.fullmatch(block)):
+    if not (block and goal_text.is_marker(block)):
         return '', None
-    parsed = resonance.parse_goal_blocks(block) or [{}]
+    parsed = goal_text.markers(block) or [{}]
     head = parsed[0]
     if head.get('report') and head.get('goal_id'):
         return block, {'key': str(head['report']), 'goal_id': str(head['goal_id'])}

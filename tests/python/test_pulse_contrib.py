@@ -466,60 +466,33 @@ def mk_goal(gid, key):
 
 
 mk_goal('g1', gk)
-for v in ('not_met', 'not_met', 'unknown'):
-    G.add_assessment(gown, {'goal_id': 'g1', 'revision': 1, 'verdict': v})
-check(
-    'đánh giá trung gian trong vòng làm việc không tạo tín hiệu nào',
-    [s for s in AP.signals(G, gk) if s['source_ref'].startswith('obj:')] == [],
-)
-check(
-    'kết thúc succeeded (kiểm khách quan cuối đạt): một tín hiệu +0.5 w0.8 cho agent của mục tiêu, nguồn obj:<goal>:<rev>',
-    G.finish(gown, 'g1', 1, 'succeeded') is True,
-)
+def end(gid, met, key=gk):
+    """What the goal units tell when a revision's last check is in."""
+    G.units._outcome(gid, 1, met, key, f'dm:{key}')
+
+
+def objective(gid, key=gk):
+    return [s['value'] for s in AP.signals(G, key) if s['source_ref'] == f'obj:{gid}:1']
+
+
+end('g1', True)
+end('g1', True)
+check('kết thúc đạt: đúng một tín hiệu +0.5, nói lại không thêm', objective('g1') == [0.5])
 obj = [s for s in AP.signals(G, gk) if s['source_ref'] == 'obj:g1:1']
 check(
-    'tín hiệu kiểm khách quan đúng giá trị, ngữ cảnh chat riêng của agent',
-    len(obj) == 1
-    and obj[0]['value'] == 0.5
-    and obj[0]['w'] == 0.8
-    and obj[0]['context_ref'] == f'dm:{gk}'
-    and obj[0]['status'] == 'live',
+    'tín hiệu kiểm khách quan ở ngữ cảnh chat riêng của agent, w0.8, còn hiệu lực',
+    obj[0]['context_ref'] == f'dm:{gk}' and obj[0]['status'] == 'live' and abs(obj[0].get('w', 0.8) - 0.8) < 1e-9,
     obj,
 )
-check(
-    'kết thúc lại (không còn active): không thêm tín hiệu',
-    G.finish(gown, 'g1', 1, 'succeeded') is False
-    and len([s for s in AP.signals(G, gk) if s['source_ref'] == 'obj:g1:1']) == 1,
-)
 mk_goal('g2', gk)
-check(
-    'revision bị gác vì hết hạn mức với kiểm cuối không đạt: -0.5',
-    G.pulse_objective('g2', 1, False) == 'recorded'
-    and [s['value'] for s in AP.signals(G, gk) if s['source_ref'] == 'obj:g2:1'] == [-0.5],
-)
-check('gọi lại cùng kết luận: không đổi', G.pulse_objective('g2', 1, False) == 'unchanged')
-check(
-    'chủ nới hạn mức rồi chính revision đó đạt: sửa ĐÚNG tín hiệu đó thành +0.5, vẫn một dòng',
-    G.finish(gown, 'g2', 1, 'succeeded')
-    and [s['value'] for s in AP.signals(G, gk) if s['source_ref'] == 'obj:g2:1'] == [0.5],
-)
+end('g2', False)
+check('hết hạn mức mà kiểm cuối không đạt: -0.5', objective('g2') == [-0.5])
+end('g2', True)
+check('rồi chính revision đó đạt: sửa đúng tín hiệu đó thành +0.5', objective('g2') == [0.5])
 mk_goal('g3', gk2)
 G.agent_set_enabled(gown, 'lan', False)
-G.finish(gown, 'g3', 1, 'succeeded')
-check(
-    'agent tắt Cộng hưởng: kết luận cuối không thành tín hiệu',
-    [s for s in AP.signals(G, gk2) if s['source_ref'].startswith('obj:')] == [],
-)
-src = inspect.getsource(R._settle)
-i = src.index("payload={'code': 'budget'}")
-check(
-    'đường hết hạn mức trong _settle chỉ ghi kiểm khách quan khi kết luận là not_met (không ghi cho unknown)',
-    "if graded.verdict == 'not_met'" in src[i : i + 900] and 'pulse_objective' in src[i : i + 900],
-)
-check(
-    'finish chỉ là nơi kết luận cuối đạt/không đạt; add_assessment không gọi kho nhịp',
-    'pulse_objective' not in inspect.getsource(RS.GoalStore.add_assessment),
-)
+end('g3', True, gk2)
+check('agent tắt Cộng hưởng: kết luận cuối không thành tín hiệu', objective('g3', gk2) == [])
 
 print(f'\n{len(fails)} FAIL' if fails else '\nALL OK')
 raise SystemExit(1 if fails else 0)

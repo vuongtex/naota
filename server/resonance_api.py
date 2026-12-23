@@ -21,7 +21,7 @@ but no longer grants anything.
 
 from __future__ import annotations
 
-import asyncio, hashlib, json  # noqa: E401
+import asyncio, hashlib, re  # noqa: E401
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +30,12 @@ from typing import Any, Optional
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-import agent_presence, localefmt, resonance as R, resonance_store as RS  # noqa: E401
+import goal_host, localefmt, packs, resonance as R, resonance_grants, resonance_store as RS  # noqa: E401
+from agent_roster import CORE
+from goal_text import markers
+from goal_words import say
+from routes.goals import build_router as goal_router
+from routes.resonance_agents import AgentPage, build_router as agent_router
 
 
 @dataclass
@@ -47,6 +52,141 @@ class ResonanceApiDeps:
     agent_file: Callable[[str, str], Any] = lambda root, slug: None
     # Pushes one event to every open tab (ChatRuntime.publish) so they reload the Auto state.
     broadcast: Optional[Callable[[dict], Any]] = None
+    # The goal units over `store`, made once by `_units_of`.
+    units: Any = None
+
+
+def _units_of(deps: ResonanceApiDeps):
+    if deps.units is None:
+        deps.units = goal_host.Units(
+            deps.store, _store_exists, engine_factory=lambda *given: deps.engine_factory(*given)
+        )
+    return deps.units
+
+
+_MESSAGE_REF = re.compile(r'msg:([^:]+):([0-9]+)')
+
+
+def _split_message_ref(ref) -> Optional[tuple]:
+    """(session, message id) of a stored message reference, or None."""
+    found = _MESSAGE_REF.fullmatch(str(ref or ''))
+    return (found[1], int(found[2])) if found else None
+
+
+class _PageApp:
+    """What the Auto page's addresses ask of the app (see routes/resonance_agents.py)."""
+
+    pick = staticmethod(say)
+
+    def __init__(self, deps: ResonanceApiDeps):
+        self.deps = deps
+
+    def find_brain(self, raw):
+        return _brain_scope(self.deps, raw or 'brain')[0] or ''
+
+    def _listed(self, brain):
+        # The model named here is the provider the assistant really runs on; the page shows only that.
+        rows = self.deps.agents_meta(brain) or []
+        return [dict(row, model=row.get('provider') or '-') for row in rows]
+
+    def read_agents(self, brain):
+        return [row for row in self._listed(brain) if row['slug'] != CORE]
+
+    def read_core(self, brain):
+        return next(row for row in self._listed(brain) if row['slug'] == CORE)
+
+    @staticmethod
+    def main_model():
+        return '', ''
+
+    @staticmethod
+    def provider_of(model, _row):
+        return '' if model == '-' else model
+
+    @staticmethod
+    def provider_label(provider):
+        return provider
+
+    @staticmethod
+    def tool_support(provider):
+        return resonance_grants.engine_caps(provider)
+
+    @staticmethod
+    def packs_of(brain):
+        import pack_content_glue
+
+        return pack_content_glue.content().placed_agents(brain)
+
+    @staticmethod
+    def pack_names(pack_id):
+        """The pack's name in both languages, read from its manifest: a pack that is switched off has no
+        name in the list of installed ones, yet its assistants may be waiting for an answer."""
+        folder = packs.PACKS_DIR / pack_id
+        if folder.resolve().parent != packs.PACKS_DIR.resolve():
+            return pack_id, pack_id
+        manifest = next((p for p in (folder / name for name in packs.MANIFEST_TEN) if p.is_file()), None)
+        if manifest is None:
+            return pack_id, pack_id
+        names = packs._ngon_ngu((packs._doc_file(manifest) or {}).get('name'), pack_id)
+        shown = packs._chon(names, 'vi') or pack_id
+        return shown, names.get('en') or shown
+
+    def load_session(self, session_id):
+        row = self.deps.session_store().get_session(session_id)
+        if not row:
+            return None
+        channel = str(row.get('channel') or '')
+        return {
+            'id': session_id,
+            'brain': self.deps.brain_key(row.get('brain') or ''),
+            'slug': channel[len('agent:') :] if channel.startswith('agent:') else '',
+            'opened_at': row.get('created_at') or 0,
+        }
+
+    def goal_card(self, goal_id, brain):
+        return _units_of(self.deps).service.cards.get(brain, goal_id)
+
+    def broadcast(self, packet):
+        return self.deps.broadcast(packet) if self.deps.broadcast else None
+
+
+def _agent_routes(deps: ResonanceApiDeps):
+    units = _units_of(deps)
+    return agent_router(AgentPage(units.registry, units.sessions, _PageApp(deps)))
+
+
+def _add(app, router, *paths) -> None:
+    """Put the named addresses of a router at the end of the app's table, in the router's own order."""
+    app.router.routes.extend(route for route in router.routes if route.path in paths)
+
+
+async def packs_changed(brain: str, agents_meta: Callable[[str], list]) -> tuple:
+    """(lost, returned) after a Store pack changed the assistant files of `brain`."""
+    units = goal_host.server_units()
+    page = AgentPage(units.registry, units.sessions, _PageApp(ResonanceApiDeps(
+        store=units.db, brain_key=str, engine_factory=lambda *given: (None, {}),
+        session_store=lambda: None, agents_meta=agents_meta)))
+    return await agent_router(page).packs_changed(brain)
+
+
+def register(app, deps: ResonanceApiDeps):
+    """The old brain switch, then the goal card: open goals, one goal, feedback, commands, goal requests."""
+    _add(app, _agent_routes(deps), '/resonance/settings')
+    # main.py's guards let only the owner reach these addresses.
+    app.router.routes.extend(
+        goal_router(
+            _units_of(deps).service,
+            lambda raw: _brain_scope(deps, raw or 'brain')[0],
+            lambda request: 'owner:owner',
+        ).routes
+    )
+
+
+def register_agents(app, deps: ResonanceApiDeps):
+    """The assistants of the Auto page. main.py calls this after its last route, so the older routes in
+    tests/python/route_table.json keep their order."""
+    _add(app, _agent_routes(deps), '/resonance/agents', '/resonance/agents/toggle',
+         '/resonance/agents/confirm', '/goals/{goal_id}/assign')
 
 
 _TRUE_WORDS = frozenset({'1', 'true', 'on', 'yes'})
@@ -60,7 +200,6 @@ _BAD_MESSAGE_REF = (
     'message_ref phải có dạng msg:<phiên>:<id>',
     'message_ref must be msg:<session>:<id>',
 )
-_CONFIRM_NOTE = 'chủ dự án xác nhận trợ lý'
 
 
 def _err(code: int, vi: str, en: str, **extra) -> JSONResponse:
@@ -83,36 +222,6 @@ def _brain_scope(deps: ResonanceApiDeps, brain: str):
     if folder and Path(folder).is_dir():
         return folder, _owner_of(folder)
     return None, None
-
-
-def _split_message_ref(ref) -> Optional[tuple]:
-    """`msg:<session>:<id>` -> (session, id as int); anything else -> None."""
-    pieces = str(ref or '').split(':')
-    if len(pieces) == 3 and pieces[0] == 'msg' and pieces[2].isdigit():
-        return pieces[1], int(pieces[2])
-    return None
-
-
-def _engine_probe(deps: ResonanceApiDeps) -> str:
-    """Empty string when the background engine could run a text-only Resonance turn now, else why not.
-
-    Only the engine is built (no model call), exactly as a work turn builds it, so Retry stays refused
-    until the owner has fixed whatever blocks it."""
-
-    def failure(exc: Exception) -> str:
-        return f'{type(exc).__name__}: {exc}'
-
-    try:
-        engine, info = deps.engine_factory('probe', 'resonance-probe')
-    except Exception as exc:  # noqa: BLE001
-        return failure(exc)
-    if engine is None:
-        return str((info or {}).get('blocked') or 'no engine')
-    try:
-        ready = engine.is_available()
-    except Exception as exc:  # noqa: BLE001
-        return failure(exc)
-    return '' if ready else 'engine not ready'
 
 
 async def _announce_agents(deps: ResonanceApiDeps) -> None:
@@ -138,25 +247,6 @@ async def _body(request: Request) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def set_enabled(brain_root: str, on: bool) -> None:
-    """Write the old brain-wide switch into `<brain>/Naota/resonance.json`.
-
-    Other keys in the file are kept, and the write goes through a temp file plus rename so a crash
-    never leaves half a file."""
-    target = Path(brain_root) / 'Naota' / 'resonance.json'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        current = json.loads(target.read_text(encoding='utf-8')) if target.is_file() else {}
-    except Exception:  # noqa: BLE001
-        current = {}
-    settings = current if isinstance(current, dict) else {}
-    settings['enabled'] = bool(on)
-    staging = target.with_name('.' + target.name + '.tmp')
-    text = json.dumps(settings, ensure_ascii=False, indent=2) + '\n'
-    staging.write_text(text, encoding='utf-8', newline='\n')
-    staging.replace(target)
-
-
 def _store_exists() -> bool:
     """Read routes must not create the database just to answer "nothing yet"."""
     from config import STATE_DIR
@@ -169,7 +259,7 @@ async def _view(store, principal, goal_id, root):
 
     goal_view queries SQLite and hashes files synchronously; run inline, twenty parallel GETs held a
     5 ms timer back by about 0.7 s. to_thread copies the request context, so the language still applies."""
-    return await asyncio.to_thread(R.goal_view, store, principal, goal_id, root)
+    return await asyncio.to_thread(store.units.service.cards.get, root, goal_id)
 
 
 def _auto_off(reason: str) -> JSONResponse:
@@ -179,519 +269,6 @@ def _auto_off(reason: str) -> JSONResponse:
         f'The assistant has Auto turned off ({reason})',
         reason=reason,
     )
-
-
-async def _goal_action(store, owner, goal_id, root, work, refused):
-    """Run a feedback or command call for one goal in a worker thread and map its errors.
-
-    Returns (result, None) on success or (None, error response). `refused` is the (vi, en) prefix
-    used when the goal rejects the payload."""
-    try:
-        return await asyncio.to_thread(work), None
-    except RS.ScopeError:
-        return None, _err(404, *_GOAL_MISSING)
-    except RS.ConflictError as exc:
-        card = await _view(store, owner, goal_id, root)
-        return None, _err(
-            409,
-            f'Mục tiêu đã đổi, xem lại thẻ: {exc}',
-            f'The goal changed, please review the card: {exc}',
-            goal=card,
-        )
-    except R.GoalRejected as exc:
-        return None, _err(400, f'{refused[0]}: {exc}', f'{refused[1]}: {exc}')
-    except PermissionError as exc:
-        return None, _err(403, str(exc), str(exc))
-
-
-def register(app, deps: ResonanceApiDeps):
-    """Goal card routes: old brain switch, open goals, one goal, feedback, commands, goal requests."""
-
-    def scoped(brain: str):
-        """Viewing and stepping in (pause, cancel, resume, drop an instruction) do not need Auto on:
-        switching Auto off must never stop the owner from halting a goal. Running on is still gated
-        in advance/_gate, and feedback or a new goal still need the assistant switched on."""
-        root, owner = _brain_scope(deps, brain)
-        if root is None:
-            return None, None, _err(404, *_BRAIN_MISSING)
-        return root, owner, None
-
-    @app.get('/resonance/settings')
-    async def resonance_settings(brain: str = 'brain'):
-        """Old brain switch, only for its label. `legacy: true` says it grants nothing any more."""
-        root, _ = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        return {'ok': True, 'enabled': R.enabled_for(root), 'legacy': True}
-
-    @app.post('/resonance/settings')
-    async def resonance_settings_set(request: Request, brain: str = 'brain'):
-        root, _ = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        payload = await _body(request)
-        set_enabled(root, _truthy(payload.get('enabled', '')))
-        return {'ok': True, 'enabled': R.enabled_for(root)}
-
-    @app.get('/resonance/goals')
-    async def resonance_goals(
-        brain: str = 'brain',
-        session_id: Optional[str] = None,
-        agent_key: Optional[str] = None,
-        unassigned: int = 0,
-    ):
-        """Open goals, at most 20. `agent_key` limits them to one assistant (its goals panel);
-        `unassigned=1` lists the ones waiting for an assistant."""
-        root, owner, problem = scoped(brain)
-        if problem:
-            return problem
-        store = deps.store()
-
-        def cards():
-            open_goals = store.list_open(
-                owner,
-                session_id=session_id,
-                agent_key=agent_key or None,
-                unassigned=bool(unassigned),
-            )
-            return [R.goal_view(store, owner, goal.id, root) for goal in open_goals[:20]]
-
-        return {'ok': True, 'goals': await asyncio.to_thread(cards)}
-
-    @app.get('/goals/{goal_id}')
-    async def goal_get(goal_id: str, brain: str = 'brain'):
-        root, owner, problem = scoped(brain)
-        if problem:
-            return problem
-        card = await _view(deps.store(), owner, goal_id, root)
-        if card is None:
-            return _err(404, *_GOAL_MISSING)
-        return {'ok': True, 'goal': card}
-
-    @app.post('/goals/{goal_id}/feedback')
-    async def goal_feedback(goal_id: str, request: Request, brain: str = 'brain'):
-        root, owner, problem = scoped(brain)
-        if problem:
-            return problem
-        if not _store_exists():
-            return _auto_off('unassigned')
-        payload = await _body(request)
-        store = deps.store()
-        goal = store.get(owner, goal_id)
-        if goal is None:
-            return _err(404, *_GOAL_MISSING)
-        # Feedback feeds the goal's next run, so the owning assistant must have Auto on.
-        blocked_by = R.agent_gate(store, root, goal.agent_key)[1]
-        if blocked_by:
-            return _auto_off(blocked_by)
-        kind = str(payload.get('kind') or '')
-        outcome, failure = await _goal_action(
-            store,
-            owner,
-            goal_id,
-            root,
-            lambda: R.apply_feedback(store, owner, goal_id, kind, payload, root),
-            ('Chưa ghi được', 'Not recorded'),
-        )
-        if failure is not None:
-            return failure
-        return {'ok': True, **outcome, 'goal': await _view(store, owner, goal_id, root)}
-
-    @app.post('/goals/{goal_id}/commands')
-    async def goal_command(goal_id: str, request: Request, brain: str = 'brain'):
-        root, owner, problem = scoped(brain)
-        if problem:
-            return problem
-        payload = await _body(request)
-        store = deps.store()
-        command = str(payload.get('command') or '')
-        outcome, failure = await _goal_action(
-            store,
-            owner,
-            goal_id,
-            root,
-            lambda: R.apply_command(
-                store, owner, goal_id, command, payload, root, lambda: _engine_probe(deps)
-            ),
-            ('Chưa làm được', 'Not done'),
-        )
-        if failure is not None:
-            return failure
-        return {**outcome, 'goal': await _view(store, owner, goal_id, root)}
-
-    @app.post('/goal-requests')
-    async def goal_request(request: Request, brain: str = 'brain'):
-        """The owner asks Naota to pursue a message already sent (`message_ref` = msg:<session>:<id>).
-
-        It must be the USER's message, in a session of this brain. One message makes at most one goal;
-        with no proposal from the brain, the goal former spends ONE text-only call."""
-        root, _owner, problem = scoped(brain)
-        if problem:
-            return problem
-        if not _store_exists():
-            return _auto_off('unassigned')
-        payload = await _body(request)
-        ref = str(payload.get('message_ref') or '')
-        parsed = _split_message_ref(ref)
-        if parsed is None:
-            return _err(400, *_BAD_MESSAGE_REF)
-        session_id, message_id = parsed
-        sessions = deps.session_store()
-        session = sessions.get_session(session_id) or {}
-        if not session or deps.brain_key(session.get('brain') or '') != root:
-            return _err(404, *_SESSION_MISSING)
-        source = None
-        for message in sessions.get_messages(session_id):
-            if int(message.get('id') or 0) == message_id:
-                source = message
-                break
-        if source is None or source.get('role') != 'user':
-            return _err(
-                400,
-                'Chỉ lập mục tiêu từ tin của người dùng',
-                'A goal can only come from a user message',
-            )
-        # The session must belong to an assistant, and the key PINNED to that session (resolved the
-        # same way run_turn does) must be switched on. An old session is never re-resolved by the
-        # slug it has today: a deleted assistant's session does not inherit a new one of that name.
-        channel = str(session.get('channel') or '')
-        prefix = 'agent:'
-        if not channel.startswith(prefix) or len(channel) <= len(prefix):
-            return _auto_off('unassigned')
-        store = deps.store()
-        pinned = store.session_agent(
-            root, session_id, channel[len(prefix) :], session.get('created_at') or 0
-        )
-        if pinned is None:
-            return _auto_off('needs_new_session')
-        assistant_key = pinned['agent_key']
-        blocked_by = R.agent_gate(store, root, assistant_key)[1]
-        if blocked_by:
-            return _auto_off(blocked_by)
-        import speech_words
-
-        user_text = speech_words.split_lead(str(source.get('content') or ''))[1]
-        request_info = {
-            'principal': RS.Principal('agent', assistant_key, root),
-            'brain_root': root,
-            'session_id': session_id,
-            'message_id': message_id,
-            'user_text': user_text,
-            'constraints': [],
-            'agent_key': assistant_key,
-            'agent_version': pinned['config_version'],
-        }
-        former = R.GoalDeps(engine_factory=deps.engine_factory, budget=R.CallBudget(1), store=store)
-        try:
-            goal = await R.form_goal(ref, request_info, former)
-        except R.GoalRejected as exc:
-            return _err(400, f'Chưa lập được mục tiêu: {exc}', f'Could not set the goal: {exc}')
-        except RS.AgentStateError as exc:
-            return _auto_off(str(exc))
-        if goal.agent_key != assistant_key:
-            return _err(
-                409,
-                'Tin này đã gắn với mục tiêu của trợ lý khác',
-                'This message already belongs to another goal',
-            )
-        return {'ok': True, 'goal': await _view(store, _owner_of(root), goal.id, root)}
-
-
-def _blank_agent_row(meta: dict) -> dict:
-    """An assistant as listed before the store exists: nothing registered, nothing open."""
-    return {
-        'slug': meta['slug'],
-        'name': meta.get('name') or meta['slug'],
-        'support': R.engine_support(meta.get('provider') or ''),
-        'registered': False,
-        'agent_key': None,
-        'enabled': False,
-        'status': 'unregistered',
-        'config_version': None,
-        'goals_open': 0,
-        'reviewer': None,
-        'pack': '',
-        'pack_name': '',
-    }
-
-
-def _pack_fields(pack_by_slug: dict, slug: str) -> dict:
-    """Which Store pack put this assistant's file in place, untouched since ('' = the user's own).
-
-    The Partners page groups assistants waiting for confirmation by pack, so a whole pack can be
-    confirmed at once."""
-    pack_id = pack_by_slug.get(slug) or ''
-    return {'pack': pack_id, 'pack_name': agent_presence.pack_name(pack_id) if pack_id else ''}
-
-
-def _reviewer_fields(store, root: str, registered: Optional[dict]) -> Optional[dict]:
-    """The reviewer currently paired with this working assistant, by durable key, or None.
-
-    Never guessed from tags or slugs."""
-    if registered is None or not hasattr(store, 'team_pair'):
-        return None
-    pair = store.team_pair(root, registered['agent_key'])
-    if not pair or not pair.get('enabled'):
-        return None
-    reviewer_key = pair['reviewer_agent_key']
-    reviewer = store.agent_by_key(root, reviewer_key) or {}
-    return {
-        'agent_key': reviewer_key,
-        'slug': reviewer.get('slug') or '',
-        'status': reviewer.get('status') or '',
-        'enabled': bool(reviewer.get('enabled')),
-        'pair_version': pair.get('config_version'),
-    }
-
-
-def _agent_fields(store, root: str, meta: dict) -> dict:
-    registered = store.agent(root, meta['slug'])
-    known = registered or {}
-    open_count = 0
-    if registered:
-        mine = store.list_open(_owner_of(root), agent_key=registered['agent_key'])
-        open_count = len(mine)
-    return {
-        'slug': meta['slug'],
-        'name': meta.get('name') or meta['slug'],
-        'support': R.engine_support(meta.get('provider') or ''),
-        'registered': registered is not None,
-        'agent_key': known.get('agent_key'),
-        'enabled': bool(known.get('enabled')),
-        'status': known.get('status') or 'unregistered',
-        'config_version': known.get('config_version'),
-        'goals_open': open_count,
-        'reviewer': _reviewer_fields(store, root, registered),
-    }
-
-
-def register_agents(app, deps: ResonanceApiDeps):
-    """Per-assistant routes: list, Auto switch, confirm a returning assistant, assign a goal.
-
-    main.py calls this AFTER its last route, so the order of the older routes in
-    tests/python/route_table.json does not move."""
-
-    def session_state(store, root: str, slug: str, session_id: str, pin: bool = True):
-        """Can the open session use the assistant's current key? Answered with the same resolver as
-        run_turn (`session_agent`), so it holds for the next turn. An old session is never moved to a
-        new key here."""
-        if not session_id:
-            return None
-        row = deps.session_store().get_session(session_id) or {}
-        same_brain = bool(row) and deps.brain_key(row.get('brain') or '') == root
-        if not same_brain or row.get('channel') != f'agent:{slug}':
-            return 'not_this_agent'
-        current = store.agent(root, slug)
-        resolved = store.session_agent(root, session_id, slug, row.get('created_at') or 0, pin=pin)
-        if resolved is None or current is None:
-            return 'needs_new_session'
-        return 'ready' if resolved['agent_key'] == current['agent_key'] else 'needs_new_session'
-
-    # A plain `def` on purpose: this read opens SQLite several times per assistant and reads every
-    # assistant file. As `async def` it ran on the event loop, and on the owner's VPS the whole
-    # Partners page (static files too) queued behind it. FastAPI runs a `def` route in a thread.
-    @app.get('/resonance/agents')
-    def resonance_agents(brain: str = 'brain', slug: str = '', session_id: str = ''):
-        """The brain's assistants with their Auto state. Reading never creates the store: before it
-        exists every assistant is simply unregistered.
-
-        With `slug` and `session_id` (the session open on the Partners page) the answer also carries
-        `session` (ready, needs_new_session or not_this_agent), asked with run_turn's rules WITHOUT
-        pinning anything. The page reads it on every open, session switch and reload."""
-        root, owner = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        metas = deps.agents_meta(root) or []
-        wants_session = bool(slug and session_id)
-        if not _store_exists():
-            return {
-                'ok': True,
-                'agents': [_blank_agent_row(meta) for meta in metas],
-                'orphans': [],
-                'unassigned': 0,
-                'legacy_brain_switch': R.enabled_for(root),
-                'session': 'needs_new_session' if wants_session else None,
-            }
-        store = deps.store()
-        on_disk = {meta['slug'] for meta in metas}
-        # One pass settles presence: a key still `active` whose file is gone becomes `missing` as soon
-        # as the host sees it, and a `missing` one is restored without asking when nothing needs a
-        # decision. The same pass records which Store pack each file came from.
-        pack_by_slug = agent_presence.pack_map(root)
-        agent_presence.sync(store, root, on_disk, pack_by_slug)
-        listed = []
-        for meta in metas:
-            row = _agent_fields(store, root, meta)
-            row.update(_pack_fields(pack_by_slug, meta['slug']))
-            listed.append(row)
-        # Keys still alive whose file was deleted or renamed by hand: shown apart, with their stuck
-        # goals, so the owner notices them.
-        orphans = []
-        for known in store.agents(root):
-            if known['slug'] in on_disk:
-                continue
-            orphans.append(
-                {
-                    'slug': known['slug'],
-                    'agent_key': known['agent_key'],
-                    'status': known['status'],
-                    'enabled': known['enabled'],
-                    'goals_open': len(store.list_open(owner, agent_key=known['agent_key'])),
-                }
-            )
-        state = session_state(store, root, slug, session_id, pin=False) if wants_session else None
-        return {
-            'ok': True,
-            'agents': listed,
-            'orphans': orphans,
-            'unassigned': len(store.list_open(owner, unassigned=True)),
-            'legacy_brain_switch': R.enabled_for(root),
-            'session': state,
-        }
-
-    @app.post('/resonance/agents/toggle')
-    async def resonance_agent_toggle(request: Request, brain: str = 'brain'):
-        """The owner switches Auto on or off for ONE assistant. No tool can reach this route: it only
-        sits behind the dashboard's auth and CSRF layer.
-
-        Switching on needs the assistant's file to exist; the first switch-on issues its key. With the
-        open session's `session_id`, `session` says ready, or needs_new_session when that session
-        cannot use the current key (the host opens a new one)."""
-        root, owner = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        payload = await _body(request)
-        slug = str(payload.get('slug') or '').strip()
-        turning_on = _truthy(payload.get('enabled', ''))
-        if not slug:
-            return _err(400, 'Thiếu trợ lý', 'Missing assistant')
-        if not turning_on and slug.lower() == 'naota-core':
-            # The system assistant always runs with Auto on.
-            return _err(
-                403,
-                'Naota Core luôn bật Auto, không tắt được',
-                'Auto is always on for Naota Core and cannot be switched off',
-            )
-        if turning_on and deps.agent_file(root, slug) is None:
-            # The file is gone: a key still marked active is settled as missing right away.
-            store = deps.store() if _store_exists() else None
-            current = store.agent(root, slug) if store else None
-            if current is not None and current['status'] == 'active':
-                store.agent_mark_missing(root, current['agent_key'])
-            return _err(
-                404, 'Không có file trợ lý này trong brain', 'No such assistant file in this brain'
-            )
-        if not turning_on and not _store_exists():
-            await _announce_agents(deps)
-            return {'ok': True, 'agent': None, 'session': None}
-        store = deps.store()
-        try:
-            changed = store.agent_set_enabled(owner, slug, turning_on)
-        except RS.AgentStateError as exc:
-            return _err(
-                409,
-                f'Trợ lý cần chủ dự án xác nhận trước: {exc}',
-                f'The assistant needs confirmation first: {exc}',
-                agent=store.agent(root, slug),
-            )
-        if turning_on and changed is not None:
-            store.wake_agent_goals(root, changed['agent_key'])
-        await _announce_agents(deps)
-        state = None
-        if turning_on:
-            open_session = str(payload.get('session_id') or '')
-            state = session_state(store, root, slug, open_session)
-        return {'ok': True, 'agent': changed, 'session': state}
-
-    @app.post('/resonance/agents/confirm')
-    async def resonance_agent_confirm(request: Request, brain: str = 'brain'):
-        """A `missing` assistant whose file came back. `same=true` keeps its key (it is the same
-        assistant); `same=false` issues a new key, switched off, and the old goals and sessions stay
-        with the old key. The file has to be there."""
-        root, owner = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        if not _store_exists():
-            return _err(404, *_NONE_REGISTERED)
-        payload = await _body(request)
-        store = deps.store()
-        pack_id = str(payload.get('pack') or '').strip()
-        if pack_id:
-            return await confirm_whole_pack(store, root, owner, pack_id)
-        current = store.agent_by_key(root, str(payload.get('agent_key') or ''))
-        if current is None:
-            return _err(404, *_ASSISTANT_MISSING)
-        if deps.agent_file(root, current['slug']) is None:
-            return _err(
-                409,
-                'File trợ lý chưa có lại trong brain',
-                'The assistant file is not back in this brain',
-            )
-        keep_identity = _truthy(payload.get('same', ''))
-        try:
-            confirmed = store.agent_confirm(owner, current['agent_key'], keep_identity)
-        except RS.AgentStateError as exc:
-            return _err(409, str(exc), str(exc), agent=current)
-        if keep_identity and confirmed['enabled']:
-            store.wake_agent_goals(root, confirmed['agent_key'], _CONFIRM_NOTE)
-        await _announce_agents(deps)
-        return {'ok': True, 'agent': confirmed}
-
-    async def confirm_whole_pack(store, root: str, owner, pack_id: str):
-        """`pack` in the confirm body: one click says "same assistant" for EVERY waiting assistant
-        of one Store pack. The set is decided here, never by the client: `missing` keys whose file
-        is back and is still that pack's own untouched file. Always "same", because a new identity
-        is a per-assistant choice made on that assistant's own panel."""
-
-        def confirm_all():
-            pack_by_slug = agent_presence.pack_map(root)
-            confirmed = []
-            for known in store.agents(root):
-                waiting = known['status'] == 'missing'
-                from_pack = pack_by_slug.get(known['slug']) == pack_id
-                if not (waiting and from_pack) or deps.agent_file(root, known['slug']) is None:
-                    continue
-                try:
-                    back = store.agent_confirm(owner, known['agent_key'], True)
-                except RS.AgentStateError:
-                    continue
-                if back['enabled']:
-                    store.wake_agent_goals(root, back['agent_key'], _CONFIRM_NOTE)
-                confirmed.append(back)
-            return confirmed
-
-        confirmed = await asyncio.to_thread(confirm_all)
-        await _announce_agents(deps)
-        return {'ok': True, 'agents': confirmed, 'confirmed': len(confirmed)}
-
-    @app.post('/goals/{goal_id}/assign')
-    async def goal_assign(goal_id: str, request: Request, brain: str = 'brain'):
-        """Hand an unassigned goal, ONCE, to an active assistant of the same brain. Compare-and-set
-        on expected_revision."""
-        root, owner = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        payload = await _body(request)
-        try:
-            revision = int(payload.get('expected_revision'))
-        except (TypeError, ValueError):
-            return _err(400, 'Cần expected_revision', 'expected_revision is required')
-        store = deps.store()
-        target_key = str(payload.get('agent_key') or '')
-        try:
-            store.assign_goal(owner, goal_id, target_key, revision)
-        except RS.ScopeError:
-            return _err(404, *_GOAL_MISSING)
-        except RS.ConflictError as exc:
-            return _err(
-                409,
-                f'Mục tiêu đã đổi: {exc}',
-                f'The goal changed: {exc}',
-                goal=await _view(store, owner, goal_id, root),
-            )
-        except RS.AgentStateError as exc:
-            return _err(400, str(exc), str(exc))
-        return {'ok': True, 'goal': await _view(store, owner, goal_id, root)}
 
 
 def _digest(text) -> str:
@@ -770,7 +347,7 @@ def register_learning(app, deps: ResonanceApiDeps):
             return None, not_a_notice()
         cited = any(
             block.get('report') == report_key and block.get('goal_id') == receipt.get('goal_id')
-            for block in R.parse_goal_blocks(receipt.get('content') or '')
+            for block in markers(receipt.get('content') or '')
         )
         if not cited:
             return None, not_a_notice()
@@ -885,13 +462,12 @@ def register_learning(app, deps: ResonanceApiDeps):
             if outbox is None or goal is None:
                 continue
             kind, sent = outbox['kind'], outbox['payload']
-            before = {'detail': lesson.get('from_value') or 'full'}
-            after = {'detail': lesson.get('to_value') or 'full'}
+            say_it = _units_of(deps).notices.compose
             return {
                 'kind': 'detail',
                 'notice_kind': kind,
-                'old': R.notice_text(goal, kind, sent, before),
-                'new': R.notice_text(goal, kind, sent, after),
+                'old': say_it(goal.id, kind, sent, lesson.get('from_value') or 'full'),
+                'new': say_it(goal.id, kind, sent, lesson.get('to_value') or 'full'),
             }
         return None
 
@@ -1029,70 +605,21 @@ def register_a4(app, deps: ResonanceApiDeps):
 def register_a5(app, deps: ResonanceApiDeps):
     """Working-pair and review routes. Registered after every older route (table only grows at the end)."""
 
-    @app.post('/resonance/agents/reviewer')
-    async def resonance_agent_reviewer(request: Request, brain: str = 'brain'):
-        """Fixed reviewers for new goals are gone. The route stays so a dashboard still cached in a
-        browser gets a clear answer instead of an odd error: clearing the choice succeeds and does
-        nothing, picking someone answers 410. A check is now a separate job given to a suitable
-        assistant on the Jobs tab."""
-        root, _owner = _brain_scope(deps, brain)
-        if root is None:
-            return _err(404, *_BRAIN_MISSING)
-        payload = await _body(request)
-        if not str(payload.get('reviewer_slug') or '').strip():
-            return {'ok': True, 'pair': None, 'removed': True}
-        return _err(
-            410,
-            'Naota đã bỏ người review cố định. Cần kiểm chứng thì giao một việc riêng cho trợ lý phù hợp '
-            'ở tab Công việc.',
-            'Fixed reviewers were removed. To get a check, assign a separate job to a suitable assistant on '
-            'the Jobs tab.',
-            removed=True,
-        )
+    _add(app, _agent_routes(deps), '/resonance/agents/reviewer')
 
     @app.post('/goals/{goal_id}/reviewer/enable')
     async def goal_reviewer_enable(goal_id: str, request: Request, brain: str = 'brain'):
-        """The card's "turn the reviewer back on" button. It sends the DURABLE key of the reviewer the
-        card shows; the store checks, in one transaction, that the goal is still pinned to that key and
-        the key is active before switching it on. A stale card (reviewer retired, a new assistant with
-        the same slug, team dropped) gets 409 with the fresh state and nobody is switched on. The
-        assistant page's own switch still goes through `/resonance/agents/toggle`."""
+        """For cards still open from a release with fixed reviewers. No goal has one any more, so this
+        always answers 409 with the fresh card and switches nobody on."""
         root, owner = _brain_scope(deps, brain)
         if root is None:
             return _err(404, *_BRAIN_MISSING)
-        if not _store_exists():
+        goal = await _view(deps.store(), owner, goal_id, root) if _store_exists() else None
+        if goal is None:
             return _err(404, 'Không có mục tiêu này', 'No such goal')
-        payload = await _body(request)
-        reviewer_key = str(payload.get('agent_key') or '').strip()
-        store = deps.store()
-        current = None
-        if reviewer_key:
-            current = await asyncio.to_thread(store.agent_by_key, root, reviewer_key)
-        file_gone = (
-            current is not None
-            and current['status'] == 'active'
-            and deps.agent_file(root, current['slug']) is None
+        return _err(
+            409,
+            'Người review trên thẻ không còn là người review của mục tiêu',
+            "The reviewer on this card is no longer the goal's reviewer",
+            goal=goal,
         )
-        if file_gone:
-            await asyncio.to_thread(store.agent_mark_missing, root, reviewer_key)
-            return _err(
-                409,
-                'File của người review không còn trong brain',
-                'The reviewer file is missing from this brain',
-                goal=await _view(store, owner, goal_id, root),
-            )
-        try:
-            enabled = await asyncio.to_thread(
-                store.team_reviewer_enable, owner, goal_id, reviewer_key
-            )
-        except RS.ScopeError:
-            return _err(404, 'Không có mục tiêu này', 'No such goal')
-        except RS.ConflictError as exc:
-            return _err(
-                409,
-                f'Người review trên thẻ không còn là người review của mục tiêu ({exc})',
-                f"The reviewer on this card is no longer the goal's reviewer ({exc})",
-                goal=await _view(store, owner, goal_id, root),
-            )
-        await asyncio.to_thread(store.wake_agent_goals, root, enabled['agent_key'])
-        return {'ok': True, 'agent': enabled, 'goal': await _view(store, owner, goal_id, root)}

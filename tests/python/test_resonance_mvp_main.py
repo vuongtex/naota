@@ -94,7 +94,7 @@ check(
 
 turn_start = time.time() - 1
 decision = in_turn(first_mid, inbox_request, lambda: after_turn(first_mid, turn_start))
-check('on, turn without tools: answer_now', decision is not None and decision.kind == 'answer_now')
+check('on, turn without tools: answer_now', decision is not None and decision['route'] == 'answer_now')
 check(
     'no message id means no branch',
     in_turn(first_mid, inbox_request, lambda: after_turn(0, turn_start)) is None,
@@ -134,15 +134,15 @@ summary_goal = artifact_goal(
     'maintain',
 )
 tool_reply = in_turn(first_mid, inbox_request, lambda: call_goal_tool(summary_goal))
-check('tool inside the turn: the goal is formed', 'Đã lập mục tiêu' in tool_reply)
+check('tool inside the turn: the goal is formed', tool_reply.startswith('Goal saved.'))
 decision = in_turn(first_mid, inbox_request, lambda: after_turn(first_mid, turn_start))
 check(
     'after a goal-forming turn: create_goal',
-    decision is not None and decision.kind == 'create_goal' and decision.goal_id,
+    decision is not None and decision['route'] == 'create_goal' and decision['goal_id'],
 )
 work_wakes = [
     wake
-    for wake in main._resonance_store().wakes(as_agent(), decision.goal_id)
+    for wake in main._resonance_store().wakes(as_agent(), decision['goal_id'])
     if wake['kind'] == 'work'
 ]
 check(
@@ -150,7 +150,7 @@ check(
     bool(work_wakes) and work_wakes[0]['due_at'] <= time.time() + 1,
 )
 owner_view = RS.Principal('owner', 'owner', brain_key())
-goal = main._resonance_store().get(owner_view, decision.goal_id)
+goal = main._resonance_store().get(owner_view, decision['goal_id'])
 check(
     'the goal belongs to the brain named by _brain_key',
     goal is not None and goal.request_ref == R.message_ref(session, first_mid),
@@ -171,13 +171,13 @@ task_mid = first_mid + 1
 decision = in_turn(task_mid, 'x', lambda: after_turn(task_mid, turn_start))
 check(
     'turn that queued Kanban work for this chat: task_now',
-    decision is not None and decision.kind == 'task_now',
+    decision is not None and decision['route'] == 'task_now',
 )
 late_mid = first_mid + 2
 decision = in_turn(late_mid, 'x', lambda: after_turn(late_mid, time.time() + 5))
 check(
     'Kanban jobs created before the turn do not count',
-    decision is not None and decision.kind == 'answer_now',
+    decision is not None and decision['route'] == 'answer_now',
 )
 
 
@@ -229,7 +229,7 @@ check(
     deps is not None
     and deps.principal.brain_id == brain_key()
     and deps.principal.kind == 'agent'
-    and deps.engine_factory is main._resonance_engine
+    and callable(deps.engine_factory)
     and deps.brain_root == brain_key(),
 )
 check(
@@ -255,7 +255,7 @@ three_tasks_goal = artifact_goal(
 tool_reply = in_turn(301, three_tasks_request, lambda: call_goal_tool(three_tasks_goal))
 check(
     'M3 tool reply: says the work continues in the background and the result comes back to chat',
-    'làm tiếp ở NỀN' in tool_reply,
+    'work goes on after this chat' in tool_reply,
 )
 background_goal = main._resonance_store().find_by_key(as_agent(), R.message_ref(session, 301))
 # Like run_turn: the handoff happens when the turn ends (the wake was held since the tool call).
@@ -270,7 +270,7 @@ def adopted_events(goal_id):
 check(
     'handoff of turn 301: no Write, so nothing adopted and the goal waits for background work',
     handoff is not None
-    and handoff.kind == 'create_goal'
+    and handoff['route'] == 'create_goal'
     and not adopted_events(background_goal.id),
 )
 

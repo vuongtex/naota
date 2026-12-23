@@ -9,14 +9,12 @@ switch it off), so the older tests keep checking exactly the same things.
 import contextlib
 from pathlib import Path
 
+import _goal_world
 import luot_dang_chay
 import resonance_store as store_mod
 import turn_context
 
 SLUG = 'tro-ly-thu'
-
-# GoalStore methods after which preapprove() presses Allow on the new deliverable path.
-_GOAL_WRITERS = ('create', 'revise', 'assign_goal', 'drop_directive')
 
 
 def _brain_id(brain) -> str:
@@ -122,19 +120,17 @@ def approve(store, brain, goal_id: str) -> dict:
     command = {'request_id': request['id'], 'path': resonance_mod._deliverable_rel(goal)}
     if waiting:
         command.update(submission_id=waiting[0]['id'], sha256=waiting[0]['sha256'])
-    return resonance_mod.apply_command(
-        store, principal, goal_id, 'approve_scope', command, _brain_id(brain)
-    )
+    return resonance_mod._approve_scope(store, principal, goal_id, command, _brain_id(brain))
 
 
-def _with_auto_approve(original, method_name):
-    """Wrap a GoalStore writer so the user's Allow follows it; a failed approve is ignored."""
+def _auto_approved(writer, brain_and_goal):
+    """The owner's Allow follows a write; a failed approve is ignored."""
 
-    def wrapper(self, p, *args, **kw):
-        result = original(self, p, *args, **kw)
-        goal = result[0] if method_name == 'create' else result
+    def wrapper(*args, **kw):
+        result = writer(*args, **kw)
+        store, brain, goal_id = brain_and_goal(result, args)
         with contextlib.suppress(Exception):
-            approve(self, p.brain_id, goal.id)
+            approve(store, brain, goal_id)
         return result
 
     return wrapper
@@ -143,15 +139,33 @@ def _with_auto_approve(original, method_name):
 def preapprove():
     """Let every goal path be used at once, which is what the tests from before A4 assume.
 
-    From A4 on a new deliverable path waits for the user's permission (D1). This patches GoalStore
-    so that the user "presses Allow" right after each create, revise, assign or directive drop, for
-    every store in the process, reopened ones too. The chat turn that creates a goal still gets no
-    permission, since the new root appears after that turn's snapshot was taken, so the
-    permission-order rule is still tested for real.
+    From A4 on a new deliverable path waits for the owner's permission. This makes the owner press
+    Allow right after a goal is made or revised, for every store in the process. The chat turn that
+    creates a goal still gets no permission: the new grant appears after that turn's snapshot was
+    taken, so the order rule is still tested for real.
     """
-    goal_store = store_mod.GoalStore
-    if not getattr(goal_store, '_preapproved', False):
-        for method_name in _GOAL_WRITERS:
-            patched = _with_auto_approve(getattr(goal_store, method_name), method_name)
-            setattr(goal_store, method_name, patched)
-        goal_store._preapproved = True
+    from goal_intake import Intake
+
+    if getattr(Intake, '_preapproved', False):
+        return
+
+    def made(result, args):
+        goal, intake = result[0], args[0]
+        return intake.p.scope.u.db(), goal['brain_id'], goal['id']
+
+    def revised(result, args):
+        goal, intake = result[1], args[0]
+        return intake.p.scope.u.db(), goal['brain_id'], goal['id']
+
+    Intake._create = _auto_approved(Intake._create, made)
+    Intake.update = _auto_approved(Intake.update, revised)
+    assign_goal = store_mod.GoalStore.assign_goal
+
+    def assigned(self, p, goal_id, *rest):
+        found = assign_goal(self, p, goal_id, *rest)
+        with contextlib.suppress(Exception):
+            approve(self, p.brain_id, goal_id)
+        return found
+
+    store_mod.GoalStore.assign_goal = assigned
+    Intake._preapproved = True

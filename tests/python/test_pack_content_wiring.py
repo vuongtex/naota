@@ -24,7 +24,12 @@ try:
 except Exception:
     pass
 
-import agent_presence, improvement_assets, pack_content_glue as glue, pack_install  # noqa: E402
+import improvement_assets, pack_content_glue as glue, pack_install  # noqa: E402
+
+
+def pack_content_glue_content(root):
+    return glue.content().placed_agents(root)
+
 
 OLD = json.loads(
     (Path(__file__).parent / 'fixtures' / 'pack_content_old_ledger.json').read_text(encoding='utf-8')
@@ -539,8 +544,8 @@ def several_brains(base: Path):
     )
     check(
         'the Auto registry finds the pack assistant in each brain',
-        agent_presence.pack_map(str(first)).get('bien-tap') == pid
-        and agent_presence.pack_map(str(second)).get('bien-tap') == pid,
+        pack_content_glue_content(str(first)).get('bien-tap') == pid
+        and pack_content_glue_content(str(second)).get('bien-tap') == pid,
     )
     label = 'a pack skill is protected from self-improvement, in the second brain too'
     try:
@@ -556,8 +561,8 @@ def several_brains(base: Path):
     edited.write_text('---\nname: Bien tap\nslug: bien-tap\n---\nmy own text\n', encoding='utf-8')
     check(
         'once edited, the assistant no longer counts as the untouched pack one',
-        'bien-tap' not in agent_presence.pack_map(str(second))
-        and agent_presence.pack_map(str(first)).get('bien-tap') == pid,
+        'bien-tap' not in pack_content_glue_content(str(second))
+        and pack_content_glue_content(str(first)).get('bien-tap') == pid,
     )
     result = unit.install(pid, build(base / 'packs-v2', '2'), str(first))
     check(
@@ -637,7 +642,7 @@ def model_picker_is_wired(base: Path, pack: Path):
         )
         check(
             'and is still the untouched pack file afterwards',
-            agent_presence.pack_map(str(brain)) == {'tro-ly': 'acme.m'},
+            pack_content_glue_content(str(brain)) == {'tro-ly': 'acme.m'},
         )
         report = unit.install('acme.m', small_pack(base / 'goi-m2', 'Bản hai'), str(brain))
         check(

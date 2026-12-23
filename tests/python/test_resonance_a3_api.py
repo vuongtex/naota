@@ -18,7 +18,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-a3api-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main, resonance as R, resonance_store as RS, _resonance_agent as RA  # noqa: E402
+import goal_heart, goal_host, main, resonance as R, resonance_store as RS, _resonance_agent as RA  # noqa: E402
 
 failed = []
 
@@ -121,10 +121,14 @@ def deliver(goal, kind, payload=None):
         payload or {'deliverable': DELIVERABLE},
         idem=f'{kind}:{os.urandom(3).hex()}',
     )
+    with store._Tx(store) as c:
+        # Good news is told once per revision; these tests send the same kind again and again.
+        c.execute("UPDATE outbox SET payload_json = json_set(payload_json, '$.revision', 0) "
+                  'WHERE delivered_at IS NOT NULL')
     real_notify_owner = main._notify_owner
     main._notify_owner = capture
     try:
-        asyncio.run(R.drain_outbox(store, main._resonance_notify, already=main._resonance_reported))
+        asyncio.run(goal_host.server_units().notices.deliver(goal_host.HOST.send, goal_heart.call))
     finally:
         main._notify_owner = real_notify_owner
     replies = [message for message in sessions.get_messages(SID) if message['role'] == 'assistant']
@@ -194,7 +198,7 @@ check(
 )
 
 # A1 via the routes: second notice, proposal, preview, apply.
-second_notice = deliver(goal, 'goal.succeeded')
+second_notice = deliver(make_goal(), 'goal.succeeded')
 status, body = react(second_notice)
 brief_proposal = body.get('proposal') or {}
 check(

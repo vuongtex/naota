@@ -103,18 +103,21 @@ check(
     card_of['k_mai'],
 )
 
-# Where main.py builds that meta.
-main_source = main_family_source()
-meta_builder = main_source.split('def _resonance_agents_meta(root):', 1)[1].split('\ndef ', 1)[0]
+# What the roster tells about a row with and without a model of its own.
+import agent_roster  # noqa: E402
+
+own, follows = agent_roster.roster(
+    [{'slug': 'a', 'model': 'x-1'}, {'slug': 'b'}],
+    lambda: ('main-p', 'main-m'),
+    lambda model, row: 'own-p',
+    lambda provider: provider.upper(),
+)
 check(
     "the team meta gives the model a team turn picks first: the assistant's own, else the main model",
-    '"model": own_model or fallback_model' in meta_builder
-    and '"model_main": not own_model' in meta_builder
-    and 'fallback_model = str(_effective_main({"model": model_cfg}).get("model") or "")'
-    in meta_builder
-    and '"model_label": str((_provider_def(provider) or {}).get("label") or provider)'
-    in meta_builder,
-    meta_builder[:600],
+    (own['model'], own['model_label'], own['model_main']) == ('x-1', 'OWN-P', False)
+    and (follows['model'], follows['model_label'], follows['model_main'])
+    == ('main-m', 'MAIN-P', True),
+    (own, follows),
 )
 
 if failures:

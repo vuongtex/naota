@@ -5601,6 +5601,7 @@ div.chuthich-than > * { margin: 0; font-size: inherit; }
 .rs-learn { font-size: var(--fs-sm); color: var(--text2); }
 /* A4: the permission line of the goal card and the preview draft. */
 .rs-scope { font-size: var(--fs-sm); }
+.rs-scope:not(.rs-warn) { margin: 4px 0; }
 .rs-scope .rs-btns { display: inline-flex; flex-wrap: wrap; gap: var(--gap-sm); margin-left: 6px; }
 .rs-card .rs-warn.rs-scope { color: var(--text); }
 .rs-preview {

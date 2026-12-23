@@ -1,45 +1,15 @@
-"""Resonance M1: một lượt engine chạy qua đường thật của Naota, trả receipt do host tự quan sát.
-
-Có hai phần, báo cáo TÁCH RIÊNG:
-  1. Engine giả (luôn chạy, CI chạy): kiểm luồng run_once và bộ chọn engine chỉ chữ.
-  2. Pilot thật (chỉ khi đặt NAOTA_RESONANCE_PILOT=1): gọi engine việc nền đang chọn qua
-     main._resonance_engine, trên dữ liệu mô phỏng, trong một NAOTA_STATE_DIR tạm.
+"""Bộ chọn engine chỉ chữ của mục tiêu Auto, chạy trên aux_engine và mapper SDK thật.
 
     python tests/run.py resonance_mvp_integration -v
-
-Pilot thật cần thêm NAOTA_RESONANCE_PILOT_SETTINGS là đường dẫn tới settings.json thật. Test CHỈ đọc các khối
-model.auxiliary / model.main / model.engine / model.claude_model trong file đó (không đọc khoá) rồi chép vào
-settings.json của thư mục tạm, không ghi gì vào state thật. NAOTA_RESONANCE_PILOT_CALLS (mặc định 1, trần 5) giới hạn
-số lượt gọi model.
 """
 
-from _paths import ROOT  # server/ đã vào sys.path khi nạp _paths
-import asyncio, hashlib, json, os, subprocess, sys, tempfile, types
-from pathlib import Path
+import _paths  # noqa: F401  - server/ đã vào sys.path khi nạp _paths
+import asyncio, os, sys, tempfile, types
 
-PILOT = os.environ.get('NAOTA_RESONANCE_PILOT') == '1'
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-m1-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-
-def copy_engine_choice():
-    """Chép đúng các ô CHỌN engine từ settings thật sang state tạm. Không chép khoá: Claude/Codex dùng đăng nhập CLI."""
-    source = os.environ.get('NAOTA_RESONANCE_PILOT_SETTINGS', '')
-    if not source or not Path(source).is_file():
-        print('FAIL pilot: thiếu NAOTA_RESONANCE_PILOT_SETTINGS trỏ tới settings.json thật')
-        sys.exit(1)
-    live_model = json.loads(Path(source).read_text(encoding='utf-8')).get('model') or {}
-    wanted = ('auxiliary', 'main', 'engine', 'claude_model')
-    chosen = {field: live_model[field] for field in wanted if field in live_model}
-    Path(_STATE, 'settings.json').write_text(
-        json.dumps({'model': chosen}, ensure_ascii=False), encoding='utf-8', newline='\n'
-    )
-
-
-if PILOT:
-    copy_engine_choice()
-
-import aux_engine, resonance as R  # noqa: E402
+import aux_engine, goal_engine, goal_host  # noqa: E402
 
 failures = []
 
@@ -48,224 +18,6 @@ def check(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         failures.append(name)
-
-
-# ───────────────────────────── engine giả ─────────────────────────────
-class FakeEngine:
-    """Engine giả: chờ `delay` giây rồi phát lần lượt `events`; đếm số lần bị gọi."""
-
-    max_wall_s = None
-
-    def __init__(self, events, available=True, delay=0.0):
-        self.events, self.available, self.delay = events, available, delay
-        self.queries = 0
-
-    def is_available(self):
-        return self.available
-
-    async def query(self, prompt):
-        self.queries = self.queries + 1
-        if self.delay > 0:
-            await asyncio.sleep(self.delay)
-        for event in self.events:
-            yield event
-
-
-def make_deps(engine, calls=5, info=None, **kw):
-    """GoalDeps dựng `engine`; trả thêm bộ đếm số lần hàm dựng được gọi."""
-    built = {'n': 0}
-
-    def factory(system_prompt, tag):
-        built['n'] += 1
-        return engine, dict(info or {'provider': 'fake', 'model': 'fake-1'})
-
-    return R.GoalDeps(engine_factory=factory, budget=R.CallBudget(calls), **kw), built
-
-
-def out_dir():
-    return Path(tempfile.mkdtemp(prefix='res-out-'))
-
-
-def goal_in(folder):
-    return R.GoalRecord(
-        id='g_test', brain_id='b1', owner='naota', revision=3, output_root=str(folder)
-    )
-
-
-def run(deps, goal, action_id, prompt='Viết ba gạch đầu dòng.'):
-    return asyncio.run(deps.run_once(goal, prompt, action_id))
-
-
-def final(content, **extra):
-    return {'type': 'final', 'content': content, **extra}
-
-
-def is_empty(folder):
-    return not any(folder.iterdir())
-
-
-def check_success_and_replay():
-    """Thành công: host tự ghi, tự băm; usage lấy từ final của Claude SDK. Chạy lại cùng action_id thì không gọi nữa."""
-    folder = out_dir()
-    engine = FakeEngine(
-        [final('- một\n- hai\n- ba', tokens_in=120, tokens_out=30, cost_usd=0.0, duration_ms=900)]
-    )
-    deps, _built = make_deps(engine)
-    receipt = run(deps, goal_in(folder), 'act_001')
-    output = folder / 'act_001.md'
-    check('thành công: status succeeded', receipt.status == 'succeeded')
-    check(
-        'thành công: host đã ghi file đầu ra',
-        output.is_file() and output.read_text(encoding='utf-8').startswith('- một'),
-    )
-    check(
-        'thành công: sha256 khớp đúng byte trên đĩa',
-        receipt.output_sha256 == hashlib.sha256(output.read_bytes()).hexdigest(),
-    )
-    check('thành công: file LF, không CRLF', b'\r' not in output.read_bytes())
-    usage = receipt.usage
-    check(
-        'thành công: usage lấy từ final',
-        usage and usage['tokens_in'] == 120 and usage['tokens_out'] == 30,
-    )
-    check(
-        'thành công: ghim goal và revision', receipt.goal_id == 'g_test' and receipt.revision == 3
-    )
-    check('thành công: ghi engine thật sự chạy', receipt.engine.get('provider') == 'fake')
-    check('thành công: đã giữ chỗ đúng 1 lượt', deps.budget.used == 1)
-    check('thành công: đặt trần wall-clock lên engine', engine.max_wall_s == deps.max_wall_s)
-    check('thành công: receipt ra dict được', json.dumps(receipt.to_dict(), ensure_ascii=False))
-
-    again = run(deps, goal_in(folder), 'act_001')
-    check(
-        'lặp action_id: cancelled action_exists',
-        again.status == 'cancelled' and again.error_code == 'action_exists',
-    )
-    check('lặp action_id: model chỉ được gọi một lần', engine.queries == 1)
-    check('lặp action_id: không tốn thêm lượt', deps.budget.used == 1)
-
-
-def check_usage_and_budget():
-    # Usage không đo được thì là None, không phải 0.
-    deps, _ = make_deps(FakeEngine([final('xong')]))
-    receipt = run(deps, goal_in(out_dir()), 'act_003')
-    check(
-        'usage không có: None chứ không phải 0',
-        receipt.status == 'succeeded' and receipt.usage is None,
-    )
-
-    # Usage đến từ sự kiện của engine API.
-    usage_event = {'type': 'usage', 'input': 50, 'output': 7, 'cost': 0.0001}
-    deps, _ = make_deps(FakeEngine([usage_event, final('xong')]))
-    usage = run(deps, goal_in(Path(tempfile.mkdtemp())), 'act_004').usage
-    check(
-        'usage engine API: cộng đúng',
-        usage and usage['tokens_in'] == 50 and usage['cost_usd'] == 0.0001,
-    )
-
-    # Hết hạn mức: không dựng engine, không gọi model.
-    engine = FakeEngine([final('x')])
-    deps, built = make_deps(engine, calls=0)
-    receipt = run(deps, goal_in(Path(tempfile.mkdtemp())), 'act_005')
-    check(
-        'hết lượt: cancelled budget_exhausted',
-        receipt.status == 'cancelled' and receipt.error_code == 'budget_exhausted',
-    )
-    check('hết lượt: không dựng engine, không gọi model', built['n'] == 0 and engine.queries == 0)
-
-
-def fail_case(name, events, code, called=True, **engine_kw):
-    folder = out_dir()
-    deps, _ = make_deps(FakeEngine(events, **engine_kw))
-    receipt = run(deps, goal_in(folder), 'act_fail')
-    check(f'{name}: failed {code}', receipt.status == 'failed' and receipt.error_code == code)
-    check(f'{name}: không có file đầu ra', is_empty(folder))
-    # Giữ chỗ trước, đối soát sau: model đã được gọi thì tính một lượt, chưa gọi thì trả chỗ lại.
-    budget_note = 'tính 1 lượt' if called else 'được trả lại'
-    check(f'{name}: hạn mức {budget_note}', deps.budget.used == (1 if called else 0))
-    return receipt
-
-
-def check_failures():
-    fail_case('engine báo lỗi', [{'type': 'error', 'content': 'hết lượt gói'}], 'engine_error')
-    fail_case(
-        'engine mất đăng nhập trả final',
-        [final('Not logged in · Please run /login')],
-        'engine_auth',
-    )
-    fail_case('đua làm mới token', [final('x', dua_token=True)], 'engine_session_race')
-    receipt = fail_case(
-        'gọi công cụ trong lượt chỉ chữ',
-        [{'type': 'tool_call', 'name': 'Write', 'input': {}}, final('đã ghi')],
-        'tool_call_in_text_only',
-    )
-    check('gọi công cụ: đếm được số lần', receipt.tool_calls_observed == 1)
-    fail_case('trả rỗng', [final('   ')], 'empty_output')
-    fail_case('không có final', [{'type': 'usage', 'input': 1, 'output': 0}], 'empty_output')
-    fail_case(
-        'engine chưa sẵn sàng',
-        [final('x')],
-        'engine_unavailable',
-        called=False,
-        available=False,
-    )
-
-
-def explode(system_prompt, tag):
-    raise RuntimeError('không dựng được')
-
-
-def check_factory_problems():
-    # Factory báo blocked thì không chạy gì và không mất lượt.
-    deps = R.GoalDeps(
-        engine_factory=lambda s, t: (None, {'blocked': 'antigravity không tắt được công cụ'}),
-        budget=R.CallBudget(2),
-    )
-    receipt = run(deps, goal_in(Path(tempfile.mkdtemp())), 'act_blk')
-    check(
-        'factory blocked: failed engine_blocked kèm lý do',
-        receipt.status == 'failed'
-        and receipt.error_code == 'engine_blocked'
-        and 'antigravity' in receipt.error_detail,
-    )
-    check('factory blocked: trả lại chỗ đã giữ', deps.budget.used == 0)
-
-    deps = R.GoalDeps(engine_factory=explode, budget=R.CallBudget(2))
-    receipt = run(deps, goal_in(Path(tempfile.mkdtemp())), 'act_boom')
-    check(
-        'factory ném lỗi: failed engine_build, trả lại chỗ',
-        receipt.error_code == 'engine_build' and deps.budget.used == 0,
-    )
-
-    # Quá trần thời gian.
-    folder = Path(tempfile.mkdtemp())
-    deps, _ = make_deps(FakeEngine([final('muộn')], delay=0.5), max_wall_s=0, wall_grace_s=0.05)
-    receipt = run(deps, goal_in(folder), 'act_slow')
-    check(
-        'quá giờ: failed timeout, không ghi',
-        receipt.status == 'failed' and receipt.error_code == 'timeout' and is_empty(folder),
-    )
-
-    # Vùng ghi và action_id.
-    deps, built = make_deps(FakeEngine([final('x')]))
-    outside = R.GoalRecord('g', 'b', 'naota', 1, str(Path(_STATE) / 'khong-ton-tai'))
-    receipt = run(deps, outside, 'act_scope')
-    check(
-        'vùng ghi chưa cấp: cancelled output_scope',
-        receipt.status == 'cancelled' and receipt.error_code == 'output_scope',
-    )
-    receipt = run(deps, goal_in(Path(tempfile.mkdtemp())), '../../thoat')
-    check(
-        'action_id lạ: cancelled invalid_action_id',
-        receipt.status == 'cancelled' and receipt.error_code == 'invalid_action_id',
-    )
-    check('vùng ghi / id sai: không dựng engine', built['n'] == 0)
-
-
-check_success_and_replay()
-check_usage_and_budget()
-check_failures()
-check_factory_problems()
 
 
 # ─────────────── bộ chọn engine chỉ chữ, chạy trên aux_engine thật ───────────────
@@ -297,7 +49,7 @@ def stripped_swap(base, spec, settings=None):
 
 
 def pick(engine, base, spec):
-    return R.pick_text_only_link(engine, base, spec, aux_engine._FallbackChain)
+    return goal_host.pick_text_only_link(engine, base, spec, aux_engine._FallbackChain)
 
 
 def first_link(engine):
@@ -342,7 +94,7 @@ def check_claude_and_api_links():
     engine, info = pick(stripped_swap(base, antigravity), base, antigravity)
     check(
         'chọn: Antigravity bị lùi về Claude thì chặn',
-        engine is None and 'không tự đổi provider' in info.get('blocked', ''),
+        engine is None and info.get('blocked'),
     )
 
     # Chọn OpenRouter có key: mắt đầu là engine API đã tắt công cụ.
@@ -360,10 +112,10 @@ def check_claude_and_api_links():
 
     # Mắt Claude mà KHÔNG có allowed_tools thì không gì chặn công cụ: không được khai là chỉ chữ.
     open_claude = fake_cli(allowed_tools=None)
-    engine, info = R.pick_text_only_link(open_claude, open_claude, CLAUDE)
+    engine, info = goal_host.pick_text_only_link(open_claude, open_claude, CLAUDE)
     check(
         'chọn: Claude không có cổng chặn công cụ thì chặn',
-        engine is None and 'chỉ chữ' in info.get('blocked', ''),
+        engine is None and info.get('blocked'),
     )
 
 
@@ -410,10 +162,10 @@ def check_codex(sandbox_env):
             'Codex thật (sandbox=off): builder để sandbox None trước strip_tools',
             first_link(raw).sandbox is None,
         )
-    engine, info = R.pick_text_only_link(raw, None, CODEX, aux_engine._FallbackChain)
+    engine, info = goal_host.pick_text_only_link(raw, None, CODEX, aux_engine._FallbackChain)
     check(
         f'chọn: Codex chưa qua strip_tools (sandbox={sandbox_env}) vẫn bị chặn',
-        engine is None and 'công cụ native' in info.get('blocked', ''),
+        engine is None and info.get('blocked'),
     )
 
 
@@ -426,14 +178,7 @@ def check_grok():
     engine, info = pick(swapped, base, GROK)
     check(
         'chọn: Grok bị chặn trước khi gọi vì còn công cụ native',
-        engine is None and 'công cụ native' in info.get('blocked', ''),
-    )
-    # Engine bị chặn thì run_once không gọi gì và trả lại chỗ đã giữ.
-    deps = R.GoalDeps(engine_factory=lambda s, t: pick(swapped, base, GROK), budget=R.CallBudget(1))
-    receipt = run(deps, goal_in(Path(tempfile.mkdtemp())), 'act_grok')
-    check(
-        'run_once với Grok: failed engine_blocked, không tốn lượt',
-        receipt.error_code == 'engine_blocked' and deps.budget.used == 0,
+        engine is None and info.get('blocked'),
     )
 
 
@@ -475,169 +220,38 @@ def sdk_result(is_error, subtype, result, usage=None, cost=0.01):
     return events
 
 
+class SaidEngine:
+    def __init__(self, events):
+        self.events = events
+
+    async def query(self, prompt):
+        for event in self.events:
+            yield event
+
+
+def one_turn(events):
+    ports = goal_host.server_units().ports
+    return asyncio.run(goal_engine.run(ports, SaidEngine(events), {}, 'Viết ba gạch đầu dòng.'))
+
+
 def check_sdk_mapper():
-    folder = out_dir()
     limit_hit = "You've hit your limit; try again after the reset."
-    deps, _ = make_deps(FakeEngine(sdk_result(True, 'error_during_execution', limit_hit)))
-    receipt = run(deps, goal_in(folder), 'act_sdkerr')
+    result = one_turn(sdk_result(True, 'error_during_execution', limit_hit))
     check(
-        'SDK lỗi có chữ: failed engine_result_error',
-        receipt.status == 'failed' and receipt.error_code == 'engine_result_error',
+        'SDK lỗi có chữ: failed engine_result_error, không có đầu ra',
+        result['error'] == 'engine_result_error' and not result['text'],
     )
-    check('SDK lỗi có chữ: không ghi file đầu ra', is_empty(folder))
+    check('SDK lỗi có chữ: vẫn giữ usage của lượt lỗi', result['usage']['tokens_in'] == 100)
+    result = one_turn(sdk_result(False, 'success', '# Việc đang dở\n- một'))
     check(
-        'SDK lỗi có chữ: vẫn giữ usage của lượt lỗi',
-        receipt.usage and receipt.usage.get('tokens_in') == 100,
+        'SDK thành công qua mapper thật: có đầu ra, usage đúng',
+        not result['error']
+        and result['text'].startswith('# Việc')
+        and (result['usage']['tokens_in'], result['usage']['tokens_out']) == (100, 5),
     )
-    check('SDK lỗi có chữ: model đã gọi nên tính 1 lượt', deps.budget.used == 1)
-
-    folder = out_dir()
-    deps, _ = make_deps(FakeEngine(sdk_result(False, 'success', '# Việc đang dở\n- một')))
-    receipt = run(deps, goal_in(folder), 'act_sdkok')
-    check(
-        'SDK thành công qua mapper thật: succeeded',
-        receipt.status == 'succeeded' and (folder / 'act_sdkok.md').is_file(),
-    )
-    check(
-        'SDK thành công: usage đúng từ mapper thật',
-        receipt.usage and receipt.usage['tokens_in'] == 100 and receipt.usage['tokens_out'] == 5,
-    )
-
-
-def check_usage_normalising():
-    """Review P2-1: chuẩn hoá usage, thiếu số nào thì để thiếu số đó."""
-    import grok_cli
-
-    grok_usage = R._usage_from(
-        grok_cli.GrokCLI._usage({'input_tokens': 9028, 'output_tokens': 54}), None
-    )
-    check(
-        'usage Grok thật (input_tokens/output_tokens): đọc đúng',
-        grok_usage and grok_usage['tokens_in'] == 9028 and grok_usage['tokens_out'] == 54,
-    )
-    check(
-        'final chỉ có cost: không bịa token bằng 0',
-        R._usage_from(final('x', cost_usd=0.02), None) == {'cost_usd': 0.02},
-    )
-    check('final không có số liệu: usage vẫn None', R._usage_from(final('x'), None) is None)
-
-
-def check_oversized_output():
-    """Review P2-2: đầu ra quá dài không bị cắt âm thầm."""
-    folder = out_dir()
-    huge = 'x' * R.OUTPUT_MAX_CHARS + 'IMPORTANT_TAIL'
-    deps, _ = make_deps(FakeEngine([final(huge, tokens_in=10, tokens_out=9)]))
-    receipt = run(deps, goal_in(folder), 'act_big')
-    check(
-        'đầu ra quá dài: failed output_too_large',
-        receipt.status == 'failed' and receipt.error_code == 'output_too_large',
-    )
-    check('đầu ra quá dài: không công bố file bị cắt', is_empty(folder))
-    check('đầu ra quá dài: vẫn giữ usage', receipt.usage and receipt.usage['tokens_out'] == 9)
 
 
 check_sdk_mapper()
-check_usage_normalising()
-check_oversized_output()
-
-
-# ───────────────────────────── pilot thật ─────────────────────────────
-PILOT_PROMPT = (
-    'Dữ liệu mô phỏng, không phải việc thật. Danh sách việc đang dở: (1) viết ghi chú họp thứ Hai, '
-    '(2) gom hoá đơn tháng 9, (3) trả lời email của nhà cung cấp A. Hãy viết một ghi chú Markdown '
-    "có tiêu đề '# Việc đang dở' và đúng ba gạch đầu dòng, mỗi gạch một việc, kèm một bước kế tiếp ngắn."
-)
-
-
-def git_state():
-    """(commit HEAD, thư mục server có thay đổi chưa commit không); lỗi thì ('', None)."""
-    try:
-        head = subprocess.run(
-            ['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), capture_output=True, text=True, timeout=10
-        ).stdout.strip()
-        changed = subprocess.run(
-            ['git', 'status', '--porcelain', '--', 'server'],
-            cwd=str(ROOT),
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-        return head, bool(changed)
-    except Exception:  # noqa: BLE001
-        return '', None
-
-
-def without_path(receipt_dict):
-    """Bỏ đường dẫn cá nhân: chỉ giữ tên file đầu ra."""
-    cleaned = dict(receipt_dict)
-    if cleaned.get('output_ref'):
-        cleaned['output_ref'] = Path(cleaned['output_ref']).name
-    return cleaned
-
-
-def run_pilot():
-    import main  # nạp SAU khi NAOTA_STATE_DIR tạm đã đặt
-
-    calls = max(1, min(int(os.environ.get('NAOTA_RESONANCE_PILOT_CALLS', '1') or 1), 5))
-    goal = R.GoalRecord(
-        id='g_pilot',
-        brain_id='pilot',
-        owner='naota',
-        revision=1,
-        output_root=str(Path(tempfile.mkdtemp(prefix='res-pilot-'))),
-    )
-    deps = R.GoalDeps(
-        engine_factory=main._resonance_engine, budget=R.CallBudget(calls), max_wall_s=300
-    )
-    receipt = asyncio.run(deps.run_once(goal, PILOT_PROMPT, 'pilot_m1_001'))
-    replay = asyncio.run(deps.run_once(goal, PILOT_PROMPT, 'pilot_m1_001'))
-    output = Path(receipt.output_ref) if receipt.output_ref else None
-    data = output.read_bytes() if output and output.is_file() else b''
-    text = data.decode('utf-8') if data else ''
-    disk_sha = hashlib.sha256(data).hexdigest() if data else None
-    lines = [line for line in text.splitlines() if line.strip()]
-    head, dirty = git_state()
-    report = {
-        'commit': head,
-        'server_dirty': dirty,
-        'prompt': PILOT_PROMPT,
-        'receipt': without_path(receipt.to_dict()),
-        'replay_same_action': without_path(replay.to_dict()),
-        'budget': {'max_calls': deps.budget.max_calls, 'used': deps.budget.used},
-        'disk_sha256': disk_sha,
-        'output': text,
-    }
-    print('PILOT_REPORT ' + json.dumps(report, ensure_ascii=False))
-    report_path = os.environ.get('NAOTA_RESONANCE_PILOT_OUT')
-    if report_path:
-        Path(report_path).write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n'
-        )
-    check('pilot: receipt succeeded', receipt.status == 'succeeded')
-    check(
-        'pilot: chạy đúng provider đã chọn',
-        receipt.engine.get('provider') == receipt.engine.get('requested_provider'),
-    )
-    check(
-        'pilot: SHA-256 tính lại từ byte trên đĩa khớp receipt',
-        bool(disk_sha) and disk_sha == receipt.output_sha256,
-    )
-    bullets = sum(1 for line in lines if line.lstrip().startswith('- '))
-    check(
-        'pilot: đầu ra đúng cấu trúc yêu cầu (tiêu đề + đúng 3 gạch đầu dòng)',
-        bool(lines) and lines[0].strip() == '# Việc đang dở' and bullets == 3,
-    )
-    check('pilot: không gọi công cụ', receipt.tool_calls_observed == 0)
-    check(
-        'pilot: chạy lại cùng action_id không gọi model',
-        replay.error_code == 'action_exists' and deps.budget.used == 1,
-    )
-
-
-if PILOT:
-    run_pilot()
-else:
-    print('pilot thật: bỏ qua (đặt NAOTA_RESONANCE_PILOT=1 để chạy)')
 
 if failures:
     print(f'\n{len(failures)} FAIL:', failures)

@@ -371,7 +371,10 @@ def adoption_contract(acts, ceiling_left, expected: dict) -> tuple:
     """For a stage with a chat adoption note: separates a pointless redo from real progress."""
     if not acts:
         return True, 'bản tiếp nhận đủ phần khách quan: không có lượt việc nền viết lại'
-    reasons = [str((act.get('intent') or {}).get('last_verdict') or '') for act in acts]
+    reasons = [
+        'not_met' if 'retry_not_met' in ((act.get('intent') or {}).get('wake_reasons') or ()) else ''
+        for act in acts
+    ]
     receipts = [work_receipt_ok(act.get('receipt'), expected) for act in acts]
     within_budget = len(acts) <= int(ceiling_left)
     ok = (

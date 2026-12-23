@@ -180,7 +180,7 @@ check(
     'prompt nêu đủ ranh giới: làm luôn, naota_task, naota_schedule, naota_goal',
     all(
         phrase in prompt_on
-        for phrase in ('just do it', 'naota_task', 'naota_schedule', 'naota_goal op=create')
+        for phrase in ('do it now', 'naota_task', 'naota_schedule', 'naota_goal op=create')
     ),
 )
 check(
@@ -205,8 +205,8 @@ check(
 check('brain tắt: engine không nhận naota_goal', 'naota_goal' not in described_off)
 goal_on = described_on.get('naota_goal', '')
 check(
-    'naota_goal (brain bật): nhắc sửa theo phản hồi và chỉ việc một lần sang naota_task',
-    'sửa theo phản hồi' in goal_on and 'naota_task' in goal_on,
+    'naota_goal (brain bật): nói rõ theo tới cùng và chỉ việc một lần sang naota_task',
+    'to its end' in goal_on and 'naota_task' in goal_on,
 )
 
 # ---- 6. The user-message source: the tool reads the brain's running turn ----

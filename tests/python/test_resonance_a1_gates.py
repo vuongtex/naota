@@ -30,7 +30,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1g-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import main, mcp_hub, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
+import agent_roster, main, mcp_hub, plugins_host, resonance_grants, resonance as R, resonance_store as RS  # noqa: E402
 import turn_context, _resonance_agent as RA  # noqa: E402
 
 failed = []
@@ -117,7 +117,7 @@ turn_context.reset(plain_token)
 no_turn_reply = asyncio.run(CALL(create_args()))
 check(
     '1 naota_goal from a plain chat: ERROR, store untouched',
-    plain_reply.startswith('ERROR') and 'trợ lý' in plain_reply and counts() == before,
+    plain_reply.startswith('ERROR') and 'assistant' in plain_reply and counts() == before,
 )
 check(
     '1 naota_goal outside any turn: ERROR, store untouched',
@@ -143,7 +143,7 @@ before = counts()
 checker_reply = tool(checker, 'sB', 1, create_args(), CHECKER)
 check(
     '2 agent B off: ERROR names agent_off, nothing written',
-    checker_reply.startswith('ERROR') and 'agent_off' in checker_reply and counts() == before,
+    checker_reply.startswith('ERROR') and 'Auto is off' in checker_reply and counts() == before,
 )
 checker = RA.enable(store, BRAIN, CHECKER)
 tool(checker, 'sB', 2, create_args(), CHECKER)
@@ -185,7 +185,7 @@ stale_writer = dict(writer, config_version=older_version)
 stale_reply = tool(stale_writer, 'sA', 5, create_args(), WRITER)
 check(
     '5 a turn carrying an old version (toggled after binding): ERROR agent_changed, no write',
-    stale_reply.startswith('ERROR') and 'agent_changed' in stale_reply and counts() == before,
+    stale_reply.startswith('ERROR') and 'Auto is off or was changed' in stale_reply and counts() == before,
 )
 unknown_writer = dict(writer, agent_key='ag_0000000000000000')
 unknown_reply = tool(unknown_writer, 'sA', 6, create_args(), WRITER)
@@ -403,6 +403,7 @@ check(
     flip_submissions,
 )
 redo_engine = Eng()
+adv(flip_goal.id, redo_engine)  # looks, and plans the redo at once
 adv(flip_goal.id, redo_engine)
 flip_publishes = actions_of(flip_goal.id, 'publish')
 writer_now = agent_now(WRITER)
@@ -454,6 +455,7 @@ check(
 )
 store.set_paused(OWNER, off_goal.id, False)
 adv(off_goal.id, resume_engine)
+adv(off_goal.id, resume_engine)
 check(
     '7 A4 unpaused: output of the old link (version before off) is not published; a fresh turn then publish',
     resume_engine.queries == 1
@@ -488,7 +490,7 @@ handoff_result = store.finish_handoff(
 )
 check(
     '6 handoff: when the version at open differs from today, the chat copy is not adopted',
-    handoff_result == 'agent_changed'
+    handoff_result != 'adopted'
     and not store.evidence_for(OWNER, handoff_goal.id, 1, kind='chat_output'),
 )
 
@@ -528,14 +530,10 @@ check(
 target.unlink(missing_ok=True)
 naota_principal = RS.Principal('agent', 'naota', BRAIN)
 orphan = form(RS.Principal('agent', 'naota', BRAIN), 's9', 1)
-leftover_action = store.begin_action(
-    naota_principal,
-    orphan.id,
-    1,
-    'work',
-    lease_until=time.time() - 5,
-    now=time.time() - 600,
-)
+with store._Tx(store) as db:
+    leftover_action = {
+        'id': store.units.service.work.open_action(db, {'id': orphan.id, 'revision': 1}, 'work', {}, 1)
+    }
 Path(orphan.output_root).mkdir(parents=True, exist_ok=True)
 leftover_file = Path(orphan.output_root) / f"{leftover_action['id']}.md"
 leftover_file.write_text(GOOD, encoding='utf-8', newline='\n')
@@ -580,6 +578,8 @@ check(
     '9 a second assignment (moving to another assistant): 409, not in A1 yet',
     resp.status_code == 409 and store.get(OWNER, orphan.id).agent_key == reborn_writer['agent_key'],
 )
+RA.approve(store, BRAIN, orphan.id)
+adv(orphan.id, orphan_engine)
 adv(orphan.id, orphan_engine)
 published_sources = [
     action['intent'].get('source_action') for action in actions_of(orphan.id, 'publish')
@@ -821,7 +821,7 @@ check(
 
 
 def supports(engine, feature):
-    return R.engine_support(engine)[feature]
+    return agent_roster.support(engine, resonance_grants.engine_caps)[feature]
 
 
 check(

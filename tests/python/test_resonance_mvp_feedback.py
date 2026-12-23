@@ -15,7 +15,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-m4-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 from fastapi.testclient import TestClient  # noqa: E402
-import main, resonance as R, resonance_store as RS  # noqa: E402
+import goal_heart, goal_host, goal_notices, main, resonance as R, resonance_store as RS  # noqa: E402
 
 failures = []
 
@@ -623,30 +623,19 @@ def check_report_replay():
 
     real_notify = main._notify_owner
     main._notify_owner = capture_ok
-    real_mark = store.outbox_mark_delivered
     row_id = [
         r['id']
         for r in store.outbox_pending()
-        if r['goal_id'] == goal.id and r['kind'] in R.NOTIFY_KINDS
+        if r['goal_id'] == goal.id and r['kind'] in goal_notices.LINES
     ][0]
 
-    def mark_dies_after_save(outbox_id):
-        # Tin của mục tiêu này đã LƯU vào kho phiên (push_to_chat), rồi tiến trình chết trước khi đánh dấu outbox.
-        if outbox_id == row_id:
-            raise RuntimeError('chết giữa hai kho')
-        return real_mark(outbox_id)
-
     def drain():
-        asyncio.run(R.drain_outbox(store, main._resonance_notify, already=main._resonance_reported))
+        asyncio.run(goal_host.server_units().notices.deliver(goal_host.HOST.send, goal_heart.call))
 
-    store.outbox_mark_delivered = mark_dies_after_save
-    try:
-        try:
-            drain()
-        except RuntimeError:
-            pass
-    finally:
-        store.outbox_mark_delivered = real_mark
+    drain()
+    # The process died between the two stores: the message is in the chat, the queue does not know.
+    with store._Tx(store) as db:
+        db.execute('UPDATE outbox SET delivered_at=NULL WHERE id=?', (row_id,))
     saved_first = [
         m for m in SESSIONS.get_messages(SID) if f'outbox:{row_id}' in (m['content'] or '')
     ]
@@ -782,7 +771,7 @@ def check_artifact_ref_is_disk_bytes():
         'P1-1: thẻ cũ (bản trước khi file đổi) bấm Đạt yêu cầu: 409, trả artifact_ref mới, không ghi xác nhận',
         code == 409
         and body.get('goal', {}).get('artifact_ref') == sha_of(PLAN)
-        and not store.confirmation(OWNER, goal.id, 1, human),
+        and body['goal']['criteria'][1]['verdict'] == 'unknown',
     )
     code, _ = outcome(goal.id, 'outcome_accepted', human, body['goal']['artifact_ref'])
     step(goal)
@@ -937,12 +926,8 @@ def pending_blocked_row(goal, idem):
     ][0]
 
 
-def in_session(goal, sid):
-    return dataclasses.replace(goal, session_id=sid)
-
-
 def reported(goal_id, sid, key):
-    return main._resonance_reported(in_session(store.get(P, goal_id), sid), key)
+    return SESSIONS.report_receipt(sid, key, goal_id) is not None
 
 
 def still_pending(row):
@@ -953,17 +938,14 @@ def drain_into(sid):
     """Chạy drain_outbox đẩy tin vào phiên `sid`; trả các loại tin đã gửi."""
     sent_kinds = []
 
-    async def notify(goal, kind, text, card=''):
-        sent_kinds.append(kind)
-        return await main.push_to_chat(sid, text, card=card)
+    with store._Tx(store) as db:
+        db.execute('UPDATE goals SET session_id=?', (sid,))
 
-    asyncio.run(
-        R.drain_outbox(
-            store,
-            notify,
-            already=lambda goal, key: main._resonance_reported(in_session(goal, sid), key),
-        )
-    )
+    async def send(message):
+        sent_kinds.append(message['kind'])
+        return await main.push_to_chat(sid, message['text'], card=message['card'])
+
+    asyncio.run(goal_host.server_units().notices.deliver(send, goal_heart.call))
     return sent_kinds
 
 
@@ -1159,7 +1141,7 @@ def check_shared_ceiling():
     code, _ = request_with(f'{ASK_INBOX} (trần 0).', framer)
     check(
         'e2e P1-1: trần 0 chặn bộ lập mục tiêu TRƯỚC khi gọi engine',
-        code == 400 and framer.queries == 0,
+        code == 429 and framer.queries == 0,
     )
     leave_one_call()
     first, second = CountFramer(), CountFramer()
@@ -1167,12 +1149,12 @@ def check_shared_ceiling():
     code2, _ = request_with(f'{ASK_INBOX} (lượt 2).', second)
     check(
         'e2e P1-1: trong trần gọi đúng một lần và được ghi vào sổ bền; lượt kế bị chặn trước khi gọi',
-        code1 == 200 and first.queries == 1 and code2 == 400 and second.queries == 0,
+        code1 == 200 and first.queries == 1 and code2 == 429 and second.queries == 0,
     )
     main._RESONANCE_STORE = None  # mô phỏng khởi động lại: kho mở mới
     framer = CountFramer()
     code, _ = request_with(f'{ASK_INBOX} (sau khởi động lại).', framer)
-    check('e2e P1-1: mở lại kho vẫn chặn bộ lập mục tiêu', code == 400 and framer.queries == 0)
+    check('e2e P1-1: mở lại kho vẫn chặn bộ lập mục tiêu', code == 429 and framer.queries == 0)
     leave_one_call()
     before = total_calls()
     failing = CountFramer(fail=True)
@@ -1193,7 +1175,9 @@ def check_shared_ceiling():
     granted = []
     workers = [
         threading.Thread(
-            target=lambda: granted.append(reopened.reserve_ledger_call(P, 'framer', 'dong-thoi'))
+            target=lambda: granted.append(reopened.units.service.intake._reserve(
+                {'brain_id': BRAIN, 'ref': 'dong-thoi'}
+            ))
         )
         for _ in range(6)
     ]

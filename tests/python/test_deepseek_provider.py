@@ -29,7 +29,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-deepseek-test-'))
 
-import aux_engine, config as cfgmod, engine, main, resonance, vision_input  # noqa: E401,E402
+import agent_roster, aux_engine, config as cfgmod, engine, main, resonance_grants, vision_input  # noqa: E401,E402
 
 CONSOLE_JS = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 DISABLED = {'type': 'disabled'}
@@ -103,7 +103,7 @@ check(
     'image input allowed (fallback drops images for text-only models)',
     vision_input.supported('deepseek'),
 )
-check('Resonance can set goals on deepseek', resonance.engine_support('deepseek')['goal'] is True)
+check('Resonance can set goals on deepseek', agent_roster.support('deepseek', resonance_grants.engine_caps)['goal'] is True)
 
 claude_md = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
 check(

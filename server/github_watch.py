@@ -18,7 +18,7 @@ import chat_recall
 import config as cfgmod
 import github_work
 import routing_book
-import resonance
+import goal_host
 
 
 class MainNames:
@@ -199,7 +199,7 @@ async def review_ask(prompt: str, provider: str, model: str = '') -> str:
         spec['model'] = model   # the chat's own engine reviewing its own work keeps the chat's model
     swapped = aux_engine.swap(sandbox, mode='suggest', tag='gh-review', spec=spec,
                               codex_profile=host._write_codex_profile)
-    reviewer, info = resonance.pick_text_only_link(
+    reviewer, info = goal_host.pick_text_only_link(
         aux_engine.strip_tools(swapped, sandbox), sandbox, spec, aux_engine._FallbackChain)
     if reviewer is None:
         raise RuntimeError(str((info or {}).get('reason') or 'reviewer not available'))
@@ -240,7 +240,7 @@ def reviewers() -> list:
 
     Only Claude (sandboxed behind its tool gate) and API providers (`no_tools`) qualify: Codex,
     Grok and Antigravity keep native shell and file tools, which
-    `resonance.pick_text_only_link` refuses for a stranger's diff. Cards resting out of quota
+    `goal_host.pick_text_only_link` refuses for a stranger's diff. Cards resting out of quota
     are skipped too."""
     conf = cfgmod.read_settings()
     cards = conf.get('model', {}) or {}

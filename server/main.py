@@ -788,6 +788,7 @@ resonance_glue.configure(resonance_glue.ResonanceGlueDeps(
     resonance_store=lambda: _resonance_store(),
     resonance_store_open=lambda: _RESONANCE_STORE is not None,
     resonance_evidence=lambda: _RESONANCE_EVIDENCE,
+    resonance_notify=lambda: _resonance_notify,
 ))
 from resonance_glue import (  # noqa: E402,F401
     EMPTY_ANSWER_NUDGE,
@@ -825,7 +826,6 @@ from resonance_glue import (  # noqa: E402,F401
     _resonance_engine,
     _resonance_note_write,
     _resonance_notify,
-    _resonance_reported,
     _resonance_tick,
     _resonance_db_exists,
     _resonance_turn_agent,

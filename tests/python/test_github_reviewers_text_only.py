@@ -4,7 +4,7 @@
 
 From a screenshot of the owner: every job written by Claude said "review chéo bằng openai-oauth
 không chạy được, bỏ qua lần này". The ChatGPT plan (Codex CLI) was on the reviewer list, yet a review
-turn reads a diff it did not write in text-only mode, and `resonance.pick_text_only_link` turns away
+turn reads a diff it did not write in text-only mode, and `goal_host.pick_text_only_link` turns away
 any engine that keeps its native file and shell tools (Codex, Grok, Antigravity). That review could
 never happen. The list now only holds engines that can run text-only and are not resting.
 """
@@ -143,10 +143,10 @@ check(
     engine.GROQ_DEFAULT_MODEL != 'llama-3.3-70b-versatile',
 )
 
-resonance_src = (SERVER / 'resonance.py').read_text(encoding='utf-8')
+resonance_src = (SERVER / 'goal_host.py').read_text(encoding='utf-8')
 check(
     "the rule behind this still holds: text-only takes Claude's gate or the no_tools of an API engine",
-    "getattr(head, 'no_tools', False) is True" in resonance_src,
+    "getattr(item, \"no_tools\", False) is True" in resonance_src,
 )
 
 print()

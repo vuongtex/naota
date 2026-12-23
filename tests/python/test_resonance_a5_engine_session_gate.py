@@ -35,7 +35,6 @@ Path(STATE_DIR, 'settings.json').write_text(json.dumps(START_SETTINGS), encoding
 
 import main, aux_engine  # noqa: E402
 from plugins_host import PLUGIN_SERVER, granted_plugin_tools, plugin_tools  # noqa: E402
-from resonance import REVIEW_SYSTEM  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 from workflow_chat_glue import partner_of  # noqa: E402
 import claude_agent_sdk  # noqa: E402
@@ -43,6 +42,7 @@ from claude_agent_sdk import PermissionResultDeny, ResultMessage  # noqa: E402
 import claude_cli  # noqa: E402
 from claude_sdk_engine import ClaudeSDK  # noqa: E402
 
+REVIEW_SYSTEM = 'Bạn soát một bản do trợ lý khác làm. Chỉ trả lời bằng chữ.'
 SENTINEL = 'naota_reply_policy_khong_cong_cu'
 NATIVE_TOOLS = (
     'Bash',

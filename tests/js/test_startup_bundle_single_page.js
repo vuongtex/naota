@@ -174,7 +174,7 @@ check(
 );
 check(
   'the Resonance settings link loads it first',
-  waits(read('dashboard/resonance-agent.js'), 'congviec', "NaotaWorkspace\\.openTab\\('agent'\\)"),
+  waits(read('dashboard/resonance-setup.js'), 'congviec', "NaotaWorkspace\\.openTab\\('agent'\\)"),
 );
 check(
   'the Messenger hint on the Conversations page loads the card first',

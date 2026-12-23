@@ -19,6 +19,7 @@ _STATE = tempfile.mkdtemp(prefix='naota-resonance-m2-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
 import resonance as R  # noqa: E402
+import _goal_world  # noqa: E402,F401
 import resonance_store as RS  # noqa: E402
 
 failures = []
@@ -187,211 +188,6 @@ check_no_invented_targets()
 check_user_unsure()
 
 
-# ───────────────────────────── kho mục tiêu ─────────────────────────────
-def create_first_goal():
-    intent = store.add_intent(
-        OWNER, session_id='s1', message_id=11, text=USER_TEXT, constraints=(KEEP_OLD_NOTES,)
-    )
-    check(
-        'intent giữ nguyên lời người dùng',
-        intent['text'] == USER_TEXT and intent['constraints'] == [KEEP_OLD_NOTES],
-    )
-    frame = validated(constraints=[KEEP_OLD_NOTES])
-    goal, created = store.create(
-        NAOTA,
-        intent['id'],
-        frame,
-        idempotency_key='msg:s1:11',
-        session_id='s1',
-        output_root=str(Path(BRAIN) / 'Naota' / 'resonance' / 'x'),
-        budget_calls=6,
-    )
-    check(
-        'tạo mục tiêu: revision 1, active, không cần duyệt',
-        created and goal.revision == 1 and goal.status == 'active',
-    )
-    check(
-        'tạo mục tiêu: GoalRecord mang khung SMART',
-        goal.understanding.startswith('Một ghi chú')
-        and len(goal.criteria) == 2
-        and goal.horizon['kind'] == 'deadline',
-    )
-
-    # test_persistent_request_creates_once
-    again, created_again = store.create(
-        NAOTA,
-        intent['id'],
-        frame,
-        idempotency_key='msg:s1:11',
-        session_id='s1',
-        output_root='khac',
-        budget_calls=99,
-    )
-    check(
-        'test_persistent_request_creates_once: cùng tin nhắn không tạo mục tiêu thứ hai',
-        not created_again and again.id == goal.id and again.budget_calls == 6,
-    )
-    kinds = [event['kind'] for event in store.events(OWNER, goal.id)]
-    check(
-        'test_persistent_request_creates_once: chỉ một sự kiện created', kinds.count('created') == 1
-    )
-    return intent, frame, goal
-
-
-def check_other_brain(goal, frame):
-    check('brain khác không đọc được mục tiêu', store.get(STRANGER, goal.id) is None)
-    check(
-        'brain khác không sửa được mục tiêu',
-        raises(RS.ScopeError, lambda: store.revise(STRANGER, goal.id, 1, frame, reason='x')),
-    )
-    check('brain khác không liệt kê được', store.list_open(STRANGER) == [])
-    check(
-        'liệt kê mục tiêu mở theo phiên',
-        [x.id for x in store.list_open(OWNER, session_id='s1')] == [goal.id],
-    )
-
-
-def check_revise(goal, intent):
-    """revise theo expected_revision, giữ quyền, ngân sách, pause và ràng buộc."""
-    store.set_paused(OWNER, goal.id, True)
-    store.add_calls_used(OWNER, goal.id, 2)
-    frame2 = validated(
-        understanding='Ghi chú tổng hợp có cả lịch tuần', constraints=[KEEP_OLD_NOTES]
-    )
-    revised = store.revise(
-        NAOTA, goal.id, 1, frame2, reason='anh nói thêm lịch tuần', intent_id=intent['id']
-    )
-    check(
-        'revise: lên revision 2 với cách hiểu mới',
-        revised.revision == 2 and 'lịch tuần' in revised.understanding,
-    )
-    check(
-        'revise: giữ pause, ngân sách, số lượt đã dùng',
-        revised.paused is True and revised.budget_calls == 6 and revised.calls_used == 2,
-    )
-    check(
-        'revise: revision cũ còn nguyên',
-        store.get_revision(OWNER, goal.id, 1)['understanding'].startswith('Một ghi chú'),
-    )
-    check(
-        'revise: expected_revision cũ thì xung đột, không đổi gì',
-        raises(RS.ConflictError, lambda: store.revise(NAOTA, goal.id, 1, frame2, reason='x'))
-        and store.get(OWNER, goal.id).revision == 2,
-    )
-    check(
-        'revise: agent không được bỏ ràng buộc người dùng đã nêu',
-        raises(
-            R.GoalRejected,
-            lambda: store.revise(NAOTA, goal.id, 2, validated(), reason='bỏ ràng buộc'),
-        ),
-    )
-    check(
-        'revise: sự kiện reframe ghi diff',
-        any(
-            event['kind'] == 'reframe' and 'understanding' in event['payload'].get('diff', {})
-            for event in store.events(OWNER, goal.id)
-        ),
-    )
-
-
-def check_events_and_outbox(goal, frame):
-    first = store.append_event(OWNER, goal.id, 'note', {'x': 1}, idempotency_key='k1')
-    second = store.append_event(OWNER, goal.id, 'note', {'x': 1}, idempotency_key='k1')
-    check('sự kiện cùng khoá chỉ ghi một lần', first == second)
-
-    # outbox được ghi cùng giao dịch với lúc tạo và lúc sửa
-    kinds = [o['kind'] for o in store.outbox_pending() if o['goal_id'] == goal.id]
-    check('outbox có goal.created và goal.revised', kinds == ['goal.created', 'goal.revised'])
-
-    # giao dịch lỗi giữa chừng không để lại mục tiêu nửa vời
-    open_before = len(store.list_open(OWNER))
-    check(
-        'tạo với intent không tồn tại bị từ chối',
-        raises(
-            RS.ScopeError,
-            lambda: store.create(
-                NAOTA,
-                'in_khong_co',
-                frame,
-                idempotency_key='msg:s1:99',
-                session_id='s1',
-                output_root='x',
-            ),
-        ),
-    )
-    check('không để lại mục tiêu nửa vời', len(store.list_open(OWNER)) == open_before)
-
-
-INTENT, FRAME, GOAL = create_first_goal()
-check_other_brain(GOAL, FRAME)
-check_revise(GOAL, INTENT)
-check_events_and_outbox(GOAL, FRAME)
-
-
-# ───────────────────────────── route_request ─────────────────────────────
-def turn(goal_events=(), tasks=0, reminders=0, **extra):
-    return {
-        'goal_events': list(goal_events),
-        'tasks_created': tasks,
-        'reminders_created': reminders,
-        **extra,
-    }
-
-
-def goal_event(kind, message_ref):
-    return {'goal_id': GOAL.id, 'kind': kind, 'message_ref': message_ref}
-
-
-def check_route_request():
-    # test_chat_does_not_create_goal
-    decision = R.route_request('msg:s1:50', turn(open_goal_ids=[GOAL.id]))
-    check(
-        'test_chat_does_not_create_goal: lượt không gọi tool mục tiêu là answer_now',
-        decision.kind == 'answer_now',
-    )
-    check(
-        'test_chat_does_not_create_goal: có mục tiêu mở cũng KHÔNG tự nối vào',
-        decision.goal_id is None,
-    )
-
-    # test_inline_job_stays_inline
-    decision = R.route_request('msg:s1:51', turn(files_written=2))
-    check(
-        'test_inline_job_stays_inline: làm xong trong lượt (có ghi file) vẫn là answer_now',
-        decision.kind == 'answer_now' and decision.reason == 'inline',
-    )
-
-    check(
-        'giao một việc Kanban là task_now',
-        R.route_request('msg:s1:52', turn(tasks=1)).kind == 'task_now',
-    )
-    decision = R.route_request('msg:s1:53', turn(reminders=1))
-    check(
-        'hẹn giờ đơn giản đi đường reminder, là task_now',
-        decision.kind == 'task_now' and decision.reason == 'reminder',
-    )
-
-    created_ref = 'msg:s1:11'
-    decision = R.route_request(created_ref, {'goal_events': [goal_event('created', created_ref)]})
-    check(
-        'lượt tạo mục tiêu là create_goal',
-        decision.kind == 'create_goal' and decision.goal_id == GOAL.id,
-    )
-    reframe = {'goal_events': [goal_event('reframe', 'msg:s1:60')]}
-    decision = R.route_request('msg:s1:60', reframe)
-    check(
-        'test_followup_reuses_goal: lượt sửa mục tiêu đang mở là continue_goal',
-        decision.kind == 'continue_goal' and decision.goal_id == GOAL.id,
-    )
-    check(
-        'sự kiện của tin khác không được tính cho tin này',
-        R.route_request('msg:s1:61', reframe).kind == 'answer_now',
-    )
-
-
-check_route_request()
-
-
 # ───────────────────────────── form_goal ─────────────────────────────
 class FakeEngine:
     """Engine giả: phát lần lượt `events`, đếm số lần gọi và nhớ prompt cuối."""
@@ -455,7 +251,7 @@ def check_form_goal():
     )
     check(
         'form_goal với đề xuất: không gọi model, không tốn lượt',
-        idle.queries == 0 and idle_deps.budget.used == 0,
+        idle.queries == 0,
     )
     check(
         'form_goal: vùng đầu ra nằm trong brain, theo id mục tiêu',
@@ -476,11 +272,11 @@ def check_form_goal():
     )
     check(
         'form_goal framer: gọi model đúng một lượt',
-        framer.queries == 1 and framer_deps.budget.used == 1,
+        framer.queries == 1,
     )
     check(
         'form_goal framer: prompt chứa lời người dùng như DỮ LIỆU',
-        USER_TEXT in framer.last_prompt and '<<<' in framer.last_prompt,
+        USER_TEXT in framer.last_prompt and '<owner-' in framer.last_prompt,
     )
 
     garbage = FakeEngine([{'type': 'final', 'content': 'không phải json'}])
@@ -489,7 +285,6 @@ def check_form_goal():
         'form_goal framer trả rác: từ chối, không tạo mục tiêu',
         raises(R.GoalRejected, lambda: form('msg:s2:3', ctx(3, USER_TEXT), garbage_deps)),
     )
-    check('form_goal framer trả rác: model đã gọi nên tính một lượt', garbage_deps.budget.used == 1)
     check(
         'form_goal framer trả rác: không có mục tiêu cho tin đó',
         not any(x.request_ref == 'msg:s2:3' for x in store.list_open(OWNER)),
@@ -501,9 +296,8 @@ def check_form_goal():
         store=store,
     )
     check(
-        'form_goal engine bị chặn: từ chối, trả lại lượt',
-        raises(R.GoalRejected, lambda: form('msg:s2:4', ctx(4, USER_TEXT), blocked_deps))
-        and blocked_deps.budget.used == 0,
+        'form_goal engine bị chặn: từ chối',
+        raises(R.GoalRejected, lambda: form('msg:s2:4', ctx(4, USER_TEXT), blocked_deps)),
     )
 
     # Người dùng nêu ràng buộc: mục tiêu phải mang theo, đề xuất không được bỏ.
@@ -520,26 +314,6 @@ def check_form_goal():
 
 check_form_goal()
 
-
-# ───────────────────────────── công tắc theo brain ─────────────────────────────
-def check_brain_switch():
-    check('Resonance mặc định tắt', R.enabled_for(BRAIN) is False)
-    switch = Path(BRAIN) / 'Naota' / 'resonance.json'
-    switch.parent.mkdir(parents=True, exist_ok=True)
-    switch.write_text('{"enabled": true}', encoding='utf-8')
-    check(
-        'bật bằng Naota/resonance.json của đúng brain',
-        R.enabled_for(BRAIN) is True and R.enabled_for(OTHER) is False,
-    )
-    switch.write_text('{hỏng', encoding='utf-8')
-    check('file công tắc hỏng thì coi như tắt', R.enabled_for(BRAIN) is False)
-
-    # Mở lại kho vẫn còn dữ liệu (bền qua lần khởi động lại).
-    reopened = RS.GoalStore(Path(_STATE) / 'resonance.sqlite3')
-    check('mở lại kho: mục tiêu và revision còn nguyên', reopened.get(OWNER, GOAL.id).revision == 2)
-
-
-check_brain_switch()
 
 if failures:
     print(f'\n{len(failures)} FAIL:', failures)

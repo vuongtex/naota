@@ -7,7 +7,8 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
-const RA = require(path.join(ROOT, 'dashboard', 'resonance-agent.js'));
+const page = require('./_goal_page.js');
+const RA = page.load().auto;
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
 
@@ -72,36 +73,11 @@ check(
 check('không có dữ liệu: không vẽ công tắc', RA.rowToggleHtml(undefined, {}) === '');
 check('nhãn aria và title không chèn HTML', !RA.rowToggleHtml(on, {}).includes('<b>'));
 check(
-  'trạng thái bằng chữ, không chỉ màu',
-  RA.stateKey(on) === 'resonance.t0_state_on' &&
-    RA.stateKey(off) === 'resonance.t0_state_off' &&
-    RA.stateKey({ status: 'missing' }) === 'resonance.t0_state_missing',
-);
-check(
   'tắt khi có mục tiêu mở: hỏi kèm số mục tiêu',
   RA.offConfirmText(on).includes('2'),
   RA.offConfirmText(on),
 );
 check('tắt khi không có mục tiêu: không hỏi', RA.offConfirmText(off) === '');
-check(
-  'bảng bên phải không còn công tắc riêng',
-  !RA.panelHtml(on, 'ready', []).includes('rsa-toggle') &&
-    RA.panelHtml(on, 'ready', []).includes(vi['resonance.t0_state_on']) &&
-    RA.panelHtml(on, 'ready', []).includes(vi['resonance.t0_where']),
-);
-const st = RA.settingsHtml(
-  { agents: [on, off, Object.assign({}, on, { slug: 'mat', status: 'missing' })] },
-  [],
-);
-check(
-  'trang Cài đặt: chỉ tóm tắt và nút sang trang Cộng sự, không còn công tắc',
-  !st.includes('rsa-set-toggle') &&
-    st.includes('rsa-goto-ws') &&
-    st.includes(vi['resonance.t0_settings_manage']) &&
-    st.includes(vi['resonance.t0_settings_summary'].replace('{n}', '1')),
-  st,
-);
-
 const keys = Object.keys(vi).filter(function (k) {
   return k.indexOf('resonance.t0_') === 0;
 });
@@ -154,6 +130,25 @@ global.fetch = function (url, init) {
   });
 };
 (async function () {
+  const panel = await page.panelHtml(on, 'ready', []);
+  check(
+    'bảng bên phải không có công tắc riêng, vẫn nói trạng thái và chỗ bật',
+    !panel.includes('ws-rs-toggle') &&
+      panel.includes(vi['resonance.t0_state_on']) &&
+      panel.includes(vi['resonance.t0_where']),
+    panel,
+  );
+  const block = await page.settingsHtml({
+    agents: [on, off, Object.assign({}, on, { slug: 'mat', status: 'missing' })],
+  });
+  check(
+    'trang Cài đặt: chỉ tóm tắt và nút sang trang Cộng sự, không có công tắc',
+    !block.includes('ws-rs-toggle') &&
+      block.includes('rsa-goto-ws') &&
+      block.includes(vi['resonance.t0_settings_manage']) &&
+      block.includes(vi['resonance.t0_settings_summary'].replace('{n}', '1')),
+    block,
+  );
   let r = await RA.toggleAgent('viet-bai', true);
   check(
     '200: ok, gửi đúng route và thân, không kèm session_id',
@@ -205,9 +200,10 @@ global.fetch = function (url, init) {
   check('trang Cộng sự nghe sự kiện đồng bộ', WS.includes('naota:resonance-agents-changed'));
   // Gói WS resonance_agents thành sự kiện trong chat-frame.js: test_chat_turns.js, 'frames passed to others'.
   const SRC = fs.readFileSync(path.join(ROOT, 'dashboard', 'resonance-agent.js'), 'utf8');
+  const SETUP = fs.readFileSync(path.join(ROOT, 'dashboard', 'resonance-setup.js'), 'utf8');
   check(
     'trang Cài đặt không còn trình nghe công tắc cũ, có nút sang trang Cộng sự',
-    !SRC.includes('rsa-set-toggle') && SRC.includes("NaotaNav.go('workspace')"),
+    !SRC.includes('rsa-set-toggle') && SETUP.includes("NaotaNav.go('workspace')"),
   );
   const CSS = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
   check(
@@ -233,12 +229,7 @@ global.fetch = function (url, init) {
     'không có ký tự em dash nguyên văn trong file test này',
     !fs.readFileSync(__filename, 'utf8').includes(String.fromCharCode(0x2014)),
   );
-  check(
-    'xác nhận ở bảng bên phải phát sự kiện trong tab',
-    /agents\/confirm[\s\S]{0,400}announceAgentsChanged\(\)/.test(SRC) &&
-      /function announceAgentsChanged\(\) \{[\s\S]{0,120}naota:resonance-agents-changed/.test(SRC),
-  );
-  check('nút Quản lý mở đúng tab Trợ lý', SRC.includes("NaotaWorkspace.openTab('agent')"));
+  check('nút Quản lý mở đúng tab Trợ lý', SETUP.includes("NaotaWorkspace.openTab('agent')"));
 
   // Hàm thuần của workspace.js chạy dưới node với DOM giả tối thiểu (như test_workspace.js).
   global.window = {

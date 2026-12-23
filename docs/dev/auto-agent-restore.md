@@ -4,8 +4,8 @@ Tài liệu này nói thêm về hợp đồng A1, chỗ quy định mã `missin
 
 Mã nằm ở:
 
-- `server/agent_presence.py`;
-- `server/resonance_store.py`, các hàm `GoalStore.agent_restore`, `agent_set_origin`, `agent_origins`;
+- `server/agent_registry.py`, hàm `AgentRegistry.reconcile`;
+- `server/agent_roster.py` (đọc file trợ lý trong bộ não) và `server/routes/resonance_agents.py`;
 - `pack_content.PackContent.placed_agents`.
 
 Test đi kèm: `tests/python/test_pack_reinstall_auto.py` và `tests/js/test_pack_confirm_ui.js`.
@@ -43,7 +43,7 @@ Mỗi lần nhận lại, host ghi một sự kiện `restored`, kèm lý do `sa
 
 ## Mã chạy ở đâu
 
-Chỉ có MỘT chỗ làm cả ba việc (chốt `missing`, ghi nguồn gốc, nhận lại): `agent_presence.sync(store, root, slugs)`.
+Chỉ có MỘT chỗ làm cả ba việc (chốt `missing`, ghi nguồn gốc, nhận lại): `AgentRegistry.reconcile`, gọi qua `AgentPage.sync`.
 Nó được gọi ở ba nơi:
 
 - `GET /resonance/agents`, dùng cho trang Cộng sự và trang Cài đặt. Trước đây chỗ này đã chốt `missing` rồi.

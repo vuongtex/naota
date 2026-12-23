@@ -714,13 +714,13 @@ REAL_EVENTS = [
     (2, 'artifact_adopted', f'msg:{RSID}:4'),
 ]
 
-import resonance as R  # noqa: E402
+import goal_notices, goal_text  # noqa: E402
 
 PIECES = load_pieces({})
 # Bộ chạy trước bản sửa không có read_notice_evidence: phần hàm thuần vẫn chạy bằng audit_notices cũ (để đối chứng), còn
 # phần đọc SQLite báo hỏng.
 audit, reader = PIECES['audit_notices'], PIECES.get('read_notice_evidence')
-NOTIFY = R.NOTIFY_KINDS
+NOTIFY = tuple(goal_notices.LINES)
 
 
 def outbox_row(ident, kind, rev, delivered=True):
@@ -939,7 +939,7 @@ else:
         for index, (name, (mutate, want_match, want_req)) in enumerate(BROKEN.items()):
             conv_db, goal_db = build_run_copy(td, f'v{index}', mutate)
             before = (conv_db.read_bytes(), goal_db.read_bytes())
-            rows, msgs = reader(conv_db, goal_db, RSID, RGID, R.parse_goal_blocks)
+            rows, msgs = reader(conv_db, goal_db, RSID, RGID, goal_text.markers)
             verdict = audit(rows, msgs, 2, RGID, NOTIFY)
             report(
                 f'real-1 đọc SQLite, {name}: matched={want_match}, required={want_req}',
@@ -951,7 +951,7 @@ else:
                 (conv_db.read_bytes(), goal_db.read_bytes()) == before,
             )
         conv_db, goal_db = build_run_copy(td, 'keys')
-        _rows, msgs = reader(conv_db, goal_db, RSID, RGID, R.parse_goal_blocks)
+        _rows, msgs = reader(conv_db, goal_db, RSID, RGID, goal_text.markers)
         seen = [
             (m['key'], m['revision'], m['message_id'], m['receipt'], m['turn_event']) for m in msgs
         ]

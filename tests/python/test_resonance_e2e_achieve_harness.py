@@ -389,7 +389,7 @@ check_stage_notice()
 import asyncio, os  # noqa: E402
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='ach-h-state-'))
-import resonance as R, resonance_store as RS  # noqa: E402
+import goal_policy, resonance as R, resonance_store as RS  # noqa: E402
 
 BRAIN = temp_dir('ach-h-brain-').resolve()
 (BRAIN / 'Naota').mkdir()
@@ -520,7 +520,7 @@ def check_preserve_outputs():
 
 check_preserve_outputs()
 
-# P2-2: hợp đồng giai đoạn có bản tiếp nhận (lý do sửa đọc từ intent.last_verdict của từng lượt việc nền).
+# P2-2: hợp đồng giai đoạn có bản tiếp nhận (lý do sửa đọc từ intent.wake_reasons của từng lượt việc nền).
 APPROVED_ENGINE = {'provider': 'anthropic-cli', 'model': 'sonnet'}
 
 
@@ -545,7 +545,7 @@ def receipt(
 
 
 def work_turn(why, **kw):
-    return {'intent': {'last_verdict': why}, 'receipt': receipt(**kw)}
+    return {'intent': {'wake_reasons': ['retry_' + why]}, 'receipt': receipt(**kw)}
 
 
 def adopted_ok(actions, left):
@@ -594,12 +594,12 @@ def check_adoption_contract():
     no_tool_count = {**receipt(), 'tool_calls_observed': None}
     check(
         'vòng 2 P2-2 receipt thiếu tool_calls_observed: bác',
-        not adopted_ok([{'intent': {'last_verdict': 'not_met'}, 'receipt': no_tool_count}], 1),
+        not adopted_ok([{'intent': {'wake_reasons': ['retry_not_met']}, 'receipt': no_tool_count}], 1),
     )
     no_engine = {'status': 'succeeded', 'tool_calls_observed': 0}
     check(
         'vòng 2 P2-2 receipt thiếu engine: bác',
-        not adopted_ok([{'intent': {'last_verdict': 'not_met'}, 'receipt': no_engine}], 1),
+        not adopted_ok([{'intent': {'wake_reasons': ['retry_not_met']}, 'receipt': no_engine}], 1),
     )
     check(
         'vòng 2 hàm receipt chung: đối chứng đúng hợp đồng thì đạt',
@@ -712,7 +712,7 @@ def check_adopted_chat_draft():
     asyncio.run(R.advance(goal.id, {'kind': 'wake'}, deps))
     # A2 (thiết kế mục 3): bản chat là lượt đầu; lần thức sau bàn giao chỉ hẹn thử lại, tới mốc mới sửa bằng việc nền.
     check('P2-2 A2: lần thức sau bàn giao chưa gọi model', FixingEngine.queries == 0)
-    clock['t'] += R.HB.POLICY['RETRY_BASE_S']
+    clock['t'] += goal_policy.RETRY_FIRST
     asyncio.run(R.advance(goal.id, {'kind': 'wake'}, deps))
     works = [
         a

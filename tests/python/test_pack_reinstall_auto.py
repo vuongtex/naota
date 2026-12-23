@@ -17,7 +17,8 @@ all over again. Three requests came out of it, and this file holds all three:
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import io, os, sqlite3, tempfile, zipfile
+import asyncio, io, json, os, sqlite3, tempfile, zipfile
+from contextlib import closing
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-pack-auto-')
@@ -26,7 +27,7 @@ BRAIN = Path(tempfile.mkdtemp(prefix='naota-pack-auto-brain-')).resolve()
 AGENTS = BRAIN / 'agents'
 AGENTS.mkdir()
 
-import main, agent_presence, pack_install, pack_content_glue, resonance_store as RS  # noqa: E402
+import _goal_world, main, resonance_api, pack_install, pack_content_glue, resonance_store as RS  # noqa: E402
 from routes import packs as packs_route  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -142,6 +143,17 @@ def audit_trail(agent_key: str) -> list:
     return trail
 
 
+def origins():
+    """{agent_key: where its file came from}, as last recorded."""
+    latest = {}
+    with closing(sqlite3.connect(str(store.path))) as db:
+        for key, payload in db.execute(
+            "SELECT agent_key, payload_json FROM resonance_agent_events WHERE kind='origin' ORDER BY id"
+        ):
+            latest[key] = json.loads(payload).get('origin')
+    return {key: origin for key, origin in latest.items() if origin}
+
+
 def write_agent(slug, name, prompt):
     path = AGENTS / f'{slug}.md'
     path.write_text(f'---\nname: {name}\n---\n{prompt}\n', encoding='utf-8')
@@ -151,16 +163,22 @@ def write_agent(slug, name, prompt):
 def open_goal(owner_agent: dict, tag: str) -> str:
     """Create an open goal for `owner_agent` the way the host would, without a model."""
     session = f's-{tag}'
-    intent = store.add_intent(OWNER, session, 1, 'Lo giúp bản hướng dẫn')
-    intent_id = intent['id'] if isinstance(intent, dict) else intent
-    goal, _created = store.create(
-        OWNER,
-        intent_id,
-        {'understanding': 'Bản hướng dẫn', 'constraints': [], 'criteria': []},
-        f'key-{tag}',
-        session_id=session,
-        agent_key=owner_agent['agent_key'],
-        agent_version=owner_agent['config_version'],
+    who = RS.Principal('agent', 'naota', str(BRAIN))
+    proposal = {
+        'understanding': 'Bản hướng dẫn',
+        'relevant_quote': 'Lo giúp bản hướng dẫn',
+        'criteria': [{'description': 'Chủ duyệt', 'evaluator': 'human_confirmation'}],
+        'horizon': {'kind': 'maintain'},
+    }
+    turn = {
+        'principal': who,
+        'user_text': 'Lo giúp bản hướng dẫn',
+        'proposal': proposal,
+        'agent_key': owner_agent['agent_key'],
+        'agent_version': owner_agent['config_version'],
+    }
+    goal = asyncio.run(
+        _goal_world.form_goal(f'msg:{session}:1', turn, RS.shared().units.deps(str(BRAIN)))
     )
     return goal.id
 
@@ -180,19 +198,25 @@ check(
     and rows['clean']['pack'] == TEAM,
     rows['plan'],
 )
+
+
+def pack_title(pack_id):
+    return main.resonance_api._PageApp.pack_names(pack_id)[0]
+
+
 check(
     'a disabled pack keeps its title (its assistants are still in the brain)',
     pack_install.doc_so()[TEAM].get('enabled') is False
-    and agent_presence.pack_name(TEAM) in TEAM_TITLES,
+    and pack_title(TEAM) in TEAM_TITLES,
 )
 check(
     'an unknown or path-like pack id is shown as the id itself',
-    agent_presence.pack_name('acme.nothing') == 'acme.nothing'
-    and agent_presence.pack_name('../x') == '../x',
+    pack_title('acme.nothing') == 'acme.nothing'
+    and pack_title('../x') == '../x',
 )
 check(
     'while the assistant is active its origin is on record',
-    store.agent_origins(str(BRAIN)).get(plan['agent_key']) == 'pack:' + TEAM,
+    origins().get(plan['agent_key']) == 'pack:' + TEAM,
 )
 
 for attempt in (1, 2):
@@ -321,14 +345,6 @@ check(
     row['status'] == 'missing' and row['goals_open'] == 1 and row['agent_key'] == busy['agent_key'],
     row,
 )
-check(
-    'the store-level restore refuses it as well',
-    store.agent_restore(str(BRAIN), busy['agent_key']) is None,
-)
-check(
-    'and refuses a key that is not missing at all',
-    store.agent_restore(str(BRAIN), note['agent_key']) is None,
-)
 
 # ---- 4. one button for every waiting card of a pack ----------------------------------------
 # Recreate a machine upgraded from an older build: keys went missing before origins existed.
@@ -373,7 +389,7 @@ check(
 )
 check(
     'after the confirmation the origin is recorded, so a later reinstall asks no one',
-    store.agent_origins(str(BRAIN)).get(plan['agent_key']) == 'pack:' + TEAM,
+    origins().get(plan['agent_key']) == 'pack:' + TEAM,
 )
 uninstall(TEAM)
 install(TEAM_ZIP)
@@ -399,26 +415,19 @@ check(
 )
 partners()
 check(
-    'and the recorded origin is dropped', plan['agent_key'] not in store.agent_origins(str(BRAIN))
+    'and the recorded origin is dropped', plan['agent_key'] not in origins()
 )
 check(
     'a brain without any of the pack files maps nothing',
     pack_content_glue.content().placed_agents(tempfile.mkdtemp(prefix='naota-pack-auto-other-'))
     == {},
 )
-check(
-    'sync returns the changes it made',
-    agent_presence.sync(store, str(BRAIN), [slug for slug in partners()])
-    == {'missing': [], 'restored': []},
-)
+before = store.agents(str(BRAIN))
+partners()
+check('a second look at the same files changes nothing', store.agents(str(BRAIN)) == before)
 
 # ---- 6. wiring in the sources ---------------------------------------------------------------
-api_source = (SERVER / 'resonance_api.py').read_text(encoding='utf-8')
 routes_source = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
-check(
-    'the Auto list runs through the single sync',
-    'agent_presence.sync(store, root, on_disk, pack_by_slug)' in api_source,
-)
 # A pack may sit in several brains since 16/11/2026, so each brain is synced before and after.
 UNINSTALL_ORDER = 'for root in roots:\n            await _agents_changed(root)\n        result = await pack_install.go('
 check(

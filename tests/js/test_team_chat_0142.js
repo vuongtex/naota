@@ -468,7 +468,6 @@ check(
 );
 
 // ───────────── Auto (trước là Cộng hưởng) ─────────────
-const RAX = require(path.join(ROOT, 'dashboard', 'resonance-agent.js'));
 check(
   'tên hiển thị là Auto ở cả hai thứ tiếng, mô tả đúng câu chủ chốt',
   /\bAuto\b/.test(vi['resonance.a1_title'] || '') &&
@@ -515,11 +514,6 @@ check(
     /\.ws-item-end > \.kgian-auto::after, \.ws-item-end > \.kgian-rs-chot::after \{ content: ""; position: absolute; inset: -12px -6px; \}/.test(
       css,
     ),
-);
-const ph = RAX.panelHtml({ slug: 'a', status: 'active', enabled: true }, 'ready', [], []);
-check(
-  'bảng trợ lý: mô tả Auto và câu Auto là toàn quyền',
-  ph.includes(vi['resonance.auto_desc']) && ph.includes(vi['resonance.auto_full']),
 );
 check(
   'hỏi lại khi tắt: nói rõ không huỷ việc, vẫn chat và nhận việc trực tiếp',
@@ -657,5 +651,16 @@ check(
     }),
 );
 
-console.log(fails ? '\nĐỎ ' + fails + ' mục' : '\nTất cả xanh.');
-if (fails) process.exitCode = 1;
+(async function () {
+  const ph = await require('./_goal_page.js').panelHtml(
+      { slug: 'a', status: 'active', enabled: true },
+      'ready',
+    );
+  check(
+    'bảng trợ lý: mô tả Auto và câu Auto là toàn quyền',
+    ph.includes(vi['resonance.auto_desc']) && ph.includes(vi['resonance.auto_full']),
+  );
+
+  console.log(fails ? '\nĐỎ ' + fails + ' mục' : '\nTất cả xanh.');
+  if (fails) process.exitCode = 1;
+})();

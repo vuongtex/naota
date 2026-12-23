@@ -19,7 +19,6 @@ Tests replace many of these names on main, so every call to one of them goes bac
 `ResonanceGlueDeps`. The small proxies below carry main's names for that reason."""
 
 import asyncio
-import os
 import sys
 import time
 from collections.abc import Callable
@@ -28,7 +27,7 @@ from typing import Any, NamedTuple
 
 import agent_avatar
 import agent_lessons
-import agent_presence
+import agent_roster
 import auto_background
 import aux_engine
 import chatbot_reply_policy
@@ -37,13 +36,14 @@ import claude_cli
 import codex_models
 import config as cfgmod
 import core_loop
+import goal_host
+import goal_tool
 import job_scorecard
 import localefmt
 import routing_book
 import naota_core
 import next_prompt
 import resonance
-import resonance_store
 import speech_host
 import speech_rewrite
 import tool_pins
@@ -93,6 +93,7 @@ class ResonanceGlueDeps(NamedTuple):
     resonance_store: Callable[[], Any]
     resonance_store_open: Callable[[], bool]
     resonance_evidence: Callable[[], Any]
+    resonance_notify: Callable[[], Callable[..., Any]]   # main's current function
 
 
 _wiring: dict = {}
@@ -682,7 +683,7 @@ def _resonance_engine(system_prompt: str, tag: str = 'resonance'):
     Built like the group judge (own empty folder, no MCP, `can_use_tool` refuses all), moved
     to the background model at suggest level; `strip_tools` takes hub/MCP off non-Claude links
     (Codex also loses its own tools and runs in a read-only sandbox). Then
-    `resonance.pick_text_only_link` keeps ONLY the first link and, when that is not the
+    `goal_host.pick_text_only_link` keeps ONLY the first link and, when that is not the
     chosen provider, gives (None, reason): below full, swap adds Claude, the main brain and
     free OpenRouter as later links, and Resonance must never switch provider by itself.
     Returns (engine | None, info). Resonance is off by default."""
@@ -692,7 +693,7 @@ def _resonance_engine(system_prompt: str, tag: str = 'resonance'):
     swapped = aux_engine.swap(sandbox, mode='suggest', tag=tag, spec=chosen,
                               codex_profile=_write_codex_profile)
     text_only = aux_engine.strip_tools(swapped, sandbox)
-    return resonance.pick_text_only_link(text_only, sandbox, chosen, aux_engine._FallbackChain)
+    return goal_host.pick_text_only_link(text_only, sandbox, chosen, aux_engine._FallbackChain)
 
 
 # ---- Resonance around a chat turn -----------------------------------------------------------
@@ -700,164 +701,66 @@ def _resonance_db_exists() -> bool:
     return (Path(cfgmod.STATE_DIR) / 'resonance.sqlite3').is_file()
 
 
-def _resonance_turn_provider(brain: Any) -> str:
-    """The main brain's provider for this turn (kept on A4 submissions); "" if unreadable."""
-    try:
-        return str(_effective_main(cfgmod.read_settings() or {}).get('provider') or '')
-    except Exception:  # noqa: BLE001
-        return ''
+# The hint about goals, shared by both prompt builders (build_system_prompt and the assistant session
+# prompt). It is added only when the turn belongs to an assistant with Auto on.
+_RESONANCE_GOAL_HINT = goal_tool.REMINDER + (
+    'Tool not loaded: Claude Code uses ToolSearch (mcp__naota-plugins__naota_goal), other engines '
+    'naota_search_tools.')
 
 
-def _agent_of_session(conv_sid, brain, get_session):
-    """(session row, ("agent", slug) or another persona or None) for chat `conv_sid`."""
+def _chat_session(conv_sid, get_session: Callable) -> 'dict | None':
+    """A stored chat session in the words of agent_sessions; slug "" when no assistant owns it."""
     row = get_session(conv_sid) or {}
-    return row, workflow_chat_glue.partner_of(row)
+    if not row:
+        return None
+    who = workflow_chat_glue.partner_of(row)
+    slug = who[1] if who and who[0] == 'agent' else ''
+    if naota_core.is_core_channel(row.get('channel')):
+        slug = naota_core.SLUG
+    return {'id': str(conv_sid), 'brain': _brain_key(row.get('brain')), 'slug': slug,
+            'opened_at': row.get('created_at') or 0}
 
 
 def _session_assistant(conv_sid, brain, get_session: Callable) -> str:
-    """Slug of the Partners-page assistant that owns the private chat `conv_sid`.
-
-    Such a chat has channel `agent:<slug>`. Any other chat, a chat of another brain, or an
-    assistant whose file is gone gives "". The host reads it from the saved session row so
-    naota_schedule can tag the jobs a partner chat creates. Never raises."""
+    """Slug of the assistant that owns the private chat `conv_sid`, "" for any other chat. The host
+    reads it from the saved session so naota_schedule can tag the jobs a partner chat creates."""
     try:
-        row, who = _agent_of_session(conv_sid, brain, get_session)
-        if not who or who[0] != 'agent':
+        session = _chat_session(conv_sid, get_session)
+        if session and session['slug'] == naota_core.SLUG:
             return ''
-        if _brain_key(row.get('brain')) != _brain_key(brain):
-            return ''
-        return who[1] if (_agents_dir(brain) / f'{who[1]}.md').is_file() else ''
+        return goal_host.server_units().sessions.agent_file(session, _brain_key(brain))
     except Exception:  # noqa: BLE001 - a missing tag must not break the chat turn
         return ''
 
 
 def _resonance_turn_agent(conv_sid, brain, get_session: Callable) -> 'dict | None':
-    """A1: the agent behind session `conv_sid`, put on the turn context under `agent`.
-
-    The host finds it from the stored session row (channel `agent:<slug>`, written when the
-    session was made) and the agent registry, never from model output. Each session is
-    PINNED to one agent key (`GoalStore.session_agent`), so deleting and recreating a slug
-    does not give the old session the new key. Returns `{"key", "slug", "config_version",
-    ...}` when the session belongs to this brain, the agent file exists and the pinned key is
-    still `active`, otherwise None. Whether Auto is on is checked when the tool is called, so
-    the tool can say why. No resonance.sqlite3 yet means no store is created just to read. An
-    agent file gone while the registry says `active` is marked `missing` (its gate stays shut
-    until the brain owner confirms). Any error gives None and leaves the turn alone."""
+    """Who the coming turn of chat `conv_sid` speaks as: `{"key", "slug", "config_version",
+    "authority_seq", "provider"}`, or None. Read from the stored session, never from model output."""
     try:
-        row, who = _agent_of_session(conv_sid, brain, get_session)
-        if naota_core.is_core_channel(row.get('channel')):
-            # Naota Core always runs with Auto on, so its chats get an identity like an agent.
-            who = ('agent', naota_core.SLUG)
-            naota_core.ensure_file(_brain_root(brain))
-            _main().core_auto_on(brain)
-        if not who or who[0] != 'agent':
-            return None
-        brain_id = _brain_key(brain)
-        if _brain_key(row.get('brain')) != brain_id or _no_goal_store_yet():
-            return None
-        slug = who[1]
-        store = _goal_store()
-        if not (_agents_dir(brain) / f'{slug}.md').is_file():
-            entry = store.agent(brain_id, slug)
-            if entry is not None and entry['status'] == 'active':
-                store.agent_mark_missing(brain_id, entry['agent_key'])
-            return None
-        # Pinned per session, not looked up by slug: an old chat of a deleted agent never
-        # gets a new key.
-        pinned = store.session_agent(brain_id, conv_sid, slug, row.get('created_at') or 0)
-        if pinned is None:
-            return None
-        # A4: the store's authority order is read BEFORE the engine runs (-1 on error, which
-        # shuts the gate), with the main brain's provider, so the submission records what the
-        # engine could do.
-        return {
-            'key': pinned['agent_key'],
-            'slug': slug,
-            'config_version': pinned['config_version'],
-            'authority_seq': store.authority_seq(),
-            'provider': _resonance_turn_provider(brain),
-        }
+        session = _chat_session(conv_sid, get_session)
     except Exception as exc:  # noqa: BLE001
         print(f'[resonance agent] {type(exc).__name__}: {exc}', file=sys.stderr)
         return None
+    return goal_host.server_units().sessions.turn_identity(session, _brain_key(brain))
 
 
-# The goal-setting hint (Resonance), shared by both prompt builders: build_system_prompt and the
-# assistant session prompt (_agent_chat_prompt). It is added only when the turn belongs to an
-# assistant with Resonance on (main._resonance_turn_enabled). A1 integration review P1-1: it once
-# lived only in build_system_prompt, which assistant sessions never call.
-_RESONANCE_GOAL_HINT = (
-    'GOALS (Resonance is on): a job done within the turn, just do it; one-off background work, '
-    'naota_task; a reminder at a fixed time, naota_schedule. When the user hands you a result '
-    'to pursue AFTER the chat turn (doing, self-checking, fixing from feedback, maintaining, '
-    'waiting for an event, keeping it open until met), call tool naota_goal op=create; to add '
-    'to an open goal, op=update. Tool not loaded: Claude Code uses ToolSearch '
-    '(mcp__naota-plugins__naota_goal), other engines naota_search_tools. Questions and advice: '
-    'set NO goal. Deliverables: submit the full text through naota_submit_deliverable.'
-)
-
-
-def _turn_agent() -> dict:
+def _turn_identity() -> dict:
     return (turn_context.current() or {}).get('agent') or {}
 
 
-def _resonance_turn_key() -> str:
-    """The agent key of the running turn (from the turn context), or "" outside any agent."""
-    return str(_turn_agent().get('key') or '')
-
-
-def _hand_off_goals(store, principal, msg_ref, decision, brain_id, runtime_trace) -> None:
-    """End-of-turn handoff (pilot review 3) of every goal this message created or changed.
-
-    What the brain wrote this turn is accepted when the host holds a write receipt matching
-    the bytes on disk; then the background schedule held for the goal is released. A4: all
-    such goals are handed off (link sealed, submission posted), not only the first, and the
-    turn's Write receipts are taken ONCE and shared."""
-    deps = _resonance_deps(brain_id)
-    if deps is None:
-        return
-    receipts = resonance.take_turn_receipts(msg_ref)
-    found = [ev['goal_id'] for ev in store.events_for_message(principal, msg_ref)]
-    runtime = _main().context_runtime()
-    for goal_id in dict.fromkeys([decision.goal_id, *found]):
-        status = resonance.handoff_after_turn(goal_id, msg_ref, deps, receipts=receipts)
-        runtime.record_runtime_event(runtime_trace, 'resonance.handoff', {
-            'goal_id': goal_id, 'status': status, 'message_ref': msg_ref})
-
-
 def _resonance_after_turn(conv_sid, brain, user_mid, t0: float, runtime_trace):
-    """After a web chat turn, decide which Resonance branch it took (M2).
-
-    Only for a brain with Resonance on and a turn with a message id. No model is called: it
-    reads the goal events of this very message and the Kanban jobs just queued for this chat,
-    and records the branch as the runtime event `resonance.route`. Nothing here may hurt the
-    chat turn, so failures go to stderr."""
+    """Close the goal books of a web chat turn: hand its goals to the background and post their card.
+    Only turns of an assistant, and nothing here may hurt the turn. Returns the route it took."""
+    agent = _turn_identity()
+    if not user_mid or not agent.get('key'):
+        return None
     try:
-        root = _brain_root(brain)
-        # A1: agent turns only (turn context). An agent switched off mid-turn still gets this
-        # step so held schedules are released; the store's gate (finish_handoff) refuses what
-        # the agent may not take.
-        if not user_mid or not _resonance_turn_key():
-            return None
-        store = _goal_store()
         brain_id = _brain_key(brain)
-        principal = resonance_store.Principal('agent', 'naota', brain_id)
-        msg_ref = resonance.message_ref(conv_sid, user_mid)
-        queued = _main().tasks_feature().store.list_tasks(root)
-        decision = resonance.route_after_turn(store, principal, msg_ref, queued,
-                                              _main().web_chat_prefix() + str(conv_sid), t0)
-        _main().context_runtime().record_runtime_event(runtime_trace, 'resonance.route', {
-            'route': decision.kind, 'reason': decision.reason,
-            'goal_id': decision.goal_id or '', 'message_ref': msg_ref})
-        if decision.kind not in ('create_goal', 'continue_goal') or not decision.goal_id:
-            resonance.drop_turn_writes(msg_ref)
-            return decision
-        _hand_off_goals(store, principal, msg_ref, decision, brain_id, runtime_trace)
-        try:
-            asyncio.get_running_loop().create_task(_resonance_push_card(conv_sid, root, decision))
-        except RuntimeError:
-            pass  # no event loop (tests): nothing to push
-        return decision
+        with goal_host.calling_from(brain_id, runtime_trace):
+            # Switched off meanwhile: the books are still closed; the store refuses what it may not take.
+            return goal_host.server_units().service.after_turn({
+                'brain_id': brain_id, 'session_id': str(conv_sid), 'message_id': int(user_mid),
+                'agent_key': agent['key'], 'auto': True, 'started_at': float(t0)})
     except Exception as exc:  # noqa: BLE001
         print(f'[resonance route] {type(exc).__name__}: {exc}', file=sys.stderr)
         return None
@@ -948,37 +851,26 @@ def _engine_outcome_pop(conv_sid: Any) -> dict:
 
 
 def _resonance_note_write(conv_sid, user_mid, brain, ev: dict) -> None:
-    """Feed one tool event of the turn into the write-receipt log.
-
-    Claude Code sends the call and the result, with ids; the end-of-turn handoff uses the log
-    to accept what the brain wrote. Resonance brains only, and it never breaks the turn."""
-    if not user_mid:
+    """Show one tool event of the turn to the goal units, which may take over a file written in it."""
+    if not user_mid or not _turn_identity().get('key'):
         return
     try:
-        root = _brain_root(brain)
-        if _resonance_turn_key():
-            resonance.note_turn_event(resonance.message_ref(conv_sid, user_mid), root, ev)
+        goal_host.server_units().service.see_tool(
+            _brain_key(brain), resonance.message_ref(conv_sid, user_mid), ev or {})
     except Exception as exc:  # noqa: BLE001
         print(f'[resonance write receipt] {type(exc).__name__}: {exc}', file=sys.stderr)
 
 
-async def _resonance_push_card(conv_sid, brain_root: str, decision) -> bool:
-    """Post the "Em đang hướng tới" card after the turn that created or updated a goal.
+def _post_goal_card(session_id, text: str, card: str) -> None:
+    """Post one goal card into a web chat. Without an event loop (tests) nothing is pushed."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    loop.create_task(push_to_chat(session_id, text, card=card))
 
-    The report key is tied to the message, so replaying the same turn posts no second card."""
-    owner = resonance_store.Principal('agent', 'naota', _brain_key(brain_root))
-    goal = _goal_store().get(owner, decision.goal_id)
-    report_key = f'turn:{decision.message_ref}'
-    if goal is None or _resonance_reported(goal, report_key):
-        return False
-    if decision.kind == 'create_goal':
-        text = localefmt.chu('Naota đã lập mục tiêu từ việc này.',
-                             'Naota set a goal from this request.')
-    else:
-        text = localefmt.chu('Naota đã cập nhật cách hiểu mục tiêu.',
-                             'Naota updated its understanding of the goal.')
-    card = resonance.goal_block(goal.id, goal.revision, report=report_key)
-    return await push_to_chat(conv_sid, text, card=card)
+
+EVIDENCE_DAYS = 90
 
 
 class _ResonanceEvidence:
@@ -988,7 +880,7 @@ class _ResonanceEvidence:
     to a context-runtime task, so every write opens its own turn on the `resonance` channel.
     With the runtime off or no encryption key, put raises: Resonance then has NO evidence and
     never confirms success. The store cannot pin entries yet, hence the long retention
-    (resonance.EVIDENCE_RETENTION_S). main.py holds the one instance, `_RESONANCE_EVIDENCE`."""
+    (EVIDENCE_DAYS). main.py holds the one instance, `_RESONANCE_EVIDENCE`."""
 
     def put(self, goal, action_id, text, metadata) -> str:
         runtime = _main().context_runtime()
@@ -999,7 +891,7 @@ class _ResonanceEvidence:
             saved = _main().evidence_store().put(
                 trace, 'resonance_output', f'{goal.id}:{action_id}', str(text),
                 trust='host_receipt', metadata=dict(metadata or {}),
-                retention_seconds=resonance.EVIDENCE_RETENTION_S)
+                retention_seconds=EVIDENCE_DAYS * 86400)
         except Exception:
             runtime.finish(trace, 'FAILED', 'resonance_evidence')
             raise
@@ -1014,163 +906,116 @@ class _ResonanceEvidence:
         return {'text': evidence.read_artifact(evidence_id), 'content_hash': record.content_hash}
 
 
-def _resonance_agents_meta(root):
-    """A1: the brain's assistants for the Auto page.
-
-    For each: slug, name and the engine that really runs its sessions (its own model, or the
-    main brain without one), so the UI states the right capabilities."""
-    # Without a model of its own an assistant runs on the brain's chat provider and main model.
-    try:
-        model_cfg = cfgmod.read_settings().get('model', {}) or {}
-        fallback_provider = _chat_provider(model_cfg)[0]
-        fallback_model = str(_effective_main({"model": model_cfg}).get("model") or "")
-    except Exception:  # noqa: BLE001
-        fallback_provider, fallback_model = '', ''
-    listing = []
-    for agent in _main().agents_index(root, kem_prompt=False):
-        own_model = str(agent.get('model') or '')
-        provider = (_main().agent_model_provider(own_model, agent.get('model_provider') or '')
-                    if own_model else fallback_provider)
-        # avatar: the Team page draws the assistant's current picture (same as Partners).
-        # title: the assistant's role line, for the Team page's @ suggestions.
-        # model / model_label / model_main (owner, 18/11/2026: "trong team nhìn được model của
-        # các thành viên"): the model a team turn tries first (team_engine.choose_spec), the
-        # assistant's own or else the main one.
-        listing.append({
-            'slug': agent['slug'],
-            'name': agent.get('name') or agent['slug'],
-            'provider': provider,
-            'avatar': agent.get('avatar'),
-            'title': str(agent.get('role') or '')[:120],
-            "model": own_model or fallback_model,
-            "model_label": str((_provider_def(provider) or {}).get("label") or provider),
-            "model_main": not own_model,
-        })
-    return listing
+# ---- Reports and the scheduler beat ----------------------------------------------------------
+_RESONANCE_TICK_BUSY: list = [False]
 
 
-def _resonance_agents_meta_core(root) -> 'list[dict]':
-    """The Auto page list: Naota Core on top (Auto is always on there), then the agents.
+def _main_models() -> tuple:
+    """(provider, model) of a chat without a model of its own."""
+    model_cfg = cfgmod.read_settings().get('model', {}) or {}
+    return _chat_provider(model_cfg)[0], str(_effective_main({'model': model_cfg}).get('model') or '')
 
-    Teams use `_resonance_agents_meta`, which leaves Naota Core out."""
-    try:
-        fallback_provider = _chat_provider(cfgmod.read_settings().get('model', {}) or {})[0]
-    except Exception:  # noqa: BLE001
-        fallback_provider = ""
-    head = []
-    try:
-        core_meta = naota_core.read_core(root)[0]
-        pin = _main().core_pin(cfgmod.read_settings().get('model', {}) or {})
-        head.append({
-            'slug': naota_core.SLUG,
-            'name': core_meta.get('name') or naota_core.NAME,
-            'provider': pin.get('provider') or fallback_provider,
-            'avatar': agent_avatar.for_agent(core_meta, naota_core.SLUG),
-            'title': str(core_meta.get('role') or '')[:120],
-            'system': True,
-        })
-    except Exception as exc:  # noqa: BLE001
-        print(f'[resonance meta core] {type(exc).__name__}: {exc}', file=sys.stderr)
-    return head + _resonance_agents_meta(root)
+
+def _provider_label(provider: str) -> str:
+    return str((_provider_def(provider) or {}).get('label') or provider)
+
+
+def _agent_rows(root) -> list:
+    return [{'slug': a['slug'], 'name': a.get('name'), 'avatar': a.get('avatar'), 'title': a.get('role'),
+             'model': a.get('model'), 'model_provider': a.get('model_provider') or ''}
+            for a in _main().agents_index(root, kem_prompt=False)]
+
+
+def _provider_of_row(model: str, row: dict) -> str:
+    return _main().agent_model_provider(model, row.get('model_provider') or '')
+
+
+def _core_row(root) -> dict:
+    core = naota_core.read_core(root)[0]
+    pinned = _main().core_pin(cfgmod.read_settings().get('model', {}) or {}).get('provider') or ''
+    return {'name': core.get('name') or naota_core.NAME, 'title': core.get('role'),
+            'avatar': agent_avatar.for_agent(core, naota_core.SLUG), 'model': pinned,
+            'model_provider': pinned}
+
+
+def _resonance_agents_meta(root) -> list:
+    """The brain's assistants with the engine that really runs each, as teams use them."""
+    return agent_roster.roster(_agent_rows(root), _main_models, _provider_of_row, _provider_label)
+
+
+def _resonance_agents_meta_core(root) -> list:
+    """The Auto page list: Naota Core on top (its Auto is always on), then the assistants."""
+    def provider_of(model, row):
+        return row['model_provider'] if row['slug'] == naota_core.SLUG else _provider_of_row(model, row)
+
+    return agent_roster.roster_with_core(_agent_rows(root), lambda: _core_row(root), _main_models,
+                                         provider_of, _provider_label)
 
 
 async def _pack_agents_changed(root: str):
-    """A Store pack added or removed assistant files in brain `root` (2026-11-11).
-
-    The Auto registry is synced now (agent_presence.sync) and open tabs are pinged when a
-    state moved. With no registry yet there is nothing to sync, and none is made for it."""
+    """A Store pack added or removed assistant files in brain `root`: bring the Auto registry in line and
+    tell the open pages when something moved. Without a registry there is nothing to do."""
     if _no_goal_store_yet():
         return
-    brain_id = _brain_key(root)
+    import resonance_api
 
-    def sync_presence():
-        present = [meta['slug'] for meta in _resonance_agents_meta_core(brain_id)]
-        return agent_presence.sync(_goal_store(), brain_id, present)
-
-    result = await asyncio.to_thread(sync_presence)
-    if result['missing'] or result['restored']:
+    lost, back = await resonance_api.packs_changed(_brain_key(root), _resonance_agents_meta_core)
+    if lost or back:
         await _main().chat_runtime().publish({'type': 'resonance_agents'})
 
 
-# ---- Reports and the scheduler beat ----------------------------------------------------------
-_RESONANCE_TICK_BUSY: list = [False]
-_RESONANCE_STUCK_CHECK: list = [0.0]   # when close_stuck last ran
-
-
-async def _resonance_notify(goal, kind, text, card='', quiet=False) -> bool:
-    """Report a goal's result to the SAME web chat that set it, with an inbox entry and its card.
-
-    `quiet` (A3 lane P, optional messages only) still lands in chat and inbox, without the bell."""
-    if not goal.session_id:
-        return False
+async def _resonance_notify(message: dict) -> bool:
+    """Tell the owner about a goal in the SAME web chat that set it, with an inbox entry and its card.
+    A quiet message still lands in both, without the bell."""
     delivered, _err = await _notify_owner(
-        _main().web_chat_prefix() + str(goal.session_id), text, kind='answer',
-        source='resonance', label=localefmt.chu('Mục tiêu', 'Goal'), card=card,
-        quiet=bool(quiet))
+        _main().web_chat_prefix() + message['session_id'], message['text'], kind='answer',
+        source='resonance', label=localefmt.chu('Mục tiêu', 'Goal'), card=message['card'],
+        quiet=message['quiet'])
     return bool(delivered)
 
 
-def _resonance_reported(goal, report_key: str) -> bool:
-    """Duplicate-report check (M4): did the host already SAVE a report with this key?
-
-    If the process died between saving the message and marking the outbox, the next tick
-    finds it saved and only marks it, without sending again. The proof is the
-    `report_receipts` row push_to_chat writes in the same transaction as the message (M4
-    review round 2), not the key turning up somewhere in the chat: quoted JSON, or a whole
-    NAOTA_RESONANCE block typed by the model, has no receipt and cannot swallow a real report.
-    The lookup goes by primary key, so depth is unlimited (M4 review, P2-2). With a receipt,
-    the card block in the message is still checked for the same key and goal."""
-    wanted = str(report_key)
-    try:
-        receipt = get_store().report_receipt(goal.session_id, wanted, goal.id)
-        if not receipt or receipt.get('role') != 'assistant':
-            return False
-        blocks = resonance.parse_goal_blocks(receipt.get('content') or '')
-        return any(b.get('report') == wanted and b.get('goal_id') == goal.id for b in blocks)
-    except Exception as exc:  # noqa: BLE001
-        print(f'[resonance reported] {type(exc).__name__}: {exc}', file=sys.stderr)
-    return False
-
-
 def _resonance_deps(brain_id: Any):
-    """M3 loop dependencies of ONE brain; brain_id is the resolved path (as _brain_key gives)."""
+    """What the submit tool needs for ONE brain (its resolved folder); None when that is gone."""
     folder = str(brain_id or '')
-    if not folder or not Path(folder).is_dir():
-        return None
-    return resonance.GoalDeps(
-        store=_goal_store(),
-        principal=resonance_store.Principal('agent', 'naota', folder),
-        brain_root=folder,
-        engine_factory=_main().resonance_engine(),
-        budget=resonance.CallBudget(0),
-        evidence=_main().resonance_evidence(),
-        notify=_resonance_notify,
-    )
+    return goal_host.server_units().deps(folder) if folder and Path(folder).is_dir() else None
 
 
 async def _resonance_tick() -> None:
-    """One Resonance beat of the scheduler (M3). Returns at once, making nothing, without a store.
-
-    It runs in the BACKGROUND (create_task), since a step may call a model for up to
-    max_wall_s; the busy flag keeps two beats from overlapping."""
-    # NAOTA_RESONANCE_TICK_PAUSED=1 pauses the beat of this process (sandbox, pilot): chat turns
-    # still set goals, but no background turn runs until a process without it takes over.
-    if os.environ.get('NAOTA_RESONANCE_TICK_PAUSED') == '1' or _RESONANCE_TICK_BUSY[0]:
-        return
-    if not (Path(cfgmod.STATE_DIR) / 'resonance.sqlite3').exists():
+    """One beat of the goals, in the background: a step may wait for a model for minutes."""
+    if _RESONANCE_TICK_BUSY[0]:
         return
     _RESONANCE_TICK_BUSY[0] = True
     try:
-        store = _goal_store()
-        await resonance.tick(store, time.time(), _resonance_deps)
-        # Dead-end blocks (background engine, budget) close themselves after a few days, with a
-        # notice. Looked at every 10 minutes at most; the notice leaves with the outbox below.
-        moment = time.time()
-        if moment - _RESONANCE_STUCK_CHECK[0] >= 600:
-            _RESONANCE_STUCK_CHECK[0] = moment
-            await asyncio.to_thread(store.close_stuck)
-        await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
+        await goal_host.server_units().heart.beat()
     except Exception as exc:  # noqa: BLE001
         print(f'[resonance tick] {type(exc).__name__}: {exc}', file=sys.stderr)
     finally:
         _RESONANCE_TICK_BUSY[0] = False
+
+
+def _core_ready(brain) -> None:
+    naota_core.ensure_file(_brain_root(brain))
+    _main().core_auto_on(brain)
+
+
+def _chat_tasks(brain) -> list:
+    return _main().tasks_feature().store.list_tasks(_brain_root(brain))
+
+
+# main.py's own objects, looked up at each call because tests swap them there.
+goal_host.configure(
+    engine_factory=lambda *given: _main().resonance_engine()(*given),
+    evidence=lambda: _main().resonance_evidence(),
+    sessions=lambda: get_store(),
+    brain_key=lambda brain: _brain_key(brain),
+    open_store=lambda: _goal_store(),
+    send=lambda message: _main().resonance_notify()(message),
+    post=lambda *given: _post_goal_card(*given),
+    tasks=lambda brain: _chat_tasks(brain),
+    event=lambda trace, name, data: _main().context_runtime().record_runtime_event(trace, name, data),
+    ensure_core=lambda brain: _core_ready(brain),
+    provider_of=lambda brain, slug: str(
+        _effective_main(cfgmod.read_settings() or {}).get('provider') or ''),
+)
+
+

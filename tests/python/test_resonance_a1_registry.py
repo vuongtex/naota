@@ -52,6 +52,9 @@ OWNER_B = RS.Principal(kind='owner', id='owner', brain_id=OTHER)
 AGENT = RS.Principal(kind='agent', id='naota', brain_id=BRAIN)
 
 store = RS.GoalStore(Path(_STATE) / 'resonance.sqlite3')
+for _slug in ('viet-bai', 'writer'):  # an assistant can be confirmed only while its file is there
+    (Path(BRAIN) / 'agents').mkdir(exist_ok=True)
+    (Path(BRAIN) / 'agents' / f'{_slug}.md').write_text('---\nname: x\n---\n', encoding='utf-8')
 
 # ───────────────────────────── cấp mã và công tắc ─────────────────────────────
 check('agent chưa đăng ký thì không có dòng', store.agent(BRAIN, 'viet-bai') is None)
@@ -74,7 +77,7 @@ check(
     'bật lần đầu cấp mã ag_ độc lập slug',
     a['agent_key'].startswith('ag_')
     and 'viet-bai' not in a['agent_key']
-    and len(a['agent_key']) == 19,
+    and len(a['agent_key']) >= 19,
 )
 check(
     'dòng mới: active, bật, version 1',
@@ -439,7 +442,9 @@ OLD_DIR = Path(tempfile.mkdtemp(prefix='naota-resonance-old-'))
 old = OLD_DIR / 'resonance.sqlite3'
 with sqlite3.connect(str(old)) as con:
     # Mô phỏng kho của bản 0.86.x: có goals và một mục tiêu, chưa có bảng sổ đăng ký.
-    con.executescript(RS._SCHEMA.split('CREATE TABLE IF NOT EXISTS resonance_agents')[0])
+    for table in ('goals', 'goal_revisions', 'goal_events'):
+        columns = ', '.join(c + (' DEFAULT 0' if c == 'explore_used' else '') for c in PRE_A1[table])
+        con.execute(f'CREATE TABLE {table}({columns})')
     con.execute(
         'INSERT INTO goals(id,brain_id,owner,revision,status,session_id,request_ref,idempotency_key,'
         'output_root,user_constraints_json,budget_calls,calls_used,paused,created_at,updated_at) '

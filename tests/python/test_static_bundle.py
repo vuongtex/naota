@@ -260,8 +260,8 @@ def test_partners_page_reads_run_off_the_event_loop():
     """Reads the Partners page fires on open touch files or SQLite, so they are plain `def`:
     FastAPI then runs them on a worker thread instead of the event loop every other request,
     static files included, is queued on."""
-    resonance_route = function_node(SERVER / 'resonance_api.py', 'resonance_agents')
-    assert isinstance(resonance_route, ast.FunctionDef)
+    agent_routes = (SERVER / 'routes' / 'resonance_agents.py').read_text(encoding='utf-8')
+    assert 'asyncio.to_thread(' in agent_routes
     for name in THREADED_MAIN_ROUTES:
         assert isinstance(main_family_function(name), ast.FunctionDef), name
     compression = (SERVER / 'nen_phan_hoi.py').read_text(encoding='utf-8')

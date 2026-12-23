@@ -77,10 +77,10 @@ check(
     /\(isCore \? '' : rowMoreButton\(member\)\)/.test(src) &&
     /class="ws-item-more"/.test(src),
 );
-const RA = fs.readFileSync(path.join(root, 'dashboard', 'resonance-agent.js'), 'utf8');
+const RA = require('./_goal_page.js').load().auto.rowToggleHtml;
 check(
   'a locked switch cannot be clicked',
-  /options\.saving \|\| options\.locked \? ' disabled' : ''/.test(RA),
+  /disabled/.test(RA({ slug: 'a', enabled: true, status: 'active' }, { locked: true })),
 );
 check(
   'right column: the same agent editor as every assistant, without Export and Delete',

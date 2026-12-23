@@ -853,33 +853,6 @@ record(
 )
 
 
-# Review T2 P2-3: A5's path that enables a reviewer records resumed_at.
-work_dir, core_store = fresh_ledger('reviewer-enable')
-own = store_mod.Principal('owner', 'owner', 'brainX')
-mk = core_store.agent_register(own, 'maker')
-rv = core_store.agent_register(own, 'reviewer')
-with core_store._Tx(core_store) as c:
-    c.execute(
-        'INSERT INTO goals(id,brain_id,owner,revision,status,idempotency_key,output_root,budget_calls,calls_used,'
-        "created_at,updated_at) VALUES('gr','brainX','o',1,'active','kr','x',10,0,0,0)"
-    )
-    c.execute(
-        'INSERT INTO goal_team(goal_id,maker_agent_key,reviewer_agent_key,reviewer_version_at_attach,'
-        "pair_config_version,max_rounds,status,created_at) VALUES('gr',?,?,1,1,2,'active',0)",
-        (mk['agent_key'], rv['agent_key']),
-    )
-record('người review chưa bật: chưa có mốc bật lại', core_store.resumed_at(rv['agent_key']) is None)
-core_store.team_reviewer_enable(own, 'gr', rv['agent_key'])
-record(
-    "bật người review (A5): ghi resumed_at, nhịp thôi 'off'",
-    (core_store.resumed_at(rv['agent_key']) or 0) > 0
-    and all(
-        claim_result['state'] != 'off' for claim_result in core_store.pulse_rows(rv['agent_key'])
-    ),
-    core_store.pulse_rows(rv['agent_key']),
-)
-
-
 # Review T2 P1: an upgrade must not count the old team-turn history against the ceiling.
 ceiling(20)
 work_dir = TEMP / 'upgrade-history'

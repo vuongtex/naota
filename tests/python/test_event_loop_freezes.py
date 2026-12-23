@@ -215,7 +215,7 @@ def test_wal_is_requested_only_while_the_file_is_not_wal_yet(tmp_path):
 def test_goal_plugin_goes_through_the_shared_store():
     plugin = ROOT / 'system' / 'plugins' / 'naota-goal' / 'plugin.py'
     plugin_source = plugin.read_text(encoding='utf-8')
-    assert 'RS.GoalStore()' not in plugin_source and plugin_source.count('RS.shared()') == 3
+    assert 'RS.GoalStore()' not in plugin_source and plugin_source.count('RS.shared()') == 1
 
 
 # ---- prompts for background work are built off the loop ----

@@ -25,7 +25,7 @@ from pathlib import Path
 _STATE = Path(tempfile.mkdtemp(prefix='naota-res-stages-'))
 os.environ['NAOTA_STATE_DIR'] = str(_STATE)
 
-import resonance as R, resonance_store as RS  # noqa: E402
+import goal_work, resonance as R, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402  - A1: Resonance is switched on per assistant
 
 RA.preapprove()  # A4: the owner allows the scope right after creating it (D1); see _resonance_agent.preapprove
@@ -222,8 +222,9 @@ check(
     retry_engine.queries == 1 and first.verdict == 'not_met',
 )
 check(
-    'runtime tự hẹn làm lại (đúng rủi ro review nêu)',
-    has_work_wake(RS.GoalStore(retry_db), retry_principal, retry_goal.id),
+    'hết lượt: không hẹn làm lại, thẻ nói rõ là hết hạn mức',
+    not has_work_wake(RS.GoalStore(retry_db), retry_principal, retry_goal.id)
+    and block_reason(RS.GoalStore(retry_db), retry_principal, retry_goal.id) == 'budget',
 )
 retry_clock.t += WEEK
 advance_retry()
@@ -345,16 +346,18 @@ check(
     'giai đoạn 2: đánh thức lại không gọi thêm (tổng 2)',
     happy_engine.queries == 2 and ledger_used(happy_db) == 2,
 )
-third_turn = RS.GoalStore(happy_db).begin_action(
-    happy_principal,
-    happy_goal.id,
-    store.get(happy_principal, happy_goal.id).revision,
-    'work',
-    lease_until=happy_clock() + 60,
-    now=happy_clock(),
-    intent=RA.pin(store, happy_brain),
-)
-check('giai đoạn 2: lượt thứ ba không giữ được chỗ trước lượt gọi', third_turn is None)
+last_units = RS.GoalStore(happy_db).units
+try:
+    last_units.service.work.open(
+        last_units.service.store.get(happy_goal.id),
+        RA.pin(store, happy_brain)['agent_config_version'],
+        [],
+        'work.v1',
+    )
+    third_turn = ''
+except goal_work.NotOpened as refused:
+    third_turn = refused.code
+check('giai đoạn 2: lượt thứ ba không giữ được chỗ trước lượt gọi', third_turn == 'budget')
 
 # ---- The runner's chat-turn ledger ----
 sys.path.insert(0, str(Path(__file__).parent))

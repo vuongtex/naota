@@ -205,10 +205,4 @@ check(
     'test_adaptive_context_phase8 đặt chốt trước khi nạp máy chủ',
     LATCH_LINE in phase8 and comes_before(phase8, LATCH_KEY, 'import config'),
 )
-pilot = source('tests', 'python', '_a5_pilot_server.py')
-check(
-    'pilot A5 dry đặt chốt trước khi nạp main',
-    LATCH_LINE in pilot and comes_before(pilot, LATCH_KEY, 'import main'),
-)
-
 finish()

@@ -13,7 +13,7 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-resonance-stuck-')
 
-import agent_jobs, resonance as R, resonance_heartbeat as HB, resonance_store as RS  # noqa: E402
+import agent_jobs, goal_heart, goal_notices, goal_step, resonance as R, goal_policy as HB, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
 
 failures = []
@@ -96,13 +96,13 @@ def status(goal):
 # agent_jobs keeps copies of these values; they must match the place they come from.
 check(
     'agent_jobs constants match the store and resonance',
-    agent_jobs.ENGINE_BLOCKS == R.ENGINE_BLOCKS
-    and agent_jobs.STUCK_REASONS == RS.GoalStore.STUCK_REASONS
-    and agent_jobs.STUCK_CLOSE_DAYS * 86400 == RS.GoalStore.STUCK_CLOSE_S,
+    agent_jobs.ENGINE_BLOCKS == goal_step.MACHINE_BLOCKS
+    and agent_jobs.STUCK_REASONS == goal_heart.STUCK_BLOCKS
+    and agent_jobs.STUCK_CLOSE_DAYS * 86400 == goal_heart.STUCK_AFTER,
 )
 check(
     'Retry counts as new input from the owner: it opens a work turn',
-    HB.classify('user_retry') == HB.NEW,
+    'user_retry' in HB.OWNER_WORDS,
 )
 
 # Section: the card of a goal stuck on the background engine.
@@ -192,7 +192,7 @@ with store._conn() as conn:
 check(
     'closing sends the owner exactly one notice', sent_kinds.count('goal.expired') == 1, sent_kinds
 )
-check('goal.expired is a kind the outbox delivers', 'goal.expired' in R.NOTIFY_KINDS)
+check('goal.expired is a kind the outbox delivers', 'goal.expired' in goal_notices.LINES)
 expired_text = R.notice_text(store.get(OWNER, old_stuck.id), 'goal.expired', {'days': 3})
 check(
     'the notice says Naota closed it and how to try again',

@@ -18,8 +18,9 @@ STATE_DIR = tempfile.mkdtemp(prefix='naota-resonance-a3-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
-import resonance as R, resonance_heartbeat as HB, resonance_learning as L, resonance_store as RS  # noqa: E402
+import _goal_world as GW, goal_work, resonance as R, goal_policy as HB, resonance_learning as L, resonance_store as RS  # noqa: E402
 import _resonance_agent as RA  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 failures = []
 RA.preapprove()  # A4: chủ dự án cho phép phạm vi ngay sau khi lập (D1); xem _resonance_agent.preapprove
@@ -47,7 +48,7 @@ GOOD = '# Sample\n\nBáo cáo quý, máy lạnh. Ghi chú tổng hợp đủ hai
 HALF = '# Sample\n\nBáo cáo quý thôi.\n'
 NONE = '# Sample\n\nChưa có gì.\n'
 MARK = R.METHODS['work.checklist.v1']['addendum'][:40]
-PREV = 'Bản hiện có, sửa tiếp'
+PREV = 'The current version, complete:'
 ENGINE_ERROR = {
     'type': 'final',
     'content': 'upstream overloaded',
@@ -466,39 +467,35 @@ check(
 
 
 def decide(codes, left, **flags):
-    return HB.decide(
-        [{'code': code} for code in codes],
-        attempted=True,
-        outcome='not_met',
-        left=left,
-        chain=HB.Chain(),
-        **flags,
+    return SimpleNamespace(
+        **HB.decide(
+            [{'code': code, 'created_at': 0} for code in codes],
+            True,
+            'not_met',
+            left,
+            dict(HB.NO_ATTEMPT),
+            holds_round=flags.get('hold_ok', False),
+            trial_ready=flags.get('trial_ok', False),
+        )
     )
 
 
 check(
     'decide: tin mới thắng lượt làm sản phẩm và phép thử; lượt giữ cho tin mới chạy được khi left=0',
-    decide(['method_followup', 'feedback', 'method_trial'], 0, hold_ok=True, trial_ok=True).trigger
+    decide(['method_followup', 'feedback', 'method_trial'], 0, hold_ok=True, trial_ok=True).code
     == 'feedback',
 )
 check(
     'decide: FOLLOWUP trước TRIAL trước AUTO; không đòi phần dư trên lượt dự phòng',
     decide(
         ['retry_not_met', 'method_trial', 'method_followup'], 1, hold_ok=True, trial_ok=True
-    ).trigger
+    ).code
     == 'method_followup'
-    and decide(['retry_not_met', 'method_trial'], 5, trial_ok=True).action == 'trial',
+    and decide(['retry_not_met', 'method_trial'], 5, trial_ok=True).decision == 'trial',
 )
 check(
     'decide: lượt giữ không hợp lệ thì FOLLOWUP không mở lượt; phép thử không đủ điều kiện thì không chạy',
-    decide(['method_followup', 'method_trial'], 5).action == 'evaluate',
-)
-# A5 đưa chính sách lên heartbeat.v3 (thêm mã của đội làm và review); các lớp của A3 vẫn như cũ.
-check(
-    'heartbeat.v3 (A3 thêm v2, A5 thêm v3)',
-    HB.POLICY_VERSION == 'heartbeat.v3'
-    and HB.classify('method_followup') == HB.FOLLOWUP
-    and HB.classify('method_trial') == HB.TRIAL,
+    decide(['method_followup', 'method_trial'], 5).decision == 'evaluate',
 )
 
 # ---- Làn M: trọn vòng (R3a) ----
@@ -619,7 +616,7 @@ check(
 human_world = World('g7c')
 human_goal = human_world.goal(budget=9, criteria=HUMAN_ONLY)
 untestable = R._method_proposal(
-    human_world.g(human_goal.id), HB.Chain(0, 2, 0, ''), human_world.deps
+    human_world.g(human_goal.id), SimpleNamespace(best=0, stall=2), human_world.deps
 )
 check(
     'G7c revision không có tiêu chí host chấm được: skipped/untestable',
@@ -821,6 +818,9 @@ def mid_trial(name, act, guards=None, prewrite=None):
     holder.update(world=world, gid=goal.id)
     if prewrite:
         write(DELIV, prewrite)
+        # Bản này do chính mục tiêu đăng trước đó, nên các lượt sau được thay nó.
+        world.sql('INSERT INTO published VALUES(?,?,?,?,?)', (
+            goal.id, DELIV, hashlib.sha256(prewrite.encode()).hexdigest(), 'act_before', T0))
     to_trial_pending(world, goal.id)
     until_trial_finished(world, goal.id)
     return world, goal
@@ -1083,7 +1083,7 @@ def cancel_in_pre(world, gid):
     """Huỷ lần thức ĐÚNG lúc pha chuẩn bị đang chạy (đã ghi ý định, chưa tới engine), qua đường huỷ thật."""
     entered = threading.Event()
     release = threading.Event()
-    real_pre = R._work_pre
+    real_pre = goal_work.Work.open
 
     def held_pre(*args):
         result = real_pre(*args)
@@ -1091,7 +1091,7 @@ def cancel_in_pre(world, gid):
         release.wait(5)
         return result
 
-    R._work_pre = held_pre
+    goal_work.Work.open = held_pre
 
     async def run():
         task = asyncio.create_task(R.advance(gid, {'kind': 'wake'}, world.deps))
@@ -1106,7 +1106,13 @@ def cancel_in_pre(world, gid):
     try:
         asyncio.run(run())
     finally:
-        R._work_pre = real_pre
+        goal_work.Work.open = real_pre
+
+
+def abort(world, goal_id, action_id):
+    work = world.store.units.service.work
+    with world.store._Tx(world.store) as db:
+        return work.give_back(db, work.store.get(goal_id), action_id, 'again')
 
 
 world = World('r5a')
@@ -1128,7 +1134,7 @@ check(
 )
 check(
     'R5b huỷ lặp cùng một action: trả False, không đổi gì',
-    world.store.abort_action(P, work_acts[-1]['id']) is False
+    not abort(world, goal.id, work_acts[-1]['id'])
     and world.g(goal.id).calls_used == 8
     and world.hold(goal.id)['gen'] == 2,
 )
@@ -1166,22 +1172,13 @@ check(
 world = World('r5d')
 goal = world.held_goal(budget=9)
 to_applied(world, goal.id)
-followup_ids = [r['id'] for r in world.pending(goal.id, 'method_followup')]
-crashed = world.store.begin_action(
-    P,
-    goal.id,
-    world.g(goal.id).revision,
-    'work',
-    lease_until=world.clock() + 5,
-    now=world.clock(),
-    intent={
-        'require_hold': True,
-        'wake_reasons': followup_ids,
-        **R._agent_intent(world.g(goal.id), world.deps),
-    },
-)
-# A5 R1: host thật ghi mốc engine ngay trước lời gọi engine; lượt chết GIỮA lời gọi đã qua mốc này.
-world.store.mark_engine(P, crashed['id'], world.clock())
+work, version = world.store.units.service.work, world.agent['config_version']
+with GW.at(world.clock()):
+    live = work.store.get(goal.id)
+    crashed = {
+        'id': work.open(live, version, world.pending(goal.id, 'method_followup'), 'work.checklist.v1')
+    }
+    work.calling(live, crashed['id'], 'gone')  # lượt chết GIỮA lời gọi engine
 world.clock.t += 3600
 world.reopen()
 world.run_days(goal.id, 1)
@@ -1341,6 +1338,7 @@ def two_reactions_proposal(world, goal, **kwargs):
 world = World('lane-p')
 goal = world.goal(budget=9)
 schedule_before = schedule_of(world, goal.id)
+wakes_before = [(w['kind'], w['due_at']) for w in world.store.wakes(P, goal.id)]
 agent_before = agent_snapshot(world.store)
 first_source = src(world, goal)
 for _ in range(10):
@@ -1404,7 +1402,7 @@ check(
 )
 check(
     'A3 áp dụng làn P không đổi lịch',
-    sorted(map(str, world.store.wakes(P, goal.id))) == schedule_before[0],
+    [(w['kind'], w['due_at']) for w in world.store.wakes(P, goal.id)] == wakes_before,
 )
 # R2: cấu hình đang dùng và đề xuất thay thế nó cùng tồn tại.
 result = react(world, src(world, goal, pres='brief'), reason='unclear')
@@ -2115,45 +2113,6 @@ check(
     world.first_exp(goal.id)['applied'] is True and world.engine.queries == 7,
 )
 
-# ---- A13: di chuyển dữ liệu ----
-
-
-def table_columns(db, tables):
-    with sqlite3.connect(str(db)) as conn:
-        return {t: [row[1] for row in conn.execute(f'PRAGMA table_info({t})')] for t in tables}
-
-
-old_db = Path(STATE_DIR) / 'pre-a3.sqlite3'
-with sqlite3.connect(str(old_db)) as conn:
-    conn.executescript(RS._SCHEMA.split('CREATE TABLE IF NOT EXISTS reactions')[0])
-    for table, column, decl in RS._ADDED_COLUMNS:
-        present = {row[1] for row in conn.execute(f'PRAGMA table_info({table})').fetchall()}
-        if column not in present:
-            conn.execute(f'ALTER TABLE {table} ADD COLUMN {column} {decl}')
-    conn.execute(
-        'INSERT INTO goals(id,brain_id,owner,revision,status,session_id,request_ref,idempotency_key,output_root,'
-        "budget_calls,calls_used,paused,created_at,updated_at) VALUES('g_old','b','o',1,'active','','','k','/tmp',"
-        '4,0,0,1,1)'
-    )
-columns_before = table_columns(old_db, RS.PRE_A1_TABLES)
-RS.GoalStore(old_db)
-backup = Path(str(old_db) + '.pre-a3.bak')
-first_mtime = backup.stat().st_mtime if backup.is_file() else None
-RS.GoalStore(old_db)
-columns_after = table_columns(old_db, RS.PRE_A1_TABLES)
-with sqlite3.connect(str(old_db)) as conn:
-    has_a3_tables = all(
-        conn.execute('SELECT 1 FROM sqlite_master WHERE name=?', (t,)).fetchone()
-        for t in RS.A3_TABLES
-    )
-check(
-    'A13 nâng lên A3: sao lưu pre-a3 đúng một lần, bảng cũ không đổi cột, có đủ bảng A3',
-    first_mtime is not None
-    and backup.stat().st_mtime == first_mtime
-    and columns_before == columns_after
-    and has_a3_tables,
-)
-
 # ---- A16: không có ký tự gạch dài ----
 
 LONG_DASH = '\u2014'
@@ -2164,10 +2123,12 @@ scanned = [
         'resonance.py',
         'resonance_store.py',
         'resonance_api.py',
-        'resonance_heartbeat.py',
+        'goal_wakes.py',
+        'goal_lend.py',
+        'goal_step.py',
     )
 ]
-scanned += [ROOT / 'dashboard' / name for name in ('chat-resonance.js', 'resonance-agent.js')]
+scanned += [ROOT / 'dashboard' / name for name in ('goal-card.js', 'goal-agent.js')]
 scanned += [ROOT / 'dashboard' / 'i18n' / name for name in ('vi.json', 'en.json')]
 offenders = [
     str(f.name) for f in scanned if f.is_file() and LONG_DASH in f.read_text(encoding='utf-8')

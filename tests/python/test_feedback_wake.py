@@ -181,7 +181,12 @@ check(
 w.goals.agent_set_enabled(w.owner, 'viet', False)
 check(
     'tắt Cộng hưởng: nhịp về off',
-    'off' in [pulse['state'] for pulse in w.goals.pulse_rows(w.key)],
+    'off' in [
+        row[0]
+        for row in w.goals._conn().execute(
+            'SELECT state FROM agent_pulse WHERE agent_key=?', (w.key,)
+        )
+    ],
 )
 
 # Cộng hưởng bật: phản hồi được gom lại, không gọi model.

@@ -1,7 +1,5 @@
 {
 "18": ["chat_socket.py"],
-"11": ["resonance_api.py"],
-"9": ["resonance.py"],
 "8": ["routes/studio.py"],
 "7": ["chatbot_reply_policy.py"],
 "6": ["lenh_he_thong.py"],
@@ -9,5 +7,5 @@
 "4": ["compaction.py"],
 "3": ["mcp_hub.py", "stt.py", "web_chat_commands.py"],
 "2": ["lark_bot.py", "messenger_bot.py", "model_gates.py", "pack_install.py", "slack_bot.py", "telegram_bot.py", "zalo_cli.py"],
-"1": ["bot_turn.py", "brain_paths.py", "chat_turn.py", "chatbot_runtime.py", "discord_bot.py", "image_vision.py", "improvement_claude.py", "improvement_native_sdk.py", "improvement_operation_runner.py", "improvement_trial_runner.py", "local_stt.py", "reminders.py", "routes/brains.py", "routes/chat_sessions.py", "routes/coding.py", "routes/notes_share.py", "routes/voice.py", "routes/web_chat.py", "substack_mcp.py", "video_vision.py", "voice_live.py", "whatsapp_bot.py", "zalo_bot.py", "zalo_oa_bot.py"]
+"1": ["bot_turn.py", "brain_paths.py", "chat_turn.py", "chatbot_runtime.py", "discord_bot.py", "image_vision.py", "improvement_claude.py", "improvement_native_sdk.py", "improvement_operation_runner.py", "improvement_trial_runner.py", "local_stt.py", "reminders.py", "resonance.py", "routes/brains.py", "routes/chat_sessions.py", "routes/coding.py", "routes/notes_share.py", "routes/voice.py", "routes/web_chat.py", "substack_mcp.py", "video_vision.py", "voice_live.py", "whatsapp_bot.py", "zalo_bot.py", "zalo_oa_bot.py"]
 }
