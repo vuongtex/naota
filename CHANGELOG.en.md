@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.181.0] - 2026-12-24
+### Added
+- **The bot no longer says "in stock" when the POS has just shown none left.** Each bot on the Chatbot page has a new **Check stock before sending** box. When it is on and the bot looks up the POS, sees an item with 0 left, yet the reply still says it is in stock, available or "size M is left", the reply does not reach the customer: it waits as a draft in the Inbox and the bell names the item.
+- No extra model turn and no extra POS call: Naota only reads the stock figures the bot has just looked up. A bot that did not look up the POS answers as before. Off by default.
+
 ## [1.180.0] - 2026-12-24
 ### Security
 - **Pictures from outside websites in a chat now wait for your tap before they load.** They used to load as soon as they appeared, so a web page, an email or a customer message the AI read could lead it to write a picture address carrying words from the chat, and your device would send them out unseen. Now a picture from an unknown site shows as a button naming the site. One tap shows it, and later pictures from that site show by themselves on this device.

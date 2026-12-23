@@ -1780,6 +1780,8 @@
   "cb.auto_order_draft": "Khách chốt đơn: tự tạo đơn nháp",
   "cb.price_check": "Kiểm giá trước khi gửi",
   "cb.hint_price_check": "Trước khi gửi, Naota so từng số tiền trong câu trả lời của bot (450.000đ, 450k, 1tr2...) với những gì bot thật sự có trong lượt đó: tài liệu của bot, hướng dẫn của vai, kết quả công cụ (POS, bảng giá) và các tin nhắn gần đây. Số nào không tìm thấy (kể cả tính ra từ số lượng nhân giá, cộng phí ship) thì câu trả lời KHÔNG được gửi: nó nằm thành bản nháp trong Hộp thư để bạn sửa hoặc bấm gửi, và chuông báo số tiền bị nghi. Không tốn thêm lượt model. Mặc định tắt vì khách sẽ phải chờ bạn duyệt những câu như vậy.",
+  "cb.stock_check": "Kiểm tồn kho trước khi gửi",
+  "cb.hint_stock_check": "Khi bot vừa tra POS trong lượt trả lời mà POS báo một món còn 0, nhưng câu trả lời lại nói món đó \"còn hàng\", \"có sẵn\" hay \"còn size M\", thì câu trả lời KHÔNG được gửi: nó nằm thành bản nháp trong Hộp thư để bạn sửa hoặc bấm gửi, và chuông báo tên món. Naota chỉ đọc số tồn mà công cụ của bot đã trả về, không tự gọi POS, không tốn thêm lượt model. Bot không tra POS thì trả lời như cũ. Mặc định tắt vì khách sẽ phải chờ bạn duyệt những câu như vậy.",
   "cb.ph_bell_gap": "Để trống là 10",
   "cb.hint_bell_gap": "Lần đầu bot để câu khó lại cho bạn, Naota rung chuông liền. Trong quãng này khách có nhắn thêm câu khó thì cũng không sót tin nào: hết quãng, Naota gộp lại rung một lần, cho biết bao nhiêu tin và tin mới nhất là gì. Nếu trong lúc đó bạn đã trả lời khách thì Naota không rung nữa. Để trống là 10 phút, ghi 0 là lần nào cũng rung.",
   "cb.bell_gap_sai": "Phút rung chuông: điền số nguyên, thấp nhất 0, cao nhất 240.",

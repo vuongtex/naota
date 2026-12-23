@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.181.0] - 2026-12-24
+### Thêm mới
+- **Bot không nói "còn hàng" khi POS vừa báo hết.** Trang Chatbot có ô mới **Kiểm tồn kho trước khi gửi** trên từng bot. Bật lên thì khi bot tra POS thấy món còn 0 mà câu trả lời vẫn nói "còn hàng", "có sẵn" hay "còn size M", câu đó không tới khách: nó nằm thành bản nháp trong Hộp thư, chuông báo tên món.
+- Không tốn thêm lượt model, không tự gọi POS: Naota chỉ đọc số tồn mà bot vừa tra. Bot không tra POS thì trả lời như cũ. Mặc định tắt.
+
 ## [1.180.0] - 2026-12-24
 ### Bảo mật
 - **Ảnh từ trang web ngoài trong chat giờ chờ bạn bấm mới tải.** Trước đây ảnh tự tải ngay khi hiện ra, nên một trang web, email hay tin khách mà AI đọc có thể dụ nó viết một địa chỉ ảnh kèm chữ trong cuộc chat, và máy bạn gửi chữ đó đi mà không ai hay. Giờ ảnh từ trang lạ hiện thành nút ghi rõ tên trang. Bấm một lần là ảnh hiện, và ảnh từ trang đó tự hiện trên máy này về sau.
