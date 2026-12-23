@@ -6,7 +6,7 @@ Run:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
-import asyncio, importlib.util, os, tempfile
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-wf-odd-state-')
@@ -76,17 +76,15 @@ expect('{{prev}} typed by the owner stays as typed', prompts[-1].endswith('viế
 
 # ---- naota_workflow op=show ----
 where = ROOT / 'system' / 'plugins' / 'naota-workflow'
-spec = importlib.util.spec_from_file_location('wf_tool_odd', where / 'plugin.py')
-tool = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tool)
 store = workflow_runs.get_store()
 mine, other = (str(Path(tempfile.mkdtemp()).resolve()) for _ in range(2))
 ids = {b: store.bat_dau(brain=b, slug='x', name=f'của {n}', input='', source='chat') for n, b in (('tôi', mine), ('khác', other))}
 context = plugins_host.PluginContext('naota-workflow', 'bundled', where, mine)
+plugins_host._import_entry('naota-workflow', 'bundled', where / 'plugin.py').register(context)  # as the app loads it
 
 
 def show(run_id):
-    return asyncio.run(tool._handle({'op': 'show', 'id': run_id}, context))
+    return asyncio.run(context._tools[0]['handler']({'op': 'show', 'id': run_id}, context))
 
 
 expect('a run of this brain opens', 'của tôi' in show(ids[mine]), show(ids[mine]))
