@@ -1086,8 +1086,10 @@ def _worth_recovering(ev: Event) -> bool:
 
 
 def _same_sentence(first: str, second: str) -> bool:
-    """Equal, or one begins like the other: Zalo may trim or alter the end of a long message."""
-    return first == second or second.startswith(first[:80]) or first.startswith(second[:80])
+    """Equal, or two long ones that begin alike: Zalo may trim or alter the end of a long message.
+    Short ones must be equal, or the owner's "ok em" would pass for the echo of the bot's "ok"."""
+    long_enough = min(len(first), len(second)) >= 80
+    return first == second or (long_enough and first[:80] == second[:80])
 
 
 def _own_already_stored(conn_id: AccountId, ev: Event) -> bool:
