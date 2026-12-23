@@ -22,6 +22,11 @@
   const BUILT_IN_SUFFIX = /-(minimal|low|medium|high|xhigh|max)$/i;
   const SUFFIX_ALIASES = { minimal: 'low', max: 'ultra' };
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const BOLT_PATH = 'M9 1 3 9h4l-1 6 7-9H8z';
+  const SPARKS_PER_GAP = 3;
+  const SPARK_PHASE_STEP_S = 0.3;
+
   const t = (key) => (typeof root.t === 'function' ? root.t(key) : key);
   const known = (level, fallback) => (LEVELS.includes(level) ? level : fallback);
   const nameOf = (level) => t(NAME_KEYS[known(level, LEVELS[0])]);
@@ -40,6 +45,17 @@
     node.className = className;
     if (parent) parent.append(node);
     return node;
+  }
+
+  // Drawn here, nothing is fetched. Decorative: the label beside it already names the switch.
+  function boltIcon(parent) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    const attrs = { class: 'nthink-bolt', viewBox: '0 0 16 16', 'aria-hidden': 'true', focusable: 'false' };
+    Object.entries(attrs).forEach(([name, value]) => svg.setAttribute(name, value));
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', BOLT_PATH);
+    svg.append(path);
+    parent.append(svg);
   }
 
   let serial = 0;
@@ -63,7 +79,9 @@
     fastButton.type = 'button';
     fastButton.setAttribute('role', 'switch');
     fastButton.setAttribute('aria-describedby', `${id}-note`);
-    const fastLabel = el('span', 'nthink-switch-label', fastButton);
+    const fastHead = el('span', 'nthink-switch-label', fastButton);
+    boltIcon(fastHead);
+    const fastLabel = el('span', '', fastHead);
     el('span', 'nthink-switch-knob', fastButton);
     const fastNote = el('div', 'nthink-note', fastRow);
     fastNote.id = `${id}-note`;
@@ -83,7 +101,18 @@
     // so resizing or starting out hidden needs no recalculation.
     const rail = el('div', 'nthink-rail', slider);
     const fill = el('div', 'nthink-fill', rail);
-    el('div', 'nthink-shine', rail);
+    // Fast mode sparks sit inside the fill, one group per gap between levels:
+    // the fill clips them, so the unfilled part can never show one.
+    const sparkGroups = LEVELS.slice(1).map((_, gap) => {
+      const group = el('span', 'nthink-sparks', fill);
+      for (let i = 0; i < SPARKS_PER_GAP; i++) {
+        const spark = el('i', 'nthink-spark', group);
+        spark.style.left = `${((i + 0.5) / SPARKS_PER_GAP) * 100}%`;
+        // Out of step with its neighbours, so the sparks twinkle instead of blinking together.
+        spark.style.animationDelay = `${-(gap * SPARKS_PER_GAP + i) * SPARK_PHASE_STEP_S}s`;
+      }
+      return group;
+    });
     const ticks = LEVELS.map((_, index) => {
       const tick = el('span', 'nthink-tick', rail);
       tick.style.left = `${(index / LAST) * 100}%`;
@@ -105,6 +134,8 @@
       if (dead) return;
       fastRow.hidden = !state.fast;
       box.classList.toggle('is-live', fastActive());
+      const lit = fastActive() ? LEVELS.indexOf(state.level) : 0;
+      sparkGroups.forEach((group, gap) => { group.hidden = gap >= lit; });
       if (!state.fast) return;
       const supported = Boolean(state.fast.supported);
       const { note } = state.fast;

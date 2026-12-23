@@ -61,7 +61,7 @@ function page(dictionary = VI) {
   const p = { width: 500, window, dictionary, focused: null };
   window.t = (key) => p.dictionary[key] ?? key;
   p.host = () => new Node('div', p);
-  vm.runInNewContext(SOURCE, { window, document: { createElement: (tag) => new Node(tag, p) } });
+  vm.runInNewContext(SOURCE, { window, document: { createElement: (tag) => new Node(tag, p), createElementNS: (ns, tag) => new Node(tag, p) } });
   p.api = window.NaotaThinkBar;
   return p;
 }
@@ -280,8 +280,60 @@ test('S12 example 5: lively only while fast mode is really on, never with reduce
   const guarded = css.slice(start, css.indexOf('@keyframes'));
   assert(!/(animation|transition):/.test(css.replace(guarded, '')));
   assert.match(guarded, /\.is-live [^{]*\{[^}]*animation:/);
-  assert.strictEqual(guarded.match(/animation:/g).length, 1);
+  assert.strictEqual(guarded.match(/animation:/g).length, 2);
   assert(!/requestAnimationFrame|setInterval|setTimeout/.test(SOURCE));
+});
+
+test('S15 bolt beside the label: unread by screen readers, dims with the switch, moves only while on', () => {
+  const s = setup({ fast: { on: false, supported: true, note: 'n' } });
+  const bolts = s.host.all().filter((n) => n.attrs.class === 'nthink-bolt');
+  assert.strictEqual(bolts.length, 1);
+  const [bolt] = bolts;
+  same([bolt.tag, bolt.attrs['aria-hidden'], bolt.children[0].tag], ['svg', 'true', 'path']);
+  assert(bolt.children[0].attrs.d.length > 0);
+  // Same wrapper as the words "Fast mode", and that wrapper is what the unsupported rule dims.
+  assert.strictEqual(bolt.parent.parent, s.toggle); assert.strictEqual(bolt.parent.textContent, 'Fast mode');
+  const css = read('think-bar.css');
+  assert(css.includes('.nthink-switch[aria-disabled="true"] > * { opacity:'));
+  assert(!/url\(|@import/.test(css));
+  const guarded = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes'));
+  assert.match(guarded, /\.is-live \.nthink-bolt \{[^}]*animation:[^}]*infinite/);
+  assert(!/\.nthink-bolt[^{]*\{[^}]*animation/.test(css.replace(guarded, '')));
+  const live = () => s.root().className.includes('is-live');
+  assert(!live()); s.toggle.fire('click'); assert(live());
+  s.bar.update({ fast: { supported: false } }); assert(!live());
+});
+
+test('S16 sparks only on the filled part, follow the level, none when fast mode is off', () => {
+  const s = setup({ level: 'off', fast: { on: true, supported: true } });
+  const fill = s.host.all().find((n) => n.className === 'nthink-fill');
+  const sparks = () => s.host.all().filter((n) => n.className === 'nthink-spark');
+  const lit = () => sparks().filter(s.visible).length;
+  const inFill = (n) => { for (let x = n; x; x = x.parent) if (x === fill) return true; return false; };
+  assert(sparks().length > 0 && sparks().every(inFill));
+  assert.strictEqual(lit(), 0); assert.strictEqual(fill.style.width, '0%');
+  s.bar.update({ level: 'medium' }); const perGap = lit() / 2; assert(perGap >= 2, 'several sparks per gap');
+  // Shown groups share the fill evenly, so each is one gap wide and the fill edge is the spark edge.
+  assert.strictEqual(fill.children.filter(s.visible).length, 2); assert.strictEqual(fill.style.width, '40%');
+  s.down(1); assert.strictEqual(lit(), perGap * 5);
+  s.move(0.2); assert.strictEqual(lit(), perGap);
+  s.toggle.fire('click'); assert.strictEqual(lit(), 0);
+  s.toggle.fire('click'); assert.strictEqual(lit(), perGap);
+  s.bar.update({ fast: { supported: false } }); assert.strictEqual(lit(), 0);
+  s.bar.update({ fast: null }); assert.strictEqual(lit(), 0);
+  assert.strictEqual(setup({ level: 'ultra' }).host.all().filter((n) => n.className === 'nthink-spark' && s.visible(n)).length, 0);
+});
+
+test('S16 reduced motion: sparks stay visible and still, nothing runs', () => {
+  const css = read('think-bar.css');
+  const guarded = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes'));
+  const plain = css.replace(guarded, '').split('@keyframes')[0];
+  const base = /\.nthink-spark \{([^}]*)\}/.exec(plain)[1];
+  assert.match(base, /background: var\(--on-accent\)/); assert.match(base, /width: 2px; height: 2px/);
+  assert(!/opacity|display|visibility|animation|transition/.test(base));
+  assert.match(/\.nthink-fill \{([^}]*)\}/.exec(plain)[1], /overflow: hidden/);
+  assert.match(guarded, /\.is-live \.nthink-spark \{[^}]*animation:[^}]*infinite/);
+  assert(!/requestAnimationFrame|setInterval|setTimeout|getContext/.test(SOURCE));
 });
 
 test('S13 bars are independent, focusable, and leave nothing behind', () => {

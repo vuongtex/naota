@@ -178,6 +178,25 @@ test('Models page: the label "Mức suy nghĩ" is drawn once, by the sheet, not 
   assert.notStrictEqual(VI['eff.title'], VI['thinkbar.title']);
 });
 
+test('pull-up sheets: the bar keeps the text sizes those sheets showed in release 1.176.0', () => {
+  // Read off the released style sheets: [sheet, part of the bar, size variable].
+  const RELEASED = [
+    ['.hopc-tam.is-open', ':is(.nthink-head, .nthink-current)', '--fs-ui'],
+    ['.hopc-tam.is-open', '.nthink-ends', '--fs-sm'],
+    ['.hopc-tam.is-open', '.nthink-lock', '--fs-md'],
+    ['.xep-tam', ':is(.nthink-head, .nthink-current)', '--fs-body'],
+    ['.xep-tam', '.nthink-ends', '--fs-sm'],
+  ];
+  for (const [sheet, part, size] of RELEASED) {
+    const css = dash(sheet === '.xep-tam' ? 'console.css' : 'style.css');
+    assert(css.includes(`${sheet} ${part} { font-size: var(${size}); }`), `${sheet} ${part}`);
+  }
+  // The rules name parts the bar really draws, and the bar's own sheet is left as delivered.
+  const bar = dash('think-bar.css');
+  ['.nthink-head {', '.nthink-current {', '.nthink-ends {', '.nthink-lock {'].forEach((rule) => assert(bar.includes(rule), rule));
+  assert(!/hopc-tam|xep-tam/.test(bar));
+});
+
 test('Inbox agent chat: the bar opens on the discussion level, without a Fast mode switch', () => {
   const at = AGENT_CHAT.indexOf('\tfunction openEffort(c) {');
   const open = AGENT_CHAT.slice(at, AGENT_CHAT.indexOf('\n\t}\n', at));

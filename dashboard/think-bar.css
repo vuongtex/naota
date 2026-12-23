@@ -14,7 +14,11 @@
 }
 .nthink-slider:focus-visible, .nthink-switch:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .nthink-rail { position: relative; top: 18px; height: 8px; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: 0 0 0 1px var(--border); }
-.nthink-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent-solid); }
+.nthink-fill { position: absolute; inset: 0 auto 0 0; display: flex; overflow: hidden; border-radius: inherit; background: var(--accent-solid); }
+/* Fast mode sparks. Each shown group is exactly one gap wide; still and visible unless motion is allowed below. */
+.nthink-sparks { position: relative; flex: 1 0 0; min-width: 0; }
+.nthink-spark { position: absolute; top: 1px; width: 2px; height: 2px; margin-left: -1px; border-radius: 50%; background: var(--on-accent); }
+.nthink-spark:nth-child(even) { top: 5px; }
 .nthink-tick { position: absolute; top: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: var(--radius-pill); background: var(--text3); }
 .nthink-tick.is-passed { background: var(--on-accent); }
 .nthink-tick.is-recommended { top: -4px; height: 16px; background: var(--text2); }
@@ -38,19 +42,16 @@
 .nthink-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
 .nthink-switch[aria-checked="true"] .nthink-switch-knob { background: var(--accent-solid); }
 .nthink-switch[aria-checked="true"] .nthink-switch-knob::after { transform: translateX(16px); background: var(--on-accent); }
+.nthink-bolt { width: 1.2em; height: 1.2em; margin-right: 6px; vertical-align: -.2em; fill: var(--accent-ink); }
 .nthink-switch[aria-disabled="true"] { cursor: not-allowed; }
 .nthink-switch[aria-disabled="true"] > * { opacity: .5; }
 .nthink-note { color: var(--text2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
-/* The shine covers the whole rail: at the first level the filled part has no width. */
-.nthink-shine { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .nthink-thumb { transition: left .12s ease-out; }
   .nthink-fill { transition: width .12s ease-out; }
-  .is-live .nthink-shine { display: block; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
-  .is-live .nthink-shine::after {
-    content: ""; position: absolute; inset: 0 60% 0 0; opacity: .6;
-    background: linear-gradient(90deg, transparent, var(--text), transparent); animation: nthink-shine 2.4s linear infinite;
-  }
+  .is-live .nthink-bolt { animation: nthink-bolt 1.6s ease-in-out infinite; }
+  .is-live .nthink-spark { animation: nthink-spark 1.6s ease-in-out infinite; }
 }
-@keyframes nthink-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes nthink-bolt { 50% { transform: scale(1.15); opacity: .6; } }
+@keyframes nthink-spark { 0%, 100% { transform: translateX(-2px); opacity: .25; } 50% { transform: translateX(2px); opacity: 1; } }

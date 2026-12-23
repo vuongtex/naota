@@ -2075,6 +2075,10 @@ textarea.sug-ghosted::placeholder { color: transparent; }
     border-radius: var(--radius-2xl); box-shadow: none; }
   .hopc-tam.is-open .lim-pop { flex: none; padding: var(--pad-xl-2xl); }
   .hopc-tam.is-open #effPop { flex: none; padding: 12px 14px 14px; }
+  /* In the pull-up sheet the thinking bar's words keep the sizes this sheet has always shown. */
+  .hopc-tam.is-open :is(.nthink-head, .nthink-current) { font-size: var(--fs-ui); }
+  .hopc-tam.is-open .nthink-ends { font-size: var(--fs-sm); }
+  .hopc-tam.is-open .nthink-lock { font-size: var(--fs-md); }
   /* No top padding: the sticky search must touch the panel's top edge, or rows scrolled under it
      show through the gap above (iOS sticks it inside the padding). */
   .hopc-tam.is-open .mauchon-noi { flex: 1 1 auto; min-height: 96px; overflow: auto; overscroll-behavior: contain;
