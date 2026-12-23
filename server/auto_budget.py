@@ -112,14 +112,14 @@ def _clock(now: Optional[float]) -> float:
 
 def day_start(t: Optional[float] = None) -> int:
     """Unix second of the server-local midnight opening the day holding t."""
-    moment = datetime.fromtimestamp(_clock(t))
+    moment = datetime.fromtimestamp(_clock(t))  # server clock on purpose
     # Rebuilt from the calendar date so 23 and 25 hour days come out right.
     return int(datetime(moment.year, moment.month, moment.day).timestamp())
 
 
 def day_name(t: Optional[float] = None) -> str:
     """The same server-local day, written like 2027-01-31."""
-    return datetime.fromtimestamp(_clock(t)).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(_clock(t)).strftime("%Y-%m-%d")  # server clock on purpose
 
 
 def _cap(conn, agent_key: str) -> Optional[int]:
@@ -209,7 +209,7 @@ def can_run(agent_key: str, kind: str, reason_ref: str = "", need: int = 1,
         return True, ""  # nothing self-starts in this state either
     now = _clock(now)
     start, today, ref = day_start(now), day_name(now), str(reason_ref or "")
-    cutoff = (date.fromtimestamp(now) - timedelta(days=WAIT_KEEP_DAYS)).isoformat()
+    cutoff = (date.fromtimestamp(now) - timedelta(days=WAIT_KEEP_DAYS)).isoformat()  # server clock on purpose
     with store.read() as conn:
         cap = _cap(conn, agent_key)
         turns = _today(conn, agent_key, start)

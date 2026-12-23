@@ -239,7 +239,8 @@ def test_page_holds_and_resends_until_ack() -> None:
     assert "if (pkt.type === 'chat_ack') {\n\t\thandleChatAck(pkt);\n\t\treturn;\n\t}" in APP_JS
     on_ack = js_function_body('handleChatAck')
     assert 'forgetUnacked(obj.client_msg_id)' in on_ack and 'loadSession(chatId)' in on_ack
-    assert 'paintUnacked(sessId, list);' in js_function_body('repaintSession')
+    assert 'rebuildChatView(sessId, session)' in js_function_body('repaintSession')
+    assert 'paintUnacked(sessId, list);' in js_function_body('rebuildChatView')
     assert 'unackedLate()' in js_function_body('resumeAfterSleep')
     assert 'unackedList.filter((entry) => entry.sid !== chatId)' in js_function_body('stopTurn')
     assert 'localStorage.setItem(PENDING_KEY' in js_function_body('persistUnacked')
