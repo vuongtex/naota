@@ -12,6 +12,7 @@ happens after the answer, and the greeting and the error reply of the chat socke
 are read through `chat_turn` (see its docstring): `host.<name>`, or a bare name imported from there.
 """
 import asyncio
+import contextlib
 import json
 import sys
 import time
@@ -27,6 +28,7 @@ import channel_context
 import claude_auth
 import claude_cli
 import claude_warm
+import cli_restore_point
 import codex_steer
 import compaction
 import config as cfgmod
@@ -243,6 +245,7 @@ class _ChatTurn:
         self.prov = self.kind = self.api_key = self.api_model = None
         self.reasoning = ""
         self.cli = None
+        self.restore = None     # restore points of a CLI lane (cli_restore_point)
         self._prompts = {}
         self._skill_heads = {}
 
@@ -294,6 +297,8 @@ class _ChatTurn:
 
     async def tool_step(self, ev, label=None):
         name = ev.get("name", "")
+        if self.restore is not None:
+            self.restore.saw_tool(name)
         await self.send({"type": "tool_call", "tool": name, "detail": tool_label.chi_tiet(ev), **turn_plan.fields(ev),
                          "content": label if label is not None
                          else localefmt.chu(f"⚙ Đang gọi: {name}", f"⚙ Calling: {name}")})
@@ -1461,16 +1466,28 @@ async def _turn_run_engine(t):
         await _turn_subscription_shortcut(t, fast_plan)
         if t.shortcut:
             return
-    if t.prov == "grok-cli":
-        await _turn_lane_grok(t)
-    elif t.prov == "antigravity-cli":
-        await _turn_lane_antigravity(t)
-    elif t.prov == "openai-oauth":
-        await _turn_lane_codex(t)
-    elif (t.kind == "api" and t.api_key) or t.kind == "oauth":
-        await _turn_lane_api(t)
-    else:
-        await _turn_lane_claude(t)
+    cli_lane = {"grok-cli": _turn_lane_grok, "antigravity-cli": _turn_lane_antigravity,
+                "openai-oauth": _turn_lane_codex}.get(t.prov)
+    if cli_lane is None and ((t.kind == "api" and t.api_key) or t.kind == "oauth"):
+        await _turn_lane_api(t)      # its file tools take the restore points themselves
+        return
+    _start_restore_point(t)
+    try:
+        await (cli_lane or _turn_lane_claude)(t)
+    finally:
+        if t.restore is not None:
+            t.restore.finish()
+
+
+def _start_restore_point(t):
+    """Restore points of a turn whose engine edits with its own tools; a read-only turn needs none."""
+    with contextlib.suppress(Exception):
+        if _muc_quyen_luot_chat(t.row, t.message) == "suggest":
+            return
+        work = host._coding_ctx_luot(t.row, t.brain, t.sid)
+        if work is not None:
+            t.restore = cli_restore_point.CliRestorePoint(t.sid, work.workspace_roots)
+            t.restore.start()
 
 
 def _turn_reroute(t):

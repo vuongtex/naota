@@ -673,22 +673,15 @@ def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
 
 def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
     """Snapshot `ws` as a restore point of session `sid`. Raises LoiMoc when it cannot."""
-    folder = str(Path(ws).resolve())
-    with _folder_lock(folder):
-        _ensure_store()
-        if not _make_room():
-            raise LoiMoc(
-                chu(
-                    'kho mốc đã quá {n} MB',
-                    'the store of restore points is over {n} MB',
-                    n=KHO_TOI_DA_MB,
-                )
-            )
+    with _folder_lock(ws):
+        snap = snapshot(ws)
         with _STORE.shared():
-            return _record(sid, folder, _capture(folder), ly_do, luot)
+            return _record(sid, snap.folder, snap.state, ly_do, luot)
 
 
-def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='') -> dict:
+def _record(
+    sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='', taken: float = 0.0
+) -> dict:
     """Write the state just captured as a point. `protect`: id of a point that must survive."""
     # The left-out list travels in the commit message: it lives and dies with the point, and the
     # ledger stays small. json.dumps keeps it on one line of plain ASCII.
@@ -702,7 +695,7 @@ def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, pro
         'ws': folder,
         'ref': f'refs/naota/{_workspace_key(folder)}/{stamp}',
         'commit': commit.decode().strip(),
-        'luc': time.time(),
+        'luc': taken or time.time(),
         'luot': luot,
         'ly_do': str(ly_do or '')[:120],
     }
@@ -714,6 +707,59 @@ def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, pro
         _save_ledger(ledger)
     _drop_refs(dropped)
     return point
+
+
+@dataclass
+class Snapshot:
+    """A folder as it was at `taken`, not yet on any session's list."""
+
+    folder: str
+    state: _State
+    taken: float
+
+
+def snapshot(ws: str) -> Snapshot:
+    """Capture `ws` for a point that may turn out not to be needed. Raises LoiMoc when it cannot."""
+    folder, taken = str(Path(ws).resolve()), time.time()
+    with _folder_lock(folder):
+        _ensure_store()
+        if not _make_room():
+            raise LoiMoc(
+                chu(
+                    'kho mốc đã quá {n} MB',
+                    'the store of restore points is over {n} MB',
+                    n=KHO_TOI_DA_MB,
+                )
+            )
+        with _STORE.shared():
+            return Snapshot(folder, _capture(folder), taken)
+
+
+def keep(sid: str, snap: Snapshot, ly_do: str = '') -> dict:
+    """Make a restore point of session `sid` out of a snapshot taken earlier."""
+    with _STORE.shared():
+        return _record(sid, snap.folder, snap.state, ly_do, taken=snap.taken)
+
+
+def unchanged(snap: Snapshot) -> bool:
+    """Whether the files of the snapshot are still the same. False when that cannot be told."""
+    try:
+        with _folder_lock(snap.folder), _STORE.shared():
+            return _capture(snap.folder).tree == snap.state.tree
+    except (LoiMoc, OSError):
+        return False
+
+
+def discard(sid: str, mid: str) -> None:
+    """Take one point off the session's list, for example one that turned out to hold no change."""
+    with _LOCK:
+        ledger = _load_ledger()
+        points = ledger.get(sid) or []
+        gone = [point for point in points if point.get('id') == mid]
+        if gone:
+            ledger[sid] = [point for point in points if point.get('id') != mid]
+            _save_ledger(ledger)
+    _drop_refs(gone)
 
 
 def _split_old(points: list, keep: int, protect='', only='') -> tuple[list, list]:
