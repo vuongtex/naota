@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -88,12 +89,12 @@ def _git_env() -> dict:
     return env
 
 
-def _git(root: str, *args, timeout: int = 30) -> subprocess.CompletedProcess:
+def _git(root: str, *args, timeout: int = 30, env: dict | None = None) -> subprocess.CompletedProcess:
     """`git -C <root> ...` as text. A failing git does not raise: read returncode and output."""
     return subprocess.run(
         ['git', '-C', str(root), *args],
         **_text_run(timeout),
-        env=_git_env(),
+        env={**_git_env(), **(env or {})},
         creationflags=_hidden_console_flag(),
     )
 
@@ -226,6 +227,8 @@ Memory/agents/*/runs/
 # Learned knowledge that carries customer chat text (see
 # server/learned_mirror.py): it stays in the brain folder but never goes to the backup.
 Naota/learned/**/*.private.json
+# Chữ cất riêng khi hai nơi cùng sửa một file: có thể là bản của file bị chặn ở trên.
+ban-cat-rieng/
 *.tmp
 # Vùng cache media: ảnh sinh ra + file user gửi lên. Là NGUYÊN LIỆU đi qua, không phải
 # tri thức, và media_gc.py tự dọn theo hạn. Bốn dòng attachments vì tên thư mục có thể
@@ -533,6 +536,46 @@ def _is_undone(short_hash: str, undone: set[str]) -> bool:
     return any(full.startswith(short_hash) for full in undone)
 
 
+def _revert_beside_staged(root: str, target: dict) -> dict:
+    """The same as `git revert`, built in an index of its own, so what the owner staged is neither
+    committed nor changed. The caller made sure none of the files of `target` has unsaved edits."""
+    failed = {
+        'ok': False,
+        'error': _say(
+            'Các bài học sau đó đã sửa cùng chỗ nên không tự lùi được',
+            'Later changes touch the same lines, so this round cannot be undone automatically',
+        ),
+    }
+    full = _out(_git(root, 'rev-parse', target['hash']))
+    before = _out(_git(root, 'rev-parse', 'HEAD'))
+    with tempfile.TemporaryDirectory(prefix='naota-undo-') as folder:
+        own_index = {'GIT_INDEX_FILE': str(Path(folder) / 'index')}
+        patch = Path(folder) / 'undo.patch'
+        made = _git(root, 'diff', '--binary', '--no-ext-diff', '--no-color', f'--output={patch}', full, f'{full}^')
+        if made.returncode != 0 or _git(root, 'read-tree', before, env=own_index).returncode != 0:
+            return failed
+        applied = _git(root, 'apply', '--cached', '--3way', '--whitespace=nowarn', str(patch), env=own_index)
+        tree = _out(_git(root, 'write-tree', env=own_index)) if applied.returncode == 0 else ''
+    if not tree:
+        return failed
+    note = f'Revert "{target["subject"]}"\n\nThis reverts commit {full}.'
+    commit = _out(_git(root, 'commit-tree', tree, '-p', before, '-m', note))
+    names = _git(root, '-c', 'core.quotepath=false', 'diff', '--name-status', '--no-renames', '-z', before, commit)
+    fields = (names.stdout or '').split('\0')
+    changes = list(zip(fields[::2], fields[1::2]))
+    if any(status == 'A' and (Path(root) / path).exists() for status, path in changes):
+        return failed  # git does not know that file on disk, so it may be the owner's
+    if not commit or _git(root, 'update-ref', 'HEAD', commit, before).returncode != 0:
+        return failed
+    # Only the files of that round follow, in the index and on disk.
+    for status, path in changes:
+        if status == 'D':
+            _git(root, 'rm', '-q', '-f', '--ignore-unmatch', '--', path)
+        else:
+            _git(root, 'checkout', 'HEAD', '--', path)
+    return {'ok': True, 'reverted': target['hash'], 'subject': target['subject']}
+
+
 def revert_last_learn(root: str) -> dict:
     """One-click undo: `git revert` the newest learning commit. Returns {ok, reverted, subject, error}."""
     if not is_git_checkout(root):
@@ -567,6 +610,9 @@ def revert_last_learn(root: str) -> dict:
                     f'The learned files have unsaved edits, sort them out first: {clashing[:3]}',
                 ),
             }
+        if _git(root, 'diff', '--cached', '--quiet').returncode == 1:
+            # The owner has files staged: `git revert` refuses to run beside them.
+            return _revert_beside_staged(root, target)
         revert = _git(root, 'revert', '--no-edit', target['hash'])
         if revert.returncode != 0:
             _git(root, 'revert', '--abort')  # leave no half-done revert behind
@@ -738,6 +784,18 @@ def _learned_private(rel: str) -> bool:
     return posix.endswith(_LEARNED_PRIVATE_SUFFIX) and _LEARNED_DIR in posix
 
 
+# Words that could not go into their file (routes/notes_share.py) are kept as
+# `<brain>/ban-cat-rieng/<path of that file> (<time>).txt`.
+KEPT_COPIES_DIR = 'ban-cat-rieng'
+_KEPT_COPY = re.compile(rf'^(?P<brain>(?:.*/)?){KEPT_COPIES_DIR}/(?P<file>.+) \([\d -]+\)\.txt$')
+
+
+def kept_copy_of(rel: str) -> str:
+    """The path of the file a kept copy came from, '' for any other path."""
+    found = _KEPT_COPY.match(rel.replace('\\', '/'))
+    return found['brain'] + found['file'] if found else ''
+
+
 def _backup_skip(rel: str, sync_images: bool = False) -> bool:
     """Does <rel> stay out of the mirror? Used for push, apply back and self-heal alike.
 
@@ -745,6 +803,9 @@ def _backup_skip(rel: str, sync_images: bool = False) -> bool:
     whether the file is copied into the mirror at all. Without it every sync would copy
     hundreds of MB of media for git to then ignore.
     """
+    original = kept_copy_of(rel)
+    if original and _backup_skip(original, sync_images):
+        return True  # kept words follow the rules of the file they were typed into
     posix = rel.replace('\\', '/')
     wrapped = '/' + posix + '/'
     name = posix.rsplit('/', 1)[-1]
