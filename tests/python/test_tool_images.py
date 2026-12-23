@@ -24,7 +24,7 @@ import asyncio, base64, json, os, tempfile
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-tool-images-'))
 
 import config, mcp_catalog, mcp_client, mcp_hub, mcp_store, tool_images  # noqa: E402
-import tool_result_shaper as shaper  # noqa: E402
+import result_shaping  # noqa: E402
 
 failures = []
 
@@ -239,7 +239,6 @@ mcp_client.discover_resolved = discover_browser_only
 mcp_client.pool = ScreenshotPool()
 mcp_hub._builtin_tools = lambda *a, **k: ([], {})
 config.read_settings = lambda: {'mcp': {'lazy_tools': 'off'}}
-shaper.settings(force=True)
 mcp_hub._cache.clear()
 
 hub_brain = tempfile.mkdtemp(prefix='brain-hub-')
@@ -250,7 +249,7 @@ check('the test tool is routed', TOOL_FN in route, sorted(route))
 
 
 async def call_as_model():
-    with shaper.for_model():
+    with result_shaping.read_by(result_shaping.AI):
         return await mcp_client.call_route(route, TOOL_FN, {})
 
 

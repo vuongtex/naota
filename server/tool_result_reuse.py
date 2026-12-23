@@ -101,12 +101,6 @@ def _parse_switch(raw) -> bool | None:
     return _SWITCH_WORDS.get(str(raw).strip().lower())
 
 
-def _shaper():
-    import tool_result_shaper
-
-    return tool_result_shaper
-
-
 def _turns():
     import turn_context
 
@@ -124,11 +118,17 @@ def _or_default(read, default):
         return default
 
 
+def _savings_switch() -> bool:
+    import tool_results
+
+    return tool_results.saving_on()
+
+
 def _shaping_on() -> bool:
     """The owner's master switch for result savings; the Off saving level clears it.
 
     Unreadable settings leave savings on, the default."""
-    return _or_default(lambda: bool(_shaper().settings().get('on')), True)
+    return _or_default(_savings_switch, True)
 
 
 def repeat_refs_on_cached() -> bool:
@@ -165,32 +165,26 @@ def note_saving(kind: str, tool: object, raw_chars: int, sent_chars: int) -> Non
     """Log one saving to the hub's sizes file, which feeds the tool-result line on the Usage page.
 
     The write happens on the worker thread, because callers sit inside the event loop."""
-    row = dict(
-        ts=time.strftime('%Y-%m-%dT%H:%M:%S'),
-        conn_id='naota-turn',
-        label='naota',
-        tool=str(tool or ''),
-        raw_chars=int(raw_chars),
-        sent_chars=int(sent_chars),
-        shape=kind,
-    )
 
     def append_row():
         # The meter is best effort: a failed write must never reach the tool call.
         with contextlib.suppress(Exception):
-            import mcp_hub
+            import tool_results
 
-            mcp_hub._sizes_append(row)
+            tool_results.SHAPER.sizes.add(
+                tool, raw_chars, sent_chars, kind, 'naota-turn', 'naota'
+            )
 
     # The pool rejects new work while the interpreter shuts down; the line is simply lost then.
     with contextlib.suppress(RuntimeError):
         _LOG_POOL.submit(append_row)
 
 
-def _parse_with_shaper(text: str):
-    shaper = _shaper()
-    document = shaper.parse_document(text)
-    return (shaper, document) if document is not None else None
+def _parsed(text: str):
+    import result_reader
+
+    document = result_reader.read(text)
+    return (result_reader.dump, text, document) if document is not None else None
 
 
 def _compact_candidate(text, tool: str, on: bool | None) -> str | None:
@@ -201,15 +195,13 @@ def _compact_candidate(text, tool: str, on: bool | None) -> str | None:
         and tool not in CONTENT_TOOLS
         and (_shaping_on() if on is None else on)
     )
-    found = _or_default(lambda: _parse_with_shaper(text), None) if wanted else None
+    found = _or_default(lambda: _parsed(text), None) if wanted else None
     return _render_compact(*found) if found else None
 
 
-def _render_compact(shaper, document) -> str:
-    dump = shaper._dumps
-    if document.multi:
-        return document.prefix + '\n'.join(dump(item) for item in document.data)
-    return document.prefix + dump(document.data)
+def _render_compact(dump, text: str, document) -> str:
+    values = document.value if document.many else [document.value]
+    return text[: document.start] + '\n'.join(map(dump, values))
 
 
 def compact_json(text: str, tool: str = '', on: bool | None = None) -> str:

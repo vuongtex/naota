@@ -27,7 +27,7 @@ import brain_label
 import config
 import git_brain
 import localefmt
-import mcp_hub
+import tool_results
 import usage_index
 import vault_tree_prefs
 from brain_paths import IMG_EXTS, STAGING, TEXT_SUFFIXES, host
@@ -565,10 +565,10 @@ async def usage_insights(period: str = 'this_month', refresh: int = 0):
 
 
 def tool_output_insight():
-    """Usage-page hint from the hub meter (mcp_hub.result_size_stats): over the past week, how much
+    """Usage-page hint from the hub meter (tool_results.size_stats): over the past week, how much
     tool output the sources produced and how much of it a model had to read. None when there is
     nothing worth saying."""
-    stats = mcp_hub.result_size_stats(7)
+    stats = tool_results.size_stats(7)
     if not stats.get('calls') or int(stats.get('raw_chars') or 0) < 50_000:
         return None
     total, read = int(stats['raw_chars']), int(stats['sent_chars'])

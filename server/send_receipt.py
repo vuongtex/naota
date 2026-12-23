@@ -16,7 +16,7 @@ reads with one actionable line:
 Rules: `sent` requires proof (a message id or an explicit success flag). A timeout is `unknown`,
 never `failed`, because the message may have left; a result proving nothing either way is
 `unknown` as well. The line is only appended when a model is the reader
-(`tool_result_shaper.audience() == "model"`); internal callers, the permission guard and plugin
+(`result_shaping.who_reads()`); internal callers, the permission guard and plugin
 hooks still see the untouched result. Bot prompts include `PROMPT_RULE`, which tells the bot to
 claim a failure only after `failed` and a success only after `sent`.
 
@@ -246,9 +246,9 @@ def attach(tool: str, args: Any, result: Any) -> Any:
 
 def _model_is_reading() -> bool:
     try:
-        import tool_result_shaper
+        import result_shaping
 
-        return tool_result_shaper.audience() == 'model'
+        return result_shaping.who_reads() == result_shaping.AI
     except Exception:  # noqa: BLE001
         return False
 

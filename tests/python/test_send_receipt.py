@@ -29,7 +29,7 @@ with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import chatbot_runtime, chatbot_store, conversations, mcp_client, mcp_hub, plugins_host  # noqa: E402
-import send_receipt, tool_result_shaper, turn_context  # noqa: E402
+import send_receipt, result_shaping, turn_context  # noqa: E402
 
 failures = []
 
@@ -143,7 +143,7 @@ def as_model(table, fn, args):
     """Call a route the way an engine does, inside the model-facing result shaper."""
 
     async def go():
-        with tool_result_shaper.for_model():
+        with result_shaping.read_by(result_shaping.AI):
             return await table[fn]['call'](args)
 
     return asyncio.run(go())
@@ -212,7 +212,7 @@ async def bot_engine(text, meta, progress, channel=None, bot=None):
     token = turn_context.bind(turn)
     try:
         send = live['hub'][SEND]['call']
-        with tool_result_shaper.for_model():
+        with result_shaping.read_by(result_shaping.AI):
             for staff, reply in (('staff-1', ZALO_OK), ('staff-2', ZALO_REFUSED)):
                 upstream['reply'] = reply
                 await send({'threadId': staff, 'threadType': 0, 'text': 'Khách Lan cần gọi lại'})

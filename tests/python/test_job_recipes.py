@@ -21,7 +21,7 @@ from datetime import date
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-recipes-'))
 
-import config, engine, job_recipes as jr, mcp_catalog, mcp_client, mcp_hub, mcp_store, reminders as R, tool_result_shaper as shaper, turn_context  # noqa: E402
+import config, engine, job_recipes as jr, mcp_catalog, mcp_client, mcp_hub, mcp_store, reminders as R, turn_context  # noqa: E402
 
 failures = []
 
@@ -467,7 +467,6 @@ mcp_client.discover_resolved = discover_shop_tools
 mcp_client.pool = FakeShopPool()
 mcp_hub._builtin_tools = lambda *a, **k: ([], {})
 config.read_settings = lambda: json.loads(json.dumps(HUB_SETTINGS))
-shaper.settings(force=True)
 mcp_hub._cache.clear()
 HUB_BRAIN = tempfile.mkdtemp(prefix='recipes-hub-brain-')
 DAILY_JOB = 'reminder:r_daily:1731300000'

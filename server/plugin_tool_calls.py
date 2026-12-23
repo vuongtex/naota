@@ -153,7 +153,7 @@ async def call(
         return refused
     import mcp_client
     import mcp_hub
-    import tool_result_shaper
+    import result_shaping
 
     mode = _nested_hub_mode(frame)
     bot_turn = _for_bot() if for_bot is None else for_bot
@@ -162,7 +162,7 @@ async def call(
     )
     if tool not in route:
         return f"ERROR: no tool '{tool}' is available at this permission level ({mode})"
-    with tool_result_shaper.internal_results():
+    with result_shaping.read_by(result_shaping.SOFTWARE):
         answer = await mcp_client.call_route(route, tool, dict(args or {}))
     return str(answer)
 

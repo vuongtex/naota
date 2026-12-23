@@ -181,11 +181,9 @@ def _cut_at_line(text: str) -> str:
 def _stored_preview(text: str, scope: str) -> str:
     """Store the full report and return a preview that names its reference ('' on any failure)."""
     with suppress(Exception):
-        from tool_result_shaper import build_text_preview
-        from tool_result_store import put
+        import tool_results
 
-        ref = put(text, scope=scope, tool=TOOL, kind='text')
-        return build_text_preview(text, ref, ANSWER_CHARS) if ref else ''
+        return tool_results.keep_long_text(text, scope, TOOL, ANSWER_CHARS)
     return ''
 
 

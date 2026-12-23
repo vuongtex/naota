@@ -481,9 +481,9 @@ check('Responses: the answer is the same', events[-1].get('content') == 'Xong.',
 
 # === 5. the meter on the Usage page counts it
 reuse_mod._LOG_POOL.submit(lambda: None).result(timeout=5)  # let the queued meter lines land
-import mcp_hub  # noqa: E402
+import mcp_hub, tool_results  # noqa: E401,E402
 
-stats = mcp_hub.result_size_stats(7)
+stats = tool_results.size_stats(7)
 by_tool = {(item['source'], item['tool']) for item in stats.get('by_tool') or []}
 check(
     'savings from repeats appear in the tool result meter',

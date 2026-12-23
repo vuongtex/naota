@@ -466,11 +466,10 @@ async def _tidy_after_restart() -> None:
     deps = _deps()
     # Evidence that outlived its turn: the store's own cleanup does the write, off the loop.
     await asyncio.to_thread(deps.evidence_store().cleanup)
-    # Stored tool results have their own expiry; sweep those that ran out while the server was
-    # down (while running, the store sweeps itself on every write).
-    from tool_result_store import sweep as sweep_tool_results
+    # Stored tool results have their own expiry; drop those that ran out while the server was down.
+    import tool_results
 
-    await asyncio.to_thread(sweep_tool_results)
+    await asyncio.to_thread(tool_results.SHAPER.store.sweep)
     # Writes still RUNNING when the process died are never replayed: they turn UNKNOWN and keep
     # their resource lock until someone resolves them.
     stale = await asyncio.to_thread(deps.context_runtime().sweep_stale_writes)

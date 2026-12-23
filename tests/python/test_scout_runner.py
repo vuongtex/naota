@@ -18,7 +18,7 @@ from tempfile import mkdtemp
 os.environ['NAOTA_STATE_DIR'] = mkdtemp(prefix='naota-scout-runner-')
 
 import main  # noqa: E402
-import mcp_hub  # noqa: E402
+import tool_results  # noqa: E402
 import scout  # noqa: E402
 
 failures = []
@@ -143,13 +143,13 @@ def meter(sent, saved, saved_pct, saved_tokens, stored, shaping, tool_sent):
             }
         ],
     }
-    return lambda days=7, top=10: snapshot
+    return lambda days=7: snapshot
 
 
-original_stats = mcp_hub.result_size_stats
+original_stats = tool_results.size_stats
 check('nothing measured: no line on the Usage page', main._tool_result_insight() is None)
 
-mcp_hub.result_size_stats = meter(60_000, 2_340_000, 97.5, 780_000, 12, True, 40_000)
+tool_results.size_stats = meter(60_000, 2_340_000, 97.5, 780_000, 12, True, 40_000)
 line = main._tool_result_insight()
 check(
     'with savings: one info line with the share kept out and the heaviest tool',
@@ -160,14 +160,14 @@ check(
     line,
 )
 
-mcp_hub.result_size_stats = meter(2_400_000, 0, 0.0, 0, 0, False, 2_000_000)
+tool_results.size_stats = meter(2_400_000, 0, 0.0, 0, 0, False, 2_000_000)
 line = main._tool_result_insight()
 check(
     'switched off with large results: a warning that says so',
     line and line['level'] == 'warn' and '20' in line['detail'],
     line,
 )
-mcp_hub.result_size_stats = original_stats
+tool_results.size_stats = original_stats
 
 from fastapi.testclient import TestClient  # noqa: E402
 

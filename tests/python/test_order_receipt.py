@@ -41,7 +41,7 @@ import conversations  # noqa: E402
 import customer_profile as cp  # noqa: E402
 import mcp_hub  # noqa: E402
 import order_receipt  # noqa: E402
-import tool_result_shaper  # noqa: E402
+import result_shaping  # noqa: E402
 import turn_context  # noqa: E402
 
 fails = []
@@ -170,7 +170,7 @@ route = hub_route()
 async def in_turn(fn, args, bot_id='bot-x', chat_id='c1'):
     tok = turn_context.bind({'bot_id': bot_id, 'chat_id': chat_id, 'kenh': 'zalo_personal'})
     try:
-        with tool_result_shaper.for_model():
+        with result_shaping.read_by(result_shaping.AI):
             return await route[fn]['call'](args)
     finally:
         turn_context.reset(tok)
@@ -376,7 +376,7 @@ async def bot_engine(text, meta, progress, channel=None, bot=None):
     turn['bot_id'] = str(bot['id'])
     tok = turn_context.bind(turn)
     try:
-        with tool_result_shaper.for_model():
+        with result_shaping.read_by(result_shaping.AI):
             await route[ENGINE_TOOL['v']]['call'](ARGS)
     finally:
         turn_context.reset(tok)

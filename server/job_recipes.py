@@ -609,9 +609,9 @@ def plan(recipe: dict | None, task: str, mode: str, run_day: date | None = None)
 
 def _declared_read(entry: dict, args: dict) -> bool:
     try:
-        import tool_result_tools
+        import tool_results
 
-        verdict = tool_result_tools.is_plain_read(entry, args)
+        verdict = tool_results.is_plain_read(entry, args)
     except Exception:  # noqa: BLE001 - a read nobody proved stays unrun
         return False
     return verdict
@@ -635,7 +635,7 @@ async def replay(steps: list, route: dict) -> tuple:
     (None, reason): "failed" for a missing step, one that is not a plain read, or an error;
     "too_big" when the results would overflow a prompt (not a failure, and tomorrow is no better)."""
     import mcp_client
-    import tool_result_shaper
+    import result_shaping
 
     # The tool search can hide a recorded tool; naota_query's entry holds the whole route list.
     routes = (route.get(QUERY_TOOL) or {}).get('full_route') or route
@@ -648,7 +648,7 @@ async def replay(steps: list, route: dict) -> tuple:
         if args is None or tool not in routes or not _is_read(routes, tool, args):
             return None, 'failed'
         try:
-            with tool_result_shaper.for_model():
+            with result_shaping.read_by(result_shaping.AI):
                 answer = str(await mcp_client.call_route(routes, tool, args))
         except Exception:  # noqa: BLE001
             return None, 'failed'

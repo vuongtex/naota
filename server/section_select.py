@@ -580,9 +580,9 @@ def _sections_settings():
 def _saving_enabled() -> bool:
     """False only when the tool result saving level is set to Off."""
     with contextlib.suppress(Exception):
-        import tool_result_shaper
+        import tool_results
 
-        return bool(tool_result_shaper.settings().get('on'))
+        return tool_results.saving_on()
     return True
 
 

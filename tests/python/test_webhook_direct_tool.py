@@ -553,7 +553,7 @@ async def inside_model_turn(ctx, safe_tool):
     # During a model's turn (a bot's here) the plugin still reads the tool's own result: no view
     # shaped for a model, no DELIVERY line, and the nested send is not stored as the bot's send.
     import send_receipt
-    import tool_result_shaper
+    import result_shaping
     import turn_context
 
     audiences = []
@@ -563,7 +563,7 @@ async def inside_model_turn(ctx, safe_tool):
         hub_calls.append({'mode': mode})
 
         async def inner(args):
-            audiences.append(tool_result_shaper.audience())
+            audiences.append(result_shaping.who_reads())
             return raw
 
         return [], {'inner_send': {'call': send_receipt.wrap(inner, 'inner_send')}}
@@ -573,15 +573,15 @@ async def inside_model_turn(ctx, safe_tool):
     turn = dict(turn_context.make('zalo_personal', 'u1', 'private', 'c1'), bot_id='bot1')
     turn_token = turn_context.bind(turn)
     try:
-        with tool_result_shaper.for_model():
+        with result_shaping.read_by(result_shaping.AI):
             out = await make_call(safe_tool, ctx, 'full')({})
-            still_model = tool_result_shaper.audience() == 'model'
+            still_model = result_shaping.who_reads() == result_shaping.AI
     finally:
         turn_context.reset(turn_token)
     use_discover(fake_discover)
     check(
         "in a model's turn a nested call reads the tool's own result, without a DELIVERY line",
-        out == raw and audiences == [''] and still_model,
+        out == raw and audiences == [result_shaping.SOFTWARE] and still_model,
         (out, audiences),
     )
     check(

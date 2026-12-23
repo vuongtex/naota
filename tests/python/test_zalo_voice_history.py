@@ -131,7 +131,7 @@ check('a non-history string passes through', asyncio.run(zv.enrich('ERROR: boom'
 check('a non-string passes through', asyncio.run(zv.enrich({'a': 1})) == {'a': 1})
 
 # Via the hub: an internal caller sees the raw result, a model's turn sees the transcript.
-import mcp_hub, tool_result_shaper  # noqa: E402
+import mcp_hub, result_shaping  # noqa: E402
 
 raw_history = history_payload([voice_note(400)])
 
@@ -148,17 +148,13 @@ shaped_tool = mcp_hub._shaped_call(
 )
 
 
-def call_as(audience):
-    original = tool_result_shaper.audience
-    tool_result_shaper.audience = lambda: audience
-    try:
+def call_as(reader):
+    with result_shaping.read_by(reader):
         return asyncio.run(shaped_tool({}))
-    finally:
-        tool_result_shaper.audience = original
 
 
-check('an internal caller gets the raw result', call_as('') == raw_history)
-model_view = call_as('model')
+check('an internal caller gets the raw result', call_as(result_shaping.SOFTWARE) == raw_history)
+model_view = call_as(result_shaping.AI)
 model_text = (
     model_view if isinstance(model_view, str) else json.dumps(model_view, ensure_ascii=False)
 )

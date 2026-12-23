@@ -18,7 +18,7 @@ import localefmt
 import mcp_catalog
 import mcp_store
 import oauth_mcp
-import tool_result_shaper
+import result_shaping
 from api_map import ApiMap, Deps
 
 # Used only to list what must be hidden: a "user:password" key may also be quoted in Basic form.
@@ -106,7 +106,7 @@ async def refresh_map(conn_id: str) -> dict:
 _connector = custom_api.CustomApi(
     custom_api.Wiring(
         pick=_pick,
-        reader_is_code=lambda: tool_result_shaper.audience() == 'raw',
+        reader_is_code=lambda: result_shaping.who_reads() == result_shaping.FOLLOW_UP,
         code_char_limit=lambda: code_mode.CALL_RESULT_MAX,
         schema=custom_api.SchemaHooks(
             auth_style=maps.auth_style,

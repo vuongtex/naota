@@ -2343,18 +2343,18 @@ async def _openai_responses_stream_once(
 
 
 async def _call_tool_for_model(mcp_route, fn, args) -> object:
-    """Run one tool whose result a model reads next. Inside `for_model()` the hub shapes a large
+    """Run one tool whose result a model reads next. While a model reads, the hub shapes a large
     connection result (stored whole, a view with a reference handed out), so the cut below has
     nothing left to cut. Other callers of call_route still get the raw result."""
     import mcp_client as _hub
 
     try:
-        import tool_result_shaper
+        import result_shaping
     except Exception:  # noqa: BLE001 - an optimisation must never block a tool call
-        tool_result_shaper = None
-    if tool_result_shaper is None:
+        result_shaping = None
+    if result_shaping is None:
         return await _hub.call_route(mcp_route, fn, args)
-    with tool_result_shaper.for_model():
+    with result_shaping.read_by(result_shaping.AI):
         return await _hub.call_route(mcp_route, fn, args)
 
 
@@ -3278,7 +3278,7 @@ CAT_RONG = frozenset(
         'naota_web_fetch',
         'naota_web_search',
         'naota_run_command',
-        'naota_query',  # pages by whole records and honours max_chars (tool_result_tools)
+        'naota_query',  # pages by whole records and honours max_chars (naota_query_tool)
         'naota_wiki',  # cuts its own answer to max_chars and says what it left out (naota_wiki.py)
     }
 )

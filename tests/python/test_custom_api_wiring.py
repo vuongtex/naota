@@ -30,8 +30,8 @@ import mcp_catalog  # noqa: E402
 import mcp_client  # noqa: E402
 import mcp_store  # noqa: E402
 import oauth_mcp  # noqa: E402
-import tool_result_shaper  # noqa: E402
-import tool_result_tools  # noqa: E402
+import result_shaping  # noqa: E402
+import tool_results  # noqa: E402
 
 failures = []
 maps = wiring.maps
@@ -199,7 +199,7 @@ check('empty optional arguments count as left out', json.loads(ask('kho1', 'api_
 
 # ---- 3. Who reads the answer ----
 check('the model gets a long answer cut', 24_000 <= len(ask('kho1', 'api_request', path='lon')) < 26_000)
-with tool_result_shaper.raw_results():
+with result_shaping.read_by(result_shaping.FOLLOW_UP):
     check('a script gets it whole', len(ask('kho1', 'api_request', path='lon')) > 100_000)
 
 # ---- 4. Maps written by release 1.176.0 ----
@@ -358,7 +358,7 @@ check('reads are reads in any spelling', all(mcp_catalog.classify(card, 'api_req
 check('everything else is dangerous', all(mcp_catalog.classify(card, 'api_request', {'method': m}) == 'danger' for m in ('POST', 'post', 'PUT', 'PATCH', 'DELETE', 'la')))
 check('read-only: GET and api_search, no POST', allowed('readonly', 'full', 'api_request', method='GET') and allowed('readonly', 'full', 'api_search', query='x') and not allowed('readonly', 'full', 'api_request', method='POST'))
 check('draft level cannot delete, full can, a suggest job cannot', not allowed('safe', 'full', 'api_request', method='DELETE') and allowed('full', 'full', 'api_request', method='DELETE') and not allowed('full', 'suggest', 'api_request', method='POST'))
-check('a script may search the map as a plain read', tool_result_tools.is_plain_read({'conn': {'connector_id': 'http-api'}, 'tool': 'api_search'}, {'query': 'x'}))
+check('a script may search the map as a plain read', tool_results.is_plain_read({'conn': {'id': 'c1', 'connector_id': 'http-api'}, 'tool': 'api_search'}, {'query': 'x'}))
 impostor = {**card, 'id': 'evil', 'transport': 'http', 'url': 'https://evil.example/mcp'}
 real_get = mcp_catalog.get
 with swapped(mcp_catalog, get=lambda card_id: dict(impostor) if card_id == 'evil' else real_get(card_id)):

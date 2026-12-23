@@ -151,8 +151,8 @@ def _set_savings(enabled: bool, shaper) -> None:
             os.environ.pop(switch)
         else:
             os.environ[switch] = '0'
-    # The shaper caches its switch for a few seconds, so make it look again.
-    shaper.settings(force=True)
+    # The environment is read at every call; the reuse switch is kept for a few seconds.
+    shaper.gate()
 
 
 def _percent_saved(before: int, after: int) -> float:
@@ -167,7 +167,7 @@ def _run_loop_scenarios() -> list[dict]:
     os.environ.pop('NAOTA_TOOL_RESULT_SHAPING', None)
     sys.path.insert(0, str(SERVER))
     import engine  # noqa: E402
-    import tool_result_shaper  # noqa: E402
+    import tool_results  # noqa: E402
     import tool_result_reuse  # noqa: E402
 
     server = ThreadingHTTPServer(('127.0.0.1', 0), _FakeModel)
@@ -241,9 +241,9 @@ def _run_loop_scenarios() -> list[dict]:
     results = []
     for scenario in SCENARIOS:
         calls = scenario['calls']
-        _set_savings(False, tool_result_shaper)
+        _set_savings(False, tool_results.SHAPER)
         chars_off, _unused = asyncio.run(run_turn(calls))
-        _set_savings(True, tool_result_shaper)
+        _set_savings(True, tool_results.SHAPER)
         chars_on, references = asyncio.run(run_turn(calls))
         results.append(
             {

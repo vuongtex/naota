@@ -127,8 +127,8 @@ rules are the same on both paths:
   (local servers like `naota-zalo`) and over "internal" Python bridges (`botcake_bridge.py`,
   `substack_mcp.py`). `oauth_mcp.py` implements MCP OAuth 2.1, so no engine ever needs a login
   in a terminal.
-- **Shaping results.** Before a model reads a connection result, `tool_result_shaper.py` shapes
-  it (see the module map). `naota_query` reads the full stored copy back, or computes over it.
+- **Shaping results.** Before a model reads a connection result, `result_shaping.py` picks
+  its form (see the module map). `naota_query` reads the full stored copy back, or computes over it.
 - **Plugins.** `plugins_host.py` loads Python plugin folders (`plugin.yaml` plus `plugin.py`)
   from these places, in this order: `system/plugins/` (bundled), installed packs,
   `STATE_DIR/plugins/` (user plugins for every brain) and `<brain>/plugins/`. A user plugin
@@ -301,16 +301,15 @@ that first. Below, one line per module, grouped by topic.
 - `run_command.py`: `naota_run_command`, a single fenced shell command for engines that have no
   shell.
 - `tool_label.py`: short, human-readable names for tool calls in the progress panel.
-- `tool_result_shaper.py`, `tool_result_store.py`: decide what a connection tool's result looks
-  like when a MODEL reads it. Errors and small results go through unchanged; JSON that fits only
-  loses its indentation; a large result is stored in full (encrypted, kept 24 h, limited to its
-  brain) and replaced by a view of whole records plus a reference. This is the outermost layer
-  of a route (`mcp_hub._shaped_call`), outside the permission guard and the plugin hooks.
-  Internal callers of a route receive the raw text.
-- `tool_result_query.py`, `tool_result_tools.py`: the `naota_query` tool. It reads a stored
-  result back by fields and pages, or runs one read-only SQL query over all its records in an
-  in-memory SQLite database. Given `tool` + `pages`, it pages through a READ-ONLY connection tool
-  by itself.
+- `result_shaping.py` with `result_reader.py` (understanding a result), `result_store.py` (the full
+  copy, encrypted, kept 24 h, one brain each) and `result_stats.py` (the size log): what a MODEL
+  gets of a connection result. Errors and short results stay as they are, JSON that fits loses only
+  its indentation, anything larger becomes a compact form or a part with a reference. The hub
+  applies it as the outermost layer of a route (`mcp_hub._shaped_call`); software reads the
+  original. `tool_results.py` gives these parts the app's settings, key and catalog.
+- `naota_query_tool.py`, `dataset_pages.py`, `dataset_sql.py`: the `naota_query` tool. It reads on in
+  a stored result, turns the pages of a READ-ONLY connection tool into one dataset, and answers one
+  SELECT over the records from an SQLite database in memory.
 - `tool_result_view.py`: the older, explicit `result_view` of `naota_run_tool`.
 - `scout.py`: the `naota_scout` tool, a read-only run on the background model that returns only
   what it found (`main._scout_run` runs it).

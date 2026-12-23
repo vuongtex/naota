@@ -38,6 +38,7 @@ import oauth_mcp
 import plugins_host
 import purge
 import qr_login
+import tool_results
 import web_security
 import winproc
 import zalo_login
@@ -563,8 +564,8 @@ async def connect_audit(limit: int = Query(80), id: str = Query('')):
 
 @app.get('/connect/result-stats')
 async def connect_result_stats(days: int = Query(7)):
-    """Sizes of tool results and how much of them reached the model (tool_result_shaper)."""
-    return await asyncio.to_thread(mcp_hub.result_size_stats, days)
+    """Sizes of tool results and how much of them reached the model (tool_results)."""
+    return await asyncio.to_thread(tool_results.size_stats, days)
 
 
 # ---- QR sign-in: Zalo, and connectors that declare `auth.login` (a Store pack, say) ----

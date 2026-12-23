@@ -8,7 +8,7 @@ up each customer, join with ad spend, and return just the final figures. That is
 
 Rules enforced in code, not left to the prompt:
   - Reads, plus one kind of write. The script reaches connection tools only through
-    `call(tool, args)`. Each call must pass `tool_result_tools.is_plain_read` (the strict read test
+    `call(tool, args)`. Each call must pass `tool_results.is_plain_read` (the strict read test
     naota_query uses for reads it repeats on its own), or be a write through a custom API
     connection's `api_request` (`is_gateway_write`). Such a write is refused in a gated Team step,
     capped per run (`max_writes`) and per connection over 10 minutes (`writes_per_window`), and
@@ -465,12 +465,11 @@ def _fit_answer(answer: str, scope: str) -> str:
     """A long answer is stored whole in the result store and shown as a view with a reference."""
     if len(answer) > ANSWER_CHARS:
         with contextlib.suppress(Exception):
-            import tool_result_shaper
-            import tool_result_store
+            import tool_results
 
-            stored_ref = tool_result_store.put(answer, scope=scope, tool=TOOL, kind='text')
-            if stored_ref:
-                return tool_result_shaper.build_text_preview(answer, stored_ref, ANSWER_CHARS)
+            short = tool_results.keep_long_text(answer, scope, TOOL, ANSWER_CHARS)
+            if short:
+                return short
         answer = answer[:ANSWER_CHARS] + '\n[answer cut here: it was longer than the limit]'
     return answer
 
@@ -531,8 +530,8 @@ async def _dispatch(
     Declared reads and capped gateway writes only, each through the tool's guarded route.
     """
     import mcp_client
-    import tool_result_shaper
-    import tool_result_tools
+    import result_shaping
+    import tool_results
 
     tool_name = str(name or '').strip()
     call_args = args if isinstance(args, dict) else {}
@@ -542,11 +541,11 @@ async def _dispatch(
     if tool_name == TOOL or not entry:
         return False, f"no tool named '{tool_name}'. Use the exact name from the tool search."
     write_label = ''
-    if not tool_result_tools.is_plain_read(entry, call_args):
+    if not tool_results.is_plain_read(entry, call_args):
         refusal, write_label = _admit_write(entry, tool_name, call_args, mode, state)
         if refusal:
             return False, refusal
-    with tool_result_shaper.raw_results():
+    with result_shaping.read_by(result_shaping.FOLLOW_UP):
         reply = str(await mcp_client.call_route({tool_name: entry}, tool_name, call_args))
     failed = reply.lstrip().startswith('ERROR:')
     if write_label:

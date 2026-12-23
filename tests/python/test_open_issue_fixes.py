@@ -76,28 +76,25 @@ check(
 )
 
 # ---- a path to one long text or an object is read, not refused.
-import tool_result_query as q  # noqa: E402
+import tool_results  # noqa: E402
 
-doc = json.dumps(
-    {'status': 'done', 'answer': 'line one\nline two ' + 'x' * 3000, 'meta': {'sources': 3}, 'n': 7}
+VIDEO_BRAIN = tempfile.mkdtemp(prefix='path-brain-')
+transcript = json.dumps(
+    {'state': 'ready', 'transcript': 'xin chào\n' + 'nói tiếp ' * 400, 'video': {'minutes': 12}, 'views': 7}
 )
-got = q.load(doc, '/answer')
-check(
-    'a text at the path reads as text',
-    got['kind'] == 'text' and got['text'].startswith('line one'),
-    got.get('kind'),
-)
-got = q.load(doc, '/meta')
-check(
-    'an object at the path reads as a document',
-    got['kind'] == 'document' and got['data'] == {'sources': 3},
-)
-try:
-    q.load(doc, '/n')
-    refused = ''
-except q.QueryError as e:
-    refused = str(e)
-check('a single number says what it is', 'int' in refused and '7' in refused, refused)
+transcript_ref = tool_results.SHAPER.store.put(transcript, VIDEO_BRAIN, 'get_video')
+
+
+def at_path(path):
+    call = tool_results.query_tool({}, {}, VIDEO_BRAIN)[1]['call']
+    return asyncio.run(call({'ref': transcript_ref, 'path': path}))
+
+
+check('a text at the path reads as text', 'xin chào' in at_path('/transcript'), at_path('/transcript')[:200])
+seen = json.loads(at_path('/video'))
+check('an object at the path reads as a document', seen['document'] == {'minutes': 12}, seen)
+seen = at_path('/views')
+check('a single number says what it is', seen.startswith('ERROR:') and '7' in seen, seen)
 
 # ---- the notice is sent after the write gave the change its id; a skipped model is not blamed.
 import job_scorecard as js  # noqa: E402

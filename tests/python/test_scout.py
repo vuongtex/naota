@@ -17,7 +17,7 @@ import asyncio, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-scout-'))
 
-import aux_engine, config, mcp_client, mcp_hub, mcp_store, scout, tool_result_store as store  # noqa: E402
+import aux_engine, config, mcp_client, mcp_hub, mcp_store, scout, tool_results  # noqa: E402
 import turn_context  # noqa: E402
 
 failures = []
@@ -262,10 +262,11 @@ check(
     len(answer),
 )
 stored_ref = answer.split('ref=')[1].split()[0]
-saved = store.get(stored_ref, VAULT) or {}
+saved = tool_results.SHAPER.store.get(stored_ref, VAULT)
 check(
     'the saved report opens by its reference, and only from the same vault',
-    'FINDING 199:' in saved.get('text', '') and store.get(stored_ref, '/other') is None,
+    saved and 'FINDING 199:' in saved.text
+    and tool_results.SHAPER.store.get(stored_ref, '/other') is None,
 )
 
 os.environ['NAOTA_SCOUT'] = '0'

@@ -10,20 +10,19 @@ Permission check: `mcp_catalog.allowed(connector, connection perm, run mode, too
 mode arrives in the X-Naota-Mode header (CLI engines) or as an argument (API engines).
 """
 
-import asyncio, contextlib, contextvars, fnmatch, hashlib, json, os, re  # noqa: E401
+import asyncio, contextlib, fnmatch, hashlib, json, os, re  # noqa: E401
 import secrets as _secrets  # mints and compares the hub token
 import sys, threading, time  # noqa: E401
 from collections import deque
-from datetime import datetime, timedelta
-from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, unquote
 
 import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
-import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, result_reader, result_shaping, scout, secret_guard  # noqa: E401
+import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 
@@ -294,110 +293,6 @@ def _now_stamp() -> str:
     return datetime.now().isoformat(timespec='seconds')
 
 
-def note_query_answer(tool: str, sent_chars: int):
-    """Log one naota_query answer: what the model read instead of the pages it queried."""
-    entry = dict(ts=_now_stamp(), conn_id='naota-query', label='naota_query')
-    entry.update(tool=tool or 'naota_query', raw_chars=0)
-    entry.update(sent_chars=int(sent_chars or 0), shape='query')
-    _sizes_append(entry)
-
-
-# Shapes that count as "handed to a model" in the size report. 'repeat' is an identical result
-# given back as a reference (tool_result_reuse); 'raw' and 'query' are naota_query's own pages and
-# answers; 'sections' is a skill loaded in parts.
-_REPORTED_SHAPES_EXTRA = frozenset({'sections', 'repeat', 'query', 'raw'})
-_STORED_SHAPES = ('table', 'preview', 'text_preview')
-
-
-def _fold_size_line(entry, totals, per_source):
-    raw_len = int(entry.get('raw_chars') or 0)
-    sent_len = int(entry.get('sent_chars') or 0)
-    source = str(entry.get('label') or entry.get('conn_id') or '')
-    bucket = per_source.setdefault(
-        (source, str(entry.get('tool') or '')), {'calls': 0, 'raw_chars': 0, 'sent_chars': 0}
-    )
-    for target in (totals, bucket):
-        target['calls'] = target['calls'] + 1
-        target['raw_chars'] = target['raw_chars'] + raw_len
-        target['sent_chars'] = target['sent_chars'] + sent_len
-    # results too small to log one by one ride along on this line and were handed over whole
-    small_len = int(entry.get('small_chars') or 0)
-    totals['calls'] += int(entry.get('small_calls') or 0)
-    totals['raw_chars'] += small_len
-    totals['sent_chars'] += small_len
-    if entry.get('shape') in _STORED_SHAPES:
-        totals['stored'] += 1
-    if raw_len > tool_result_shaper.INLINE_MAX_DEFAULT:
-        totals['over_cap'] += 1
-
-
-def _chars_per_token() -> float:
-    try:
-        runtime = config.read_settings().get('context_runtime') or {}
-        return float(runtime.get('estimate_chars_per_token') or 3.0)
-    except Exception:  # noqa: BLE001
-        return 3.0
-
-
-def _size_log_entries(log_file: Path):
-    """Each readable JSON line of one sizes log file; a torn or garbled line is passed over."""
-    with log_file.open('r', encoding='utf-8') as handle:
-        for line in handle:
-            with contextlib.suppress(ValueError):
-                yield json.loads(line)
-
-
-def result_size_stats(days: int = 7, top: int = 10):
-    """Summarise the sizes log: how big connection results were and how much a model got.
-
-    Counts only results a model read (tool_result_shaper.MODEL_KINDS) plus naota_query's own pages
-    and answers. The log keeps two files of up to 5 MB, so a busy install may cover fewer than
-    `days`; `since` reports the oldest line used."""
-    days = min(90, max(1, int(days or 7)))
-    # compared as text against the log's own `ts` strings
-    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec='seconds')
-    wanted = tool_result_shaper.MODEL_KINDS | _REPORTED_SHAPES_EXTRA
-    totals = dict.fromkeys(('calls', 'raw_chars', 'sent_chars', 'stored', 'over_cap'), 0)
-    per_source = {}
-    oldest = ''
-    for log_file in (_SIZES_PATH.with_suffix('.jsonl.1'), _SIZES_PATH):
-        try:
-            if not log_file.exists():
-                continue
-            for entry in _size_log_entries(log_file):
-                stamp = str(entry.get('ts') or '')
-                if entry.get('shape') not in wanted or stamp < cutoff:
-                    continue
-                if not oldest or stamp < oldest:
-                    oldest = stamp
-                _fold_size_line(entry, totals, per_source)
-        except OSError:
-            continue
-    # small results not yet flushed to the log
-    with _small_lock:
-        pending_calls = _small_tally['calls']
-        pending_chars = _small_tally['chars']
-    totals['calls'] += pending_calls
-    totals['raw_chars'] += pending_chars
-    totals['sent_chars'] += pending_chars
-    saved = max(0, totals['raw_chars'] - totals['sent_chars'])
-
-    def savings(item):
-        return item[1]['raw_chars'] - item[1]['sent_chars']
-
-    biggest = sorted(per_source.items(), key=savings, reverse=True)[:top]
-    report = {'days': days, 'since': oldest}
-    report.update(totals)
-    report['saved_chars'] = saved
-    report['saved_pct'] = (
-        round(saved * 100 / totals['raw_chars'], 1) if totals['raw_chars'] else 0.0
-    )
-    report['saved_tokens_est'] = int(saved / max(1.0, _chars_per_token()))
-    report['shaping_on'] = bool(tool_result_shaper.settings().get('on'))
-    report['by_tool'] = [{'source': pair[0], 'tool': pair[1], **counts} for pair, counts in biggest]
-    return report
-
-
 # ---- per-connection rate limit (catalog rate_limit.calls_per_min, e.g. Zalo anti-spam) ----
 
 
@@ -417,54 +312,6 @@ def _rate_ok(conn_id, connector) -> bool:
 
 # ---- guarded calls: hard permission layer, audit and result shaping ----
 
-_SIZES_PATH = STATE_DIR / 'tool_result_sizes.jsonl'
-
-
-def _sizes_append(rec) -> None:
-    """Append one size line (how big a result was, how much a model got). Kept apart from the
-    audit log so that log stays about who called what. A meter never fails a tool call."""
-    try:
-        if _SIZES_PATH.exists() and _SIZES_PATH.stat().st_size > _AUDIT_ROTATE_BYTES:
-            _SIZES_PATH.replace(_SIZES_PATH.with_suffix('.jsonl.1'))
-        line = json.dumps(rec, ensure_ascii=False)
-        with _SIZES_PATH.open('a', encoding='utf-8') as handle:
-            handle.write(line + '\n')
-    except Exception as exc:  # noqa: BLE001
-        print(f'[hub sizes] {exc}', file=sys.stderr)
-
-
-# Small results are counted in memory instead of costing a file write each on the event loop;
-# the counts are flushed with the next line that does get written.
-_small_tally = {'calls': 0, 'chars': 0}
-_small_lock = threading.Lock()
-_SHAPE_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix='naota-shape')
-
-
-def _shape_and_log(text: str, fn, conn, tool, scope):
-    """Runs on a worker thread for `_shaped_call`: shape (maybe store) and log the size line."""
-    shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn['id'], scope=scope)
-    with _small_lock:
-        pending = (_small_tally['calls'], _small_tally['chars'])
-        _small_tally['calls'] = 0
-        _small_tally['chars'] = 0
-    # 'raw' means naota_query read the pages for itself: nothing reached a model
-    handed = 0 if shaped.kind == 'raw' else shaped.sent_chars
-    entry = {
-        'ts': _now_stamp(),
-        'conn_id': conn['id'],
-        'label': conn.get('label'),
-        'tool': tool,
-        'raw_chars': shaped.raw_chars,
-        'sent_chars': handed,
-        'shape': shaped.kind,
-    }
-    if pending[0]:
-        entry['small_calls'] = pending[0]
-        entry['small_chars'] = pending[1]
-    _sizes_append(entry)
-    return shaped  # the caller reads .text / .kind / .ref
-
-
 # One-line mentions placed in the tool search description, so a model knows these exist.
 SCOUT_HINT = (
     ' naota_scout(task): giao model nền ĐỌC dữ liệu nặng (nhiều nguồn, '
@@ -476,72 +323,39 @@ CODE_MODE_HINT = (
 )
 
 
-def _shape_view(result, name, scope) -> str:
-    """Shape an explicit `result_view` of naota_run_tool and count it as read by the model."""
-    view = tool_result_shaper.shape(result, tool=name, scope=scope)
-    _sizes_append(
-        {
-            'ts': _now_stamp(),
-            'conn_id': 'naota-view',
-            'label': 'result_view',
-            'tool': name,
-            'raw_chars': 0,
-            'sent_chars': view.sent_chars,
-            'shape': 'query',
-        }
-    )
-    return view.text
-
-
 def _note_recipe_read(ent, fn, args, text, ref):
     """Record a plain read made inside a recurring job, for its replay recipe (job_recipes)."""
     job_name = str((turn_context.current() or {}).get('job') or '')
-    if not job_name or not tool_result_tools.is_plain_read(ent, args):
+    if not job_name or not tool_results.is_plain_read(ent, args):
         return
     succeeded = not text.lstrip().startswith('ERROR:')
     job_recipes.note_call(job_name, fn, args, ok=succeeded, ref=ref)
 
 
-def _shaped_call(call, ent: dict, fn, scope):
-    """Outermost wrapper of a connection tool: shape its result for whoever reads it.
+def _shaped_call(call, ent: dict, fn, scope, can_query=lambda: True):
+    """Outermost wrapper of a connection tool: its result in the form its reader needs.
 
-    It sits outside the permission guard and plugin hooks so `post_tool_call` hooks still see the
-    real result. Internal callers get the result untouched. A model's loop gets errors and small
-    results verbatim and large results stored and replaced by a referenced view, parsed off the
-    event loop. `scope` is the brain the tool list belongs to; only its turns can read a stored
-    result back."""
-    conn = ent['conn']
-    tool = ent['tool']
+    It sits outside the permission guard and the plugin hooks, so `post_tool_call` hooks see what the
+    source really sent. Software gets that as well; a model gets a form that fits, with the full copy
+    kept for `scope`, the brain this tool list belongs to (tool_results)."""
+    conn, tool = ent['conn'], ent['tool']
 
     async def invoke(args):
-        reader = tool_result_shaper.audience()
+        for_software = result_shaping.who_reads() == result_shaping.SOFTWARE
         # during a model turn, images the tool returns are saved to the brain and shown in chat
-        with tool_images.saving_to(scope if reader else '', tool):
+        with tool_images.saving_to('' if for_software else scope, tool):
             outcome = await call(args)
-        if reader == '':
+        if for_software:
             return outcome
         if tool == zalo_voice_history.TOOL:
             # add what each Zalo voice message said
             outcome = await zalo_voice_history.enrich(outcome)
-        text = str(outcome) if not isinstance(outcome, str) else outcome
-        if len(text) >= tool_result_shaper.MIN_SHAPE_CHARS:
-            # a small dedicated pool: parsing holds the GIL, and many parses at once on the shared
-            # pool starved the event loop (see test_tool_result_scale)
-            snapshot = contextvars.copy_context()
-            loop = asyncio.get_running_loop()
-            shaped = await loop.run_in_executor(
-                _SHAPE_POOL, snapshot.run, _shape_and_log, text, fn, conn, tool, scope
-            )
-        else:
-            shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn['id'], scope=scope)
-            with _small_lock:
-                _small_tally['calls'] += 1
-                _small_tally['chars'] += len(text)
-        if shaped.kind in tool_result_shaper.MODEL_KINDS:
-            _note_recipe_read(ent, fn, args, text, shaped.ref)
-        if shaped.kind not in tool_result_shaper.CHANGED_KINDS:
-            return outcome
-        return shaped.text
+        got = await tool_results.SHAPER.deliver(
+            outcome, tool, conn['id'], conn.get('label') or '', scope, can_query()
+        )
+        if got.to_ai:
+            _note_recipe_read(ent, fn, args, str(outcome), got.ref)
+        return got.value
 
     return invoke
 
@@ -2841,22 +2655,26 @@ class _LazyTier:
         what is left like any result. Same guarded route, one execution."""
         from tool_result_view import project_result
 
-        reader = tool_result_shaper.audience()
-        with tool_result_shaper.raw_results():
+        reader = result_shaping.who_reads()
+        with result_shaping.read_by(result_shaping.FOLLOW_UP):
             whole = await mcp_client.call_route(self.full_route, name, tool_args)
         projected = project_result(whole, view, tool_name=name)
         if projected is whole and isinstance(whole, str):
             # a status line before the JSON ('HTTP 200 OK\n---\n{...}') hides it from the view
-            parsed = tool_result_shaper.parse_document(whole)
-            if parsed is not None and not parsed.multi and parsed.prefix.strip():
-                body = json.dumps(parsed.data, ensure_ascii=False)
+            parsed = await asyncio.to_thread(result_reader.read, whole)
+            if parsed is not None and not parsed.many and parsed.lead:
+                body = result_reader.dump(parsed.value)
                 trimmed = project_result(body, view, tool_name=name)
                 if trimmed is not body:
                     projected = trimmed
-        if reader != 'model':
+        if reader != result_shaping.AI:
             return projected
-        with tool_result_shaper.for_model():
-            return await asyncio.to_thread(_shape_view, projected, name, self.scope)
+        can_query = tool_results.QUERY_TOOL in self.full_route
+        with result_shaping.read_by(result_shaping.AI):
+            got = await tool_results.SHAPER.deliver(
+                projected, name, brain=self.scope, can_query=can_query, as_answer=True
+            )
+        return got.value
 
     def search_spec(self) -> dict:
         has_tool = {spec.get('fn') for spec in self.pool}
@@ -3219,7 +3037,7 @@ def _add_data_tools(tools_spec, route, query_route, query_specs, vault_root, mod
         return entry
 
     if any(entry.get('conn') for entry in route.values()):
-        query_entry = attach(tool_result_tools.build(query_route, query_specs, brain))
+        query_entry = attach(tool_results.query_tool(query_route, query_specs, brain))
         # every route behind the tool search too (job_recipes.replay)
         query_entry['full_route'] = query_route
         if code_mode.enabled() and not for_bot:
@@ -3266,7 +3084,9 @@ def _finish_routes(route, brain) -> None:
     # shaping is the outermost layer of every connection tool, added after the plugin hooks
     for name, entry in route.items():
         if entry.get('conn') and entry.get('tool') and entry.get('call'):
-            entry['call'] = _shaped_call(entry['call'], entry, name, brain)
+            entry['call'] = _shaped_call(
+                entry['call'], entry, name, brain, lambda: tool_results.QUERY_TOOL in route
+            )
     add_send_receipts(route)
     add_order_receipts(route)
     add_price_evidence(route)
@@ -4037,7 +3857,7 @@ async def _call_tool(
             if picked['path'] != vault_root:
                 vault_root = picked['path']
                 tools, route = await discover_all(mode, vault_root=vault_root, **discover_options)
-    with tool_result_shaper.for_model():
+    with result_shaping.read_by(result_shaping.AI):
         answer = str(await mcp_client.call_route(route, name, arguments))
     # CLI tool loops are out of Naota's sight: compact JSON and repeat references happen here
     answer = tool_result_reuse.lean_for_cli(answer, name, arguments)

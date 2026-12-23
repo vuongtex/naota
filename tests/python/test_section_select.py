@@ -251,9 +251,9 @@ with patch.object(
     return_value={'context_runtime': {'skill_sections': {'skills': ['seo-audit']}}},
 ):
     check('settings can list a skill as safe to split', ss.opted_in('seo-audit', procedure))
-import tool_result_shaper  # noqa: E402
+import tool_results  # noqa: E402
 
-with patch.object(tool_result_shaper, 'settings', return_value={'on': False}):
+with patch.object(tool_results, 'saving_on', return_value=False):
     os.environ['NAOTA_SKILL_SECTIONS'] = '1'
     check('the Off saving level turns it off', not ss.assigned('any-session'))
     os.environ.pop('NAOTA_SKILL_SECTIONS')
@@ -415,7 +415,7 @@ os.environ.pop('NAOTA_SKILL_SECTIONS')
 import tool_result_reuse  # noqa: E402
 
 tool_result_reuse._LOG_POOL.submit(lambda: None).result(timeout=5)
-stats = mcp_hub.result_size_stats(7)
+stats = tool_results.size_stats(7)
 check(
     'the meter counts what selective loading kept out',
     stats.get('saved_chars', 0) > 0
