@@ -1917,7 +1917,14 @@ ${sectionIcons}
     .fm-fix-row span{flex:1;min-width:0;color:var(--text2);${ell}}
     .fm-fix-row em{flex:none;font-size:11.5px;font-style:normal;opacity:.8}
     .fm-fix-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-    @media(max-width:700px){.fm-fix-row em{display:none}}`;
+    @media(max-width:700px){.fm-fix-row em{display:none}}
+    /* A phone has no room for name and buttons side by side: the buttons go under the name. */
+    @media(max-width:640px){
+      .fm-row:not(.fm-search-row){flex-wrap:wrap;row-gap:7px}
+      .fm-row:not(.fm-search-row)>.fm-name{flex:1 1 calc(100% - 110px);white-space:normal;overflow-wrap:anywhere}
+      .fm-row:not(.fm-search-row)>.fm-size:empty{display:none}
+      .fm-row:not(.fm-search-row)>.fm-row-act{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
+    }`;
 		const form = `
     .si-grid{display:flex;flex-direction:column;gap:14px;max-width:640px}
     .dong-truong label{display:block;margin-bottom:5px;color:var(--text3);font-size:14px}
