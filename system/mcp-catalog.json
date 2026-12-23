@@ -297,7 +297,7 @@
   }, {
     "id": "google-search-console", "name": "Google Search Console", "category": "Marketing", "icon": "search",
     "key_family": "google", "status": "beta",
-    "description": "Tuần này web ít khách hơn mà chưa rõ vì sao? Hỏi Naota: trang nào tụt lượt bấm, khách tìm chữ gì, trang nào Google chưa có. Số lấy từ Search Console của bạn. Mới nối thì Naota chỉ xem.",
+    "description": "Tuần này web ít khách hơn mà chưa rõ vì sao? Hỏi Naota: trang nào tụt lượt bấm, khách tìm chữ gì, trang nào Google chưa có. Số lấy từ Search Console của bạn. Chỉ xem, không sửa web.",
     "transport": "stdio", "command": "npx", "args": ["-y", "mcp-server-gsc@latest"],
     "lenh_cu": [{"command": "npx", "args": ["-y", "mcp-server-gsc"]}],
     "requires": {"node": ">=18"},
@@ -326,7 +326,7 @@
       ]
     },
     "default_perm": "readonly",
-    "risk": "Chỉ xem (mức lúc mới nối): đọc số liệu tìm kiếm, sơ đồ web, tình trạng từng trang.\nGhi nháp: thêm web và gửi sơ đồ web cho Google thật.\nToàn quyền: gỡ web và xoá sơ đồ web khỏi Search Console.\nFile JSON là chìa khoá xem số liệu, đừng gửi ai."
+    "risk": "Hiện nay mức nào cũng chỉ xem số liệu, vì phần thêm web, gửi sơ đồ web và gỡ web đang tắt.\nNếu phần đó được bật, Ghi nháp là thêm và gửi thật, còn gỡ thì cần Toàn quyền.\nFile JSON là chìa khoá xem số liệu, đừng gửi ai."
   }, {
     "id": "google-workspace", "name": "Google Workspace (Gmail, Lịch, Drive, Docs)", "category": "Văn phòng",
     "icon": "mail", "group": "google",

@@ -72,8 +72,8 @@
       }
     },
     "google-search-console": {
-      "description": "Fewer visitors this week and not sure why? Ask Naota which pages lost clicks, what people search for and which pages Google does not have yet. The numbers come from your Search Console. A new link starts as View only.",
-      "risk": "View only (the starting level): reads search numbers, sitemaps and the state of each page.\nDrafts only: adds sites and sends sitemaps to Google for real.\nFull access: removes sites and sitemaps from Search Console.\nThe JSON file is the key to your numbers. Never send it to anyone.",
+      "description": "Fewer visitors this week and not sure why? Ask Naota which pages lost clicks, what people search for and which pages Google does not have yet. The numbers come from your Search Console. It only reads and never changes your site.",
+      "risk": "For now every level only views numbers, because adding sites, sending sitemaps and removing sites are turned off.\nIf they are turned on, Drafts only adds and sends for real, while removing needs Full access.\nThe JSON file is the key to your numbers. Never send it to anyone.",
       "guide": "1. Your site must already be in search.google.com/search-console, with you as the owner.\n2. In console.cloud.google.com, pick or create a project and press Enable for the Google Search Console API.\n3. Go to IAM > Service Accounts, press Create service account and copy its email.\nClick the email: Keys, Add key, Create new key, JSON, Create.\n4. In Search Console, go to Settings, Users and permissions, and add that email as Restricted.\n5. Paste the JSON file's content into the box below and press Link up.",
       "fields": {
         "service_account": {
