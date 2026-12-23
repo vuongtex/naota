@@ -60,6 +60,11 @@ RECORDED = [
         'sent': ['Một ý thôi ạ.\n\nCó dòng trống nhưng không tách.'],
     },
     {'reply': 'a [ tach_tin ] b', 'stored': 'a\n\nb', 'sent': ['a', 'b']},
+    {
+        'reply': 'Dạ còn ạ\n[TACH_TIN]\nSize M 210k\n[TACH_TIN]\nShip 20k\n[TACH_TIN]\nChị lấy màu nào?',
+        'stored': 'Dạ còn ạ\n\nSize M 210k\n\nShip 20k\n\nChị lấy màu nào?',
+        'sent': ['Dạ còn ạ', 'Size M 210k', 'Ship 20k', 'Chị lấy màu nào?'],
+    },
 ]
 
 pauses = []
@@ -287,6 +292,24 @@ class Senders(unittest.TestCase):
         sent = [p['message']['text'] for _, p in posts]
         self.assertEqual(len(sent), message_split.MAX_BUBBLES)
         self.assertEqual('\n\n'.join(sent), '\n\n'.join(FIVE))
+
+    def test_four_ideas_arrive_as_four_messages_and_the_ai_is_told_four(self):
+        four = ['Dạ còn ạ', 'Size M 210k', 'Ship 20k', 'Chị lấy màu nào?']
+        bot, posts = self.messenger()
+        asyncio.run(bot._send(None, 'psid-34', f'\n{MARK}\n'.join(four)))
+        self.assertEqual([p['message']['text'] for _, p in posts], four)
+        prompt = chatbot_runtime.build_bot_prompt({'name': 'Mai', 'muc_quyen': 'suggest', '_kenh_luot': 'messenger'})
+        self.assertIn('tối đa 4 tin', prompt)
+
+    def test_messenger_answer_of_1900_characters_is_one_message(self):
+        self.assertEqual(messenger_bot.MAX_MSG, 1900)
+        text = ('Dạ áo này còn đủ màu ạ. ' * 80)[:1900]
+        bot, posts = self.messenger()
+        asyncio.run(bot._send(None, 'psid-35', text))
+        self.assertEqual([p['message']['text'] for _, p in posts], [text])
+        bot, posts = self.messenger()
+        asyncio.run(bot._send(None, 'psid-36', text + 'ạ'))
+        self.assertEqual(len(posts), 2)
 
     def test_only_marks_sends_nothing(self):
         bot, posts = self.messenger()

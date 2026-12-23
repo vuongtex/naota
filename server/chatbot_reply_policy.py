@@ -209,7 +209,7 @@ def _defuse(visible: str) -> str:
 
     The split mark goes first, in every spelling the splitter itself would cut on.
     """
-    return _INTERNAL_MARKERS.sub(' ', message_split.as_block(_CONTROL_CHARS.sub(' ', visible)))
+    return _INTERNAL_MARKERS.sub(' ', message_split.replace_marks(_CONTROL_CHARS.sub(' ', visible), ' '))
 
 
 def clean_chat_text(text: Any, limit: int = _CHAT_TEXT_LIMIT) -> str:

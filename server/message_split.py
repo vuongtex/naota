@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 
 MARK = "[TACH_TIN]"
-MAX_BUBBLES = 3
+MAX_BUBBLES = 4  # H14: customers get up to four today
 MIN_PAUSE, MAX_PAUSE = 1.0, 2.5  # seconds
 READ_SPEED = 18  # characters per second
 
@@ -32,7 +32,7 @@ class Traits:
 _CHANNELS = {
     "zalo_personal": Traits(True, 1700, "zalo", ("bold", "italic", "color")),
     "zalo_oa": Traits(True, 1900),
-    "messenger": Traits(True, 1800),
+    "messenger": Traits(True, 1900),  # H15: sent whole today
     "telegram": Traits(True, 3500, "telegram", ("bold", "italic")),
 }
 _UNKNOWN = Traits(False, min(t.safe_len for t in _CHANNELS.values()))
@@ -66,6 +66,11 @@ def _parts(text: str) -> list[str]:
     if not start:
         return [text]  # no mark: not one character may change
     return [p.strip() for p in (*pieces, text[start:]) if _visible(p)]
+
+
+def replace_marks(text: str, replacement: str) -> str:
+    """Swap every mark for `replacement`; nothing else changes, not even spaces around it."""
+    return _MARK_RE.sub(lambda _: replacement, text)
 
 
 def as_block(text: str) -> str:

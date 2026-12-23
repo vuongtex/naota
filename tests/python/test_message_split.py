@@ -3,7 +3,8 @@ from _paths import SERVER  # noqa: F401  (puts server/ on the import path)
 import re
 import unittest
 
-from message_split import MARK, MAX_BUBBLES, Route, as_block, cut_long, traits, wire_len
+from message_split import (MARK, MAX_BUBBLES, Route, as_block, cut_long, replace_marks, traits,
+                           wire_len)
 
 SPLITTING = ("zalo_personal", "zalo_oa", "messenger", "telegram")
 THREE = f"Dạ còn ạ\n{MARK}\nSize M 210k\n{MARK}\nChị lấy màu nào?"
@@ -43,7 +44,8 @@ class SplitTest(unittest.TestCase):
 
     def test_H3_joins_short_neighbours(self):
         long = "dài " * 50 + "hết"
-        self.assertEqual(send(MARK.join(["a", "b", long, "c"])), ["a\n\nb", long, "c"])
+        self.assertEqual(send(MARK.join(["a", "b", long, "c", long])),
+                         ["a\n\nb", long, "c", long])
 
     def test_H4_each_channel_and_its_pauses(self):
         for channel in SPLITTING:
@@ -108,7 +110,7 @@ class SplitTest(unittest.TestCase):
         tele = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", tele)
         tele = '<a href="tg://user?id=1234567890">' + "n" * 129 + "</a> " + tele
         self.assertLessEqual(wire_len(tele), 4096)
-        for channel, name, limit in (("zalo_oa", 40, 2000), ("messenger", 150, 2000),
+        for channel, name, limit in (("zalo_oa", 40, 2000), ("messenger", 52, 2000),
                                      ("zalo_personal", 42, 1800)):
             text = "n" * name + body(traits(channel).safe_len, "x" * 38 + "👍\n")
             self.assertLessEqual(wire_len(text), limit, channel)
@@ -117,6 +119,28 @@ class SplitTest(unittest.TestCase):
         got = traits("kênh lạ")
         self.assertEqual((got.splits, got.markup), (False, "plain"))
         self.assertEqual(got.safe_len, min(traits(c).safe_len for c in SPLITTING))
+
+    def test_H14_four_parts_are_four_bubbles(self):
+        four = ["Dạ còn ạ", "Size M 210k", "Ship 20k", "Chị lấy màu nào?"]
+        self.assertEqual(send(MARK.join(four)), four)
+        five = send(MARK.join([*four, "Em cảm ơn"]))
+        self.assertEqual(len(five), 4)
+        self.assertEqual("\n\n".join(five), "\n\n".join([*four, "Em cảm ơn"]))
+        self.assertIn("tối đa 4 tin", Route("zalo_oa", "u1", True).ai_note())
+
+    def test_H15_messenger_1900_in_one_message(self):
+        safe = traits("messenger").safe_len
+        self.assertTrue(1900 <= safe < 2000)
+        text = ("Dạ áo này còn đủ màu ạ. " * 80)[:1900]
+        self.assertEqual(cut_long(text, safe), [text])
+        self.assertEqual(len(cut_long(text + "ạ", safe)), 2 if safe == 1900 else 1)
+
+    def test_N2_replace_marks(self):
+        for text in ("  a \n\n b\t", "[TACH] \\1 giá", ""):
+            self.assertEqual(replace_marks(text, "|"), text)
+        for mark in ("[TACH_TIN]", "[ tach_tin ]", "[TÁCH TIN]", r"\[TACH\_TIN\]", "**[TACH_TIN]**"):
+            self.assertEqual(replace_marks(f" a \n{mark} b ", r"\1\n"), " a \n\\1\\n b ")
+        self.assertEqual(replace_marks(f"a{MARK}{MARK}b", ""), "ab")
 
     def test_N1_cut_long(self):
         self.assertEqual(cut_long(" ngắn ", 10), [" ngắn "])

@@ -103,7 +103,7 @@ def norm_text(text: Any) -> str:
     markers removed, Markdown and Zalo mention markup removed, whitespace collapsed, case folded."""
     visible = _HTML_COMMENT.sub(' ', str(text or ''))
     # The splitter decides what a split mark is, so a mark it would cut on never counts as text here.
-    visible = _strip_mentions(message_split.as_block(visible))
+    visible = _strip_mentions(message_split.replace_marks(visible, '\n'))
     return ' '.join(visible.split()).casefold()
 
 
