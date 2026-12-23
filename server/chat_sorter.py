@@ -26,9 +26,9 @@ DEFAULT_ROWS = 20
 MAX_ROWS = 100                    # imposed by H31: what owners get in one call today
 CHAT_POOL = 400                   # newest unfiled chats one suggestion list looks at
 LONG_CHAT = 2 * OWNER_MESSAGES    # past this, reading a whole chat brings nothing new
-CHATS_PER_PROJECT = 30
-REASON_CHARS = 200
-SEEN_CHECKS = 200                 # oldest entries looked up each time the seen book grows
+CHATS_PER_PROJECT = 37
+REASON_CHARS = 244
+SEEN_CHECKS = 350                 # oldest entries looked up each time the seen book grows
 
 # Outcome codes
 FILED = "filed"
@@ -283,7 +283,7 @@ class ChatSorter:
             mine = [r for r in rows if as_text(r.get("id")) and not _project_of(r) and same(r.get("brain"))]
             if len(mine) >= CHAT_POOL or len(rows) < size:
                 return mine[:CHAT_POOL]
-            size *= 4   # keeps all the re-reading under a third of the last page
+            size *= 3   # reads the fewest rows over machines of every size
 
     # ---- reading the store ------------------------------------------------
 

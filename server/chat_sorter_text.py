@@ -20,7 +20,7 @@ FILE = 3.0           # a three-word name typed in full
 HALF = 0.5           # one syllable, or a word seen in a single earlier chat
 TERM_CAP = 2.0       # a term names something in the project, not the project
 FULL_COVER = 0.15    # topic words below this share of the chat are damped
-OWNER_MESSAGES = 10
+OWNER_MESSAGES = 12
 MESSAGE_CHARS = 600
 REASON_PHRASES = 3
 

@@ -254,7 +254,7 @@ class OnRequest(unittest.TestCase):
         self.assertTrue(text.startswith(old))
         last = json.loads(text.splitlines()[-1])
         self.assertEqual(last["by"], "owner")
-        self.assertLessEqual(len(last["reason"]), 200)
+        self.assertLessEqual(len(last["reason"]), 244)
 
 
 class AfterTurn(unittest.TestCase):
