@@ -36,12 +36,15 @@ import sqlite3
 import sys
 import threading
 import time
+import unicodedata
 from datetime import datetime as _datetime, timedelta as _timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import sqlite_tune
 from config import STATE_DIR
+from tool_finder import fold
 
 # The channel registry (server/channels) decides which channels the store accepts: a new
 # channel is a new module there. Importing it is cheap (no httpx, no MCP at import time).
@@ -148,6 +151,7 @@ def _conn():
                 fresh.execute(f'PRAGMA {pragma}')
             sqlite_tune.normal_if_wal(fresh)  # no fsync per commit, see sqlite_tune.py
             fresh.execute('PRAGMA busy_timeout=5000')
+            fresh.create_function('reads_as', -1, _reads_as, deterministic=True)
             fresh.executescript(_SCHEMA)
             _nang_cap(fresh)
             fresh.commit()
@@ -1598,6 +1602,61 @@ def _equals(column: str, value, where: list, params: list) -> None:
     params.append(value)
 
 
+# ---- searching names the way people type them ----
+# Letters that carry Vietnamese marks; every other letter is only ever typed one way.
+_MARKED_LETTERS = 'aeiouyd'
+_MAX_NEEDLE = 200  # characters compared; SQLite refuses very long patterns
+
+
+@lru_cache(maxsize=1)
+def _spellings() -> dict:
+    """Base letter -> all its spellings in lower case: 'd' -> 'dđ', 'a' -> 'aàáả...'."""
+    ways = dict.fromkeys(_MARKED_LETTERS, '')
+    for code in (*range(0x61, 0x7B), *range(0xDF, 0x250), *range(0x1EA0, 0x1EFA)):
+        base = fold(chr(code))
+        if base in ways and chr(code).islower():
+            ways[base] += chr(code)
+    return ways
+
+
+@lru_cache(maxsize=32)
+def _typed_pattern(typed: str) -> re.Pattern:
+    letters = (_spellings().get(fold(letter)) for letter in typed)
+    parts = (f'[{ways}]' if ways else re.escape(one) for ways, one in zip(letters, typed))
+    return re.compile(''.join(parts), re.IGNORECASE)
+
+
+def _reads_as(typed: str, *texts) -> bool:
+    """SQL function: whether one of the texts holds `typed`, marks and case ignored."""
+    find = _typed_pattern(typed).search
+    return any(text and find(text) for text in texts)
+
+
+def _name_search(columns, text: str) -> tuple:
+    """An SQL test and its values finding `text` in any of `columns`, marks and case ignored;
+    signs such as % and _ stand for themselves.
+
+    SQLite alone ignores case only for plain letters and knows nothing of marks. LIKE still goes
+    first, with "any one character" where a letter may carry a mark: it drops nearly every row at
+    full speed, and only what is left goes through `_reads_as`."""
+    typed = unicodedata.normalize('NFC', text)[:_MAX_NEEDLE]
+    loose = [not one.isascii() or fold(one) in _spellings() for one in typed]
+    rough = ''.join(
+        '_' if any_one else f'\\{one}' if one in '%_\\' else one
+        for one, any_one in zip(typed, loose)
+    )
+    test = '(' + ' OR '.join(f"{column} LIKE ? ESCAPE '\\'" for column in columns) + ')'
+    values = [f'%{rough}%'] * len(columns)
+    if any(loose):
+        test += f' AND reads_as(?, {", ".join(columns)})'
+        values.append(typed)
+    if typed != text[:_MAX_NEEDLE]:
+        # Typed with separate marks (macOS): text stored the same way is still found.
+        test = f'({test})' + ''.join(f' OR instr({column}, ?)' for column in columns)
+        values += [text] * len(columns)
+    return f'({test})', values
+
+
 def danh_sach(
     channel: str = '',
     bot_id: str = '',
@@ -1626,7 +1685,7 @@ def danh_sach(
 ) -> list[dict]:
     """Conversations, PINNED first and then NEWEST first, with customer and channel names.
 
-    `q` searches customer name, title, chat id and last message (LIKE, case-insensitive).
+    `q` searches customer name, title, chat id and last message, marks and case ignored.
     Unknown `status` (unread | need_reply | human) or `chat_type` (group | private) values are
     IGNORED, so a stale value saved in a browser never empties the inbox. `bot_id='-'`: only
     chats without a bot.
@@ -1677,10 +1736,11 @@ def danh_sach(
         where.append(hidden_filter)
     if q:
         needle = str(q).strip()
-        pattern = f'%{needle}%'
-        tests = ['k.name', 'c.title', 'c.external_chat_id', 'c.last_message']
-        params.extend([pattern] * len(tests))
-        tests = [f'{column} LIKE ?' for column in tests]
+        named, values = _name_search(
+            ('k.name', 'c.title', 'c.external_chat_id', 'c.last_message'), needle
+        )
+        tests = [named]
+        params.extend(values)
         # A typed phone number matches the stored customer number as 0912... or 84912..., and
         # the chat id of channels that use the number itself (WhatsApp keeps 84912...). Spaced
         # input ("0912 345 678") matches too.
