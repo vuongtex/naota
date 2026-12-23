@@ -111,11 +111,19 @@ def check_tool(tool_name: str, tool_input) -> str:
 _ENV_SAMPLES = frozenset({'example', 'sample', 'template', 'dist', 'defaults'})
 
 
+# `.env` or `.envrc` with something after it that is no letter or digit: .env~, .env-prod, .env_backup, ".env (1)".
+_ENV_NAME = re.compile(r'\.env(?:rc)?(?![a-z0-9])')
+# The same files without the dot, as some panels and hosts name them.
+_ENV_NO_DOT = re.compile(r'env\.(?:local|prod|production|dev|development|stag|staging|test|backup|bak|old)')
+
+
 def is_env_file(path) -> bool:
-    """A `.env` file with real values in it (`.env`, `.env.local`, `prod.env`), not a sample."""
+    """A `.env` file with real values in it (`.env`, `.env.local`, `.env-prod`, `.envrc`, `prod.env`), not a
+    sample."""
     name = str(path).replace('\\', '/').rsplit('/', 1)[-1].lower()
-    parts = name.split('.')
-    return 'env' in parts[1:] and parts[-1] not in _ENV_SAMPLES
+    if re.split(r'[._-]', name)[-1] in _ENV_SAMPLES:
+        return False
+    return bool(_ENV_NAME.search(name) or _ENV_NO_DOT.fullmatch(name))
 
 
 def holds_secrets(path) -> bool:

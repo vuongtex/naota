@@ -45,6 +45,21 @@ check('a folder search prints no key', KEY not in answer)
 check('ordinary files are still found', 'shop/app.py:1:' in answer and 'environment.md:1:' in answer)
 check('the sample env file is still found', '.env.example:1:' in answer)
 check('the files left out are named', 'shop/.env' in answer and 'prod.env' in answer)
+
+ALIKE = ('.envrc', '.env~', '.env-prod', '.env_backup', '.ENV.old', 'env.local', '.env (bản 2).txt')
+for name in ALIKE:
+    (brain / 'giong').mkdir(exist_ok=True)
+    (brain / 'giong' / name).write_text(f'API_KEY={KEY}\n', encoding='utf-8')
+(brain / 'giong' / '.env-sample').write_text('API_KEY=your-key\n', encoding='utf-8')
+(brain / 'giong' / 'env-test-notes.md').write_text('API_KEY is a name\n', encoding='utf-8')
+import secret_guard  # noqa: E402
+
+found = call('naota_search_files', pattern='API_KEY', path='giong')
+check('files named close to .env print no key', KEY not in found)
+check('samples and notes with env in the name are still found', '.env-sample:1:' in found and 'env-test-notes.md:1:' in found)
+check('names close to .env count as env files', all(secret_guard.is_env_file(name) for name in ALIKE))
+ordinary = ('.env.example', '.env-sample', 'environment.md', 'env.py', 'envelope.md', '.environment', 'my.envoy.yaml')
+check('ordinary names do not', not any(secret_guard.is_env_file(name) for name in ordinary))
 check('a search in the env file prints no key', KEY not in call('naota_search_files', pattern='KEY', path='shop/.env'))
 check('env files are still found by name', 'shop/.env' in call('naota_search_files', pattern='*.env', target='files'))
 check('a clean search carries no note', 'bí mật' not in call('naota_search_files', pattern='read_env', path='shop/app.py'))
