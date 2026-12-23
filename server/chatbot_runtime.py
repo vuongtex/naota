@@ -3801,18 +3801,18 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             return end_silent(_quiet(reaction=reaction), said, bo_qua='bot_reacted_only')
 
         # Wait the random reply time before the stale check, so a customer who writes again meanwhile gets one
-        # answer to everything, and a person who takes the chat meanwhile is not talked over.
-        if (
-            reply_delay
-            and not failure
-            and reply.strip()
-            and await _pace_reply(cfg, channel, account, chat_id, turn_clock)
-            and _person_took_over(cfg, meta, channel, account, chat_id, since=turn_started)
+        # answer to everything. Then look once more whether a person took the chat, also when there was
+        # nothing left to wait: composing may well have taken longer than the wait itself.
+        about_to_send = reply_delay and not failure and bool(reply.strip())
+        if about_to_send:
+            await _pace_reply(cfg, channel, account, chat_id, turn_clock)
+        if about_to_send and _person_took_over(
+            cfg, meta, channel, account, chat_id, since=turn_started
         ):
             _rp_retract(decision, 'taken_over')
             dropped = localefmt.chu(
-                '(bỏ câu trả lời: người trực nhận cuộc chat trong lúc bot chờ gửi)',
-                '(reply dropped: a person took the chat while the bot waited to send)',
+                '(bỏ câu trả lời: người trực nhận cuộc chat trước khi bot kịp gửi)',
+                '(reply dropped: a person took the chat before the bot could send)',
             )
             log(dropped, bo_qua='taken_over_while_waiting')
             keep_turn_sends(cfg, meta, turn_sends)

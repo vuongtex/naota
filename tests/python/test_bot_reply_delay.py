@@ -155,7 +155,12 @@ NORMAL_REPLY = 'Dạ shop còn hàng ạ.'
 engine_reply = {'text': NORMAL_REPLY}
 
 
+while_composing = []  # what happens while the engine is still writing
+
+
 async def fake_engine(text, meta, progress, *, channel='', bot=None, **kw):
+    for act in while_composing:
+        act()
     return {'text': engine_reply['text'], 'files': []}
 
 
@@ -276,6 +281,19 @@ check(
     last_entry,
 )
 conversations.dat_che_do(conv_id, 'ai')
+
+# Composing can take longer than the wait, or there is no wait at all: the check still runs.
+set_range(lan_id, '0-0')
+while_composing.append(lambda: conversations.dat_che_do(conv_id, 'human'))
+result = send(paced_answer, 'Có màu xanh không em?', message_id='m7')
+while_composing.clear()
+check(
+    'Take over while the bot is still writing: nothing is sent either',
+    field(result, 'im_lang') and not field(result, 'text') and waits_seen == [],
+    (result, waits_seen),
+)
+conversations.dat_che_do(conv_id, 'ai')
+set_range(lan_id, '3-10')
 
 # On personal Zalo the bot talks through the owner's own account. When the owner types a reply in
 # the Zalo app, the channel records it in `zalo_personal_channel._TAY` (not as a staff takeover),
