@@ -52,7 +52,7 @@ _NO_REAL_SERVICES = {
     'NAOTA_NO_REAL_TEAM_ENGINE': '1',
     # Starting the real server must not fetch a browser.
     'NAOTA_SKIP_BROWSER': '1',
-    # server/stt_models.py must not ask Groq, OpenAI or Google for their model lists.
+    # server/stt_upgrade.py must not ask Groq, OpenAI or Google for their model lists.
     'NAOTA_NO_STT_MODEL_DISCOVERY': '1',
     # Live bots wait a few random seconds before answering (chatbot_runtime._reply_sleep). Tests
     # look for the answer immediately; test_bot_reply_delay is the one that checks the wait.

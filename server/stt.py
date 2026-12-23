@@ -18,7 +18,8 @@ import re, sys  # noqa: E401
 
 import httpx
 
-import stt_models
+import stt_upgrade
+import stt_upgrade_wiring
 
 # ---- Whisper's invented "subscribe to my channel" lines ----------------------------------
 # Whisper learnt mostly from YouTube subtitles, so silence, background noise or a short unclear
@@ -232,10 +233,10 @@ STT_MAC_DINH = 'vi'
 # The FULL model, not turbo: on Vietnamese mixed with English, turbo wrote "GitHub Actions" as
 # "Youtube Action" and "build agent" as "bill A-Ren" while the full one got both right, at about
 # the same latency on Groq (~0.7 s a sentence) and still cheap. `voice.stt_model` overrides it.
-# This is only the starting point: stt_models asks Groq for its models once a day and moves to a
+# This is only the starting point: stt_upgrade asks Groq for its models once a day and moves to a
 # newer full-size Whisper on its own, falling back here until the list arrives or when a newer
 # model is refused.
-STT_MODEL_MAC_DINH = stt_models.DEFAULTS['groq']
+STT_MODEL_MAC_DINH = stt_upgrade.DEFAULT_MODELS['groq']
 MAX_STT_MB = 24  # Groq stops at 25MB; leave room for the multipart wrapping
 STT_TIMEOUT = 120.0  # a voice message of a few minutes must still fit, VPS links can be slow
 
@@ -344,14 +345,14 @@ async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords='
       "en"  an explicit hint.
     """
 
-    # An empty `model` means the newest full-size Whisper Groq lists (stt_models), or the
+    # An empty `model` means the newest full-size Whisper Groq lists (stt_upgrade), or the
     # default until that is known.
     def attempt(model_id):
         return _api_transcribe(
             GROQ_STT_URL, 'groq', data, ten_file, api_key, model_id, ngon_ngu, hotwords
         )
 
-    return await stt_models.hear_with('groq', api_key, model, attempt)
+    return await stt_upgrade_wiring.hear('groq', api_key, model, attempt)
 
 
 # OpenAI's ear. gpt-4o-transcribe is a language model that listens, so a Vietnamese sentence
@@ -359,8 +360,8 @@ async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords='
 # spelling the English in Vietnamese sounds as Whisper does. Same request shape as Groq
 # (OpenAI-compatible), same `prompt` hint.
 OPENAI_STT_URL = 'https://api.openai.com/v1/audio/transcriptions'
-# Starting point only; stt_models follows OpenAI's newest transcribe model.
-OPENAI_STT_MODEL = stt_models.DEFAULTS['openai']
+# Starting point only; stt_upgrade follows OpenAI's newest transcribe model.
+OPENAI_STT_MODEL = stt_upgrade.DEFAULT_MODELS['openai']
 
 
 async def openai_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
@@ -371,7 +372,7 @@ async def openai_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords
             OPENAI_STT_URL, 'openai', data, ten_file, api_key, model_id, ngon_ngu, hotwords
         )
 
-    return await stt_models.hear_with('openai', api_key, model, attempt)
+    return await stt_upgrade_wiring.hear('openai', api_key, model, attempt)
 
 
 # Groq and OpenAI pick the decoder from the FILE NAME and refuse names they do not know. Zalo
@@ -612,8 +613,8 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=Non
 # owner installed from the Tools page (`local_stt`); a missing or failing ear hands over to
 # the next one.
 GEMINI_STT_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
-# Starting point; stt_models follows Google's newest stable flash model.
-GEMINI_STT_MODEL = stt_models.DEFAULTS['gemini']
+# Starting point; stt_upgrade follows Google's newest stable flash model.
+GEMINI_STT_MODEL = stt_upgrade.DEFAULT_MODELS['gemini']
 # Inline audio travels inside a request capped at 20MB.
 GEMINI_MAX_MB = 18
 _GEMINI_MIME = {
@@ -679,18 +680,18 @@ async def gemini_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords
     """Same contract as `groq_nghe` with a Gemini API key: the model is asked to write down what
     is said.
 
-    An empty `model` means Google's newest stable flash (stt_models), or the default until that
+    An empty `model` means Google's newest stable flash (stt_upgrade), or the default until that
     is known."""
 
     def attempt(model_id):
         return _gemini_once(data, ten_file, api_key, model_id, ngon_ngu, hotwords)
 
-    return await stt_models.hear_with('gemini', api_key, model, attempt)
+    return await stt_upgrade_wiring.hear('gemini', api_key, model, attempt)
 
 
 async def transcribe_with(vendor, data, ten_file, api_key, model, ngon_ngu=None):
-    """Exactly one call to one vendor with exactly `model`: no discovery, no retry. stt_gate uses
-    it to score two models."""
+    """Exactly one call to one vendor with exactly `model`: no discovery, no retry.
+    stt_upgrade scores two models with it."""
     if vendor == 'gemini':
         return await _gemini_once(data, ten_file, api_key, model, ngon_ngu, '')
     endpoints = {'groq': GROQ_STT_URL, 'openai': OPENAI_STT_URL}

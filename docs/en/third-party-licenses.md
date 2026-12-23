@@ -136,7 +136,7 @@ Read from the metadata of the 67 packages of a fresh install on 2026-12-22 (Pyth
 
 ## 5. Packages that need care, and what NAOTA does
 
-- **edge-tts (LGPL-3.0).** NAOTA uses it through `import` as a separate pip package and neither copies nor changes its code (`server/routes/voice.py`, `server/stt_gate.py`, `server/voice_note.py`). Under the LGPL that is allowed in closed software, on four conditions NAOTA keeps:
+- **edge-tts (LGPL-3.0).** NAOTA uses it through `import` as a separate pip package and neither copies nor changes its code (`server/routes/voice.py`, `server/stt_upgrade.py`, `server/voice_note.py`). Under the LGPL that is allowed in closed software, on four conditions NAOTA keeps:
   1. The licence comes along: the LGPL-3.0 and GPL-3.0 files sit in `site-packages/edge_tts-*.dist-info/licenses/`, plus this page.
   2. The library stays separate and anyone can swap it for another version (`pip install edge-tts==...`).
   3. Source: the matching release on PyPI (https://pypi.org/project/edge-tts/) and https://github.com/rany2/edge-tts.

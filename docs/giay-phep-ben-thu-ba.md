@@ -136,7 +136,7 @@ Cách Kho làm việc này: tệp kê khai của gói có hai mục `license_ter
 
 ## 5. Những gói cần lưu ý, và NAOTA làm gì
 
-- **edge-tts (LGPL-3.0).** NAOTA gọi nó bằng `import` như một gói pip riêng, không chép, không sửa mã của nó (`server/routes/voice.py`, `server/stt_gate.py`, `server/voice_note.py`). Với LGPL như vậy là được dùng trong phần mềm đóng, với bốn điều kiện NAOTA đã giữ:
+- **edge-tts (LGPL-3.0).** NAOTA gọi nó bằng `import` như một gói pip riêng, không chép, không sửa mã của nó (`server/routes/voice.py`, `server/stt_upgrade.py`, `server/voice_note.py`). Với LGPL như vậy là được dùng trong phần mềm đóng, với bốn điều kiện NAOTA đã giữ:
   1. Kèm giấy phép: tệp LGPL-3.0 và GPL-3.0 nằm sẵn trong `site-packages/edge_tts-*.dist-info/licenses/`, cộng trang này.
   2. Thư viện đứng riêng, ai cũng thay được bằng bản khác (`pip install edge-tts==...`).
   3. Mã nguồn: bản đúng số trên PyPI (https://pypi.org/project/edge-tts/) và https://github.com/rany2/edge-tts.

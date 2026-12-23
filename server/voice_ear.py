@@ -42,7 +42,7 @@ EARS = {
     'groq': {'label': 'Groq Whisper', 'kind': 'upload', 'key_field': 'groq_api_key'},
     # Without this entry a machine holding an OpenAI key but no Groq key had no ear, and mixed
     # sentences kept Chrome's version ("Claude Code" came out "lót code"). OpenAI's latest transcribe
-    # model (picked in stt_models) keeps both languages, hence a label with no version in it.
+    # model (picked in stt_upgrade) keeps both languages, hence a label with no version in it.
     'openai': {'label': 'OpenAI transcribe', 'kind': 'upload', 'key_field': 'openai_api_key'},
     # A Gemini key can hear the dashboard mic as well (voice messages used it already through
     # stt.listen_any): a Gemini brain dictates with its own model, and a phone with only that key
