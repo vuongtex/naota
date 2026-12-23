@@ -31,6 +31,7 @@ from typing import NamedTuple
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.responses import Response, StreamingResponse
 
+import call_route_wiring
 import channel_context
 import claude_cli
 import codex_realtime
@@ -47,7 +48,6 @@ import plan_accounts
 import stt
 import transcript_fix
 import voice_brain
-import voice_call
 import voice_ear
 import voice_live
 import voice_persona
@@ -397,7 +397,7 @@ async def chat_suggest(req: Request):
 def voice_call_route():
     """Which engine the mic button opens (ChatGPT Live, a Live API, or Basic). Cheap, no network:
     the dashboard asks each time it loads the voice settings."""
-    return {'ok': True, **voice_call.select_call_engine(cfgmod.read_settings())}
+    return {'ok': True, **call_route_wiring.current(cfgmod.read_settings())}
 
 
 @app.get("/voice/ear")
@@ -678,7 +678,7 @@ async def voice_options(brains: int = 1):
         'chatgpt_voice': (voice_cfg.get('chatgpt_voice')
                           or voice_live.PROVIDERS['chatgpt']['default_voice']),
         'voice_brains_active': voice_brain.active_count(),
-        'call': voice_call.select_call_engine(cfg),
+        'call': call_route_wiring.current(cfg),
         # The voice brain of the Basic path ('' means the main brain).
         'voice_brain': {'id': basic, 'label': basic_label},
         # "Fast reply brain" under Advanced: only installed tools and saved keys are checked.
@@ -1064,16 +1064,17 @@ async def voice_live_ws(
         await send(frame)
         await close_socket()
 
-    # The selected call path (voice_call) decides the provider, not the old live_provider key.
+    # The selected call path (call_route) decides the provider, not the old live_provider key.
     chosen = cfgmod.read_settings()
-    if voice_call.select_call_engine(chosen).get('engine') == 'basic':
+    path = call_route_wiring.current(chosen)
+    if path['engine'] == 'basic':
         # An older page opened Live although no Live path works now (every ChatGPT account out
         # of quota and no Live key, say): point it to the Basic path.
         to_basic = localefmt.chu(
             'Đường gọi Live chưa dùng được lúc này, cuộc gọi chuyển sang đường Cơ bản.',
             'No Live path is available right now, the call switches to the Basic path.')
         return await refuse({'type': 'error', "code": "use_basic", 'message': to_basic})
-    cfg = voice_call.live_settings(chosen)
+    cfg = call_route_wiring.live_settings(chosen, path)
     # A partner's own ChatGPT Live voice for this call; if that fails the shared voice stays.
     try:
         cfg = _voice_partner_settings(cfg, session_id, brain)

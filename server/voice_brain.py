@@ -1433,7 +1433,7 @@ def config_from_settings(cfg: dict) -> dict:
     keys = (cfg or {}).get('model') or {}
     provider = str(voice.get('brain_provider') or '').strip().lower()
     mode = str(voice.get('mode') or 'standard')
-    # An old mode=live: Live is now its own call path (voice_call) and never comes here. Speech
+    # An old mode=live: Live is now its own call path (call_route) and never comes here. Speech
     # only arrives here when a call runs the Basic path, which still gets the fast lane.
     if mode == 'live':
         mode = 'fast'

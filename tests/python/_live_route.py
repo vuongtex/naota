@@ -275,7 +275,7 @@ def _route_namespace(call, socket_class, provider, store, folder, overrides, bg_
         read_settings=lambda: {'voice': {'live_provider': 'chatgpt'}},
     )
     fake_call_engine = types.SimpleNamespace(
-        live_settings=lambda c: c, select_call_engine=lambda c: {'engine': 'live'}
+        live_settings=lambda c, path: c, current=lambda c: {'engine': 'live'}
     )
     return {
         'asyncio': asyncio,
@@ -295,7 +295,7 @@ def _route_namespace(call, socket_class, provider, store, folder, overrides, bg_
         'get_store': lambda: store,
         '_brain_key': lambda b: b,
         '_voice_persona': lambda session_id, b: None,
-        'voice_call': fake_call_engine,
+        'call_route_wiring': fake_call_engine,
         '_voice_after_call': call.posted_after_call,
         # Handoffs still running at hang-up are kept; they post their answer to chat later.
         '_keep_voice_job': lambda s, task: call.kept.append(task),

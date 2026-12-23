@@ -1,6 +1,6 @@
 """Joins "hear this voice" (`voice_sample`, which knows nothing of the app) to the app.
 
-It says which settings mean ChatGPT Live, asks `voice_call` whether that path can run, and gives
+It says which settings mean ChatGPT Live, asks `call_route_wiring` whether that path can run, and gives
 the app's ChatGPT Live provider the shape the sample session works with.
 """
 
@@ -10,8 +10,8 @@ import asyncio
 import contextlib
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
+import call_route_wiring
 import localefmt
-import voice_call
 import voice_live
 import voice_sample
 
@@ -77,7 +77,7 @@ def make_line(settings: dict, instructions: str) -> LiveLine:
 
 def route_for(settings: dict) -> dict:
     """Can ChatGPT Live run under these settings? The one place that asks the call path chooser."""
-    route = voice_call.select_call_engine(settings)
+    route = call_route_wiring.current(settings)
     return {'engine': route['engine'], 'detail': route['detail']}
 
 

@@ -18,7 +18,7 @@ import contextlib, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-brain-auto-'))
 
-import codex_realtime, main, voice_brain as vb, voice_call  # noqa: E402
+import call_route_wiring, codex_realtime, main, voice_brain as vb  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -113,7 +113,7 @@ check(
 codex_realtime.realtime_available = lambda cfg: (False, 'no_cli')
 fast_call = {'model': {}, 'voice': {'mode': 'fast'}}
 only_ready('antigravity')
-engine = voice_call.select_call_engine(fast_call)
+engine = call_route_wiring.current(fast_call)
 check(
     'Basic with an auto brain runs fast',
     engine['engine'] == 'basic'
@@ -121,9 +121,9 @@ check(
     and engine['basic_mode'] == 'fast',
 )
 only_ready()
-engine = voice_call.select_call_engine(fast_call)
+engine = call_route_wiring.current(fast_call)
 check('Basic with no brain ready runs standard', engine['voice_mode'] == 'standard')
-engine = voice_call.select_call_engine(
+engine = call_route_wiring.current(
     {'model': {}, 'voice': {'mode': 'standard', 'brain_provider': 'codex'}}
 )
 check('a saved Standard mode stays Standard', engine['voice_mode'] == 'standard')

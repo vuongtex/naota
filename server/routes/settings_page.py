@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 import adv_keys
 import aux_engine
 import avatar_upload
+import call_route
 import claude_auth
 import claude_update
 import codex_update
@@ -39,7 +40,6 @@ import nghe_sua
 import owner_channels
 import plan_accounts
 import voice_brain
-import voice_call
 import voice_ear
 import voice_live
 from notice_desk.phone import MAX_BUDGET
@@ -748,7 +748,7 @@ def _save_voice_settings(cfg, patch):
         "stt_provider": voice_brain.STT_PROVIDERS,
         "ear": voice_ear.CHOICES,  # the listener that replaced stt_provider: auto|groq|openai|off
         "chatgpt_voice": voice_live.CHATGPT_VOICES,  # realtime v3: nine voices, juniper first
-        "call_engine": voice_call.ENGINES,  # where the mic button goes: auto|chatgpt|api|basic
+        "call_engine": call_route.CALL_ENGINES,  # where the mic button goes: auto|chatgpt|api|basic
         "live_provider": voice_live.PROVIDERS,
         "live_turn": voice_live.TURN_PRESETS,  # how fast Live answers over an API key
     }

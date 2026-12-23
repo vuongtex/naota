@@ -172,8 +172,8 @@ class ChatGPTLiveRouteTests(unittest.IsolatedAsyncioTestCase):
                     _voice_ask_naota=fake_ask,
                     get_store=lambda: store,
                     _brain_key=lambda b: b,
-                    voice_call=types.SimpleNamespace(
-                        live_settings=lambda c: c, select_call_engine=lambda c: {'engine': 'live'}
+                    call_route_wiring=types.SimpleNamespace(
+                        live_settings=lambda c, path: c, current=lambda c: {'engine': 'live'}
                     ),
                 )
             )

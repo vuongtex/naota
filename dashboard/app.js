@@ -922,7 +922,7 @@ async function loadVoiceSettings() {
 		// Ear: the server picks it (voice_ear.select_ear) from settings, keys and the
 		// main brain, so the browser stops guessing from stt_provider. If /voice/ear
 		// fails, treat it as no ear and send the browser's own text as before. Route:
-		// the server chooses ChatGPT Live / Live API / Basic (voice_call.py), so the mic
+		// the server chooses ChatGPT Live / Live API / Basic (call_route.py), so the mic
 		// button's mode is no longer read straight from voice.mode. If /voice/call
 		// fails, keep the previous key.
 		const [str, earInfo, callInfo] = await Promise.all([

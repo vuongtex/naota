@@ -31,7 +31,7 @@ os.environ.pop('CODEX_HOME', None)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import codex_realtime, limit_glue, routing_book, plan_accounts, voice_call, voice_live  # noqa: E402
+import codex_realtime, limit_glue, routing_book, plan_accounts, call_route_wiring, voice_live  # noqa: E402
 
 failed = []
 
@@ -161,11 +161,11 @@ def check_rotation():
     routing_book.wake(PROVIDER, plan_accounts.MAIN)
     check(
         'ChatGPT available: the call goes through ChatGPT Live',
-        voice_call.select_call_engine(single)['engine'] == 'chatgpt',
+        call_route_wiring.current(single)['engine'] == 'chatgpt',
     )
 
     rest_for_an_hour(plan_accounts.MAIN)
-    picked = voice_call.select_call_engine(single)
+    picked = call_route_wiring.current(single)
     check(
         'a single account out of quota: ChatGPT Live is dropped, detail quota',
         picked['engine'] == 'basic' and picked['detail'] == 'quota',
@@ -175,7 +175,7 @@ def check_rotation():
         'model': {'openai_oauth': {'refresh_token': 'r'}, 'gemini_api_key': 'g'},
         'voice': {},
     }
-    picked = voice_call.select_call_engine(with_gemini)
+    picked = call_route_wiring.current(with_gemini)
     check(
         'a single account out of quota plus a Gemini key: Live runs on the key',
         picked['engine'] == 'api' and picked['live_provider'] == 'gemini',
@@ -191,7 +191,7 @@ def check_rotation():
     folder = plan_accounts.home(PROVIDER, 'acc2')
     login = json.dumps({'tokens': {'refresh_token': 'r2'}})
     (folder / 'auth.json').write_text(login, encoding='utf-8')
-    picked = voice_call.select_call_engine(two_accounts)
+    picked = call_route_wiring.current(two_accounts)
     check(
         'account 1 out but account 2 ready: the call stays on ChatGPT Live',
         picked['engine'] == 'chatgpt',
@@ -210,7 +210,7 @@ def check_rotation():
         provider.account == 'acc2' and provider.codex_home == str(folder),
     )
     rest_for_an_hour('acc2')
-    picked = voice_call.select_call_engine(two_accounts)
+    picked = call_route_wiring.current(two_accounts)
     check(
         'both accounts out: ChatGPT Live is not used',
         picked['engine'] != 'chatgpt' and picked['detail'] == 'quota',

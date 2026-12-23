@@ -112,8 +112,8 @@ def stand_in_globals(provider, store):
     """What voice_live_ws looks up in main.py's globals, each one replaced by a tiny fake."""
     settings = types.SimpleNamespace(gate_active=lambda: False, read_settings=lambda: {})
     call_engine = types.SimpleNamespace(
-        live_settings=lambda config: config,
-        select_call_engine=lambda config: {'engine': 'live'},
+        live_settings=lambda config, path: config,
+        current=lambda config: {'engine': 'live'},
     )
     return {
         'asyncio': asyncio,
@@ -122,7 +122,7 @@ def stand_in_globals(provider, store):
         'Query': lambda default: default,
         'cfgmod': settings,
         'voice_live': types.SimpleNamespace(make_provider=lambda *args, **kwargs: provider),
-        'voice_call': call_engine,
+        'call_route_wiring': call_engine,
         'get_store': lambda: store,
         '_brain_key': lambda brain: brain,
     }

@@ -92,7 +92,7 @@ class SampleTests(unittest.TestCase):
             mock.patch.object(voice_routes.cfgmod, 'read_settings', side_effect=lambda: self.saved),
             mock.patch.object(voice_routes.openai_oauth, 'write_codex_auth'),
             mock.patch.object(voice_routes, '_note_pin_limit', rest),
-            mock.patch.object(wiring.voice_call, 'select_call_engine', select),
+            mock.patch.object(wiring.call_route_wiring, 'current', select),
             mock.patch.object(wiring.voice_live, 'make_provider', provider),
         ]
         for patch in patches:
