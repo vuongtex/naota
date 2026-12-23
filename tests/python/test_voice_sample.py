@@ -1,161 +1,246 @@
-"""Hear a ChatGPT Live voice on demand (voice_sample.py). A fake Codex app-server, no network.
+"""Tests for voice_sample, through run_voice_sample only. Run: python test_voice_sample.py"""
+import asyncio
+import contextlib
+import copy
+import types
 
-    python tests/run.py voice_sample
+import _paths  # noqa: F401  (puts server/ on sys.path)
+import voice_sample as vs
 
-Pinned: the session uses the picked voice and nothing private (no memory, no history), the sentence is
-only sent once the page can hear, every session is closed, only one runs at a time, there is a time
-limit, and each reason it cannot run reaches the page as a code.
-"""
-
-from _paths import ROOT, SERVER  # noqa: F401
-import asyncio, json, os, tempfile, unittest
-from unittest import mock
-
-os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-voicesample-'))
-
-import voice_live, voice_sample  # noqa: E402
-
-CFG = {'voice': {'chatgpt_voice': 'juniper', 'call_engine': 'basic'}, 'model': {}}
-READY = {'engine': 'chatgpt', 'detail': ''}
+SETTINGS = {"voice_route": "another_route", "voice_provider": "other", "voice": "old", "deep": {"keep": [1]}}
+VOICES = ("alloy", "ash", "ballad", "coral", "cove", "echo", "sage", "shimmer", "verse")  # stand-in list of nine
+LISTEN = (1, {"type": "listening"})
+ANSWER, SPOKEN = {"type": "answer", "sdp": "answer-sdp"}, {"type": "spoken"}
 
 
-class FakeCodex:
-    """Answers the handshake and speaks a line pushed to it, unless told to misbehave."""
+class Loop(asyncio.SelectorEventLoop):
+    now = 0.0  # virtual clock: when nothing is ready, jump to the next timer instead of sleeping
 
-    def __init__(self, silent=False, start_error=''):
-        self.calls, self.queue, self.gone = [], None, False
-        self.silent, self.start_error = silent, start_error
+    def time(self):
+        return self.now
 
-    async def request(self, method, params=None, timeout=30.0):
-        self.calls.append((method, params or {}))
-        if method == 'thread/start':
-            return {'thread': {'id': 't1'}}
-        if method == 'thread/realtime/start':
-            if self.start_error:
-                self.push('thread/realtime/error', message=self.start_error)
-            else:
-                self.push('thread/realtime/sdp', sdp='v=0 answer')
-        if method == 'thread/realtime/appendSpeech' and not self.silent:
-            self.push('thread/realtime/transcript/delta', role='assistant', delta=params['text'])
-            self.push('thread/realtime/transcript/done', role='assistant', text=params['text'])
-        return {}
-
-    def push(self, method, **params):
-        self.queue.put_nowait({'method': method, 'params': params})
-
-    def subscribe(self, _thread):
-        self.queue = asyncio.Queue()
-        return self.queue
-
-    def unsubscribe(self, _thread):
-        self.gone = True
-
-    def sent(self, method):
-        return [params for name, params in self.calls if name == method]
+    def _run_once(self):
+        due = [h._when for h in self._scheduled if not h._cancelled]
+        if not self._ready and due:
+            self.now = max(self.now, min(due))
+        super()._run_once()
 
 
-class SampleTests(unittest.IsolatedAsyncioTestCase):
-    async def play(self, codex, voice='maple', listen=True, leave_after_answer=False, route=READY,
-                   on_quota=None):
-        frames, inbox = [], asyncio.Queue()
-        inbox.put_nowait({'type': 'offer', 'sdp': 'v=0 offer', 'voice': voice})
+class Fake:
+    def __init__(self, settings, instructions, connect=0, pre=(), talk=2, end="done", quota="", close="ok"):
+        self.settings, self.instructions, self.quota_exhausted = settings, instructions, quota
+        self.o = types.SimpleNamespace(connect=connect, pre=pre, talk=talk, end=end, close=close)
+        self.said, self.closed, self.asked = [], 0, asyncio.Event()
 
-        async def send(frame):
-            frames.append(frame)
-            if frame['type'] == 'answer':
-                self.assertEqual(codex.sent('thread/realtime/appendSpeech'), [])
-                if leave_after_answer:
-                    inbox.put_nowait(None)
-                elif listen:
-                    inbox.put_nowait({'type': 'listening'})
-            elif frame['type'] == 'spoken':
-                inbox.put_nowait({'type': 'stop'})
+    async def connect(self):
+        if self.o.connect < 0:
+            raise RuntimeError("cannot reach ChatGPT")
+        await asyncio.sleep(self.o.connect)
 
-        def build(cfg):
-            async def server(*_):
-                return codex
-            return voice_live.ChatGPTLive(
-                voice=cfg['voice']['chatgpt_voice'], system=voice_sample.PROMPT,
-                app_server_getter=server)
+    async def negotiate(self, sdp):
+        return "answer-sdp"
 
-        with mock.patch.object(voice_sample.voice_call, 'select_call_engine', return_value=route):
-            await voice_sample.run(CFG, inbox.get, send, on_quota=on_quota, build=build)
-        self.assertFalse(voice_sample._in_use)
-        return frames
+    async def speak(self, text):
+        self.said.append((asyncio.get_running_loop().time(), text))
+        self.asked.set()
 
-    async def test_reads_one_sentence_in_the_picked_voice(self):
-        codex = FakeCodex()
-        frames = await self.play(codex)
-        self.assertEqual([frame['type'] for frame in frames], ['answer', 'spoken'])
-        started = codex.sent('thread/realtime/start')[0]
-        self.assertEqual(started['voice'], 'maple')
-        self.assertTrue(started['prompt'].startswith(voice_sample.PROMPT))
-        self.assertNotIn(voice_live._MEMORY_HEADER.strip(), started['prompt'])
-        self.assertNotIn('initialItems', started)
-        spoken = codex.sent('thread/realtime/appendSpeech')
-        self.assertEqual([line['text'] for line in spoken], [voice_sample.sentence()])
-        self.assertTrue(codex.sent('thread/realtime/stop') and codex.gone)
-        self.assertEqual(CFG['voice']['call_engine'], 'basic', 'the saved settings are not touched')
+    async def events(self):
+        for event in self.o.pre:
+            yield event
+        if self.o.end == "early":
+            return
+        await self.asked.wait()
+        await asyncio.sleep(self.o.talk)
+        if self.o.end == "drop":
+            return
+        yield {"type": "turn_done"}
+        await asyncio.Event().wait()
 
-    async def test_each_reason_reaches_the_page_and_opens_nothing(self):
-        for why in ('no_login', 'no_cli', 'old_cli', 'quota', 'locked'):
-            codex = FakeCodex()
-            frames = await self.play(codex, route={'engine': 'basic', 'detail': why})
-            self.assertEqual(frames, [{'type': 'error', 'code': why, 'message': ''}])
-            self.assertEqual(codex.calls, [])
-
-    async def test_unknown_voice_is_refused(self):
-        codex = FakeCodex()
-        self.assertEqual((await self.play(codex, voice='../x'))[0]['code'], 'failed')
-        self.assertEqual(codex.calls, [])
-
-    async def test_time_limit_closes_the_session(self):
-        codex = FakeCodex(silent=True)
-        with mock.patch.object(voice_sample, 'LIMIT_S', 0.4):
-            frames = await self.play(codex)
-        self.assertEqual(frames[-1]['code'], 'timeout')
-        self.assertTrue(codex.sent('thread/realtime/stop') and codex.gone)
-
-    async def test_spent_plan_rests_the_account(self):
-        codex, rested = FakeCodex(start_error="You've hit your usage limit. Try again at 8:42 AM"), []
-        frames = await self.play(codex, on_quota=rested.append)
-        self.assertEqual(frames[-1]['code'], 'quota')
-        self.assertEqual(len(rested), 1)
-
-    async def test_page_leaving_ends_it_without_speaking(self):
-        codex = FakeCodex()
-        await self.play(codex, leave_after_answer=True)
-        self.assertEqual(codex.sent('thread/realtime/appendSpeech'), [])
-        self.assertTrue(codex.gone)
-
-    async def test_only_one_at_a_time(self):
-        frames = []
-
-        async def send(frame):
-            frames.append(frame)
-
-        with mock.patch.object(voice_sample, '_in_use', True):
-            await voice_sample.run(CFG, None, send)
-        self.assertEqual(frames[0]['code'], 'busy')
-
-    async def test_route_refuses_a_stranger(self):
-        import routes.voice as voice_routes
-
-        class Socket:
-            cookies, closed, accepted = {}, None, False
-
-            async def accept(self):
-                self.accepted = True
-
-            async def close(self, code=1000):
-                self.closed = code
-
-        socket = Socket()
-        with mock.patch.object(voice_routes.cfgmod, 'gate_active', return_value=True), \
-                mock.patch.object(voice_routes.cfgmod, 'valid_session', return_value=False):
-            await voice_routes.voice_sample_ws(socket)
-        self.assertEqual((socket.closed, socket.accepted), (1008, False))
+    async def close(self):
+        self.closed += 1
+        if self.o.close == "raise":
+            raise RuntimeError("close broke")
+        if self.o.close == "hang":
+            await asyncio.Event().wait()
 
 
-if __name__ == '__main__':
-    unittest.main()
+def offer(voice="cove", sdp="v=0 audio"):
+    return (0, {"type": "offer", "sdp": sdp, "voice": voice})
+
+
+def stop(delay=3):
+    return (delay, {"type": "stop"})
+
+
+async def session(steps, hang=False, route=None, english=False, **connector):
+    out = types.SimpleNamespace(sent=[], made=[], rested=[], asked=[], picks=[])
+    script = iter(steps)
+
+    async def receive():
+        for delay, frame in script:
+            await asyncio.sleep(delay)
+            return frame
+        if hang:
+            await asyncio.Event().wait()
+
+    async def send(frame):
+        out.sent.append(frame)
+
+    await vs.run_voice_sample(
+        settings=SETTINGS, voices=VOICES, receive=receive, send=send, rest_account=out.rested.append,
+        pick=lambda vi, en: out.picks.append((vi, en)) or (en if english else vi),
+        make_connector=lambda *args: out.made.append(Fake(*args, **connector)) or out.made[-1],
+        resolve_route=lambda s: out.asked.append(s) or route or {"engine": "chatgpt", "detail": ""})
+    out.end = asyncio.get_running_loop().time()
+    out.codes = [f["code"] for f in out.sent if f["type"] == "error"]
+    return out
+
+
+def run(coro):
+    with contextlib.closing(Loop()) as loop:
+        return loop.run_until_complete(coro)
+
+
+def usable():
+    return run(session([offer(), LISTEN, stop()])).sent == [ANSWER, SPOKEN]
+
+
+def test_H1_H2_H3_H12_frame_order_and_one_greeting():
+    junk = [(0, {"type": "listening"}), offer(), offer("ash"), (0, {"type": "weird"}), (0, {"type": "stop"}), (0, ["x"])]
+    out = run(session(junk + [LISTEN, stop()]))
+    assert out.sent == [ANSWER, SPOKEN]
+    assert out.made[0].said == [(1, vs.GREETING_VI)]  # once, only after "listening" at t=1
+    assert out.end == 4 and out.made[0].closed == 1  # spoken at 3, page stop at 4, then closed
+
+
+def test_H22_greeting_follows_pick_and_is_short():
+    out = run(session([offer(), LISTEN, stop()], english=True))
+    assert out.made[0].said[0][1] == vs.GREETING_EN and (vs.GREETING_VI, vs.GREETING_EN) in out.picks
+    assert len(vs.GREETING_VI.split()) <= 15 and len(vs.GREETING_EN.split()) <= 15
+
+
+def test_H4_H8_H21_forced_live_route_private_instructions_settings_untouched():
+    before = copy.deepcopy(SETTINGS)
+    out = run(session([offer("sage"), LISTEN, stop()]))
+    made = out.made[0]
+    assert made.settings is out.asked[0] and made.settings is not SETTINGS and SETTINGS == before
+    assert made.settings == dict(before, voice_route="chatgpt_live", voice_provider="chatgpt", voice="sage")
+    assert made.instructions == vs.INSTRUCTIONS and len(vs.INSTRUCTIONS) <= 400  # contract: 400 chars
+    assert out.sent == [ANSWER, SPOKEN] and not out.rested  # nothing else leaves the unit
+
+
+def test_H5_page_closes_mid_sentence_example_4():
+    out = run(session([offer(), LISTEN, (1, None)], talk=20))
+    assert out.sent == [ANSWER] and out.end == 2 and out.made[0].closed == 1  # no wait for the turn
+    assert usable()
+
+
+def test_H6_session_limit_40_seconds_boundary():
+    inside = run(session([offer(), LISTEN, stop(39)], talk=38.9))  # spoken at 39.9
+    assert inside.sent == [ANSWER, SPOKEN] and vs.SESSION_SECONDS == 40 < 45
+    late = run(session([offer(), LISTEN], hang=True, talk=39.1))  # would end at 40.1
+    assert late.sent == [ANSWER, vs.error_frame("timeout")] and late.end == 40 and late.made[0].closed == 1
+    assert run(session([offer()], connect=41, hang=True)).codes == ["timeout"]
+
+
+def test_H7_second_press_is_busy_example_3():
+    async def both():
+        first = asyncio.ensure_future(session([offer(), LISTEN, stop()]))
+        await asyncio.sleep(0.5)
+        second = await session([offer("ash")], hang=True)
+        return await first, second
+    first, second = run(both())
+    assert first.sent == [ANSWER, SPOKEN] and second.sent == [vs.error_frame("busy")] and not second.made
+    assert usable()
+
+
+def test_H9_H20_quota_wins_over_any_surface_error_and_rests_once():
+    for kwargs in ({"pre": [{"type": "error", "message": "boom"}]}, {"connect": -1}, {"end": "drop"}):
+        out = run(session([offer(), LISTEN], hang=True, quota="plan used up", **kwargs))
+        assert out.sent[-1] == {"type": "error", "code": "quota", "message": ""} and out.rested == out.made
+    timed = run(session([offer()], hang=True, quota="plan used up"))  # surface error is a timeout
+    assert timed.codes == ["quota"] and timed.rested == timed.made and timed.end == 40
+    assert not run(session([offer(), LISTEN, stop()], quota="plan used up")).rested  # heard fine: no error
+
+
+def test_H10_one_error_per_failure():
+    out = run(session([offer(), LISTEN], pre=[{"type": "error", "message": "a"}, {"type": "error", "message": "b"}]))
+    assert out.sent == [ANSWER, vs.error_frame("failed", "a")] and out.made[0].closed == 1
+
+
+def test_H13_page_leaves_before_offer_or_before_listening():
+    assert run(session([])).sent == [] and run(session([(0, {"type": "stop"})])).made == []
+    out = run(session([offer()]))
+    assert out.sent == [ANSWER] and out.made[0].said == [] and out.made[0].closed == 1 and usable()
+
+
+def test_H14_H16_route_check_codes_example_2():
+    out = run(session([offer()], hang=True, route={"engine": "", "detail": "no_login"}))
+    assert out.sent == [{"type": "error", "code": "no_login", "message": ""}] and not out.made
+    assert out.asked[0]["voice"] == "cove" and out.asked[0]["voice_provider"] == "chatgpt"
+    for code in ("no_cli", "old_cli", "locked", "quota"):
+        assert run(session([offer()], route={"engine": "x", "detail": code})).codes == [code]
+    assert run(session([offer()], route={"engine": "other", "detail": ""})).sent == [vs.error_frame("failed")]
+    odd = run(session([offer()], route={"engine": "other", "detail": "why not"}))
+    assert odd.sent == [{"type": "error", "code": "failed", "message": "why not"}] and not odd.made
+    assert vs.CODES == ("no_login", "no_cli", "old_cli", "quota", "locked", "busy", "timeout", "failed")
+    for code in vs.CODES:
+        frame = vs.error_frame(code, "extra words")
+        assert set(frame) == {"type", "code", "message"} and frame["message"] == ("extra words" if code == "failed" else "")
+
+
+def test_H15_message_300_chars_no_paths_no_keys():
+    assert vs.MESSAGE_MAX_CHARS == 300 and len(vs.tidy_message("y" * 300)) == 300 and len(vs.tidy_message("y" * 301)) == 300
+    leak = r"denied C:\Users\me\.codex\auth.json and /home/me/key.pem with sk-abc123 0123456789abcdef012345 " + "z " * 300
+    out = run(session([offer(), LISTEN], pre=[{"type": "error", "message": leak}]))
+    message = out.sent[-1]["message"]
+    assert message.startswith("denied [...] and [...] with [...] [...] z") and len(message) == 300
+    assert vs.tidy_message("0123456789abcdef01234") == "0123456789abcdef01234"  # 21 chars: under the 22 threshold
+
+
+def test_H16_voice_and_handshake_checked_before_anything_opens():
+    bad = [offer("not-a-voice"), offer(None), offer(["cove"]), offer(sdp=""), offer(sdp="  \n"), offer(sdp=None),
+           offer(sdp="a" * (vs.SDP_MAX_CHARS + 1))]
+    for step in bad:
+        out = run(session([step], hang=True))
+        assert out.codes == ["failed"] and out.sent[0]["message"] and not out.made and not out.asked
+    assert run(session([offer(sdp="a" * vs.SDP_MAX_CHARS)])).sent == [ANSWER]  # at the ceiling
+    assert run(session([offer(sdp="a" * 20_000)])).sent == [ANSWER]  # contract: 20 000 must pass
+    assert all(run(session([offer(v)])).sent == [ANSWER] for v in VOICES) and len(VOICES) == 9
+
+
+def test_H17_early_turn_done_ignored_errors_and_dropped_stream_fail():
+    out = run(session([offer(), LISTEN, stop()], pre=[{"type": "turn_done"}, {"type": "other"}]))
+    assert out.sent == [ANSWER, SPOKEN] and out.made[0].said[0][0] == 1 and out.end == 4
+    out = run(session([offer(), LISTEN], hang=True, pre=[{"type": "error", "message": "voice refused"}]))
+    assert out.sent == [ANSWER, {"type": "error", "code": "failed", "message": "voice refused"}]
+    for end in ("drop", "early"):
+        out = run(session([offer(), LISTEN], hang=True, end=end))
+        assert out.codes == ["failed"] and out.sent[-1]["message"] and SPOKEN not in out.sent
+
+
+def test_H18_linger_after_spoken():
+    silent = run(session([offer(), LISTEN], hang=True))  # the page itself waits up to 8 s
+    assert vs.LINGER_SECONDS >= 8 and silent.end == 3 + vs.LINGER_SECONDS
+    assert silent.sent == [ANSWER, SPOKEN] and silent.made[0].closed == 1
+    assert run(session([offer(), LISTEN, (3, None)])).end == 4  # page closed after spoken
+    clipped = run(session([offer(), LISTEN], hang=True, talk=34))  # spoken at 35, linger cut by the 40 s limit
+    assert clipped.sent == [ANSWER, SPOKEN] and clipped.end == 40
+
+
+def test_H19_always_closed_and_released():
+    broken = run(session([offer()], connect=-1, close="raise"))
+    assert broken.sent == [vs.error_frame("failed", "cannot reach ChatGPT")] and broken.made[0].closed == 1 and usable()
+    stuck = run(session([offer()], connect=-1, close="hang"))
+    assert stuck.end == vs.CLOSE_SECONDS <= 45 - vs.SESSION_SECONDS and usable()
+    for steps, kwargs in (([offer(), LISTEN, stop()], {"close": "raise"}), ([offer()], {"close": "raise"}),
+                          ([offer(), LISTEN], {"hang": True, "talk": 50, "close": "raise"})):
+        assert run(session(steps, **kwargs)).made[0].closed == 1 and usable()
+
+
+if __name__ == "__main__":
+    tests = sorted((name, fn) for name, fn in globals().items() if name.startswith("test_"))
+    for name, fn in tests:
+        fn()
+        print("ok", name)
+    print(len(tests), "tests passed")

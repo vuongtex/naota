@@ -51,7 +51,7 @@ import voice_call
 import voice_ear
 import voice_live
 import voice_persona
-import voice_sample
+import voice_sample_wiring
 import workflow_chat_glue
 from routes.provider_models import antigravity_models as _agy_models
 
@@ -921,7 +921,10 @@ def _voice_quota_frame(prov) -> dict:
 
 @app.websocket("/ws/voice-sample")
 async def voice_sample_ws(ws: WebSocket):
-    """The Voice card's "hear this voice" for ChatGPT Live; frames are described in voice_sample."""
+    """The Voice card's "hear this voice" for ChatGPT Live.
+
+    The page sends offer {sdp, voice}, listening once it can hear, and stop. The server answers with
+    answer {sdp}, then spoken, or with one error {code, message}."""
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get('naota_session', '')):
         return await ws.close(code=1008)
     await ws.accept()
@@ -943,7 +946,7 @@ async def voice_sample_ws(ws: WebSocket):
     # Codex reads the login from its own file: put the Models page sign-in there, as a call does.
     with contextlib.suppress(Exception):
         await asyncio.to_thread(openai_oauth.write_codex_auth)
-    await voice_sample.run(cfgmod.read_settings(), receive, send, on_quota=_voice_quota_frame)
+    await voice_sample_wiring.run(cfgmod.read_settings(), receive, send, _voice_quota_frame)
     with contextlib.suppress(Exception):
         await ws.close()
 

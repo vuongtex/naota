@@ -12,7 +12,7 @@
 
 	var DB = 'naota-voice-samples',
 		STORE = 'clips',
-		REVISION = 1; // raise it when the sentence on the server changes
+		REVISION = 2; // raise it when the sentence on the server changes
 	var LIMIT_MS = 45000, // the server stops at 40 s; this covers a server that never answers
 		TAIL_MS = 8000,
 		QUIET_MS = 800,

@@ -188,6 +188,11 @@ const codeOf = (promise) =>
   await again.play('cove');
   check('another voice: asks for its own sound', again.log.sockets.length === 1 && again.clips.size === 2);
 
+  // The server reads another sentence now: a sound kept under number 1 is the old one.
+  const before = browser({ server: goodServer, clips: new Map([['1|vi|maple', new ArrayBuffer(8)]]) });
+  await before.play('maple');
+  check('a sound of the earlier sentence is not played', before.log.sockets.length === 1 && before.log.played === 0);
+
   const damaged = browser({ server: goodServer, clips: new Map(first.clips), badClip: true });
   await damaged.play('maple');
   check('a damaged kept sound is asked for again', damaged.log.sockets.length === 1);
