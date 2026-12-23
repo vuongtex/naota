@@ -25,6 +25,8 @@ class Tag {
     this.dataset = new Proxy({}, { get: (_, key) => this.attrs['data-' + String(key)] });
     this.classList = {
       contains: (cls) => this.classes().includes(cls),
+      add: (cls) => { if (!this.classes().includes(cls)) this.classList.toggle(cls); },
+      remove: (cls) => { if (this.classes().includes(cls)) this.classList.toggle(cls); },
       toggle: (cls) => {
         const now = this.classes();
         this.attrs.class = (now.includes(cls) ? now.filter((c) => c !== cls) : now.concat(cls)).join(' ');
@@ -52,13 +54,25 @@ class Tag {
     return chosen ? chosen.attrs.value : '';
   }
   set value(text) { this.typed = String(text); }
-  set innerHTML(markup) {
+  /* A browser reports both for a control it takes off the page. */
+  dropFocus() {
     const held = this.page.activeElement;
-    if (held && held !== this && this.contains(held)) { // a browser reports both for a control it takes off the page
-      if (held.typed !== null) held.send('change');
-      held.send('focusout');
-      this.page.activeElement = null;
-    }
+    if (!held || !this.contains(held)) return;
+    if (held.typed !== null) held.send('change');
+    held.send('focusout');
+    this.page.activeElement = null;
+  }
+  before(el) { this.placeBeside(el, 0); }
+  after(el) { this.placeBeside(el, 1); }
+  placeBeside(el, step) {
+    el.dropFocus();
+    el.above.children = el.above.children.filter((kid) => kid !== el);
+    this.above.children.splice(this.above.children.indexOf(this) + step, 0, el);
+    el.above = this.above;
+  }
+  scrollIntoView() {}
+  set innerHTML(markup) {
+    if (this.page.activeElement !== this) this.dropFocus();
     this.children = [];
     let open = this;
     for (const piece of markup.match(/<[^>]+>|[^<]+/g) || []) {
@@ -123,7 +137,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) await tick(); };
 const held = () => { const gate = {}; gate.promise = new Promise((open, fail) => Object.assign(gate, { open, fail })); return gate; };
 
 /* One Chatbot page showing the Stats tab. `answer(path, init)` plays the server. */
-async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw = true } = {}) {
+async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw = true, width = 1280 } = {}) {
   const store = Object.assign({}, saved);
   const page = { activeElement: null };
   const body = new Tag(page, 'body');
@@ -134,9 +148,16 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
   const heard = {};
   const timers = new Map();
   let timerId = 0;
+  const edges = new Set(); // the width questions the tab asked, and who waits for the answer to change
   const win = {
     setTimeout: (run, ms) => { timers.set(++timerId, { run, ms }); return timerId; },
     clearTimeout: (id) => timers.delete(id),
+    matchMedia: (query) => {
+      const least = Number(/^\(min-width: (\d+)px\)$/.exec(query)[1]);
+      const edge = { get matches() { return width >= least; }, waiting: new Set(), addEventListener: (_, fn) => edge.waiting.add(fn), removeEventListener: (_, fn) => edge.waiting.delete(fn) };
+      edges.add(edge);
+      return edge;
+    },
     document: page, URLSearchParams, Intl, lang,
     localStorage: {
       getItem: (key) => (key in store ? store[key] : null),
@@ -187,6 +208,13 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
     return Math.max(0, ...due.map((timer) => timer.ms));
   };
   out.speak = (language) => { win.lang = language; for (const fn of [...(heard['naota:i18n'] || [])]) fn(); };
+  out.resize = (to) => {
+    const before = [...edges].map((edge) => edge.matches);
+    width = to;
+    [...edges].forEach((edge, i) => { if (edge.matches !== before[i]) for (const fn of [...edge.waiting]) fn({ matches: edge.matches }); });
+  };
+  out.order = () => pane.within().map((el) => ['sst-hero', 'sst-tiles', 'sst-morning', 'sst-privacy', 'sst-chart'].find((cls) => el.classList.contains(cls))).filter(Boolean).map((cls) => cls.slice(4)).join(' ');
+  out.watching = () => [...edges].reduce((sum, edge) => sum + edge.waiting.size, 0);
   out.listening = () => (heard['naota:i18n'] ? heard['naota:i18n'].size : 0);
   out.numbers = () => out.asked.filter((call) => call.where.startsWith('/conversations/insights')).map((call) => call.where);
   if (draw) await out.show();
@@ -674,6 +702,48 @@ async function test(name, run) {
     };
     assert.deepStrictEqual(await shown(channels), ['Shop Hoa (Zalo cá nhân)', 'Shop Hoa (Telegram)', 'Page sỉ', 'Zalo cá nhân 84', 'Zalo cá nhân 84']);
     assert.deepStrictEqual(await shown([]), ['Shop Hoa', 'Shop Hoa', 'Page sỉ', '84', '84']);
+  });
+
+  await test('[must] up to 760px the numbers come before the settings, from 761px after them; crossing keeps a half typed time and saves nothing', async () => {
+    const page = await chatbotPage({ width: 360 });
+    const PHONE = 'hero tiles morning privacy chart';
+    const WIDE = 'morning privacy hero tiles chart';
+    assert.strictEqual(page.order(), PHONE);
+    const box = page.$('#sst-at');
+    box.focus();
+    box.send('keydown', { key: '0' });
+    box.value = ''; // the hour is in, the minutes are not
+    for (const [width, order] of [[761, WIDE], [760, PHONE], [1280, WIDE], [320, PHONE]]) {
+      page.resize(width);
+      assert.strictEqual(page.order(), order, 'at ' + width);
+      assert.strictEqual(page.$('#sst-at'), box);
+      assert.strictEqual(page.page.activeElement, box);
+    }
+    await page.pause();
+    assert.ok(!page.asked.some((call) => call.init), 'no save');
+    page.tab.leave();
+    assert.strictEqual(page.watching(), 0, 'a tab that was left waits for nothing');
+  });
+
+  await test('[must] a new language brings the reason in that language and leaves a half typed time alone', async () => {
+    let why = 'Bot Zalo chưa bật';
+    const page = await chatbotPage({ answer: (where) => {
+      if (where.startsWith('/conversations/insights')) return BUSY;
+      if (where.startsWith('/privacy')) return PRIVACY;
+      return Object.assign({}, MORNING, { on: true, zalo_ready: false, zalo_why: why });
+    } });
+    has(page.text('.sst-morning'), 'Bot Zalo chưa bật');
+    const box = page.$('#sst-at');
+    box.focus();
+    box.value = '';
+    why = 'Your Zalo bot is off';
+    page.speak('en');
+    await settle();
+    has(page.text('.sst-morning'), 'Your Zalo bot is off');
+    lacks(page.text('.sst-morning'), 'Bot Zalo chưa bật');
+    assert.strictEqual(page.$('#sst-at'), box);
+    assert.strictEqual(page.page.activeElement, box);
+    assert.ok(!page.asked.some((call) => call.init), 'no save');
   });
 
   console.log(count - red + '/' + count + ' passed');

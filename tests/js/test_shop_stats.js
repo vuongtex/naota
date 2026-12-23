@@ -26,6 +26,7 @@ class Element {
     const names = () => (self.attrs.class || '').split(' ');
     this.classList = {
       contains: (c) => names().includes(c),
+      add: (c) => { if (!names().includes(c)) self.classList.toggle(c); }, remove: (c) => { if (names().includes(c)) self.classList.toggle(c); },
       toggle: (c) => { self.attrs.class = (names().includes(c) ? names().filter((n) => n !== c) : [...names(), c]).join(' '); },
     };
   }
@@ -74,6 +75,15 @@ class Element {
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   closest(sel) { return this.matches(sel) ? this : this.parent?.closest(sel) || null; }
   contains(el) { return el === this || Boolean(el.parent && this.contains(el.parent)); }
+  scrollIntoView() { this.doc.scrolledTo = this; }
+  before(el) { el.moveTo(this, 0); } after(el) { el.moveTo(this, 1); }
+  /** Like browsers: whatever holds the caret loses it when its box is moved, and reports that the owner left. */
+  moveTo(mate, offset) {
+    if (this.doc.activeElement && this.contains(this.doc.activeElement)) this.doc.activeElement.blur(true);
+    this.parent.kids = this.parent.kids.filter((kid) => kid !== this);
+    this.parent = mate.parent;
+    this.parent.kids.splice(this.parent.kids.indexOf(mate) + offset, 0, this);
+  }
   addEventListener(name, fn) { (this.handlers[name] ||= new Set()).add(fn); }
   removeEventListener(name, fn) { this.handlers[name]?.delete(fn); }
   fire(name, extra = {}) {
@@ -123,7 +133,7 @@ const insights = (now, before, extra) => ({
 const MORNING = { on: false, at: '07:00', pos: false, zalo: false, zalo_ready: true, zalo_why: '', allowed: true };
 
 /** One page with its own window. routes: 'GET /path' or 'POST /path' to data, an Error, or a function of (query or form). */
-async function page({ routes = {}, stored = {}, picker = fakePicker(), info = null, lang = 'vi', icons = true } = {}) {
+async function page({ routes = {}, stored = {}, picker = fakePicker(), info = null, lang = 'vi', icons = true, width = 1280 } = {}) {
   const doc = { activeElement: null };
   const body = new Element(doc, 'body');
   const box = new Element(doc, 'div');
@@ -132,9 +142,16 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
   doc.getElementById = (id) => body.querySelector(`#${id}`);
   const heard = {};
   const clock = { now: 0, jobs: new Map() };
+  const queries = [];
+  const fits = (query) => [...query.matchAll(/\((min|max)-width: (\d+)px\)/g)].every(([, end, px]) => (end === 'min' ? width >= px : width <= px));
   const win = {
     setTimeout: (fn, ms) => { const id = clock.jobs.size + 1; clock.jobs.set(id, { fn, at: clock.now + ms }); return id; },
     clearTimeout: (id) => { if (clock.jobs.has(id)) clock.jobs.get(id).fn = null; },
+    matchMedia(query) {
+      const list = { matches: fits(query), heard: new Set(), addEventListener: (_, fn) => list.heard.add(fn), removeEventListener: (_, fn) => list.heard.delete(fn) };
+      queries.push([query, list]);
+      return list;
+    },
     document: doc, lang, URLSearchParams, Intl,
     localStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
     addEventListener: (n, fn) => (heard[n] ||= new Set()).add(fn),
@@ -192,6 +209,14 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
   p.set = (...parts) => { p.type(...parts); return p.enter(); };
   p.shows = () => at().value;
   p.times = () => p.asked(`POST ${REPORT}`).filter((form) => 'at' in form).map((form) => form.at);
+  p.resize = (...widths) => {
+    for (width of widths) {
+      for (const [query, list] of queries) if (list.matches !== fits(query)) { list.matches = !list.matches; for (const fn of list.heard) fn({ matches: list.matches }); }
+      for (const fn of heard.resize || []) fn();
+    }
+  };
+  /** Which of these come first when the page is read, or walked with Tab, from the top. */
+  p.order = (...selectors) => { const all = box.all(() => true); return selectors.map((sel) => [sel, all.indexOf(p.$(sel))]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]).map(([sel]) => sel).join(' '); };
   p.say = (language) => { win.lang = language; for (const fn of heard['naota:i18n'] || []) fn(); };
   p.tab = win.NaotaShopStats.mount(box, port);
   await settle();
@@ -232,8 +257,7 @@ test('9: dictionaries match, every key in code exists, no long dashes, no inline
 test('2: first visit asks for the last 7 days, button shows name and dates', async () => {
   const p = await page();
   assert.deepStrictEqual(p.asked(INSIGHTS), [{ from: '2026-12-17', to: '2026-12-23', account: '' }]);
-  has(p.text('#sst-period'), '<d7>');
-  has(p.text('#sst-period'), '17/12 - 23/12');
+  has(p.text('#sst-period'), '<d7>'); has(p.text('#sst-period'), '17/12 - 23/12');
 });
 
 test('2, 6.2: picking a range reloads, is remembered in the contract shape, button node survives', async () => {
@@ -326,8 +350,7 @@ test('3 tile 4: waiting now is a real button that opens the inbox', async () => 
   const p = await page();
   assert.strictEqual(p.$('#sst-waiting').tag, 'button');
   has(p.text('#sst-waiting'), '3');
-  p.click('#sst-waiting');
-  assert.strictEqual(p.waitingOpened, 1);
+  p.click('#sst-waiting'); assert.strictEqual(p.waitingOpened, 1);
   has((await showing({}, {}, { needs_you: 0 })).text('#sst-waiting'), 'Không có ai đang chờ');
 });
 
@@ -339,25 +362,21 @@ test('3 hours, 7.5: 24 columns, busiest in words, rest hours marked, legend, or 
   assert.strictEqual(columns.length, 24);
   const rest = columns.filter((c) => c.classList.contains('sst-rest')).map((c) => Number(c.dataset.hour));
   assert.deepStrictEqual(rest, [0, 1, 2, 3, 4, 5, 6, 21, 22, 23]);
-  has(p.text(), 'Giờ bạn nghỉ (21h tới 7h)');
+  has(p.text(), 'Giờ bạn nghỉ (21h tới 7h)'); 
   assert.strictEqual(columns[0].querySelector('i').attrs.style, 'height:0');
   has(columns[20].querySelector('i').attrs.style, '100.0%');
   const quiet = await page();
-  has(quiet.text(), 'Chưa có khách nào nhắn');
-  assert.ok(!quiet.$('.sst-chart'));
+  has(quiet.text(), 'Chưa có khách nào nhắn'); assert.ok(!quiet.$('.sst-chart'));
 });
 
 test('3 hours, 9: hover, tap and arrow keys read a column, one Tab stop', async () => {
   const p = await showing({ hours: Array.from({ length: 24 }, (_, h) => h) }, {});
-  p.$('#sst-hour-9').querySelector('i').fire('mouseover');
-  assert.strictEqual(p.text('.sst-readout'), 'Từ 9h tới 10h: 9 tin');
-  p.click('#sst-hour-4');
-  assert.strictEqual(p.text('.sst-readout'), 'Từ 4h tới 5h: 4 tin');
+  p.$('#sst-hour-9').querySelector('i').fire('mouseover'); assert.strictEqual(p.text('.sst-readout'), 'Từ 9h tới 10h: 9 tin');
+  p.click('#sst-hour-4'); assert.strictEqual(p.text('.sst-readout'), 'Từ 4h tới 5h: 4 tin');
   p.$('#sst-hour-23').focus();
   assert.ok(p.doc.activeElement.fire('keydown', { key: 'ArrowLeft' }).prevented);
   assert.strictEqual(p.text('.sst-readout'), 'Từ 22h tới 23h: 22 tin');
-  p.doc.activeElement.fire('keydown', { key: 'Home' });
-  assert.strictEqual(p.doc.activeElement.id, 'sst-hour-0');
+  p.doc.activeElement.fire('keydown', { key: 'Home' }); assert.strictEqual(p.doc.activeElement.id, 'sst-hour-0');
   p.doc.activeElement.fire('keydown', { key: 'ArrowLeft' });
   assert.strictEqual(p.doc.activeElement.id, 'sst-hour-0');
   assert.strictEqual(p.$$('.sst-col').filter((c) => c.attrs.tabindex === '0').length, 1);
@@ -382,10 +401,7 @@ test('3 accounts: sorted, split bar, customer count, silent ones dropped, names 
 test('3 bots: sorted, named, previous count', async () => {
   const p = await showing({ by_bot: { b2: 4, b1: 40, b9: 1 } }, { by_bot: { b1: 30 } });
   const rows = p.$$('.sst-row').map((r) => r.textContent.replace(/\s+/g, ' '));
-  has(rows[0], 'Bot "Lan"');
-  has(rows[0], 'Kỳ trước: 30 tin');
-  has(rows[1], 'Kỳ trước chưa có số');
-  has(rows[2], 'b9');
+  has(rows[0], 'Bot "Lan"'); has(rows[0], 'Kỳ trước: 30 tin'); has(rows[1], 'Kỳ trước chưa có số'); has(rows[2], 'b9');
 });
 
 test('3: old numbers stay dimmed while loading, late answers are ignored', async () => {
@@ -404,8 +420,7 @@ test('3: old numbers stay dimmed while loading, late answers are ignored', async
 test('3: failed load says why, old numbers go, retry works', async () => {
   let down = false;
   const p = await page({ routes: { [INSIGHTS]: () => (down ? new Error('mất <mạng>') : insights({ ai: 5 })) } });
-  down = true; await p.tab.refresh();
-  has(p.text('.sst-body'), 'mất <mạng>');
+  down = true; await p.tab.refresh(); has(p.text('.sst-body'), 'mất <mạng>');
   assert.strictEqual(p.$('.sst-hero'), null);
   down = false; await p.click('#sst-retry');
   has(p.text('.sst-hero'), '5 tin');
@@ -428,14 +443,12 @@ function morningServer(start, answer = {}) {
 
 test('4: off by default, turning on saves one field, shows the options and says so', async () => {
   const p = await page({ routes: morningServer() });
-  assert.strictEqual(p.$('#sst-on').checked, false);
-  assert.ok(p.$('.sst-more').hidden);
+  assert.ok(!p.$('#sst-on').checked && p.$('.sst-more').hidden);
   p.$('#sst-on').focus(); p.tick('#sst-on');
   assert.strictEqual(p.$('#sst-on').checked, false, 'shows what the server holds until it answers');
   await settle();
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`), [{ action: 'save', on: '1' }]);
-  assert.strictEqual(p.$('#sst-on').checked, true);
-  assert.strictEqual(p.doc.activeElement.id, 'sst-on');
+  assert.deepStrictEqual([p.$('#sst-on').checked, p.doc.activeElement.id], [true, 'sst-on']);
   assert.deepStrictEqual(p.toasts, [['Đã bật báo cáo sáng, gửi lúc 07:00 mỗi ngày', 'ok']]);
   p.type('05:30'); p.leave(); await p.tick('#sst-pos');
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`).slice(1), [{ action: 'save', at: '05:30' }, { action: 'save', pos: '1' }]);
@@ -447,8 +460,7 @@ test('4: failed or refused save returns to the server value with a reason', asyn
   for (const [save, why] of [[new Error('hết phiên'), 'hết phiên'], [{ ...MORNING }, 'không nhận']]) {
     const p = await page({ routes: morningServer({}, { save }) });
     await p.tick('#sst-on');
-    assert.strictEqual(p.$('#sst-on').checked, false);
-    assert.strictEqual(p.toasts[0][1], 'error');
+    assert.deepStrictEqual([p.$('#sst-on').checked, p.toasts[0][1]], [false, 'error']);
     has(p.toasts[0][0], why);
   }
 });
@@ -493,16 +505,12 @@ test('5: server choices; turning on asks first, saying it cannot be undone', asy
   assert.strictEqual(p.$('#sst-keep').value, '0');
   await p.pick('#sst-keep', 90);
   assert.strictEqual(p.asked(`POST ${PRIVACY}`).length, 0);
-  has(p.text('.sst-ask'), 'quá 90 ngày');
-  has(p.text('.sst-ask'), 'không lấy lại được');
+  has(p.text('.sst-ask'), 'quá 90 ngày'); has(p.text('.sst-ask'), 'không lấy lại được');
   assert.strictEqual(p.doc.activeElement.id, 'sst-keep-no');
   await p.click('#sst-keep-yes');
-  assert.deepStrictEqual(p.asked(`POST ${PRIVACY}`), [{ retention_days: '90' }]);
-  assert.strictEqual(p.$('#sst-keep').value, '90');
-  has(p.toasts[0][0], '90 ngày');
+  assert.deepStrictEqual(p.asked(`POST ${PRIVACY}`), [{ retention_days: '90' }]); assert.strictEqual(p.$('#sst-keep').value, '90'); has(p.toasts[0][0], '90 ngày');
   await p.pick('#sst-keep', 0);
-  assert.strictEqual(p.$('.sst-ask'), null);
-  assert.strictEqual(p.$('#sst-keep').value, '0');
+  assert.strictEqual(p.$('.sst-ask'), null); assert.strictEqual(p.$('#sst-keep').value, '0');
 });
 
 test('5: saying no (button or Escape) or a failed save returns the choice', async () => {
@@ -525,13 +533,12 @@ test('6.3: shared info mark is used when there, plain text when not', async () =
   const around = p.$('.i').parent.kids;
   assert.strictEqual(around.indexOf(p.$('.i-body')), around.indexOf(p.$('.i')) + 1);
   const plain = await page();
-  has(plain.text('.sst-morning'), 'phần mềm bán hàng bạn đã nối');
-  has(plain.text('.sst-privacy'), 'Luật 91/2025');
+  has(plain.text('.sst-morning'), 'phần mềm bán hàng bạn đã nối'); has(plain.text('.sst-privacy'), 'Luật 91/2025');
 });
 
 test('N2, N3: late dictionary and language switch repaint words and numbers', async () => {
   const p = await page({ lang: 'none', routes: { [INSIGHTS]: insights({ ai: 1500 }) } });
-  has(p.text(), 'sst.hero.lead');
+  has(p.text(), 'sst.hero.lead'); 
   p.say('en');
   has(p.text('.sst-hero'), 'The A.I. sent 1,500 replies');
   p.say('vi');
@@ -617,8 +624,7 @@ test('K7.2: leaving saves once; a picker that reports many changes saves once, b
   assert.deepStrictEqual(p.times(), ['06:45', '08:20', '09:30']);
   p.type('10:30'); // keys first, then the picker opened from the keyboard
   p.key(' ');
-  p.$('#sst-at').value = '10:40';
-  p.$('#sst-at').fire('change'); await p.wait(9000);
+  p.$('#sst-at').value = '10:40'; p.$('#sst-at').fire('change'); await p.wait(9000);
   p.spin('11:40'); // the picker first, then keys: the wait must not send half a time
   p.type('01:40'); await p.wait(9000); p.type('11:15'); p.tab.destroy(); await settle();
   assert.deepStrictEqual(p.times().slice(3), ['10:40', '11:15']);
@@ -813,10 +819,154 @@ test('K18: every control and reason is in sight in each state, the reason right 
   assert.ok(/min-width: 761px\)[^{]*\{\s*\.sst-settings \{ --sst-tap: 32px/.test(CSS));
 });
 
-test('K19: the extra figure is outside the lines that take room, and lies on the bar', async () => {
+test('K19, K23: the extra figure ends the line of figures, takes no height, hangs under it when there is no room, never on the bar', async () => {
   const p = await showing({ by_account: { 'zalo:1': { ai: 4, human: 1, customer: 7 } }, by_bot: { b1: 4 } }, {});
-  for (const extra of p.$$('.sst-extra')) assert.ok(extra.parent.classList.contains('sst-row'));
-  assert.ok(/\.sst-extra \{[^}]*grid-area: 2 \/ 1 \/ 3 \/ 2;\s*position: absolute/.test(CSS) && /\.sst-bar \{ grid-area: 2 \/ 1;/.test(CSS));
+  assert.strictEqual(p.$$('.sst-nums').length, 2);
+  for (const line of p.$$('.sst-nums')) assert.ok(line.kids.at(-1).classList.contains('sst-extra'));
+  const [line, extra] = ['.sst-nums', '.sst-extra'].map((name) => CSS.match(new RegExp(`\\n\\${name} \\{([^}]*)`))[1]);
+  for (const part of ['flex-wrap: wrap', 'gap: 0 ']) has(line, part);
+  for (const part of ['height: 0;', 'visibility: hidden', 'pointer-events: none', 'z-index: 1']) has(extra, part);
+  assert.ok(!/position: absolute/.test(extra) && !/overflow/.test(line + extra));
+});
+
+test('K23: only the row pointed at last shows its extra figure, by mouse, finger or keyboard', async () => {
+  const p = await showing({ by_account: { 'zalo:1': { ai: 9, human: 1, customer: 7 }, 'telegram:2': { ai: 4, human: 1, customer: 7 } }, by_bot: { b1: 4 } }, {});
+  const [a, b, bot] = p.$$('.sst-row');
+  const open = () => p.$$('.sst-row').flatMap((row, i) => (row.classList.contains('sst-open') ? [i] : []));
+  const tap = (row) => { row.fire('pointerdown', { pointerType: 'touch' }); row.fire('mouseover'); row.focus(); row.fire('click'); return open(); };
+  assert.deepStrictEqual([tap(a), tap(b), tap(bot), tap(bot)], [[0], [1], [2], []], 'a second tap puts it away');
+  p.$('.sst-foot').fire('mouseover'); await p.leave(); a.fire('mouseover');
+  assert.deepStrictEqual(open(), [0]);
+  p.box.fire('mouseleave'); assert.deepStrictEqual(open(), []);
+  a.focus(); b.querySelector('.sst-bar').fire('mouseover'); assert.deepStrictEqual(open(), [1]);
+  p.$('.sst-foot').fire('mouseover');
+  assert.deepStrictEqual(open(), [0], 'the row with the caret shows again');
+  p.$('#sst-waiting').focus(); assert.deepStrictEqual(open(), []);
+  assert.ok(/\.sst-open \.sst-extra \{ visibility: visible/.test(CSS) && !/(hover|focus) \.sst-extra/.test(CSS));
+});
+
+const BLOCKS = ['.sst-top', '.sst-hero', '.sst-tiles', '.sst-morning', '.sst-privacy', '.sst-chart', '.sst-foot'];
+const PHONE_ORDER = BLOCKS.join(' ');
+const WIDE_ORDER = [0, 3, 4, 1, 2, 5, 6].map((i) => BLOCKS[i]).join(' ');
+const FULL = insights({ ai: 5, hours: Array(24).fill(1), by_account: { 'zalo:1': { ai: 4, human: 1, customer: 7 } } });
+const fullPage = (width, routes) => page({ width, routes: { ...morningServer({ on: true }), [INSIGHTS]: FULL, ...routes } });
+
+test('K22.1: up to 760px the figures are read before the settings, from 761px after them, every control on both sides', async () => {
+  for (const width of [320, 360, 760, 761, 820, 1280]) {
+    const p = await fullPage(width);
+    for (const now of [width, width > 760 ? 760 : 761, width]) {
+      p.resize(now);
+      assert.strictEqual(p.order(...BLOCKS), now > 760 ? WIDE_ORDER : PHONE_ORDER, `${width} to ${now}`);
+      for (const id of ['#sst-period', '#sst-pick', '#sst-waiting', '#sst-on', '#sst-send', '#sst-at', '#sst-pos', '#sst-zalo', '#sst-keep', '#sst-hour-0', '.sst-row']) assert.strictEqual(p.$$(id).length, 1, id);
+    }
+  }
+});
+
+test('K22: the height of the window decides nothing, a keyboard sliding in moves nothing', () => assert.ok(!/@media[^{]*(min|max)-height/.test(CSS)));
+
+test('K22.2: half a time, its caret and no save survive every crossing; then Enter saves once', async () => {
+  for (const width of [360, 1280]) {
+    const p = await fullPage(width);
+    const box = p.$('#sst-at');
+    let left = 0; box.addEventListener('focusout', () => { left += 1; });
+    p.type(''); // the hour is in, the minutes are not: browsers give no value yet 
+    p.resize(800, 360, 1280, 500, 900, 360); await p.wait(9000);
+    assert.ok(p.$('#sst-at') === box && p.doc.activeElement === box && p.doc.scrolledTo === box);
+    assert.deepStrictEqual([left, p.shows(), p.times()], [0, '', []]);
+    p.type('06:45'); p.resize(1280, 360); await p.wait(9000);
+    assert.deepStrictEqual([p.shows(), p.times()], ['06:45', []], 'typed in full is still not finished');
+    await p.enter(); await p.leave();
+    assert.deepStrictEqual([p.times(), p.toasts.length], [['06:45'], 1]);
+  }
+});
+
+test('K22.3: the caret stays on any control; the question, an open row and the hour being read stay too', async () => {
+  const p = await fullPage(360);
+  for (const id of ['sst-period', 'sst-waiting', 'sst-hour-3', 'sst-keep', 'sst-pos']) {
+    p.$(`#${id}`).focus();
+    p.resize(1280); assert.strictEqual(p.doc.activeElement?.id, id);
+    p.resize(360); assert.strictEqual(p.doc.activeElement?.id, id);
+  }
+  p.$('#sst-hour-3').focus(); const read = p.text('.sst-readout');
+  p.pick('#sst-keep', 90); p.click('.sst-row'); p.$('#sst-keep-no').focus();
+  p.$('.sst-row').fire('mouseover'); p.resize(1280, 360, 1280);
+  assert.strictEqual(p.doc.activeElement.id, 'sst-keep-no');
+  assert.ok(p.$('.sst-ask') && p.$('.sst-row').classList.contains('sst-open'));
+  assert.deepStrictEqual([p.text('.sst-readout'), p.asked('POST /privacy/settings').length], [read, 0]);
+});
+
+test('K22.4: without figures the settings follow the frame that says so; reloads leave the typing alone; a closed tab hears nothing', async () => {
+  const gate = later();
+  let answer = gate.promise; const p = await fullPage(360, { [INSIGHTS]: () => answer });
+  const frame = ['.sst-top', '.sst-first', '.sst-error', '.sst-morning', '.sst-privacy'];
+  assert.strictEqual(p.order(...frame), '.sst-top .sst-first .sst-morning .sst-privacy');
+  await p.tick('#sst-pos');
+  assert.ok(p.$('#sst-pos').checked, 'usable while loading');
+  p.type(''); const box = p.$('#sst-at');
+  gate.open(new Error('mất mạng')); await settle();
+  assert.strictEqual(p.order(...frame), '.sst-top .sst-error .sst-morning .sst-privacy');
+  assert.ok(p.$$('.sst-body')[1].hidden, 'no empty box, so no gap after the settings');
+  answer = FULL; p.tab.refresh();
+  assert.ok(!p.$('.sst-settings').attrs['aria-busy'] && p.$$('.sst-body').every((part) => part.attrs['aria-busy'] === 'true'));
+  await settle();
+  assert.strictEqual(p.order(...BLOCKS), PHONE_ORDER);
+  assert.deepStrictEqual([p.$('#sst-at') === box, p.doc.activeElement === box, p.shows(), p.times()], [true, true, '', []]);
+  p.tab.destroy(); p.resize(1280, 360); assert.strictEqual(p.box.kids.length, 0);
+  const half = await fullPage(360, { [`GET ${REPORT}`]: new Error('x') });
+  assert.ok(half.$('.sst-morning').hidden && !half.$('.sst-privacy').hidden);
+  assert.strictEqual(half.order('.sst-tiles', '.sst-privacy', '.sst-chart'), '.sst-tiles .sst-privacy .sst-chart');
+});
+
+/** A report whose reason is in the language of the moment it was asked; answers wait in `gates` once `slow` is on. */
+async function wordyPage(start = {}) {
+  const routes = morningServer({ on: true, zalo_ready: false, ...start });
+  const s = { slow: false, down: false, gates: [] };
+  const wordy = (inner) => (form) => {
+    const why = `lý do ${s.page ? s.page.win.lang : 'vi'}`;
+    const answer = () => (s.down ? new Error('x') : { ...inner(form), zalo_why: why });
+    return s.slow ? new Promise((done) => { s.gates.push(() => { done(answer()); return settle(); }); }) : answer();
+  };
+  for (const name of Object.keys(routes)) routes[name] = wordy(routes[name]);
+  s.page = await page({ routes });
+  return s;
+}
+const why = (p) => p.text('.sst-why');
+
+test('K24: a new language brings the reason in that language, the time being typed and the caret stay', async () => {
+  const { page: p } = await wordyPage();
+  assert.strictEqual(why(p), 'lý do vi');
+  p.type(''); const box = p.$('#sst-at');
+  p.say('en'); await settle();
+  assert.strictEqual(why(p), 'lý do en');
+  assert.deepStrictEqual([p.$('#sst-at') === box, p.doc.activeElement === box, p.shows(), p.times(), p.toasts], [true, true, '', [], []]);
+});
+
+test('K24: two switches answered the wrong way round end with the last; a dead server leaves the old reason, silently', async () => {
+  const s = await wordyPage();
+  s.slow = true; s.page.say('en'); s.page.say('fr');
+  await s.gates[1](); assert.strictEqual(why(s.page), 'lý do fr'); await s.gates[0](); assert.strictEqual(why(s.page), 'lý do fr');
+  s.slow = false; s.down = true; s.page.say('vi'); await settle();
+  assert.deepStrictEqual([why(s.page), s.page.toasts, s.page.$('.sst-morning').hidden], ['lý do fr', [], false]);
+});
+
+test('K24: with saves on their way, no older answer undoes a time or a tick, nor brings the old language back', async () => {
+  const s = await wordyPage();
+  const p = s.page; s.slow = true;
+  await p.set('06:45'); await p.tick('#sst-pos'); // the tick waits behind the time
+  p.say('en'); await settle(); // gates: the time, then the reading
+  await s.gates[1]();
+  assert.deepStrictEqual([p.shows(), why(p)], ['06:45', 'lý do en']);
+  await s.gates[0]();
+  assert.deepStrictEqual([p.shows(), why(p)], ['06:45', 'lý do en'], 'the save was asked in the old language');
+  p.say('fr'); await s.gates[2](); // the tick is on now, the reading asked before that says so too late
+  assert.ok(p.$('#sst-pos').checked);
+  await s.gates[3]();
+  assert.deepStrictEqual([p.shows(), p.$('#sst-pos').checked, why(p), p.times()], ['06:45', true, 'lý do fr', ['06:45']]);
+});
+
+test('K25: the picture of a tile is one line tall and starts with the first line of the name', () => {
+  assert.ok(/\.sst-h4 \{[^}]*align-items: flex-start/.test(CSS) && !/\.sst-h4[^{}]*\{[^}]*align-items: center/.test(CSS));
+  assert.ok(/\.sst-h4 \.sst-ico \{ height: calc\(var\(--sst-line\) \* 1em\)/.test(CSS));
 });
 
 test('K20: the "i" of the deletion block shares a box with its picker, the one of the report a row that never wraps', async () => {

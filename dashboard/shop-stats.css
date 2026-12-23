@@ -35,7 +35,7 @@
 .sst p { margin: 0; overflow-wrap: anywhere; }
 .sst-title { min-width: 0; color: var(--text); font-size: var(--sst-mid); font-weight: bold; letter-spacing: normal; text-transform: none; }
 .sst-headline .sst-title { font-size: var(--sst-lead-size); }
-.sst-h4 { font-size: var(--sst-small); font-weight: bold; color: var(--text2); }
+.sst-h4 { display: flex; align-items: flex-start; gap: var(--sst-near); font-size: var(--sst-small); font-weight: bold; color: var(--text2); }
 .sst small { font-size: var(--sst-small); color: var(--text2); }
 
 .sst-top, .sst-ask, .sst-legend {
@@ -100,7 +100,6 @@
   max-width: 100%;
   text-align: left;
 }
-.sst-period .sst-ico { height: calc(var(--sst-line) * 1em); }
 .sst-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sst-near); min-width: 0; }
 .sst-when span { color: var(--text2); font-size: var(--sst-small); }
 .sst-field, .sst-tick { display: inline-flex; align-items: center; gap: var(--sst-near); min-width: 0; max-width: 100%; }
@@ -112,7 +111,9 @@
 /* Pictures take the colour and the height of the words next to them. */
 .sst-ico { display: inline-flex; flex: none; align-items: center; justify-content: center; font-style: normal; }
 .sst-tiles .sst-ico > *, .sst-spark > * { width: 1em; height: 1em; }
-.sst-h4, .sst-headline { display: flex; align-items: center; gap: var(--sst-near); }
+/* One line tall at the top: level with the first line of a name that wraps. */
+.sst-period .sst-ico, .sst-h4 .sst-ico { height: calc(var(--sst-line) * 1em); }
+.sst-headline { display: flex; align-items: center; gap: var(--sst-near); }
 .sst-spark { width: 38px; height: 38px; border-radius: var(--radius-sm); background: var(--sst-ai); color: var(--on-accent2); font-size: var(--sst-lead-size); }
 .sst-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent2-solid); }
 /* Locked: the words stay fully readable, the frame and the dim box say it cannot be ticked. */
@@ -193,7 +194,6 @@
 .sst-legend .sst-rest i, .sst-legend .sst-you i { background: var(--sst-you); }
 
 .sst-row {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sst-near);
@@ -210,20 +210,17 @@
 .sst-row:hover, .sst-row:focus, .sst-row.sst-open { background: var(--surface-2); }
 .sst-name { display: flex; align-items: center; gap: var(--sst-near); min-width: 0; font-weight: bold; }
 .sst-name span { min-width: 0; overflow-wrap: anywhere; }
-.sst-bar { grid-area: 2 / 1; display: flex; height: 12px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
+.sst-bar { display: flex; height: 12px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
 .sst-used { display: flex; flex: none; }
 .sst-bar .sst-ai { background: var(--sst-ai); }
 .sst-bar .sst-you { background: var(--sst-you); }
 .sst-nums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sst-apart); color: var(--text2); font-size: var(--sst-small); }
 .sst-share { color: var(--text); font-size: var(--sst-mid); }
-/* Lies over the bar and the gaps around it: no room is kept for it, nothing moves, no word is covered. */
-.sst-extra {
-  grid-area: 2 / 1 / 3 / 2;
-  position: absolute; top: 50%; right: 0; transform: translateY(-50%); visibility: hidden;
-  max-width: 100%; padding: 0 var(--sst-near); border-radius: var(--radius-xs);
-  background: var(--panel-solid); color: var(--text); font-size: var(--sst-small);
-}
-.sst-row:hover .sst-extra, .sst-row:focus .sst-extra, .sst-open .sst-extra { visibility: visible; }
+/* Last on the line of figures. With no height of its own it wraps, when there is no room, to a line that takes none:
+   it then hangs under its row, over the next one, which can still be pressed through it. */
+.sst-extra { height: 0; min-width: 0; margin-left: auto; z-index: 1; visibility: hidden; pointer-events: none; }
+.sst-extra span { display: block; padding: 0 var(--sst-near); border-radius: var(--radius-xs); background: var(--panel-solid); box-shadow: 0 0 0 1px var(--border); color: var(--text); }
+.sst-open .sst-extra { visibility: visible; }
 .sst-foot { color: var(--text2); font-size: var(--sst-small); }
 
 .sst button:focus-visible, .sst select:focus-visible, .sst input:focus-visible { outline: 3px solid var(--accent2); outline-offset: 2px; }
@@ -250,8 +247,9 @@
   .sst, .sst-settings { --sst-tap: 44px; }
   .sst select, .sst-at { font-size: 16px; }
 }
-/* Room for a mouse, or a tablet: a phone on its side is a wide window too, but a low one, and keeps what a finger needs. */
-@media (min-width: 761px) and (min-height: 571px), (min-width: 761px) and (pointer: fine) {
+/* Room for a mouse, or a tablet: a phone on its side is a wide window too, but its screen is low, and it keeps what a finger needs.
+   Asked of the screen, not the window, so the keyboard sliding in changes nothing; both sides, because iPhones do not turn theirs. */
+@media (min-width: 761px) and (min-device-width: 571px) and (min-device-height: 571px), (min-width: 761px) and (pointer: fine) {
   .sst-settings { --sst-tap: 32px; }
   .sst-settings select, .sst-settings .sst-at { font-size: var(--sst-small); }
 }

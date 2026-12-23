@@ -18,6 +18,7 @@
   const SECONDS_SAVED = 60; // per A.I. reply; the screen tells the owner this rule
   const AT_FIRST = '04:00'; // the server only sends inside this window
   const AT_LAST = '11:59';
+  const WIDE_WINDOW = '(min-width: 761px)'; // the same edge as in the CSS; below it the figures come before the settings
   const PICKER_REST_MS = 1650; // a picker reports every step; no news for this long means the owner is done
 
   const t = (key, vars) => (typeof root.t === 'function' ? root.t(key, vars) : key);
@@ -225,13 +226,13 @@
     </section>`;
   }
 
-  /** Extra figures appear over the bar on hover, focus or tap, so they need no room of their own, and are always in the spoken label. */
+  /** The extra figure shows on hover, focus or tap, after the others or right under them. It takes no height and is always in the spoken label. */
   function rowHtml({ logo = '', name, bar, share = '', main, extra }) {
     return `<button type="button" class="sst-row" data-do="row" aria-label="${esc([name, share, ...main, extra].filter(Boolean).join(', '))}">
       <span class="sst-name">${logo}<span>${esc(name)}</span></span>
       <span class="sst-bar" aria-hidden="true">${bar}</span>
-      <span class="sst-nums">${share && `<span class="sst-share">${esc(share)}</span>`}${main.map((m) => `<span>${esc(m)}</span>`).join('')}</span>
-      <span class="sst-extra">${esc(extra)}</span>
+      <span class="sst-nums">${share && `<span class="sst-share">${esc(share)}</span>`}${main.map((m) => `<span>${esc(m)}</span>`).join('')}
+        <span class="sst-extra"><span>${esc(extra)}</span></span></span>
     </button>`;
   }
 
@@ -351,9 +352,12 @@
       </div>
       <div class="sst-settings"><div class="sst-morning" hidden>${MORNING_FRAME}</div><div class="sst-privacy" hidden></div></div>
       <div class="sst-body"></div>
+      <div class="sst-body" hidden></div>
     </div>`;
-    const [periodBtn, accountBox, morningBox, privacyBox, body] = ['.sst-period', '.sst-account', '.sst-morning', '.sst-privacy', '.sst-body']
+    const [periodBtn, accountBox, settingsBox, morningBox, privacyBox] = ['.sst-period', '.sst-account', '.sst-settings', '.sst-morning', '.sst-privacy']
       .map((selector) => box.querySelector(selector));
+    const bodies = [...box.querySelectorAll('.sst-body')];
+    const [figuresBox, detailsBox] = bodies; // what the A.I. did and the four tiles; the hours, the lists and the note
     const [headBox, moreBox, atLabel, atBox, restBox] = ['.sst-mr-head', '.sst-more', '.sst-at-label', '.sst-at', '.sst-mr-rest']
       .map((selector) => morningBox.querySelector(selector));
     const icon = (name) => port.icon?.(name) || '';
@@ -379,12 +383,25 @@
     let atSaves = 0;
     let atTimer = 0;
     let saves = 0;
+    let language = 0; // switches so far
+    let openedRow = null;
+    let tapCloses = false;
     const drawn = new Map();
     let queue = Promise.resolve();
 
     function fill(region, html) {
       drawing = true;
       try { redraw(region, html); } finally { drawing = false; }
+    }
+
+    /** Only the figures ever move, never the settings: a time box taken off the page drops the caret and the half typed time. */
+    const wideWindow = root.matchMedia?.(WIDE_WINDOW);
+    function place() {
+      const active = root.document.activeElement;
+      if (!wideWindow || wideWindow.matches) settingsBox.after(figuresBox);
+      else settingsBox.before(figuresBox);
+      if (active && figuresBox.contains(active)) active.focus({ preventScroll: true });
+      if (active === atBox) atBox.scrollIntoView({ block: 'nearest' });
     }
 
     /* The date picker may load after us, so it is looked up at every use. */
@@ -408,17 +425,20 @@
     }
 
     function paintBody() {
+      detailsBox.hidden = Boolean(failure) || !stats;
+      if (detailsBox.hidden) fill(detailsBox, '');
       if (failure) {
-        fill(body, `<div class="sst-card sst-error" role="alert"><p>${say('sst.error.load', { why: failure })}</p>
+        fill(figuresBox, `<div class="sst-card sst-error" role="alert"><p>${say('sst.error.load', { why: failure })}</p>
           <button type="button" class="sst-btn" id="sst-retry" data-do="retry">${say('sst.error.retry')}</button></div>`);
         return;
       }
       if (!stats) {
-        fill(body, `<p class="sst-card sst-empty sst-first">${say('sst.loading')}</p>`);
+        fill(figuresBox, `<p class="sst-card sst-empty sst-first">${say('sst.loading')}</p>`);
         return;
       }
       const { now, before, waiting, bots } = stats;
-      fill(body, `${heroHtml(now, before, icon)}${tilesHtml(now, before, waiting, icon)}${hoursHtml(now.hours)}
+      fill(figuresBox, heroHtml(now, before, icon) + tilesHtml(now, before, waiting, icon));
+      fill(detailsBox, `${hoursHtml(now.hours)}
         <div class="sst-lists">${accountsHtml(now, labels, logo)}${botsHtml(now, before, bots)}</div>
         <p class="sst-foot">${say('sst.foot')}</p>`);
     }
@@ -465,12 +485,14 @@
       remember(ACCOUNT_KEY, id);
     }
 
+    const bodiesBusy = (busy) => bodies.forEach((part) => part.setAttribute('aria-busy', String(busy)));
+
     async function load() {
       const mine = ++turn;
       const span = period()?.dates(currentRange());
       const ask = new URLSearchParams(span ? { from: span.from, to: span.to } : { days: '7' });
       ask.set('account', account);
-      body.setAttribute('aria-busy', 'true');
+      bodiesBusy(true);
       let data = null;
       let why = '';
       try {
@@ -495,23 +517,37 @@
         };
       }
       failure = why;
-      body.setAttribute('aria-busy', 'false');
+      bodiesBusy(false);
       paintTop();
       paintBody();
     }
 
     /** A settings block that cannot be read stays hidden; the numbers do not depend on it. */
-    async function loadSettings() {
-      const read = async (url, use) => {
-        let data = null;
-        try { data = await port.api(url); } catch { return; }
-        if (!dead && data) use(data);
-      };
-      await Promise.all([
-        morning ? null : read(REPORT_URL, (data) => { morning ??= data; paintMorning(); }),
-        privacy ? null : read(PRIVACY_URL, (data) => { privacy ??= tidyPrivacy(data); paintPrivacy(); }),
-      ]);
+    async function read(url) {
+      try {
+        const data = await port.api(url);
+        return dead ? null : data;
+      } catch { return null; }
     }
+
+    /** Of a block already shown only Zalo's state is taken, and only from the newest language: the rest is the owner's, a save may be on its way. */
+    async function readMorning() {
+      const asked = language;
+      const data = await read(REPORT_URL);
+      if (!data) return;
+      if (!morning) morning = data;
+      else if (asked === language) morning = { ...morning, zalo_ready: data.zalo_ready, zalo_why: data.zalo_why };
+      paintMorning();
+    }
+
+    async function readPrivacy() {
+      const data = await read(PRIVACY_URL);
+      if (!data) return;
+      privacy ??= tidyPrivacy(data);
+      paintPrivacy();
+    }
+
+    const loadSettings = () => Promise.all([morning ? null : readMorning(), privacy ? null : readPrivacy()]);
 
     function savedText(field) {
       if (field === 'at') return t('sst.saved.at', { at: morning.at });
@@ -523,11 +559,12 @@
     /** Saves run one after another: two at once could reach the server in the wrong order. */
     function saveMorning(field, value) {
       const run = async () => {
+        const asked = language;
         try {
           const got = await port.api(REPORT_URL, { action: 'save', [field]: value }); // also when the tab is gone by now
           if (dead) return;
           if (!got) throw new Error(t('sst.error.unknown'));
-          morning = got;
+          morning = asked === language ? got : { ...got, zalo_why: morning.zalo_why }; // its reason is in the old language
           const held = field === 'at' ? got.at : (got[field] ? '1' : '0');
           if (held !== value) throw new Error(t('sst.error.refused'));
           port.toast(savedText(field), 'ok');
@@ -649,7 +686,7 @@
       period: pickPeriod,
       retry: () => refresh(), // also reads again a settings block that failed
       waiting: () => port.openWaiting(),
-      row: (el) => el.classList.toggle('sst-open'),
+      row: (el) => openRow(tapCloses ? null : el),
       send: sendReport,
       'keep-no': () => askKeep(null),
       'keep-yes': () => saveKeep(asking),
@@ -686,13 +723,28 @@
       if (column) box.querySelector('.sst-readout').textContent = column.getAttribute('aria-label');
     }
 
+    /** One row at a time shows its extra figure: it may lie over a neighbour, so two of them would hide each other. */
+    function openRow(row) {
+      openedRow?.classList.remove('sst-open');
+      openedRow = row;
+      openedRow?.classList.add('sst-open');
+    }
+
+    /** The mouse or the caret went somewhere. Off the rows, the one with the caret shows again. */
+    function onPoint(event) {
+      onHour(event);
+      openRow(event.target.closest('.sst-row') || root.document.activeElement?.closest('.sst-row') || null);
+    }
+
     function onLeave(event) {
+      if (event.target === openedRow) openRow(null);
       if (!event.target.dataset.at) return;
       commitAt();
       paintMorning();
     }
 
     function onPress(event) {
+      tapCloses = event.pointerType === 'touch' && Boolean(openedRow) && event.target.closest('.sst-row') === openedRow;
       if (event.target.dataset.at) typing = false; // a finger or a mouse leads to the picker; the next key says otherwise
     }
 
@@ -720,17 +772,20 @@
       target.focus();
     }
 
-    /** Channel names come from the server in one language, so they are asked for again when any is on screen. */
+    /** The server words the report's reason and the channel names, so they are asked for again. */
     function onLanguage() {
+      language += 1;
       paintAll();
+      readMorning();
       if (accounts.some((a) => labels.get(a.id) !== a.name)) load();
     }
 
     const listeners = {
-      click: onClick, change: onChange, mouseover: onHour, focusin: onHour, focusout: onLeave, pointerdown: onPress, keydown: onKey,
+      click: onClick, change: onChange, mouseover: onPoint, mouseleave: onPoint, focusin: onPoint, focusout: onLeave, pointerdown: onPress, keydown: onKey,
     };
     for (const [name, handler] of Object.entries(listeners)) box.addEventListener(name, handler);
     root.addEventListener('naota:i18n', onLanguage);
+    wideWindow?.addEventListener('change', place);
 
     function refresh() {
       return Promise.all([load(), loadSettings()]).then(() => undefined);
@@ -743,9 +798,11 @@
       if (period()?.isOpen()) period().close();
       for (const [name, handler] of Object.entries(listeners)) box.removeEventListener(name, handler);
       root.removeEventListener('naota:i18n', onLanguage);
+      wideWindow?.removeEventListener('change', place);
       box.innerHTML = '';
     }
 
+    place();
     paintAll();
     refresh();
     return { refresh, destroy };
