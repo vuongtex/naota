@@ -184,6 +184,13 @@ def valid_file_slug(value: str) -> bool:
     return _FILE_SLUG_RE.match(candidate) is not None
 
 
+def stays_in_folder(slug: str) -> bool:
+    """Whether `<folder>/<slug>.md` is a file of that very folder. Looser than valid_file_slug, for
+    saves: a long name, or one the owner chose in Obsidian, stays usable."""
+    name = str(slug or '').strip()
+    return bool(name) and not name.startswith('.') and not any(sign in name for sign in '/\\:\0')
+
+
 def _bases(brain: Path):
     """(relative name, folder) of every skill base, in read order."""
     return [(base_rel, brain / base_rel) for base_rel in _READ_BASES]

@@ -599,6 +599,10 @@ async def save_agent(
     host = _main()
     is_new = not (slug or '').strip()
     slug = slug or host.ascii_slug(name)
+    if not skill_router.stays_in_folder(slug):
+        # It becomes part of a file name; unchecked, `../x` would write a file elsewhere.
+        return JSONResponse({'ok': False, 'error': localefmt.chu('slug không hợp lệ', 'invalid slug')},
+                            status_code=400)
     is_core = naota_core.is_core_slug(slug)
     if is_new and is_core:
         return core_refusal()  # the system assistant's slug is never free for a new agent

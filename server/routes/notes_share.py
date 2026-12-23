@@ -1803,6 +1803,11 @@ def list_workflows(brain: str = Query('brain')):
     return {'workflows': workflows_index(brain)}
 
 
+def _bad_slug() -> JSONResponse:
+    """The slug becomes part of a file name; unchecked, `../x` would name a file elsewhere."""
+    return _refuse(400, ok=False, error=localefmt.chu('slug không hợp lệ', 'invalid slug'))
+
+
 @router.post('/workflows')
 async def save_workflow(name: str = Form(...), description: str = Form(''), steps: str = Form('[]'),
                         status: str = Form('active'), slug: str = Form(''), brain: str = Form('brain'),
@@ -1810,10 +1815,17 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
     host = _host()
     is_new = not (slug or '').strip()
     slug = slug or host.ascii_slug(name)
+    if not skill_router.stays_in_folder(slug):
+        return _bad_slug()
     try:
         step_list = json.loads(steps)
-    except Exception:
-        step_list = []
+    except ValueError:
+        step_list = None
+    if not isinstance(step_list, list):
+        # Saving these as "no steps" would empty a workflow the owner built.
+        return _refuse(400, ok=False, error=localefmt.chu(
+            'Các bước gửi lên bị hỏng nên chưa lưu gì. Tải lại trang rồi thử lại.',
+            'The steps arrived damaged, so nothing was saved. Reload the page and try again.'))
     md = host.workflows_dir(brain) / f'{slug}.md'
     exists = md.is_file()
     if is_new and exists:
@@ -1841,6 +1853,8 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
 @router.post('/workflows/toggle')
 async def toggle_workflow(slug: str = Form(...), brain: str = Form('brain')):
     host = _host()
+    if not skill_router.stays_in_folder(slug):
+        return _bad_slug()
     md = host.workflows_dir(brain) / f'{slug}.md'
     if not md.exists():
         return {'ok': False, 'error': 'not found'}
@@ -1936,7 +1950,7 @@ async def capability_meta(kind: str = Form(...), slug: str = Form(...),
         return _refuse(400, ok=False, error=localefmt.chu('kind phải là agent hoặc workflow',
                                                           'kind must be agent or workflow'))
     md = folder_of(brain) / f'{slug}.md'
-    if not md.is_file():
+    if not skill_router.stays_in_folder(slug) or not md.is_file():
         return _capability_missing(kind, slug)
     pinned, group = _sent_text(pinned), _sent_text(group)
     try:
@@ -2069,9 +2083,8 @@ async def agent_tag_delete(brain: str = Form('brain'), tag: str = Form(...)):
 
 @router.post('/workflows/delete')
 async def delete_workflow(slug: str = Form(...), brain: str = Form('brain')):
-    # The slug becomes part of a file name; unchecked, `../x` could delete a .md anywhere.
     if not skill_router.valid_file_slug(slug):
-        return _refuse(400, ok=False, error=localefmt.chu('slug không hợp lệ', 'invalid slug'))
+        return _bad_slug()
     md = _host().workflows_dir(brain) / f'{slug}.md'
     if md.exists():
         md.unlink()
