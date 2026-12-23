@@ -209,7 +209,7 @@ it('8.1, 2c: only a place with no bot and no "not needed" mark, or an error, nee
 it('2a, 2b, 2g: groups with real names and counts, bulk button from two places up; each row tells its state, waiting and error', async () => {
   const s = setup({ accounts: [...threePages(), acc('z1', 'zalo', 'Nick 1', { id: 'b2', name: 'Minh', enabled: false }, { loi: 'hết phiên' })], wait: { 'page:p1': 3 } });
   check([s.text('chd-group-head'), /Facebook Page3 tài khoản.*Zalo cá nhân1 nick/], [s.key('account:p1').textContent, /Lan đang trực.*3 chờ bạn/]);
-  check([s.key('account:p2').textContent, /Không dùng A\.I\./], [s.key('account:p3').textContent, /Chưa có A\.I\. trực/]);
+  check([s.key('account:p2').textContent, /Không dùng A\.I\./], [s.key('account:p3').textContent, /Chưa có A\.I\./]);
   check([s.key('account:z1').textContent, /Minh đang nghỉ.*hết phiên/], [s.key('account:z1').kids[0].attrs.class, /is-bad/]);
   check([s.key('account:p3').kids[0].attrs.class, /is-need/], [s.text('chd-attention'), /^2 nơi/], [!!s.key('bulk:page'), true], [s.key('bulk:zalo'), undefined]);
 });
@@ -220,7 +220,7 @@ it('8.4, 2d: search ignores accents and covers nick, channel and bot; says when 
     check([!!s.key('account:' + seen), true], [s.key('account:' + gone), undefined]);
   }
   await s.set('search', 'zzz');
-  check([s.text('chd-note'), /Không có nơi nào khớp với "zzz"/], [s.desk.filterAccounts([{ label: 'Áo Đẹp' }], 'ao dep', () => '').length, 1]);
+  check([s.text('chd-note'), /Không tìm thấy nick hay Page nào như vậy/], [s.desk.filterAccounts([{ label: 'Áo Đẹp' }], 'ao dep', () => '').length, 1]);
 });
 it('2e, 2f: connect button; scope is always named and can be widened', async () => {
   const s = setup({ accounts: [acc('z1', 'zalo', 'Nick 1', null), acc('z2', 'zalo', 'Nick xa', null, { far: true })] });
@@ -228,7 +228,7 @@ it('2e, 2f: connect button; scope is always named and can be widened', async () 
   s.tab.refresh();
   check([s.host.textContent, /bộ não Shop Áo/]);
   await s.run(['connect'], ['all', true]);
-  check([s.did.join(), 'connect'], [!!s.key('account:z2'), true], [s.host.textContent, /Đang xem kênh của mọi bộ não/]);
+  check([s.did.join(), 'connect'], [!!s.key('account:z2'), true], [s.host.textContent, /Kênh của mọi bộ não/]);
 });
 it('3a, 3b: unsaved bar appears only on change, survives a visit elsewhere, cancel clears it', async () => {
   const s = await open('account:p1', { accounts: threePages() });
@@ -245,10 +245,10 @@ it('3a, 3b: unsaved bar appears only on change, survives a visit elsewhere, canc
 it('8.2, 3c: Lan to Minh tells Lan was turned off; undo puts Lan back', async () => {
   const s = await open('account:z1');
   await s.save('bot:b2');
-  check([s.said(), /Đã lưu\. Minh trực ở Zalo Thư\. Lan không còn trực nơi nào/], [s.accounts[0].bot_id, 'b2'], [s.sent('no-bot').length, 0]);
+  check([s.said(), /A\.I\. trực đã được lưu\. Lan không còn trực nơi nào/], [s.accounts[0].bot_id, 'b2'], [s.sent('no-bot').length, 0]);
   check([s.doc.activeElement, s.key('bot')]);
   await s.undo();
-  check([s.accounts[0].bot_id, 'b1'], [s.bots[0].enabled, true], [s.said(), /Lan trực ở Zalo Thư\. Minh không còn/], [s.key('bot').value, 'bot:b1']);
+  check([s.accounts[0].bot_id, 'b1'], [s.bots[0].enabled, true], [s.said(), /A\.I\. trực đã được lưu\. Minh không còn/], [s.key('bot').value, 'bot:b1']);
   s.neverWakes = true; // the owner must hear when the server leaves the old bot paused
   await s.save('bot:b2');
   await s.undo();
@@ -268,12 +268,12 @@ it('3b: a save that fails half way reports it, shows the truth and can be presse
   const s = await open('account:z1');
   await s.set('bot', 'off');
   await s.pressFailing('save', { 'no-bot': 'máy chủ bận' });
-  check([s.said(), /Chưa lưu xong: máy chủ bận/], [s.last().undo, undefined], [s.key('account:z1').textContent, /Chưa có A\.I\. trực/]);
+  check([s.said(), /Chưa lưu xong: máy chủ bận/], [s.last().undo, undefined], [s.key('account:z1').textContent, /Chưa có A\.I\./]);
   await s.press('save');
   check([s.accounts[0].no_bot, true]);
   await s.set('bot', 'bot:b2');
   await s.pressFailing('save', { reload: 'mất mạng' }); // saved, only the list is stale
-  check([s.said(), /Đã lưu\..*chưa tải lại được: mất mạng/]);
+  check([s.said(), /đã được lưu\..*chưa tải lại được: mất mạng/]);
 });
 it('3d: a bot from another brain stays in the choice', async () => {
   const far = { id: 'x9', name: 'Hoa', enabled: true, far: true };
@@ -325,13 +325,13 @@ it('4c: with no A.I. on duty the switch only explains and moves the cursor to th
 });
 it('4d: pages show from, to and total even when later pages omit it; paging returns to the top', async () => {
   const s = await open('account:z1', { chats: manyChats(47) });
-  check([s.text('chd-pager'), /1 tới 20 trên 47/], [s.key('prev').disabled, true]);
+  check([s.text('chd-pager'), /1-20 trong 47/], [s.key('prev').disabled, true]);
   const right = s.host.all().find((n) => n.attrs.class === 'chd-right');
   right.scrollTop = 900;
   await s.press('next');
-  check([s.text('chd-pager'), /21 tới 40 trên 47/], [right.scrollTop, 200], [s.doc.activeElement.attrs.class, 'chd-chats']);
+  check([s.text('chd-pager'), /21-40 trong 47/], [right.scrollTop, 200], [s.doc.activeElement.attrs.class, 'chd-chats']);
   await s.press('next');
-  check([s.text('chd-pager'), /41 tới 47 trên 47/], [s.rows(), 7], [s.key('next').disabled, true]);
+  check([s.text('chd-pager'), /41-47 trong 47/], [s.rows(), 7], [s.key('next').disabled, true]);
   const { pageSpan } = s.desk; // a full page without any total still offers the next one
   check([pageSpan(0, 20, null).next, true], [pageSpan(1, 3, null).next, false], [pageSpan(0, 20, 20).next, false]);
   s.chats = s.chats.slice(0, 25);
@@ -392,7 +392,7 @@ it('5b: bulk with failures tells how many worked and the first error', async () 
 });
 it('5c: no bot points to the Bot tab; Escape and a press outside cancel, a drag out does not', async () => {
   const s = await open('bulk:page', { accounts: threePages(), bots: [] });
-  check([s.text('chd-dialog'), /Sang tab Bot/], [s.key('bulk-save'), undefined]);
+  check([s.text('chd-dialog'), /Vào tab Bot/], [s.key('bulk-save'), undefined]);
   fire(s.doc.activeElement, 'keydown', { key: 'Escape' });
   check([s.text('chd-dialog'), '']);
   await s.press('bulk:page');
@@ -426,7 +426,7 @@ it('7b: refresh with nothing new leaves controls alone; a vanished nick clears t
   check([s.key('bot'), select], [s.key('account:z1'), row], [s.gets(), asked]);
   s.shown = [];
   s.tab.refresh();
-  check([s.key('bot'), undefined], [s.host.textContent, /Chọn một dòng/]);
+  check([s.key('bot'), undefined], [s.host.textContent, /Hãy chọn một nick hay Page/]);
   s.tab.destroy();
   check([s.host.kids.length + s.box.hears.length + s.doc.hears.length, 0]);
 });
@@ -435,7 +435,7 @@ it('N1: a language change keeps the unsaved choice, the cursor and an open dialo
   check([s.host.textContent, /chd\.connect/]);
   await s.run(['account:p1'], ['bot', 'bot:b2']);
   s.speak(WORDS.en);
-  check([s.host.textContent, /Not saved/], [s.key('bot').value, 'bot:b2'], [s.doc.activeElement, s.key('bot')]);
+  check([s.host.textContent, /Unsaved/], [s.key('bot').value, 'bot:b2'], [s.doc.activeElement, s.key('bot')]);
   await s.run(['bulk:page'], ['pick:p1', true]);
   s.speak(WORDS.vi);
   check([s.key('pick:p1').checked, true], [s.text('is-big'), /Gắn A\.I\./]);
@@ -464,7 +464,7 @@ it('K1: nothing is picked before the first load or from an empty list; a vanishe
   await settle();
   check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Đang tải/]);
   s.list([]);
-  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Chưa nối kênh nào/], [s.text('chd-place'), /Chọn một dòng/]);
+  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Bộ não này chưa có kênh nào/], [s.text('chd-place'), /Hãy chọn một nick hay Page/]);
   s.list(structuredClone(s.accounts));
   check([s.key('account:p1').attrs['aria-current'], 'true'], [s.gets(), 1]);
   await s.run(['account:p2'], ['bot', 'bot:b2'], ['account:p3']);
@@ -594,9 +594,9 @@ it('K18: no chat on screen, no pager: nothing here, no match or a failed load, w
       ['accounts reloaded', () => s.list([{ ...s.shown[0], label: 'Tên mới' }])], ['language', () => s.speak(WORDS.en)]]) {
       gone(when, await act());
     }
-    check([s.said(), /Đã lưu/], [s.host.textContent, /Tên mới/], [s.rows(), 0]);
+    check([s.said(), /đã được lưu/], [s.host.textContent, /Tên mới/], [s.rows(), 0]);
     await recover(s);
-    check([pager()[0], false], [pager()[1], /1 to 20 of 47/], [s.key('next').disabled, undefined]);
+    check([pager()[0], false], [pager()[1], /1-20 out of 47/], [s.key('next').disabled, undefined]);
   }
 });
 it('K19: the details title is a short general line without the account name, in both languages; only the spoken label carries the name', async () => {

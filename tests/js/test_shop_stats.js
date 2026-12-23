@@ -304,7 +304,7 @@ test('2: remembered account that is gone goes back to all; a hidden filter is li
 test('3, 7.1: share, freed time with its rule, replies at rest', async () => {
   const p = await showing({ ai: 48, human: 12, ai_rest: 9 }, {});
   const hero = p.text('.sst-hero');
-  for (const part of ['A.I. đã trả lời 48 tin', '80%', '48 phút', 'Ước lượng', 'mỗi tin A.I. trả lời tính là 1 phút', '9tin A.I.']) has(hero, part);
+  for (const part of ['48 tin khách đã được A.I. trả lời giúp bạn', '80%', '48 phút', 'Ước lượng', 'mỗi tin A.I. trả lời tính là 1 phút', '9tin A.I.']) has(hero, part);
   for (const part of ['hộp thư khách', 'ước lượng']) has(p.text('.sst-foot'), part);
 });
 
@@ -325,8 +325,8 @@ test('3, 7.2, N2: durations, honest percent', async () => {
 test('3, 7.3, 7.4: change against the previous period has words and tone', async () => {
   assert.strictEqual((await showing({ ai: 50 }, { ai: 40 })).text('.sst-good'), 'Tốt hơn kỳ trước: tăng 25%');
   assert.strictEqual((await showing({ ai: 30 }, { ai: 40 })).text('.sst-bad'), 'Kém hơn kỳ trước: giảm 25%');
-  has((await showing({ ai: 9 }, {})).text('.sst-hero'), 'Kỳ trước chưa có số');
-  has((await showing({ ai: 9 }, { ai: 9 })).text('.sst-hero'), 'Bằng kỳ trước');
+  has((await showing({ ai: 9 }, {})).text('.sst-hero'), 'kỳ trước chưa có số');
+  has((await showing({ ai: 9 }, { ai: 9 })).text('.sst-hero'), 'bằng kỳ trước');
   has((await showing({ ai: 1001 }, { ai: 1000 })).text('.sst-hero'), 'tăng dưới 1%');
 });
 
@@ -341,7 +341,7 @@ test('3 tiles, N1: customers, waits side by side, own replies', async () => {
   const now = { chats: 1200, new_chats: 5, human: 12, wait_ai: 12, wait_human: null };
   const p = await showing(now, { human: 10, wait_ai: 24, wait_human: 60 });
   const tiles = p.text('.sst-tiles');
-  for (const part of ['1.200', 'Trong đó 5 khách mới', '12 giây', 'Nhanh hơn kỳ trước 50%', 'Bạn-', 'Tăng 20% so với kỳ trước']) has(tiles, part);
+  for (const part of ['1.200', 'Thêm 5 khách', '12 giây', 'Nhanh hơn kỳ trước 50%', 'Bạn-', 'Tăng 20% so với kỳ trước']) has(tiles, part);
   assert.strictEqual(p.text('.sst-good'), 'Nhanh hơn kỳ trước 50%');
   assert.strictEqual((await showing({ wait_ai: 30 }, { wait_ai: 20 })).text('.sst-bad'), 'Chậm hơn kỳ trước 50%');
 });
@@ -357,16 +357,16 @@ test('3 tile 4: waiting now is a real button that opens the inbox', async () => 
 test('3 hours, 7.5: 24 columns, busiest in words, rest hours marked, legend, or no chart at all', async () => {
   const hours = Array.from({ length: 24 }, (_, h) => (h === 20 ? 40 : h));
   const p = await showing({ hours }, {});
-  has(p.text(), 'Đông nhất từ 20h tới 21h');
+  has(p.text(), 'Đông khách nhất từ 20h tới 21h');
   const columns = p.$$('.sst-col');
   assert.strictEqual(columns.length, 24);
   const rest = columns.filter((c) => c.classList.contains('sst-rest')).map((c) => Number(c.dataset.hour));
   assert.deepStrictEqual(rest, [0, 1, 2, 3, 4, 5, 6, 21, 22, 23]);
-  has(p.text(), 'Giờ bạn nghỉ (21h tới 7h)'); 
+  has(p.text(), 'Giờ bạn nghỉ mà A.I. vẫn trực'); 
   assert.strictEqual(columns[0].querySelector('i').attrs.style, 'height:0');
   has(columns[20].querySelector('i').attrs.style, '100.0%');
   const quiet = await page();
-  has(quiet.text(), 'Chưa có khách nào nhắn'); assert.ok(!quiet.$('.sst-chart'));
+  has(quiet.text(), 'Kỳ này chưa có tin nào.'); assert.ok(!quiet.$('.sst-chart'));
 });
 
 test('3 hours, 9: hover, tap and arrow keys read a column, one Tab stop', async () => {
@@ -401,7 +401,7 @@ test('3 accounts: sorted, split bar, customer count, silent ones dropped, names 
 test('3 bots: sorted, named, previous count', async () => {
   const p = await showing({ by_bot: { b2: 4, b1: 40, b9: 1 } }, { by_bot: { b1: 30 } });
   const rows = p.$$('.sst-row').map((r) => r.textContent.replace(/\s+/g, ' '));
-  has(rows[0], 'Bot "Lan"'); has(rows[0], 'Kỳ trước: 30 tin'); has(rows[1], 'Kỳ trước chưa có số'); has(rows[2], 'b9');
+  has(rows[0], 'Bot "Lan"'); has(rows[0], 'Kỳ trước: 30 tin'); has(rows[1], 'kỳ trước chưa có số'); has(rows[2], 'b9');
 });
 
 test('3: old numbers stay dimmed while loading, late answers are ignored', async () => {
@@ -449,11 +449,11 @@ test('4: off by default, turning on saves one field, shows the options and says 
   await settle();
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`), [{ action: 'save', on: '1' }]);
   assert.deepStrictEqual([p.$('#sst-on').checked, p.doc.activeElement.id], [true, 'sst-on']);
-  assert.deepStrictEqual(p.toasts, [['Đã bật báo cáo sáng, gửi lúc 07:00 mỗi ngày', 'ok']]);
+  assert.deepStrictEqual(p.toasts, [['Đã bật: mỗi sáng 07:00 Naota gửi báo cáo', 'ok']]);
   p.type('05:30'); p.leave(); await p.tick('#sst-pos');
   assert.deepStrictEqual(p.asked(`POST ${REPORT}`).slice(1), [{ action: 'save', at: '05:30' }, { action: 'save', pos: '1' }]);
   assert.strictEqual(p.$('#sst-at').value, '05:30');
-  assert.deepStrictEqual(p.toasts.slice(1).map((x) => x[0]), ['Đã đổi giờ gửi báo cáo thành 05:30', 'Báo cáo sẽ kèm số bán hàng']);
+  assert.deepStrictEqual(p.toasts.slice(1).map((x) => x[0]), ['Đã đổi giờ gửi báo cáo thành 05:30', 'Báo cáo sáng sẽ kèm đơn và doanh thu hôm qua từ POS']);
 });
 
 test('4: failed or refused save returns to the server value with a reason', async () => {
@@ -488,7 +488,7 @@ test('4: test send works while off, tells where it went, no double send', async 
   };
   assert.deepStrictEqual(await sendTo({}), [DICT.vi['sst.sent.app'], 'ok']);
   assert.deepStrictEqual(await sendTo({ zalo: { sent: true } }), [DICT.vi['sst.sent.both'], 'ok']);
-  has((await sendTo({ zalo: { sent: false, error: 'bị chặn' } }))[0], 'Zalo không nhận: bị chặn');
+  has((await sendTo({ zalo: { sent: false, error: 'bị chặn' } }))[0], 'Zalo chưa nhận: bị chặn');
   has((await sendTo(new Error('lỗi mạng')))[0], 'lỗi mạng');
 });
 
@@ -533,16 +533,16 @@ test('6.3: shared info mark is used when there, plain text when not', async () =
   const around = p.$('.i').parent.kids;
   assert.strictEqual(around.indexOf(p.$('.i-body')), around.indexOf(p.$('.i')) + 1);
   const plain = await page();
-  has(plain.text('.sst-morning'), 'phần mềm bán hàng bạn đã nối'); has(plain.text('.sst-privacy'), 'Luật 91/2025');
+  has(plain.text('.sst-morning'), 'POS đã nối vào bộ não chính'); has(plain.text('.sst-privacy'), 'Luật 91/2025');
 });
 
 test('N2, N3: late dictionary and language switch repaint words and numbers', async () => {
   const p = await page({ lang: 'none', routes: { [INSIGHTS]: insights({ ai: 1500 }) } });
   has(p.text(), 'sst.hero.lead'); 
   p.say('en');
-  has(p.text('.sst-hero'), 'The A.I. sent 1,500 replies');
+  has(p.text('.sst-hero'), 'The AI answered 1,500 messages in your place');
   p.say('vi');
-  has(p.text('.sst-hero'), 'A.I. đã trả lời 1.500 tin');
+  has(p.text('.sst-hero'), '1.500 tin khách đã được A.I. trả lời giúp bạn');
   assert.ok(!p.text().includes('sst.'));
   assert.strictEqual(p.asked(INSIGHTS).length, 1);
 });
@@ -583,7 +583,7 @@ test('K3, K4: A.I. square left of the headline, a named picture before each tile
 test('K5, K6: only the hour the sentence names has the ring; five axis labels ending at 23h', async () => {
   const hours = Array.from({ length: 24 }, (_, h) => ([9, 20].includes(h) ? 40 : 1)); // a tie: one ring all the same
   const p = await showing({ hours }, {});
-  has(p.text('.sst-lead'), 'Đông nhất từ 9h tới 10h');
+  has(p.text('.sst-lead'), 'Đông khách nhất từ 9h tới 10h');
   assert.deepStrictEqual(p.$$('.sst-peak').map((column) => column.id), ['sst-hour-9']);
   assert.deepStrictEqual(p.$('.sst-axis').kids.map((label) => label.textContent), ['0h', '6h', '12h', '18h', '23h']);
   assert.strictEqual((await page()).$('.sst-peak'), null);

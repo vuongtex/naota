@@ -236,8 +236,8 @@ it("today's account rows draw as they are: nick or Page, the A.I. on duty, waiti
   const w = world();
   await w.open();
   const seen = w.screen();
-  for (const text of ['Zalo Thư', 'Shop Áo Mưa', 'Shop Dù', '1 nick', '2 tài khoản', 'Lan đang trực', 'Chưa có A.I. trực', 'Không dùng A.I.',
-    '2 chờ bạn', 'Lỗi: token hết hạn', 'Đang xem kênh của bộ não Shop Áo.']) assert(seen.includes(text), text);
+  for (const text of ['Zalo Thư', 'Shop Áo Mưa', 'Shop Dù', '1 nick', '2 tài khoản', 'Lan đang trực', 'Chưa có A.I.', 'Không dùng A.I.',
+    '2 chờ bạn', 'Lỗi: token hết hạn', 'Kênh của bộ não Shop Áo']) assert(seen.includes(text), text);
   // Shop Áo Mưa has no bot and no "not needed" mark; Shop Dù has an error.
   assert.equal(w.host.count(w.accounts), 2);
   assert.equal(w.host.count(null), 0);
@@ -274,7 +274,7 @@ it('saving the A.I. on duty, the "not needed" mark and a chat switch reach the s
   await w.press('save');
   assert.deepEqual(w.posts('/channels/accounts/').map((c) => [c.url, c.init.method, c.init.body.fields]),
     [['/channels/accounts/p204/bot', 'POST', { bot_id: 'bot_lan' }]]);
-  assert.match(w.toasts.at(-1).text, /Lan trực ở Shop Áo Mưa/);
+  assert.match(w.toasts.at(-1).text, /A\.I\. trực đã được lưu/);
   await w.set('bot', 'off');
   await w.press('save');
   assert.deepEqual(w.posts('/channels/').slice(1).map((c) => [c.url, c.init.body.fields]),
@@ -307,7 +307,7 @@ it('a press acts exactly once however often the tab was opened and left', async 
   w.calls.length = 0;
   await w.press('ai:7');
   assert.equal(w.posts('/conversations/7/ai').length, 1);
-  assert.equal(w.toasts.filter((x) => /Chị Hoa/.test(x.text)).length, 1);
+  assert.equal(w.toasts.filter((x) => /cuộc chat này/.test(x.text)).length, 1); // the sentence of 1.177.0 names no chat
   await w.set('bot', 'bot:bot_minh');
   await w.press('save');
   assert.equal(w.posts('/channels/accounts/a81f/bot').length, 1);

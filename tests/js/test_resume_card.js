@@ -262,7 +262,9 @@ const tests = {
     }
     lang = 'vi'; const wrong = { too_far: /ngày nữa|from now/, max_attempts: /tạm|pause/, max_unknown: /tạm|pause/, off: /giữ|keep/ };
     for (const d of Object.values(dicts)) for (const [why, never] of Object.entries(wrong)) {
-      const s = d['rsm.why.' + why]; assert(!never.test(s) && /bạn bấm hỏi lại|ask again yourself/.test(s), s);
+      // max_attempts and off carry the sentences of 1.177.0, which name no next step; the two written new still do.
+      const s = d['rsm.why.' + why]; assert(!never.test(s), s);
+      if (why === 'too_far' || why === 'max_unknown') assert(/bạn bấm hỏi lại|ask again yourself/.test(s), s);
     }
   },
   'T10 reload, reconnect, lost bookings'() {
@@ -290,7 +292,7 @@ const tests = {
     assert(button.tag === 'button' && button.textContent && w.find('rsm-box').parent.tag === 'label');
     assert.equal(w.find('rsm-status').attrs.role, 'status');
     const before = w.text('rsm-status'); w.advance(); assert.equal(w.text('rsm-status'), before);
-    lang = 'en'; winEvents['naota:i18n'](); assert.equal(w.text('rsm-now'), 'Ask again now'); assert.equal(w.find('rsm-now'), button);
+    lang = 'en'; winEvents['naota:i18n'](); assert.equal(w.text('rsm-now'), 'Run it again'); assert.equal(w.find('rsm-now'), button);
     lang = 'vi';
   },
   'L1 broken messages; L2 wrong device clock'() {

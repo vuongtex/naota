@@ -509,7 +509,7 @@ async function test(name, run) {
     // Hours: 24 columns, the ten rest hours marked, the busiest hour in words, a legend.
     assert.strictEqual(page.pane.querySelectorAll('.sst-col').length, 24);
     assert.strictEqual(page.pane.querySelectorAll('.sst-col').filter((col) => col.classList.contains('sst-rest')).length, 10);
-    has(page.text(), 'Đông nhất từ 20h tới 21h');
+    has(page.text(), 'Đông khách nhất từ 20h tới 21h');
     has(page.text(), words['sst.hours.rest']);
     page.$('#sst-hour-9').send('mouseover');
     has(page.text('.sst-readout'), 'Từ 9h tới 10h: 40 tin');
@@ -631,7 +631,7 @@ async function test(name, run) {
   await test('[given back] only the busiest hour carries the ring, and the hour labels end with 23h at the right edge', async () => {
     const page = await chatbotPage();
     assert.deepStrictEqual(page.pane.querySelectorAll('.sst-peak').map((col) => col.id), ['sst-hour-20']);
-    has(page.text(), 'Đông nhất từ 20h tới 21h');
+    has(page.text(), 'Đông khách nhất từ 20h tới 21h');
     assert.deepStrictEqual(page.$('.sst-axis').children.filter((kid) => typeof kid !== 'string').map((kid) => kid.textContent), ['0h', '6h', '12h', '18h', '23h']);
     page.speak('en');
     const english = page.$('.sst-axis').children.filter((kid) => typeof kid !== 'string').map((kid) => kid.textContent);
