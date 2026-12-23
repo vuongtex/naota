@@ -19,11 +19,11 @@ os.environ.pop('NAOTA_TEST_NO_AI_DISCLOSURE', None)  # this test is about the AI
 
 import ai_disclosure  # noqa: E402
 import bot_images  # noqa: E402
-import bot_need_human  # noqa: E402
+from _bot_harness import bot_need_human  # noqa: E402
 import bot_reaction  # noqa: E402
 import bot_rules  # noqa: E402
 import message_split  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import send_receipt  # noqa: E402
 
@@ -53,9 +53,9 @@ FULL = {
     '_tu_dong': True,
 }
 BLOCKS = {
-    'reply_language': ('telegram', 'NGÔN NGỮ: trả lời bằng ĐÚNG ngôn ngữ'),
-    'zalo_personal_quiet': ('zalo_personal', 'Kênh này là Zalo CÁ NHÂN của chủ'),
-    'group_quiet': ('telegram', 'Tin này ở trong NHÓM và không ai gọi tên bạn'),
+    'reply_language': ('telegram', '=== LANGUAGE ==='),
+    'zalo_personal_quiet': ('zalo_personal', "=== SPEAKING FROM THE OWNER'S ZALO ==="),
+    'group_quiet': ('telegram', '=== NOBODY CALLED YOU ==='),
     'call_owner': ('telegram', bot_need_human.PROMPT_HINT.strip()[:40]),
     'honest_delivery': ('telegram', send_receipt.PROMPT_RULE.strip()[:40]),
     'send_images': ('zalo_personal', bot_images.PROMPT_HINT.strip()[:40]),

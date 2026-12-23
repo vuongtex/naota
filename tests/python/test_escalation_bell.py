@@ -26,7 +26,8 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime, chatbot_store, conversations  # noqa: E401,E402
+import chatbot_store, conversations# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -60,14 +61,17 @@ async def _fake_engine(text, meta, progress, *, channel='', bot=None, **kw):
     return {'text': ESCALATION, 'files': []}
 
 
+def ring_owner(text, channel=''):
+    RUNG.append(text)
+
+
 BRAIN = Path(tempfile.mkdtemp(prefix='brain-bell-'))
 chatbot_runtime.wire(
     answer=_fake_engine,
     brain_root=lambda b: str(BRAIN),
     read_agent=lambda br, slug: ({'name': 'Lan', 'role': 'Bán hàng'}, 'Trả lời ngắn.'),
-    session_probe=lambda key: ('sid', 0),
     session_undo=lambda key, keep: None,
-    notify=RUNG.append,
+    notify=ring_owner,
 )
 new_bot = {
     'name': 'Lan',
@@ -124,7 +128,12 @@ def meta(chat='u1', name='Chị Hoa'):
 def gap_ends_in(chat, seconds=0.3):
     """Backdate the chat's last bell so that its quiet gap runs out `seconds` from now."""
     gap = chatbot_runtime.bell_gap_seconds(chatbot_store.get_bot(bot_id))
-    chatbot_runtime._BAO_CHU_BELL[(bot_id, chat)] = time.time() - gap + seconds
+    held_by(chat).rang_at = time.time() - gap + seconds
+
+
+def held_by(chat):
+    """What the bells remember about one private Telegram chat of the bot."""
+    return chatbot_runtime.bot_glue.bells._held[(bot_id, 'telegram', bot_id, chat)]
 
 
 async def held_then_rung():
@@ -151,7 +160,7 @@ check(
 )
 check(
     'nothing stays held afterwards',
-    not chatbot_runtime._BELL_HELD and not chatbot_runtime._BELL_TASKS,
+    held_by('u1').count == 0 and held_by('u1').timer.done(),
 )
 
 
@@ -161,9 +170,12 @@ async def answered_by_a_person():
     rang_before = len(RUNG)
     gap_ends_in('u2')
     await reply_to('Anh cần đổi gấp nhé', customer)
-    owner_reply = chatbot_runtime._bot_event(
-        chatbot_store.get_bot(bot_id),
-        meta('u2', 'Anh Nam'),
+    owner_reply = dict(
+        channel='telegram',
+        account_id=bot_id,
+        bot_id=bot_id,
+        external_chat_id='u2',
+        chat_type='private',
         sender_type='human',
         sender_name='Chủ shop',
         message_type='text',

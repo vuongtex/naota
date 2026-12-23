@@ -22,13 +22,14 @@ import time
 import antigravity_cli
 import borrowed_eyes
 import channel_context
+import bot_glue
+import chatbot_reply_policy
 import chatbot_store
 import claude_cli
 import claude_warm
 import codex_steer
 import compaction
 import config as cfgmod
-import context_compiler
 import context_runtime
 import engine
 import fast_mode
@@ -148,39 +149,6 @@ def bot_tool_stream(prov, key, model, messages, reasoning, tools, route, *, brai
 # Codex image viewer). A Full-level bot on any other engine also gets a borrowed description.
 OPENS_IMAGES_ITSELF = ('anthropic-cli', 'openai-oauth')
 
-# The opening of a full-access bot's prompt. What follows is the owner's own prompt, which starts
-# with "You are Naota" and holds the owner's memory; when the bot's role came only at the very end,
-# a first "Xin chào" or a sticker made Naota greet the owner. So the identity is stated first and
-# repeated at the end.
-BOT_FULL_HEAD = ''.join((
-    '# === DEDICATED BOT: WHO YOU ARE IN THIS CHAT ===\n',
-    'You are not Naota here. You answer as the dedicated chatbot whose role is written at the ',
-    'END of this prompt, which the owner set to FULL ACCESS. The person writing is one of the ',
-    "owner's customers or contacts, not the owner: never greet them as the owner, never call ",
-    "yourself Naota, and never offer Naota's own features (the dashboard, skills, tools, the ",
-    'brain). Their first message may be only a greeting, a sticker or a few letters: answer it in ',
-    'that role too. The Naota instructions below only tell you which tools you have and how to ',
-    'use them; wherever they differ from the role at the end, the role wins.\n\n',
-))
-
-FULL_ROLE_INTRO = ''.join((
-    '\n\n# === FULL-ACCESS BOT: YOUR ROLE IN THIS CHAT ===\n',
-    'You are answering through a dedicated bot the owner set to FULL ACCESS: you have the same ',
-    'tools, connections, skills and rights as when the owner chats with Naota directly. The ',
-    'person writing is not the owner. Speak in the role and follow the rules below; wherever ',
-    'they differ from the Naota introduction above, follow the part below.\n\n',
-))
-
-
-def full_bot_prompt(brain, sys_bot, lang, conv_sid=''):
-    """Identity, then the owner's complete prompt for the bot's brain, then the Agent's role.
-
-    The owner wants such a bot to work like the owner's own chat, and the guidance on tools,
-    skills and delegation sits in that prompt. The role is last and declared the winner, so the
-    bot never presents itself to a customer as Naota."""
-    owner_part = host.build_system_prompt(brain, lang=lang, session_id=conv_sid or '')
-    return BOT_FULL_HEAD + owner_part + FULL_ROLE_INTRO + str(sys_bot or '')
-
 
 def missing_tools_warning(prov, level, cli_without_tools) -> str:
     """What to tell the owner when a bot set to a tool level got no tools this turn; silence
@@ -203,7 +171,7 @@ def missing_tools_warning(prov, level, cli_without_tools) -> str:
 
 
 async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
-                            progress, runtime_trace, brain, chat_id, images=None, clock='',
+                            progress, runtime_trace, brain, chat_id, images=None, asked='',
                             **options):
     """One bot turn at the Read documents (read_docs), Write (auto) or Full (full) level.
 
@@ -232,9 +200,9 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
     _bot_prepare_photos = host._bot_prepare_photos
     _bot_describe_refused_photos = host._bot_describe_refused_photos
     _bot_shrunk_images = host._bot_shrunk_images
-    history, messages, words = host._bot_turn_setup(sess, sysprompt, text, images, clock)
+    history, messages, words = host._bot_turn_setup(sess, sysprompt, text, asked)
     outgoing, has_photos, photo_warning = await _bot_prepare_photos(
-        messages, history, text, words, images, prov, api_model, chat_id, clock)
+        messages, history, text, words, images, prov, api_model, chat_id, sess)
 
     # The hub works on the BOT's brain, passed explicitly: the owner's brain here would open the
     # very thing this level keeps closed.
@@ -294,7 +262,7 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
         # Still nothing, even without tools: the photos are at fault. They are described in
         # words (or honestly labelled when nobody could look); the tools stay.
         outgoing, photo_warning = await _bot_describe_refused_photos(
-            messages, history, text, images, prov, api_model, chat_id, errors, clock)
+            messages, history, text, images, prov, api_model, chat_id, errors, words, sess)
         answer, errors, fell_back = await attempt(outgoing)
 
     warning = ''
@@ -306,7 +274,7 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
             'Cần bot làm việc thật thì đổi engine ở trang Models, hoặc hạ mức bot ',
             'xuống Chỉ đọc cho khỏi hiểu nhầm.'))
     if not answer:
-        return host._bot_turn_failure(sess, history, prov, errors)
+        return host._bot_turn_failure(history, prov, errors)
     if not tools:
         warning = missing_tools_warning(prov, level, toolless_cli)
         print(f"[bot {prov} chat {chat_id}] level '{level}' but the hub returned no tools, "
@@ -397,54 +365,43 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
             await progress(line)
 
     # A dedicated bot never gets Naota's system prompt, which teaches orchestration, vault
-    # writes and delegation that a bot facing outsiders must not do. It runs on its Agent's
-    # prompt (chatbot_runtime.build_bot_prompt), and without the channel block, which would teach
-    # sending files and reveal the brain's real folder.
-    bot_role = ''
+    # writes and delegation that a bot facing outsiders must not do. It runs on the prompt and the
+    # question bot_turn.py wrote for this turn (`_request`), and without the channel block, which
+    # would teach sending files and reveal the brain's real folder.
+    ask = {}
     bot_full = False   # a Full-level bot takes exactly the owner's engine branches below
     if bot:
-        import chatbot_runtime
-        bot_role = chatbot_runtime.build_bot_prompt(bot)
+        ask = bot['_request']
         # The level comes from the stored record; anything unknown counts as Read-only. Failing
         # closed matters, a wrong guess the other way gives tools to a bot talking to strangers.
         bot_level = str(bot.get("muc_quyen") or "").strip().lower()
-        photos = list(bot.get('_anh') or [])   # this turn's customer photos, set by chatbot_runtime
+        photos = list(ask.get('images') or [])   # this turn's customer photos
+        question = chatbot_reply_policy.strip_hidden(ask['question'])
+        kept = chatbot_reply_policy.strip_hidden(ask['remember'])
         if bot_level != 'full':
-            # The inbox is the bot's memory of a private chat on every turn, so what staff, the
-            # owner or the Page wrote there reaches it too. The time and a customer label go in
-            # front of this turn's message only: a shop bot could not tell that a 01:33 message
-            # came just before a 01:45 order, and a bare ".." has to read as a customer's line.
-            text = chatbot_runtime.sync_private_history(sess, bot, meta, text,
-                                                        host.BOT_HISTORY_MAX_MESSAGES)
-            clock = context_compiler.dong_ho_ngan() + "\n" + chatbot_runtime.customer_label()
             with host._bot_turn_scope(brain, chat_id):   # Antigravity answers isolated
                 if bot_level in chatbot_store.MUC_CO_TOOL:
                     return await answer_with_tools(
-                        text, sess=sess, sysprompt=bot_role, prov=prov, api_key=api_key,
+                        kept, sess=sess, sysprompt=ask['system'], prov=prov, api_key=api_key,
                         api_model=api_model, reasoning=reasoning, progress=report,
                         runtime_trace=runtime_trace, brain=brain, chat_id=chat_id,
-                        muc_quyen=bot_level, images=photos, clock=clock)
+                        muc_quyen=bot_level, images=photos, asked=question)
                 return await host._bot_tra_loi(
-                    text, sess=sess, sysprompt=bot_role, prov=prov, api_key=api_key,
+                    kept, sess=sess, sysprompt=ask['system'], prov=prov, api_key=api_key,
                     api_model=api_model, reasoning=reasoning, progress=report,
                     runtime_trace=runtime_trace,
-                    brain=brain, chat_id=chat_id, images=photos, clock=clock)
+                    brain=brain, chat_id=chat_id, images=photos, asked=question)
         # The Full level acts like the owner's admin channel (native tools, the MCP hub, the
         # account's own connections and skills) with two differences: the prompt carries the
         # Agent's role and the brain is the bot's. It once went down the narrow bot path, which
         # left Grok Build and Antigravity without a branch, cost Claude Code the claude.ai
         # connections and gave ChatGPT a home-made tool loop. Shortcuts, curated sources and the
         # owner's schedule shortcut are skipped since they speak in Naota's voice. The owner
-        # branches keep their own thread, so what it missed is put in front of the question,
-        # labelled so that a first "Xin chào" reads as a customer's line.
+        # branches keep their own thread, so the question already carries what it missed.
         bot_full = True
-        caught_up = chatbot_runtime.full_turn_catch_up(
-            sess, bot, meta, text, host.BOT_HISTORY_MAX_MESSAGES,
-            label=chatbot_runtime.customer_label())
+        text = question
         if photos:
-            text = await full_bot_photo_text(caught_up, photos, prov, api_model, chat_id)
-        else:
-            text = caught_up
+            text = await full_bot_photo_text(question, photos, prov, api_model, chat_id)
     # Only the owner's own turns may speak in Naota's voice (shortcuts, curated sources, skills).
     owner_voice = not (bot_full or agent)
 
@@ -474,7 +431,8 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
         return prompt + host._project_learned_block(project_id)   # short, it fits the saving path
 
     if bot_full:
-        sysprompt = full_bot_prompt(brain, bot_role, lang, conv_sid)
+        owner_part = host.build_system_prompt(brain, lang=lang, session_id=conv_sid or '')
+        sysprompt = ask['system'].replace(bot_glue.FULL_PROMPT_SPOT, owner_part)
     elif agent:
         sysprompt = host._cli_agent_prompt(brain, agent['slug'], conv_sid,
                                            channel=agent_surface(channel, meta))

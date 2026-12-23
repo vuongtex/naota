@@ -24,7 +24,8 @@ from typing import Any, Callable, NamedTuple
 
 import aux_engine
 import borrowed_eyes
-import bot_need_human
+import bot_glue
+import bot_marks
 import channel_context
 import chatbot_runtime
 import config as cfgmod
@@ -100,7 +101,7 @@ def need_human_note(reply, raw):
     It is read from the RAW answer, because the text the customer sees has every NAOTA_* block
     removed (`channel_context.strip_control_blocks`). Anything but a dict is returned untouched."""
     if isinstance(reply, dict):
-        note = bot_need_human.pick(raw)[1]
+        note = bot_marks.take_need_human(raw)[1]
         if note is not None:
             reply['need_human'] = note
     return reply
@@ -129,39 +130,11 @@ def clean_answer(answer, errors, prov, model):
 
 # ---- History -------------------------------------------------------------------------------------
 
-# How many messages of one chat a bot remembers, the customer's and its own both counted. A hard
-# cut and no summary, because a summary costs another model call and a bot talking to strangers
-# has to stay quick and cheap. The owner raised it from 20 to 30 on 2026-11-12 after finding the
-# answers thin; 30 is also what a group gets (`chatbot_runtime.NGU_CANH_TIN`). Older lines are
-# mostly small talk, and what matters in them belongs in the customer profile. The character
-# ceiling protects chats full of pasted documents, where even 30 messages could overflow the
-# model's context and break every turn.
-BOT_HISTORY_MAX_MESSAGES = 30
-BOT_HISTORY_MAX_CHARS = 60_000
 
 # The tool allowlist of a bot that has to run through a CLI: one name no tool has. An empty list
 # would do the opposite, because `claude_sdk_engine` reads [] as "no allowlist" and then runs
 # with bypassPermissions. A bogus name keeps can_use_tool in charge, and it refuses every tool.
 NO_TOOL_ALLOWLIST = ['__naota_bot_khong_tool__']
-
-
-def bot_history(sess):
-    if sess.get('bot') is None:
-        sess['bot'] = []
-    return sess['bot']
-
-
-def trim_bot_history(history):
-    """Cut `history` in place to both ceilings, oldest first. The newest message always stays,
-    and the list never opens on an assistant message, which some providers refuse."""
-    extra = len(history) - BOT_HISTORY_MAX_MESSAGES
-    if extra > 0:
-        del history[:extra]
-    total = sum(len(str(item.get('content') or '')) for item in history)
-    while len(history) > 1 and total > BOT_HISTORY_MAX_CHARS:
-        total -= len(str(history.pop(0).get('content') or ''))
-    while len(history) > 1 and history[0].get('role') == 'assistant':
-        history.pop(0)
 
 
 def pin_bot_path(runtime_trace, prov, api_model, messages, tools=()):
@@ -226,8 +199,7 @@ async def read_bot_stream(stream, *, progress, runtime_trace, prov, api_model):
 def finish_bot_reply(answer, history):
     """Close a bot turn that has an answer: keep it, trim, and package the reply."""
     history.append({'role': 'assistant', 'content': answer})
-    # Trimmed after the append, or every turn would overshoot the ceiling by one message.
-    trim_bot_history(history)
+    bot_glue.shorten_history(history)
     reply = {'text': channel_context.strip_control_blocks(answer), 'files': []}
     return _deps.need_human(reply, answer)
 
@@ -323,7 +295,7 @@ async def avatar_profile(row):
 
 
 async def borrow_eyes(messages, history, text, images, prov, api_model, chat_id, reason,
-                      clock=''):
+                      asked='', sess=None):
     """The bot's model cannot see this turn's photos, so another brain describes them.
 
     Returns (messages to send, warning for the bot card). With a description, the last user
@@ -331,8 +303,8 @@ async def borrow_eyes(messages, history, text, images, prov, api_model, chat_id,
     Without one the honest label goes out, and the warning says both why the bot could not see
     and why no helper could."""
     described, _who, failure = await _deps.describe_photos(images, text, prov, api_model, chat_id)
-    # The clock line belongs to this turn only; the history keeps the customer's own `text`.
-    words = with_clock(clock, text)
+    # The whole question belongs to this turn only; the history keeps the customer's own `text`.
+    words = asked or text
     if not described:
         warning = f'{reason} Không bộ não nào khác xem hộ được: {failure}'[:400]
         return drop_photos(messages, words), warning
@@ -340,6 +312,8 @@ async def borrow_eyes(messages, history, text, images, prov, api_model, chat_id,
     if history:
         short = borrowed_eyes.history_text(text, described, count)
         history[-1] = {'role': 'user', 'content': short}
+        if sess is not None:
+            sess['photo_words'] = short   # bot_glue keeps it for the next turns of a private chat
     last = {'role': 'user', 'content': borrowed_eyes.turn_text(words, described, count)}
     return messages[:-1] + [last], ''
 
@@ -404,48 +378,24 @@ def borrowed_eye_candidates(prov, api_model):
 
 # ---- Building the turn -----------------------------------------------------------------------
 
-def history_line(text, images):
-    """The user line the history keeps: the text, plus a note when photos came with it. Photos
-    are not sent again on later turns (tokens), yet the model still knows one was sent when the
-    customer asks about "the shirt in that photo"."""
-    if not images:
-        return text
-    return f'{text}\n(khách gửi kèm {len(images)} ảnh ở tin này)'
 
-
-def with_clock(clock, text):
-    """`text` with the clock line in front of it, or `text` itself when there is no clock."""
-    return clock + '\n' + str(text or '') if clock else text
-
-
-def turn_messages(history, text, images):
-    """The history as this turn sends it, its last message replaced by `text`.
-
-    The model sees the clock line while the stored history keeps the customer's words:
-    sync_private_history compares stored turns with the inbox, and a stored clock would make the
-    same question look new next time."""
-    if not history:
-        return []
-    return history[:-1] + [{'role': 'user', 'content': history_line(text, images)}]
-
-
-def turn_setup(sess, sysprompt, text, images, clock):
+def turn_setup(sess, sysprompt, text, asked=''):
     """Start a bot turn: keep the customer's line and build what goes to the model.
 
-    Returns (history, messages, words), `words` being `text` behind the clock line while the
-    history keeps it plain. The system prompt is new every turn because the documents looked up
-    for it change with each question."""
-    history = bot_history(sess)
-    history.append({'role': 'user', 'content': history_line(text, images)})
-    trim_bot_history(history)
-    words = with_clock(clock, text)
-    messages = [{'role': 'system', 'content': sysprompt}]
-    messages.extend(turn_messages(history, words, images))
+    `asked` is the whole question as bot_turn wrote it (time, notes, who speaks); the history keeps
+    the plain `text`, which later turns compare with the inbox. Returns (history, messages, words).
+    The system prompt is new every turn because the documents looked up for it change."""
+    history = sess.get('bot')
+    if history is None:
+        history = sess['bot'] = []
+    words = str(asked or text or '')
+    messages = [{'role': 'system', 'content': sysprompt}, *history, {'role': 'user', 'content': words}]
+    history.append({'role': 'user', 'content': text})
     return history, messages, words
 
 
 async def describe_refused_photos(messages, history, plain, images, prov, api_model, chat_id,
-                                  errors, clock):
+                                  errors, asked='', sess=None):
     """The model took the photos but answered nothing, or failed: let another brain look, then
     try again.
 
@@ -458,20 +408,17 @@ async def describe_refused_photos(messages, history, plain, images, prov, api_mo
     reason = ('Bot không xem được ảnh khách gửi: '
               f'model {model} không nhận ảnh (lỗi gốc: {root_error}).')
     outgoing, warning = await borrow_eyes(messages, history, plain, images, prov, api_model,
-                                          chat_id, reason, clock=clock)
+                                          chat_id, reason, asked=asked, sess=sess)
     if not warning:
         warning = (f'Model {model} của bot không nhận ảnh (lỗi gốc: {root_error}), '
                    'nên một bộ não khác đã xem hộ ảnh.')
     return outgoing, warning
 
 
-def turn_failure(sess, history, prov, errors) -> str:
+def turn_failure(history, prov, errors) -> str:
     """Wind down a bot turn that produced nothing and return the error for the owner."""
     # A failed turn leaves no question hanging in the history.
     history.pop()
-    # Private chats: the question is still unanswered in the inbox and the next turn reads it
-    # back from there.
-    chatbot_runtime.forget_private_history(sess)
     if prov == 'openai-oauth' and not (openai_oauth.valid_creds() or {}).get('access_token'):
         # This plan has no fallback, so say what to do instead of showing an HTTP code.
         return ('⚠ Chưa đăng nhập được ChatGPT nên bot không gọi được model. '

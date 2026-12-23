@@ -6,17 +6,18 @@ Offline. A throwaway pack adds a channel called `demo` to a temp state dir and i
 pack ledger. The real routes then exercise each hook: `prepare_token` (it can rewrite the token or
 refuse it, and runs before verify), the `meta` and `code` that verify passes back, `PUBLIC_META`,
 `clean_settings` on a channel whose key is not generated, and `webhook_info`. On the
-chatbot_runtime side it pins `webhook_active`, `naota_bot_id` and `_defer_delivery`.
+bot side a live bot on that channel pins `webhook_active`, `naota_bot_id` and `_defer_delivery`.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import json, os, tempfile  # noqa: E401
+import asyncio, json, os, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-chan-hooks-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
-import main, packs, channels, channel_accounts, chatbot_runtime  # noqa: E401,E402
+import main, packs, channels, channel_accounts, chatbot_store, conversations  # noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from plugins_host import _digest_thu_muc  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -192,32 +193,100 @@ resp = webhook_info(channel='telegram')
 check('a channel without the hook still says no webhook', resp.status_code == 400, resp.text)
 
 
-# --- what chatbot_runtime expects from a transport
+# --- what a bot expects from a transport
 class WebhookTransport:
-    webhook_active = True
-    status = 'polling'
-    last_error = ''
+    """A connector fed by a webhook: no polling task, and an id of its own at the provider."""
+
+    made = []
+
+    def __init__(self, token, allowed, answer_fn, command_fn=None, **options):
+        self.token, self.answer_fn, self.options = token, answer_fn, options
+        self.status, self.last_error, self.webhook_active = 'off', '', False
+        self.bot_id = 'provider-id'
+        self.made.append(self)
+
+    def start(self):
+        self.status, self.webhook_active = 'polling', True
+
+    def stop(self):
+        self.status, self.webhook_active = 'stopped', False
 
 
-poller_state = chatbot_runtime._trang_thai_poller(WebhookTransport())
+async def short_answer(text, meta=None, progress=None, channel='', bot=None, **_options):
+    return {'text': 'Dạ còn ạ', 'files': []}
+
+
+chatbot_runtime.wire(
+    answer=short_answer,
+    brain_root=lambda _brain: STATE,
+    read_agent=lambda _brain, _slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
+)
+os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
+channels.module('demo').Transport = WebhookTransport
+bot_id, problem = chatbot_store.create_bot(
+    {'name': 'Demo bot', 'agent_slug': 'lan', 'brain': 'b', 'account_ids': [account_id]}
+)
+check('(setup) a bot on the pack channel', bool(bot_id) and not problem, problem)
+started, problem = chatbot_runtime.start_bot(bot_id)
+state = chatbot_runtime.status(bot_id)
 check(
     'webhook transport with no task counts as running',
-    poller_state.get('state') == 'running',
-    poller_state,
+    started and state.get('state') == 'running' and state.get('running') is True,
+    (problem, state),
 )
-runtime_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-channels_route_src = (SERVER / 'routes' / 'channels.py').read_text(encoding='utf-8')
+transport = WebhookTransport.made[-1] if WebhookTransport.made else None
 check(
-    'runtime hands the Naota bot id as naota_bot_id (never bot_id)',
-    'poller.naota_bot_id = bot_id' in runtime_src and 'poller.bot_id = bot_id' not in runtime_src,
+    'the bot id arrives as naota_bot_id, and the provider id in bot_id is left alone',
+    transport is not None
+    and transport.naota_bot_id == bot_id
+    and transport.bot_id == 'provider-id'
+    and transport.account_id == account_id,
+    transport and vars(transport),
 )
+
+
+def bot_rows(chat_id):
+    conversation = conversations.conversation_id_of('demo', account_id, chat_id)
+    rows = conversations.tin_nhan(conversation, 20) if conversation else []
+    return [row['text'] for row in rows if row['sender_type'] == 'ai']
+
+
+def customer_turn(chat_id, **more):
+    meta = {'chat_id': chat_id, 'chat_type': 'private', 'user_id': chat_id, 'message_id': 'd1'}
+    return asyncio.run(transport.answer_fn('còn hàng không', {**meta, **more}))
+
+
+out = customer_turn('c1')
 check(
-    'runtime skips its own receipt when the transport defers it',
-    "if meta.get('_defer_delivery'):" in runtime_src,
+    'a normal turn files the reply in the inbox',
+    out.get('text') == 'Dạ còn ạ' and bot_rows('c1') == ['Dạ còn ạ'],
+    (out, bot_rows('c1')),
+)
+out = customer_turn('c2', _defer_delivery=True)
+check(
+    'a transport that files its own receipt gets the reply and no second row is written',
+    out.get('text') == 'Dạ còn ạ' and bot_rows('c2') == [],
+    (out, bot_rows('c2')),
+)
+transport.webhook_active = False
+check(
+    'a webhook that dropped out is not shown as running',
+    chatbot_runtime.status(bot_id).get('running') is False,
+    chatbot_runtime.status(bot_id),
+)
+chatbot_runtime.stop_bot(bot_id)
+
+core_source = ''.join(
+    path.read_text(encoding='utf-8')
+    for path in [
+        *SERVER.glob('bot_*.py'),
+        SERVER / 'chatbot_runtime.py',
+        SERVER / 'routes' / 'channels.py',
+    ]
 )
 check(
     'no channel-specific branch left for zernio in the core',
-    'zernio' not in runtime_src.lower() and 'zernio' not in channels_route_src.lower(),
+    'zernio' not in core_source.lower(),
 )
 
 print()

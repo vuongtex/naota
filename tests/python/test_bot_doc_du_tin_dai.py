@@ -20,8 +20,9 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tindai-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import bot_memory  # noqa: E402
 import chatbot_reply_policy  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import conversations  # noqa: E402
 
 failed = []
@@ -35,6 +36,7 @@ def check(label, passed, detail=''):
 
 
 NOW = time.time()
+MARK_WORDS = '[…]'  # in the mark the group context puts after a shortened message
 
 
 def store_group_message(chat, number, text, sender='Hoa', kind='customer'):
@@ -87,7 +89,7 @@ check(
 check(
     'a message kept whole carries no shortening mark',
     chatbot_reply_policy.clean_chat_text(WEDDING_REQUEST, 10000) in context
-    and '[…]' not in context,
+    and MARK_WORDS not in context,
 )
 
 # ---- 2. a VERY long message: shortened with a mark, and the bot is told not to say so ----
@@ -97,18 +99,30 @@ store_group_message('g2', 2, 'câu hỏi đang hỏi', sender='Hà')
 context = group_context('g2', 'g2-2')
 kept_body = context.split(': ', 1)[1]
 check(
-    'a message over the cap is cut to exactly the cap and ends with the […] mark',
-    context.endswith(chatbot_runtime.LUOC) and len(kept_body) == chatbot_runtime.NGU_CANH_CHU,
-    len(context),
+    'a message over the cap keeps its first characters up to the cap, then a mark in brackets',
+    kept_body.startswith(GUEST_LIST[: bot_memory.GROUP_EACH])
+    and 0 < len(kept_body) - bot_memory.GROUP_EACH < 40
+    and MARK_WORDS in kept_body[bot_memory.GROUP_EACH :]
+    and kept_body.endswith(']'),
+    kept_body[-60:],
 )
 check(
     'the cap per message is wide enough for an ordinary Zalo message (at least 2000 characters)',
-    chatbot_runtime.NGU_CANH_CHU >= 2000,
+    bot_memory.GROUP_EACH >= 2000,
 )
-group_prompt = chatbot_runtime._NGU_CANH_NHOM
+group_prompt = chatbot_runtime.build_bot_prompt({'_ngu_canh_nhom': context})
+group_section = group_prompt.split('=== EARLIER IN THIS GROUP ===')[1].split('\n===')[0]
+explained = group_section.split('kind="group_chat"')[0]
+mark_shown = '[' + kept_body.rsplit('[', 1)[1]
 check(
-    'the prompt explains […] as the system shortening, never to be called a cut message',
-    '[…]' in group_prompt and 'đừng nói với họ là tin của họ bị cắt' in group_prompt,
+    'the prompt section of the group chat holds the shortened message',
+    mark_shown in group_section.split('kind="group_chat"')[1],
+    group_section[-200:],
+)
+check(
+    'the prompt explains the very mark the context uses as the system shortening, the message whole',
+    mark_shown in explained and 'arrived whole' in explained,
+    (mark_shown, explained[-240:]),
 )
 
 # ---- 3. many long messages: the NEWEST stay whole, the OLDEST go ----
@@ -119,12 +133,12 @@ context = group_context('g3', 'g3-31')
 lines = context.split('\n')
 check(
     'the whole block stays under its cap',
-    len(context) <= chatbot_runtime.NGU_CANH_TONG,
+    len(context) <= bot_memory.GROUP_CHARS,
     len(context),
 )
 check(
     'the newest message before the question is still WHOLE',
-    lines[-1].startswith('An: #30 ') and '[…]' not in lines[-1],
+    lines[-1].startswith('An: #30 ') and MARK_WORDS not in lines[-1],
     lines[-1][:20],
 )
 check(

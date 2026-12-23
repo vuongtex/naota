@@ -28,8 +28,9 @@ os.environ['NAOTA_STATE_DIR'] = mkdtemp(prefix='naota-send-receipt-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, conversations, mcp_client, mcp_hub, plugins_host  # noqa: E402
+import chatbot_store, conversations, mcp_client, mcp_hub, plugins_host  # noqa: E402
 import send_receipt, result_shaping, turn_context  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 

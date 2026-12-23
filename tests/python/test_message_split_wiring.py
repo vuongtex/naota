@@ -25,8 +25,8 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import chat_files  # noqa: E402
-import chatbot_log  # noqa: E402
-import chatbot_runtime  # noqa: E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import message_split  # noqa: E402
 import messenger_bot  # noqa: E402

@@ -1583,7 +1583,7 @@ class MessengerBot(HangLuot):
         """The where-from line. A click-to-Messenger ad also yields a card (`ad_card_of`) in
         `found["ad"]`, and a dedicated bot then drops the line from the message: the inbox draws
         the card on top of the chat and the bot rereads the ad each turn
-        (`chatbot_runtime.ad_context`). The owner's own Messenger channel has neither, so it keeps
+        (bot_prompt.py). The owner's own Messenger channel has neither, so it keeps
         the line with the ad's words inside."""
         if not (isinstance(ref, dict) and ref):
             return ''

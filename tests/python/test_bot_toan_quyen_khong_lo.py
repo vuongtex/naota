@@ -13,6 +13,7 @@ path were built with only the owner in mind:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
+import asyncio
 import os
 import sys
 import tempfile
@@ -24,6 +25,8 @@ try:
 except Exception:
     pass
 
+import _bot_harness as chatbot_runtime  # noqa: E402
+import chatbot_store  # noqa: E402
 import main  # noqa: E402
 
 failed = []
@@ -114,9 +117,47 @@ check(
     wide_window,
 )
 runtime_file = SERVER / 'chatbot_runtime.py'
+
+
+# 3. A whole turn: the warning is for the bot log, the customer reads the answer only.
+async def warned_engine(text, meta, progress, *, channel='', bot=None, **_kw):
+    return main._tg_ket(ANSWER, [], MODEL_WARNING, ['hub sập'], khach=True)
+
+
+bot_brain = tempfile.mkdtemp(prefix='brain-toanquyen-')
+chatbot_runtime.wire(
+    answer=warned_engine,
+    brain_root=lambda brain: bot_brain,
+    read_agent=lambda brain, slug: ({'name': 'Shop'}, 'Ngắn gọn.'),
+)
+bot_id, create_error = chatbot_store.create_bot(
+    {
+        'name': 'Shop',
+        'agent_slug': 'shop',
+        'brain': 'b',
+        'muc_quyen': 'full',
+        'audience': 'all',
+        'xac_nhan_rui_ro': True,
+    }
+)
+check('(setup) a full-access bot', bool(bot_id) and not create_error, create_error)
+turn = asyncio.run(
+    chatbot_runtime._make_answer_fn(bot_id)(
+        'còn hàng không', {'chat_id': '7', 'chat_type': 'private', 'user_name': 'Hà'}
+    )
+)
+logged = (chatbot_runtime.chatbot_log.doc(bot_id) or [{}])[0]
 check(
-    'chatbot_runtime puts canh_bao in the bot log',
-    "(out or {}).get('canh_bao')" in runtime_file.read_text(encoding='utf-8'),
+    'live turn: the customer reads the answer, no technical words',
+    turn.get('text', '').endswith(ANSWER)
+    and "Model 'x'" not in turn['text']
+    and 'hub sập' not in turn['text'],
+    turn,
+)
+check(
+    'live turn: the warning and the error are in the bot log',
+    "Model 'x'" in logged.get('canh_bao', '') and 'hub sập' in logged['canh_bao'],
+    logged,
 )
 
 # main.py deliberately keeps one em dash (inside a regex that parses memory lines), so it is skipped.

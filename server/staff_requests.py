@@ -557,6 +557,7 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
         question=q,
     )
     text = staff_message(req['code'], req['customer_name'], q, contact['chat_type'])
+    import bot_glue
     import chatbot_runtime
 
     ok, err = await chatbot_runtime.send_to_chat(
@@ -569,7 +570,7 @@ async def ask(turn: dict, question: Any, mode: str = 'full') -> str:
             f'ERROR: the staff contact could not be reached ({str(err)[:200]}). The owner has been told. Tell the '
             'customer the shop will get back to them; do not promise a time.'
         )
-    chatbot_runtime.record_bot_message(
+    bot_glue.write_bot(
         cfg,
         {
             'chat_id': contact['chat_id'],
@@ -650,9 +651,10 @@ def on_staff_message(cfg: dict, text: Any, meta: Optional[dict]) -> Optional[dic
     if not claim(req['id'], answer, str(m.get('user_name') or '')):
         return {}
     req = dict(req, answer=answer, status='answered', staff_name=str(m.get('user_name') or ''))
+    import bot_glue
     import chatbot_runtime
 
-    chatbot_runtime.record_customer_message(cfg, m, words)
+    bot_glue.write_customer(cfg, m, words)
     _spawn(chatbot_runtime.relay_staff_answer(req))
     return {}
 

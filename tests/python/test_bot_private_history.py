@@ -28,7 +28,9 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import bot_glue  # noqa: E402
+import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 
 failures = []
@@ -42,13 +44,12 @@ def check(label, passed, detail=''):
 
 
 STARTED = time.time()
-SHOP_BOT = {
-    'id': 'bot_h',
-    'name': 'Shop bot',
-    'brain': 'brain-bot',
-    'channel': 'zalo',
-    'agent': {'brain': 'brain', 'slug': 'sales'},
-}
+BOT_ID, BOT_PROBLEM = chatbot_store.create_bot(
+    {'name': 'Shop bot', 'agent_slug': 'sales', 'brain': 'brain', 'channel': 'zalo', 'muc_quyen': 'suggest'}
+)
+check('(setup) bot created', bool(BOT_ID) and not BOT_PROBLEM, BOT_PROBLEM)
+SHOP_BOT = chatbot_store.get_bot(BOT_ID)
+KEPT_MESSAGES = 30
 message_numbers = itertools.count(1)
 
 
@@ -57,9 +58,9 @@ def store(chat, sender, text, mid='', chat_type='private'):
     number = next(message_numbers)
     event = {
         'channel': 'zalo',
-        'account_id': 'bot_h',
+        'account_id': BOT_ID,
         'account_name': 'Shop bot',
-        'bot_id': 'bot_h',
+        'bot_id': BOT_ID,
         'external_chat_id': chat,
         'chat_type': chat_type,
         'chat_title': '',
@@ -80,6 +81,8 @@ def turn_meta(chat, mid='', chat_type='private'):
         'message_id': mid,
         'user_id': 'u1',
         'user_name': 'An',
+        'account_id': BOT_ID,
+        '_kenh': 'zalo',
     }
 
 
@@ -148,8 +151,8 @@ def check_limits_and_edges():
         store('c3', 'customer', f'hỏi {n}')
         store('c3', 'ai', f'đáp {n}')
     store('c3', 'customer', 'tin đang hỏi', mid='m3')
-    newest = history('c3', 10, 'm3')
-    check('the limit is respected', len(newest) == 10, len(newest))
+    newest = history('c3', 100, 'm3')
+    check('60 stored messages come back as the newest 30', len(newest) == KEPT_MESSAGES, len(newest))
     check(
         'the newest messages are the ones kept',
         newest[-1] == {'role': 'assistant', 'content': 'đáp 29'},
@@ -166,12 +169,22 @@ def check_limits_and_edges():
 
     # A zero-width space can hide an instruction; it is removed just like on the live path.
     store('c4', 'customer', 'xin\u200b chào')
+    store('c4', 'ai', 'Dạ em nghe')
     store('c4', 'customer', 'hỏi tiếp', mid='m4')
     cleaned = history('c4', 100, 'm4')
     check(
         'hidden characters are stripped',
-        cleaned == [{'role': 'user', 'content': 'xin chào'}],
+        cleaned[:1] == [{'role': 'user', 'content': 'xin chào'}],
         cleaned,
+    )
+    # A customer message nobody answered is part of what is asked now, not a turn of the past.
+    store('c5', 'customer', 'xin\u200b chào')
+    store('c5', 'customer', 'hỏi tiếp', mid='m5')
+    asked = chatbot_runtime.sync_private_history({}, SHOP_BOT, turn_meta('c5', 'm5'), 'hỏi tiếp', 100)
+    check(
+        'an unanswered message joins the question, cleaned the same way',
+        asked == 'xin chào\nhỏi tiếp' and history('c5', 100, 'm5') == [],
+        asked,
     )
 
 
@@ -191,49 +204,41 @@ def recording_stream(prov, key, model, messages, reasoning='off'):
 
 
 def load_server():
-    """Wire the runtime, then import main (only now, as the inbox checks above must run first)."""
-    chatbot_runtime.wire(
-        answer=None,
-        brain_root=lambda brain: '/tmp/not-used',
-        read_agent=lambda brain, slug: ({'name': 'Sales', 'role': 'Sells clothes.'}, 'Be brief.'),
-    )
+    """Import main (only now, as the inbox checks above must run first) and wire a live bot to it."""
     import main
 
+    async def real_engine(text, meta, progress, *, channel='', bot=None, **kw):
+        return await main._tg_answer_engine(
+            text, meta, progress, chat_id=meta['chat_id'], sess=bot['_session'], brain='brain',
+            mcfg={}, prov='openrouter', kind='api', api_key='k', api_model='m', bot=bot,
+        )  # fmt: skip
+
+    chatbot_runtime.wire(
+        answer=real_engine,
+        brain_root=lambda brain: tempfile.gettempdir(),
+        read_agent=lambda brain, slug: ({'name': 'Sales', 'role': 'Sells clothes.'}, 'Be brief.'),
+        session=main._tg_session,
+        session_undo=main._manual_session_undo,
+    )
     # A narrow bot turn begins with the clock line; pin it so the expected text below is fixed.
     main.context_compiler.dong_ho_ngan = lambda *args, **kwargs: '[CLOCK]'
     main._api_stream = recording_stream
     return main
 
 
-def bot_turn(server, session, chat, text, mid='', level=''):
-    bot = {**SHOP_BOT, '_tai_lieu': {'co': False, 'khoi': '', 'nguon': []}}
-    if level:
-        bot['muc_quyen'] = level
-    return asyncio.run(
-        server._tg_answer_engine(
-            text,
-            turn_meta(chat, mid),
-            None,
-            chat_id=chat,
-            sess=session,
-            brain='brain-bot',
-            mcfg={},
-            prov='openrouter',
-            kind='api',
-            api_key='k',
-            api_model='m',
-            bot=bot,
-        )
-    )
+def session_of(server, chat):
+    return server._tg_session(bot_glue.session_key(BOT_ID, chat))
+
+
+def bot_turn(chat, text, mid=''):
+    return asyncio.run(chatbot_runtime._make_answer_fn(BOT_ID)(text, turn_meta(chat, mid)))
 
 
 def check_turn_after_restart(server):
-    ceiling = server.BOT_HISTORY_MAX_MESSAGES
-    check('the ceiling is 30 messages', ceiling == 30, ceiling)
-
-    # An empty RAM session is exactly what a restart leaves.
-    session = {'last': None, 'sent': set()}
-    out = bot_turn(server, session, 'c1', 'Bao giờ giao hàng?', 'm-now')
+    # Nothing in RAM for this chat is exactly what a restart leaves.
+    session = session_of(server, 'c1')
+    check('(setup) nothing in RAM yet', not session.get('bot'), session.get('bot'))
+    out = bot_turn('c1', 'Bao giờ giao hàng?', 'm-now')
     check('the turn answers', isinstance(out, dict) and out.get('text'), out)
     payload = model_payloads[-1]
     chat_texts = [item['content'] for item in payload if item['role'] != 'system']
@@ -244,7 +249,7 @@ def check_turn_after_restart(server):
         chat_texts,
     )
     # On a narrow bot the customer's words also carry a label under the clock line.
-    expected_last = '[CLOCK]\n' + server.chatbot_runtime.customer_label() + '\nBao giờ giao hàng?'
+    expected_last = '[CLOCK]\n' + chatbot_runtime.customer_label() + '\nBao giờ giao hàng?'
     check(
         'the question is sent once, last (behind the clock line)',
         chat_texts[-1] == expected_last
@@ -263,38 +268,69 @@ def check_turn_after_restart(server):
         payload[1],
     )
 
-    # The inbox is read only once; later turns grow the RAM history, which now includes this turn.
-    length_before = len(session['bot'])
-    bot_turn(server, session, 'c1', 'Cảm ơn shop', 'm-next')
+    bot_turn('c1', 'Cảm ơn shop', 'm-next')
+    asked = [item['content'] for item in model_payloads[-1] if item['role'] != 'system']
     check(
-        'the next turn builds on RAM, not on a second read',
-        len(session['bot']) == length_before + 2,
-        (length_before, len(session['bot'])),
+        'the next turn holds the one before it, question and reply once each',
+        sum('Bao giờ giao hàng?' in text for text in asked) == 1
+        and sum('Dạ mai giao ạ.' in text for text in asked) == 1
+        and asked[-1].endswith('Cảm ơn shop'),
+        asked,
+    )
+
+    bot_turn('c3', 'tin đang hỏi', 'm3')
+    sent = [item for item in model_payloads[-1] if item['role'] != 'system']
+    check(
+        'a long chat sends the 30 newest messages and the question',
+        len(sent) == KEPT_MESSAGES + 1 and sent[-2]['content'] == 'đáp 29',
+        len(sent),
     )
 
 
-def check_draft_undo(server):
-    # Undoing an inbox "Suggest a reply" draft must not leave an EMPTY history behind where there was
-    # none, or the next real turn would start blank instead of reading the inbox.
-    draft_key = 'bot:bot_h:c2'
-    _sid, kept = server._manual_session_probe(draft_key)
-    check('nothing in RAM yet for this chat', kept == 0, kept)
-    bot_turn(server, server._tg_session(draft_key), 'c2', 'ok', 'm2')
-    check('the draft turn loaded the history', len(server._tg_session(draft_key)['bot']) > 2)
-    server._manual_session_undo(draft_key, kept)
-    after_undo = server._tg_session(draft_key).get('bot')
-    check("undo of a draft goes back to 'not loaded'", after_undo is None, after_undo)
+def check_draft_leaves_nothing(server):
+    # An inbox "Suggest a reply" draft must leave no trace: the next real turn starts from the inbox,
+    # which never saw the draft.
+    def suggest(chat, mid):
+        row = {'sender_type': 'customer', 'text': 'ok', 'sender_id': 'u1', 'sender_name': 'An',
+               'external_message_id': mid, 'created_at': STARTED}  # fmt: skip
+        conversation = {'id': 1, 'bot_id': BOT_ID, 'channel': 'zalo', 'channel_account_id': 'zalo:' + BOT_ID,
+                        'external_chat_id': chat, 'chat_type': 'private', 'title': ''}  # fmt: skip
+        return asyncio.run(chatbot_runtime.manual_answer(conversation, [row], draft=True))
 
-    loaded_key = 'bot:bot_h:c1x'
-    server._manual_session_probe(loaded_key)
-    server._tg_session(loaded_key)['bot'] = [
-        {'role': 'user', 'content': 'a'},
-        {'role': 'assistant', 'content': 'b'},
-    ]
-    server._manual_session_undo(loaded_key, 2)
+    check('nothing in RAM yet for this chat', not session_of(server, 'c2').get('bot'))
+    out = suggest('c2', 'm2')
+    drafted = [item['content'] for item in model_payloads[-1] if item['role'] != 'system']
     check(
-        'undo keeps a history that was there before the draft',
-        len(server._tg_session(loaded_key)['bot']) == 2,
+        'the draft turn read the chat',
+        out.get('ok') and any('giá áo khoác' in text for text in drafted),
+        (out, drafted),
+    )
+    after = session_of(server, 'c2').get('bot')
+    check('a draft leaves the RAM memory as empty as it was', not after, after)
+    bot_turn('c2', 'ok', 'm2')
+    asked = [item['content'] for item in model_payloads[-1] if item['role'] != 'system']
+    check(
+        'the real turn after a draft reads the chat, without the draft',
+        any('giá áo khoác' in text for text in asked)
+        and not any('Dạ mai giao ạ.' in text for text in asked),
+        asked,
+    )
+
+    loaded = [dict(item) for item in session_of(server, 'c1')['bot']]
+    suggest('c1', 'm-next')
+    check(
+        'a draft keeps a memory that was there before it',
+        bool(loaded) and session_of(server, 'c1')['bot'] == loaded,
+        session_of(server, 'c1')['bot'],
+    )
+
+    # Forgetting a chat (a customer's data was deleted) goes back to "not loaded".
+    server._manual_session_undo(bot_glue.session_key(BOT_ID, 'c1'), 0)
+    gone = session_of(server, 'c1')
+    check(
+        'forgetting a chat leaves no words of it in RAM',
+        gone.get('bot') is None and not any(key.startswith('_bot') for key in gone),
+        gone,
     )
 
 
@@ -307,34 +343,42 @@ def alternating(count, content):
     ]
 
 
-def check_trimming(server):
+def characters(history):
+    return sum(len(item['content']) for item in history)
+
+
+def check_trimming():
+    """The memory of a group, which lives in RAM and is shortened after each turn."""
     trimmed = alternating(131, lambda n: f'm{n}')
-    server._trim_bot_history(trimmed)
+    bot_glue.shorten_history(trimmed)
     check(
-        'more messages than the ceiling are cut to it',
-        len(trimmed) <= server.BOT_HISTORY_MAX_MESSAGES,
-        len(trimmed),
+        'more messages than the ceiling are cut to it', len(trimmed) <= KEPT_MESSAGES, len(trimmed)
     )
     check('the newest message stays', trimmed[-1]['content'] == 'm130', trimmed[-1])
     check(
         'the cut never leaves an assistant message first', trimmed[0]['role'] == 'user', trimmed[0]
     )
 
-    long_messages = alternating(40, lambda n: 'x' * 8000)
-    server._trim_bot_history(long_messages)
-    characters = sum(len(item['content']) for item in long_messages)
+    long_messages = alternating(40, lambda n: f'{n}:' + 'x' * 8000)
+    bot_glue.shorten_history(long_messages)
     check(
         'very long messages are cut by characters, oldest first',
-        characters <= server.BOT_HISTORY_MAX_CHARS,
-        characters,
+        0 < characters(long_messages) <= 60_000 and long_messages[-1]['content'].startswith('39:'),
+        characters(long_messages),
     )
+    short_messages = alternating(KEPT_MESSAGES, lambda n: f'{n}:' + 'x' * 400)
+    before = [dict(item) for item in short_messages]
+    bot_glue.shorten_history(short_messages)
     check(
         'a normal chat of short messages is NOT cut by the character ceiling',
-        server.BOT_HISTORY_MAX_MESSAGES * 400 <= server.BOT_HISTORY_MAX_CHARS,
+        short_messages == before,
     )
-    oversized = [{'role': 'user', 'content': 'y' * (server.BOT_HISTORY_MAX_CHARS + 5)}]
-    server._trim_bot_history(oversized)
-    check('the message being answered is never dropped, however long', len(oversized) == 1)
+    oversized = [{'role': 'user', 'content': 'y' * 60_005}]
+    bot_glue.shorten_history(oversized)
+    check(
+        'the message being answered is never dropped, however long',
+        len(oversized) == 1 and len(oversized[0]['content']) == 60_005,
+    )
 
 
 def run():
@@ -343,8 +387,8 @@ def run():
     check_limits_and_edges()
     server = load_server()
     check_turn_after_restart(server)
-    check_draft_undo(server)
-    check_trimming(server)
+    check_draft_leaves_nothing(server)
+    check_trimming()
     if failures:
         print(f'\nFAIL {len(failures)}: ' + ', '.join(failures))
         sys.exit(1)

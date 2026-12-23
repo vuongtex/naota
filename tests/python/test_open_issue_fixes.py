@@ -130,26 +130,7 @@ check(
 )
 
 # ---- a customer bot's message carries the time.
-check(
-    'a narrow bot turn gets the clock line',
-    'clock = context_compiler.dong_ho_ngan()' in MAIN_SRC and MAIN_SRC.count('images=photos, clock=clock)') == 2,
-)
-hist = [
-    {'role': 'user', 'content': 'Hi'},
-    {'role': 'assistant', 'content': 'Hello'},
-    {'role': 'user', 'content': 'Giờ?'},
-]
-sent_now = main._bot_turn_messages(hist, main._bot_with_clock('[10:00]', 'Giờ?'), None)
-check(
-    "the clock rides on this turn's message only",
-    sent_now[-1]['content'] == '[10:00]\nGiờ?' and sent_now[:-1] == hist[:-1],
-    sent_now,
-)
-check(
-    "the stored history keeps the customer's words (the inbox match needs them)",
-    hist[-1]['content'] == 'Giờ?',
-)
-check('no clock given, the message is unchanged', main._bot_with_clock('', 'x') == 'x')
+# (on the question of this turn only: test_bot_glue.py checks a whole turn)
 import context_compiler  # noqa: E402
 
 line = context_compiler.dong_ho_ngan()

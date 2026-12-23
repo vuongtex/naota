@@ -122,7 +122,7 @@ TYPING_REFRESH_S = 4.0
 # they are Naota behaviour shared with Zalo, not Telegram specifics.
 
 # Old apology for a broken turn in human mode. No channel sends it any more (a technical failure is
-# the owner's business and the customer receives nothing, see chatbot_runtime.CAU_LUOT_HONG), but
+# the owner's business and the customer receives nothing), but
 # other modules still import the name.
 CAU_LOI_NGUOI_THAT = (
     'Dạ em xin lỗi, chỗ này em đang trục trặc nên chưa trả lời ngay được ạ. '

@@ -9,7 +9,7 @@ The checks run cheapest first, and any check that rejects stops there without sp
 
   1. `nhin_nhu_cau_hoi` (here, plain code): does the message look like a question or a request for
      help? Deliberately lenient, because the heavy lifting comes later; it only drops the obvious.
-  2. Document lookup (`chatbot_grounding.thu_thap`, run in `chatbot_runtime._answer`): does any part
+  2. Document lookup (`chatbot_grounding.thu_thap`, run by bot_turn.py): does any part
      of the bot's brain match the question? That is what "a topic the Agent can answer" means:
      backed by the owner's documents, not by the model's general knowledge. Answering a whole
      group from general memory is the quickest way for a bot to invent something about a course.
@@ -114,22 +114,3 @@ def nhin_nhu_cau_hoi(text: str) -> tuple[bool, str]:
     return False, 'khong_phai_cau_hoi'
 
 
-def private_escalation(cfg: dict, meta: dict) -> bool:
-    """In a PRIVATE 1-1 turn, may the bot keep quiet and alert the owner about a hard question?
-
-    Background: self-judging once covered group messages only, while a private chat was always
-    answered, guess or not. In this mode a private chat gains a third outcome beside replying and
-    [IM_LANG]: the Agent writes [BAO_CHU], nothing is sent, and the owner hears about it in the
-    Naota bell. Like `can_danh_gia` it needs exactly "auto"; an odd value keeps the old behaviour.
-
-    Bug fixed: a bot on a channel without groups (Messenger, Zalo OA) could never select
-    "Tự đánh giá", so it could never hold back on a hard private question. Every bot form now has
-    its own `escalate_private` tick that decides; a bot never ticked either way (None) keeps the
-    rule above."""
-    if not _is_private(meta or {}):
-        return False
-    settings = cfg or {}
-    choice = settings.get('escalate_private')
-    if choice is None:
-        return settings.get('reply_when') == 'auto'
-    return choice is True

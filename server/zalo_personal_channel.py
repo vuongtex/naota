@@ -3041,7 +3041,7 @@ def _cho_cua(tb: Any, thread: ChatId) -> float:
     """Seconds this private chat must stay quiet before the bot answers: the chat's own exception
     (`bot_store.ngoai_le_cua`), then the bot's "wait for the customer" setting (the same one
     `bot_gateway` reads for every other channel), else CHO_KHACH_IM. The exception must name this
-    very account (`tb.account_id`, set by `chatbot_runtime.start_bot`)."""
+    very account (`tb.account_id`, set by `bot_runner.Runner.start`)."""
     try:
         import chatbot_store as bot_store
 

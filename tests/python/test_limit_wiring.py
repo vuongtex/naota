@@ -31,7 +31,8 @@ with contextlib.suppress(Exception):
 import httpx  # noqa: E402
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import aux_engine, chatbot_runtime, engine, limit_glue, limit_reader, localefmt, main  # noqa: E401,E402
+import aux_engine, engine, limit_glue, limit_reader, localefmt, main# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import model_limits, resonance, resume_book, routing_book, tasks, team_host, team_retry  # noqa: E401,E402
 import telegram_core, voice_brain, voice_live  # noqa: E401,E402
 import routes.runtime_page as runtime_page  # noqa: E402
@@ -367,6 +368,8 @@ def last_gate(patch):
     check('a lost sign-in is still held back', gate(signin) == signin)
     patch(limit_glue, 'READER', None)
     check('a crash in the reader never costs the customer a reply', gate('Dạ còn hàng ạ.') == '')
+    check('  and an API error line is still held back', gate(line) == line)
+    check('  and so is a lost sign-in', gate(signin) == signin)
 
 
 # ---- 4. The engine flags its own ending as an error ------------------------------------------
@@ -411,6 +414,8 @@ class ScriptedClaude:
 
 def channel_turn(events, bot=None):
     ScriptedClaude.script = events
+    if bot:
+        bot = chatbot_runtime.ready(bot, 'hỏi', {'chat_id': 'c1', 'user_id': 'u1'})
     return asyncio.run(
         main._tg_answer_engine(
             'hỏi',
@@ -436,7 +441,6 @@ SHOP_BOT = {
     'channel': 'zalo',
     'muc_quyen': 'full',
     'agent': {'brain': 'b', 'slug': 'sales'},
-    '_tai_lieu': {'co': False, 'khoi': '', 'nguon': []},
 }
 
 

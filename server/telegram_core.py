@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 import aux_engine
-import chatbot_runtime
+import bot_memory
 import compaction
 import config as cfgmod
 import customer_traces
@@ -291,7 +291,7 @@ def is_turn_question(stored, text) -> bool:
     """Whether `stored`, the newest user message kept for the session, is what this turn asks.
 
     The engine can receive more than the stored words (a full access bot adds photo lines and the
-    chat lines since its last reply, `chatbot_runtime.full_turn_catch_up`), so a stored text that
+    chat lines since its last reply, `bot_memory.ChatMemory.catch_up`), so a stored text that
     sits inside the asked one counts as well."""
     kept, asked = str(stored or ''), str(text or '')
     if kept == asked:
@@ -458,13 +458,6 @@ def without_delivered(out: dict, chat_id, since: float) -> dict:
 # An inbox DRAFT reads the store for context but must leave no trace (see
 # `chatbot_runtime.manual_answer`): these two let it look first and undo afterwards.
 
-def manual_session_probe(key: str):
-    """(stored conversation id, messages in the RAM history) of the bot session `key`."""
-    session = chat_session(key)
-    sid = session.get('sid') or SID_MAP.get(key, '') or ''
-    return str(sid), len(session.get('bot') or [])
-
-
 def manual_session_undo(key: str, keep: int) -> None:
     """Take back a draft turn: the RAM history goes back to `keep` messages and the native thread
     is dropped. The next real turn reloads from the store, which never saw the draft (drafts run
@@ -474,10 +467,7 @@ def manual_session_undo(key: str, keep: int) -> None:
     if isinstance(history, list) and len(history) > keep:
         del history[keep:]
     if keep == 0:
-        # The draft loaded the history from the inbox (`chatbot_runtime.private_history`), so mark
-        # it as not loaded, or the next real turn would start from an empty list.
         session['bot'] = None
-    # The draft also moved the "already read" marks; drop them so the inbox is read again.
-    for mark in (chatbot_runtime.HISTORY_MARK, chatbot_runtime.FULL_MARK):
-        session.pop(mark, None)
+    # Drop the "already read" marks too, so the inbox is read again.
+    bot_memory.ChatMemory.clear_marks(session)
     detach_threads(session)

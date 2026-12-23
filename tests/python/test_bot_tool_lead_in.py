@@ -92,7 +92,7 @@ record('nothing streamed: the final as it is', turn_lead_in.TurnText().answer('D
 
 
 # 2 and 3. Whole bot turns through main.
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 chatbot_runtime.wire(
     answer=None,
@@ -108,7 +108,6 @@ SHOP_BOT = {
     'brain': 'brain-bot',
     'channel': 'zalo',
     'agent': {'brain': 'brain', 'slug': 'sales'},
-    '_tai_lieu': {'co': False, 'khoi': '', 'nguon': []},
 }
 
 # The same turn as each fake engine would stream it, in that engine's event format.
@@ -172,10 +171,16 @@ CLI_PROVIDERS = ('anthropic-cli', 'grok-cli', 'antigravity-cli')
 def run_turn(prov, access_level, events, as_bot=True):
     script['events'] = events
     session = {'last': None, 'sent': set(), 'or': None, 'cli': None}
+    question = 'chiều mai còn lịch không?'
+    meta = {'chat_id': 'c1', 'chat_type': 'private', 'user_id': 'u1'}
+    bot = None
+    if as_bot:
+        record_at_level = {**SHOP_BOT, 'muc_quyen': access_level}
+        bot = chatbot_runtime.ready(record_at_level, question, meta, session=session)
     result = asyncio.run(
         main._tg_answer_engine(
-            'chiều mai còn lịch không?',
-            {'chat_id': 'c1', 'chat_type': 'private', 'user_id': 'u1'},
+            question,
+            meta,
             None,
             chat_id='c1',
             sess=session,
@@ -185,7 +190,7 @@ def run_turn(prov, access_level, events, as_bot=True):
             kind='cli' if prov in CLI_PROVIDERS else 'api',
             api_key='',
             api_model='',
-            bot={**SHOP_BOT, 'muc_quyen': access_level} if as_bot else None,
+            bot=bot,
         )
     )
     return result, session

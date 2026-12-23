@@ -16,7 +16,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tgrestart-')
 sys.stdout.reconfigure(encoding='utf-8')
 
 import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 import telegram_bot  # noqa: E402

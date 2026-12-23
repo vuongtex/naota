@@ -25,7 +25,8 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import conversations, chatbot_runtime, chatbot_store, zalo_personal_channel as zp  # noqa: E402
+import conversations, chatbot_store, zalo_personal_channel as zp# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 

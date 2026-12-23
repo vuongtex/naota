@@ -468,7 +468,7 @@ try:
         )
 
         # the dedicated bot tells the ear which agent it is hearing for
-        import chatbot_runtime
+        import _bot_harness as chatbot_runtime
 
         received = {}
 

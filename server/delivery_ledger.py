@@ -67,6 +67,7 @@ class _Delivery(NamedTuple):
     paths: frozenset
     hashes: frozenset
     texts: frozenset
+    said: tuple = ()  # the same texts as written, for a turn that ends without words of its own
 
 
 _records_guard = threading.Lock()
@@ -168,6 +169,7 @@ def _entry(
 ) -> _Delivery | None:
     """Build one record; None when there is no chat or nothing was carried."""
     chat_set = set().union(*(chat_keys(c) for c in chats))
+    texts = [str(text) for text in texts]
     path_set, hash_set = set(), set()
     for file in filter(None, files):
         path_set.add(_path_key(file))
@@ -183,6 +185,7 @@ def _entry(
         frozenset(path_set),
         frozenset(hash_set),
         frozenset(text_set),
+        tuple(texts),
     )
 
 
@@ -274,6 +277,16 @@ def _delivered_since(chat: Any, since: float) -> tuple[set, set, set]:
         set().union(*(r.hashes for r in relevant)),
         set().union(*(r.texts for r in relevant)),
     )
+
+
+def words_sent(chat: Any, since: float) -> str:
+    """The longest text that reached `chat` at or after `since`, "" when none did. Ids and other
+    one-word arguments of the same tool call do not count."""
+    wanted = chat_keys(chat)
+    with _records_guard:
+        said = [t for r in _records if r.at >= since and r.chats & wanted for t in r.said]
+    words = [t.strip() for t in said if any(c.isspace() for c in t.strip())]
+    return max(words, key=len, default='')
 
 
 def _path_of(item: Any) -> str:

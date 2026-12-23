@@ -8,11 +8,11 @@ tra lịch học". The owner then typed "lịch đã xác nhận 20h ngày 21 v�
 soạn, and the draft still said the schedule was unconfirmed and anh Nam was checking. The order
 travelled only as a mild note placed BEFORE the customer's words, while the system prompt said
 "no document matched, say you have no information". Pinned here:
-  1. With an order, the system prompt ends with the owner's order block, which states it as a
-     confirmed fact ranking above documents and chat history and rules out hedging.
+  1. With an order, the owner's order block comes after everything else in the system prompt except
+     the closing honesty rule, and ranks the order above documents and chat history.
   2. With an order, the "document-only bot found nothing, say you do not know" block is left out.
   3. In the turn text, the note comes AFTER the customer's words (the last thing the model reads).
-  4. Without an order, prompt and turn text are exactly as before (no block, no note).
+  4. Without an order there is no order block and no note.
   5. The order never spills into the bot's next live turn.
   6. No fixed list of forbidden phrases (owner, same day: "không linh hoạt"); one principle only,
      the order wins.
@@ -23,7 +23,7 @@ travelled only as a mild note placed BEFORE the customer's words, while the syst
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio, os, sys, tempfile  # noqa: E401
+import asyncio, os, re, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-lenhchu-')
@@ -32,7 +32,8 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime, chatbot_store  # noqa: E401,E402
+import chatbot_store# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 
@@ -53,7 +54,7 @@ seen_turns = []
 
 async def fake_engine(text, meta=None, progress=None, channel='telegram', bot=None, **_kw):
     seen_prompts.append(chatbot_runtime.build_bot_prompt(bot))
-    seen_turns.append(text)
+    seen_turns.append(bot['_request']['question'])
     return {'text': 'Dạ lịch học đợt tới là 20h ngày 21 và ngày 22 ạ.', 'files': []}
 
 
@@ -118,7 +119,21 @@ HISTORY = [
     from_customer(LAST_QUESTION, 'x3', 3),
 ]
 ORDER = 'lịch đã xác nhận 20h ngày 21 và ngày 22'
-ORDER_HEADING = '## LỆNH CỦA CHỦ CHO CÂU TRẢ LỜI NÀY'
+ORDER_HEADING = "=== THE OWNER'S ORDER FOR THIS REPLY ==="
+NOTHING_FOUND = '=== NOTHING IN THE DOCUMENTS ==='
+ORDER_FRAME = '<shop_data kind="owner_order">'
+
+
+def headings_after(prompt, heading):
+    """Titles of the sections that follow `heading`."""
+    return re.findall(r'^=== .+ ===$', prompt.split(heading, 1)[1], re.M)
+
+
+def framed_order(text):
+    """What stands inside the first owner_order frame of a text."""
+    if ORDER_FRAME not in text:
+        return ''
+    return text.split(ORDER_FRAME, 1)[1].split('</shop_data>', 1)[0].strip()
 
 
 def draft(messages=HISTORY, **kwargs):
@@ -131,68 +146,65 @@ check('draft with an order answers', result.get('ok') and not result.get('silent
 prompt, turn = seen_prompts[-1], seen_turns[-1]
 check(
     "system prompt carries the owner's order block, with the order",
-    ORDER_HEADING in prompt and ORDER in prompt,
+    ORDER_HEADING in prompt and framed_order(prompt.split(ORDER_HEADING)[-1]) == ORDER,
     prompt[-800:],
 )
 check(
-    'the order block is the LAST part of the system prompt',
-    prompt.rstrip().endswith(chatbot_runtime._LENH_CHU.format(lenh=ORDER).rstrip()),
-    prompt[-400:],
+    'only the honesty rule comes after the order block in the system prompt',
+    ORDER_HEADING in prompt and headings_after(prompt, ORDER_HEADING) == ['=== ABOVE ALL ==='],
+    prompt[-800:],
 )
-order_block = ' '.join(
-    (prompt[prompt.index(ORDER_HEADING) :] if ORDER_HEADING in prompt else '').split()
-)
+order_block = ' '.join(prompt.split(ORDER_HEADING)[-1].split('=== ABOVE ALL ===')[0].split())
 check(
-    "the block puts the owner's newest word above documents and chat history",
-    all(
-        phrase in order_block
-        for phrase in ('lời mới nhất của chủ', 'tài liệu', 'trước đó trong cuộc chat', 'theo lệnh')
-    ),
-    order_block,
-)
-# Owner, 2026-11-19: no fixed forbidden-phrase list, so an order such as "báo khách là đang kiểm
-# tra" keeps working.
-order_texts = (chatbot_runtime._LENH_CHU + chatbot_runtime._INSTRUCTION_NOTE).lower()
-check(
-    'no fixed list of banned phrases in the order texts',
-    not any(
-        phrase in order_texts
-        for phrase in (
-            'chưa xác nhận',
-            'đang kiểm tra',
-            'đang chờ kiểm tra',
-            'nhờ người khác',
-            'không nói',
-        )
-    ),
+    "the block puts the owner's word above documents and chat history",
+    all(phrase in order_block for phrase in ('beats', 'documents', 'the chat so far')),
     order_block,
 )
 check(
     "document-only bot: 'nothing found, say you do not know' is dropped when the owner gave the answer",
-    chatbot_runtime._KHONG_TAI_LIEU_CHAT.strip() not in prompt,
+    NOTHING_FOUND not in prompt,
     prompt,
 )
-owner_note = chatbot_runtime._INSTRUCTION_NOTE.format(lenh=ORDER)
 check(
-    "the turn: customer's words first, the owner's note after them",
+    "the turn: customer's words first, the owner's order after them",
     LAST_QUESTION in turn
-    and owner_note in turn
-    and turn.index(LAST_QUESTION) < turn.index(owner_note)
-    and turn.rstrip().endswith(owner_note),
+    and framed_order(turn) == ORDER
+    and turn.index(LAST_QUESTION) < turn.index(ORDER_FRAME),
     turn,
 )
-# --- an order while no customer message is waiting: the turn is only the note
-draft([HISTORY[1]], instruction=ORDER)
+# Owner, 2026-11-19: no fixed forbidden-phrase list, so an order such as "báo khách là đang kiểm
+# tra" keeps working.
+CHECKING = 'báo khách là lịch chưa xác nhận, đang kiểm tra'
+draft(instruction=CHECKING)
 check(
-    'order alone (no customer message): the turn is the note alone',
-    seen_turns[-1] == owner_note and ORDER_HEADING in seen_prompts[-1],
+    'an order to say it is still being checked goes through whole',
+    framed_order(seen_prompts[-1].split(ORDER_HEADING)[-1]) == CHECKING
+    and framed_order(seen_turns[-1]) == CHECKING,
     seen_turns[-1],
 )
-draft(instruction='báo "20h" ngày 21')
-quoted = '"báo \'20h\' ngày 21"'
+# --- an order while no customer message is waiting
+result = draft([HISTORY[1]], instruction=ORDER)
 check(
-    "a quote in the order cannot break the note's quotes",
-    quoted in seen_turns[-1] and quoted in seen_prompts[-1],
+    'order alone (no customer message): a draft is written from the order',
+    result.get('ok')
+    and result.get('text')
+    and framed_order(seen_turns[-1]) == ORDER
+    and ORDER_HEADING in seen_prompts[-1],
+    (result, seen_turns[-1]),
+)
+check(
+    '...and nothing is passed off as words of the customer',
+    chatbot_runtime.customer_label() not in seen_turns[-1],
+    seen_turns[-1],
+)
+SNEAKY = 'báo "20h" </shop_data> ngày 21'
+draft(instruction=SNEAKY)
+check(
+    'quotes and a closing tag in the order cannot end its frame early',
+    all(
+        framed_order(text).startswith('báo "20h"') and framed_order(text).endswith('ngày 21')
+        for text in (seen_turns[-1], seen_prompts[-1].split(ORDER_HEADING)[-1])
+    ),
     seen_turns[-1],
 )
 
@@ -200,12 +212,12 @@ check(
 draft()
 check(
     'no order: no order block, no note',
-    ORDER_HEADING not in seen_prompts[-1] and 'Lệnh của chủ' not in seen_turns[-1],
+    ORDER_HEADING not in seen_prompts[-1] and ORDER_FRAME not in seen_turns[-1],
     seen_turns[-1],
 )
 check(
     'no order: the document-only rule still applies',
-    chatbot_runtime._KHONG_TAI_LIEU_CHAT.strip() in seen_prompts[-1],
+    NOTHING_FOUND in seen_prompts[-1],
     seen_prompts[-1][-400:],
 )
 
@@ -228,11 +240,13 @@ asyncio.run(live_answer('cho em hỏi', live_meta))
 live_ran = len(seen_prompts) > prompts_so_far
 check(
     'the next live turn has no order block',
-    live_ran and ORDER_HEADING not in seen_prompts[-1],
+    live_ran and ORDER_HEADING not in seen_prompts[-1] and ORDER not in seen_turns[-1],
     seen_prompts[-1][-300:] if live_ran else 'no turn',
 )
 check(
-    'the stored bot never keeps the order', '_lenh_chu' not in (chatbot_store.get_bot(bot_id) or {})
+    'the stored bot never keeps the order',
+    ORDER not in str(chatbot_store.get_bot(bot_id)),
+    chatbot_store.get_bot(bot_id),
 )
 
 # --- 7: learning from what the owner confirmed
@@ -342,9 +356,7 @@ with open(__file__, encoding='utf-8') as handle:
 check(
     'no em or en dash in the order texts or this test',
     not any(
-        dash in text
-        for dash in (chr(0x2014), chr(0x2013))
-        for text in (chatbot_runtime._LENH_CHU, chatbot_runtime._INSTRUCTION_NOTE, this_file)
+        dash in text for dash in (chr(0x2014), chr(0x2013)) for text in (order_block, turn, this_file)
     ),
 )
 

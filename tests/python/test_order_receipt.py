@@ -35,7 +35,7 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 import customer_profile as cp  # noqa: E402
@@ -232,9 +232,13 @@ check(
     'the writer is told to keep those lines word for word',
     'Đơn đã tạo trên POS:' in prompt and 'giữ nguyên từng chữ' in prompt,
 )
+# What the bot reads about the notes, without the notes themselves.
+NOTE_BOT = {'name': 'Lan', 'agent': {'brain': 'b', 'slug': 'cskh'}, '_customer_profile': 'Thích màu đỏ'}
+notes_guide = chatbot_runtime.build_bot_prompt(NOTE_BOT).partition('=== NOTES ON THIS CUSTOMER ===')[2]
+notes_guide = notes_guide.partition('<shop_data')[0]
 check(
     'the bot is told those lines are confirmed orders',
-    'Đơn đã tạo trên POS' in chatbot_runtime._CUSTOMER_PROFILE,
+    'Đơn đã tạo trên POS' in notes_guide,
 )
 
 # ============================================================
@@ -359,7 +363,7 @@ prompt = cp.build_prompt(out2, ['[01/12/2026 10:00] Đối tượng: chào shop'
 check('the writer keeps looked-up order lines word for word too', '"Đơn trên POS:"' in prompt)
 check(
     'the bot is told what a looked-up order line is',
-    'Đơn trên POS' in chatbot_runtime._CUSTOMER_PROFILE.replace('Đơn đã tạo trên POS', ''),
+    'Đơn trên POS' in notes_guide,
 )
 
 # ============================================================
@@ -441,14 +445,14 @@ check(
     st,
 )
 check("the profile's read mark did not move", st.get('upto') == 0, st)
+group_meta = dict(meta, chat_id='g1', chat_type='group', chat_title='Nhóm', message_id='g-m1', mentioned=True)
+r = asyncio.run(answer('Chị lấy 2 áo khoác nhé', group_meta))
+gid = conversations.conversation_id_of('zalo_personal', 'zl-1', 'g1')
+check('(setup) the bot placed an order in a group', 'DH1024' in (r.get('text') or '') and bool(gid), r)
 check(
     'a group chat gets nothing',
-    chatbot_runtime.keep_turn_orders(
-        {'accounts': ['zl-1']},
-        {'chat_id': 'g1', 'chat_type': 'group', '_kenh': 'zalo_personal', 'account_id': 'zl-1'},
-        [order],
-    )
-    is False,
+    not (conversations.profile_read(gid) or {}).get('note'),
+    conversations.profile_read(gid),
 )
 
 # ============================================================

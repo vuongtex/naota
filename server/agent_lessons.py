@@ -47,7 +47,7 @@ PEER_PER_TURN, PEER_PROMPT_LIMIT, PEER_DAYS = 3, 5, 30
 PROMOTE_MIN_CONTEXTS = 2
 LEGACY_HEADER = '## Bài học (tự học)'
 # Rules the owner teaches from the inbox panel "Talk to the agent" about serving customers. They
-# are read only where the agent talks to customers (`chatbot_runtime.build_bot_prompt`) and in
+# are read only where the agent talks to customers (bot_prompt.py) and in
 # that panel; team turns and owner chats never see them, and customer turns never see the rest.
 CUSTOMER_SCOPE = 'customers'
 CUSTOMER_PROMPT_LIMIT = 30

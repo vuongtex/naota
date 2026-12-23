@@ -42,7 +42,7 @@ except Exception:
     pass
 
 import chatbot_store  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -322,8 +322,7 @@ check(
 # A reported hole: drop the bot in a group, call it by name, nothing happens. No answer, no log,
 # no line on the Chatbot page; "correct behaviour" and "broken bot" look exactly alike. The fence
 # stays; the way it refuses has to be visible.
-runtime._NHOM_CHO.clear()
-runtime._DA_BAO_NHOM.clear()
+runtime.fresh()
 store.update_bot(bot_id, {'groups': [], 'reply_when': 'mention'})
 precheck = runtime._make_precheck_fn(bot_id)
 
@@ -346,8 +345,9 @@ check('nhóm đó vào hàng đợi để chủ duyệt', len(queue) == 1 and qu
 check('hàng đợi giữ tên nhóm cho chủ nhận ra', queue[0]['ten'] == 'Nhóm khách VIP')
 check('và đếm số lần có người gọi', queue[0]['lan'] == 2)
 check(
-    'không ai gọi tên thì KHÔNG vào hàng đợi (im tuyệt đối)',
-    precheck('hai người nói chuyện', in_group('-777')) == {} and len(waiting_groups()) == 1,
+    'không ai gọi tên thì im tuyệt đối, và không tính là một lần gọi bot',
+    precheck('hai người nói chuyện', in_group('-777')) == {}
+    and [row['chat_id'] for row in waiting_groups() if row['lan']] == ['-4242'],
 )
 
 # Telegram's privacy mode blocks name mentions ON TELEGRAM'S SIDE. Then the only sure route left
@@ -375,7 +375,7 @@ runtime.bo_nhom_cho(bot_id, '-8888')
 
 store.update_bot(bot_id, {'groups': ['-4242']})
 runtime.bo_nhom_cho(bot_id, '-4242')
-check('cho phép rồi thì ra khỏi hàng đợi', waiting_groups() == [])
+check('cho phép rồi thì ra khỏi hàng đợi', waiting_entry('-4242') == [])
 check(
     'và lượt sau đi thẳng vào engine',
     precheck('còn hàng không', in_group('-4242', mentioned=True)) is None,
@@ -414,11 +414,6 @@ check('CANARY: 25 câu liền của một người đều tới bộ não', len(
 check(
     "không câu nào nhận 'nhắn hơi nhanh'",
     not any('nhắn hơi nhanh' in str((reply or {}).get('text')) for reply in replies),
-)
-runtime_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check(
-    'mã chặn theo giờ đã gỡ hẳn',
-    '_qua_han_muc' not in runtime_src and 'nhắn hơi nhanh' not in runtime_src,
 )
 
 
@@ -505,7 +500,7 @@ check(
 )
 check(
     'Agent biến mất thì prompt nói rõ là chưa nạp được hướng dẫn',
-    'chưa nạp được hướng dẫn' in orphan_prompt,
+    'could not be loaded' in orphan_prompt.split('=== YOUR ROLE ===')[1].split('\n=== ')[0],
 )
 
 
@@ -525,7 +520,6 @@ check(
     'lõi một lượt nhận tham số bot',
     'async def _tg_answer(text, meta=None, progress=None' in MAIN_SRC and 'bot=None' in MAIN_SRC,
 )
-check('có bot thì rẽ sang đường riêng', 'return await host._bot_tra_loi(' in MAIN_SRC)
 
 # A bot lives INSIDE one brain: the Agent it uses and the documents it reads are the same place.
 # The UI no longer asks for a brain (the page belongs to the open brain), so the server has to keep
@@ -542,10 +536,6 @@ MAIN_SNIPPETS = (
         'sửa bot: hai trường brain luôn bằng nhau',
         "form['brain'] = form['agent_brain'] = home",
     ),
-    (
-        'bot dùng prompt riêng chứ không phải build_system_prompt',
-        'chatbot_runtime.build_bot_prompt(bot)',
-    ),
 )
 for label, snippet in MAIN_SNIPPETS:
     check(label, snippet in MAIN_SRC)
@@ -553,18 +543,142 @@ check(
     'có đường cho phép MỘT nhóm bằng một cú bấm',
     'async def chatbots_groups(' in MAIN_SRC and "'/chatbots/{bot_id}/groups'" in MAIN_SRC,
 )
-for label, snippet in (
-    (
-        'danh sách bot kèm hàng đợi nhóm chờ duyệt',
-        "card['nhom_cho'] = chatbot_runtime.nhom_cho(bot_id)",
-    ),
-    (
-        'khai được nhóm ngay lúc TẠO bot, không chỉ lúc sửa',
-        "'groups': groups, 'reply_when': reply_when,",
-    ),
-    ('xoá bot thì dọn luôn vết trong RAM', 'chatbot_runtime.quen_bot(bot_id)'),
-):
-    check(label, snippet in MAIN_SRC)
+check(
+    'khai được nhóm ngay lúc TẠO bot, không chỉ lúc sửa',
+    "'groups': groups, 'reply_when': reply_when," in MAIN_SRC,
+)
+
+import main  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+client = TestClient(main.app, base_url='http://127.0.0.1')
+narrow_turns = []
+
+
+async def narrow_path(text, *, sysprompt='', **_options):
+    narrow_turns.append(sysprompt)
+    return {'text': 'dạ', 'files': []}
+
+
+runtime.wire(
+    answer=main._tg_answer,
+    brain_root=lambda _b: STATE_DIR,
+    read_agent=lambda _brain, _slug: ({'name': 'Hoa CSKH'}, 'Luôn hỏi khách đã mua chưa.'),
+)
+main._bot_tra_loi = narrow_path
+asyncio.run(runtime._make_answer_fn(busy_bot)('xin chào', {**PRIVATE_77, 'user_id': '77'}))
+check(
+    'một lượt của bot chạy bằng prompt riêng của bot, không phải prompt điều phối của Naota',
+    len(narrow_turns) == 1
+    and 'Hoa CSKH' in narrow_turns[0]
+    and 'Luôn hỏi khách đã mua chưa.' in narrow_turns[0]
+    and 'naota_schedule' not in narrow_turns[0]
+    and 'Kanban' not in narrow_turns[0],
+)
+
+
+def bot_card(which):
+    cards = client.get('/chatbots').json().get('bots') or []
+    return next((card for card in cards if card['id'] == which), None)
+
+
+runtime._make_precheck_fn(busy_bot)(
+    '@bot ơi', in_group('-5151', chat_title='Nhóm sỉ', mentioned=True)
+)
+waiting_on_card = (bot_card(busy_bot) or {}).get('nhom_cho') or []
+check(
+    'danh sách bot kèm hàng đợi nhóm chờ duyệt',
+    [(row['chat_id'], row['ten'], row['lan']) for row in waiting_on_card]
+    == [('-5151', 'Nhóm sỉ', 1)],
+)
+resp = client.post(f'/chatbots/{busy_bot}/groups', data={'chat_id': '-5151', 'on': '1'})
+check(
+    'bấm Cho phép trên thẻ: nhóm được bật và rời hàng đợi',
+    resp.status_code == 200
+    and store.get_bot(busy_bot)['groups'] == ['-5151']
+    and bot_card(busy_bot)['nhom_cho'] == [],
+)
+
+
+# ---------------------------------------------------------------- 11b. what a running bot gives its connector
+class FakePoller:
+    """A Telegram connector that only remembers what it was given."""
+
+    made = []
+
+    def __init__(self, token, allowed, answer_fn, command_fn=None, **options):
+        self.token, self.answer_fn, self.command_fn = token, answer_fn, command_fn
+        self.options = options
+        self.status, self.last_error, self.webhook_active = 'off', '', False
+        self.bot_id, self.loi_danh_tinh, self.doc_moi_tin_nhom = 0, '', None
+        self.made.append(self)
+
+    def start(self):
+        self.status, self.webhook_active = 'polling', True
+
+    def stop(self):
+        self.status, self.webhook_active = 'stopped', False
+
+
+import channels  # noqa: E402
+
+channels.module('telegram').Transport = FakePoller
+started, reason = runtime.start_bot(busy_bot)
+poller = FakePoller.made[-1]
+check('(setup) the bot runs on the fake connector', started)
+precheck = poller.options['precheck_fn']
+check(
+    'bộ giám sát nối chốt chặn vào poller của bot',
+    precheck('hai người nói chuyện', in_group('-5151')) == {}
+    and precheck('@bot ơi', in_group('-5151', mentioned=True)) is None
+    and bool((precheck('@bot ơi', in_group('-6262', mentioned=True)) or {}).get('reply')),
+)
+poller.loi_danh_tinh = 'getMe hỏng: hết giờ chờ'
+state = runtime.status(busy_bot)
+check(
+    'trạng thái phơi lý do mất danh tính ra giao diện',
+    state['loi_danh_tinh'] == 'getMe hỏng: hết giờ chờ'
+    and bot_card(busy_bot)['status']['loi_danh_tinh'] == 'getMe hỏng: hết giờ chờ',
+)
+check(
+    "'đã hỏi được Telegram' đo bằng danh tính, không bằng trạng thái poll",
+    state['state'] == 'running' and state['da_hoi_telegram'] is False,
+)
+
+
+def typed_id(chat_id):
+    return asyncio.run(poller.command_fn('id', '', chat_id, in_group(chat_id))).get('reply', '')
+
+
+check(
+    '/id trong nhóm nói ra việc bot chưa biết mình là ai',
+    'danh tính' in typed_id('-5151') and 'riêng tư' not in typed_id('-5151'),
+)
+poller.bot_id, poller.loi_danh_tinh, poller.doc_moi_tin_nhom = 42, '', False
+check(
+    'hỏi được danh tính rồi thì trạng thái đổi theo',
+    runtime.status(busy_bot)['da_hoi_telegram'] is True,
+)
+check(
+    'lệnh nhận được meta để chẩn đoán đúng nhóm đang đứng',
+    'đã được bật' in typed_id('-5151')
+    and 'chưa được bật' in typed_id('-6262')
+    and 'riêng tư' in typed_id('-5151'),
+)
+resp = client.post(f'/chatbots/{busy_bot}/delete')
+check(
+    'xoá bot thì tắt poller và dọn luôn vết trong RAM',
+    resp.status_code == 200
+    and poller.status == 'stopped'
+    and runtime.status(busy_bot)['state'] == 'off'
+    and runtime.nhom_cho(busy_bot) == []
+    and bot_card(busy_bot) is None,
+)
+check(
+    'poller của bot đã xoá không trả lời ai nữa',
+    not asyncio.run(poller.answer_fn('còn không', dict(PRIVATE_77))).get('text')
+    and precheck('@bot ơi', in_group('-5151', mentioned=True)) == {},
+)
 
 
 # ---------------------------------------------------------------- 11 (channel layer). silence must be REAL silence
@@ -589,11 +703,6 @@ check(
     'im lặng có chủ ý khác câu trả lời rỗng',
     "bool(reply.get('im_lang'))" in TELEGRAM_SRC
     and 'if deliberate_silence and not has_text and not files:' in TELEGRAM_SRC,
-)
-check(
-    'bộ giám sát nối chốt chặn vào poller của bot',
-    "'precheck_fn': _gan_tai_khoan(_make_precheck_fn(bot_id)"
-    in (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8'),
 )
 check(
     'kênh nghe tin dịch vụ của nhóm (vào nhóm / bị đá / đổi id)',
@@ -627,17 +736,9 @@ check(
     'mất danh tính thì hỏi lại định kỳ, không đợi người tắt bật tay',
     'if not self.bot_id and time.monotonic() - self._identity_checked_at > 60' in TELEGRAM_SRC,
 )
-RUNTIME_SRC = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check('trạng thái phơi lý do mất danh tính ra giao diện', "'loi_danh_tinh'" in RUNTIME_SRC)
 check(
-    "'đã hỏi được Telegram' đo bằng danh tính, không bằng trạng thái poll",
-    "'da_hoi_telegram': bool(getattr(tb, 'bot_id', 0))" in RUNTIME_SRC,
-)
-check(
-    'lệnh nhận được meta để chẩn đoán đúng nhóm đang đứng',
-    'result = await self.command_fn(cmd, arg, chat, meta)' in GATEWAY_SRC
-    and 'async def _cmd(cmd: str, arg: str, chat: Any, meta: Optional[TurnMeta] = None)'
-    in RUNTIME_SRC,
+    'cổng chung đưa meta của tin cho lệnh',
+    'result = await self.command_fn(cmd, arg, chat, meta)' in GATEWAY_SRC,
 )
 
 # ---------------------------------------------------------------- the bot's name when its partner changes

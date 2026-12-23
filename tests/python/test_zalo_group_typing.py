@@ -26,7 +26,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gtyping-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_reply_policy, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E402
+import chatbot_reply_policy, chatbot_store, conversations, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []

@@ -4,7 +4,7 @@ Why (the owner, 12/11/2026): a bot should know a customer without re-reading old
 an old chat is small talk; what matters later (who the person is, what they want, what was agreed,
 what is still open) fits in a handful of lines. Once a private chat goes quiet, the background model
 reads the messages it has not seen yet and rewrites the profile. Every later turn of that chat puts
-the profile into the bot's prompt (`chatbot_runtime.build_bot_prompt`), beside the last 30 messages.
+the profile into the bot's prompt (bot_prompt.py), beside the last 30 messages.
 
 Storage:
 

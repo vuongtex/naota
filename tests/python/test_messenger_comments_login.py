@@ -610,33 +610,59 @@ check(
 
 # 3b. The chatbot answer function: a log-only turn records and stays quiet
 
-import chatbot_runtime, chatbot_store  # noqa: E402
+import chatbot_store, conversations  # noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
-recorded = []
-saved_hooks = (
-    chatbot_store.get_bot,
-    chatbot_store.ap_ngoai_le,
-    chatbot_runtime.record_customer_message,
+engine_calls = []
+
+
+async def fake_engine(text, meta, progress, **_options):
+    engine_calls.append(text)
+    return {'text': 'Dạ còn ạ', 'files': []}
+
+
+chatbot_runtime.wire(
+    answer=fake_engine,
+    brain_root=lambda brain: tempfile.gettempdir() + '/naota-no-such-brain',
+    read_agent=lambda brain, slug: ({'name': 'Bot'}, 'Bán áo.'),
 )
-chatbot_store.get_bot = lambda bot_id: {'id': bot_id, 'name': 'Bot', 'brain': 'x'}
-chatbot_store.ap_ngoai_le = lambda config, meta: config
-chatbot_runtime.record_customer_message = lambda config, meta, text: recorded.append(
-    (meta.get('chat_id'), text)
-)
+saved_get_bot = chatbot_store.get_bot
+chatbot_store.get_bot = lambda bot_id: {
+    'id': bot_id,
+    'name': 'Bot',
+    'brain': 'x',
+    'audience': 'all',
+    'enabled': True,
+}
+comment_meta = {
+    'chat_id': 'cmt:1',
+    'chat_type': 'private',
+    'account_id': 'page-1',
+    '_kenh': 'messenger',
+}
+answer_fn = chatbot_runtime._make_answer_fn('b1')
 try:
-    answer_fn = chatbot_runtime._make_answer_fn('b1')
-    log_only_meta = {'chat_id': 'cmt:1', 'log_only': True}
+    log_only_meta = {**comment_meta, 'log_only': True, 'message_id': 'c1'}
     reply = asyncio.run(answer_fn('Còn size M không?', log_only_meta, None))
+    calls_when_log_only = list(engine_calls)
+    spoken = asyncio.run(answer_fn('Còn size L không?', {**comment_meta, 'message_id': 'c2'}, None))
 finally:
-    (
-        chatbot_store.get_bot,
-        chatbot_store.ap_ngoai_le,
-        chatbot_runtime.record_customer_message,
-    ) = saved_hooks
+    chatbot_store.get_bot = saved_get_bot
+thread = conversations.conversation_id_of('messenger', 'page-1', 'cmt:1')
+recorded = [(row['sender_type'], row['text']) for row in conversations.tin_nhan(thread, 10)]
 check(
     'a log-only turn records the comment and stays silent',
-    reply.get('im_lang') and recorded == [('cmt:1', 'Còn size M không?')],
+    reply.get('im_lang')
+    and not reply.get('text')
+    and calls_when_log_only == []
+    and recorded[:1] == [('customer', 'Còn size M không?')]
+    and [kind for kind, _ in recorded] == ['customer', 'customer', 'ai'],
     (reply, recorded),
+)
+check(
+    'the same comment thread without log-only is answered',
+    spoken.get('text') and len(engine_calls) == 1,
+    spoken,
 )
 
 inbox_chat = {

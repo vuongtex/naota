@@ -19,7 +19,8 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-sign
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, main, routing_book, signin_loss  # noqa: E401,E402
+import chatbot_store, main, routing_book, signin_loss# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from telegram_bot import TelegramBot  # noqa: E402
 
 failures = []
@@ -112,7 +113,7 @@ def check_detector():
 
 
 def check_last_gate():
-    """chatbot_runtime.engine_notice is the final filter in front of every channel."""
+    """bot_glue.engine_notice is the final filter in front of every channel."""
     notice = chatbot_runtime.engine_notice
     record(
         "CANARY: engine_notice catches the screenshot's sentence", notice(SHOT_TEXT) == SHOT_TEXT
@@ -259,7 +260,9 @@ def check_channel_turns(patcher):
         progress_lines.append(line)
 
     def answer(text, chat_id, bot=None):
-        extra = {'bot': bot} if bot is not None else {}
+        extra = {}
+        if bot is not None:
+            extra['bot'] = chatbot_runtime.ready(bot, text, {'chat_id': chat_id}, session={})
         return asyncio.run(
             main._tg_answer(
                 text,
@@ -359,7 +362,7 @@ def check_end_to_end():
         answer=engine_before_fix,
         brain_root=lambda b: brain_dir,
         read_agent=lambda b, slug: ({'name': 'Shop', 'role': 'Trợ lý'}, 'Ngắn gọn.'),
-        notify=lambda text: bell.append(text),
+        notify=lambda text, channel=None: bell.append(text),
     )
     bot_id, create_error = chatbot_store.create_bot(
         {

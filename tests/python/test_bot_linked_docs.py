@@ -27,7 +27,8 @@ with contextlib.suppress(Exception):  # stdout may be a stream without reconfigu
 
 import httpx  # noqa: E402
 
-import bot_linked_docs as bld, chatbot_grounding, chatbot_runtime  # noqa: E401,E402
+import bot_linked_docs as bld, chatbot_grounding# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -443,7 +444,7 @@ def ask_bot(agent_slug, message):
     """Run the runtime's document lookup for a bot whose Agent is `agent_slug`."""
     bot_id = 'bot-' + agent_slug
     config = {'id': bot_id, 'brain': 'b', 'agent': {'brain': 'b', 'slug': agent_slug}}
-    return asyncio.run(chatbot_runtime._tra_tai_lieu(bot_id, config, message))
+    return asyncio.run(chatbot_runtime.search_docs(bot_id, config, message))
 
 
 def check_search():

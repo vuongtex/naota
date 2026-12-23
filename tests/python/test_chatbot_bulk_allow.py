@@ -16,6 +16,8 @@ popup closes" nine times. The popup now has tick boxes and sends every ticked ro
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
+import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -26,7 +28,9 @@ try:
 except Exception:
     pass
 
+import _bot_harness as harness  # noqa: E402
 import chatbot_store  # noqa: E402
+from routes import bot_webhooks  # noqa: E402
 
 failures = []
 
@@ -174,10 +178,19 @@ check(
     and 'return _DEPS.setup_error(message, status)' in MAIN_PY
     and 'def setup_error(message, status: int = 400):' in MAIN_PY,
 )
-check(
-    'every id of the batch leaves the approval queue',
-    'for chat in ids:\n        chatbot_runtime.bo_nhom_cho(bot_id, chat)' in shared_body,
+waiting = harness.bot_glue.gate.waiting
+for chat in ('-1001', '-1002', '-1003'):
+    waiting.called(bot_id, chat, 'group', 'Nhóm ' + chat, 'giá sao shop')
+answered = asyncio.run(
+    bot_webhooks.chatbots_groups(bot_id, chat_id='', chat_ids=json.dumps(['-1001', '-1003']), on='1')
 )
+check(
+    'every id of the batch leaves the approval queue, the others stay',
+    answered.get('ok') and [row['chat_id'] for row in waiting.rows(bot_id)] == ['-1002'],
+    (answered, waiting.rows(bot_id)),
+)
+asyncio.run(bot_webhooks.chatbots_groups(bot_id, chat_id='-1002', chat_ids='', on='0'))
+check('an ignored chat leaves the queue too', waiting.rows(bot_id) == [], waiting.rows(bot_id))
 check(
     'an unknown bot is still a 404',
     'return _no_such_bot()' in shared_body

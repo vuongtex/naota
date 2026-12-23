@@ -854,7 +854,7 @@ def _clock(ts: float) -> str:
 
 
 class Transport:
-    """Transport for a bot on the personal Zalo channel, per the `chatbot_runtime.start_bot` contract.
+    """Transport for a bot on the personal Zalo channel, per the `bot_runner.Runner` contract.
 
     It does NOT read messages itself: the read loop of `zalo_personal_channel` is the only reader
     (one cursor; two readers would steal each other's messages). This class registers there, is
@@ -987,10 +987,10 @@ class Transport:
         try:
             cfg = self._cfg()
             if thread:
-                import chatbot_runtime
+                import bot_glue
 
                 where = {'chat_id': str(thread), 'chat_type': 'group', 'account_id': self.conn_id}
-                cfg = chatbot_runtime.apply_chat_reply_when(cfg, where)
+                cfg = bot_glue.speaking(cfg, where)
             return str(cfg.get('reply_when') or '')
         except Exception:
             return ''
@@ -1412,7 +1412,7 @@ class Transport:
         called, verdict = False, None
         if joined:
             # An event, not chat: it reaches the Agent in every allowed group whatever "reply when"
-            # says (see `chatbot_runtime._ly_do_im`) and skips the judge, which scores chat.
+            # says (see `bot_gate.Gate.why_silent`) and skips the judge, which scores chat.
             meta['member_join'] = True
             called = True
             if owner_active:
@@ -1696,12 +1696,12 @@ class Transport:
     def _log_send_failure(self, thread: str, cau: str, loi: str, chat_type: str):
         """Leave a line in the bot log when a send fails.
 
-        The reply entered the inbox BEFORE sending (see `chatbot_runtime._answer`), and `last_error`
+        The reply entered the inbox BEFORE sending (see bot_turn.py), and `last_error`
         is wiped by the health watcher within seconds. Without this line "the bot answered" in the
         inbox and "the customer got nothing" look the same, with nowhere saying why.
         """
         try:
-            import chatbot_log
+            import bot_glue
 
             cfg = self._cfg()
             bot_id = str(cfg.get('id') or '')
@@ -1716,7 +1716,7 @@ class Transport:
                     'loi': f'Gửi Zalo lỗi: {loi}. Câu định gửi: {cau[:200]}',
                     'muc_quyen': cfg.get('muc_quyen') or 'suggest',
                 }
-                chatbot_log.ghi(bot_id, entry)
+                bot_glue.ledger.record(bot_id, **entry)
 
         except Exception as e:
             self._say(f'ghi nhật ký lỗi gửi: {e}')

@@ -365,11 +365,19 @@ adaptive-context-runtime-spec.
 - `channels/` (`telegram.py`, `zalo_bot.py`, `zalo_personal.py`): the channel registry, the
   only spot in the core that knows what a channel is.
 - `channel_accounts.py`: channel accounts based on tokens, kept apart from bot assignments.
-- `chatbot_store.py` together with `chatbot_runtime.py`, `chatbot_grounding.py` and `chatbot_log.py`,
-  then `chatbot_tu_dong.py`, `chatbot_cuoc_chat.py` and `chatbot_reply_policy.py`,
-  `chatbot_reply_policy_store.py`: dedicated bots that talk to customers. Each has its own
-  brain, grounding and logs, plus a judge that decides in group chats whether to speak or stay
-  quiet.
+- `chatbot_store.py`, `chatbot_grounding.py`, `chatbot_cuoc_chat.py`, `chatbot_tu_dong.py`,
+  `chatbot_reply_policy.py`, `chatbot_reply_policy_store.py`: dedicated bots that talk to
+  customers. Each has its own brain, grounding and logs, plus a judge that decides in group
+  chats whether to speak or stay quiet.
+- `bot_turn.py`: one turn of such a bot, from the customer's message to what the customer gets,
+  with `bot_prompt.py` (every word said to the AI), `bot_reply.py` and `bot_marks.py` (what the
+  AI wrote), `bot_memory.py` (the inbox is the memory), `bot_money.py` (prices nobody gave).
+  `bot_gate.py` and `bot_waiting.py`: who may talk to a bot, and its commands. `bot_runner.py`:
+  starting, stopping, status. `bot_bells.py`, `bot_ledger.py`, `bot_staff.py`: the owner's bell,
+  the turn log, staff messages. `bot_words.py`: every sentence people read.
+- `bot_glue.py`: joins those parts to the stores and channels and holds main.py's callbacks.
+  `chatbot_runtime.py`: pictures and voice for a turn, the judge's feed, documents, inbox
+  replies, staff answers and "Try bot".
 - `conversations.py`: the store of customer conversations (account, customer, conversation,
   message).
 - `zalo_personal_channel.py`, `zalo_login.py`: pulling a personal Zalo account into the inbox,

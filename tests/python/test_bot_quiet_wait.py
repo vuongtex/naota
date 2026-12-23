@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import tempfile
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-quiet-')
@@ -32,6 +33,7 @@ with contextlib.suppress(Exception):
 # Both read NAOTA_STATE_DIR when imported, so they come after it is set.
 import bot_gateway  # noqa: E402 - needs the state folder above
 import chatbot_store  # noqa: E402 - needs the state folder above
+import _bot_harness as harness  # noqa: E402
 
 failed_names = []
 
@@ -208,10 +210,32 @@ check(
     aliased_call is not None or 'chatbot_store.quiet_wait_of(cfg' in zalo_src,
 )
 check('personal Zalo falls back to its own default wait', 'default=CHO_KHACH_IM' in zalo_src)
+
+
+class FakeConnector:
+    def __init__(self, token, allowed, answer, command, **extras):
+        self.last_error = ''
+
+    def start(self):
+        pass
+
+    stop = start
+
+
+# A running bot hands its connector the wait, read from the newest record at every message.
+live_bot, live_error = chatbot_store.create_bot({**new_bot, 'token': '1:quiet', 'quiet_wait_s': '12'})
+with mock.patch.object(harness.bot_glue.channels, 'module', lambda name: SimpleNamespace(Transport=FakeConnector)):
+    started, start_error = harness.start_bot(live_bot)
+wait_of_link = getattr(harness.link_of(live_bot), 'quiet_wait_fn', None)
 check(
-    'the runtime gives customer bots the wait',
-    'poller.quiet_wait_fn = ' in server_source('chatbot_runtime.py'),
+    'a running customer bot gives its connector the wait',
+    started and wait_of_link and wait_of_link('u1', PRIVATE_META) == 12,
+    (live_error, start_error),
 )
+check('...0 for a group', wait_of_link and wait_of_link('g1', {'chat_type': 'group'}) == 0)
+chatbot_store.update_bot(live_bot, {'quiet_wait_s': '3'})
+check('...and a changed value counts without a restart', wait_of_link and wait_of_link('u1', PRIVATE_META) == 3)
+harness.stop_all()
 main_src = main_family_source()
 check(
     'create route takes the field',

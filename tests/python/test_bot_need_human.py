@@ -2,14 +2,13 @@
 
     python tests/run.py bot_need_human      (offline: a scripted engine and a recorded bell)
 
-Before, a turn counted as stuck (the "Bot bí" tab and the "needs a human" bell) only if the reply
-contained one of the fixed phrases in `_DAU_BI`. An Agent that said "Mình sẽ gửi cho quản lý" hit none
-of them, so the tab stayed empty and the bell never rang. The model now appends
+Fixed phrases alone ("em chưa có thông tin") cannot tell that a turn is stuck: an Agent that says
+"Mình sẽ gửi cho quản lý" uses none of them. So the model appends
 `<!-- NAOTA_NEED_HUMAN: <note for the owner> -->`. This file checks:
 
-- `bot_need_human.pick` with the marker at the end, on its own, mid-reply, broken (never closed, no
+- `bot_marks.take_need_human` with the marker at the end, on its own, mid-reply, broken (never closed, no
   opener, an `->` inside) and absent;
-- that the instruction is in the bot prompt for every channel;
+- that the instruction is in the bot prompt for every channel, unless the owner turned that rule off;
 - that a marked turn hides the marker from the customer, the inbox and the log, lands in "Bot bí" and
   rings the bell straight away with the model's note;
 - that a reply made only of the marker sends nothing but still rings;
@@ -27,7 +26,10 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-need-human-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_need_human, chatbot_log, chatbot_runtime, chatbot_store, conversations  # noqa: E401,E402
+import chatbot_store, conversations  # noqa: E401,E402
+from _bot_harness import bot_need_human  # noqa: E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -51,7 +53,7 @@ def marked(note):
     return f'<!-- NAOTA_NEED_HUMAN: {note} -->'
 
 
-# ----- 1. bot_need_human.pick --------------------------------------------------------------------
+# ----- 1. bot_marks.take_need_human ---------------------------------------------------------------
 
 ACKNOWLEDGED = 'Dạ em ghi nhận ạ.'
 BROKEN_MARKERS = [
@@ -192,9 +194,10 @@ def check_prompt(bot):
             f'prompt ({channel}): the model is told how to ask for a person',
             '<!-- NAOTA_NEED_HUMAN:' in prompt,
         )
+    quiet = {**bot.config, 'rules_off': ['call_owner']}
     report(
-        'prompt: the instruction is English',
-        'When a person must step in' in bot_need_human.PROMPT_HINT,
+        'prompt: gone when the owner turned "call the owner" off',
+        'NAOTA_NEED_HUMAN' not in chatbot_runtime.build_bot_prompt(quiet),
     )
 
 
@@ -387,7 +390,7 @@ def check_no_em_dash():
     with open(__file__, encoding='utf-8') as handle:
         own_source = handle.read()
     report('no em dash in this file', chr(0x2014) not in own_source)
-    module_source = (SERVER / 'bot_need_human.py').read_text(encoding='utf-8')
+    module_source = (SERVER / 'bot_marks.py').read_text(encoding='utf-8')
     report('no em dash in the module', chr(0x2014) not in module_source)
 
 

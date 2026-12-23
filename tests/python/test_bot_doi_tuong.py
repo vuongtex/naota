@@ -26,7 +26,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-doituong-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_cuoc_chat, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel  # noqa: E401,E402
+import chatbot_cuoc_chat, chatbot_store, conversations, zalo_personal_channel# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 
@@ -416,9 +417,24 @@ check(
     'there is a route to allow or remove ONE person and a route that lists chats',
     "'/chatbots/{bot_id}/people'" in main_source and "'/chatbots/chats'" in main_source,
 )
+from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
+
+http = TestClient(main.app, base_url='http://127.0.0.1:8080')
+chat_list = http.get('/chatbots/chats', params={'bot_id': picky_bot, 'chon': CHOSEN_GROUP})
+chat_body = chat_list.json()
 check(
-    "the chat-list route is registered BEFORE the {bot_id} routes (or 'chats' would be read as a bot id)",
-    main_source.index("'/chatbots/chats'") < main_source.index("'/chatbots/{bot_id}/log'"),
+    "GET /chatbots/chats lists the chats ('chats' is not read as a bot id)",
+    chat_list.status_code == 200
+    and {CHOSEN_PERSON, CHOSEN_GROUP} <= {row['id'] for row in chat_body.get('chats') or []}
+    and chat_body['ten'].get(CHOSEN_GROUP) == 'Lớp NAOTA',
+    chat_body,
+)
+bot_log = http.get(f'/chatbots/{picky_bot}/log')
+check(
+    'and the log route of one bot still answers for that bot',
+    bot_log.status_code == 200 and bot_log.json().get('ok') is True,
+    bot_log.text[:200],
 )
 
 # ---- 6. end to end on personal Zalo (fake MCP): outsiders get silence, listed people an answer ----

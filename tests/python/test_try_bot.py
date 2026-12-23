@@ -10,7 +10,7 @@ the group reply judge, the Agent's answer) and shows where it ended, with these 
   3. rate limits are not checked and not used up;
   4. the Agent runs read-only whatever level the bot has, so a test cannot place an order or
      send a message through a tool;
-  5. the engine session stays clean (draft mode: nothing stored, the RAM history rolled back).
+  5. the engine session stays clean (draft mode: nothing stored, the live chat memory untouched).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -24,8 +24,10 @@ try:
 except Exception:
     pass
 
-import chatbot_log, chatbot_reply_policy as reply_policy  # noqa: E402
-import chatbot_reply_policy_store as policy_store, chatbot_runtime, chatbot_store  # noqa: E402
+import chatbot_reply_policy as reply_policy# noqa: E402
+from _bot_harness import chatbot_log  # noqa: E402
+import chatbot_reply_policy_store as policy_store, chatbot_store# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_tu_dong, conversations  # noqa: E402
 
 failed_labels = []
@@ -40,12 +42,16 @@ def expect(label, passed, detail=''):
 
 DEFAULT_ANSWER = 'Dạ, để em hướng dẫn nhé.'
 engine_calls = []
-history_rollbacks = []
+live_sessions = {}  # chat memory by session key, as main.py keeps it
 next_answer = {'text': DEFAULT_ANSWER}
 
 
 async def fake_engine(text, meta, progress, *, channel='', bot=None, **kw):
     engine_calls.append({'text': text, 'meta': dict(meta or {}), 'bot': dict(bot or {}), 'kw': kw})
+    # What a real engine leaves behind in the memory it was handed.
+    memory = bot['_session']
+    memory.setdefault('bot', []).append({'role': 'user', 'content': text})
+    memory['sid'] = 'sid-of-the-try'
     answer = next_answer['text']
     if isinstance(answer, str) and answer.startswith('ERR:'):
         return answer
@@ -72,20 +78,27 @@ def all_documents():
     return {'assets': {'files': [{'id': str(i), 'path': path} for i, path in enumerate(paths)]}}
 
 
-def wire_runtime(agent_extra, probe, undo):
+def live_session(key):
+    if key not in live_sessions:
+        earlier = [('user', 'cũ 1'), ('assistant', 'cũ 2'), ('user', 'cũ 3')]
+        live_sessions[key] = {
+            'sid': 'sid-1',
+            'bot': [{'role': role, 'content': content} for role, content in earlier],
+        }
+    return live_sessions[key]
+
+
+def wire_runtime(agent_extra):
     chatbot_runtime.wire(
         answer=fake_engine,
         brain_root=lambda brain: str(brain_dir),
         read_agent=lambda brain, slug: ({**all_documents(), **agent_extra}, 'Trả lời ngắn gọn.'),
-        session_probe=probe,
-        session_undo=undo,
+        session=live_session,
     )
 
 
 wire_runtime(
     {'name': 'Lan', 'role': 'Trợ lý cài đặt Naota'},
-    lambda key: ('sid-1', 3),
-    lambda key, keep: history_rollbacks.append((key, keep)),
 )
 
 
@@ -178,9 +191,14 @@ expect(
     first_kwargs,
 )
 expect(
-    'RAM history undone after the turn',
-    len(history_rollbacks) == 1 and history_rollbacks[0][1] == 3,
-    history_rollbacks,
+    'the live chat memory is as it was before the try',
+    len(live_sessions) == 1
+    and all(
+        memory['sid'] == 'sid-1'
+        and [turn['content'] for turn in memory['bot']] == ['cũ 1', 'cũ 2', 'cũ 3']
+        for memory in live_sessions.values()
+    ),
+    live_sessions,
 )
 expect(
     'the real bot record was not changed', chatbot_store.get_bot(bot_id).get('muc_quyen') == 'full'
@@ -327,7 +345,7 @@ expect(
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-wire_runtime({'name': 'Lan'}, lambda key: ('', 0), lambda key, keep: None)
+wire_runtime({'name': 'Lan'})
 http = TestClient(main.app)
 response = http.post(
     f'/chatbots/{bot_id}/try',

@@ -28,7 +28,8 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime, conversations, messenger_bot as mb  # noqa: E402
+import conversations, messenger_bot as mb  # noqa: E402
+import bot_glue, bot_runner  # noqa: E402
 
 _failures = []
 
@@ -240,6 +241,26 @@ async def wait_until(condition):
         await asyncio.sleep(0.01)
 
 
+def card_of(connector):
+    """What the bot card shows for a bot running on `connector`."""
+    connector.start = lambda: setattr(connector, 'webhook_active', True)
+    runner = bot_runner.Runner(bot_glue.gate)
+    account = {'account_id': connector.account_id, 'channel': 'messenger', 'token': 'test-key'}
+    runner.wire(
+        get_bot=lambda bot_id: {'id': bot_id, 'enabled': True},
+        all_bots=lambda: [],
+        accounts=lambda bot: [account],
+        connector=lambda channel: lambda *a, **k: connector,
+        channel_name=lambda channel: channel,
+        owner_tokens=lambda: [],
+        brain_dir=lambda bot: tempfile.gettempdir(),
+        answer=None,
+    )
+    started, why = runner.start('bot-card')
+    assert started, why
+    return runner.status('bot-card')
+
+
 async def run_wiring():
     bot, _, staff_events = make_bot()
     bot._subscribe_note = 'SUB'
@@ -250,7 +271,7 @@ async def run_wiring():
     await wait_until(lambda: bool(bot.delivery_warning))
     snapshot = {
         'warning': bot.delivery_warning,
-        'card': chatbot_runtime._trang_thai_poller(bot)['loi_danh_tinh'],
+        'card': card_of(bot)['loi_danh_tinh'],
         'staff_events': len(staff_events),
         'sent': sorted(bot.delivery.sent_at),
     }

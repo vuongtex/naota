@@ -7,15 +7,17 @@ own `reply_when`, so choosing "Every message" for one group switched every group
 lives on the conversation, for that one group, and by default it follows the bot. Checked:
   1. storage: the choice remembers the bot it was made under; blank or unknown gives control back to the bot;
   2. `apply_chat_reply_when`: only the chosen group changes; other groups and private chats keep the bot's
-     setting; a choice made under a different bot is ignored; applying twice does no harm;
+     setting; a choice made under a different bot is ignored; applying twice changes nothing more;
   3. the gate: a group on "always" lets an unaddressed message pass while the bot says "mention", and the
      other way round; the channel precheck uses the same choice;
   4. route and list: POST /conversations/{id}/reply-when sets and clears it, rejects private chats and unknown
      values; each list row has reply_when, reply_when_bot and reply_when_own;
-  5. wiring: the live turn, the inbox "Reply for me", the Zalo personal transport and the panel all use it.
+  5. the live turn, the inbox "Reply for me", the group judge, the Zalo personal transport and the panel
+     all use it.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
+import asyncio
 import json
 import os
 import sys
@@ -34,7 +36,9 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime as rt  # noqa: E402
+import _bot_harness as rt  # noqa: E402
+import channel_accounts  # noqa: E402
+import chatbot_reply_policy  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations as conv  # noqa: E402
 
@@ -144,30 +148,27 @@ expect('a conversation that does not exist', not pick(999999, 'always'))
 applied = effective(bot, '-1001')
 expect(
     'group 1 runs on its own choice',
-    applied.get('reply_when') == 'always' and applied.get('_bot_reply_when') == 'mention',
+    applied.get('reply_when') == 'always',
     applied.get('reply_when'),
 )
 expect(
     '...on a copy, leaving the bot record alone',
-    bot.get('reply_when') == 'mention' and '_bot_reply_when' not in bot,
+    bot.get('reply_when') == 'mention' and bot == chatbot_store.get_bot(bot_id),
 )
-expect("group 2 stays on the bot's setting", effective(bot, '-1002') is bot)
-expect('a private chat never picks up a group choice', effective(bot, '501', kind='private') is bot)
-expect(
-    'a second apply keeps what the first set',
-    rt.apply_chat_reply_when(dict(applied, reply_when='auto'), meta('-1001'))['reply_when']
-    == 'auto',
-)
+expect("group 2 stays on the bot's setting", effective(bot, '-1002') == bot)
+pick(private, 'always')
+expect('a private chat never picks up a group choice', effective(bot, '501', kind='private') == bot)
+expect('a second apply changes nothing more', effective(applied, '-1001') == applied)
 expect(
     'the conversation row can be read as well',
     rt.chat_reply_when(bot, conv=conv.chi_tiet(group_a)) == 'always',
 )
 pick(group_b, 'auto', 'bot_other')
-expect('a choice made under another bot is not applied', effective(bot, '-1002') is bot)
+expect('a choice made under another bot is not applied', effective(bot, '-1002') == bot)
 pick(group_b, '')
 expect(
     'choosing what the bot already has changes nothing',
-    pick(group_b, 'mention') and effective(bot, '-1002') is bot,
+    pick(group_b, 'mention') and effective(bot, '-1002') == bot,
 )
 pick(group_b, '')
 
@@ -253,25 +254,86 @@ expect(
 )
 expect('route: a conversation that does not exist', post_pick(999999, 'auto').status_code == 404)
 
-# ---- 5. wiring ----
-runtime_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-expect(
-    'the live turn goes through the choice',
-    'cfg = apply_chat_reply_when(cfg, meta)\n        ceiling = channel_ceiling' in runtime_src,
+# ---- 5. everything that decides uses the choice ----
+engine_turns = []
+bot_brain = tempfile.mkdtemp(prefix='brain-group-rw-')
+
+
+async def friendly_engine(text, turn, progress, *, channel='', bot=None, **_kw):
+    engine_turns.append(bot)
+    return {'text': 'Dạ em đây ạ', 'files': []}
+
+
+rt.wire(
+    answer=friendly_engine,
+    brain_root=lambda brain: bot_brain,
+    read_agent=lambda brain, slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
 )
+live = rt._make_answer_fn(bot_id)
+said = asyncio.run(live('ai biết không', meta('-1001', message_id='w1')))
 expect(
-    "the inbox 'Reply for me' goes through it",
-    'cfg = apply_chat_reply_when(\n        apply_chat_partner(chatbot_store.ap_ngoai_le(cfg, meta), meta), meta\n    )'
-    in runtime_src,
+    "live turn: group 1 on 'always' is answered without being called",
+    said.get('text') == 'Dạ em đây ạ' and len(engine_turns) == 1,
+    said,
 )
+said = asyncio.run(live('ai biết không', meta('-1002', message_id='w2')))
 expect(
-    'both judge hooks go through it',
-    runtime_src.count('apply_chat_reply_when(chatbot_store.get_bot(self.bot_id), meta)') == 2,
+    "live turn: group 2 follows the bot on 'mention', silent and no AI call",
+    said.get('im_lang') is True and not said.get('text') and len(engine_turns) == 1,
+    said,
 )
-zalo_src = (SERVER / 'channels' / 'zalo_personal.py').read_text(encoding='utf-8')
+engine_turns.clear()
+drafted = asyncio.run(rt.manual_answer(conv.chi_tiet(group_a), conv.tin_nhan(group_a), draft=True))
+expect(
+    "the inbox 'Suggest a reply' runs on the group's choice",
+    drafted.get('ok') and [turn.get('reply_when') for turn in engine_turns] == ['always'],
+    (drafted, [turn.get('reply_when') for turn in engine_turns]),
+)
+
+pick(group_b, 'auto')
+hooks = rt.PolicyHooks(bot_id)
+
+
+async def judge_mode(chat):
+    return (hooks.prepare('ai biết không', meta(chat)) or {}).get('mode')
+
+
+chatbot_reply_policy.operator_mode = lambda: 'on'
+hooks._spawn = lambda coro: coro.close()
+expect(
+    "the judge weighs messages of the group on 'auto' only",
+    asyncio.run(judge_mode('-1002')) == 'on' and asyncio.run(judge_mode('-1001')) == 'off',
+)
+for chat in ('-1001', '-1002'):
+    hooks.replied(meta(chat), 'Dạ còn ạ')
+expect(
+    "and remembers whom the bot answered in the group on 'auto' only",
+    chatbot_reply_policy.bot_context(bot_id, '-1002')[0] is not None
+    and chatbot_reply_policy.bot_context(bot_id, '-1001')[0] is None,
+)
+pick(group_b, '')
+
+from channels.zalo_personal import Transport  # noqa: E402
+
+channel_accounts.tai_khoan_ao = lambda: [channel_accounts._ao_cua('zconn-1', 'Nick Zalo')]
+zalo_group = conv.ghi_su_kien(
+    {
+        'channel': 'zalo_personal',
+        'account_id': 'zconn-1',
+        'external_chat_id': '5550001',
+        'chat_type': 'group',
+        'sender_type': 'customer',
+        'sender_id': 'u1',
+        'text': 'Chào cả nhà',
+        'bot_id': bot_id,
+    }
+)['conversation_id']
+pick(zalo_group, 'always')
+nick = Transport('zconn-1', [], None, cfg_fn=lambda: chatbot_store.get_bot(bot_id))
 expect(
     'Zalo personal reads the mode group by group',
-    'self._che_do_nhom()' not in zalo_src and 'chatbot_runtime.apply_chat_reply_when(' in zalo_src,
+    nick._che_do_nhom('5550001') == 'always' and nick._che_do_nhom('5550002') == 'mention',
+    (nick._che_do_nhom('5550001'), nick._che_do_nhom('5550002')),
 )
 # The panel itself: tests/js/test_inbox_info.js.
 for lang in ('vi', 'en'):

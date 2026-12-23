@@ -25,7 +25,7 @@ Enforced in code, never left to the model:
      `chat_scope: api:<scope>`. Without that prefix a key holder could reach documents of a Zalo or
      Telegram chat of the same bot, which use bare ids. `conversation_id` is never a scope.
   3. `context` is not trusted. The model gets it inside a fenced data block
-     (`chatbot_runtime.attached_data_block`) and it is never written to the inbox. Caps: 4,000
+     (`bot_prompt.attached`) and it is never written to the inbox. Caps: 4,000
      characters of `text`, 8,000 of `context`.
   4. Turn limits per conversation and per account, set on the account form.
   5. Callers must be inside `NAOTA_CHATBOT_API_ALLOW` (a CIDR list, this machine by default) and

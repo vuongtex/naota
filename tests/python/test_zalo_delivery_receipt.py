@@ -13,7 +13,8 @@ try:
 except Exception:
     pass
 
-import conversations, chatbot_runtime, channels.zalo_personal as zp  # noqa: E402
+import conversations, channels.zalo_personal as zp# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed_labels = []
 

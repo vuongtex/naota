@@ -94,7 +94,7 @@ def _duty_config(account: str) -> dict | None:
 
 
 def _audience(config: dict, store) -> str:
-    # Mirrors chatbot_runtime._audience_cua: an absent key means the default, an invalid value
+    # Mirrors bot_profile.scope_of: an absent key means the default, an invalid value
     # means the narrowest audience.
     chosen = config['audience'] if 'audience' in config else store.AUDIENCE_DEFAULT
     return chosen if chosen in store.AUDIENCE else store.AUDIENCE_HEP_NHAT

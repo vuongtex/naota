@@ -33,7 +33,8 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, main  # noqa: E401,E402
+import chatbot_store, main# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failures = []
@@ -298,18 +299,6 @@ def read_agent(_brain, _slug):
 chatbot_runtime.wire(
     answer=lambda *_a, **_k: None, brain_root=lambda _b: STATE_DIR, read_agent=read_agent
 )
-mother_prompt = chatbot_runtime.build_bot_prompt(mother_cfg)
-check(
-    'her prompt states the level given to this chat',
-    'QUYỀN CỦA CUỘC CHAT NÀY' in mother_prompt
-    and 'Toàn quyền' in mother_prompt
-    and '"Mẹ"' in mother_prompt,
-    mother_prompt[-300:],
-)
-check(
-    'other prompts say nothing about it',
-    'QUYỀN CỦA CUỘC CHAT NÀY' not in chatbot_runtime.build_bot_prompt(reader_cfg),
-)
 
 # A LOWERED chat: a Full bot whose owner distrusts one chat and drops it to Read only.
 full_bot, problem = chatbot_store.create_bot(
@@ -342,10 +331,6 @@ full_cfg = chatbot_store.get_bot(full_bot)
 doubtful_chat = {'chat_id': 'u_nghi', 'chat_type': 'private', 'account_id': ZALO_ACC}
 lowered_cfg = apply(full_cfg, doubtful_chat)
 check('the lowered chat runs at Read only', lowered_cfg['muc_quyen'] == 'suggest')
-check(
-    "CANARY: a lowered chat is NOT told 'this is not a stranger'",
-    'QUYỀN CỦA CUỘC CHAT NÀY' not in chatbot_runtime.build_bot_prompt(lowered_cfg),
-)
 check(
     'CANARY: lowering a chat never makes it a chosen person',
     base_silence(full_cfg, doubtful_chat) == 'nguoi_chua_chon',
@@ -428,6 +413,28 @@ check(
     engine_calls,
 )
 check('live turn: five turns, none silenced', len(engine_calls) == 5, engine_calls)
+
+
+def chosen_section(chat, account):
+    """What the prompt of that chat's live turn says about the owner having chosen the person."""
+    prompt = next(c['prompt'] for c in engine_calls if (c['chat'], c['acc']) == (chat, account))
+    return prompt.partition('=== SOMEONE THE OWNER CHOSE ===')[2].split('\n===', 1)[0]
+
+
+mother_section = chosen_section('u_me', ZALO_ACC)
+check(
+    'her prompt states the level given to this chat',
+    'Toàn quyền' in mother_section and 'Mẹ' in mother_section,
+    mother_section,
+)
+check(
+    'other prompts say nothing about it, her id on another account included',
+    chosen_section('u_ph1', ZALO_ACC) == '' and chosen_section('u_me', TG_ACC) == '',
+)
+check(
+    "CANARY: a lowered chat is NOT told 'the owner chose this person'",
+    chosen_section('u_nghi', ZALO_ACC) == '',
+)
 
 
 async def inbox_turns():

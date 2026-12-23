@@ -28,7 +28,8 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = (
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import main, chatbot_runtime, naota_core  # noqa: E402
+import main, naota_core# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from routes import channels as channels_routes  # noqa: E402
 
 failed_labels = []
@@ -323,24 +324,98 @@ expect(
     main._admin_bot_tokens() == {'zalo': ADMIN_TOKEN},
     main._admin_bot_tokens(),
 )
-chatbot_runtime._deps['admin_tokens'] = main._admin_bot_tokens
-expect(
-    'the runtime recognises the admin token per channel',
-    chatbot_runtime._admin_token('zalo') == ADMIN_TOKEN
-    and chatbot_runtime._admin_token('telegram') == '',
+chatbot_runtime._deps.update(
+    admin_tokens=main._admin_bot_tokens,
+    brain_root=lambda brain: BRAIN,
+    read_agent=lambda brain, slug: ({'name': 'Writer'}, 'WRITER ROLE BODY'),
 )
-runtime_source = (Path(SERVER) / 'chatbot_runtime.py').read_text(encoding='utf-8')
+import channels, chatbot_store  # noqa: E401,E402
+
+connectors = []
+
+
+class FakeConnector:
+    """A channel connector that only remembers its token and whether it runs."""
+
+    def __init__(self, token, allowed=None, *calls, **options):
+        self.token, self.calls, self.running = token, calls, False
+        connectors.append(self)
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
+for channel_name in ('zalo', 'telegram'):
+    channels.module(channel_name).Transport = FakeConnector
+
+
+def dedicated_bot(name, channel, token):
+    made, problem = chatbot_store.create_bot(
+        {'name': name, 'agent_slug': 'writer', 'brain': 'b', 'channel': channel, 'token': token}
+    )
+    expect(f'(setup) {name} created', bool(made) and not problem, problem)
+    return made
+
+
+sharing_bot = dedicated_bot('Zalo sharing', 'zalo', ADMIN_TOKEN)
+started, why = chatbot_runtime.start_bot(sharing_bot)
 expect(
-    'start_bot skips an account using the admin token before it builds a poller',
-    runtime_source.index('if token == _admin_token(channel):')
-    < runtime_source.index('    poller = transport(\n'),
+    'a dedicated bot with the admin token does not start, and no poller is built',
+    not started and connectors == [] and '/agent' in why,
+    (started, why, connectors),
+)
+own_bot = dedicated_bot('Zalo own', 'zalo', '222:own')
+started, why = chatbot_runtime.start_bot(own_bot)
+expect(
+    'a dedicated bot with a token of its own starts',
+    started and [c.token for c in connectors] == ['222:own'] and connectors[0].running,
+    (started, why),
+)
+
+# The admin bot is switched on while a dedicated bot already polls its token.
+update_settings(lambda s: s['zalo_bot'].__setitem__('enabled', False))
+connectors.clear()
+started, why = chatbot_runtime.start_bot(sharing_bot)
+expect(
+    'with the admin bot off, its token is free to use',
+    started and len(connectors) == 1 and connectors[0].running,
+    (started, why),
+)
+polling = connectors[0] if connectors else SimpleNamespace(running=None)
+update_settings(lambda s: s['zalo_bot'].__setitem__('enabled', True))
+admin_bots = []
+
+
+class FakeAdminBot(FakeConnector):
+    def __init__(self, *args, **options):
+        super().__init__(*args, **options)
+        admin_bots.append(self)
+
+
+main.zalo_bot.ZaloBot = FakeAdminBot
+main.restart_zalo_bot()
+expect(
+    'restarting the admin bot makes the dedicated bot release its token',
+    len(admin_bots) == 1
+    and admin_bots[0].running
+    and connectors[:1] == [polling]
+    and polling.running is False
+    and not chatbot_runtime.status(sharing_bot)['running'],
+    (admin_bots, polling.running, chatbot_runtime.status(sharing_bot)),
 )
 expect(
-    'restarting an admin bot makes the dedicated bots release its token',
-    '_release_admin_token("zalo")' in restart_zalo
-    and 'chatbot_runtime.release_admin_token(channel)' in server_main
-    and 'admin_tokens=_admin_bot_tokens' in server_main,
+    'a dedicated bot with a token of its own keeps running',
+    chatbot_runtime.status(own_bot)['running'],
+    chatbot_runtime.status(own_bot),
 )
+expect(
+    'the app hands the admin tokens to the customer bots', 'admin_tokens=_admin_bot_tokens' in server_main
+)
+chatbot_runtime.stop_all()
+main._ZALO_BOT = main._stopped(main._ZALO_BOT)
 
 print()
 if failed_labels:

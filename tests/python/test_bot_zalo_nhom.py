@@ -35,7 +35,9 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels, chatbot_log, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E401,E402
+import channels, chatbot_store, conversations, zalo_personal_channel as zc# noqa: E401,E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -310,7 +312,7 @@ async def mention_mode():
     )
     check(
         "lượt tag thật KHÔNG bị dạy đoạn 'không ai gọi tên bạn'",
-        'không ai gọi tên bạn' not in last_turn()['prompt'],
+        '=== NOBODY CALLED YOU ===' not in last_turn()['prompt'],
     )
 
     # The echo of what the bot just posted is not a human typing by hand.
@@ -605,7 +607,7 @@ async def self_judging_mode():
     prompt = last_turn()['prompt']
     check(
         'model được dạy đây là tin nhóm không ai gọi tên và quyền im lặng',
-        '[IM_LANG]' in prompt and 'không ai gọi tên bạn' in prompt,
+        '[IM_LANG]' in prompt.partition('=== NOBODY CALLED YOU ===')[2],
     )
     check('và có TÀI LIỆU tra sẵn trong prompt (căn cứ để trả lời)', '7777' in prompt)
 
@@ -695,7 +697,7 @@ async def self_judging_mode():
     )
     check(
         "lượt tag không bị dạy đoạn 'không ai gọi tên bạn'",
-        'không ai gọi tên bạn' not in last_turn()['prompt'],
+        '=== NOBODY CALLED YOU ===' not in last_turn()['prompt'],
     )
 
     # A private chat behaves the same while the self-judging mode is on.

@@ -255,9 +255,9 @@ def agent_of(conv: dict) -> dict:
 
     # A partner chosen for this one chat looks after it, so that is who the owner talks to here. If its file is gone,
     # the bot's own partner takes over, exactly as in a live turn.
-    from chatbot_runtime import chat_partner_slug
+    from bot_glue import colleague_slug
 
-    chosen = chat_partner_slug(bot, conv=conv)
+    chosen = colleague_slug(bot, conv)
     found = read_agent(chosen) if chosen and chosen != bot_partner else None
     slug = chosen if found else bot_partner
     found = found or read_agent(bot_partner)
@@ -1354,7 +1354,7 @@ def rule_action(conv_id: int, text: str, action: str, where: str = 'all') -> dic
 
 
 def customer_rules_for_bot(brain: str, slug: str) -> list[str]:
-    """Rules the owner taught for every customer, for the bot's own prompt (`chatbot_runtime.build_bot_prompt`)."""
+    """Rules the owner taught for every customer, for the bot's own prompt (bot_prompt.py)."""
     root = (
         _guard(lambda: str(_DEPS.brain_root(brain or 'brain')))
         if _DEPS is not None and slug

@@ -36,7 +36,7 @@ for env_name, sub_path in SANDBOX_LAYOUT:
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import config  # noqa: E402
 import context_compiler  # noqa: E402
 import lang  # noqa: E402
@@ -205,7 +205,10 @@ check('no chat turn reads a pin from the bot record', '(bot or {}).get("ngon_ngu
 legacy_bot_prompt = chatbot_runtime.build_bot_prompt({'name': 'Shop', 'ngon_ngu': 'ja'})
 check(
     'an old bot record pinned to Japanese now follows the customer instead',
-    'ngôn ngữ khách đang nhắn' in legacy_bot_prompt and '日本語' not in legacy_bot_prompt,
+    '=== LANGUAGE ===' in legacy_bot_prompt
+    and "the customer's language" in legacy_bot_prompt
+    and '日本語' not in legacy_bot_prompt
+    and 'Japanese' not in legacy_bot_prompt,
     legacy_bot_prompt[-200:],
 )
 

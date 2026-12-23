@@ -25,7 +25,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-fmt-')
 with contextlib.suppress(Exception):  # some captured streams cannot be reconfigured
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, zalo_cli, zalo_markup, zalo_personal_channel as zc  # noqa: E402
+import zalo_cli, zalo_markup, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []
@@ -257,10 +258,14 @@ check(
 # ------------------------------------------------------------
 # 4. The bot is told what Zalo can render
 # ------------------------------------------------------------
-personal_prompt = chatbot_runtime._CAU_ZALO_CA_NHAN
+personal_prompt = chatbot_runtime.build_bot_prompt({'name': 'Lan', '_kenh_luot': 'zalo_personal'})
 check(
     'the personal-Zalo bot prompt mentions bold and colours',
-    '**đậm**' in personal_prompt and '{red:...}' in personal_prompt,
+    '**bold**' in personal_prompt and '{red:...}' in personal_prompt,
+)
+check(
+    'a bot on a channel without these styles is not told about them',
+    '{red:...}' not in chatbot_runtime.build_bot_prompt({'name': 'Lan', '_kenh_luot': 'messenger'}),
 )
 
 print()

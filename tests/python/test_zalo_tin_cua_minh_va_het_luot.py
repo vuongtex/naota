@@ -24,7 +24,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zself-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E402
+import chatbot_store, conversations, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 

@@ -5,7 +5,7 @@ private question.
 
 Covered:
   1. the escalation bell carries `chatbot-chat:<conversation id>` for the customer's chat;
-  2. a notify that accepts only the text (older wiring) still rings;
+  2. a chat the inbox does not know rings too, with no link;
   3. `escalate_private`: None keeps the old rule (on only with reply_when=auto), True or False
      decide on any bot, and a group turn never escalates this way;
   4. the store cleans, saves and clears the field, and the create route accepts it;
@@ -23,7 +23,9 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bell-chat-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, chatbot_tu_dong, conversations  # noqa: E402
+import bot_bells, chatbot_store, conversations# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import bot_glue  # noqa: E402
 
 failed = []
 
@@ -107,24 +109,20 @@ check(
     rings[-1:],
 )
 
-# ---- 2. the older notify wiring ----
-text_only_rings = []
-chatbot_runtime._deps['notify'] = lambda text: text_only_rings.append(text)
-check(
-    'a notify that takes only the text still rings',
-    chatbot_runtime._goi_chu(bot_config, 'Chị Hoa', 'lý do', private_turn())
-    and len(text_only_rings) == 1,
-)
-chatbot_runtime._deps['notify'] = ring
+# ---- 2. a chat the inbox does not know ----
+unknown_chat = bot_glue.where(bot_config, private_turn('never-seen', 'X'))
+rings.clear()
 check(
     'no stored chat: no link, and it still rings',
-    chatbot_runtime._goi_chu(bot_config, 'X', 'lý do', private_turn('never-seen'))
-    and rings[-1][1] == '',
-    rings[-1:],
+    asyncio.run(bot_glue.bells.ring(bot_config, unknown_chat, 'lý do'))
+    and len(rings) == 1
+    and 'lý do' in rings[0][0]
+    and rings[0][1] == '',
+    rings,
 )
 
 # ---- 3. the rule ----
-escalates = chatbot_tu_dong.private_escalation
+escalates = bot_bells.may_leave_to_owner
 PRIVATE, GROUP = {'chat_type': 'private'}, {'chat_type': 'group'}
 RULE_CASES = (
     ('unset: on with reply_when=auto (the old rule)', {'reply_when': 'auto'}, PRIVATE, True),

@@ -23,10 +23,11 @@ import asyncio, contextlib, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-anhtron-')
+os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime as cr, image_vision, zalo_personal_channel as zc  # noqa: E402
+import _bot_harness as cr, image_vision, zalo_personal_channel as zc  # noqa: E402
 from channels.zalo_personal import Transport  # noqa: E402
 
 failures = []
@@ -115,8 +116,12 @@ check(
 
 # ---- 3. The answering turn gets the remembered photo ----
 brain_dir = Path(tempfile.mkdtemp(prefix='naota-brain-anhtron-'))
-cr.chatbot_store.get_bot = lambda b: {'brain': str(brain_dir), 'enabled': True}
-cr._nhom_duoc_phep = lambda cfg, cid: True
+cr.chatbot_store.get_bot = lambda b: {
+    'id': b,
+    'brain': str(brain_dir),
+    'enabled': True,
+    'groups': ['g1'],
+}
 cr._deps['brain_root'] = lambda b: brain_dir
 LAN_IN_G1 = {'chat_id': 'g1', 'chat_type': 'group', 'user_id': 'u7'}
 
@@ -187,6 +192,11 @@ check(
     [a['msg'] for a in attached(meta)] == ['n1'],
     meta,
 )
+cr.PolicyHooks('bot1').nho_anh(
+    dict(LAN_IN_G1, chat_id='g2', co_anh=True, image_url=PHOTO_URL, message_id='x1')
+)
+meta = cr.gan_anh_cho('bot1', dict(LAN_IN_G1, chat_id='g2', mentioned=True), '@bot xem')
+check('a photo of a group the owner did not allow is not kept', attached(meta) == [], meta)
 remember(zdn('al9'), 'a9')
 gathered_turn = dict(
     LAN_IN_G1,
@@ -276,6 +286,29 @@ try:
         'a turn carrying several photos of its own shows them all, its own photo last',
         [Path(p).stem for p in paths] == ['al1', 'al2', 'g3'],
         (fetch_log, paths),
+    )
+    # The whole way: a bare photo is kept, then the same person calls the bot and the AI gets it.
+    turns = []
+
+    async def seeing_engine(text, meta=None, progress=None, channel='', bot=None, **_options):
+        turns.append(bot['_request'])
+        return {'text': 'Dạ em thấy rồi ạ', 'files': []}
+
+    cr.wire(
+        answer=seeing_engine,
+        brain_root=lambda b: brain_dir,
+        read_agent=lambda b, slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
+    )
+    cr._ANH_CHO.clear()
+    remember(zdn('live'), 'v1')
+    call = dict(LAN_IN_G1, mentioned=True, account_id='z1', _kenh='zalo_personal')
+    asyncio.run(cr._make_answer_fn('bot1')('@bot xem giúp', dict(call, message_id='v2', user_id='u8')))
+    asyncio.run(cr._make_answer_fn('bot1')('@bot xem giúp', dict(call, message_id='v3')))
+    asyncio.run(cr._make_answer_fn('bot1')('@bot còn gì nữa', dict(call, message_id='v4')))
+    check(
+        'a live turn hands the kept photo to the AI, once, and only for the person who sent it',
+        [[Path(image).stem for image in turn['images']] for turn in turns] == [[], ['v1'], []],
+        [turn['images'] for turn in turns],
     )
     unnamed = [{'url': f'https://f1.zdn.vn/n{n}.jpg', 'msg': ''} for n in range(2)]
     paths = photos_for_turn('@bot', dict(LAN_IN_G1, _anh_cho_urls=unnamed))

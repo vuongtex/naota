@@ -1249,7 +1249,8 @@ finally:
 # ============================================================
 # 10. Soạn hồ sơ vai thất bại thì lùi, không thử lại mỗi 5 phút
 # ============================================================
-import time as _time, chatbot_runtime as _crt  # noqa: E402
+import time as _time# noqa: E402
+import _bot_harness as _crt  # noqa: E402
 
 
 async def _hong(prompt, purpose=''):

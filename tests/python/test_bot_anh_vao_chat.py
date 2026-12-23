@@ -259,7 +259,7 @@ check(
 )
 
 # ---- 3. main: the bot turn ----
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import main  # noqa: E402
 
 requests_sent = []
@@ -324,10 +324,9 @@ check(
 )
 remembered = session['bot'][0]['content']
 check(
-    'history keeps PLAIN text with a short note, never base64',
+    'history keeps PLAIN text, never base64',
     isinstance(remembered, str)
     and 'base64' not in remembered
-    and 'ảnh' in remembered
     and remembered.startswith('áo này'),
     remembered,
 )
@@ -441,10 +440,114 @@ check(
     zalo_meta.get('_anh_cho_urls') == [{'url': 'https://f1.zdn.vn/a.jpg', 'msg': 'z1'}],
     zalo_meta,
 )
-runtime_source = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
+
+# Whole turns of a live group bot, up to the request the provider gets.
+import chatbot_store  # noqa: E402
+
+
+async def bot_engine(text, meta, progress, *, channel='', bot=None, **_options):
+    request = bot['_request']
+    return await main._bot_tra_loi(
+        request['remember'],
+        sess=bot['_session'],
+        sysprompt=request['system'],
+        prov='openai',
+        api_key='k',
+        api_model='m',
+        reasoning='off',
+        progress=ignore_progress,
+        runtime_trace=None,
+        chat_id='g',
+        images=request['images'],
+        asked=request['question'],
+    )
+
+
+chatbot_runtime.wire(
+    answer=bot_engine,
+    brain_root=lambda brain: str(BRAIN),
+    read_agent=lambda brain, slug: ({'name': 'Mây'}, 'Bán áo.'),
+)
+live_id, live_error = chatbot_store.create_bot(
+    {
+        'name': 'Mây',
+        'agent_slug': 'may',
+        'brain': 'B',
+        'channel': 'telegram',
+        'token': '9:x',
+        'audience': 'all',
+        'reply_when': 'mention',
+        'xac_nhan_rui_ro': True,
+    }
+)
+check('(setup) live group bot', bool(live_id) and not live_error, live_error)
+answer_live = chatbot_runtime._make_answer_fn(live_id)
+precheck_live = chatbot_runtime._make_precheck_fn(live_id)
+message_ids = iter(range(1, 100))
+
+
+def group_meta(chat, **more):
+    return {
+        'chat_type': 'group',
+        'chat_id': chat,
+        'user_id': 'u1',
+        'user_name': 'Vy',
+        'message_id': f'live-{next(message_ids)}',
+        **more,
+    }
+
+
+def carries_photo():
+    content = last_user_content() if requests_sent else ''
+    return isinstance(content, list) and any(part['type'] == 'image_url' for part in content)
+
+
+for chat, door, send_untagged in (
+    ('-201', 'the silent precheck', precheck_live),
+    ('-202', 'the answer path', lambda text, meta: asyncio.run(answer_live(text, meta))),
+):
+    requests_sent.clear()
+    send_untagged(telegram_line('ảnh', SMALL_PHOTO), group_meta(chat))
+    silent = not requests_sent
+    asyncio.run(answer_live('@bot xem giúp ảnh trên', group_meta(chat, mentioned=True)))
+    check(
+        f'{door} remembers an untagged group photo for the tag that follows',
+        silent and len(requests_sent) == 1 and carries_photo(),
+        requests_sent and last_user_content(),
+    )
+
+requests_sent.clear()
+asyncio.run(answer_live('@bot cái áo trong ảnh đó giá sao', group_meta('-202', mentioned=True)))
+later_messages = requests_sent[0]['messages']
+earlier = [m['content'] for m in later_messages if m['role'] == 'user'][:-1]
 check(
-    'both the silent precheck (untagged) and the answer path remember untagged group photos',
-    runtime_source.count('_nho_neu_khong_goi(bot_id, cfg, meta, text)') == 2,
+    'a later turn does not send the old photo again',
+    earlier and all(isinstance(content, str) for content in earlier) and not carries_photo(),
+    earlier,
+)
+check(
+    'a later turn in the group still knows a photo came with the earlier message',
+    any('xem giúp ảnh trên' in content and '1 ảnh' in content for content in earlier),
+    earlier,
+)
+
+requests_sent.clear()
+private_meta = {'chat_type': 'private', 'chat_id': '77', 'user_id': 'u7', 'user_name': 'Lan'}
+asyncio.run(
+    answer_live(
+        'mẫu này còn không',
+        {**private_meta, 'message_id': 'pv1', 'image_path': str(SMALL_PHOTO)},
+    )
+)
+private_photo_sent = carries_photo()
+requests_sent.clear()
+asyncio.run(answer_live('cái trong ảnh giá sao', {**private_meta, 'message_id': 'pv2'}))
+earlier = [m['content'] for m in requests_sent[0]['messages'] if m['role'] == 'user'][:-1]
+check(
+    'a later turn in a private chat still knows a photo came with the earlier message',
+    private_photo_sent
+    and any('mẫu này còn không' in content and '1 ảnh' in content for content in earlier),
+    (private_photo_sent, earlier),
 )
 
 # ---- 5. Telegram: replying to a photo and tagging the bot ----

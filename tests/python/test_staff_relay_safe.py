@@ -16,7 +16,7 @@ os.environ.pop('NAOTA_TEST_NO_AI_DISCLOSURE', None)
 sys.stdout.reconfigure(encoding='utf-8')
 
 import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 import staff_requests as sr  # noqa: E402

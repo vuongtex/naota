@@ -20,7 +20,7 @@ try:
 except Exception:
     pass
 
-import fast_path_runtime, main, voice_note, config  # noqa: E401,E402
+import _bot_harness, fast_path_runtime, main, voice_note, config  # noqa: E401,E402
 
 failures = []
 
@@ -122,7 +122,7 @@ def run_turn(provider, session_key, bot=None):
         kind='cli',
         api_key='',
         api_model='m',
-        bot=bot,
+        bot=bot and _bot_harness.ready(bot, 'đọc cho anh nghe', update, tg_session),
     )
     return asyncio.run(turn)
 

@@ -177,7 +177,7 @@ def danh_sach(
 ) -> List[Dict[str, Any]]:
     """Known chats of ``accounts`` (public channel-account records carrying ``id`` and ``channel``).
 
-    ``cho`` is the bot's approval queue (``chatbot_runtime.nhom_cho``); ``bot`` is the bot record, used to mark
+    ``cho`` is the bot's approval queue (``bot_waiting.WaitingList.rows``); ``bot`` is the bot record, used to mark
     ``da_chon`` for chats listed in its ``groups`` / ``people``. Each row is
     {id, loai, ten, kenh, luc, da_chon, cho, tk}.
     """

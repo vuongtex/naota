@@ -13,8 +13,9 @@ own partner. Covered here:
      made for a different bot, a partner whose file was deleted, or a name escaping agents/.
   4. The panel shows both the chosen partner and the bot's own; its route only accepts partners
      from the bot's brain, and choosing the bot's own partner clears the choice.
-  5. Wiring: inbox drafts and learning use the same choice, the doc tools receive it from the
-     turn, the page has the button, and both dictionaries have the strings.
+  5. Inbox drafts and learning use the same choice, also in a chat with its own access level.
+  6. Wiring: the doc tools receive the choice from the turn, the page has the button, and both
+     dictionaries have the strings.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
@@ -25,7 +26,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-partner-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime as rt, chatbot_store, conversations, inbox_agent_chat as iac, chatbot_reply_policy  # noqa: E401,E402
+import _bot_harness as rt, chatbot_store, conversations, inbox_agent_chat as iac, chatbot_reply_policy  # noqa: E401,E402
+import zalo_personal_channel  # noqa: E402
 
 failures = []
 
@@ -54,8 +56,12 @@ def agent_path(slug):
     return AGENTS_DIR / f'{slug}.md'
 
 
+slugs_read = []
+
+
 def read_agent(_brain, slug):
     """Minimal agent reader: front matter as a dict, then the body."""
+    slugs_read.append(slug)
     path = agent_path(slug)
     if not path.is_file():
         return {}, ''
@@ -223,9 +229,12 @@ check(
 
 conversations.set_chat_partner(conv_id, '../../etc/passwd', bot_id)
 bot_cfg = chatbot_store.get_bot(bot_id)
+slugs_read.clear()
+reply, engine_bot = customer_says('A', 'Alo')
 check(
     'a name that climbs out of the agents folder is never read',
-    rt.apply_chat_partner(bot_cfg, telegram_meta('A')) is bot_cfg,
+    speaking_slug(engine_bot) == 'lan' and slugs_read and set(slugs_read) == {'lan'},
+    (engine_bot.get('agent'), slugs_read),
 )
 conversations.set_chat_partner(conv_id, '', bot_id)
 
@@ -322,21 +331,70 @@ check(
 conversations.set_chat_partner(conv_id, '', bot_id)
 
 
-# --- 5. wiring in the sources
+# --- 5. the other places that write under this chat's partner
+# "Reply for me" and "Suggest a reply" in the inbox write as the picked partner, like the live bot.
+conversations.set_chat_partner(conv_id, 'minh', bot_id)
+for draft in (True, False):
+    customer_says('A', 'Máy lại tắt rồi em')
+    engine_bots.clear()
+    conversation = conversations.chi_tiet(conv_id)
+    rows = conversations.tin_nhan(conv_id)
+    out = asyncio.run(rt.manual_answer(conversation, rows, draft=draft))
+    asked_of = engine_bots[-1] if engine_bots else {}
+    check(
+        f'an inbox reply (draft: {draft}) is written by the picked partner',
+        out.get('ok') and speaking_slug(asked_of) == 'minh' and 'Minh Kỹ Thuật' in asked_of['_request']['system'],
+        (out, asked_of.get('agent')),
+    )
+
+# What the owner taught by answering goes to the partner looking after the chat, not the bot's own.
+learned = rt.learn_from_owner(
+    conversations.chi_tiet(conv_id), conversations.tin_nhan(conv_id), 'Dạ bảo hành 24 tháng ạ.', 'bảo hành 24 tháng'
+)
+check(
+    "learning from the owner's reply goes to the chat's partner",
+    learned['learned'] and learned['path'].endswith('/minh.md') and (BRAIN / learned['path']).is_file()
+    and not (BRAIN / learned['path']).with_name('lan.md').exists(),
+    learned,
+)
+conversations.set_chat_partner(conv_id, '', bot_id)
+
+# One chat may have both its own access level and its own partner: the turn gets the two together.
+zalo_personal_channel._ket_noi = lambda: [{'id': 'zalo-1', 'label': 'Shop', 'connector_id': 'zalo', 'env': {}}]
+special, special_error = chatbot_store.create_bot(
+    {
+        'name': 'Lan Zalo',
+        'agent_slug': 'lan',
+        'agent_brain': str(BRAIN),
+        'brain': str(BRAIN),
+        'muc_quyen': 'suggest',
+        'account_ids': ['zalo-1'],
+    }
+)
+exception = {'account_id': 'zalo-1', 'chat_id': 'V', 'ten': 'Khách quen', 'muc_quyen': 'read_docs', 'cho_giay': None}
+saved, save_error = chatbot_store.update_bot(
+    special, {'xac_nhan_ngoai_le': True, 'ngoai_le': json.dumps([exception])}
+)
+check('(setup) a chat with its own access level', saved, (special_error, save_error))
+special_meta = {**telegram_meta('V'), 'account_id': 'zalo-1', 'platform': 'zalo_personal', '_kenh': 'zalo_personal'}
+special_answer = rt._make_answer_fn(special)
+asyncio.run(special_answer('Chào em', special_meta))
+conversations.set_chat_partner(conversation_for('V').get('id') or 0, 'minh', special)
+engine_bots.clear()
+asyncio.run(special_answer('Máy anh hỏng', special_meta))
+engine_bot = engine_bots[-1] if engine_bots else {}
+check(
+    "the chat's access level and its picked partner hold together",
+    speaking_slug(engine_bot) == 'minh' and engine_bot.get('muc_quyen') == 'read_docs',
+    (engine_bot.get('agent'), engine_bot.get('muc_quyen')),
+)
+
+
+# --- 6. wiring in the sources
 def source(*parts):
     return ROOT.joinpath(*parts).read_text(encoding='utf-8')
 
 
-runtime_src = source('server', 'chatbot_runtime.py')
-check(
-    'live turn and inbox drafts apply the pick right after the per-chat exception',
-    runtime_src.count('cfg = apply_chat_partner(cfg, meta)') == 1
-    and 'apply_chat_partner(chatbot_store.ap_ngoai_le(cfg, meta), meta)' in runtime_src,
-)
-check(
-    "learning from the owner's reply goes to the chat's partner",
-    'apply_chat_partner(cfg, conv=conv)' in runtime_src,
-)
 check(
     'the turn carries the partner for the doc tools',
     'turn["bot_partner"]' in main_family_source(),

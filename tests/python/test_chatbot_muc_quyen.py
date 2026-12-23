@@ -211,6 +211,7 @@ check(
 
 # Part 3: a turn takes the right path, and fails closed.
 import main, mcp_hub  # noqa: E401,E402
+import _bot_harness as harness  # noqa: E402
 
 BOT = {
     'id': 'bot_x',
@@ -359,10 +360,11 @@ main.openai_oauth.write_codex_auth = lambda *a, **kw: None
 
 def run_turn(prov, kind, bot, sess=None, hoi='giá bao nhiêu'):
     session = sess if sess is not None else {'last': None, 'sent': set(), 'or': None, 'cli': None}
+    meta = {'chat_id': '1', 'chat_type': 'private'}
     return asyncio.run(
         main._tg_answer_engine(
             hoi,
-            {'chat_id': '1', 'chat_type': 'private'},
+            meta,
             None,
             chat_id='1',
             sess=session,
@@ -372,7 +374,7 @@ def run_turn(prov, kind, bot, sess=None, hoi='giá bao nhiêu'):
             kind=kind,
             api_key='k',
             api_model='m',
-            bot=bot,
+            bot=harness.ready(bot, hoi, meta, session=session),
         )
     )
 
@@ -445,6 +447,18 @@ for level in ('auto',):
 # off claude.ai connections, ChatGPT went through a home-made tool loop. Now every
 # brain runs the admin channel's OWN engine branch while keeping the Agent role.
 BOT_BRAIN_VALUES = ('brain-bot', str(main._brain_root('brain-bot')))
+OPENING, MANUAL_END = '=== READ THIS FIRST ===', '=== END OF THE MANUAL ==='
+
+
+def keeps_the_role(prompt):
+    """The bot's identity opens the prompt, the owner's manual sits inside, the Agent role comes after it."""
+    return (
+        prompt.startswith(OPENING)
+        and main.chatbot_runtime.bot_glue.FULL_PROMPT_SPOT not in prompt
+        and 0 < prompt.find(MANUAL_END) < prompt.find('=== YOUR ROLE ===')
+    )
+
+
 off_track = []
 for prov, kind in [(entry['id'], entry['kind']) for entry in main.PROVIDER_DEFS]:
     engine_calls.clear()
@@ -453,7 +467,7 @@ for prov, kind in [(entry['id'], entry['kind']) for entry in main.PROVIDER_DEFS]
     prompt = call.get('prompt') or ''
     if not (call.get('duong') == 'admin' and answered(outcome)):
         off_track.append(prov)
-    elif not prompt.startswith(main.BOT_FULL_HEAD) or 'YOUR ROLE IN THIS CHAT' not in prompt:
+    elif not keeps_the_role(prompt):
         off_track.append(prov + ' (thiếu vai Agent)')
     elif str(call.get('brain') or '') not in BOT_BRAIN_VALUES:
         off_track.append(prov + f" (sai brain: {call.get('brain')})")
@@ -478,12 +492,13 @@ run_turn('openrouter', 'api', bot_at('full'), hoi='Xin chào')
 greeting_call = last_call()
 check(
     'Full access: the customer message carries the customer label',
-    (main.chatbot_runtime.customer_label() + '\nXin chào') in str(greeting_call.get('hoi')),
+    (harness.customer_label() + '\nXin chào') in str(greeting_call.get('hoi')),
 )
 check(
     "Full access: the prompt opens with the bot's identity, not Naota's",
-    str(greeting_call.get('prompt') or '').startswith(main.BOT_FULL_HEAD)
-    and 'You are not Naota here' in main.BOT_FULL_HEAD,
+    str(greeting_call.get('prompt') or '').startswith(OPENING)
+    and 'Naota is not your name'
+    in str(greeting_call.get('prompt') or '').split('=== TOOL MANUAL ===')[0],
 )
 
 # Part 5: at the Write level every brain with a narrow tool path can use it; the
@@ -588,22 +603,46 @@ check(
 # The warning must reach the BOT CARD, not just sit in a variable. And it must be
 # kept apart from `loi`: `loi` drives the stuck counter, which calls in the person
 # on duty, while this is a normal answered turn.
-import chatbot_log  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
-chatbot_log.ghi('bot_cb', {'hoi': 'x', 'dap': 'y', 'canh_bao': 'chạy thiếu quyền'})
+chatbot_log = harness.chatbot_log
+os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
+
+
+async def warned_engine(text, meta=None, progress=None, channel='', bot=None, **_options):
+    return {'text': 'Dạ còn ạ', 'files': [], 'canh_bao': 'chạy thiếu quyền'}
+
+
+harness.wire(
+    answer=warned_engine,
+    brain_root=lambda _brain: _STATE,
+    read_agent=lambda _brain, _slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
+)
+
+
+def logged_turn(bot_id):
+    """One customer message through the live path; returns the newest log row."""
+    meta = {'chat_id': '1', 'chat_type': 'private', 'user_id': '1'}
+    asyncio.run(harness._make_answer_fn(bot_id)('còn hàng không', meta))
+    return (chatbot_log.doc(bot_id) or [{}])[0]
+
+
+warned_row = logged_turn(writer_id)
 check(
     'the log keeps the warning separate from errors',
-    chatbot_log.canh_bao_gan_nhat('bot_cb') == 'chạy thiếu quyền'
-    and chatbot_log.loi_gan_nhat('bot_cb') == '',
+    chatbot_log.canh_bao_gan_nhat(writer_id) == 'chạy thiếu quyền'
+    and chatbot_log.loi_gan_nhat(writer_id) == ''
+    and warned_row.get('dap') == 'Dạ còn ạ',
 )
 check(
     'a turn with a warning is NOT counted as stuck (nobody is called in for nothing)',
-    chatbot_log.doc('bot_cb')[0].get('bi') is False,
+    warned_row.get('bi') is False,
 )
+cards = TestClient(main.app, base_url='http://127.0.0.1').get('/chatbots').json()
+cards = {card['id']: card for card in cards.get('bots') or []}
 check(
     "the bot card receives the last turn's warning",
-    "card['canh_bao_luot'] = chatbot_log.canh_bao_gan_nhat(bot_id)"
-    in main_family_source(),
+    (cards.get(writer_id) or {}).get('canh_bao_luot') == 'chạy thiếu quyền',
 )
 
 
@@ -657,15 +696,17 @@ mcp_hub.discover_all = fake_discover
 # Part 6: the log records the level the turn ACTUALLY ran at. Once the owner
 # lowers the level after an incident, the current settings no longer tell "what
 # the bot did that day".
-chatbot_log.ghi('bot_test_muc', {'hoi': 'x', 'dap': 'y', 'muc_quyen': 'full'})
+level_at_the_time = level_of(writer_id)
+chatbot_store.update_bot(writer_id, {'muc_quyen': 'suggest'})
 check(
-    'the log keeps the permission level of each turn',
-    chatbot_log.doc('bot_test_muc')[0].get('muc_quyen') == 'full',
+    'the log keeps the permission level of each turn, also after the owner lowered it',
+    level_at_the_time == 'auto'
+    and level_of(writer_id) == 'suggest'
+    and chatbot_log.doc(writer_id)[0].get('muc_quyen') == 'auto',
 )
-chatbot_log.ghi('bot_test_muc2', {'hoi': 'x', 'dap': 'y'})
 check(
-    'a turn with no level declared is logged as Read only',
-    chatbot_log.doc('bot_test_muc2')[0].get('muc_quyen') == 'suggest',
+    'a turn of a Read only bot is logged as Read only',
+    logged_turn(plain_id).get('muc_quyen') == 'suggest',
 )
 
 

@@ -370,7 +370,7 @@ def _too_big(data: bytes) -> bool:
 
 def _chat_type(raw, chat_id: str = '', sender_id: str = '') -> str:
     """Map Zalo's PRIVATE/GROUP onto the private/group the rest of Naota uses
-    (`chatbot_runtime._ly_do_im`), once, at the door.
+    (`bot_gate.Gate.why_silent`), once, at the door.
 
     No type at all is not trusted as private: a private Zalo Bot chat has the
     sender's id as its chat id, so a different chat id means a group. Otherwise a group listed as

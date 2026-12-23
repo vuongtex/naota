@@ -368,6 +368,7 @@ async def part5_engines_attach_the_key():
 
 
 async def part6_tg_answer():
+    import _bot_harness
     import main
 
     engine_calls = []
@@ -381,7 +382,12 @@ async def part6_tg_answer():
     shop_bot = {'id': 'b1', 'slug': 'shop', 'brain': 'brain', 'name': 'Shop'}
     group_meta = {'chat_id': 'G-shop', 'user_id': 'U-an', 'chat_type': 'group', 'user_name': 'An'}
     await main._tg_answer(
-        'hi', group_meta, None, channel='zalo_personal', bot=shop_bot, ghi_kho=False
+        'hi',
+        group_meta,
+        None,
+        channel='zalo_personal',
+        bot=_bot_harness.ready(shop_bot, 'hi', group_meta),
+        ghi_kho=False,
     )
     channel, turn = engine_calls[-1]
     check('6 bot turn: engine sees channel bot:<slug>', channel == 'bot:shop', channel)

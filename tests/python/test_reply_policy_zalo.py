@@ -23,7 +23,8 @@ with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import channels, chatbot_reply_policy as rp, chatbot_reply_policy_store as st  # noqa: E402,F401
-import chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E402,F401
+import chatbot_store, zalo_personal_channel as zc# noqa: E402,F401
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 

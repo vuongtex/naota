@@ -19,6 +19,7 @@ import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-quota-fallback-'))
 
+import _bot_harness  # noqa: E402
 import chatbot_store  # noqa: E402
 import main  # noqa: E402
 import grok_text_only  # noqa: E402
@@ -104,7 +105,12 @@ async def say_nothing(*_a, **_k):
 def ask(text, chat_id, bot=None, channel='zalo'):
     return asyncio.run(
         main._tg_answer(
-            text, {'chat_id': chat_id}, record_progress, channel=channel, bot=bot, ghi_kho=False
+            text,
+            {'chat_id': chat_id},
+            record_progress,
+            channel=channel,
+            bot=bot and _bot_harness.ready(bot, text, {'chat_id': chat_id}),
+            ghi_kho=False,
         )
     )
 

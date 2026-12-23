@@ -25,8 +25,8 @@ Three parts, each guarding against its own way of failing:
    is caught too: documents were found but say nothing about what the customer asked.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - importing _paths puts server/ on sys.path
-import asyncio, contextlib, os, re, sys, tempfile  # noqa: E401
+from _paths import ROOT  # noqa: E402,F401  - importing _paths puts server/ on sys.path
+import asyncio, contextlib, os, sys, tempfile  # noqa: E401
 from pathlib import Path
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-cbg-')
@@ -35,7 +35,11 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_grounding, chatbot_log, chatbot_runtime  # noqa: E401,E402
+import chatbot_grounding  # noqa: E402
+import chatbot_store  # noqa: E402
+import conversations  # noqa: E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from telegram_bot import TelegramBot  # noqa: E402
 
 failures = []
@@ -283,6 +287,7 @@ chatbot_runtime.wire(
     brain_root=lambda _b: str(BRAIN),
     read_agent=lambda _brain, _slug: ({'name': 'Hoa', 'role': 'Tư vấn nước mắm'}, ''),
 )
+DOCS, NO_DOCS = "=== FROM THE SHOP'S DOCUMENTS ===", '=== NOTHING IN THE DOCUMENTS ==='
 SHOP_BOT = {'name': 'Bot', 'agent': {'brain': 'brain', 'slug': 'cskh'}, 'handoff_to': '555'}
 
 
@@ -293,12 +298,15 @@ def prompt_for(**extra):
 grounded_prompt = prompt_for(_tai_lieu=found)
 check('có tài liệu -> prompt kèm nguyên văn tài liệu', '185.000' in grounded_prompt)
 check(
-    'có tài liệu -> nói rõ nó lấy từ brain của bot',
-    'Tài liệu trong brain của bạn' in grounded_prompt,
+    'có tài liệu -> nói rõ nó là tài liệu của shop, nằm trong khung dữ liệu, kèm tên file',
+    DOCS in grounded_prompt
+    and '185.000' in grounded_prompt.partition('<shop_data kind="documents"')[2].partition('</shop_data')[0]
+    and 'bang-gia.md' in grounded_prompt,
 )
+bare_prompt = prompt_for()
 check(
     'dựng prompt ngoài một lượt thật -> không bịa ra khối tài liệu nào',
-    'Tài liệu trong brain' not in prompt_for(),
+    DOCS not in bare_prompt and NO_DOCS not in bare_prompt,
 )
 
 
@@ -317,25 +325,33 @@ check(
 )
 check(
     'CANARY: chế độ mặc định KHÔNG ép bot câm khi thiếu tài liệu',
-    'kiến thức chung' not in agent_mode,
+    NO_DOCS not in agent_mode and 'general knowledge' not in agent_mode,
 )
 
 docs_mode = prompt_for(nguon_tra_loi='tai_lieu', _tai_lieu=nothing)
 check(
     'chế độ chỉ-tài-liệu + không có tài liệu -> nói thẳng đã tra và không có',
-    'không có phần nào' in docs_mode.lower(),
+    NO_DOCS in docs_mode,
 )
-check('chế độ chỉ-tài-liệu -> dặn đừng dùng kiến thức chung', 'kiến thức chung' in docs_mode)
+check(
+    'chế độ chỉ-tài-liệu -> dặn đừng dùng kiến thức chung',
+    'general knowledge' in docs_mode.partition(NO_DOCS)[2],
+)
 
 check(
     'bản ghi cũ thiếu khoá -> rơi vào chế độ mặc định, không phải chế độ câm',
     prompt_for(_tai_lieu=nothing) == agent_mode,
 )
-# With documents found the two modes are identical; they differ only when nothing is found.
+# With documents found both modes hand over the same documents.
+def documents_in(prompt):
+    return prompt.partition('<shop_data kind="documents"')[2].partition('</shop_data')[0]
+
+
 check(
-    'có tài liệu thì hai chế độ cho ra cùng một khối',
-    prompt_for(nguon_tra_loi='tai_lieu', _tai_lieu=found)
-    == prompt_for(nguon_tra_loi='agent', _tai_lieu=found),
+    'có tài liệu thì hai chế độ đưa cùng một tài liệu',
+    documents_in(prompt_for(nguon_tra_loi='tai_lieu', _tai_lieu=found))
+    == documents_in(prompt_for(nguon_tra_loi='agent', _tai_lieu=found))
+    != '',
 )
 
 
@@ -467,7 +483,14 @@ check(
 
 
 # ---------------------------------------------------------------- 7. the log and the gaps list
-LOG_BOT = 'bot_test1'
+def new_bot(name, **fields):
+    """A stored bot: the log only keeps turns of bots that exist."""
+    made, why = chatbot_store.create_bot({'name': name, 'agent_slug': 'cskh', 'brain': 'b', **fields})
+    assert made, why
+    return made
+
+
+LOG_BOT = new_bot('Sổ')
 for entry in (
     {
         'chat_id': '1',
@@ -509,18 +532,13 @@ check('gom trùng có dấu / không dấu thành MỘT câu', gaps[0]['lan'] ==
 check('giữ bản gần nhất làm đại diện', 'da nang' in gaps[0]['hoi'].lower())
 check('đếm được số lần phải gọi người thật', gaps[0]['chuyen_nguoi'] == 1)
 
-# The same grouping, but with the two turns forced onto the SAME timestamp. The Windows clock
-# moves in steps of about 15 ms, so two close turns often share a ts, and before the fix `>` kept
-# the OLDER one: the check above went red at random roughly one run in six. A frozen clock pins it
-# down, so that changing `>=` back to `>` turns this red every time rather than by luck.
-TIE_BOT = 'bot_ts_hoa'
-real_time = chatbot_log.time.time
-chatbot_log.time.time = lambda: 1_700_000_000.0
-try:
-    chatbot_log.ghi(TIE_BOT, {'chat_id': '1', 'hoi': 'Có ship Đà Nẵng không?', 'bi': True})
-    chatbot_log.ghi(TIE_BOT, {'chat_id': '2', 'hoi': 'co ship da nang khong', 'bi': True})
-finally:
-    chatbot_log.time.time = real_time
+# The same grouping, but with the two turns on the SAME timestamp. The Windows clock moves in steps
+# of about 15 ms, so two close turns often share a ts; the later line of the file has to win every
+# time rather than by luck.
+TIE_BOT = new_bot('Trùng giờ')
+SAME_TIME = 1_700_000_000.0
+chatbot_log.ghi(TIE_BOT, {'ts': SAME_TIME, 'chat_id': '1', 'hoi': 'Có ship Đà Nẵng không?', 'bi': True})
+chatbot_log.ghi(TIE_BOT, {'ts': SAME_TIME, 'chat_id': '2', 'hoi': 'co ship da nang khong', 'bi': True})
 tied = chatbot_log.lo_hong(TIE_BOT)
 check('hai lượt trùng ts vẫn gom thành một câu', len(tied) == 1 and tied[0]['lan'] == 2)
 check(
@@ -548,9 +566,14 @@ chatbot_log.xoa(LOG_BOT)
 check('xoá lần hai không nổ', True)
 
 # A hostile bot id must not write outside the log folder.
+OUTSIDE = '../../ngoai-so'
+chatbot_log.ghi(OUTSIDE, {'chat_id': '1', 'hoi': 'x'})
+ledger_only = chatbot_runtime.bot_glue.TurnLog(STATE_DIR)  # nobody to say that bot does not exist
+wrote = ledger_only.record(OUTSIDE, chat_id='1', hoi='x')
+stray = [path for path in Path(STATE_DIR).parent.glob('ngoai-so*')] + list(Path(STATE_DIR).glob('ngoai-so*'))
 check(
     'id bot có ../ không thoát ra khỏi thư mục nhật ký',
-    chatbot_log._path('../../../etc/passwd').parent == chatbot_log.THU_MUC,
+    wrote is False and not stray and chatbot_log.doc(OUTSIDE) == [],
 )
 
 
@@ -570,49 +593,18 @@ check(
 
 
 # ---------------------------------------------------------------- 9. calling a person takes two stuck turns in a row
-# The old version alerted on the very first stuck turn, and in practice it fired over idle
-# chatter. Staff woken for questions nobody needed to handle switch notifications off after a few
-# times, and then nobody reads them when a real customer needs help. One stuck question is
-# normal; two in a row is the sign someone is actually stuck.
-check('ngưỡng gọi người là 2 câu liên tiếp', chatbot_runtime.BI_LIEN_TIEP_DE_GOI == 2)
-RUNTIME_SRC = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check(
-    'gọi người dựa trên số câu bí LIÊN TIẾP, không phải câu bí lẻ',
-    'streak >= BI_LIEN_TIEP_DE_GOI' in RUNTIME_SRC,
-)
-check(
-    'trả lời được một câu thì đếm về 0',
-    'streak = _BI_LIEN_TIEP.get(key, 0) + 1 if stuck else 0' in RUNTIME_SRC,
-)
-check(
-    'gọi người xong thì đếm lại, không gọi mỗi lượt sau đó',
-    '_BI_LIEN_TIEP[key] = 0  # called once; count again from zero' in RUNTIME_SRC,
-)
-# In Agent mode, finding no document is NOT being stuck: the bot still answers well from its
-# role. Counting it would fill the "Bot bí" list with noise exactly where it has to stay clean.
-check(
-    'chế độ Agent: không có tài liệu KHÔNG tự động tính là bí',
-    "cfg.get('nguon_tra_loi') == 'tai_lieu'\n        and not found.get('co')" in RUNTIME_SRC
-    and '_co_bi(reply)' in RUNTIME_SRC,
-)
-
-
-# ---------------------------------------------------------------- 10. a broken turn leaves a readable trace
-# A real case: the bot sent "Em chưa trả lời được câu này, anh chị chờ cửa hàng phản hồi giúp em
-# ạ." That is the generic apology for a broken turn, not a wrong answer. The core did record the
-# real reason, but `_make_answer_fn` threw it away before anything could read it, so the owner had
-# no way to tell a broken bot from one that was only missing documents.
-#
-# Those two are fixed in completely different ways (change the engine, or write more documents),
-# so mixing them up sends the owner down the wrong road.
-async def engine_reports_error(text, meta=None, progress=None, channel='telegram', bot=None):
-    return "⚠ Model 'x' không chạy được qua engine này."
-
-
+# One stuck question is normal; two in a row is the sign someone is actually stuck. A bell for every
+# single one would fire over idle chatter, and staff woken for nothing switch notifications off.
+STUCK_REPLY = 'Dạ cái này em chưa có thông tin ạ'
+script = {'reply': ''}
 bell_messages = []
 
 
-async def ring_bell(text):
+async def scripted_engine(text, meta=None, progress=None, channel='telegram', bot=None, **_kw):
+    return {'text': script['reply'], 'files': []}
+
+
+async def ring_bell(text, channel=''):
     bell_messages.append(text)
 
 
@@ -625,9 +617,66 @@ def wire_engine(answer, notify):
     )
 
 
-wire_engine(engine_reports_error, ring_bell)
-import chatbot_store  # noqa: E402
+def turn_of(bot_id, chat):
+    """say(question, reply) -> (was the owner called in this turn?, is the turn marked stuck?)"""
+    answer = chatbot_runtime._make_answer_fn(bot_id)
 
+    def say(question, reply):
+        script['reply'] = reply
+        before = len(bell_messages)
+
+        async def go():
+            await answer(question, {'chat_id': chat, 'chat_type': 'private', 'user_name': 'Lan'})
+            await chatbot_runtime.settled()
+
+        asyncio.run(go())
+        return len(bell_messages) - before, chatbot_log.doc(bot_id, 1)[0]['bi']
+
+    return say
+
+
+wire_engine(scripted_engine, ring_bell)
+say = turn_of(new_bot('Bí'), 'bi-1')
+check('một câu bí lẻ: tính là bí nhưng CHƯA gọi người', say('câu khó một', STUCK_REPLY) == (0, True))
+check('hai câu bí LIÊN TIẾP thì gọi người', say('câu khó hai', STUCK_REPLY) == (1, True))
+check('chuông nói câu khách hỏi gần nhất', 'câu khó hai' in bell_messages[-1])
+check('gọi người xong thì đếm lại, không gọi mỗi lượt sau đó', say('câu khó ba', STUCK_REPLY) == (0, True))
+check('trả lời được một câu', say('chào em', 'Dạ em chào chị ạ') == (0, False))
+check('...thì đếm về 0', say('câu khó bốn', STUCK_REPLY) == (0, True))
+check('...và phải bí thêm câu nữa mới gọi', say('câu khó năm', STUCK_REPLY) == (1, True))
+
+two_chats = new_bot('Hai khách')
+check(
+    'hai khách mỗi người bí một câu thì không cộng dồn',
+    turn_of(two_chats, 'k1')('câu khó', STUCK_REPLY) == (0, True)
+    and turn_of(two_chats, 'k2')('câu khó khác', STUCK_REPLY) == (0, True),
+)
+
+# In Agent mode, finding no document is NOT being stuck: the bot still answers well from its
+# role. Counting it would fill the "Bot bí" list with noise exactly where it has to stay clean.
+OUTSIDE_DOCS = 'cửa hàng có tuyển lập trình viên Rust không'
+say = turn_of(new_bot('Agent', nguon_tra_loi='agent'), 'a1')
+check(
+    'chế độ Agent: không có tài liệu KHÔNG tự động tính là bí',
+    say(OUTSIDE_DOCS, 'Dạ bên em không tuyển ạ') == (0, False),
+)
+say = turn_of(new_bot('Chỉ tài liệu', nguon_tra_loi='tai_lieu'), 'd1')
+check(
+    'chế độ chỉ-tài-liệu: không có tài liệu thì tính là bí',
+    say(OUTSIDE_DOCS, 'Dạ bên em không tuyển ạ') == (0, True),
+)
+bell_messages.clear()
+
+
+# ---------------------------------------------------------------- 10. a broken turn leaves a readable trace
+# The owner has to tell a broken bot from one that is only missing documents. Those two are fixed in
+# completely different ways (change the engine, or write more documents), so mixing them up sends the
+# owner down the wrong road.
+async def engine_reports_error(text, meta=None, progress=None, channel='telegram', bot=None):
+    return "⚠ Model 'x' không chạy được qua engine này."
+
+
+wire_engine(engine_reports_error, ring_bell)
 broken_bot, _ = chatbot_store.create_bot(
     {'name': 'Bot lỗi', 'agent_slug': 'cskh', 'brain': 'b', 'token': '1:x', 'handoff_to': '999'}
 )
@@ -636,10 +685,16 @@ broken_bot, _ = chatbot_store.create_bot(
 def answer_and_settle(answer_fn, text, meta):
     async def go():
         result = await answer_fn(text, meta)
-        await asyncio.sleep(0)  # the bell message goes out through ensure_future
+        await chatbot_runtime.settled()
         return result
 
     return asyncio.run(go())
+
+
+def inbox_rows(chat):
+    place = chatbot_runtime._place(chatbot_store.get_bot(broken_bot), {'chat_id': chat, 'chat_type': 'private'})
+    conversation = conversations.conversation_id_of(*place.key)
+    return conversations.tin_nhan(conversation) if conversation else []
 
 
 broken_answer = chatbot_runtime._make_answer_fn(broken_bot)
@@ -647,17 +702,15 @@ first_reply = answer_and_settle(
     broken_answer, 'chào Coach', {'chat_id': '77', 'chat_type': 'private', 'user_name': 'Lan'}
 )
 
-# Requirement: a technical failure sends the customer nothing (it used to send "đợi em chút xíu để
-# em kiểm tra lại ạ", and before that a "technical trouble" line). The owner hears about it on
+# A technical failure sends the customer nothing, not even an apology. The owner hears about it on
 # Naota's notification bell.
 check(
     'lượt hỏng: khách KHÔNG nhận gì, kể cả câu xin lỗi',
     first_reply.get('im_lang') is True and not first_reply.get('text'),
 )
 check(
-    'CANARY: không còn đường nào gửi câu xin lỗi lượt hỏng cho khách (cả nhánh engine văng lỗi)',
-    not re.search(r'[=:]\s*"Em đang gặp trục trặc', RUNTIME_SRC)
-    and not re.search(r'"text":\s*CAU_LUOT_HONG|=\s*CAU_LUOT_HONG', RUNTIME_SRC),
+    'CANARY: Hộp thư cũng không ghi câu nào của bot cho lượt hỏng',
+    [row['sender_type'] for row in inbox_rows('77')] == ['customer'],
 )
 check(
     'chủ được báo MỘT mẩu thư ở chuông thông báo, nói bot nào, khách nào, lỗi gì',
@@ -682,12 +735,9 @@ check('CANARY: lượt gãy KHÔNG lọt vào tab Bot bí', chatbot_log.lo_hong(
 # rings the bell and does not count as calling a person: the owner needs to fix the engine, not
 # answer a question on the bot's behalf.
 check('lượt gãy KHÔNG còn tính là gọi người trực', broken_turns[0]['chuyen_nguoi'] is False)
-RUNTIME_SRC_NOW = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check(
-    'CANARY: runtime không còn đọc handoff_to để gửi tin cho ai',
-    'cfg.get("handoff_to")' not in RUNTIME_SRC_NOW
-    and 'bot_cfg.get("handoff_to")' not in RUNTIME_SRC_NOW
-    and '_gui_nhan_vien' not in RUNTIME_SRC_NOW,
+    'CANARY: không gửi gì cho số ở handoff_to',
+    inbox_rows('999') == [] and all('999' not in message for message in bell_messages),
 )
 
 # A broken engine breaks every later turn too. Reporting each one turns the bell into an error log.
@@ -701,12 +751,10 @@ bell_messages.clear()
 
 
 async def ask_for_person():
-    sentence = chatbot_runtime._bao_nhan_vien(
-        {'id': broken_bot, 'name': 'Bot lỗi'}, 'Lan', 'Người hỏi chủ động xin gặp người thật.'
-    )
-    # /nhanvien runs inside the poller's event loop; the bell message leaves via ensure_future.
-    await asyncio.sleep(0)
-    return sentence
+    command = chatbot_runtime._make_command_fn(chatbot_store.get_bot(broken_bot))
+    said = await command('/nhanvien', '', '77', {'chat_id': '77', 'chat_type': 'private', 'user_name': 'Lan'})
+    await chatbot_runtime.settled()
+    return said['reply']
 
 
 told = asyncio.run(ask_for_person())
@@ -719,7 +767,7 @@ check(
     'đã báo' in told and 'hỏi tiếp' in told,
 )
 wire_engine(engine_reports_error, None)
-told = chatbot_runtime._bao_nhan_vien({'id': broken_bot, 'name': 'Bot lỗi'}, 'Lan', 'x')
+told = asyncio.run(ask_for_person())
 check('không có chuông thì nói thật là chưa nối được người', 'chưa nối máy' in told)
 bell_messages.clear()
 

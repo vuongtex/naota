@@ -339,7 +339,7 @@ check('over HTTP with a broken header: no tools', tools_over_http('/khong/co/thu
 
 
 # --- 4. the prompt tells the bot to search for itself rather than give up
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 DOCS_ONLY_BOT = {
     'name': 'Bot',
@@ -353,28 +353,42 @@ def prompt_for(**changes):
     return chatbot_runtime.build_bot_prompt(dict(DOCS_ONLY_BOT, **changes))
 
 
+def section(prompt, title):
+    """First paragraph of one `=== TITLE ===` part of a prompt, "" when it is not there."""
+    found = next((s for s in prompt.split('\n\n=== ') if s.startswith(title)), '')
+    return found.split('\n\n')[0]
+
+
+NOTHING_FOUND = 'NOTHING IN THE DOCUMENTS'
+LOOK_IT_UP = "OPENING THE SHOP'S DOCUMENTS"
 suggest_prompt = prompt_for(muc_quyen='suggest')
 docs_prompt = prompt_for(muc_quyen='read_docs')
 check(
     "suggest + docs-only + no match: still says 'no info'",
-    'CHỈ TRẢ LỜI THEO' in suggest_prompt and 'naota_docs_search' not in suggest_prompt,
+    section(suggest_prompt, NOTHING_FOUND) and 'naota_docs_search' not in suggest_prompt,
 )
 check(
     'read_docs + no match: told to search with the tools first',
-    'naota_docs_search' in docs_prompt and 'PHẢI tự tìm' in docs_prompt,
-)
-check(
-    "read_docs + no match: the 'say you have no info' rule waits until after searching",
-    'CHỈ TRẢ LỜI THEO' not in docs_prompt and 'Đã tìm kỹ mà vẫn không có' in docs_prompt,
+    all(tool in section(docs_prompt, LOOK_IT_UP) for tool in DOC_TOOLS),
 )
 agent_prompt = prompt_for(muc_quyen='read_docs', nguon_tra_loi='agent')
+docs_rule = section(docs_prompt, LOOK_IT_UP)
+agent_rule = section(agent_prompt, LOOK_IT_UP)
 check(
-    'agent-mode read_docs bot is not forced into docs-only',
-    'Đã tìm kỹ' not in agent_prompt and 'naota_docs_read' in agent_prompt,
+    "read_docs + no match: the 'say you have no info' rule waits until after searching",
+    not section(docs_prompt, NOTHING_FOUND)
+    and docs_rule.startswith(agent_rule)
+    and 'not available' in docs_rule[len(agent_rule) :],
 )
 check(
+    'agent-mode read_docs bot is not forced into docs-only',
+    'not available' not in agent_rule and 'naota_docs_read' in agent_rule,
+)
+UNCALLED = 'NOBODY CALLED YOU'
+check(
     'group auto-reply counts documents the bot opens itself',
-    'bạn tự mở' in prompt_for(muc_quyen='read_docs', _tu_dong=True),
+    'opened by you' in section(prompt_for(muc_quyen='read_docs', _tu_dong=True), UNCALLED)
+    and 'opened by you' not in section(prompt_for(muc_quyen='suggest', _tu_dong=True), UNCALLED),
 )
 
 
@@ -487,11 +501,59 @@ check('runtime: other levels do not', 'muc_luc' not in suggest_lookup)
 
 # A read_docs bot whose pre-search found nothing is not "stuck": it searches afterwards. Counting
 # it as stuck would fill the "Bot bí" tab and page the person on duty for questions the bot handled.
-runtime_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-stuck_head = runtime_src[runtime_src.index('def _stuck(') :][:900]
+async def answer_plainly(text, meta, progress, *, channel='', bot=None, **_options):
+    return {'text': 'Dạ shop mở cửa cả tuần ạ.', 'files': []}
+
+
+bells = []
+chatbot_runtime.wire(
+    answer=answer_plainly,
+    brain_root=lambda _name: str(BRAIN),
+    read_agent=lambda _brain, _slug: ({'name': 'Bot'}, 'Hỗ trợ khách.'),
+    notify=lambda text, channel='': bells.append(text) or True,
+)
+
+
+def two_missed_turns(level):
+    """Two live turns in one chat whose words match no document: the log rows and the bells."""
+    bells.clear()
+    bot_id, problem = chatbot_store.create_bot(
+        {
+            'name': 'Bot ' + level,
+            'agent_slug': 'cskh',
+            'brain': 'shop',
+            'channel': 'telegram',
+            'token': f'{len(level)}:{level}',
+            'audience': 'all',
+            'nguon_tra_loi': 'tai_lieu',
+            'muc_quyen': level,
+            'xac_nhan_rui_ro': True,
+        }
+    )
+    if not bot_id:
+        return problem, list(bells)
+    chatbot_store.update_bot(bot_id, {'nguon_tra_loi': 'tai_lieu'})
+
+    async def both():
+        for number in (1, 2):
+            meta = {'chat_id': '55', 'chat_type': 'private', 'message_id': f'{level}{number}'}
+            await chatbot_runtime._make_answer_fn(bot_id)(f'xyzqwv abcdef {number}', meta)
+        await chatbot_runtime.settled()
+
+    wait(both())
+    return [row['bi'] for row in chatbot_runtime.chatbot_log.doc(bot_id)], list(bells)
+
+
+docs_turns, suggest_turns = two_missed_turns('read_docs'), two_missed_turns('suggest')
 check(
     'runtime: a pre-search miss does not count as stuck at read_docs',
-    'chatbot_doc_tools.MODE' in stuck_head,
+    docs_turns == ([False, False], []),
+    docs_turns,
+)
+check(
+    'runtime: at the other levels a docs-only bot with no match is stuck and rings the owner',
+    suggest_turns[0] == [True, True] and len(suggest_turns[1]) == 1,
+    suggest_turns,
 )
 
 

@@ -1,12 +1,14 @@
-"""What the owner teaches an assistant in chat reaches its bot, the clock reaches lower-level bots, and Zalo contact cards
+"""What the owner teaches an assistant in chat reaches its bot, the clock reaches bots at every level, and Zalo contact cards
 become text the bot can read.
 
     python tests/run.py bot_owner_rules      (no network)
 """
 
 from _paths import SERVER, main_family_source  # noqa: E402,F401
+import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -16,7 +18,8 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import chatbot_store  # noqa: E402
 import zalo_personal_channel as zp  # noqa: E402
 
 fails = []
@@ -63,12 +66,15 @@ def wire(reader):
 
 
 BOT = {'name': 'Bot', 'agent': {'brain': 'CSKH Zalo', 'slug': 'cskh'}, 'muc_quyen': 'read_docs'}
+RULES_TITLE = '=== RULES TAUGHT BY THE OWNER ==='
 wire(memory_reader)
 p = chatbot_runtime.build_bot_prompt(BOT)
 check("reads the memory of the bot's own agent and brain", seen == [('CSKH Zalo', 'cskh')], seen)
 check(
     "the owner's rules are in the prompt",
-    '- Nhóm Zoom thì gửi link đăng ký' in p and '- Tin nhắn Zalo không dùng markdown' in p,
+    RULES_TITLE in p
+    and '- Nhóm Zoom thì gửi link đăng ký' in p
+    and '- Tin nhắn Zalo không dùng markdown' in p,
     p,
 )
 check(
@@ -88,21 +94,45 @@ for label, reader in (
     p = chatbot_runtime.build_bot_prompt(BOT)
     check(
         f'{label}: prompt still builds, without a rules block',
-        'Nội dung file Agent.' in p and 'LUẬT CHỦ' not in p,
+        'Nội dung file Agent.' in p and RULES_TITLE not in p,
         p,
     )
 
-# ---- Clock line for lower-level bots
+# ---- Every bot turn knows what time it is
+# The clock rides in front of this turn's question, not in the prompt and not in what is remembered.
+asked = []
+
+
+async def engine(text, meta, progress, *, channel='', bot=None, **kwargs):
+    asked.append((text, bot['_request']))
+    return {'text': 'Dạ', 'files': []}
+
+
+def clock_line(text):
+    return re.search(r'\[[^\]\n]*\b\d{2}:\d{2}\b[^\]\n]*\b\d{2}/\d{2}/\d{4}\b[^\]\n]*\]', text)
+
+
+chatbot_runtime.wire(
+    answer=engine,
+    brain_root=lambda b: tempfile.gettempdir(),
+    read_agent=lambda b, s: ({'name': 'CSKH'}, 'Nội dung file Agent.'),
+)
+for level in ('suggest', 'read_docs', 'auto', 'full'):
+    bot_id, why = chatbot_store.create_bot(
+        {'name': level, 'agent_slug': 'cskh', 'brain': 'b', 'muc_quyen': level, 'xac_nhan_rui_ro': True}
+    )
+    meta = {'chat_id': 'clock', 'chat_type': 'private', '_kenh': 'telegram'}
+    asked.clear()
+    asyncio.run(chatbot_runtime._make_answer_fn(bot_id)('Mấy giờ mở cửa?', meta))
+    kept, request = asked[0] if asked else ('', {'question': '', 'system': '', 'level': why})
+    check(f'a bot at {level} gets the clock', request['level'] == level and clock_line(request['question']), request)
+    check(
+        f'...at {level} only in the question, so the stored history stays clean',
+        kept and not clock_line(kept) and not clock_line(request['system']),
+        (kept, request['system']),
+    )
+
 src = main_family_source()
-# The clock rides on this turn's message (`clock=clock`), not in the prompt, so the stored history stays clean.
-check(
-    'Reads documents and Can write bots get the clock',
-    'muc_quyen=bot_level, images=photos, clock=clock)' in src,
-)
-check(
-    'Read only bots get the clock',
-    'brain=brain, chat_id=chat_id, images=photos, clock=clock)' in src,
-)
 check('rules are wired from the agent memory', 'read_agent_memory=_agent_memory,' in src)
 
 # ---- Zalo contact cards

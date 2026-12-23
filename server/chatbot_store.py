@@ -428,7 +428,7 @@ def clean_nhuong_tay(v: object) -> int | None:
 
 
 # Minutes between two owner bells for the same chat when the bot hands hard messages to the owner. Unset falls back
-# to `chatbot_runtime.BAO_CHU_BELL_GAP_S` (10 minutes); 0 rings every time. Nothing inside the gap is lost: those
+# to `bot_bells.GAP_DEFAULT` (10 minutes); 0 rings every time. Nothing inside the gap is lost: those
 # messages ring together once it ends.
 BELL_GAP_MAX = 240
 
@@ -1015,7 +1015,7 @@ def _in_list(ids: Any, chat_id: Any) -> bool:
 
 def chat_allowed(bot: dict[str, Any], chat_type: str, chat_id: str, account_id: str = '') -> bool:
     """Whether the bot may answer in this chat at all, by the same rule the live turn checks before mentions and
-    active hours (`chatbot_runtime._ly_do_im_co_ban`). A blocked chat: never. A private chat: when the audience is
+    active hours (`bot_gate.Gate.why_silent`). A blocked chat: never. A private chat: when the audience is
     not "chon", when the person was chosen, or when the owner RAISED that chat with its own exception on the given
     channel account (`account_id`, the raw id). A group: when the audience is "all" or the group was chosen."""
     if not bot or _in_list(bot.get('blocked'), chat_id):
@@ -1418,7 +1418,7 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             'quota_fallback': clean_bat(field('quota_fallback')),
             # A customer who settles in chat gets a draft order filled in (order_draft.py part C). Off by default.
             'auto_order_draft': clean_bat(field('auto_order_draft')),
-            # A reply quoting a price the bot never saw waits for the owner (price_check.py). Off by default.
+            # A reply quoting a price the bot never saw waits for the owner (bot_money.py). Off by default.
             'price_check': clean_bat(field('price_check')),
             # Seconds to let a private-chat customer finish typing, on every channel.
             'quiet_wait_s': clean_quiet_wait(field('quiet_wait_s')),

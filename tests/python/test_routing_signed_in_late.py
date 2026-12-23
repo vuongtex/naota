@@ -33,6 +33,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-route-la
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import _bot_harness  # noqa: E402
 import aux_engine  # noqa: E402
 import main  # noqa: E402
 import routing_book  # noqa: E402
@@ -209,7 +210,7 @@ def check_customer_bot_end_to_end(mp):
             {'chat_id': 'c9'},
             record_progress,
             channel='telegram',
-            bot=shop_bot,
+            bot=_bot_harness.ready(shop_bot, 'Shop còn hàng không?', {'chat_id': 'c9'}),
             ghi_kho=False,
         )
     )

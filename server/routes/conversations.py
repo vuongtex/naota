@@ -34,7 +34,7 @@ _AI_REPLY_JOBS: set = set()
 
 @dataclass
 class ConversationsDeps:
-    # Live status of one bot (chatbot_runtime.status), so the Channels part can say whether it runs.
+    # Live status of one bot (bot_glue.runner.status), so the Channels part can say whether it runs.
     bot_status: Callable[[str], dict]
     # The owner asks the bot to answer from the inbox: `manual_answer(conv, msgs, draft)` runs the
     # Agent and `manual_done(conv, msgs, text, meta)` records and teaches once it went out. They come

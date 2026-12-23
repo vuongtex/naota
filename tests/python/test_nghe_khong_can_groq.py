@@ -15,7 +15,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ear-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels, conversations, chatbot_runtime as cr, local_stt  # noqa: E402,F401
+import channels, conversations, local_stt# noqa: E402,F401
+import _bot_harness as cr  # noqa: E402
 import optional_tools as ot, stt, zalo_attachments, zalo_personal_channel as zc  # noqa: E402,F401
 from channels import zalo_personal as zp  # noqa: E402
 

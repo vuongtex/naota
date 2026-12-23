@@ -35,7 +35,7 @@ router = APIRouter()
 
 @dataclass
 class ChannelsDeps:
-    # chatbot_runtime.status
+    # bot_glue.runner.status
     bot_status: Callable[[str], dict]
     # The owner's MAIN Telegram bot token (Channels page), so it is never reused as a
     # dedicated bot.

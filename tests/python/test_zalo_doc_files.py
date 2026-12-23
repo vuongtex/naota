@@ -18,7 +18,8 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-docs-')
 
-import chatbot_runtime, chatbot_store, conversations, zalo_attachments as za, zalo_personal_channel as zc  # noqa: E402
+import chatbot_store, conversations, zalo_attachments as za, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal  # noqa: E402,F401
 
 failures = []

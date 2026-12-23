@@ -7,14 +7,14 @@ The bot answered as if it knew nothing.
     LEADING non-customer message, so a chat the staff (or the Page itself) had opened read empty.
   - The history was read from the inbox once, on the first turn after a restart, and then lived
     in RAM: whatever the staff, the owner or the Page wrote afterwards never reached the bot.
-The inbox is now the source of truth on every turn (`chatbot_runtime.sync_private_history`), and
+The inbox is now the source of truth on every turn (`bot_memory.ChatMemory.prepare`), and
 a bot at full access, which runs on the owner's engine thread, gets whatever that thread missed in
 front of its question.
 
 A model sends a photo or its answer to the chat with a tool, then the end of the turn sends the
 same photo or text again. An earlier idea matched tool NAMES; `delivery_ledger` records what any
 tool call or send path delivered to a chat, by what its arguments name, and the end of the turn
-(owner turns in `main._tg_answer`, bot turns in `chatbot_runtime`) leaves out what already arrived.
+(owner turns in `main._tg_answer`, bot turns in `bot_reply`) leaves out what already arrived.
 """
 
 import _paths  # noqa: F401  (adds server/ to sys.path)
@@ -25,7 +25,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bot-send-once-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, conversations, delivery_ledger  # noqa: E401,E402
+import chatbot_store, conversations, delivery_ledger  # noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 
@@ -37,26 +38,23 @@ def check(label, passed, detail=''):
         failed.append(label)
 
 
-NOW = time.time()
-BOT = {
-    'id': 'bot_s',
-    'name': 'Shop bot',
-    'brain': 'brain-bot',
-    'channel': 'zalo',
-    'agent': {'brain': 'brain', 'slug': 'sales'},
-}
+bot_id, bot_error = chatbot_store.create_bot(
+    {'name': 'Shop bot', 'agent_slug': 'sales', 'brain': 'brain', 'muc_quyen': 'suggest', 'channel': 'zalo'}
+)
+check('(setup) bot created', bool(bot_id) and not bot_error, bot_error)
+BOT = chatbot_store.get_bot(bot_id)
 stored_count = [0]
 
 
 def store(chat, sender, text, mid='', chat_type='private', metadata=None):
-    """Writes one inbox row; each row gets a later time than the one before."""
+    """Writes one inbox row."""
     stored_count[0] += 1
     return conversations.ghi_su_kien(
         {
             'channel': 'zalo',
-            'account_id': 'bot_s',
+            'account_id': bot_id,
             'account_name': 'Shop bot',
-            'bot_id': 'bot_s',
+            'bot_id': bot_id,
             'external_chat_id': chat,
             'chat_type': chat_type,
             'chat_title': '',
@@ -65,7 +63,7 @@ def store(chat, sender, text, mid='', chat_type='private', metadata=None):
             'sender_name': 'An',
             'text': text,
             'external_message_id': mid or f'{chat}-{stored_count[0]}',
-            'created_at': NOW - 5000 + stored_count[0],
+            'created_at': time.time(),
             'metadata': metadata or {},
         }
     )
@@ -78,15 +76,12 @@ def turn_meta(chat, mid='', chat_type='private'):
         'message_id': mid,
         'user_id': 'u1',
         'user_name': 'An',
+        'account_id': bot_id,
+        '_kenh': 'zalo',
     }
 
 
 BRAIN = Path(tempfile.mkdtemp(prefix='brain-send-once-'))
-chatbot_runtime.wire(
-    answer=None,
-    brain_root=lambda b: str(BRAIN),
-    read_agent=lambda brain, slug: ({'name': 'Sales', 'role': 'Sells clothes.'}, 'Be brief.'),
-)
 import main  # noqa: E402
 
 model_requests = []
@@ -108,33 +103,34 @@ def fake_stream(prov, key, model, messages, reasoning='off'):
 main._api_stream = fake_stream
 
 
-def bot_turn(session, chat, text, mid):
-    """One bot turn the way chatbot_runtime runs it: the customer's message is already in the
-    inbox, and the reply is stored after the turn."""
-    bot = {**BOT, '_tai_lieu': {'co': False, 'khoi': '', 'nguon': []}}
-    reply = asyncio.run(
-        main._tg_answer_engine(
-            text,
-            turn_meta(chat, mid),
-            None,
-            chat_id=chat,
-            sess=session,
-            brain='brain-bot',
-            mcfg={},
-            prov='openrouter',
-            kind='api',
-            api_key='k',
-            api_model='m',
-            bot=bot,
-        )
-    )
-    if isinstance(reply, dict) and reply.get('text'):
-        store(chat, 'ai', reply['text'])
-    return reply
+sessions = {}
 
 
-def new_session():
-    return {'last': None, 'sent': set()}
+async def real_engine(text, meta, progress, *, channel='', bot=None, **kw):
+    """The engine side of a turn as main.py runs it, down to the faked model call."""
+    return await main._tg_answer_engine(
+        text, meta, progress, chat_id=meta['chat_id'], sess=bot['_session'], brain='brain',
+        mcfg={}, prov='openrouter', kind='api', api_key='k', api_model='m', bot=bot,
+    )  # fmt: skip
+
+
+chatbot_runtime.wire(
+    answer=real_engine,
+    brain_root=lambda b: str(BRAIN),
+    read_agent=lambda brain, slug: ({'name': 'Sales', 'role': 'Sells clothes.'}, 'Be brief.'),
+    session=lambda key: sessions.setdefault(key, {'last': None, 'sent': set()}),
+)
+live_answer = chatbot_runtime._make_answer_fn(bot_id)
+
+
+def bot_turn(chat, text, mid):
+    """One live turn. The customer's message is in the inbox already, and the turn files its reply."""
+    return asyncio.run(live_answer(text, turn_meta(chat, mid)))
+
+
+def restart():
+    """What a restart leaves of the memory of every chat."""
+    sessions.clear()
 
 
 def last_request_texts():
@@ -168,7 +164,7 @@ def roles_alternate(request) -> bool:
 store('s1', 'human', 'Chào chị, em là Lan bên shop, chị cần tư vấn mẫu nào ạ?')
 store('s1', 'human', 'Báo giá áo khoác lông vũ: 350.000đ')
 store('s1', 'customer', 'Giá đó còn áp dụng không em?', mid='s1-a')
-reply = bot_turn(new_session(), 's1', 'Giá đó còn áp dụng không em?', 's1-a')
+reply = bot_turn('s1', 'Giá đó còn áp dụng không em?', 's1-a')
 check('A1 the turn answers', isinstance(reply, dict) and reply.get('text'), reply)
 check(
     "A1 what the staff wrote before the customer's first message reaches the model",
@@ -185,21 +181,20 @@ check(
     last_request_texts()[-1].endswith('Giá đó còn áp dụng không em?'),
     last_request_texts()[-1:],
 )
-history = chatbot_runtime.private_history(BOT, turn_meta('s1', 's1-a'), 30)
 check(
-    "A1 private_history keeps the staff's opening messages as a user note",
-    len(history) == 1 and history[0]['role'] == 'user' and '350.000đ' in history[0]['content'],
-    history,
+    "A1 the staff's opening messages are told as the shop's words, ahead of the customer's",
+    any(note in joined_texts() for note in ('[Shop đã nhắn trước đó: ', '[The shop had written before: '))
+    and joined_texts().index('350.000đ]') < joined_texts().index('Giá đó còn'),
+    last_request_texts(),
 )
 
 # ---- A2. a staff message written AFTER the first turn reaches the bot on the next one ----
 store('s2', 'customer', 'Shop còn áo size L không?', mid='s2-a')
-session_two = new_session()
-bot_turn(session_two, 's2', 'Shop còn áo size L không?', 's2-a')
+bot_turn('s2', 'Shop còn áo size L không?', 's2-a')
 # Typed in the OA app, the Page inbox or Naota's inbox.
 store('s2', 'human', 'Em gửi chị mã giảm 10% nhé: GIAM10')
 store('s2', 'customer', 'Mã đó dùng thế nào?', mid='s2-b')
-bot_turn(session_two, 's2', 'Mã đó dùng thế nào?', 's2-b')
+bot_turn('s2', 'Mã đó dùng thế nào?', 's2-b')
 check(
     'A2 the staff message written after the first turn reaches the bot',
     joined_texts().count('GIAM10') == 1,
@@ -221,7 +216,7 @@ check(
 store('s2', 'customer', 'Còn màu đỏ không?')
 store('s2', 'human', 'Dạ còn màu đỏ ạ')
 store('s2', 'customer', 'Lấy 1 cái màu đỏ', mid='s2-c')
-bot_turn(session_two, 's2', 'Lấy 1 cái màu đỏ', 's2-c')
+bot_turn('s2', 'Lấy 1 cái màu đỏ', 's2-c')
 check(
     'A2 messages written while the chat was taken over reach the bot, in order',
     appears_in_order(joined_texts(), 'Còn màu đỏ không?', 'Dạ còn màu đỏ ạ', 'Lấy 1 cái màu đỏ'),
@@ -232,7 +227,7 @@ check(
 # it: it reaches the bot.
 store('s2', 'ai', 'Chủ shop sửa: giao trong 2 giờ, miễn phí ship')
 store('s2', 'customer', 'Ok shop', mid='s2-d')
-bot_turn(session_two, 's2', 'Ok shop', 's2-d')
+bot_turn('s2', 'Ok shop', 's2-d')
 check(
     'A2 a stored bot message the RAM history never held (a rewritten draft) reaches the bot',
     'miễn phí ship' in joined_texts(),
@@ -250,14 +245,24 @@ check(
 TRACKING_REPLY = 'Dạ em gửi chị mã vận đơn VD123 ạ'
 next_reply['text'] = TRACKING_REPLY
 store('s2', 'customer', 'Mã vận đơn đâu em?', mid='s2-d2')
-bot_turn(session_two, 's2', 'Mã vận đơn đâu em?', 's2-d2')
+bot_turn('s2', 'Mã vận đơn đâu em?', 's2-d2')
 next_reply['text'] = DEFAULT_REPLY
 store('s2', 'human', TRACKING_REPLY, metadata={'tu_naota': True, 'via': 'tool'})
 store('s2', 'customer', 'Cảm ơn shop', mid='s2-e')
-bot_turn(session_two, 's2', 'Cảm ơn shop', 's2-e')
+bot_turn('s2', 'Cảm ơn shop', 's2-e')
 check(
     'A2 what the bot sent itself with a tool is not added a second time',
     joined_texts().count('VD123') == 1,
+    last_request_texts(),
+)
+
+restart()
+store('s2', 'customer', 'Bao giờ có hàng mới?', mid='s2-f')
+bot_turn('s2', 'Bao giờ có hàng mới?', 's2-f')
+check(
+    'A2 after a restart the whole chat is there again, each message once',
+    all(joined_texts().count(piece) == 1 for piece in ('GIAM10', 'miễn phí ship', 'VD123', 'Cảm ơn shop'))
+    and roles_alternate(model_requests[-1]),
     last_request_texts(),
 )
 
@@ -265,7 +270,7 @@ check(
 store('s3', 'customer', 'Thầy ơi')
 store('s3', 'customer', 'cho em hỏi')
 store('s3', 'customer', 'lớp 9 còn chỗ không ạ', mid='s3-c')
-bot_turn(new_session(), 's3', 'Thầy ơi\ncho em hỏi\nlớp 9 còn chỗ không ạ', 's3-c')
+bot_turn('s3', 'Thầy ơi\ncho em hỏi\nlớp 9 còn chỗ không ạ', 's3-c')
 check(
     'A3 each message of the burst reaches the model once',
     joined_texts().count('Thầy ơi') == 1,
@@ -274,20 +279,18 @@ check(
 
 # ---- A4. a failed turn: its question is not lost, two customer messages never sit in a row ----
 store('s4', 'customer', 'Hỏi A', mid='s4-a')
-session_four = new_session()
-bot_turn(session_four, 's4', 'Hỏi A', 's4-a')
+bot_turn('s4', 'Hỏi A', 's4-a')
 store('s4', 'customer', 'Hỏi B', mid='s4-b')
 next_reply['text'] = ''
-failed_turn = bot_turn(session_four, 's4', 'Hỏi B', 's4-b')
+failed_turn = bot_turn('s4', 'Hỏi B', 's4-b')
 next_reply['text'] = DEFAULT_REPLY
-check('A4 (setup) the turn failed', isinstance(failed_turn, str), failed_turn)
 check(
-    'A4 a failed turn hands the history back to the inbox',
-    session_four.get('bot') is None,
-    session_four.get('bot'),
+    'A4 a failed turn sends the customer nothing',
+    failed_turn.get('failed') and not failed_turn.get('text'),
+    failed_turn,
 )
 store('s4', 'customer', 'Hỏi C', mid='s4-c')
-bot_turn(session_four, 's4', 'Hỏi C', 's4-c')
+bot_turn('s4', 'Hỏi C', 's4-c')
 check(
     'A4 the question of the failed turn reaches the next turn',
     any('Hỏi B' in text for text in last_request_texts()),
@@ -300,16 +303,32 @@ check(
 )
 
 # ---- A5. groups keep their RAM history (the group context brings the inbox each turn) ----
-group_session = {'bot': [{'role': 'user', 'content': 'x'}, {'role': 'assistant', 'content': 'y'}]}
-question = chatbot_runtime.sync_private_history(
-    group_session, BOT, turn_meta('g1', 'm', 'group'), 'hỏi nhóm', 30
-)
+chatbot_store.update_bot(bot_id, {'groups': '-100777'})
+
+
+def group_turn(text, mid):
+    meta = dict(turn_meta('-100777', mid, 'group'), mentioned=True, chat_title='Nhóm sỉ')
+    return asyncio.run(live_answer(text, meta))
+
+
+group_turn('Áo len sỉ bao nhiêu?', 'g-1')
+group_turn('Lấy 20 cái', 'g-2')
 check(
-    "A5 a group's RAM history and question are left alone",
-    question == 'hỏi nhóm'
-    and len(group_session['bot']) == 2
-    and chatbot_runtime.HISTORY_MARK not in group_session,
-    group_session,
+    'A5 a group keeps its own RAM history: both turns, each once, question last',
+    joined_texts().count('Áo len sỉ bao nhiêu?') == 1
+    and last_request_texts()[-1].endswith('[An] Lấy 20 cái')
+    and roles_alternate(model_requests[-1]),
+    last_request_texts(),
+)
+restart()
+store('-100777', 'human', 'Sỉ 120k một cái', chat_type='group')
+group_turn('Giao thứ mấy?', 'g-3')
+check(
+    'A5 a group is not rebuilt from the inbox as private history: the prompt carries it instead',
+    len(last_request_texts()) == 1
+    and '120k' not in joined_texts()
+    and '120k' in model_requests[-1][0]['content'],
+    model_requests[-1],
 )
 
 # ---- A6. a bot at full access: what its engine thread missed rides in front of the question ----
@@ -356,22 +375,44 @@ store('f1', 'ai', 'Dạ vâng ạ.')
 question = catch_up('f1-x', 'Hỏi tiếp')
 check('A6 nothing new: the question as it is', question == 'Hỏi tiếp', question)
 # A full turn that sent nothing (it failed) keeps the staff message it was shown.
-store('f1', 'ai', 'Dạ.')
-store('f1', 'human', 'Pin chưa về trạm, nhờ khách liên hệ nhà hàng')
-store('f1', 'customer', 'Sao rồi em?', mid='f1-c')
-question = catch_up('f1-c', 'Sao rồi em?')
-check('the turn hears the staff message', 'Pin chưa về trạm' in question, question)
-store('f1', 'customer', 'Em ơi?', mid='f1-d')  # that turn failed: no reply reached the inbox
-question = catch_up('f1-d', 'Em ơi?')
+full_questions, full_reply = [], {'value': ''}
+
+
+async def full_engine(text, meta, progress, *, channel='', bot=None, **kw):
+    full_questions.append(bot['_request']['question'])
+    return full_reply['value']
+
+
+chatbot_store.update_bot(bot_id, {'muc_quyen': 'full', 'xac_nhan_rui_ro': True})
+check('A6 (setup) the bot has full access', chatbot_store.get_bot(bot_id)['muc_quyen'] == 'full')
+chatbot_runtime._deps['answer'] = full_engine
+store('f2', 'ai', 'Dạ.')
+store('f2', 'human', 'Pin chưa về trạm, nhờ khách liên hệ nhà hàng')
+store('f2', 'customer', 'Sao rồi em?', mid='f2-c')
+full_reply['value'] = 'engine down'
+failed_turn = bot_turn('f2', 'Sao rồi em?', 'f2-c')
+check(
+    'the turn hears the staff message',
+    'Pin chưa về trạm' in full_questions[-1] and failed_turn.get('failed'),
+    (full_questions, failed_turn),
+)
+store('f2', 'customer', 'Em ơi?', mid='f2-d')
+full_reply['value'] = {'text': 'Dạ pin chưa về trạm ạ.', 'files': []}
+bot_turn('f2', 'Em ơi?', 'f2-d')
 check(
     'after a failed turn the staff message is shown again',
-    'Pin chưa về trạm' in question and 'Sao rồi em?' in question,
-    question,
+    'Pin chưa về trạm' in full_questions[-1] and 'Sao rồi em?' in full_questions[-1],
+    full_questions,
 )
-store('f1', 'ai', 'Dạ pin chưa về trạm ạ.')
-store('f1', 'customer', 'Cảm ơn', mid='f1-e')
-question = catch_up('f1-e', 'Cảm ơn')
-check('once a reply went out, nothing is repeated', question == 'Cảm ơn', question)
+store('f2', 'customer', 'Cảm ơn', mid='f2-e')
+bot_turn('f2', 'Cảm ơn', 'f2-e')
+check(
+    'once a reply went out, nothing is repeated',
+    'Pin chưa' not in full_questions[-1]
+    and 'Em ơi?' not in full_questions[-1]
+    and full_questions[-1].endswith('Cảm ơn'),
+    full_questions,
+)
 # The label sits right before the question, after the note, in a group and with nothing new too.
 store('f1', 'ai', 'Dạ không có gì ạ.')
 store('f1', 'human', 'Khách quen, tặng thêm quà')
@@ -570,10 +611,8 @@ chatbot_runtime.wire(
     answer=bot_engine,
     brain_root=lambda b: str(BRAIN),
     read_agent=lambda brain, slug: ({'name': 'Lan', 'role': 'Bán áo'}, 'Trả lời ngắn.'),
-    session_probe=lambda key: ('sid', 0),
-    session_undo=lambda key, keep: None,
 )
-bot_id, error = chatbot_store.create_bot(
+lan_id, error = chatbot_store.create_bot(
     {
         'name': 'Lan',
         'agent_slug': 'lan',
@@ -583,8 +622,8 @@ bot_id, error = chatbot_store.create_bot(
         'xac_nhan_rui_ro': True,
     }
 )
-check('B3 (setup) bot created', bool(bot_id) and not error, error)
-answer = chatbot_runtime._make_answer_fn(bot_id)
+check('B3 (setup) bot created', bool(lan_id) and not error, error)
+answer = chatbot_runtime._make_answer_fn(lan_id)
 
 
 def zalo_turn(chat, number):

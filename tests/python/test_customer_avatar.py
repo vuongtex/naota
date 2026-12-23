@@ -30,7 +30,8 @@ os.environ.pop('NAOTA_AVATAR_HINT', None)
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import borrowed_eyes, chatbot_runtime, conversations, customer_avatar as ca, image_vision, messenger_bot, zalo_oa_bot  # noqa: E401,E402
+import borrowed_eyes, conversations, customer_avatar as ca, image_vision, messenger_bot, zalo_oa_bot# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 

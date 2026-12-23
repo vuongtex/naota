@@ -21,7 +21,7 @@ from urllib.parse import quote, unquote
 import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, result_reader, result_shaping, scout, secret_guard  # noqa: E401
+import bot_figures, config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout, secret_guard  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -397,10 +397,10 @@ def add_order_receipts(route: dict) -> dict:
 
 def add_price_evidence(route: dict) -> dict:
     """Let every tool note the numbers it returned in a bot turn, so a reply quoting a price can be
-    checked against what the bot really read (price_check). Results are left unchanged."""
+    checked against what the bot really read (bot_money). Results are left unchanged."""
     for ent in route.values():
         if callable(ent.get('call')):
-            ent['call'] = price_check.wrap(ent['call'])
+            ent['call'] = bot_figures.wrap(ent['call'])
     return route
 
 

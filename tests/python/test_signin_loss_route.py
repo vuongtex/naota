@@ -30,7 +30,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-signin-l
 
 from fastapi import WebSocketDisconnect  # noqa: E402
 
-import main, routing_book, plan_accounts, signin_loss, team_runner  # noqa: E402
+import _bot_harness, main, routing_book, plan_accounts, signin_loss, team_runner  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
@@ -464,6 +464,8 @@ def _channels(mp):
 
     def answer(question, chat_id, channel, **extra):
         meta = {'chat_id': chat_id}
+        if extra.get('bot'):
+            extra['bot'] = _bot_harness.ready(extra['bot'], question, meta)
         turn = main._tg_answer(question, meta, progress, channel=channel, ghi_kho=False, **extra)
         return asyncio.run(turn)
 

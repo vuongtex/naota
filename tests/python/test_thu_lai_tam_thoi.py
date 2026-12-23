@@ -264,6 +264,7 @@ check('an unmarked error -> no rerun', len(call_log) == 1)
 # ------------------------------------------------------------------
 # 3. All eight brains retry; none is left behind
 # ------------------------------------------------------------------
+import _bot_harness  # noqa: E402
 import main  # noqa: E402
 
 main.openai_oauth.valid_creds = lambda: {'access_token': 'tok', 'account_id': 'acc'}
@@ -381,7 +382,7 @@ def customer_asks():
             kind='api',
             api_key='k',
             api_model='opus',
-            bot=DUTY_BOT,
+            bot=_bot_harness.ready(DUTY_BOT, 'còn chỗ không em', {'chat_id': '1', 'chat_type': 'private'}),
         )
     )
 

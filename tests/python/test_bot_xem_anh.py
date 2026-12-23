@@ -24,7 +24,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 import httpx  # noqa: E402
 
-import chatbot_runtime as cr, image_vision as iv, zalo_personal_channel as zc  # noqa: E401,E402
+import _bot_harness as cr, image_vision as iv, zalo_personal_channel as zc  # noqa: E401,E402
 from channels import zalo_personal as zp  # noqa: E402
 
 
@@ -246,18 +246,59 @@ check(
 )
 
 # 4. Both reply paths add the photo to the turn.
-runtime_code = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
+import chatbot_store  # noqa: E402
+
+requests = []
+
+
+async def fake_engine(text, meta, progress, *, channel='', bot=None, **_options):
+    requests.append(bot['_request'])
+    return {'text': 'Dạ em thấy ảnh rồi ạ', 'files': []}
+
+
+cr.wire(
+    answer=fake_engine,
+    brain_root=lambda b: str(brain_dir),
+    read_agent=lambda b, slug: ({'name': 'Naota An'}, 'Bán áo.'),
+)
+live_id, live_error = chatbot_store.create_bot(
+    {
+        'name': 'Naota An',
+        'agent_slug': 'an',
+        'brain': 'b',
+        'channel': 'zalo',
+        'token': '1:x',
+        'audience': 'all',
+        'xac_nhan_rui_ro': True,
+    }
+)
+check('(setup) bot created', bool(live_id) and not live_error, live_error)
+live_meta = PHOTO_META | {'chat_id': 'K1', 'chat_type': 'private', 'message_id': 'live1'}
+asyncio.run(cr._make_answer_fn(live_id)('áo này còn không', live_meta))
+photo_conversation = {
+    'id': 1,
+    'bot_id': live_id,
+    'channel': 'zalo_personal',
+    'channel_account_id': 'zalo-1',
+    'external_chat_id': 'K2',
+    'chat_type': 'private',
+}
+photo_row = {
+    'sender_type': 'customer',
+    'text': 'áo này còn không',
+    'message_type': 'image',
+    'external_message_id': 'draft1',
+    'metadata': {'image_url': PHOTO_URL},
+}
+drafted = asyncio.run(cr.manual_answer(photo_conversation, [photo_row], draft=True))
 check(
     "the live reply and the inbox 'reply for me' both attach the photos to the turn",
-    "cfg['_anh']" in runtime_code
-    and '= gan_nhan_anh(' not in runtime_code
-    # Each one fetches the photo alongside the document lookup with asyncio.gather, in the inbox
-    # turn as well as the live reply.
-    and runtime_code.count("(prompt_text, cfg['_anh'])") == 2
-    and runtime_code.count('= await asyncio.gather(') >= 2
-    and 'anh_cho_bot(prompt_text, gan_anh_cho(bot_id, meta, text), cfg),' in runtime_code
-    and 'anh_cho_bot(prompt_text, meta, cfg) if customer_said else without_media(),'
-    in runtime_code,
+    len(requests) == 2
+    and all(
+        len(request['images']) == 1 and Path(request['images'][0]).read_bytes() == JPEG_BYTES
+        for request in requests
+    ),
+    ([request['images'] for request in requests], drafted),
 )
 for path in (Path(__file__), SERVER / 'image_vision.py'):
     check(f'no em dash in {path.name}', chr(0x2014) not in path.read_text(encoding='utf-8'))

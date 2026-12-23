@@ -389,7 +389,7 @@ check(
 )
 
 # --- 7. the bot runtime hands the message's chat to the pre-turn search
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 chatbot_runtime._deps['brain_root'] = lambda _b: str(BRAIN)
 STUDIO_BOT = {'id': 'bot_soho', 'brain': 'soho', 'muc_quyen': 'read_docs'}
@@ -411,6 +411,61 @@ check(
     "reply judge lookup in group B never shows A's file",
     'ho-so-lan' not in json.dumps(judge_b, ensure_ascii=False),
     judge_b,
+)
+
+# --- 8. whole live turns: what the AI is handed in each customer's group
+import chatbot_store  # noqa: E402
+
+handed = []
+
+
+async def listening_engine(text, meta, progress, *, channel='', bot=None, **_kw):
+    handed.append(bot['_request']['system'] + '\n' + bot['_request']['question'])
+    return {'text': 'Dạ em xem rồi ạ', 'files': []}
+
+
+chatbot_runtime.wire(
+    answer=listening_engine,
+    brain_root=lambda _b: str(BRAIN),
+    read_agent=lambda brain, slug: ({'name': 'Soho'}, 'Trả lời ngắn.'),
+)
+live_bot, problem = chatbot_store.create_bot(
+    {
+        'name': 'Soho',
+        'agent_slug': 'soho',
+        'brain': 'soho',
+        'muc_quyen': 'read_docs',
+        'audience': 'all',
+        'xac_nhan_rui_ro': True,
+    }
+)
+check('(setup) a live bot reading documents', bool(live_bot) and not problem, problem)
+
+
+def handed_in(chat, kind='group'):
+    """Everything the AI was given for the deposit question asked in one chat."""
+    handed.clear()
+    turn = {'chat_id': chat, 'chat_type': kind, 'mentioned': True, 'user_id': 'u' + chat}
+    wait(chatbot_runtime._make_answer_fn(live_bot)(DEPOSIT_QUESTION, turn))
+    return handed[-1] if handed else ''
+
+
+seen_a, seen_b, seen_none = handed_in(GROUP_A), handed_in(GROUP_B), handed_in('500', 'private')
+check(
+    "live turn in group A: A's deposit, nothing of B",
+    '5 triệu' in seen_a and '8 triệu' not in seen_a and 'ho-so-hoa' not in seen_a,
+    seen_a[-400:],
+)
+check(
+    "live turn in group B: B's deposit, nothing of A",
+    '8 triệu' in seen_b and 'cọc 5 triệu' not in seen_b and 'ho-so-lan' not in seen_b,
+    seen_b[-400:],
+)
+check(
+    'live turn in a chat without a file: no customer file at all',
+    seen_none and '8 triệu' not in seen_none and 'cọc 5 triệu' not in seen_none
+    and 'ho-so' not in seen_none,
+    seen_none[-400:],
 )
 
 print()

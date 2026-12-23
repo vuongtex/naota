@@ -620,7 +620,7 @@
 {"order": 618, "type": "APIRoute", "path": "/chatbots/{bot_id}/update", "name": "chatbots_update", "methods": ["POST"], "trong": 609},
 {"order": 619, "type": "APIRoute", "path": "/chatbots/{bot_id}/enable", "name": "chatbots_enable", "methods": ["POST"], "trong": 609},
 {"order": 620, "type": "APIRoute", "path": "/chatbots/{bot_id}/groups", "name": "chatbots_groups", "methods": ["POST"], "trong": 609},
-{"order": 621, "type": "APIRoute", "path": "/chatbots/{bot_id}/log", "name": "chatbots_log", "methods": ["GET"], "trong": 609},
+{"order": 621, "type": "APIRoute", "path": "/chatbots/{bot_id}/log", "name": "bot_log", "methods": ["GET"], "trong": 609},
 {"order": 622, "type": "APIRoute", "path": "/chatbots/{bot_id}/delete", "name": "chatbots_delete", "methods": ["POST"], "trong": 609},
 {"order": 623, "type": "_IncludedRouter", "path": null, "name": null, "methods": [], "trong": null},
 {"order": 624, "type": "APIRoute", "path": "/channels", "name": "channels_list", "methods": ["GET"], "trong": 623},

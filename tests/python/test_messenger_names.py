@@ -294,7 +294,7 @@ check(
 
 # 4. A message without a name never erases a stored one
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import conversations  # noqa: E402
 
 bot_config = {'id': 'bot_names', 'name': 'Bot', 'channel': 'messenger', 'accounts': []}

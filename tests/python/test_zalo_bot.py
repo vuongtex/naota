@@ -2,7 +2,7 @@
 
     python tests/python/test_zalo_bot.py
 
-No pytest, no network (the HTTP client is a recording stand-in) and no database.
+No pytest, no network (the HTTP client is a recording stand-in); the bot store is a throwaway folder.
 
 Zalo differs from Telegram in four places, and each one changes BEHAVIOUR, not just a method
 name. A transport copied over from Telegram goes wrong exactly there, so this file pins them:
@@ -20,9 +20,12 @@ See zalo-bot-spec.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio, sys, tempfile
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
+os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zalo-bot-')
+
+import _bot_harness as chatbot_runtime
 import chatbot_store, zalo_bot
 from zalo_bot import MAX_TIN, ZaloBot
 import bot_gateway, channels  # noqa: E402
@@ -375,22 +378,71 @@ def store_checks():
 
 
 def supervisor_checks():
-    runtime_source = source_of('chatbot_runtime.py')
     # The channel -> transport table lives in the channel registry; the supervisor only looks up.
     check(
         'the registry provides a transport class for each bot channel',
         channels.module('telegram').Transport is not None
         and channels.module('zalo').Transport is not None,
     )
-    check(
-        'starting a bot looks the class up instead of hard-wiring TelegramBot',
-        'transport = _lop_kenh(channel)' in runtime_source
-        and 'channels.module(kenh)' in runtime_source,
+    built = []
+
+    def recorder(channel):
+        class Recorder:
+            def __init__(self, token, *_args, **_options):
+                built.append((channel, token))
+
+            def start(self):
+                pass
+
+            stop = start
+
+        return Recorder
+
+    chatbot_runtime.wire(
+        answer=None,
+        brain_root=lambda brain: tempfile.gettempdir(),
+        read_agent=lambda brain, slug: ({}, ''),
     )
-    check(
-        'a channel without a class is REFUSED with a reason',
-        'chưa có lớp vận chuyển nào' in runtime_source,
-    )
+    bot_ids = {}
+    for channel in ('telegram', 'zalo'):
+        bot_ids[channel], problem = chatbot_store.create_bot(
+            {
+                'name': channel,
+                'agent_slug': 'lan',
+                'brain': 'b',
+                'channel': channel,
+                'token': '123:' + channel,
+            }
+        )
+        check(f'(setup) a {channel} bot exists', bool(bot_ids[channel]), problem)
+    real_classes = {name: channels.module(name).Transport for name in bot_ids}
+    try:
+        for name in bot_ids:
+            channels.module(name).Transport = recorder(name)
+        started = [chatbot_runtime.start_bot(bot_id) for bot_id in bot_ids.values()]
+        check(
+            "starting a bot builds its own channel's class from the registry",
+            built == [('telegram', '123:telegram'), ('zalo', '123:zalo')]
+            and all(ok for ok, _ in started),
+            (built, started),
+        )
+        chatbot_runtime.stop_all()
+        built.clear()
+        channels.module('zalo').Transport = None
+        ok, reason = chatbot_runtime.start_bot(bot_ids['zalo'])
+        check(
+            'a channel without a class is REFUSED with a reason',
+            ok is False
+            and channels.nhan('zalo') in reason
+            and ('chưa có lớp vận chuyển' in reason or 'no transport' in reason)
+            and built == []
+            and not chatbot_runtime.status(bot_ids['zalo'])['running'],
+            (ok, reason),
+        )
+    finally:
+        chatbot_runtime.stop_all()
+        for name, transport in real_classes.items():
+            channels.module(name).Transport = transport
 
     main_source = main_family_source()
     channel_source = source_of('channels', 'zalo_bot.py')

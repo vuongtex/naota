@@ -9,22 +9,27 @@ What is covered here:
      alone on junk input and cleared on blank; `reply_delay_of` returns the bot's range or 3 to 10,
      and zero for the internal API;
   2. time spent composing is subtracted, so a reply that is already late does not wait at all;
-  3. the live answer function waits exactly once within the range; silent turns, drafts and callers
-     that did not ask for pacing (tests, previews) skip it;
+  3. a live turn waits exactly once within the range; silent turns, drafts, "Try bot" and the
+     owner's draft skip it;
   4. a human who takes the chat over during the pause wins: the reply is dropped and logged;
-  5. wiring: live transports request the pause, the create route and the form carry the field, and
-     both dictionaries have its words.
+  5. wiring: a started bot's connector gets the paced answer, the create route and the form carry
+     the field, and both dictionaries have its words.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import asyncio, contextlib, json, os, sys, tempfile, time  # noqa: E401
+import asyncio, contextlib, json, os, random, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reply-delay-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_log, chatbot_runtime as rt, chatbot_store, conversations  # noqa: E401,E402
+# The other tests run with the wait switched off; here it is the subject, and it is never slept.
+os.environ.pop('NAOTA_NO_REPLY_DELAY', None)
+
+import bot_glue, chatbot_store, conversations  # noqa: E401,E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as rt  # noqa: E402
 
 failed = []
 
@@ -46,6 +51,21 @@ def set_range(bot_id, value):
 
 def always_top(lo, hi):
     return hi
+
+
+def aim(pick):
+    """How a turn picks its target inside the range; None is the real random pick."""
+    bot_glue.engine.parts.uniform = pick
+
+
+composing = {'seconds': 0.0}  # how long the fake engine seems to take
+
+
+def turn_clock():
+    return time.time() + composing['seconds']
+
+
+bot_glue.engine._clock = turn_clock
 
 
 # 1. Normalising and storing the range.
@@ -123,33 +143,7 @@ check(
     range_of({'reply_delay_s': [5, 9]}, 'api') == (0, 0),
 )
 
-# 2. Composing time is part of the wait.
-real_pick = rt._reply_pick
-rt._reply_pick = always_top
-check(
-    'the wait is the target minus what composing took',
-    rt.reply_wait_seconds({'reply_delay_s': [3, 10]}, 'zalo', 4) == 6,
-)
-check(
-    'a reply that took longer than the target goes at once',
-    rt.reply_wait_seconds({}, 'zalo', 12) == 0,
-)
-check('0 to 0 never waits', rt.reply_wait_seconds({'reply_delay_s': [0, 0]}, 'zalo', 0) == 0)
-rt._reply_pick = real_pick
-
-rounded_waits = set()
-for _ in range(200):
-    wait = rt.reply_wait_seconds({'reply_delay_s': [3, 10]}, 'zalo', 0)
-    rounded_waits.add(round(wait))
-    if not 3 <= wait <= 10:
-        break
-check(
-    'the real pick stays inside the range and varies',
-    min(rounded_waits) >= 3 and max(rounded_waits) <= 10 and len(rounded_waits) >= 5,
-    rounded_waits,
-)
-
-# 3-4. Real turns through the live answer function.
+# 2-4. Real turns through the live answer function.
 BRAIN_DIR = Path(tempfile.mkdtemp(prefix='naota-reply-delay-brain-'))
 NORMAL_REPLY = 'Dạ shop còn hàng ạ.'
 engine_reply = {'text': NORMAL_REPLY}
@@ -159,6 +153,7 @@ while_composing = []  # what happens while the engine is still writing
 
 
 async def fake_engine(text, meta, progress, *, channel='', bot=None, **kw):
+    composing['seconds'] += engine_reply.get('takes', 0)
     for act in while_composing:
         act()
     return {'text': engine_reply['text'], 'files': []}
@@ -183,9 +178,8 @@ async def recording_sleep(seconds):
         hook()
 
 
-rt._reply_sleep = recording_sleep
-paced_answer = rt._make_answer_fn(lan_id, reply_delay=True)
-unpaced_answer = rt._make_answer_fn(lan_id)
+bot_glue.engine._sleep = recording_sleep
+paced_answer = rt._make_answer_fn(lan_id)
 TELEGRAM_META = {
     'chat_id': '900',
     'chat_type': 'private',
@@ -217,9 +211,8 @@ def last_skip_reason():
 
 # Pinning the pick to the top keeps this stable: the measured wait is the pick minus composing time,
 # and a slow CI box can spend a second composing, so a low random pick could dip under any floor.
-rt._reply_pick = always_top
+aim(always_top)
 result = send(paced_answer, 'Còn hàng không em?')
-rt._reply_pick = real_pick
 check('live: the reply goes out', field(result, 'text') == NORMAL_REPLY, result)
 check(
     'live: it waited once, the target minus composing',
@@ -227,11 +220,57 @@ check(
     waits_seen,
 )
 
-result = send(unpaced_answer, 'Còn hàng không em?', message_id='m2')
+engine_reply['takes'] = 4
+result = send(paced_answer, 'Còn hàng không em?', message_id='m1b')
 check(
-    'a caller that did not ask (tests, previews) never waits',
-    field(result, 'text') and waits_seen == [],
+    'the wait is the target minus what composing took',
+    len(waits_seen) == 1 and 4 <= waits_seen[0] <= 6,
     waits_seen,
+)
+engine_reply['takes'] = 12
+result = send(paced_answer, 'Còn hàng không em?', message_id='m1c')
+check(
+    'a reply that took longer than the target goes at once',
+    field(result, 'text') == NORMAL_REPLY and waits_seen == [],
+    (result, waits_seen),
+)
+engine_reply['takes'] = 0
+composing['seconds'] = 0.0
+
+aim(None)
+targets = []
+real_uniform = random.uniform
+
+
+def noting_uniform(lo, hi):
+    targets.append(real_uniform(lo, hi))
+    return targets[-1]
+
+
+random.uniform = noting_uniform
+for number in range(40):
+    send(paced_answer, 'Còn hàng không em?', message_id=f'r{number}')
+random.uniform = real_uniform
+check(
+    'the real pick stays inside the range and varies',
+    len(targets) == 40
+    and min(targets) >= 3
+    and max(targets) <= 10
+    and len({round(target) for target in targets}) >= 4,
+    targets,
+)
+aim(always_top)
+
+waits_seen.clear()
+trial = asyncio.run(rt.try_message(lan_id, 'Còn hàng không em?'))
+check('"Try bot" never waits', field(trial, 'text') and waits_seen == [], (trial, waits_seen))
+os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
+result = send(paced_answer, 'Còn hàng không em?', message_id='m2')
+os.environ.pop('NAOTA_NO_REPLY_DELAY')
+check(
+    "the test suite's switch skips the wait",
+    field(result, 'text') and waits_seen == [],
+    (result, waits_seen),
 )
 
 set_range(lan_id, '0-0')
@@ -319,40 +358,76 @@ check(
 check('...and the bot log says why', last_skip_reason() == 'taken_over_while_waiting')
 
 GROUP_META = dict(
-    ZALO_META, chat_id='g-902', user_id='u-77', chat_type='group', chat_title='Nhóm khách sỉ'
+    ZALO_META,
+    chat_id='902902',
+    user_id='u-77',
+    chat_type='group',
+    chat_title='Nhóm khách sỉ',
+    mentioned=True,
 )
-zc._TAY.__setitem__(('zc-test', 'g-902'), time.time())
+chatbot_store.update_bot(lan_id, {'groups': '902902'})
+during_wait.append(lambda: zc._TAY.__setitem__(('zc-test', '902902'), time.time()))
+result = send(paced_answer, 'Lan ơi giá sỉ sao em?', **GROUP_META)
+during_wait.clear()
 check(
     'personal Zalo group: the owner talking in the group does not silence the bot',
-    not rt._person_took_over(
-        chatbot_store.get_bot(lan_id), GROUP_META, 'zalo_personal', 'zc-test', 'g-902', since=1.0
-    ),
+    field(result, 'text') == NORMAL_REPLY and len(waits_seen) == 1,
+    (result, waits_seen),
 )
-zc._TAY.__setitem__(('zc-test', '901'), 5.0)
+zc._TAY[('zc-test', '901')] = time.time() - 3600
+result = send(paced_answer, 'Còn size S không em?', **dict(ZALO_META, message_id='z2'))
 check(
     'personal Zalo: a hand reply from before the turn began does not count',
-    not rt._person_took_over(
-        chatbot_store.get_bot(lan_id), ZALO_META, 'zalo_personal', 'zc-test', '901', since=10.0
-    ),
+    field(result, 'text') == NORMAL_REPLY,
+    result,
+)
+
+# A customer who writes again during the wait gets ONE answer, from the turn that has both messages.
+zc._SEQ[('zc-test', '901')] = 1
+during_wait.append(lambda: zc._SEQ.__setitem__(('zc-test', '901'), 2))
+result = send(paced_answer, 'Còn size XL không em?', **dict(ZALO_META, message_id='z3', seq_cuoi=1))
+during_wait.clear()
+check(
+    'a customer writing again during the wait gets one answer: this one is dropped and handed on',
+    field(result, 'khach_nhan_them') is True and not field(result, 'text') and len(waits_seen) == 1,
+    (result, waits_seen),
 )
 
 # 5. Wiring in the server, the form and the dictionaries.
-runtime_code = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
 main_code = main_family_source()
-check(
-    'the live transports ask for the wait',
-    '_make_answer_fn(bot_id, reply_delay=True)' in runtime_code,
+import channel_accounts, channels  # noqa: E401,E402
+
+connected = []
+
+
+class RecordingLink:
+    """Stands for the Telegram connector: keeps what the runner hands it."""
+
+    def __init__(self, token, allowed, answer_fn, command_fn=None, **options):
+        self.answer_fn, self.last_error = answer_fn, ''
+        connected.append(self)
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+account, account_error = channel_accounts.create_account(
+    {'channel': 'telegram', 'token': '123:fake', 'label': 'Shop'}
 )
+chatbot_store.update_bot(lan_id, {'account_ids': account})
+telegram = channels.module('telegram')
+real_link, telegram.Transport = telegram.Transport, RecordingLink
+rt.start_bot(lan_id)
+result = send(connected[0].answer_fn, 'Còn hàng không em?', message_id='m9') if connected else {}
+rt.stop_bot(lan_id)
+telegram.Transport = real_link
 check(
-    "only the test suite's flag skips the real wait (other tests drive live bots)",
-    "_reply_sleep = asyncio.sleep if os.environ.get('NAOTA_NO_REPLY_DELAY') != '1' else _no_reply_sleep"
-    in runtime_code
-    and '"NAOTA_NO_REPLY_DELAY"' not in main_code,
-)
-check(
-    'the wait sits before the stale-turn check (a customer writing again gets one answer)',
-    runtime_code.index('await _pace_reply(')
-    < runtime_code.index('if not failure and reply and _luot_cu(meta):'),
+    "a started bot's connector gets the answer that waits",
+    field(result, 'text') == NORMAL_REPLY and len(waits_seen) == 1,
+    (account_error, result, waits_seen),
 )
 check(
     'create route takes the field',

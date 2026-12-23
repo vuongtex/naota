@@ -6,8 +6,8 @@ Chủ cần bảo bot trả lời ngay trong hòm thư khi cuộc chat đang ở
 tay, chạy Agent thật của bot bên ngoài vòng poller, nên các chỗ DỄ HỎNG được canh như sau:
   1. gửi: bot đáp đúng tin cuối của khách, gửi qua kênh với đúng kiểu nhóm, Hộp thư ghi là lời của
      BOT, cuộc chat VẪN ở Tự động, tin khách KHÔNG bị ghi lần hai.
-  2. nháp: không gửi, không ghi Hộp thư, chạy với ghi_kho=False, luôn dọn dấu vết phiên (kể cả
-     khi engine ném lỗi).
+  2. nháp: không gửi, không ghi Hộp thư, chạy với ghi_kho=False trên bản sao chỗ nhớ của cuộc
+     chat, nên chỗ nhớ thật không đổi (kể cả khi engine ném lỗi).
   3. chỉ gửi khi đúng chế độ: người thật đang tiếp quản, bot tắt, tin cuối không phải của khách,
      hay đang có lượt khác thì từ chối và nêu mã lý do.
   4. lỗi không bị nuốt: Agent chọn im, engine hỏng, gửi hỏng (trả lại chữ đã soạn để chủ gửi tay),
@@ -17,7 +17,7 @@ tay, chạy Agent thật của bot bên ngoài vòng poller, nên các chỗ D�
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, tempfile, time
+import asyncio, copy, os, sys, tempfile, time
 
 STATE_DIR = tempfile.mkdtemp(prefix='naota-httlg-')
 os.environ['NAOTA_STATE_DIR'] = STATE_DIR
@@ -37,7 +37,8 @@ def _utf8_stdout():
 
 _utf8_stdout()
 
-import channels, chatbot_reply_policy_store as rps, chatbot_runtime, chatbot_store, conversations, routes.conversations as cr  # noqa: E402
+import channels, chatbot_reply_policy_store as rps, chatbot_store, conversations, routes.conversations as cr  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 
@@ -54,22 +55,24 @@ def expect(label, passed, shown=''):
 # Doubles for the engine, the channel sender and the session hooks. Each list records calls.
 engine_calls = []  # (text, meta, kwargs) per engine run
 sent = []  # one dict per message pushed to a channel
-probes = []  # session keys the draft path read
-undos = []  # (session key, length kept) per draft cleanup
+live = {}  # session key -> the live memory of that chat
 echoes = []  # (account, thread, text) remembered as our own Zalo echo
-behaviour = {'engine': 'ok', 'gui': 'ok'}
 bot_running = {'on': True}
 AGENT_TEXT = 'Dạ gói tháng bên em là 490.000đ ạ'
+behaviour = {'engine': 'ok', 'gui': 'ok', 'says': AGENT_TEXT}
 
 
 async def fake_answer(text, meta=None, progress=None, **kw):
     engine_calls.append((text, dict(meta or {}), dict(kw)))
+    memory = kw['bot']['_session']
+    memory['cli'] = 'thread of this turn'  # what a real engine does with the memory it was given
+    memory.setdefault('bot', []).append({'role': 'user', 'content': text})
     mode = behaviour['engine']
     if mode == 'boom':
         raise RuntimeError('engine ném lỗi')
     if mode == 'str':
         return 'Lượt hỏng: hết hạn mức'
-    reply = '[IM_LANG]' if mode == 'silent' else AGENT_TEXT
+    reply = '[IM_LANG]' if mode == 'silent' else behaviour['says']
     return {'text': reply, 'files': []}
 
 
@@ -82,9 +85,22 @@ async def fake_send(kenh, tk, chat_id, text, chat_type='private', **extra):
     return True, ''
 
 
-def fake_probe(key):
-    probes.append(key)
-    return 'sid-nhap', 5
+def live_session(key):
+    if key not in live:
+        old_talk = [{'role': 'user', 'content': 'câu cũ'}, {'role': 'assistant', 'content': 'đáp cũ'}]
+        live[key] = {'sid': 'sid-nhap', 'cli': 'live thread', 'sent': set(), 'bot': old_talk}
+    return live[key]
+
+
+def memory_of(chat):
+    return live_session(f'bot:{bot_id}:{chat}')
+
+
+def engine_reads(call):
+    """Everything the AI reads in one call: the prompt, the past turns, this turn's question."""
+    request = call[2]['bot']['_request']
+    past = [str(m.get('content') or '') for m in request['history']]
+    return '\n'.join([request['system'], *past, request['question']])
 
 
 channels.gui = fake_send
@@ -95,8 +111,7 @@ chatbot_runtime.wire(
     answer=fake_answer,
     brain_root=lambda b: STATE_DIR,
     read_agent=lambda b, s: ({}, ''),
-    session_probe=fake_probe,
-    session_undo=lambda key, keep: undos.append((key, keep)),
+    session=live_session,
 )
 cr._DEPS.bot_status = lambda bid: {'running': bot_running['on']}
 
@@ -133,9 +148,9 @@ def count_by(conversation_id, sender):
 
 def fresh_round():
     """Forget every recorded call and put all doubles back to their happy path."""
-    for log in (engine_calls, sent, probes, undos, echoes):
+    for log in (engine_calls, sent, echoes):
         log.clear()
-    behaviour.update(engine='ok', gui='ok')
+    behaviour.update(engine='ok', gui='ok', says=AGENT_TEXT)
     bot_running['on'] = True
     chatbot_runtime._MANUAL_BUSY.clear()
 
@@ -219,7 +234,6 @@ expect(
     'cuộc chat VẪN ở Tự động (khác gửi tay là tiếp quản)',
     conversations.chi_tiet(group_chat)['mode'] == 'ai',
 )
-expect('và bản nháp không hề bị gọi', probes == [] and undos == [])
 
 fresh_round()
 private_chat = add_message(
@@ -232,9 +246,47 @@ expect(
     sent,
 )
 
+# What the bot said on the owner's request is part of the chat: the customer's next message is
+# answered by an AI that knows it, whatever the access level and also in a group.
+for level in ('suggest', 'full'):
+    for kind in ('private', 'group'):
+        fresh_round()
+        talking_bot, _ = chatbot_store.create_bot(
+            {
+                'name': 'Nhi Mai',
+                'agent_slug': 'a',
+                'brain': 'brain',
+                'muc_quyen': level,
+                'xac_nhan_rui_ro': True,
+                'audience': 'all',
+            }
+        )
+        chat = f'next-{level}-{kind}'
+        meta = {
+            'chat_id': chat,
+            'chat_type': kind,
+            'account_id': 'zp1',
+            '_kenh': 'zalo_personal',
+            'user_name': 'Lan',
+            'mentioned': True,
+        }
+        live_answer = chatbot_runtime._make_answer_fn(talking_bot)
+        behaviour['says'] = 'Dạ em chào chị ạ'
+        asyncio.run(live_answer('Chào em', {**meta, 'message_id': 'n0'}))
+        behaviour['says'] = AGENT_TEXT
+        ai_reply(add_message(chat, 'customer', 'Gói tháng giá sao em', kind=kind, bot=talking_bot, ext='n1'))
+        engine_calls.clear()
+        asyncio.run(live_answer('Thế gói năm thì sao', {**meta, 'message_id': 'n2'}))
+        expect(
+            f'the next turn knows what the bot was asked to send ({level}, {kind})',
+            len(engine_calls) == 1 and AGENT_TEXT in engine_reads(engine_calls[0]),
+            engine_reads(engine_calls[0])[-600:] if engine_calls else 'engine not called',
+        )
+
 # 2. Drafts.
 fresh_round()
 draft_chat = add_message('g2', 'customer', 'ai biết đặt lịch không', age=20)
+memory_before = copy.deepcopy(memory_of('g2'))
 response = ai_reply(draft_chat, 'draft')
 body = response.json()
 expect(
@@ -257,11 +309,19 @@ expect(
     draft_kwargs.get('ghi_kho') is False and draft_kwargs.get('phien_kho') == 'sid-nhap',
     draft_kwargs,
 )
-draft_session = f'bot:{bot_id}:g2'
+draft_memory = engine_calls[0][2]['bot']['_session']
 expect(
-    'nháp dọn dấu vết phiên về đúng độ dài lịch sử trước đó',
-    undos == [(draft_session, 5)],
-    undos,
+    'nháp đọc được mạch chat cũ nhưng không cầm luồng engine đang chạy của khách',
+    draft_memory is not memory_of('g2')
+    and draft_memory['bot'][0]['content'] == 'câu cũ'
+    and engine_calls[0][2]['bot']['_request']['memory'] is draft_memory
+    and draft_memory['key'].endswith(':draft'),
+    draft_memory,
+)
+expect(
+    'nháp không để lại dấu vết nào trong chỗ nhớ thật',
+    memory_of('g2') == memory_before,
+    memory_of('g2'),
 )
 
 fresh_round()
@@ -269,8 +329,9 @@ behaviour['engine'] = 'boom'
 response = ai_reply(draft_chat, 'draft')
 expect('nháp mà engine ném lỗi: 502 có mã engine', refusal(response, 502, 'engine'), response.text)
 expect(
-    'và VẪN dọn dấu vết phiên, VẪN nhả khoá đang soạn',
-    undos == [(draft_session, 5)] and not chatbot_runtime._MANUAL_BUSY,
+    'và chỗ nhớ thật VẪN nguyên, VẪN nhả khoá đang soạn',
+    memory_of('g2') == memory_before and not chatbot_runtime._MANUAL_BUSY,
+    memory_of('g2'),
 )
 
 # 3. Sending is only allowed in the right state.
@@ -467,6 +528,7 @@ def comment_event(message_id, sender, text, chat='cmt:900_1', name='Lan Anh'):
 comment_thread = comment_event('900_1', 'customer', 'Naota')
 comment_event('900_2', 'ai', 'Em cảm ơn bác, em gửi thông tin qua Messenger ạ')
 comment_event('900_3', 'customer', 'Còn chỗ không?', name='Lan')
+comment_memory = copy.deepcopy(memory_of('cmt:900_1'))
 response = ai_reply(comment_thread, 'draft', private_to='900_1', instruction='gửi link khoá học')
 body = response.json()
 expect(
@@ -489,13 +551,13 @@ expect(
 expect(
     "private: the Agent answers the comment being messaged, not someone else's newer comment",
     len(engine_calls) == 1
-    and '\nNaota' in engine_calls[0][0]
-    and 'Còn chỗ' not in engine_calls[0][0]
+    and '\nNaota' in engine_calls[0][2]['bot']['_request']['question']
+    and 'Còn chỗ' not in engine_reads(engine_calls[0])
     and engine_calls[0][1]['message_id'] == '900_1'
     and engine_calls[0][1]['user_name'] == 'Lan Anh',
     engine_calls,
 )
-private_prompt = engine_calls[0][0]
+private_prompt = engine_reads(engine_calls[0])
 expect(
     'private: the Agent is told it writes a private Messenger message to that person, with the '
     "owner's order",
@@ -511,9 +573,9 @@ expect(
     private_prompt,
 )
 expect(
-    'private: runs as a draft (no session write, trace undone)',
-    engine_calls[0][2].get('ghi_kho') is False and len(undos) == 1,
-    (engine_calls[0][2], undos),
+    'private: runs as a draft (no session write, the live memory untouched)',
+    engine_calls[0][2].get('ghi_kho') is False and memory_of('cmt:900_1') == comment_memory,
+    memory_of('cmt:900_1'),
 )
 
 fresh_round()

@@ -34,7 +34,7 @@ import brain_ident
 import channel_accounts
 import channels
 import chatbot_cuoc_chat
-import chatbot_log
+import bot_glue
 import chatbot_runtime
 import chatbot_store
 import config as cfgmod
@@ -50,6 +50,7 @@ import wechat_bot
 import whatsapp_bot
 import zalo_oa_bot
 import zalo_oa_oauth
+from routes import bot_log
 from routes import channels as channel_routes
 
 
@@ -225,7 +226,7 @@ def _bots_of(account_id: str) -> list:
 def _restart_enabled_bots(account_id: str) -> None:
     for bot in chatbot_store.bots_using_account(account_id):
         if bot.get('enabled'):
-            chatbot_runtime.start_bot(bot['id'])
+            bot_glue.runner.start(bot['id'])
 
 
 def _account_of(account_id: str, channel: str):
@@ -1384,7 +1385,7 @@ def _bot_card(record: dict) -> dict:
     """One bot record plus the live state its card on the Chatbot page shows."""
     card = dict(record)
     bot_id = card['id']
-    card['status'] = chatbot_runtime.status(bot_id)
+    card['status'] = bot_glue.runner.status(bot_id)
     agent = card.get('agent') or {}
     agent_brain = agent.get('brain') or 'brain'
     agent_meta, _ = _DEPS.read_md(_DEPS.agents_dir(agent_brain) / f"{agent.get('slug')}.md")
@@ -1395,11 +1396,11 @@ def _bot_card(record: dict) -> dict:
     # proves a model change on the agent reached the bot.
     card['agent_model'] = _DEPS.agent_model(agent_brain, agent.get('slug') or '').get('model') or ''
     # A live poller can still fail every turn (a broken model), so the latest turn error shows...
-    card['loi_luot'] = chatbot_log.loi_gan_nhat(bot_id)
+    card['loi_luot'] = bot_glue.ledger.last_error(bot_id)
     # ...and, apart from it, a turn that ran below the configured level: the cures differ.
-    card['canh_bao_luot'] = chatbot_log.canh_bao_gan_nhat(bot_id)
+    card['canh_bao_luot'] = bot_glue.ledger.last_warning(bot_id)
     # Groups that called the bot without the owner's approval, which explains its silence there.
-    card['nhom_cho'] = chatbot_runtime.nhom_cho(bot_id)
+    card['nhom_cho'] = bot_glue.gate.waiting.rows(bot_id)
     # Inbox counters (total, today, unread); a broken store leaves them empty.
     try:
         card['hoi_thoai'] = conversations.thong_ke(bot_id=bot_id)
@@ -1549,7 +1550,7 @@ async def chatbots_chats(account_ids: str = '', bot_id: str = '', q: str = '', l
         accounts = [found for found in map(channel_accounts.get_account, form_accounts) if found]
     else:
         accounts = list(saved.get('accounts') or [])
-    waiting = chatbot_runtime.nhom_cho(bot_id) if bot else []
+    waiting = bot_glue.gate.waiting.rows(bot_id) if bot else []
     to_name = _csv_ids(ticked)
     listed = list(saved.get('groups') or []) + list(saved.get('people') or [])
     to_name += [str(chat) for chat in listed]
@@ -1590,7 +1591,7 @@ def _no_such_bot():
 def _chatbots_set_listed(bot_id: str, key: str, chat_id: str, chat_ids: str, on: str):
     """Shared body of `/chatbots/{bot_id}/groups` and `/people`: allow or remove one chat (`chat_id`)
     or a batch (`chat_ids`, a JSON list ticked from the card's waiting list) in one write. Each id
-    then leaves the approval queue. The poller is not restarted: `_answer` reloads the bot record on
+    then leaves the approval queue. The poller is not restarted: a turn reloads the bot record on
     every turn."""
     if not chatbot_store.get_bot(bot_id):
         return _no_such_bot()
@@ -1603,7 +1604,7 @@ def _chatbots_set_listed(bot_id: str, key: str, chat_id: str, chat_ids: str, on:
     # Allowed or ignored, the owner has decided and the chat leaves the queue; an ignored chat comes
     # back by itself the next time someone calls the bot there.
     for chat in ids:
-        chatbot_runtime.bo_nhom_cho(bot_id, chat)
+        bot_glue.gate.waiting.remove(bot_id, chat)
     return {'ok': True, key: (chatbot_store.get_bot(bot_id) or {}).get(key) or [], 'done': len(ids)}
 
 
@@ -1710,8 +1711,8 @@ async def chatbots_update(bot_id: str, request: Request):
         status = 404 if problem == chatbot_store.LOI_KHONG_CO_BOT else 400
         return JSONResponse({'ok': False, 'error': problem}, status_code=status)
     # A running bot always restarts: guessing which fields need it risks running on old settings.
-    if bot_id in chatbot_runtime._RUNNING:
-        chatbot_runtime.start_bot(bot_id)
+    if bot_glue.runner.status(bot_id)['state'] != 'off':
+        bot_glue.runner.start(bot_id)
     if 'reply_policy' in form:
         _queue_reply_profile(bot_id)
     return {'ok': True}
@@ -1724,14 +1725,14 @@ async def chatbots_enable(bot_id: str, on: str = Form('1')):
     if not switched:
         return _refuse(problem)
     if wanted:
-        running, problem = chatbot_runtime.start_bot(bot_id)
+        running, problem = bot_glue.runner.start(bot_id)
         if not running:
             # A start that failed must not leave the stored switch on.
             chatbot_store.set_enabled(bot_id, False)
             return _refuse(problem)
     else:
-        chatbot_runtime.stop_bot(bot_id)
-    return {'ok': True, 'status': chatbot_runtime.status(bot_id)}
+        bot_glue.runner.stop(bot_id)
+    return {'ok': True, 'status': bot_glue.runner.status(bot_id)}
 
 
 @chatbots_router.post('/chatbots/{bot_id}/groups')
@@ -1743,28 +1744,19 @@ async def chatbots_groups(bot_id: str, chat_id: str = Form(''), chat_ids: str = 
     return _chatbots_set_listed(bot_id, 'groups', chat_id, chat_ids, on)
 
 
-@chatbots_router.get('/chatbots/{bot_id}/log')
-async def chatbots_log(bot_id: str, limit: int = 50):
-    """Customer conversation log plus the questions the bot could not answer, in one call since they
-    are always viewed together and come from the same file."""
-    if not chatbot_store.get_bot(bot_id):
-        return _no_such_bot()
-    return {
-        'ok': True,
-        'turns': chatbot_log.doc(bot_id, limit),
-        'gaps': chatbot_log.lo_hong(bot_id),
-        'tom_tat': chatbot_log.tom_tat(bot_id),
-    }
+chatbots_log = bot_log.attach(
+    chatbots_router, bot_glue.ledger, lambda bot_id: bool(chatbot_store.get_bot(bot_id)), localefmt.chu,
+    lambda body, status: JSONResponse(body, status_code=status))
 
 
 @chatbots_router.post('/chatbots/{bot_id}/delete')
 async def chatbots_delete(bot_id: str):
     """Delete the bot record only; its brain and agent stay (see chatbot_store.delete_bot)."""
-    chatbot_runtime.quen_bot(bot_id)  # stops it and drops its in-memory queues and counters
+    bot_glue.runner.forget(bot_id)  # stops it and drops its in-memory queues and counters
     deleted, problem = chatbot_store.delete_bot(bot_id)
     if not deleted:
         return _refuse(problem, 404)
-    chatbot_log.xoa(bot_id)  # the log of a bot that no longer exists has no reader
+    bot_glue.ledger.drop(bot_id)  # the log of a bot that no longer exists has no reader
     return {'ok': True}
 
 

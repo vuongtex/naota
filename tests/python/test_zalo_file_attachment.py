@@ -353,7 +353,7 @@ class DownloadTests(unittest.IsolatedAsyncioTestCase):
         answer.assert_awaited_once()
 
     async def test_real_precheck_refuses_audience_and_group(self):
-        import chatbot_runtime
+        import _bot_harness as chatbot_runtime
         import chatbot_store
 
         cases = [

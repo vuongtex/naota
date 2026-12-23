@@ -1,20 +1,16 @@
-"""Price check before a bot reply goes out (radar weapon 4, part A).
+"""Price check before a bot reply goes out, from the tool that gave a number to the held reply.
 
     python tests/run.py price_check      (no network, no model)
 
-Guarded here:
-  1. `reply_amounts`: money written the Vietnamese way is read (450.000đ, 450k, 1tr2, 1,5 triệu,
-     "giá 450.000"); phone numbers, sizes, quantities, weights and dollars are not prices.
-  2. `unseen`: an amount found in the sources passes, so do whole multiples and a multiple plus
-     shipping; a price sheet in thousands ("450") covers 450k; a made up price is caught.
-  3. `wrap` / `take`: numbers a tool returned are kept only inside a bot turn, for that bot and
-     chat, the result is untouched, and taking them forgets them.
-  4. `unseen_prices` in the bot turn: nothing happens with the switch off or the machine switch
-     off; with it on, the bot prompt, the customer's message, the chat history and tool numbers
-     all count as seen; a failing check never holds a reply.
-  5. Wiring: the hub wraps every tool, the turn keeps a held reply as a draft and rings the bell,
-     the switch is off on a new bot, kept on create and edit, sent by the Chatbot form, worded in
-     both languages.
+How amounts are read and compared is in test_bot_money.py. Guarded here:
+  1. the tool hub: numbers a tool returned are kept only inside a bot turn, for that bot and chat;
+     the result is untouched, taking them forgets them, a failing tool fails as before;
+  2. a live turn: nothing happens with the bot's switch off or the machine switch off; with it on,
+     a made up price goes to nobody, becomes the owner's draft and rings the bell, while the bot
+     prompt, the customer's message, the chat history and tool numbers all count as seen; a failing
+     check never holds a reply;
+  3. the switch: off on a new bot, kept on create and edit, accepted by the route, sent by the
+     Chatbot form, worded in both languages.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
@@ -30,8 +26,13 @@ try:
 except Exception:
     pass
 
-import price_check  # noqa: E402
+import bot_money  # noqa: E402
+import chatbot_store  # noqa: E402
+import conversations  # noqa: E402
+import mcp_hub  # noqa: E402
 import turn_context  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+from bot_figures import FIGURES  # noqa: E402
 
 fails = []
 
@@ -46,56 +47,8 @@ def check(name, cond, more=''):
         fails.append(name)
 
 
-def values(text):
-    return [v for v, _ in price_check.reply_amounts(text)]
-
-
 # ============================================================
-# 1. What counts as a price in a reply
-# ============================================================
-check('450.000đ', values('Dạ mẫu này giá 450.000đ ạ') == [450000], values('450.000đ'))
-check('450k and 30k', values('Áo 450k, ship 30k') == [450000, 30000])
-check('1tr2', values('Bộ này 1tr2 nha chị') == [1200000])
-check('2tr5 and 1,5 triệu', values('Tổng 1,5 triệu, combo 2tr5') == [1500000, 2500000])
-check('the sign ₫', values('Giá 99.000₫') == [99000])
-check('VND and đồng', values('Còn 1.250.000 VND, hoặc 300 nghìn đồng') == [1250000, 300000])
-check('a grouped number after a price word', values('giá 450.000 ạ') == [450000])
-check('a bare grouped number elsewhere is not a price', values('Mã đơn 450.000 đã tạo') == [])
-check('a phone number is not a price', values('Chị gọi 0912345678 nhé') == [])
-check('a phone number with a stray d is not a price', values('SĐT 0912345678d') == [])
-check('a size and a count are not prices', values('Size 39 còn 2 cái') == [])
-check('kilograms are not thousands', values('2 kg cam') == [])
-check('dollars are left out', values('Giá $12 nha') == [])
-check('under 1.000 is not a price', values('Tặng 500đ') == [])
-check(
-    'the words come back as written',
-    price_check.reply_amounts('Giá 1,5 triệu')[0][1] == '1,5 triệu',
-)
-
-# ============================================================
-# 2. Seen or unseen
-# ============================================================
-sheet = ['Áo thun trắng: 450.000đ', 'Phí ship nội thành 30.000đ']
-check('a listed price passes', price_check.unseen('Dạ áo này 450k ạ', sheet) == [])
-check('two items pass', price_check.unseen('Hai áo là 900k ạ', sheet) == [])
-check('two items plus shipping pass', price_check.unseen('Tổng 930.000đ gồm ship ạ', sheet) == [])
-made_up = price_check.unseen('Dạ áo này 350k ạ', sheet)
-check('a made up price is caught', [v for v, _ in made_up] == [350000], made_up)
-check(
-    'a sheet in thousands covers 450k',
-    price_check.unseen('Dạ 450k ạ', ['| Áo thun | 450 |']) == [],
-)
-check('numbers from tools count', price_check.unseen('Dạ 1tr2 ạ', [], {1200000}) == [])
-check('a reply without a price is never held', price_check.unseen('Dạ còn hàng ạ', []) == [])
-check(
-    'only the unseen amount is named',
-    [v for v, _ in price_check.unseen('Áo 450k, quần 275k', sheet)] == [275000],
-)
-note = price_check.owner_note(made_up, 'Lan')
-check('the bell names the amount and the customer', '350k' in note and 'Lan' in note, note)
-
-# ============================================================
-# 3. Tool numbers of a bot turn
+# 1. Tool numbers of a bot turn, through the hub
 # ============================================================
 
 
@@ -103,108 +56,162 @@ async def pos_tool(args):
     return {'items': [{'name': 'Giày', 'price': 1250000}, {'name': 'Dép', 'price': '199.000'}]}
 
 
-wrapped = price_check.wrap(pos_tool)
-plain = asyncio.run(wrapped({}))
-check('outside a bot turn nothing is kept', price_check.take('b1', 'c1', 0) == set())
-check('the result is untouched', plain == asyncio.run(pos_tool({})))
-tok = turn_context.bind({'bot_id': 'b1', 'chat_id': 'c1', 'kenh': 'telegram'})
-try:
-    asyncio.run(wrapped({}))
-finally:
-    turn_context.reset(tok)
-check('another chat gets nothing', price_check.take('b1', 'c2', 0) == set())
-got = price_check.take('b1', 'c1', 0)
-check('the bot turn gets the tool numbers', {1250000, 199000} <= got, got)
-check('taking forgets them', price_check.take('b1', 'c1', 0) == set())
-
-
 async def broken_tool(args):
     raise RuntimeError('pos down')
 
 
+def amounts(bot_id, chat_id):
+    return {value for figures in FIGURES.take((bot_id, chat_id), 0) for value in figures.sure}
+
+
+def in_bot_turn(call, bot_id, chat_id):
+    token = turn_context.bind({'bot_id': bot_id, 'chat_id': chat_id, 'kenh': 'telegram'})
+    try:
+        return asyncio.run(call({}))
+    finally:
+        turn_context.reset(token)
+
+
+route = mcp_hub.add_price_evidence({'pos__items': {'call': pos_tool}, 'pos__down': {'call': broken_tool}})
+wrapped = route['pos__items']['call']
+plain = asyncio.run(wrapped({}))
+check('outside a bot turn nothing is kept', amounts('b1', 'c1') == set())
+check('the result is untouched', plain == asyncio.run(pos_tool({})), plain)
+in_bot_turn(wrapped, 'b1', 'c1')
+check('another chat gets nothing', amounts('b1', 'c2') == set())
+got = amounts('b1', 'c1')
+check('the bot turn gets the tool numbers', {1250000, 199000} <= got, got)
+check('taking forgets them', amounts('b1', 'c1') == set())
 try:
-    asyncio.run(price_check.wrap(broken_tool)({}))
+    asyncio.run(route['pos__down']['call']({}))
     raised = False
 except RuntimeError:
     raised = True
 check('a failing tool still fails as before', raised)
 
 # ============================================================
-# 4. The check inside a bot turn
+# 2. The check inside a live turn
 # ============================================================
-import chatbot_runtime  # noqa: E402
-import conversations  # noqa: E402
+BRAIN = tempfile.mkdtemp(prefix='naota-price-brain-')
+bell = []
+engine_plan = {'reply': '', 'tool': False}
 
-history = {7: [{'text': 'Quần jean bên em 320k ạ', 'sender_type': 'ai'}]}
-real_prompt, real_msgs = chatbot_runtime.build_bot_prompt, conversations.tin_nhan
-chatbot_runtime.build_bot_prompt = lambda cfg: 'Bảng giá: Áo thun 450.000đ. Ship 30k.'
-conversations.tin_nhan = lambda cid, n=50, **kw: history.get(cid, [])
-try:
-    on = {'id': 'b1', 'price_check': True}
-    check(
-        'switch off: never held',
-        chatbot_runtime.unseen_prices({'id': 'b1'}, {}, 'giá?', 'Dạ 350k ạ', set(), 7) == [],
-    )
-    check(
-        'switch on: a made up price is held',
-        bool(chatbot_runtime.unseen_prices(on, {}, 'giá?', 'Dạ 375k ạ', set(), 7)),
-    )
-    check(
-        'the bot prompt counts',
-        chatbot_runtime.unseen_prices(on, {}, 'giá?', 'Dạ áo 450k ạ', set(), 7) == [],
-    )
-    check(
-        'the chat history counts',
-        chatbot_runtime.unseen_prices(on, {}, 'lấy 2 quần', 'Dạ 2 quần 640k ạ', set(), 7) == [],
-    )
-    check(
-        "the customer's own message counts",
-        chatbot_runtime.unseen_prices(
-            on, {}, 'em ck 500k rồi nhé', 'Dạ em nhận 500k ạ', set(), None
-        )
-        == [],
-    )
-    check(
-        'tool numbers count',
-        chatbot_runtime.unseen_prices(on, {}, 'giá?', 'Dạ 1.250.000đ ạ', {1250000}, None) == [],
-    )
-    os.environ['NAOTA_PRICE_CHECK'] = '0'
-    check(
-        'the machine switch turns it off',
-        chatbot_runtime.unseen_prices(on, {}, 'giá?', 'Dạ 375k ạ', set(), 7) == [],
-    )
-    os.environ.pop('NAOTA_PRICE_CHECK')
 
-    def broken(cfg):
-        raise ValueError('agent file unreadable')
+async def fake_engine(text, meta, progress, *, channel='', bot=None, **kw):
+    if engine_plan['tool']:
+        token = turn_context.bind({'bot_id': bot['id'], 'chat_id': meta['chat_id'], 'kenh': channel})
+        try:
+            await wrapped({})
+        finally:
+            turn_context.reset(token)
+    return {'text': engine_plan['reply'], 'files': []}
 
-    chatbot_runtime.build_bot_prompt = broken
-    check(
-        'a failing check never holds a reply',
-        chatbot_runtime.unseen_prices(on, {}, 'giá?', 'Dạ 375k ạ', set(), 7) == [],
-    )
-finally:
-    chatbot_runtime.build_bot_prompt, conversations.tin_nhan = real_prompt, real_msgs
 
-# ============================================================
-# 5. Wiring and the switch
-# ============================================================
-import chatbot_store  # noqa: E402
-
-hub = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
-check('the hub wraps every tool', 'add_price_evidence(route)' in hub)
-rt = (ROOT / 'server' / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check('the turn takes the tool numbers', 'price_check.take(bot_id, chat_id, turn_started)' in rt)
-check(
-    'a held reply becomes a draft and rings the bell',
-    "(price_held or conversations.che_do(channel, account, chat_id) == 'draft')" in rt
-    and 'price_check.owner_note(price_held, who)' in rt,
+chatbot_runtime.wire(
+    answer=fake_engine,
+    brain_root=lambda brain: BRAIN,
+    read_agent=lambda brain, slug: ({'name': 'Lan'}, 'Bảng giá: Áo thun 450.000đ. Ship 30k.'),
+    notify=lambda text, channel=None: bell.append(text),
 )
-check('a new bot has it off', price_check.on({}) is False)
-check('the store accepts the switch from the form', 'price_check' in chatbot_store._PATCHABLE)
-src = (ROOT / 'server' / 'chatbot_store.py').read_text(encoding='utf-8')
-check("a new bot keeps the form's value", "'price_check': clean_bat(field('price_check'))" in src)
-check('an edit keeps it', "'price_check': _switch('price_check')" in src)
+bot_id, problem = chatbot_store.create_bot(
+    {'name': 'Lan', 'agent_slug': 'lan', 'brain': 'b', 'muc_quyen': 'suggest'}
+)
+check('(setup) bot created', bool(bot_id) and not problem, problem)
+check('a new bot has it off', chatbot_store.get_bot(bot_id).get('price_check') is not True)
+answer = chatbot_runtime._make_answer_fn(bot_id)
+message_number = [0]
+
+
+def ask(chat, text, reply, tool=False):
+    """One live turn whose engine says `reply`."""
+    message_number[0] += 1
+    engine_plan.update(reply=reply, tool=tool)
+    meta = {'chat_id': chat, 'chat_type': 'private', 'user_id': chat, 'user_name': 'Chị Hoa',
+            'message_id': f'm{message_number[0]}', 'platform': 'telegram', '_kenh': 'telegram'}  # fmt: skip
+    return asyncio.run(answer(text, meta))
+
+
+def sent(result, reply):
+    return result.get('text') == reply and not result.get('price_held')
+
+
+def switch(value):
+    chatbot_store.update_bot(bot_id, {'price_check': value})
+    return chatbot_store.get_bot(bot_id).get('price_check')
+
+
+out = ask('1', 'giá?', 'Dạ 375k ạ')
+check('switch off: never held', sent(out, 'Dạ 375k ạ'), out)
+check('an edit turns it on', switch('1') is True)
+
+bell.clear()
+out = ask('2', 'giá?', 'Dạ 375k ạ')
+check(
+    'switch on: a made up price is held, the customer gets nothing',
+    out.get('price_held') is True and out.get('text') == '' and out.get('im_lang') is True,
+    out,
+)
+check(
+    'the bell names the amount and the customer',
+    len(bell) == 1 and '375k' in bell[0] and 'Chị Hoa' in bell[0],
+    bell,
+)
+conversation = conversations.conversation_id_of('telegram', bot_id, '2')
+rows = conversations.tin_nhan(conversation)
+check(
+    'the held reply is not filed as something the bot said',
+    [row['sender_type'] for row in rows] == ['customer'],
+    rows,
+)
+chat_row = next(c for c in conversations.danh_sach(limit=50) if c['id'] == conversation)
+draft = conversations.draft_of(chat_row) or {}
+check("the held reply waits as the owner's draft", draft.get('text') == 'Dạ 375k ạ', chat_row)
+
+out = ask('3', 'giá?', 'Dạ áo 450k ạ')
+check('the bot prompt counts', sent(out, 'Dạ áo 450k ạ'), out)
+conversations.ghi_su_kien(
+    {'channel': 'telegram', 'account_id': bot_id, 'bot_id': bot_id, 'external_chat_id': '4',
+     'chat_type': 'private', 'sender_type': 'human', 'text': 'Quần jean bên em 320k ạ',
+     'external_message_id': 'h1'}
+)  # fmt: skip
+out = ask('4', 'lấy 2 quần', 'Dạ 2 quần 640k ạ')
+check('the chat history counts', sent(out, 'Dạ 2 quần 640k ạ'), out)
+out = ask('5', 'lấy 2 quần', 'Dạ 2 quần 640k ạ')
+check("...but not the history of somebody else's chat", out.get('price_held') is True, out)
+out = ask('6', 'em ck 500k rồi nhé', 'Dạ em nhận 500k ạ')
+check("the customer's own message counts", sent(out, 'Dạ em nhận 500k ạ'), out)
+out = ask('7', 'giá giày?', 'Dạ 1.250.000đ ạ', tool=True)
+check('tool numbers count', sent(out, 'Dạ 1.250.000đ ạ'), out)
+out = ask('8', 'giá giày?', 'Dạ 1.250.000đ ạ')
+check('...for the turn that called the tool only', out.get('price_held') is True, out)
+
+os.environ['NAOTA_PRICE_CHECK'] = '0'
+out = ask('9', 'giá?', 'Dạ 375k ạ')
+os.environ.pop('NAOTA_PRICE_CHECK')
+check('the machine switch turns it off', sent(out, 'Dạ 375k ạ'), out)
+
+
+def broken_check(*args, **kw):
+    raise ValueError('agent file unreadable')
+
+
+real_check, bot_money.unseen_prices = bot_money.unseen_prices, broken_check
+out = ask('10', 'giá?', 'Dạ 375k ạ')
+bot_money.unseen_prices = real_check
+check('a failing check never holds a reply', sent(out, 'Dạ 375k ạ'), out)
+
+# ============================================================
+# 3. The switch
+# ============================================================
+check('an edit turns it off again', switch('0') is not True)
+switched, problem = chatbot_store.create_bot(
+    {'name': 'Mai', 'agent_slug': 'mai', 'brain': 'b', 'muc_quyen': 'suggest', 'price_check': '1'}
+)
+check(
+    "a new bot keeps the form's value",
+    bool(switched) and chatbot_store.get_bot(switched).get('price_check') is True,
+    problem,
+)
 mainsrc = main_family_source()
 check(
     'creating a bot accepts it',

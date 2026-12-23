@@ -20,7 +20,9 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_images, channel_context, chatbot_log, chatbot_runtime, chatbot_store, zalo_cli, zalo_personal_channel as zalo_mod  # noqa: E401,E402
+import bot_images, channel_context, chatbot_store, zalo_cli, zalo_personal_channel as zalo_mod  # noqa: E401,E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed_labels = []
 
@@ -73,31 +75,44 @@ WRITTEN_FILES = [
 EMBEDDED_REPLY = 'Dạ mẫu đây ạ ![Mẫu A](attachments/a.jpg)'
 
 
-# ----- part 1: chatbot_runtime.drop_engine_files -------------------------------------------------
+# ----- part 1: one full-access turn -------------------------------------------------------------
 
 
-def check_drop_engine_files():
+def check_engine_files_never_leave():
+    """Whatever list of files the engine hands back, the channel gets none of it."""
     engine_answer = {'text': 'Dạ', 'files': list(WRITTEN_FILES), 'canh_bao': 'x'}
-    cleaned = chatbot_runtime.drop_engine_files(engine_answer)
-    record('engine files are dropped', cleaned['files'] == [], cleaned)
+
+    async def engine(text, meta, progress, *, channel='', bot=None, **kwargs):
+        return engine_answer
+
+    chatbot_runtime.wire(
+        answer=engine,
+        brain_root=lambda brain: BRAIN,
+        read_agent=lambda brain, slug: ({'name': 'Lan', 'role': 'Bán hàng'}, 'Trả lời khách.'),
+    )
+    bot_id, _ = chatbot_store.create_bot(
+        {'name': 'Full', 'agent_slug': 'lan', 'brain': 'b', 'muc_quyen': 'full', 'xac_nhan_rui_ro': True}
+    )
+    record('(setup) a full-access bot', chatbot_store.get_bot(bot_id)['muc_quyen'] == 'full')
+    meta = {'chat_id': 'f1', 'chat_type': 'private', '_kenh': 'telegram'}
+    out = asyncio.run(chatbot_runtime._make_answer_fn(bot_id)('ghi nhật ký giúp em', meta))
+    record('engine files are dropped', out.get('files') == [], out)
     record(
         'the rest of the answer is kept',
-        cleaned['text'] == 'Dạ' and cleaned['canh_bao'] == 'x',
-        cleaned,
+        out.get('text', '').endswith('Dạ') and out.get('canh_bao') == 'x',
+        out,
     )
     record(
         "the engine's dict itself is not mutated",
         engine_answer['files'] == WRITTEN_FILES,
         engine_answer,
     )
+    engine_answer = '⚠ boom'
+    out = asyncio.run(chatbot_runtime._make_answer_fn(bot_id)('còn không', meta))
     record(
-        'a failed turn (a string) passes unchanged',
-        chatbot_runtime.drop_engine_files('⚠ boom') == '⚠ boom',
-    )
-    no_files = {'text': 'Dạ', 'files': []}
-    record(
-        'an answer without files passes unchanged',
-        chatbot_runtime.drop_engine_files(no_files) is no_files,
+        'a failed turn (a string) sends neither words nor files',
+        not out.get('text') and not out.get('files') and out.get('im_lang') is True,
+        out,
     )
 
 
@@ -342,7 +357,7 @@ def check_no_dashes():
 
 
 def main_run():
-    check_drop_engine_files()
+    check_engine_files_never_leave()
     check_engine_core()
     check_embedded_image_survives()
     install_fakes()

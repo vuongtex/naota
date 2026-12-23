@@ -27,7 +27,8 @@ os.environ['NAOTA_REPLY_POLICY_SHADOW'] = '1'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, chatbot_tu_dong, conversations, zalo_cli, zalo_personal_channel as zc  # noqa: E402
+import chatbot_store, chatbot_tu_dong, conversations, zalo_cli, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal  # noqa: E402
 
 failures = []

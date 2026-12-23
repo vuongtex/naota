@@ -24,7 +24,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reactions-')
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_reaction, chatbot_reply_policy as rp, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E402
+import bot_reaction, chatbot_reply_policy as rp, chatbot_store, conversations, zalo_personal_channel as zc# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal  # noqa: E402,F401
 
 failures = []

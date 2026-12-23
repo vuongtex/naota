@@ -170,7 +170,7 @@ def _log(entry: dict) -> None:
 def _forget_side_stores(chat: dict) -> None:
     """Bot log, bot memory of the chat, the AI-disclosure record and waiting ads, for one deleted chat."""
     import ai_disclosure
-    import chatbot_log
+    import bot_glue
     import promo_gate
 
     account_key = str(chat.get('channel_account_id') or '')
@@ -178,11 +178,9 @@ def _forget_side_stores(chat: dict) -> None:
     chat_id = str(chat.get('external_chat_id') or '')
     bot_id = str(chat.get('bot_id') or '')
     if bot_id:
-        chatbot_log.forget_chat(bot_id, chat_id)
+        bot_glue.ledger.forget_chat(bot_id, chat_id)
         try:
-            import chatbot_runtime
-
-            undo = chatbot_runtime._deps.get('session_undo')
+            undo = bot_glue.deps.get('session_undo')
             if undo:
                 undo(f'bot:{bot_id}:{chat_id}', 0)
         except Exception as exc:  # noqa: BLE001 - the stored chat is gone either way
@@ -236,7 +234,7 @@ def _forget_person(plan: dict) -> None:
 def _forget_copies(plan: dict, brain_dirs: list) -> None:
     """Copies of the chat outside the inbox (`customer_traces`): the bot's History, the brain's daily
     log, bell notes, learned replies, voice words; and what the bot remembers of a shared group."""
-    import chatbot_runtime
+    import bot_glue
     import chatbot_store
     import conversations
     import customer_traces
@@ -251,7 +249,7 @@ def _forget_copies(plan: dict, brain_dirs: list) -> None:
         if bot.get('id') in of_chats or raw_account in chatbot_store.account_ids_of(bot)
     ]
     own_chats = [str(chat['external_chat_id']) for chat in plan['deleted_chats']]
-    undo = chatbot_runtime._deps.get('session_undo')
+    undo = bot_glue.deps.get('session_undo')
     if undo:
         # A group's own history stays, but the bot reads it again from the inbox, without this person.
         for chat_id in plan['trimmed_chats']:

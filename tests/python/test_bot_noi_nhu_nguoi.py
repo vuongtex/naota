@@ -378,20 +378,57 @@ def check_precheck_contract():
         and 'if verdict:' not in code_lines
         and 'if not verdict:' not in code_lines,
     )
-    report(
-        "bot chuyên trách vẫn dùng {} để nói 'chặn mà không nói gì'",
-        'return {}  # nobody called the bot: silence' in server_source('chatbot_runtime.py'),
-    )
 
 
 # ----- 7. dedicated bots really get this mode -----------------------------------------------------
 
 
 def check_wiring():
-    report(
-        'chatbot_runtime bật giau_trang_thai cho bot khách',
-        "'giau_trang_thai': True" in server_source('chatbot_runtime.py'),
+    import _bot_harness as harness
+    import channel_accounts
+    import channels
+    import chatbot_store
+
+    opened = []
+
+    class RecordingLink(TelegramBot):
+        """The real connector, never started."""
+
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            opened.append(self)
+
+        def start(self):
+            pass
+
+    account, problem = channel_accounts.create_account(
+        {'channel': 'telegram', 'token': '123:fake', 'label': 'Shop'}
     )
+    bot_id, bot_problem = chatbot_store.create_bot(
+        {'name': 'Lan', 'agent_slug': 'lan', 'brain': 'b', 'account_ids': account, 'groups': '-100'}
+    )
+    report('(setup) bot khách có một tài khoản Telegram', bool(account and bot_id))
+    module = channels.module('telegram')
+    real_link, module.Transport = module.Transport, RecordingLink
+    harness.wire(
+        answer=None,
+        brain_root=lambda brain: tempfile.gettempdir(),
+        read_agent=lambda brain, slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
+    )
+    try:
+        harness.start_bot(bot_id)
+        report(
+            'bật bot khách thì kênh chạy ở chế độ giấu trạng thái',
+            len(opened) == 1 and opened[0].giau_trang_thai is True,
+        )
+        uncalled = {'chat_id': '-100', 'chat_type': 'group', 'user_id': '5', 'message_id': '1'}
+        report(
+            "nhóm không ai gọi bot: cổng trả {} để nói 'chặn mà không nói gì'",
+            opened[0].precheck_fn('hai người nói chuyện với nhau', uncalled) == {},
+        )
+    finally:
+        harness.stop_bot(bot_id)
+        module.Transport = real_link
     report(
         'mặc định của lớp TelegramBot vẫn là KHÔNG giấu (bot của chủ)',
         'giau_trang_thai=False' in server_source('telegram_bot.py'),

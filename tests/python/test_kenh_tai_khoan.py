@@ -48,7 +48,8 @@ CHATBOTS_FILE = STATE_DIR / 'chatbots.json'
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 CHATBOTS_FILE.write_text(json.dumps({'version': 1, 'bots': [LEGACY_BOT]}), encoding='utf-8')
 
-import channels, channel_accounts, chatbot_runtime, chatbot_store, conversations  # noqa: E402
+import channels, channel_accounts, chatbot_store, conversations# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -262,19 +263,15 @@ chatbot_runtime.wire(
     read_agent=lambda _brain, _slug: ({}, ''),
 )
 started, error = chatbot_runtime.start_bot('bot_cu1')
-running = chatbot_runtime._RUNNING.get('bot_cu1') or {}
+pollers = chatbot_runtime.links_of('bot_cu1')
 check(
     'bật bot -> hai poller, mỗi tài khoản một',
-    started and set(running.get('pollers', {})) == {'bot_cu1', telegram_account},
+    started and set(pollers) == {'bot_cu1', telegram_account},
 )
 check(
     'chỉ tài khoản Telegram giữ lại tin đã nhận để khởi động lại không mất',
-    {key: p.kept_for for key, p in running.get('pollers', {}).items()}
-    == {
-        key: (key if p.kw.get('callback_fn', 'none') is None else None)
-        for key, p in running.get('pollers', {}).items()
-    }
-    and sum(p.kept_for is not None for p in running.get('pollers', {}).values()) == 1,
+    {key: p.kept_for for key, p in pollers.items()}
+    == {'bot_cu1': None, telegram_account: telegram_account},
 )
 status = chatbot_runtime.status('bot_cu1')
 check(
@@ -283,7 +280,7 @@ check(
     and sorted(entry['account_id'] for entry in status['accounts'])
     == sorted(['bot_cu1', telegram_account]),
 )
-telegram_poller = running['pollers'][telegram_account]
+telegram_poller = pollers[telegram_account]
 private_chat = {'chat_id': '77', 'chat_type': 'private', 'user_name': 'Lan', 'message_id': 1}
 answer = asyncio.run(telegram_poller.answer_fn('hỏi', private_chat))
 check(

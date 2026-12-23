@@ -140,7 +140,7 @@ import channel_context, lang as lang_mod, lang_registry   # noqa: F401,E401,E402
 import tien_trinh_nen, push_presence, notice_glue, turn_done_notice   # noqa: F401,E401,E402  (read as main.<name>)
 # The customer conversation log and its unanswered questions, asking for a person, and the supervisor of
 # dedicated bots (one Telegram poller each).
-import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: F401,E401,E402  (read as main.<name>)
+import bot_glue, chatbot_runtime, agent_avatar   # noqa: F401,E401,E402  (read as main.<name>)
 # Assistants: tags, the Docker container's own agy/grok install, attached documents and links, memory loaded by
 # search, and the agent: and workflow: channels that change how _do_turn runs a turn.
 import agent_tags, agent_recall, workflow_chat_glue   # noqa: E401,E402
@@ -2476,7 +2476,7 @@ import bot_job_sources  # noqa: E402
 
 bot_jobs_feature = bot_job_sources.connect(
     app, brain_folder=_brain_root, list_bots=chatbot_store.list_bots,
-    log_file=chatbot_log._path, read_log=chatbot_log._nap, board=lambda: tasks_feature.store,
+    log_file=bot_glue.ledger.path, read_log=bot_glue.ledger.rows, board=lambda: tasks_feature.store,
     loops=loop_feature.list_loops, owner_tz=reminders_mod.VN_TZ,
 )
 task_stats_feature = task_stats_wiring.connect(
@@ -3117,12 +3117,12 @@ def _start_chatbots() -> None:
     """Wire and start the dedicated chatbots and their helpers. The wiring is done from here, not
     by each module importing main: an import cycle passes byte-compiling and only breaks at
     startup (see the "Import thật main" CI step)."""
-    chatbot_runtime.wire(
+    bot_glue.wire(
         answer=_tg_answer,
         brain_root=_brain_root,
         read_agent=lambda b, slug: _read_md(_agents_dir(b) / f"{slug}.md"),
         read_agent_memory=_agent_memory,
-        session_probe=_manual_session_probe,
+        session=_tg_session,
         session_undo=_manual_session_undo,
         transcribe=_stt_nghe,  # speech in a customer's video, with the Groq key of voice messages
         # A photo staff send from the Zalo OA app or the Page inbox is read by a brain that can
@@ -3143,7 +3143,7 @@ def _start_chatbots() -> None:
     )
     # Once a private chat goes quiet, the background model notes what the bot should remember about
     # that customer (the Info panel note), which the bot reads on later turns.
-    customer_profile.wire(ask=_customer_profile_ask, get_bot=bot_by_id, is_notice=chatbot_runtime.engine_notice)
+    customer_profile.wire(ask=_customer_profile_ask, get_bot=bot_by_id, is_notice=bot_glue.engine_notice)
     customer_profile.start()
     # Bots with "auto draft order" ticked fill a draft once a customer settles in a private chat
     # (order_draft.py part C) and leave one note in the bell.
@@ -3170,7 +3170,7 @@ def _start_chatbots() -> None:
     # finds the picture of a chat whose channel did not give one.
     customer_avatar.wire(look=_customer_avatar_look, profile=_customer_avatar_profile,
                          can_look=lambda: bool(_mat_muon_ung_vien("", "")))
-    started = chatbot_runtime.sync_all()
+    started = bot_glue.runner.sync()
     if started.get("errors"):
         print(f"[chatbot] bật lỗi: {started['errors']}", file=sys.stderr)
 
@@ -4042,7 +4042,6 @@ from telegram_core import (  # noqa: E402,F401
     is_turn_question as _is_turn_question,
     load_brain_map as _tg_load_brain_map,
     load_sid_map as _tg_load_sid_map,
-    manual_session_probe as _manual_session_probe,
     manual_session_undo as _manual_session_undo,
     overload_failure as _tg_busy_out,
     quota_failure as _tg_quota_out,
@@ -4250,7 +4249,8 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
     # channel block point where the owner types; it runs in exactly the brain the agent was validated in (a second
     # lookup could split prompt and files across brains). Otherwise the chat's /brain choice applies, Settings by
     # default.
-    sess = _tg_session(f"bot:{bot['id']}:{chat_id}" if bot else _agent_sess_key(chat_id, agent))
+    # A bot turn brings its session along: a draft runs on a stand-in, so it never touches the live chat.
+    sess = bot["_session"] if bot else _tg_session(_agent_sess_key(chat_id, agent))
     brain = bot["brain"] if bot else (agent["brain"] if agent else _tg_brain(chat_id))
     mcfg = cfgmod.read_settings().get("model", {})
     # The owner follows the channel pin; a dedicated bot ignores it and uses its own Agent's model.
@@ -4322,7 +4322,7 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         finished = "COMPLETED_WITH_ERROR" if runtime_trace and runtime_trace.had_error else "COMPLETED"
         _CONTEXT_RUNTIME.finish(runtime_trace, finished)
         # What a tool already delivered to this chat during the turn is not sent twice. It comes after storing, so the
-        # stored answer stays whole; dedicated bots do the same in chatbot_runtime.
+        # stored answer stays whole; dedicated bots do the same in bot_turn.
         return _without_delivered(out, chat_id, started) if answered and not bot else out
 
 
@@ -4489,8 +4489,6 @@ bot_turn_parts.wire(bot_turn_parts.BotTurnDeps(
     find_claude=lambda: find_claude_cli(),
 ))
 from bot_turn_parts import (  # noqa: E402,F401
-    BOT_HISTORY_MAX_CHARS,
-    BOT_HISTORY_MAX_MESSAGES,
     NO_TOOL_ALLOWLIST as BOT_KHONG_TOOL,
     attach_buttons as _tg_buttons,
     attach_photos as _bot_gan_anh,
@@ -4499,27 +4497,22 @@ from bot_turn_parts import (  # noqa: E402,F401
     borrow_eyes as _bot_anh_mat_muon,
     borrowed_eye_candidates as _mat_muon_ung_vien,
     borrowed_look_stream as _mat_muon_stream,
-    bot_history as _bot_history,
     clean_answer as _clean_bot_answer,
     describe_photos as _bot_xem_ho,
     describe_refused_photos as _bot_describe_refused_photos,
     drop_photos as _bot_bo_anh,
     finish_bot_reply as _bot_ket,
-    history_line as _bot_lich_su_chu,
     need_human_note as _bot_need_human,
     pin_bot_path as _bot_ghim_duong,
     read_bot_stream as _bot_doc_stream,
     shrunk_photo_retry as _bot_shrunk_images,
-    trim_bot_history as _trim_bot_history,
     turn_failure as _bot_turn_failure,
-    turn_messages as _bot_turn_messages,
     turn_setup as _bot_turn_setup,
     unseen_photo_warning as _anh_khong_gui_duoc,
-    with_clock as _bot_with_clock,
 )
 
 
-async def _bot_prepare_photos(messages, history, plain, words, images, prov, api_model, chat_id, clock):
+async def _bot_prepare_photos(messages, history, plain, words, images, prov, api_model, chat_id, sess=None):
     """Attach this turn's photos. Returns (messages to send, real images attached, warning for the bot card).
 
     A brain with no image path gets another connected brain to describe the photos instead."""
@@ -4527,12 +4520,12 @@ async def _bot_prepare_photos(messages, history, plain, words, images, prov, api
     if attached or not images:
         return outgoing, attached, ""
     outgoing, warning = await _bot_anh_mat_muon(messages, history, plain, images, prov, api_model, chat_id,
-                                                _anh_khong_gui_duoc(prov), clock=clock)
+                                                _anh_khong_gui_duoc(prov), asked=words, sess=sess)
     return outgoing, False, warning
 
 
 async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
-                       progress, runtime_trace, brain=None, chat_id="", images=None, clock=""):
+                       progress, runtime_trace, brain=None, chat_id="", images=None, asked=""):
     """One turn of a dedicated bot at the default Read-only level, on one path for every brain.
 
     The owner chat's per-engine branches are avoided on purpose. First, swapping the brain must not change what
@@ -4548,10 +4541,10 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
     process start slower but never borrowing a sign-in token (forbidden, see claude_auth.py). The Write / Full levels
     take `_bot_tra_loi_co_tool`; the split lets this body be checked by eye for the absence of tools
     (test_chatbot_cach_ly.py, part B2)."""
-    history, messages, words = _bot_turn_setup(sess, sysprompt, text, images, clock)
+    history, messages, words = _bot_turn_setup(sess, sysprompt, text, asked)
     _bot_ghim_duong(runtime_trace, prov, api_model, messages)
     outgoing, has_photos, photo_warning = await _bot_prepare_photos(
-        messages, history, text, words, images, prov, api_model, chat_id, clock)
+        messages, history, text, words, images, prov, api_model, chat_id, sess)
 
     async def ask(batch):
         stream = _api_stream(prov, api_key, api_model, batch, reasoning)
@@ -4564,10 +4557,10 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
         answer, errors = await ask(reduced)
     if has_photos and not answer:
         outgoing, photo_warning = await _bot_describe_refused_photos(
-            messages, history, text, images, prov, api_model, chat_id, errors, clock)
+            messages, history, text, images, prov, api_model, chat_id, errors, words, sess)
         answer, errors = await ask(outgoing)
     if not answer:
-        return _bot_turn_failure(sess, history, prov, errors)
+        return _bot_turn_failure(history, prov, errors)
     # No files go along: this level cannot create any, and scanning the brain for "new" files would leak documents.
     reply = _bot_ket(answer, history)
     notes = [part for part in (photo_warning, bot_tool_turns.plan_cut_note(errors)) if part]
@@ -4589,7 +4582,6 @@ telegram_menus.configure(globals())
 # Old names, read as main.<name> by tests, by other parts of main and by the bot restarts below.
 from bot_tool_turns import (  # noqa: E402,F401
     _BOT_API_TOOL_LOOPS,
-    BOT_FULL_HEAD,
     agent_turn_pick as _agent_turn_pick,
     answer_engine as _tg_answer_engine,
     answer_with_tools as _bot_tra_loi_co_tool,
@@ -4653,7 +4645,7 @@ def _release_admin_token(channel):
     """A dedicated bot still polling the token the owner's own bot now uses gives it back. The owner bot runs
     either way."""
     with _side_step(f"{channel} release"):
-        chatbot_runtime.release_admin_token(channel)
+        bot_glue.release_admin_token(channel)
 
 
 def restart_zalo_bot():
@@ -4752,21 +4744,21 @@ import routes.channels as channels_routes  # noqa: E402  (channel and account AP
 import routes.conversations as conversations_routes  # noqa: E402  (customer inbox)
 
 channels_routes.register(app, channels_routes.ChannelsDeps(
-    bot_status=lambda *a, **k: chatbot_runtime.status(*a, **k),
+    bot_status=lambda *a, **k: bot_glue.runner.status(*a, **k),
     main_bot_token=lambda: _settings_token("telegram"),
     main_zalo_token=lambda: _settings_token("zalo_bot"),
 ))
 # A token change reloads the poller, and removing a bot's last account really stops it, or it would keep calling the
 # platform with a deleted token until a server restart.
-channels_routes._DEPS.restart_bot = lambda *a, **k: chatbot_runtime.start_bot(*a, **k)
-channels_routes._DEPS.stop_bot = lambda *a, **k: chatbot_runtime.stop_bot(*a, **k)
+channels_routes._DEPS.restart_bot = lambda *a, **k: bot_glue.runner.start(*a, **k)
+channels_routes._DEPS.stop_bot = lambda *a, **k: bot_glue.runner.stop(*a, **k)
 conversations_routes.register(app, conversations_routes.ConversationsDeps(
-    bot_status=lambda *a, **k: chatbot_runtime.status(*a, **k),
+    bot_status=lambda *a, **k: bot_glue.runner.status(*a, **k),
     manual_answer=lambda *a, **k: chatbot_runtime.manual_answer(*a, **k),
     manual_done=lambda *a, **k: chatbot_runtime.manual_done(*a, **k),
     brain_root=lambda *a, **k: _brain_root(*a, **k),
-    pending=lambda *a, **k: chatbot_runtime.nhom_cho(*a, **k),
-    drop_pending=lambda *a, **k: chatbot_runtime.bo_nhom_cho(*a, **k),
+    pending=lambda *a, **k: bot_glue.gate.waiting.rows(*a, **k),
+    drop_pending=lambda *a, **k: bot_glue.gate.waiting.remove(*a, **k),
     manual_meta=lambda *a, **k: chatbot_runtime.manual_meta(*a, **k),
     learn_owner=lambda *a, **k: chatbot_runtime.learn_from_owner(*a, **k),
     order_draft_ask=lambda *a, **k: _order_draft_ask(*a, **k),
@@ -5153,7 +5145,7 @@ agent_learned.register_routes(app, learned_tab.learned_tab_deps())
 import inbox_agent_chat   # noqa: E402
 
 inbox_agent_chat.register_routes(app, learned_tab.inbox_chat_deps())
-chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)
+bot_glue.deps["customer_rules"] = inbox_agent_chat.customer_rules_for_bot
 
 # The routes appended at the end of the table (the Office page and the status routes before it) live in
 # routes/office_page.py, one register call per group at the spot of its old block.

@@ -15,7 +15,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpngoaile-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts, channels, chatbot_runtime, chatbot_store, zalo_personal_channel as zc  # noqa: E402,F401
+import channel_accounts, channels, chatbot_store, zalo_personal_channel as zc# noqa: E402,F401
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -30,8 +31,8 @@ def check(name, cond, detail=''):
 ACCOUNT = {'id': 'zalo-1', 'label': 'Zalo của tôi', 'connector_id': 'zalo'}
 MOTHER = 'u_me'
 PARENT = 'u_ph1'
-LEVEL_MARKER = 'QUYỀN CỦA CUỘC CHAT NÀY'
-PERSONAL_ZALO_MARKER = 'Kênh này là Zalo CÁ NHÂN'
+LEVEL_MARKER = '=== SOMEONE THE OWNER CHOSE ==='
+PERSONAL_ZALO_MARKER = "=== SPEAKING FROM THE OWNER'S ZALO ==="
 sent = []
 inbox = []
 turns = []  # {'chat', 'text', 'muc', 'prompt'} per engine call
@@ -62,7 +63,7 @@ async def recording_engine(text, meta, progress, *, channel='', bot=None, **_):
             'chat': (meta or {}).get('chat_id'),
             'text': text,
             'muc': (bot or {}).get('muc_quyen'),
-            'prompt': chatbot_runtime.build_bot_prompt(bot),
+            'prompt': bot['_request']['system'],
         }
     )
     return {'text': 'Dạ con đây ạ', 'files': []}
@@ -170,18 +171,22 @@ async def scenario():
         mother_turn['muc'] == 'full',
         turn_by_chat,
     )
+    mother_prompt = mother_turn['prompt']
+    raised = mother_prompt.partition(LEVEL_MARKER)[2].split('\n\n')[0]
     check(
         "her prompt states the level, the parent's does not",
-        LEVEL_MARKER in mother_turn['prompt'] and LEVEL_MARKER not in parent_turn['prompt'],
+        chatbot_store.MUC_NHAN['full'] in raised
+        and 'Mẹ' in raised
+        and LEVEL_MARKER not in parent_turn['prompt'],
+        raised,
     )
-    mother_prompt = mother_turn['prompt']
     check(
         "CANARY: the exception line sits AFTER the personal-Zalo 'stay silent on family matters' "
         'paragraph, so her messages are not dropped as family chat',
         PERSONAL_ZALO_MARKER in mother_prompt
         and mother_prompt.index(LEVEL_MARKER) > mother_prompt.index(PERSONAL_ZALO_MARKER)
-        and 'đừng im chỉ vì đó là chuyện riêng' in mother_prompt,
-        mother_prompt[-500:],
+        and 'family messages are your work too' in raised,
+        raised,
     )
     check(
         'each got a reply in their own chat',

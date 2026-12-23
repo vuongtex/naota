@@ -24,7 +24,8 @@ import sys
 
 import lang as lang_mod, lang_registry, lexicon  # noqa: E401
 from fast_path_runtime import FastIntentClassifier
-import readonly_path_runtime, readonly_orchestrator, chatbot_runtime, chatbot_store  # noqa: E401
+import readonly_path_runtime, readonly_orchestrator, chatbot_store# noqa: E401
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -296,16 +297,25 @@ check('a valid code is kept', chatbot_store._clean_ngon_ngu('EN_us') == 'en')
 
 auto_bot_prompt = chatbot_runtime.build_bot_prompt({'name': 'Trợ lý', 'ngon_ngu': 'auto'})
 english_bot_prompt = chatbot_runtime.build_bot_prompt({'name': 'Trợ lý', 'ngon_ngu': 'en'})
-FOLLOW_CUSTOMER = 'ngôn ngữ khách đang nhắn'
-check("an auto bot is told to follow the customer's language", FOLLOW_CUSTOMER in auto_bot_prompt)
+
+
+def language_section(prompt):
+    return prompt.split('=== LANGUAGE ===', 1)[1].split('\n=== ', 1)[0] if '=== LANGUAGE ===' in prompt else ''
+
+
+check(
+    "an auto bot is told to follow the customer's language",
+    "the customer's language" in language_section(auto_bot_prompt),
+)
 # 2026-11-15 (owner): bots no longer pin a language; a value left on an older bot record is ignored.
 check(
     "a bot with an old ngon_ngu still follows the customer's language",
-    FOLLOW_CUSTOMER in english_bot_prompt and 'Answer in English.' not in english_bot_prompt,
+    english_bot_prompt == auto_bot_prompt,
 )
 check(
     'a bot prompt ALWAYS has a language line, even with nothing declared',
-    'NGÔN NGỮ' in chatbot_runtime.build_bot_prompt({'name': 'Trợ lý'}),
+    "the customer's language"
+    in language_section(chatbot_runtime.build_bot_prompt({'name': 'Trợ lý'})),
 )
 
 # Part 7: the registry.

@@ -30,7 +30,8 @@ os.environ['NAOTA_ALLOWED_HOSTS'] = 'testserver'
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime, chatbot_store, conversations, inbox_state  # noqa: E401,E402
+import chatbot_store, conversations, inbox_state# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 _fails = []
 

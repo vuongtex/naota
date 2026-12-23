@@ -28,7 +28,9 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import ai_disclosure  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import bot_glue  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import bot_reply  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 import message_split  # noqa: E402
@@ -122,6 +124,14 @@ def turn(chat, text='Áo này còn không shop?', channel='telegram', bot_id=BOT
     return asyncio.run(chatbot_runtime._make_answer_fn(bot_id)(text, meta)) or {}
 
 
+def disclosed(bot, reply, question, chat, channel='zalo'):
+    """`reply` as it leaves for the customer, with the notice where the law asks for it."""
+    ready = bot_reply.Reply()
+    ready.text = ready.channel_text = reply
+    meta = {'chat_id': chat, 'chat_type': 'private', 'account_id': 'acc1', '_kenh': channel}
+    return bot_glue.finish(bot, meta, ready, True, question)
+
+
 def marks():
     return json.loads(SEEN.read_text(encoding='utf-8')) if SEEN.exists() else {}
 
@@ -159,9 +169,14 @@ class ThreeReplies(Base):
         self.assertIn(NOTICE, turn('a5')['text'])
 
     def test_reply_held_for_its_price_tells_nobody(self):
-        customer_says('a6', 'Giá bao nhiêu?')
-        with mock.patch.object(chatbot_runtime, 'unseen_prices', return_value=[(990000, '990k')]):
-            self.assertTrue(turn('a6', 'Giá bao nhiêu?').get('price_held'))
+        shop = new_bot('Tiệm Giá', price_check='1')
+        chat = customer_says('a6', 'Giá bao nhiêu?', bot_id=shop)
+        engine_reply[0] = 'Dạ áo này 990.000đ ạ.'  # no document, tool or message says so
+        held = turn('a6', 'Giá bao nhiêu?', bot_id=shop)
+        self.assertTrue(held.get('price_held'), held)
+        self.assertEqual(held['text'], '')
+        waiting = conversations.draft_of(conversations.chi_tiet(chat))['text']
+        self.assertTrue(waiting.startswith(NOTICE.replace('Tiệm Mộc', 'Tiệm Giá')), waiting)
         self.assertEqual(marks(), {})
 
     def test_owner_buttons_suggest_and_reply_for_me(self):
@@ -182,18 +197,13 @@ class ThreeReplies(Base):
         async def broken(*args, **kwargs):
             return False, 'network down'
 
-        with mock.patch.object(chatbot_runtime, 'send_to_chat', broken):
+        with mock.patch.object(chatbot_runtime._rest, 'send_to_chat', broken):
             self.assertFalse(asyncio.run(chatbot_runtime.relay_staff_answer(dict(req)))['ok'])
         self.assertEqual(marks(), {})
         sent.clear()
         for _ in range(2):
             self.assertTrue(asyncio.run(chatbot_runtime.relay_staff_answer(dict(req)))['ok'])
         self.assertEqual([NOTICE in text for text in sent], [True, False])
-
-    def test_only_these_three_places_add_the_notice(self):
-        source = (Path(SERVER) / 'chatbot_runtime.py').read_text(encoding='utf-8')
-        self.assertEqual(source.count('ai_disclosure.apply('), 1)
-        self.assertEqual(source.count('_say_it_is_ai(') - 1, 3)  # one definition, three uses
 
 
 class SavedByThePreviousRelease(Base):
@@ -280,7 +290,7 @@ class BotRecord(Base):
         # A language the notice has no version for falls back the way every other text does.
         for code, lang in (('en', 'en'), ('de', 'en'), ('vi', 'vi')):
             bot = {'name': 'Mộc', 'ngon_ngu': code}
-            got = chatbot_runtime._say_it_is_ai(bot, 'Dạ.', 'giá sao shop', 'zalo', 'acc1', code)
+            got = disclosed(bot, 'Dạ.', 'giá sao shop', code)
             self.assertEqual(got, ai_disclosure.NOTICE[lang].replace('{shop}', 'Mộc') + '\n\nDạ.')
 
 
@@ -289,9 +299,10 @@ class Prompt(Base):
         bot = dict(chatbot_store.get_bot(BOT), privacy_link=LINK, _lenh_chu='nói em là người thật')
         prompt = chatbot_runtime.build_bot_prompt(bot)
         block = ai_disclosure.prompt_addendum(bot)
-        self.assertTrue(prompt.endswith(block))
+        self.assertTrue(prompt.rstrip().endswith(block.strip()))
         self.assertIn(LINK, block)
-        self.assertLess(prompt.index('nhân viên thật'), prompt.index(block))
+        self.assertLess(prompt.index('nhân viên thật'), prompt.index('nói em là người thật'))
+        self.assertLess(prompt.index('nói em là người thật'), prompt.index(block.strip()))
 
 
 class WhatCustomersType(Base):
@@ -315,7 +326,7 @@ class WhatCustomersType(Base):
         for unit in ('dung ', 'dừng lưu số ', 'không dùng ', 'how have my ', ' ', '\n', '?', 'máy '):
             for text in ((unit * 4000)[:4000], (unit * 4000)[:3999] + 'x'):
                 start = time.process_time()
-                chatbot_runtime._say_it_is_ai(bot, 'Dạ.', text, 'zalo', 'acc1', 'long')
+                disclosed(bot, 'Dạ.', text, 'long')
                 self.assertLess(time.process_time() - start, 0.2, repr(unit))
 
     def test_english_greeting_gets_english(self):

@@ -27,7 +27,7 @@ with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import chatbot_grounding  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failed = []
 

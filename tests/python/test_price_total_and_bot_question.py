@@ -10,7 +10,7 @@ import sys
 sys.stdout.reconfigure(encoding='utf-8')
 
 import ai_disclosure  # noqa: E402
-import price_check  # noqa: E402
+import bot_money  # noqa: E402
 
 fails = []
 
@@ -25,7 +25,7 @@ SHEET = ['Áo lụa 320k. Quần sao 185k. Mũ 90k. Tất 25k. Phí ship 30k.']
 
 
 def held(reply):
-    return [words for _value, words in price_check.unseen(reply, SHEET)]
+    return bot_money.unseen_prices({'price_check': True}, reply, SHEET, env={})
 
 
 check('two items added up', held('Áo 320k, quần 185k, tổng 505k ạ') == [], held('Áo 320k, quần 185k, tổng 505k ạ'))

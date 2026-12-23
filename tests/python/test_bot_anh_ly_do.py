@@ -10,8 +10,7 @@ the image. Until this release the reason only went to the server's stderr, and w
 VPS nobody could read it. The reason now goes into the `canh_bao` field of the bot log.
 """
 
-from _paths import SERVER  # noqa: E402  (also puts server/ on sys.path)
-from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
+from _paths import SERVER  # noqa: E402,F401  (puts server/ on sys.path)
 import asyncio
 import contextlib
 import os
@@ -23,7 +22,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-anhlydo-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import chatbot_store  # noqa: E402
 import image_vision  # noqa: E402
 
 failed = []
@@ -105,34 +105,77 @@ finally:
     image_vision.fetch_image = real_fetch
     chatbot_runtime.asyncio.sleep = real_sleep
 
-# ---- wired into the log and into both of the bot's reply paths ----
-runtime_source = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-main_source = main_family_source()
-check(
-    'nhật ký bot gộp lý do ảnh vào canh_bao',
-    "found.get('canh_bao_link'), cfg.get('_anh_loi'))" in runtime_source,
-)
-# The photo step runs in one asyncio.gather with the documents; the previous reason is still
-# cleared before it starts.
-cleared_at = runtime_source.find("cfg.pop('_anh_loi', None)")
-photo_call = 'anh_cho_bot(prompt_text, gan_anh_cho(bot_id, meta, text), cfg)'
-check(
-    'mỗi lượt xoá lý do của lượt trước',
-    cleared_at > 0 and runtime_source.find(photo_call, cleared_at) > cleared_at,
-)
-# Both cases now borrow another brain's eyes first (test_bot_mat_muon.py); the warning is still
-# written when nobody can look on the bot's behalf.
-check(
-    'bộ não không nhận ảnh: cả hai đường trả lời mượn mắt, ghi cảnh báo khi không ai xem hộ',
-    '_anh_khong_gui_duoc(prov), clock=clock)' in main_source
-    and main_source.count('await _bot_prepare_photos(') == 2,
-)
-check(
-    'model từ chối ảnh: cả hai đường trả lời ghi LỖI GỐC vào cảnh báo',
-    'không nhận ảnh (lỗi gốc: {root_error}).' in main_source
-    and main_source.count('await _bot_describe_refused_photos(') == 2,
-)
+# ---- a whole turn: the reason reaches the owner's log, and only the log of that turn ----
+engine_outcome = {'text': 'Dạ em chưa xem được ảnh ạ', 'files': []}
+engine_requests = []
 
+
+async def fake_engine(text, meta=None, progress=None, channel='', bot=None, **_options):
+    engine_requests.append(bot['_request'])
+    return dict(engine_outcome)
+
+
+chatbot_runtime.wire(
+    answer=fake_engine,
+    brain_root=lambda brain: str(BRAIN),
+    read_agent=lambda brain, slug: ({'name': 'Lan'}, 'Trả lời ngắn.'),
+)
+bot_id, create_error = chatbot_store.create_bot(
+    {'name': 'Lan', 'agent_slug': 'lan', 'brain': 'b', 'token': '1:x', 'groups': ['-4242']}
+)
+check('(setup) the bot exists', bool(bot_id) and not create_error, create_error)
+
+
+def live_turn(text, **meta_changes):
+    """One real group turn; returns (what the channel sends, the newest log row)."""
+    meta = {'chat_id': '-4242', 'chat_type': 'group', 'user_id': 'u1', 'mentioned': True}
+    meta.update(meta_changes)
+    out = asyncio.run(chatbot_runtime._make_answer_fn(bot_id)(text, meta))
+    return out, chatbot_runtime.chatbot_log.doc(bot_id, 1)[0]
+
+
+chatbot_runtime.asyncio.sleep = no_wait
+os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
+try:
+    image_vision.fetch_image = download_refused
+    out, row = live_turn(
+        '@bot xem', co_anh=True, image_url='https://f1.zdn.vn/c.jpg', message_id='m3'
+    )
+    check(
+        'nhật ký bot gộp lý do ảnh vào canh_bao',
+        'HTTP 403' in (row.get('canh_bao') or '') and not row.get('loi'),
+        row,
+    )
+    check(
+        'the AI is told it cannot see the photo, and gets no picture',
+        chatbot_runtime._KEM_ANH in engine_requests[-1]['question']
+        and engine_requests[-1]['images'] == [],
+        engine_requests[-1]['question'],
+    )
+    check(
+        'the customer never reads the technical reason',
+        'HTTP 403' not in out.get('text', '') and 'HTTP 403' not in engine_requests[-1]['system'],
+        out,
+    )
+    _, row = live_turn('@bot giá bao nhiêu', message_id='m4')
+    check('mỗi lượt xoá lý do của lượt trước', not row.get('canh_bao'), row)
+
+    # The engine's own warning (a brain without eyes that nobody could help) joins the same row.
+    engine_outcome['canh_bao'] = 'Bộ não không nhận ảnh.'
+    _, row = live_turn(
+        '@bot xem', co_anh=True, image_url='https://f1.zdn.vn/d.jpg', message_id='m5'
+    )
+    check(
+        "the engine's warning and the download reason stand together in the log",
+        'Bộ não không nhận ảnh.' in (row.get('canh_bao') or '') and 'HTTP 403' in row['canh_bao'],
+        row,
+    )
+finally:
+    image_vision.fetch_image = real_fetch
+    chatbot_runtime.asyncio.sleep = real_sleep
+
+# A brain without eyes and a model that refuses the photo are played through in
+# test_bot_mat_muon.py; here only the words of the warning.
 import main  # noqa: E402
 
 no_vision_warning = main._anh_khong_gui_duoc('antigravity-cli')

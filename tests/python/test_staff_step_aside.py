@@ -28,7 +28,7 @@ except Exception:
     pass
 
 import bot_gateway  # noqa: E402
-import chatbot_runtime as runtime  # noqa: E402
+import _bot_harness as runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import conversations  # noqa: E402
 
@@ -70,11 +70,13 @@ bot_settings = {
 bot_id, _error = chatbot_store.create_bot(bot_settings)
 answer = runtime._make_answer_fn(bot_id)
 BOT = chatbot_store.get_bot(bot_id)
+ACCOUNT_ID = runtime._tai_khoan_cua(BOT, {})[0]
 NOW = time.time()
 
 
 def meta_for(chat, **extra):
     base = {'chat_id': chat, 'chat_type': 'private', 'user_name': 'Lan', 'user_id': chat}
+    base.update(account_id=ACCOUNT_ID, _kenh='zalo_oa')  # the connector names both on every message
     base.update(extra)
     return base
 
@@ -83,7 +85,7 @@ def staff_says(chat, text='Em gửi chị báo giá ạ', mid='', ts=None, files
     """Record a message typed by staff in the Zalo OA app; returns how many rows were saved."""
     event = {
         'chat_id': chat,
-        'account_id': '',
+        'account_id': ACCOUNT_ID,
         'message_id': mid,
         'text': text,
         'platform': 'zalo_oa',
@@ -95,16 +97,21 @@ def staff_says(chat, text='Em gửi chị báo giá ạ', mid='', ts=None, files
 
 def customer_wrote(chat, text, at, mid):
     """Store an older customer message directly, stamped at `at`."""
-    event = runtime._bot_event(
-        BOT,
-        meta_for(chat),
-        sender_type='customer',
-        sender_name='Lan',
-        text=text,
-        external_message_id=mid,
+    account, channel = runtime._tai_khoan_cua(BOT, meta_for(chat))
+    return conversations.ghi_su_kien(
+        {
+            'channel': channel,
+            'account_id': account,
+            'bot_id': bot_id,
+            'external_chat_id': chat,
+            'chat_type': 'private',
+            'sender_type': 'customer',
+            'sender_name': 'Lan',
+            'text': text,
+            'external_message_id': mid,
+            'created_at': at,
+        }
     )
-    event['created_at'] = at
-    return conversations.ghi_su_kien(event)
 
 
 def engine_calls_during(coro_factory):

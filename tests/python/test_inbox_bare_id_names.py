@@ -23,7 +23,7 @@ import tempfile
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-bare-id-')
 
 import conversations  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import messenger_bot  # noqa: E402
 import zalo_oa_bot  # noqa: E402
 from pathlib import Path  # noqa: E402

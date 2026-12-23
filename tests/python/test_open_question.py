@@ -33,7 +33,8 @@ os.environ.pop('NAOTA_REPLY_POLICY_SHADOW', None)
 with contextlib.suppress(Exception):  # stdout may be a stream without reconfigure()
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chatbot_reply_policy as rp, chatbot_reply_policy_store as st, chatbot_runtime  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_reply_policy_store as st# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store, conversations  # noqa: E402
 
 failures = []

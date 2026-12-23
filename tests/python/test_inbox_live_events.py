@@ -31,7 +31,8 @@ import asyncio, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-inbox-live-')
 
-import main, channels, conversations, chatbot_runtime, chatbot_reply_policy_store as reply_policy, inbox_live  # noqa: E402
+import main, channels, conversations, chatbot_reply_policy_store as reply_policy, inbox_live# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 failed = []

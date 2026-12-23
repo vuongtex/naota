@@ -27,7 +27,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpbot-')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channel_accounts, channels, chatbot_runtime, chatbot_store, conversations, zalo_personal_channel as zc  # noqa: E401,E402
+import channel_accounts, channels, chatbot_store, conversations, zalo_personal_channel as zc# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -361,10 +362,18 @@ check(
 check('the personal Zalo prompt has it', '[IM_LANG]' in prompt_on(PLAIN_BOT, 'zalo_personal'))
 
 # The owner's role file wins over Naota's personal-Zalo default.
-# The default paragraph used to come AFTER the Agent file and flatly said "private matters: do NOT
-# answer", which overrode the owner's own words (a teacher's Agent said a student sharing something
-# personal still gets one short reply, yet "Thầy ơi con buồn quá" got silence). It now comes BEFORE
-# the Agent file and says the Agent takes precedence.
+# The default once flatly said "private matters: do NOT answer", which overrode the owner's own words
+# (a teacher's Agent said a student sharing something personal still gets one short reply, yet
+# "Thầy ơi con buồn quá" got silence). The section must send the bot to its role first and keep the
+# silence for what the role leaves open.
+OWN_ZALO = "=== SPEAKING FROM THE OWNER'S ZALO ==="
+
+
+def section(prompt, heading):
+    """The text of one prompt section, up to the next heading."""
+    return prompt.split(heading, 1)[1].split('\n=== ', 1)[0] if heading in prompt else ''
+
+
 wire_agent(
     {'name': 'Trợ lý', 'role': 'Trợ lý lớp học'},
     'Học sinh kể chuyện riêng thì vẫn đáp một câu ngắn rồi kéo về việc lớp.',
@@ -379,28 +388,36 @@ check(
     'personal Zalo keeps its default paragraph (stay silent when unsure)',
     '[IM_LANG]' in class_prompt,
 )
+own_zalo = section(class_prompt, OWN_ZALO)
 check(
     "the default paragraph says outright that the owner's role guidance WINS over it",
-    'LUÔN thắng đoạn này' in class_prompt,
+    'your role and the owner' in own_zalo and 'do what they say' in own_zalo,
+    own_zalo,
 )
 check(
-    'the default paragraph comes BEFORE the Agent file (the owner rule is read last)',
-    0
-    <= class_prompt.index('Zalo CÁ NHÂN của chủ')
-    < class_prompt.index('Học sinh kể chuyện riêng'),
-    class_prompt,
+    'the role file itself is in the prompt, word for word',
+    'Học sinh kể chuyện riêng thì vẫn đáp một câu ngắn rồi kéo về việc lớp.' in class_prompt,
 )
 check(
     'the stay-quiet-on-private-matters rule only covers messages the role guidance does NOT mention',
-    class_prompt.index('hướng dẫn vai KHÔNG nói tới')
-    < class_prompt.index('chuyện riêng tư, chuyện gia đình'),
+    0
+    <= own_zalo.find('do what they say')
+    < own_zalo.find('leave open')
+    < own_zalo.find('family affairs')
+    < own_zalo.find('[IM_LANG]'),
+    own_zalo,
 )
-check('Telegram does not have this paragraph', '[IM_LANG]' not in prompt_on(CLASS_BOT, 'telegram'))
+telegram_prompt = prompt_on(CLASS_BOT, 'telegram')
+check(
+    'Telegram does not have this paragraph',
+    '[IM_LANG]' not in telegram_prompt and OWN_ZALO not in telegram_prompt,
+)
 wire_agent({}, '')
 no_agent_prompt = chatbot_runtime.build_bot_prompt(CLASS_BOT)
 check(
     'a bot whose Agent fails to load keeps the safe default (silence)',
-    '[IM_LANG]' in no_agent_prompt and 'chưa nạp được hướng dẫn' in no_agent_prompt,
+    '[IM_LANG]' in no_agent_prompt
+    and 'could not be loaded' in section(no_agent_prompt, '=== YOUR ROLE ==='),
 )
 
 print()

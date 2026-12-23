@@ -16,7 +16,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-zpcu-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import channels, chatbot_runtime, conversations, zalo_personal_channel as zc  # noqa: E402,F401
+import channels, chatbot_store, conversations, zalo_personal_channel as zc# noqa: E402,F401
+import _bot_harness as chatbot_runtime  # noqa: E402
 from channels import zalo_personal as zp  # noqa: E402
 
 failures = []
@@ -40,19 +41,24 @@ class FakeZalo:
         self.sent = []  # zalo_send_message payloads
         self.inbox = []  # messages the next zalo_get_messages call hands out
         self.turns = []  # (customer text, meta) for every answer turn started
+        self.running = 0  # turns the bot is working on
+        self.asked = []  # what the engine was asked, for every turn that reached it
         self.gates = []  # one Event per turn to hold, in order
+        self.held, self.asked_before = None, 0  # the last such Event, and the turns asked before it
         self.crash_when = []  # a turn whose text contains this raises
         self.message_seq = 0
 
     def reset(self):
         self.sent.clear()
         self.turns.clear()
+        self.asked.clear()
         self.gates.clear()
         zc._BO_DO.clear()
 
     def hold_next_turn(self):
         gate = asyncio.Event()
         self.gates.append(gate)
+        self.held, self.asked_before = gate, len(self.asked)
         return gate
 
     def message(self, thread, text, seconds_ago, kind='text'):
@@ -90,38 +96,71 @@ zc._goi = fake_mcp
 zc.start = lambda: True
 
 
-async def fake_answer(text, meta, progress):
-    """Mirror `chatbot_runtime._answer` where it matters: ask `_luot_cu` once the draft is done."""
-    fake.turns.append((text, dict(meta)))
+async def slow_engine(text, meta, progress, *, channel='', bot=None, **_):
+    """The AI: takes as long as the test holds it."""
+    fake.asked.append(bot['_request']['question'])
     if fake.gates:
         await fake.gates.pop(0).wait()
+    return {'text': 'Dạ em trả lời: ' + text[-30:], 'files': []}
+
+
+BRAIN_DIR = tempfile.mkdtemp(prefix='naota-zpcu-brain-')
+chatbot_runtime.wire(
+    answer=slow_engine,
+    brain_root=lambda _brain: BRAIN_DIR,
+    read_agent=lambda _brain, _slug: ({'name': 'Hoa'}, 'Trả lời ngắn.'),
+)
+BOT_ID, _error = chatbot_store.create_bot(
+    {'name': 'Hoa', 'agent_slug': 'hoa', 'brain': 'b', 'muc_quyen': 'suggest', 'audience': 'all',
+     'xac_nhan_rui_ro': True}
+)  # fmt: skip
+real_answer = chatbot_runtime._make_answer_fn(BOT_ID)
+
+
+async def bot_answer(text, meta, progress=None):
+    """What the connector calls for a turn: the real bot, plus the crash a test asks for."""
+    fake.turns.append((text, dict(meta)))
     if fake.crash_when and fake.crash_when[0] in text:
         fake.crash_when.pop()
         raise RuntimeError('engine gãy')
-    if chatbot_runtime._luot_cu(meta):
-        return {'text': '', 'files': [], 'im_lang': True, 'khach_nhan_them': True}
-    return {'text': 'Dạ em trả lời: ' + text[-30:], 'files': []}
+    fake.running += 1
+    try:
+        return await real_answer(text, {**meta, '_kenh': 'zalo_personal'}, progress)
+    finally:
+        fake.running -= 1
+
+
+async def settled():
+    """Until no turn runs, but for one the test holds; the queue then gets a moment to hand on."""
+    quiet, deadline = 0, time.time() + 20
+    while quiet < 5 and time.time() < deadline:
+        held = fake.held is not None and not fake.held.is_set() and len(fake.asked) > fake.asked_before
+        quiet = quiet + 1 if held or not fake.running else 0
+        await asyncio.sleep(0.05)
 
 
 async def receive(*messages):
     fake.inbox.extend(messages)
     await zc.doc_mot_lan(dict(ACCOUNT))
-    await asyncio.sleep(0.2)
+    await settled()
 
 
 async def flush_queue(seconds_ahead=30):
     released = zc.xa_hang_cho('zalo-1', time.time() + seconds_ahead)
-    await asyncio.sleep(0.2)
+    await settled()
     return released
 
 
 async def release(gate):
     gate.set()
-    await asyncio.sleep(0.5)
+    await settled()
 
 
-def stale_meta(**fields):
-    return {'account_id': 'zalo-1', 'chat_id': 'u1', **fields}
+async def turn_after_more_text(**fields):
+    """One turn in a chat where the customer has written since it was handed out."""
+    zc._SEQ[('zalo-1', 'u5')] = 3
+    meta = {'account_id': 'zalo-1', 'chat_id': 'u5', 'chat_type': 'private', 'user_name': 'Lan', **fields}
+    return await bot_answer('Còn lớp không ạ', meta)
 
 
 async def second_message_mid_draft():
@@ -167,6 +206,20 @@ async def second_message_mid_draft():
         second_text,
     )
     check(
+        'the AI reads the note and both messages in turn two',
+        'CHƯA được gửi' in fake.asked[-1]
+        and 'Con sinh ngày 15/05/2012' in fake.asked[-1]
+        and 'Hiền 0900000000' in fake.asked[-1],
+        fake.asked[-1:],
+    )
+    in_inbox = conversations.tin_gan_day('zalo_personal', 'zalo-1', 'u1')
+    check(
+        'the inbox shows what was really sent: two customer messages, one reply, no note',
+        [row['sender_type'] for row in in_inbox] == ['customer', 'customer', 'ai']
+        and not any('CHƯA được gửi' in row['text'] for row in in_inbox),
+        [(row['sender_type'], row['text']) for row in in_inbox],
+    )
+    check(
         'the drop count is tracked so there can be a ceiling',
         second_meta.get('bo_do_n') == 1,
         second_meta,
@@ -197,19 +250,21 @@ async def sticker_does_not_make_reply_stale():
     check('a sticker mid-draft still lets the reply go out', len(fake.sent) == 1, fake.sent)
 
 
-def drop_ceiling():
+async def drop_ceiling():
     """After MAX_BO_DO drops in a row the next draft is sent even if the customer keeps typing."""
+    below = await turn_after_more_text(seq_cuoi=0, bo_do_n=zc.MAX_BO_DO - 1)
     check(
         'below the ceiling a draft may be dropped',
-        chatbot_runtime._luot_cu(stale_meta(seq_cuoi=0, bo_do_n=zc.MAX_BO_DO - 1)),
+        below.get('khach_nhan_them') is True and not below['text'],
+        below,
     )
-    check(
-        'at the ceiling it is sent',
-        not chatbot_runtime._luot_cu(stale_meta(seq_cuoi=0, bo_do_n=zc.MAX_BO_DO)),
-    )
+    at_ceiling = await turn_after_more_text(seq_cuoi=0, bo_do_n=zc.MAX_BO_DO)
+    check('at the ceiling it is sent', at_ceiling['text'].startswith('Dạ em trả lời'), at_ceiling)
+    unmarked = await turn_after_more_text()
     check(
         'a turn without seq_cuoi (groups, Telegram, wait off) is never dropped',
-        not chatbot_runtime._luot_cu(stale_meta()),
+        unmarked['text'].startswith('Dạ em trả lời'),
+        unmarked,
     )
 
 
@@ -249,13 +304,13 @@ async def carried_text_lifetime():
 
 async def main():
     transport = zp.Transport(
-        'zalo-1', [], fake_answer, cfg_fn=lambda: {'id': 'bot-x', 'reply_when': 'mention'}
+        'zalo-1', [], bot_answer, cfg_fn=lambda: chatbot_store.get_bot(BOT_ID)
     )
     transport.start()
     await second_message_mid_draft()
     await quiet_customer_sends_normally()
     await sticker_does_not_make_reply_stale()
-    drop_ceiling()
+    await drop_ceiling()
     await carried_text_lifetime()
     transport.stop()
 

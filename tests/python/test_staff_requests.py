@@ -19,6 +19,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -30,7 +31,7 @@ except Exception:
     pass
 
 import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import mcp_hub  # noqa: E402
 import staff_requests as sr  # noqa: E402
@@ -338,15 +339,24 @@ check(
 engine_calls = []
 
 
+def staff_words(prompt):
+    """What the prompt hands over as the staff's answer, "" when it has none."""
+    found = re.search(r'kind="staff_answer">\n(.*?)\n</', prompt, re.S)
+    return found[1] if found else ''
+
+
 async def fake_answer(text, meta, progress, channel='telegram', bot=None, **kw):
     engine_calls.append(
         {'text': text, 'meta': dict(meta or {}), 'channel': channel, 'bot': dict(bot or {})}
     )
-    ans = (bot or {}).get('_staff_answer') or {}
-    return {'text': 'Dạ em kiểm tra rồi ạ: ' + str(ans.get('answer') or ''), 'files': []}
+    return {'text': 'Dạ em kiểm tra rồi ạ: ' + staff_words(bot['_request']['system']), 'files': []}
 
 
-chatbot_runtime._deps['answer'] = fake_answer
+chatbot_runtime.wire(
+    answer=fake_answer,
+    brain_root=lambda brain: VAULT,
+    read_agent=lambda brain, slug: ({'name': 'Shop'}, 'Ngắn gọn.'),
+)
 pre = chatbot_runtime._make_precheck_fn(bot_id)
 
 
@@ -382,8 +392,9 @@ check(
 )
 check(
     'the bot turn got the staff answer, without the code',
-    engine_calls[-1]['bot'].get('_staff_answer', {}).get('answer') == 'còn 5 cái size M',
-    engine_calls[-1]['bot'].get('_staff_answer'),
+    staff_words(engine_calls[-1]['bot']['_request']['system']) == 'còn 5 cái size M'
+    and c1['code'] not in engine_calls[-1]['bot']['_request']['system'],
+    staff_words(engine_calls[-1]['bot']['_request']['system']),
 )
 check(
     "the bot's words went to the customer's chat",
@@ -456,13 +467,28 @@ check(
     is None,
 )
 
-# The relay prompt carries the answer, in English, last.
+# The relay prompt carries the question and the answer, after the role, documents and chat rules.
 p = chatbot_runtime.build_bot_prompt(
-    dict(cfg, _staff_answer={'question': 'Có giao hoả tốc không?', 'answer': 'Có, 30k'})
+    dict(
+        cfg,
+        _staff_answer={'question': 'Có giao hoả tốc không?', 'answer': 'Có, 30k'},
+        _tai_lieu={'co': True, 'khoi': 'Giao thường 20k', 'nguon': ['ship.md']},
+        _chat_rules=['Gọi khách là chị'],
+    )
 )
+sections = re.findall(r'(?m)^=== (.+) ===$', p)
+staff_section = p.split('=== THE ANSWER HAS COME IN ===')[-1].split('\n===')[0]
 check(
     'the bot prompt carries the staff answer block',
-    'STAFF ANSWER TO PASS ON' in p and 'Có, 30k' in p and p.rstrip().endswith('or this note.'),
+    staff_words(p) == 'Có, 30k' and 'Có giao hoả tốc không?' in staff_section,
+    staff_section,
+)
+check(
+    'only the AI honesty section stands after it',
+    sections[-2:] == ['THE ANSWER HAS COME IN', 'ABOVE ALL']
+    and {'YOUR ROLE', "FROM THE SHOP'S DOCUMENTS", "OWNER'S RULES FOR THIS CHAT ALONE"}
+    <= set(sections[:-2]),
+    sections,
 )
 check(
     'no em or en dash in the new texts',

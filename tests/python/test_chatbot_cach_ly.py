@@ -34,6 +34,7 @@ C. The same experience on all eight brains. It follows from (B) and was also ask
 from _paths import ROOT, SERVER, main_family_source
 import json  # noqa: E402,F401  - importing _paths above puts server/ on sys.path
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -46,7 +47,9 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import bot_memory  # noqa: E402
+import chatbot_store  # noqa: E402
 import mcp_hub  # noqa: E402
 
 failures = []
@@ -99,13 +102,23 @@ NAOTA_RULE_PHRASES = (
 for phrase in NAOTA_RULE_PHRASES:
     check(f"CANARY: Naota KHÔNG chèn luật của mình - '{phrase[:32]}'", phrase not in base_prompt)
 
+# The same fence seen from the other side: the only sections a plain bot gets beside its Agent.
+OWN_SECTIONS = ['YOUR ROLE', 'LANGUAGE', 'CALLING THE OWNER', 'ABOVE ALL']
+
+
+def sections(prompt):
+    return re.findall(r'^=== (.+) ===$', prompt, re.M)
+
+
+check(
+    'CANARY: ngoài vai của Agent chỉ có ngôn ngữ, gọi chủ, nói thật là AI (và ảnh, cảm xúc nếu kênh có)',
+    set(sections(base_prompt)) == set(OWN_SECTIONS) and sections(base_prompt)[0] == 'YOUR ROLE',
+)
+
 check(
     'prompt KHÔNG mang system prompt điều phối của Naota',
     all(word not in base_prompt for word in ('naota_schedule', 'Kanban', 'MCP Hub')),
 )
-
-runtime_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check('module không còn hằng số khối luật', '_LUAT' not in runtime_src)
 
 
 def prompt_with(**extra):
@@ -119,9 +132,15 @@ docs_prompt = prompt_with(
     _tai_lieu={'co': True, 'khoi': '### Giá\n\nGói 3 tháng 6 triệu.', 'nguon': ['gia.md']}
 )
 check('tài liệu tra được vẫn đưa vào prompt', 'Gói 3 tháng 6 triệu' in docs_prompt)
+docs_part = between(docs_prompt, "=== FROM THE SHOP'S DOCUMENTS ===", '\n</shop_data>\n\n')
 check(
-    'khối tài liệu không kèm mệnh lệnh nào',
-    'TUYỆT ĐỐI' not in docs_prompt and 'đừng suy ra' not in docs_prompt,
+    'tài liệu là dữ liệu đóng khung, và chỉ thêm đúng một phần đó vào prompt',
+    '<shop_data kind="documents">\n### Giá' in docs_part
+    and docs_prompt.replace(docs_part + '\n</shop_data>\n\n', '') == base_prompt,
+)
+check(
+    'khối tài liệu mặc định không cấm bot trả lời ngoài tài liệu',
+    'only source of facts' not in docs_prompt,
 )
 
 # Nothing found: by default the prompt gets not one extra word.
@@ -134,7 +153,7 @@ check(
 docs_only_prompt = prompt_with(nguon_tra_loi='tai_lieu', _tai_lieu=NO_DOCS)
 check(
     'chế độ chỉ-tài-liệu (người dùng tự bật) mới có một câu chỉ dẫn',
-    'chế độ CHỈ TRẢ LỜI THEO' in docs_only_prompt,
+    set(sections(docs_only_prompt)) - set(sections(base_prompt)) == {'NOTHING IN THE DOCUMENTS'},
 )
 check('và nó vẫn KHÔNG đụng tới quy định của Agent', AGENT_RULES in docs_only_prompt)
 
@@ -384,56 +403,83 @@ def recording_stream(prov, key, model, messages, reasoning='off'):
 
 
 main._api_stream = recording_stream
-BOT = {
-    'id': 'bot_x',
-    'name': 'Bot',
-    'brain': 'brain-bot',
-    'agent': {'brain': 'brain', 'slug': 'coach'},
-}
-PRICE_DOCS = {'co': True, 'khoi': '### Giá\n\n185.000đ', 'nguon': ['gia.md']}
+(BOT_ROOT / 'bang-gia.md').write_text('# Giá\n\nÁo lụa giá 185.000đ.\n', encoding='utf-8')
+chat_sessions = {}  # the bot's memory of each chat, as main.py keeps it
+running_on = {}  # the provider the next turn runs on
 
 
-def bot_turn(prov, kind, session=None, question='giá bao nhiêu'):
-    if session is None:
-        session = {'last': None, 'sent': set()}
-    turn = main._tg_answer_engine(
-        question,
-        {'chat_id': '1', 'chat_type': 'private'},
-        None,
-        chat_id='1',
-        sess=session,
+async def engine_under_test(text, meta, progress, *, channel='', bot=None, **_):
+    """main.py's one-turn core with the provider chosen by the test."""
+    return await main._tg_answer_engine(
+        text,
+        meta,
+        progress,
+        chat_id=meta['chat_id'],
+        sess=bot['_session'],
         brain='brain-bot',
         mcfg={},
-        prov=prov,
-        kind=kind,
         api_key='k',
         api_model='m',
-        bot={**BOT, '_tai_lieu': PRICE_DOCS},
+        channel=channel,
+        bot=bot,
+        **running_on,
     )
-    return asyncio.run(turn)
+
+
+# Importing main.py handed over its own callbacks; this part runs on the brains made above.
+chatbot_runtime.wire(
+    answer=engine_under_test,
+    brain_root=lambda brain: str(BRAINS / brain),
+    read_agent=lambda _brain, _slug: (
+        {**AGENT_META, 'assets': {'files': [{'id': '1', 'path': 'bang-gia.md'}]}},
+        AGENT_RULES,
+    ),
+    session=lambda key: chat_sessions.setdefault(key, {'last': None, 'sent': set()}),
+)
+BOT_ID, _error = chatbot_store.create_bot(
+    {
+        'name': 'Bot',
+        'agent_slug': 'coach',
+        'agent_brain': 'brain-bot',
+        'brain': 'brain-bot',
+        'muc_quyen': 'suggest',
+    }
+)
+
+
+def bot_turn(prov, kind, chat, question='áo lụa giá bao nhiêu'):
+    """One customer message through the real bot, on the given provider."""
+    running_on.update(prov=prov, kind=kind)
+    meta = {'chat_id': chat, 'chat_type': 'private', 'user_name': 'Lan', 'message_id': ''}
+    return asyncio.run(chatbot_runtime._make_answer_fn(BOT_ID)(question, meta))
 
 
 sent_payloads.clear()
-answers = {entry['id']: bot_turn(entry['id'], entry['kind']) for entry in main.PROVIDER_DEFS}
+answers = {
+    entry['id']: bot_turn(entry['id'], entry['kind'], 'chat-' + entry['id'])
+    for entry in main.PROVIDER_DEFS
+}
 
 check(
     'cả tám bộ não đều trả lời được',
-    all(isinstance(answer, dict) and answer['text'] for answer in answers.values()),
+    all(answer.get('text') == 'Chào anh chị.' for answer in answers.values()),
 )
 check('cả tám đều đi qua đúng một đường', len(sent_payloads) == len(main.PROVIDER_DEFS))
 # Each turn runs inside the bot scope, which makes Antigravity answer in its isolated ACP session
 # (`_antigravity_bot_stream`, see test_agy_bot_isolated.py); the scope closes with the turn.
 check(
     'mọi lượt bot chạy trong phạm vi bot (Antigravity đi phiên cách ly)',
-    all(sent['bot_turn'] == {'brain': 'brain-bot', 'tag': 'bot:1'} for sent in sent_payloads),
+    all(
+        sent['bot_turn'] == {'brain': 'brain-bot', 'tag': 'bot:chat-' + sent['prov']}
+        for sent in sent_payloads
+    ),
 )
 check('và phạm vi đó hết khi lượt bot xong', main._AGY_BOT_TURN.get() is None)
 check(
     'KHÔNG con nào bị từ chối vì engine',
     not any(
-        'chưa chạy được' in answer.get('text', '')
+        answer.get('failed') or 'chưa chạy được' in answer.get('text', '')
         for answer in answers.values()
-        if isinstance(answer, dict)
     ),
 )
 
@@ -447,7 +493,7 @@ check(
 check('payload có system prompt của Agent', reference[0]['role'] == 'system')
 check('payload có tài liệu đã tra sẵn', '185.000' in reference[0]['content'])
 # The clock line comes first, then the "customer message" label, then the question.
-expected_question = '[CLOCK]\n' + main.chatbot_runtime.customer_label() + '\ngiá bao nhiêu'
+expected_question = '[CLOCK]\n' + chatbot_runtime.customer_label() + '\náo lụa giá bao nhiêu'
 check(
     'payload có câu hỏi của người dùng (sau dòng giờ và nhãn khách)',
     reference[-1] == {'role': 'user', 'content': expected_question},
@@ -458,15 +504,17 @@ check(
 )
 
 # The bot keeps the thread of the conversation, and the history is trimmed so it cannot grow forever.
-long_session = {'last': None, 'sent': set()}
 # More turns than the ceiling can hold, so the trimming really happens.
-turn_count = main.BOT_HISTORY_MAX_MESSAGES // 2 + 10
+turn_count = bot_memory.HISTORY_MAX // 2 + 10
 for n in range(turn_count):
-    bot_turn('openrouter', 'api', long_session, question=f'câu {n}')
+    bot_turn('openrouter', 'api', 'chat-dai', question=f'câu {n}')
+long_session = chat_sessions[f'bot:{BOT_ID}:chat-dai']
 check('bot nhớ mạch hội thoại', len(long_session['bot']) > 2)
 check(
     'lịch sử bị cắt, không phình vô hạn',
-    len(long_session['bot']) == main.BOT_HISTORY_MAX_MESSAGES,
+    len(long_session['bot']) == bot_memory.HISTORY_MAX
+    # what the model gets: the prompt, the kept history, the new question
+    and len(sent_payloads[-1]['messages']) == bot_memory.HISTORY_MAX + 2,
 )
 check(
     'cắt xong vẫn còn câu hỏi gần nhất',
@@ -483,9 +531,14 @@ def failing_stream(prov, key, model, messages, reasoning='off'):
 
 
 main._api_stream = failing_stream
-failed_session = {'last': None, 'sent': set()}
-failed = bot_turn('groq', 'api', failed_session)
-check('lượt hỏng trả về chuỗi lỗi', isinstance(failed, str) and 'hết quota' in failed)
+failed = bot_turn('groq', 'api', 'chat-hong')
+failed_session = chat_sessions[f'bot:{BOT_ID}:chat-hong']
+check(
+    'lượt hỏng: khách không nhận gì, sổ của chủ ghi lỗi',
+    failed.get('failed') is True
+    and failed['text'] == ''
+    and 'hết quota' in str(chatbot_runtime.chatbot_log.loi_gan_nhat(BOT_ID)),
+)
 # A failed private turn gives its in-memory history back to the inbox (None means "read it again
 # next turn"), where the unanswered question is a real customer message. Either way no dangling
 # question stays in memory.
@@ -532,7 +585,8 @@ check(
 )
 
 # Measured, not claimed: a bot prompt must be clearly smaller than the extra-saving capsule. That
-# is the evidence that bots do not need those two phases.
+# is the evidence that bots do not need those two phases. What a channel adds (pictures, split
+# messages, reactions) is left out on both sides.
 import context_compiler  # noqa: E402
 
 capsule = (
@@ -542,7 +596,7 @@ capsule = (
     + context_compiler.dong_ho()
     + context_compiler.ContextCompiler._output_contract_text('dashboard')
 )
-bot_prompt = chatbot_runtime.build_bot_prompt(coach_bot)
+bot_prompt = prompt_with(rules_off=['send_images', 'split_messages', 'reactions'])
 check(
     f'prompt bot ({len(bot_prompt)} ký tự) nhỏ hơn capsule Siêu tiết kiệm ({len(capsule)} ký tự)',
     len(bot_prompt) < len(capsule),

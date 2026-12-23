@@ -194,7 +194,7 @@ def zalo_download_ok(chat) -> bool:
 def admin_bot_tokens() -> dict:
     """{chatbot channel: token} for each owner admin bot that is switched on (Telegram, Zalo Bot).
 
-    `chatbot_runtime.start_bot` never lets a dedicated Chatbot-page bot poll one of these: two
+    `bot_runner.Runner.start` never lets a dedicated Chatbot-page bot poll one of these: two
     pollers on a token split its messages, and the share the dedicated bot took used to land in a
     customer inbox instead of the owner's chat."""
     settings = cfgmod.read_settings()

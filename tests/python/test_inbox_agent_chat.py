@@ -53,7 +53,8 @@ SALE_AGENT_FILE.write_text(
     encoding='utf-8',
 )
 
-import agent_lessons, chatbot_runtime, chatbot_store, conversations, inbox_agent_chat as iac, sessions  # noqa: E402
+import agent_lessons, chatbot_store, conversations, inbox_agent_chat as iac, sessions# noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main, steer_inbox  # noqa: E402
 
@@ -454,6 +455,11 @@ def customer_lessons():
     )
 
 
+def section(prompt, title):
+    """The text under one `=== title ===` heading of the prompt, "" when it is not there."""
+    return prompt.partition(f'=== {title} ===')[2].split('\n===')[0]
+
+
 def current_bot_prompt():
     return chatbot_runtime.build_bot_prompt(chatbot_store.get_bot(bot_id))
 
@@ -475,8 +481,8 @@ check(
 bot_prompt = current_bot_prompt()
 check(
     "the bot's own prompt carries it",
-    'How your owner wants customers handled' in bot_prompt and rule_text in bot_prompt,
-    bot_prompt[-600:],
+    rule_text in section(bot_prompt, 'RULES TAUGHT BY THE OWNER'),
+    bot_prompt[:900],
 )
 private_block = agent_lessons.prompt_block(
     main._resonance_store(), lessons_key, f'dm:{lessons_key}'
@@ -521,10 +527,15 @@ def config_in_chat(chat_id):
 
 
 this_chat_config = config_in_chat('psid-1')
+this_chat_prompt = chatbot_runtime.build_bot_prompt(
+    dict(this_chat_config, _customer_profile=detail.get('customer_note'))
+)
 check(
     "the bot reads it in this chat, as the owner's rule (not inside the profile block)",
-    'THIS customer handled' in chatbot_runtime.build_bot_prompt(this_chat_config)
-    and rule_text in chatbot_runtime.build_bot_prompt(this_chat_config),
+    rule_text in section(this_chat_prompt, "OWNER'S RULES FOR THIS CHAT ALONE")
+    and 'Khách ở Hà Nội' in section(this_chat_prompt, 'NOTES ON THIS CUSTOMER')
+    and this_chat_prompt.count(rule_text) == 1,
+    this_chat_prompt[-900:],
 )
 other_chat_config = config_in_chat('psid-2')
 check(

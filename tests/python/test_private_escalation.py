@@ -25,8 +25,10 @@ if hasattr(sys.stdout, 'reconfigure'):
     except (OSError, ValueError):
         pass  # the console keeps its own encoding; labels may print as '?'
 
-import chatbot_log, chatbot_reply_policy as rp, chatbot_runtime, chatbot_store  # noqa: E402
-import chatbot_tu_dong  # noqa: E402
+import chatbot_reply_policy as rp, chatbot_store# noqa: E402
+from _bot_harness import chatbot_log  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
+import bot_bells  # noqa: E402
 
 failures = []
 
@@ -63,7 +65,7 @@ chatbot_runtime.wire(
     read_agent=lan_agent,
     session_probe=lambda key: ('sid-1', 0),
     session_undo=lambda key, keep: None,
-    notify=bell.append,
+    notify=lambda text, channel=None: bell.append(text),
 )
 rp.wire(ask=silent_judge)
 
@@ -124,17 +126,17 @@ def helper_functions():
         'is_silent_answer knows both markers',
         silent('[IM_LANG]') and silent('x [BAO_CHU] y') and not silent('Dạ'),
     )
-    allowed = chatbot_tu_dong.private_escalation
+    allowed = bot_bells.may_leave_to_owner
     check(
-        'private_escalation: yes for a private chat in auto mode',
+        'may_leave_to_owner: yes for a private chat in auto mode',
         allowed({'reply_when': 'auto'}, {'chat_type': 'private'}),
     )
     check(
-        'private_escalation: no in mention mode',
+        'may_leave_to_owner: no in mention mode',
         not allowed({'reply_when': 'mention'}, {'chat_type': 'private'}),
     )
     check(
-        'private_escalation: no inside a group',
+        'may_leave_to_owner: no inside a group',
         not allowed({'reply_when': 'auto'}, {'chat_type': 'group'}),
     )
     check(

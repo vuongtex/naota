@@ -4,16 +4,16 @@
 
 What is covered:
   1. When the customer's last message already has an answer after it (from the owner or the
-     bot), the draft turn is the follow-up note rather than that old message, and the history
-     loses no row: `message_id` stays empty, so `_without_current` keeps everything, the
-     owner's newest message too.
-  2. The same with an order: follow-up note, then the order note, and the order shows up in
-     the system prompt.
+     bot), the draft turn asks for the shop's next message rather than for an answer to that old
+     message, and the history keeps every row, the owner's newest message too.
+  2. The same with an order: the follow-up note, then the order, and the order shows up in the
+     system prompt.
   3. Old behaviour holds: a customer message still waiting is answered as before, "reply for
      me" (no draft) never goes the follow-up way, and a chat with only bot messages and no
      order still has nothing to draft.
   4. A follow-up does not look at the customer's earlier photo again.
   5. Dashboard: dropping a draft puts its order back into the composer if that is empty.
+  6. A bot answer lies in the inbox with the icon it was sent with (its label in the chat).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -26,7 +26,8 @@ try:
 except Exception:
     pass
 
-import chatbot_runtime, chatbot_store  # noqa: E402
+import bot_glue, chatbot_store, conversations  # noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 
@@ -49,13 +50,18 @@ engine_turns = []
 async def fake_engine(text, meta=None, progress=None, channel='telegram', bot=None, **kw):
     engine_turns.append(
         {
-            'text': text,
+            'question': bot['_request']['question'],
+            'history': bot['_request']['history'],
+            'images': bot['_request']['images'],
             'meta': dict(meta or {}),
-            'prompt': chatbot_runtime.build_bot_prompt(bot),
+            'prompt': bot['_request']['system'],
             'kw': kw,
         }
     )
     return {'text': 'Dạ em gửi anh lịch tập tuần này ạ.', 'files': []}
+
+
+chats_used = []
 
 
 def last_turn():
@@ -63,6 +69,21 @@ def last_turn():
 
 
 def draft(history, **options):
+    """Draft in a chat whose inbox holds exactly `history`."""
+    chat['external_chat_id'] = CUSTOMER_ID + str(len(chats_used))
+    chats_used.append(chat['external_chat_id'])
+    for row in history:
+        conversations.ghi_su_kien(
+            {
+                'channel': 'zalo_personal',
+                'account_id': ACCOUNT_ID,
+                'bot_id': bot_id,
+                'external_chat_id': chat['external_chat_id'],
+                'chat_type': 'private',
+                'message_type': 'text',
+                **row,
+            }
+        )
     return asyncio.run(chatbot_runtime.manual_answer(chat, history, **options))
 
 
@@ -122,24 +143,23 @@ answered_chat = [customer_question, owner_reply, owner_nudge]
 result = draft(answered_chat, draft=True)
 turn = last_turn()
 check('follow-up: a draft is returned', result.get('ok') and not result.get('silent'), result)
+FOLLOW_UP = bot_glue.prompts.next_message()
+CUSTOMER_LABEL = chatbot_runtime.customer_label()
 check(
-    'follow-up: the engine gets the follow-up note, not the old question',
-    turn.get('text') == chatbot_runtime._FOLLOW_UP_NOTE
-    and OLD_QUESTION not in turn.get('text', ''),
-    turn.get('text'),
-)
-check(
-    'follow-up: the message id is empty, so no history row is removed',
-    turn.get('meta', {}).get('message_id') == '',
-    turn.get('meta'),
-)
-history_left = chatbot_runtime._without_current(
-    answered_chat, turn.get('meta', {}), turn.get('text', '')
+    'follow-up: the engine is asked for the next message, not for an answer to the old question',
+    turn.get('question', '').endswith(FOLLOW_UP)
+    and CUSTOMER_LABEL not in turn['question']
+    and OLD_QUESTION not in turn['question'],
+    turn.get('question'),
 )
 check(
     "follow-up: the history is the full chat, ending with the owner's newest message",
-    [row['external_message_id'] for row in history_left] == ['m1', 'm2', 'm3'],
-    history_left,
+    turn['history']
+    == [
+        {'role': 'user', 'content': OLD_QUESTION},
+        {'role': 'assistant', 'content': owner_reply['text'] + '\n' + owner_nudge['text']},
+    ],
+    turn['history'],
 )
 check(
     'follow-up: it stays a draft and writes nothing to the session store',
@@ -151,15 +171,16 @@ check(
 ORDER = 'rủ khách tập thứ 7'
 result = draft(answered_chat, draft=True, instruction=ORDER)
 turn = last_turn()
-order_note = chatbot_runtime._INSTRUCTION_NOTE.format(lenh=ORDER)
 check(
-    'follow-up with order: follow-up note comes first, order note last',
-    turn['text'] == chatbot_runtime._FOLLOW_UP_NOTE + '\n\n' + order_note,
-    turn['text'],
+    'follow-up with order: follow-up note comes first, order last',
+    0 <= turn['question'].find(FOLLOW_UP) < turn['question'].find(ORDER)
+    and turn['question'].endswith(bot_glue.prompts.order_reminder(ORDER)),
+    turn['question'],
 )
+order_section = turn['prompt'].partition("=== THE OWNER'S ORDER FOR THIS REPLY ===")[2]
 check(
     'follow-up with order: the system prompt carries the order',
-    ORDER in turn['prompt'],
+    ORDER in order_section,
     turn['prompt'][-300:],
 )
 
@@ -168,20 +189,26 @@ result = draft([owner_reply, customer_question], draft=True)
 turn = last_turn()
 check(
     "customer still waiting: the engine gets the customer's message as before",
-    turn['text'] == OLD_QUESTION,
-    turn['text'],
+    turn['question'].endswith('\n' + OLD_QUESTION)
+    and CUSTOMER_LABEL in turn['question']
+    and FOLLOW_UP not in turn['question'],
+    turn['question'],
 )
 check(
-    "customer still waiting: that message's id is taken out of the history as before",
-    turn['meta'].get('message_id') == 'm1',
-    turn['meta'],
+    "customer still waiting: that message is asked once, and the owner's earlier one is still told",
+    str([turn['history'], turn['question']]).count(OLD_QUESTION) == 1
+    and str([turn['history'], turn['question']]).count(owner_reply['text']) == 1,
+    (turn['history'], turn['question']),
 )
 turns_before = len(engine_turns)
 result = draft(answered_chat, draft=False)
 check(
     '"reply for me" without a draft skips the follow-up path',
-    len(engine_turns) == turns_before + 1 and engine_turns[-1]['text'] == OLD_QUESTION,
-    engine_turns[-1]['text'] if len(engine_turns) > turns_before else result,
+    len(engine_turns) == turns_before + 1
+    and engine_turns[-1]['question'].endswith('\n' + OLD_QUESTION)
+    and CUSTOMER_LABEL in engine_turns[-1]['question']
+    and FOLLOW_UP not in engine_turns[-1]['question'],
+    engine_turns[-1]['question'] if len(engine_turns) > turns_before else result,
 )
 turns_before = len(engine_turns)
 result = draft([owner_reply], draft=True)
@@ -211,10 +238,35 @@ result = draft([customer_photo, owner_nudge], draft=True)
 turn = last_turn()
 check(
     'follow-up after a photo: the turn carries no image',
-    not turn['meta'].get('co_anh')
-    and not turn['meta'].get('image_url')
-    and turn['text'] == chatbot_runtime._FOLLOW_UP_NOTE,
+    not turn['meta'].get('co_anh') and not turn['meta'].get('image_url') and not turn['images'],
     turn['meta'],
+)
+check(
+    'follow-up after a photo: the engine is asked for the next message',
+    turn['question'].endswith(FOLLOW_UP) and CUSTOMER_LABEL not in turn['question'],
+    turn['question'],
+)
+result = draft([owner_nudge], draft=True, instruction=ORDER)
+turn = last_turn()
+check(
+    "an order in a chat where only the shop wrote: the shop's words are not given as the customer's",
+    f'{CUSTOMER_LABEL}\n' not in turn['question'] and owner_nudge['text'] in str(turn),
+    turn['question'],
+)
+
+# 5. The icon a bot answer is shown with.
+chatbot_store.update_bot(bot_id, {'icon': 'heart-handshake'})
+live_meta = {'chat_id': 'icon-chat', 'chat_type': 'private', 'message_id': 'i1'}
+asyncio.run(chatbot_runtime._make_answer_fn(bot_id)('Chào shop', live_meta))
+account_id, channel = chatbot_runtime._tai_khoan_cua(chatbot_store.get_bot(bot_id), live_meta)
+icon_conversation = conversations.conversation_id_of(channel, account_id, 'icon-chat')
+bot_rows = [
+    row for row in conversations.tin_nhan(icon_conversation, 10) if row['sender_type'] == 'ai'
+]
+check(
+    'a bot answer keeps the icon it was sent with',
+    len(bot_rows) == 1 and bot_rows[0]['metadata'].get('bot_icon') == 'heart-handshake',
+    bot_rows,
 )
 
 check('this file has no em dash', chr(0x2014) not in open(__file__, encoding='utf-8').read())

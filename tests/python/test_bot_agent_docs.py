@@ -15,7 +15,7 @@ from pathlib import Path
 
 import chatbot_doc_tools
 import chatbot_grounding
-import chatbot_runtime
+import _bot_harness as chatbot_runtime
 import turn_context
 
 BRAIN_FILES = {

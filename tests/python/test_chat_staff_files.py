@@ -23,7 +23,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-staff-files-')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import chat_files, chatbot_runtime, conversations, messenger_bot, zalo_oa_bot  # noqa: E401,E402
+import chat_files, conversations, messenger_bot, zalo_oa_bot# noqa: E401,E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
 

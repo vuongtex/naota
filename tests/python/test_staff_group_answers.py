@@ -9,6 +9,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -16,7 +17,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-staffgroup-')
 sys.stdout.reconfigure(encoding='utf-8')
 
 import channel_accounts  # noqa: E402
-import chatbot_runtime  # noqa: E402
+import _bot_harness as chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
 import staff_requests as sr  # noqa: E402
 import turn_context  # noqa: E402
@@ -42,13 +43,23 @@ async def fake_send(channel, account, chat_id, text, chat_type='private', **extr
     return True, ''
 
 
+def staff_words(system):
+    """The staff answer as the prompt of this turn hands it to the AI."""
+    found = re.search(r'<shop_data kind="staff_answer">\n(.*?)\n</shop_data>', system, re.S)
+    return found and found[1]
+
+
 async def fake_answer(text, meta, progress, channel='telegram', bot=None, **kw):
-    passed_on.append((meta['chat_id'], (bot or {}).get('_staff_answer', {}).get('answer')))
+    passed_on.append((meta['chat_id'], staff_words(bot['_request']['system'])))
     return {'text': 'Dạ em kiểm tra rồi ạ', 'files': []}
 
 
 chatbot_runtime.channels.gui = fake_send
-chatbot_runtime._deps['answer'] = fake_answer
+chatbot_runtime.wire(
+    answer=fake_answer,
+    brain_root=lambda brain: VAULT,
+    read_agent=lambda brain, slug: ({'name': 'Lan', 'role': 'Bán hàng'}, 'Trả lời ngắn.'),
+)
 
 
 def new_bot(chat_id, chat_type):
