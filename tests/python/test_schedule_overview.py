@@ -44,7 +44,7 @@ class Case(unittest.TestCase):
             display_name=lambda p: p.name.title(), resolve_key=lambda k: Path(k) if os.path.isabs(k) else self.root / k,
             loops=lambda p: self.loops.get(p.name, []), reminders=lambda: self.reminders, running_loop=lambda: "",
             note_brain=self.noted.append, read_settings=lambda: self.settings, save_settings=save,
-            channels=lambda: self.channels, inbox=lambda: (True, ""), language=lambda: self.lang)
+            channels=lambda: self.channels, inbox=lambda: (True, ""), pick=lambda options: options[self.lang])
         self.s = ScheduleOverview(self.w)
 
     def outside(self, name="far"):
@@ -202,7 +202,44 @@ class Scan(Case):
         far.rmdir()
         self.assertEqual(self.names(), ["home", "shop"])
         far.mkdir()
+        self.names()  # H10: a later ask does not wait for the disk, it reports what the ask before it found
+        time.sleep(0.2)
         self.assertIn("far", self.names())
+
+    def hang(self, folder):
+        gate, real = threading.Event(), so._ident
+        self.addCleanup(setattr, so, "_ident", real)
+        self.addCleanup(gate.set)
+        so._ident = lambda p: (gate.wait() and real(p)) if Path(p) == folder else real(p)
+
+    def timed(self, service):
+        start = time.monotonic()
+        return self.names(service), time.monotonic() - start
+
+    def test_h10_first_ask_may_wait_once_later_asks_never_do(self):
+        far, service = self.outside(), ScheduleOverview(self.w, budget_s=1.0)
+        self.settings[so.OUTSIDE_KEY] = [str(far)]
+        self.hang(far)  # the drive is dead from the start
+        names, took = self.timed(service)
+        self.assertEqual(names, ["home", "shop"])
+        self.assertLess(took, 1.0 + 0.5)  # the one wait has a limit
+        before = threading.active_count()
+        for _ in range(3):
+            names, took = self.timed(service)
+            self.assertEqual(names, ["home", "shop"])
+            self.assertLess(took, 0.5)  # half the budget: a wait would take all of it
+        time.sleep(0.2)  # lets the quick reads of the last ask end
+        self.assertLessEqual(threading.active_count(), before)  # the dead drive still holds one thread only
+
+    def test_h10_silent_drive_counts_as_last_known_and_a_new_brain_is_in_the_next_ask(self):
+        far, near, service = self.outside(), self.outside("near"), ScheduleOverview(self.w, budget_s=1.0)
+        self.settings[so.OUTSIDE_KEY] = [str(far)]
+        self.assertEqual(self.names(service), ["far", "home", "shop"])
+        service.remember(near)
+        self.hang(far)
+        names, took = self.timed(service)
+        self.assertEqual(names, ["far", "home", "near", "shop"])
+        self.assertLess(took, 0.5)
 
 
 class Switch(Case):
@@ -238,7 +275,7 @@ class Notify(Case):
         self.assertFalse(got["kenh_ngoai"])
         self.assertEqual(got["thieu_kenh_ngoai"],
                          "Zalo: chưa bật. Telegram: chưa có mã kết nối, chưa chọn ai được nhận tin.")
-        self.assertIn("Zalo: not turned on.", self.state(*channels, lang="en-US")["thieu_kenh_ngoai"])
+        self.assertIn("Zalo: not turned on.", self.state(*channels, lang="en")["thieu_kenh_ngoai"])
         self.assertTrue(self.state()["thieu_kenh_ngoai"])
 
     def test_h6_inbox_state_passes_through(self):
@@ -265,9 +302,44 @@ class Notify(Case):
         self.assertEqual((got["warn"], got["thieu_kenh_ngoai"]), ("", ""))
 
     def test_text_has_no_long_dashes(self):
-        for vi, en in so.TEXT.values():
-            self.assertNotEqual(vi, en)
-            self.assertFalse({"\u2013", "\u2014"} & set(vi + en))
+        for options in so.TEXT.values():
+            self.assertEqual(len(set(options.values())), 2)
+            self.assertFalse({"\u2013", "\u2014"} & set("".join(options.values())))
+
+    def test_words_are_picked_by_the_caller_not_by_a_language_code(self):
+        asked = []
+        self.w.pick = lambda options: asked.append(set(options)) or "<" + options["en"] + ">"
+        self.channels = [Channel("Zalo", False, True, True)]
+        self.assertEqual(self.s.outside_channel()["thieu_kenh_ngoai"], "Zalo: <not turned on>.")
+        self.assertEqual(asked, [{"vi", "en"}] * len(so.TEXT))
+        self.w.pick = boom  # a broken picker falls back to what it last chose, never to a guessed language
+        self.assertEqual(self.s.outside_channel()["thieu_kenh_ngoai"], "Zalo: <not turned on>.")
+        self.assertTrue(ScheduleOverview(self.w).outside_channel()["thieu_kenh_ngoai"].startswith("Zalo: "))
+
+    def test_h8_error_of_160_characters_is_whole_and_longer_keeps_the_first_160(self):
+        exact = ("why it broke " * 13)[:159] + "!"
+        self.assertEqual(len(exact), 160)
+        self.assertEqual(self.state(Channel("T", True, True, True, exact))["warn"], f"T đang lỗi: {exact}.")
+        self.assertEqual(self.state(Channel("T", True, True, True, exact + "x"))["warn"], f"T đang lỗi: {exact}....")
+        secret = "1234567890:" + "Ab3" * 11 + "xy"
+        self.assertNotIn("Ab3", self.state(Channel("T", True, True, True, exact[:150] + " " + secret))["warn"])
+
+    def test_h9_public_answer_follows_h6_and_reads_no_brain(self):
+        for name in ("brains_root", "default_brain", "display_name", "resolve_key", "loops", "reminders",
+                     "running_loop", "note_brain", "read_settings", "save_settings", "inbox"):
+            setattr(self.w, name, lambda *_: self.fail("H9 must not touch brains or settings"))
+        for channels in ([], [GOOD], [Channel("Zalo", False, True, True), Channel("Telegram", True, False, False)]):
+            self.channels = channels
+            got = self.s.outside_channel()
+            self.assertEqual(set(got), {"kenh_ngoai", "thieu_kenh_ngoai"})
+            self.assertEqual(got["kenh_ngoai"], bool(channels == [GOOD]))
+            self.assertEqual(bool(got["thieu_kenh_ngoai"]), not got["kenh_ngoai"])
+        self.w = None
+
+    def test_h9_same_answer_as_the_page(self):
+        self.channels = [Channel("Zalo", False, True, True)]
+        page = self.s.overview()["notify"]
+        self.assertEqual(self.s.outside_channel(), {k: page[k] for k in ("kenh_ngoai", "thieu_kenh_ngoai")})
 
 
 class Http(Case):

@@ -2,7 +2,6 @@
 import logging
 import os
 import re
-import textwrap
 import threading
 import time
 from concurrent.futures import Future, wait as wait_for
@@ -18,20 +17,21 @@ log = logging.getLogger(__name__)
 OFF_KEY, OUTSIDE_KEY = "schedules_off_here", "outside_brains"
 MY_TASK = "my_task"
 BUDGET_S = 3.2
-MAX_ERROR = 97
+MAX_ERROR = 160  # H8: what the owner reads today
 SECRET = re.compile(r"[\w:-]{24,}")
 YES = {"1", "true", "on", "yes"}
 FAILED = object()
 
-TEXT = {  # key -> (Vietnamese, English)
-    "off": ("chưa bật", "not turned on"),
-    "token": ("chưa có mã kết nối", "no access token yet"),
-    "people": ("chưa chọn ai được nhận tin", "nobody is allowed to receive messages yet"),
-    "none": ("Chưa có kênh nào để báo kết quả ra điện thoại.", "There is no channel yet to send results to your phone."),
-    "revoked": ("mã kết nối không còn dùng được, cần dán mã mới", "the access token no longer works, paste a new one"),
-    "conflict": ("một máy khác đang dùng cùng bot này", "another machine is using the same bot"),
-    "broken": ("{} đang lỗi: {}.", "{} is having trouble: {}."),
+TEXT = {  # key -> wording per language; the caller picks one, this file never looks at a language code
+    "off": {"vi": "chưa bật", "en": "not turned on"},
+    "token": {"vi": "chưa có mã kết nối", "en": "no access token yet"},
+    "people": {"vi": "chưa chọn ai được nhận tin", "en": "nobody is allowed to receive messages yet"},
+    "none": {"vi": "Chưa có kênh nào để báo kết quả ra điện thoại.", "en": "There is no channel yet to send results to your phone."},
+    "revoked": {"vi": "mã kết nối không còn dùng được, cần dán mã mới", "en": "the access token no longer works, paste a new one"},
+    "conflict": {"vi": "một máy khác đang dùng cùng bot này", "en": "another machine is using the same bot"},
+    "broken": {"vi": "{} đang lỗi: {}.", "en": "{} is having trouble: {}."},
 }
+FALLBACK = {key: next(iter(options.values())) for key, options in TEXT.items()}  # when the caller's picker fails
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ class Wiring:
     save_settings: Callable[[dict], None]  # merges the given keys
     channels: Callable[[], Iterable[Channel]]
     inbox: Callable[[], tuple[bool, str]]  # (accepts messages, error)
-    language: Callable[[], str]
+    pick: Callable[[dict[str, str]], str]  # given {language: wording}, returns the one to show
 
 
 class _Reads:
@@ -92,6 +92,9 @@ class _Reads:
                 log.warning("cannot read %s", key, exc_info=True)
             return default
 
+    def know(self, key, value):
+        self._last[key] = value
+
     def wait(self, key, flight, deadline, default):
         done = wait_for([flight], timeout=max(0, deadline - time.monotonic())).done
         value = flight.result() if done else FAILED
@@ -113,7 +116,10 @@ class ScheduleOverview:
         self._lock = threading.Lock()
         self._outside: dict[str, str] = {}  # seen since start, kept even when saving fails
         self._saved: set[str] = set()
-        self._off = False
+        self._off = self._asked = False
+        self._notify = {  # name -> (reader, answer when it never replied); shared by the page and H9
+            "channels": (lambda: list(wiring.channels()), None),
+            "words": (lambda: {key: wiring.pick(options) for key, options in TEXT.items()}, FALLBACK)}
 
     def runs_here(self) -> bool:
         # Unreadable settings keep the last answer: a machine switched off must not start ringing twice.
@@ -159,7 +165,9 @@ class ScheduleOverview:
 
     def brains_to_scan(self) -> list[Path]:
         """For background work. An unplugged brain is skipped now but stays remembered."""
-        deadline = time.monotonic() + self.budget_s
+        # H10: only the first ask after start may wait. Later asks take what is already known of a silent drive.
+        deadline = time.monotonic() + (0 if self._asked else self.budget_s)
+        self._asked = True
         shared = self._reads.wait("shared", self._reads.start("shared", self._shared), deadline, {})
         others = {i: path for i, path, exists in self._find(self._others(), deadline).values() if exists}
         return [Path(path) for path in {**others, **shared}.values()]
@@ -170,6 +178,7 @@ class ScheduleOverview:
         ident, root = _ident(path), _ident(self.w.brains_root())
         if ident in self._saved or root in (os.path.dirname(ident), _ident(os.path.dirname(path))):
             return
+        self._reads.know(("place", path), self._place(path))  # H10: the next scan has it without waiting
         with self._lock:
             self._outside.setdefault(ident, path)
             old = list(self.w.read_settings().get(OUTSIDE_KEY) or [])  # raises rather than overwrite an unread list
@@ -196,13 +205,19 @@ class ScheduleOverview:
         name = self._reads.safe(("name", path), lambda: self.w.display_name(Path(path)), "") or Path(path).name
         return name, self._reads.safe(("loops", path), lambda: [dict(row) for row in self.w.loops(Path(path))], [])
 
+    def outside_channel(self) -> dict:
+        """H9: can this machine report to a phone, and what each channel lacks. Touches no brain."""
+        deadline, reads = time.monotonic() + self.budget_s, self._reads
+        flights = {key: reads.start(key, fn) for key, (fn, _) in self._notify.items()}
+        state = _channel_state(*(reads.wait(key, flights[key], deadline, d) for key, (_, d) in self._notify.items()))
+        return {key: state[key] for key in ("kenh_ngoai", "thieu_kenh_ngoai")}
+
     def overview(self) -> dict:
         deadline, reads, w = time.monotonic() + self.budget_s, self._reads, self.w
         sources = {  # name -> (reader, answer when it never replied)
             "shared": (self._shared, {}), "others": (self._others, []), "reminders": (self._reminders, {}),
             "default": (lambda: _ident(w.default_brain()), ""), "running": (lambda: w.running_loop() or "", ""),
-            "channels": (lambda: list(w.channels()), None), "inbox": (lambda: tuple(w.inbox()), (True, "")),
-            "language": (lambda: str(w.language()), "vi")}
+            "inbox": (lambda: tuple(w.inbox()), (True, "")), **self._notify}
         flights = {key: reads.start(key, fn) for key, (fn, _) in sources.items()}
 
         def answer(key):
@@ -231,19 +246,23 @@ class ScheduleOverview:
         busy = [b["path"] for b in rows if b["loops"] or b["reminders"]]
         reads.wait("work", reads.start("work", lambda: self._found_work(busy)), deadline, None)
         (ok, error), slug = answer("inbox"), answer("running")
-        notify = {"ok": bool(ok), "error": error or "", **_channel_state(answer("channels"), answer("language"))}
+        notify = {"ok": bool(ok), "error": error or "", **_channel_state(answer("channels"), answer("words"))}
         return {"brains": rows, "running": bool(slug), "running_slug": slug, "notify": notify}
 
 
-def _channel_state(channels: list[Channel] | None, language: str) -> dict:
+def _brief(error: str) -> str:
+    flat = " ".join(SECRET.sub("***", error).split()).strip(" .")
+    return flat if len(flat) <= MAX_ERROR else flat[:MAX_ERROR] + "..."
+
+
+def _channel_state(channels: list[Channel] | None, text: dict[str, str]) -> dict:
     if channels is None:  # settings unreadable: raise no false alarm
         return {"warn": "", "kenh_ngoai": True, "thieu_kenh_ngoai": ""}
-    text = {key: pair[language.lower().startswith("en")] for key, pair in TEXT.items()}
     ready = [c for c in channels if c.enabled and c.has_token and c.has_recipient]
     missing = [f"{c.name}: " + ", ".join(text[gap] for gap, there in (
         ("off", c.enabled), ("token", c.has_token), ("people", c.has_recipient)) if not there) + "." for c in channels]
-    warn = [text["broken"].format(c.name, text[c.error] if c.error in ("revoked", "conflict") else textwrap.shorten(
-        SECRET.sub("***", c.error.strip(" .\r\n")), MAX_ERROR, placeholder="...")) for c in ready if (c.error or "").strip()]
+    warn = [text["broken"].format(c.name, text[c.error] if c.error in ("revoked", "conflict") else _brief(c.error))
+            for c in ready if (c.error or "").strip()]
     return {"warn": " ".join(dict.fromkeys(warn)), "kenh_ngoai": bool(ready),
             "thieu_kenh_ngoai": "" if ready else " ".join(dict.fromkeys(missing)) or text["none"]}
 

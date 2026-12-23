@@ -25,14 +25,15 @@ from fastapi import Depends
 
 import brain_label
 import config as cfgmod
+import lang_registry
 import localefmt
 import owner_channels
 from schedule_overview import Channel, ScheduleOverview, Wiring, make_router
-from schedule_overview import _channel_state as channel_state
 from telegram_bot import parse_chat_ids
 
 _deps = None
 _device_language = ['']  # interface language of the latest request to the routes below
+_adopted = set()  # names on the loop scheduler's list the service already holds
 
 # Route order and names are pinned by tests/python/route_table.json.
 _ROUTES = (
@@ -49,9 +50,9 @@ def configure(deps) -> None:
     _deps = deps
 
 
-def _two_languages() -> str:
-    """The service writes Vietnamese and English; every other interface language reads English."""
-    return 'vi' if localefmt.ngon_ngu_giao_dien() == 'vi' else 'en'
+def _wording(options: dict) -> str:
+    """Out of {language: wording}, the one the asking device reads; the registry knows the order."""
+    return lang_registry.chon_ban_dich(localefmt.ngon_ngu_giao_dien(), options)
 
 
 def _note_device_language() -> None:
@@ -74,11 +75,16 @@ def _for_the_device(read):
 
 
 def _adopt_brains_of_the_loop_scheduler() -> None:
+    """Hand each brain on the loop scheduler's list to the service, once. Handing one over looks
+    at its drive, and a brain on a drive that stopped answering must not hold every sweep."""
     feature = _deps.loop_feature()
     with contextlib.suppress(Exception):
         for name in list(feature.scheduler_brains() or []):
+            if name in _adopted:
+                continue
             with contextlib.suppress(Exception):
                 service.remember(_deps.brain_root(name))
+                _adopted.add(name)
 
 
 def _loop_rows(folder: Path) -> list:
@@ -142,7 +148,7 @@ service = ScheduleOverview(Wiring(
     save_settings=lambda changes: cfgmod.update_settings(changes),
     channels=_channels,
     inbox=lambda: _deps.reminders_feature().notify_status(),
-    language=_for_the_device(_two_languages),
+    pick=_for_the_device(_wording),
 ))
 
 
@@ -173,9 +179,8 @@ def register_outside_brain(brain) -> None:
 
 
 def missing_phone_channel() -> tuple:
-    """(a phone channel works, what each one lacks), for pages that only show it."""
-    channels = None
-    with contextlib.suppress(Exception):
-        channels = _channels()
-    state = channel_state(channels, _two_languages())
+    """(a phone channel works, what each one lacks), for pages that only show it. The service
+    answers by the rule of the Tasks page and reads no brain for it."""
+    _note_device_language()
+    state = service.outside_channel()
     return state['kenh_ngoai'], state['thieu_kenh_ngoai']

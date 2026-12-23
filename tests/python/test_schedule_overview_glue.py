@@ -12,6 +12,8 @@ import asyncio
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -51,6 +53,8 @@ put(BRAINS / 'Shop' / 'Naota' / 'loops' / 'count-stock.md', LOOP_FILE)
 os.environ['NAOTA_STATE_DIR'], os.environ['BRAINS_DIR'] = str(STATE), str(BRAINS)
 
 import main  # noqa: E402
+import localefmt  # noqa: E402
+import schedule_overview  # noqa: E402
 import schedule_overview_glue as glue  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -201,6 +205,71 @@ class Wired(unittest.TestCase):
         self.assertEqual(glue._bot_error(bot(status='conflict', last_error='Conflict: other getUpdates')), 'conflict')
         self.assertEqual(glue._bot_error(bot(status='error', last_error='Unauthorized')), 'revoked')
         self.assertEqual(glue._bot_error(bot(status='error', last_error='Bad Gateway')), 'Bad Gateway')
+
+    def test_9a_a_long_channel_fault_keeps_its_first_160_characters(self):
+        said = ' '.join(f'word{n:02d}' for n in range(40))  # 279 characters, no run long enough to be masked
+        main.cfgmod.update_settings({'zalo_bot': {'enabled': True, 'token': 't', 'chat_id': 'abc123'}})
+        kept = main._ZALO_BOT
+        try:
+            main._ZALO_BOT = SimpleNamespace(status='error', last_error=said)
+            warn = overview('en')['notify']['warn']
+            self.assertIn(said[:160], warn)  # what release 1.176.0 showed
+            self.assertNotIn(said[:161], warn)
+        finally:
+            main._ZALO_BOT = kept
+            main.cfgmod.update_settings({'zalo_bot': {'enabled': False, 'token': '', 'chat_id': ''}})
+
+    def test_9b_the_savings_page_and_the_page_watcher_ask_the_public_entry(self):
+        self.assertFalse(hasattr(glue, 'channel_state'))  # no reach into the inside of the service
+        asked, real = [], glue.service.outside_channel
+        glue.service.outside_channel = lambda: asked.append(1) or real()
+        try:
+            for language, words in (('en', 'not turned on'), ('vi', 'chưa bật')):
+                marker = localefmt.dat_ngon_ngu_yeu_cau(language)
+                try:
+                    works, gap = main._kenh_con_thieu()
+                finally:
+                    localefmt.bo_ngon_ngu_yeu_cau(marker)
+                self.assertIs(works, False)
+                self.assertIn(words, gap)
+                page = overview(language)['notify']  # one rule for both
+                self.assertEqual((works, gap), (page['kenh_ngoai'], page['thieu_kenh_ngoai']))
+        finally:
+            glue.service.outside_channel = real
+        self.assertEqual(len(asked), 2)
+
+    def test_9c_a_language_with_no_wording_of_its_own_reads_english(self):
+        kept = localefmt.ngon_ngu_giao_dien
+        localefmt.ngon_ngu_giao_dien = lambda: 'ja'
+        try:
+            self.assertEqual(glue._wording({'vi': 'chưa bật', 'en': 'not turned on'}), 'not turned on')
+        finally:
+            localefmt.ngon_ngu_giao_dien = kept
+
+    def test_9d_a_drive_that_stopped_answering_holds_no_sweep(self):
+        far = ROOM / 'elsewhere' / 'o-treo'
+        (far / 'Naota').mkdir(parents=True)
+        glue.register_outside_brain(str(far))
+        self.assertIn(same(far), [same(folder) for folder in main._background_brains()])
+        gate, real = threading.Event(), schedule_overview._ident
+        schedule_overview._ident = lambda path: (gate.wait() and real(path)) if Path(path) == far else real(path)
+        try:
+            for _ in range(3):
+                started = time.monotonic()
+                swept = [same(folder) for folder in main._background_brains()]
+                self.assertLess(time.monotonic() - started, 1.0)  # the service would wait 3.2 seconds
+                self.assertIn(same(far), swept)  # counted by what was last known of it
+                self.assertIn(same(BRAINS / 'Shop'), swept)
+        finally:
+            schedule_overview._ident = real
+            gate.set()
+
+    def test_9e_the_chat_file_check_sees_a_brain_the_moment_it_is_registered(self):
+        fresh = ROOM / 'elsewhere' / 'vua-ghi'
+        put(fresh / 'Naota' / 'reminders.json', '{"reminders": [], "note": "send bao-gia.pdf"}')
+        main._background_brains()  # the service has answered before; no ask waits for the disk any more
+        glue.register_outside_brain(str(fresh))
+        self.assertTrue(any('bao-gia.pdf' in text for text in main._pending_work_texts()))
 
 
 if __name__ == '__main__':
