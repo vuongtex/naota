@@ -21,7 +21,8 @@ for home_var in ('HOME', 'USERPROFILE'):
 
 import inbox  # noqa: E402
 import plan_accounts  # noqa: E402
-import plan_ban  # noqa: E402
+import plan_breaker  # noqa: E402
+import plan_pause  # noqa: E402
 
 failures = []
 
@@ -48,20 +49,26 @@ for provider, field in (('openai-oauth', 'codex_home'), ('anthropic-cli', 'claud
 
 AGY = 'antigravity-cli'
 LOCK = 'This service has been disabled in this account for violation of Terms of Service.'
-real_finish = plan_ban._private_mode  # the last step before the file is put in place
+SAVED = Path(os.environ['NAOTA_STATE_DIR']) / plan_breaker.STATE_FILE
+real_replace = os.replace
 
 
-def full_disk(*_args, **_kwargs):
-    raise OSError(28, 'No space left on device')
+def full_disk(source, target, *args, **kwargs):
+    """The disk takes no new copy of the pause file; every other file saves as usual."""
+    if Path(target).name == plan_breaker.STATE_FILE:
+        raise OSError(28, 'No space left on device')
+    return real_replace(source, target, *args, **kwargs)
 
 
-plan_ban._private_mode = full_disk
+os.replace = full_disk
 try:
-    plan_ban.trip(AGY, 'main', LOCK, now=1000.0)
-    check('a pause that cannot be saved still holds', plan_ban.paused(AGY))
-    plan_ban.trip(AGY, 'main', LOCK, now=1001.0)
+    plan_pause.report(AGY, 'main', LOCK)
+    check('nothing could be saved', not SAVED.exists())
+    check('a pause that cannot be saved still holds', plan_pause.paused(AGY))
+    check('a direct call is refused meanwhile', plan_pause.refusal(AGY) != '')
+    plan_pause.report(AGY, 'main', LOCK)
 finally:
-    plan_ban._private_mode = real_finish
+    os.replace = real_replace
 
 
 def announced():
@@ -69,10 +76,9 @@ def announced():
 
 
 check('the owner is told once', len(announced()) == 1, announced())
-plan_ban.clear(AGY)
-check('the owner reopens the card', not plan_ban.paused(AGY))
-plan_ban.trip(AGY, 'main', LOCK, now=9000000.0)
-check('the pause is saved again', plan_ban._path().exists() and plan_ban.paused(AGY))
+check('the owner reopens the card', plan_pause.chosen(AGY) and not plan_pause.paused(AGY))
+plan_pause.report(AGY, 'main', LOCK)
+check('the pause is saved again', SAVED.exists() and plan_pause.paused(AGY))
 check('a lock months later is announced too', len(announced()) == 2, announced())
 
 print('\n' + (f'{len(failures)} FAILED: {failures}' if failures else 'all passed'))
