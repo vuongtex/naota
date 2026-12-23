@@ -14,9 +14,9 @@ from typing import Callable, Mapping
 
 OPEN = ("triage", "todo", "ready", "running", "review", "blocked")
 WAITING = ("triage", "todo", "ready")
-LIMIT = 6            # rows the strip may take on a phone, see quyet-dinh.md
-TITLE_MAX = 80       # twice what one phone row shows
-STALL_FRESH = 3600   # seconds a queued task still counts as "just handed over"
+LIMIT = 12           # as in 1.177.0: the strip draws four cards and counts the rest
+TITLE_MAX = 160      # as in 1.177.0
+STALL_FRESH = 86400  # seconds a queued task still counts as "just handed over"; one day, as in 1.177.0
 TONED_RATIO = 0.2    # share of accented words above which a reply is "typed with accents"
 _FALLBACK = {"task": ("Việc", "Task"), "loop": ("Việc lặp", "Loop"),
              "reminder": ("Lịch hẹn", "Reminder"), "job": ("Lệnh chạy ngầm", "Background command")}
@@ -59,7 +59,7 @@ def _title(kind: str, ident: str, pick, *candidates) -> str:
     for c in candidates:
         t = " ".join(_txt(c).split())
         if t:
-            return t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
+            return t[:TITLE_MAX]
     vi, en = _FALLBACK[kind]
     return (_choose(pick, vi, en) + " " + ident).strip()
 
@@ -482,14 +482,18 @@ register_language("en", _build(
 # ---------------------------------------------------------------- the honest line
 
 _LINE = {
-    "vi": ("Lời hẹn ở trên chưa có gì đứng sau: hết lượt này sẽ không có tin nào tự tới, đừng chờ. "
-           "Có thể nhắn \"làm ngay\" hoặc \"giao thành việc nền\".",
-           " Bảng việc đang không tự chạy: cần {where} thì việc nền mới chạy.",
-           "bật chế độ tự chạy của bảng việc"),
-    "en": ("Nothing stands behind the promise above: no message will arrive on its own after this turn, "
-           "so there is no point waiting. Reply \"do it now\" or \"queue it as a background task\".",
-           " The task board is not on auto-run: {where}, or queued work will not start.",
-           "turn on auto-run for the task board"),
+    "vi": ("Câu trả lời trên hẹn sẽ báo lại nhưng KHÔNG đặt việc nền nào, nên sẽ không có báo cáo nào "
+           "tự về đây. Nhắn \"làm luôn\" để làm ngay, hoặc \"giao việc nền\" để đẩy vào hàng đợi và "
+           "kết quả tự rơi về khung chat này.",
+           "\n\nLưu ý thêm: việc nền của brain này chưa tự chạy, có giao thì cũng nằm chờ. "
+           "{where} nếu muốn nó chạy một mình.",
+           "Bật \"AI tự vận hành\" ở trang Việc cần làm"),
+    "en": ("I said I would report back but queued NO background work, so no report will arrive here "
+           "on its own. Reply \"do it now\" and I will do it right away, or \"queue it\" and I will "
+           "queue it so the result lands in this chat by itself.",
+           "\n\nAlso note: background work in this brain does not run on its own yet, so queued work "
+           "just waits. {where} to let it run by itself.",
+           "Turn on \"AI self-driving\" on the Tasks page"),
 }
 
 

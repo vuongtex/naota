@@ -192,9 +192,9 @@ def contains_every(text, *pieces):
 
 
 report(
-    'promise note: pronoun-free, still says nothing stands behind it and how to answer',
+    'promise note: pronoun-free, still says nothing was queued and how to answer',
     pronoun_free(promise_text)
-    and contains_every(promise_text, 'chưa có gì đứng sau', 'làm ngay', 'giao thành việc nền'),
+    and contains_every(promise_text, 'KHÔNG đặt việc nền nào', 'làm luôn', 'giao việc nền'),
     promise_text,
 )
 report(

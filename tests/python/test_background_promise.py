@@ -400,7 +400,7 @@ NOW = 1_800_000_000
 TASKS = [
     {"id": 1, "title": "Soạn bài", "status": "running", "chat_id": "web:b", "created_at": NOW - 50, "updated_at": NOW - 5},
     {"id": 2, "title": "Xếp mới", "status": "todo", "chat_id": "web:a", "created_at": NOW - 60},
-    {"id": 3, "title": "Xếp cũ", "status": "ready", "chat_id": "web:a", "created_at": NOW - 3660},
+    {"id": 3, "title": "Xếp cũ", "status": "ready", "chat_id": "web:a", "created_at": NOW - 90000},
     {"id": 4, "title": "Đã xong", "status": "done", "chat_id": "web:a"},
     {"id": 5, "title": "", "status": "review", "chat_id": "web:a", "updated_at": NOW - 9},
     {"id": 6, "title": "Không giờ", "status": "triage"},
@@ -434,10 +434,10 @@ kept = {(i["kind"], i["id"]) for i in cut["items"]}
 check("H3", cut["truncated"] == 5 and cut["count"] == 9 and len(cut["items"]) == 4)
 check("H3", kept == {("job", "j1"), ("task", "1"), ("loop", "chay"), ("task", "2")}, str(kept))
 check("H3", [i["id"] for i in cut["items"]] == ["j1", "2", "1", "chay"], str([i["id"] for i in cut["items"]]))
-check("H3", background(**ALL, limit=0)["items"] == [] and background(**ALL, limit="x")["truncated"] == 3)
+check("H3", background(**ALL, limit=0)["items"] == [] and background(**ALL, limit="x")["truncated"] == 0)
 check("H4", b["level"] == "run" and b["running_count"] == 3 and b["stalled_count"] == 2)
 q = lambda age, mode="off", st="todo": background(tasks=[{"id": 9, "status": st, "created_at": NOW - age}], orchestration=mode, now=NOW)
-check("H4", q(59 * 60)["level"] == "stall" and q(61 * 60)["level"] == "idle", "mới: 60 phút")
+check("H4", q(86400 - 60)["level"] == "stall" and q(86400 + 60)["level"] == "idle", "mới: một ngày, như 1.177.0")
 check("H4", q(10, "auto")["level"] == "idle" and q(10, "AUTO")["level"] == "stall" and q(10, None)["level"] == "stall")
 check("H4", q(10, st="review")["level"] == "idle" and q(10, st="blocked")["level"] == "idle")
 check("H4", q(10, st="triage")["level"] == "stall" and q(10, st="ready")["level"] == "stall" and q(-500)["level"] == "stall")
@@ -463,14 +463,14 @@ check("H10", has_backing(tasks=many) and background(tasks=many, chat_id="web:a",
 
 # ------------------------------------------------------------------ honest line (H11) and call site A
 vi_off, vi_auto = honest_line("off"), honest_line("auto")
-check("H11", "làm ngay" in vi_auto and "việc nền" in vi_auto and "đừng chờ" in vi_auto)
-check("H11", "tự chạy" in vi_off and "tự chạy" not in vi_auto and len(vi_off) < 260, str(len(vi_off)))
+check("H11", "làm luôn" in vi_auto and "giao việc nền" in vi_auto and "KHÔNG đặt việc nền nào" in vi_auto)
+check("H11", "chưa tự chạy" in vi_off and "chưa tự chạy" not in vi_auto and len(vi_off) < 400, str(len(vi_off)))
 check("H11", "bật AI tự vận hành" in honest_line("off", None, "bật AI tự vận hành"))
 en_off = honest_line("off", lambda vi, en: en)
-check("H11", "do it now" in en_off and "background task" in en_off and "auto-run" in en_off)
-check("H11", "auto-run" not in honest_line("auto", lambda vi, en: en))
+check("H11", "do it now" in en_off and "queue it" in en_off and "does not run on its own" in en_off)
+check("H11", "does not run on its own" not in honest_line("auto", lambda vi, en: en))
 for line in (vi_off, en_off):
-    check("H11", "\u2014" not in line and not any(w in f" {line.lower()} " for w in (" anh ", " em ", " bạn ", " i ")))
+    check("H11", "\u2014" not in line and not any(w in f" {line.lower()} " for w in (" anh ", " em ", " bạn ")))  # the released English line says "I"
 check("H11", honest_line("off", lambda vi, en: 1 / 0) == vi_off, "phép chọn tiếng hỏng")
 a = after_turn("Em đang rà đơn, lát em gửi anh", "vi")
 check("H11", a["promise"] and not a["backed"] and a["line"] == honest_line(""), str(a))

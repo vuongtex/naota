@@ -143,8 +143,8 @@ def _reply_language(text: str) -> str:
 
 def _board_switch_hint() -> str:
     """Where the owner turns the board on, worded as the dashboard words it."""
-    return localefmt.chu('vào trang Việc cần làm bật "AI tự vận hành"',
-                         'go to the Tasks page and switch on "AI self-driving"')
+    return localefmt.chu('Bật "AI tự vận hành" ở trang Việc cần làm',
+                         'Turn on "AI self-driving" on the Tasks page')
 
 
 @app.get("/background")
