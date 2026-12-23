@@ -288,11 +288,25 @@ def _chat_push_title(conv_sid: str) -> str:
     return notice_text.short_name(title, 60) if title else "Naota"
 
 
+def _from_muted_assistant(conv_sid: str) -> bool:
+    """The chat of an assistant the owner silenced: its answers wait in the chat, no phone rings."""
+    import improvement_loops
+
+    try:
+        session = _deps().get_store().get_session(conv_sid) or {}
+        spoken_by_assistant = str(session.get("channel") or "").startswith("agent:")
+        return spoken_by_assistant and bool(improvement_loops._partner_muted(session))
+    except Exception:  # noqa: BLE001 - unknown means not silenced
+        return False
+
+
 def _push_allowed(conv_sid: str, settings: dict) -> bool:
     """The bell's filter (group "answer": the owner's mode, or Naota Core's mute after ignored
     answers), then nobody reading the chat, no ring in the last 10 minutes, budget left."""
     ruling = notify_policy.decide("answer", "important", "chat answer", record=False)
     if ruling.get("verdict") != "loud" or push_presence.watching(conv_sid):
+        return False
+    if _from_muted_assistant(conv_sid):
         return False
     held_back = push_policy.chat_throttled(conv_sid) or push_policy.over_budget("important", settings)
     return not held_back
