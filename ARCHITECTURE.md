@@ -559,7 +559,7 @@ Points to know:
 
 - **Never use an em dash (U+2014) or an en dash**, anywhere: code, comments, docs, prompts.
   Text-to-speech trips over them. Several tests look for them in particular files
-  (`test_tai_lieu_song_ngu.py` checks the bilingual docs). Write a hyphen.
+  (`test_docs_bilingual.py` checks the bilingual docs). Write a hyphen.
 - **On-screen text is never raw Vietnamese or raw English.** In the dashboard, add the key to
   both JSON dictionaries; `tests/js/test_i18n.mjs` fails when runnable JS holds a Vietnamese
   literal that is not on its `NGOAI_LE_DU_LIEU` exception list. On the server, use

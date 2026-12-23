@@ -64,11 +64,12 @@ Quy tắc làm việc riêng của người giữ repo (giữ chỗ số phiên 
 Naota vốn đã **trả lời** bằng đúng thứ tiếng người dùng viết. Một bản dịch còn đem giao diện, tài liệu và giọng đọc sang thứ tiếng đó. Có ba mức để góp, từ nhỏ tới lớn:
 
 1. **README.** README và hướng dẫn cài nhanh trong `docs/i18n/<mã>/` (tiếng Trung, Tây Ban Nha, Nhật, Hindi, Bồ Đào Nha, Hàn, Nga, Đức, Pháp, Indonesia) là bản máy dịch. Người bản xứ sửa lại thì rất quý. Chỉ cần giữ dòng đánh dấu `translated-from` ở đầu file. Muốn thêm một thứ tiếng mới:
-   - dịch [README.md](../../../README.md) và [QUICKSTART.en.md](../../../QUICKSTART.en.md) vào `docs/i18n/<mã>/`, ví dụ `docs/i18n/fr/README.md`;
+   - dịch [README.en.md](../../../README.en.md) và [QUICKSTART.en.md](../../../QUICKSTART.en.md) vào `docs/i18n/<mã>/`, ví dụ `docs/i18n/fr/README.md`;
    - sửa các link tương đối, nhớ lùi ba cấp: `../../../`;
-   - thêm thứ tiếng đó vào `LANGS` trong `tools/check_translations.py`;
+   - thêm một dòng cho thứ tiếng đó vào `LANGS` trong `tools/check_translations.py`, và ảnh cờ `docs/assets/flags/<mã nước>.svg`;
    - chạy `python tools/check_translations.py --bars` để viết lại thanh chọn ngôn ngữ và hàng lá cờ ở mọi README và hướng dẫn cài nhanh;
-   - chạy `python tools/check_translations.py --stamp <file>` để gắn dòng đánh dấu.
+   - đặt `<!-- translated-from: README.en.md sha256:000000 -->` làm dòng đầu của trang (trang cài nhanh thì ghi `QUICKSTART.en.md`), rồi chạy `python tools/check_translations.py --stamp <file>` để lệnh điền đúng giá trị;
+   - chạy `python tests/python/test_translated_pages.py`. Không cần cài gì thêm; lệnh liệt kê link chết và mục còn thiếu.
 2. **Giao diện.** Chép `dashboard/i18n/en.json` thành `dashboard/i18n/<mã>.json`, rồi dịch phần giá trị. Không dịch khoá. Dịch dở cũng được: khoá nào chưa dịch thì hiện tiếng Anh.
 3. **Trọn một thứ tiếng.** Đăng ký nó trong `server/lang_registry.py` để giọng đọc, cách viết ngày và tiền tệ cũng theo. Nếu muốn, thêm `system/mcp-catalog.<mã>.json` cho kho Kết nối.
 

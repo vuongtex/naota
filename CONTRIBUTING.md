@@ -64,11 +64,12 @@ The maintainer's own working rules (reserving a version number, when to merge, h
 Naota already **answers** in the language you write to it. A translation goes further and brings the interface, the docs and the voice into that language. You can help at three sizes:
 
 1. **The README.** The READMEs and quick starts in `docs/i18n/<code>/` (Chinese, Spanish, Japanese, Hindi, Portuguese, Korean, Russian, German, French, Indonesian) are machine translations. Native speakers are very welcome to correct them. Just keep the `translated-from` marker on the first line. To add a new language:
-   - translate [README.md](README.md) and [QUICKSTART.en.md](QUICKSTART.en.md) into `docs/i18n/<code>/`, for example `docs/i18n/fr/README.md`;
+   - translate [README.en.md](README.en.md) and [QUICKSTART.en.md](QUICKSTART.en.md) into `docs/i18n/<code>/`, for example `docs/i18n/fr/README.md`;
    - fix the relative links, which climb three folders: `../../../`;
-   - add the language to `LANGS` in `tools/check_translations.py`;
+   - add a row for the language to `LANGS` in `tools/check_translations.py`, and its flag as `docs/assets/flags/<country>.svg`;
    - run `python tools/check_translations.py --bars`, which rewrites the language bar and the flag row in every README and quick start;
-   - run `python tools/check_translations.py --stamp <file>`, which adds the marker.
+   - make `<!-- translated-from: README.en.md sha256:000000 -->` the first line of the page (name `QUICKSTART.en.md` in the quick start), then run `python tools/check_translations.py --stamp <file>`, which fills in the right value;
+   - run `python tests/python/test_translated_pages.py`. It needs nothing installed and lists dead links and missing sections.
 2. **The dashboard.** Copy `dashboard/i18n/en.json` to `dashboard/i18n/<code>.json` and translate the values. Never translate the keys. An unfinished file is fine: every key you have not done yet simply shows in English.
 3. **The full language.** Register it in `server/lang_registry.py` so the voice, date formats and currency follow it as well. If you like, add `system/mcp-catalog.<code>.json` for the connection store.
 

@@ -235,8 +235,9 @@ Repo mở cho người đóng góp ở khắp nơi, nên phần NGƯỜI NGOÀI 
   `python tools/check_translations.py --stamp <file>` để cập nhật hash.
 - Hình động trong README nằm ở `docs/assets/diagrams/*.svg`. Chữ trong hình là tiếng Anh và mọi bản
   dịch dùng chung. Riêng chú thích (alt) của hình thì dịch theo từng bản.
-- `tests/python/test_machine_translations.py` canh link chết, anchor lệch và dấu gạch dài trong các
-  bản dịch. Dịch lại xong phải chạy test này.
+- `tests/python/test_translated_pages.py` canh link chết, anchor lệch và dấu gạch dài trong các
+  bản dịch. Dịch lại xong phải chạy test này. `tests/python/test_docs_bilingual.py` canh các cặp
+  trang Việt và Anh: chương mới phải có đủ hai bản, link sang nhau ở đầu trang.
 - Server, giọng đọc và bộ tài liệu hướng dẫn đầy đủ chỉ có tiếng Anh và tiếng Việt. Chỉ thêm một
   thứ tiếng ĐẦY ĐỦ (lang_registry) khi có người dùng thật cần. Bản dịch CHỈ CHO DASHBOARD
   (`dashboard/i18n/xx.json`) thì được nhận riêng: nó hiện cho trình duyệt dùng thứ tiếng đó và có

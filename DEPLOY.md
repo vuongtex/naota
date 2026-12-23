@@ -79,7 +79,7 @@ Bấm đúp `setup.bat` (có cửa sổ) hoặc `start-naota.vbs` (chạy ngầm
 
 > ⚠️ **Mic và giọng nói chỉ chạy trên HTTPS.** Trình duyệt chỉ mở micro, camera cho trang `https://` (hoặc localhost). Vào bằng `http://<ip>:7777` thì mic bị chặn, bật tay cũng không được. Không nơi nào cấp chứng chỉ HTTPS cho một địa chỉ IP trần, nên muốn dùng mic thì cần tên miền hoặc tunnel như dưới đây.
 
-**Nhanh nhất, không cần tên miền: Cloudflare Tunnel.** Chạy `docker compose --profile tunnel up -d`, lấy link bằng `docker compose logs tunnel | grep trycloudflare`, mở link `https://...trycloudflare.com` là mic và giọng nói dùng được. Link này đổi mỗi lần khởi động lại; muốn link cố định thì xem mục [Cloudflare Tunnel](#vào-naota-từ-xa-bằng-cloudflare-tunnel).
+**Nhanh nhất, không cần tên miền: Cloudflare Tunnel.** Chạy `docker compose --profile tunnel up -d`, lấy link bằng `docker compose logs tunnel | grep trycloudflare`, mở link `https://...trycloudflare.com` là mic và giọng nói dùng được. Link này đổi mỗi lần khởi động lại; muốn link cố định thì xem mục [Cloudflare Tunnel](#-vào-naota-từ-xa-bằng-cloudflare-tunnel).
 
 ### Tên miền và HTTPS trên Hostinger
 
