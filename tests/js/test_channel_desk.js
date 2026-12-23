@@ -346,7 +346,7 @@ it('8.3, 4e: search reaches page 3, asks once per pause, Enter asks at once', as
   const before = s.gets();
   for (const typed of ['á', 'áo', 'áo ', 'áo m', 'áo mư', 'áo mưa']) await s.run(['chat-search', typed], 300);
   check([s.gets(), before]);
-  await s.tick(50);
+  await s.tick(250);
   check([s.gets(), before + 1], [s.rows(), 1], [!!s.key('chat:46'), true]);
   await s.set('chat-search', 'xyz');
   fire(s.key('chat-search'), 'keydown', { key: 'Enter' });
@@ -363,10 +363,10 @@ it('4f: late answers for another nick or older words are dropped', async () => {
   await s.release();
   check([s.rows(), 1], [!!s.key('chat:99'), true]);
   s.slow = 'q=x';
-  await s.run(['chat-search', 'x'], 350, ['chat-search', 'Hai']);
+  await s.run(['chat-search', 'x'], 550, ['chat-search', 'Hai']);
   await s.release();
   check([s.rows(), 1]);
-  await s.tick(350);
+  await s.tick(550);
   check([!!s.key('chat:99'), true]);
 });
 it('4g: a failed load is explained and can be retried', async () => {

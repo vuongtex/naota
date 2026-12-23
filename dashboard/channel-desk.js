@@ -5,7 +5,7 @@
   'use strict';
 
   const PAGE_SIZE = 20;
-  const TYPING_PAUSE = 350;
+  const TYPING_PAUSE = 550;
   const NONE = 'none';
   const OFF = 'off';
   const BOT = 'bot:'; // prefix keeps a bot whose id is "off" apart from the two fixed choices

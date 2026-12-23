@@ -549,6 +549,15 @@ it("every picture the desk asks for is a real drawing of the page's icon set, in
   assert.match(dash('channel-desk.css'), /\.chd-scope \.chd-icon > \* \{ width: 1\.45em; height: 1\.45em; \}/);
 });
 
+it('chat picture: the box around it is as large as the picture the page draws', () => {
+  // The page's picture is 36px whatever the desk's own box is; a smaller box would let it lean on the name.
+  const host = dash('channel-desk-host.css');
+  const box = /\.chdh-box \.chd-avatar \{ width: (\d+)px; height: (\d+)px;/.exec(host);
+  const picture = /\.chdh-box \.chdh-ava \.hthoai-muc-anhdd2 \{ width: (\d+)px; height: (\d+)px;/.exec(host);
+  assert(box && picture, 'both rules are there');
+  assert.deepEqual([box[1], box[2]], [picture[1], picture[2]]);
+});
+
 (async () => {
   let red = 0;
   for (const c of cases) {
