@@ -4,7 +4,7 @@
 """
 
 from _paths import ROOT  # noqa: E402
-import os, shutil, subprocess, sys, tempfile, time  # noqa: E401
+import os, re, shutil, subprocess, sys, tempfile, time  # noqa: E401
 from pathlib import Path
 
 failed = []
@@ -62,8 +62,35 @@ for _ in range(50):
 started = (box / 'started').read_text() if (box / 'started').exists() else done.stderr
 asked = (box / 'asked').read_text() if (box / 'asked').exists() else ''
 check('the data folder of .env is used', 'state=/srv/naota data ' in started)
-check('so are its port and address, quotes or not', '--port 8123' in started and '--host 0.0.0.0 ' in started)
+check('so is its port, quotes or not', '--port 8123' in started)
+check('an update never opens Naota to the network by itself', '--host 127.0.0.1 ' in started)
 check('only the program that serves the port is stopped', 'tcp:8123' in asked and 'LISTEN' in asked)
+
+
+
+def state_after_update(line, *dated):
+    """The data folder Naota starts with, given a .env line and (folder, age in seconds) with data in it."""
+    box = copy_of_naota('')
+    (box / '.env').write_text(line.replace('BOX', re.sub(r'^([A-Za-z]):', r'/\1', box.as_posix())), encoding='utf-8', newline='\n')
+    for folder, age in dated:
+        (box / folder).mkdir(exist_ok=True)
+        db = box / folder / 'conversations.db'
+        db.write_text('x')
+        os.utime(db, (time.time() - age, time.time() - age))
+    run(box, 'native')
+    for _ in range(50):
+        if (box / 'started').exists() and (box / 'started').read_text():
+            break
+        time.sleep(0.1)
+    return (box / 'started').read_text().split(' -m ')[0].rpartition('/')[2]
+
+
+# install.sh always starts Naota on server/, whatever .env says.
+ELSEWHERE = 'NAOTA_STATE_DIR=BOX/kho  # moved?\n'
+check('data in server/ is found although .env names an empty folder', state_after_update(ELSEWHERE, ('server', 5)) == 'server')
+check('or a folder with old data', state_after_update(ELSEWHERE, ('server', 5), ('kho', 9999)) == 'server')
+check('data really moved to the folder of .env is followed', state_after_update(ELSEWHERE, ('server', 9999), ('kho', 5)) == 'kho')
+check('a note after the value is not part of the folder', state_after_update(ELSEWHERE, ('kho', 5)) == 'kho')
 
 box = copy_of_naota('')
 run(box, 'native')

@@ -14,10 +14,11 @@ SUDO=""
 [ "$(id -u)" -eq 0 ] || ! command -v sudo >/dev/null 2>&1 || SUDO="sudo"
 
 # Giá trị cuối cùng của một khoá trong .env ở thư mục này (trống nếu không có).
+# Giá trị không nằm trong ngoặc kép thì phần " # ghi chú" ở cuối dòng không thuộc về nó.
 dotenv_get() {
   [ -f .env ] || return 0
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1 | tr -d '\r' |
-    sed -e 's/[[:space:]]*$//' -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
+    sed -e "/^[^\"']/s/[[:space:]]#.*$//" -e 's/^#.*$//' -e 's/[[:space:]]*$//' -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
 # Mỗi bản Naota trên cùng một VPS có .env riêng, và tên bản nằm trong đó. Bỏ qua bước này thì
@@ -103,14 +104,33 @@ restart_with_launchd() {
   echo "==> Asked launchd to restart Naota. Logs: server/naota.log"
 }
 
+# Thư mục nào đang giữ dữ liệu. install.sh luôn chạy nohup với server/, kể cả khi .env ghi chỗ khác, nên
+# .env chỉ được theo khi dữ liệu thật sự nằm ở đó, không thì Naota mở lên như máy mới tinh.
+data_folder() {
+  local named="${NAOTA_STATE_DIR:-}" db=conversations.db newest
+  if [ -z "$named" ]; then
+    named="$(dotenv_get NAOTA_STATE_DIR)"
+    case "$named" in
+      ""|/*) ;;
+      *) named="$PWD/server/$named" ;;
+    esac
+    newest="$(ls -t "$PWD/server/$db"* "$named/$db"* 2>/dev/null | head -1 || true)"
+    case "$newest" in
+      ""|"$named/"*) ;;
+      *) named="" ;;
+    esac
+  fi
+  printf '%s\n' "${named:-$PWD/server}"
+}
+
 # Không có systemd hay launchd: tắt tiến trình đang giữ cổng rồi chạy nền lại như install.sh.
 restart_with_nohup() {
   local port state host pids
   port="${NAOTA_PORT:-$(dotenv_get NAOTA_PORT)}"
   port="${port:-7777}"
-  host="${NAOTA_HOST:-$(dotenv_get NAOTA_HOST)}"
-  # Thư mục dữ liệu khách đã chọn phải đi theo, không thì Naota mở lên như máy mới tinh.
-  state="${NAOTA_STATE_DIR:-$(dotenv_get NAOTA_STATE_DIR)}"
+  # Không lấy từ .env: install.sh chỉ mở cho máy này, cập nhật không được tự mở ra ngoài.
+  host="${NAOTA_HOST:-127.0.0.1}"
+  state="$(data_folder)"
   # Chỉ bên đang nghe ở cổng: trình duyệt đang mở app cũng nối vào cổng này.
   pids="$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null || true)"
   if [ -n "$pids" ]; then
@@ -121,8 +141,8 @@ restart_with_nohup() {
   fi
   (
     cd server &&
-      NAOTA_STATE_DIR="${state:-$PWD}" nohup ../.venv/bin/python -m uvicorn main:app \
-        --host "${host:-127.0.0.1}" --port "$port" > naota.log 2>&1 &
+      NAOTA_STATE_DIR="$state" nohup ../.venv/bin/python -m uvicorn main:app \
+        --host "$host" --port "$port" > naota.log 2>&1 &
   )
   echo "==> Restarted (nohup). Logs: server/naota.log"
 }
