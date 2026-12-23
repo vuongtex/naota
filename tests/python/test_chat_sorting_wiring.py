@@ -221,7 +221,7 @@ class TurnTest(unittest.TestCase):
     def test_the_line_comes_after_what_the_turn_created(self):
         sid = chat(*CLEAR)
         made = [{'kind': 'reminder', 'id': 'r1', 'title': 'Giao bánh', 'act': 'new'}]
-        with mock.patch.object(web_chat.change_receipt, 'diff', return_value=made):
+        with mock.patch.object(web_chat.turn_changes, 'changes', return_value=made):
             finish_turn(sid)
         blocks = [m['content'] for m in store.get_messages(sid) if 'NAOTA_DOI' in m['content']]
         self.assertEqual(['"chat_project"' in text for text in blocks], [False, True])

@@ -4,7 +4,7 @@
 
 Tình huống gặp thật: chủ đang hỏi chuyện trong một khung chat thì một luồng việc nền của đơn hàng
 tạo lịch nhắc thanh toán. Khung chat đó nhận nhầm hai thứ:
-1. dòng "Đã tạo lịch: ... · Hoàn tác", vì change_receipt chụp cả brain trước và sau lượt chat nên
+1. dòng "Đã tạo lịch: ... · Hoàn tác", vì turn_changes chụp cả brain trước và sau lượt chat nên
    lịch việc nền tạo giữa chừng bị tính cho lượt chat;
 2. tới giờ thì thêm thẻ "Nhắc hẹn", vì tool naota_schedule không có ngữ cảnh lượt nên hỏi sổ lượt
    đang chạy, và sổ đoán người nhận là khung chat duy nhất đang chạy trên brain, tức khung của chủ.
@@ -20,9 +20,9 @@ from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-lac-khung-state-'))
 
-import change_receipt  # noqa: E402
 import luot_dang_chay  # noqa: E402
 import memory_control  # noqa: E402
+import turn_changes  # noqa: E402
 import turn_context  # noqa: E402
 
 failed_labels = []
@@ -131,7 +131,7 @@ def write_jobs(rows):
 def receipt_keys(snapshot):
     return {
         (item['kind'], item['id']): item
-        for item in change_receipt.diff(snapshot, brain_root, 'web:me')
+        for item in turn_changes.changes(brain_root, snapshot, 'web:me', memory_control.background_at)
     }
 
 
@@ -142,7 +142,7 @@ write_jobs(
         job('r_bo', 'pending', 'Bỏ', 'web:me', 1.0),
     ]
 )
-before = change_receipt.snapshot(brain_root)
+before = turn_changes.snapshot(brain_root)
 now = time.time()
 write_jobs(
     [
@@ -171,7 +171,7 @@ check(
 # Đúng ca của chủ: việc nền của đơn POSCake tạo lịch (chat_id trống, hoặc đoán sai) khi lượt đang chạy.
 old_job = job('r_old', 'pending', 'Cũ', '', 1.0)
 write_jobs([old_job])
-before = change_receipt.snapshot(brain_root)
+before = turn_changes.snapshot(brain_root)
 with memory_control.background_writer(brain_root, 'full'):
     background_time = time.time()
     write_jobs(
@@ -179,13 +179,13 @@ with memory_control.background_writer(brain_root, 'full'):
     )
     loop_file = brain_root / 'Naota' / 'loops' / 'don-poscake.md'
     loop_file.write_text('---\nname: Đơn POSCake\nowner_chat: \n---\n', encoding='utf-8')
-changes = change_receipt.diff(before, brain_root, 'web:me')
+changes = turn_changes.changes(brain_root, before, 'web:me', memory_control.background_at)
 check(
     "lịch việc nền tạo khi lượt chat đang chạy: không hiện dòng 'Đã tạo lịch'", not changes, changes
 )
 
 # Lịch chat tạo đúng lúc việc nền chạy nhưng mang khung chat này thì vẫn là của chat này.
-before = change_receipt.snapshot(brain_root)
+before = turn_changes.snapshot(brain_root)
 with memory_control.background_writer(brain_root, 'full'):
     stored = json.loads(reminders_file.read_text(encoding='utf-8'))
     stored['reminders'].append(job('r_me2', 'pending', 'Của tôi', 'web:me', time.time()))

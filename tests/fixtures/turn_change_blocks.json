@@ -1,0 +1,10 @@
+[
+ {
+  "block": "<!-- NAOTA_DOI: {\"brain\": \"brains/shop\", \"items\": [{\"kind\": \"reminder\", \"id\": \"r_7h\", \"title\": \"Báo \\\"doanh thu\\\" 7h & <i>tồn kho</i>\", \"act\": \"new\"}, {\"kind\": \"reminder\", \"id\": \"r_bo\", \"title\": \"Gọi xưởng\", \"act\": \"removed\"}, {\"kind\": \"loop\", \"id\": \"quet-don\", \"title\": \"Quét đơn - -> hết\", \"act\": \"new\"}, {\"kind\": \"agent\", \"id\": \"lan\", \"title\": \"Lan lễ tân\", \"act\": \"updated\"}, {\"kind\": \"workflow\", \"id\": \"chot-don\", \"title\": \"chot-don\", \"act\": \"removed\"}, {\"kind\": \"skill\", \"id\": \"viet-email\", \"title\": \"Viết email <b>gấp</b>\", \"act\": \"new\"}]} -->",
+  "text": "Đã tạo lịch: Báo \"doanh thu\" 7h & <i>tồn kho</i> · Đã gỡ lịch: Gọi xưởng · Đã tạo việc lặp: Quét đơn --> hết · Đã sửa cộng sự: Lan lễ tân · Đã gỡ quy trình: chot-don · Đã tạo kỹ năng: Viết email <b>gấp</b>"
+ },
+ {
+  "block": "<!-- NAOTA_DOI: {\"brain\": \"\", \"items\": [{\"kind\": \"agent\", \"id\": \"vy\", \"title\": \"Vy · claude-sonnet-5-5\", \"act\": \"new\"}]} -->",
+  "text": "Đã tạo cộng sự: Vy · claude-sonnet-5-5"
+ }
+]

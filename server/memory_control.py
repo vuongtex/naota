@@ -528,7 +528,7 @@ def _overlapping_spans(location, since: float) -> list[tuple]:
 def background_at(brain_root, ts: float, slack: float = 2.0) -> bool:
     """Whether a background writer of `brain_root` was running at `ts`.
 
-    change_receipt uses it: a schedule or file that appeared at that moment may belong to that work
+    turn_changes uses it: a schedule or file that appeared at that moment may belong to that work
     rather than to the chat turn.
     """
     if not brain_root:

@@ -1,7 +1,7 @@
 /* chat-doi.js - draws the short "Đã tạo lịch · Hoàn tác" receipt under an answer.
 
    When a chat turn makes, changes or drops a schedule, loop, partner, workflow or skill, the server
-   (server/change_receipt.py) adds a one-line message carrying a hidden block:
+   (server/turn_changes.py) adds a one-line message carrying a hidden block:
        <!-- NAOTA_DOI: {"brain": "<brain key>", "items": [{"kind", "id", "title", "act": "new|updated|removed"}]} -->
    This file cuts that block out of the text and renders the receipt. Freshly created items get an
    Undo button that calls the delete route each kind already has (a reminder is cancelled, the rest

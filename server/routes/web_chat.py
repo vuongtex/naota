@@ -22,7 +22,6 @@ from fastapi import APIRouter, WebSocket
 import adaptive_context_runtime
 import antigravity_cli
 import aux_engine
-import change_receipt
 import channel_context
 import chat_sorting
 import claude_auth
@@ -40,6 +39,7 @@ import limit_learner
 import resume_glue
 import localefmt
 import mcp_hub
+import memory_control
 import memory_receipt
 import routing_book
 import openai_oauth
@@ -47,6 +47,7 @@ import sessions
 import signin_loss
 import steer_inbox
 import tool_label
+import turn_changes
 import turn_plan
 import usage_store
 import vision_input
@@ -468,7 +469,7 @@ async def _turn_take_snapshots(t):
     except Exception:  # noqa: BLE001 - no snapshot only means no receipt this turn
         t.mem_before = None
     try:
-        t.caps_before = await asyncio.to_thread(change_receipt.snapshot, _brain_root(t.brain))
+        t.caps_before = await asyncio.to_thread(turn_changes.snapshot, _brain_root(t.brain))
     except Exception:  # noqa: BLE001
         t.caps_before = None
 
@@ -1539,23 +1540,23 @@ async def _turn_receipts(t):
         print(f"[memory receipt] {type(exc).__name__}: {exc}", file=sys.stderr)
     try:
         # only what THIS chat made; a loop or order flow running meanwhile is not its own
-        made = await asyncio.to_thread(change_receipt.diff, t.caps_before, _brain_root(t.brain),
-                                       f"{WEB_CHAT_PREFIX}{t.sid}")
+        made = await asyncio.to_thread(turn_changes.changes, _brain_root(t.brain), t.caps_before,
+                                       f"{WEB_CHAT_PREFIX}{t.sid}", memory_control.background_at)
         # An assistant made this turn without a model gets one that fits; the receipt line names it.
         for entry in made or []:
             if entry.get("kind") != "agent" or entry.get("act") != "new":
                 continue
             picked = await asyncio.to_thread(_apply_auto_agent_model,
-                                             _brain_root(t.brain) / "agents" / f"{entry['id']}.md")
+                                             host._agents_dir(t.brain) / f"{entry['id']}.md")
             if picked.get("model"):
                 entry["title"] = f"{entry.get('title') or entry['id']} · {picked['model']}"
         # No line in a partner's own chat: nobody undoes from there, and the work that made a schedule reports it
         # in its own chat. The model pick above still runs.
         if made and not t.agent_chat:
-            await push_to_chat(t.sid, change_receipt.receipt_text(made),
-                               nho=change_receipt.receipt_block(made, host._brain_key(t.brain)))
+            await push_to_chat(t.sid, turn_changes.plain(made, localefmt.chu),
+                               nho=turn_changes.block(host._brain_key(t.brain), made))
     except Exception as exc:  # noqa: BLE001
-        print(f"[change receipt] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[turn changes] {type(exc).__name__}: {exc}", file=sys.stderr)
     try:
         # With the owner's switch on, a chat in no project is filed (Undo) or gets one suggestion with a button
         notice = await asyncio.to_thread(chat_sorting.sorter.after_turn, t.sid, _project_brain_root(t.brain),
