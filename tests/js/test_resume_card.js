@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
+const unescape = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[n]);
 class El {
   constructor(tag) {
     Object.assign(this, { tag, className: '', textContent: '', hidden: false, kids: [], parent: null, on: {}, attrs: {} });
@@ -12,7 +13,20 @@ class El {
   }
   appendChild(k) { k.remove(); k.parent = this; this.kids.push(k); }
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
-  setAttribute(k, v) { this.attrs[k] = v; }
+  setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  get lastElementChild() { return this.kids[this.kids.length - 1] || null; }
+  querySelector(tag) { for (const k of this.kids) { const hit = k.tag === tag ? k : k.querySelector(tag); if (hit) return hit; } return null; }
+  set outerHTML(html) { const p = this.parent; this.remove(); p.parse(html); }
+  set innerHTML(html) { [...this.kids].forEach((k) => k.remove()); this.parse(html); }
+  parse(html) {
+    let at = this;
+    for (const [all, close, tag, attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>|[^<]+/g)) {
+      if (close) { at = at.parent; continue; }
+      if (!tag) { at.textContent += unescape(all); continue; }
+      const el = new El(tag); at.appendChild(el); at = el;
+      for (const [, k, v] of attrs.matchAll(/([\w-]+)="([^"]*)"/g)) { if (k === 'class') el.className = v; else el.attrs[k] = unescape(v); }
+    }
+  }
   addEventListener(name, fn) { this.on[name] = fn; }
   get isConnected() { return this.root || !!(this.parent && this.parent.isConnected); }
 }
@@ -67,11 +81,18 @@ function world() {
   w.bubble();
   return w;
 }
+// Stand-in for the page's shared "i" button (contract 4.3).
+function withInfo(run) {
+  const name = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const info = { closed: 0, close: () => { info.closed += 1; }, body: (html) => `<div class="info-body">${html}</div>`,
+    btn: (s) => `<button class="info-btn" aria-label="${name(s)}" title="${name(s)}"></button>` };
+  window.NaotaInfo = info;
+  try { run(info); } finally { delete window.NaotaInfo; }
+}
 const K = (key, vars) => window.t(key, vars);
 const tests = {
   'T1 example 1: time and countdown, timer stops at zero or when hidden'() {
-    const w = world();
-    w.resume('scheduled');
+    const w = world(); w.resume('scheduled');
     assert(w.text('rsm-status').includes('23:40'));
     assert.equal(w.text('rsm-left'), 'Còn 2 giờ 30 phút nữa.');
     w.advance();
@@ -98,8 +119,7 @@ const tests = {
   'T4 T5 T6 M3 reasons, box and button'() {
     const seen = new Set();
     for (const reason of ['partial', 'no_reset', 'too_far', 'max_attempts', 'off']) {
-      const w = world();
-      w.off(reason, { attempt: 3, resume_at: reason === 'no_reset' ? 0 : T0 / 1000 + 9000 });
+      const w = world(); w.off(reason, { attempt: 3, resume_at: reason === 'no_reset' ? 0 : T0 / 1000 + 9000 });
       assert.equal(w.box(), reason === 'off' ? false : null, reason);
       assert(w.canAsk() && w.text('rsm-engine').includes('Claude Code') && !w.timers.size);
       if (reason === 'max_attempts') assert(w.text('rsm-status').includes('3 lần'));
@@ -110,8 +130,7 @@ const tests = {
     assert.equal(w.box(), true); assert.equal(w.text('rsm-engine'), '');
   },
   'T7 running, done, cancelled twice, gone'() {
-    const w = world();
-    w.resume('scheduled'); w.resume('running');
+    const w = world(); w.resume('scheduled'); w.resume('running');
     assert(!w.canAsk() && !w.find('rsm-row').hidden && w.find('rsm-card').flags.has('rsm-busy') && !w.timers.size);
     w.api.turnEnded('a');
     assert.equal(w.text('rsm-status'), 'Đã hỏi lại lúc 21:10.');
@@ -137,8 +156,7 @@ const tests = {
     assert(w.chatEl.kids[0].kids.length === 0 && next.kids.length === 1);
   },
   'T9 box changes at once; offline choice is passed on later'() {
-    const w = world();
-    w.resume('scheduled'); w.tick(false);
+    const w = world(); w.resume('scheduled'); w.tick(false);
     assert.equal(w.text('rsm-status'), K('rsm.why.off'));
     assert.deepEqual(w.sent.pop(), { action: 'resume_auto', session_id: 'a', enabled: false });
     w.online = false; w.tick(true); assert.equal(w.box(), true);
@@ -147,8 +165,7 @@ const tests = {
     assert.equal(w.box(), true);
   },
   'T9 example 7 ask now, offline stays put'() {
-    const w = world();
-    w.resume('scheduled'); w.online = false; w.ask(); assert(w.canAsk());
+    const w = world(); w.resume('scheduled'); w.online = false; w.ask(); assert(w.canAsk());
     w.online = true; w.ask(); w.ask();
     assert.deepEqual(w.sent, [{ action: 'resume_now', session_id: 'a' }]);
     assert.equal(w.text('rsm-status'), K('rsm.running'));
@@ -176,16 +193,50 @@ const tests = {
     const css = fs.readFileSync(path.join(DASHBOARD, 'resume-card.css'), 'utf8'); // empty content is silent; fixed size; halo; still
     assert(/\.rsm-status::before \{\s*content: "";\s*display: inline-block;\s*width: 8px;/.test(css) && /\n\.rsm-on [^\n]*box-shadow/.test(css) && !/\n\.rsm-on [^\n]*animation|transition/.test(css));
   },
+  'T16 only partial has the button; leaving it closes our open box, never another one'() {
+    withInfo((info) => {
+      const w = world(); const has = () => !!w.find('info-btn');
+      const leave = { ask: () => w.ask(), done: () => { w.resume('running'); w.api.turnEnded('a'); }, forget: () => w.api.forget('a'),
+        cancelled: () => w.resume('cancelled'), gone: () => w.resume('gone'), other: () => { w.chat = 'b'; w.api.opened('b'); w.chat = 'a'; } };
+      for (const r of ['no_reset', 'too_far', 'max_attempts', 'off', '']) { w.resume(r ? 'off' : 'scheduled', { auto: !r, reason: r }); assert(!has(), r); }
+      for (const [name, go] of Object.entries(leave)) for (const open of [true, false]) {
+        w.off('partial'); w.find('info-btn').setAttribute('aria-expanded', String(open)); info.closed = 0;
+        go(); assert(!has() && !w.find('info-body'), name); assert.equal(info.closed, open ? 1 : 0, name);
+      }
+      w.off('partial'); w.ask(); w.api.handle({ type: 'error', content: 'busy' }); assert(has()); // N1
+    });
+  },
+  'T16 N3 same button through updates and languages, outside the status, sends nothing'() {
+    withInfo((info) => {
+      const w = world(); w.off('partial');
+      const b = w.find('info-btn'); const body = w.find('info-body'); b.setAttribute('aria-expanded', 'true');
+      assert(b.parent === body.parent && b.parent.kids.indexOf(b) < b.parent.kids.indexOf(body) && !w.find('info-btn', w.find('rsm-status')));
+      for (let e = b; e; e = e.parent) { assert(e.tag !== 'label'); if (e.on.click) e.on.click(); } // the click bubbles up
+      assert.equal(w.sent.length, 0); assert(w.canAsk() && w.text('rsm-status') === K('rsm.why.partial'));
+      w.off('partial', { wait_seconds: 5 }); assert(w.find('info-btn') === b && w.find('info-body') === body);
+      lang = 'en'; winEvents['naota:i18n']();
+      assert(w.find('info-btn') === b && b.attrs['aria-label'] === dicts.en['rsm.tip.name'] && b.attrs.title === dicts.en['rsm.tip.name']);
+      assert.equal(w.find('info-body').textContent, dicts.en['rsm.tip.partial']); assert.equal(b.parent.kids.length, 2); assert.equal(info.closed, 0);
+      lang = 'vi';
+    });
+  },
+  'T16 no NaotaInfo yet: the reminder is plain on the card; hostile words never become HTML'() {
+    const w = world(); w.off('partial'); assert.equal(w.text('rsm-note'), K('rsm.tip.partial')); assert(!w.find('info-btn'));
+    withInfo(() => { w.off('partial'); assert(w.find('info-btn') && !w.find('rsm-note')); });
+    const kept = dicts.vi; const evil = '<img src=x onerror="a()">&\'';
+    dicts.vi = { ...kept, 'rsm.tip.partial': evil, 'rsm.tip.name': evil };
+    const check = (name) => { const v = world(); v.off('partial'); const e = v.find(name); assert(e.textContent === evil && !e.kids.length && !v.chatEl.querySelector('img')); };
+    try { check('rsm-note'); withInfo(() => check('info-body')); } finally { dicts.vi = kept; }
+  },
   'T15 every sentence on the card fits in 100 characters, both languages, blanks filled with their longest value'() {
-    for (const [l, d] of Object.entries(dicts)) for (const [key, s] of Object.entries(d)) assert(s.replace(/\{\w+\}/g, '23 hours 59 minutes').length <= 100, `${l} ${key}`);
+    for (const [l, d] of Object.entries(dicts)) for (const [key, s] of Object.entries(d)) if (key !== 'rsm.tip.partial') assert(s.replace(/\{\w+\}/g, '23 hours 59 minutes').length <= 100, `${l} ${key}`);
   },
   'N4 chat busy at due time: the card says it is waiting, not that the booking is lost'() {
     const w = world(); w.resume('scheduled'); w.resume('running'); w.resume('scheduled', { wait_seconds: 0 });
     assert(w.text('rsm-left') === K('rsm.left.due') && w.text('rsm-status') !== K('rsm.gone') && w.canAsk() && w.box() === true && !w.timers.size);
   },
   'T10 reload, reconnect, lost bookings'() {
-    const w = world();
-    w.clearChat();
+    const w = world(); w.clearChat();
     w.api.handle({ type: 'hello', resumes: [w.item()] }); // before the chat is drawn
     w.bubble(); const last = w.bubble(); w.api.opened('a');
     assert.equal(last.kids.length, 1);
@@ -196,8 +247,7 @@ const tests = {
     w.clearChat(); w.bubble(); w.api.opened('a'); assert.equal(w.find('rsm-card'), null);
   },
   'T11 chats that are not open'() {
-    const w = world();
-    w.resume('scheduled', { session_id: 'b' });
+    const w = world(); w.resume('scheduled', { session_id: 'b' });
     assert(!w.find('rsm-card') && !w.timers.size);
     w.resume('cancelled', { session_id: 'b', reason: 'stopped' });
     w.clearChat(); w.bubble(); w.chat = 'b'; w.api.opened('b');
@@ -205,14 +255,12 @@ const tests = {
     w.api.forget('b'); assert.equal(w.find('rsm-card'), null);
   },
   'T13 N2 N3 real controls, quiet countdown, language change'() {
-    const w = world();
-    w.resume('scheduled');
+    const w = world(); w.resume('scheduled');
     const button = w.find('rsm-now');
     assert(button.tag === 'button' && button.textContent && w.find('rsm-box').parent.tag === 'label');
     assert.equal(w.find('rsm-status').attrs.role, 'status');
     const before = w.text('rsm-status'); w.advance(); assert.equal(w.text('rsm-status'), before);
-    lang = 'en'; winEvents['naota:i18n']();
-    assert.equal(w.text('rsm-now'), 'Ask again now'); assert.equal(w.find('rsm-now'), button);
+    lang = 'en'; winEvents['naota:i18n'](); assert.equal(w.text('rsm-now'), 'Ask again now'); assert.equal(w.find('rsm-now'), button);
     lang = 'vi';
   },
   'L1 broken messages; L2 wrong device clock'() {
@@ -230,6 +278,7 @@ const tests = {
     const code = fs.readFileSync(path.join(DASHBOARD, 'resume-card.js'), 'utf8');
     const used = new Set([...code.matchAll(/'(rsm\.[\w.]+)'/g)].map((m) => m[1]));
     assert.deepEqual([...used].sort(), Object.keys(dicts.vi).filter((k) => !/\.(one|other)$/.test(k) || k === 'rsm.why.other').sort());
+    assert(code.split('rsm.tip.partial').length === 2 && code.includes("infoBody(t('rsm.tip.partial'))")); // 4.3: long words only inside the call
     const files = [path.join(DASHBOARD, 'resume-card.js'), path.join(DASHBOARD, 'resume-card.css'), __filename];
     for (const f of files) assert(!/[\u2013\u2014]/.test(fs.readFileSync(f, 'utf8')), f);
     for (const l of ['vi', 'en']) assert(!/[\u2013\u2014]/.test(JSON.stringify(dicts[l])), l);

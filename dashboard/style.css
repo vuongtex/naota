@@ -3316,6 +3316,8 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 .msg-naota .bubble p { margin: 14px 0; }
 .msg-naota .bubble p:first-child { margin-top: 0; }
 .msg-naota .bubble p:last-child { margin-bottom: 0; }
+/* The "asks again" card sits inside a bubble but spaces its own lines (resume-card.css). */
+.msg-naota .bubble .rsm-card p { margin: 0; }
 .msg-naota .bubble ul { padding-left: 22px; margin: 10px 0 16px; }
 .msg-naota .bubble ol { padding-left: 22px; margin: 10px 0 16px; }
 .msg-naota .bubble li { margin: 7px 0; line-height: 1.55; }

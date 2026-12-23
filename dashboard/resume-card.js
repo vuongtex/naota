@@ -49,10 +49,18 @@
     }
   }
 
+  const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+  // The reminder goes behind the page's shared "i" button; without it, plainly on the card.
+  function infoBody(words) {
+    const safe = words.replace(/[&<>"']/g, (c) => ENTITIES[c]);
+    return root.NaotaInfo ? root.NaotaInfo.body(safe) : '<p class="rsm-note">' + safe + '</p>';
+  }
+
   // Everything the card says, worked out without a page. Null means there is nothing to say.
   function view(rec, now, t) {
     const opens = clock(rec.at * 1000, now, t);
-    const out = { status: '', detail: '', left: '', box: null, button: '', engine: '' };
+    const out = { status: '', detail: '', left: '', box: null, button: '', engine: '', tip: false };
     // The dot before the main line: lit only while a retry is really booked.
     out.mark = rec.phase === 'running' ? 'busy' : rec.phase === 'wait' && rec.auto ? 'on' : 'dim';
     if (rec.phase === 'limit') {
@@ -64,6 +72,7 @@
         if (rec.deadline) out.left = remaining(rec.deadline - now, t);
       } else {
         out.status = whyText(rec, t);
+        out.tip = rec.reason === 'partial'; // the one case where asking again may repeat a send
         if (rec.at && opens) out.detail = t('rsm.opens', { time: opens });
       }
       if (rec.auto || rec.reason === 'off') out.box = rec.auto;
@@ -92,8 +101,10 @@
       return node;
     };
     const card = make('div', 'rsm-card');
-    const status = make('p', 'rsm-status', card);
+    const head = make('div', 'rsm-head', card);
+    const status = make('p', 'rsm-status', head);
     status.setAttribute('role', 'status'); // the countdown stays outside so it is not read aloud
+    const tip = make('span', 'rsm-tip', head); // outside the status, so it is not read with it
     const left = make('p', 'rsm-left', card);
     const detail = make('p', 'rsm-left', card);
     const label = make('label', 'rsm-auto', card);
@@ -110,10 +121,32 @@
       if (node.textContent !== value) node.textContent = value; // rewriting would be read again
       node.hidden = !value;
     };
+    let tipShown = '';
+    const closeTip = () => {
+      const info = tip.querySelector('button');
+      // close() shuts whatever box is open on the page, so make sure it is ours.
+      if (info && info.getAttribute('aria-expanded') === 'true') root.NaotaInfo.close();
+    };
+    const putTip = (name, body) => {
+      if (tipShown === name + body) return;
+      tipShown = name + body;
+      const info = tip.querySelector('button');
+      if (name && info) { // new language: a new button would orphan an open box
+        info.setAttribute('aria-label', name);
+        info.setAttribute('title', name);
+        tip.lastElementChild.outerHTML = body;
+        return;
+      }
+      closeTip();
+      tip.innerHTML = name && root.NaotaInfo ? root.NaotaInfo.btn(name) + body : body;
+    };
     return {
       node: card,
+      remove() { closeTip(); card.remove(); },
       show(v, t) {
         put(status, v.status);
+        if (v.tip) putTip(t('rsm.tip.name'), infoBody(t('rsm.tip.partial')));
+        else putTip('', '');
         put(left, v.left);
         put(detail, v.detail);
         label.hidden = v.box === null;
@@ -146,7 +179,7 @@
     const current = () => text(options.currentChat());
 
     function unmount(rec) {
-      if (rec.card) rec.card.node.remove();
+      if (rec.card) rec.card.remove();
     }
 
     function render(sid, bubble) {

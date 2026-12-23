@@ -3831,6 +3831,8 @@
   "rsm.why.max_unknown": "NAOTA tried again several times and the plan was still used up, so it stopped.",
   "rsm.why.off": "Continuing by itself is off. NAOTA is still keeping this question for you.",
   "rsm.why.other": "NAOTA will not ask this again by itself. You can ask again yourself.",
+  "rsm.tip.name": "What to check before asking again",
+  "rsm.tip.partial": "Before your plan ran out, NAOTA may have already sent a message or published a post. Check whether that is done before you ask again, or it could happen twice. If it is not done, ask again or switch to a provider with room left.",
   "rsm.auto": "Continue by itself when the plan opens",
   "rsm.now": "Ask again now",
   "rsm.engine": "Just ran out: {name}",

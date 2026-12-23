@@ -11,6 +11,10 @@
 }
 .rsm-card [hidden] { display: none; }
 .rsm-card p { margin: 0; }
+.rsm-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 8px; }
+.rsm-status { flex: 1 1 0; min-width: 0; }
+.rsm-tip { display: contents; }
+.rsm-note { flex: 0 0 100%; }
 .rsm-left, .rsm-engine { color: var(--text2); }
 .rsm-auto, .rsm-row { display: flex; align-items: center; gap: 4px 10px; }
 .rsm-auto { min-height: 44px; cursor: pointer; }

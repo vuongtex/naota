@@ -34,6 +34,26 @@ class Node {
   appendChild(child) { child.remove(); child.parent = this; this.children.push(child); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
+  querySelector(tag) { return this.all().find((n) => n.tag === tag) || null; }
+  set innerHTML(html) {
+    this.children.slice().forEach((child) => child.remove());
+    let at = this;
+    for (const [all, close, tag, attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>|[^<]+/g)) {
+      if (close) at = at.parent;
+      else if (!tag) at.textContent += all;
+      else {
+        const node = new Node(tag);
+        at.appendChild(node);
+        at = node;
+        for (const [, name, value] of attrs.matchAll(/([\w-]+)="([^"]*)"/g)) {
+          if (name === 'class') node.className = value;
+          else node.attributes[name] = value;
+        }
+        node.hidden = / hidden/.test(attrs);
+      }
+    }
+  }
   addEventListener(name, fn) { this.handlers[name] = fn; }
   get isConnected() { return !!this.onPage || !!(this.parent && this.parent.isConnected); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
@@ -48,6 +68,8 @@ function page(lang) {
     const text = words[key + (vars.count === 1 ? '.one' : '.other')] || words[key] || key;
     return text.replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? vars[name] : whole));
   };
+  // The page's own "i" button file, so the card is tried against the real one.
+  vm.runInNewContext(dash('info-tip.js'), { window: win });
   vm.runInNewContext(dash('resume-card.js'), { window: win });
   const bubble = new Node('div');
   bubble.onPage = true;
@@ -73,6 +95,8 @@ const tests = {
     assert(!fs.existsSync(path.join(ROOT, 'dashboard', 'limit-resume.js')));
     assert(fs.existsSync(path.join(ROOT, 'dashboard', 'resume-card.css')));
     assert(!dash('style.css').includes('.nt-resume'));
+    // Paragraph spacing of a chat answer must not push the card's own lines apart.
+    assert(dash('style.css').includes('.msg-naota .bubble .rsm-card p { margin: 0; }'));
   },
 
   'both dictionaries carry the card words; the words it replaced are gone, the borrowed ones stay'() {
@@ -163,6 +187,29 @@ const tests = {
     // The booked one counts down from the seconds the server gave, whatever this device's clock says.
     p.open('chat-a');
     assert.strictEqual(p.bubble.shown('rsm-left'), VI['rsm.left.in'].replace('{span}', '30 phút'));
+  },
+
+  'only the answer that was cut half-way carries the shared "i" button, with the reminder behind it'() {
+    for (const [lang, words] of [['vi', VI], ['en', EN]]) {
+      const p = page(lang);
+      p.card.handle({ type: 'hello', resumes: OLD_HELLO });
+      for (const item of OLD_HELLO) {
+        p.open(item.session_id);
+        const info = p.bubble.one('chuthich-i');
+        const hidden = p.bubble.one('chuthich-than');
+        assert.strictEqual(!!info, item.reason === 'partial', item.session_id);
+        assert.strictEqual(!!hidden, item.reason === 'partial', item.session_id);
+        if (!info) continue;
+        assert.strictEqual(info.getAttribute('aria-label'), words['rsm.tip.name']);
+        assert(hidden.hidden && hidden.textContent === words['rsm.tip.partial']);
+        // info-tip.js takes the first block after the button, so both sit side by side in this order.
+        assert(info.parent === hidden.parent);
+        assert(info.parent.children.indexOf(info) < info.parent.children.indexOf(hidden));
+      }
+    }
+    // info-tip.js is on the page before the card, and it listens on the document.
+    assert(HTML.indexOf('/static/info-tip.js?v=') < HTML.indexOf('/static/resume-card.js?v='));
+    assert(dash('info-tip.js').includes("document.addEventListener('click', onDocClick)"));
   },
 
   'the two controls send the same two actions the server already knows'() {
