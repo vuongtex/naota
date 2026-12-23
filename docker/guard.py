@@ -1,364 +1,376 @@
-"""Update guard for Naota: puts the Naota container back when an update leaves it missing or stopped.
-
-Why it is needed: Watchtower swaps a container in three steps (stop, remove, create the new one),
-and if the stop or the removal reports an error it simply gives up before the create. The update
-button allows Watchtower 10 minutes for the pull AND the removal; on a VPS with a slow disk,
-deleting the old container can take longer than that, even though Docker quietly completes the
-removal a little later. The result is no Naota at all: the domain returns 404 until someone
-presses Redeploy (owner report 2026-11-13).
-
-What it does: the guard runs next to Watchtower on the same Docker socket. While Naota is running
-it keeps a copy of how that container was created, and it only steps in for the states a broken
-update leaves behind:
-  - missing for GRACE seconds: build it again from that copy (on whatever image its tag names
-    now, i.e. the new version Watchtower already pulled) and start it;
-  - stopped while its tag already names a newer image (Watchtower pulled, then the stop or the
-    removal failed): start it again, which brings the old version back;
-  - dead (a removal that broke halfway): remove it and build it again;
-  - created by someone else but still not started after GRACE seconds: start it.
-A container the owner stops by hand still has its tag on its own image, so it is left alone.
-
-Constraints: standard library only and no network (the compose service runs it with network_mode
-none). The compose files embed this file inline, where a dollar sign would be read as a variable,
-so the code never uses one. Keep docker-compose.yml and docker-compose.hostinger.yml in step by
-running: python tools/sync_guard.py"""
-
+# NAOTA container guard: brings NAOTA back when an update dies half way.
+# Runs alone in its own container and talks only to the Docker socket.
+# This is the only copy to edit. tools/sync_guard.py strips the comments and
+# embeds the rest in the compose files, so: ASCII only, no dollar sign,
+# no docstrings, and few bytes (python tools/sync_guard.py says how many).
+import http.client
 import json
 import os
-import sys
-import time
-from contextlib import suppress
 import signal
-
-# Talking to the Docker socket and to the app's health URL.
 import socket
-import http.client
-import urllib.parse
+import time
+from posixpath import normpath
+from urllib.parse import quote, urlencode
+
+SOCKET = "/var/run/docker.sock"
+WAIT = 120  # promised to customers: trouble must last this long
+POLL = 5
+QUICK = 20  # a plain question
+SLOW = 600  # create, start, remove; also the longest silence in a pull
+PULL = 7200
 
 
-def _setting(key, fallback):
-    return os.environ.get(key) or fallback
+class Pipe(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(SOCKET)
 
 
-NAME = _setting('NAOTA_NAME', 'naota')
-SOCKET = _setting('NAOTA_GUARD_SOCKET', '/var/run/docker.sock')
-STORE = _setting('NAOTA_GUARD_DIR', '/guard')
-EVERY = float(_setting('NAOTA_GUARD_EVERY', 15))
-GRACE = float(_setting('NAOTA_GUARD_GRACE', 120))
-
-# Container states in which Naota is alive or on its way, so the guard has nothing to do.
-_ALIVE = ('running', 'restarting', 'paused', 'removing')
-# Config keys whose value is dropped when it only came from the old image, with their empty value.
-_IMAGE_DEFAULTS = (
-    ('WorkingDir', ''),
-    ('User', ''),
-    ('Cmd', None),
-    ('Entrypoint', None),
-    ('Healthcheck', None),
-    ('StopSignal', ''),
-)
-_COMPOSE_IMAGE_LABEL = 'com.docker.compose.image'
-
-
-def log(msg: str) -> None:
-    stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-    print(stamp, '[guard]', msg, flush=True)
-
-
-class DockerConnection(http.client.HTTPConnection):
-    """HTTP spoken over the Docker unix socket instead of TCP."""
-
-    def __init__(self, timeout: float) -> None:
-        super().__init__('localhost', timeout=timeout)
-
-    def connect(self) -> None:
-        unix = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        unix.settimeout(self.timeout)
-        unix.connect(SOCKET)
-        self.sock = unix
-
-
-def api(method: str, path: str, body=None, timeout: float = 60) -> tuple:
-    """One Docker Engine API call: (status, parsed JSON, else the raw text, else None)."""
-    payload = json.dumps(body).encode() if body is not None else None
-    headers = {'Content-Type': 'application/json'} if payload else {}
-    link = DockerConnection(timeout)
+def send(method, path, body, limit):
+    end = time.monotonic() + limit
+    pipe = Pipe("docker", timeout=min(limit, SLOW))
     try:
-        link.request(method, path, body=payload, headers=headers)
-        reply = link.getresponse()
-        content = reply.read()
+        data = body and json.dumps(body)
+        pipe.request(method, path, data, {"Content-Type": "application/json"})
+        reply = pipe.getresponse()
+        # A pull streams for long and only its end matters. Zero keeps all.
+        keep = 9999 if limit == PULL else 0
+        text = b""
+        while piece := reply.read1(65536):
+            text = (text + piece)[-keep:]
+            if time.monotonic() > end:
+                raise TimeoutError("timed out")
+        return reply.status, text
     finally:
-        link.close()
-    if not content:
-        return reply.status, None
-    with suppress(ValueError):
-        return reply.status, json.loads(content)
-    return reply.status, content.decode('utf-8', 'replace')
+        pipe.close()
 
 
-def quote(value: str) -> str:
-    """Escape a query value. Paths carry names and image refs unescaped, as the docker CLI does."""
-    return urllib.parse.quote(value, safe='')
+# Splits the networks into: mode, settings on the main one, on the others.
+def networks(c):
+    mode = c["HostConfig"].get("NetworkMode") or "default"
+    if mode in ("none", "host") or mode.startswith("container:"):
+        return mode, {}, {}
+    nets = c["NetworkSettings"].get("Networks") or {}
+    main = "bridge" if mode == "default" else mode
+    ends = {}
+    for name, net in nets.items():
+        if mode not in nets and (net.get("NetworkID") or "").startswith(mode):
+            main = name  # the mode may be a network id
+        # Addresses in use are left out: nothing tells who chose them.
+        keys = "IPAMConfig", "Links", "DriverOpts", "GwPriority"
+        ends[name] = {k: net[k] for k in keys if net.get(k) is not None}
+        alias = [a for a in net.get("Aliases") or [] if a not in (c["Id"], c["Id"][:12])]
+        if alias and name != "bridge":  # refused on the default bridge
+            ends[name]["Aliases"] = alias
+    return mode, ends.pop(main, {}), ends
 
 
-def tag_image_id(ref: str):
-    """The image ID this tag names right now, or None when the tag is not on this machine."""
-    status, found = api('GET', '/images/' + ref + '/json')
-    usable = status == 200 and isinstance(found, dict)
-    return found.get('Id') if usable else None
+# Takes out what the container only had because its old image said so.
+# Answers whether the owner chose the Entrypoint.
+def peel(conf, old, ports):
+    if normpath(conf.get("WorkingDir") or "") == normpath(old.get("WorkingDir") or ""):
+        conf["WorkingDir"] = ""
+    for key in "User", "StopSignal", "Shell", "ArgsEscaped":
+        if conf.get(key) == old.get(key):
+            conf.pop(key, None)
+    for key in "Labels", "ExposedPorts", "Volumes", "Healthcheck":
+        was, has = old.get(key) or {}, conf.get(key) or {}
+        # A published port must stay exposed or Docker will not publish it.
+        conf[key] = {k: v for k, v in has.items() if k in ports or k not in was or was[k] != v} or None
+    conf["Env"] = [e for e in conf.get("Env") or [] if e not in (old.get("Env") or [])]
+    # Docker takes the image Cmd only when the owner gave no Entrypoint.
+    entry, cmd, was = conf.get("Entrypoint"), conf.get("Cmd"), old.get("Cmd")
+    ours = (entry or None) != (old.get("Entrypoint") or None) or was and not cmd
+    if not ours:
+        conf["Entrypoint"] = None
+    if cmd == was and (not ours or entry == []):
+        conf["Cmd"] = None
+    return ours
 
 
-def endpoint(ep: dict, cid: str, network: str) -> dict:
-    """The parts of an endpoint worth copying to a new container; runtime-only fields are left out."""
-    kept = {}
-    own_names = (cid, cid[:12])
-    aliases = [alias for alias in ep.get('Aliases') or [] if alias not in own_names]
-    if network != 'bridge' and aliases:
-        kept['Aliases'] = aliases
-    for field in ('IPAMConfig', 'Links', 'DriverOpts'):
-        value = ep.get(field)
-        if value:
-            kept[field] = value
-    return kept
+# The create request for a twin of the remembered container on image img.
+def recipe(mem, img, keep_mac):
+    c = json.loads(json.dumps(mem["container"]))
+    cid, conf, host, old = c["Id"], c["Config"], c["HostConfig"], mem.get("image")
+    mode, main, _ = networks(c)
+    # Compose compares this label with the image to see if there is work to do.
+    labels = conf.get("Labels") or {}
+    if labels.get("com.docker.compose.image") == c["Image"]:
+        labels["com.docker.compose.image"] = img["Id"]
+    ours = old is None or peel(conf, old, host.get("PortBindings") or {})
+    if ours and conf.get("Entrypoint") is None and (img.get("Config") or {}).get("Entrypoint"):
+        conf["Entrypoint"] = [""]  # how Docker is told "none"
 
+    # Volumes without a name are found again by the name Docker gave them.
+    vols = {normpath(m["Destination"]): m for m in c["Mounts"] if m.get("Type") == "volume"}
+    binds = [b for b in host.get("Binds") or [] if ":" in b]
+    for b in binds:
+        vols.pop(normpath(b.split(":")[1]), None)
+    for m in host.get("Mounts") or []:
+        vol = vols.pop(normpath(m["Target"]), None)
+        if vol and m["Type"] == "volume":
+            m["Source"] = vol["Name"]
+    for path, m in vols.items():
+        how = m.get("Mode") if m["RW"] else "ro"
+        binds.append(":".join([m["Name"], path] + ([how] if how else [])))
+    host["Binds"] = binds or host.get("Binds")
+    # Links are shown as /db:/naota/db but wanted as /db:db.
+    pairs = [x.partition(":") for x in host.get("Links") or []]
+    host["Links"] = [a + ":" + b.split("/")[-1] for a, _, b in pairs] or None
 
-def _copy(value):
-    return json.loads(json.dumps(value))
-
-
-def _strip_image_values(config, image):
-    """Drop what the container only had because the old image set it, so the new image's own
-    defaults apply, exactly as after a normal update."""
-    for field, blank in _IMAGE_DEFAULTS:
-        if field in config and config.get(field) == image.get(field):
-            config[field] = blank
-    inherited_env = image.get('Env') or []
-    config['Env'] = [line for line in config.get('Env') or [] if line not in inherited_env]
-    image_labels = image.get('Labels') or {}
-    labels = config.get('Labels') or {}
-    config['Labels'] = {key: val for key, val in labels.items() if image_labels.get(key) != val}
-    for field in ('Volumes', 'ExposedPorts'):
-        from_image = image.get(field) or {}
-        own = {key: val for key, val in (config.get(field) or {}).items() if key not in from_image}
-        config[field] = own or None
-
-
-def _name_anonymous_volumes(container, host):
-    """Anonymous volumes appear only in the inspect's Mounts. Bind them by name so their data
-    comes back with the new container."""
-    covered = {mount.get('Target') for mount in host.get('Mounts') or []}
-    covered.update(bind.split(':')[1] for bind in host.get('Binds') or [] if ':' in bind)
-    for mount in container.get('Mounts') or []:
-        is_volume = mount.get('Type') == 'volume' and mount.get('Name')
-        if not is_volume or mount.get('Destination') in covered:
-            continue
-        suffix = '' if mount.get('RW', True) else ':ro'
-        entry = mount['Name'] + ':' + mount['Destination'] + suffix
-        host['Binds'] = (host.get('Binds') or []) + [entry]
-
-
-def create_spec(snap: dict) -> tuple:
-    """From a saved inspect, build (create body, extra networks to connect), the way Watchtower
-    builds one."""
-    container = snap['container']
-    image = snap.get('image') or {}
-    cid = container['Id']
-    config = _copy(container['Config'])
-    host = _copy(container['HostConfig'])
-    _strip_image_values(config, image)
-    if config.get('Hostname') == cid[:12]:
-        config['Hostname'] = ''
-    config.pop('MacAddress', None)
-    _name_anonymous_volumes(container, host)
-    attached = (container.get('NetworkSettings') or {}).get('Networks') or {}
-    mode = host.get('NetworkMode') or ''
-    config['HostConfig'] = host
-    shared_stack = mode in ('host', 'none') or mode.startswith('container:')
-    if shared_stack or not attached:
-        return config, {}
-    primary = mode if mode in attached else next(iter(attached))
-    settings = endpoint(attached[primary], cid, primary)
-    config['NetworkingConfig'] = {'EndpointsConfig': {primary: settings}}
-    others = {net: endpoint(ep, cid, net) for net, ep in attached.items() if net != primary}
-    return config, others
-
-
-def pull(ref: str) -> None:
-    repository, _, tag = ref.rpartition(':')
-    if '@' in ref or '/' in tag or not repository:
-        repository, tag = ref, ''
-    query = 'fromImage=' + quote(repository)
-    if tag:
-        query += '&tag=' + quote(tag)
-    status, _ = api('POST', '/images/create?' + query, timeout=1800)
-    log('pull ' + ref + ': HTTP ' + str(status))
-
-
-def create(snap: dict, body: dict) -> tuple:
-    """POST /containers/create. Compose records the image ID in a label; like Watchtower, point it
-    at the image the tag names now, so the next `docker compose up` does not recreate it needlessly."""
-    current = tag_image_id(body.get('Image') or '')
-    labels = body['Labels']
-    if current and labels.get(_COMPOSE_IMAGE_LABEL) == snap['container'].get('Image'):
-        labels[_COMPOSE_IMAGE_LABEL] = current
-    return api('POST', '/containers/create?name=' + quote(NAME), body, timeout=300)
-
-
-def recreate(snap: dict) -> bool:
-    """Build and start the container from the snapshot. True once it is running again."""
-    body, networks = create_spec(snap)
-    status, reply = create(snap, body)
-    if status == 404:
-        # The image is no longer on this machine: fetch it and try one more time.
-        pull(body.get('Image') or '')
-        status, reply = create(snap, body)
-    if status == 201:
-        made = reply['Id']
-        for net, settings in networks.items():
-            request = {'Container': made, 'EndpointConfig': settings}
-            code, answer = api('POST', '/networks/' + net + '/connect', request)
-            if code != 200:
-                log('connect to network ' + net + ' failed: HTTP ' + str(code) + ' ' + str(answer))
-        return start(made)
-    if status == 409:
-        taken = ' is taken again (Watchtower may have made it meanwhile): leaving it'
-        log('the name ' + NAME + taken)
-    else:
-        log('create failed: HTTP ' + str(status) + ' ' + str(reply))
-    return False
-
-
-def start(ref: str) -> bool:
-    status, reply = api('POST', '/containers/' + ref + '/start', timeout=300)
-    started = status in (204, 304)
-    if started:
-        log('started ' + NAME)
-    else:
-        log('start failed: HTTP ' + str(status) + ' ' + str(reply))
-    return started
-
-
-def snapshot_path() -> str:
-    return os.path.join(STORE, NAME + '.json')
-
-
-def load_snapshot() -> dict | None:
-    stored = None
-    with suppress(ValueError, OSError), open(snapshot_path(), encoding='utf-8') as handle:
-        stored = json.load(handle)
-    return stored
-
-
-def save_snapshot(snap: dict) -> None:
-    target = snapshot_path()
-    staging = target + '.tmp'
-    try:
-        os.makedirs(STORE, exist_ok=True)
-        with open(staging, 'w', encoding='utf-8') as handle:
-            json.dump(snap, handle)
-        os.replace(staging, target)
-    except OSError as problem:
-        log('could not save the snapshot (kept in memory only): ' + str(problem))
+    mac = conf.pop("MacAddress", None)
+    if conf.get("Hostname") == cid[:12] or host.get("UTSMode") == "host":
+        conf["Hostname"] = ""
+    if mode.startswith("container:"):
+        conf.update(Hostname="", Domainname="", ExposedPorts=None)
+    elif mac and keep_mac:  # old Docker reads one place, new Docker the other
+        conf["MacAddress"] = mac
+        if mode not in ("none", "host"):
+            main["MacAddress"] = mac
+    conf["HostConfig"] = host
+    if main:
+        conf["NetworkingConfig"] = {"EndpointsConfig": {mode: main}}
+    return conf
 
 
 class Guard:
-    def __init__(self, now=time.monotonic) -> None:
-        # `since`: when the problem being watched was first noticed, or None.
-        self.now, self.since = now, None
-        # Shape: {"container": inspect, "image": its image's Config, "owner_stopped": ID}.
-        self.snap = load_snapshot()
-
-    def _saved(self):
-        return self.snap or {}
-
-    def _saved_id(self):
-        return self._saved().get('container', {}).get('Id')
-
-    def _remember(self, container):
-        status, image = api('GET', '/images/' + container['Image'] + '/json')
-        config = (image or {}).get('Config') if status == 200 else None
-        self.snap = fresh = {'container': container, 'image': config}
-        save_snapshot(fresh)
-        log('watching ' + NAME + ' (' + container['Id'][:12] + ')')
-
-    def check(self) -> str:
-        status, container = api('GET', '/containers/' + NAME + '/json')
-        if status == 404:
-            return self.missing()
-        if status != 200 or not isinstance(container, dict):
-            return 'unknown'
-        state = (container.get('State') or {}).get('Status') or ''
-        if state not in _ALIVE:
-            return self.not_running(container, state)
-        self.since = None
-        changed = self._saved_id() != container['Id'] or self._saved().get('owner_stopped')
-        if state == 'running' and changed:
-            self._remember(container)
-        return 'ok'
-
-    def waited(self) -> bool:
-        """True once the same problem has gone on for GRACE seconds."""
-        moment = self.now()
-        if self.since is None:
-            self.since = moment
-        return moment - self.since >= GRACE
-
-    def _act(self, label, action, target):
-        """Reset the wait, then run the repair; `label` on success, 'failed' otherwise."""
-        self.since = None
-        return label if action(target) else 'failed'
-
-    def missing(self) -> str:
-        if not self.snap:
-            return 'no-snapshot'
-        if self.waited():
-            gone = ' has been gone for ' + str(int(GRACE)) + 's'
-            log(NAME + gone + ' (an update stopped halfway?): creating it again')
-            return self._act('recreated', recreate, self.snap)
-        return 'waiting'
-
-    def not_running(self, c: dict, state: str) -> str:
-        cid = c['Id']
-        if cid == self._saved().get('owner_stopped'):
-            return 'owner-stopped'
-        known = self._saved_id()
-        if state == 'dead':
-            if not (self.snap and self.waited()):
-                return 'waiting'
-            log(NAME + ' is dead (a removal broke halfway): removing it and creating it again')
-            api('DELETE', '/containers/' + cid + '?force=1', timeout=300)
-            return self._act('recreated', recreate, self.snap)
-        if state == 'exited' and cid == known:
-            tag = (c.get('Config') or {}).get('Image') or ''
-            if self.since is None and tag_image_id(tag) == c.get('Image'):
-                # Saved to disk, so a guard that restarts also leaves it alone.
-                self.snap['owner_stopped'] = cid
-                save_snapshot(self.snap)
-                return 'owner-stopped'
-            news = ' was stopped by an update that never finished: starting it again'
-        elif state == 'created' and cid != known:
-            news = ' was created but never started: starting it'
-        else:
-            return 'left-alone'
-        if not self.waited():
-            return 'waiting'
-        log(NAME + news)
-        return self._act('started', start, cid)
-
-
-def main() -> None:
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    every, grace = str(int(EVERY)), str(int(GRACE))
-    log('guarding container ' + NAME + ' (checks every ' + every + 's, acts after ' + grace + 's)')
-    watcher = Guard()
-    while True:
+    def __init__(self, name, folder="/guard", send=send, clock=time.monotonic):
+        self.name, self.send, self.clock = name, send, clock
+        self.path = os.path.join(folder, name + ".json")
+        self.mem = {}  # keys: container, image, owner_stopped, made
+        self.env = set()  # never to be printed
+        self.since = None  # when the present trouble began
+        self.seen = clock()
+        self.asked = self.noted = self.unsaved = None
+        self.say("guarding the container named " + name)
         try:
-            watcher.check()
-        except Exception as problem:
-            # The Docker socket may be busy or gone for a moment: the next round tries again.
-            log('check failed: ' + type(problem).__name__ + ': ' + str(problem))
-        time.sleep(EVERY)
+            with open(self.path, encoding="utf-8") as f:
+                mem = json.load(f)
+            recipe(mem, {"Id": ""}, True)  # what cannot be used is no memory
+            self.env.update(mem["container"]["Config"].get("Env") or [])
+            self.mem = mem
+        except FileNotFoundError:
+            pass
+        except Exception:
+            self.say("cannot read the memory file, starting without it")
+
+    def say(self, text):
+        text = time.strftime("%Y-%m-%d %H:%M:%SZ ", time.gmtime()) + text
+        try:
+            print(text.encode("ascii", "replace").decode(), flush=True)
+        except OSError:
+            pass  # a broken log must not stop the guard
+
+    # For what may repeat every round: said once until something else happens.
+    def note(self, text):
+        if text != self.noted:
+            self.say(text)
+        self.noted = text
+
+    # Docker quotes the settings it dislikes, so secrets are masked here.
+    def fail(self, what, code, out):
+        text = str(out.get("message") or out.get("error"))
+        hide = self.env | {v for e in self.env if len(v := e.partition("=")[2]) > 3}
+        for word in sorted(hide - {""}, key=len, reverse=True):
+            text = text.replace(word, "***")
+        self.say("%s: %s %s" % (what, code or "no answer,", " ".join(text.split())[:200]))
+
+    def save(self):
+        tmp = self.path + ".new"
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+            with open(os.open(tmp, flags, 0o600), "w") as f:
+                json.dump(self.mem, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+            self.unsaved = False
+        except OSError:
+            if not self.unsaved:
+                self.say("cannot write the memory file")
+            self.unsaved = True
+
+    # Answers (status, object). Status 0: no answer at all.
+    def call(self, method, path, body=None, limit=SLOW):
+        try:
+            code, text = self.send(method, path, body, limit)
+        except (OSError, http.client.HTTPException) as e:
+            return 0, {"message": str(e)}
+        # A pull answers with a stream; an error is its last line.
+        for part in text, text.strip().split(b"\n")[-1]:
+            try:
+                out = json.loads(part)
+                return code, out if isinstance(out, dict) else {}
+            except ValueError:
+                pass
+        return code, {}
+
+    # The container, None when there is none, False when Docker cannot say.
+    def look(self):
+        code, c = self.call("GET", "/containers/%s/json" % quote(self.name), None, QUICK)
+        if code == 404:
+            return None
+        need = "Name", "Id", "Image", "State", "Config", "HostConfig", "NetworkSettings"
+        if code != 200 or not all(c.get(k) for k in need):
+            return False
+        if c["Name"] != "/" + self.name:
+            return None  # Docker matched the start of a stranger's id
+        # Docker lists mounts in random order.
+        c["Mounts"] = sorted(c.get("Mounts") or [], key=str)
+        self.env.update(c["Config"].get("Env") or [])
+        return c
+
+    def image(self, ref):
+        code, out = self.call("GET", "/images/%s/json" % quote(ref, "/:@"), None, QUICK)
+        return code if code != 200 or out.get("Id") else 0, out
+
+    def learn(self, c):
+        was, img = self.mem.get("container"), self.mem.get("image")
+        if not was or was["Id"] != c["Id"]:
+            was = img = None
+            self.say("watching container %s, image %s" % (c["Id"][:12], c["Config"]["Image"]))
+        if img is None and self.asked != c["Id"]:
+            code, out = self.image(c["Image"])
+            if code == 200:
+                img = out.get("Config") or {}
+            if code in (200, 404):
+                self.asked = c["Id"]
+        same = was and all(was[k] == c[k] for k in ("Config", "HostConfig", "Mounts"))
+        if not same or networks(was) != networks(c) or self.mem != {"container": was, "image": img}:
+            self.mem = {"container": c, "image": img}
+            self.save()
+
+    # True: trouble. False: leave alone. None: cannot tell yet.
+    def judge(self, c, status):
+        mem = self.mem
+        if not c:
+            return bool(mem)
+        if c["Id"] == mem.get("owner_stopped"):
+            return False
+        if status == "created" or status == "dead" and mem:
+            return True
+        if status not in ("exited", "dead"):
+            return None if status == "removing" else False
+        if not mem or mem["container"]["Id"] != c["Id"]:
+            self.note("%s is %s and I never saw it run, leaving it alone" % (self.name, status))
+            return False
+        code, img = self.image(c["Config"]["Image"])
+        if code == 200 and img["Id"] == c["Image"]:
+            mem["owner_stopped"] = c["Id"]
+            self.save()
+            self.say(self.name + " was stopped by its owner, leaving it alone")
+            return False
+        return True if code in (200, 404) else None
+
+    def step(self):
+        c, now = self.look(), self.clock()
+        gap, self.seen = now - self.seen, now
+        if c is False:
+            return self.note("Docker gives no usable answer, still asking")
+        status = c["State"].get("Status") if c else "gone"
+        if status == "running":
+            self.since = self.noted = None
+            return self.learn(c)
+        bad = self.judge(c, status)
+        if bad is False:
+            self.since = None
+        elif status == "removing":
+            if self.since is not None:
+                self.since += gap  # someone is at work: the wait stands still
+        elif self.since is None:
+            self.since = now
+            self.say("%s is %s, stepping in after %d seconds" % (self.name, status, WAIT))
+        elif bad and now - self.since >= WAIT:
+            self.since = now
+            done = self.rebuild(c) if status in ("gone", "dead") else self.start(c)
+            self.since = None if done else self.clock()
+
+    def start(self, c):
+        cid = c["Id"]
+        # Only for a container made here. NAOTA short of a network beats none.
+        if cid == self.mem.get("made"):
+            have = c["NetworkSettings"].get("Networks") or {}
+            for net, end in networks(self.mem["container"])[2].items():
+                if net not in have:
+                    body = {"Container": cid, "EndpointConfig": end}
+                    code, out = self.call("POST", "/networks/%s/connect" % quote(net, ""), body)
+                    if code != 200:
+                        self.fail("going on without the network " + net, code, out)
+        code, out = self.call("POST", "/containers/%s/start" % cid)
+        if code not in (204, 304):  # 304: it already runs
+            return self.fail("could not start " + self.name, code, out)
+        self.say("started %s (container %s)" % (self.name, cid[:12]))
+        return True
+
+    # Answers the image ref now points to, pulling it if it is gone.
+    def fetch(self, ref, old_id):
+        code, img = self.image(ref)
+        if code == 404:
+            # Made from an image id: a registry would hand out a stranger.
+            bare = ref.removeprefix("sha256:")
+            if bare != ref or old_id[7:].startswith(bare):
+                return self.say("image %s is gone, a bare id has nowhere to be pulled from" % ref)
+            repo, _, tag = ref.partition("@")
+            head, colon, last = repo.rpartition(":")
+            if colon and "/" not in last:  # else it is a registry port
+                repo, tag = head, tag or last
+            self.say("the image is gone, pulling " + ref)
+            ask = urlencode({"fromImage": repo, "tag": tag or "latest"})
+            out = self.call("POST", "/images/create?" + ask, None, PULL)
+            code, img = self.image(ref)
+            if code == 404:
+                return self.fail("could not pull " + ref, *out)
+        return img if code == 200 else self.fail("could not check the image " + ref, code, img)
+
+    def rebuild(self, dead):
+        ref = self.mem["container"]["Config"]["Image"]
+        img = self.fetch(ref, self.mem["container"]["Image"])
+        if not img:
+            return
+        c = self.look()  # a pull is long, things may have moved
+        if c is False or c and (not dead or c["Id"] != dead["Id"] or c["State"]["Status"] != "dead"):
+            return self.say(self.name + " may have changed, looking again")
+        if c:  # not forced, and the volumes stay
+            code, out = self.call("DELETE", "/containers/" + c["Id"])
+            if code not in (204, 404):
+                return self.fail("could not remove the dead " + self.name, code, out)
+            self.say("removed the dead container " + c["Id"][:12])
+        for keep_mac in True, False:
+            body = recipe(self.mem, img, keep_mac)
+            code, out = self.call("POST", "/containers/create?name=" + quote(self.name), body)
+            if code in (0, 201) or "MacAddress" not in body:
+                break
+        if code == 409:
+            return self.say("someone else just made %s, leaving it to them" % self.name)
+        if code != 201 or not out.get("Id"):
+            return self.fail("could not create " + self.name, code, out)
+        if not keep_mac:
+            self.say("Docker refused the old MAC address")
+        self.say("created %s again from %s" % (self.name, ref))
+        self.mem["made"] = out["Id"]
+        self.save()
+        return self.start({"Id": out["Id"], "NetworkSettings": {}})
+
+    # One round. Answers how many seconds to sleep.
+    def tick(self):
+        try:
+            self.step()
+            if self.unsaved:
+                self.save()
+        except Exception as e:  # its text could hold a secret
+            self.note("unexpected %s, going on" % type(e).__name__)
+        left = 0 if self.since is None else self.since + WAIT - self.clock()
+        return left if 0 < left < POLL else POLL
 
 
-if __name__ == '__main__':
+def main():
+    # As process 1 we would otherwise ignore SIGTERM. Saving is atomic.
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    guard = Guard(os.environ.get("NAOTA_NAME") or "naota")
+    while True:
+        time.sleep(guard.tick())
+
+
+if __name__ == "__main__":
     main()
