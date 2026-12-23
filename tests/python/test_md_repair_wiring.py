@@ -218,7 +218,7 @@ asked = localefmt._UI_YEU_CAU.set('vi')
 vietnamese = visit()[1]['items'][0]['mo_ta']
 localefmt._UI_YEU_CAU.reset(asked)
 check('English reader, English sentence; Vietnamese reader, Vietnamese sentence',
-      english == ' '.join(md_repair.MSG[kind][1] for kind in BOTH) and vietnamese == ' '.join(md_repair.MSG[kind][0] for kind in BOTH),
+      english == md_repair.MSG['both'][1] and vietnamese == md_repair.MSG['both'][0],
       (english, vietnamese))
 use_brain(scratch / 'brains' / 'Không Có')
 asked = localefmt._UI_YEU_CAU.set('en')

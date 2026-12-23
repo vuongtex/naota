@@ -1,5 +1,5 @@
 """Tests for md_repair, called through its public surface. Run: python test_md_repair.py"""
-import ast, json, os, random, sys, tempfile, unicodedata
+import ast, json, os, random, sys, tempfile, time, unicodedata
 from pathlib import Path
 
 import _paths  # noqa: F401  (puts server/ on sys.path, private temp folder)
@@ -49,11 +49,9 @@ OWNER = [  # notes that look close to kind 1 but are the owner's own
     ("L3 H2", "a full stop ends a sentence before the colon", "* * *\nTrời mưa. Tôi nghĩ: thôi ở nhà.\n* * *\n"),
     ("L3 H2", "long sentence, comma before the colon", "* * *\nHôm nay, sau buổi họp dài với khách, cả nhóm chốt một điều: làm lại từ đầu.\n* * *\n"),
     ("L3 H2", "dot or slash at the edge of a word", "___\n.env: a\n___\n\n___\nv.v.: het\n___\n\n___\n/tmp: a\n___\n\n___\na/ b: c\n___\n"),
-    ("H2", "no space after the colon", "* * *\na:b\n* * *\n"),
     ("H2", "heading between rules", "***\n# Tieu de\n***\n"),
     ("H2", "info lines, then the file ends", "* * *\nten: A\ntuoi: 3\n"),
     ("H2", "only a rule", "* * *"),
-    ("H2", "rule is not the first line", "\n* * *\nten: A\n* * *\n"),
     ("H2", "dash rule spelled with spaces", "- - -\nten: A\n- - -\n"),
     ("H3", "example 5: healthy --- block, *** at the end", "---\ntype: wiki\ntags:\n  - a\n---\n\nBai viet\n\n***\n"),
     ("H3", "healthy --- block with CRLF", "---\r\ntype: wiki\r\n---\r\nThan\r\n"),
@@ -140,6 +138,106 @@ def text_tests():
         heals("H16 H14 H8", f"random damaged note {i}", join(hurt), join(cured), [ESC])
 
 
+def block(rule, *info, body="Than\n", gap=""):
+    return f"{gap}{rule}\n" + "".join(f"{ln}··\n" for ln in info) + f"{rule}\n\n{body}"
+
+
+def fixed(*info, body="Than\n"):
+    return "---\n" + "".join(ln + "\n" for ln in info) + f"---\n\n{body}"
+
+
+FENCED = lambda *info: "---\n" + "\n".join(info) + "\n---\nThan\n"  # an intact --- block
+RARE = [  # (codes, label, damaged, healed, kinds)
+    ("H20", "blank lines above", "\n\n* * *\n\nmon: canh chua··\n\n* * *\n\nNấu nhỏ lửa.\n", fixed("mon: canh chua", body="Nấu nhỏ lửa.\n"), [FM]),
+    ("H20", "BOM, spaces and a tab above", "\ufeff·· \n\t\n___\nmon: x\n___\n", "\ufeff---\nmon: x\n---\n", [FM]),
+    ("H20 N2", "CRLF above", "\r\n* * *\r\nmon: x··\r\n* * *\r\nThan\r\n", "---\r\nmon: x\r\n---\r\n\r\nThan\r\n", [FM]),
+    ("H21", "star items, escaped and bare", block("___", "nguyen-lieu:", "¦* ca lóc", "* me chín"), fixed("nguyen-lieu:", "- ca lóc", "- me chín"), [FM]),
+    ("H21", "star items keep their indent", block("* * *", "a:", "  * b: 1", "\t¦* **c**"), fixed("a:", "  - b: 1", "\t- **c**"), [FM]),
+    ("H22", "no space after the colon", block("* * *", "kho:Gò Vấp", "ke: A3"), fixed("kho:Gò Vấp", "ke: A3"), [FM]),
+    ("H22", "link or time as the value", block("* * *", "a:b", "link:https://vi-du.test", "gio:10:30"), fixed("a:b", "link:https://vi-du.test", "gio:10:30"), [FM]),
+    ("H23", "both rules indented", "     * * *\nloai: sổ quỹ··\n     * * *\n", "---\nloai: sổ quỹ\n---\n", [FM]),
+    ("H23", "first rule indented by a tab", "\t___\nloai: a\n___\n", "---\nloai: a\n---\n", [FM]),
+    ("H23", "second rule indented, info too", "***\n    loai: a\n      ***\nThan\n", "---\n    loai: a\n---\n\nThan\n", [FM]),
+    ("H24", "value, item and name", FENCED("ten: Đơn¦¦_lẻ··", "- khách¦¦¦¦-quen", "gio¦¦_mo: 7 giờ", "", "ma:x¦¦_y"), FENCED("ten: Đơn_lẻ··", "- khách-quen", "gio_mo: 7 giờ", "", "ma:x_y"), [ESC]),
+    ("H24", "only the damaged line changes", FENCED('mau: "¦¦.pdf$"', "ten: a¦¦_b", "kho: D:¦¦anh¦¦_moi", 'tron: "x¦¦.y" z¦¦_t'), FENCED('mau: "¦¦.pdf$"', "ten: a_b", "kho: D:¦¦anh¦¦_moi", 'tron: "x¦¦.y" z_t'), [ESC]),
+    ("H24", "apostrophe between letters", FENCED("nhac: Rock'n'roll ¦¦(cu¦¦)"), FENCED("nhac: Rock'n'roll (cu)"), [ESC]),
+    ("H24", "after a text block ends", FENCED("- mo-ta: |-", "    a¦¦.b", "", "    c¦¦_d", "  ten: e¦¦_f"), FENCED("- mo-ta: |-", "    a¦¦.b", "", "    c¦¦_d", "  ten: e_f"), [ESC]),
+    ("H24", "prose line and deep item inside", FENCED("Gia ¦¦(tam¦¦)", "a:", "      - b¦¦_c"), FENCED("Gia (tam)", "a:", "      - b_c"), [ESC]),
+    ("H24", "inside a kind 1 block", block("___", "nhom: ¦¦[sỉ, lẻ¦¦]", 'mau: "¦¦.csv$"'), fixed("nhom: [sỉ, lẻ]", 'mau: "¦¦.csv$"'), [FM, ESC]),
+    ("H24", "kind 1 block with a disk path", block("* * *", "ten¦¦_goi: a", "kho: D:¦¦anh¦¦_moi"), fixed("ten_goi: a", "kho: D:¦¦anh¦¦_moi"), [FM, ESC]),
+    ("H24", "closing $ is money", FENCED("ve: 8¦¦-12 S$", "- 3¦¦. nội thành 4 $··", "coc: ¦¦(giữ chỗ¦¦) 50$", "gia:5¦¦-10US$", 'loai: "¦¦.a$"', "b: khách ¦¦*VIP¦¦* 20 $"), FENCED("ve: 8-12 S$", "- 3. nội thành 4 $··", "coc: (giữ chỗ) 50$", "gia:5-10US$", 'loai: "¦¦.a$"', "b: khách *VIP* 20 $"), [ESC]),
+    ("H24", "closing $ in a kind 1 block", block("___", "gia: 5¦¦-10 US$", "ship: 1¦¦. mua 20 $", "duoi: ¦¦.docx$", "loc: ¦¦d+¦¦. 5 $"), fixed("gia: 5-10 US$", "ship: 1. mua 20 $", "duoi: ¦¦.docx$", "loc: ¦¦d+¦¦. 5 $"), [FM, ESC]),
+    ("H25", "numbered step", "    4¦¦. rửa rau\n", "    4. rửa rau\n", [ESC]),
+    ("H25", "dash item, tab, blank line between", "Mo\n\n    ¦¦- gọi chị Diệp\n\n\t5¦¦¦. Rock'n'roll\nHet\n", "Mo\n\n    - gọi chị Diệp\n\n\t5. Rock'n'roll\nHet\n", [ESC]),
+    ("H25", "brackets after a space", "    Giá ¦¦(tạm tính¦¦) là 45 nghìn\n", "    Giá (tạm tính) là 45 nghìn\n", [ESC]),
+    ("H25", "text group, then a code group", "    1¦¦. mot\n\nGiua\n\n    x = a¦¦_b\n", "    1. mot\n\nGiua\n\n    x = a¦¦_b\n", [ESC]),
+    ("H20 H21", "mix", block("* * *", "a:", "* b", gap="\n"), fixed("a:", "- b"), [FM]),
+    ("H20 H22", "mix", block("* * *", "a:b", gap="\n"), fixed("a:b"), [FM]),
+    ("H20 H23", "mix", block("     ***", "a: b", gap="\n"), fixed("a: b"), [FM]),
+    ("H20 H24", "mix", block("***", "a: b¦¦_c", gap="\n"), fixed("a: b_c"), [FM, ESC]),
+    ("H20 H25", "mix", block("***", "a: b", gap="\n", body="    4¦¦. x\n"), fixed("a: b", body="    4. x\n"), [FM, ESC]),
+    ("H21 H22", "mix", block("***", "a:b", "* c"), fixed("a:b", "- c"), [FM]),
+    ("H21 H23", "mix", block("     ***", "a:", "¦* c"), fixed("a:", "- c"), [FM]),
+    ("H21 H24", "mix", block("***", "a:", "¦¦* c¦¦_d", "* 'e¦¦.f'"), fixed("a:", "- c_d", "- 'e¦¦.f'"), [FM, ESC]),
+    ("H21 H25", "mix", block("***", "a:", "* b", body="    ¦¦- x\n"), fixed("a:", "- b", body="    - x\n"), [FM, ESC]),
+    ("H22 H23", "mix", block("\t***", "a:b"), fixed("a:b"), [FM]),
+    ("H22 H24", "mix", block("***", "nhom:¦¦[a¦¦]", "k:D:¦¦_x"), fixed("nhom:[a]", "k:D:¦¦_x"), [FM, ESC]),
+    ("H22 H25", "mix", block("***", "a:b", body="    1¦¦. x\n"), fixed("a:b", body="    1. x\n"), [FM, ESC]),
+    ("H23 H24", "mix", block("    ***", "a: b¦¦!"), fixed("a: b!"), [FM, ESC]),
+    ("H23 H25", "mix", block("    ***", "a: b", body="    1¦¦. x\n"), fixed("a: b", body="    1. x\n"), [FM, ESC]),
+    ("H24 H25", "mix", "---\na: b¦¦_c\n---\n\n    1¦¦. x\n", "---\na: b_c\n---\n\n    1. x\n", [ESC]),
+    ("H20 H21 H22 H23 H24 H25", "all at once", block("     * * *", "a:b", "¦* c¦¦_d", gap="·\n\n", body="    1¦¦. x\n"), fixed("a:b", "- c_d", body="    1. x\n"), [FM, ESC]),
+]
+RARE_OK = {  # look-alikes that must come back byte for byte
+    "H20": ["\n\n* * *\nMùa nước nổi năm ấy về sớm.\n* * *\n", "\nMot doan van.\n\n* * *\na: b\n* * *\n", "\n\n* * *\n\n* * *\n", "\n* * *\na: b\n", "\n---\na: b\n---\n"],
+    "H21": ["* * *\n* sữa\n* bánh\n* * *\n", "* * *\na: b\n*nhớ mua sớm*\n* * *\n", "* * *\n* sữa\na: b\n* * *\n", "___\na: b\n* *\n___\n", "* * *\n¦* a\n¦* b\n* * *\n"],
+    "H22": [f"* * *\nkho:A\n{x}\n* * *\n" for x in ("10:30 họp nhóm", "https://vi-du.test", "D:¦anh¦cuoi", "D:/anh", "luu y::xem lại", "xem https://vi-du.test", "Hẹn 10:30 nhé", "mailto:a@vi-du.test", "xem D:/anh")],
+    "H23": ["    * * *\n    a: b\n    * * *\n", "\t___\n\n\ta: b\n      - c\n\n\t___\nThan\n", "    * * *\nMot cau van.\n    * * *\n", "    * * *\na: b\n"],
+    "H24": [FENCED(x) for x in ('mau: "¦¦.pdf$"', 'nguon: ["D:¦¦anh¦¦.cu", "x"]', "kho: D:¦¦anh¦¦_moi", "kho: ¦¦¦¦may-chu¦¦_chung", "loc: ^¦¦d+¦¦.$", "duoi: ^¦¦.$", "ma: `a¦¦.b`", "so: $$ a¦¦_b $$",
+        "a: |\n  x¦¦.y\n\n  z¦¦_t", "a: >-\n  x¦¦.y", "- |\n  x¦¦.y", "a: 'x¦¦.y'", 'a: "x¦¦.y', 'a: "x\n  y¦¦.z"', "a: x¦_y", "```\na¦¦.b\n```", "~~~\na¦¦.b\n~~~", "$$\na¦¦_b\n$$", "`a\nb¦¦.c\nd`", "    x = a¦¦_b", "a: .*¦¦.pdf", "- D:¦¦_x",
+        "duoi: ¦¦.docx$", "duoi: ¦¦.PDF$", "cuoi: ¦¦)$", "loc: ¦¦d+¦¦. 5 $", "a: '¦¦- 5 $'", "a: ^¦¦- 5 $", "a: D:¦¦_x 5 $", "a: .+¦¦- 5 US$", "a: ¦¦- USDT$", "a: ¦¦- us$")],
+    "H25": ['    re.sub("¦¦.", "")\n', "    ¦¦[ x^2 ¦¦]\n", "    find . -name ¦¦*.jpg\n", "    4¦¦. bước bốn\n    x = a¦¦_b\n", "    a¦¦.b\n", "    f¦¦(x¦¦)\n", "    ls -la ¦¦*\n", "    1¦¦. a\n\n    `b`\n", "    ¦¦[ x + y ¦¦]\n", "    D:¦¦_moi\n", "    * * *\n    a¦¦_b: c\n    * * *\n"],
+}
+BITS = [d(x) for x in ("", "·", "* * *", "___", "     * * *", "\t***", "---", "...", "a: b··", "kho:Gò", "10:30 họp", "D:¦¦anh¦¦_x", "k: D:¦¦_x", "- x¦¦_y", "¦- c", "¦* c", "* c", "¦¦* c¦¦-d", "  - ten: a¦¦.b", "a:", "a: |", "  sau¦¦_hon", 'q: "¦¦.x"', 'q: "mo ¦¦.', "it's ¦¦!",
+        "gio¦¦_mo: 7", "loc: ^¦¦d¦¦.", "    4¦¦. rau", "    x = a¦¦_b", "    ¦¦- goi", "```", "~~~", "- ```", "> ~~~", "$$", "`a¦¦.b`", "`mo ¦¦.", "¦¦` x", "Van thuong.", "Gia ¦¦(x¦¦)", "¦¦¦* ¦¦* ¦¦*", "¦¦-¦¦-¦¦-", "1¦¦. mot", "¦¦[ x ¦¦]", "nhom:¦¦[a¦¦]", "gia: 5¦¦-10 US$", "duoi: ¦¦.PDF$")]
+
+
+def rare_tests():
+    for codes, label, src, want, kinds in RARE:
+        heals(codes, f"{label} {src!r}", d(src), d(want), kinds)
+    for code, notes in RARE_OK.items():
+        for text in notes:
+            same(code, repr(text), d(text))
+    for key, limit in ((FM, 70), (ESC, 70), ("both", 100)):
+        check("H26", "other", f"{key} fits {limit} characters in both languages", all(0 < len(s) <= limit for s in mr.MSG[key]))
+    rng, broken = random.Random(26), []
+    for _ in range(20000):
+        note = rng.choice(["", "", "\ufeff"]) + rng.choice(["\n", "\r\n"]).join(rng.choice(BITS) for _ in range(rng.randint(1, 9)))
+        out, kinds = mr.repair_text(note)
+        if bool(kinds) != (out != note) or mr.repair_text(out) != (out, []):
+            broken.append(note)
+    check("H8 H14", "other", f"20000 random notes: listed only when changed, second repair is a no-op {broken[:2]!r}", not broken)
+
+
+def long_run_tests():
+    run, slow = "\\" * 20000, []
+    places = {"body": ("Chu {}\n", ESC), "name": ("---\ngio{}mo: 7\n---\n", ESC), "value": ("---\nten: a {}\n---\n", ESC), "indented": ("Mo\n\n    chu {}\n", ESC), "kind 1 value": ("---\nten: a {}\n---\n\nThan\n", FM)}
+    for place, (frame, kind) in places.items():
+        for tail, clean in (("_ b", "_ b"), ("- b", "- b"), ("` b", "` b"), ("b", run + "b"), ("", run)):
+            clean = run + tail if (place, tail) == ("indented", "` b") else clean  # H25: a backtick there means code
+            want, began = frame.format(clean), time.perf_counter()
+            src = frame.format(run + tail).replace("---\n", "***\n") if kind == FM else frame.format(run + tail)
+            got = mr.repair_text(src)
+            slow.append(time.perf_counter() - began)
+            check("H27 H5", "other", f"20000 backslashes in {place} before {tail!r}: {slow[-1]:.2f}s", slow[-1] < 1 and got == (want, [FM] * (kind == FM) + [ESC] * (clean == tail != "")))
+    with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+        hooks, _ = make_brain(tmp, {"dai.md": f"Chu {run}_\n"})
+        for work in (mr.scan, mr.repair):
+            began = time.perf_counter()
+            check("H27", "other", f"{work.__name__} of such a note stays under a second", work(hooks)[1].get("items" if work is mr.scan else "da_sua") and time.perf_counter() - began < 1)
+    print(f"slowest long run: {max(slow):.3f}s")
+
+
 K1S, K1W = d("* * *\n\nloai: wiki··\n\n* * *\n\nThan\n"), "---\nloai: wiki\n---\n\nThan\n"
 K2S, K2W = d("Buoc 1¦¦. xong\n"), "Buoc 1. xong\n"
 BOTH, BOTHW = d("___\n\nthe:··\n¦¦- a··\n\n___\n\nGia ¦¦(tam¦¦)\n"), "---\nthe:\n- a\n---\n\nGia (tam)\n"
@@ -175,8 +273,8 @@ def brain_tests():
         hurt = ["brain/both.md", "brain/esc.md", "brain/fm.md", "brain/sub/deep/n.MD"]
         both, second = items.get("brain/both.md", {}), lambda native, english: english
         check("H1", "other", "scan lists exactly the damaged notes", status == 200 and sorted(items) == hurt and got["cham_nguong"] is False)
-        check("H1", "other", "both kinds in contract order, both explained", both.get("van_de") == [FM, ESC] and both.get("name") == "both.md" and all(mr.MSG[k][0] in both.get("mo_ta", "") for k in (FM, ESC)))
-        check("L2 H1", "other", "the caller's pick chooses every sentence", mr.scan(hooks, force=True, pick=second)[1]["items"][0]["mo_ta"] == f"{mr.MSG[FM][1]} {mr.MSG[ESC][1]}" and mr.repair(hooks, paths="{", pick=second) == (400, {"error": mr.MSG["bad_paths"][1]}) and mr.scan(hooks, "x", pick=lambda *pair: "|".join(pair))[1]["error"] == "|".join(mr.MSG["no_brain"]))
+        check("H1", "other", "both kinds in contract order, both explained", both.get("van_de") == [FM, ESC] and both.get("name") == "both.md" and both.get("mo_ta") == mr.MSG["both"][0])
+        check("L2 H1", "other", "the caller's pick chooses every sentence", mr.scan(hooks, force=True, pick=second)[1]["items"][0]["mo_ta"] == mr.MSG["both"][1] and mr.repair(hooks, paths="{", pick=second) == (400, {"error": mr.MSG["bad_paths"][1]}) and mr.scan(hooks, "x", pick=lambda *pair: "|".join(pair))[1]["error"] == "|".join(mr.MSG["no_brain"]))
         check("H17 H18", "other", "scan changes no byte of any note", snapshot(root) == before)
         check("H11", "other", "hidden, machine and wrong-encoding files are skipped", not any(x in p for p in items for x in (".obsidian", "node_modules", "__pycache__", "latin")))
         book_file = Path(tmp, "state", mr.BOOK)
@@ -271,9 +369,11 @@ if __name__ == "__main__":
     brain_tests()
     router_test()
     source_tests()
+    rare_tests()
+    long_run_tests()
     failed = [r for r in RESULTS if not r[3]]
     print(*(f"FAIL [{r[0]}] {r[2]}\n" for r in failed), sep="", end="")
-    count = {c: sum(1 for r in RESULTS if c in r[0].split()) for c in [f"H{i}" for i in range(1, 20)] + ["N2", "L1", "L2", "L3"]}
+    count = {c: sum(1 for r in RESULTS if c in r[0].split()) for c in [f"H{i}" for i in range(1, 28)] + ["N2", "L1", "L2", "L3"]}
     for group in ("damaged", "healthy", "other"):
         rows = [r for r in RESULTS if r[1] == group]
         print(f"{group}: {sum(r[3] for r in rows)}/{len(rows)} passed")

@@ -22,18 +22,34 @@ _FENCE = re.compile(rf"^({_PREFIX})[ \t]*(`{{3,}}|~{{3,}})(.*)$")
 _CLOSE = re.compile(r"^([ \t>]*)(`{3,}|~{3,})[ \t]*$")
 _LIST = re.compile(rf"^[ \t]*{_MARK}[ \t]")
 _BLOCK_START = re.compile(rf"^[ \t]*(?:[>#|]|{_MARK}[ \t])")
-_DELIM = re.compile(r"(\\*)(`+|\$\$)")
-_STACK = re.compile(r"(\\{2,})([!#()*+\-.>\[\]_`|~])")
-_RULE = re.compile(r"^ {0,3}([*_])(?:[ \t]*\1){2,}$")
+# Both start only where a run of backslashes starts: retrying inside a huge run is quadratic.
+_DELIM = re.compile(r"(?<!\\)(\\*)(`+|\$\$)")
+_STACK = re.compile(r"(?<!\\)(\\{2,})([!#()*+\-.>\[\]_`|~])")
+_RULE = re.compile(r"^[ \t]*([*_])(?:[ \t]*\1){2,}$")
 # A name: words of letters (combining accents too), digits, "-", "_", joined by spaces or by one
 # "." or "/" inside a word (trang.bia, a/b); the old editor may have escaped any of them.
-_WORD = r"(?:\\?[\w\u0300-\u036f-])+"
-_KEY = re.compile(rf"^[ \t]*{_WORD}(?:(?:[ \t]+|\\?[./]){_WORD})*[ \t]*:(?:[ \t].*)?$")
-_ITEM = re.compile(r"^([ \t]*)\\*(-(?:[ \t].*)?)$")
+_WORD = r"(?:\\*[-_]|\\?[^\W_]|\\?[\u0300-\u036f])+"
+_KEY = re.compile(rf"^[ \t]*{_WORD}(?:(?:[ \t]+|\\*[./]){_WORD})*[ \t]*:")
+_DRIVE = r"(?<![^\W_])[A-Za-z]:[\\/]"
+# Colons with no space after them that belong to a time, a link, a disk path or "a::b".
+_NOT_KEY = re.compile(rf"^[\W\d_]*:|^[^:]*(?:\d:\d|::|://|{_DRIVE})|^[ \t]*mailto:")
+# A star counts as a list mark only with real text after it, never when it draws a divider.
+_ITEM = re.compile(r"^([ \t]*)\\*(?:-(?=[ \t]|$)|(\*)(?=[ \t].*[^\s*_\\]))(.*)$")
+_LEAD = re.compile(r"^[ \t]*(?:\\*[-*+][ \t]+)*")
+_APOS = r"(?:(?<![^\W\d_])(?<![\u0300-\u036f])'|'(?![^\W\d_]))"  # not the one in Rock'n'roll
+_QUOTED = re.compile(rf"""(?:"(?:[^"\\]|\\.)*(")?|{_APOS}(?:[^']|(?!{_APOS})')*(')?)""")
+_SCALAR = re.compile(r"^(?:[!&]\S*[ \t]+)*\\*[|>](?:\\*[-+]|\d)*(?:[ \t]+#.*)?$")  # YAML text block
+# Values whose double backslashes are real: search patterns and disk or network paths.
+_LITERAL = re.compile(rf"\\\\[^\W_]|(?:^|[\[{{,])[ \t]*\^|{_DRIVE}|\.[*+]|\[\^|\(\?")
+# A closing "$" is money after a digit, a space or a short currency sign (US$), else a pattern.
+_MONEY = re.compile(r"(?:^|[\d\s])[A-Z]{0,3}\$$")
+_CODE_RAW = re.compile(rf"\\[^\W_]|^\\\\+[\[(](?:[ \t]|$)|{_DRIVE}")
+_CODE_BARE = re.compile(rf"""["`=;{{}}<$^|/]|{_APOS}|~~~|->|&&|[\w\u0300-\u036f][(\[]|\.[^\W\d_]|(?:^|[ \t])--?[A-Za-z]|^[-*_ \t]{{3,}}$""")
 
 MSG = {  # key: (Vietnamese, English)
-    "frontmatter": ("Khối thông tin ở đầu ghi chú bị trình sửa cũ đổi thành đường kẻ, nên không phần mềm nào đọc được nữa.", "The old editor turned the info block at the top of this note into divider lines, so no app can read it."),
-    "dau-thoat": ("Dấu \\ bị thêm chồng lên trước dấu câu sau mỗi lần lưu bằng trình sửa cũ.", "Backslashes piled up in front of punctuation every time the old editor saved this note."),
+    "frontmatter": ("Khối thông tin đầu ghi chú đã biến thành đường kẻ.", "The info block at the top turned into divider lines."),
+    "dau-thoat": ("Có dấu \\ thừa đứng trước dấu câu.", "Extra \\ marks sit in front of punctuation."),
+    "both": ("Khối thông tin đầu ghi chú thành đường kẻ, lại có dấu \\ thừa trước dấu câu.", "The top info block became divider lines, and extra \\ marks sit before punctuation."),
     "scope": ("Tệp nằm ngoài bộ não đang mở, hoặc không phải ghi chú .md.", "The file is outside the open brain, or is not an .md note."),
     "heavy": ("Tệp quá nặng nên được để yên.", "The file is too large, so it was left alone."),
     "encoding": ("Tệp không đúng bảng mã UTF-8 nên được để yên.", "The file is not UTF-8 text, so it was left alone."),
@@ -51,6 +67,12 @@ def _t(key, pick):
     return pick(*MSG[key]) if pick else MSG[key][0]  # pick(Vietnamese, English) comes from the host
 
 
+def _wide(line):
+    """Indent in columns."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip(" "))
+
+
 def _code_spans(s):
     """Inline code and $$ math spans of one paragraph, paired the CommonMark way."""
     spans, i = [], 0
@@ -66,35 +88,45 @@ def _code_spans(s):
     return spans
 
 
+def _drop_stack(m):
+    # A backtick keeps its parity, so what is code stays the same after the fix.
+    return ("\\" if m.group(2) == "`" and len(m.group(1)) % 2 else "") + m.group(2)
+
+
 def _fix_inline(s):
     spans = _code_spans(s)
     starts = [a for a, _ in spans]
 
     def drop(m):
         k = bisect_right(starts, m.start()) - 1
-        if k >= 0 and m.start() < spans[k][1]:
-            return m.group(0)
-        # A backtick keeps its parity, so what is code stays the same after the fix.
-        return ("\\" if m.group(2) == "`" and len(m.group(1)) % 2 else "") + m.group(2)
+        return m.group(0) if k >= 0 and m.start() < spans[k][1] else _drop_stack(m)
 
     return _STACK.sub(drop, s)
 
 
+def _opens_fence(body):
+    m = _FENCE.match(body)
+    return None if m and m.group(2)[0] == "`" and "`" in m.group(3) else m  # None: inline code
+
+
+def _reads_as_text(line):
+    """False when an indented line carries any sign of code."""
+    s = line.strip()
+    return not _CODE_RAW.search(s) and not _CODE_BARE.search(s.replace("\\", ""))
+
+
 def _unstack(text):
-    """Drop stacked backslashes everywhere except code, math and a healthy --- block."""
+    """Drop stacked backslashes everywhere except code and math; the top block is not passed in."""
     lines = text.splitlines(keepends=True)
-    ends = [k for k, ln in enumerate(lines) if k and ln.rstrip() in ("---", "...")]
-    # The old editor always broke the --- block, so an intact one was never saved by it.
-    head = ends[0] + 1 if ends and lines[0].rstrip() == "---" else 0
-    out, seg = lines[:head], []
+    out, seg, group_end, code_group = [], [], 0, True
     fence, math, loose, in_list = None, False, True, False
-    for line in lines[head:] + [""]:  # the empty last line flushes the last paragraph
+    for n, line in enumerate(lines + [""]):  # the empty last line flushes the last paragraph
         body = line.rstrip("\r\n")
         bare = body.strip()
-        wide = len(body.expandtabs(4)) - len(body.expandtabs(4).lstrip(" "))
+        wide = _wide(body)
         if fence and (not body.lstrip(" \t").startswith(">") if fence[2] else bool(bare) and wide < fence[3]):
             fence = None  # the quote or list item holding the fence has ended
-        code, opener = True, _FENCE.match(body)
+        code, opener = True, _opens_fence(body)
         if fence:
             end = _CLOSE.match(body)
             fits = end and (fence[2] or (">" not in end.group(1) and len(end.group(1)) <= fence[3] + 3))
@@ -102,13 +134,18 @@ def _unstack(text):
                 fence = None
         elif math:
             math = "$$" not in body
-        elif opener and not (opener.group(2)[0] == "`" and "`" in opener.group(3)):  # else inline code
+        elif opener:
             pre = opener.group(1)
             width = len(pre.expandtabs(4)) if pre.strip(" \t>") else 0
             fence, loose = (opener.group(2)[0], len(opener.group(2)), ">" in pre, width), True
         elif bare.lstrip("> \t").startswith("$$") and bare.count("$$") == 1:
             math = loose = True
-        elif not (bare and wide >= 4 and loose and not in_list):  # else: indented code block
+        elif bare and wide >= 4 and loose and not in_list:  # indented code, unless it all reads as text
+            if n >= group_end:
+                group_end = next((k for k in range(n, len(lines)) if lines[k].strip() and _wide(lines[k]) < 4), len(lines))
+                code_group = not all(_reads_as_text(ln) for ln in lines[n:group_end] if ln.strip())
+            code = code_group
+        else:
             code, loose = False, not bare
             if _LIST.match(body):
                 in_list = True
@@ -121,29 +158,90 @@ def _unstack(text):
     return "".join(out)
 
 
-def _fix_block(text):
-    """Rebuild the top info block between --- lines; return text as is when unsure."""
-    lines = text.splitlines(keepends=True)
-    if not lines or not _RULE.match(lines[0].rstrip()):
-        return text
-    eol, kept = lines[0][len(lines[0].rstrip("\r\n")):], []
-    for n, line in enumerate(lines[1:], 1):
-        s = line.rstrip()
-        item = _ITEM.match(s)
+def _is_pair(s):
+    """A "name: value" line; with no space after the colon, look-alikes are refused."""
+    m = _KEY.match(s)
+    return bool(m) and (s[m.end():m.end() + 1] in ("", " ", "\t") or not _NOT_KEY.match(s))
+
+
+def _find_block(lines):
+    """Top block as (first, last, broken by the old editor), or None when there is none."""
+    first = next((n for n, ln in enumerate(lines) if ln.strip()), 0)
+    top = lines[first].rstrip() if lines else ""
+    if top == "---":
+        last = next((n for n in range(first + 1, len(lines)) if lines[n].rstrip() in ("---", "...")), 0)
+        return (first, last, False) if last else None
+    if not _RULE.match(top) or not lines[first].endswith(("\r", "\n")):
+        return None
+    count, named, sample = 0, False, _wide(top) >= 4
+    for n in range(first + 1, len(lines)):
+        s = lines[n].rstrip()
+        if not s:
+            continue
+        sample = sample and _wide(s) >= 4  # all of it indented: an example kept as a code block
         if _RULE.match(s):
-            rest = lines[n + 1:]
-            while rest and not rest[0].strip():
-                rest.pop(0)
-            if not kept or not eol:
-                return text
-            return eol.join(["---", *kept, "---"]) + eol + (eol + "".join(rest) if rest else "")
-        if item:
-            kept.append(item.group(1) + item.group(2))
-        elif _KEY.match(s):
-            kept.append(s)
-        elif s or len(kept) > MAX_BLOCK_LINES:
-            return text  # a line of prose: these are the owner's own dividers
-    return text
+            return (first, n, True) if count and not sample else None
+        item, count = _ITEM.match(s), count + 1
+        if count > MAX_BLOCK_LINES or not (named or not item.group(2) if item else _is_pair(s)):
+            return None  # a line of prose: these are the owner's own dividers
+        named = named or not item
+    return None
+
+
+def _fix_value(s, spans):
+    """Drop the stacks of one name or value; spans are its quoted and code parts."""
+    if _LITERAL.search(s) or (s.rstrip().endswith("$") and not _MONEY.search(s.rstrip())):
+        return s
+    return _STACK.sub(lambda m: m.group(0) if any(a <= m.start() < b for a, b in spans) else _drop_stack(m), s)
+
+
+def _fix_info(lines):
+    """Drop stacked backslashes in the lines of the top block, judging each name and value alone."""
+    text = "".join(lines)
+    across = [(a, b) for a, b in _code_spans(text) if len(text[a:b].splitlines()) > 1]
+    out, end, shield, fence = [], 0, None, ""
+    for line in lines:
+        body = line.rstrip("\r\n")
+        start, end = end, end + len(line)
+        out.append(line)
+        if shield is not None and (not body.strip() or _wide(body) > shield):
+            continue  # still inside a text block or an open quote
+        shield, opener = None, _opens_fence(body)
+        if opener or fence:  # the --- lines may be plain dividers with real code between them
+            fence = "" if opener and opener.group(2)[0] == fence else fence or opener.group(2)[0]
+            continue
+        if any(a < end and start < b for a, b in across) or not (
+                _wide(body) < 4 or _ITEM.match(body) or _is_pair(body) or _reads_as_text(body)):
+            continue
+        lead = _LEAD.match(body).group()
+        rest, column = body[len(lead):], len(lead.replace("\\", "").expandtabs(4))
+        quotes = list(_QUOTED.finditer(rest))
+        is_open = any(not (m[1] or m[2]) for m in quotes)
+        spans = [m.span() for m in quotes] + _code_spans(rest)
+        colons = [m.end() for m in re.finditer(r":(?=[ \t]|$)", rest) if not any(a <= m.start() < b for a, b in spans)]
+        cut = colons[0] if colons else rest.index(":") + 1 if _is_pair(rest) else 0
+        name, value = rest[:cut], rest[cut:]
+        if is_open or _SCALAR.match(value.strip()):
+            shield = column if cut else _wide(body)
+        if not is_open:
+            value = _fix_value(value, [(a - cut, b - cut) for a, b in spans])
+        out[-1] = _STACK.sub(_drop_stack, lead) + _fix_value(name, spans) + value + line[len(body):]
+    return out
+
+
+def _heal_once(text):
+    """One pass over a note: (text without stacks, the same text with the top block rebuilt)."""
+    lines = text.splitlines(keepends=True)
+    first, last, broken = _find_block(lines) or (0, -1, False)
+    info, rest = _fix_info(lines[first + 1:last]) if last > 0 else [], _unstack("".join(lines[last + 1:]))
+    plain = "".join(lines[:first + 1] + info + [lines[last]]) + rest if last > 0 else rest
+    if not broken:
+        return plain, plain
+    top, kept = lines[first], [_ITEM.sub(r"\1-\3", s) for s in map(str.rstrip, info) if s]
+    eol, tail = top[len(top.rstrip("\r\n")):], rest.splitlines(keepends=True)
+    while tail and not tail[0].strip():
+        tail.pop(0)
+    return plain, eol.join(["---", *kept, "---"]) + eol + (eol + "".join(tail) if tail else "")
 
 
 def repair_text(text):
@@ -151,8 +249,7 @@ def repair_text(text):
     bom = "\ufeff" if text.startswith("\ufeff") else ""
     cur, kinds = text[len(bom):], set()
     while True:
-        plain = _unstack(cur)
-        built = _fix_block(plain)
+        plain, built = _heal_once(cur)
         kinds |= {k for k, hit in zip(KINDS, (built != plain, plain != cur)) if hit}
         if built == cur:
             return bom + cur, [k for k in KINDS if k in kinds]
@@ -228,7 +325,7 @@ def scan(hooks, brain="brain", force=False, pick=None):
                 break
             if kinds:
                 items.append({"path": hooks.to_doc_path(note), "name": note.name, "van_de": kinds,
-                              "mo_ta": " ".join(_t(k, pick) for k in kinds)})
+                              "mo_ta": _t("both" if len(kinds) > 1 else kinds[0], pick)})
         except OSError:
             unread = True  # maybe locked: it could be damaged, so the brain is not called clean
         except Exception:
