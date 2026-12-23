@@ -94,6 +94,43 @@ class Joined(unittest.TestCase):
         )
         self.assertNotIn('k:' + by_owner, got['jobs'])
 
+    def test_a_board_that_did_not_change_is_not_read_again(self):
+        reads = []
+        read_board = self.board.mirror_tasks
+
+        def counted(*args, **kwargs):
+            reads.append(args)
+            return read_board(*args, **kwargs)
+
+        self.board.mirror_tasks = counted
+        first = self.board.enqueue(self.root, 'Gom don', 'x', created_by='bot:bot_shop')
+        self.assertEqual(self.answer()['jobs'], {'k:' + first: 'bot_shop'})
+        self.assertEqual(self.answer()['jobs'], {'k:' + first: 'bot_shop'})
+        self.assertEqual(len(reads), 1)
+        # A new job shows on the very next refresh, with no waiting time.
+        second = self.board.enqueue(self.root, 'Soan hang', 'x', created_by='bot:bot_vu')
+        self.assertEqual(self.answer()['jobs'], {'k:' + first: 'bot_shop', 'k:' + second: 'bot_vu'})
+        self.assertEqual(len(reads), 2)
+        self.board.clear_board(self.root)
+        self.assertEqual(self.answer()['jobs'], {})
+        self.assertEqual(len(reads), 3)
+
+    def test_the_board_reader_keeps_only_what_the_matcher_reads_and_raises_when_it_cannot_read(self):
+        made = self.board.enqueue(self.root, 'Gom don', 'noi dung dai', created_by='chat', chat_id='zalo:c1')
+        memory = bot_job_sources.BoardMemory()
+        rows = memory.jobs(self.board, self.root)
+        self.assertEqual([sorted(row) for row in rows], [['chat_id', 'created_at', 'created_by', 'id']])
+        self.assertEqual((rows[0]['id'], rows[0]['created_by'], rows[0]['chat_id']), (made, 'chat', 'zalo:c1'))
+        rows[0]['id'] = 'changed by the caller'
+        self.assertEqual(memory.jobs(self.board, self.root)[0]['id'], made)
+
+        class Unreadable:
+            def board_rev(self, root):
+                raise OSError('disk gone')
+
+        with self.assertRaises(OSError):
+            memory.jobs(Unreadable(), self.root)
+
     def test_the_address_works_without_a_brain_name(self):
         self.assertEqual([bot['id'] for bot in self.answer('')['bots']], ['bot_vu', 'bot_shop'])
 
