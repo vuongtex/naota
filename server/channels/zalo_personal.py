@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from channels import KenhSpec
-import bot_split as _bot_split, localefmt, zalo_markup
+import bot_split as _bot_split, channel_context, localefmt, zalo_markup
 
 SPEC = KenhSpec(
     id='zalo_personal',
@@ -99,7 +99,7 @@ def cau_vao_nhom(ev: dict) -> str:
     """
     join = (ev.get('metadata') or {}).get('member_join') or {}
     who = (
-        str(ev.get('sender_name') or '').strip()
+        channel_context.outside_name(ev.get('sender_name'))
         or str(ev.get('sender_id') or '').strip()
         or 'Một người'
     )

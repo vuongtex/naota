@@ -716,6 +716,8 @@
 	var SAVE_IDLE = ['save', undefined, 'common.save'];
 
 	function writeFile(brainName, filePath, content, opt) {
+		if (window.NaotaAutosave && window.NaotaAutosave.post)
+			return window.NaotaAutosave.post(brainName, filePath, content, opt);
 		var form = new FormData();
 		form.append('brain', brainName);
 		form.append('path', filePath);
@@ -761,7 +763,8 @@
 		var AS = typeof window !== 'undefined' && window.NaotaAutosave;
 		curSave = function () {
 			showState('saving');
-			return persist(readContent()).then(function (ok) {
+			return persist(readContent()).then(function (answer) {
+				var ok = answer === true || !!(answer && answer.ok);
 				showState(ok ? 'saved' : 'error');
 				return ok;
 			});
@@ -777,6 +780,11 @@
 				get: readContent,
 				baseline: typeof cfg.baseline === 'function' ? cfg.baseline() : cfg.baseline,
 				save: persist,
+				rev: cfg.rev,
+				ask: AS.barIn(elBody),
+				aside: function (text, into) {
+					return AS.keepAside(brainName, filePath, text, into);
+				},
 				sources: cfg.sources || [],
 				apply: cfg.apply,
 				onStatus: showState,
@@ -827,6 +835,7 @@
 	function textEditorOpts(data, field) {
 		return {
 			original: data.content || '',
+			rev: data.rev,
 			sources: [field],
 			apply: function (text) {
 				field.value = text;
@@ -1040,6 +1049,7 @@
 		});
 		var beginAutosave = appendSaveAndClose(brainName, filePath, currentMarkdown, {
 			original: data.content || '',
+			rev: data.rev,
 			sources: [ta, wys],
 			deferAuto: true,
 			// Words typed before the rendered view took over still count as unsaved.

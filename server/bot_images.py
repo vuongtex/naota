@@ -37,7 +37,7 @@ from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-import channel_context, ip_safety, channels
+import channel_context, chatbot_grounding, ip_safety, channels
 
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 # Pictures per reply: 4, or NAOTA_BOT_MAX_IMAGES when the machine sets it (a room rental may need
@@ -469,7 +469,25 @@ def _usable_image(candidate: str, root: Path) -> Path | None:
     return inside if size is not None and size <= MAX_BYTES else None
 
 
-def _local_image_path(raw: str, brain_root: str) -> str:
+_CUSTOMER_FOLDERS = ('inbox', 'memory')
+
+
+def _someone_elses(image: Path, brain: Path, scope) -> bool:
+    """Pictures no customer may get even when the Agent names them: what other people sent
+    (inbox/), notes and hidden folders, and the folder of a chat this turn does not belong to
+    (`rieng-theo-nhom/<chat id>/`, the rule `chatbot_grounding` applies to documents)."""
+    folders = [part.lower() for part in image.relative_to(brain).parts[:-1]]
+    if not folders:
+        return False
+    if folders[0] in _CUSTOMER_FOLDERS or any(name.startswith('.') for name in folders):
+        return True
+    if folders[0] != chatbot_grounding.SCOPED_DIR:
+        return False
+    allowed = {name.lower() for name in chatbot_grounding._allowed_scopes(scope)}
+    return len(folders) < 2 or folders[1] not in allowed
+
+
+def _local_image_path(raw: str, brain_root: str, scope=None) -> str:
     """Absolute path of a permitted image for one Markdown target, otherwise ''."""
     target = str(raw or '').strip()
     if not target:
@@ -483,13 +501,18 @@ def _local_image_path(raw: str, brain_root: str) -> str:
     for spelling in dict.fromkeys((target, unquote(target))):
         candidate = channel_context._vault_markdown_candidate(spelling, str(brain))
         usable = _usable_image(candidate, brain) if candidate else None
-        if usable is not None:
+        if usable is not None and not _someone_elses(usable, brain, scope):
             return str(usable)
     return ''
 
 
 def pick(
-    text: str, brain_root: str, chat_id=None, doc_links: Iterable[str] = (), turn_text: str = ''
+    text: str,
+    brain_root: str,
+    chat_id=None,
+    doc_links: Iterable[str] = (),
+    turn_text: str = '',
+    scope=None,
 ) -> tuple[str, list[dict]]:
     """Take the pictures the Agent asked to send out of `text`.
 
@@ -497,7 +520,8 @@ def pick(
     picture is used only if `remote_allowed` says so (a read tool of this chat's turn returned it,
     or `doc_links` has it), no customer wrote it (`turn_text` is the message being answered), and it
     downloads as an image. Pictures that fail a gate, and links that are not pictures, stay in the
-    text as they were. Web pictures are downloaded here, so call this off the event loop."""
+    text as they were. `scope` is the turn's document scope (`chatbot_grounding.scope_of`), the chat
+    id when not given: a picture kept for another chat is never sent. Web pictures are downloaded here, so call this off the event loop."""
     if not (text and brain_root and '![' in text):
         return text or '', []
     attached: list[dict] = []
@@ -512,7 +536,7 @@ def pick(
             if sendable and not _written_by_customer(link, turn_text):
                 return fetch_remote(link, deadline)
             return ''
-        return _local_image_path(target, brain_root)
+        return _local_image_path(target, brain_root, chat_id if scope is None else scope)
 
     def take(match):
         original = match.group(0)

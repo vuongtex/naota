@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 import agent_lessons as AL
 import memory_control as MC
+import memory_layout
 
 OUT_MAX = 7000  # API engines cut tool results at 8000 characters, so stay below that
 BODY_PREVIEW = 160
@@ -260,8 +261,8 @@ def _is_bullet(stripped: str) -> bool:
 def _remove_legacy_line(path: Path, idx: int) -> str | None:
     """Delete bullet number `idx` (from 1) of the old lessons section; return its text or None."""
     try:
-        original = path.read_text(encoding='utf-8')
-    except OSError:
+        original = path.read_bytes().decode('utf-8')
+    except (OSError, UnicodeDecodeError):
         return None
     kept = []
     in_section = False
@@ -278,7 +279,7 @@ def _remove_legacy_line(path: Path, idx: int) -> str | None:
                 continue
         kept.append(raw)
     if removed is not None:
-        path.write_text(''.join(kept), encoding='utf-8')
+        memory_layout.atomic_write_text(path, ''.join(kept))
     return removed
 
 

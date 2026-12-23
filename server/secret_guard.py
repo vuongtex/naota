@@ -107,6 +107,31 @@ def check_tool(tool_name: str, tool_input) -> str:
     return check_text(' '.join(piece for piece in pieces if piece))
 
 
+# Env files that only show which names to fill in; everything else called `.env...` holds values.
+_ENV_SAMPLES = frozenset({'example', 'sample', 'template', 'dist', 'defaults'})
+
+
+# `.env` or `.envrc` with something after it that is no letter or digit: .env~, .env-prod, .env_backup, ".env (1)".
+_ENV_NAME = re.compile(r'\.env(?:rc)?(?![a-z0-9])')
+# The same files without the dot, as some panels and hosts name them.
+_ENV_NO_DOT = re.compile(r'env\.(?:local|prod|production|dev|development|stag|staging|test|backup|bak|old)')
+
+
+def is_env_file(path) -> bool:
+    """A `.env` file with real values in it (`.env`, `.env.local`, `.env-prod`, `.envrc`, `prod.env`), not a
+    sample."""
+    name = str(path).replace('\\', '/').rsplit('/', 1)[-1].lower()
+    if re.split(r'[._-]', name)[-1] in _ENV_SAMPLES:
+        return False
+    return bool(_ENV_NAME.search(name) or _ENV_NO_DOT.fullmatch(name))
+
+
+def holds_secrets(path) -> bool:
+    """A file whose lines must not turn up in search results or in the report of an edit: one of
+    Naota's own secret files, or an env file."""
+    return is_env_file(path) or bool(check_text(str(path)))
+
+
 def refusal(hit: str) -> str:
     """The text the model gets back for a refused call, in Vietnamese like Naota's other tool
     messages."""

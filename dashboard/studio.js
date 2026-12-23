@@ -905,7 +905,10 @@
 			if (descInput) fields.description = descInput.value;
 			if (groupInput) fields.group = groupInput.value;
 			box.querySelectorAll('.buoc-hang').forEach((row, index) => {
+				// Settings the form does not show (`tools`...) belong to the owner and stay with the step.
+				const { verify_agent, max_retries, ...kept } = steps[index] || {};
 				const step = {
+					...kept,
 					agent: row.querySelector('.st-agent').value,
 					task: row.querySelector('.st-task').value,
 				};

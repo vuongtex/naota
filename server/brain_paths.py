@@ -709,8 +709,28 @@ def browse_ceiling(brain: str) -> Path:
     return top
 
 
+_STORED_PATH = re.compile(r'^\s*(?:-\s+)?path:\s*(.+?)\s*$', re.M)
+
+
+def _agent_file_paths(brain: str) -> set:
+    """Stored paths of the documents attached to the assistants of this brain (`assets.files`)."""
+    stored = set()
+    for note in sorted(host._agents_dir(brain).glob('*.md')):
+        with suppress(OSError):
+            text = note.read_text(encoding='utf-8', errors='replace')
+            if 'assets' not in text:
+                continue
+            files = agent_assets.doc(host._read_md(note)[0] or {})['files']
+            # A header that cannot be read must not cost its documents: take every `path:` line.
+            found = {str(row['path']) for row in files} or {
+                hit.strip('\'"') for hit in _STORED_PATH.findall(text)
+            }
+            stored |= {path for path in found if path}
+    return stored
+
+
 def attached_file_paths(brain: str) -> set:
-    """Absolute paths of every file attached to a project or chat of this brain.
+    """Absolute paths of every file attached to a project, chat or assistant of this brain.
 
     The media sweeper never deletes them and the Browser page's Downloads panel marks them as
     used. Stored paths are relative, so each is joined to both the browse top and the brain: a
@@ -719,6 +739,8 @@ def attached_file_paths(brain: str) -> set:
     with suppress(Exception):  # no store yet: nothing is attached
         store = host.get_store()
         stored = store.all_project_file_paths() | store.all_session_file_paths()
+    with suppress(Exception):
+        stored |= _agent_file_paths(brain)
     if not stored:
         return set()
     bases = (str(host._files_root(brain)), host._brain_root(brain))

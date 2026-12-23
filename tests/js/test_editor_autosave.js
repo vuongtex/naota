@@ -257,6 +257,357 @@ async function checkRestoreAfterCrash() {
   );
 }
 
+// One file on a pretend server that, like /files/write, refuses a save made from another version.
+function fakeFile(text) {
+  const file = { text, rev: 'r1', writes: [], aside: [], asked: null, loseAnswers: false };
+  file.edit = (words) => {
+    file.text = words;
+    file.rev += 'x';
+  };
+  file.opts = {
+    rev: file.rev,
+    save: (content, { rev }) => {
+      file.writes.push(content);
+      if (rev && rev !== file.rev && content !== file.text) {
+        return Promise.resolve({ ok: false, code: 'changed', rev: file.rev, content: file.text });
+      }
+      file.edit(content);
+      if (file.loseAnswers) return Promise.reject(new Error('offline'));
+      return Promise.resolve({ ok: true, rev: file.rev });
+    },
+    ask: (message, choices) => {
+      file.asked = message ? { message, choices } : null;
+    },
+    aside: async (mine, into) => {
+      if (into) file.aside[file.aside.length - 1] = mine;
+      else file.aside.push(mine);
+      return into || 'note (mine).txt';
+    },
+  };
+  return file;
+}
+const press = async (file, label) => {
+  const choice = file.asked.choices.find((entry) => entry.label === label);
+  const answer = await choice.run();
+  await advance(1);
+  return answer;
+};
+
+async function checkChangedElsewhere() {
+  const open = (name, file) => {
+    const box = makeTextBox(file.text);
+    return [box, attachTo(box, name, file.opts)];
+  };
+  let file = fakeFile('one');
+  let [box, editor] = open('b::1.md', file);
+  box.type('one two');
+  await advance(2000);
+  box.type('one two three');
+  await advance(2000);
+  check('saving again and again from here asks nothing', file.text === 'one two three' && !file.asked);
+  file.edit('by Naota');
+  box.type('one two three four');
+  await advance(20000);
+  check('a file changed elsewhere is not overwritten', file.text === 'by Naota');
+  check('the person is asked and keeps the words', !!file.asked && box.value === 'one two three four');
+  check('and they are in the local copy', (storage[draftKey('b::1.md')] || '').includes('four'));
+  if (!file.asked) return;
+  box.type('one two three four five');
+  await advance(5000);
+  check('typing on does not overwrite it either', file.text === 'by Naota');
+  await press(file, 'ed.chg_keep');
+  check('Keep mine writes the words', file.text === 'one two three four five' && editor.status() === 'saved');
+  box.type('and on');
+  await advance(2000);
+  check('then autosave goes on', file.text === 'and on');
+
+  file = fakeFile('one');
+  [box, editor] = open('b::2.md', file);
+  file.edit('by Naota');
+  box.type('mine');
+  await advance(2000);
+  const answer = await press(file, 'ed.chg_take');
+  check('Use the new version shows it', box.value === 'by Naota' && file.text === 'by Naota');
+  check('and keeps mine as its own file', answer.name === 'note (mine).txt' && file.aside[0] === 'mine');
+  box.type('by Naota and me');
+  await advance(2000);
+  check('editing goes on from the new version', file.text === 'by Naota and me');
+
+  file = fakeFile('one');
+  [box] = open('b::3.md', file);
+  file.loseAnswers = true;
+  box.type('one two');
+  await advance(1500);
+  file.loseAnswers = false;
+  box.type('one two three');
+  await advance(9000);
+  check('a lost answer is not taken for a change by others', file.text === 'one two three' && !file.asked);
+
+  file = fakeFile('one');
+  [box, editor] = open('b::4.md', file);
+  file.edit('by Naota');
+  box.type('last words');
+  await editor.close();
+  check('closing does not overwrite the change', file.text === 'by Naota');
+  open('b::4.md', file);
+  check('opening again offers the words', !!file.asked && file.asked.message === 'ed.chg_left');
+  await press(file, 'ed.chg_aside');
+  check('they become a file of their own', file.aside[0] === 'last words');
+  file.asked = null;
+  open('b::4.md', file);
+  check('and are offered once', !file.asked);
+
+  check('line ends do not make a change', Autosave.hash('a\r\nb') === Autosave.hash('a\nb'));
+}
+
+// ---------- sequences: lost connections, second thoughts, words typed meanwhile ----------
+
+// Like advance(), but every timer runs at its own moment, so an answer 20 ms later comes 20 ms later.
+async function pass(ms) {
+  const end = fakeNow + ms;
+  for (;;) {
+    const next = pendingTimers.filter((timer) => timer.fn && timer.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    fakeNow = Math.max(fakeNow, next.at);
+    const fn = next.fn;
+    next.fn = null;
+    fn();
+    await nextTurn();
+  }
+  fakeNow = end;
+  await nextTurn();
+}
+
+/* One person at one editor, somebody else (Naota, another device) at the same file, and a line that
+   comes and goes. Two promises are watched the whole time:
+   - no write lands on a text of somebody else that the person has not seen or chosen to replace;
+   - every word the person typed is on disk (or was), in a kept copy, in the editor, or was dropped
+     by their own click. */
+function makeWorld(name) {
+  const w = { disk: 'start', rev: 'r0', by: 'me', n: 0, online: true, lose: false, asides: [], question: null };
+  w.seen = new Set(['start']);
+  w.landed = new Set();
+  w.dropped = new Set();
+  w.broken = [];
+  w.box = makeTextBox('start');
+  const words = (text) => String(text).split(' ').filter((one) => /^u\d+$/.test(one));
+  const land = (text) => {
+    if (w.by === 'other' && text !== w.disk && !w.seen.has(w.disk)) w.broken.push(`"${text}" over "${w.disk}"`);
+    w.disk = text;
+    w.rev = 'r' + ++w.n;
+    w.by = 'me';
+    words(text).forEach((one) => w.landed.add(one));
+  };
+  w.open = () => {
+    w.box.value = w.disk;
+    w.seen.add(w.disk);
+    w.editor = attachTo(w.box, 'w::' + name, {
+      rev: w.rev,
+      save: async (text, { rev }) => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (!w.online) throw new Error('offline');
+        let answer;
+        if (rev !== w.rev && text !== w.disk) {
+          answer = { ok: false, code: 'changed', rev: w.rev, content: w.disk };
+        } else {
+          land(text);
+          answer = { ok: true, rev: w.rev };
+        }
+        if (w.lose) throw new Error('answer lost');
+        return answer;
+      },
+      apply: (text) => {
+        w.box.value = text;
+      },
+      ask: (message, choices) => {
+        w.question = message ? { message, choices, about: w.disk } : null;
+      },
+      aside: async (text, into) => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        if (!w.online) return '';
+        if (into) w.asides[Number(into) - 1] = text;
+        else w.asides.push(text);
+        return into || String(w.asides.length);
+      },
+    });
+  };
+  w.type = () => w.box.type(w.box.value + ' u' + ++w.n);
+  w.other = () => {
+    w.disk = 'other' + ++w.n;
+    w.rev = 'r' + w.n;
+    w.by = 'other';
+  };
+  // Presses a button; gives what it answered, 'none' when there is no such button now.
+  w.press = async (label) => {
+    const choice = w.question && w.question.choices.find((one) => one.label === label);
+    if (!choice) return 'none';
+    if (label === 'ed.chg_keep') w.seen.add(w.question.about);
+    if (label === 'ed.chg_drop') {
+      const left = JSON.parse(storage[draftKey('w::' + name) + '#old'] || '{"list":[]}').list;
+      left.forEach((copy) => words(copy.text).forEach((one) => w.dropped.add(one)));
+    }
+    let answer = null;
+    const run = Promise.resolve().then(choice.run).then(
+      (value) => (answer = value),
+      (error) => (answer = { ok: false, error: String(error) }),
+    );
+    for (let round = 0; round < 8 && !answer; round++) await pass(40);
+    if (answer && answer.error) w.broken.push(label + ' failed: ' + answer.error);
+    if (answer && answer.ok && label !== 'ed.chg_keep') w.seen.add(w.box.value);
+    if (answer && answer.ok) w.question = w.question && w.question.choices.includes(choice) ? null : w.question;
+    return answer;
+  };
+  w.shut = async () => {
+    let closed = false;
+    w.editor.close().then(() => (closed = true));
+    for (let round = 0; round < 20 && !closed; round++) await pass(50);
+    if (!closed) w.broken.push('close never ends');
+  };
+  w.missing = () => {
+    const places = [w.disk, w.box.value, ...w.asides].join(' ').split(' ');
+    const stored = Object.keys(storage)
+      .filter((key) => key.startsWith(draftKey('w::' + name)))
+      .map((key) => storage[key])
+      .join(' ');
+    const typed = Array.from(w.typed || []);
+    return typed.filter(
+      (one) => !places.includes(one) && !w.landed.has(one) && !w.dropped.has(one) && !new RegExp(one + '\\b').test(stored),
+    );
+  };
+  w.typed = new Set();
+  const type = w.type;
+  w.type = () => {
+    type();
+    w.typed.add('u' + w.n);
+  };
+  w.open();
+  return w;
+}
+
+async function checkSequences() {
+  let w = makeWorld('offline');
+  w.other();
+  w.type();
+  await pass(2000);
+  w.online = false;
+  let first = await w.press('ed.chg_keep');
+  check('no connection: Keep mine says it did not work', first && first.ok === false, first);
+  first = await w.press('ed.chg_keep');
+  check('pressing it again works the same way, no crash', first && first.ok === false && !w.broken.length, w.broken);
+  w.online = true;
+  first = await w.press('ed.chg_keep');
+  check('back online it saves', first && first.ok === true && w.disk === 'start u2', [first, w.disk]);
+  await w.shut();
+
+  w = makeWorld('second-thoughts');
+  w.other();
+  const theirs = w.disk;
+  w.type();
+  await pass(2000);
+  w.online = false;
+  await w.press('ed.chg_keep');
+  w.online = true;
+  const taken = await w.press('ed.chg_take');
+  await pass(30000);
+  check('changed my mind: the new version stays on disk', taken && taken.ok && w.disk === theirs, w.disk);
+  check('and mine is in the kept copy', w.asides.length === 1 && w.asides[0] === 'start u2', w.asides);
+  await w.shut();
+
+  w = makeWorld('landed-after-all');
+  w.other();
+  const newest = w.disk;
+  w.type();
+  await pass(2000);
+  w.lose = true;
+  await w.press('ed.chg_keep');
+  w.lose = false;
+  await w.press('ed.chg_take');
+  await pass(30000);
+  check('Keep mine landed unnoticed, then Use the new one: the new one is on disk', w.disk === newest, w.disk);
+  await w.shut();
+
+  w = makeWorld('typing-on');
+  w.other();
+  w.type();
+  await pass(2000);
+  const waiting = w.question.choices.find((one) => one.label === 'ed.chg_take').run();
+  w.type();
+  await pass(35);
+  w.type();
+  for (let round = 0; round < 6; round++) await pass(40);
+  await waiting;
+  check('words typed while the copy is made are in the copy', w.missing().length === 0, [w.missing(), w.asides]);
+  check('in one copy, not several', w.asides.length === 1, w.asides);
+  await w.shut();
+
+  w = makeWorld('twice-left');
+  for (let round = 0; round < 2; round++) {
+    w.other();
+    w.type();
+    await pass(2000);
+    await w.shut();
+    w.open();
+  }
+  check('words left behind twice are both still there', w.missing().length === 0, w.missing());
+  const all = await w.press('ed.chg_aside');
+  check('and both get a copy', all && all.ok && w.asides.length === 2, w.asides);
+  await w.shut();
+
+  w = makeWorld('brought-back');
+  w.type();
+  await pass(2000);
+  const early = w.disk;
+  w.type();
+  await pass(2000);
+  w.other();
+  w.disk = early;
+  w.type();
+  await pass(2000);
+  check('a file set back to an earlier version of mine is not overwritten', w.disk === early && !!w.question, w.disk);
+  await w.shut();
+}
+
+async function checkRandomSequences() {
+  let state = 7;
+  const random = (limit) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * limit);
+  };
+  let bad = null;
+  for (let round = 0; round < 400 && !bad; round++) {
+    const w = makeWorld('random' + round);
+    const steps = [];
+    for (let step = 0; step < 30; step++) {
+      const what = ['type', 'type', 'type', 'wait', 'wait', 'other', 'offline', 'online', 'lose', 'keep', 'take', 'aside', 'drop', 'reopen'][random(14)];
+      steps.push(what);
+      if (what === 'type') w.type();
+      else if (what === 'wait') await pass([100, 600, 1500, 7000][random(4)]);
+      else if (what === 'other') w.other();
+      else if (what === 'offline') w.online = false;
+      else if (what === 'online') w.online = !(w.lose = false);
+      else if (what === 'lose') w.lose = true;
+      else if (what === 'reopen') {
+        await w.shut();
+        w.open();
+        await pass(10);
+      } else await w.press('ed.chg_' + what);
+      if (w.broken.length || w.missing().length) break;
+    }
+    if (!w.broken.length && !w.missing().length) {
+      w.online = true;
+      w.lose = false;
+      for (let round2 = 0; round2 < 4; round2++) {
+        await pass(8000);
+        await w.press('ed.chg_take');
+        await w.press('ed.chg_aside');
+      }
+    }
+    await w.shut();
+    if (w.broken.length || w.missing().length) bad = { round, steps, broken: w.broken, missing: w.missing(), disk: w.disk };
+  }
+  check('400 random sequences: nobody overwritten unasked, no word lost', !bad, bad);
+}
+
 // The mic drops words at the cursor with sensible spacing.
 function checkDictateInsert() {
   const Dictate = require(path.join(ROOT, 'dashboard/editor-dictate.js'));
@@ -325,7 +676,8 @@ function checkWiring() {
   );
 }
 
-const NEW_KEYS = ['cs.ne_saving', 'cs.ne_save_err', 'cs.ne_save_err_title', 'cs.ne_draft_restored'];
+const NEW_KEYS = ['cs.ne_saving', 'cs.ne_save_err', 'cs.ne_save_err_title', 'cs.ne_draft_restored']
+  .concat(['ask', 'keep', 'take', 'left', 'aside', 'drop', 'kept', 'failed'].map((id) => 'ed.chg_' + id));
 const DASH_FREE_FILES = [
   'dashboard/editor-autosave.js',
   'dashboard/editor-dictate.js',
@@ -346,6 +698,9 @@ function checkTexts() {
   await checkMainEditor();
   await checkCloseAfterDelete();
   await checkRestoreAfterCrash();
+  await checkChangedElsewhere();
+  await checkSequences();
+  await checkRandomSequences();
   checkDictateInsert();
   checkWiring();
   checkTexts();

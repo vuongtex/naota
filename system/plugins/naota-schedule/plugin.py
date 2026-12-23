@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
+import schedule_words
 import yaml
 
 
@@ -109,16 +110,8 @@ _PHUT_MOI_DON_VI = {
 _DON_VI = "|".join(sorted(_PHUT_MOI_DON_VI, key=len, reverse=True))
 _SO = r"\d+(?:[.,]\d+)?"
 
-_RE_SO_VA_DON_VI = re.compile(rf"({_SO})\s*({_DON_VI})")       # "2 tieng", "120m", "moi 90 phut"
-_RE_CHI_SO_DON_VI = re.compile(rf"{_SO}(?:{_DON_VI})")         # cả chuỗi chỉ là "120m"
-_RE_DON_VI_TRON = re.compile(rf"\b({_DON_VI})\b")              # "moi ngay": một đơn vị
 _RE_TU_GIO_NAY = re.compile(rf"({_SO})({_DON_VI})(?:nua|toi|sau)?")  # "30phutnua"
-_RE_GIO_DONG_HO = re.compile(r"\b(\d{1,2})[h:](\d{2})?\b")      # "7h", "7h30", "07:00"
 _RE_TRUONG_CRON = re.compile(r"[\dA-Za-z*/,\-]+")
-_RE_MOI = re.compile(r"\bmoi\b")
-_RE_NGAY = re.compile(r"\bngay\b")
-_RE_BUOI = re.compile(r"\b(?:sang|trua|chieu|toi)\b")
-_RE_BUOI_CHIEU_TOI = re.compile(r"\b(?:chieu|toi)\b")
 
 
 def _so(raw: str) -> float:
@@ -133,45 +126,56 @@ def _is_cron(schedule: str) -> bool:
     return text.startswith("@") or five_fields
 
 
-def _daily_cron(schedule: str) -> str | None:
-    """'M H * * *' cho lịch một giờ cố định mỗi ngày, None nếu không phải kiểu đó.
-
-    Cần cả hai: ý "mỗi ngày" (chữ "mỗi" kèm một buổi hay chữ "ngày", hoặc cụm "hằng ngày") và một
-    giờ đồng hồ. "mỗi 7 tiếng" hay "mỗi 7h" thiếu ý mỗi ngày nên vẫn là khoảng cách; "mỗi sáng"
-    thiếu giờ nên chưa thành cron. Không đoán."""
-    t = _strip_diacritics(schedule or "")
-    moi_ngay = (_RE_MOI.search(t) and (_RE_BUOI.search(t) or _RE_NGAY.search(t))) or "hang ngay" in t
-    gio = _RE_GIO_DONG_HO.search(t) if moi_ngay else None
-    if gio is not None:
-        h, m = int(gio.group(1)), int(gio.group(2) or 0)
-        if h < 12 and _RE_BUOI_CHIEU_TOI.search(t):
-            h += 12  # "7h tối" là 19 giờ
-        if h <= 23 and m <= 59:
-            return f"{m} {h} * * *"
-    return None
+def _read(schedule: str):
+    """Lịch lặp đọc được từ câu nói (schedule_words.Reading), None khi câu không nói chuyện lặp."""
+    text = (schedule or "").strip()
+    return None if _is_cron(text) else schedule_words.read(text)
 
 
-def _so_phut_chu_ky(schedule: str) -> float | None:
-    """Số phút thô của một chu kỳ đọc từ chuỗi lịch, None khi không thấy số hay đơn vị nào."""
-    t = _strip_diacritics(schedule or "")
-    found = _RE_SO_VA_DON_VI.search(t)
-    if found:
-        return _so(found.group(1)) * _PHUT_MOI_DON_VI[found.group(2)]
-    bare = _RE_DON_VI_TRON.search(t)
-    return float(_PHUT_MOI_DON_VI[bare.group(1)]) if bare else None
+# Câu nào không phải dạng chuẩn thì model gửi lại, dễ và chắc hơn máy đoán.
+_SCHEDULE_FORMS = (
+    "Gửi lại bằng cron 5 trường hoặc số + đơn vị. Ví dụ: '0 7 * * *' = 7h sáng mỗi ngày; '0 8 * * 1-6' "
+    "= 8h, trừ chủ nhật; '30 21 * * 1,4' = 21h30 thứ hai và thứ năm; '0 8 1 * *' = 8h ngày 1 hàng "
+    "tháng; '*/30 8-16 * * *' = mỗi 30 phút từ 8h đến 16h30; '120m' = cứ 2 tiếng; một lần thì "
+    "'20:00' hoặc '2026-07-20 09:00'. Nhiều giờ khác nhau theo ngày thì gọi nhiều lần, mỗi lịch một "
+    "lần. TỰ đổi theo đúng ý user, chỉ hỏi khi câu thiếu thông tin."
+)
+
+
+def _schedule_problem(schedule: str) -> str:
+    """Câu trả lỗi khi lịch không phải dạng chuẩn, trống khi đọc được. Đoán giờ thì việc chạy sai cả
+    tháng mới lộ."""
+    reading = _read(schedule)
+    if reading is None or reading.kind in (schedule_words.CRON, schedule_words.EVERY):
+        return ""
+    if reading.kind == schedule_words.ASK:
+        return (
+            f"ERROR: lịch '{schedule}' còn thiếu, chưa tạo hay sửa gì. HỎI user: {reading.why}? Rồi gọi "
+            "lại với cron 5 trường, vd '0 19 * * *' = 7h tối mỗi ngày. KHÔNG tự đoán giờ."
+        )
+    return f"ERROR: không đọc chắc được lịch '{schedule}', chưa tạo hay sửa gì. {_SCHEDULE_FORMS}"
 
 
 def _route_kind(schedule: str, notify_only: bool = False) -> str:
     """'loop' (lặp theo khoảng cách, thành file) hay 'reminder' (kho nhắc hẹn).
 
     Chỉ nhắc (notify_only) thì luôn là reminder, kể cả khi chuỗi trông như chu kỳ."""
-    text = (schedule or "").strip()
-    fixed_time = notify_only or _is_cron(text) or _daily_cron(text)
-    if not fixed_time:
-        flat = _strip_diacritics(text)
-        if _RE_MOI.search(flat) or _RE_CHI_SO_DON_VI.fullmatch(flat.replace(" ", "")):
-            return "loop"
-    return "reminder"
+    reading = None if notify_only else _read(schedule)
+    return "loop" if reading is not None and reading.kind == schedule_words.EVERY else "reminder"
+
+
+def _so_phut_chu_ky(schedule: str) -> float | None:
+    """Số phút thô của một chu kỳ, None khi câu không phải "cứ bao lâu một lần"."""
+    reading = _read(schedule)
+    return reading.minutes if reading is not None and reading.kind == schedule_words.EVERY else None
+
+
+def _start_note(schedule: str) -> str:
+    """Dặn model nói thật khi câu có giờ bắt đầu, vì việc lặp theo khoảng cách không giữ giờ đó."""
+    reading = _read(schedule)
+    if reading is None or not reading.start_dropped:
+        return ""
+    return " Nói rõ: giờ bắt đầu không giữ được, việc đếm từ lúc bật."
 
 
 def _interval_min(schedule: str) -> int | None:
@@ -187,15 +191,15 @@ def _interval_min(schedule: str) -> int | None:
 def _reminder_time_payload(schedule: str) -> dict:
     """Trường thời gian gửi kèm POST /reminders.
 
-    Cron (hay giờ cố định mỗi ngày đổi ra cron) thì {'cron'}; "<số><đơn vị> [nữa|tới|sau]" thì
+    Cron (hay lịch lặp nói bằng lời đổi ra cron) thì {'cron'}; "<số><đơn vị> [nữa|tới|sau]" thì
     {'delay_min'}; còn lại gửi nguyên chuỗi ở {'at'} cho reminders.resolve_due tự đọc ("8h30",
     "2026-07-20 09:00"...)."""
     text = (schedule or "").strip()
     if _is_cron(text):
         return {"cron": text}
-    every_day = _daily_cron(text)
-    if every_day:
-        return {"cron": every_day}
+    reading = _read(text)
+    if reading is not None and reading.kind == schedule_words.CRON:
+        return {"cron": reading.cron}
     rel = _RE_TU_GIO_NAY.fullmatch(_strip_diacritics(text).replace(" ", ""))
     if rel:
         return {"delay_min": _so(rel.group(1)) * _PHUT_MOI_DON_VI[rel.group(2)]}
@@ -370,7 +374,7 @@ def _create_loop_file(
         f"Đã tạo việc lặp '{title}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
         f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào tab "
         "Việc trong dashboard bấm Bật thì nó mới chạy."
-    ) + note
+    ) + _start_note(schedule) + note
 
 
 def _loop_summary(fp: Path) -> dict | None:
@@ -446,6 +450,14 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
     new_schedule = fields.get("schedule")
     if new_schedule:
         every = _interval_min(str(new_schedule))
+        reading = _read(str(new_schedule))
+        fixed_hour = reading is not None and reading.kind == schedule_words.CRON
+        if every is None and (fixed_hour or _is_cron(str(new_schedule))):
+            return (
+                f"ERROR: việc lặp '{slug}' chỉ chạy theo khoảng cách, không nhận giờ cố định "
+                f"'{new_schedule}'. Chưa sửa gì. Muốn chạy theo giờ đó thì gọi op=create việc mới "
+                "với cùng lời dặn, tạo xong mới op=cancel việc này."
+            )
         if every is None:
             return (
                 f"ERROR: không rõ chu kỳ '{new_schedule}' - nói rõ số + đơn vị (vd '120m', "
@@ -475,7 +487,9 @@ def _update_loop_file(vault_root: str, slug: str, fields: dict) -> str:
         return _failed("ghi file loop lỗi", e)
     return (
         f"Đã sửa việc lặp '{meta.get('name') or slug}' (mỗi {meta.get('interval_min')} phút). "
-        "Trạng thái bật/tắt giữ nguyên." + _agent_note(agent)
+        "Trạng thái bật/tắt giữ nguyên."
+        + _start_note(str(new_schedule or ""))
+        + _agent_note(agent)
     )
 
 
@@ -794,7 +808,7 @@ async def _create_script_job(vault_root, args, name, script, schedule) -> str:
     reply = await _post_reminder(payload, brain_name=brain)
     if not str(reply or "").startswith("ERROR"):
         reply += _origin_note(reply, "" if given_chat else turn_chat, "")
-        reply += _agent_note(assistant, "script")
+        reply += _agent_note(assistant, "script") + _start_note(schedule)
     return reply
 
 
@@ -830,6 +844,9 @@ def _reminder_payload(vault_root, args, name, prompt, schedule, chat_id, notify_
 async def _do_create(vault_root: str, args: dict) -> str:
     name, prompt, schedule, script = (_s(args, k) for k in ("name", "prompt", "schedule", "script"))
     if script and name and schedule:
+        problem = _schedule_problem(schedule)
+        if problem:
+            return problem
         return await _create_script_job(vault_root, args, name, script, schedule)
     if script:
         return (
@@ -838,6 +855,9 @@ async def _do_create(vault_root: str, args: dict) -> str:
         )
     if not (name and prompt and schedule):
         return "ERROR: cần đủ 'name', 'prompt' và 'schedule' để tạo việc."
+    problem = _schedule_problem(schedule)
+    if problem:
+        return problem
 
     notify_only = bool(args.get("notify_only"))
     given_chat = _chat_arg(args)
@@ -876,6 +896,9 @@ async def _do_update(vault_root: str, args: dict) -> str:
 
     # Phần đổi được ở cả loop lẫn nhắc hẹn.
     common = {key: _s(args, key) for key in ("name", "prompt", "schedule") if _s(args, key)}
+    problem = _schedule_problem(common.get("schedule", ""))
+    if problem:
+        return problem
     wanted_agent = _s(args, "agent")
     if wanted_agent:
         # Đối chiếu với file trợ lý trước: gõ sai tên mà vẫn lưu thì việc lặng lẽ chạy bằng Naota.

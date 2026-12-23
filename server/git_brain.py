@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -88,12 +89,12 @@ def _git_env() -> dict:
     return env
 
 
-def _git(root: str, *args, timeout: int = 30) -> subprocess.CompletedProcess:
+def _git(root: str, *args, timeout: int = 30, env: dict | None = None) -> subprocess.CompletedProcess:
     """`git -C <root> ...` as text. A failing git does not raise: read returncode and output."""
     return subprocess.run(
         ['git', '-C', str(root), *args],
         **_text_run(timeout),
-        env=_git_env(),
+        env={**_git_env(), **(env or {})},
         creationflags=_hidden_console_flag(),
     )
 
@@ -206,6 +207,8 @@ Naota/learn-staging/
 Naota/learn-log/
 Naota/loop-log/
 Naota/skill-usage.json
+# Câu chủ gõ gần đây, để gợi ý kỹ năng: có thể nhắc tên khách nên chỉ ở máy này.
+Naota/skill-routing.json
 memory/conversations/
 Memory/conversations/
 # Nhật ký thô từng lượt chạy agent (memory/agents/<slug>/runs/) cùng loại với
@@ -224,6 +227,8 @@ Memory/agents/*/runs/
 # Learned knowledge that carries customer chat text (see
 # server/learned_mirror.py): it stays in the brain folder but never goes to the backup.
 Naota/learned/**/*.private.json
+# Chữ cất riêng khi hai nơi cùng sửa một file: có thể là bản của file bị chặn ở trên.
+ban-cat-rieng/
 *.tmp
 # Vùng cache media: ảnh sinh ra + file user gửi lên. Là NGUYÊN LIỆU đi qua, không phải
 # tri thức, và media_gc.py tự dọn theo hạn. Bốn dòng attachments vì tên thư mục có thể
@@ -429,20 +434,17 @@ def working_tree_dirty(root: str) -> bool:
     return False
 
 
-def _porcelain_path(line: str) -> str:
-    """Path from one `status --porcelain` line ('XY path' or 'XY old -> new', new name wins)."""
-    path = line[3:].strip() if len(line) > 3 else ''
-    if ' -> ' in path:
-        path = path.split(' -> ', 1)[1]
-    return path
-
-
 def changed_paths(root: str) -> list[str]:
-    """Paths with uncommitted changes, for the learning diff-scope guard."""
+    """Paths with uncommitted changes, names as written. A renamed file counts under both names."""
     with contextlib.suppress(Exception):
-        listing = (_git(root, 'status', '--porcelain').stdout or '').splitlines()
-        named = (_porcelain_path(line) for line in listing)
-        return [path.strip('"') for path in named if path]
+        fields = iter((_git(root, 'status', '--porcelain', '-z').stdout or '').split('\0'))
+        found = []
+        for entry in fields:
+            if len(entry) > 3:
+                found.append(entry[3:])
+                if 'R' in entry[:2] or 'C' in entry[:2]:
+                    found.append(next(fields, ''))  # with -z the old name follows on its own
+        return [path for path in found if path]
     return []
 
 
@@ -458,11 +460,12 @@ def paths_within(paths: list[str], allowed_prefixes: list[str]) -> list[str]:
 
 
 def commit_paths(root: str, paths: list[str], msg: str) -> str | None:
-    """Stage exactly <paths> (never `add -A`) and commit. Short hash on success, else None."""
+    """Commit exactly <paths> (never `add -A`), leaving whatever the owner had staged as it was.
+    Short hash on success, else None."""
     if paths:
         with contextlib.suppress(Exception):
             staged = _git(root, 'add', '--', *paths).returncode == 0
-            if staged and _git(root, 'commit', '-m', msg).returncode == 0:
+            if staged and _git(root, 'commit', '-m', msg, '--', *paths).returncode == 0:
                 return _out(_git(root, 'rev-parse', '--short', 'HEAD')) or 'committed'
     return None
 
@@ -504,16 +507,68 @@ def _learn_commit_from_block(block: str) -> dict | None:
 
 
 def list_learn_commits(root: str, n: int = 20) -> list[dict]:
-    """Latest learning commits with the files each touched, for the Review page."""
+    """Latest learning commits with the files each touched, for the Review page. git picks them out
+    itself, so a run of the owner's own commits in between hides none."""
     if is_git_checkout(root):
         with contextlib.suppress(Exception):
-            log = _git(
-                root, 'log', '-n', str(n * 3), '--pretty=format:%h\x1f%ct\x1f%s', '--name-only'
-            )
+            wanted = [f'--grep=^{prefix}' for prefix in LEARN_COMMIT_PREFIXES]
+            shape = ['--pretty=format:%h\x1f%ct\x1f%s', '--name-only']
+            quoting = ['-c', 'core.quotepath=false']
+            log = _git(root, *quoting, 'log', '-n', str(n * 3), *wanted, *shape)
             parsed = map(_learn_commit_from_block, (log.stdout or '').split('\n\n'))
             # At least one is taken: the walk used to stop only once it had one.
             return list(itertools.islice((entry for entry in parsed if entry), max(n, 1)))
     return []
+
+
+def _undone_hashes(root: str) -> set[str]:
+    """Full hashes of the commits taken back by `git revert`, as git notes them in its message."""
+    log = _git(root, 'log', '--grep=^This reverts commit', '--pretty=format:%b')
+    return set(re.findall(r'This reverts commit ([0-9a-f]{40})', log.stdout or ''))
+
+
+def _is_undone(short_hash: str, undone: set[str]) -> bool:
+    return any(full.startswith(short_hash) for full in undone)
+
+
+def _revert_beside_staged(root: str, target: dict) -> dict:
+    """The same as `git revert`, built in an index of its own, so what the owner staged is neither
+    committed nor changed. The caller made sure none of the files of `target` has unsaved edits."""
+    failed = {
+        'ok': False,
+        'error': _say(
+            'Chỗ này đã được sửa tiếp nên không lùi được',
+            'This was edited again since, so it cannot be undone',
+        ),
+    }
+    full = _out(_git(root, 'rev-parse', target['hash']))
+    before = _out(_git(root, 'rev-parse', 'HEAD'))
+    with tempfile.TemporaryDirectory(prefix='naota-undo-') as folder:
+        own_index = {'GIT_INDEX_FILE': str(Path(folder) / 'index')}
+        patch = Path(folder) / 'undo.patch'
+        made = _git(root, 'diff', '--binary', '--no-ext-diff', '--no-color', f'--output={patch}', full, f'{full}^')
+        if made.returncode != 0 or _git(root, 'read-tree', before, env=own_index).returncode != 0:
+            return failed
+        applied = _git(root, 'apply', '--cached', '--3way', '--whitespace=nowarn', str(patch), env=own_index)
+        tree = _out(_git(root, 'write-tree', env=own_index)) if applied.returncode == 0 else ''
+    if not tree:
+        return failed
+    note = f'Revert "{target["subject"]}"\n\nThis reverts commit {full}.'
+    commit = _out(_git(root, 'commit-tree', tree, '-p', before, '-m', note))
+    names = _git(root, '-c', 'core.quotepath=false', 'diff', '--name-status', '--no-renames', '-z', before, commit)
+    fields = (names.stdout or '').split('\0')
+    changes = list(zip(fields[::2], fields[1::2]))
+    if any(status == 'A' and (Path(root) / path).exists() for status, path in changes):
+        return failed  # git does not know that file on disk, so it may be the owner's
+    if not commit or _git(root, 'update-ref', 'HEAD', commit, before).returncode != 0:
+        return failed
+    # Only the files of that round follow, in the index and on disk.
+    for status, path in changes:
+        if status == 'D':
+            _git(root, 'rm', '-q', '-f', '--ignore-unmatch', '--', path)
+        else:
+            _git(root, 'checkout', 'HEAD', '--', path)
+    return {'ok': True, 'reverted': target['hash'], 'subject': target['subject']}
 
 
 def revert_last_learn(root: str) -> dict:
@@ -526,7 +581,10 @@ def revert_last_learn(root: str) -> dict:
             ),
         }
     try:
-        latest = list_learn_commits(root, 1)
+        # A round undone before does not count: pressing Undo again takes back the one before it.
+        undone = _undone_hashes(root)
+        learned = list_learn_commits(root, max(20, len(undone) + 1))
+        latest = [entry for entry in learned if not _is_undone(entry['hash'], undone)]
         if not latest:
             return {
                 'ok': False,
@@ -547,6 +605,9 @@ def revert_last_learn(root: str) -> dict:
                     f'The learned files have unsaved edits, sort them out first: {clashing[:3]}',
                 ),
             }
+        if _git(root, 'diff', '--cached', '--quiet').returncode == 1:
+            # The owner has files staged: `git revert` refuses to run beside them.
+            return _revert_beside_staged(root, target)
         revert = _git(root, 'revert', '--no-edit', target['hash'])
         if revert.returncode != 0:
             _git(root, 'revert', '--abort')  # leave no half-done revert behind
@@ -621,6 +682,7 @@ _BACKUP_SKIP_SUBSTR = (
     '/Naota/learn-log/',
     '/Naota/learn-staging/',
     '/Naota/skill-usage.json/',
+    '/Naota/skill-routing.json/',  # sentences the owner typed, customer names included
     # Context file Naota writes for Antigravity CLI when a prompt is longer than a command line
     # allows: a .md copy of the system prompt, MEMORY.md and the whole chat. It is normally
     # deleted at the end of the turn, but a sync that lands while `agy` runs would push it,
@@ -717,6 +779,18 @@ def _learned_private(rel: str) -> bool:
     return posix.endswith(_LEARNED_PRIVATE_SUFFIX) and _LEARNED_DIR in posix
 
 
+# Words that could not go into their file (routes/notes_share.py) are kept as
+# `<brain>/ban-cat-rieng/<path of that file> (<time>).txt`.
+KEPT_COPIES_DIR = 'ban-cat-rieng'
+_KEPT_COPY = re.compile(rf'^(?P<brain>(?:.*/)?){KEPT_COPIES_DIR}/(?P<file>.+) \([\d -]+\)\.txt$')
+
+
+def kept_copy_of(rel: str) -> str:
+    """The path of the file a kept copy came from, '' for any other path."""
+    found = _KEPT_COPY.match(rel.replace('\\', '/'))
+    return found['brain'] + found['file'] if found else ''
+
+
 def _backup_skip(rel: str, sync_images: bool = False) -> bool:
     """Does <rel> stay out of the mirror? Used for push, apply back and self-heal alike.
 
@@ -724,6 +798,9 @@ def _backup_skip(rel: str, sync_images: bool = False) -> bool:
     whether the file is copied into the mirror at all. Without it every sync would copy
     hundreds of MB of media for git to then ignore.
     """
+    original = kept_copy_of(rel)
+    if original and _backup_skip(original, sync_images):
+        return True  # kept words follow the rules of the file they were typed into
     posix = rel.replace('\\', '/')
     wrapped = '/' + posix + '/'
     name = posix.rsplit('/', 1)[-1]

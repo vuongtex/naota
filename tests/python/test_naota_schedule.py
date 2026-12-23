@@ -271,6 +271,19 @@ check('and no loop file is left behind', not loops_in(VAGUE_VAULT))
 check("'mỗi sáng 7h' is a daily clock time: reminder store, not a 420 minute loop", sched._route_kind('mỗi sáng 7h', False) == 'reminder')
 for schedule, cron in (('mỗi sáng 7h', '0 7 * * *'), ('mỗi ngày lúc 8h', '0 8 * * *'), ('7h sáng hằng ngày', '0 7 * * *')):
     check(f'{schedule!r} becomes cron {cron!r}', sched._reminder_time_payload(schedule) == {'cron': cron})
+for said, cron in (
+    ('mỗi ngày lúc 7 giờ sáng', '0 7 * * *'),
+    ('7h sáng nào cũng', '0 7 * * *'),
+    ('ngày nào cũng 8 giờ 30 tối', '30 20 * * *'),
+):
+    check(
+        f'{said!r} runs once a day at that hour',
+        sched._route_kind(said, False) == 'reminder' and sched._reminder_time_payload(said) == {'cron': cron},
+    )
+check(
+    "'mỗi ngày 2 giờ một lần' may be two o'clock or every two hours: sent back, never guessed",
+    sched._schedule_problem('mỗi ngày 2 giờ một lần').startswith('ERROR') and sched._interval_min('mỗi ngày 2 tiếng một lần') == 120,
+)
 check("'mỗi 2 tiếng' names no part of the day, so it stays a loop", sched._route_kind('mỗi 2 tiếng', False) == 'loop')
 check(
     "'mỗi 7h' without morning/evening is a 420 minute loop, not cron",

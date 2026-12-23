@@ -7,7 +7,10 @@ errors are compared by their text with ids and numbers masked.
 
 There are two ways to run it: `GET /sentinel/scan` inside the server, and `python tools/sentinel.py`
 from a terminal. The second works even when the server is down, because this module loads no server
-code and gets every folder as an argument.
+code (only the text rules of secret_redact) and gets every folder as an argument.
+
+A store that exists but cannot be read is an issue of its own, never silence, and keys that an
+error text quotes are masked.
 
 What it reads: blocked or failed Kanban jobs, reminders that errored, loops in trouble, failed
 webhook runs, and the number of incidents still open. It changes none of them: SQLite files are
@@ -24,6 +27,8 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
+
+from secret_redact import redact_secrets
 
 WINDOW_S = 24 * 3600
 EXAMPLES_PER_ISSUE = 3
@@ -58,14 +63,61 @@ def _load_json(path: Path) -> Optional[object]:
         return None
 
 
+def _rows(data, key: str) -> list:
+    rows = data.get(key) if isinstance(data, dict) else None
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
 def _list_in(path: Path, key: str) -> list:
-    """`data[key]` of a JSON object file, or [] when the file is missing or not an object."""
-    data = _load_json(path)
-    return data.get(key, []) if isinstance(data, dict) else []
+    """The objects of `data[key]` in a JSON file, or [] when there are none to read."""
+    return _rows(_load_json(path), key)
+
+
+def _number(value) -> float:
+    """A time or a count kept by any version of Naota; 0 for text that is not a number."""
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _failure(source, ref, brain, title, error, at) -> dict:
-    return dict(source=source, ref=ref, brain=brain, title=title, error=error, at=float(at or 0))
+    return dict(source=source, ref=ref, brain=brain, title=title, error=error, at=_number(at))
+
+
+def _open_kanban(db_file: Path):
+    return closing(sqlite3.connect(f'file:{db_file}?mode=ro', uri=True, timeout=2))
+
+
+def _why_unreadable(path: Path) -> str:
+    """What is wrong with a store file that exists; '' for a good or a missing one."""
+    if not path.exists():
+        return ''
+    try:
+        if path.suffix != '.json':
+            with _open_kanban(path) as db:
+                db.execute(_KANBAN_QUERY, (0,)).fetchone()
+        elif not isinstance(json.loads(path.read_text(encoding='utf-8')), dict):
+            return 'unexpected content'
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        return f'{type(exc).__name__}: {exc}'
+    return ''
+
+
+def broken_stores(state_dir: Path, brains: Iterable[Path], now: float) -> list[dict]:
+    """Stores the rest of this scan could not look into."""
+    shared = Path(state_dir)
+    stores = [('', shared / name) for name in ('kanban.sqlite3', 'webhooks.json', 'incidents.json')]
+    for brain in brains:
+        folder = Path(brain) / 'Naota'
+        stores += [(str(brain), folder / name) for name in ('reminders.json', 'loop-state.json')]
+    found = []
+    for brain, path in stores:
+        problem = _why_unreadable(path)
+        if problem:
+            error = f'{path.name}: {problem}'
+            found.append(_failure('store', path.name, brain, path.name, error, now))
+    return found
 
 
 def kanban_failures(state_dir: Path, since: float) -> list[dict]:
@@ -74,7 +126,7 @@ def kanban_failures(state_dir: Path, since: float) -> list[dict]:
     if not db_file.exists():
         return []
     try:
-        with closing(sqlite3.connect(f'file:{db_file}?mode=ro', uri=True, timeout=2)) as db:
+        with _open_kanban(db_file) as db:
             rows = db.execute(_KANBAN_QUERY, (since,)).fetchall()
     except sqlite3.Error:
         return []
@@ -88,7 +140,7 @@ def _errored_reminders(brain, since: float) -> Iterator[dict]:
     for reminder in _list_in(Path(brain) / 'Naota' / 'reminders.json', 'reminders'):
         # The error check comes first: a reminder that never failed may have no fired_at at all.
         if reminder.get('error'):
-            fired = float(reminder.get('fired_at') or 0)
+            fired = _number(reminder.get('fired_at'))
             if fired >= since:
                 label = reminder.get('label') or str(reminder.get('text') or '')[:80]
                 yield _failure(
@@ -106,7 +158,7 @@ def _loop_error(state: dict) -> str:
 
 def _is_troubled(state: dict) -> bool:
     """A loop that paused itself, or one whose last runs failed in a row."""
-    return bool(state.get('auto_paused_reason') or int(state.get('fail_streak') or 0) > 0)
+    return bool(state.get('auto_paused_reason') or _number(state.get('fail_streak')) > 0)
 
 
 def loop_failures(brains: Iterable[Path]) -> list[dict]:
@@ -125,9 +177,9 @@ def loop_failures(brains: Iterable[Path]) -> list[dict]:
 def webhook_failures(state_dir: Path, since: float) -> list[dict]:
     found = []
     for hook in _list_in(Path(state_dir) / 'webhooks.json', 'hooks'):
-        for attempt in hook.get('history') or []:
+        for attempt in _rows(hook, 'history'):
             failed_recently = (
-                attempt.get('status') == 'failed' and float(attempt.get('at') or 0) >= since
+                attempt.get('status') == 'failed' and _number(attempt.get('at')) >= since
             )
             if failed_recently:
                 found.append(
@@ -152,10 +204,16 @@ def open_incidents(state_dir: Path) -> list[dict]:
     return live
 
 
+def _masked(text) -> str:
+    return redact_secrets(str(text or ''))
+
+
 def _group(failures: list[dict]) -> list[dict]:
     """Fold failures by signature; most frequent first, then most recent."""
     issues: dict = {}
-    for failure in failures:
+    for raw in failures:
+        # Before grouping and cutting: half a key would no longer look like one.
+        failure = dict(raw, error=_masked(raw['error']), title=_masked(raw['title']))
         key = signature(failure['error'])
         when = failure['at']
         bucket = issues.setdefault(
@@ -188,7 +246,8 @@ def scan(
     moment = float(now) if now is not None else time.time()
     since = moment - window_s
     folders = [Path(entry) for entry in brains]
-    failures = kanban_failures(state_dir, since)
+    failures = broken_stores(state_dir, folders, moment)
+    failures += kanban_failures(state_dir, since)
     failures += reminder_failures(folders, since)
     failures += loop_failures(folders)
     failures += webhook_failures(state_dir, since)

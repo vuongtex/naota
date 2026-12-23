@@ -238,14 +238,16 @@ When several people share a bot, you need to know whose phone each notification 
 
 | Kind of notification | Who gets it |
 |---|---|
-| The result of each round of a loop in [Recurring jobs](08-recurring-jobs.md) | EXACTLY the person who asked for the loop, if that ID is on the guest list. If it is not known who asked (for example, a loop made on the web), the **first ID** on the list |
-| A finished Kanban job, see [Work / Kanban](21-kanban-work.md) | The same: whoever asked, or the first ID if unknown |
-| A reminder that is due | The chat_id that set it. If the reminder has no chat_id, or that chat_id is no longer on the guest list, it goes to ALL IDs |
-| A loop pausing itself | ALL IDs on the guest list |
-| The engine-down warning (the brain stopped answering) | ALL IDs on the guest list, once per outage |
+| The result of each round of a loop in [Recurring jobs](08-recurring-jobs.md) | EXACTLY the person who asked for the loop, if that ID is on the guest list. A loop asked for in a web chat reports to that chat. With nobody attached, **the owner's Telegram** (see below the table) |
+| A finished Kanban job, see [Work / Kanban](21-kanban-work.md) | The same: whoever asked, or the owner's Telegram if unknown |
+| A reminder that is due | The chat_id that set it. A reminder without a chat_id goes to the owner's Telegram |
+| A loop pausing itself | The owner's Telegram |
+| The engine-down warning (the brain stopped answering) | The owner's Telegram, once per outage |
 | A Zalo message that matches a rule, see [Zalo channel](12-zalo-agent-mcp.md) | The owner set in the listener settings; if none is set, the first ID |
 
-In short: **results of work go to the person who asked for the work**, and **system warnings go to everyone in the house**.
+**The owner's Telegram** is the ID in the **Your Telegram (gets the reports)** box; it must also be on the guest list. With only one ID on the list there is nothing to fill in. With several IDs and that box empty, reports attached to nobody stay on the web (the bell and the Naota Core chat).
+
+In short: **results of work go to the person who asked for the work**, and **system warnings go to the owner**, not to everyone who shares the bot.
 
 ## Telegram chats are kept with the dashboard history
 

@@ -174,6 +174,7 @@ def _model_section(cfg: dict, view: dict) -> None:
 def _channel_secrets(cfg: dict, view: dict) -> None:
     """Mask the tokens of the bot channels, the voice key and the backup token."""
     _mask_secret_fields(view, 'telegram', cfg['telegram'], ('token',))
+    _mask_secret_fields(view, 'zalo_bot', cfg.get('zalo_bot', {}) or {}, ('token',))
     for channel in owner_channels.ALL:
         _mask_secret_fields(view, channel.key, cfg.get(channel.key, {}) or {}, channel.secret_fields)
     _mask_secret_fields(view, 'voice', cfg.get('voice', {}) or {}, ('elevenlabs_key',))
@@ -196,7 +197,17 @@ def settings_get():
     shown_model['providers'] = _DEPS.providers_view(cfg)  # every card with its state and model
     shown_model['main'] = _DEPS.effective_main(cfg)  # MAIN as it works now, old fields included
     shown_model["routing"] = _routing_view(cfg["model"], shown_model["providers"])
+    _mask_what_is_left(view)
     return view
+
+
+def _mask_what_is_left(view: dict) -> None:
+    """No stored secret leaves readable: the sections above mask what they know, this covers every
+    path config encrypts, so a new channel cannot be forgotten."""
+    for dotted in cfgmod._SECRET_PATHS:
+        for holder, name in cfgmod._secret_keys(view, dotted):
+            if _fresh_secret(holder.get(name)) and isinstance(holder[name], str):
+                holder[name] = _masked_tail(holder[name])
 
 
 def _model_from_cli_home(prov: str) -> str:
@@ -584,7 +595,7 @@ def _save_telegram_settings(cfg, patch):
         # stranger.
         own = str(patch.get('owner_chat_id') or '').strip()
         bot['owner_chat_id'] = own if own in parse_chat_ids(bot.get('chat_id')) else ''
-    if patch.get('token'):
+    if _fresh_secret(patch.get('token')):  # the masked tail sent back means "keep it"
         bot['token'] = patch['token']
     return None
 
@@ -617,7 +628,7 @@ def _save_push_settings(cfg, patch):
 def _save_zalo_bot_settings(cfg, patch):
     bot = cfg.setdefault('zalo_bot', {'enabled': False, 'token': '', 'chat_id': ''})
     _save_bot_chats(bot, patch)
-    if patch.get('token'):
+    if _fresh_secret(patch.get('token')):  # the masked tail sent back means "keep it"
         bot['token'] = patch['token']
     return None
 

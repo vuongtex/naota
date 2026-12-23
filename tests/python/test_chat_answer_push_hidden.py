@@ -170,6 +170,15 @@ async def scenario() -> None:
         )
         await let_tasks_run()
         check("a muted partner's answer does not push", captured == [], captured)
+        set_push(turn_done='all')
+        main._push_chat_answer(partner_chat, 'A short answer.')
+        await let_tasks_run()
+        check('nor does a short one under "notify every answer"', captured == [], captured)
+        main._partner_muted = lambda _row: False
+        main._push_chat_answer(partner_chat, 'A short answer.')
+        await let_tasks_run()
+        check('with the partner not muted it does', len(captured) == 1, captured)
+        set_push(turn_done=None)
     finally:
         main._partner_muted = original_muted
 

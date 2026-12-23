@@ -847,7 +847,7 @@ def _note_api_limit(mcfg, prov, key, raw='', seconds=0.0):
 # route (another account of the card, then the next card of the order), at most this many hops.
 REROUTE_MAX_HOPS = 3
 # Step-list (status) lines Naota writes itself; they are not tool calls of the model.
-_REROUTE_QUIET_TOOLS = ('naota_nen_mach', 'naota_autoshrink')
+_REROUTE_QUIET_TOOLS = ('naota_nen_mach', 'naota_autoshrink', 'naota_undo')
 _ROUTE_SHORT = {'anthropic-cli': 'Claude Code', 'openai-oauth': 'ChatGPT',
                 'grok-cli': 'Grok Build', 'antigravity-cli': 'Antigravity'}
 

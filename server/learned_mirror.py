@@ -275,6 +275,10 @@ def _read_teams() -> list[dict]:
         return []
 
 
+# Scopes that name no team or chat of this machine: everywhere, and "with every customer".
+_SAME_EVERYWHERE = ('*', 'customers')
+
+
 class _TeamScopes:
     """Translate team scopes of one brain between local team ids and team names. A name used by
     two live teams translates to nothing."""
@@ -295,8 +299,8 @@ class _TeamScopes:
     def scope_out(self, scope: str, key: str) -> str | None:
         """Local scope -> portable scope, or None when it cannot travel."""
         local = str(scope or '')
-        if local == '*':
-            return '*'
+        if local in _SAME_EVERYWHERE:
+            return local
         if local == 'dm:' + key:
             return 'dm'
         if not local.startswith('team:'):
@@ -309,8 +313,8 @@ class _TeamScopes:
     def scope_in(self, scope: str, key: str) -> str | None:
         """Portable scope -> local scope, or None when this machine has no match."""
         portable = str(scope or '')
-        if portable == '*':
-            return '*'
+        if portable in _SAME_EVERYWHERE:
+            return portable
         if portable == 'dm':
             return 'dm:' + key
         if not portable.startswith(_TEAM_NAME_PREFIX):

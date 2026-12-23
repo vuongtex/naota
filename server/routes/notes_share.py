@@ -31,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Optional
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -39,6 +40,7 @@ from starlette.concurrency import run_in_threadpool
 import agent_tags
 import brain_paths
 import config
+import git_brain
 import local_open
 import localefmt
 import md_repair
@@ -289,8 +291,31 @@ def files_read(brain: str = Query('brain'), path: str = Query(...)):
     suffix = target.suffix.lower()
     # `abs` is the real location. The editor hands it to the engine when the open file is pinned
     # to the chat; `path` counts from the browse ceiling, which is not always the brain root.
-    return {'path': path, 'name': target.name, 'content': text, 'abs': str(target),
+    return {'path': path, 'name': target.name, 'content': text, 'abs': str(target), 'rev': _text_rev(text),
             'editable': suffix in host.text_exts(), 'ext': suffix}
+
+
+def _text_rev(text: str) -> str:
+    """Short fingerprint of a file's text. Line ends do not count: forms send them as CRLF."""
+    plain = text.replace('\r\n', '\n').replace('\r', '\n')
+    return hashlib.sha1(plain.encode('utf-8', 'surrogatepass')).hexdigest()[:20]
+
+
+def _changed_since(target: Path, rev: str, content: str) -> Optional[JSONResponse]:
+    """A 409 with the text now on disk when it is neither the one the editor started from (`rev`)
+    nor the one it is sending. None when the save may go ahead, a deleted file included."""
+    if not target.is_file():
+        return None
+    try:
+        current = target.read_text(encoding='utf-8')
+    except (OSError, ValueError):
+        return None
+    now = _text_rev(current)
+    if now in (rev, _text_rev(content)):
+        return None
+    why = localefmt.chu('File đã được sửa ở nơi khác sau khi bạn mở.',
+                        'The file was changed elsewhere after you opened it.')
+    return _refuse(409, ok=False, code='changed', error=why, content=current, rev=now)
 
 
 def _name_in_use() -> JSONResponse:
@@ -317,20 +342,62 @@ def _create_new_file(target: Path, content: str):
     return {'ok': True}
 
 
+# Copies of words that could not go into their file. One folder of its own and a `.txt` ending: beside
+# the file, and as `.md`, a copy of a loop would run, a copy of an assistant or workflow would be listed.
+# The path of the file is kept under it, so backup and export treat the copy as that file (git_brain).
+def _keep_aside(brain: str, original: Path, content: str, into: str):
+    """Keep `content`, typed into `original`, as `ban-cat-rieng/<its path> (<time>).txt` of the brain. `into` names
+    a copy to write again. Answers {ok, kept: path inside the brain}."""
+    host = _host()
+    root = Path(host.brain_root(brain)).resolve()
+    folder = root / git_brain.KEPT_COPIES_DIR
+    if into != 'new':
+        again = (root / into).resolve()
+        if folder.resolve() not in again.parents or not again.is_file():
+            return _refuse(404, ok=False, error=localefmt.chu('Không thấy bản đã cất', 'The kept copy was not found'))
+        host.atomic_write_text(again, content)
+        return {'ok': True, 'kept': into}
+    try:
+        inside = original.resolve().relative_to(root).as_posix()
+    except ValueError:
+        inside = original.name
+    beside = folder / inside
+    stamp = time.strftime('%Y-%m-%d %H-%M-%S')
+    for extra in ('', *(f' {number}' for number in range(2, 100))):
+        target = beside.with_name(f'{beside.name} ({stamp}{extra}).txt')
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, 'x', encoding='utf-8', newline='') as copy:
+                copy.write(content)
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            return _refuse(500, ok=False, error=str(exc))
+        return {'ok': True, 'kept': target.relative_to(root).as_posix()}
+    return _name_in_use()
+
+
 @router.post('/files/write')
 async def files_write(brain: str = Form('brain'), path: str = Form(...), content: str = Form(''),
-                      create: str = Form('')):
-    """Save a file. `create=1` only ever makes a new file and answers 409 for a taken name, leaving that file alone
-    (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
+                      create: str = Form(''), rev: str = Form(''), aside: str = Form('')):
+    """Save a file. `rev` is the fingerprint /files/read gave with the text being edited: when Naota or another
+    device changed the file since, nothing is written and the 409 carries the newer text. `aside` (`new`, or the name
+    an earlier call gave) leaves the file alone and keeps the text as a copy, see _keep_aside. `create=1` only ever makes a new file and
+    answers 409 for a taken name, leaving that file alone (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
     host = _host()
     target = _resolved(host.safe_path, brain, path)
     if isinstance(target, JSONResponse):
         return target
+    if isinstance(aside, str) and aside.strip():
+        return _keep_aside(brain, target, content, aside.strip())
     target.parent.mkdir(parents=True, exist_ok=True)
     if create.strip().lower() in _YES:
         return _create_new_file(target, content)
+    newer = _changed_since(target, rev, content) if rev and isinstance(rev, str) else None
+    if newer is not None:
+        return newer
     host.atomic_write_text(target, content)
-    return {'ok': True}
+    return {'ok': True, 'rev': _text_rev(content)}
 
 
 @router.post('/files/mkdir')
@@ -949,6 +1016,19 @@ def _in_private_zone(target, brain_root) -> bool:
     return parts[0].lower() in _PRIVATE_TOP_FOLDERS or hidden_folder
 
 
+def _shown_by_note(note: Path, ref: str) -> bool:
+    """Whether the note itself shows the picture `ref`. In inbox/ a note lies among the files
+    other customers sent, so sharing it shares its own pictures and nothing beside them."""
+    def plain(written: str) -> str:
+        return unquote(written).replace('\\', '/').strip().lstrip('/').removeprefix('./')
+
+    try:
+        text = note.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    return plain(ref or '') in {plain(target) for target in share_render.image_targets(text)}
+
+
 def _asset_allowed(candidate: Path, home: Path, attachments: Path, brain_dir: Path,
                    shared_is_private: bool) -> bool:
     """Both checks for a resource of a shared file: a presentation type (share_render's
@@ -976,6 +1056,8 @@ def _shared_asset(link, ref: str):
     private = _in_private_zone(shared, brain_dir)
     if private and shared.suffix.lower() in share_render.DUOI_HTML:
         return None   # see sibling_of_page
+    if private and not _shown_by_note(shared, ref):
+        return None
     for rel in asset_candidates(str(link.get('path') or ''), ref or ''):
         try:
             candidate = host.safe_serve_path(brain, rel)
@@ -1760,6 +1842,11 @@ def list_workflows(brain: str = Query('brain')):
     return {'workflows': workflows_index(brain)}
 
 
+def _bad_slug() -> JSONResponse:
+    """The slug becomes part of a file name; unchecked, `../x` would name a file elsewhere."""
+    return _refuse(400, ok=False, error=localefmt.chu('slug không hợp lệ', 'invalid slug'))
+
+
 @router.post('/workflows')
 async def save_workflow(name: str = Form(...), description: str = Form(''), steps: str = Form('[]'),
                         status: str = Form('active'), slug: str = Form(''), brain: str = Form('brain'),
@@ -1767,10 +1854,17 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
     host = _host()
     is_new = not (slug or '').strip()
     slug = slug or host.ascii_slug(name)
+    if not skill_router.stays_in_folder(slug):
+        return _bad_slug()
     try:
         step_list = json.loads(steps)
-    except Exception:
-        step_list = []
+    except ValueError:
+        step_list = None
+    if not isinstance(step_list, list):
+        # Saving these as "no steps" would empty a workflow the owner built.
+        return _refuse(400, ok=False, error=localefmt.chu(
+            'Các bước bị hỏng nên chưa lưu. Hãy tải lại trang.',
+            'The steps are damaged, nothing was saved. Reload the page.'))
     md = host.workflows_dir(brain) / f'{slug}.md'
     exists = md.is_file()
     if is_new and exists:
@@ -1798,6 +1892,8 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
 @router.post('/workflows/toggle')
 async def toggle_workflow(slug: str = Form(...), brain: str = Form('brain')):
     host = _host()
+    if not skill_router.stays_in_folder(slug):
+        return _bad_slug()
     md = host.workflows_dir(brain) / f'{slug}.md'
     if not md.exists():
         return {'ok': False, 'error': 'not found'}
@@ -1893,7 +1989,7 @@ async def capability_meta(kind: str = Form(...), slug: str = Form(...),
         return _refuse(400, ok=False, error=localefmt.chu('kind phải là agent hoặc workflow',
                                                           'kind must be agent or workflow'))
     md = folder_of(brain) / f'{slug}.md'
-    if not md.is_file():
+    if not skill_router.stays_in_folder(slug) or not md.is_file():
         return _capability_missing(kind, slug)
     pinned, group = _sent_text(pinned), _sent_text(group)
     try:
@@ -2026,9 +2122,8 @@ async def agent_tag_delete(brain: str = Form('brain'), tag: str = Form(...)):
 
 @router.post('/workflows/delete')
 async def delete_workflow(slug: str = Form(...), brain: str = Form('brain')):
-    # The slug becomes part of a file name; unchecked, `../x` could delete a .md anywhere.
     if not skill_router.valid_file_slug(slug):
-        return _refuse(400, ok=False, error=localefmt.chu('slug không hợp lệ', 'invalid slug'))
+        return _bad_slug()
     md = _host().workflows_dir(brain) / f'{slug}.md'
     if md.exists():
         md.unlink()

@@ -27,11 +27,13 @@ import channel_context
 import claude_auth
 import claude_cli
 import claude_warm
+import cli_restore_point
 import codex_steer
 import compaction
 import config as cfgmod
 import context_runtime
 import engine
+import engine_streams
 import fast_mode
 import grok_cli
 import lang as lang_mod
@@ -243,6 +245,7 @@ class _ChatTurn:
         self.prov = self.kind = self.api_key = self.api_model = None
         self.reasoning = ""
         self.cli = None
+        self.restore = None     # restore points of a CLI lane (cli_restore_point)
         self._prompts = {}
         self._skill_heads = {}
 
@@ -606,7 +609,7 @@ async def _turn_lane_grok(t):
         t.trace, [{"role": "system", "content": instructions}, {"role": "user", "content": prompt}],
         provider="grok-cli", model=model or "")
     failed = False
-    async for ev in grok.query(prompt):
+    async for ev in _with_restore_notes(t, grok.query(prompt)):
         kind = ev.get("type")
         if kind == "tool_call":
             await t.tool_step(ev)
@@ -693,7 +696,7 @@ async def _turn_lane_antigravity(t):
         t.trace, [{"role": "system", "content": instructions},
                   {"role": "user", "content": agy.resume_prompt if thread else prompt}],
         provider="antigravity-cli", model=model or "")
-    async for ev in agy.query(prompt):
+    async for ev in _with_restore_notes(t, agy.query(prompt)):
         kind = ev.get("type")
         if kind == "session":
             # the stream path says whether a warm process served the turn and, if not, why
@@ -798,7 +801,7 @@ async def _codex_run_once(t, codex, instructions, model, prompt, errors, quiet_r
         t.trace, [{"role": "system", "content": instructions}, {"role": "user", "content": prompt}],
         provider="codex", model=model)
     open_steps = set()   # ids of steps Codex said it started and has not finished
-    async for ev in codex.query(prompt):
+    async for ev in _with_restore_notes(t, codex.query(prompt)):
         kind = ev["type"]
         if kind == "session":
             t.note_warm({"warm": ev.get("warm"), "cold": ev.get("cold")})
@@ -1266,7 +1269,7 @@ async def _consume_claude(t, run, prompt, quiet_resume=False):
     lost = False
     request_input = 0
     await asyncio.to_thread(t.store.clear_last_context_input_tokens, t.sid, "claude-code")
-    async for event in claude_warm.query(cli, prompt, t.sid):
+    async for event in _with_restore_notes(t, claude_warm.query(cli, prompt, t.sid)):
         etype = event["type"]
         if etype == "request_context":
             request_input = event.get("input_tokens", 0)
@@ -1461,16 +1464,47 @@ async def _turn_run_engine(t):
         await _turn_subscription_shortcut(t, fast_plan)
         if t.shortcut:
             return
-    if t.prov == "grok-cli":
-        await _turn_lane_grok(t)
-    elif t.prov == "antigravity-cli":
-        await _turn_lane_antigravity(t)
-    elif t.prov == "openai-oauth":
-        await _turn_lane_codex(t)
-    elif (t.kind == "api" and t.api_key) or t.kind == "oauth":
-        await _turn_lane_api(t)
-    else:
-        await _turn_lane_claude(t)
+    cli_lane = {"grok-cli": _turn_lane_grok, "antigravity-cli": _turn_lane_antigravity,
+                "openai-oauth": _turn_lane_codex}.get(t.prov)
+    if cli_lane is None and ((t.kind == "api" and t.api_key) or t.kind == "oauth"):
+        await _turn_lane_api(t)      # its file tools take the restore points themselves
+        return
+    await _restore_point_before(t)
+    try:
+        await (cli_lane or _turn_lane_claude)(t)
+    finally:
+        if t.restore is not None:
+            t.restore.finish()
+
+
+async def _restore_point_before(t):
+    """The restore point of a turn whose engine edits with its own tools, taken before the engine gets the message.
+    Only a chat with an attached folder has one (cli_restore_point); a read-only turn needs none."""
+    try:
+        if _muc_quyen_luot_chat(t.row, t.message) == "suggest":
+            return
+        roots = await asyncio.to_thread(engine_streams._session_roots, t.sid)
+        if not roots:
+            return
+        t.restore = cli_restore_point.CliRestorePoint(t.sid, roots)
+        line = await t.restore.before()
+        if line:
+            await t.send({"type": "tool_call", "tool": "naota_undo", "content": line})
+    except Exception as exc:  # noqa: BLE001 - no restore point never stops the answer
+        print(f"[cli restore point] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+async def _with_restore_notes(t, events):
+    """The engine's events, each shown to the restore point of the turn first."""
+    try:
+        async for event in events:
+            if t.restore is not None:
+                await t.restore.note(event)
+            yield event
+    finally:
+        close = getattr(events, "aclose", None)
+        if close is not None:
+            await close()
 
 
 def _turn_reroute(t):

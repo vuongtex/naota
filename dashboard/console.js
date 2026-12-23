@@ -1895,6 +1895,13 @@ ${sectionIcons}
     .fm-row-act button{padding:3px 9px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface-2);color:var(--text3);font-size:13px;white-space:nowrap;cursor:pointer}
     .fm-row-act button:hover{border-color:${blue('.5')};color:var(--text-hi)}
     .fm-row-act button.danger:hover{border-color:rgba(255,120,120,.5);color:var(--red)}
+    /* A phone has no room for name and buttons side by side: the buttons go under the name. */
+    @media(max-width:640px){
+      .fm-row:not(.fm-search-row){flex-wrap:wrap;row-gap:7px}
+      .fm-row:not(.fm-search-row)>.fm-name{flex:1 1 calc(100% - 110px);white-space:normal;overflow-wrap:anywhere}
+      .fm-row:not(.fm-search-row)>.fm-size:empty{display:none}
+      .fm-row:not(.fm-search-row)>.fm-row-act{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end}
+    }
     /* Mở file trong trang Tệp tin: trình sửa DÍNH vào đúng khung của trang, không popup nữa.
        Cùng một node #noteEditor mà trang Trò chuyện vẫn mượn - một trình sửa, một trải nghiệm. */
     .fm-edit,.fm-page.edit-on>.fm-browse{display:none}
@@ -16680,6 +16687,7 @@ ${sectionIcons}
 			const saveButton = document.createElement('button');
 			saveButton.innerHTML = SAVE_ICON + ' ' + esc(window.t('common.save'));
 			saveButton.title = window.t('cs.ne_save_title');
+			const noteBrain = fbrain(); // a late write belongs to the brain the note was opened in
 			const getter = () => (mdGetter ? mdGetter() : ta.value);
 			_neLayNoiDung = getter;
 			try {
@@ -16688,6 +16696,11 @@ ${sectionIcons}
 				_neGocText = null;
 			}
 			const write = async (text, opt) => {
+				if (window.NaotaAutosave && window.NaotaAutosave.post) {
+					const answer = await window.NaotaAutosave.post(noteBrain, rel, text, opt);
+					if (answer.ok && _neLayNoiDung === getter) _neGocText = text; // vừa lưu = mốc mới
+					return answer;
+				}
 				const form = new FormData();
 				form.append('brain', fbrain());
 				form.append('path', rel);
@@ -16727,8 +16740,14 @@ ${sectionIcons}
 			};
 			if (window.NaotaAutosave) {
 				autosave = window.NaotaAutosave.attach({
-					key: fbrain() + '::' + rel,
+					key: noteBrain + '::' + rel,
 					original: data.content || '',
+					rev: data.rev,
+					ask: window.NaotaAutosave.barIn(bodyEl),
+					aside: (text, into) => window.NaotaAutosave.keepAside(noteBrain, rel, text, into),
+					onTaken: () => {
+						if (_neLayNoiDung === getter) _neGocText = getter();
+					},
 					get: getter,
 					baseline: _neGocText,
 					save: write,
@@ -16745,7 +16764,8 @@ ${sectionIcons}
 				_neSaveFn = () => autosave.flush();
 			} else {
 				_neSaveFn = async () => {
-					const saved = await write(getter());
+					const answer = await write(getter());
+					const saved = answer === true || !!(answer && answer.ok);
 					drawSave(saved ? 'saved' : 'error');
 					return saved;
 				};

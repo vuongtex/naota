@@ -6,6 +6,33 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.177.0] - 2026-12-23
+### Thêm mới
+- **Hoàn tác cả khi dùng Claude Code, Codex, Grok hay Antigravity**, trong chat có ghim thư mục. Câu trả lời có thể chờ thêm tối đa 5 giây. Thư mục quá nặng thì NAOTA báo là không hoàn tác được.
+
+### Sửa lỗi
+- **Logo của Gmail, Slack, n8n, Shopify và các hãng khác về đúng hình quen thuộc.**
+- **Ghi chú đang mở không ghi đè phần Naota hay máy khác vừa sửa.** NAOTA hỏi bạn giữ bản nào. Lấy bản mới thì chữ của bạn được cất trong thư mục ban-cat-rieng.
+- **Hẹn "mỗi ngày lúc 7 giờ sáng" chạy đúng 7 giờ sáng**, không còn thành 7 tiếng một lần. Thiếu sáng hay tối thì NAOTA hỏi lại.
+- **Bạn nhận cuộc chat lúc bot đang soạn thì bot bỏ câu đó.**
+- **Nhân viên trả lời một câu ngắn thì bot biết để nhường.**
+- **Đổi bot trực không được thì bot cũ vẫn trực.**
+- **Trợ lý, quy trình có file hỏng thì NAOTA báo lỗi**, không ghi đè lên.
+- **Lùi bài học tự học được nhiều lần**, không đụng phần bạn đang sửa.
+- **Tài liệu đính vào trợ lý không bị dọn mất.**
+- **Trang Tài liệu trên điện thoại hiện đủ tên file.**
+
+### Cải thiện
+- **Chữ ở nút thêm file ngắn gọn hơn** và nói đúng việc: gắn file vào tin nhắn.
+- **Bảng Sức khoẻ nói rõ khi không đọc được dữ liệu**, không báo là ổn nữa.
+
+### Bảo mật
+- **Bot không gửi ảnh của khách này cho khách khác.**
+- **Trang Cài đặt luôn che khoá đã lưu.** Lưu lại không làm mất khoá.
+- **Tìm và sửa file không làm lộ khoá bí mật.**
+- **Ghi chú chia sẻ chỉ cho xem ảnh có trong bài.**
+- **Tên nhóm hay tên người lạ chỉ được AI xem là tên, không phải lệnh.**
+
 ## [1.176.0] - 2026-12-23
 ### Sửa lỗi
 - **Lời nhắc, việc của tôi, việc lặp và chuông báo không mất vì một file hỏng nữa.** File hỏng được cất riêng, NAOTA không ghi đè lên. Danh sách kết nối và link chia sẻ hỏng thì chuông báo cho bạn biết.
