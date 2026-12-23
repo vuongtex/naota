@@ -24,6 +24,7 @@ before it are plain enough to test against a real store and a temporary brain.""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from contextlib import suppress
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -89,6 +90,24 @@ def _lesson_row(row: dict) -> dict:
     )
 
 
+def _line_mark(text: str) -> str:
+    return hashlib.sha1(str(text).encode('utf-8', 'replace')).hexdigest()[:8]
+
+
+def _line_id(number: int, text: str) -> str:
+    """Id of an old MEMORY.md line. Its place alone would point at another line once one is added
+    or removed above it, so the words are part of the id."""
+    return f'C{number}-{_line_mark(text)}'
+
+
+def _line_number(memory_file, lesson_id: str) -> int:
+    """Where the line of this id stands now; 0 when it is gone. An id without the words, from a page
+    opened before the update, names no line for certain."""
+    mark = str(lesson_id or '').strip().lower().partition('-')[2]
+    lines = memory_chat._legacy_file_lines(memory_file)
+    return next((n for n, line in enumerate(lines, 1) if mark and _line_mark(line) == mark), 0)
+
+
 def listing(d: Deps, root: str, slug: str) -> dict:
     """The lessons in use (the owner's first, newest next) followed by the old MEMORY.md lines."""
     found = _store_and_key(d, root, slug, False)
@@ -97,7 +116,7 @@ def listing(d: Deps, root: str, slug: str) -> dict:
     rows = [_lesson_row(row) for row in active]
     old_lines = memory_chat._legacy_file_lines(d.legacy_file(root, slug))
     rows += [
-        dict(id=f'C{number}', text=line, source='legacy', where='all', created_at=0)
+        dict(id=_line_id(number, line), text=line, source='legacy', where='all', created_at=0)
         for number, line in enumerate(old_lines, 1)
     ]
     result: dict = {'lessons': rows}
@@ -126,7 +145,7 @@ def add(d: Deps, root: str, slug: str, text: str) -> dict:
 
 def _ref(lesson_id: str) -> tuple:
     """('L' | 'C', number) from a row id, or (None, 0) for anything else."""
-    ref = str(lesson_id or '').strip().upper()
+    ref = str(lesson_id or '').strip().upper().partition('-')[0]
     head, digits = ref[:1], ref[1:]
     valid = bool(head) and head in 'LC' and digits.isdigit()
     return (head, int(digits)) if valid else (None, 0)
@@ -143,7 +162,8 @@ def edit(d: Deps, root: str, slug: str, lesson_id: str, text: str) -> dict:
         return {'error': 'empty'}
     if kind == 'C':
         memory_file = d.legacy_file(root, slug)
-        if not 1 <= number <= len(memory_chat._legacy_file_lines(memory_file)):
+        number = _line_number(memory_file, lesson_id)
+        if not number:
             return dict(_GONE)
         moved = add(d, root, slug, text)
         if 'id' in moved:
@@ -158,7 +178,9 @@ def remove(d: Deps, root: str, slug: str, lesson_id: str) -> dict:
     """Stop using a lesson: revoke a stored one, delete an old MEMORY.md line."""
     kind, number = _ref(lesson_id)
     if kind == 'C':
-        done = memory_chat._remove_legacy_line(d.legacy_file(root, slug), number)
+        memory_file = d.legacy_file(root, slug)
+        number = _line_number(memory_file, lesson_id)
+        done = number and memory_chat._remove_legacy_line(memory_file, number)
     elif kind == 'L':
         found = _store_and_key(d, root, slug, False)
         done = found and AL.revoke(
