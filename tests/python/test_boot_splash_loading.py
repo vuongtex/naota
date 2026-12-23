@@ -259,9 +259,8 @@ def test_the_new_texts_exist_in_both_languages():
 def test_brain_picker_counts_nodes_and_links_only_once_opened(tmp_path, monkeypatch):
     """The picker shows each brain's node and link counts exactly as its graph does, fetched when
     the picker opens."""
-    import graph_builder
+    from note_scan import NoteGraph, make_roots
 
-    monkeypatch.setenv('NAOTA_STATE_DIR', str(tmp_path / 'state'))
     brain = tmp_path / 'brain'
     notes = brain / 'notes'
     notes.mkdir(parents=True)
@@ -270,16 +269,16 @@ def test_brain_picker_counts_nodes_and_links_only_once_opened(tmp_path, monkeypa
     (brain / 'C.md').write_text('alone', encoding='utf-8')
     (brain / '.hidden').mkdir()
     (brain / '.hidden' / 'D.md').write_text('[[A]]', encoding='utf-8')
-    graph_builder._COUNTS.clear()
-    counted = graph_builder.graph_counts([str(brain)])
-    graph_stats = graph_builder.graph_with_etag([str(brain)], include_orphans=True)[1]['stats']
+    roots = make_roots([str(brain)])
+    counted = NoteGraph(str(tmp_path / 'state')).counts(roots)
+    graph_stats = NoteGraph(str(tmp_path / 'state')).graph(roots, show_orphans=True)['stats']
     as_graph_shows = {
         'nodes': graph_stats['total_notes'],
         'links': graph_stats['total_links'],
         'capped': False,
     }
     assert counted == as_graph_shows == {'nodes': 3, 'links': 2, 'capped': False}
-    assert graph_builder.graph_counts([str(brain)], max_files=2)['capped'] is True
+    assert NoteGraph(str(tmp_path / 'state'), max_notes=2).counts(roots)['capped'] is True
 
     picker = dashboard_file('brain-picker.js')
     open_panel = between(picker, 'function openPanel() {', '\n\tfunction closePanel()')
@@ -287,9 +286,6 @@ def test_brain_picker_counts_nodes_and_links_only_once_opened(tmp_path, monkeypa
     # ...and never at page load: apart from its own body, only the panel's handlers call it.
     assert picker.split('function openPanel() {', 1)[0].count('requestCounts(') == 1
     assert "'/graph/counts?'" in picker
-    route = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')
-    assert "@routes.get('/graph/counts')" in route
-    assert 'await asyncio.to_thread(graph_builder.graph_counts, roots)' in route
     for lang, word in (('vi', 'node'), ('en', 'nodes')):
         words = dictionary(lang)
         for key in ('bpick.notes', 'bpick.graph', 'app.graph_stats'):

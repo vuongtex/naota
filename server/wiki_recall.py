@@ -33,8 +33,9 @@ from functools import cached_property
 from pathlib import Path
 from typing import Optional
 
-# Reuses the agent recall index for storage, and the graph builder to read wikilinks.
-import agent_recall as ar, graph_builder
+# Reuses the agent recall index for storage, and the note map's reader for wikilinks.
+import agent_recall as ar
+from note_names import extract_link_targets
 
 ENV_SWITCH = 'NAOTA_WIKI_RECALL'
 LINKS_SCHEMA = 'wiki-links-v1'
@@ -95,7 +96,7 @@ def page_name(rel: str) -> str:
 
 
 def page_key(rel_or_name: str) -> str:
-    """What a [[wikilink]] resolves by: the last path segment, lower-cased (graph_builder uses the same rule).
+    """What a [[wikilink]] resolves by: the last path segment, lower-cased (the note map uses the same rule).
 
     The result is NFC-normalised because macOS can return a decomposed file name while the link written in
     the note is composed."""
@@ -486,7 +487,7 @@ class WikiRecall:
             'INSERT INTO pages VALUES(?,?,?,?,?,?)',
             (scope, f.rel, f.kind, self_key, f.fingerprint, len(text)),
         )
-        targets = {page_key(link) for link in graph_builder.doc_wikilink(text)}
+        targets = {page_key(link) for link in extract_link_targets(text)}
         for target in targets - {'', self_key}:
             conn.execute(
                 'INSERT OR IGNORE INTO page_links VALUES(?,?,?)', (scope, f.rel, target[:200])

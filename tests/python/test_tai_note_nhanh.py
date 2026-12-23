@@ -30,11 +30,11 @@ if hasattr(sys.stdout, 'reconfigure'):
     except Exception:
         pass
 
-import graph_builder as gb  # noqa: E402
 import nen_phan_hoi  # noqa: E402
+from note_scan import NoteGraph, make_roots  # noqa: E402
 
 _fails = []
-CACHE_DIR = Path(_STATE) / 'cache' / 'graph'
+CACHE_DIR = Path(_STATE) / 'graph-cache'
 
 
 def check(name, cond, them=''):
@@ -69,20 +69,14 @@ try:
 except OSError:
     pass
 
-parsed = []
-_real_parse = gb._parse_file
-
-
-def _counting_parse(fpath, st):
-    parsed.append(os.path.basename(fpath))
-    return _real_parse(fpath, st)
-
-
-gb._parse_file = _counting_parse
+ROOTS = make_roots([str(V)])
+maps = {'now': NoteGraph(_STATE)}
 
 
 def graph(orphans=True):
-    return gb.graph_with_etag([str(V)], include_orphans=orphans)
+    """(etag, data) as GET /graph gives them."""
+    _status, etag, body = maps['now'].graph_reply(ROOTS, orphans)
+    return etag, json.loads(body)
 
 
 def node_ids(data):
@@ -90,12 +84,19 @@ def node_ids(data):
 
 
 def forget_memory():
-    """What a server restart does: the in-RAM caches are gone, the disk cache stays."""
-    gb._file_cache.clear()
-    gb._result_cache.clear()
+    """What a server restart does: what was held in memory is gone, the disk cache stays."""
+    maps['now'] = NoteGraph(_STATE)
 
 
-# ---- 1. Same result as before ----
+def swap_text_unseen(p, old, new):
+    """Change a note's text but keep its size and edit time: only a real read of the file would notice."""
+    assert len(old.encode('utf-8')) == len(new.encode('utf-8'))
+    before = p.stat()
+    p.write_bytes(p.read_bytes().replace(old.encode('utf-8'), new.encode('utf-8')))
+    os.utime(p, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+
+# ---- 1. The map of the store ----
 tag1, base = graph()
 ids = sorted(node_ids(base))
 check('đủ note, bỏ thư mục ẩn, file ẩn và file không phải .md', ids == ['a', 'b', 'c'], ids)
@@ -111,49 +112,52 @@ check(
     (stats['total_links'], stats['total_notes']) == (2, 3),
     stats,
 )
-check('không gửi đường dẫn tuyệt đối của máy chủ', not any('fullpath' in n for n in base['nodes']))
-check('liên kết vòng không đọc file lặp lại', len(parsed) == 4, parsed)
 check(
-    'build_graph cũ vẫn trả đúng kết quả',
-    gb.build_graph([str(V)], include_orphans=True)['stats'] == stats,
+    'không gửi đường dẫn tuyệt đối của máy chủ',
+    not any(str(V) in json.dumps(n, ensure_ascii=False) for n in base['nodes']),
 )
+check('liên kết vòng: không treo, không sinh chấm lặp', len(base['nodes']) == 3, base['nodes'])
 
 # ---- 2. The next load reads no file again ----
-parsed.clear()
-tag2, _ = graph()
-check('vault không đổi: không đọc lại file nào', parsed == [], parsed)
+# A.md secretly loses its link to C. A map that still shows A-C did not read the file again.
+swap_text_unseen(WIKI / 'A.md', '[[C]]', '[[X]]')
+tag2, same = graph()
+check('vault không đổi: không đọc lại file nào', same['stats'] == stats, same['stats'])
 check('và ETag giữ nguyên', tag2 == tag1)
 
 forget_memory()
-tag3, _ = graph()
+tag3, restarted = graph()
 check(
-    'sau khởi động lại: đọc từ bộ đệm trên đĩa, không đọc file', not parsed and tag3 == tag1, parsed
+    'sau khởi động lại: đọc từ bộ đệm trên đĩa, không đọc file',
+    restarted['stats'] == stats and tag3 == tag1,
+    restarted['stats'],
 )
 check('bộ đệm nằm trong NAOTA_STATE_DIR', any(CACHE_DIR.glob('*.json')))
 
 # ---- 3. Files edited, added, removed ----
 ghi(WIKI / 'C.md', '# C\n[[B]] mới thêm liên kết', mtime=time.time() + 5)
 tag4, edited = graph()
-check('sửa một file: chỉ đọc lại đúng file đó', parsed == ['C.md'], parsed)
 check(
-    'liên kết mới hiện ra, ETag đổi',
+    'sửa một file: liên kết mới hiện ra, ETag đổi, file khác không bị đọc lại (A-C còn)',
     edited['stats']['total_links'] == 3 and tag4 != tag1,
     edited['stats'],
 )
-parsed.clear()
 ghi(WIKI / 'D.md', '[[A]]')
 tag5, grown = graph()
-check('thêm file: đọc đúng file mới', parsed == ['D.md'] and 'd' in node_ids(grown), parsed)
+check(
+    'thêm file: note mới hiện ra, file cũ không bị đọc lại',
+    'd' in node_ids(grown) and grown['stats']['total_links'] == 4,
+    grown['stats'],
+)
 (WIKI / 'D.md').unlink()
 tag6, shrunk = graph()
 check('xoá file: note biến mất, ETag đổi', 'd' not in node_ids(shrunk) and tag6 != tag5)
-check('bộ đệm hỏng trên đĩa: không vỡ, dựng lại', True)
+swap_text_unseen(WIKI / 'A.md', '[[X]]', '[[C]]')
 for cached in CACHE_DIR.glob('*.json'):
     cached.write_text('hỏng{', encoding='utf-8')
 forget_memory()
 check('bộ đệm hỏng: vẫn ra đúng đồ thị', graph()[1]['stats'] == shrunk['stats'])
 check('orphans=0 và orphans=1 là hai kết quả riêng', graph(False)[0] != graph(True)[0])
-gb._parse_file = _real_parse
 
 # ---- 4. The endpoint: ETag, 304, gzip ----
 from fastapi.testclient import TestClient  # noqa: E402
@@ -171,7 +175,7 @@ first = fetch_graph(**{'Accept-Encoding': 'gzip'})
 check(
     '/graph trả ETag và no-cache',
     first.status_code == 200
-    and first.headers.get('etag', '').startswith('"g-')
+    and first.headers.get('etag', '').strip('W/"')
     and first.headers.get('cache-control') == 'no-cache',
     dict(first.headers),
 )
@@ -182,6 +186,8 @@ check(
     again.status_code == 304 and not again.content,
     again.status_code,
 )
+stale = fetch_graph(**{'If-None-Match': '"g-0123456789abcdef"'})
+check('ETag trình duyệt giữ từ bản trước: 200 với dữ liệu mới, không 304 nhầm', stale.status_code == 200 and stale.json()['nodes'], stale.status_code)
 
 # A large payload gets compressed.
 for i in range(60):

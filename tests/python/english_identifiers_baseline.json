@@ -124,7 +124,6 @@
 "server/fast_path_runtime.py": ["_rule_thue_bao", "lang_tra_loi"],
 "server/feedback_projector.py": ["_chu"],
 "server/git_brain.py": ["ANH_MAX_MB_DEFAULT", "_GI_DONG", "_force_add_anh", "anh_max_bytes", "anh_rels", "bo_qua", "bo_qua_bytes", "con_theo_doi", "dong", "la_anh", "la_anh_sync", "la_file_chu", "moi", "tran_anh", "trong_khoi", "xong"],
-"server/graph_builder.py": ["_KHOI_MA_RE", "_MA_DONG_RE", "bo_khoi_ma"],
 "server/grok_cli.py": ["MODELS_DU_PHONG", "NHAT_KY_TOI_DA", "_CHAN_DAU_TOI_DA", "_CHAN_DUOI_TOI_DA", "_CHAN_LOAI_TOI_DA", "_CHAN_VOT_TOI_DA", "_FILE_PHIEN", "_HELP_TTL_LOI", "_KHOA_CHU", "_KHOA_TOKEN", "_LOAI_KHONG_PHAI_TRA_LOI", "_LUAT_CHAN", "_TOKEN_DAI_TOI_THIEU", "_chan_dong", "_chan_moi", "_doc_phien", "_doi_su_kien", "_ghi_nhat_ky", "_loi_trong", "_moi_truong", "_mot_lan", "_toml_gia_tri", "_toml_khoa", "_vot_chu", "_vot_tu_su_kien", "bo", "canh", "chan_doan", "cho_giay", "cuoi", "da_loi", "dang_chay", "dau", "dinh_dang", "doc_duoc", "dong", "duong", "ghi_mcp_settings", "kiem_tra_nhanh", "loai", "login_huong_dan", "login_trang_thai", "logout_huy_tien_trinh", "loi", "luat", "mac_dinh", "muc", "nhat_ky_dang_nhap", "noi", "permission_cho_mode", "phien_moi", "qua_gio", "sau", "sau_tool", "trang_thai_mcp", "trong", "truoc", "vao", "xoa_tep"],
 "server/image_gen.py": ["_KHONG_PHAI_MODEL", "_TU_CHOI_MODEL", "_mot_luot", "da_hoi_live", "ds_anh", "noi_dung", "them"],
 "server/inbox.py": ["bo", "danh_dau_doc", "danh_sach", "doc_theo_phien", "dong", "phan_hoi", "so_chua_doc", "truoc", "xoa"],

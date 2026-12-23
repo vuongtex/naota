@@ -1516,15 +1516,22 @@ async def health(request: Request):
     return report
 
 
-# The note graph (GET /graph, WS /ws/graph) lives in routes/graph.py. It is registered HERE on purpose: Starlette
-# matches routes in registration order and tests/python/route_table.json pins that order. _default_brain_dir is
-# handed over as a lambda because it is defined further down.
-import routes.graph as graph_routes  # noqa: E402
+# The note map (GET /graph, GET /graph/counts, WS /ws/graph) is served by graph_api.py. It is mounted HERE on
+# purpose: Starlette matches routes in registration order and tests/python/route_table.json pins that order.
+# The folders are asked on every request (the owner can change them while the server runs), and
+# _default_brain_dir is defined further down, hence the lambdas.
+import graph_api  # noqa: E402
+from fastapi import APIRouter  # noqa: E402
 
-graph_routes.register(
-    app,
-    graph_routes.GraphDeps(default_brain_dir=lambda: _default_brain_dir(), vault_path=lambda: OBSIDIAN_VAULT_PATH),
-)
+_note_map_routes = APIRouter()
+NOTE_MAP = graph_api.GraphService(
+    brain_dir=lambda: _default_brain_dir(),
+    vault_dir=lambda: OBSIDIAN_VAULT_PATH,
+    is_allowed=lambda cookie: not cfgmod.gate_active() or cfgmod.valid_session(cookie or ""),
+    state_dir=cfgmod.STATE_DIR,
+).attach(_note_map_routes)
+app.include_router(_note_map_routes)
+app.on_event("shutdown")(NOTE_MAP.close)
 
 
 # Brain folders, notes with frontmatter, assistant files and the File Manager's path rules live in

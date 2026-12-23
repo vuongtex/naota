@@ -85,16 +85,10 @@ check(
 )
 
 
-# ---- part 2: the graph watcher lives on its own thread ----
+# ---- part 2: the note map watcher lives on its own thread ----
 import main  # noqa: E402
-from routes import graph as graph_module  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import watchfiles  # noqa: E402
-
-graph_source = (ROOT / 'server' / 'routes' / 'graph.py').read_text(encoding='utf-8')
-check(
-    'graph.py no longer calls awatch (RustNotify built on the loop)', 'awatch(' not in graph_source
-)
 
 watch_log = {}
 vault = tempfile.mkdtemp(prefix='naota-bachodung-vault-')
@@ -103,7 +97,7 @@ new_note = os.path.join(vault, 'moi.md')
 
 def slow_watch(*_paths, stop_event=None, watch_filter=None, **_options):
     """Replaces watchfiles.watch: takes a while to start (a big brain), then sees one new note."""
-    watch_log['thread'] = threading.current_thread().name
+    watch_log['thread'] = threading.current_thread()
     time.sleep(STARTUP_DELAY_S)
     with open(new_note, 'w', encoding='utf-8') as handle:
         handle.write('note mới')
@@ -115,9 +109,9 @@ def slow_watch(*_paths, stop_event=None, watch_filter=None, **_options):
 watchfiles.watch = slow_watch
 STARTUP_DELAY_S = 0.8
 
-# The watcher is shared and normally lingers after its last socket closes (see
-# test_graph_shared_watch.py). Zero here, so closing the screen stops it, which is checked below.
-graph_module._WATCH_LINGER_S = 0
+# The watcher is shared and normally lingers after its last socket closes (covered by
+# test_note_live.py). Zero here, so closing the screen stops it, which is checked below.
+main.NOTE_MAP.hub.linger_seconds = 0
 main.cfgmod.gate_active = lambda: False
 http = TestClient(main.app)
 
@@ -144,11 +138,19 @@ with http.websocket_connect(f'/ws/graph?path={vault}', headers={'host': '127.0.0
         frame.get('type') == 'graph_add' and frame.get('node', {}).get('id') == 'moi',
         frame,
     )
-check('the watcher runs on its own thread', watch_log.get('thread') == 'ws-graph-watch', watch_log)
+watcher = watch_log.get('thread')
+check(
+    'the watcher runs on a thread of its own',
+    watcher is not None and watcher is not threading.main_thread() and watcher.daemon,
+    watcher,
+)
 deadline = time.time() + 3
 while not watch_log.get('stopped') and time.time() < deadline:
     time.sleep(0.05)
 check('closing the graph screen stops the watcher thread', watch_log.get('stopped') is True)
+if watcher is not None:
+    watcher.join(3)
+check('and that thread is gone', watcher is not None and not watcher.is_alive())
 
 
 def finish(summary, exit_code):

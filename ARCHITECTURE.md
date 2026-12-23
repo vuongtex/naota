@@ -325,7 +325,7 @@ reminder on different days agree, it replays its own chain of reads before the m
 - `skill_router.py`, `skill_usage.py`, `lazy_skill_runtime.py`: finding skills (the one source
   of truth for `main.py` and the hub), usage telemetry, loading skills on demand.
 - `meta_tools.py`, `brain_seed_i18n.py`: the starter files of a new brain.
-- `graph_builder.py`, `md_repair.py`, `media_gc.py`: the wikilink graph, repairing broken notes,
+- `graph_api.py` (with `note_scan.py`, `note_live.py`, `note_names.py`), `md_repair.py`, `media_gc.py`: the wikilink graph, repairing broken notes,
   and the cleanup of `attachments/` and `inbox/`.
 - `agent_assets.py`, `agent_avatar.py`, `share_bundle.py`: documents and avatars per agent, and
   exporting and importing agents, skills and workflows as a zip.
