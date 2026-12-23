@@ -409,6 +409,20 @@ class PluginContext:
             folder.mkdir(parents=True, exist_ok=True)
         return folder
 
+    @property
+    def mytask_port(self):
+        """The owner's task store behind the questions the naota_mytask tool asks (mytask_port)."""
+        import mytask_port
+
+        return mytask_port.StorePort()
+
+    @property
+    def mytask_turn(self):
+        """Tells the naota_mytask tool whose turn is running."""
+        import mytask_port
+
+        return mytask_port.turn_marks
+
     def register_tool(
         self,
         name: str,

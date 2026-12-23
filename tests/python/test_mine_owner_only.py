@@ -120,7 +120,7 @@ for caller, turn in non_owner_turns.items():
     check(
         f'{caller}: adding is refused, nothing written, told to report in the answer',
         answer.startswith('REFUSED')
-        and 'final answer' in answer
+        and 'câu trả lời cuối' in answer
         and task_titles() == titles_before,
         answer,
     )
