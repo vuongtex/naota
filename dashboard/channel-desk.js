@@ -5,7 +5,7 @@
   'use strict';
 
   const PAGE_SIZE = 20;
-  const TYPING_PAUSE = 550;
+  const TYPING_PAUSE = 300;
   const NONE = 'none';
   const OFF = 'off';
   const BOT = 'bot:'; // prefix keeps a bot whose id is "off" apart from the two fixed choices
@@ -69,6 +69,9 @@
   const button = (cls, key, onClick, props, ...kids) =>
     el('button', { type: 'button', class: 'chd-btn ' + cls, key, on: { click: () => onClick() }, ...props }, ...kids);
 
+  /** Not an h2 or h3: the host page restyles those tags (capitals, spacing, size). */
+  const heading = (level, props) => el('div', { role: 'heading', 'aria-level': level, ...props });
+
   const label = (text) => el('span', { text });
 
   const findKey = (box, key) => [...box.querySelectorAll('[data-key]')].find((n) => n.dataset.key === key);
@@ -87,15 +90,15 @@
   }
 
   /** Own overlay instead of showModal(), which would make a dialog opened by the card inert. */
-  function openDialog({ title, paint, onClose, backTo }) {
+  function openDialog({ title, paint, onClose, backTo, wide }) {
     const opener = document.activeElement;
     let closed = false;
     let pressedOutside = false;
-    const heading = el('h2', { class: 'chd-dialog-title' });
+    const titleBar = heading(2, { class: 'chd-title is-big' });
     const closeBtn = button('is-quiet', 'dialog-close', close);
     const body = el('div', { class: 'chd-dialog-body' });
-    const box = el('div', { class: 'chd-dialog', role: 'dialog', 'aria-modal': 'true', tabindex: '-1' },
-      el('div', { class: 'chd-dialog-head' }, heading, closeBtn), body);
+    const box = el('div', { class: wide ? 'chd-dialog is-wide' : 'chd-dialog', role: 'dialog', 'aria-modal': 'true', tabindex: '-1' },
+      el('div', { class: 'chd-dialog-head' }, titleBar, closeBtn), body);
     // A drag that starts inside and ends outside is text selection, not "cancel".
     const overlay = el('div', { class: 'chd-scope chd-overlay', on: {
       pointerdown: (e) => { pressedOutside = e.target === overlay; },
@@ -121,7 +124,7 @@
     function repaint() {
       if (closed) return;
       keepFocus(box, () => {
-        heading.textContent = title();
+        titleBar.textContent = title();
         box.setAttribute('aria-label', title());
         closeBtn.textContent = t('chd.close');
         paint(body);
@@ -207,12 +210,13 @@
         bar: el('div', { class: 'chd-save', role: 'status' }),
         chatSearch: searchBox('chat-search', chats.typed, t('chd.chatSearch'), {
           input: onChatTyping,
-          keydown: (e) => { if (e.key === 'Enter' && !e.isComposing) runChatSearch(); },
+          compositionend: onChatTyping, // some input methods settle the last word without an input event
+          keydown: (e) => { if (e.key === 'Enter') onChatEnter(e.target.value); },
         }),
         chatList: el('div', { class: 'chd-chats', tabindex: '-1', role: 'group', 'aria-label': t('chd.chatsTitle') }),
         pager: el('div', { class: 'chd-pager' }),
       };
-      ui.chatHead = el('div', { class: 'chd-chat-head' }, el('h3', { text: t('chd.chatsTitle') }), ui.chatSearch);
+      ui.chatHead = el('div', { class: 'chd-chat-head' }, heading(3, { class: 'chd-title', text: t('chd.chatsTitle') }), ui.chatSearch);
       ui.left = el('div', { class: 'chd-left' },
         button('is-main', 'connect', () => ports.connect(), null, ports.icon('plus'), label(t('chd.connect'))),
         searchBox('search', query, t('chd.search'), { input: (e) => { query = e.target.value; paintList(); } }),
@@ -273,8 +277,8 @@
       return el('section', { class: 'chd-group' },
         el('div', { class: 'chd-group-head' },
           el('span', { class: 'chd-logo' }, info.logo),
-          el('h3', { text: info.name }),
-          el('span', { class: 'chd-dim', text: info.personal ? t('chd.nicks', { count }) : t('chd.pages', { count }) }),
+          heading(3, { class: 'chd-title', text: info.name }),
+          el('span', { class: 'chd-dim', text: info.personal ? t('chd.nicks', { count }) : t('chd.accounts', { count }) }),
           count > 1 && button('is-quiet', 'bulk:' + code, () => openBulk(code), null, icon('sparkles'), label(t('chd.bulk')))),
         ...rows.map((a) => accountRow(a, waiting[a.account_key] || 0)));
     }
@@ -308,15 +312,15 @@
 
     /* ----- Right: one nick or Page ----- */
 
-    /** Point the right side at another place and fetch what it shows. */
-    function show(id) {
+    /** Point the right side at another place and fetch what it shows. `reuseBots`: a list already asked for this brain will do. */
+    function show(id, reuseBots) {
       selectedId = id;
       clearTimeout(chats.timer);
       Object.assign(chats, { items: [], total: null, page: 0, typed: '', q: '', timer: 0 });
       ui.chatSearch.value = '';
       ui.right.scrollTop = 0;
       chats.onDuty = dutyMark();
-      loadBots();
+      if (!reuseBots || !bots.turn || bots.error || ports.brain().id !== bots.brain) loadBots();
       loadChats();
     }
 
@@ -325,7 +329,7 @@
       const list = ports.accounts();
       if (!list || selected()) return false;
       const first = filterAccounts(list, query, channelName)[0] || list[0];
-      if (first) show(first.id);
+      if (first) show(first.id, true);
       return !!first;
     }
 
@@ -407,11 +411,12 @@
       stray, ...list.map(botOption));
       return [
         el('div', { class: 'chd-place-head' },
-          button('chd-back', 'back', goBack, { 'aria-label': t('chd.back') }, ports.icon('back')),
-          el('span', { class: 'chd-logo' }, info.logo),
-          el('div', { class: 'chd-row-main' },
-            el('h2', { class: 'chd-name', key: 'place-name', tabindex: '-1', text: placeName(a) }),
-            el('span', { class: 'chd-dim', text: info.name })),
+          el('div', { class: 'chd-ident' },
+            button('chd-back', 'back', goBack, { 'aria-label': t('chd.back') }, ports.icon('back')),
+            el('span', { class: 'chd-logo' }, info.logo),
+            el('div', { class: 'chd-row-main' },
+              heading(2, { class: 'chd-title is-big', key: 'place-name', tabindex: '-1', text: placeName(a) }),
+              el('span', { class: 'chd-dim', text: info.name }))),
           button('', 'details', () => openDetails(a.id), null, icon('info'), label(t('chd.details')),
             a.loi && el('span', { class: 'chd-dot is-bad', role: 'img', 'aria-label': t('chd.hasError') }))),
         a.loi && el('p', { class: 'chd-bad', text: t('chd.error', { error: a.loi }) }),
@@ -487,12 +492,13 @@
       const a = find(id);
       if (!a || !alive) return false;
       if (dialog) dialog.close();
-      const card = el('div', null, ports.accountCard(a));
+      const card = el('div', { class: 'chd-card' }, ports.accountCard(a));
       // Capture phase sees the press even if the card stops it; the timer lets the button finish first.
       card.addEventListener('click', (e) => {
         if (e.target.closest('button, a[href], [role="button"], input[type="submit"]')) setTimeout(mine.close, 0);
       }, true);
       const mine = openDialog({
+        wide: true,
         title: () => placeName(a),
         paint: (body) => body.replaceChildren(card, ...(hasBot(a) ? [button('', 'bot-settings', () => {
           mine.close();
@@ -593,10 +599,19 @@
     /* ----- Chats of the selected place ----- */
 
     function onChatTyping(e) {
+      const same = e.target.value.trim() === chats.typed.trim();
       chats.typed = e.target.value;
+      if (same && !chats.timer) return; // a settled input method or a space: these words were asked already
       chats.turn += 1; // an answer for the old words must not land any more
       clearTimeout(chats.timer);
       chats.timer = setTimeout(runChatSearch, TYPING_PAUSE);
+    }
+
+    /** Searches the words on screen, even while an input method still underlines them. */
+    function onChatEnter(words) {
+      if (chats.loading && !chats.timer && words.trim() === chats.q) return; // this very question is on its way
+      chats.typed = words;
+      runChatSearch();
     }
 
     function runChatSearch() {

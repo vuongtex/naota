@@ -236,7 +236,7 @@ it("today's account rows draw as they are: nick or Page, the A.I. on duty, waiti
   const w = world();
   await w.open();
   const seen = w.screen();
-  for (const text of ['Zalo Thư', 'Shop Áo Mưa', 'Shop Dù', '1 nick', '2 Page', 'Lan đang trực', 'Chưa có A.I. trực', 'Không dùng A.I.',
+  for (const text of ['Zalo Thư', 'Shop Áo Mưa', 'Shop Dù', '1 nick', '2 tài khoản', 'Lan đang trực', 'Chưa có A.I. trực', 'Không dùng A.I.',
     '2 chờ bạn', 'Lỗi: token hết hạn', 'Đang xem kênh của bộ não Shop Áo.']) assert(seen.includes(text), text);
   // Shop Áo Mưa has no bot and no "not needed" mark; Shop Dù has an error.
   assert.equal(w.host.count(w.accounts), 2);
@@ -556,6 +556,21 @@ it('chat picture: the box around it is as large as the picture the page draws', 
   const picture = /\.chdh-box \.chdh-ava \.hthoai-muc-anhdd2 \{ width: (\d+)px; height: (\d+)px;/.exec(host);
   assert(box && picture, 'both rules are there');
   assert.deepEqual([box[1], box[2]], [picture[1], picture[2]]);
+});
+
+it('account card in the details box: names and sentences wrap, and the shared look stays untouched', () => {
+  const host = dash('channel-desk-host.css');
+  const start = host.indexOf('/* The account card inside the details box.');
+  const part = host.slice(start, host.indexOf('/* The desk sizes the box around each picture', start)).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert(start > 0 && part.length > 0);
+  // Every rule stays under the details box: the same card is drawn elsewhere on the page.
+  for (const m of part.matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{/g)) assert(m[2].startsWith('.chdh-card'), m[2]);
+  assert.match(part, /\.hthoai-tk-tde strong \{[^}]*white-space: normal/);
+  assert.match(part, /\.hthoai-tk-phu span \{ display: inline;/);
+  assert.match(part, /pointer: coarse[\s\S]*min-height: 44px/);
+  // The classes named above are the ones the page really draws.
+  const card = PAGE.slice(PAGE.indexOf('function accountCard(account)'));
+  for (const cls of new Set([...part.matchAll(/\.(hthoai-[a-z0-9-]+|bot-trthai|s-btn-ghost)/g)].map((m) => m[1]))) assert(card.includes(cls), cls);
 });
 
 (async () => {

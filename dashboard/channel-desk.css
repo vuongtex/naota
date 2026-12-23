@@ -13,8 +13,18 @@
 .chd-scope *, .chd-scope { box-sizing: border-box; }
 .chd-scope [hidden] { display: none; }
 .chd-scope :is(h2, h3, p) { margin: 0; }
-.chd-scope h2 { font-size: var(--fs-lg); }
-.chd-scope h3 { font-size: var(--fs-body); }
+/* Titles read as typed, whatever the host page does to headings, and never below the 16px field under them. */
+.chd-title, .chd-scope :is(h2, h3) {
+  color: var(--text);
+  font-size: max(16px, 1em, var(--fs-body));
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.chd-title.is-big, .chd-scope h2 { font-size: max(16px, 1em, var(--fs-lg)); }
+/* A default column grows with its content and pushes the right edge out of sight. */
+.chd-overlay, .chd-dialog-body, .chd-card, .chd-place, .chd-field { grid-template-columns: minmax(0, 1fr); }
 .chd-scope svg { width: 1.45em; height: 1.45em; flex: none; }
 .chd-scope :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 
@@ -29,7 +39,7 @@
 }
 .chd-left { display: flex; flex-direction: column; gap: 12px; border-right: 1px solid var(--border); }
 .chd-left > * { flex: none; }
-.chd-back { display: none; }
+.chd-btn.chd-back { display: none; }
 @container (max-width: 652px) {
   .chd-desk { grid-template-columns: minmax(0, 1fr); }
   .chd-left { border-right: 0; }
@@ -56,6 +66,7 @@
   gap: 8px;
   flex: none;
   min-width: 44px;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border);
@@ -68,7 +79,7 @@
 .chd-btn:hover { background: var(--surface-2); }
 .chd-btn.is-quiet { border-color: transparent; background: none; color: var(--accent-ink); }
 .chd-btn.is-main { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); font-weight: 700; }
-.chd-btn:disabled { opacity: .5; cursor: default; }
+.chd-btn:disabled { opacity: .65; cursor: default; }
 
 /* 16px keeps iPhone from zooming in when the field gets focus. */
 .chd-input {
@@ -133,7 +144,10 @@
 .chd-dot.is-ok { --chd-dot: var(--chd-green); }
 
 .chd-place { display: grid; gap: 12px; }
-.chd-place-head { display: flex; align-items: center; gap: 8px; }
+/* A long name keeps the whole line and Details drops below it; a short one shares the line. */
+.chd-place-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.chd-ident { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
+.chd-ident > .chd-row-main { flex-basis: auto; }
 .chd-save {
   display: flex;
   flex-wrap: wrap;
@@ -181,7 +195,7 @@
 .chd-track { display: flex; width: 38px; height: 22px; padding: 3px; border-radius: var(--radius-pill); background: var(--text3); }
 .chd-track::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--panel-solid); }
 .chd-switch[aria-checked="true"] .chd-track { justify-content: flex-end; background: var(--chd-green); }
-.chd-switch:is([aria-disabled], [aria-busy]) { opacity: .5; }
+.chd-switch:is([aria-disabled], [aria-busy]) .chd-track { opacity: .5; }
 .chd-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; }
 
 .chd-overlay {
@@ -196,16 +210,20 @@
 .chd-dialog {
   display: flex;
   flex-direction: column;
-  width: min(408px, 100%);
+  width: min(460px, 100%);
   max-height: 100%;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--panel-solid);
   box-shadow: var(--shadow-3);
+  overflow-wrap: anywhere;
 }
+.chd-dialog.is-wide { width: min(560px, 100%); }
+.chd-card { display: grid; }
+.chd-scope .chd-card > * { min-width: 0; max-width: 100%; }
 .chd-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; }
-.chd-dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.chd-dialog-head > .chd-title { min-width: 0; }
 .chd-dialog-body { display: grid; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px; }
 .chd-dialog-body::after { content: ""; height: 8px; }
 .chd-dialog-foot {

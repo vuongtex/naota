@@ -208,7 +208,7 @@ it('8.1, 2c: only a place with no bot and no "not needed" mark, or an error, nee
 });
 it('2a, 2b, 2g: groups with real names and counts, bulk button from two places up; each row tells its state, waiting and error', async () => {
   const s = setup({ accounts: [...threePages(), acc('z1', 'zalo', 'Nick 1', { id: 'b2', name: 'Minh', enabled: false }, { loi: 'hết phiên' })], wait: { 'page:p1': 3 } });
-  check([s.text('chd-group-head'), /Facebook Page3 Page.*Zalo cá nhân1 nick/], [s.key('account:p1').textContent, /Lan đang trực.*3 chờ bạn/]);
+  check([s.text('chd-group-head'), /Facebook Page3 tài khoản.*Zalo cá nhân1 nick/], [s.key('account:p1').textContent, /Lan đang trực.*3 chờ bạn/]);
   check([s.key('account:p2').textContent, /Không dùng A\.I\./], [s.key('account:p3').textContent, /Chưa có A\.I\. trực/]);
   check([s.key('account:z1').textContent, /Minh đang nghỉ.*hết phiên/], [s.key('account:z1').kids[0].attrs.class, /is-bad/]);
   check([s.key('account:p3').kids[0].attrs.class, /is-need/], [s.text('chd-attention'), /^2 nơi/], [!!s.key('bulk:page'), true], [s.key('bulk:zalo'), undefined]);
@@ -344,9 +344,9 @@ it('8.3, 4e: search reaches page 3, asks once per pause, Enter asks at once', as
   s.chats[45].title = 'Chị Tư áo mưa';
   await s.press('account:z1');
   const before = s.gets();
-  for (const typed of ['á', 'áo', 'áo ', 'áo m', 'áo mư', 'áo mưa']) await s.run(['chat-search', typed], 300);
+  for (const typed of ['á', 'áo', 'áo ', 'áo m', 'áo mư', 'áo mưa']) await s.run(['chat-search', typed], 250);
   check([s.gets(), before]);
-  await s.tick(250);
+  await s.tick(50);
   check([s.gets(), before + 1], [s.rows(), 1], [!!s.key('chat:46'), true]);
   await s.set('chat-search', 'xyz');
   fire(s.key('chat-search'), 'keydown', { key: 'Enter' });
@@ -363,10 +363,10 @@ it('4f: late answers for another nick or older words are dropped', async () => {
   await s.release();
   check([s.rows(), 1], [!!s.key('chat:99'), true]);
   s.slow = 'q=x';
-  await s.run(['chat-search', 'x'], 550, ['chat-search', 'Hai']);
+  await s.run(['chat-search', 'x'], 300, ['chat-search', 'Hai']);
   await s.release();
   check([s.rows(), 1]);
-  await s.tick(550);
+  await s.tick(300);
   check([!!s.key('chat:99'), true]);
 });
 it('4g: a failed load is explained and can be retried', async () => {
@@ -426,7 +426,7 @@ it('7b: refresh with nothing new leaves controls alone; a vanished nick clears t
   check([s.key('bot'), select], [s.key('account:z1'), row], [s.gets(), asked]);
   s.shown = [];
   s.tab.refresh();
-  check([s.key('bot'), undefined], [s.host.textContent, /Chọn một nick hay Page/]);
+  check([s.key('bot'), undefined], [s.host.textContent, /Chọn một dòng/]);
   s.tab.destroy();
   check([s.host.kids.length + s.box.hears.length + s.doc.hears.length, 0]);
 });
@@ -438,7 +438,7 @@ it('N1: a language change keeps the unsaved choice, the cursor and an open dialo
   check([s.host.textContent, /Not saved/], [s.key('bot').value, 'bot:b2'], [s.doc.activeElement, s.key('bot')]);
   await s.run(['bulk:page'], ['pick:p1', true]);
   s.speak(WORDS.vi);
-  check([s.key('pick:p1').checked, true], [s.text('chd-dialog-title'), /Gắn A\.I\./]);
+  check([s.key('pick:p1').checked, true], [s.text('is-big'), /Gắn A\.I\./]);
 });
 it('10a: names never become markup; dictionaries match the code; no long dashes; loads without a page', async () => {
   const s = setup({ accounts: [acc('z1', 'zalo', '<img onerror=x>', null)] });
@@ -464,7 +464,7 @@ it('K1: nothing is picked before the first load or from an empty list; a vanishe
   await settle();
   check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Đang tải/]);
   s.list([]);
-  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Chưa có nick hay Page nào/], [s.text('chd-place'), /Chọn một nick hay Page/]);
+  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Chưa nối kênh nào/], [s.text('chd-place'), /Chọn một dòng/]);
   s.list(structuredClone(s.accounts));
   check([s.key('account:p1').attrs['aria-current'], 'true'], [s.gets(), 1]);
   await s.run(['account:p2'], ['bot', 'bot:b2'], ['account:p3']);
@@ -508,6 +508,77 @@ it('K4 to K10: each picture has its agreed name and side, stays silent, takes th
   check([css, /\.chd-scope \.chd-icon > \* \{ width: 1\.45em; height: 1\.45em; \}/], [css, /\.chd-scope \{[^}]*line-height: 1\.45;/], [css, /\.chd-btn:disabled \{ opacity/], [/\.chd-icon[^{]*\{[^}]*(color|fill|stroke)/.test(css), false], [css, /\.chd-(btn|line) \{[^}]*display: (inline-)?flex/]);
   const known = /^--(chd-\w+|panel-solid|bg3?|surface-[123]|border|hairline|text[23]?|accent2?(-solid|-ink|-wash)?|on-accent|shadow-[123]|radius-(xs|sm|md|lg|xl|pill)|fs-(xs|sm|md|ui|body|lg))$/;
   assert.deepEqual([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]).filter((v) => !known.test(v)), []); // both themes come from the named variables
+});
+
+it('K11: 0.3 s after the last key; Enter asks at once and only once, also while an input method is composing; a failed search can be asked again', async () => {
+  const s = setup({ chats: manyChats(3) });
+  await settle();
+  const base = s.gets();
+  const field = () => s.key('chat-search');
+  const hit = async (type, extra) => { fire(field(), type, extra); await settle(); };
+  await s.run(['chat-search', 'Khách 2'], 299);
+  check([s.gets(), base], [await s.tick(1), undefined]);
+  check([s.gets(), base + 1], [s.rows(), 1]);
+  await s.set('chat-search', 'Khách 3');
+  s.slow = 'q=';
+  await hit('keydown', { key: 'Enter', isComposing: true });
+  await hit('compositionend');
+  await hit('keydown', { key: 'Enter' }); // still on its way
+  await s.tick(900);
+  check([s.gets(), base + 2]);
+  s.slow = '';
+  await s.release();
+  check([!!s.key('chat:3'), true], [s.rows(), 1]);
+  field().value = 'Khách 1'; // settled without any input event
+  await hit('compositionend');
+  await s.tick(300);
+  check([s.gets(), base + 3], [!!s.key('chat:1'), true]);
+  s.fail = { '/conversations': 'mất mạng' };
+  await s.run(['chat-search', 'Khách 2'], 300);
+  s.fail = {};
+  await hit('keydown', { key: 'Enter' });
+  check([s.gets(), base + 5], [!!s.key('chat:2'), true]);
+});
+it('K12, K13, K16, K17, N3: what the stylesheet and structure promise (real widths need a browser)', async () => {
+  const s = setup({ accounts: threePages().map((a) => ({ ...a, loi: 'hết phiên' })) });
+  const css = read('channel-desk.css');
+  await s.press('details');
+  check([s.key('dialog-close').parent.parent.attrs.class, 'chd-dialog is-wide'], [s.text('chd-card'), '']);
+  await s.press('bulk:page');
+  check([s.key('dialog-close').parent.parent.attrs.class, 'chd-dialog']);
+  check([css, /\.chd-dialog \{[^}]*width: min\(460px, 100%\)/], [css, /\.chd-dialog\.is-wide \{ width: min\(560px, 100%\)/]);
+  check([css, /\.chd-dialog-body, \.chd-card[^{]*\{ grid-template-columns: minmax\(0, 1fr\)/], [css, /\.chd-card > \* \{ min-width: 0; max-width: 100%/]);
+  const [hide, show] = ['none', 'inline-flex'].map((v) => css.indexOf('.chd-btn.chd-back { display: ' + v)); // equal weight: the later one wins
+  check([hide > 0 && show > css.indexOf('@container') && show > hide, true], [css.match(/\.chd-back/g).length, 2]);
+  const [ident, details] = s.key('place-name').parent.parent.parent.kids;
+  check([ident.contains(s.key('back')) && ident.contains(s.key('place-name')), true], [details, s.key('details')], [css, /\.chd-place-head \{[^}]*flex-wrap: wrap/]);
+  check([css, /\[aria-busy\]\) \.chd-track \{ opacity/], [/\.chd-switch[^{]*\]\) \{ opacity/.test(css), false], [css, /\.chd-btn:disabled \{ opacity: \.65/]);
+});
+it('K14, K15: titles are headings the host page cannot restyle; counts say account or nick, one or many', async () => {
+  const s = await open('bulk:page', { accounts: [...threePages(), acc('z1', 'zalo', 'Nick 1', null)] });
+  check([s.doc.body.all().some((n) => /^H\d$/.test(n.tagName)), false]);
+  const titles = s.doc.body.all().filter((n) => n.attrs.role === 'heading');
+  check([titles.map((n) => n.attrs['aria-level']).join(), '3,3,2,3,2'], [titles[0].textContent, 'Facebook Page'], [titles.every((n) => /chd-title/.test(n.attrs.class)), true]);
+  check([read('channel-desk.css'), /\.chd-title,[^{]*\{[^}]*letter-spacing: normal;\s*text-transform: none/]);
+  s.speak(WORDS.en);
+  check([s.text('chd-group-head'), /Page3 accounts.*1 nick(?!s)/], [s.list(s.shown.slice(0, 1)), undefined]);
+  check([s.text('chd-group-head'), /Page1 account$/]);
+});
+it('N2: opening before the accounts arrive asks for the bots once; a new brain, a retry and a new visit ask again', async () => {
+  const s = setup({ accounts: threePages(), late: true });
+  const asked = () => s.calls.filter((c) => c.url.startsWith('/chatbots')).length;
+  s.tab.refresh();
+  s.list(structuredClone(s.accounts));
+  await s.tick(0);
+  check([asked(), 1], [s.key('bot').kids.length, 4]);
+  s.brain = { id: 'two', name: 'Hai', all: false };
+  s.fail = { '/chatbots': 'mất mạng' };
+  s.tab.refresh();
+  await settle();
+  check([asked(), 2], [s.fail = {}, s.fail]);
+  await s.press('bots-retry');
+  s.desk.mount(s.host, s.ports);
+  check([asked(), 4]);
 });
 
 (async () => {

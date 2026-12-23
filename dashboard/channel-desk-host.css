@@ -5,7 +5,28 @@
 /* Same layer as the page's other popups, so a form opened from the account card lands on top. */
 .chd-overlay { --chd-z: 3210; }
 .chdh-logo, .chdh-icon { display: inline-flex; align-items: center; justify-content: center; }
-.chdh-card { display: block; }
+/* The account card inside the details box. Its look is shared with the page; only what a narrow box needs
+   is set here: names and sentences wrap instead of being cut, and the text keeps the size the tab had. */
+.chdh-card { display: block; min-width: 0; container-type: inline-size; }
+.chdh-card .hthoai-tk { gap: 6px; font-size: 14px; }
+.chdh-card .hthoai-tk-tde strong { overflow: visible; font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+.chdh-card :is(.hthoai-tk-tde small, .hthoai-tk-phu, .bot-trthai, .hthoai-tk-loi3, .hthoai-cong4) { font-size: 13px; }
+/* One running sentence, breaking at the spaces, not a row of narrow columns. */
+.chdh-card .hthoai-tk-phu { gap: 4px 12px; }
+.chdh-card .hthoai-tk-phu span { display: inline; min-width: 0; }
+.chdh-card .hthoai-tk-phu svg { vertical-align: -.35em; }
+.chdh-card .hthoai-tk-nl { font-size: 12px; }
+.chdh-card .hthoai-tk-lam { gap: 6px; }
+.chdh-card .hthoai-tk-lam .s-btn-ghost { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 9px; font-size: 13px; }
+@media (pointer: coarse) {
+  .chdh-card .hthoai-tk-lam :is(.s-btn-ghost, .hthoai-cong4) { min-height: 44px; }
+}
+/* Narrow box: the name takes the whole line beside the logo, the state goes under it. */
+@container (max-width: 400px) {
+  .chdh-card .hthoai-tk-dau { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 4px 8px; }
+  .chdh-card .hthoai-tk-logo { grid-row: 1 / 3; align-self: start; }
+  .chdh-card .hthoai-tk-tde { grid-column: 2 / -1; }
+}
 /* The desk sizes the box around each picture beside words (one line tall); the drawing fills that box. */
 .chd-scope .chd-icon > .chdh-icon > svg { width: 100%; height: 100%; }
 /* The page's avatar carries the channel mark in its corner (Messenger, comment, Instagram): keep it whole.
