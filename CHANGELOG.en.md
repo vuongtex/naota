@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.181.0] - 2026-12-24
+### Added
+- **The bot no longer says an item is in stock when the POS says it is sold out.** In progress.
+
 ## [1.180.0] - 2026-12-24
 ### Security
 - **Pictures from outside websites in a chat now wait for your tap before they load.** They used to load as soon as they appeared, so a web page, an email or a customer message the AI read could lead it to write a picture address carrying words from the chat, and your device would send them out unseen. Now a picture from an unknown site shows as a button naming the site. One tap shows it, and later pictures from that site show by themselves on this device.
