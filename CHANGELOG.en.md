@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.180.0] - 2026-12-24
+### Security
+- **Pictures from outside websites in a chat now wait for your tap before they load.** They used to load as soon as they appeared, so a web page, an email or a customer message the AI read could lead it to write a picture address carrying words from the chat, and your device would send them out unseen. Now a picture from an unknown site shows as a button naming the site. One tap shows it, and later pictures from that site show by themselves on this device.
+- **A picture address that carries a lot of data asks every time**, even on a site you allowed, and is never remembered.
+- Pictures in the brain and the ones you send still show at once. Pictures from outside sites no longer tell that site which page you view them from.
+
 ## [1.179.0] - 2026-12-24
 ### Fixed
 - **A brain with more than 2,000 notes now shows its real numbers.** The graph used to read only the first 2,000 notes in folder order, losing the rest with their links, and the brain picker said "2000+". NAOTA now reads them all (up to 50,000) and the picker shows the real count.

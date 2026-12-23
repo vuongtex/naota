@@ -2730,6 +2730,8 @@
   "crender.img_gone": "The picture did not open",
   "crender.img_gone_ten": "The picture did not open: {ten}",
   "crender.img_gone_hint": "Maybe someone deleted the file. Or this chat lives in another brain, not the one you have open now.",
+  "crender.img_outside": "Tap to show the picture from {host}",
+  "crender.img_outside_data": "Tap to show the picture from {host} (the address carries a lot of data, asks every time)",
   "crender.fm_title": "File details",
   "crender.wl_miss": "This note was not found in the brain",
   "crender.wl_err": "This note didn't open. Please try once more",
