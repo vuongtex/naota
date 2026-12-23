@@ -27,7 +27,7 @@ import bot_rules
 import bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
 # Channels and transports.
-import channel_accounts, channels, chat_files  # noqa: E401
+import channel_accounts, channel_context, channels, chat_files  # noqa: E401
 
 # The bot's own records, logs and judge.
 import chatbot_doc_tools, chatbot_grounding, chatbot_log, chatbot_reply_policy  # noqa: E401
@@ -3670,7 +3670,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             _ad_context=ad_context(cfg, meta),
         )
         prompt_text = text
-        speaker = str(meta.get('user_name') or '').strip()
+        speaker = channel_context.outside_name(meta.get('user_name'))
         if channel == 'zalo_personal' and meta.get('chat_type') == 'group' and speaker:
             # One shared engine thread per Zalo group, so say who is talking.
             prompt_text = f'[{speaker}] {text}'
@@ -4233,7 +4233,7 @@ async def manual_answer(
             prompt_text = _FOLLOW_UP_NOTE
         elif channel == 'zalo_personal' and meta['chat_type'] == 'group' and meta['user_name']:
             # One shared thread per group: say who talks.
-            prompt_text = f"[{meta['user_name']}] {query}"
+            prompt_text = f"[{channel_context.outside_name(meta['user_name'])}] {query}"
         else:
             prompt_text = query
         has_media = meta.get('co_anh') or meta.get('video_url') or meta.get('audio_urls')
