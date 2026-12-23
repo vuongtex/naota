@@ -78,7 +78,10 @@ def session_key(session: str) -> str:
     Only letters, digits, `-` and `_` survive (64 at most), so a dot, and with it `..`, never gets
     into the key or into a log line. The prefix keeps CLI keys apart from the Telegram keys sharing
     the same `_TG_SESS` map and shows where a session came from."""
-    kept = ''.join(ch for ch in str(session or '').strip() if ch.isalnum() or ch in '-_')
+    name = str(session or '').strip()
+    # The answer names the session `cli:<name>`; a script that sends that back means the same one.
+    name = name.removeprefix('cli:')
+    kept = ''.join(ch for ch in name if ch.isalnum() or ch in '-_')
     return 'cli:' + (kept[:64] or 'default')
 
 
