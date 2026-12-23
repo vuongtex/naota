@@ -170,10 +170,16 @@ def _server_module_names() -> set:
     """Module names a pack id may not take.
 
     `server/` sits on `sys.path` and `__init__.py` counts as a plugin entry file, so a pack named
-    like a server module (say `config`) could shadow it on a later import."""
+    like a server module (say `config`) could shadow it on a later import.
+
+    Read from the folder of the code, not from STATE_DIR: on Docker the data sits on a volume with
+    no module in it, and the rule then refused nothing."""
+    code_dir = Path(__file__).resolve().parent
+    names = set()
     with suppress(OSError):
-        return {script.stem for script in STATE_DIR.glob('*.py')}
-    return set()
+        names.update(script.stem for script in code_dir.glob('*.py'))
+        names.update(package.parent.name for package in code_dir.glob('*/__init__.py'))
+    return names
 
 
 def _ngon_ngu(v, mac_dinh=''):

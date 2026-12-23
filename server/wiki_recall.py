@@ -103,26 +103,20 @@ def page_key(rel_or_name: str) -> str:
     return unicodedata.normalize('NFC', tail.strip().lower())
 
 
-def _first_dir_matching(root: Path, names: list, pattern) -> Optional[Path]:
-    for entry in names:
-        if pattern.match(entry.strip()) and (root / entry).is_dir():
-            return root / entry
-    return None
-
-
 def layer_dirs(root: Path) -> list:
     """(kind, folder) pairs for the wiki and sources folders, however they are spelled ("wiki", "07 - Wiki",
-    "Sources"). Nothing is created: a search must not change the brain."""
+    "Sources"); a brain holding two spellings has both searched. Nothing is created: a search must not change
+    the brain."""
     try:
         listing = sorted(os.listdir(root))
     except OSError:
         return []
-    pairs = []
-    for kind, pattern in _LAYERS:
-        folder = _first_dir_matching(root, listing, pattern)
-        if folder is not None:
-            pairs.append((kind, folder))
-    return pairs
+    return [
+        (kind, root / entry)
+        for kind, pattern in _LAYERS
+        for entry in listing
+        if pattern.match(entry.strip()) and (root / entry).is_dir()
+    ]
 
 
 def _indexable(kind: str, filename: str) -> bool:

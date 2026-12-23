@@ -180,7 +180,7 @@ async def scenario():
     # Part 4: gaps are not swallowed.
     reply = await queue({'op': 'add', 'title': 'việc mồ côi'})
     check('CANARY: a missing recipient is a WARNING, not swallowed', 'CẢNH BÁO' in reply)
-    check('the warning spells out the consequence', 'mất hút' in reply)
+    check('the warning spells out the consequence', 'Naota Core' in reply)
 
     reply = await queue({'op': 'add'})
     check('a missing title is refused', 'ERROR' in reply)

@@ -22,7 +22,8 @@ How the server is stopped and started depends on the platform (`service_mode`):
 
 Standard library only, so the updater still runs when the new release broke a dependency."""
 
-import argparse, datetime, os, re, signal, subprocess, sys, time, urllib.request  # noqa: E401
+import argparse, datetime, os, re, shutil, signal, subprocess, sys, time, urllib.request  # noqa: E401
+import traceback
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
 
@@ -84,18 +85,44 @@ def log(msg):
     """Print one timestamped line and append it to update.log (a log that cannot be written is
     skipped: the update itself matters more)."""
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
-    print(line, flush=True)
+    # The console may be closed, full, or unable to print Vietnamese; none of that may stop an update
+    # that has already stopped the server.
+    with suppress(Exception):
+        print(line, flush=True)
     with suppress(Exception):
         with open(us.STATE_DIR / 'update.log', 'a', encoding='utf-8') as sink:
             sink.write(line + '\n')
 
 
 def run(cmd):
-    """Run one command in the checkout, logged; a failure logs its exit code and first 500 chars."""
+    """Run one command in the checkout, logged; a failure logs its exit code and first 500 chars.
+
+    It never raises: a program that cannot be run at all is a failed step (rc 127), and output is
+    read as UTF-8 (git's own encoding) with odd bytes replaced. An exception here used to end the
+    updater while the server was stopped. A download that stalls for two minutes fails too, and git
+    never waits for a password nobody can type."""
     log('$ ' + ' '.join(cmd))
-    finished = subprocess.run(
-        cmd, cwd=str(ROOT), capture_output=True, text=True, creationflags=_NO_WINDOW
-    )
+    environment = {
+        'GIT_TERMINAL_PROMPT': '0',
+        'GCM_INTERACTIVE': 'never',
+        'GIT_HTTP_LOW_SPEED_LIMIT': '100',
+        'GIT_HTTP_LOW_SPEED_TIME': '120',
+        **os.environ,
+    }
+    try:
+        finished = subprocess.run(
+            cmd,
+            cwd=str(ROOT),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            env=environment,
+            creationflags=_NO_WINDOW,
+        )
+    except OSError as exc:
+        finished = subprocess.CompletedProcess(cmd, 127, '', f'{type(exc).__name__}: {exc}')
     if finished.returncode:
         output = (finished.stderr or finished.stdout or '').strip()
         log(f'  (rc={finished.returncode}) {output[:500]}')
@@ -583,6 +610,119 @@ def _safe_after_failed_merge(start_head):
     return _head_hien_tai() == start_head and _tree_is_clean()
 
 
+# ----- getting back to the old release from a broken git state -----
+# The merge only ever starts on a clean tree, so whatever is in the way afterwards was written by
+# the merge (or by another program meanwhile, which is copied first). A git that was killed leaves
+# its lock file behind, and every later git command then refuses.
+
+KEPT_CHANGES_REF_PREFIX = 'refs/naota/giu-lai-'
+LOCK_WAIT_S = 10
+
+
+def _git_file(name):
+    """The path of a file inside this checkout's git folder, None when git cannot tell."""
+    found = run(['git', 'rev-parse', '--git-path', name])
+    path = (found.stdout or '').strip()
+    return ROOT / path if found.returncode == 0 and path else None
+
+
+def clear_stale_git_locks():
+    """Move a leftover lock out of the way; True when there was one.
+
+    Our own git commands have all ended by now. A lock another program holds goes away by itself
+    within seconds, so only one still there after LOCK_WAIT_S is treated as left by a dead git."""
+    found = False
+    for name in ('index.lock', 'HEAD.lock'):
+        lock = _git_file(name)
+        if lock is None or not lock.exists():
+            continue
+        found = True
+        if _poll(lambda path=lock: not path.exists(), LOCK_WAIT_S, 1) or not lock.exists():
+            continue
+        with suppress(OSError):
+            lock.unlink()
+            log(f'Removed {lock}, left behind by a git that was killed.')
+    return found
+
+
+def _keep_loose_changes():
+    """Keep a copy of every tracked change now in the tree under refs/naota/, before a reset."""
+    made = run(['git', 'stash', 'create', 'naota-giu-lai'])
+    copy = (made.stdout or '').strip()
+    if made.returncode == 0 and re.fullmatch(r'[0-9a-f]{40,64}', copy):
+        ref = KEPT_CHANGES_REF_PREFIX + time.strftime('%Y%m%d-%H%M%S')
+        if run(['git', 'update-ref', ref, copy]).returncode == 0:
+            log(f'Kept a copy of the changes in the tree at {ref}.')
+
+
+def reset_to(commit):
+    """git reset --hard, tried again after a leftover lock or a file held for a moment."""
+    result = run(['git', 'reset', '--hard', commit])
+    if result.returncode != 0:
+        if not clear_stale_git_locks():
+            time.sleep(3)  # a virus scanner or the stopping server may still hold a file
+        result = run(['git', 'reset', '--hard', commit])
+    return result
+
+
+def _paths_added_by(oid):
+    """What `oid` adds to HEAD, as {path: whether something was already on disk there}."""
+    added = _git_lines(
+        ['git', 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', 'HEAD', oid]
+    )
+    return {rel: os.path.lexists(ROOT / rel) for rel in added or []}
+
+
+def _kept_files_folder():
+    return us.STATE_DIR / 'update-kept' / time.strftime('%Y%m%d-%H%M%S')
+
+
+def _keep_ignored_files(added, oid):
+    """Copy aside files of this machine that the merge is about to replace.
+
+    git merge refuses to touch an untracked file but silently replaces an IGNORED one. A copy that
+    already equals the release's file needs no keeping."""
+    folder = _kept_files_folder()
+    for rel, was_there in added.items():
+        source = ROOT / rel
+        if not was_there or not source.is_file() or _same_blob(rel, oid):
+            continue
+        with suppress(OSError):
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, folder / rel)
+            log(f'Kept your own copy of {rel} in {folder}.')
+
+
+def _clear_half_merge(added, oid):
+    """After going back to the old commit: remove the new files a killed merge had already written,
+    or git would refuse every later update because of them. Only paths where nothing was before."""
+    tracked = set(_git_lines(['git', 'ls-files', '-z']) or [])
+    folder = _kept_files_folder()
+    for rel, was_there in added.items():
+        leftover = ROOT / rel
+        if was_there or rel in tracked or not leftover.is_file():
+            continue
+        with suppress(OSError):
+            if _same_blob(rel, oid):
+                leftover.unlink()
+            else:
+                (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(leftover), str(folder / rel))
+                log(f'Moved the half-written {rel} to {folder}.')
+
+
+def return_to_old_commit(start_head, added, oid):
+    """Bring the checkout back to `start_head` after a merge went wrong; True when it worked."""
+    log(f'Đưa mã nguồn về lại bản cũ {start_head[:12]}…')
+    clear_stale_git_locks()
+    _keep_loose_changes()
+    result = reset_to(start_head)
+    if result.returncode != 0 or _head_hien_tai() != start_head:
+        return False
+    _clear_half_merge(added, oid)
+    return True
+
+
 # ----- a release branch that starts over from a new root commit -----
 # The public history may one day be replaced by a single fresh root commit. `git merge` then
 # refuses ("unrelated histories") and the Update button would be stuck for good. The functions
@@ -764,7 +904,8 @@ def merge_release():
     """Fetch and merge the release, keeping local commits.
 
     Returns (git result, whether the work tree is safe). A failed merge is aborted before the caller
-    puts its stash back; if the abort itself fails, the backup is left untouched for a manual fix.
+    puts its stash back; if the abort itself fails, or the merged tree is not as expected, the
+    checkout goes back to the commit it started from. "Not safe" means even that failed.
     A release whose history starts over (no common commit) goes through switch_to_new_history."""
     remote, branch = release_source()
     start_head = _head_hien_tai()
@@ -785,28 +926,38 @@ def merge_release():
             'Cây git chưa sạch sau khi cất sửa đổi; dừng cập nhật để giữ dữ liệu.',
             'The git tree is not clean after stashing changes; update stopped to keep your data.',
         )
-        return _refused(['git', 'merge'], problem, False)
+        # Nothing was merged: the tree is still the old release plus what was written just now.
+        _keep_loose_changes()
+        return _refused(['git', 'merge'], problem, True)
     known = known_release_commits()
     fetched = run(['git', 'fetch', remote, branch])
     if fetched.returncode != 0:
         # Nothing was merged, so the tree is as it was.
         return fetched, True
     new_oid = _commit_of('FETCH_HEAD')
+    added = _paths_added_by(new_oid) if new_oid else {}
+    unrelated = bool(new_oid) and histories_unrelated(new_oid)
+    if not unrelated:
+        # switch_to_new_history refuses on its own when a file of the owner's is in the way.
+        _keep_ignored_files(added, new_oid)
     merged = run(['git', 'merge', '--no-edit', 'FETCH_HEAD'])
     if merged.returncode != 0:
         safe = _safe_after_failed_merge(start_head)
-        if safe and new_oid and histories_unrelated(new_oid):
+        if safe and unrelated:
             switched, safe = switch_to_new_history(start_head, new_oid, known)
             if switched.returncode == 0:
                 remember_release(new_oid)
+            else:
+                safe = safe or return_to_old_commit(start_head, added, new_oid)
             return switched, safe
-        return merged, safe
+        return merged, safe or return_to_old_commit(start_head, added, new_oid)
     if not _tree_is_clean():
         problem = _say(
             'Đã hợp nhất nhưng cây git còn sửa đổi ngoài dự kiến; dừng cập nhật.',
             'Merged, but the git tree has unexpected changes; update stopped.',
         )
-        return subprocess.CompletedProcess(merged.args, 1, merged.stdout, problem), False
+        safe = return_to_old_commit(start_head, added, new_oid)
+        return subprocess.CompletedProcess(merged.args, 1, '', problem), safe
     remember_release(new_oid)
     return merged, True
 
@@ -1245,17 +1396,17 @@ def _stash_refused(a, mode, stash_error, runtime_saved):
 def _unsafe_tree_note(stash_oid):
     if not stash_oid:
         return _say(
-            'Không xác nhận được cây Git an toàn. '
-            'Kiểm tra git status và update.log trước khi khởi động lại.',
-            'Could not confirm the Git tree is safe. '
-            'Check git status and update.log before restarting.',
+            'Cập nhật dừng giữa chừng và không đưa được mã nguồn về hẳn bản cũ. '
+            'Kiểm tra git status và update.log.',
+            'The update stopped half way and the code could not be fully returned to the old '
+            'version. Check git status and update.log.',
         )
     short = stash_oid[:12]
     return _say(
-        'Không xác nhận được cây Git an toàn. Kiểm tra git status và update.log trước khi '
-        f'khởi động lại; bản sao sửa đổi {short} vẫn trong git stash.',
-        'Could not confirm the Git tree is safe. Check git status and update.log before '
-        f'restarting; the copy of your changes {short} is still in git stash.',
+        'Cập nhật dừng giữa chừng và không đưa được mã nguồn về hẳn bản cũ. Kiểm tra git status '
+        f'và update.log; bản sao sửa đổi {short} vẫn trong git stash.',
+        'The update stopped half way and the code could not be fully returned to the old version. '
+        f'Check git status and update.log; the copy of your changes {short} is still in git stash.',
     )
 
 
@@ -1286,11 +1437,15 @@ def _merge_failed(a, mode, pull, tree_safe, stash_oid, runtime_saved):
     if not tree_safe:
         unsafe = _unsafe_tree_note(stash_oid)
         put_back_runtime_state(runtime_saved)
+        # A Naota that may run beats one that is surely off, and nothing is written to git by this.
+        start_server(mode, a.port)
+        if not poll_health(a.port, 60):
+            unsafe += _say(' Server cũ chưa lên lại.', ' The old server has not come back up.')
         _fail('pull_failed', unsafe)
         return 1
     backup_note = _restore_after_failed_merge(stash_oid)
     put_back_runtime_state(runtime_saved)
-    # The merge was aborted or the fetch failed: make sure the old server really is back.
+    # The merge was undone or the fetch failed: make sure the old server really is back.
     start_server(mode, a.port)
     old_is_up = poll_health(a.port, 60)
     down_note = ''
@@ -1368,7 +1523,7 @@ def _roll_back(a, mode, cause, backup, runtime_saved, new_pip):
     # Worse, nobody could tell whether the code was the OLD release or still the broken NEW one,
     # and those two cases need completely different fixes.
     problems = []
-    reset = run(['git', 'reset', '--hard', a.old_sha])
+    reset = reset_to(a.old_sha)
     now_at = _head_hien_tai()
     back_on_old = reset.returncode == 0 and now_at.startswith(a.old_sha[:7])
     if not back_on_old:
@@ -1477,6 +1632,23 @@ def _version_unchanged(current, target, pull, backup):
 
 
 def _update(a, mode):
+    progress = _Progress()
+    try:
+        return _run_update(a, mode, progress)
+    except Exception as exc:
+        if not progress.server_stopped:
+            raise
+        if progress.new_is_up:
+            # Only the bookkeeping after a healthy start failed, a full disk for one. Going back now
+            # would take a working release away from the owner.
+            log(f'Bản mới đã chạy, chỉ bước ghi sổ cuối lỗi: {type(exc).__name__}: {exc}')
+            with suppress(Exception):
+                us.write_state({'phase': 'done', 'result': 'success', 'finished_at': _timestamp()})
+            return 0
+        return _recover_from_crash(a, mode, exc, progress)
+
+
+def _run_update(a, mode, progress):
     wanted = a.target or None
     us.write_state(
         {
@@ -1493,17 +1665,22 @@ def _update(a, mode):
         }
     )
     log(f'Chế độ restart: {mode}')
+    if not a.old_sha:
+        a.old_sha = _head_hien_tai()  # without it a failed update has nothing to go back to
     log('Dừng server cũ…')
+    progress.server_stopped = True
     stop_server(mode, a.server_pid, a.port)
     time.sleep(2)
 
     us.write_state({'phase': 'pulling'})
-    kept_runtime = set_aside_runtime_state()
+    kept_runtime = progress.runtime = set_aside_runtime_state()
     backup_oid, refusal = stash_local_changes()
     if refusal:
         return _stash_refused(a, mode, refusal, kept_runtime)
+    progress.stash_oid = backup_oid
     if backup_oid:
         us.write_state({'stashed': True})
+    progress.merging = True
     pull, tree_safe = merge_release()
     if pull.returncode != 0:
         return _merge_failed(a, mode, pull, tree_safe, backup_oid, kept_runtime)
@@ -1527,6 +1704,7 @@ def _update(a, mode):
     log(f'health={healthy} current={running_version} → {verdict}')
     backup = (backup_oid, restored, backup_note)
     if verdict == 'success':
+        progress.new_is_up = True
         return _new_version_runs(running_version, backup)
     if verdict == 'version_mismatch':
         return _version_unchanged(running_version, wanted, pull, backup)
@@ -1537,6 +1715,63 @@ def _update(a, mode):
     log('Bản mới KHÔNG lên được → tự lùi về bản cũ…')
     us.write_state({'phase': 'rolling_back', 'cause': cause or None})
     return _roll_back(a, mode, cause, backup, kept_runtime, new_pip)
+
+
+class _Progress:
+    """How far the running update got, for the recovery after a crash of the updater itself."""
+
+    def __init__(self):
+        self.server_stopped = False
+        self.runtime = {}
+        self.stash_oid = ''
+        self.merging = False
+        self.new_is_up = False
+
+
+def _recover_from_crash(a, mode, exc, progress):
+    """The updater hit an error nobody planned for. Go back to the old release and start it; every
+    step is tried even when the one before it failed, and the screen always gets an answer."""
+    log('Updater gặp lỗi ngoài dự kiến:\n' + ''.join(
+        traceback.format_exception(type(exc), exc, exc.__traceback__)
+    ))
+    cause = f'{type(exc).__name__}: {exc}'[:300]
+    notes = ''
+    if progress.merging and a.old_sha:
+        with suppress(Exception):
+            clear_stale_git_locks()
+            _keep_loose_changes()
+            back = reset_to(a.old_sha).returncode == 0
+            if not back:
+                notes = ' ' + _unsafe_tree_note(progress.stash_oid)
+            elif progress.stash_oid:
+                notes = _restore_after_failed_merge(progress.stash_oid)
+        with suppress(Exception):
+            pip_install()
+    elif progress.stash_oid:
+        with suppress(Exception):
+            notes = _restore_after_failed_merge(progress.stash_oid)
+    with suppress(Exception):
+        put_back_runtime_state(progress.runtime)
+    old_is_up = False
+    with suppress(Exception):
+        stop_server(mode, 0, a.port)  # the new release may be half up on the same port
+        time.sleep(2)
+    with suppress(Exception):
+        start_server(mode, a.port)
+        old_is_up = poll_health(a.port, 90)
+    if old_is_up:
+        outcome = _say(
+            f'Cập nhật gặp lỗi ({cause}), Naota đã chạy lại bản cũ.',
+            f'The update hit an error ({cause}); Naota is running the old version again.',
+        )
+    else:
+        outcome = _say(
+            f'Cập nhật gặp lỗi ({cause}) và bản cũ chưa lên lại. Mở Naota bằng tay để chạy tiếp.',
+            f'The update hit an error ({cause}) and the old version is not back up. '
+            'Start Naota by hand to continue.',
+        )
+    _fail('rolled_back' if old_is_up else 'rollback_failed', outcome + notes)
+    return 1
 
 
 def _print_plan(a):

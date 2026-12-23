@@ -4,6 +4,35 @@
 
 NAOTA release history. Newest first.
 
+## [1.176.0] - 2026-12-23
+### Fixed
+- **Reminders, your own tasks, loops and alerts no longer disappear because of one damaged file.** The damaged file is put aside and NAOTA does not write over it. For the connection list and share links, the bell tells you.
+- **Telegram bots also answer messages customers sent while the machine was off**, if they are less than an hour old. Older ones wait in the Inbox.
+- **Deleting a connection leaves the sign-in of a similarly named one alone.**
+- **In a staff group, only a reply to the bot's own question is passed on to the customer.** Chatter is no longer sent by mistake. Staff press Reply on that message, or type the # code in it.
+- **What staff answer now gets the same price check** as every other answer. An unfamiliar price becomes a draft for you.
+- **A customer who writes again in a chat you took over shows under Needs you.** That number may therefore go up.
+- **A loop that fails three times in a row stops and tells you**, instead of running again and again.
+- **GitHub backup no longer loses a note edited on two machines.** The other machine's copy is kept in a file with conflict-remote in its name. When a backup fails, NAOTA says why.
+- **An update that breaks halfway always ends with the old version running.**
+- **Self-learning keeps the messages of a round that failed** and reads them next time.
+- **A skill, workflow or folder with a name already taken is refused first**, not written over the old one.
+- **Words you are typing are kept** when the network drops, when you open another chat or change page.
+- **Claude connected with an API key no longer cuts long answers.** A longer answer costs a little more for that turn.
+- And many smaller faults in the Office, Store, Kanban, note graph, Telegram and the naota command.
+
+### Improved
+- **Search chats without typing accents.** Vietnamese words are found when typed as plain letters. Several words find the chats that hold all of them. On machines with a very large number of chats this stays off, so that starting is not slow.
+- **Renaming a chat no longer moves it to the top of the list.**
+- **A team set to ask for approval asks only before really doing something**; looking up figures just runs.
+
+### Security
+- **Erasing a customer also clears every place that copied their words**: staff questions, bot history, the daily log, alerts. Other customers' photos and words stay.
+- **An API key can do only what you allowed.** A key made with a mistyped scope is refused. Old keys work as before.
+- **Turning a plugin on needs your own sign-in**, like installing one.
+- **A provider's key no longer shows in error messages** on the Models page.
+- **Sign-in and download commands run apart and cannot see NAOTA's keys.**
+
 ## [1.175.0] - 2026-12-23
 ### Fixed
 - **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.

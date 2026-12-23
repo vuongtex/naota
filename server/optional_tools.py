@@ -39,7 +39,7 @@ import asyncio, contextlib, os, platform, shutil, sys, time  # noqa: E401
 from pathlib import Path
 
 
-import winproc, localefmt  # noqa: E401
+import child_env, winproc, localefmt  # noqa: E401
 from config import STATE_DIR
 
 # Where browsers are downloaded. Playwright reads this variable both when installing and when
@@ -475,7 +475,7 @@ def _lenh_cai(tool: str) -> tuple[list, str, dict, float, str]:
     if tool == 'local_ear':
         return _ear().install_command()
     os.makedirs(BROWSERS_DIR, exist_ok=True)
-    env = {**os.environ, ENV_BROWSERS_PATH: str(BROWSERS_DIR)}
+    env = {**child_env.for_mcp(), ENV_BROWSERS_PATH: str(BROWSERS_DIR)}
     # `--only-shell` fetches only the headless shell: much smaller than the full build and enough
     # for the Playwright MCP to run hidden on a server. It once switched to the full build so the
     # ChatGPT Web model could get past Cloudflare; that model is gone, so back to the light one.

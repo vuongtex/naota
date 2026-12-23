@@ -365,6 +365,10 @@ async def push(
     _busy.add(cid)
     at = now if now is not None else time.time()
     try:
+        # Kept before the order leaves: if the server stops now, the panel says the POS may already have it.
+        conversations.set_order_draft(
+            cid, dict(draft, pos_try={'tool': t['fn'], 'result': 'unsure', 'at': at, 'detail': ''})
+        )
         try:
             res = await call(t['fn'], args)
             text = res if isinstance(res, str) else json.dumps(res, ensure_ascii=False, default=str)

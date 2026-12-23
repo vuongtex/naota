@@ -118,12 +118,15 @@ def _safe_id(account_id: str) -> str:
 
 
 def home(provider: str, account_id: str, create: bool = True) -> Path | None:
-    """An extra account's config folder; None for account 1, which keeps the CLI's own default."""
+    """An extra account's config folder; None for account 1, which keeps the CLI's own default.
+
+    A folder that cannot be made is returned all the same: the CLI then reports its own error.
+    None would point the run, or a sign-in, at account 1 instead."""
     is_extra = supported(provider) and account_id and account_id != MAIN
     name = _safe_id(account_id) if is_extra else ''
     folder = root() / name / _kind(provider) if name else None
     if folder is not None and create and not _make_private_folder(folder):
-        folder = None
+        print(f'[plan accounts] cannot open the folder of {provider} {name}', file=sys.stderr)
     return folder
 
 

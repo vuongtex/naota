@@ -138,6 +138,15 @@
 		jumpTo(parseInt(hit.getAttribute('data-cm'), 10));
 	}
 
+	// Escape closes the list and leaves the keyboard on the strip. Closing comes last: moving the
+	// focus there counts as arriving, which opens the list.
+	function onHostKey(e) {
+		if (e.key !== 'Escape' || !rail || !panel || panel.hidden) return;
+		e.stopPropagation();
+		rail.focus();
+		closePanel(true);
+	}
+
 	function ensureHost() {
 		if (host) return host;
 		host = document.createElement('div');
@@ -160,6 +169,7 @@
 		host.addEventListener('focusout', function (e) {
 			if (!host.contains(e.relatedTarget)) closePanel();
 		});
+		host.addEventListener('keydown', onHostKey);
 		host.addEventListener('click', onHostClick);
 		return host;
 	}
@@ -311,7 +321,8 @@
 
 	function buildDesktop() {
 		host.innerHTML =
-			'<div class="dau-ray" role="navigation" aria-label="' +
+			// One Tab stop for the whole strip; arriving opens the list, whose rows come next.
+			'<div class="dau-ray" role="navigation" tabindex="0" aria-label="' +
 			escapeHtml(window.t('cmark.ray_aria')) +
 			'"></div>';
 		rail = host.querySelector('.dau-ray');

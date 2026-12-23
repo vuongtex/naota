@@ -38,7 +38,7 @@ In the **Allow self-learning** box, click the status button. It switches between
 
 The first time you switch it on, the button shows "Setting up git..." for a moment: Naota turns the brain folder into a local git repository. This happens only once and **sends nothing over the network**. With git, every learning pass is a commit, so you can look at it and undo it with one button.
 
-Then the note under the button changes to say what happened, for example "The brain was git-inited → auto-write is safe and undoable." If the machine has no git, the line starts with "⚠ git failed (git missing?)". It also says "auto will drop to dry-run", but that wording is out of date: in the current version self-learning **still writes files as usual without git**; it only loses one-click undo and the backup option. See "If the machine has no git" below.
+Then the note under the button changes to say what happened, for example "The brain was git-inited → auto-write is safe and undoable." If the machine has no git, the line starts with "⚠ git failed (git missing?)". Self-learning then **still writes files as usual**; it only loses one-click undo and the backup option. See "If the machine has no git" below.
 
 Click the button again to switch it off. Switching off is saved at once, without Save these settings.
 

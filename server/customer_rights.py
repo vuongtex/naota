@@ -6,7 +6,10 @@ Two jobs:
     with the person, their messages in groups and comment threads, the customer row (name, phone,
     email, the profile note the background model wrote, the avatar guess), the files they sent and the
     files the owner sent them, their avatar pictures, the bot's log lines and memory of that chat, any
-    advertising message waiting for them, and the "already told this is an AI" record. One line goes to
+    advertising message waiting for them, the "already told this is an AI" record, the questions sent
+    to the staff about them, what the group judge kept of their words, and the owner's private talks
+    with the agent about them, and the copies of the chat in History, the daily log, the bell and the
+    learned replies (`customer_traces`). One line goes to
     `STATE_DIR/privacy_erasures.jsonl` with the time and counts only, no name or number, so the owner
     can show the request was carried out.
   * `sweep_old(days)`: "Delete old conversations after N days", OFF unless the owner picks 30, 90,
@@ -188,6 +191,100 @@ def _forget_side_stores(chat: dict) -> None:
     promo_gate.forget_chat(int(chat['id']))
 
 
+def _step(label: str, work: Callable[[], Any], fallback: Any = None) -> Any:
+    """Run one clean-up step. A store that cannot be read must not keep the others from being cleared."""
+    try:
+        return work()
+    except Exception as exc:  # noqa: BLE001
+        print(f'[customer rights] {label}: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return fallback
+
+
+def _forget_person(plan: dict) -> None:
+    """The stores that keep this customer's words beside the inbox: questions sent to the staff, the
+    group judge, and the owner's private talks with the agent about them."""
+    import chatbot_reply_policy_store
+    import conversations
+    import inbox_agent_chat
+    import staff_requests
+
+    account_key, person = str(plan['account_key'] or ''), str(plan['external_user_id'] or '')
+    own_chats = [str(chat['external_chat_id']) for chat in plan['deleted_chats']]
+
+    def staff():
+        raw_account = account_key.partition(':')[2]
+        for asked in staff_requests.forget_customer(raw_account, own_chats, person):
+            conversations.remove_own_messages(account_key, asked['staff_chat_id'], f'#{asked["code"]} ')
+
+    _step('staff questions', staff)
+    _step(
+        'group judge',
+        lambda: chatbot_reply_policy_store.forget_person(
+            own_chats,
+            conversations.group_chat_ids(account_key),
+            person,
+            [message['text'] for message in plan['messages']],
+        ),
+    )
+    for chat in plan['deleted_chats']:
+        _step(
+            'talk with the agent',
+            lambda chat=chat: inbox_agent_chat.forget_discussion(chat['id'], chat.get('metadata')),
+        )
+
+
+def _forget_copies(plan: dict, brain_dirs: list) -> None:
+    """Copies of the chat outside the inbox (`customer_traces`): the bot's History, the brain's daily
+    log, bell notes, learned replies, voice words; and what the bot remembers of a shared group."""
+    import chatbot_runtime
+    import chatbot_store
+    import conversations
+    import customer_traces
+    import inbox_agent_chat
+
+    words = customer_traces.Words(plan['messages'])
+    raw_account = str(plan['account_key'] or '').partition(':')[2]
+    of_chats = {str(chat.get('bot_id') or '') for chat in plan['deleted_chats']}
+    bots = [
+        bot
+        for bot in _step('bots', chatbot_store.list_bots, [])
+        if bot.get('id') in of_chats or raw_account in chatbot_store.account_ids_of(bot)
+    ]
+    own_chats = [str(chat['external_chat_id']) for chat in plan['deleted_chats']]
+    undo = chatbot_runtime._deps.get('session_undo')
+    if undo:
+        # A group's own history stays, but the bot reads it again from the inbox, without this person.
+        for chat_id in plan['trimmed_chats']:
+            shared = conversations.chi_tiet(int(chat_id)) or {}
+            for bot in bots:
+                key = f'bot:{bot["id"]}:{shared.get("external_chat_id")}'
+                _step('group memory', lambda key=key: undo(key, 0))
+    talk = inbox_agent_chat._DEPS
+    if talk is not None:
+        _step(
+            'history',
+            lambda: customer_traces.forget_history(
+                talk.sessions(),
+                bots,
+                own_chats,
+                words,
+                lambda sid: _step('drop session', lambda: talk.drop_session(sid)),
+            ),
+        )
+    _step('daily log', lambda: customer_traces.forget_daily_log(brain_dirs, words))
+    _step('learned replies', lambda: customer_traces.forget_learned_replies(brain_dirs, words))
+    chat_ids = [chat['id'] for chat in plan['deleted_chats']]
+    _step('bell notes', lambda: customer_traces.forget_bell_notes(chat_ids))
+    _step('voice words', lambda: customer_traces.forget_voice_words(plan['messages']))
+
+
+def _spellings(path: str) -> set:
+    """One path as a message may write it. The whole path counts, not the file name: phones send
+    everybody's photo as image.jpg."""
+    text = str(path)
+    return {text, text.replace('\\', '/'), text.replace('/', '\\')}
+
+
 def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Optional[dict]:
     """Erase the customer of chat `conversation_id`. `brain_dirs_of(chat)` gives the brain folders
     tied to the chat (the media roots). Returns counts, or None when the chat does not exist."""
@@ -206,10 +303,17 @@ def erase(conversation_id: int, brain_dirs_of: Callable[[dict], list]) -> Option
     plan = conversations.erase_customer(int(conversation_id))
     if plan is None:
         return None
-    candidates = set(named_paths(plan['messages']))
+    # A file somebody else's message still names (a quoted photo) is theirs too and stays.
+    candidates = {
+        path
+        for path in named_paths(plan['messages'])
+        if not any(map(conversations.names_file, _spellings(path)))
+    }
     for gone_chat in plan['deleted_chats']:
         candidates.update(str(path) for path in _chat_folders(gone_chat, brain_dirs))
         _forget_side_stores(gone_chat)
+    _forget_person(plan)
+    _forget_copies(plan, brain_dirs)
     candidates.update(str(path) for path in _avatar_files(plan['customer_id'], brain_dirs))
     files = remove_files(candidates, roots)
     result = {

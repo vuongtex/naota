@@ -18,6 +18,8 @@ with GitHub. Standard library only.
 from __future__ import annotations
 
 import contextlib
+import filecmp
+import hashlib
 import itertools
 import json
 import os
@@ -745,17 +747,37 @@ def _count_skipped_media(report: dict, path: Path) -> None:
 
 
 def _mirror_copy_is_current(source: Path, target: Path) -> bool:
+    """Copies carry the source's date, so a different date means "look inside". Trusting "the mirror
+    is newer" missed a change of the same length that arrived with an older date (a file restored
+    from a zip) or was typed while a sync ran."""
     if not target.exists():
         return False
     have, want = target.stat(), source.stat()
-    return have.st_size == want.st_size and int(have.st_mtime) >= int(want.st_mtime)
+    if have.st_size != want.st_size:
+        return False
+    if have.st_mtime_ns == want.st_mtime_ns:
+        return True
+    same = filecmp.cmp(source, target, shallow=False)
+    if same:
+        with contextlib.suppress(OSError):  # same date next time, so no second read
+            os.utime(target, ns=(want.st_atime_ns, want.st_mtime_ns))
+    return same
 
 
 def _copy_into_mirror(src: Path, mirror: Path, sync_images: bool, report: dict) -> set:
-    """Copy new or changed backup files from src into the mirror; return the posix paths kept."""
+    """Copy new or changed backup files from src into the mirror; return the posix paths kept.
+
+    A folder that cannot be listed right now goes into report['unreadable']: what the mirror has
+    under it must not be taken for deleted."""
     kept = set()
     image_cap = anh_max_bytes()
-    for folder, subdirs, files in os.walk(src):
+
+    def unreadable(problem: OSError) -> None:
+        folder = os.path.relpath(problem.filename or src, src).replace('\\', '/')
+        report['unreadable'].append(folder)
+        print(f'[backup sync] cannot read {folder}: {problem}', file=sys.stderr)
+
+    for folder, subdirs, files in os.walk(src, onerror=unreadable):
         # node_modules alone can be tens of thousands of files: never walk into build output.
         subdirs[:] = [
             d for d in subdirs if d not in _NEVER_WALK and d.lower() not in BUILD_DIR_NAMES
@@ -804,8 +826,9 @@ def _refresh_mirror_copy(source: Path, target: Path, rel: str) -> None:
         print(f'[backup sync copy] {rel}: {exc}', file=sys.stderr)
 
 
-def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool) -> None:
-    """Delete mirror files (outside the mirror's own .git) that src no longer provides.
+def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool, unreadable=()) -> None:
+    """Delete mirror files (outside the mirror's own .git) that src no longer provides. Nothing
+    under an `unreadable` folder of src is deleted: its files were not seen, not removed.
 
     Images follow a stricter rule because sync_images is a per-machine setting and machines
     sharing a repo can disagree. A machine with it off treats images as out of scope and never
@@ -813,6 +836,9 @@ def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool) -> None
     deletes an image only when the file is really gone from disk; one that is merely missing
     from `kept` (over the cap, copy error) stays, so changing the cap is no mass delete.
     """
+    if '.' in unreadable:
+        return
+    unseen = tuple(folder + '/' for folder in unreadable)
     for folder, _subdirs, files in os.walk(mirror):
         if '.git' in Path(folder).parts:
             continue
@@ -821,7 +847,7 @@ def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool) -> None
             rel = str(stale.relative_to(mirror)).replace('\\', '/')
             out_of_scope = rel in kept or _raw_kept_out(rel) or _derived_skill_copy(rel, src)
             image = la_anh(file_name) and not la_file_chu(file_name)
-            if out_of_scope or (image and (not sync_images or (src / rel).exists())):
+            if out_of_scope or rel.startswith(unseen) or (image and (not sync_images or (src / rel).exists())):
                 continue
             with contextlib.suppress(Exception):
                 stale.unlink()
@@ -837,8 +863,9 @@ def _sync_mirror(src: str, mirror: str, sync_images: bool = False) -> dict:
     """
     src_path, mirror_path = Path(src), Path(mirror)
     report = {'media_bo_qua': 0, 'media_bytes': 0, 'image_rels': []}
+    report['unreadable'] = []
     kept = _copy_into_mirror(src_path, mirror_path, sync_images, report)
-    _prune_mirror(src_path, mirror_path, kept, sync_images)
+    _prune_mirror(src_path, mirror_path, kept, sync_images, report.pop('unreadable'))
     return report
 
 
@@ -859,7 +886,9 @@ def _sync_mirror(src: str, mirror: str, sync_images: bool = False) -> dict:
 #      more.
 # Invariant: never push before the result is applied locally. If applying fails the mirror is
 # rolled back to before the merge, so it never holds remote data this machine lacks, and the
-# next snapshot cannot mistake that data for something deleted here.
+# next snapshot cannot mistake that data for something deleted here. The same holds when Naota is
+# closed or git is killed in between: a marker file (_APPLYING) says so, and the next round rolls
+# back first.
 # ------------------------------------------------------------------------------------------
 _SYNC_GUARD = threading.Lock()  # one sync per process: the button and the scheduler never overlap
 
@@ -895,6 +924,16 @@ def _commit_time(root: str, ref: str, path: str) -> int:
     return 0
 
 
+def _untouched_template(content: bytes) -> bool:
+    """Is this exactly one of the files every new brain starts with, in any language?"""
+    with contextlib.suppress(Exception):
+        import brain_seed_i18n
+
+        text = content.decode('utf-8').replace('\r\n', '\n')
+        return any(text in versions.values() for versions in brain_seed_i18n.HAT_GIONG.values())
+    return False
+
+
 def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> dict | None:
     """Resolve one conflicted path in place and stage it. Returns the report entry, if any."""
     local = ours.stdout if ours.returncode == 0 else None
@@ -913,6 +952,13 @@ def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> dict | N
             'winner': 'remote' if local is None else 'local',
             'note': _say('một bên xoá - giữ bản sửa', 'deleted on one side - kept the edited copy'),
         }
+    templates = _untouched_template(local), _untouched_template(remote)
+    if any(templates) and not all(templates):
+        # A new machine wrote the shipped template moments ago: "newer" means nothing there, what
+        # the owner wrote wins and the empty template needs no copy.
+        target.write_bytes(remote if templates[0] else local)
+        _git(root, 'add', '--', path)
+        return None
     remote_newer = _commit_time(root, 'MERGE_HEAD', path) > _commit_time(root, 'HEAD', path)
     winner, loser = (remote, local) if remote_newer else (local, remote)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1040,9 +1086,54 @@ def _lock_brains_for(brains: Path, rels: list[str]) -> list:
     return held
 
 
-def _apply_one(source: Path, target: Path, sync_start: float) -> str:
-    """Copy or delete one path; returns 'applied', 'deleted' or '' when left alone. A local file
-    modified during the sync (mtime >= sync_start) wins this round; the next round merges it."""
+def _blob_ids(root: str, commit: str | None) -> dict | None:
+    """{path: git blob id} of a commit; {} for no commit, None when git could not list it."""
+    if not commit:
+        return {}
+    listing = _git_paths_z(root, 'ls-tree', '-r', '-z', commit, timeout=BULK_GIT_TIMEOUT)
+    entries = (line.split('\t', 1) for line in listing if '\t' in line)
+    return {path: head.split()[-1] for head, path in entries} or None
+
+
+def _is_blob(data: bytes, blob_id: str) -> bool:
+    maker = hashlib.sha256 if len(blob_id) == 64 else hashlib.sha1
+
+    def id_of(content: bytes) -> str:
+        return maker(b'blob %d\0' % len(content) + content).hexdigest()
+
+    # A .gitattributes of the owner's can make git store a CRLF file with LF.
+    return id_of(data) == blob_id or id_of(data.replace(b'\r\n', b'\n')) == blob_id
+
+
+def _changed_since_snapshot(target: Path, blob_id: str | None) -> bool:
+    """Does this local file hold anything the snapshot of this round does not have? Judged by the
+    content: a date can be old on a file that was changed a moment ago."""
+    return not (blob_id and _is_blob(target.read_bytes(), blob_id))
+
+
+def _keep_both(source: Path, target: Path) -> str:
+    """The file was edited here while the sync ran: leave it, put the incoming text beside it."""
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    beside = target.with_name(
+        f'{target.stem}.conflict-remote-{stamp}{target.suffix or ".md"}'
+    )
+    shutil.copyfile(source, beside)
+    return beside.name
+
+
+def _apply_one(source: Path, target: Path, sync_start: float, base: dict | None, rel: str) -> str:
+    """Copy or delete one path; returns 'applied', 'deleted', the name of a conflict copy, or ''
+    when left alone.
+
+    `base` holds the blob ids of this round's snapshot. A local file that differs from it was
+    edited while the sync ran: it stays, and the incoming text is kept next to it. Without `base`
+    only the date (mtime >= sync_start) tells."""
+    if base is not None and target.is_file():
+        if source.is_file() and filecmp.cmp(source, target, shallow=False):
+            return ''
+        if _changed_since_snapshot(target, base.get(rel)):
+            return _keep_both(source, target) if source.is_file() else ''
+        sync_start = float('inf')
     if source.is_file():
         if target.exists() and target.stat().st_mtime >= sync_start:
             return ''
@@ -1059,9 +1150,15 @@ def _apply_one(source: Path, target: Path, sync_start: float) -> str:
 
 
 def _apply_back(
-    mirror: str, brains_dir: str, changed: set, sync_start: float, sync_images: bool = False
+    mirror: str,
+    brains_dir: str,
+    changed: set,
+    sync_start: float,
+    sync_images: bool = False,
+    base: dict | None = None,
 ) -> dict:
-    """Apply the integrated paths from the mirror to brains_dir, atomically per file.
+    """Apply the integrated paths from the mirror to brains_dir, atomically per file. `base`: see
+    _apply_one.
 
     A machine with sync_images off does not receive images either (_backup_skip filters them):
     for it they are out of scope both ways. The size cap is not checked here: whatever another
@@ -1070,6 +1167,7 @@ def _apply_back(
     """
     mirror_path, brains = Path(mirror), Path(brains_dir)
     report = {'applied': 0, 'deleted': 0, 'failed': [], 'applied_sample': [], 'deleted_sample': []}
+    report['conflicts'] = []
     pending = [
         rel
         for rel in sorted(changed)
@@ -1080,38 +1178,93 @@ def _apply_back(
     held = _lock_brains_for(brains, pending)
     try:
         for rel in pending:
-            _apply_counted(mirror_path, brains, rel, sync_start, report)
+            _apply_counted(mirror_path, brains, rel, sync_start, report, base)
     finally:
         for lock in held:
             lock.release()
     return report
 
 
-def _apply_counted(mirror_path: Path, brains: Path, rel: str, sync_start: float, report: dict):
+def _apply_counted(
+    mirror_path: Path, brains: Path, rel: str, sync_start: float, report: dict, base: dict | None
+):
     """Apply one path and count the outcome in `report` (a failure is listed, not raised)."""
     try:
-        outcome = _apply_one(mirror_path / rel, brains / rel, sync_start)
+        outcome = _apply_one(mirror_path / rel, brains / rel, sync_start, base, rel)
     except Exception as exc:
         report['failed'].append(rel)
         print(f'[sync apply] {rel}: {type(exc).__name__}: {exc}', file=sys.stderr)
         outcome = ''
-    if outcome:
+    if outcome in ('applied', 'deleted'):
         report[outcome] += 1
         sample = report[outcome + '_sample']
         if len(sample) < 20:
             sample.append(rel)
+    elif outcome:
+        saved = str(Path(rel).with_name(outcome)).replace('\\', '/')
+        report['conflicts'].append({'path': rel, 'winner': 'local', 'saved': saved})
 
 
-def _rollback_mirror(root: str, pre_head: str | None) -> None:
+# Written inside the mirror's .git before the remote is merged in, removed once every file of the
+# merge is on this machine. It holds the commit to go back to ('' when there was none).
+_APPLYING = 'naota-applying'
+
+
+def _marker(root: str) -> Path:
+    return Path(root) / '.git' / _APPLYING
+
+
+def _rollback_mirror(root: str, pre_head: str | None) -> bool:
     """Put the mirror back where it was before the remote came in (applying failed): nothing is
-    pushed, the remote keeps its data, and the next round starts over."""
+    pushed, the remote keeps its data, and the next round starts over. True when it worked; when
+    not, the marker stays and the next round tries again before anything else."""
     with contextlib.suppress(Exception):
         if pre_head:
-            _git(root, 'reset', '--hard', pre_head)
-            return
-        branch = _out(_git(root, 'symbolic-ref', '--short', 'HEAD'))
-        if branch:
-            _git(root, 'update-ref', '-d', f'refs/heads/{branch}')
+            undone = _git(root, 'reset', '--hard', pre_head, timeout=BULK_GIT_TIMEOUT)
+        else:
+            branch = _out(_git(root, 'symbolic-ref', '--short', 'HEAD'))
+            _git(root, 'read-tree', '--empty')  # also ends a merge left half way
+            undone = _git(root, 'update-ref', '-d', f'refs/heads/{branch}')
+        if undone.returncode == 0:
+            _marker(root).unlink(missing_ok=True)
+            return True
+    return False
+
+
+# A git command of ours is killed after BULK_GIT_TIMEOUT or together with the app, and its lock
+# file then blocks every later one. Only this module uses the mirror, one sync at a time, so a
+# lock that has been there for a while belongs to nobody.
+_STALE_LOCK_S = 120
+
+
+def _clear_stale_locks(root: str) -> None:
+    git_dir = Path(root) / '.git'
+    for lock in [*git_dir.glob('*.lock'), *git_dir.glob('refs/heads/*.lock')]:
+        with contextlib.suppress(OSError):
+            if time.time() - lock.stat().st_mtime > _STALE_LOCK_S:
+                lock.unlink()
+
+
+def _undo_unfinished_round(root: str) -> str | None:
+    """If the previous round stopped between merging the remote and writing it to this machine, go
+    back to before the merge. Otherwise the snapshot below would record every file that had not
+    arrived yet as deleted here, and push that. Returns an error text, or None."""
+    _clear_stale_locks(root)
+    marker = _marker(root)
+    if marker.is_file():
+        pre_head = marker.read_text(encoding='utf-8').strip()
+        if _rollback_mirror(root, pre_head or None):
+            return None
+    elif _git(root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').returncode != 0:
+        return None
+    elif _git(root, 'reset', '--hard', 'HEAD', timeout=BULK_GIT_TIMEOUT).returncode == 0:
+        return None
+    return _say(
+        'Lần đồng bộ trước dừng giữa chừng và chưa dọn được. Naota sẽ tự thử lại, '
+        'các file vẫn còn nguyên.',
+        'The previous sync stopped half way and could not be tidied up yet. Naota will try again '
+        'by itself; your files are untouched.',
+    )
 
 
 def _brains_has_content(brains_dir: str) -> bool:
@@ -1131,6 +1284,18 @@ def _files_under(root: str):
             yield Path(folder) / file_name
 
 
+def _holds_backup_files(brain: Path) -> bool:
+    """Is there anything in this brain folder a backup would carry? A folder that cannot be read
+    counts as yes: nothing is known about it, so nothing is restored over it."""
+    problems: list = []
+    for folder, subdirs, files in os.walk(brain, onerror=problems.append):
+        subdirs[:] = [d for d in subdirs if d not in _NEVER_WALK]
+        base = Path(folder).relative_to(brain.parent)
+        if any(not _backup_skip(str(base / name)) for name in files):
+            return True
+    return bool(problems)
+
+
 def _restore_missing_brains(brains_dir: str, mirror_dir: str, protected_names) -> None:
     """Deleting does not win by default. A brain that is a direct child of the mirror (known
     from an earlier sync) but missing from brains_dir, with no valid tombstone, came back from
@@ -1138,7 +1303,8 @@ def _restore_missing_brains(brains_dir: str, mirror_dir: str, protected_names) -
 
     This must run before the snapshot in _sync_brains_locked, which treats everything missing
     as an intended delete, commits it and pushes it, after which nothing can bring the brain
-    back. Only a real tombstone (handled by _apply_tombstones later in the same round) makes a
+    back. A brain folder that is there but holds nothing at all is the same case (its drive or
+    cloud folder did not come up). Only a real tombstone (handled by _apply_tombstones later in the same round) makes a
     brain go for good, and protected default brains always come back regardless.
     """
     if not is_git_checkout(mirror_dir):
@@ -1151,10 +1317,11 @@ def _restore_missing_brains(brains_dir: str, mirror_dir: str, protected_names) -
         # A valid tombstone: _apply_tombstones deletes it, do not revive it.
         doomed = child.name in tombstoned and child.name not in protected
         local_copy = Path(brains_dir) / child.name
-        if doomed or local_copy.exists():
+        if doomed or (local_copy.exists() and _holds_backup_files(local_copy)):
             continue
         try:
-            shutil.copytree(str(child), str(local_copy))
+            if _holds_backup_files(child):
+                shutil.copytree(str(child), str(local_copy), dirs_exist_ok=True)
         except Exception as exc:
             print(f'[sync restore] {child.name}: {type(exc).__name__}: {exc}', file=sys.stderr)
 
@@ -1333,7 +1500,19 @@ def _prepare_mirror(mirror_dir: str) -> str | None:
     # Bytes travel verbatim between machines: with autocrlf, Windows git would flip LF and CRLF
     # on add and checkout and the same file would differ from the VPS copy forever.
     _git(mirror_dir, 'config', 'core.autocrlf', 'false')
-    return None
+    # An owner who signs their own commits would otherwise have every backup commit refused.
+    _git(mirror_dir, 'config', 'commit.gpgsign', 'false')
+    return _undo_unfinished_round(mirror_dir)
+
+
+class _SnapshotError(RuntimeError):
+    """git refused to record this machine's files; the message carries git's own words."""
+
+    def __init__(self, failed: subprocess.CompletedProcess):
+        said = (failed.stderr or failed.stdout or '?').strip()[:250]
+        super().__init__(
+            _say('Chưa lưu được bản sao trên máy này: ', 'Could not save the local copy: ') + said
+        )
 
 
 def _snapshot_into_mirror(
@@ -1342,7 +1521,9 @@ def _snapshot_into_mirror(
     snapshot = _sync_mirror(brains_dir, mirror_dir, sync_images)
     copied_images = snapshot.pop('image_rels', [])
     report.update(snapshot)
-    _git(mirror_dir, 'add', '-A', timeout=BULK_GIT_TIMEOUT)
+    staged = _git(mirror_dir, 'add', '-A', timeout=BULK_GIT_TIMEOUT)
+    if staged.returncode != 0:
+        raise _SnapshotError(staged)
     # Each brain's .gitignore (text-only allow list) is copied into the mirror and git honours
     # it per folder, so `add -A` skips the images just copied. Force-add only that list, never
     # -f on the whole tree, which would sweep in the raw logs too. Deleted images are recorded
@@ -1352,6 +1533,9 @@ def _snapshot_into_mirror(
     label = f'backup: {time.strftime("%Y-%m-%d %H:%M:%S")} ({_machine_label()})'
     commit = _git(mirror_dir, 'commit', '-m', label, timeout=BULK_GIT_TIMEOUT)
     report['committed'] = commit.returncode == 0
+    if commit.returncode != 0 and _git(mirror_dir, 'diff', '--cached', '--quiet').returncode != 0:
+        # There was something to save and it was not saved: never report that as a good backup.
+        raise _SnapshotError(commit)
 
 
 def _missing_locally(brains_dir: str, mirror_dir: str, sync_images: bool) -> set:
@@ -1408,7 +1592,10 @@ def _sync_brains_locked(
     has_content = _brains_has_content(brains_dir)
     report['restored'] = not has_content  # empty brains: only receive, never record deletions
     if has_content:
-        _snapshot_into_mirror(brains_dir, mirror_dir, sync_images, report)
+        try:
+            _snapshot_into_mirror(brains_dir, mirror_dir, sync_images, report)
+        except _SnapshotError as exc:
+            return {**report, 'error': str(exc)}
 
     head_probe = _git(mirror_dir, 'rev-parse', '-q', '--verify', 'HEAD')
     pre_head = _out(head_probe) if head_probe.returncode == 0 else None
@@ -1423,6 +1610,7 @@ def _sync_brains_locked(
             return {**report, 'error': _redact('fetch: ' + reason, token)}
         changed = set()
         if not branch_absent:
+            _marker(mirror_dir).write_text(pre_head or '', encoding='utf-8')
             merged = _integrate_remote(mirror_dir, pre_head)
             if merged.get('error'):
                 return {**report, 'error': _redact(merged['error'], token)}
@@ -1446,7 +1634,9 @@ def _sync_brains_locked(
             report['brains_deleted'] = (report['brains_deleted'] + tombs['deleted'])[:50]
         changed |= _missing_locally(brains_dir, mirror_dir, sync_images)
         if changed:
-            applied = _apply_back(mirror_dir, brains_dir, changed, sync_start, sync_images)
+            base = _blob_ids(mirror_dir, pre_head)
+            applied = _apply_back(mirror_dir, brains_dir, changed, sync_start, sync_images, base)
+            report['conflicts'].extend(applied['conflicts'])
             report['applied'] += applied['applied']
             report['deleted'] += applied['deleted']
             report['applied_sample'] = (report['applied_sample'] + applied['applied_sample'])[:20]
@@ -1464,6 +1654,7 @@ def _sync_brains_locked(
                         f'files (e.g. {failed[:2]}) - push postponed, it retries next time',
                     ),
                 }
+        _marker(mirror_dir).unlink(missing_ok=True)  # the merge is on this machine now
         head_now = _git(mirror_dir, 'rev-parse', '-q', '--verify', 'HEAD')
         if head_now.returncode != 0:
             report['ok'] = True  # both sides empty: nothing to sync
@@ -1582,8 +1773,23 @@ def move_to_trash(brain_dir: str, trash_dir: str, name: str) -> str | None:
     raise last_error
 
 
+_TRASH_STAMP = re.compile(r'__(\d{8}-\d{6})(?:-\d+)?$')
+
+
+def _trashed_at(entry: Path) -> float:
+    """When this entry was thrown away: the time in its name, or the folder's mtime when that is
+    later. The mtime alone is wrong: a move keeps it, so a brain untouched for a month looked
+    expired the moment it was deleted."""
+    changed = entry.stat().st_mtime
+    named = _TRASH_STAMP.search(entry.name)
+    if named:
+        with contextlib.suppress(ValueError, OverflowError):
+            changed = max(changed, time.mktime(time.strptime(named.group(1), '%Y%m%d-%H%M%S')))
+    return changed
+
+
 def gc_trash(trash_dir: str, days: int = 30) -> int:
-    """Delete trash entries whose folder mtime is older than <days>. Returns how many."""
+    """Delete trash entries thrown away more than <days> ago. Returns how many."""
     trash = Path(trash_dir)
     if not trash.is_dir():
         return 0
@@ -1591,7 +1797,7 @@ def gc_trash(trash_dir: str, days: int = 30) -> int:
     removed = 0
     for entry in trash.iterdir():
         with contextlib.suppress(Exception):
-            if entry.is_dir() and entry.stat().st_mtime < cutoff:
+            if entry.is_dir() and _trashed_at(entry) < cutoff:
                 shutil.rmtree(str(entry))
                 removed += 1
     return removed

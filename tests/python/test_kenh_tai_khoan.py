@@ -235,6 +235,10 @@ class FakeTransport:
         self._task = None
         self.status = 'off'
         self.last_error = ''
+        self.kept_for = None
+
+    def keep_updates(self, account_id):
+        self.kept_for = account_id
 
     def start(self):
         self.status = 'polling'
@@ -262,6 +266,15 @@ running = chatbot_runtime._RUNNING.get('bot_cu1') or {}
 check(
     'bật bot -> hai poller, mỗi tài khoản một',
     started and set(running.get('pollers', {})) == {'bot_cu1', telegram_account},
+)
+check(
+    'chỉ tài khoản Telegram giữ lại tin đã nhận để khởi động lại không mất',
+    {key: p.kept_for for key, p in running.get('pollers', {}).items()}
+    == {
+        key: (key if p.kw.get('callback_fn', 'none') is None else None)
+        for key, p in running.get('pollers', {}).items()
+    }
+    and sum(p.kept_for is not None for p in running.get('pollers', {}).values()) == 1,
 )
 status = chatbot_runtime.status('bot_cu1')
 check(

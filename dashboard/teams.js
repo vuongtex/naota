@@ -5995,9 +5995,8 @@
 		var oldVal = boxEl.querySelector('.doi-o');
 		var draftText = state.pending
 			? state.pending.typed || state.pending.text
-			: oldVal
-				? oldVal.value
-				: '';
+			: (oldVal && oldVal.value) || state.heldDraft || '';
+		state.heldDraft = '';
 		var isOff = state.team.status === 'archived';
 		boxEl.innerHTML =
 			'<div class="doi-go2" role="status" aria-live="polite" hidden></div>' +
@@ -7401,7 +7400,31 @@
 		return true;
 	}
 
+	// Words typed for a team but not sent, and messages that did not go out, per team while the app is open.
+	// Opening another team or another page used to throw both away.
+	var TEAM_DRAFTS = {};
+	function keepTeamDraft() {
+		if (!state || !state.activeId) return;
+		var field = state.el && state.el.querySelector('.doi-o');
+		TEAM_DRAFTS[state.activeId] = {
+			text: (field ? field.value : state.heldDraft) || '',
+			outbox: state.outbox,
+		};
+	}
+	// The first draw of the composer picks heldDraft up (it may come later, once the team has loaded).
+	function takeTeamDraft(ident) {
+		var kept = TEAM_DRAFTS[ident];
+		delete TEAM_DRAFTS[ident];
+		state.heldDraft = kept ? kept.text : '';
+		state.outbox = !kept
+			? []
+			: kept.outbox.filter(function (part) {
+					return part.state !== 'sent';
+				});
+	}
+
 	function selectTeam(ident, taskIdent) {
+		keepTeamDraft();
 		rememberTeam();
 		clearNextSuggestion();
 		closeFileDock();
@@ -7466,13 +7489,13 @@
 		state.pinsOpen = false;
 		state.unclamped = {};
 		state.listCache = null;
-		state.outbox = [];
 		haltReveal();
 		hideFolderPanel();
 		hideGithubPanel();
 		endMic();
 		var inputEl = state.el.querySelector('.doi-o');
 		if (inputEl) inputEl.value = '';
+		takeTeamDraft(ident);
 		showNote('');
 		applyTeam(ident);
 		// Start the requests before drawing: rendering the page takes noticeable time on slow devices, and the
@@ -9624,17 +9647,24 @@
 		var teamAtStart = state.activeId;
 		outboxEntry.state = 'sending';
 		outboxEntry.err = '';
+		// The owner may be in another team by now: the entry waits in TEAM_DRAFTS and has to know how it ended.
+		var isShown = function () {
+			return state.activeId === teamAtStart && state.outbox.indexOf(outboxEntry) >= 0;
+		};
 		var hasFailed = function (whyVal) {
-			if (state.activeId !== teamAtStart || state.outbox.indexOf(outboxEntry) < 0) return;
 			outboxEntry.state = 'failed';
 			outboxEntry.err = whyVal;
-			renderMessages(false);
+			if (isShown()) renderMessages(false);
 		};
 		request('POST', teamPath('/messages'), outboxEntry.body)
 			.then(function (resp) {
-				if (state.activeId !== teamAtStart || state.outbox.indexOf(outboxEntry) < 0) return;
+				if (resp.code === 200) outboxEntry.state = 'sent';
+				if (!isShown()) {
+					if (resp.code !== 200)
+						hasFailed(tr('teams.err', { e: (resp.j && resp.j.error) || resp.code || '?' }));
+					return;
+				}
 				if (resp.code === 200) {
-					outboxEntry.state = 'sent';
 					outboxEntry.mid = resp.j.message_id;
 					if (outboxEntry.atts.length && state.side && state.tab === 'info') fetchInfo();
 					showNote(
@@ -12522,6 +12552,7 @@
 	function render(node) {
 		if (state && state.scroll) state.scroll.detach();
 		if (state && state.barRO) state.barRO.disconnect();
+		keepTeamDraft();
 		state = freshNow(node);
 		shellEl();
 		watchTagBar();

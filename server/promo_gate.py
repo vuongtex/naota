@@ -276,23 +276,28 @@ def forget_chat(conv_id: int) -> int:
         return before - len(data['queue'])
 
 
-def _take_due(now: float, limit: int) -> list:
+def _due_ids(now: float, limit: int) -> list:
+    with _lock:
+        rows = _read()['queue']
+    return [row['id'] for row in rows if float(row.get('due') or 0) <= now][:limit]
+
+
+def _take(item_id: str) -> Optional[dict]:
+    """Take ONE message out of the queue, right before it is sent. The others stay on disk, so a server
+    that stops half-way loses none of them, and the one leaving is not sent a second time."""
     with _lock:
         data = _read()
-        due = [row for row in data['queue'] if float(row.get('due') or 0) <= now][:limit]
-        if due:
-            taken = {row['id'] for row in due}
-            data['queue'] = [row for row in data['queue'] if row.get('id') not in taken]
+        item = next((row for row in data['queue'] if row.get('id') == item_id), None)
+        if item is not None:
+            data['queue'] = [row for row in data['queue'] if row.get('id') != item_id]
             _write(data)
-    return due
+    return item
 
 
-def _put_back(rows: list) -> None:
-    if not rows:
-        return
+def _put_back(item: dict) -> None:
     with _lock:
         data = _read()
-        data['queue'].extend(rows)
+        data['queue'].append(item)
         _write(data)
 
 
@@ -307,15 +312,17 @@ async def flush_due(send, now: Optional[float] = None, limit: int = 50) -> dict:
     if not in_window(moment):
         return {'sent': 0, 'later': 0, 'dropped': 0}
     report = {'sent': 0, 'later': 0, 'dropped': 0}
-    again = []
-    for item in _take_due(moment, limit):
+    for item_id in _due_ids(moment, limit):
+        item = _take(item_id)
+        if item is None:
+            continue  # dropped meanwhile (the customer was erased)
         conv = conversations.chi_tiet(int(item['conversation_id']))
         if not conv:
             report['dropped'] += 1
             continue
         if sent_today(conv['id'], moment) >= DAILY_CAP:
             item['due'] = next_open(moment)
-            again.append(item)
+            _put_back(item)
             report['later'] += 1
             continue
         try:
@@ -332,7 +339,6 @@ async def flush_due(send, now: Optional[float] = None, limit: int = 50) -> dict:
             report['dropped'] += 1
         else:
             item['due'] = moment + 600
-            again.append(item)
+            _put_back(item)
             report['later'] += 1
-    _put_back(again)
     return report

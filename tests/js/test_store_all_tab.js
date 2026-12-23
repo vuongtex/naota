@@ -254,6 +254,17 @@ async function main() {
   await openStore('all');
   check('an empty Store still opens on All', allTabActive(storeHost.innerHTML));
 
+  // ----- 7. The open tab leaves the catalog: the owner lands on All, not on some other kind -----
+  catalog = { ok: true, fetched_at: nowSeconds(), packs: everyPack };
+  await openStore('bundle');
+  check('a bundle in the catalog has its tab', /class="kho-the22 on" data-kho-loai="bundle"/.test(storeHost.innerHTML));
+  catalog = { ok: true, fetched_at: nowSeconds(), packs: [agentPack, workflowPack] };
+  await openStore('bundle');
+  check(
+    'a tab that is gone gives All, with the packs that are left on screen',
+    allTabActive(storeHost.innerHTML) && storeHost.innerHTML.includes('naota.flow-a'),
+  );
+
   globalThis.Alpine = savedAlpine;
   if (failCount) {
     console.log('\nFAIL - test_store_all_tab: ' + failCount);

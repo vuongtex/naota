@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote
 import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -640,15 +640,28 @@ def _guard(ent: dict, fn, mode):
     async def invoke(args):
         cls = mcp_catalog.classify(connector, tool, args)
         ok, why = mcp_catalog.allowed(connector, conn.get('perm'), mode, tool, args)
+        if cls == 'read' and mode == team_gate.HUB_MODE:
+            hints = ent.get('hints')
+            if not team_gate.hub_read_proven(connector, tool, args, hints):
+                cls = 'write'  # only the owner can say; asked right below
         needs_owner = False
         if cls != 'read' and mode == team_gate.HUB_MODE:
             # A gated Team step: anything but a read is an outside action. The connection must
             # allow it at full, and then only the owner's approval of this exact call lets it
             # through (team_gate). No live gate means refused.
             full_ok, full_why = mcp_catalog.allowed(connector, conn.get('perm'), 'full', tool, args)
-            ok = False
+            # A connection the owner added has no tool list, so its lookups count as writes. Asking
+            # about every lookup teaches the owner to press Approve without reading, so one that
+            # reads by its name, arguments and hints runs; its level still has to allow it.
+            looks_up = (
+                full_ok
+                and cls == 'write'
+                and not (connector or {}).get('tool_meta')
+                and named_reads.reads(tool, args, ent.get('hints'))
+            )
+            ok = looks_up
             why = '' if full_ok else full_why
-            needs_owner = bool(full_ok)
+            needs_owner = full_ok and not looks_up
         if (ok or needs_owner) and not _rate_ok(conn['id'], connector):
             ok = needs_owner = False
             why = _rate_refusal(conn)

@@ -70,6 +70,7 @@ from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
 import claude_install_wait, cli_autoinstall, job_scorecard, turn_context  # noqa: E401
 import verify_rubric  # the checklist every independent check uses
+import store_guard  # a store that cannot be read is never written over
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
 
@@ -147,7 +148,49 @@ def _lock_down(cli):
 
 # Frontmatter layout: ---\n<yaml>\n---\n<body>
 _FM_RE = re.compile(r'^---\s*\n(.*?)\n---\s*\n?(.*)$', re.DOTALL)
+# A top-level "key:" line of a frontmatter; what follows up to the next one belongs to it.
+_FM_KEY = re.compile(r'^([^\s#\-?:{\[&*!|>%@`][^:]*?)\s*:(?:\s|$)')
+# Written only when set, so a default loop file stays plain.
+_OPTIONAL_KEYS = ('ambient_mcp', 'bot_id', 'agent')
 _QUIET_SPEC = re.compile(r'^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$')
+
+
+def _dump_yaml(data: dict) -> str:
+    return yaml.safe_dump(
+        data, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000
+    ).strip()
+
+
+def _edit_frontmatter(text: str, changed: dict, dropped) -> str:
+    """The frontmatter `text` with the keys of `changed` set and those of `dropped` removed.
+
+    Everything else stays as the owner wrote it: their own fields, comments and order. When the
+    lines cannot be followed safely (unusual YAML) the whole block is written again from its values,
+    which loses comments but no field."""
+    wanted = {k: v for k, v in (fastyaml.safe_load(text) or {}).items() if k not in dropped}
+    wanted.update(changed)
+    blocks: List[Tuple[str, List[str]]] = [('', [])]
+    for line in text.split('\n'):
+        found = _FM_KEY.match(line)
+        if found:
+            blocks.append((found.group(1).strip('"\''), []))
+        elif line.startswith('#') and blocks[-1][0]:
+            blocks.append(('', []))  # a comment stands on its own, it outlives the key above
+        blocks[-1][1].append(line)
+    left = dict(changed)
+    lines: List[str] = []
+    for key, block in blocks:
+        if key in left:
+            lines.append(_dump_yaml({key: left.pop(key)}))
+        elif not key or (key not in changed and key not in dropped):
+            lines.extend(block)
+    if left:
+        lines.append(_dump_yaml(left))
+    edited = '\n'.join(lines)
+    with contextlib.suppress(yaml.YAMLError):
+        if fastyaml.safe_load(edited) == wanted:
+            return edited
+    return _dump_yaml(wanted)
 
 
 def _quiet_at(spec: str, hour: int) -> bool:
@@ -226,6 +269,15 @@ def _read_verdict(text: str) -> Tuple[str, bool]:
     return f'{"✓ Đạt" if passed else "✗ Chưa đạt"}: {verdict.get("reason", "")}', not passed
 
 
+def _not_checked(trouble: str) -> str:
+    """The verify line of a round whose independent check could not run."""
+    short = ' '.join(trouble.split())[:160]
+    return localefmt.chu(
+        f'Chưa kiểm chứng được, bộ kiểm gặp lỗi: {short}',
+        f'Not verified, the check hit an error: {short}',
+    )
+
+
 def _grade_round(verify_failed: bool, failed: bool, verify_line: str, summary: str) -> None:
     """Tell the job scorecard how the round went, when one is open."""
     _score = job_scorecard.active()
@@ -249,6 +301,9 @@ def _form_int(raw, floor: int, fallback: int) -> int:
 
 def _text_field(fm: dict, key: str, default: str = '') -> str:
     return str(fm.get(key, default) or '').strip()
+
+
+_BACKUP_COPY = re.compile(r'\.conflict-(?:local|remote)-')
 
 
 @dataclass
@@ -346,12 +401,14 @@ class LoopFeature:
 
     def _load_legacy_file(self) -> dict:
         merged = dict(self.legacy_defaults)
-        with contextlib.suppress(Exception):
-            if self.config_path.exists():
-                merged.update(json.loads(self.config_path.read_text(encoding='utf-8')))
+        try:
+            merged.update(store_guard.read_json(self.config_path) or {})
+        except store_guard.StoreLocked:
+            return store_guard.Held(merged)  # `_save_legacy_file` refuses it
         return merged
 
     def _save_legacy_file(self, cfg: dict) -> None:
+        store_guard.refuse_held(self.config_path, cfg)
         self.deps.atomic_write_text(self.config_path, json.dumps(cfg, ensure_ascii=False, indent=2))
 
     @staticmethod
@@ -479,6 +536,9 @@ class LoopFeature:
         """Every loop of a brain. A broken file is skipped with a note on stderr, never fatal."""
         folder = self._loops_dir(brain)
         files = sorted(folder.glob('*.md')) if folder.is_dir() else []
+        # A copy the GitHub backup keeps beside a loop edited on two machines is not a second loop:
+        # it would run the same job twice.
+        files = [path for path in files if not _BACKUP_COPY.search(path.stem)]
         found = (self._parse_loop_file(path) for path in files)
         return [loop for loop in found if loop is not None]
 
@@ -486,7 +546,7 @@ class LoopFeature:
         """One loop file as a normalized loop, or None (with the reason on stderr)."""
         problem = ''
         try:
-            parts = _FM_RE.match(path.read_text(encoding='utf-8'))
+            parts = _FM_RE.match(path.read_text(encoding='utf-8-sig'))  # Notepad may add a BOM
             meta = fastyaml.safe_load(parts.group(1)) if parts is not None else None
             if parts is None:
                 problem = 'no frontmatter'
@@ -503,12 +563,14 @@ class LoopFeature:
         return next((item for item in self.list_loops(brain) if item['slug'] == slug), None)
 
     def save_loop(self, brain: str, loop: dict) -> dict:
-        """Write the definition file; the server renders the frontmatter so its layout is stable.
+        """Write the definition file. A new one gets the full frontmatter; in an existing one only
+        the values that changed are rewritten, so what the owner added in Obsidian stays.
 
         The identity is the file name: a slug naming a file that exists (a free-form or
         Vietnamese stem from Obsidian included) overwrites that very file, and only a new loop
         gets a fresh ASCII slug. Otherwise toggling or editing such a loop would fork an ASCII
-        copy while the original kept running.
+        copy while the original kept running. A file of that name that is not a readable loop is
+        set aside, never overwritten. Raises OSError when the file cannot be read or written.
         """
         requested = str(loop.get('slug') or loop.get('name') or 'loop').strip()
         existing = self._loop_path(brain, requested)
@@ -530,21 +592,43 @@ class LoopFeature:
             'notify': bool(clean.get('notify', True)),
             'updated': _today_str(),
         }
-        # Optional keys are written only when set, so a default loop file stays plain.
-        if clean.get('ambient_mcp'):
-            header['ambient_mcp'] = True
-        for key in ('bot_id', 'agent'):  # which chatbot made it / which assistant it runs as
+        for key in _OPTIONAL_KEYS:
             if clean.get(key):
                 header[key] = clean[key]
-        rendered = yaml.safe_dump(
-            header, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000
-        ).strip()
+        rendered = self._merged_frontmatter(brain, slug, clean, header) or _dump_yaml(header)
         folder = self._loops_dir(brain)
         folder.mkdir(parents=True, exist_ok=True)
         # Old textareas and configs sent CRLF; the .md file is plain LF.
         text = clean['body'].replace('\r\n', '\n')
         self.deps.atomic_write_text(folder / f'{slug}.md', f'---\n{rendered}\n---\n\n{text}\n')
         return clean
+
+    def _merged_frontmatter(self, brain: str, slug: str, clean: dict, header: dict) -> str:
+        """The frontmatter of the existing file with the new values put in; '' for a new loop."""
+        path = self._loops_dir(brain) / f'{slug}.md'
+        if not path.exists():
+            return ''
+        parts = _FM_RE.match(path.read_text(encoding='utf-8-sig', errors='replace'))
+        meta = None
+        if parts is not None:
+            with contextlib.suppress(yaml.YAMLError):
+                meta = fastyaml.safe_load(parts.group(1))
+        if not isinstance(meta, dict):
+            kept_at = store_guard.set_aside(path, '.md.txt')
+            print(f'[loops] {path.name} is not a readable loop, kept as {kept_at.name}', file=sys.stderr)
+            return ''
+        before = self._norm_loop(meta, '', slug)
+        changed = {
+            key: value
+            for key, value in header.items()
+            if key not in meta or before.get(key, meta[key]) != value or key == 'slug'
+        }
+        dropped = [
+            key
+            for key in _OPTIONAL_KEYS
+            if key in meta and key not in header and before[key] != clean[key]
+        ]
+        return _edit_frontmatter(parts.group(1), changed, dropped)
 
     def delete_loop(self, brain: str, slug: str) -> bool:
         target = self._loop_path(brain, slug)  # only a file directly inside loops/
@@ -626,15 +710,16 @@ class LoopFeature:
 
     def read_state(self, brain: str) -> dict:
         """The runtime state of every loop of a brain; {} when missing or unreadable."""
-        data = None
-        with contextlib.suppress(Exception):
-            state_path = self._state_file(brain)
-            if state_path.exists():
-                data = json.loads(state_path.read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
+        try:
+            return store_guard.read_json(self._state_file(brain)) or {}
+        except store_guard.StoreLocked:
+            return store_guard.Held()  # `_store_state` refuses it
+        except Exception:
+            return {}
 
     def _store_state(self, brain: str, state: dict) -> None:
         def write():
+            store_guard.refuse_held(self._state_file(brain), state)
             payload = json.dumps(state, ensure_ascii=False, indent=2)
             self.deps.atomic_write_text(self._state_file(brain), payload)
 
@@ -807,7 +892,10 @@ class LoopFeature:
             found = None
             with contextlib.suppress(Exception):
                 loops = self.list_loops(brain)
-                found = (brain, loops, self.read_state(brain)) if loops else None
+                state = self.read_state(brain) if loops else None
+                # With the last run times out of reach every loop would look overdue: wait.
+                if loops and not isinstance(state, store_guard.Held):
+                    found = (brain, loops, state)
             if found is not None:
                 yield found
 
@@ -1088,6 +1176,16 @@ class LoopFeature:
             turn = turn_context.bind(turn_context.make('loop'))
             try:
                 return await self._run_cycle_inner(brain, slug, loop, reason)
+            except Exception as exc:
+                # Recorded like any failed round, so it waits for its next turn and pauses after
+                # three in a row instead of starting again on every tick.
+                print(f'[loop] {slug}: {type(exc).__name__}: {exc}', file=sys.stderr)
+                summary = f'{_ERROR_PREFIX} {type(exc).__name__}: {exc}'[:200]
+                _grade_round(False, True, '', summary)
+                root = self.deps.brain_root(brain)
+                return self._close_round(
+                    brain, root, loop, reason, _today_str(), summary, '', True
+                )
             finally:
                 turn_context.reset(turn)
 
@@ -1245,10 +1343,19 @@ class LoopFeature:
         if checker is None:
             return '', False
         focus = verify_rubric.loop_focus(loop['tools_profile'], loop['goal'], loop['mode'])
-        last_final = ''
-        async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
-            if event['type'] == 'final':
-                last_final = event.get('content', '') or last_final
+        last_final, trouble = '', ''
+        # The work is done by now. A checker that breaks must not escape: the round would go
+        # unrecorded, stay the most overdue one and do its work again on every tick.
+        try:
+            async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
+                if event['type'] == 'final':
+                    last_final = event.get('content', '') or last_final
+                elif event['type'] == 'error':
+                    trouble = str(event.get('content', ''))
+        except Exception as exc:
+            trouble = f'{type(exc).__name__}: {exc}'
+        if trouble and not last_final:
+            return _not_checked(trouble), False
         return _read_verdict(last_final)
 
     def _close_round(
@@ -1505,22 +1612,28 @@ class LoopFeature:
             brain: str = Form('brain'),
         ):
             self.ensure_migrated()
-            return self._save_from_form(
-                brain,
-                name=name,
-                slug=slug,
-                enabled=enabled,
-                goal=goal,
-                mode=mode,
-                interval_min=interval_min,
-                workspace=workspace,
-                tools_profile=tools_profile,
-                quiet_hours=quiet_hours,
-                max_runs_per_day=max_runs_per_day,
-                owner_chat=owner_chat,
-                notify=notify,
-                body=body,
-            )
+            try:
+                return self._save_from_form(
+                    brain,
+                    name=name,
+                    slug=slug,
+                    enabled=enabled,
+                    goal=goal,
+                    mode=mode,
+                    interval_min=interval_min,
+                    workspace=workspace,
+                    tools_profile=tools_profile,
+                    quiet_hours=quiet_hours,
+                    max_runs_per_day=max_runs_per_day,
+                    owner_chat=owner_chat,
+                    notify=notify,
+                    body=body,
+                )
+            except OSError as exc:
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(f'Chưa lưu được: {exc}', f'Not saved: {exc}'),
+                }
 
         @router.post('/loops/toggle')
         async def loops_toggle(slug: str = Form(...), brain: str = Form('brain')):
@@ -1712,6 +1825,7 @@ class LoopFeature:
                 'body': form['body'],
                 'bot_id': old['bot_id'] if old else '',
                 'agent': old['agent'] if old else '',
+                'ambient_mcp': bool(old and old['ambient_mcp']),
             },
         )
         self.register_brain(brain)

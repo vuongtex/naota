@@ -1256,7 +1256,7 @@
 		const catalog = store.catalog || { packs: [] };
 		const packs = catalog.packs || [];
 		const kinds = tabKinds(packs);
-		if (!kinds.includes(store.kind)) store.kind = 'skill';
+		if (!kinds.includes(store.kind)) store.kind = 'all';
 		const ofKind = packs.filter((pack) => inTab(pack, store.kind));
 		const rows = groupRows(ofKind);
 

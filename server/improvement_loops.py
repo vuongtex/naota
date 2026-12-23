@@ -60,6 +60,8 @@ ORIGIN_REPORT_CAP = 2000
 
 # Telegram refuses a message over 4096 characters (HTTP 400, nothing arrives); keep a margin.
 TELEGRAM_TEXT_CAP = 3900
+# The Zalo bot API refuses a message over 2000 characters.
+ZALO_TEXT_CAP = 1900
 
 # Sources the owner scheduled on purpose: their reports always reach the chosen chat or channel.
 OWNER_SCHEDULED_SOURCES = frozenset({'reminder', 'mytask', 'habit'})
@@ -294,7 +296,7 @@ async def zalo_send_to(chat_id, text) -> tuple:
     if not chat:
         return False, why_not
     url = f'https://bot-api.zaloplatforms.com/bot{token}/sendMessage'
-    return await _post_to_bot(url, {'chat_id': chat, 'text': text[:1900]}, cap=120, verbose=True)
+    return await _post_to_bot(url, {'chat_id': chat, 'text': _fit(text, ZALO_TEXT_CAP)}, cap=120, verbose=True)
 
 
 # ---- blocks a pushed chat message may carry ----------------------------------------------------
@@ -356,10 +358,12 @@ async def report_back_to_origin(origin_sid: str, brain, kind: str, slug: str, co
         return False
     if len(result) > ORIGIN_REPORT_CAP:
         result = (result[:ORIGIN_REPORT_CAP].rstrip()
-                  + '\n\n... (còn nữa, mở hội thoại bên trên để đọc đủ)')
-    who = 'Trợ lý' if kind == 'agent' else 'Quy trình'
-    link = f'[Mở hội thoại](#cs={kind}:{slug}:{conv_sid})'
-    intro = f'**{who} {_partner_name(brain, kind, slug)}** vừa chạy xong việc bạn giao từ đây. {link}'
+                  + localefmt.chu('\n\n... (còn nữa, mở hội thoại bên trên để đọc đủ)',
+                                  '\n\n... (there is more, open the conversation above to read it all)'))
+    who = localefmt.chu('Trợ lý', 'Assistant') if kind == 'agent' else localefmt.chu('Quy trình', 'Workflow')
+    link = f'[{localefmt.chu("Mở hội thoại", "Open the conversation")}](#cs={kind}:{slug}:{conv_sid})'
+    done = localefmt.chu('vừa chạy xong việc bạn giao từ đây.', 'just finished the work you sent from here.')
+    intro = f'**{who} {_partner_name(brain, kind, slug)}** {done} {link}'
     return await _deps.push_to_chat(origin, intro + '\n\n' + result)
 
 
@@ -783,12 +787,17 @@ async def notify_owner(owner_chat, text, *, kind='answer', label='', source='', 
 # ---- delivery through one channel -------------------------------------------------------------
 
 def fit_telegram(text: str) -> str:
-    """Shorten for Telegram and SAY so, or the reader thinks it was all; the tail points to the
-    inbox and the Tasks page, which keep the whole result."""
+    return _fit(text, TELEGRAM_TEXT_CAP)
+
+
+def _fit(text: str, cap: int) -> str:
+    """Shorten for a phone channel and SAY so, or the reader thinks it was all; the tail points to
+    the inbox, which keeps the whole result."""
     full = str(text or '')
-    if len(full) > TELEGRAM_TEXT_CAP:
-        return (full[:TELEGRAM_TEXT_CAP].rstrip()
-                + '\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)')
+    if len(full) > cap:
+        return full[:cap].rstrip() + localefmt.chu(
+            '\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)',
+            '\n\n… (there is more - read it all in your Naota inbox)')
     return full
 
 

@@ -101,7 +101,7 @@ Xoá brain **không mất luôn**. Naota chuyển cả thư mục vào thùng r�
 
 Thùng rác là thư mục `brain-trash` trong thư mục state của Naota (`NAOTA_STATE_DIR`; chạy trên máy là thư mục `server/`, bản Docker là volume state). Mỗi lần xoá tạo một thư mục con dạng `Tên brain__20260729-153012`. Việc dọn thùng rác quá 30 ngày chạy kèm mỗi lượt đồng bộ brain lên GitHub.
 
-**Brain Default** không xoá được: bấm 🗑 khi đang chọn nó sẽ báo "Không thể xoá Brain mặc định (não khởi đầu)."
+Brain đang là **mặc định** (lúc mới cài là Brain Default) thì không xoá được. Muốn xoá nó, đặt một brain khác làm mặc định trước, rồi xoá như các brain khác.
 
 Với folder ngoài (📁), nút 🗑 làm việc khác: nó hỏi 'Bỏ folder ngoài "..." khỏi danh sách? Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa' rồi chỉ gỡ mục đó khỏi menu. Dữ liệu trên ổ đĩa còn nguyên.
 
@@ -144,7 +144,7 @@ Naota chia ký ức làm 4 loại: thông tin về bạn (`user`), cách bạn t
 
 1. Cắt phần mô tả mỗi dòng còn 100 ký tự, rồi còn 60 ký tự.
 2. Chỉ giữ tiêu đề và đường dẫn file, bỏ mô tả.
-3. Bất đắc dĩ mới bỏ bớt dòng; khi đó Naota ghi rõ còn bao nhiêu ký ức chưa liệt kê và chỉ chỗ đọc tiếp trong `Memory/facts/`.
+3. Bất đắc dĩ mới bỏ bớt dòng; khi đó Naota ghi rõ còn bao nhiêu ký ức chưa liệt kê và chỉ chỗ đọc tiếp trong `memory/facts/`.
 
 Tức là ký ức không mất, chỉ phần chỉ mục gọn lại; chi tiết đầy đủ vẫn ở `memory/facts/` và Naota đọc được lúc nào cũng được.
 

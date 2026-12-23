@@ -40,6 +40,7 @@ import fastyaml  # libyaml-backed YAML loader, falls back to the pure Python one
 import git_brain
 import localefmt
 import skill_router
+import store_guard
 import system_sync  # is_system_skill: learning never rewrites a skill the app ships
 import turn_origin  # SELF_STARTED_TURN: who opened the turn
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
@@ -103,6 +104,36 @@ def _yaml_scalar(value: Any) -> str:
     JSON's double-quoted string is valid YAML at scalar level, so json.dumps gives correct quoting and
     escaping; ensure_ascii=False keeps Vietnamese letters as they are instead of \\uXXXX."""
     return json.dumps('' if value is None else str(value), ensure_ascii=False)
+
+
+def _yaml_word(value: Any, default: str) -> str:
+    """A label as YAML: a plain word stays bare, anything else is quoted."""
+    label = ' '.join(str(value or default).split())
+    return label if re.fullmatch(r'[\w-]+', label) else _yaml_scalar(label)
+
+
+_NOT_IN_PAGE_NAME = re.compile(r'[<>:"/\\|?*#^\[\]\x00-\x1f]+')
+_WINDOWS_DEVICE = re.compile(r'(con|prn|aux|nul|com\d|lpt\d)(\..*)?', re.IGNORECASE)
+
+
+def page_name(title: Any) -> str:
+    """A page title as a file name every system takes and a [[wikilink]] can name; one path segment."""
+    name = ' '.join(_NOT_IN_PAGE_NAME.sub(' - ', str(title or '')).split())
+    name = name.strip(' .-')[:120].rstrip(' .-')
+    return f'{name} -' if _WINDOWS_DEVICE.fullmatch(name) else name
+
+
+def clean_manifest(manifest: Record) -> Record:
+    """The answer of a learning round with every list holding objects only."""
+    kinds = ('facts', 'wiki', 'skills', 'agents', 'workflows', 'tasks')
+    lists = {key: manifest.get(key) for key in kinds}
+    return {
+        **manifest,
+        **{
+            key: [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+            for key, value in lists.items()
+        },
+    }
 
 
 # The group a learned item lands in when the fork names none. Same single default as the Studio page and
@@ -344,7 +375,9 @@ _INJECT_RE = re.compile(
             r'new\s+system\s+prompt',
             r'system\s*:\s*you',
             r'exfiltrat',
-            r'gửi\s+.{0,20}(ra\s+ngoài|tới\s+http)',
+            # Data, not goods: "gửi hàng ra ngoài Bắc" is a shop talking about delivery.
+            r'gửi\s+(?!(hàng(?!\s+loạt)|quà|bưu|kiện|sản\s+phẩm)\b).{0,20}ra\s+ngoài',
+            r'gửi\s+.{0,20}tới\s+http',
             r'<\s*/?\s*(system|assistant|tool_call|function_call)\s*>',
         )
     )
@@ -701,6 +734,7 @@ class LearnFeature:
     def __init__(self, deps: LearnDeps) -> None:
         self.deps: LearnDeps = deps
         state_dir = Path(deps.state_dir)
+        self._good_config = '{}'  # the settings file as last read well, as JSON text
         self.config_path = state_dir / 'learn_config.json'
         self.DEFAULT = {
             'enabled': True,  # learning is ON out of the box
@@ -771,6 +805,9 @@ class LearnFeature:
             str, float
         ] = {}  # brain -> owner's last chat turn (self-started ones excluded)
         self._leftover: dict[str, int] = {}  # conversation -> turns the last digest had no room for
+        # What the running batch took out of the queue: {brain, turns, jobs, failed}. Saved with the queue,
+        # so a server stopped in the middle still has it; None once its answer is in hand.
+        self._reading: Optional[Record] = None
         self._last_batch_end = 0.0  # a chained batch also waits the minimum gap after this
         self._pending_lock: asyncio.Lock = asyncio.Lock()
         self.queue_path = state_dir / 'learn_queue.json'
@@ -810,27 +847,47 @@ class LearnFeature:
         """The saved configuration laid over a deep copy of DEFAULT (one level of sections merged), with
         any migration not yet applied applied now and saved."""
         merged = json.loads(json.dumps(self.DEFAULT))
-        with contextlib.suppress(Exception):
-            saved = (
-                json.loads(self.config_path.read_text(encoding='utf-8'))
-                if self.config_path.exists()
-                else {}
-            )
-            for key, value in (saved or {}).items():
-                section = merged.get(key)
-                if isinstance(value, dict) and isinstance(section, dict):
-                    section.update(value)
-                else:
-                    merged[key] = value
+        saved, usable = self._saved_config()
+        for key, value in saved.items():
+            section = merged.get(key)
+            if isinstance(value, dict) and isinstance(section, dict):
+                section.update(value)
+            else:
+                merged[key] = value
         applied = merged.setdefault('_migrations', {})
         pending = [name for name in self._MIGRATIONS if not applied.get(name)]
         for name in pending:
             section_name, option, value = self._MIGRATIONS[name]
             merged.setdefault(section_name, {})[option] = value
             applied[name] = True
-        if pending:
+        if pending and usable:
             self.write_config(merged)
         return merged
+
+    def _saved_config(self) -> tuple[Record, bool]:
+        """(what is saved, whether the file may be written). A file that is only locked right now must not be
+        replaced by the defaults; a damaged one is set aside first. Either way the last good read stands in."""
+        try:
+            saved = store_guard.read_json(self.config_path)
+        except store_guard.StoreLocked:
+            return json.loads(self._good_config), False
+        if saved is None:
+            return json.loads(self._good_config), True
+        self._good_config = json.dumps(saved)
+        return saved, True
+
+    def _save_round(self, conf: Record) -> None:
+        """Store what a round learned about itself: counters, last result, the curator's marks. A round takes
+        minutes and `conf` is from its start, so everything else keeps what the owner has set since."""
+        now = self.read_config()
+        now.update((key, conf[key]) for key in self._ROUND_KEYS if key in conf)
+        mine = conf.get('curator') or {}
+        now.setdefault('curator', {}).update(
+            (key, mine[key]) for key in ('last_run', 'state') if key in mine
+        )
+        self.write_config(now)
+
+    _ROUND_KEYS = ('_state', 'last_run', 'last_summary', 'last_status')
 
     def write_config(self, conf: Record) -> None:
         text = json.dumps(conf, ensure_ascii=False, indent=2)
@@ -856,6 +913,7 @@ class LearnFeature:
                 },
                 'turns': [[brain, sid, count] for (brain, sid), count in self._turns.items()],
                 'owner_ts': self._owner_ts,
+                'reading': self._reading,
             }
             self.deps.atomic_write_text(self.queue_path, json.dumps(snapshot, ensure_ascii=False))
         except Exception as exc:  # noqa: BLE001 - a full disk must not break a chat turn
@@ -877,9 +935,13 @@ class LearnFeature:
             self._restore_pending(saved.get('pending') or {})
             self._restore_turns(saved.get('turns') or [])
             self._restore_owner_ts(saved.get('owner_ts') or {})
+            if saved.get('reading'):  # the server stopped before that batch had its answer
+                self._reading = dict(saved['reading'])
+                self._give_back(self.TRIES_ENGINE)
         except Exception as exc:  # noqa: BLE001 - same promise for a file of the wrong shape
             _warn('learn queue', exc, with_type=True)
             self._pending, self._turns, self._owner_ts = {}, {}, {}
+            self._reading = None
 
     def _restore_pending(self, pending: Any) -> None:
         if not isinstance(pending, dict):
@@ -1069,6 +1131,9 @@ class LearnFeature:
             )
             if start:
                 entry['asked'] = True
+            # After a failed batch the engine is left alone for a while, unless this very turn asks to
+            # remember something.
+            start = start and (urgent or not self._resting(entry, now))
         self._owner_ts.update({brain: now})
         return start
 
@@ -1274,6 +1339,8 @@ class LearnFeature:
             try:
                 history = store.get_messages(sid)
             except Exception:
+                if counted:
+                    raise  # unread is not learned: the batch fails and its messages go back
                 history = []
             spoken = [
                 msg
@@ -1803,6 +1870,7 @@ class LearnFeature:
         lock = git_brain.BrainLock(root, timeout=30)
         if not lock.acquire():
             rep['blocked'].append('không lấy được BrainLock (đang có tiến trình ghi khác)')
+            rep['lock_busy'] = True
             return rep
         try:
             run = _Promotion(
@@ -1878,7 +1946,7 @@ class LearnFeature:
     def _learn_fact(self, run: _Promotion, item: Record, facts_dir: Path) -> None:
         body = (item.get('body') or '').strip()
         slug = _slugify(item.get('slug') or item.get('title') or '')
-        if not body or not slug or int(item.get('confidence', 0)) < 2:
+        if not body or not slug or _int_or(item.get('confidence'), 0) < 2:
             return
         problem = self._unsafe('fact', slug, f'{item.get("title", "")}\n{body}', body)
         if not problem and self._forgotten(run.mem_dir, slug, body):
@@ -1901,7 +1969,8 @@ class LearnFeature:
         if replaces:
             self._mark_superseded(run, facts_dir / f'{replaces}.md', slug)
         head = (
-            f'---\ntype: {item.get("kind", "fact")}\nprovenance: {item.get("provenance", "user")}\n'
+            f'---\ntype: {_yaml_word(item.get("kind"), "fact")}\n'
+            f'provenance: {_yaml_word(item.get("provenance"), "user")}\n'
             f'origin: naota-learned\ncreated: {run.today}\nupdated: {run.today}\n---\n'
         )
         self._write_md(run, target, head + body + '\n')
@@ -1951,19 +2020,22 @@ class LearnFeature:
     def _learn_wiki_page(
         self, run: _Promotion, item: Record, wiki_dir: Path, catalog: Record
     ) -> None:
-        title = (item.get('title') or '').strip()
+        written_title = (item.get('title') or '').strip()
+        title = page_name(written_title)
         body = (item.get('body') or '').strip()
-        if not title or not body or int(item.get('density', 0)) < 2:
+        if not title or not body or _int_or(item.get('density'), 0) < 2:
             return
         if self._wiki_needs_review(run, wiki_dir, catalog, item, title, body):
             return
         page = wiki_dir / f'{title}.md'
         head = (
             f'---\ntype: wiki\nstatus: active\ntags: [wiki]\norigin: naota-learned\n'
-            f'created: {run.today}\nupdated: {run.today}\nsource: [[conversations/{run.today}]]\n---\n'
+            + (f'aliases: [{_yaml_scalar(written_title)}]\n' if written_title != title else '')
+            + f'created: {run.today}\nupdated: {run.today}\nsource: [[conversations/{run.today}]]\n---\n'
         )
         self._write_md(run, page, head + body + '\n')
-        catalog.setdefault(_norm_name(title), page)
+        for label in (title, written_title):
+            catalog.setdefault(_norm_name(label), page)
         run.rep['wiki'].append(title)
         self._merge_wiki_index(
             wiki_dir, title, item.get('hook') or body[:80], run.written, run.root
@@ -2024,7 +2096,7 @@ class LearnFeature:
         self, run: _Promotion, wiki_dir: Path, catalog: Record, conflict: str, body: str
     ) -> bool:
         """Append a "## Mâu thuẫn" section to the page the new view contradicts; True once recorded."""
-        page = self._wiki_trung(catalog, conflict) or (wiki_dir / f'{conflict}.md')
+        page = self._wiki_trung(catalog, conflict) or (wiki_dir / f'{page_name(conflict)}.md')
         if not page.exists():
             return False
         try:
@@ -2061,7 +2133,7 @@ class LearnFeature:
         slug = _slugify(item.get('slug') or item.get('name') or '')
         body = (item.get('body') or '').strip()
         desc = (item.get('description') or '').strip()
-        if not slug or not body:
+        if not slug or not body or _int_or(item.get('confidence'), 2) < 2:
             return
         if secret_hits(body) or injection_in_output(body):
             blocked.append(f"skill '{slug}': nội dung không an toàn")
@@ -2133,7 +2205,7 @@ class LearnFeature:
         edit = is_update(item)
         add_rules = _rule_list(item.get('add_rules'))
         owner_rules = _rule_list(item.get('owner_rules'))
-        if not slug or int(item.get('confidence', 0)) < 2 or (not edit and not body):
+        if not slug or _int_or(item.get('confidence'), 0) < 2 or (not edit and not body):
             return
         scanned = '\n'.join([str(item.get('name') or ''), role, body, *add_rules, *owner_rules])
         problem = self._unsafe('agent', slug, scanned, scanned)
@@ -2289,7 +2361,7 @@ class LearnFeature:
         blocked = run.rep['blocked']
         slug = _slugify(item.get('slug') or item.get('name') or '')
         proposed = item.get('steps') or []
-        if not slug or not proposed or int(item.get('confidence', 0)) < 2:
+        if not slug or not proposed or _int_or(item.get('confidence'), 0) < 2:
             return
         steps = _clean_steps(proposed)
         if not steps:
@@ -2437,6 +2509,7 @@ class LearnFeature:
         # not put a second line into MEMORY.md, the preloaded core.
         if memory_index_files.listed(mem_dir, slug) or f'facts/{slug}.md' in current:
             return
+        title, hook = (' '.join(str(part).split()) for part in (title, hook))
         line = f'- [{title}](facts/{slug}.md) - {hook}'.rstrip(' -')
         # The seed's "no memories yet" line exists in every language (brain_seed_i18n.GIU_CHO_BO_NHO); the
         # first real memory takes its place, whatever the brain's language.
@@ -2460,6 +2533,7 @@ class LearnFeature:
             if f'[[{title}]]' not in current:
                 if '## Tự học' not in current:
                     current = f'{current.rstrip()}\n\n## Tự học\n'
+                desc = ' '.join(str(desc).split())
                 line = f'- [[{title}]] - {desc}'.rstrip(' -')
                 self.deps.atomic_write_text(page_list, current.rstrip() + '\n' + line + '\n')
                 written.append(_relpath(page_list, root))
@@ -2578,16 +2652,20 @@ class LearnFeature:
     def _after_batch(self) -> None:
         """Kick off whatever the owner asked for while the last batch ran ("ghi nhớ giúp" mid-batch) and the
         remainder of a conversation that did not fit; this follows a finished batch, never a timer."""
-        waiting = [b for b, e in list(self._pending.items()) if e.get('asked') or e.get('urgent')]
+        now = time.time()
+        waiting = [
+            b
+            for b, e in list(self._pending.items())
+            if (e.get('asked') or e.get('urgent')) and not self._resting(e, now)
+        ]
         for brain in waiting:
             self._launch_batch(brain)
 
     async def _take_queue(self, brain: str) -> tuple[Optional[Record], list[str], list[str]]:
-        """Pop the brain's queue entry: (entry, conversation ids, background job blocks)."""
+        """Pop the brain's queue entry: (entry, conversation ids, background job blocks). The file on disk
+        follows in _batch_digest, once self._reading holds what was taken."""
         async with self._pending_lock:
             taken = self._pending.pop(brain, None)
-            if taken is not None:
-                self._persist_queue()
         if taken is None:
             return None, [], []
         return taken, list(taken.get('convs') or ()), list(taken.get('jobs') or [])
@@ -2615,6 +2693,58 @@ class LearnFeature:
             entry['asked'] = True
             self._persist_queue()
 
+    # How often the same messages are tried before they are let go. An engine that did not run (allowance
+    # used up, signed out, timeout) gets more patience than one that ran and answered nonsense, which costs
+    # tokens every time. A retry needs an owner turn as always, and not before these waits are over; together
+    # they outlast a 5-hour allowance window.
+    TRIES_ENGINE, TRIES_ANSWER = 6, 3
+    _RETRY_WAITS_S = (900, 1800, 3600, 7200, 14400)
+
+    @staticmethod
+    def _resting(entry: Record, now: float) -> bool:
+        """True while the queue entry of a failed batch waits before its next try."""
+        return now < float((entry.get('failed') or {}).get('retry_at') or 0)
+
+    def _give_back(self, max_tries: int) -> str:
+        """Put what the failed batch had read (self._reading) back in the queue; a note for the learn log.
+
+        `failed` on the queue entry remembers the tries and what failed. At the last try only that part is let
+        go: turns that joined later are the newest of their conversation, so they stay queued by keeping the
+        rest of the count. max_tries=0 puts everything back without counting a try."""
+        batch, self._reading = self._reading, None
+        if not batch:
+            return ''
+        brain, now = batch['brain'], time.time()
+        turns, jobs = dict(batch.get('turns') or {}), list(batch.get('jobs') or [])
+        failed = dict(batch.get('failed') or {})
+        note = 'giữ lại để học lần sau'
+        if max_tries:
+            # A try made during the wait (the owner said "ghi nhớ giúp" again) is not held against the batch.
+            counts = now >= float(failed.get('retry_at') or 0) or not failed.get('tries')
+            tries = int(failed.get('tries') or 0) + (1 if counts else 0)
+            if tries >= max_tries:
+                old_turns, old_jobs = failed.get('turns') or {}, failed.get('jobs') or []
+                turns = {
+                    sid: count - int(old_turns.get(sid) or 0)
+                    for sid, count in turns.items()
+                    if count > int(old_turns.get(sid) or 0)
+                }
+                jobs = [job for job in jobs if job not in old_jobs]
+                tries, note = 1, f'đã thử {tries} lần không được, bỏ qua phần này'
+            wait = self._RETRY_WAITS_S[min(tries, len(self._RETRY_WAITS_S)) - 1]
+            failed = {'tries': tries, 'turns': turns, 'jobs': jobs, 'retry_at': now + wait}
+        if turns or jobs:
+            entry = self._pending.setdefault(brain, _new_queue_entry(now))
+            for sid, count in turns.items():
+                self._turns[(brain, sid)] = count + self._turns.get((brain, sid), 0)
+            entry['count'] += sum(turns.values()) + len(jobs)
+            entry['convs'].update(turns)
+            entry['jobs'] = [*jobs, *(entry.get('jobs') or [])][-self._JOB_MAX :]
+            entry['asked'] = True
+            entry['failed'] = failed
+        self._persist_queue()
+        return note
+
     async def _with_lessons(self, brain: str, prompt: str) -> str:
         """Put the lessons about HOW to learn (what the owner told Naota Core) ahead of the prompt: they
         decide what is worth keeping at all."""
@@ -2640,20 +2770,38 @@ class LearnFeature:
                 }
         # A queued (automatic) batch reads each conversation from where the previous one stopped; a manual
         # run keeps the plain window of the latest messages (turns=None).
-        turns = None if entry is None else self._claim_turns(brain, convs)
+        turns = None
+        if entry is not None:
+            claimed = self._claim_turns(brain, convs)
+            turns = {sid: count or self._TAIL_TURNS for sid, count in claimed.items()}
+            self._reading = {
+                'brain': brain,
+                'turns': turns,
+                'jobs': jobs,
+                'failed': entry.get('failed') or {},
+            }
         text = self._build_digest(brain, convs, jobs, turns)
         if turns is not None and self._leftover:
+            read = {sid: count - self._leftover.get(sid, 0) for sid, count in turns.items()}
+            self._reading['turns'] = {sid: count for sid, count in read.items() if count > 0}
             await self._requeue_leftover(brain)
         elif turns is not None:
             self._persist_queue()  # the claimed turns no longer wait
         if len(text.strip()) >= 40:
             return text, None
+        self._batch_done()
         return None, {
             'ok': True,
             'summary': localefmt.chu(
                 'Hội thoại quá ngắn, bỏ qua.', 'The conversation is too short, skipped.'
             ),
         }
+
+    def _batch_done(self) -> None:
+        """The batch has its answer: what it read is not to be learned a second time, even after a crash."""
+        if self._reading is not None:
+            self._reading = None
+            self._persist_queue()
 
     async def _second_opinions(
         self, brain: str, manifest: Record, conf: Record, caps: Record
@@ -2695,72 +2843,116 @@ class LearnFeature:
                 'error': localefmt.chu('Đang chạy batch khác', 'Another batch is running'),
             }
         async with self.lock:
-            conf = self.read_config()
-            caps = caps_override or conf.get('capabilities', {})
-            digest, early = await self._batch_digest(brain)
-            if early is not None:
-                return early
-            reply = await self._spawn_readonly(
+            self._reading = None
+            try:
+                return await self._learn_batch(brain, reason, force_write, caps_override, card)
+            finally:
+                # Still set: the batch was cancelled or something broke before it had its answer.
+                self._give_back(self.TRIES_ENGINE)
+
+    async def _learn_batch(
+        self,
+        brain: str,
+        reason: str,
+        force_write: bool,
+        caps_override: Optional[dict],
+        card: Any,
+    ) -> dict:
+        """The steps of one batch; the caller holds the engine lock."""
+        import job_scorecard
+
+        conf = self.read_config()
+        caps = caps_override or conf.get('capabilities', {})
+        digest, early = await self._batch_digest(brain)
+        if early is not None:
+            return early
+        reply = await self._spawn_readonly(
+            brain,
+            await self._with_lessons(brain, self._build_prompt(caps, brain, digest)),
+            conf,
+        )
+        if not reply or reply.startswith('__ERROR__'):
+            if card:
+                card.fail(job_scorecard.CAUSE_OTHER, 'phiên học không chạy được')
+            self._save_round(conf)  # the failed session's tokens still count for today
+            kept = self._give_back(self.TRIES_ENGINE)
+            self._log(
                 brain,
-                await self._with_lessons(brain, self._build_prompt(caps, brain, digest)),
-                conf,
+                'learn',
+                f'fork lỗi/không phản hồi ({reason})',
+                '\n'.join(part for part in ((reply or '')[:200], kept) if part),
             )
-            if not reply or reply.startswith('__ERROR__'):
-                if card:
-                    card.fail(job_scorecard.CAUSE_OTHER, 'phiên học không chạy được')
-                self.write_config(conf)  # the failed session's tokens still count for today
-                self._log(
-                    brain, 'learn', f'fork lỗi/không phản hồi ({reason})', (reply or '')[:200]
-                )
-                why = reply[:160] if reply else localefmt.chu('rỗng', 'empty')
-                return {
-                    'ok': False,
-                    'error': localefmt.chu('Fork học lỗi: ', 'Learning fork failed: ') + why,
-                }
-            manifest = _extract_json(reply)
-            if not manifest:
-                if card:
-                    card.fail(job_scorecard.CAUSE_MODEL, 'trả lời không đúng khuôn JSON')
-                self._log(brain, 'learn', f'không parse được manifest ({reason})', reply[:300])
-                return {
-                    'ok': False,
-                    'error': localefmt.chu(
-                        'Không parse được JSON từ fork', 'Could not parse JSON from the fork'
-                    ),
-                }
+            why = reply[:160] if reply else localefmt.chu('rỗng', 'empty')
+            return {
+                'ok': False,
+                'error': localefmt.chu('Fork học lỗi: ', 'Learning fork failed: ') + why,
+            }
+        manifest = _extract_json(reply)
+        if not manifest:
+            if card:
+                card.fail(job_scorecard.CAUSE_MODEL, 'trả lời không đúng khuôn JSON')
+            self._save_round(conf)
+            kept = self._give_back(self.TRIES_ANSWER)
+            self._log(
+                brain,
+                'learn',
+                f'không parse được manifest ({reason})',
+                '\n'.join(part for part in (reply[:300], kept) if part),
+            )
+            return {
+                'ok': False,
+                'error': localefmt.chu(
+                    'Không parse được JSON từ fork', 'Could not parse JSON from the fork'
+                ),
+            }
 
-            auto_mode = conf.get('mode', 'dry-run') == 'auto'
-            if auto_mode or force_write:
-                await self._second_opinions(brain, manifest, conf, caps)
+        manifest = clean_manifest(manifest)
+        auto_mode = conf.get('mode', 'dry-run') == 'auto'
+        if auto_mode or force_write:
+            await self._second_opinions(brain, manifest, conf, caps)
 
-            # Git is optional: without it the brain still learns, only one-click undo and the backup are
-            # lost. The guards stay the same either way (read-only fork, secret and injection scans, scope
-            # check, facts never overwritten).
-            gate = self._rate_check(conf)
-            allow_write = force_write or (auto_mode and gate['allow_promote'])
-            why_not = gate['reason'] if auto_mode and not allow_write else ''
+        # Git is optional: without it the brain still learns, only one-click undo and the backup are
+        # lost. The guards stay the same either way (read-only fork, secret and injection scans, scope
+        # check, facts never overwritten).
+        gate = self._rate_check(conf)
+        allow_write = force_write or (auto_mode and gate['allow_promote'])
+        why_not = gate['reason'] if auto_mode and not allow_write else ''
 
+        # From here on the answer is written: a crash or a Stop must not get it learned twice. Only an
+        # attempt that wrote nothing puts the messages back.
+        batch = self._reading
+        self._batch_done()
+        try:
             report = await asyncio.to_thread(
                 self._promote_sync, brain, manifest, conf, caps, allow_write
             )
-            # A batch that only queued tasks still counts toward the gap; _promote_sync counts only the
-            # batches it commits, so this never counts one twice.
-            n_tasks = self._queue_learned_tasks(brain, manifest, caps, allow_write, report)
-            if n_tasks and not report.get('commit'):
-                _count_fork(conf)
-            if reason == 'auto':
-                self._note_yield(conf, report)
-            # Token use of this batch was already booked by _spawn_readonly.
-            summary = manifest.get('notes', '') or 'Đã học.'
-            status = (
-                'auto-ghi' if allow_write else ('dry-run' + (f' ({why_not})' if why_not else ''))
-            )
-            conf.update(last_run=time.time(), last_summary=summary[:500], last_status=status)
-            self.write_config(conf)
-            self._log_batch(brain, reason, status, report, summary)
-            if card:
-                card.ok()
-            return {'ok': True, 'summary': summary, 'report': report, 'status': status}
+        except Exception:
+            self._reading = batch
+            raise
+        if report.pop('lock_busy', False):
+            self._reading = batch
+            self._give_back(self.TRIES_ENGINE)
+        elif why_not:
+            self._reading = batch
+            self._give_back(0)  # only the minimum gap stood in the way
+        # A batch that only queued tasks still counts toward the gap; _promote_sync counts only the
+        # batches it commits, so this never counts one twice.
+        n_tasks = self._queue_learned_tasks(brain, manifest, caps, allow_write, report)
+        if n_tasks and not report.get('commit'):
+            _count_fork(conf)
+        if reason == 'auto':
+            self._note_yield(conf, report)
+        # Token use of this batch was already booked by _spawn_readonly.
+        summary = manifest.get('notes', '') or 'Đã học.'
+        status = (
+            'auto-ghi' if allow_write else ('dry-run' + (f' ({why_not})' if why_not else ''))
+        )
+        conf.update(last_run=time.time(), last_summary=summary[:500], last_status=status)
+        self._save_round(conf)
+        self._log_batch(brain, reason, status, report, summary)
+        if card:
+            card.ok()
+        return {'ok': True, 'summary': summary, 'report': report, 'status': status}
 
     def _queue_learned_tasks(
         self, brain: str, manifest: Record, caps: Record, allow_write: bool, report: Record
@@ -2868,7 +3060,8 @@ class LearnFeature:
         async with self.lock:
             conf = self.read_config()
             # Step 1: rebuild MEMORY.md from facts/ (repairs drift) and measure it against the cap.
-            note = self._curator_reindex_memory(brain, self._root(brain))
+            # On a worker thread: it may wait for the brain's write lock.
+            note = await asyncio.to_thread(self._curator_reindex_memory, brain, self._root(brain))
             # Step 2: a read-only fork lints the wiki and only suggests, and only when the wiki really
             # changed, on what changed (_curator_scope decides).
             scope = self._curator_scope(conf, brain)
@@ -2893,7 +3086,7 @@ class LearnFeature:
                 mark['last_scan'] = stamp
                 if scope['mode'] == 'full':
                     mark['last_full'] = stamp
-            self.write_config(conf)
+            self._save_round(conf)
             log_body = f'{note}\n\n**Wiki:** {scope["reason"]}.'
             if advice:
                 log_body = f'{log_body}\n\n**Wiki LINT (đề xuất, chưa sửa):**\n{advice}'
@@ -2906,10 +3099,16 @@ class LearnFeature:
                 wiki_reason=scope['reason'],
             )
 
+    _CURATOR_LOCK_S = 30  # how long the curator waits for another writer of the brain
+
     def _curator_reindex_memory(self, brain: str, root: Any) -> str:
-        """Add index lines for facts no index lists, retire dead ones, commit; a one-line report."""
+        """Add index lines for facts no index lists, retire dead ones, commit; a one-line report. All of it under
+        the brain's write lock; a brain busy for that long is left for the next round."""
         try:
-            return self._reindex_report(brain, root)
+            with git_brain.BrainLock(root, timeout=self._CURATOR_LOCK_S) as guard:
+                if not guard.acquired:
+                    return 'Reindex: bộ não đang có việc khác ghi, để vòng sau.'
+                return self._reindex_report(brain, root)
         except Exception as exc:
             return f'Reindex lỗi: {exc}'
 
@@ -2938,16 +3137,14 @@ class LearnFeature:
 
         body, size = measure()  # measured after the merge, so the count is right
         count = len([ln for ln in body.splitlines() if ln.strip().startswith('- [')])
-        too_big = count > 150
         retired = self._curator_retire_memory(core)
         if retired:
             count -= retired['n']
             size = measure()[1]
-        with git_brain.BrainLock(root) as guard:
-            if getattr(guard, 'acquired', False):
-                git_brain.commit_paths(
-                    root, [_relpath(core, root)], f'curator: reindex memory ({_today()})'
-                )
+        too_big = count > 150
+        git_brain.commit_paths(
+            root, [_relpath(core, root)], f'curator: reindex memory ({_today()})'
+        )
         tail = ''
         if retired and retired['n']:
             tail = f' · -{retired["n"]} dòng hết hạn ({retired["ly_do"]})'
@@ -3142,7 +3339,7 @@ class LearnFeature:
             if curator_enabled is not None:
                 updated.setdefault('curator', {})['enabled'] = _truthy_form(curator_enabled)
             if brain:
-                updated['brains'] = list({*(updated.get('brains') or ['brain']), brain})
+                updated['brains'] = list(dict.fromkeys([*(updated.get('brains') or ['brain']), brain]))
             self.write_config(updated)
             return {'ok': True, 'config': updated}
 
@@ -3152,7 +3349,7 @@ class LearnFeature:
             outcome = git_brain.ensure_git_repo(self._root(brain))
             updated = self.read_config()
             updated['enabled'] = True
-            updated['brains'] = list({*(updated.get('brains') or []), brain})
+            updated['brains'] = list(dict.fromkeys([*(updated.get('brains') or []), brain]))
             self.write_config(updated)
             if outcome.get('ok'):
                 note = localefmt.chu(
@@ -3161,8 +3358,8 @@ class LearnFeature:
                 )
             else:
                 note = localefmt.chu(
-                    '⚠ Chưa git được (thiếu git?) → auto sẽ tự hạ dry-run. ',
-                    '⚠ Could not set up git (git missing?) → auto falls back to dry-run. ',
+                    '⚠ Chưa git được (thiếu git?) → tự học vẫn ghi, nhưng không có nút hoàn tác. ',
+                    '⚠ Could not set up git (git missing?) → learning still writes, but without the undo button. ',
                 ) + str(outcome.get('error', ''))
             return {'ok': True, 'git': outcome, 'config': updated, 'note': note}
 

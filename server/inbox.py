@@ -36,6 +36,7 @@ import threading
 import time
 import uuid
 
+import store_guard
 from config import STATE_DIR
 from notice_text import plain_links  # a title keeps a markdown link's words only
 
@@ -72,17 +73,10 @@ def _empty_store() -> dict:
 
 def _read_store() -> dict:
     try:
-        text = STORE.read_text(encoding='utf-8')
-    except OSError:
-        return _empty_store()
-    try:
-        data = json.loads(text)
-    except Exception as problem:
-        # A corrupt file must not take the whole bell down with an endpoint error. Log it and
-        # treat the inbox as empty: losing old notes beats losing the inbox.
-        print(f'[inbox] hỏng {STORE.name}: {type(problem).__name__}: {problem}', file=sys.stderr)
-        return _empty_store()
-    if not isinstance(data, dict):
+        data = store_guard.read_json(STORE)
+    except store_guard.StoreLocked:
+        return store_guard.Held(_empty_store())  # `_write_store` refuses it
+    if data is None:
         return _empty_store()
     data.setdefault('version', 1)
     if not isinstance(data.get('items'), list):
@@ -93,6 +87,7 @@ def _read_store() -> dict:
 def _write_store(data: dict) -> None:
     staging = STORE.with_suffix('.json.tmp')
     try:
+        store_guard.refuse_held(STORE, data)
         STORE.parent.mkdir(parents=True, exist_ok=True)
         staging.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
         staging.replace(STORE)
@@ -379,17 +374,17 @@ NEWS_MAX = 500
 
 
 def _read_news() -> dict:
+    held = False
     try:
-        saved = json.loads(NEWS_STORE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        saved = {}
-    if not isinstance(saved, dict):
-        saved = {}
+        saved = store_guard.read_json(NEWS_STORE) or {}
+    except store_guard.StoreLocked:
+        saved, held = {}, True
     ids = saved.get('read')
-    return {
+    state = {
         'read': [str(entry) for entry in ids] if isinstance(ids, list) else [],
         'initialized': bool(saved.get('initialized')),
     }
+    return store_guard.Held(state) if held else state
 
 
 def news_state() -> dict:
@@ -411,6 +406,8 @@ def news_mark(ids, *, initialized: bool = False) -> dict:
                 state['read'].append(entry)
         state['read'] = state['read'][-NEWS_MAX:]
         state['initialized'] = bool(state['initialized'] or initialized)
+        if isinstance(state, store_guard.Held):
+            return state  # the read set on disk could not be read, so it is not replaced
         staging = NEWS_STORE.with_name(NEWS_STORE.name + '.tmp')
         staging.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
         staging.replace(NEWS_STORE)

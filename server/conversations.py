@@ -1435,9 +1435,11 @@ def khach_dang_cho(item: dict, hesitant=None):
     """A customer is waiting for the OWNER right now ("Needs you"): the customer wrote last and
     nobody answered (`can_tra_loi`), the owner has not opened the chat since (it is unread; a
     visit or a reply removes it until the customer writes again), and it is more than a
-    friend-request notice."""
+    friend-request notice. A private chat the owner has taken over counts too: the bot is quiet
+    there, so nobody else will answer. A taken-over group does not, its members write all day."""
+    taken_over = item.get('mode') == 'human' and item.get('chat_type') != 'group'
     return (
-        can_tra_loi(item, hesitant)
+        can_tra_loi(dict(item, mode='ai') if taken_over else item, hesitant)
         and int(item.get('unread_count') or 0) > 0
         and not la_tin_ket_ban(item.get('last_message'))
     )
@@ -4063,17 +4065,17 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
     went, for the caller to clear files and side stores, or None when the chat does not exist:
 
         {'customer_id', 'account_key', 'external_user_id', 'deleted_chats': [{id, external_chat_id,
-         channel_account_id, bot_id, chat_type}], 'trimmed_chats': [ids], 'messages': [{text,
-         metadata}], 'deleted_messages': n}
+         channel_account_id, bot_id, chat_type, metadata}], 'trimmed_chats': [ids], 'messages':
+         [{text, metadata, sender_type, created_at}], 'deleted_messages': n}
 
-    `messages` holds the removed rows' text and metadata only so the caller can find downloaded
-    files they name; nothing of it is stored anywhere."""
+    `messages` holds the removed rows only so the caller can find downloaded files they name and
+    copies of them in other stores; nothing of it is stored anywhere."""
     chat = int(conversation_id)
     with _session() as db:
         with _write_txn(db):
             row = db.execute(
                 'SELECT c.id, c.channel_account_id, c.external_chat_id, c.customer_id, c.bot_id,'
-                ' c.chat_type, k.external_user_id FROM conversations c'
+                ' c.chat_type, c.metadata_json, k.external_user_id FROM conversations c'
                 ' LEFT JOIN customers k ON k.id=c.customer_id WHERE c.id=?',
                 (chat,),
             ).fetchone()
@@ -4085,7 +4087,7 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
             sender = str(row['external_user_id'] or '')
             if customer:
                 linked = db.execute(
-                    'SELECT id, channel_account_id, external_chat_id, bot_id, chat_type'
+                    'SELECT id, channel_account_id, external_chat_id, bot_id, chat_type, metadata_json'
                     ' FROM conversations WHERE customer_id=?',
                     (customer,),
                 ).fetchall()
@@ -4101,7 +4103,9 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
             now = _now()
             for item in whole:
                 found = db.execute(
-                    'SELECT text, metadata_json FROM messages WHERE conversation_id=?', (item['id'],)
+                    'SELECT text, metadata_json, sender_type, created_at FROM messages'
+                    ' WHERE conversation_id=?',
+                    (item['id'],),
                 ).fetchall()
                 removed_rows.extend(found)
                 for table in ('messages', 'conversation_tags'):
@@ -4119,16 +4123,22 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
             if sender:
                 shared_ids = {item['id'] for item in shared}
                 in_groups = db.execute(
-                    "SELECT m.id, m.conversation_id, m.text, m.metadata_json FROM messages m"
+                    'SELECT m.id, m.conversation_id, m.text, m.metadata_json, m.sender_type,'
+                    ' m.created_at FROM messages m'
                     ' JOIN conversations c ON c.id=m.conversation_id'
                     " WHERE c.channel_account_id=? AND m.sender_type='customer' AND m.sender_id=?",
                     (account, sender),
                 ).fetchall()
+                left_group: dict = {}
                 for message in in_groups:
                     removed_rows.append(message)
+                    left_group.setdefault(message['conversation_id'], set()).add(message['id'])
                     shared_ids.add(message['conversation_id'])
                     db.execute('DELETE FROM messages WHERE id=?', (message['id'],))
                     gone += 1
+                for shared_id, message_ids in left_group.items():
+                    _drop_pins_of(db, shared_id, message_ids)
+                    _refresh_after_removal(db, shared_id)
                 trimmed = sorted(shared_ids)
             for shared_id in trimmed:
                 db.execute(
@@ -4144,6 +4154,8 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
                 db.execute('DELETE FROM customers WHERE id=?', (customer,))
             db.commit()
     _insights_cache.clear()
+    for item in whole:
+        item['metadata'] = _loads(item.pop('metadata_json', '{}'), {})
     return {
         'customer_id': customer,
         'account_key': account,
@@ -4151,11 +4163,99 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
         'deleted_chats': whole,
         'trimmed_chats': trimmed,
         'messages': [
-            {'text': str(item['text'] or ''), 'metadata': _loads(item['metadata_json'], {})}
+            {
+                'text': str(item['text'] or ''),
+                'metadata': _loads(item['metadata_json'], {}),
+                'sender_type': item['sender_type'],
+                'created_at': item['created_at'],
+            }
             for item in removed_rows
         ],
         'deleted_messages': gone,
     }
+
+
+def group_chat_ids(account_key: str) -> list[str]:
+    """Platform ids of every group or comment thread of one channel account."""
+    with _session() as db:
+        found = db.execute(
+            "SELECT external_chat_id FROM conversations WHERE channel_account_id=? AND chat_type='group'",
+            (str(account_key),),
+        ).fetchall()
+    return [str(row[0]) for row in found]
+
+
+def remove_own_messages(account_key: str, external_chat_id: str, prefix: str) -> int:
+    """Delete the messages this account sent into one chat that start with `prefix` (a question to the
+    staff about an erased customer), and the list line when it quotes one. Returns how many went."""
+    start = str(prefix or '')
+    if not start:
+        return 0
+    with _session() as db:
+        chat = db.execute(
+            'SELECT id, last_message FROM conversations WHERE channel_account_id=? AND external_chat_id=?',
+            (str(account_key), str(external_chat_id)),
+        ).fetchone()
+        if chat is None:
+            return 0
+        gone = db.execute(
+            "DELETE FROM messages WHERE conversation_id=? AND sender_type!='customer'"
+            ' AND substr(text, 1, ?)=?',
+            (chat['id'], len(start), start),
+        ).rowcount
+        if gone:
+            _refresh_after_removal(db, int(chat['id']))
+        db.commit()
+    return int(gone or 0)
+
+
+def customer_texts_between(start: float, end: float) -> list[str]:
+    """What customers wrote between two moments, in any chat still stored."""
+    with _session() as db:
+        found = db.execute(
+            "SELECT text FROM messages WHERE created_at BETWEEN ? AND ? AND sender_type='customer'",
+            (float(start), float(end)),
+        ).fetchall()
+    return [str(row[0] or '') for row in found]
+
+
+def names_file(file_name: str) -> bool:
+    """Whether any stored message still names a file called `file_name`."""
+    wanted = str(file_name or '')
+    if not wanted:
+        return False
+    in_json = json.dumps(wanted, ensure_ascii=False)[1:-1]
+    with _session() as db:
+        found = db.execute(
+            'SELECT 1 FROM messages WHERE instr(text, ?) > 0 OR instr(metadata_json, ?) > 0'
+            ' OR instr(metadata_json, ?) > 0 LIMIT 1',
+            (wanted, in_json, json.dumps(wanted)[1:-1]),
+        ).fetchone()
+    return found is not None
+
+
+def _drop_pins_of(db, chat: int, message_ids: set) -> None:
+    """Unpin messages that left the store for good (a pin keeps a copy of its text)."""
+    row = db.execute('SELECT metadata_json FROM conversations WHERE id=?', (chat,)).fetchone()
+    meta = _meta_dict(row['metadata_json']) if row else {}
+    pins = _pin_list(meta)
+    kept = [pin for pin in pins if int(pin['id']) not in message_ids]
+    if len(kept) != len(pins):
+        _patch_key(meta, 'pins', kept or None)
+        db.execute('UPDATE conversations SET metadata_json=? WHERE id=?', (_json(meta), chat))
+
+
+def _refresh_after_removal(db, chat: int) -> None:
+    """After messages left a chat that stays: its count, and the list line shows the newest one left."""
+    newest = db.execute(
+        f'SELECT text FROM messages WHERE conversation_id=? ORDER BY {ORDER_KEY} DESC, id DESC LIMIT 1',
+        (chat,),
+    ).fetchone()
+    db.execute(
+        'UPDATE conversations SET last_message=?,'
+        ' message_count=(SELECT COUNT(*) FROM messages WHERE conversation_id=?) WHERE id=?',
+        (str(newest['text'] or '') if newest else '', chat, chat),
+    )
 
 
 def chats_quiet_since(cutoff: float, limit: int = 100) -> list[dict[str, Any]]:

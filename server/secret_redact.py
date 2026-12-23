@@ -1764,3 +1764,37 @@ def redact_secrets(text):
         if text == before:
             break
     return text
+
+
+# ---------------------------------------------------------------------------
+# Error texts: the keys NAOTA itself holds, whatever they look like.
+# ---------------------------------------------------------------------------
+
+_KEY_FIELD = re.compile(r'(?:^|_)(?:key|keys|token|secret|password)$', re.I)
+_SHORTEST_KEY = 8  # below this a value could be an ordinary word of the message
+
+
+def _held_keys(node, under_key: bool = False):
+    """Every text value kept under a field named like a key, at any depth."""
+    if isinstance(node, dict):
+        for name, value in node.items():
+            yield from _held_keys(value, under_key or bool(_KEY_FIELD.search(str(name))))
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            yield from _held_keys(value, under_key)
+    elif under_key and isinstance(node, str) and len(node.strip()) >= _SHORTEST_KEY:
+        yield node.strip()
+
+
+def without_settings_keys(text: str, settings) -> str:
+    """`text` with every key found in `settings` replaced by ***, then the usual rules applied.
+
+    The rules above know a key by its look; an error may quote a key no rule recognises, as is or
+    percent-encoded inside an address, so the values themselves are searched for as well."""
+    from urllib.parse import quote
+
+    said = str(text or '')
+    for held in sorted(set(_held_keys(settings)), key=len, reverse=True):
+        for spelling in {held, quote(held, safe=''), quote(held)}:
+            said = said.replace(spelling, '***')
+    return redact_secrets(said)

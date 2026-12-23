@@ -60,13 +60,11 @@ Chọn một skill thì ô chat điền sẵn `/slug ` và con trỏ đứng đ�
 
 Trên Telegram, nhắn `/<slug>` (thêm nội dung phía sau nếu cần) cũng ra đúng lời nhắc như vậy. Riêng khi engine là OpenRouter thì Naota đáp "⚠ Skill cần engine Claude CLI. Gửi /cli để đổi, rồi /<slug> lại."
 
-## Router chỉ liệt kê 20 skill
+## Bật nhiều skill có sao không
 
-Danh sách skill Naota đưa vào system prompt và vào mô tả tool `naota_use_skill` bị **cắt ở 20 skill**. Phần còn lại gói thành một dòng "…(+N skill nữa - xem `Naota/index.md`)".
+Không giới hạn số skill. Danh sách tên trong system prompt chứa được khoảng 150 skill (4.000 ký tự). Skill nằm ngoài danh sách tên vẫn được gợi ý theo câu bạn gõ, vẫn tìm ra bằng `naota_use_skill(find=...)` và vẫn gọi tay được bằng `/slug`.
 
-Điều đó có nghĩa: brain bật hơn 20 skill thì từ skill thứ 21 trở đi **không có trong router**. Trên các engine dùng router (ChatGPT/Codex, OpenRouter, OpenAI/Anthropic/Google Gemini API), các skill đó sẽ không tự được chọn. Chúng vẫn còn nguyên và vẫn nạp được: gọi tay bằng `/slug` là chạy bình thường, vì `naota_use_skill` nhận mọi slug đang bật chứ không riêng 20 cái được liệt kê.
-
-Cách xử lý: tắt bớt skill không dùng, để 20 chỗ trong router dành cho những skill bạn thật sự muốn Naota tự chọn.
+Dù vậy, skill nào không dùng thì nên tắt: ít skill gần giống nhau thì Naota chọn đúng hơn.
 
 ## Skill hệ thống và skill của bạn
 
@@ -242,7 +240,7 @@ Khi tạo skill mới, Naota được dặn tự xếp vào đúng nhóm. Nó đ
 ## Khi gặp trục trặc
 
 - **Bấm Lưu lại mà skill không hiện trong danh sách**: gần như chắc chắn `description` phạm luật (dài quá 1.024 ký tự, hoặc mở đầu bằng "Kích hoạt khi..."). Máy chủ không cho lưu, và trang chỉ quay về danh sách chứ không báo lỗi. Bấm **Tạo kỹ năng** lại, rút mô tả xuống dưới 1.024 ký tự, bỏ câu mở đầu sáo, rồi lưu.
-- **Tạo skill rồi mà Naota không tự dùng**: kiểm ba điều theo thứ tự. Một, skill có đang **bật** không (thẻ không mờ, ô đánh dấu có tick). Hai, `description` có nói đúng năng lực không. Ba, brain có bật hơn 20 skill không. Nếu có, skill của bạn có thể đã nằm ngoài router: tắt bớt skill khác, hoặc gọi tay bằng `/slug`.
+- **Tạo skill rồi mà Naota không tự dùng**: kiểm ba điều theo thứ tự. Một, skill có đang **bật** không (thẻ không mờ, ô đánh dấu có tick). Hai, `description` có nói đúng năng lực không. Ba, có skill khác gần giống không. Nếu có, tắt bớt cái không dùng, hoặc gọi tay bằng `/slug`.
 - **Danh sách trống dù đã tạo skill**: xem có đang ở đúng brain không. Nguồn skill là `skills/` của brain đang chọn, đổi brain thì danh sách đổi theo.
 - **Bật tắt báo lỗi "Chưa bật tắt được"**: thường do không có quyền ghi thư mục, hoặc thư mục đang bị khoá. Xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 - **Skill ghi "chưa thấy dùng" dù bạn biết nó có chạy**: bình thường thôi. Naota chỉ đếm lần nạp qua tool `naota_use_skill`, còn Claude Code nạp trực tiếp thì không qua bộ đếm. Đừng xoá skill chỉ vì nhãn này.

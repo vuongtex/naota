@@ -141,8 +141,8 @@ async function drawTab(kind) {
     !withoutUpstream.includes('data-kho-loai="repo"'),
   );
   check(
-    'opening the repo tab directly with nothing in it falls back to Skills',
-    /class="kho-the22 on" data-kho-loai="skill"/.test(withoutUpstream),
+    'opening the repo tab directly with nothing in it gives the All tab',
+    /class="kho-the22 on" data-kho-loai="all"/.test(withoutUpstream),
   );
 
   globalThis.Alpine = previousAlpine;

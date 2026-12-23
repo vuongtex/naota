@@ -1076,12 +1076,13 @@ def anthropic_headers(api_key, compat=False):
 # Anthropic models that take adaptive thinking plus output_config.effort. A model missing here
 # falls to the budget_tokens branch, which the newest families answer with a 400, so effort
 # would silently break the turn (matching is by substring: "opus-5" is not "opus-4-8").
+# The 4.5 models are the other way round: "adaptive" is a 400 there. Per model, in Anthropic's docs:
+# platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
 _ADAPTIVE_THINKING = (
     'opus-5',
     'opus-4-8',
     'opus-4-7',
     'opus-4-6',
-    'opus-4-5',
     'sonnet-5',
     'sonnet-4-6',
     'fable-5',
@@ -1108,6 +1109,13 @@ def api_effort(reasoning) -> str:
 _KNOWS_XHIGH = ('opus-5', 'opus-4-8', 'opus-4-7', 'sonnet-5', 'fable-5', 'mythos-5', 'haiku-5')
 # ... and models that know "max" but not "xhigh".
 _KNOWS_MAX_ONLY = ('opus-4-6', 'sonnet-4-6')
+# The one model that takes effort next to a thinking budget (low, medium and high only).
+_EFFORT_WITH_BUDGET = ('opus-4-5',)
+
+
+def _claude_is(model, parts) -> bool:
+    """`_name_has` for Claude ids; gateways also write the version with a dot (claude-opus-4.8)."""
+    return _name_has((model or '').replace('.', '-'), parts)
 
 
 def _name_has(model, parts) -> bool:
@@ -1119,9 +1127,9 @@ def _anthropic_effort(model, reasoning) -> str:
     """Messages API effort for a Naota level, limited to what this model understands. Using
     `api_effort` here would flatten the three top levels into one on Anthropic."""
     if reasoning == 'xhigh':
-        return 'xhigh' if _name_has(model, _KNOWS_XHIGH) else 'high'
+        return 'xhigh' if _claude_is(model, _KNOWS_XHIGH) else 'high'
     if reasoning == 'ultra':
-        return 'max' if _name_has(model, _KNOWS_XHIGH + _KNOWS_MAX_ONLY) else 'high'
+        return 'max' if _claude_is(model, _KNOWS_XHIGH + _KNOWS_MAX_ONLY) else 'high'
     return api_effort(reasoning)
 
 
@@ -1135,7 +1143,7 @@ def _anthropic_reasoning(model, reasoning) -> dict:
     (haiku-4-5, sonnet-4-5...) use extended thinking with budget_tokens below max_tokens."""
     if reasoning in (None, '', 'off'):
         return {}
-    if _name_has(model, _ADAPTIVE_THINKING):
+    if _claude_is(model, _ADAPTIVE_THINKING):
         # max_tokens leaves room for the thinking and the answer (streamed, so no timeout worry).
         return {
             'thinking': {'type': 'adaptive', 'display': 'summarized'},
@@ -1143,10 +1151,37 @@ def _anthropic_reasoning(model, reasoning) -> dict:
             'max_tokens': 16000,
         }
     allowance = _THINKING_BUDGET.get(reasoning, 6000)
-    return {
+    fields = {
         'thinking': {'type': 'enabled', 'budget_tokens': allowance},
         'max_tokens': allowance + 8000,
     }
+    if _claude_is(model, _EFFORT_WITH_BUDGET):
+        fields['output_config'] = {'effort': _anthropic_effort(model, reasoning)}
+    return fields
+
+
+# Longest answer asked for when no thinking level is set. 4096 cut long answers midway, and the
+# models that always think spent it on thinking first. These families all allow 64K or more; an
+# unknown name (a gateway in front of another vendor's model) keeps the small number.
+_ROOMY_OUTPUT = (*_ADAPTIVE_THINKING, 'opus-4-5', 'sonnet-4-5', 'haiku-4-5')
+
+
+def _anthropic_answer_room(model) -> int:
+    return 16000 if _claude_is(model, _ROOMY_OUTPUT) else 4096
+
+
+# Models that answer 400 to a forced tool call:
+# platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
+_NO_FORCED_TOOL = (
+    'opus-5-5',
+    'opus-5-6',
+    'sonnet-5-5',
+    'sonnet-5-6',
+    'fable-5-1',
+    'fable-5-2',
+    'mythos-5-1',
+    'mythos-5-2',
+)
 
 
 # Preserved thinking (Opus 5.5, Sonnet 5.5, Fable 5.1 and later, Mythos) binds a thinking
@@ -1181,7 +1216,7 @@ def _anthropic_thinking_binding(payload, model, compat):
     if compat:
         return ''
     thinking = payload.get('thinking')
-    if thinking is None and _name_has(model, _THINKING_ALWAYS_ON):
+    if thinking is None and _claude_is(model, _THINKING_ALWAYS_ON):
         thinking = {'type': 'adaptive'}  # the default for these models when the field is absent
     if isinstance(thinking, dict) and thinking.get('type') == 'adaptive':
         payload['thinking'] = dict(
@@ -1761,7 +1796,7 @@ async def _anthropic_stream_once(
         url, label, provider = ANTHROPIC_URL, 'Anthropic', 'anthropic'
     payload = {
         'model': model or 'claude-sonnet-4-6',
-        'max_tokens': 4096,
+        'max_tokens': _anthropic_answer_room(model or 'claude-sonnet-4-6'),
         'messages': turns,
         'stream': True,
     }
@@ -1878,6 +1913,11 @@ async def _anthropic_tool_plan(compat, api_key, model, messages, name, descripti
         'stream': False,
     }
     system_parts = [str(m.get('content') or '') for m in messages if m.get('role') == 'system']
+    if _claude_is(model, _NO_FORCED_TOOL):
+        # Asked for in words instead, with room for the thinking these models always do.
+        payload['tool_choice'] = {'type': 'auto', 'disable_parallel_tool_use': True}
+        payload['max_tokens'] = _anthropic_answer_room(model)
+        system_parts.append(f'Call the tool `{name}` exactly once. Do not answer in plain text.')
     if system_parts:
         payload['system'] = '\n\n'.join(filter(None, system_parts))
     url = anthropic_compat_url() if compat else ANTHROPIC_URL
@@ -3855,7 +3895,7 @@ async def anthropic_chat_with_mcp(
             # copy), so markers never pile up: at most three breakpoints, the API allows four.
             payload = {
                 'model': model or 'claude-sonnet-4-6',
-                'max_tokens': 4096,
+                'max_tokens': _anthropic_answer_room(model or 'claude-sonnet-4-6'),
                 'messages': _anthropic_mark_last(turns),
                 'tools': tools,
                 'stream': False,

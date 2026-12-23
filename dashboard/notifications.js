@@ -606,7 +606,11 @@
 	// ask GitHub far too often.
 	const loadInbox = () =>
 		settle(async () => {
-			var data = await (await fetch('/inbox?limit=40', { cache: 'no-store' })).json();
+			var reply = await fetch('/inbox?limit=40', { cache: 'no-store' });
+			state.signedOut = reply.status === 401;
+			// An error answer is JSON as well: read as a list it would empty the bell.
+			if (reply.ok === false) throw new Error('HTTP ' + reply.status);
+			var data = await reply.json();
 			state.thu = Array.isArray(data.items) ? data.items : [];
 			state.thuChuaDoc = Number(data.unread) || 0;
 			state.thuTai = true;
@@ -801,8 +805,13 @@
 				[noticeId, openNoticeById],
 			]) {
 				if (!wanted) continue;
-				history.replaceState(null, '', location.pathname);
-				setTimeout(() => open(wanted), 1200);
+				setTimeout(async () => {
+					// Signed out: leave the link in the address, the page reloads after the sign-in and opens it then.
+					await loadInbox();
+					if (state.signedOut) return;
+					history.replaceState(null, '', location.pathname);
+					open(wanted);
+				}, 1200);
 			}
 		});
 
