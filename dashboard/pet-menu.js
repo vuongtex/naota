@@ -45,29 +45,29 @@
 	var CATALOG = [
 		action('chat', 'pet.menu.chat', 'Talk', 'message-circle', 'page.chat.sub'),
 		action('agent', 'pet.menu.agent', 'Assistants', 'bot', 'petmenu.sub.agent'),
-		action('workflow', 'pet.menu.workflow', 'Job chains', 'workflow', 'petmenu.sub.workflow'),
+		action('workflow', 'pet.menu.workflow', 'Workflows', 'workflow', 'petmenu.sub.workflow'),
 		action('mic', 'petmenu.mic_label', 'Mic on / off', 'mic', 'petmenu.sub.mic'),
 		action('pet', 'pet.menu.settings', 'Avatar settings', 'settings', 'page.pet.sub'),
-		action('teams', 'pet.menu.teams', 'Group chat', 'users', 'page.teams.sub'),
-		page('home', 'page.home.label', 'Graph', 'page.home.sub'),
-		page('files', 'page.files.label', 'Documents', 'page.files.sub'),
+		action('teams', 'pet.menu.teams', 'Team chat', 'users', 'page.teams.sub'),
+		page('home', 'page.home.label', 'Brain map', 'page.home.sub'),
+		page('files', 'page.files.label', 'Files', 'page.files.sub'),
 		page('learn', 'page.learn.label', 'Memory', 'page.learn.sub'),
-		page('conversations', 'page.conversations.label', 'Chatbots', 'page.conversations.sub'),
-		page('skills', 'page.skills.label', 'Know-how', 'page.skills.sub'),
+		page('conversations', 'page.conversations.label', 'Chatbot', 'page.conversations.sub'),
+		page('skills', 'page.skills.label', 'Skills', 'page.skills.sub'),
 		page('plugins', 'page.plugins.label', 'Plugins', 'page.plugins.sub'),
-		page('terminal', 'page.terminal.label', 'Command line', 'page.terminal.sub'),
+		page('terminal', 'page.terminal.label', 'Terminal', 'page.terminal.sub'),
 		page('tasks', 'page.tasks.label', 'Tasks', 'page.tasks.sub'),
-		page('webhooks', 'page.webhooks.label', 'Webhooks', 'page.webhooks.sub'),
+		page('webhooks', 'page.webhooks.label', 'Integrations', 'page.webhooks.sub'),
 		page('mcp', 'page.mcp.label', 'Connections', 'page.mcp.sub'),
 		page('packs', 'page.packs.label', 'Naota Store', 'page.packs.sub'),
 		page('channels', 'page.channels.label', 'My channels', 'page.channels.sub'),
 		page('logins', 'page.logins.label', 'Saved logins', 'page.logins.sub'),
 		page('models', 'page.models.label', 'Models', 'page.models.sub'),
-		page('settings', 'page.settings.label', 'Preferences', ''),
-		page('share', 'page.share.label', 'Shared links', 'page.share.sub'),
-		page('account', 'page.account.label', 'My account', 'page.account.sub'),
-		page('usage', 'page.usage.label', 'Usage stats', 'page.usage.sub'),
-		page('logs', 'page.logs.label', 'What\'s new', 'page.logs.sub'),
+		page('settings', 'page.settings.label', 'Settings', ''),
+		page('share', 'page.share.label', 'Share links', 'page.share.sub'),
+		page('account', 'page.account.label', 'Account', 'page.account.sub'),
+		page('usage', 'page.usage.label', 'Usage', 'page.usage.sub'),
+		page('logs', 'page.logs.label', 'Updates', 'page.logs.sub'),
 	];
 	var FEATURES = CATALOG.reduce(function (byId, feature) {
 		byId[feature.id] = feature;
@@ -203,7 +203,7 @@
 		var feature = FEATURES[id];
 		if (!feature) return t('petmenu.why_gone', null, 'This feature is no longer in Naota');
 		if (id === 'mic' && micBlocked()) {
-			return t('petmenu.why_mic', null, 'This browser does not allow the mic here');
+			return t('petmenu.why_mic', null, 'The browser blocks the mic here. Open Naota over HTTPS');
 		}
 		if (feature.page && pageMissing(id)) {
 			return t('petmenu.why_page', null, 'This Naota has no such page');
@@ -407,7 +407,7 @@
 			notice = null;
 		}
 		function conflictNotice(text) {
-			var fallback = t('petmenu.conflict', null, 'The mascot menu was changed in another window.');
+			var fallback = t('petmenu.conflict', null, 'Refresh to get the latest avatar menu, just edited elsewhere.');
 			return { kind: 'err', text: text || fallback, reload: true };
 		}
 
@@ -416,7 +416,7 @@
 				dropLeaveWarning();
 				return '';
 			}
-			return edited() ? t('petmenu.leave', null, 'The mascot menu has unsaved changes.') : '';
+			return edited() ? t('petmenu.leave', null, 'Avatar menu not saved. OK discards your changes, Cancel lets you keep editing.') : '';
 		}
 		function dropLeaveWarning() {
 			try {
@@ -430,7 +430,7 @@
 		function rowHtml(id, index) {
 			var item = describe(id);
 			var frozen = locked() || busy;
-			var removeText = t('petmenu.remove', null, 'Remove from the menu');
+			var removeText = t('petmenu.remove', null, 'Take it off the menu');
 			var grip =
 				'<button type="button" class="chonnao-cam' +
 				(frozen ? ' pm-nograb' : '') +
@@ -479,14 +479,14 @@
 						'gcard-btn ghost pm-reload',
 						'data-pm-reload',
 						false,
-						esc(t('petmenu.reload', null, 'Refresh')),
+						esc(t('petmenu.reload', null, 'Reload')),
 					)
 				: '';
 			return badge + ' ' + esc(notice.text) + again;
 		}
 		function alertsHtml(frozen) {
 			if (frozen) {
-				var damaged = esc(t('petmenu.invalid', null, 'The saved menu settings are damaged.'));
+				var damaged = esc(t('petmenu.invalid', null, 'The menu you saved got corrupted, so the avatar shows the standard one for now.'));
 				return (
 					'<p class="pm-alert" role="alert">' + icon('triangle-alert') + ' ' + damaged + '</p>'
 				);
@@ -494,7 +494,7 @@
 			if (!loadFailed) return '';
 			return (
 				'<p class="pm-alert">' +
-				esc(t('petmenu.load_err', null, 'Could not load the saved menu.')) +
+				esc(t('petmenu.load_err', null, 'The saved menu did not load from the server.')) +
 				'</p>'
 			);
 		}
@@ -502,7 +502,7 @@
 			var empty = draft.length
 				? ''
 				: '<p class="pm-empty">' +
-					esc(t('petmenu.empty', null, 'The menu is empty: tapping the mascot opens nothing.')) +
+					esc(t('petmenu.empty', null, 'Add an item so a tap on the avatar shows a menu.')) +
 					'</p>';
 			return (
 				'<div class="bp-list pm-list" role="list" aria-label="' +
@@ -516,14 +516,14 @@
 		function actionsHtml(frozen) {
 			var unchanged = !edited();
 			var saveLabel = busy
-				? t('petmenu.saving', null, 'Saving now...')
+				? t('petmenu.saving', null, 'Saving...')
 				: t('petmenu.save', null, 'Save edits');
 			var parts = [
 				button(
 					'gcard-btn ghost',
 					'data-pm-add',
 					frozen || busy,
-					icon('plus') + ' ' + esc(t('petmenu.add', null, 'Add a feature')),
+					icon('plus') + ' ' + esc(t('petmenu.add', null, 'Add feature')),
 				),
 				button(
 					'gcard-btn ghost',
@@ -539,7 +539,7 @@
 						'gcard-btn ghost',
 						'data-pm-reload',
 						false,
-						esc(t('petmenu.reload', null, 'Refresh')),
+						esc(t('petmenu.reload', null, 'Reload')),
 					),
 				);
 			return '<div class="nhap-lam pm-actions">' + parts.join('') + '</div>';
@@ -553,7 +553,7 @@
 		}
 		function paint(focusSelector) {
 			var frozen = locked();
-			var title = t('petmenu.title', null, 'Mascot menu');
+			var title = t('petmenu.title', null, 'Avatar menu');
 			var count = t('petmenu.count', { n: draft.length }, draft.length + ' items');
 			var head =
 				'<div class="caidat-the3-dau"><b>' +
@@ -564,7 +564,7 @@
 			var intro =
 				'<p class="pm-desc">' +
 				esc(
-					t('petmenu.desc', null, 'Add and arrange the features you want to open from the mascot.'),
+					t('petmenu.desc', null, 'Choose what opens when you tap the avatar. Drag to reorder.'),
 				) +
 				'</p>';
 			var status =
@@ -770,12 +770,12 @@
 			if (result.ok) {
 				saved = snapshot();
 				startOver();
-				notice = { kind: 'ok', text: t('petmenu.saved', null, 'Mascot menu updated') };
+				notice = { kind: 'ok', text: t('petmenu.saved', null, 'Avatar menu updated') };
 			} else if (result.code === 'conflict' || result.code === 'invalid_saved') {
 				// The draft stays on screen and the owner chooses to reload: nothing of theirs is dropped silently.
 				notice = conflictNotice(result.error);
 			} else {
-				var retry = t('petmenu.save_err', null, 'Not saved yet. Please try again.');
+				var retry = t('petmenu.save_err', null, 'Saving failed, so you still have the old menu. Try once more.');
 				notice = { kind: 'err', text: result.error || retry };
 			}
 			paint(result.ok ? '[data-pm-add]' : '[data-pm-save]');
@@ -814,7 +814,7 @@
 			var item = describe(feature.id);
 			var added = draft.indexOf(feature.id) >= 0;
 			var off = added || !!item.why;
-			var tag = added ? t('petmenu.added', null, 'Already in') : item.why;
+			var tag = added ? t('petmenu.added', null, 'Added') : item.why;
 			var opening =
 				'<button type="button" class="chonnao-hang pm-opt' +
 				(off ? ' pm-off' : '') +
@@ -853,7 +853,7 @@
 			var overlay = document.createElement('div');
 			overlay.id = 'petMenuPick';
 			overlay.className = 'mdon-phu2 open';
-			overlay.innerHTML = pickerHtml(t('petmenu.add', null, 'Add a feature'));
+			overlay.innerHTML = pickerHtml(t('petmenu.add', null, 'Add feature'));
 			document.body.appendChild(overlay);
 			var list = overlay.querySelector('.pm-pick-list');
 			var query = overlay.querySelector('[data-pm-q]');
@@ -864,7 +864,7 @@
 				});
 				list.innerHTML = found.length
 					? found.map(optionHtml).join('')
-					: '<div class="pm-empty">' + esc(t('petmenu.none', null, 'No feature found')) + '</div>';
+					: '<div class="pm-empty">' + esc(t('petmenu.none', null, 'No feature fits')) + '</div>';
 			}
 			refill();
 			query.addEventListener('input', refill);

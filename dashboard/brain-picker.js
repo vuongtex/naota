@@ -333,7 +333,7 @@
 		return t('bpick.title', null, 'Pick a brain');
 	}
 	const FOOT_BUTTONS = [
-		['new', 'plus', 'bpick.new', 'Add a brain'],
+		['new', 'plus', 'bpick.new', 'New brain'],
 		['import', 'upload-cloud', 'bpick.import', 'Upload a brain (.zip)'],
 		['folder', 'folder-open', 'bpick.folder', 'Open an outside folder'],
 	];
@@ -343,19 +343,19 @@
 		dom.pop.querySelector('.chonnao-tde').textContent = headTitle();
 		dom.headBtn.innerHTML = reorder
 			? esc(t('bpick.done', null, 'Done'))
-			: icon('arrow-up-down') + ' ' + esc(t('bpick.reorder', null, 'Change order'));
+			: icon('arrow-up-down') + ' ' + esc(t('bpick.reorder', null, 'Reorder'));
 		dom.headBtn.classList.toggle('primary', reorder);
 		dom.headBtn.disabled = panel.saving;
 		dom.headBtn.hidden = importing || (!reorder && movableBrains().length < 2);
 		const longList = listBrains().length > 6;
 		dom.pop.querySelector('.chonnao-tim-bao').hidden = reorder || importing || !longList;
-		dom.search.placeholder = t('bpick.search', null, 'Search brains');
+		dom.search.placeholder = t('bpick.search', null, 'Find a brain');
 		dom.hint.hidden = !reorder && !(note && view === 'list');
 		dom.hint.textContent = reorder
 			? t(
 					'bpick.hint',
 					null,
-					'Drag the handle or use the arrows. The order is saved for every device.',
+					'Drag the grip or tap an arrow. The order syncs to all devices.',
 				)
 			: note;
 		dom.hint.classList.toggle('bp-note', !reorder);
@@ -417,7 +417,7 @@
 	// The default brain wears a filled star; every other brain has a star button that makes it the default. That is
 	// how the old default can be deleted: once another brain is the default it is an ordinary one.
 	function actionsHtml(brain) {
-		if (brain.custom) return actBtn('forget', 'x', t('bpick.forget', null, 'Remove from the list'));
+		if (brain.custom) return actBtn('forget', 'x', t('bpick.forget', null, 'Take it off the list'));
 		if (!brain.managed) return '';
 		const isDefault = brain.value === 'brain';
 		let star;
@@ -428,19 +428,19 @@
 			star = actBtn(
 				'default',
 				'star',
-				t('bpick.make_default', null, 'Make this the default brain'),
+				t('bpick.make_default', null, 'Use this brain as the default'),
 			);
 		}
 		const deleteLabel = isDefault
 			? t(
 					'bpick.no_delete_default',
 					null,
-					'The default brain cannot be deleted. Star another brain first.',
+					'This is the default brain. Star another one before deleting.',
 				)
 			: t('bpick.delete', null, 'Remove');
 		return (
-			actBtn('export', 'download', t('bpick.export', null, 'Export as a .zip file')) +
-			actBtn('rename', 'pencil', t('bpick.rename', null, 'Change name')) +
+			actBtn('export', 'download', t('bpick.export', null, 'Download as a .zip file')) +
+			actBtn('rename', 'pencil', t('bpick.rename', null, 'Rename')) +
 			star +
 			actBtn('delete', 'trash-2', deleteLabel, isDefault)
 		);
@@ -451,9 +451,9 @@
 	function tiesHtml(ties) {
 		if (!ties) return '';
 		const stopped = [];
-		if (ties.loops) stopped.push(t('bpick.off_loops', { n: ties.loops }, '{n} loops'));
+		if (ties.loops) stopped.push(t('bpick.off_loops', { n: ties.loops }, '{n} loop(s)'));
 		if (ties.reminders) {
-			stopped.push(t('bpick.off_reminders', { n: ties.reminders }, '{n} reminders'));
+			stopped.push(t('bpick.off_reminders', { n: ties.reminders }, '{n} reminder(s)'));
 		}
 		let html = '';
 		if (stopped.length) {
@@ -466,7 +466,7 @@
 			const text = t(
 				'bpick.ties_bots',
 				{ names: botNames.join(', ') },
-				'Bots using this brain: {names}. Move them to another brain first.',
+				"Can't delete yet. Move these bots to another brain first: {names}.",
 			);
 			html += messageHtml(text, 'bp-warn');
 		}
@@ -495,16 +495,16 @@
 			case 'rename':
 				return (
 					'<div class="chonnao-phieu">' +
-					`<input class="chonnao-vao" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Change name'))}">` +
+					`<input class="chonnao-vao" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Rename'))}">` +
 					messageHtml(
 						t(
 							'bpick.rename_hint',
 							null,
-							'The folder and links stay the same; only the shown name changes.',
+							'Only the shown name changes. Folder and links stay the same.',
 						),
 					) +
 					err +
-					btnPair('cancel', 'save', t('bpick.save', null, 'Save changes'), 'primary', busy) +
+					btnPair('cancel', 'save', t('bpick.save', null, 'Save'), 'primary', busy) +
 					'</div>'
 				);
 			case 'default': {
@@ -512,7 +512,7 @@
 				const text = t(
 					'bpick.default_msg',
 					{ name: brain.label, old: previous ? previous.label : '' },
-					'{name} becomes the default brain: work that names no brain runs there. {old} becomes an ordinary brain you can delete.',
+					'{name} is now your default brain. Jobs with no brain set run there. {old} is a normal brain again, so you can delete it.',
 				);
 				return (
 					'<div class="chonnao-phieu">' +
@@ -534,7 +534,7 @@
 				const warning = t(
 					'bpick.delete_msg',
 					{ name: brain.label },
-					'{name} goes to the trash for 30 days, then it is gone; other synced machines delete it too. Export it first if in doubt.',
+					'Save a copy first with Download as a .zip file. After 30 days in the trash, {name} is erased, also on synced devices.',
 				);
 				const ask = esc(t('bpick.delete_type', null, 'Type the folder name to confirm:'));
 				return (
@@ -547,7 +547,7 @@
 					btnPair(
 						'cancel',
 						'really',
-						t('bpick.delete_go', null, 'Remove this brain'),
+						t('bpick.delete_go', null, 'Delete brain'),
 						'red',
 						busy || !confirmed,
 					) +
@@ -558,7 +558,7 @@
 				const text = t(
 					'bpick.forget_msg',
 					{ name: brain.label },
-					'Remove {name} from the list? The files in the folder stay where they are.',
+					'Take {name} off the list? The files in its folder on disk stay untouched.',
 				);
 				return (
 					'<div class="chonnao-phieu danger">' +
@@ -567,7 +567,7 @@
 					btnPair(
 						'cancel',
 						'really',
-						t('bpick.forget', null, 'Remove from the list'),
+						t('bpick.forget', null, 'Take it off the list'),
 						'red',
 						busy,
 					) +
@@ -587,7 +587,7 @@
 			'<div class="chonnao-phieu chonnao-phieu-moi">' +
 			`<input class="chonnao-vao" data-in="new" maxlength="60" placeholder="${placeholder}" value="${esc(form.text)}">` +
 			errorHtml(form) +
-			btnPair('cancel', 'create', t('bpick.create', null, 'Create now'), 'primary', blocked) +
+			btnPair('cancel', 'create', t('bpick.create', null, 'Create'), 'primary', blocked) +
 			'</div>'
 		);
 	}
@@ -596,7 +596,7 @@
 		const lead = t(
 			'bpick.import_lead',
 			null,
-			'Choose a .zip exported by Naota, on this machine or another. Naota makes a NEW brain from it and never touches the brains you have.',
+			'Pick a .zip exported from Naota on any computer. It becomes a new brain; your current brains are not touched.',
 		);
 		const chosen = file
 			? `<span class="chonnao-tep">${esc(file.name)} · ${esc(sizeText(file.size))}</span>`
@@ -605,13 +605,13 @@
 			? `<div class="${upload.err ? 'chonnao-phieu-loi' : 'chonnao-phieu-tin chonnao-tien2'}">${esc(upload.msg)}</div>`
 			: '';
 		const namePlaceholder = esc(
-			t('bpick.import_name_ph', null, 'Leave empty to keep the name in the file'),
+			t('bpick.import_name_ph', null, 'Leave blank to use the name inside the file'),
 		);
 		return (
 			'<div class="chonnao-import">' +
 			`<p class="chonnao-phieu-tin">${esc(lead)}</p>` +
 			`<label class="chonnao-tha">${icon('upload-cloud')}` +
-			`<span>${esc(t('bpick.import_drop', null, 'Drop the file here or tap to choose'))}</span>` +
+			`<span>${esc(t('bpick.import_drop', null, 'Drop a file here, or tap to pick one'))}</span>` +
 			chosen +
 			`<input type="file" class="bp-file-in" accept=".zip,application/zip"${upload.busy ? ' disabled' : ''}></label>` +
 			`<label class="chonnao-truong"><span>${esc(t('bpick.import_name', null, 'New brain name'))}</span>` +
@@ -620,7 +620,7 @@
 			btnPair(
 				'import-cancel',
 				'import-go',
-				t('bpick.import_go', null, 'Upload it'),
+				t('bpick.import_go', null, 'Upload'),
 				'primary',
 				upload.busy || !file,
 			) +
@@ -676,7 +676,7 @@
 			}
 			html += rowHtml(brain);
 		}
-		const empty = `<div class="chonnao-trong">${esc(t('bpick.empty', null, 'No brain matches.'))}</div>`;
+		const empty = `<div class="chonnao-trong">${esc(t('bpick.empty', null, 'No brain fits.'))}</div>`;
 		dom.list.innerHTML = newFormHtml() + (html || empty);
 	}
 
@@ -900,7 +900,7 @@
 			const target = findBrain(form.value);
 			const newName = target ? target.label : '';
 			run(api && api.setDefault && api.setDefault(form.value), (r) =>
-				t('bpick.default_done', { name: r.label || newName }, '{name} is now the default brain.'),
+				t('bpick.default_done', { name: r.label || newName }, 'The default brain is now {name}.'),
 			);
 		}
 		if (act === 'really') {
@@ -908,11 +908,11 @@
 			const name = target ? target.label : '';
 			if (form.kind === 'forget') {
 				run(api && api.forget(form.value), () =>
-					t('bpick.forgot', { name: name }, 'Removed {name} from the list.'),
+					t('bpick.forgot', { name: name }, '{name} is off the list.'),
 				);
 			} else {
 				run(api && api.remove(form.value, form.text), () =>
-					t('bpick.deleted', { name: name }, 'Deleted {name} (kept in the trash for 30 days).'),
+					t('bpick.deleted', { name: name }, '{name} is in the trash and kept there for 30 days.'),
 				);
 			}
 		}
@@ -1061,7 +1061,7 @@
 	// Polling carries on with the panel closed, and the file still arrives.
 	async function exportBrain(brain) {
 		const waitingText = () =>
-			t('bpick.export_wait', { name: brain.label }, 'Getting {name} ready...');
+			t('bpick.export_wait', { name: brain.label }, 'Gathering {name}...');
 		const exportFailed = (body) =>
 			notify(body.error || t('bpick.export_err', null, 'Download failed.'), true);
 		notify(waitingText());
@@ -1097,7 +1097,7 @@
 					t(
 						'bpick.export_ready',
 						{ name: brain.label, n: job.total },
-						'{name} is packed ({n} files); the download is starting.',
+						'{name} is packed ({n} files) and downloading.',
 					),
 				);
 				startDownload('/brains/export/file?id=' + encodeURIComponent(jobId), job.name);
@@ -1158,7 +1158,7 @@
 			upload.busy = false;
 			report(text || t('bpick.import_err', null, 'Upload failed.'), true);
 		};
-		const percentText = (p) => t('bpick.uploading', { p: p }, 'Uploading... {p}%');
+		const percentText = (p) => t('bpick.uploading', { p: p }, 'Sending... {p}%');
 		report(percentText(0));
 		let session;
 		try {
@@ -1191,7 +1191,7 @@
 			if (++tries > 5) return giveUp(netError());
 			await wait(1000 * tries);
 		}
-		report(t('bpick.unpacking', null, 'Opening the pack...'));
+		report(t('bpick.unpacking', null, 'Unpacking...'));
 		let finishing;
 		try {
 			finishing = await getJson(
@@ -1235,7 +1235,7 @@
 		let text = t(
 			'bpick.imported',
 			{ name: result.label || result.name, n: result.files },
-			'Uploaded {name} ({n} files).',
+			'{name} is in ({n} files).',
 		);
 		if (off.length) {
 			text +=
@@ -1243,7 +1243,7 @@
 				t(
 					'bpick.imported_off',
 					{ what: off.join(', ') },
-					'{what} arrived switched off; turn them on where they live if you want them.',
+					'Still switched off: {what}. Turn on what you need from its own page.',
 				);
 		}
 		upload = blankUpload();
@@ -1299,7 +1299,7 @@
 			.catch((err) => {
 				panel.saving = false;
 				dom.err.textContent =
-					(err && err.message) || t('bpick.save_err', null, 'Could not save the order.');
+					(err && err.message) || t('bpick.save_err', null, 'The new order was not saved.');
 				dom.err.hidden = false;
 				if (panel.open) drawHead();
 			});

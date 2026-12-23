@@ -592,11 +592,11 @@
 		return [
 			{ id: 'chat', icon: icon('message-circle'), text: tr('pet.menu.chat', 'Talk') },
 			{ id: 'agent', icon: icon('bot'), text: tr('pet.menu.agent', 'Assistants') },
-			{ id: 'workflow', icon: icon('workflow'), text: tr('pet.menu.workflow', 'Job chains') },
+			{ id: 'workflow', icon: icon('workflow'), text: tr('pet.menu.workflow', 'Workflows') },
 			{ id: 'mic', icon: icon('mic'), text: micLabel },
-			{ id: 'pet', icon: icon('settings'), text: tr('pet.menu.settings', 'Mascot settings') },
+			{ id: 'pet', icon: icon('settings'), text: tr('pet.menu.settings', 'Avatar settings') },
 			// "teams" is a page id, so the plain NaotaNav.go path of the click handler opens it.
-			{ id: 'teams', icon: icon('users'), text: tr('pet.menu.teams', 'Group chat') },
+			{ id: 'teams', icon: icon('users'), text: tr('pet.menu.teams', 'Team chat') },
 		];
 	}
 	function renderMenu() {
@@ -1517,11 +1517,11 @@
 	const eyeSizeLabel = (k) =>
 		tr(nearestStep(EYE_SIZES, 'k', k).key) + ' · ' + Math.round(k * 100) + '%';
 	function paletteLabel(look) {
-		if (look.palette === 'custom') return tr('pet.color.custom', 'Pick your own');
+		if (look.palette === 'custom') return tr('pet.color.custom', 'Custom');
 		return tr((PALETTES[look.palette] || PALETTES.amber).key);
 	}
 	function eyeLabel(look) {
-		if (look.eye === 'custom') return tr('pet.eye.custom', 'Pick your own');
+		if (look.eye === 'custom') return tr('pet.eye.custom', 'Custom');
 		return tr((EYE_COLORS[look.eye] || EYE_COLORS.den).key);
 	}
 	const normalizeLook = (look) => fixLook(Object.assign({}, look || {}));
@@ -1587,7 +1587,7 @@
 	function editorHtml(look0, opts) {
 		const o = opts || {};
 		const look = normalizeLook(look0);
-		const customText = tr('pet.color.custom', 'Pick your own');
+		const customText = tr('pet.color.custom', 'Custom');
 		const parts = [];
 		if (o.image) parts.push(pictureHtml(look));
 		parts.push(
@@ -1595,7 +1595,7 @@
 			`<div class="thucung-picker" role="group" data-pet-part="shapes">${shapePickerHtml(look, o)}</div>`,
 		);
 		if (o.size) {
-			const sizeText = tr('settings.pet_size', 'Scale');
+			const sizeText = tr('settings.pet_size', 'Size');
 			parts.push(
 				sectionHead(sizeText, 'size', sizeLabel(look.size)),
 				slider(
@@ -1604,7 +1604,7 @@
 					SIZE_MAX,
 					2,
 					look.size,
-					tr('pet.size.nho', 'Little'),
+					tr('pet.size.nho', 'Small'),
 					tr('pet.size.rat_lon', 'Biggest'),
 					sizeText,
 				),
@@ -1642,12 +1642,12 @@
 					look.eye === 'custom',
 					look.eyeColor,
 					look.eyeColor,
-					tr('pet.eye.custom', 'Pick your own'),
+					tr('pet.eye.custom', 'Custom'),
 				) +
 				'</div>',
 			hexField('eye', eyeCode(look)),
 		);
-		const eyeSizeText = tr('settings.pet_eye_size', 'Eye scale');
+		const eyeSizeText = tr('settings.pet_eye_size', 'Eye size');
 		parts.push(
 			sectionHead(eyeSizeText, 'eyeSize', eyeSizeLabel(look.eyeSize)),
 			slider(
@@ -1656,7 +1656,7 @@
 				EYE_MAX,
 				0.05,
 				look.eyeSize,
-				tr('pet.eyesize.nho', 'Little'),
+				tr('pet.eyesize.nho', 'Small'),
 				tr('pet.eyesize.rat_to', 'Biggest'),
 				eyeSizeText,
 			),
@@ -1676,9 +1676,9 @@
 		);
 		let html =
 			'<div class="caidat-the3-dau thucung-ed-dau">' +
-			`<b>${esc(tr('settings.pet_image', 'Your picture'))}</b>` +
+			`<b>${esc(tr('settings.pet_image', 'Own picture'))}</b>` +
 			(inUse
-				? `<span class="theg-nhan">${esc(tr('settings.pet_image_on', 'Showing'))}</span>`
+				? `<span class="theg-nhan">${esc(tr('settings.pet_image_on', 'In use'))}</span>`
 				: '') +
 			'</div>' +
 			'<div class="anhdd-tailen thucung-tailen">' +
@@ -1827,7 +1827,7 @@
 				status.textContent = text;
 				status.classList.toggle('loi', !!isError);
 			};
-			const failText = tr('settings.pet_image_fail', 'Could not upload the picture.');
+			const failText = tr('settings.pet_image_fail', 'The picture did not upload. Use a PNG, JPG or WEBP file.');
 			if (!avatars || !avatars.uploadImage) {
 				say(failText, true);
 				return;
@@ -1835,7 +1835,7 @@
 			if (button) button.disabled = true;
 			say('', false);
 			avatars
-				.uploadImage(file, () => say(tr('ws.avatar_uploading', 'Uploading...'), false))
+				.uploadImage(file, () => say(tr('ws.avatar_uploading', 'Uploading picture...'), false))
 				.then((name) => {
 					if (!isPictureName(name)) throw new Error('');
 					change({ image: name });
