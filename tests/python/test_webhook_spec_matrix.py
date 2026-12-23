@@ -1589,7 +1589,7 @@ async def host():
 
     main.webhook_feature.deps.run_task = model_tripwire
     main.webhook_feature.deps.run_workflow = model_tripwire
-    main.incident_desk.deps.ask = model_tripwire
+    main.scheduler_glue.incident_ask = model_tripwire
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url='http://127.0.0.1:8000') as client:
         guarded = [

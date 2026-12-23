@@ -58,7 +58,7 @@ import uvicorn
 for deps, name in (
     (main.webhook_feature.deps, "run_task"),
     (main.webhook_feature.deps, "run_workflow"),
-    (main.incident_desk.deps, "ask"),
+    (main.scheduler_glue, "incident_ask"),
 ):
     setattr(deps, name, refuse_model)
 uvicorn.run(

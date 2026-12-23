@@ -11,7 +11,7 @@ from pathlib import Path
 STATE = Path(tempfile.mkdtemp(prefix='naota-incident-close-state-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE)
 
-import incident_desk, main, memory_layout, once_ledger, reminders  # noqa: E402,E401
+import incident_desk, localefmt, main, memory_layout, once_ledger, reminders, store_guard  # noqa: E402,E401
 
 once_ledger.configure(STATE / 'ledger.sqlite3')
 failures = []
@@ -26,11 +26,9 @@ def expect(label, passed):
 expect(
     'the server tells the desk when a job or a reminder works',
     all(
-        getattr(f.deps, 'incident_worked', None) == main.incident_desk.worked
+        f.deps.incident_worked == main.incident_desk.job_finished
         for f in (main.tasks_feature, main.reminders_feature)
-    )
-    if hasattr(main.incident_desk, 'worked')
-    else False,
+    ),
 )
 
 brain = Path(tempfile.mkdtemp(prefix='naota-incident-close-brain-'))
@@ -67,20 +65,20 @@ async def retry_reminder(inc):
     return True, 'again'
 
 
-async def ask(_prompt):
-    return '{"action": "retry", "message": ""}'
+async def ask(prompt):
+    return f"CHOT {prompt.split('CHOT ')[1].split(':')[0]}: retry |"
 
 
 desk = incident_desk.IncidentDesk(
-    incident_desk.IncidentDeps(
-        state_dir=lambda: STATE,
-        ask=ask,
-        retry={'reminder': retry_reminder},
-        atomic_write_text=memory_layout.atomic_write_text,
-    )
+    STATE,
+    store_guard.read_json,
+    memory_layout.atomic_write_text,
+    localefmt.chu,
+    ask_model=ask,
+    retriers={'reminder': retry_reminder},
 )
 feature.deps.incident_hook = desk.report
-feature.deps.incident_worked = getattr(desk, 'worked', None)
+feature.deps.incident_worked = desk.job_finished
 
 
 def fire(*results):
@@ -92,11 +90,15 @@ def fire(*results):
         feature._chay_nen('b', dict(rec))
         for _ in range(3):
             await feature.cho_viec_nen()
-            await desk.wait_idle()
+            await desk.drain()
             await asyncio.sleep(0)
 
     asyncio.run(go())
-    return next(i for i in desk.list() if i['ref'] == rec['id'])
+    return next(i for i in listed() if i['ref'] == rec['id'])
+
+
+def listed():
+    return asyncio.run(desk.list_incidents())
 
 
 broken = ('', 'model overloaded')
@@ -105,8 +107,15 @@ expect('retry worked with nothing to report: closed', fire(broken, ('[SILENT]', 
 expect('retry failed again: needs the owner', fire(broken, broken)['status'] == 'needs_you')
 
 waiting = fire(broken, broken)
-desk.worked('reminder', waiting['ref'])
-expect('one waiting for the owner is left to the owner', next(i for i in desk.list() if i['id'] == waiting['id'])['status'] == 'needs_you')
+
+
+async def works_later():
+    desk.job_finished('reminder', waiting['ref'])
+    await desk.drain()
+
+
+asyncio.run(works_later())
+expect('one waiting for the owner is left to the owner', next(i for i in listed() if i['id'] == waiting['id'])['status'] == 'needs_you')
 
 # ---- a Kanban job ----
 board = main.tasks_feature

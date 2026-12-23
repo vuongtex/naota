@@ -16,6 +16,7 @@ STATE = Path(tempfile.mkdtemp(prefix='naota-damaged-stores-state-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE)
 
 import inbox, incident_desk, memory_layout, my_tasks, notify_policy, push_policy, self_improve  # noqa: E402,E401
+import localefmt, store_guard  # noqa: E402,E401
 
 failures = []
 TORN = b'{"half": [1, 2'
@@ -110,18 +111,14 @@ survives(inbox.NEWS_STORE, lambda: inbox.news_mark(['n1']))
 
 # ---- incidents ----
 desk = incident_desk.IncidentDesk(
-    incident_desk.IncidentDeps(
-        state_dir=lambda: STATE,
-        enabled=lambda: True,
-        atomic_write_text=memory_layout.atomic_write_text,
-    )
+    STATE, store_guard.read_json, memory_layout.atomic_write_text, localefmt.chu
 )
 
 
 def report():
     async def go():
         desk.report('kanban', f't{time.time_ns()}', error='boom')
-        await desk.wait_idle()
+        await desk.drain()
 
     asyncio.run(go())
 

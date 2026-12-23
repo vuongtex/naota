@@ -2368,7 +2368,6 @@ learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.e
 # sends the text back, task mode runs an engine first.
 import reminders as reminders_mod  # noqa: E402
 import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
-import incident_desk as incident_desk_mod  # noqa: E402
 import team_bundle  # noqa: E402
 import chat_recall  # noqa: F401,E402  (read as main.<name>)
 import cache_keepwarm  # noqa: E402
@@ -2502,16 +2501,11 @@ login_vault.register(app, login_vault.LoginVaultDeps(
 
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
 # read-only health scan of every store (sentinel.py).
-incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
-    state_dir=lambda: cfgmod.STATE_DIR, atomic_write_text=_atomic_write_text,
-    enabled=scheduler_glue.incidents_enabled, ask=scheduler_glue.incident_ask, post=_incident_post,
-    retry={"reminder": scheduler_glue.incident_retry_reminder,
-           "kanban": scheduler_glue.incident_retry_kanban},
-))
+incident_desk = scheduler_glue.build_incident_desk(cfgmod.STATE_DIR, _atomic_write_text)
 for _feature_with_incidents in (tasks_feature, loop_feature, reminders_feature, webhook_feature):
     _feature_with_incidents.deps.incident_hook = incident_desk.report
 for _feature_with_incidents in (tasks_feature, reminders_feature):  # the two that can be retried
-    _feature_with_incidents.deps.incident_worked = incident_desk.worked
+    _feature_with_incidents.deps.incident_worked = incident_desk.job_finished
 
 # Keep a Claude Code chat's prompt cache warm through a short pause; off until switched on.
 _KEEPWARM = cache_keepwarm.KeepWarm(

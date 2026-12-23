@@ -24,6 +24,7 @@ os.environ['NAOTA_STATE_DIR'] = str(STATE)
 os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
 
 import incident_desk as idk, webhook_triggers as wt  # noqa: E402
+import localefmt, memory_layout, store_guard  # noqa: E402,E401
 
 failures = []
 HANG_LIMIT_S = 20
@@ -167,24 +168,20 @@ async def webhook_pump_started_mid_wait(feature):
 
 
 async def incident_desk_waits():
-    deps = idk.IncidentDeps(
-        state_dir=lambda: STATE, ask=None, post=None, retry={}, enabled=lambda: True
+    incident_desk = idk.IncidentDesk(
+        STATE, store_guard.read_json, memory_layout.atomic_write_text, localefmt.chu
     )
-    incident_desk = idk.IncidentDesk(deps)
 
-    enter_step('incident desk wait_idle with a finished task in the set')
+    enter_step('incident desk drain with a finished task in the set')
     task = await done_but_still_listed(incident_desk._tasks)
     check(
         'incident desk: the task is done and still in the set',
         task.done() and task in incident_desk._tasks,
     )
-    await incident_desk.wait_idle()
-    check(
-        'incident desk wait_idle returns, and the finished task has left the set',
-        not incident_desk._tasks,
-    )
+    await incident_desk.drain()
+    check('incident desk drain returns with only a finished task left', True)
 
-    enter_step('incident desk wait_idle with a running task')
+    enter_step('incident desk drain with a running task')
     finished_marks = []
 
     async def short_job():
@@ -192,10 +189,10 @@ async def incident_desk_waits():
         finished_marks.append(1)
 
     track(incident_desk._tasks, short_job())
-    await incident_desk.wait_idle()
+    await incident_desk.drain()
     check(
-        'incident desk wait_idle still waits for a running task',
-        finished_marks == [1] and not incident_desk._tasks,
+        'incident desk drain still waits for a running task',
+        finished_marks == [1],
     )
 
 

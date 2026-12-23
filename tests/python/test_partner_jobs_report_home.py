@@ -25,6 +25,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-partner-
 sys.path.insert(0, str(ROOT / 'system' / 'plugins' / 'naota-schedule'))
 
 import incident_desk as idk, luot_dang_chay, plugin as sched, reminders, self_improve  # noqa: E402
+import localefmt, memory_layout, store_guard  # noqa: E402,E401
 import turn_context  # noqa: E402
 
 failures = []
@@ -343,12 +344,14 @@ async def post_without_chat(brain, text):
 
 def new_desk(post):
     folder = Path(tempfile.mkdtemp(prefix='naota-inc-'))
-    return idk.IncidentDesk(idk.IncidentDeps(state_dir=lambda: folder, post=post, ask=None))
+    return idk.IncidentDesk(
+        folder, store_guard.read_json, memory_layout.atomic_write_text, localefmt.chu, send=post
+    )
 
 
 async def file_report(target_desk, ref, **fields):
     target_desk.report('reminder', ref, brain='b', **fields)
-    await target_desk.wait_idle()
+    await target_desk.drain()
 
 
 desk = new_desk(post_to_chat)
@@ -360,7 +363,7 @@ asyncio.run(file_report(desk, 'r_2', title='Nhắc', error='api key invalid'))
 check('without a chat the chat is empty (the host sends it to Naota Core)', desk_posts[-1][1] == '')
 check(
     'the incident list remembers the chat',
-    any(item.get('ref') == 'r_1' and item.get('chat') == PARTNER_CHAT for item in desk.list('b')),
+    any(item.get('ref') == 'r_1' and item.get('chat') == PARTNER_CHAT for item in asyncio.run(desk.list_incidents('b'))),
 )
 legacy_desk = new_desk(post_without_chat)
 asyncio.run(file_report(legacy_desk, 'r_3', title='x', error='api key invalid', chat=PARTNER_CHAT))

@@ -43,7 +43,10 @@ def check(label, passed, detail=''):
 import config as cfgmod  # noqa: E402
 import connect_health as CH  # noqa: E402
 import incident_desk as ID  # noqa: E402
+import localefmt  # noqa: E402
+import memory_layout  # noqa: E402
 import naota_core  # noqa: E402
+import store_guard  # noqa: E402
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -276,16 +279,17 @@ async def record_desk_post(brain, text):
 
 
 async def always_ask_person(prompt):
-    return '{"action": "person", "message": "Cần đăng nhập lại."}'
+    mark = prompt.split('CHOT ')[1].split(':')[0]
+    return f'CHOT {mark}: person | Cần đăng nhập lại.'
 
 
 desk = ID.IncidentDesk(
-    ID.IncidentDeps(
-        state_dir=lambda: Path(os.environ['NAOTA_STATE_DIR']),
-        ask=always_ask_person,
-        post=record_desk_post,
-        retry={},
-    )
+    os.environ['NAOTA_STATE_DIR'],
+    store_guard.read_json,
+    memory_layout.atomic_write_text,
+    localefmt.chu,
+    ask_model=always_ask_person,
+    send=record_desk_post,
 )
 
 
@@ -294,11 +298,11 @@ async def fail_same_job_three_times():
         desk.report(
             'loop', 'kiem-tra-don', brain='brain', title='Kiểm tra đơn', error='not logged in'
         )
-        await desk.wait_idle()
+        await desk.drain()
 
 
 asyncio.run(fail_same_job_three_times())
-incidents = desk.list() if hasattr(desk, 'list') else desk._load()
+incidents = asyncio.run(desk.list_incidents())
 check(
     'three failures of the same job: one incident, one notice, counted 3 times',
     len(desk_posts) == 1

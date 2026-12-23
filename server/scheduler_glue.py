@@ -34,12 +34,14 @@ import cache_keepwarm
 import compaction
 import config as cfgmod
 import customer_profile
+import incident_desk as incident_desk_mod
 import localefmt
 import mcp_client
 import mcp_hub
 import plugins_host
 import schedule_overview_glue
 import sentinel
+import store_guard
 import tasks as tasks_mod
 import turn_context
 import voice_note
@@ -189,11 +191,11 @@ async def watch_summarize(prompt: str) -> str:
 
 
 async def incident_ask(prompt: str) -> str:
-    """Incident triage as one JSON line; the report may quote error text an outsider shaped."""
+    """One incident question for the model; the prompt may quote error text an outsider shaped
+    and states the form of the answer itself."""
     return await _sandbox_text_turn(
         prompt,
-        'Bạn phân loại sự cố của việc nền. Chỉ trả về đúng một dòng JSON được yêu cầu, '
-        'không thêm lời dẫn.',
+        'Bạn trực sự cố của việc chạy nền. Trả lời đúng dạng mà lời hỏi yêu cầu.',
         'incident-triage',
         'incident_cwd',
     )
@@ -382,6 +384,29 @@ def vault_has_session(request) -> bool:
 
 # ---- incidents ----------------------------------------------------------------------------------
 
+def build_incident_desk(state_dir, write_text) -> incident_desk_mod.IncidentDesk:
+    """The desk every background source reports to. The ledger is read and written off the event
+    loop; store_guard keeps a damaged one aside and raises while another program holds it. The
+    model call is looked up at call time, so a test or a rehearsal can shut it off."""
+
+    async def read_ledger(path):
+        return await asyncio.to_thread(store_guard.read_json, path)
+
+    async def write_ledger(path, text):
+        await asyncio.to_thread(write_text, path, text)
+
+    return incident_desk_mod.IncidentDesk(
+        state_dir,
+        read_ledger,
+        write_ledger,
+        localefmt.chu,
+        ask_model=lambda prompt: incident_ask(prompt),
+        send=incident_post,
+        retriers={'kanban': incident_retry_kanban, 'reminder': incident_retry_reminder},
+        enabled=incidents_enabled,
+    )
+
+
 async def incident_post(brain: str, text: str, chat: str = '') -> None:
     """Deliver one incident notice.
 
@@ -441,13 +466,12 @@ def incidents_enabled() -> bool:
 
 @router.get('/incidents', name='incidents_list')
 async def list_incidents(brain: str = '', limit: int = 50):
-    return {'ok': True, 'incidents': _deps.incident_desk().list(brain, limit)}
+    return await _deps.incident_desk().handle_list(brain, limit)
 
 
 @router.post('/incidents/resolve', name='incidents_resolve')
 async def resolve_incident(payload: dict = Body(None)):
-    wanted = str((payload or {}).get('id') or '')
-    return {'ok': _deps.incident_desk().resolve(wanted)}
+    return await _deps.incident_desk().handle_resolve(payload)
 
 
 @router.get('/sentinel/scan', name='sentinel_scan')
