@@ -59,9 +59,9 @@ hằng ngày 9 giờ tối | 0 21 * * *
 hàng ngày lúc 8 giờ sáng | 0 8 * * *
 hàng ngày 8 giờ sáng | 0 8 * * *
 7 giờ sáng hàng ngày | 0 7 * * *
-7 giờ sáng mai | rewrite
+7 giờ sáng mai | at
 ngày mai lúc 7 giờ sáng | at
-lúc 7 giờ sáng | rewrite
+lúc 7 giờ sáng | at
 2 giờ nữa | +120
 mỗi ngày sau 2 giờ | rewrite
 mỗi ngày 2 lần lúc 7 giờ sáng và 7 giờ tối | rewrite
@@ -163,7 +163,7 @@ hourly | rewrite
 0 0 7 * * * | at
 2027-01-05 09:00 | at
 2027-01-05T09:00:00+07:00 | at
-8h sáng mai | rewrite
+8h sáng mai | at
 ngày mai 8h | at
 30 phút nữa | +30
 sau 2 tiếng | at

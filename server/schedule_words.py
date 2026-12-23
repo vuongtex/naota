@@ -138,7 +138,7 @@ _REPEATS = re.compile(
     rf'|\b\d+ lan\b|\bcac (?:ngay|thu)\b|\bcuoi tuan\b|\b{_DAY}\b'
 )
 # "8 giờ tối" once: the reminder store takes "20:00" only, and would read this as eight hours from now.
-_ONE_CLOCK = re.compile(r'(?:luc )?\d{1,2} ?(?:h|g|gio)(?: ?\d{2}| ruoi)? ?(?:sang|trua|chieu|toi|dem|khuya)(?: nay| mai)?')
+_ONE_CLOCK = re.compile(r'\d{1,2} ?(?:h|gio) ?toi')
 
 
 def _hour_of(hour: int, part: str, spoken: bool) -> tuple:
