@@ -153,6 +153,19 @@ class AutoLearningTests(unittest.TestCase):
         self.learner = self.new_learner('al.sqlite3')
         self.b = str(self.brain)
 
+    def test_a_file_the_owner_locked_is_never_a_target(self):
+        targets = auto_learning.Targets(self.host)
+        files = (
+            ('skill', 'bao-gia', -1, self.skill),
+            ('agent', 'writer', -1, self.brain / 'agents' / 'writer.md'),
+            ('workflow', 'quote', 0, self.workflow_file),
+        )
+        for kind, slug, step, path in files:
+            self.assertIsNotNone(targets.read(self.b, kind, slug, step), kind)
+            text = path.read_bytes().replace(b'\r\n', b'\n').replace(b'---\n', b'---\nlearn_lock: true\n', 1)
+            path.write_bytes(text)
+            self.assertIsNone(targets.read(self.b, kind, slug, step), kind + ' locked')
+
     # ---- helpers ----
 
     def new_learner(self, db_name):
