@@ -3293,16 +3293,52 @@ def insights_cached(
     return copy.deepcopy(fresh)
 
 
+def _connected_ids(channel: str) -> set[str] | None:
+    """Raw ids found in the store that keeps the connected accounts of `channel`, or None when that
+    cannot be told: a channel not loaded (its pack is off), a kind that lists accounts its own way,
+    or a store that is missing, damaged or held by another program. The files are read as they are
+    because the stores' own readers turn an unreadable file into an empty list, which here would
+    look like "all disconnected". A connection that is only switched off still counts."""
+    spec = _channels.spec(channel)
+    try:
+        if spec is not None and spec.kind == 'bot':
+            import channel_accounts
+
+            path, field = channel_accounts.STORE_PATH, 'accounts'
+        elif spec is not None and spec.id == 'zalo_personal':
+            import mcp_store
+
+            path, field = mcp_store.STORE, 'connections'
+        else:
+            return None
+        rows = json.loads(Path(path).read_text(encoding='utf-8'))[field]
+        return {str(row['id']) for row in rows}
+    except Exception:  # noqa: BLE001 - not sure: the caller keeps the account
+        return None
+
+
 def stats_accounts() -> list[dict]:
-    """Every channel account the inbox knows, for the Stats tab's picker: [{id, channel, name}]
-    ordered by name."""
+    """The channel accounts worth picking on the Stats tab: [{id, channel, name}] ordered by name.
+    An account that was disconnected stays while it has a chat, so its old numbers can be read; with
+    no chat left it is skipped. Its row is never deleted."""
     with _session() as db:
         found = db.execute(
-            'SELECT id, channel, display_name FROM channel_accounts ORDER BY display_name, id'
+            'SELECT a.id, a.channel, a.external_account_id AS raw_id, a.display_name,'
+            ' EXISTS(SELECT 1 FROM conversations c WHERE c.channel_account_id=a.id) AS has_chat'
+            ' FROM channel_accounts a ORDER BY a.display_name, a.id'
         ).fetchall()
+    silent = {row['channel'] for row in found if not row['has_chat']}
+    connected = {channel: _connected_ids(channel) for channel in silent}
+
+    def offered(row) -> bool:
+        if row['has_chat'] or connected[row['channel']] is None:
+            return True
+        return row['raw_id'] in connected[row['channel']]
+
     return [
         {'id': row['id'], 'channel': row['channel'], 'name': row['display_name'] or row['id']}
         for row in found
+        if offered(row)
     ]
 
 
