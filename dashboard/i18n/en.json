@@ -1327,7 +1327,7 @@
   "common.copy_fail": "Could not copy",
   "common.copy_manual": "Copy this by hand:",
   "models.tab_cloud": "Cloud models",
-  "models.tab_local": "Local Model",
+  "models.tab_local": "Local models",
   "ol.title": "Run AI on your own computer",
   "ol.desc": "Ollama runs open models (Qwen, Llama, DeepSeek...) free, without the Internet and with no usage limit. Naota reaches it over the network, so it can be on another computer.",
   "ol.note_native": "Naota runs directly on this computer, so just install Ollama here.",

@@ -31,7 +31,7 @@ Hai thông tin này bắt buộc phải có. Làm trên app Telegram, điện th
 
 1. Trong Telegram, tìm **@BotFather** (có tick xanh) và mở chat.
 2. Gõ `/newbot` rồi làm theo: đặt tên hiển thị, sau đó đặt username có đuôi `bot` (ví dụ `naota_cua_toi_bot`).
-3. BotFather gửi lại một chuỗi dạng `123456789:ABCdef...`. Đó là **Bot token**. Giữ kín, vì ai có token là điều khiển được bot.
+3. BotFather gửi lại một chuỗi dạng `123456789:ABCdef...`. Đó là **Token của bot**. Giữ kín, vì ai có token là điều khiển được bot.
 
 ### Lấy Chat ID của bạn và của người dùng chung
 
@@ -48,7 +48,7 @@ Muốn cho người khác dùng chung bot (vợ hay chồng, nhân viên...), nh
 ### Bước 1: Cài và bật bot
 
 1. Trên dashboard, vào **Kênh của tôi** (nhóm **Kết nối**), chọn tab **Telegram**.
-2. Ở phần **1. Nối bot vào**, dán token vào ô **Bot token**. Token đã lưu thì cạnh nhãn hiện "✓ đã lưu"; không muốn đổi thì để trống ô này.
+2. Ở phần **1. Nối bot vào**, dán token vào ô **Token của bot**. Token đã lưu thì cạnh nhãn hiện "✓ đã lưu"; không muốn đổi thì để trống ô này.
 3. Ở phần **2. Ai được dùng**, dán Chat ID vào ô **Chat ID được phép**. Nhiều người dùng chung thì dán nhiều ID, ngăn bằng dấu phẩy, ví dụ `123456789, 987654321`.
 4. Bấm **Lưu và bật kênh** ở cuối tab.
 
@@ -264,7 +264,7 @@ Nhóm **Hệ thống** ở đầu trang **Cài đặt** cũng hiện nhanh Teleg
 ## Tra nhanh các nút và ô
 
 - **Công tắc Mở kênh** (đầu tab Telegram, trang Kênh của tôi): bật tắt bot NGAY, không cần bấm Lưu. Tắt thì token vẫn được giữ.
-- **Bot token** (thẻ Telegram): token do BotFather cấp. Đã đặt rồi thì để trống nếu không muốn đổi.
+- **Token của bot** (thẻ Telegram): token do BotFather cấp. Đã đặt rồi thì để trống nếu không muốn đổi.
 - **Chat ID được phép** (thẻ Telegram): danh sách cho phép, nhiều ID ngăn bằng dấu phẩy.
 - **Lưu và bật kênh** / **Lưu lại** (thẻ Telegram): lưu cấu hình rồi khởi động lại bot ngay.
 - **Gửi thử** (thẻ Telegram): gửi một tin thử tới mọi ID trong danh sách. KHÔNG chứng minh bot đang nhận tin.

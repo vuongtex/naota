@@ -31,7 +31,7 @@ Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Za
 
 1. Mở dashboard, vào nhóm **Kết nối**, chọn **Kênh của tôi**.
 2. Kéo xuống thẻ **Zalo**.
-3. Dán token vào ô **Bot token**.
+3. Dán token vào ô **Token của bot**.
 4. **Để trống ô "ID được phép".** Bấm **Lưu và bật kênh**.
 5. Mở Zalo trên điện thoại, tìm đúng bot vừa tạo, nhắn cho nó một câu bất kỳ.
 6. Bot trả lời kèm một **mã ghép nối** 4 chữ số.

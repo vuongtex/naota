@@ -212,7 +212,7 @@ Ollama Cloud cũng kết nối đúng như vậy, key lấy ở ollama.com.
 **Nhiều API key cho một nhà.** Thẻ của nhà API trong Thứ tự dùng (OpenRouter, Anthropic API, OpenAI API, Gemini API, Groq, DeepSeek, Ollama Cloud) có một danh sách key đánh số 1, 2, 3...:
 
 - Dòng nào cũng có số thứ tự, tên key, 4 ký tự cuối của key, và một trong ba trạng thái **Sẵn sàng**, **Đã tắt**, **Đã hết lượt, HH:MM mở lại**.
-- Đổi thứ tự key bằng mũi tên lên, xuống hoặc kéo dòng. Nút **⋯** cuối dòng có **Tắt** / **Bật**, **Thay khoá** (dán key mới rồi **Lưu**) và **Gỡ**.
+- Đổi thứ tự key bằng mũi tên lên, xuống hoặc kéo dòng. Nút **⋯** cuối dòng có **Tắt** / **Bật**, **Đổi key** (dán key mới rồi **Lưu**) và **Gỡ**.
 - **＋ Thêm key**: đặt tên cho dễ nhớ (ví dụ "Key dự án B"), dán key, bấm **Lưu**. Key mới vào cuối danh sách.
 - Naota dùng key **từ trên xuống**: key 1 chạy tới khi hết lượt thì sang key 2, key đang nghỉ thì bỏ qua ngay; dùng hết key của nhà này mới sang thẻ kế. Key 1 hồi lượt thì quay lại dùng nó trước.
 - Key đang chạy được tô nổi: xanh lá là **Chat đang dùng**, tím là **Việc nền đang dùng**.

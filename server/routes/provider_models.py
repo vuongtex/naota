@@ -567,12 +567,12 @@ _OLLAMA_CLOUD_DOWN = (
 )
 _OLLAMA_LOCAL_UNSET = (
     "Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Model trên máy để kết nối.",
-    "No Ollama address set - go to the Models page, Local Model tab, to connect.",
+    "No Ollama address set - go to the Models page, Local models tab, to connect.",
 )
 _OLLAMA_LOCAL_DOWN = (
     "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Chọn Models, tab Model trên máy để xem lỗi "
     "cụ thể.",
-    "Could not reach Ollama at the saved address. Open the Models page, Local Model tab, "
+    "Could not reach Ollama at the saved address. Open the Models page, Local models tab, "
     "to see the exact error.",
 )
 _NO_API_KEY = ('Chưa có API key cho nhà cung cấp này.', 'No API key for this provider yet.')

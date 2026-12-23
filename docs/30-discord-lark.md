@@ -31,7 +31,7 @@ Không phải bật **Message Content Intent** hay intent đặc quyền nào. N
 
 ### Bước 2: Nối với Naota
 
-1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Bot token** rồi bấm **Lưu và bật kênh**.
+1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Token của bot** rồi bấm **Lưu và bật kênh**.
 2. Nhãn cạnh tên kênh đổi thành **Đang chạy**.
 3. Trên Discord, nhắn riêng cho bot một câu (bạn phải chung ít nhất một server với bot). Bot gửi lại một mã ghép nối, và tab Discord hiện tên bạn kèm đúng mã đó. Bấm **Đồng ý**.
 4. Bấm **Gửi thử** để chắc chiều từ Naota gửi đi cũng chạy.

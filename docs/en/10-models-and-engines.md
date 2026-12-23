@@ -434,16 +434,16 @@ How each engine uses it:
 - **Gemini**: only for 2.5 and newer (and models with "thinking" in the name). Older models are not sent the setting, to avoid errors.
 - **Claude Code**: adds thinking hints to the question (from think up to ultrathink as the level rises).
 
-### G. Local Model: Ollama on your computer or your VPS
+### G. Local models: Ollama on your computer or your VPS
 
-The **Local Model** tab (next to Cloud models) connects Naota to an Ollama you run yourself: open-source models, offline, with no usage limits. In the model picker it is called **Ollama (Local)**, which is different from **Ollama Cloud** on the Cloud models tab (the paid service from ollama.com).
+The **Local models** tab (next to Cloud models) connects Naota to an Ollama you run yourself: open-source models, offline, with no usage limits. In the model picker it is called **Ollama (Local)**, which is different from **Ollama Cloud** on the Cloud models tab (the paid service from ollama.com).
 
 **Naota running straight on your computer (Windows/Mac/Linux):** install Ollama with the command the tab shows, then press Link up with the address already filled in, `http://127.0.0.1:11434`. Done.
 
 **Naota running in Docker or on a VPS:** three steps, done over SSH on the real host, not in Naota's own terminal (that terminal is inside the container, has no root, and anything installed there is lost at the next update).
 
 1. Install Ollama on the host: `curl -fsSL https://ollama.com/install.sh | sh`.
-2. Make Ollama listen on the Docker bridge address. The Local Model tab has already found the address and written the command; just copy it. It adds a systemd override with `OLLAMA_HOST=<bridge address>:11434` and restarts. Using that exact address means only containers on that host can reach it, nothing is open to the Internet, and no firewall rule is needed. Only if Naota cannot find the address does the command use `0.0.0.0`, and then you must block port 11434 in the firewall, because Ollama has no password.
+2. Make Ollama listen on the Docker bridge address. The Local models tab has already found the address and written the command; just copy it. It adds a systemd override with `OLLAMA_HOST=<bridge address>:11434` and restarts. Using that exact address means only containers on that host can reach it, nothing is open to the Internet, and no firewall rule is needed. Only if Naota cannot find the address does the command use `0.0.0.0`, and then you must block port 11434 in the firewall, because Ollama has no password.
 3. Press **Link up** (the address is filled in).
 
 Still not connecting after the three steps? On the host, run `ss -ltnp | grep 11434`. No output means Ollama is not running (`systemctl status ollama`); a line with `127.0.0.1` means step 2 did not take effect.
