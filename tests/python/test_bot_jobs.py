@@ -1,4 +1,4 @@
-"""Run: python test_bot_jobs.py. Codes in the names (H1..H8, HD, N) are those of mo-ta.md:
+"""Run: python test_bot_jobs.py. Codes in the names (H1..H9, HD, N) are those of mo-ta.md:
 HD is the contract section, N the section on wiring, failures and background."""
 from _paths import ROOT  # noqa: F401  - puts server/ on sys.path
 import asyncio
@@ -310,6 +310,18 @@ class Memory(Base):
         self.reminders = self.reminders[2:]       # gone jobs make room
         self.jobs()
         self.assertEqual(list(self.saved()["jobs"]), ["r:2", "r:3", "r:4"])
+
+    def test_H9_a_file_of_5000_jobs_is_read_kept_and_still_grows(self):
+        held = {f"r:old{i}": "bot_a" if i % 2 else "bot_b" for i in range(5000)}
+        self.memory.parent.mkdir()
+        self.memory.write_text(json.dumps({"jobs": held}), encoding="utf-8")
+        self.assertEqual(self.jobs(), held)       # all there, though the reminders are gone
+        self.turn("bot_a", at(14, 3))
+        self.remind("new", at(14, 2))
+        self.now += 100
+        self.assertEqual(self.jobs(), held | {"r:new": "bot_a"})
+        self.assertEqual(self.saved()["jobs"], held | {"r:new": "bot_a"})
+        self.assertGreaterEqual(bot_jobs.MEMORY_CAP, 5000)
 
     def test_N_memory_cannot_be_written(self):
         (self.shop / "Naota").write_text("a file where the folder should be")

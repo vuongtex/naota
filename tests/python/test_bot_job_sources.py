@@ -163,6 +163,16 @@ class Joined(unittest.TestCase):
         self.loops = [{'slug': 'cham-khach', 'bot_id': '', 'owner_chat': 'zalo:s7', 'updated': '2026-12-10'}]
         self.assertEqual(self.answer()['jobs'], {'r:r_chat': 'bot_shop', 'l:cham-khach': 'bot_shop'})
 
+    def test_a_memory_of_5000_jobs_is_shown_whole_and_still_takes_new_ones(self):
+        held = {f'r:old{n}': 'bot_shop' for n in range(5000)}  # release 1.176.0 kept this many
+        (self.shop / 'Naota' / 'bot-jobs.json').write_text(json.dumps({'jobs': held}), encoding='utf-8')
+        self.log('bot_shop', {'ts': TURN_END, 'chat_id': 's7', 'dap': 'ok'})
+        self.remind({'id': 'r_new', 'created_by': 'naota_schedule', 'chat_id': 'zalo:s7', 'created_at': TURN_END - 60})
+        wanted = held | {'r:r_new': 'bot_shop'}
+        self.assertEqual(self.answer()['jobs'], wanted)
+        saved = json.loads((self.shop / 'Naota' / 'bot-jobs.json').read_text(encoding='utf-8'))
+        self.assertEqual(saved['jobs'], wanted)  # none of the 5000 pushed out, the new one kept
+
     def test_a_broken_reminders_file_costs_only_the_reminders(self):
         (self.shop / 'Naota' / 'reminders.json').write_text('{"reminders": [', encoding='utf-8')
         by_bot = self.board.enqueue(self.root, 'Gom don', 'x', created_by='bot:bot_vu')

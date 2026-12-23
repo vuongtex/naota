@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 LONGEST_TURN = 900.0  # seconds a tool-heavy reply may take; logs only hold its end
 ROUNDING = 1.0        # a log time cut to whole seconds may precede the job it made
 LOG_REST = 60.0       # seconds before a log is read again for a fresh job
-MEMORY_CAP = 2000     # remembered jobs per brain
+MEMORY_CAP = 5000 + 1825  # jobs kept per brain: the 5000 of H9, then a year of new ones
 
 BOT_ID = re.compile(r"bot_[A-Za-z0-9_-]+")
 JOB_KEY = re.compile(r"[rlk]:.+", re.DOTALL)
