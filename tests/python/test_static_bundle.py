@@ -266,8 +266,9 @@ def test_partners_page_reads_run_off_the_event_loop():
         assert isinstance(main_family_function(name), ast.FunctionDef), name
     compression = (SERVER / 'nen_phan_hoi.py').read_text(encoding='utf-8')
     assert 'await asyncio.to_thread(gzip.compress' in compression
-    graph = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')
-    assert 'await asyncio.to_thread(json.dumps' in graph
+    # The note map's worker hands back the finished JSON, so reading and writing it out both stay off the loop.
+    note_map = ' '.join((SERVER / 'graph_api.py').read_text(encoding='utf-8').split())
+    assert 'status, etag, body = await asyncio.to_thread( self._graph_reply,' in note_map
 
 
 if __name__ == '__main__':
