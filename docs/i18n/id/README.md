@@ -260,22 +260,22 @@ Panduan lengkap langkah demi langkah ada di [DEPLOY.en.md](../../../DEPLOY.en.md
 Saat pertama membuka NAOTA, panduan singkat mengajak Anda melewati empat langkah, dalam bahasa browser Anda:
 
 1. **Akun admin.** Wajib di server publik, supaya orang asing tidak masuk.
-2. **Pilih otak.** Masuk sekali dengan langganan, atau tempel API key. Kartu Claude Code punya sakelar **Powered by** (berjalan dengan): langganan yang Anda masuki, atau API key Anthropic.
+2. **Pilih otak.** Masuk sekali dengan langganan, atau tempel API key. Kartu Claude Code punya sakelar **Runs on** (berjalan dengan): langganan yang Anda masuki, atau API key Anthropic.
 3. **Pilih model.** Anda bisa mengganti penyedia nanti tanpa kehilangan fitur apa pun.
 4. **Tambahkan koneksi** kalau mau. Buka **Connections**, pilih layanan, lalu tempel key atau pindai kode QR. Sejak itu NAOTA melapor dengan angka nyata dari sana.
 
 ## Menemukan jalan
 
-Halaman-halaman terbagi dalam **6 grup** di sisi kiri layar. Yang jarang dipakai (Command line, Plugins, Integrations, Saved logins, Shared links) ada di bawah **Advanced** pada menu akun di bagian bawah. Setiap halaman punya panduan di [docs/en/](../../en/README.md).
+Halaman-halaman terbagi dalam **6 grup** di sisi kiri layar. Yang jarang dipakai (Terminal, Plugins, Integrations, Saved logins, Share links) ada di bawah **Advanced** di bagian paling bawah daftar itu. Setiap halaman punya panduan di [docs/en/](../../en/README.md).
 
 | Grup | Halaman di dalamnya | Baca lebih lanjut |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Obrolan dan suara](../../en/02-chat-and-voice.md) · [Graf pengetahuan](../../en/03-knowledge-graph.md) · [Sesi](../../en/04-sessions.md) · [File](../../en/05-file-manager.md) · [Belajar sendiri](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agen dan alur kerja](../../en/07-agents-and-workflows.md) · [Chatbot](../../en/25-chatbots.md) · [Percakapan pelanggan](../../en/28-customer-conversations.md) · [Skill](../../en/06-skills.md) · [Browser](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tugas](../../en/21-kanban-work.md) · [Tugas berulang dan pengingat](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Koneksi dan data bisnis](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Terminal](../../en/27-code-terminal.md) · [Plugin](../../en/20-plugins.md) · [Brankas login](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [Model dan mesin](../../en/10-models-and-engines.md) · [Memulai](../../en/01-getting-started.md) · [Keamanan dan akun](../../en/14-security-and-accounts.md) · [Pemakaian dan biaya](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| Paling atas (tanpa nama grup) | Brain map, Chat, Tasks, Office | [Obrolan dan suara](../../en/02-chat-and-voice.md) · [Graf pengetahuan](../../en/03-knowledge-graph.md) · [Sesi](../../en/04-sessions.md) · [Tugas](../../en/21-kanban-work.md) · [Tugas berulang dan pengingat](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agen dan alur kerja](../../en/07-agents-and-workflows.md) · [Chatbot](../../en/25-chatbots.md) · [Percakapan pelanggan](../../en/28-customer-conversations.md) · [Skill](../../en/06-skills.md) · [Browser](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [Belajar sendiri](../../en/22-self-learning.md) · [File](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [Koneksi dan data bisnis](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [Model dan mesin](../../en/10-models-and-engines.md) · [Memulai](../../en/01-getting-started.md) · [Keamanan dan akun](../../en/14-security-and-accounts.md) · [Pemakaian dan biaya](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugin](../../en/20-plugins.md) · [Brankas login](../../en/33-login-vault.md) |
 
 Layak dilihat juga: [Second Brain: ingatan, Wiki, dan INGEST](../../en/13-second-brain.md) · [Cadangan GitHub](../../en/18-github-backup.md) · [Tugas dan Dataview di catatan](../../en/19-tasks-and-dataview.md) · [Merek dan domain sendiri](../../en/15-branding-and-domains.md) · [Mengatasi masalah](../../en/17-troubleshooting.md)
 
@@ -316,7 +316,7 @@ Menemukan celah keamanan? Ikuti [SECURITY.md](../../../SECURITY.md), jangan memb
 
 ## Pembaruan
 
-Di aplikasi, tekan nomor versi di bagian bawah sisi kiri untuk membuka **Releases**, lalu tekan **Update right away**. Anda melihat bilah kemajuan, dan bisa kembali ke versi lama bila versi baru bermasalah. Di VPS: `cd naota && ./update.sh` menarik image baru dan memulai ulang. Data Anda di volume tetap aman.
+Di aplikasi, tekan **Updates** di bagian bawah sisi kiri untuk membuka **Changelog**, lalu tekan **Update now**. Anda melihat bilah kemajuan, dan bisa kembali ke versi lama bila versi baru bermasalah. Di VPS: `cd naota && ./update.sh` menarik image baru dan memulai ulang. Data Anda di volume tetap aman.
 
 ## Kalau ada masalah
 
@@ -349,7 +349,7 @@ naota/
 
 | Bagian | Bahasa |
 |---|---|
-| **Jawaban NAOTA** | Bahasa apa pun. Ia menjawab dalam bahasa yang Anda pakai, atau yang Anda atur di Preferences |
+| **Jawaban NAOTA** | Bahasa apa pun. Ia menjawab dalam bahasa yang Anda pakai, atau yang Anda atur di Settings |
 | **Tampilan dan pesan server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, dipilih per perangkat sampai Anda memilih sendiri |
 | **Daftar koneksi, plugin, file awal otak baru** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Halaman ini dan panduan cepat** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

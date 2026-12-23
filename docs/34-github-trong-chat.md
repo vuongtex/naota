@@ -28,7 +28,7 @@ Token được mã hoá khi lưu và không bao giờ gửi về trình duyệt.
 
 ## Bước 2: Gắn repo vào cuộc trò chuyện
 
-Trong khung chat, bấm **dấu cộng → Repo GitHub**, tick một hay nhiều repo, bấm **Gắn**. Tên repo hiện thành một chip cạnh ô nhập.
+Trong khung chat, bấm **dấu cộng → Repo GitHub**, rồi bấm vào từng repo muốn gắn. Tên repo hiện thành một chip cạnh ô nhập.
 
 - Naota tải repo về máy, **bên ngoài** thư mục brain (`<thư mục trạng thái>/repos/<brain>/<owner>/<repo>`), nên code không lẫn vào bản sao lưu brain hay kết quả tìm kiếm.
 - Mỗi cuộc trò chuyện làm trên **một nhánh và một thư mục riêng** (`naota/...`). Hai cuộc cùng sửa một repo không bao giờ ghi đè việc của nhau.
@@ -47,12 +47,12 @@ Naota tự làm các việc sau, không cần bạn nhắc:
 5. **Duyệt chéo** (bạn quyết, mặc định tắt). Một model đọc phần thay đổi và chỉ nêu lỗi có đường gây hỏng cụ thể. Naota không tự review nữa, trừ khi bạn bảo.
    - **Bật cho một repo:** ở thẻ GitHub, bấm dấu ba chấm của repo, chọn **Duyệt chéo**, bật **Review rồi mới merge**. Từ đó mỗi commit có CI xanh đều được review trước khi merge.
    - **Review một PR bất cứ lúc nào:** bấm biểu tượng GitHub cạnh cuộc trò chuyện, chọn model rồi bấm **Duyệt luôn**. Hoặc nhắn "review PR này", "review bằng DeepSeek". PR chưa merge cho tới khi review xong.
-   - **Model duyệt:** mặc định là **chính model đang chat**, không cần khác hãng. Muốn model khác thì chọn ở ô **Model duyệt** (theo từng repo, hoặc mỗi lần bấm Duyệt luôn). Model đó chạy đúng model và mức suy nghĩ bạn đã chọn trên thẻ của nó ở trang Models.
-   - **Có phát hiện:** Naota dừng, không merge, hiện danh sách lỗi kèm hai nút **Sửa giúp các lỗi này** (giao cho model đã viết code kiểm lại và sửa) và **Bỏ duyệt, gộp luôn**. Nhắn trong chat cũng được. Đẩy commit mới thì các phát hiện cũ không còn giữ PR lại.
-   - **Không review được:** gói ChatGPT, Grok Build và Antigravity chạy qua CLI vẫn còn công cụ đọc ghi file, nên không được dùng để đọc phần thay đổi. Đang chat bằng một trong ba gói đó thì Naota dùng thẻ kế tiếp trên trang Models (Claude, hoặc một nhà dùng API key). Model review bị lỗi thì khung chat báo rõ model và lý do, rồi bỏ qua lần đó.
+   - **Model duyệt:** mặc định là **chính model đang chat**, không cần khác hãng. Muốn model khác thì chọn ở ô **Model duyệt** (theo từng repo, hoặc mỗi lần bấm Duyệt luôn). Model đó chạy đúng model và mức suy nghĩ bạn đã chọn trên thẻ của nó ở trang Chọn Models.
+   - **Có phát hiện:** Naota dừng, không merge, hiện danh sách lỗi kèm hai nút **Sửa các lỗi này** (giao cho model đã viết code kiểm lại và sửa) và **Bỏ qua, merge**. Nhắn trong chat cũng được. Đẩy commit mới thì các phát hiện cũ không còn giữ PR lại.
+   - **Không review được:** gói ChatGPT, Grok Build và Antigravity chạy qua CLI vẫn còn công cụ đọc ghi file, nên không được dùng để đọc phần thay đổi. Đang chat bằng một trong ba gói đó thì Naota dùng thẻ kế tiếp trên trang Chọn Models (Claude, hoặc một nhà dùng API key). Model review bị lỗi thì khung chat báo rõ model và lý do, rồi bỏ qua lần đó.
 6. **Merge.** CI xanh thì Naota **tự merge** theo kiểu merge mà repo cho phép. Không tự merge khi: công tắc của repo đang tắt, có thay đổi "ăn gian" cần người xem, repo không có CI, hoặc repo còn đòi người duyệt.
 
-Lệnh kiểm tra của từng repo sửa được ở thẻ GitHub trên trang Kết nối dữ liệu, nút **Lệnh kiểm**. Công tắc **Tự merge ngay khi CI xanh** cũng ở đó, mặc định bật. **Duyệt chéo** nằm trong dấu ba chấm của repo, mặc định tắt.
+Lệnh kiểm tra của từng repo sửa được ở thẻ GitHub trên trang Kết nối dữ liệu: bấm dấu ba chấm của repo, chọn **Lệnh kiểm**. Công tắc **CI xanh thì tự merge** nằm ngay trên dòng của repo, mặc định bật. **Duyệt chéo** cũng nằm trong dấu ba chấm của repo, mặc định tắt.
 
 ## Bốn biểu tượng cạnh cuộc trò chuyện
 
@@ -70,10 +70,10 @@ Giao nhiều việc một lúc ("xong cái này thì làm cái kia")? Naota xế
 ## Bài học và số đo
 
 - Mỗi lần CI hay kiểm tra trên máy đỏ rồi được sửa, Naota ghi một dòng bài học cho repo đó vào `Naota/learned/repos/` trong brain, và nạp lại ở lượt sau.
-- Nút **Con số** trên thẻ GitHub cho biết theo từng engine và model: tỉ lệ xanh ngay lần đẩy đầu, số vòng sửa trung bình, số lỗi review chéo bắt được. Bạn chọn model dựa trên số thật.
+- Nút **Số đo** trong dấu ba chấm của repo, ở thẻ GitHub, cho biết theo từng engine và model: tỉ lệ xanh ngay lần đẩy đầu, số vòng sửa trung bình, số lỗi review chéo bắt được. Bạn chọn model dựa trên số thật.
 
 ## Gỡ repo
 
-- **Bỏ khỏi cuộc trò chuyện** (bỏ tick ở dấu cộng → Repo GitHub): bản đã tải về vẫn được giữ.
+- **Bỏ khỏi cuộc trò chuyện** (bấm dấu X cạnh repo ở dấu cộng → Repo GitHub): bản đã tải về vẫn được giữ.
 - **Gỡ khỏi bộ não** (ở thẻ GitHub trên trang Kết nối dữ liệu): xoá bản trên máy, repo trên GitHub vẫn nguyên. Naota từ chối gỡ khi còn thay đổi chưa lưu, commit chưa đẩy, hoặc việc đang chạy.
 - Xoá một cuộc trò chuyện thì thư mục làm việc sạch của nó được dọn. Thư mục còn việc dở thì được giữ lại.

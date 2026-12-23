@@ -21,12 +21,12 @@ Mọi việc với Naota gom về một chỗ:
 
 Câu trả lời do **engine bạn đang chọn** xử lý, không mặc định là Claude. Engine có thể là Claude
 Code, ChatGPT (Codex), OpenRouter, OpenAI API, Anthropic API hay Google Gemini API. Badge nhỏ cạnh
-chữ NÓI CHUYỆN cho biết engine và model THẬT vừa chạy lượt đó. Engine nào cũng gọi được công cụ và
+chữ HỘI THOẠI cho biết engine và model THẬT vừa chạy lượt đó. Engine nào cũng gọi được công cụ và
 nguồn dữ liệu của Naota qua MCP Hub, không riêng gì Claude. Chi tiết ở
 [Models & engine](10-models-va-engine.md).
 
 Trong lúc Naota nghĩ, cuối khung chat có một chip hoạt động gồm ba chấm nhảy, một dòng trạng thái
-("Naota đang suy nghĩ...", "✓ Nhận data - đang phân tích...", "✍ Đang soạn câu trả lời...") và đồng
+("Naota đang suy nghĩ...", "✓ Đã có dữ liệu, đang xem xét...", "✍ Đang viết câu trả lời...") và đồng
 hồ đếm giây. Số giây chỉ hiện từ giây thứ 3 trở đi.
 
 ## Chat ở đâu trong Naota
@@ -40,22 +40,22 @@ tiên khi mở dashboard (mặc định ở cổng 7777).
 
 | Khu | Nằm ở | Có gì |
 |---|---|---|
-| BỘ NÃO | Cột trái | Cây thư mục của brain đang chọn, ô **Tìm ghi chú...**, hai cách lọc **Theo tên** / **Theo chữ bên trong**, và ba nút **＋** (tạo file), **📁** (tạo thư mục), **⟳** (làm mới cây) |
-| Đồ thị tri thức và trạng thái | Giữa màn | Mạng ghi chú, dòng chữ trạng thái (ĐANG CHỜ BẠN, ĐANG LẮNG NGHE...), dải số **AGENTS** / **SKILLS** / **WORKFLOWS** ở dưới đáy |
-| NÓI CHUYỆN | Cột phải | Lịch sử chat, badge engine, nút **⛶** để sang trang Nói chuyện |
-| Khung nhập | Dưới cùng | Một thẻ bo tròn gồm file đính kèm, ô gõ chữ, rồi hàng nút: **＋**, chip model, chip Mức nghĩ, tia sét Fast mode, chip thư mục đang ghim (nếu có), mic và nút gửi (khi đang chạy thì nút gửi thành nút dừng) |
+| BỘ NÃO | Cột trái | Cây thư mục của brain đang chọn, ô **Tìm ghi chú...**, hai cách lọc **Tên** / **Nội dung**, và ba nút **＋** (tạo file), **📁** (tạo thư mục), **⟳** (làm mới cây) |
+| Đồ thị tri thức và trạng thái | Giữa màn | Mạng ghi chú, dòng chữ trạng thái (SẴN SÀNG, ĐANG NGHE...), dải số **CỘNG SỰ** / **KỸ NĂNG** / **QUY TRÌNH** ở dưới đáy |
+| HỘI THOẠI | Cột phải | Lịch sử chat, badge engine, nút **⛶** để sang trang Trò chuyện |
+| Khung nhập | Dưới cùng | Một thẻ bo tròn gồm file đính kèm, ô gõ chữ, rồi hàng nút: **＋**, chip model, chip Mức suy nghĩ, tia sét Fast mode, chip thư mục đang ghim (nếu có), mic và nút gửi (khi đang chạy thì nút gửi thành nút dừng) |
 
 Cột trái **không còn** bảng thẻ số liệu kinh doanh nữa. Giờ đó là Vault explorer: bấm vào một note
-là sửa được ngay trên màn hình (xem [Quản lý tệp tin](05-quan-ly-tep-tin.md)). Bấm vào số AGENTS,
-SKILLS hay WORKFLOWS thì sang thẳng trang tương ứng trong nhóm **Đội ngũ**.
+là sửa được ngay trên màn hình (xem [Quản lý tệp tin](05-quan-ly-tep-tin.md)). Bấm vào số CỘNG SỰ,
+KỸ NĂNG hay QUY TRÌNH thì sang thẳng trang tương ứng trong nhóm **Đội ngũ**.
 
-### Trang "Nói chuyện" dành riêng
+### Trang "Trò chuyện" dành riêng
 
-Trên rail, chọn **Nói chuyện** (ngay dưới Bản đồ bộ não). Đây là trang chat chiếm cả màn hình, không có
+Trên rail, chọn **Trò chuyện** (ngay dưới Bản đồ bộ não). Đây là trang chat chiếm cả màn hình, không có
 quả cầu, không có cây vault:
 
 - Cột trái là **lịch sử hội thoại**: mở lại, tìm, đổi tên, xoá phiên cũ.
-- Thanh trên cùng ghi **Nói chuyện**, bên phải là badge engine.
+- Thanh trên cùng ghi **Trò chuyện**, bên phải là badge engine.
 - Phần chat, chip file đính kèm, thanh model và thanh nhập **chính là** những thứ của màn Naota được
   đem sang. Vì vậy tin nhắn, file đang đính kèm và lượt đang chạy vẫn còn nguyên.
 
@@ -66,20 +66,20 @@ Dùng trang này khi chỉ muốn một màn rộng để chat. Muốn thấy qu
 
 ### Bước 1 - Hỏi bằng cách gõ chữ
 
-1. Bấm vào ô nhập ở dưới cùng (chỗ ghi "Nói với Naota, gõ ở đây, hoặc kéo/dán file vào...").
+1. Bấm vào ô nhập ở dưới cùng (chỗ ghi "Bạn cần tôi làm gì?").
 2. Gõ câu hỏi.
 3. Nhấn **Enter** để gửi. Muốn xuống dòng trong cùng tin nhắn thì nhấn **Shift + Enter**.
 4. Cũng có thể bấm nút gửi hình mũi tên nằm ở góc phải của thanh nhập.
 
-Câu trả lời hiện dần ở cột NÓI CHUYỆN bên phải, chữ chạy ra ngay khi Naota đang viết.
+Câu trả lời hiện dần ở cột HỘI THOẠI bên phải, chữ chạy ra ngay khi Naota đang viết.
 
 ### Bước 2 - Gọi Naota bằng giọng: bấm mic
 
 Nút mic (hình micro to, bên trái thanh nhập) là nút **gọi Naota**, giống gọi điện thoại:
 
 1. Bấm mic một lần. Nút chuyển màu đỏ thành **Gác máy**, và một **thanh gọi** hiện ngay trên khung
-   chat. Thanh này có tên đường gọi (ví dụ **ChatGPT Live**), trạng thái (Đang lắng nghe, Naota đang nói,
-   Đang xử lý, Đang chờ), đồng hồ cuộc gọi, nút **Tắt tiếng** và nút **Gác máy**.
+   chat. Thanh này có tên đường gọi (ví dụ **ChatGPT Live**), trạng thái (Đang nghe, Naota đang nói,
+   Đang xử lý, Đang chờ), đồng hồ cuộc gọi, nút **Tắt mic** và nút **Gác máy**.
 2. Cứ nói tự nhiên. Lời của cả hai bên hiện thành bong bóng chat như tin thường, nên bảng số, file
    hay kết quả công việc vẫn hiện đủ.
 3. Muốn chen ngang khi Naota đang nói thì cứ nói, Naota sẽ thôi đọc để nghe. Câu trả lời đang viết
@@ -89,7 +89,7 @@ Nút mic (hình micro to, bên trái thanh nhập) là nút **gọi Naota**, gi�
 4. Kết thúc: bấm **Gác máy** (trên thanh gọi, hoặc chính nút mic), hay nhấn **Esc**.
 
 Naota tự chọn đường gọi. Nếu bạn đã nối gói ChatGPT thì dùng **ChatGPT Live**. Không thì dùng Live bằng
-API key nếu có. Còn không nữa thì dùng đường **Cơ bản** (trình duyệt nghe, giọng Edge đọc; trong Tuỳ chỉnh ghi là **Đơn giản**). Khi ChatGPT
+API key nếu có. Còn không nữa thì dùng đường **Cơ bản** (trình duyệt nghe, giọng Edge đọc). Khi ChatGPT
 Live chưa mở được, cuộc gọi tự chuyển xuống đường Cơ bản và báo một dòng. Phím Cách (Space) không còn
 mở mic.
 
@@ -140,12 +140,12 @@ Trong cuộc gọi, Naota **nói thành tiếng** mọi câu trả lời, và đ
 - Gõ chữ khi không trong cuộc gọi thì Naota chỉ trả lời bằng chữ.
 - Không còn nút loa hay công tắc giọng riêng: có đang gọi hay không quyết định Naota có nói hay không.
 
-Muốn đổi giọng thì vào **Tuỳ chỉnh → Tiếng nói**. Phần **Cài đặt Giọng nói** ở dưới có nói rõ.
+Muốn đổi giọng thì vào **Cài đặt → Giọng nói**. Phần **Cài đặt Giọng nói** ở dưới có nói rõ.
 
 ### Bước 4 - Dừng khi Naota đang trả lời
 
 Khi Naota đang nghĩ hoặc đang đọc, nút gửi trên thanh nhập đổi thành **nút dừng** (hình vuông). Bấm vào
-là ngắt lượt đang chạy và ngừng đọc ngay, trạng thái về ĐANG CHỜ BẠN. Gõ **`/stop`** rồi Enter cũng có tác
+là ngắt lượt đang chạy và ngừng đọc ngay, trạng thái về SẴN SÀNG. Gõ **`/stop`** rồi Enter cũng có tác
 dụng y như vậy.
 
 **Esc là cúp máy, không phải dừng câu trả lời.** Esc tắt mic và tắt giọng, còn câu trả lời vẫn được
@@ -188,14 +188,14 @@ Gõ dấu **`/`** là một menu lệnh hiện ngay phía trên ô gõ. Gõ **�
 
 | Lệnh | Tên trên menu | Tác dụng |
 |---|---|---|
-| `/new` | Hội thoại mới | Mở một cuộc trò chuyện mới |
-| `/reset` | Làm mới phiên | Xoá ngữ cảnh rồi bắt đầu lại từ đầu |
-| `/stop` | Dừng lại | Dừng câu trả lời đang viết |
+| `/new` | Chat mới | Mở một cuộc trò chuyện mới |
+| `/reset` | Reset phiên | Xoá ngữ cảnh rồi bắt đầu lại từ đầu |
+| `/stop` | Dừng | Dừng câu trả lời đang viết |
 
 Trên bản web, `/new` và `/reset` đều mở một hội thoại mới.
 
 Ngay dưới là **mười hai lệnh hệ thống** (xem mục sau), rồi tới **toàn bộ skill của brain đang chọn**.
-Mỗi mục gọn trên một hàng. Cột `/lệnh` rộng bằng nhau nên tên và mô tả thẳng cột. Các nhóm (Câu lệnh, Cộng
+Mỗi mục gọn trên một hàng. Cột `/lệnh` rộng bằng nhau nên tên và mô tả thẳng cột. Các nhóm (Lệnh, Cộng
 sự, Quy trình, Kỹ năng) có tiêu đề nhỏ. Khi bạn gõ chữ để lọc, tiêu đề nhóm ẩn đi và nhãn nhóm chuyển
 xuống cuối dòng.
 
@@ -252,7 +252,7 @@ cho model, không lưu vào hội thoại.
 | `/brain` | Liệt kê các brain. Gõ `/brain tên` để chuyển (tên khớp nhiều brain thì Naota hỏi lại) |
 | `/retry` | Gửi lại một lần nữa câu hỏi mới nhất của bạn |
 | `/usage` | Token và chi phí Naota đo được hôm nay và từ trước tới nay, kèm số dư OpenRouter nếu có key |
-| `/tasks` | Việc nền đang chạy, đang chờ bạn duyệt, bị kẹt, đang xếp hàng. Có cảnh báo nếu "Tự vận hành" đang tắt (khi đó việc chỉ nằm chờ) |
+| `/tasks` | Việc nền đang chạy, đang chờ bạn duyệt, bị kẹt, đang xếp hàng. Có cảnh báo nếu "AI tự vận hành" đang tắt (khi đó việc chỉ nằm chờ) |
 | `/compact` | Nén ngay một hội thoại dài, xem bên dưới |
 | `/plan việc-cần-làm` | Một lượt chỉ đọc và đề xuất, chưa làm gì ra bên ngoài |
 | `/memory` | Hiện mục lục bộ nhớ dài hạn của brain đang chọn, mỗi ghi nhớ bấm vào được |
@@ -344,8 +344,8 @@ Khi phải đoán một tham số mà đoán sai sẽ hại (kỳ thời gian, s
 một hàng nút ngay dưới bong bóng trả lời:
 
 - Một dòng câu hỏi, có thể có nhãn chủ đề ngắn ở đầu.
-- Tối đa **4 nút** lựa chọn, cộng thêm nút **"Trả lời khác…"**.
-- Bấm một nút là gửi **đúng chữ trên nút** đi như tin của bạn. Bấm "Trả lời khác…" thì không gửi gì, chỉ đưa
+- Tối đa **4 nút** lựa chọn, cộng thêm nút **"Ý khác…"**.
+- Bấm một nút là gửi **đúng chữ trên nút** đi như tin của bạn. Bấm "Ý khác…" thì không gửi gì, chỉ đưa
   con trỏ về ô gõ để bạn tự viết.
 - Nhãn dài quá 40 ký tự bị cắt bớt và có dấu "…" ở cuối. Nút hiện chữ nào thì gửi đúng chữ đó, không
   bao giờ khác.
@@ -364,8 +364,8 @@ Bạn có thể đưa file hay ảnh vào tin nhắn để Naota đọc. Có ba 
 
 Dán có mẹo riêng. Dán **ảnh** thì ảnh thành file đính kèm như thường. Dán **văn bản** tới **12.000 ký tự
 và 150 dòng** thì chữ vào thẳng ô chat để bạn xem và sửa trước khi gửi. Đoạn dài hơn một trong hai
-ngưỡng đó sẽ mở hộp **Xem lại đoạn vừa dán** (cuộn đọc được toàn văn) với ba nút: **Dán thẳng vào chat**,
-**Gửi dạng file .txt** hoặc **Thôi**. Chọn đính kèm thì Naota vẫn đọc trọn, còn màn hình chỉ hiện một thẻ
+ngưỡng đó sẽ mở hộp **Xem trước đoạn dán** (cuộn đọc được toàn văn) với ba nút: **Dán vào chat**,
+**Đính kèm .txt** hoặc **Huỷ**. Chọn đính kèm thì Naota vẫn đọc trọn, còn màn hình chỉ hiện một thẻ
 gọn. Luật này áp cho ô chat chính và ô chat Nhóm; dán vào các ô nhập khác thì vẫn ra chữ bình thường.
 
 File hiện thành thẻ nhỏ phía trên thanh nhập. Chờ thẻ báo tải xong, rồi gõ hoặc nói yêu cầu và gửi như
@@ -409,7 +409,7 @@ Chiều ngược lại cũng được: Naota đưa thẳng ảnh và file trong 
 - **Wikilink** `[[Tên note]]` thành link kiểu Wikipedia. Bấm vào là Naota đi tìm đúng note đó trong
   vault rồi mở ra.
 - Ảnh **không tải được nữa** (đã hết hạn trong vùng cache, bị xoá tay hay đổi tên) hiện thành một ô xám
-  ghi **"Ảnh đã hết hạn"** thay cho icon ảnh vỡ. Thư mục `attachments/` và `inbox/` của brain là vùng
+  ghi **"Chưa mở được ảnh"** thay cho icon ảnh vỡ. Thư mục `attachments/` và `inbox/` của brain là vùng
   cache: file quá 30 ngày, hoặc khi chạm trần 300MB, sẽ bị dọn.
 
 ### Khối artifact
@@ -419,12 +419,12 @@ artifact** gọn:
 
 | Loại | Chữ trên thẻ | Khi nào thành artifact |
 |---|---|---|
-| Trang HTML | Trang web HTML | Khối ```` ```html ````, hoặc nội dung mở đầu bằng `<!doctype html>` / `<html>` |
-| Ảnh SVG | Hình SVG | Khối ```` ```svg ````, hoặc mở đầu bằng `<svg` |
-| Sơ đồ mermaid | Hình sơ đồ | Viết trong khối ```` ```mermaid ```` |
-| Mã nguồn dài | Đoạn mã + tên ngôn ngữ | Khối code dài từ 24 dòng, hoặc từ 800 ký tự trở lên |
+| Trang HTML | Trang HTML | Khối ```` ```html ````, hoặc nội dung mở đầu bằng `<!doctype html>` / `<html>` |
+| Ảnh SVG | Ảnh SVG | Khối ```` ```svg ````, hoặc mở đầu bằng `<svg` |
+| Sơ đồ mermaid | Sơ đồ | Viết trong khối ```` ```mermaid ```` |
+| Mã nguồn dài | Mã + tên ngôn ngữ | Khối code dài từ 24 dòng, hoặc từ 800 ký tự trở lên |
 
-Thẻ ghi thêm số dòng và chữ "bấm để mở xem"; bên phải có nút **Mở xem ▸**. Bấm vào thẻ thì một panel mở ra ở
+Thẻ ghi thêm số dòng và chữ "bấm để mở xem"; bên phải có nút **Mở ▸**. Bấm vào thẻ thì một panel mở ra ở
 bên phải màn hình, gồm:
 
 - Có hai tab **Xem thử** và **Mã gốc**. Nếu mã nguồn dài thì chỉ còn tab mã nguồn.
@@ -432,7 +432,7 @@ bên phải màn hình, gồm:
 - Nhấn **Esc** cũng đóng được panel.
 - Sơ đồ và ảnh SVG **phóng to và kéo được**: lăn chuột hoặc chụm hai ngón để phóng to thu nhỏ; giữ chuột
   hoặc giữ một ngón để kéo; chạm đúp để phóng to nhanh hoặc về lại vừa khung. Góc dưới có nút **−**,
-  **+** và **Vừa màn hình**. Ảnh mở trong trình sửa cũng làm được y vậy.
+  **+** và **Vừa khung**. Ảnh mở trong trình sửa cũng làm được y vậy.
 
 Sơ đồ mermaid cần tải thư viện vẽ từ mạng. Máy đang offline thì panel báo không tải được thư viện và
 hiện thẳng mã nguồn. Khối ```` ```dataview ```` và ```` ```tasks ```` không thành artifact mà chạy ra
@@ -459,11 +459,11 @@ Phía sau, Naota gọi tool `naota_generate_image` (của plugin đi kèm app `i
 Vài điều cần biết:
 
 - **Phải kết nối ChatGPT trước.** Chưa kết nối thì tool trả lời thẳng "Chưa kết nối ChatGPT (OAuth)."
-  kèm hướng dẫn vào trang **Models** để đăng nhập ChatGPT. Xem [Models & engine](10-models-va-engine.md).
+  kèm hướng dẫn vào trang **Chọn Models** để đăng nhập ChatGPT. Xem [Models & engine](10-models-va-engine.md).
 - Tạo ảnh là thao tác ở mức `safe` (ghi file và tiêu hạn mức), nên việc nền đang chạy ở chế độ chỉ đọc
   sẽ không tự tạo ảnh được.
-- Ảnh do AI tạo luôn mang dấu nguồn gốc (Content Credentials). Thẻ **Tuỳ chỉnh → Giao diện và bộ não → Dấu
-  cho biết ảnh do AI làm** ghi "Luôn giữ" và không có nút gỡ dấu, vì Luật 134/2025 (Điều 7 và Điều 11) cấm gỡ
+- Ảnh do AI tạo luôn mang dấu nguồn gốc (Content Credentials). Thẻ **Cài đặt → Giao diện và bộ não → Dấu
+  ảnh do AI tạo** ghi "Luôn giữ" và không có nút gỡ dấu, vì Luật 134/2025 (Điều 7 và Điều 11) cấm gỡ
   dấu này. Xem thêm ở [Bắt đầu](01-bat-dau-thiet-lap.md).
 - Ngoài chat, còn gọi thẳng được qua `POST /image/generate` với các trường `prompt`, `aspect_ratio`,
   `quality`, `brain`.
@@ -517,10 +517,10 @@ Rê chuột vào một tin nhắn (của bạn hay của Naota đều được) 
 | Nút | Chữ hiện khi rê chuột | Tác dụng |
 |---|---|---|
 | Giờ gửi | Ngày giờ đầy đủ, ví dụ "Thứ tư, 29/07/2026 14:05" | Chỉ để xem |
-| ↺ | "Tua lại từ câu này" | Chỉ có ở tin của bạn. Hỏi xác nhận, rồi **xoá câu này và mọi thứ bên dưới**, đưa câu hỏi về ô nhập để sửa hay gửi lại. Hội thoại đi tiếp từ đó như thể các lượt bị xoá chưa từng có |
+| ↺ | "Quay về lúc hỏi câu này..." | Chỉ có ở tin của bạn. Hỏi xác nhận, rồi **xoá câu này và mọi thứ bên dưới**, đưa câu hỏi về ô nhập để sửa hay gửi lại. Hội thoại đi tiếp từ đó như thể các lượt bị xoá chưa từng có |
 | ⧉ | "Chép nội dung" | Copy cả tin nhắn; nút đổi thành "✓ Đã chép" trong giây lát |
 | Đinh ghim | "Ghim lên mục lục" | Chỉ có ở câu trả lời của Naota. Ghim câu trả lời vào **mục lục** của cuộc trò chuyện (dải mốc bên phải, hay nút ≡ trên điện thoại). Câu đó đứng đúng chỗ của nó giữa các câu hỏi, có dấu ghim thay cho số thứ tự, bấm vào là nhảy tới. Bấm lần nữa để bỏ ghim. Câu đã ghim luôn hiện hàng nút, với đinh ghim màu cam |
-| Loa | "Đọc to lên" | Chỉ có ở câu trả lời của Naota. Đọc to câu trả lời đó, kể cả khi không trong cuộc gọi. Đang đọc thì nút thành ô vuông "Ngưng đọc", bấm vào là dừng |
+| Loa | "Đọc to lên" | Chỉ có ở câu trả lời của Naota. Đọc to câu trả lời đó, kể cả khi không trong cuộc gọi. Đang đọc thì nút thành ô vuông "Dừng đọc", bấm vào là dừng |
 
 Mấy điều hay gặp:
 
@@ -536,19 +536,19 @@ Mấy điều hay gặp:
 - Câu trả lời đang chạy chưa có nút ghim; nút hiện ra ngay khi câu trả lời được lưu. Ghim được lưu trên
   máy chủ, nên mở cuộc trò chuyện ở máy khác vẫn còn. Tua lại xoá câu trả lời thì ghim của nó mất theo.
 - Dòng nhỏ dưới câu trả lời chỉ còn engine, model và chế độ ngữ cảnh. Số token đã được bỏ khỏi khung
-  chat; muốn xem thì vào **Tuỳ chỉnh → Đã dùng bao nhiêu**.
+  chat; muốn xem thì vào **Cài đặt → Mức dùng**.
 - Bạn đang cuộn lên đọc lại mà Naota trả lời tiếp thì khung chat KHÔNG tự nhảy xuống. Một nút
-  **↓ Có tin mới** hiện ở đáy để bạn bấm xuống khi sẵn sàng.
+  **↓ Tin mới** hiện ở đáy để bạn bấm xuống khi sẵn sàng.
 
 ## Chọn model, chỉnh Effort và badge engine
 
 Ngay dưới ô gõ là một hàng nút, gồm ba thứ xếp cạnh nhau:
 
 - **Chip model:** hiện tên rút gọn của nhà cung cấp và model đang dùng. Bấm vào thì mở bảng chọn gồm ô
-  **Tìm tên model...** và danh sách nhà cung cấp; mỗi nhà cung cấp mở ra danh sách model của nó. Nhà cung cấp
-  chưa cấu hình có ổ khoá 🔒 kèm dòng "+ Vào trang Chọn Models thêm API key là dùng được".
-- **Chip Mức nghĩ** (độ sâu suy nghĩ): tách khỏi chip model vì hay đổi hơn. Bấm vào thì mở thanh trượt sáu
-  nấc **Không nghĩ / Nhẹ / Vừa / Kỹ / Rất kỹ / Kỹ nhất**. Đầu trái ghi "Nhanh hơn", đầu
+  **Tìm model...** và danh sách nhà cung cấp; mỗi nhà cung cấp mở ra danh sách model của nó. Nhà cung cấp
+  chưa cấu hình có ổ khoá 🔒 kèm dòng "+ Thêm API key ở trang Chọn Models".
+- **Chip Mức suy nghĩ** (độ sâu suy nghĩ): tách khỏi chip model vì hay đổi hơn. Bấm vào thì mở thanh trượt sáu
+  nấc **Off / Nhẹ / Vừa / Kỹ / Extra / Ultra**. Đầu trái ghi "Faster", đầu
   phải ghi "Kỹ hơn", chữ "Nên dùng" nằm dưới Vừa. Kéo bằng chuột, hoặc dùng phím mũi tên, Home,
   End. Model Antigravity đã có sẵn mức trong tên (vd. `-high`) thì thanh trượt bị khoá.
 - **Tia sét Fast mode:** bấm để bật, tia sét chuyển màu cam; bấm lần nữa để tắt. Không có chữ bật tắt;
@@ -568,16 +568,16 @@ Ngay dưới ô gõ là một hàng nút, gồm ba thứ xếp cạnh nhau:
   tốc độ thường, lượt chat không hỏng. Rê chuột vào tia sét sẽ thấy dòng báo lý do. Việc chạy nền (loop,
   nhắc hẹn, Kanban, nhóm) luôn chạy ở tốc độ thường.
 
-Badge cạnh chữ **NÓI CHUYỆN** (và ở góc phải trang Nói chuyện) hiện engine và model **thật** của lượt vừa
+Badge cạnh chữ **HỘI THOẠI** (và ở góc phải trang Trò chuyện) hiện engine và model **thật** của lượt vừa
 chạy. Thông tin lấy từ server, không phải do model tự khai. Badge khác với điều bạn nghĩ thì hãy tin
 badge.
 
-Trên điện thoại, chip model nằm trong khung nhập, cạnh chip Mức nghĩ, giống hệt máy tính; bảng chọn mở
+Trên điện thoại, chip model nằm trong khung nhập, cạnh chip Mức suy nghĩ, giống hệt máy tính; bảng chọn mở
 ngay phía trên khung nhập.
 
 ### Ghim một thư mục làm việc
 
-Mục **Ghim một thư mục để làm việc** trong menu **＋** cho một hội thoại làm việc ngay bên trong một thư mục, ví
+Mục **Ghim thư mục làm việc** trong menu **＋** cho một hội thoại làm việc ngay bên trong một thư mục, ví
 dụ thư mục của một dự án code. Danh sách mở ra gồm các thư mục trong brain, có ô tìm. Dòng cuối **Chọn
 thư mục khác...** dùng để chọn thư mục nằm ngoài brain.
 
@@ -588,8 +588,8 @@ thư mục khác...** dùng để chọn thư mục nằm ngoài brain.
 - Bộ não CLI (Claude Code, ChatGPT qua Codex, Grok Build, Antigravity) chạy lệnh ngay trong thư mục đó.
   Bộ não API đọc sửa file qua công cụ của brain, nên làm được với thư mục **trong** brain; thư mục ngoài
   brain thì chỉ bộ não CLI làm được.
-- Trang Viết code dùng chung chip này, thay cho nút chọn thư mục riêng ngày trước. Các chip nhánh, worktree,
-  điểm hồi và mức quyền vẫn nằm ở trang Viết code.
+- Trang Coding dùng chung chip này, thay cho nút chọn thư mục riêng ngày trước. Các chip nhánh, worktree,
+  điểm hồi và mức quyền vẫn nằm ở trang Coding.
 
 ## Naota trình bày câu trả lời ra sao
 
@@ -620,72 +620,72 @@ markdown. **Dòng lệnh** (terminal) thì không có bảng, không có ảnh c
 
 ## Cài đặt Giọng nói
 
-Mọi thứ về giọng nằm ở **Tuỳ chỉnh → Tiếng nói**. Trang này chỉ còn một thẻ. Ô nào cũng tự lưu ngay khi bạn
+Mọi thứ về giọng nằm ở **Cài đặt → Giọng nói**. Trang này chỉ còn một thẻ. Ô nào cũng tự lưu ngay khi bạn
 đổi, không có nút Lưu.
 
 Thẻ có hai phần:
 
-- **Dòng "Đang dùng: ..."**: đường gọi đang chạy là **ChatGPT Live**, **Live (tên hãng)** bằng API key,
-  hay **Đơn giản** (đường Cơ bản). Ở đường Cơ bản, dòng này còn nói bộ não nào đang trả lời nhanh, ví dụ "Antigravity CLI (gói Google) đang
+- **Dòng đầu thẻ**: cho biết đường gọi đang chạy là **ChatGPT Live**, **Live (tên hãng)** bằng API key,
+  hay **Cơ bản**. Ở đường Cơ bản, dòng này còn nói bộ não nào đang trả lời nhanh, ví dụ "Antigravity CLI (gói Google) đang
   trả lời nhanh."
 - **Giọng Naota**: danh sách giọng đổi theo đường gọi, xem bên dưới.
 
-Khi Naota phải lùi xuống một đường thấp hơn, dòng "Đang dùng" nói vì sao và cần làm gì. Ví dụ: nối
-ChatGPT ở trang **Models**, cài Codex CLI, hoặc nâng Codex CLI lên bản 0.153 trở lên.
+Khi Naota phải lùi xuống một đường thấp hơn, dòng này nói vì sao và cần làm gì. Ví dụ: nối
+ChatGPT ở trang **Chọn Models**, cài Codex CLI, hoặc nâng Codex CLI lên bản 0.153 trở lên.
 
 ### Giọng Naota
 
 Danh sách giọng tuỳ theo đường gọi:
 
 - **ChatGPT Live**: 9 giọng gồm juniper (mặc định), maple, spruce, ember, vale, breeze, arbor, sol,
-  cove. **▶ Nghe thử giọng** nhờ ChatGPT đọc một câu ngắn bằng gói ChatGPT của bạn. Lần đầu của mỗi
+  cove. **▶ Nghe thử** nhờ ChatGPT đọc một câu ngắn bằng gói ChatGPT của bạn. Lần đầu của mỗi
   giọng chờ vài giây và tính vào lượt gọi của gói như một cuộc gọi rất ngắn. Trình duyệt giữ lại câu
   đó, nên nghe lại không tốn nữa. Chưa nối ChatGPT thì Naota nói cần nối ở đâu.
-- **Live bằng API key**: dùng giọng của hãng đang chọn, không có nút nghe thử.
-- **Đơn giản** (đường Cơ bản): 7 giọng Edge miễn phí là Emma (mặc định), Hoài My, Nam Minh, Ava, Andrew, Brian, William.
-  Có OpenAI API key ở trang **Models** thì có thêm 11 giọng OpenAI (alloy, ash, ballad, coral, echo,
-  fable, nova, onyx, sage, shimmer, verse). Cuối danh sách là **Giọng bạn tạo** (ElevenLabs). **▶ Nghe
-  thử giọng** đọc một câu mẫu.
+- **Live qua API key**: dùng giọng của hãng đang chọn, không có nút nghe thử.
+- **Cơ bản**: 7 giọng Edge miễn phí là Emma (mặc định), Hoài My, Nam Minh, Ava, Andrew, Brian, William.
+  Có OpenAI API key ở trang **Chọn Models** thì có thêm 11 giọng OpenAI (alloy, ash, ballad, coral, echo,
+  fable, nova, onyx, sage, shimmer, verse). Cuối danh sách là **Giọng ElevenLabs**. **▶ Nghe
+  thử** đọc một câu mẫu.
 
 Chọn giọng cũng là chọn nhà cung cấp (Edge, OpenAI hay ElevenLabs). Giọng Edge được lưu cả trên máy
 chủ, nên chọn trên máy tính thì điện thoại, và ghi chú giọng nói gửi qua Telegram, Zalo, cũng dùng đúng
 giọng đó. Tốc độ đọc thì vẫn lưu riêng trên từng thiết bị.
 
 **Giọng nam hay nữ, và giọng nào nói lúc nào.** Mỗi giọng trong danh sách ghi rõ Nữ hay Nam, xếp thành hai
-nhóm Nhóm giọng nữ và Nhóm giọng nam. Đầu thẻ ghi bằng chữ bạn sẽ nghe thấy gì: "Bấm mic là gọi qua ChatGPT Live, giọng: Juniper · Nữ" và "Câu trả lời được đọc bằng giọng: Hoài My · Nữ".
+nhóm Giọng nữ và Giọng nam. Đầu thẻ ghi bằng chữ bạn sẽ nghe thấy gì: "Bấm mic là gọi qua ChatGPT Live, giọng: Juniper · Nữ" và "Giọng đọc câu trả lời: Hoài My · Nữ".
 
-- Ở đường **ChatGPT Live** hay **Live bằng API key**, thẻ có hai ô riêng: **Giọng lúc gọi** (giọng của
+- Ở đường **ChatGPT Live** hay **Live qua API key**, thẻ có hai ô riêng: **Giọng lúc gọi** (giọng của
   cuộc gọi) và **Giọng đọc lời đáp** (đọc tin trong khung chat và ghi chú giọng nói). Đổi ô dưới
   không làm đổi giọng cuộc gọi.
 - Hai ô khác giới (ví dụ gọi bằng giọng nam, đọc bằng giọng nữ) thì thẻ hiện cảnh báo vàng kèm nút
-  **Gọi bằng giọng ...**, chạm một lần là đổi giọng gọi sang cùng giới.
-- Vừa lưu xong thì dòng **Lưu rồi** hiện ra ngay bên dưới ô vừa sửa.
+  **Dùng ... khi gọi**, chạm một lần là đổi giọng gọi sang cùng giới.
+- Vừa lưu xong thì dòng **Đã lưu** hiện ra ngay bên dưới ô vừa sửa.
 
 Giọng trả phí gặp lỗi (hết hạn mức, sai key, mất mạng) thì Naota báo lỗi để bạn thử lại hoặc chọn giọng
 khác. Naota không tự đổi giọng.
 
-### Cài sâu hơn
+### Nâng cao
 
-- **Cách gọi:** **Để máy tự chọn (nên dùng)**, **ChatGPT Live**, **Live bằng API key** hoặc **Đơn giản** (đường Cơ bản). Tự
-  động thử lần lượt ChatGPT Live, Live bằng API key, rồi Cơ bản. Chọn tay một đường chưa chạy được thì
-  Naota dùng đường kế tiếp và nói lý do ở dòng "Đang dùng".
+- **Cách gọi:** **Tự động (khuyên dùng)**, **ChatGPT Live**, **Live qua API key** hoặc **Cơ bản**. Tự
+  động thử lần lượt ChatGPT Live, Live qua API key, rồi Cơ bản. Chọn tay một đường chưa chạy được thì
+  Naota dùng đường kế tiếp và nói lý do ở dòng đầu thẻ.
 - **Model trả lời nhanh:** **Tự chọn** (mặc định, có ghi kèm bộ não đang dùng), **Model chính (như gõ
-  chữ)**, hoặc một bộ não cụ thể. Bộ não chưa cài hay chưa có key thì ghi "(chưa dùng được)". Ô này (cùng ô
-  **Mô hình** của nó) chỉ hiện khi cuộc gọi chạy ở đường Cơ bản, kể cả khi Tự động phải lùi xuống Cơ bản;
-  xem mục **Trả lời nhanh và đường Cơ bản**. Gọi bằng ChatGPT Live hay Live bằng API key thì model Live tự
+  chữ)**, hoặc một bộ não cụ thể. Bộ não chưa cài hay chưa có key thì ghi "(chưa sẵn)". Ô này (cùng ô
+  **Model** của nó) chỉ hiện khi cuộc gọi chạy ở đường Cơ bản, kể cả khi Tự động phải lùi xuống Cơ bản;
+  xem mục **Trả lời nhanh và đường Cơ bản**. Gọi bằng ChatGPT Live hay Live qua API key thì model Live tự
   nghe, tự trả lời, nên ô này ẩn đi.
-- **Mô hình:** model của bộ não đang dùng, ví dụ `gemini-3.8-flash-low` cho Antigravity hay `haiku` cho
+- **Model:** model của bộ não đang dùng, ví dụ `gemini-3.8-flash-low` cho Antigravity hay `haiku` cho
   Claude Code. Mặc định là model của hãng. Mỗi bộ não nhớ model riêng, nên đổi qua lại giữa các bộ não
   không bị lẫn tên model. Ô này ẩn khi chọn Model chính.
-- **Đọc nhanh hay chậm:** từ 0,85× tới 1,45×, mặc định 1,10×. Chỉ hiện ở đường Cơ bản.
+- **Tốc độ đọc:** từ 0,85× tới 1,45×, mặc định 1,10×. Chỉ hiện ở đường Cơ bản.
 - **API key ElevenLabs** và **Voice ID** (lấy ở ElevenLabs → Voices): chỉ hiện khi bạn chọn giọng
   ElevenLabs. Để trống ô key là giữ key đã lưu.
 
-Giọng OpenAI lấy OpenAI API key ở trang **Models**. Trang giọng nói đã bỏ ô nhập key OpenAI.
+Giọng OpenAI lấy OpenAI API key ở trang **Chọn Models**. Trang giọng nói đã bỏ ô nhập key OpenAI.
 
 ### ChatGPT Live: gọi Naota bằng gói ChatGPT
 
-**ChatGPT Live** dùng gói ChatGPT bạn đã nối ở trang **Models**, không cần API key. Khi gói ChatGPT đã
+**ChatGPT Live** dùng gói ChatGPT bạn đã nối ở trang **Chọn Models**, không cần API key. Khi gói ChatGPT đã
 nối và máy có Codex CLI bản 0.153 trở lên, Naota tự chọn đường này, bạn không phải chọn gì.
 
 - Bấm mic là bắt đầu nói chuyện. Naota nghe liên tục, đáp lại sau chưa tới một giây, và bạn chen ngang
@@ -702,10 +702,10 @@ nối và máy có Codex CLI bản 0.153 trở lên, Naota tự chọn đường
 - Đang gọi thì Naota không tự đổi sang đường khác (giọng khác). Lỡ nối lại không được, Naota thử thêm
   một lần. Vẫn không được thì báo một dòng và chờ; bạn nói lại là Naota thử tiếp.
 
-### Live bằng API key
+### Live qua API key
 
 Chưa có ChatGPT Live thì Naota dùng **Gemini Live**, **OpenAI Realtime** hoặc **OpenAI GPT-Live**, bằng
-API key Gemini hay OpenAI bạn đã dán ở trang **Models**. Giọng có cảm xúc, ngắt lời tự nhiên, và bản chữ
+API key Gemini hay OpenAI bạn đã dán ở trang **Chọn Models**. Giọng có cảm xúc, ngắt lời tự nhiên, và bản chữ
 của cả hai bên hiện trong khung chat. Khi cần dữ liệu thật, model giao cho bộ não chính chạy nền rồi vẫn
 nói chuyện tiếp; có kết quả thì kể lại (riêng Gemini dòng 3.1 thì im lặng chờ, vì Google chưa hỗ trợ
 việc nền).
@@ -719,7 +719,7 @@ Grok Build.
 
 Không có cái nào thì lượt nói đi thẳng tới bộ não chính. Câu cần số liệu, file hay việc vẫn được giao
 cho bộ não chính, tất cả trong cùng một hội thoại. Muốn tự chọn thì đổi ô **Model trả lời nhanh** ở
-**Cài sâu hơn**. Bộ não bạn đã chọn ở bản cũ vẫn được giữ.
+**Nâng cao**. Bộ não bạn đã chọn ở bản cũ vẫn được giữ.
 
 ### Tai nghe lại: câu tiếng Việt có chen tiếng Anh
 
@@ -729,14 +729,14 @@ chính âm thanh câu bạn vừa nói rồi mới chốt chữ vào bong bóng.
 duyệt vẫn hiện ngay.
 
 - Naota luôn tự chọn tai, bạn không phải cài gì. Tai của **đúng hãng của bộ não chính** được dùng trước:
-  bộ não là ChatGPT thì **gói ChatGPT** nghe (chỉ cần đã nối ChatGPT ở trang **Models**, không cần key);
+  bộ não là ChatGPT thì **gói ChatGPT** nghe (chỉ cần đã nối ChatGPT ở trang **Chọn Models**, không cần key);
   là Groq thì **Groq Whisper**; là OpenAI API thì **gpt-4o-transcribe**.
 - Claude, Antigravity và Grok không mở cổng nghe giọng cho gói của họ. Vì vậy khi bộ não thuộc một trong
   ba hãng này, Naota dùng tai tốt nhất đang có, theo thứ tự: Groq, gói ChatGPT, rồi key OpenAI. Không có
   tai nào thì dùng chữ của trình duyệt như trước.
 - **Agent nghe bằng tai của chính nó.** Agent chọn model của hãng nào thì lời nói trong khung chat của
   agent đó, và tin thoại gửi tới bot chuyên trách của nó, được hãng ấy nghe. Agent để Mặc định thì theo
-  bộ não chính. Trang Nhóm (nhiều agent cùng lúc) và trang Hội thoại dùng tai của bộ não chính.
+  bộ não chính. Trang Nhóm (nhiều agent cùng lúc) và thẻ Hội thoại của trang Chatbot dùng tai của bộ não chính.
 - Một tai hỏng (mạng, hết hạn mức, gói từ chối) thì tai kế tiếp nghe thay câu đó. Tin thoại Telegram,
   Zalo cũng đi theo đúng thứ tự này.
 - **Model của mỗi tai tự lên đời.** Mỗi ngày Naota hỏi Groq, OpenAI và Google danh sách model, rồi dùng
@@ -783,20 +783,20 @@ Các ô dưới đây đã bỏ khỏi trang, vì máy tự quyết được:
 - **Nhịp hội thoại (thử nghiệm):** bỏ hẳn.
 - **Tai nghe lại:** máy luôn tự chọn, xem mục ở trên.
 - **Chế độ nói chuyện** (Chuẩn, Làn nhanh, Live): thay bằng đường gọi. Bộ não giọng nói nay là ô **Model
-  trả lời nhanh** ở **Cài sâu hơn**.
+  trả lời nhanh** ở **Nâng cao**.
 - **Từ hay nghe nhầm:** Naota tự lập danh sách từ tên trợ lý và tên các MCP đã nối. Các từ bạn đã lưu
   trước đó vẫn được dùng.
 
 ## Phóng to khung chat
 
-Làm việc lâu trong chat ở màn **Naota** thì bấm nút **⛶** ở góc mục NÓI CHUYỆN để sang thẳng trang **Nói
+Làm việc lâu trong chat ở màn **Naota** thì bấm nút **⛶** ở góc mục HỘI THOẠI để sang thẳng trang **Trò
 chuyện**. Đó là khung chat cả màn hình: cột trái là **lịch sử hội thoại** (mở lại, tìm, đổi tên, xoá
 phiên cũ, xem [Phiên hội thoại](04-phien-hoi-thoai.md)), cột phải là nội dung chat căn giữa cho dễ đọc,
 ô nhập cao hơn để gõ dài.
 
-Muốn về lại màn Naota thì bấm **‹ Thu nhỏ** trên thanh tiêu đề của trang Nói chuyện.
+Muốn về lại màn Naota thì bấm **‹ Thu nhỏ** trên thanh tiêu đề của trang Trò chuyện.
 
-Vẫn chỉ có **một cuộc trò chuyện**: chat ở màn Naota hay ở trang Nói chuyện đều là cùng một mạch, cùng
+Vẫn chỉ có **một cuộc trò chuyện**: chat ở màn Naota hay ở trang Trò chuyện đều là cùng một mạch, cùng
 một thanh model, cùng chỗ đính file. Nút phóng to không còn mở một lớp nổi riêng như trước. Ngày trước có
 hai khung chat trông gần giống nhau mà chạy khác nhau, rất dễ nhầm.
 
@@ -846,7 +846,7 @@ chặn tự phát thì bấm nút phát).
 
 Muốn Naota **gọi điện đúng giờ** thì tick ô **Tới giờ thì gọi điện cho tôi** (hoặc nói trong chat "7h sáng gọi đọc báo
 cáo doanh thu cho anh"). Tới giờ, trang Naota đang mở sẽ đổ chuông và hiện thẻ cuộc gọi đến với hai nút
-**Bắt máy** và **Không nghe**. Bấm Bắt máy là vào cuộc gọi giọng nói như khi bấm mic (ChatGPT Live nếu đã bật,
+**Nghe** và **Từ chối**. Bấm Nghe là vào cuộc gọi giọng nói như khi bấm mic (ChatGPT Live nếu đã bật,
 giọng cơ bản nếu chưa). Naota đọc ngắn gọn nội dung nhắc hay báo cáo, rồi hỏi bạn cần gì thêm, và bạn nói
 tiếp như một cuộc gọi thường. Không nghe máy trong 45 giây thì coi là cuộc gọi nhỡ, nội dung vẫn nằm trong
 khung chat. Không mở Naota thì không có chuông, nhưng Telegram vẫn nhận tin như mọi nhắc hẹn khác. Đây là
@@ -855,8 +855,8 @@ cuộc gọi trong app Naota, không phải cuộc gọi tới số điện tho�
 ## Giữ ấm bộ nhớ đệm (dành cho Claude Code, gói Pro/Max)
 
 Gói Pro/Max giữ bộ nhớ đệm của Claude Code trong 1 giờ. Nghỉ quá 1 giờ thì tin tiếp theo phải nạp lại cả
-cuộc trò chuyện, tốn nhiều hạn mức nếu chat dài. Ở **Tuỳ chỉnh → Đã dùng bao nhiêu**, mục ngân sách có ô **Giữ ấm
-bộ nhớ đệm**. Bật lên thì khoảng 50 phút sau tin cuối, Naota gửi một yêu cầu rất nhỏ (không dùng công cụ,
+cuộc trò chuyện, tốn nhiều hạn mức nếu chat dài. Ở **Cài đặt → Mức dùng**, mục ngân sách có ô **Giữ
+bộ nhớ tạm của chat Claude Code khi bạn nghỉ tay (gói Pro/Max)**. Bật lên thì khoảng 50 phút sau tin cuối, Naota gửi một yêu cầu rất nhỏ (không dùng công cụ,
 không ghi vào cuộc trò chuyện) để bộ nhớ đệm được giữ thêm 1 giờ. Việc này chỉ chạy trong 2 giờ sau tin
 cuối, không bao giờ chạy khi chat đang trả lời, và dừng ngay khi gói báo hết lượt hoặc bộ nhớ đệm đã
 nguội. Đây vẫn là việc chạy nền trên gói, nên mặc định tắt.
@@ -867,16 +867,16 @@ Khi màn hình hẹp dưới 860px, giao diện đổi hẳn cho vừa:
 
 - Thanh điều hướng thu vào ngăn kéo. Bấm nút **☰** để mở; bấm vào nền mờ, chọn một mục hoặc nhấn Esc để
   đóng.
-- Nút **+** (hội thoại mới) chuyển lên thanh trên. Chip model vẫn ở trong khung nhập, cạnh chip Mức nghĩ,
+- Nút **+** (hội thoại mới) chuyển lên thanh trên. Chip model vẫn ở trong khung nhập, cạnh chip Mức suy nghĩ,
   như trên máy tính.
 - Nhóm **Hệ thống** (chọn brain, nút đổi tông sáng tối, dải HỆ THỐNG và MCP) chuyển xuống đáy ngăn kéo
   điều hướng.
-- Lời nhắc trong ô nhập rút gọn thành "Nói hoặc gõ cho Naota…".
-- Nút **🕘 Lịch sử** ở thanh trên bị ẩn (trang **Nói chuyện** đã có lịch sử).
+- Lời nhắc trong ô nhập là "Bạn cần tôi làm gì?".
+- Nút **🕘 Lịch sử** ở thanh trên bị ẩn (trang **Trò chuyện** đã có lịch sử).
 - Không có nút loa ở đâu cả: gọi bằng nút mic hay không quyết định Naota có nói thành tiếng hay không.
 - Không có chuột để rê, nên **chạm vào một tin nhắn** để hiện hàng nút của đúng tin đó; chạm ra chỗ khác
   thì hàng nút ẩn đi.
-- Trong trang **Nói chuyện**, nút **🕘** trên thanh tiêu đề mở và đóng ngăn lịch sử trượt ra từ bên trái.
+- Trong trang **Trò chuyện**, nút **🕘** trên thanh tiêu đề mở và đóng ngăn lịch sử trượt ra từ bên trái.
 
 ## Dòng chữ trạng thái giữa màn hình nghĩa là gì
 
@@ -884,17 +884,17 @@ Dòng chữ ngay dưới quả cầu cho biết Naota đang làm gì:
 
 | Chữ hiện ra | Nghĩa |
 |---|---|
-| ĐANG CHỜ BẠN | Đang rảnh, đợi bạn |
-| ĐANG LẮNG NGHE | Đang lắng nghe bạn nói |
+| SẴN SÀNG | Đang rảnh, đợi bạn |
+| ĐANG NGHE | Đang lắng nghe bạn nói |
 | LUÔN ĐANG NGHE | Cuộc gọi đang diễn ra, mic luôn mở |
 | ĐANG NGHĨ | Bộ não đang xử lý câu bạn hỏi |
-| ĐANG DÙNG <tên tool> | Bộ não đang dùng một công cụ (POS, lịch, mở trang...) |
-| ĐANG ĐỌC TRẢ LỜI | Naota đang đọc câu trả lời |
+| ĐANG GỌI <tên tool> | Bộ não đang dùng một công cụ (POS, lịch, mở trang...) |
+| ĐANG NÓI | Naota đang đọc câu trả lời |
 | CHỜ BẠN NÓI | Bạn vừa nói "khoan" hay "đợi chút", Naota im lặng chờ bạn nói tiếp |
 | DỪNG TẠM, VẪN NGHE BẠN | Nghi bạn chen ngang, Naota ngừng đọc 2 giây xem bạn có nói thật không |
 | ĐANG NỐI LẠI | Máy chủ bị mất kết nối, đang nối lại |
-| · MẠNG ĐANG CHẬM | Đuôi thêm vào: một đoạn giọng đọc mất hơn 2,5 giây mới phát được |
-| · N VIỆC CHẠY NGẦM | Đuôi thêm vào: đang có N việc chạy nền ở trang Việc cần làm |
+| · MẠNG CHẬM | Đuôi thêm vào: một đoạn giọng đọc mất hơn 2,5 giây mới phát được |
+| · N VIỆC NỀN | Đuôi thêm vào: đang có N việc chạy nền ở trang Việc cần làm |
 
 ## Tra nhanh các nút và phím tắt
 
@@ -902,16 +902,16 @@ Các nút quanh khung chat:
 
 | Nút | Nằm ở | Tác dụng |
 |---|---|---|
-| ＋ | Đầu hàng nút | Mở menu: đính kèm file hay ảnh, **Ghim một thư mục để làm việc**, chọn file trong brain, lệnh và skill "/", **Kết nối dữ liệu** (kèm tình trạng), **Nhờ một trợ lý hoặc quy trình** |
+| ＋ | Đầu hàng nút | Mở menu: đính kèm file hay ảnh, **Ghim thư mục làm việc**, chọn file trong brain, lệnh và skill "/", **Kết nối** (kèm tình trạng), **Giao trợ lý, quy trình** |
 | Mic | Cạnh nút gửi | Gọi Naota; khi đang gọi thì nút thành **Gác máy** |
 | Mũi tên | Ở cuối hàng nút | Gửi đi tin nhắn |
 | Ô vuông | Thế chỗ nút gửi khi đang chạy | Dừng lượt đang trả lời và ngừng đọc |
-| ⛶ | Ở góc mục NÓI CHUYỆN | Mở rộng khung chat |
+| ⛶ | Ở góc mục HỘI THOẠI | Mở rộng khung chat |
 | 🕘 Lịch sử | Góc trên bên phải | Mở khung chat rộng kèm lịch sử hội thoại |
-| Badge engine | Cạnh chữ NÓI CHUYỆN | Engine và model thật của lượt vừa chạy |
+| Badge engine | Cạnh chữ HỘI THOẠI | Engine và model thật của lượt vừa chạy |
 | Chip model | Ở hàng nút dưới ô gõ | Đổi model và nhà cung cấp |
-| Chip Mức nghĩ | Nằm cạnh chip model | Thanh trượt chỉnh độ sâu suy nghĩ |
-| Tia sét | Cạnh chip Mức nghĩ | Bật hay tắt Fast mode |
+| Chip Mức suy nghĩ | Nằm cạnh chip model | Thanh trượt chỉnh độ sâu suy nghĩ |
+| Tia sét | Cạnh chip Mức suy nghĩ | Bật hay tắt Fast mode |
 | 📁 Chip thư mục | Cạnh tia sét, chỉ hiện khi đã ghim | Thư mục mà hội thoại này đang làm việc bên trong. Bấm để đổi thư mục hoặc bỏ ghim |
 
 Phím tắt:
@@ -931,24 +931,24 @@ Phím tắt:
   hẳn khi đã nói xong.
 - Muốn lặng lẽ đọc chữ: cúp máy rồi gõ, Naota chỉ trả lời bằng chữ.
 - Gửi nhiều ảnh chụp màn hình một lúc bằng cách kéo thả tất cả vào cửa sổ; Naota xử lý từng cái.
-- Quen nói tiếng Anh thì đổi ngôn ngữ giao diện sang tiếng Anh (**Tuỳ chỉnh → Cơ bản**), vì Naota nghe theo
+- Quen nói tiếng Anh thì đổi ngôn ngữ giao diện sang tiếng Anh (**Cài đặt → Chung**), vì Naota nghe theo
   ngôn ngữ giao diện.
 - Muốn dán nguyên một bài dài vào ô chat thì cứ dán: quá ngưỡng thì Naota mời bạn đính kèm thành file
   `.txt`, khung chat vẫn gọn.
 - Muốn hỏi lại một câu cũ nhưng đổi vài chữ: bấm **↺** trên tin cũ, sửa trong ô nhập rồi gửi, khỏi gõ lại
   từ đầu. Nhớ rằng ↺ xoá mọi thứ bên dưới câu đó.
-- Nút **⛶** trên mục NÓI CHUYỆN và mục **Nói chuyện** trên thanh bên dẫn tới cùng một chỗ, đường nào
+- Nút **⛶** trên mục HỘI THOẠI và mục **Trò chuyện** trên thanh bên dẫn tới cùng một chỗ, đường nào
   tiện thì dùng.
 
 ## Sự cố hay gặp
 
 - **Trong chat có một câu bạn không hề gõ.** Gần như chắc chắn là mic đã nghe tiếng trong phòng (nhạc,
   TV, người khác nói), chép thành chữ và gửi luôn, vì nói xong một câu là Naota gửi ngay chứ không hỏi
-  lại. Nhìn dòng chữ giữa màn hình: còn **ĐANG LẮNG NGHE** hay **LUÔN ĐANG NGHE** nghĩa là mic vẫn mở; bấm
+  lại. Nhìn dòng chữ giữa màn hình: còn **ĐANG NGHE** hay **LUÔN ĐANG NGHE** nghĩa là mic vẫn mở; bấm
   nút mic hoặc **Esc** để tắt. Naota đang đọc thành tiếng cũng không tự mở lại mic khi bạn đã cúp máy.
   Muốn bỏ câu lạ đó thì mở một hội thoại mới. Naota không có cách nào tự gõ vào ô chat của bạn; mọi kết
   quả chạy nền đều hiện ở bong bóng bên trái.
-- **Trình duyệt không nghe được.** Naota báo "Trình duyệt này không dùng được giọng nói. Hãy mở bằng Chrome/Edge." Hãy
+- **Trình duyệt không nghe được.** Naota báo "Muốn dùng giọng nói, hãy mở Naota bằng Chrome/Edge." Hãy
   mở dashboard bằng Chrome hoặc Edge.
 - **Micro không chạy.** Trình duyệt đang chặn quyền dùng micro. Vào phần quyền của trang trong trình duyệt,
   cho phép micro, rồi tải lại trang.
@@ -956,19 +956,19 @@ Phím tắt:
   còn câu trả lời vẫn được viết tiếp thành chữ. Muốn dừng hẳn lượt thì bấm nút dừng (ô vuông) trên thanh
   nhập, hoặc gõ `/stop`.
 - **Không nghe thấy Naota nói.** Naota chỉ nói thành tiếng trong cuộc gọi, nên hãy bấm mic để gọi. Đang
-  gọi mà vẫn im: kiểm âm lượng máy, rồi bấm "▶ Nghe thử giọng" trong **Tuỳ chỉnh → Tiếng nói** để thử riêng phần
+  gọi mà vẫn im: kiểm âm lượng máy, rồi bấm "▶ Nghe thử" trong **Cài đặt → Giọng nói** để thử riêng phần
   đọc. Nếu dùng giọng OpenAI hay ElevenLabs, xem Naota có báo lỗi giọng không (hết hạn mức, sai key, mất
   mạng); Naota không tự đổi sang giọng khác.
 - **Gõ "/" mà không thấy menu.** Dấu "/" phải đứng đầu ô nhập hoặc ngay sau một khoảng trắng, và chưa có
   dấu cách theo sau. Vẫn không có dòng skill nào thì brain đang chọn chưa có skill nào được bật.
 - **Bấm nút lựa chọn của Naota mà không có tác dụng.** Đó là hàng nút của lượt cũ, đã bị khoá khi bạn gửi
   tin mới. Cứ gõ câu trả lời bằng tay.
-- **Ảnh trong hội thoại thành ô xám "Ảnh đã hết hạn".** File nằm trong vùng cache `attachments/` đã quá
+- **Ảnh trong hội thoại thành ô xám "Chưa mở được ảnh".** File nằm trong vùng cache `attachments/` đã quá
   30 ngày, hoặc bị dọn vì chạm trần 300MB. Nhờ Naota tạo lại, và lần sau hãy chép ảnh quan trọng sang
   thư mục khác trong brain.
 - **Sơ đồ không vẽ ra, chỉ thấy mã.** Thư viện vẽ sơ đồ được tải từ mạng, mà máy đang offline hoặc bị
   chặn. Nội dung vẫn còn nguyên ở tab Mã gốc.
-- **Nhờ tạo ảnh mà báo chưa kết nối ChatGPT.** Vào trang **Models** đăng nhập ChatGPT (OAuth, không cần
+- **Nhờ tạo ảnh mà báo chưa kết nối ChatGPT.** Vào trang **Chọn Models** đăng nhập ChatGPT (OAuth, không cần
   API key) rồi thử lại.
 - **Câu trả lời trống.** Nếu ô trả lời hiện dòng gợi ý thử lại hoặc đổi model, có thể model đang chọn
   đang trục trặc. Xem [Models & engine](10-models-va-engine.md) để đổi model hay engine.

@@ -263,22 +263,22 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 पहली बार NAOTA खोलने पर एक छोटी सेटअप गाइड आपके ब्राउज़र की भाषा में चार कदम पूरे कराती है:
 
 1. **एडमिन खाता।** पब्लिक सर्वर पर ज़रूरी है, ताकि अजनबी बाहर रहें।
-2. **एक दिमाग चुनें।** किसी प्लान से एक बार साइन इन करें, या एक API key पेस्ट करें। Claude Code कार्ड पर **Powered by** स्विच है: आपका साइन-इन किया हुआ प्लान, या Anthropic API key।
+2. **एक दिमाग चुनें।** किसी प्लान से एक बार साइन इन करें, या एक API key पेस्ट करें। Claude Code कार्ड पर **Runs on** स्विच है: आपका साइन-इन किया हुआ प्लान, या Anthropic API key।
 3. **एक मॉडल चुनें।** आप बाद में प्रदाता बदल सकते हैं और हर फ़ीचर बना रहता है।
 4. **कनेक्शन जोड़ें**, अगर चाहें। **Connections** खोलें, एक सेवा चुनें, फिर एक key पेस्ट करें या QR कोड स्कैन करें। तब से NAOTA उसी के असली आंकड़ों से रिपोर्ट देता है।
 
 ## रास्ता पहचानना
 
-पेज स्क्रीन के बाईं ओर **6 समूहों** में बँटे हैं। कम इस्तेमाल होने वाले पेज (Command line, Plugins, Integrations, Saved logins, Shared links) नीचे खाते के मेनू में **Advanced** के अंदर रहते हैं। हर पेज की गाइड [docs/en/](../../en/README.md) में है।
+पेज स्क्रीन के बाईं ओर **6 समूहों** में बँटे हैं। कम इस्तेमाल होने वाले पेज (Terminal, Plugins, Integrations, Saved logins, Share links) सूची के सबसे नीचे **Advanced** के अंदर रहते हैं। हर पेज की गाइड [docs/en/](../../en/README.md) में है।
 
 | समूह | इसमें पेज | और पढ़ें |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [चैट और आवाज़](../../en/02-chat-and-voice.md) · [ज्ञान ग्राफ़](../../en/03-knowledge-graph.md) · [सेशन](../../en/04-sessions.md) · [फ़ाइलें](../../en/05-file-manager.md) · [खुद सीखना](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agents और workflows](../../en/07-agents-and-workflows.md) · [चैटबॉट](../../en/25-chatbots.md) · [ग्राहक बातचीत](../../en/28-customer-conversations.md) · [स्किल](../../en/06-skills.md) · [ब्राउज़र](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tasks](../../en/21-kanban-work.md) · [बार-बार के काम और रिमाइंडर](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [कनेक्शन और कारोबारी आंकड़े](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [टर्मिनल](../../en/27-code-terminal.md) · [प्लगइन](../../en/20-plugins.md) · [लॉगिन तिजोरी](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [मॉडल और इंजन](../../en/10-models-and-engines.md) · [शुरुआत](../../en/01-getting-started.md) · [सुरक्षा और खाते](../../en/14-security-and-accounts.md) · [इस्तेमाल और खर्च](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| सबसे ऊपर (समूह का नाम नहीं) | Brain map, Chat, Tasks, Office | [चैट और आवाज़](../../en/02-chat-and-voice.md) · [ज्ञान ग्राफ़](../../en/03-knowledge-graph.md) · [सेशन](../../en/04-sessions.md) · [Tasks](../../en/21-kanban-work.md) · [बार-बार के काम और रिमाइंडर](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agents और workflows](../../en/07-agents-and-workflows.md) · [चैटबॉट](../../en/25-chatbots.md) · [ग्राहक बातचीत](../../en/28-customer-conversations.md) · [स्किल](../../en/06-skills.md) · [ब्राउज़र](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [खुद सीखना](../../en/22-self-learning.md) · [फ़ाइलें](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [कनेक्शन और कारोबारी आंकड़े](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [मॉडल और इंजन](../../en/10-models-and-engines.md) · [शुरुआत](../../en/01-getting-started.md) · [सुरक्षा और खाते](../../en/14-security-and-accounts.md) · [इस्तेमाल और खर्च](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [टर्मिनल](../../en/27-code-terminal.md) · [प्लगइन](../../en/20-plugins.md) · [लॉगिन तिजोरी](../../en/33-login-vault.md) |
 
 यह भी देखें: [Second Brain: याद, Wiki और INGEST](../../en/13-second-brain.md) · [GitHub बैकअप](../../en/18-github-backup.md) · [नोट्स में Tasks और Dataview](../../en/19-tasks-and-dataview.md) · [ब्रांडिंग और आपका अपना डोमेन](../../en/15-branding-and-domains.md) · [समस्या सुलझाना](../../en/17-troubleshooting.md)
 
@@ -319,7 +319,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ## अपडेट
 
-ऐप में, **Releases** खोलने के लिए बाईं ओर नीचे वर्शन नंबर दबाएँ, फिर **Update right away** दबाएँ। आपको प्रोग्रेस बार दिखता है, और नए वर्शन में दिक्कत हो तो आप वापस जा सकते हैं। VPS पर: `cd naota && ./update.sh` नई इमेज खींचता है और रीस्टार्ट करता है। volumes में आपका डेटा बना रहता है।
+ऐप में, **Changelog** खोलने के लिए बाईं ओर नीचे **Updates** दबाएँ, फिर **Update now** दबाएँ। आपको प्रोग्रेस बार दिखता है, और नए वर्शन में दिक्कत हो तो आप वापस जा सकते हैं। VPS पर: `cd naota && ./update.sh` नई इमेज खींचता है और रीस्टार्ट करता है। volumes में आपका डेटा बना रहता है।
 
 ## जब कुछ गड़बड़ हो
 
@@ -352,7 +352,7 @@ naota/
 
 | हिस्सा | भाषाएँ |
 |---|---|
-| **NAOTA के जवाब** | कोई भी भाषा। आप जिस भाषा में लिखें उसी में, या Preferences में तय की गई भाषा में |
+| **NAOTA के जवाब** | कोई भी भाषा। आप जिस भाषा में लिखें उसी में, या Settings में तय की गई भाषा में |
 | **स्क्रीन और सर्वर संदेश** | 🇬🇧 English · 🇻🇳 Tiếng Việt, हर डिवाइस के हिसाब से, जब तक आप खुद न चुनें |
 | **कनेक्शन सूची, प्लगइन, नए दिमाग की शुरुआती फ़ाइलें** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **यह पेज और क्विक स्टार्ट** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

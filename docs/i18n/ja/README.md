@@ -265,22 +265,22 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 NAOTA を初めて開くと、短い設定ガイドがブラウザーの言語で 4 つの手順を案内します。
 
 1. **管理者アカウント。** 公開サーバーでは必須です。知らない人が入れないようにします。
-2. **頭脳を選ぶ。** プランで一度サインインするか、API キーを貼り付けます。Claude Code のカードには **Powered by** (実行方法) の切り替えがあり、サインイン中のプランか Anthropic API キーかを選べます。
+2. **頭脳を選ぶ。** プランで一度サインインするか、API キーを貼り付けます。Claude Code のカードには **Runs on** (実行方法) の切り替えがあり、サインイン中のプランか Anthropic API キーかを選べます。
 3. **モデルを選ぶ。** あとで提供元を替えても、機能はすべて残ります。
 4. **接続を足す** (お好みで)。**Connections** (接続) を開いてサービスを選び、キーを貼り付けるか QR コードを読み取ります。それ以降、NAOTA はそこからの本物の数字で報告します。
 
 ## 画面の歩き方
 
-ページは画面の左側で **6 つのグループ**に分かれています。あまり使わないページ (Command line、Plugins、Integrations、Saved logins、Shared links) は、下のアカウントメニューの **Advanced** (詳細) にあります。どのページにも [docs/en/](../../en/README.md) に案内があります。
+ページは画面の左側で **6 つのグループ**に分かれています。あまり使わないページ (Terminal、Plugins、Integrations、Saved logins、Share links) は、一覧のいちばん下の **Advanced** (詳細) にあります。どのページにも [docs/en/](../../en/README.md) に案内があります。
 
 | グループ | 入っているページ | 詳しく読む |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [チャットと声](../../en/02-chat-and-voice.md) · [知識グラフ](../../en/03-knowledge-graph.md) · [セッション](../../en/04-sessions.md) · [ファイル](../../en/05-file-manager.md) · [自己学習](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [エージェントとワークフロー](../../en/07-agents-and-workflows.md) · [チャットボット](../../en/25-chatbots.md) · [お客さんとの会話](../../en/28-customer-conversations.md) · [スキル](../../en/06-skills.md) · [ブラウザー](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [タスク](../../en/21-kanban-work.md) · [定期の仕事とリマインダー](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [接続とビジネスデータ](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [ターミナル](../../en/27-code-terminal.md) · [プラグイン](../../en/20-plugins.md) · [ログインの保管庫](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [モデルとエンジン](../../en/10-models-and-engines.md) · [はじめに](../../en/01-getting-started.md) · [セキュリティとアカウント](../../en/14-security-and-accounts.md) · [使用量と費用](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| 一番上 (グループ名なし) | Brain map, Chat, Tasks, Office | [チャットと声](../../en/02-chat-and-voice.md) · [知識グラフ](../../en/03-knowledge-graph.md) · [セッション](../../en/04-sessions.md) · [タスク](../../en/21-kanban-work.md) · [定期の仕事とリマインダー](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [エージェントとワークフロー](../../en/07-agents-and-workflows.md) · [チャットボット](../../en/25-chatbots.md) · [お客さんとの会話](../../en/28-customer-conversations.md) · [スキル](../../en/06-skills.md) · [ブラウザー](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [自己学習](../../en/22-self-learning.md) · [ファイル](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [接続とビジネスデータ](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [モデルとエンジン](../../en/10-models-and-engines.md) · [はじめに](../../en/01-getting-started.md) · [セキュリティとアカウント](../../en/14-security-and-accounts.md) · [使用量と費用](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [ターミナル](../../en/27-code-terminal.md) · [プラグイン](../../en/20-plugins.md) · [ログインの保管庫](../../en/33-login-vault.md) |
 
 あわせて読みたいもの: [Second Brain: 記憶、Wiki、INGEST](../../en/13-second-brain.md) · [GitHub へのバックアップ](../../en/18-github-backup.md) · [ノートの中のタスクと Dataview](../../en/19-tasks-and-dataview.md) · [ブランドと自分のドメイン](../../en/15-branding-and-domains.md) · [困ったとき](../../en/17-troubleshooting.md)
 
@@ -321,7 +321,7 @@ NAOTA を初めて開くと、短い設定ガイドがブラウザーの言語�
 
 ## アップデート
 
-アプリの左下にあるバージョン番号を押して **Releases** (リリース) を開き、**Update right away** (今すぐ更新) を押します。進み具合のバーが出て、新しい版に問題があれば元に戻せます。VPS では `cd naota && ./update.sh` が新しいイメージを取ってきて再起動します。ボリュームの中のデータはそのまま残ります。
+アプリの左下にある **Updates** を押して **Changelog** (更新履歴) を開き、**Update now** (今すぐ更新) を押します。進み具合のバーが出て、新しい版に問題があれば元に戻せます。VPS では `cd naota && ./update.sh` が新しいイメージを取ってきて再起動します。ボリュームの中のデータはそのまま残ります。
 
 ## 困ったとき
 
@@ -354,7 +354,7 @@ naota/
 
 | 部分 | 言語 |
 |---|---|
-| **NAOTA の返事** | どの言語でも。書いた言語か、Preferences で決めた言語で答えます |
+| **NAOTA の返事** | どの言語でも。書いた言語か、Settings で決めた言語で答えます |
 | **画面とサーバーのメッセージ** | 🇬🇧 English · 🇻🇳 Tiếng Việt。自分で選ぶまでは端末ごとに決まります |
 | **接続の一覧、プラグイン、新しい頭脳の初期ファイル** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **このページとクイックスタート** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

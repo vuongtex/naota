@@ -4,7 +4,7 @@
 #
 # Cách bật:
 #   1) docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-#   2) Vào http://<ip-vps>:7777, mở Cài đặt > Tên miền riêng, nhập tên miền và bấm Lưu.
+#   2) Vào http://<ip-vps>:7777, mở Cài đặt > Chung > Tên miền & SSL, nhập tên miền và bấm Lưu rồi kiểm.
 #   3) Tạo bản ghi DNS theo hướng dẫn trong app (bản ghi A từ tên miền về <ip-vps>).
 #   4) Mở https://ten-mien-cua-ban. Chứng chỉ tự cấp và tự gia hạn.
 #

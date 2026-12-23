@@ -22,13 +22,13 @@ Then make a token:
 2. Choose the repos Naota may touch. Give **Contents**, **Pull requests**, **Workflows** and **Actions** the Read and write level, and **Checks**, **Commit statuses** and **Metadata** the Read level. Actions has to be Read and write so that Naota can both read the log of a failed CI run and start the job again when you ask. With Read only, Naota can still read the log but cannot rerun anything.
 3. Paste the token into the GitHub card and press **Link**.
 
-Do you already [back the brain up to GitHub](18-github-backup.md)? Then press **Use the token from brain backup** to reuse that token. Naota checks its permissions before accepting it. A classic `ghp_...` token must have the `repo` and `workflow` scopes.
+Do you already [back the brain up to GitHub](18-github-backup.md)? Then press **Use the brain-backup token** to reuse that token. Naota checks its permissions before accepting it. A classic `ghp_...` token must have the `repo` and `workflow` scopes.
 
 The token is stored encrypted and never travels back to the browser. Naota gives it to git only inside the environment of the single command that needs it. A model running commands in the repo folder therefore cannot push anything by itself.
 
 ## Step 2. Link repos to a conversation
 
-In a chat, press **plus → GitHub repo**, tick the repos you want and press **Attach**. A chip with each repo's name appears beside the message box.
+In a chat, press **plus → GitHub repo**, then press each repo you want. A chip with each repo's name appears beside the message box.
 
 - The repo is downloaded to this machine but kept **outside** the brain folder, at `<state folder>/repos/<brain>/<owner>/<repo>`. Code therefore never lands in the brain backup or in brain search.
 - Every conversation gets **a branch and a folder of its own** (`naota/...`). Two chats changing the same repo can never overwrite each other.
@@ -45,14 +45,14 @@ Without being asked, Naota does the following:
    - **A job that never started, or a broken runner:** Naota reruns it once by itself. A red job with no log on GitHub (a private repo that ran out of Actions minutes, or hit a spending limit) is treated the same way. The repair turn is told why there is no log, so the model does not search the code for a bug that is not there.
    - **You want one more try:** say "rerun the CI". Naota restarts the PR's red jobs and keeps watching them. This needs the token's Actions permission at Read and write.
 5. **Peer review, only if you want it (off by default).** A model reads the diff and reports only bugs for which it can show how things would actually fail. Naota does not review on its own unless you ask.
-   - **Switch it on for one repo:** on the GitHub card, open the repo's "..." menu, choose **Peer review** and turn on **Review first, then merge**. From then on, each commit whose CI is green gets reviewed before it is merged.
-   - **Ask for a review whenever you like:** press the GitHub icon beside the conversation, choose a model and press **Review it now**. You can also just write "review this PR" or "review it with DeepSeek". The PR is not merged until the review has finished.
-   - **Who reviews:** unless you choose otherwise, **the model you are chatting with**. It does not have to come from another company. To use a different model, pick it under **Review model**, either per repo or each time you press Review it now. It runs with the model and reasoning level set on its card on the Models page.
-   - **When it finds something:** Naota stops, does not merge, and lists the findings with two buttons. **Fix these** sends each finding to the model that wrote the code to check and fix. **Merge without review** goes ahead anyway. You can also answer in the chat. Once a new commit is pushed, the old findings no longer apply.
+   - **Switch it on for one repo:** on the GitHub card, open the repo's "..." menu, choose **Peer review** and turn on **Review before merging**. From then on, each commit whose CI is green gets reviewed before it is merged.
+   - **Ask for a review whenever you like:** press the GitHub icon beside the conversation, choose a model and press **Review now**. You can also just write "review this PR" or "review it with DeepSeek". The PR is not merged until the review has finished.
+   - **Who reviews:** unless you choose otherwise, **the model you are chatting with**. It does not have to come from another company. To use a different model, pick it under **Reviewer**, either per repo or each time you press Review now. It runs with the model and reasoning level set on its card on the Models page.
+   - **When it finds something:** Naota stops, does not merge, and lists the findings with two buttons. **Fix them** sends each finding to the model that wrote the code to check and fix. **Skip and merge** goes ahead anyway. You can also answer in the chat. Once a new commit is pushed, the old findings no longer apply.
    - **Who cannot review:** the ChatGPT, Grok Build and Antigravity plans work through a CLI that keeps its file tools, so they never see a repo's diff. If you chat on one of those, Naota hands the review to the next card on the Models page (Claude, or a provider with an API key). A reviewer that fails is named in the chat with the reason and then left out for that commit.
 6. **Merge.** When CI is green, Naota **merges by itself**, using a merge method the repo allows. It holds back when the repo's switch is off, when a flagged change needs a person, when the repo has no CI at all, or when the repo still demands a review.
 
-On the Connections page, the GitHub card lets you edit each repo's local check commands (**Check commands**). The **Merge by itself once CI is green** switch is there as well, and it starts on. **Peer review** is in the repo's "..." menu and starts off.
+On the Connections page, the GitHub card lets you edit each repo's local check commands (**Checks**, in the repo's "..." menu). The **Auto-merge on green CI** switch sits on the repo's own line, and it starts on. **Peer review** is in the same "..." menu and starts off.
 
 ## Step 4. The four icons beside a conversation
 
@@ -63,7 +63,7 @@ On the Connections page, the GitHub card lets you edit each repo's local check c
 | Purple merge icon | Merged. A warning mark is added if the checks run after the merge failed |
 | Warning triangle | Your attention is needed: a conflict, a merge that failed, or a job that is stuck |
 
-Press the icon for the details: branch, link to the PR, each CI check, why things are stuck, flagged changes, queued follow-up jobs, and a **Merge it** button once the PR is ready.
+Press the icon for the details: branch, link to the PR, each CI check, why things are stuck, flagged changes, queued follow-up jobs, and a **Merge** button once the PR is ready.
 
 ## Step 5. Follow-up jobs
 
@@ -72,10 +72,10 @@ You can hand over several jobs at once ("when this is done, do that"). Naota que
 ## Step 6. Lessons and numbers
 
 - Whenever CI or a local check failed and was then fixed, Naota writes one line about it for that repo into `Naota/learned/repos/` in the brain, and passes it in on the next turn.
-- The **Numbers** button on the GitHub card shows, for each engine and model, how many jobs were green on the first push, how many repair rounds they needed on average, and how many problems the cross review caught. Choose your model from real numbers.
+- The **Stats** button in the repo's "..." menu on the GitHub card shows, for each engine and model, how many jobs were green on the first push, how many repair rounds they needed on average, and how many problems the cross review caught. Choose your model from real numbers.
 
 ## Step 7. Taking a repo away
 
-- **Unlink it from a conversation** by unticking it under plus → GitHub repo. The downloaded copy is kept.
-- **Remove it from the brain** on the GitHub card of the Connections page. This deletes only the copy on this machine; the repo on GitHub is untouched. Naota refuses while there are unsaved edits, commits not yet pushed, or a job still running.
+- **Unlink it from a conversation** by pressing the X beside it under plus → GitHub repo. The downloaded copy is kept.
+- **Detach from brain**, in the repo's "..." menu on the GitHub card of the Connections page. This deletes only the copy on this machine; the repo on GitHub is untouched. Naota refuses while there are unsaved edits, commits not yet pushed, or a job still running.
 - Deleting a conversation removes its working folders that are clean and keeps any folder that still holds unfinished work.

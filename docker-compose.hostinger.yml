@@ -6,7 +6,7 @@
 # (true = update once a day). DOMAIN_NAME is either the free name naota.<vps-hostname>.hstgr.cloud
 # (hostname shown in hPanel > VPS) or your own domain with an A record on the VPS IP; left empty,
 # Naota answers on http://<ip>:7777 without HTTPS. Deploy, give it 1-3 minutes, open
-# https://<DOMAIN_NAME>; Settings > Domain inside Naota shows the exact line to use.
+# https://<DOMAIN_NAME>; Settings > General > Domain & SSL inside Naota shows the exact line to use.
 # No Environment box on your panel? Write the domain straight into the traefik labels below.
 # hPanel will not deploy more than 32,768 characters, so comments stay short and ASCII. The long
 # story, a second Naota on one VPS, and a VPS without Traefik: docs/dev/hostinger-compose.md

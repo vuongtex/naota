@@ -33,7 +33,7 @@ There is no separate Recurring jobs page any more. It now lives inside **Tasks**
 
 What the view shows, from top to bottom:
 
-- A line saying **Scheduled jobs run on this machine.**, with a **Stop on this machine** button (or **Switch on again** once it is off). Turning it off only stops scheduled jobs on this machine; any other machine that still has them on keeps running them.
+- A line saying **Scheduled jobs run on this machine.**, with a **Turn off here** button (or **Turn back on** once it is off). Turning it off only stops scheduled jobs on this machine; any other machine that still has them on keeps running them.
 - One row per repeating job of the brain chosen in the sidebar: loops, repeating reminders and page watches.
 - If there are none, "Nothing repeats yet."
 
@@ -43,38 +43,38 @@ The search box at the top of the page (**Find a task by name or assistant...**) 
 
 A **loop** is made in chat (see "Setting up a schedule in chat" below): tell Naota what to do and how often, and it writes the loop file. The dashboard form makes **reminders**, one-off or repeating.
 
-1. Press the round **+** button (**Create a task**) at the bottom right of the Tasks page. On the **Naota's tasks** tab the form opens as **Give Naota a task**.
-2. **What needs doing?**: write the job in full. It runs when nobody is around, so make it complete on its own: say what to read, what to do and where to put the result. For example:
+1. Press the round **+** button (**Add a task**) at the bottom right of the Tasks page. On the **Naota's tasks** tab the form opens as **Give Naota a task**.
+2. **What to do?**: write the job in full. It runs when nobody is around, so make it complete on its own: say what to read, what to do and where to put the result. For example:
 
    > Read today's order count through the POS MCP, and if it is low, draft one promotional caption into 05 - Projects.
 
-3. **Who's on it?**: keep **Naota**. Choosing **Myself** turns it into one of your own tasks instead.
-4. **How Naota does it**: **Do it, then tell me** (Naota starts the engine at that time, does the job and sends the result) or **Just remind** (Naota only sends you the text at that time; no model is called and no tokens are used).
+3. **Who's on it?**: keep **Naota**. Choosing **Me** turns it into one of your own tasks instead.
+4. **How Naota does it**: **Do it and report** (Naota starts the engine at that time, does the job and sends the result) or **Just remind** (Naota only sends you the text at that time; no model is called and no tokens are used).
 5. **When**: press it and pick the day and the time. Left empty, the job is queued for **When Naota is free** instead of being scheduled.
-6. **Repeat**: press it to open the repeat picker: **Repeat every** [number] [minutes, hours, days, weeks, months or years]. For weeks you can tick the days. **Don't repeat** makes it one-off again; **Done** closes the picker. Without a repeat the reminder runs once.
-7. For **Do it, then tell me** you also choose the **Access level** (**Suggest only**, **Drafts only** or **Can do everything**, see below) and three boxes: **Phone me when it is due**, **Say it out loud (with a voice message)** and **Compare with the previous run and report only changes**. **Just remind** keeps the call and voice boxes.
-8. Press **Hand it off**. "Given to Naota." appears and the row shows up in **Repeating** (or in the one-off lists if it does not repeat).
+6. **Repeat**: press it to open the repeat picker: **Every** [number] [minutes, hours, days, weeks, months or years]. For weeks you can tick the days. **No repeat** makes it one-off again; **Done** closes the picker. Without a repeat the reminder runs once.
+7. For **Do it and report** you also choose the **Access level** (**Suggest**, **Drafts** or **Full**, see below) and three boxes: **Phone me when it is due**, **Say it out loud (with a voice message)** and **Compare with the previous run and report only changes**. **Just remind** keeps the call and voice boxes.
+8. Press **Give task**. "Given to Naota." appears and the row shows up in **Repeating** (or in the one-off lists if it does not repeat).
 
 If no reporting channel is connected, Naota stops and asks **Create anyway?** first; see "No Telegram, no schedule" below.
 
 ### Editing a loop
 
-Open a loop row's **...** menu (**Other actions**) and press **Change**. The **Change loop** form has four fields:
+Open a loop row's **...** menu (**More actions**) and press **Edit**. The **Edit loop** form has four fields:
 
-- **Loop name**: the short name on the row.
+- **Name**: the short name on the row.
 - **What Naota does each round**: the task. This is the body of the `.md` file.
-- **Access level**: **Suggest only**, **Drafts only** or **Can do everything**. A line under the buttons explains the level you picked.
+- **Access level**: **Suggest**, **Drafts** or **Full**. A line under the buttons explains the level you picked.
 - **Repeat every (minutes, 5 or more)**: the gap between two runs. Anything below 5 is raised to 5.
 
-Press **Save it**. A **loop made in chat always starts switched off**: read its task once, then flip its switch on the row. Until then it never runs.
+Press **Save**. A **loop made in chat always starts switched off**: read its task once, then flip its switch on the row. Until then it never runs.
 
 ## The three permission levels (loop modes)
 
 | Button on the form | Label in the details | What Naota is allowed to do |
 |---|---|---|
-| **Can do everything** | Can do everything | Everything: every tool and every MCP, with **real outside actions** and no asking (create orders, run ads, publish posts, send messages). **This is the default.** |
-| **Drafts only** | Drafts only | Reads MCP and **may write files** in the brain (making or changing draft notes). The hub blocks outside actions. A self-check runs after every run. |
-| **Suggest only** | Suggest only | Only reading tools, real data through MCP included. **No files are written.** Each run ends with 2 or 3 concrete suggested actions. |
+| **Full** | Full | Everything: every tool and every MCP, with **real outside actions** and no asking (create orders, run ads, publish posts, send messages). **This is the default.** |
+| **Drafts** | Drafts | Reads MCP and **may write files** in the brain (making or changing draft notes). The hub blocks outside actions. A self-check runs after every run. |
+| **Suggest** | Suggest | Only reading tools, real data through MCP included. **No files are written.** Each run ends with 2 or 3 concrete suggested actions. |
 
 By default Naota acts by itself: background jobs can spend money, create orders, publish or message customers without asking. The two lighter levels are there for any loop you want to keep to reading or to drafts. A full-power loop runs on its schedule with nobody approving each step, so give its task clear limits.
 
@@ -97,55 +97,55 @@ Each row is one repeating job of the brain chosen in the sidebar. To see another
 
 ### What a row shows
 
-- On the left, a **▶** button (**Run it now**). While the job is running it turns into a **■** button (**Halt**). The ▶ button is greyed out while the job is switched off.
-- The job's name, then how often it repeats (for example "Daily", "Once every 2 hours", "Once every 30 min"), then **Next run: ...** with the next run, **In progress** while it runs, or **Paused** when it is switched off. A switched-off row is greyed.
-- A switch on the right: **Hold** turns the job off, **Continue** turns it back on. "On hold." or "Running again." confirms it, with a way to undo.
-- A **...** button (**Other actions**) with the rest of the actions.
+- On the left, a **▶** button (**Run now**). While the job is running it turns into a **■** button (**Halt**). The ▶ button is greyed out while the job is switched off.
+- The job's name, then how often it repeats (for example "Daily", "Every 2 hours", "Every 30 min"), then **Next: ...** with the next run, **Running** while it runs, or **Off** when it is switched off. A switched-off row is greyed.
+- A switch on the right: **Hold** turns the job off, **Resume** turns it back on. "Paused." or "Resumed." confirms it, with a way to undo.
+- A **...** button (**More actions**) with the rest of the actions.
 
-Click the name to open the job's details: how often it repeats, the assistant, **How Naota does it**, the **Access level**, the **Type** (**Loop job**, **Reminder note** or **Watch a page**) and an **Active** switch.
+Click the name to open the job's details: how often it repeats, the assistant, **How Naota does it**, the **Access level**, the **Type** (**Loop**, **Reminder** or **Page watch**) and an **On** switch.
 
-### The Other actions menu
+### The More actions menu
 
 What the menu offers depends on the kind of job:
 
-- **Change**: for a loop, the **Change loop** form above; for a reminder, the same form you made it with. A repeating reminder keeps its schedule: the **Repeat** picker is locked while you edit it, so you change the text, the way it runs and the options.
-- **Skip the next one** (repeating reminders only): the next run is skipped and the one after it happens as normal. "The next run is skipped." confirms it.
-- **Hold** / **Continue**: the same as the switch on the row.
-- **Move to a different brain** (only when you have more than one brain): moves the job with its file and its settings. If that brain already has a job with the same name, Naota refuses instead of overwriting it.
+- **Edit**: for a loop, the **Edit loop** form above; for a reminder, the same form you made it with. A repeating reminder keeps its schedule: the **Repeat** picker is locked while you edit it, so you change the text, the way it runs and the options.
+- **Skip next run** (repeating reminders only): the next run is skipped and the one after it happens as normal. "Skipped the next run." confirms it.
+- **Hold** / **Resume**: the same as the switch on the row.
+- **Move to another brain** (only when you have more than one brain): moves the job with its file and its settings. If that brain already has a job with the same name, Naota refuses instead of overwriting it.
 - **Remove**: removes the job. For a loop that is its `Naota/loops/<slug>.md` file. "Removed." appears with a short chance to undo.
 
-### Failed runs and History
+### Run errors and Log
 
 Two more views on **Naota's tasks** belong with recurring work:
 
-- **Failed runs** lists what is **Stopped or close to failing** and the **Failures over the past 7 days**. **Sorted** closes an item. A line "Naota retries it on its own." marks an error Naota will try again by itself. "No errors right now." means all is well.
-- **History** lists recent runs, newest first, each with a tick or a warning sign, its name and its time. Click a run to read what it did. The search box narrows this list too.
+- **Run errors** lists what is **Stopped or close to failing** and the **Errors in the last 7 days**. **Sorted** closes an item. A line "Naota retries it on its own." marks an error Naota will try again by itself. "Nothing is failing." means all is well.
+- **Log** lists recent runs, newest first, each with a tick or a warning sign, its name and its time. Click a run to read what it did. The search box narrows this list too.
 
 ## No Telegram, no schedule
 
-A reminder or a "do it, then tell me" job is only useful if it can **tell somebody** when the time comes, and for now the only reporting channel is Telegram. If the Telegram bot is off, has no token, or has no allowed Chat ID, Naota **will not create** the job; it says what is missing and links to the [My channels](11-telegram.md) page so you can connect it.
+A reminder or a "do it and report" job is only useful if it can **tell somebody** when the time comes, and for now the only reporting channel is Telegram. If the Telegram bot is off, has no token, or has no allowed Chat ID, Naota **will not create** the job; it says what is missing and links to the [My channels](11-telegram.md) page so you can connect it.
 
 This used to cause the most confusion: Naota would set up a "report my email and calendar every morning" job, the job would run on time, and the result reached no one, with nothing to say Telegram was missing.
 
 If you want it anyway (because you plan to connect Telegram later), answer yes to **Create anyway?**. The job runs on time and its result is stored in Naota; it is just not sent anywhere.
 
-When there is no reporting channel at all, the Tasks page shows a **Nowhere to send results yet** strip with a **Go to My channels** button, because jobs made earlier still run on time and their results still reach no one.
+When there is no reporting channel at all, the Tasks page shows a **No channel for results** strip with an **Open Channels** button, because jobs made earlier still run on time and their results still reach no one.
 
 The same rule applies when you schedule something in chat: Naota must first check whether the data sources are connected and whether there is somewhere to report to. If something is missing, it says so and asks, rather than creating a job just to have created one.
 
-## Run it now and stopping a run
+## Run now and stopping a run
 
-**▶ Run it now** on a row does one run straight away, without waiting for the time. "Running now." confirms it. It runs what is saved in the file, not a form you still have open. Running a loop by hand also lifts an automatic pause, because you did it on purpose.
+**▶ Run now** on a row does one run straight away, without waiting for the time. "Started." confirms it. It runs what is saved in the file, not a form you still have open. Running a loop by hand also lifts an automatic pause, because you did it on purpose.
 
-While a job runs, its button turns into **■ Halt**. Pressing it stops **that run only**: "Stopped. The repeat schedule is kept." The job is **not** switched off, so it runs again at its next time. To stop it for good, turn its switch off (**Hold**).
+While a job runs, its button turns into **■ Halt**. Pressing it stops **that run only**: "Stopped. The schedule stays." The job is **not** switched off, so it runs again at its next time. To stop it for good, turn its switch off (**Hold**).
 
-To stop every scheduled job on one machine, use **Stop on this machine** at the top of the **Repeating** view.
+To stop every scheduled job on one machine, use **Turn off here** at the top of the **Repeating** view.
 
 While a run is going on, the page refreshes every few seconds so you can watch the status change.
 
 ## The self-check
 
-In **Drafts only** and **Can do everything**, once the work is done Naota runs a separate check: a reviewer starts by assuming the result is WRONG, then reads the files involved again to compare. This check **only ever reads**, even for full-power jobs.
+In **Drafts** and **Full**, once the work is done Naota runs a separate check: a reviewer starts by assuming the result is WRONG, then reads the files involved again to compare. This check **only ever reads**, even for full-power jobs.
 
 There is no check if the run failed, or if the result says there was nothing new to do.
 
@@ -156,7 +156,7 @@ What is checked depends on the kind of job:
 - Jobs that build up the Wiki: do they follow the Wiki rules, is anything invented or missing a source, were any links broken.
 - Jobs on the `code` tool profile (only set in the `.md` file): `python -m py_compile` or `node --check` must be run on every changed file and all must pass, and the change must be small (under about 80 lines).
 
-In **Suggest only** and **Drafts only** there is one more strict rule: any sign of a money, order, ad, publishing or messaging action through MCP is an **instant fail**. In **Can do everything** (the default), real actions are allowed, so the rule becomes: fail only if it did the wrong thing, went beyond the task, caused clear harm, or touched something you did not mean it to.
+In **Suggest** and **Drafts** there is one more strict rule: any sign of a money, order, ad, publishing or messaging action through MCP is an **instant fail**. In **Full** (the default), real actions are allowed, so the rule becomes: fail only if it did the wrong thing, went beyond the task, caused clear harm, or touched something you did not mean it to.
 
 The result shows as **✓ Pass** or **✗ Fail** with a short reason in the log.
 
@@ -164,7 +164,7 @@ The result shows as **✓ Pass** or **✗ Fail** with a short reason in the log.
 
 If a loop fails **3 times in a row** (engine errors, or a ✗ Fail check), Naota locks it and notes why, for example "Auto-paused 20/07 14:35: 3 consecutive failures or failed verifications". The job stops running until you step in.
 
-The reason is stored in the run state, and your `.md` file is **not** changed. To start it again, turn its switch back on or press **▶ Run it now** on its row; either one removes the lock and resets the count of failures. Read the log first to see what went wrong.
+The reason is stored in the run state, and your `.md` file is **not** changed. To start it again, turn its switch back on or press **▶ Run now** on its row; either one removes the lock and resets the count of failures. Read the log first to see what went wrong.
 
 ## Reports on Telegram
 
@@ -183,9 +183,9 @@ Both need the bot to be switched on; see [The Telegram channel](11-telegram.md).
 
 ## Recent log
 
-The **History** view on **Naota's tasks** shows the latest runs. Each one opens to show what it did, including the **Verification** line when there is one.
+The **Log** view on **Naota's tasks** shows the latest runs. Each one opens to show what it did, including the **Verification** line when there is one.
 
-The log is also kept as real files in the brain: `Naota/loop-log/YYYY-MM-DD.md`, one per day. Each entry begins with a heading such as `## [2026-07-20 14:35] doc-source · loop (custom/auto) - scheduled`: `scheduled` means it ran on its schedule, `manual` means you pressed **▶ Run it now**. Open these files in the [File manager](05-file-manager.md) to go further back than the view shows.
+The log is also kept as real files in the brain: `Naota/loop-log/YYYY-MM-DD.md`, one per day. Each entry begins with a heading such as `## [2026-07-20 14:35] doc-source · loop (custom/auto) - scheduled`: `scheduled` means it ran on its schedule, `manual` means you pressed **▶ Run now**. Open these files in the [File manager](05-file-manager.md) to go further back than the view shows.
 
 ## Setting up a schedule in chat
 
@@ -208,15 +208,15 @@ Two safety rules on this path that no setting can change:
 
 Reminders follow the clock. A webhook follows an **event**: a customer has just filled in the form on a landing page, has just paid, or another app has new data, and Naota starts at once instead of waiting for the next scheduled time.
 
-**To make a webhook:** webhooks have their own page. In the left rail, open the **Advanced** group, click **Integrations**, then **+ New webhook**. Give it a name, choose a brain, then choose what it runs:
+**To make a webhook:** webhooks have their own page. In the left rail, open the **Advanced** group, click **Integrations**, then **New webhook**. Give it a name, choose a brain, then choose what it runs:
 
-- **Run a workflow**: one of the brain's workflows. The event data becomes the workflow's input.
-- **A job you write**: say what to do, for example "Call the customer back within 5 minutes and log them in the CRM".
-- **Call a tool directly**: choose one tool Naota can call (Naota's own, a connection's, or an enabled plugin's) and write its arguments as JSON. `{{payload}}` is the whole event, `{{payload.a.b}}` a single field; Naota puts each value in its place, so text inside the event cannot break the JSON. No AI is used, so it finishes in a second or two, costs no tokens and does not count towards the AI runs per hour. It suits events that always look the same, such as an Uptime Kuma DOWN/UP alert sent to a Zalo group. Press **Test with sample data** to see the arguments filled in from the last event (or from data you paste), then **Do it for real** to test sending.
+- **A workflow**: one of the brain's workflows. The event data becomes the workflow's input.
+- **A written job**: say what to do, for example "Call the customer back within 5 minutes and log them in the CRM".
+- **Run a tool directly**: choose one tool Naota can call (Naota's own, a connection's, or an enabled plugin's) and write its arguments as JSON. `{{payload}}` is the whole event, `{{payload.a.b}}` a single field; Naota puts each value in its place, so text inside the event cannot break the JSON. No AI is used, so it finishes in a second or two, costs no tokens and does not count towards the AI runs per hour. It suits events that always look the same, such as an Uptime Kuma DOWN/UP alert sent to a Zalo group. Press **Try with sample data** to see the arguments filled in from the last event (or from data you paste), then **Do it for real** to test sending.
 
-Choose the permission level as you would for a reminder (View only, Can write files, Can do everything), then **Save**.
+Choose the permission level as you would for a reminder (View only, Can write files, Full access), then **Save**.
 
-**The secret is shown only once**, straight after you save, together with a `curl` command to test it. The other system sends it in the `Authorization: Bearer <token>` header or the `X-Naota-Token` header. A token at the end of the link (`?token=`) only works for webhooks made in older versions; new ones refuse it. Naota only keeps a hash, so if you lose it, press **Replace token**; the old one stops working immediately.
+**The secret is shown only once**, straight after you save, together with a `curl` command to test it. The other system sends it in the `Authorization: Bearer <token>` header or the `X-Naota-Token` header. A token at the end of the link (`?token=`) only works for webhooks made in older versions; new ones refuse it. Naota only keeps a hash, so if you lose it, press **New token**; the old one stops working immediately.
 
 **Where results go:** as with a reminder, to the brain's Naota Core chat, the inbox (bell) and your Telegram. A result that begins or ends with `[SILENT]` is not reported.
 
@@ -232,7 +232,7 @@ Choose the permission level as you would for a reminder (View only, Can write fi
 
 ## Background health: Naota Core deals with incidents
 
-When a background run breaks (a Kanban job, a loop that paused itself, a Do it, then tell me reminder, a webhook), the brain's **Naota Core** is told first and picks one of three things:
+When a background run breaks (a Kanban job, a loop that paused itself, a Do it and report reminder, a webhook), the brain's **Naota Core** is told first and picks one of three things:
 
 - **Try it again once** for a passing problem (a network hiccup, a timeout, a busy machine). Only for Kanban jobs and reminders; loops and webhooks are not run again by themselves.
 - **Tell you**, in one or two sentences, when only you can fix it: a sign-in, an API key, a permission, a plan out of quota, a connection not set up, a job switched off.
@@ -240,15 +240,15 @@ When a background run breaks (a Kanban job, a loop that paused itself, a Do it, 
 
 The background model decides using text only (no tools), but Naota keeps firm rules: a sign-in or key error is never retried, each incident is retried at most once, and a retry that fails again sends exactly one message. If no model is ready, Naota sorts the error by its text.
 
-The **Failed runs** view lists what is stopped or about to fail (press **Sorted** to close one) and the errors of the last 7 days. To stop sending incidents to Naota Core, set `incidents.enabled` to `false` in the settings.
+The **Run errors** view lists what is stopped or about to fail (press **Sorted** to close one) and the errors of the last 7 days. To stop sending incidents to Naota Core, set `incidents.enabled` to `false` in the settings.
 
 **When Naota will not open at all:** run `python tools/sentinel.py` on the server. It only reads data, calls no model, and prints the failures grouped by cause; add `--json` for a copy a machine can read, and `--out <folder>` to save a report (the folder must be outside Naota's data folder).
 
 ## Reminders that remember the last result
 
-A **Do it, then tell me** reminder has a **Compare with the previous run and report only changes** box. When it is ticked, each run is given the previous report (up to 2,000 characters), so it only reports what is new or different. Useful for keeping an eye on a competitor's prices, a figure, or an inbox.
+A **Do it and report** reminder has a **Compare with the previous run and report only changes** box. When it is ticked, each run is given the previous report (up to 2,000 characters), so it only reports what is new or different. Useful for keeping an eye on a competitor's prices, a figure, or an inbox.
 
-A cron schedule always knows its next run, shown as **Next run: ...** on its row. A run missed because the machine was off still happens once when the machine is back, and Naota is told that it is late so it works from the time it is now.
+A cron schedule always knows its next run, shown as **Next: ...** on its row. A run missed because the machine was off still happens once when the machine is back, and Naota is told that it is late so it works from the time it is now.
 
 ## Extra fields (only in the .md file)
 
@@ -265,46 +265,46 @@ The dashboard form is kept short on purpose. For the fields below you open `Naot
 | `notify` | `false` stops the report after every run, for this job only. |
 | `goal` | The kind of task. The default, and what the dashboard always uses, is `custom`: each run does exactly what the file body says. The older values `business`, `brain` and `product` still work in hand-written files, |
 
-The **file body** (everything after the second `---`) is exactly what **What Naota does each round** shows in the **Change loop** form.
+The **file body** (everything after the second `---`) is exactly what **What Naota does each round** shows in the **Edit loop** form.
 
 ## Buttons and statuses at a glance
 
 | What you see | What it means or does |
 |---|---|
 | **Tasks → Naota's tasks → Repeating** | Where recurring jobs live |
-| **Stop on this machine** / **Switch on again** | Stops or restarts every scheduled job on this machine only |
-| Round **+** button (**Create a task**) | Opens the form; on Naota's tab it is **Give Naota a task** |
-| **Do it, then tell me** / **Just remind** | Runs the job at that time and reports, or only sends the text |
+| **Turn off here** / **Turn back on** | Stops or restarts every scheduled job on this machine only |
+| Round **+** button (**Add a task**) | Opens the form; on Naota's tab it is **Give Naota a task** |
+| **Do it and report** / **Just remind** | Runs the job at that time and reports, or only sends the text |
 | **When** / **Repeat** | When it first runs, and how often it comes back |
-| **Suggest only** / **Drafts only** / **Can do everything** | The access level. **Can do everything** is the default |
-| **Hand it off** / **Save it** / **Never mind** | Creates the job, saves an edit, or closes the form |
+| **Suggest** / **Drafts** / **Full** | The access level. **Full** is the default |
+| **Give task** / **Save** / **Cancel** | Creates the job, saves an edit, or closes the form |
 | **Find a task by name or assistant...** | Narrows the rows by name |
-| **▶** (**Run it now**) | One run straight away; also lifts an automatic pause |
+| **▶** (**Run now**) | One run straight away; also lifts an automatic pause |
 | **■** (**Halt**) | Stops the run going on, without switching the job off |
-| Switch (**Hold** / **Continue**) | Turns the job off or on |
-| **...** (**Other actions**) | **Change**, **Skip the next one**, **Hold**/**Continue**, **Move to a different brain**, **Remove** |
-| **Next run: ...** / **In progress** / **Paused** | When it runs next, that it is running now, or that it is switched off |
-| **Failed runs** | What is failing now and the errors of the last 7 days, with **Sorted** |
-| **History** | Recent runs, newest first |
+| Switch (**Hold** / **Resume**) | Turns the job off or on |
+| **...** (**More actions**) | **Edit**, **Skip next run**, **Hold**/**Resume**, **Move to another brain**, **Remove** |
+| **Next: ...** / **Running** / **Off** | When it runs next, that it is running now, or that it is switched off |
+| **Run errors** | What is failing now and the errors of the last 7 days, with **Sorted** |
+| **Log** | Recent runs, newest first |
 | ✓ Pass / ✗ Fail | The result of the self-check |
 | **Create anyway?** | Creates the job even though no reporting channel is connected |
 
 ## Useful habits
 
-- **Not sure about a new loop? Put it on Suggest only first.** Let it run a few times, read the log to judge its suggestions, then put it back on **Can do everything**.
+- **Not sure about a new loop? Put it on Suggest first.** Let it run a few times, read the log to judge its suggestions, then put it back on **Full**.
 - **Do not make the cycle too short.** A run every 5 to 10 minutes uses up tokens and real machine power. Most needs are covered by a few hours. Keep an eye on the cost in [Usage: tokens and cost](23-usage-and-cost.md).
-- **Run background work on a cheap model.** The [Models and engines](10-models-and-engines.md) page has a "Behind-the-scenes model" card used by loops, Kanban work, reminders and self-learning. A cheap model there saves a lot.
+- **Run background work on a cheap model.** The [Models and engines](10-models-and-engines.md) page has a "Background model" card used by loops, Kanban work, reminders and self-learning. A cheap model there saves a lot.
 - **Give night-time jobs `quiet_hours`.** With Telegram reports on, a job that runs at 3am will wake you. Add `quiet_hours: 23-07` to the file, or set `notify: false`.
 - **One job, one task.** A description with several jobs packed in makes each run do a bit of each. Separate loops, each with its own cycle, also make the log much easier to read.
 - **Do not use a model where no thinking is needed.** A **Just remind** reminder uses no tokens at all.
 
 ## When something goes wrong
 
-**You made a job and it never runs.** Loops made in chat start **off**. Look at its row: if it says **Paused** and is greyed, turn its switch on.
+**You made a job and it never runs.** Loops made in chat start **off**. Look at its row: if it says **Off** and is greyed, turn its switch on.
 
-**▶ Run it now seems to do nothing.** There are three likely reasons. First, another run is going on somewhere (only one runs in the whole system), so your request was quietly skipped; wait a little and press it again. Second, the run takes a while; wait, then look at the **History** view. Third, the engine is not ready; see below.
+**▶ Run now seems to do nothing.** There are three likely reasons. First, another run is going on somewhere (only one runs in the whole system), so your request was quietly skipped; wait a little and press it again. Second, the run takes a while; wait, then look at the **Log** view. Third, the engine is not ready; see below.
 
-**A loop paused itself.** It failed 3 times running. Read the reason in the **History** or **Failed runs** view, make the task clearer, then turn its switch back on or press **▶ Run it now** to unlock it.
+**A loop paused itself.** It failed 3 times running. Read the reason in the **Log** or **Run errors** view, make the task clearer, then turn its switch back on or press **▶ Run now** to unlock it.
 
 **The check keeps saying ✗ Fail.** The self-check is not happy with the result (made-up figures, Wiki rules not followed, work beyond the task). Read the reason in the log and open the files involved in the [File manager](05-file-manager.md). Usually the task description is too vague, so each run understands it differently.
 
@@ -314,7 +314,7 @@ The **file body** (everything after the second `---`) is exactly what **What Nao
 
 **A loop says there is no business data.** It can only read real figures after you connect a source. Go to [Connections and business data](09-connections-and-business-data.md) to connect a POS, an ads account or a sales channel. Without a source, the run stops and says so in one line.
 
-**You made a job on Telegram and cannot find it on the dashboard.** It went into a different brain. Switch brain in the sidebar and look in **Repeating** again. To put it where it belongs, use **Other actions → Move to a different brain** on its row.
+**You made a job on Telegram and cannot find it on the dashboard.** It went into a different brain. Switch brain in the sidebar and look in **Repeating** again. To put it where it belongs, use **More actions → Move to another brain** on its row.
 
 **No Telegram messages come through.** Check that the bot is on and that your Chat ID is on the allowed list; see [The Telegram channel](11-telegram.md). Also check whether the job file has `notify: false`.
 

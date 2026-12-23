@@ -30,8 +30,8 @@ Rất nhiều lỗi biến mất sau một trong hai việc này, nên hãy th�
 - **Ảnh trong hội thoại cũ hiện ô xám "Ảnh đã hết hạn".** Đúng như thiết kế: `attachments/` và `inbox/` là vùng cache, file quá 30 ngày (hoặc khi vượt trần 300MB) sẽ bị dọn. Xem phần "Ảnh và file cũ biến mất" bên dưới để biết cách giữ lại hay tắt hẳn.
 - **Không bật được giọng nói hay micro.** Trình duyệt chỉ cho dùng micro trên **HTTPS** (hoặc localhost). Mở qua `http://<ip>:7777` thì luôn bị chặn. Hãy dùng địa chỉ `https://` (Hostinger `*.hstgr.cloud`, Cloudflare Tunnel, hoặc tên miền riêng có SSL). Xem [Thương hiệu & tên miền riêng](15-thuong-hieu-ten-mien.md).
 - **Cập nhật trong app xong mà phiên bản không đổi.** Đợi thêm một lát. Vẫn báo bản cũ thì xem log cập nhật: `update.log` trong thư mục state (`server/update.log` khi chạy trên máy, `/data/state/update.log` trên Docker), hoặc `docker compose logs`.
-- **`naota` báo 401 hoặc "token không hợp lệ".** Token sai hoặc đã bị thu hồi. Tạo token mới ở **Tích hợp > Token API để dùng CLI** rồi chạy lại `naota login <địa-chỉ>`. Xem [Naota CLI](24-cli-terminal.md).
-- **`naota task add` hay `naota brain ls` báo 403.** Token của bạn là loại **chỉ để chat**. Các lệnh này cần token **được làm hết**, hãy tạo thêm một cái ở Tích hợp > Token API để dùng CLI.
+- **`naota` báo 401 hoặc "token không hợp lệ".** Token sai hoặc đã bị thu hồi. Tạo token mới ở **Tích hợp > Token API (cho CLI)** rồi chạy lại `naota login <địa-chỉ>`. Xem [Naota CLI](24-cli-terminal.md).
+- **`naota task add` hay `naota brain ls` báo 403.** Token của bạn là loại **chỉ chat**. Các lệnh này cần token **toàn quyền**, hãy tạo thêm một cái ở Tích hợp > Token API (cho CLI).
 - **`naota up` báo không thấy bản cài Naota.** Đúng như nó nói: gói CLI KHÔNG có máy chủ bên trong. Đặt `NAOTA_HOME` trỏ tới thư mục Naota, chạy lệnh từ trong thư mục đó, hoặc `naota login <địa-chỉ>` để nối tới một Naota đang chạy ở nơi khác.
 
 Các phần dưới đây nói kỹ hơn về từng mục trên.
@@ -70,7 +70,7 @@ Naota chạy công khai (Docker, VPS, Hostinger) mà chưa có admin thì lần 
 
 1. **Đặt sẵn admin lúc deploy (nên làm)**: hai env `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` trong compose hoặc `.env`. Khi đó mở app là đăng nhập luôn.
 2. **Không đặt env**: tạo tài khoản ngay sau khi deploy, mật khẩu ít nhất 8 ký tự.
-3. **Vào được rồi**: bật xác thực 2 lớp (2FA) ở trang **Tài khoản của bạn**.
+3. **Vào được rồi**: bật xác thực 2 lớp (2FA) ở trang **Tài khoản**.
 
 Chi tiết về bảo mật và cách đặt mật khẩu xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
 
@@ -78,11 +78,11 @@ Chi tiết về bảo mật và cách đặt mật khẩu xem [Bảo mật & tà
 
 Khi dùng engine Claude, Naota chạy Claude Code bằng một **token dài hạn** lấy từ thẻ Claude Code: nối một lần là dùng được 1 năm, giữ qua mọi lần khởi động lại hay cập nhật, và không bị đăng xuất giữa chừng. Nếu Naota không trả lời hoặc báo chưa đăng nhập:
 
-1. **Trong giao diện:** mở **Chọn Models** (nhóm **Cấu hình** ở thanh điều hướng bên trái). Ở thẻ Claude Code, dòng trạng thái sẽ là **○ Chưa vào tài khoản**. Bấm **Nối Claude**, app hiện một link. Mở link để đăng nhập claude.ai. Trang có hiện mã thì dán vào ô rồi bấm **Gửi mã** (máy có trình duyệt có thể không hiện mã, thẻ tự xong sau vài giây). Xong thì trạng thái đổi thành **● Kết nối xong**. Nút **↻ Kiểm lại** để làm mới trạng thái.
-2. **Dán token làm ở nơi khác:** chạy `claude setup-token` trên một máy bất kỳ (trên Windows, muốn có token dài hạn thì làm cách này, trong PowerShell). Rồi ở thẻ Claude Code bấm **Dán mã token**, dán token (bắt đầu bằng `sk-ant-oat01-`) và bấm **Lưu mã token**.
+1. **Trong giao diện:** mở **Chọn Models** (nhóm **Hệ thống** ở thanh điều hướng bên trái). Ở thẻ Claude Code, dòng trạng thái sẽ là **○ Chưa đăng nhập**. Bấm **Nối Claude**, app hiện một link. Mở link để đăng nhập claude.ai. Trang có hiện mã thì dán vào ô rồi bấm **Gửi mã** (máy có trình duyệt có thể không hiện mã, thẻ tự xong sau vài giây). Xong thì trạng thái đổi thành **● Đã kết nối**. Nút **↻ Kiểm lại** để làm mới trạng thái.
+2. **Dán token làm ở nơi khác:** chạy `claude setup-token` trên một máy bất kỳ (trên Windows, muốn có token dài hạn thì làm cách này, trong PowerShell). Rồi ở thẻ Claude Code bấm **Dán token**, dán token (bắt đầu bằng `sk-ant-oat01-`) và bấm **Lưu token**.
 3. **Đường lui bằng lệnh:** chạy `claude auth login --claudeai` một lần (trên Docker thì chạy trong **App terminal**), mở link, dán mã. Đây là kiểu đăng nhập cũ, có thể hết hạn giữa chừng.
 
-**Bấm Kết nối Claude mà báo "Máy này không chạy được bước lấy token tự động"** (máy Windows): hãy cập nhật Naota. Từ bản đã sửa, trên Windows nút này đăng nhập claude.ai đầy đủ thay vì chạy `setup-token`.
+**Bấm Nối Claude mà báo "Máy này không chạy được bước lấy token tự động"** (máy Windows): hãy cập nhật Naota. Từ bản đã sửa, trên Windows nút này đăng nhập claude.ai đầy đủ thay vì chạy `setup-token`.
 
 **Thẻ hiện "Claude Code bản ... đã cũ"**, hoặc đăng nhập mãi không xong dù đã dán đúng mã: Claude Code trên máy cũ hơn bản 2.1.126. Bấm **Nối Claude**, Naota tự cập nhật rồi mới đưa link (1 đến 2 phút). Thẻ báo không cập nhật được thì mở terminal trên máy chạy Naota (Windows: PowerShell), gõ `claude update` (cài bằng npm thì `npm install -g @anthropic-ai/claude-code@latest`), xong bấm lại **Nối Claude**. Bản Docker thì cập nhật Naota: ảnh mới ghim bản Claude Code mới, và container tự cài bản đó lúc khởi động.
 
@@ -97,9 +97,9 @@ Khi dùng engine Claude, Naota chạy Claude Code bằng một **token dài hạ
 
 Máy vẫn đang chạy kiểu đăng nhập cũ thì thẻ hiện nút **Đổi sang token dùng lâu**: bấm vào để khỏi bị dừng giữa chừng. Naota lưu token (đã mã hoá) trong cài đặt của chính nó, nên không mất khi cập nhật. Xem thêm [Models & engine](10-models-va-engine.md).
 
-**Token sắp hết hạn hoặc đã hết hạn.** Anthropic cho mỗi token dùng 1 năm. Thẻ Claude Code luôn hiện ngày hết hạn, và chuyển màu vàng trong hai tuần cuối. Từ một tuần trước hạn, mỗi ngày Naota để một thông báo trong chuông. Bấm **Lấy token mới** trên thẻ, đăng nhập claude.ai thêm một lần là có thêm một năm.
+**Token sắp hết hạn hoặc đã hết hạn.** Anthropic cho mỗi token dùng 1 năm. Thẻ Claude Code luôn hiện ngày hết hạn, và chuyển màu vàng trong hai tuần cuối. Từ một tuần trước hạn, mỗi ngày Naota để một thông báo trong chuông. Bấm **Làm token mới** trên thẻ, đăng nhập claude.ai thêm một lần là có thêm một năm.
 
-## Trang Tệp tin báo lỗi ở "Đang tải..."
+## Trang Tài liệu báo lỗi ở "Đang tải..."
 
 Vào **Tài liệu** (mục **Kiến thức**) mà chỗ danh sách file báo lỗi thay vì hiện danh sách, thường là do máy chủ đang chạy bản cũ chưa có endpoint Tài liệu (lỗi 404). Chính giao diện sẽ nhắc: hãy **khởi động lại máy chủ** (Windows: `stop-naota.bat` rồi `start-naota.vbs`) rồi **tải lại trang** bằng Ctrl+Shift+R.
 
@@ -133,14 +133,14 @@ Nếu đang bật đồng bộ GitHub thì lưu ý: `attachments/` và `inbox/` 
 
 Gói miễn phí của các nhà cung cấp API (rõ nhất là Groq) giới hạn **bốn thứ cùng lúc**, và mỗi thứ cần một cách xử lý khác hẳn. Naota đọc câu báo lỗi rồi tự phân loại, nên đọc thông báo trong chat là biết mình đang vướng cái nào:
 
-- **Token mỗi phút, lượt này quá to.** Naota tự rút gọn ngữ cảnh rồi gửi lại. Vẫn không vừa thì bật mức **Tối ưu** ở đầu trang Lượng dùng, hoặc hỏi câu ngắn hơn.
+- **Token mỗi phút, lượt này quá to.** Naota tự rút gọn ngữ cảnh rồi gửi lại. Vẫn không vừa thì bật mức **Tối ưu** ở đầu trang Mức dùng, hoặc hỏi câu ngắn hơn.
 - **Token mỗi phút, cửa sổ đang đầy.** Các lượt trước chưa trôi qua. Naota tự chờ đúng số giây nhà cung cấp báo rồi gửi lại. Rút gọn câu hỏi không giúp gì.
 - **Số lượt mỗi phút.** Gọi dày quá. Đợi một lát rồi hỏi lại.
 - **Hạn mức theo NGÀY** (token hoặc số lượt). Đã hết hạn mức trong ngày, rút gọn câu hỏi hoàn toàn vô ích. Phải đợi sang ngày mới, tạm đổi sang bộ não khác ở trang **Chọn Models**, hoặc nâng gói với nhà cung cấp.
 
 Naota không nhận ra loại nào thì nó **đưa nguyên văn câu báo lỗi của nhà cung cấp** thay vì đoán. Gửi nguyên câu đó khi báo lỗi thì dễ tìm ra nguyên nhân hơn nhiều.
 
-Mẹo để ít gặp hẳn: chọn mức **Tối ưu** hoặc **Siêu tiết kiệm** ở đầu trang **Lượng dùng** (máy mới mặc định là Siêu tiết kiệm). Sau lần đầu bị từ chối, Naota nhớ luôn hạn mức thật của tài khoản đó (do chính nhà cung cấp báo) và tự giữ ngữ cảnh dưới ngưỡng cho các lượt sau, bạn không phải khai gì.
+Mẹo để ít gặp hẳn: chọn mức **Tối ưu** hoặc **Siêu tiết kiệm** ở đầu trang **Mức dùng** (máy mới mặc định là Siêu tiết kiệm). Sau lần đầu bị từ chối, Naota nhớ luôn hạn mức thật của tài khoản đó (do chính nhà cung cấp báo) và tự giữ ngữ cảnh dưới ngưỡng cho các lượt sau, bạn không phải khai gì.
 
 ### Nhà cung cấp lỗi chớp nhoáng thì Naota tự hỏi lại
 
@@ -157,9 +157,9 @@ Thử đủ ba lần vẫn hỏng thì Naota báo nguyên văn lỗi của nhà 
 
 Tuỳ loại thông tin mà xem nhật ký ở các chỗ khác nhau:
 
-1. **Nhật ký việc Naota tự chạy nền**: mở nhóm **Công việc** ở thanh bên trái, bấm **Việc cần làm**, ở tab **Việc của Naota** chọn mục **Sổ ghi**. Đây là nơi ghi lại những lượt Naota tự thức dậy làm nhiệm vụ, mới nhất ở trên; gõ tên việc vào ô tìm để lọc. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
-2. **Nhật ký tự học**: trang **Ghi nhớ** (mục **Kiến thức**) có hai khung riêng là **NAOTA đã tự học gì (commit gần nhất)** và **Những lần đã học**. Xem [Tự học](22-tu-hoc.md).
-3. **Trang Có gì mới** (mở từ nút phiên bản ở chân thanh bên, tiêu đề trang là **Lịch sử cập nhật**): nơi xem phiên bản đang chạy và lịch sử tính năng mới theo từng bản. Không còn trang "Logs" hay "Nhật ký hoạt động" riêng nào nữa; mục `logs` trên thanh bên chính là trang này.
+1. **Nhật ký việc Naota tự chạy nền**: ở thanh bên trái, bấm **Việc cần làm**, ở tab **Việc của Naota** chọn mục **Sổ ghi**. Đây là nơi ghi lại những lượt Naota tự thức dậy làm nhiệm vụ, mới nhất ở trên; gõ tên việc vào ô tìm để lọc. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
+2. **Nhật ký tự học**: trang **Ghi nhớ** (mục **Kiến thức**) có hai khung riêng là **NAOTA đã tự học gì (commit gần nhất)** và **Nhật ký học**. Xem [Tự học](22-tu-hoc.md).
+3. **Trang Cập nhật** (mở từ nút **Cập nhật** ở chân thanh bên, tiêu đề trang là **Nhật ký cập nhật**): nơi xem phiên bản đang chạy và lịch sử tính năng mới theo từng bản. Không còn trang "Logs" hay "Nhật ký hoạt động" riêng nào nữa; mục `logs` trên thanh bên chính là trang này.
 4. **Log kỹ thuật của máy chủ** (khi cần soi lỗi kỹ):
    - Windows chạy ngầm bằng `start-naota.vbs`: log ghi ở `server\naota.log`.
    - Docker hoặc VPS: `docker compose logs naota` (thêm `-f` để xem trực tiếp: `docker compose logs -f`).
@@ -170,11 +170,11 @@ Tuỳ loại thông tin mà xem nhật ký ở các chỗ khác nhau:
 
 ### Cập nhật có làm mất dữ liệu không?
 
-Không, nếu chạy bằng Docker. Mọi ghi chú, brain, cài đặt, và cả token đăng nhập Claude nằm trong **Docker volume** (`naota-data`, `claude-auth`), tách khỏi image. Khi bạn cập nhật (bấm **⬆ Cập nhật luôn** trong **Có gì mới**, Redeploy trên Hostinger, hoặc chạy `./update.sh` trên VPS), image được thay mới nhưng volume giữ nguyên, nên dữ liệu **không mất**. Với bản cài thẳng lên máy, dữ liệu nằm trong thư mục `brains/` của repo, `git pull` cũng không xoá.
+Không, nếu chạy bằng Docker. Mọi ghi chú, brain, cài đặt, và cả token đăng nhập Claude nằm trong **Docker volume** (`naota-data`, `claude-auth`), tách khỏi image. Khi bạn cập nhật (bấm **⬆ Cập nhật luôn** trong trang **Cập nhật**, Redeploy trên Hostinger, hoặc chạy `./update.sh` trên VPS), image được thay mới nhưng volume giữ nguyên, nên dữ liệu **không mất**. Với bản cài thẳng lên máy, dữ liệu nằm trong thư mục `brains/` của repo, `git pull` cũng không xoá.
 
 ### Cập nhật trong app chạy thế nào?
 
-Mở trang **Có gì mới** (nút phiên bản ở chân thanh bên). Thẻ **NAOTA** hiện phiên bản đang chạy và tự kiểm tra bản mới trên GitHub. Có bản mới thì dòng trạng thái hiện **🆕 Đã có bản mới** kèm khung **Bản này có gì mới**, và nút **⬆ Cập nhật luôn** xuất hiện nếu môi trường hỗ trợ. Bấm nút, xác nhận, app chạy qua 6 bước hiện trên thanh tiến trình (Sửa soạn, Lấy code mới, Cài các thư viện, Mở lại, Xem máy chạy ổn chưa, Hoàn tất) rồi tự tải lại trang. Bản mới bị lỗi thì Naota **tự quay về bản cũ** và báo **↩ Bản mới bị lỗi nên Naota đã lùi về bản trước**. Dưới thẻ là dòng thời gian nhật ký cập nhật của các bản đã ra.
+Mở trang **Cập nhật** (nút **Cập nhật** ở chân thanh bên). Thẻ **NAOTA** hiện phiên bản đang chạy và tự kiểm tra bản mới trên GitHub. Có bản mới thì dòng trạng thái hiện **🆕 Có bản mới** kèm khung **Bản mới có gì**, và nút **⬆ Cập nhật luôn** xuất hiện nếu môi trường hỗ trợ. Bấm nút, xác nhận, app chạy qua 6 bước hiện trên thanh tiến trình (Sửa soạn, Tải code, Cài thư viện, Mở lại, Kiểm tra sức khoẻ, Xong) rồi tự tải lại trang. Bản mới bị lỗi thì Naota **tự quay về bản cũ** và báo **↩ Bản mới lỗi, đã lùi về bản trước**. Dưới thẻ là dòng thời gian nhật ký cập nhật của các bản đã ra.
 
 Bản cài thẳng lên máy (Windows, Linux, macOS) lúc nào cũng tự cập nhật được. Bản Docker chỉ cập nhật tại chỗ được khi container **Watchtower** đang chạy.
 
@@ -238,4 +238,4 @@ Trình duyệt bắt buộc **HTTPS** mới cho dùng micro (trừ localhost). M
 1. Lấy log máy chủ (xem phần "Xem nhật ký (log) ở đâu" ở trên) để biết lỗi cụ thể.
 2. Thử lần lượt: khởi động lại máy chủ, rồi Ctrl+Shift+R.
 3. Xem các biến môi trường trong `.env` đã đặt đúng chưa, xem [Cấu hình .env](16-cau-hinh-env.md).
-4. Xem "bộ não" còn đăng nhập không (mục **Chọn Models**, thẻ engine bạn đang dùng phải hiện **● Kết nối xong**).
+4. Xem "bộ não" còn đăng nhập không (mục **Chọn Models**, thẻ engine bạn đang dùng phải hiện **● Đã kết nối**).

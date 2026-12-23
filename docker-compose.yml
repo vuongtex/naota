@@ -77,12 +77,12 @@ services:
     # không đụng giữa các bản; để nguyên.
     command: tunnel --no-autoupdate --url http://naota:7777
 
-  # Nút "Cập nhật ngay" trong app gọi service này. Nó chạy sẵn, không nằm sau profile nào.
+  # Nút "Cập nhật luôn" trong app gọi service này. Nó chạy sẵn, không nằm sau profile nào.
   # Hồi còn phải bật bằng profile, lệnh `docker compose up -d` quen tay bỏ sót nó: máy có nút,
   # máy không, chẳng ai biết vì sao. Nút chỉ hiện trên vài máy thì coi như không có.
   # Watchtower cần Docker socket. Máy nào không cho thì nó khởi động lại liên tục và Docker
-  # Manager báo stack "Partially running"; Naota vẫn chạy bình thường, chỉ mất nút, và trang Cập
-  # nhật sẽ nói phải cập nhật tay. Không muốn nó: docker compose up -d --scale watchtower=0
+  # Manager báo stack "Partially running"; Naota vẫn chạy bình thường, chỉ mất nút, và trang
+  # Nhật ký cập nhật sẽ nói phải cập nhật tay. Không muốn nó: docker compose up -d --scale watchtower=0
   # Ảnh là bản fork còn được bảo trì. Bản containrrr gốc đã ngừng (archive), mặc định nói Docker
   # API 1.25 nên Docker Engine mới từ chối ("client version 1.25 is too old") và nó khởi động lại
   # mãi, chính là lý do máy mới không cập nhật được. Bản fork tự thương lượng phiên bản API. Ghim

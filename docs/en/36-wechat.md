@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](../36-wechat.md) · **English***
 
-A dedicated bot can reply to people who message your **WeChat Official Account**, the business account that followers subscribe to. It works like a bot on Zalo OA, Messenger or Telegram: the same Agent, the same brain, the same duty hours, every chat in the Inbox, and you can take over whenever a person is needed.
+A dedicated bot can reply to people who message your **WeChat Official Account**, the business account that followers subscribe to. It works like a bot on Zalo OA, Messenger or Telegram: the same Agent, the same brain, the same duty hours, every chat in the Conversations tab, and you can take over whenever a person is needed.
 
 ## Why the Official Account, out of all the ways into WeChat
 
@@ -33,15 +33,15 @@ A chatbot exists so that CUSTOMERS can write to it, and only the Official Accoun
 
 ## Step 2. Take the address and the Token from Naota
 
-1. Open Naota **on its domain**. Go to **Chatbots**, open the **Bot list** tab, press **Add another channel** and select **WeChat**.
-2. The form shows two lines. One is **The address for the webhook (Callback URL)** (for example `https://<domain>/wechat/webhook`). The other is the **Verification code (Verify token)**, which goes into WeChat's **Token** field. Naota creates this token once per machine and uses it to check the signature of every message.
+1. Open Naota **on its domain**. Go to **Chatbot**, open the **Channels** tab, press **Add a channel** and select **WeChat**.
+2. The form shows two lines. One is **Webhook address (Callback URL)** (for example `https://<domain>/wechat/webhook`). The other is the **Verify token**, which goes into WeChat's **Token** field. Naota creates this token once per machine and uses it to check the signature of every message.
 
 ## Step 3. Set up WeChat
 
 On [mp.weixin.qq.com](https://mp.weixin.qq.com), open **Settings and Development**, then **Basic Configuration** (设置与开发, 基本配置). If it is not there, WeChat may have moved it to its developer site; the fields keep the same names.
 
 1. Copy the **AppID**. Create the **AppSecret** and copy it too; WeChat shows it one time only.
-2. Under **IP whitelist** (IP白名单), add the outgoing IP of the machine that runs Naota. If you do not know it, carry on: when you press Test it later, Naota tells you exactly which IP to add.
+2. Under **IP whitelist** (IP白名单), add the outgoing IP of the machine that runs Naota. If you do not know it, carry on: when you press Check later, Naota tells you exactly which IP to add.
 3. Under **Server Configuration** (服务器配置), press edit and fill in:
    - **URL**: the webhook address from Naota.
    - **Token**: the Verify token from Naota.
@@ -53,15 +53,15 @@ The sandbox test account has no EncodingAESKey field. Fill in only the URL and t
 
 ## Step 4. Add the WeChat account to Naota
 
-1. In the Token field of **Add another channel**, **WeChat**, paste the values below with spaces between them. Order does not matter, because Naota recognises each one by its shape:
+1. In the Token field of **Add a channel**, **WeChat**, paste the values below with spaces between them. Order does not matter, because Naota recognises each one by its shape:
 
    ```
    <AppID> <AppSecret> <EncodingAESKey>
    ```
 
    In Plaintext mode, leave the EncodingAESKey out.
-2. Press **Test it**. Naota requests one access token. If that works, the AppID and AppSecret are right and the IP is on the whitelist.
-3. Press **Save**. Then go to **Chatbots**, **Bot list** to create a bot or attach an existing bot to this channel. When the bot is on, it starts replying.
+2. Press **Check**. Naota requests one access token. If that works, the AppID and AppSecret are right and the IP is on the whitelist.
+3. Press **Save**. Then go to **Chatbot**, **Bots** to create a bot or attach an existing bot to this channel. When the bot is on, it starts replying.
 
 ## Step 5. Why Safe mode matters
 

@@ -1,8 +1,8 @@
-# The Command line page
+# The Terminal page
 
 *[Tiếng Việt](../27-tab-code-terminal.md) · **English***
 
-The **Command line** page gives you a real command line on the machine that runs Naota, inside the browser. You no longer need a separate SSH window. It sits in the **Advanced** group of the left rail. There is no Code group any more: any chat can be given a folder and write code in it.
+The **Terminal** page gives you a real command line on the machine that runs Naota, inside the browser. You no longer need a separate SSH window. It sits in the **Advanced** group of the left rail. There is no Code group any more: any chat can be given a folder and write code in it.
 
 ## What it is
 
@@ -18,7 +18,7 @@ Writing code does not need its own page. Give any chat a folder and Naota reads,
 ## Opening it
 
 1. Open the Naota dashboard (port 7777 unless you changed it).
-2. In the left rail, open the **Advanced** group and click **Command line**.
+2. In the left rail, open the **Advanced** group and click **Terminal**.
 3. The terminal connects by itself. Click inside the black area and type as you would in any terminal.
 
 The shell starts in the **HOME folder of the user that runs Naota**, the same place an ordinary terminal on that machine would start. That fits what this page is mostly for: installing CLIs and signing in to them (`agy`, `codex login`...). To reach the brain, type `cd "$NAOTA_BRAIN"`. That variable always holds the root folder of the brain you have selected.
@@ -40,22 +40,22 @@ Above the black area is a row of tabs, much like in a browser:
 | Dot and status text | Status of the tab you are looking at. Green: running. Red: connection lost, Naota is reconnecting. Grey: the shell has exited. |
 | Path | The folder where the shell started. Hidden on narrow screens so the buttons fit. |
 | **Wipe** | Wipes the screen of the current tab, like the `clear` command. |
-| **Start again** | Ends the current tab's session completely, killing the shell, and opens a new one in the same tab. Handy when the shell is stuck or you want a clean slate. |
+| **Restart** | Ends the current tab's session completely, killing the shell, and opens a new one in the same tab. Handy when the shell is stuck or you want a clean slate. |
 
 ## Leaving the page does not stop anything
 
 This matters most in everyday use: **moving to another page or reloading does NOT end the shell.**
 
-- Say `npm install` is halfway done and you go to the Chat page. It keeps going, and so does everything in ALL your tabs, not only the visible one. When you return to Command line, every tab is there, each as far along as it got.
+- Say `npm install` is halfway done and you go to the Chat page. It keeps going, and so does everything in ALL your tabs, not only the visible one. When you return to Terminal, every tab is there, each as far along as it got.
 - If the network drops, the laptop lid closes or you press F5, Naota reconnects to the same sessions.
 - Sessions are closed only after **30 minutes** with nobody coming back, so a forgotten process cannot run forever.
-- To end a session right away, press the tab's **x**, press **Start again**, or type `exit`.
+- To end a session right away, press the tab's **x**, press **Restart**, or type `exit`.
 
 Up to **4 sessions** may be open at the same time, over all browser windows. At that limit Naota tells you clearly instead of quietly opening another.
 
 ## Simple mode on Windows
 
-On Windows, Python has no pseudo-terminal. The Command line page therefore runs in **Basic mode** there, and a warning line above the black area says so:
+On Windows, Python has no pseudo-terminal. The Terminal page therefore runs in **Basic mode** there, and a warning line above the black area says so:
 
 - Type a full line and press Enter. The command runs and its output streams back. Backspace works for editing, and `Ctrl+C` stops a running command.
 - Tab completion and arrow-key history are **not** available, and full-screen programs (`vim`, `htop`) do **not** work.
@@ -84,7 +84,7 @@ Setting variables is explained in [.env configuration](16-env-configuration.md).
 
 ## Problems and fixes
 
-**The page says "The terminal is switched off on this machine.".** The server runs with `NAOTA_TERMINAL=0`. Take that line out of `.env` and restart Naota.
+**The page says "Terminal is off on this machine.".** The server runs with `NAOTA_TERMINAL=0`. Take that line out of `.env` and restart Naota.
 
 **You get "4 terminal sessions are already open".** The limit of 4 covers every browser window. Close a tab with its **x** in the window that has it, or wait 30 minutes and Naota closes sessions nobody is watching.
 

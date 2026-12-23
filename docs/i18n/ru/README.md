@@ -260,22 +260,22 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 При первом открытии NAOTA короткий мастер проведёт вас через четыре шага на языке вашего браузера:
 
 1. **Аккаунт администратора.** Обязателен на публичном сервере, чтобы чужие не вошли.
-2. **Выберите мозг.** Войдите один раз по подписке или вставьте API-ключ. На карточке Claude Code есть переключатель **Powered by** (на чём работает): ваша подписка или API-ключ Anthropic.
+2. **Выберите мозг.** Войдите один раз по подписке или вставьте API-ключ. На карточке Claude Code есть переключатель **Runs on** (на чём работает): ваша подписка или API-ключ Anthropic.
 3. **Выберите модель.** Поставщика можно сменить позже, все функции сохранятся.
 4. **Добавьте подключения**, если хотите. Откройте **Connections**, выберите сервис, затем вставьте ключ или отсканируйте QR-код. С этого момента NAOTA отчитывается реальными цифрами из него.
 
 ## Как найти нужное
 
-Страницы разбиты на **6 групп** в левой части экрана. Редкие страницы (Command line, Plugins, Integrations, Saved logins, Shared links) ждут в разделе **Advanced** в меню аккаунта внизу. У каждой страницы есть руководство в [docs/en/](../../en/README.md).
+Страницы разбиты на **6 групп** в левой части экрана. Редкие страницы (Terminal, Plugins, Integrations, Saved logins, Share links) ждут в разделе **Advanced** в самом низу списка. У каждой страницы есть руководство в [docs/en/](../../en/README.md).
 
 | Группа | Страницы в ней | Подробнее |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Чат и голос](../../en/02-chat-and-voice.md) · [Граф знаний](../../en/03-knowledge-graph.md) · [Сессии](../../en/04-sessions.md) · [Файлы](../../en/05-file-manager.md) · [Самообучение](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Агенты и процессы](../../en/07-agents-and-workflows.md) · [Чат-боты](../../en/25-chatbots.md) · [Разговоры с клиентами](../../en/28-customer-conversations.md) · [Навыки](../../en/06-skills.md) · [Браузер](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Задачи](../../en/21-kanban-work.md) · [Повторяющиеся задачи и напоминания](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Подключения и данные бизнеса](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Терминал](../../en/27-code-terminal.md) · [Плагины](../../en/20-plugins.md) · [Хранилище входов](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [Модели и движки](../../en/10-models-and-engines.md) · [Начало работы](../../en/01-getting-started.md) · [Безопасность и аккаунты](../../en/14-security-and-accounts.md) · [Использование и расходы](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| Вверху списка (без названия группы) | Brain map, Chat, Tasks, Office | [Чат и голос](../../en/02-chat-and-voice.md) · [Граф знаний](../../en/03-knowledge-graph.md) · [Сессии](../../en/04-sessions.md) · [Задачи](../../en/21-kanban-work.md) · [Повторяющиеся задачи и напоминания](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Агенты и процессы](../../en/07-agents-and-workflows.md) · [Чат-боты](../../en/25-chatbots.md) · [Разговоры с клиентами](../../en/28-customer-conversations.md) · [Навыки](../../en/06-skills.md) · [Браузер](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [Самообучение](../../en/22-self-learning.md) · [Файлы](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [Подключения и данные бизнеса](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [Модели и движки](../../en/10-models-and-engines.md) · [Начало работы](../../en/01-getting-started.md) · [Безопасность и аккаунты](../../en/14-security-and-accounts.md) · [Использование и расходы](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [Терминал](../../en/27-code-terminal.md) · [Плагины](../../en/20-plugins.md) · [Хранилище входов](../../en/33-login-vault.md) |
 
 Стоит заглянуть и сюда: [Second Brain: память, Wiki и INGEST](../../en/13-second-brain.md) · [Резервная копия на GitHub](../../en/18-github-backup.md) · [Задачи и Dataview в заметках](../../en/19-tasks-and-dataview.md) · [Бренд и свой домен](../../en/15-branding-and-domains.md) · [Решение проблем](../../en/17-troubleshooting.md)
 
@@ -316,7 +316,7 @@ NAOTA работает, даже если все строки пустые. Ск
 
 ## Обновления
 
-В приложении нажмите номер версии внизу левой части, чтобы открыть **Releases**, затем нажмите **Update right away**. Вы увидите полосу прогресса и сможете откатиться, если с новой версией что-то не так. На VPS: `cd naota && ./update.sh` скачивает новый образ и перезапускает. Ваши данные в томах остаются.
+В приложении нажмите **Updates** внизу левой части, чтобы открыть **Changelog**, затем нажмите **Update now**. Вы увидите полосу прогресса и сможете откатиться, если с новой версией что-то не так. На VPS: `cd naota && ./update.sh` скачивает новый образ и перезапускает. Ваши данные в томах остаются.
 
 ## Если что-то пошло не так
 
@@ -349,7 +349,7 @@ naota/
 
 | Часть | Языки |
 |---|---|
-| **Ответы NAOTA** | Любой язык. Она отвечает на языке, на котором вы пишете, или на том, что задан в Preferences |
+| **Ответы NAOTA** | Любой язык. Она отвечает на языке, на котором вы пишете, или на том, что задан в Settings |
 | **Экраны и сообщения сервера** | 🇬🇧 English · 🇻🇳 Tiếng Việt, выбирается для каждого устройства, пока вы не выберете сами |
 | **Список подключений, плагины, стартовые файлы нового мозга** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Эта страница и быстрый старт** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

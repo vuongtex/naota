@@ -10,7 +10,7 @@ Kênh này dùng **API chính thức** của Zalo, nên không có nguy cơ bị
 
 Naota có ba chỗ liên quan tới Zalo. Đọc qua một lần là khỏi phải đoán:
 
-- **Kênh Zalo Bot** (trang này): nằm ở trang Kênh, là một bot riêng, để **bạn** nhắn cho Naota.
+- **Kênh Zalo Bot** (trang này): nằm ở trang Kênh của tôi, là một bot riêng, để **bạn** nhắn cho Naota.
 - [Chatbot](25-chatbot.md): nằm ở trang Chatbot, là một bot riêng mang tên một Agent, để **khách** nhắn cho Naota.
 - [Zalo Agent MCP](12-zalo.md): nằm ở trang Kết nối dữ liệu, dùng chính tài khoản Zalo của bạn, để Naota **làm thay bạn**.
 
@@ -29,10 +29,10 @@ Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Za
 
 ## Bật kênh
 
-1. Mở dashboard, vào nhóm **Các kết nối**, chọn **Kênh của tôi**.
+1. Mở dashboard, vào nhóm **Kết nối**, chọn **Kênh của tôi**.
 2. Kéo xuống thẻ **Zalo**.
-3. Tick **Bật bot Zalo**, dán token vào ô Token của bot.
-4. **Để trống ô "Các ID được dùng".** Bấm **Lưu rồi bật kênh**.
+3. Dán token vào ô **Bot token**.
+4. **Để trống ô "ID được phép".** Bấm **Lưu và bật kênh**.
 5. Mở Zalo trên điện thoại, tìm đúng bot vừa tạo, nhắn cho nó một câu bất kỳ.
 6. Bot trả lời kèm một **mã ghép nối** 4 chữ số.
 7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Người đang đợi bạn duyệt**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Đồng ý**.
@@ -44,7 +44,7 @@ Zalo không có cách nào để bạn tự xem id Zalo của mình, và id đó
 
 Mã ghép nối giúp bạn chắc đang cho phép đúng người khi có hai người trùng tên. Hỏi họ đọc mã trong tin bot vừa gửi rồi so lại.
 
-### Để trống ô Chat ID nghĩa là CHƯA AI được phép
+### Để trống ô ID được phép nghĩa là CHƯA AI được phép
 
 Ở chỗ này Naota **cố ý làm khác Telegram**, đừng thấy lạ.
 
@@ -64,7 +64,7 @@ Kết quả việc nền và nhắc hẹn đặt từ Zalo sẽ **tự quay về
 
 Giữ nút micro trong Zalo, nói, rồi thả tay. Naota chép câu đó thành chữ và làm y như bạn gõ.
 
-**Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Có thể là gói ChatGPT đã nối ở trang **Chọn Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Chọn Models**, hoặc **Bộ nghe offline** cài ở trang **Công cụ**. Chưa có bộ nào mà gửi tin thoại thì Naota nói rõ là cần bộ nghe, không im lặng. Có rồi là dùng ngay, không cần tắt bật lại bot.
+**Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Có thể là gói ChatGPT đã nối ở trang **Chọn Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Chọn Models**, hoặc **Bộ nghe offline** cài ở trang **Plugin**, mục **Phần mềm trên máy**. Chưa có bộ nào mà gửi tin thoại thì Naota nói rõ là cần bộ nghe, không im lặng. Có rồi là dùng ngay, không cần tắt bật lại bot.
 
 Đây là **chung các bộ nghe với kênh Telegram**: cài một lần, cả hai kênh đều nghe được.
 
@@ -88,7 +88,7 @@ Muốn biết Zalo đang gửi gì cho bot của bạn: gửi thử một file r
 
 Cần gửi qua lại file tài liệu thường xuyên thì hiện có hai đường chắc hơn: [Telegram](11-telegram.md), hoặc [Zalo cá nhân](12-zalo.md) (đọc được PDF, Word, Excel khách gửi).
 
-Với bot của chủ, người **chưa được Cho phép** gửi gì cũng không được tải về. Naota chỉ tải ảnh, tin thoại và file từ những chat đã có trong danh sách được phép.
+Với bot của chủ, người **chưa được cho phép** gửi gì cũng không được tải về. Naota chỉ tải ảnh, tin thoại và file từ những chat đã có trong danh sách được phép.
 
 ## Bốn điểm Zalo kém hơn Telegram
 
@@ -102,15 +102,15 @@ Nói trước để bạn không tưởng là lỗi.
 
 **Không có nút bấm.** Khi phải hỏi lại một thông số, Naota chuyển thành câu hỏi kèm danh sách đánh số, bạn nhắn lại con số.
 
-## Nút Gửi test
+## Nút Gửi thử
 
-Bấm **Gửi thử** để gửi một tin thử tới mọi ID đã cho phép. Nó cho thấy token và Chat ID đúng, **không** cho thấy bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Bot đang nhận tin**.
+Bấm **Gửi thử** để gửi một tin thử tới mọi ID đã cho phép. Nó cho thấy token và Chat ID đúng, **không** cho thấy bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Đang đón tin**.
 
 ## Khi gặp trục trặc
 
-**Dán token xong thì báo "Token không hợp lệ (Zalo từ chối)".** Xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token khác nhau hoàn toàn.
+**Dán token xong thì báo "Token không hợp lệ (Zalo Bot từ chối)".** Xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token khác nhau hoàn toàn.
 
-**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Người đang đợi bạn duyệt**: rất có thể bạn chưa bấm Đồng ý cho chính mình.
+**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Đang đón tin" mà bot vẫn im, xem khối **Người đang đợi bạn duyệt**: rất có thể bạn chưa bấm Đồng ý cho chính mình.
 
 **Bot cứ trả lời một câu xin mã ghép nối.** Đúng là bạn chưa được cho phép. Vào dashboard bấm Đồng ý rồi nhắn lại.
 

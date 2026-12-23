@@ -20,8 +20,8 @@ Engine và model xem ở [Models & engine](10-models-va-engine.md). Công cụ M
 ## Tìm trong Naota ở đâu
 
 1. Mở dashboard Naota (mặc định `http://localhost:7777`).
-2. Ở thanh điều hướng bên trái, xem nhóm **Các kết nối**, bấm **Kênh của tôi**.
-3. Thẻ **Telegram** có các ô: bật tắt bot, Bot token, Chat ID được phép dùng, cùng hai nút **Lưu rồi bật kênh** (kênh đã bật thì nút ghi **Lưu lại**) và **Gửi thử**.
+2. Ở thanh điều hướng bên trái, xem nhóm **Kết nối**, bấm **Kênh của tôi**.
+3. Thẻ **Telegram** có các ô: bật tắt bot, Bot token, Chat ID được phép dùng, cùng hai nút **Lưu và bật kênh** (kênh đã bật thì nút ghi **Lưu lại**) và **Gửi thử**.
 
 ## Chuẩn bị Bot token và Chat ID
 
@@ -31,7 +31,7 @@ Hai thông tin này bắt buộc phải có. Làm trên app Telegram, điện th
 
 1. Trong Telegram, tìm **@BotFather** (có tick xanh) và mở chat.
 2. Gõ `/newbot` rồi làm theo: đặt tên hiển thị, sau đó đặt username có đuôi `bot` (ví dụ `naota_cua_toi_bot`).
-3. BotFather gửi lại một chuỗi dạng `123456789:ABCdef...`. Đó là **Token của bot**. Giữ kín, vì ai có token là điều khiển được bot.
+3. BotFather gửi lại một chuỗi dạng `123456789:ABCdef...`. Đó là **Bot token**. Giữ kín, vì ai có token là điều khiển được bot.
 
 ### Lấy Chat ID của bạn và của người dùng chung
 
@@ -47,32 +47,32 @@ Muốn cho người khác dùng chung bot (vợ hay chồng, nhân viên...), nh
 
 ### Bước 1: Cài và bật bot
 
-1. Trên dashboard, vào **Kênh của tôi** (nhóm **Các kết nối**), chọn tab **Telegram**.
-2. Ở phần **1. Nối bot vào**, dán token vào ô **Token của bot**. Token đã lưu thì cạnh nhãn hiện "✓ lưu xong"; không muốn đổi thì để trống ô này.
-3. Ở phần **2. Những ai được dùng**, dán Chat ID vào ô **Các chat ID được dùng**. Nhiều người dùng chung thì dán nhiều ID, ngăn bằng dấu phẩy, ví dụ `123456789, 987654321`.
-4. Bấm **Lưu rồi bật kênh** ở cuối tab.
+1. Trên dashboard, vào **Kênh của tôi** (nhóm **Kết nối**), chọn tab **Telegram**.
+2. Ở phần **1. Nối bot vào**, dán token vào ô **Bot token**. Token đã lưu thì cạnh nhãn hiện "✓ đã lưu"; không muốn đổi thì để trống ô này.
+3. Ở phần **2. Ai được dùng**, dán Chat ID vào ô **Chat ID được phép**. Nhiều người dùng chung thì dán nhiều ID, ngăn bằng dấu phẩy, ví dụ `123456789, 987654321`.
+4. Bấm **Lưu và bật kênh** ở cuối tab.
 
-Naota lưu cấu hình và khởi động bot luôn, không cần nút restart riêng. Sau vài giây, nhãn cạnh tên kênh đổi từ "Đang mở lên" sang "Đang làm việc". Về sau muốn tạm tắt bot thì gạt **công tắc** **Mở kênh** ở đầu tab. Công tắc có tác dụng ngay, không cần bấm Lưu, và token vẫn được giữ.
+Naota lưu cấu hình và khởi động bot luôn, không cần nút restart riêng. Sau vài giây, nhãn cạnh tên kênh đổi từ "Đang mở lên" sang "Đang chạy". Về sau muốn tạm tắt bot thì gạt **công tắc** **Mở kênh** ở đầu tab. Công tắc có tác dụng ngay, không cần bấm Lưu, và token vẫn được giữ.
 
 ### Bước 2: Xem bot đã nhận tin chưa
 
 Nhãn màu cạnh tên kênh và khung ngay bên dưới cho biết trạng thái thật của bot. Chấm màu trên tab cũng vậy, để liếc một lượt cả sáu kênh. Các trạng thái:
 
 - **🟢 Đang đón tin**: bot chạy tốt, nhắn là Naota trả lời. Dòng này kèm dòng "Cho phép N chat ID", hoặc cảnh báo "MỌI NGƯỜI nhắn được (chưa giới hạn ID)".
-- **⚪ Chưa cài**: chưa có token. Làm Bước 1 rồi bấm Lưu rồi bật kênh.
+- **⚪ Chưa cài**: chưa có token. Làm Bước 1 rồi bấm Lưu và bật kênh.
 - **⚪ Tắt rồi**: có token rồi nhưng công tắc đang tắt. Gạt công tắc để bật.
 - **⏳ Bot đang bật lên**: vừa bật, đợi vài giây.
 - **🔴 409**: token này đang chạy (poll) ở chỗ khác, hoặc còn webhook. Xem phần trục trặc bên dưới.
-- **⚠ Bot bị lỗi**: lỗi khác, dòng này có kèm mô tả.
-- **⚪ Bot đang ở trạng thái tắt**: bot đã dừng và chưa bật lại.
+- **⚠ Lỗi bot**: lỗi khác, dòng này có kèm mô tả.
+- **⚪ Bot đã tắt**: bot đã dừng và chưa bật lại.
 
 Cần nhớ: gửi test thành công KHÔNG có nghĩa là bot đang nhận tin. Test chỉ cho thấy token và Chat ID đúng. Muốn chắc bot nhận tin thì dòng trạng thái phải là 🟢 **Đang đón tin**.
 
 ### Bước 3: Gửi tin test (không bắt buộc)
 
 1. Bấm **Gửi thử**.
-2. Token và Chat ID đúng thì Naota gửi vào chat Telegram của bạn tin "✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé." Dòng trạng thái báo "✅ Tin thử đã được gửi." Có nhiều ID thì báo kiểu "✅ Tin thử đã được gửi tới 2/3 ID." kèm lỗi của ID hỏng.
-3. Chưa lưu đủ token và Chat ID thì nút test báo thiếu cấu hình. Bấm Lưu rồi bật kênh trước rồi thử lại.
+2. Token và Chat ID đúng thì Naota gửi vào chat Telegram của bạn tin "✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé." Dòng trạng thái báo "✅ Đã gửi tin test." Có nhiều ID thì báo kiểu "✅ Đã gửi tin thử tới 2/3 ID." kèm lỗi của ID hỏng.
+3. Chưa lưu đủ token và Chat ID thì nút test báo thiếu cấu hình. Bấm Lưu và bật kênh trước rồi thử lại.
 
 ### Bước 4: Hỏi Naota qua Telegram
 
@@ -125,9 +125,9 @@ Giữ nút micro trong Telegram, nói, rồi thả tay. Naota chép câu đó th
 
 **Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Chỉ cần một trong các cách sau:
 
-- **Gói ChatGPT** đã nối ở trang **Models**: đăng nhập là xong, không cần key.
-- **API key** của Groq (lấy ở [console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hoặc Google Gemini, dán ở trang **Models**.
-- **Bộ nghe offline**: vào trang **Công cụ** bấm cài, nghe ngay trên máy, không cần key.
+- **Gói ChatGPT** đã nối ở trang **Chọn Models**: đăng nhập là xong, không cần key.
+- **API key** của Groq (lấy ở [console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hoặc Google Gemini, dán ở trang **Chọn Models**.
+- **Bộ nghe offline**: vào trang **Plugin**, mục **Phần mềm trên máy**, bấm cài, nghe ngay trên máy, không cần key.
 
 Chưa có bộ nào mà gửi tin thoại thì Naota trả lời là cần bộ nghe, kèm chỉ dẫn, chứ không im lặng. Có rồi thì tin thoại kế tiếp nghe được ngay, **không cần tắt bật lại bot**.
 
@@ -146,7 +146,7 @@ Kênh Zalo cũng nghe được tin thoại, và dùng **chung các bộ nghe** n
 
 Bảo Naota "đọc cho tôi nghe", "gửi tin thoại", hoặc tick ô **Đọc to lên** khi tạo nhắc hẹn (nói trong chat cũng được: "7h sáng nhắc tôi dậy, đọc thành tiếng"). Bot gửi câu trả lời bằng chữ, kèm một **tin nhắn thoại** y như người ghi âm: có sóng âm, có nút tua 1,5x hay 2x, và thông báo trên điện thoại ghi "Tin nhắn thoại".
 
-- Tin thoại dài tối đa 1000 ký tự, đọc bằng giọng đã chọn ở **Tuỳ chỉnh → Tiếng nói**.
+- Tin thoại dài tối đa 1000 ký tự, đọc bằng giọng đã chọn ở **Cài đặt → Giọng nói**.
 - Máy chủ Naota cần ffmpeg. Bản Docker và lệnh cài trên Linux, macOS đã có sẵn. Bản cài Windows thì chưa, cài thêm ffmpeg là được. Thiếu ffmpeg, hoặc bạn đã tắt nhận tin nhắn thoại trong cài đặt riêng tư của Telegram, thì bot gửi file mp3 thay vào.
 - Telegram không tự phát tin thoại khi tới, và bot Telegram không gọi điện được (giới hạn của Telegram). Muốn được đánh thức thật thì dùng báo thức điện thoại, hoặc ô **Tới giờ thì gọi điện cho tôi** khi đang mở trang Naota.
 
@@ -201,7 +201,7 @@ Cách dùng `/model` cho đúng:
 
 - Gõ `/model` thì hiện bảng nút. Đầu tiên chọn nhà cung cấp ĐÃ KẾT NỐI (nhà đang dùng có dấu ✓ kèm số model), sau đó là lưới model 2 cột, 8 model mỗi trang, lật trang bằng nút ◀ ▶. Danh sách model lấy THẲNG từ nhà cung cấp, không phải danh sách viết cứng: OpenRouter hiện đủ vài trăm model, Antigravity hiện đúng dàn model của Antigravity IDE.
 - Gõ thẳng tên cũng được. Tên có dấu `/` (ví dụ `openai/gpt-4o`) là model OpenRouter. Tên `gpt-...` hoặc `...-codex` là model ChatGPT (cần đã nối OAuth). Còn lại (ví dụ `opus`, `sonnet`, `fable`) là model Claude.
-- Bảng nút hiện **đủ 10 nhà cung cấp** như trang Models trên dashboard, có cả **Antigravity CLI**. Trước đây bảng này là một danh sách chép tay 5 dòng, nên những nhà thêm sau không đổi được từ điện thoại. Nhà nào chưa liệt kê được model (hay gặp khi CLI đã cài mà chưa đăng nhập) thì được ẩn cho gọn, trừ nhà đang dùng.
+- Bảng nút hiện **đủ 10 nhà cung cấp** như trang Chọn Models trên dashboard, có cả **Antigravity CLI**. Trước đây bảng này là một danh sách chép tay 5 dòng, nên những nhà thêm sau không đổi được từ điện thoại. Nhà nào chưa liệt kê được model (hay gặp khi CLI đã cài mà chưa đăng nhập) thì được ẩn cho gọn, trừ nhà đang dùng.
 - Gõ `/model <tên model>` thì Naota tìm tên đó trong danh sách thật của các nhà đã nối rồi chuyển sang đúng nhà. Tên có ở nhiều nhà mà không nhà nào đang dùng thì Naota hỏi lại chứ không đoán, vì đoán sai là lặng lẽ đổi cả đường tính tiền (gói thuê bao khác với API tính theo lượt gọi).
 - **Đổi model trên Telegram chỉ ghim cho ĐÚNG cuộc trò chuyện đó.** Nó không đổi model chính trên web, và các cuộc Telegram khác vẫn theo model chính. Cuộc nào chưa ghim thì đổi theo mỗi khi bạn đổi model trên web. `/model theo` để gỡ ghim, `/model ghim` để ghim vào model đang chạy. `/status` cho biết cuộc trò chuyện đang ghim hay đang theo model chính.
 
@@ -214,7 +214,7 @@ Cách dùng `/model` cho đúng:
 
 ## Chỉ người bạn cho phép mới dùng được bot
 
-- Ô **Các chat ID được dùng** chính là danh sách cho phép. Chỉ tài khoản Telegram có ID trong đó mới nhắn được với bot. Người lạ nhắn vào sẽ nhận câu "Bạn không có quyền dùng bot Naota này."
+- Ô **Chat ID được phép** chính là danh sách cho phép. Chỉ tài khoản Telegram có ID trong đó mới nhắn được với bot. Người lạ nhắn vào sẽ nhận câu "Bạn không có quyền dùng bot Naota này."
 - Để trống ô Chat ID thì ai tìm ra bot cũng dùng được. Đừng để trống, vì bot chạm được vào vault và số liệu của bạn. Luôn đặt ít nhất một Chat ID.
 - Thêm người dùng chung: thêm Chat ID của họ vào ô, ngăn bằng dấu phẩy, rồi bấm **Lưu lại**. Nút **Gửi thử** gửi tin thử tới TẤT CẢ ID và báo rõ ID nào lỗi (thường do người đó chưa bấm Start).
 - Mỗi người có **mạch hội thoại riêng**. Ngữ cảnh của từng Chat ID tách hẳn, không lẫn sang người khác, và hai người nhắn cùng lúc không phải đợi nhau. `/reset` và `/stop` chỉ tác động phiên của chính người gõ. Dù vậy, mọi người vẫn **chung một vault và cùng quyền**: ai cũng đọc, ghi được dữ liệu, số liệu, brain của bạn. Chỉ thêm ID của người bạn tin. Muốn tách hẳn cả dữ liệu thì dựng Naota và bot riêng cho từng người.
@@ -242,7 +242,7 @@ Hội thoại được gắn với **brain đang chọn cho phiên Telegram củ
 
 ### Vì sao cuộc trò chuyện Telegram bị chia khúc
 
-Trên dashboard bạn tự bấm "＋ Mở hội thoại mới", nên một cuộc không dài mãi. Trên Telegram thì hầu như không ai gõ `/reset`, nên để nguyên thì mỗi Chat ID sẽ dính vào một cuộc dài vô tận, mở ra đọc rất nặng. Vì vậy Naota tự **sang cuộc mới** khi:
+Trên dashboard bạn tự bấm "＋ Hội thoại mới", nên một cuộc không dài mãi. Trên Telegram thì hầu như không ai gõ `/reset`, nên để nguyên thì mỗi Chat ID sẽ dính vào một cuộc dài vô tận, mở ra đọc rất nặng. Vì vậy Naota tự **sang cuộc mới** khi:
 
 - bạn không nhắn gì quá **12 tiếng**, hoặc
 - cuộc hiện tại đã đủ dài (khoảng **100 lượt** hỏi đáp), hoặc
@@ -256,17 +256,17 @@ Các khúc Telegram cũ hơn **30 ngày** được tự cất vào kho lưu đ�
 
 Có hai cách:
 
-1. Trên dashboard: vào **Kênh của tôi** (nhóm **Các kết nối**), đọc dòng trạng thái dưới thẻ Telegram (đã tả ở Bước 2). Đây là cách nhanh và dễ đọc nhất.
+1. Trên dashboard: vào **Kênh của tôi** (nhóm **Kết nối**), đọc dòng trạng thái dưới thẻ Telegram (đã tả ở Bước 2). Đây là cách nhanh và dễ đọc nhất.
 2. Trong Telegram: gõ `/status`. Bot trả về provider, model, brain đang dùng, phiên của bạn, và cho biết đang bận hay đang rảnh.
 
-Nhóm **Tình trạng máy** ở đầu trang **Tuỳ chỉnh** cũng hiện nhanh Telegram "Đang chạy" hay "Đang nghỉ", kèm nút sang thẳng trang **Kênh của tôi**. Cấu hình chi tiết vẫn ở **Kênh của tôi**.
+Nhóm **Hệ thống** ở đầu trang **Cài đặt** cũng hiện nhanh Telegram "Đang bật" hay "Đang tắt", kèm nút sang thẳng trang **Kênh của tôi**. Cấu hình chi tiết vẫn ở **Kênh của tôi**.
 
 ## Tra nhanh các nút và ô
 
 - **Công tắc Mở kênh** (đầu tab Telegram, trang Kênh của tôi): bật tắt bot NGAY, không cần bấm Lưu. Tắt thì token vẫn được giữ.
-- **Token của bot** (thẻ Telegram): token do BotFather cấp. Đã đặt rồi thì để trống nếu không muốn đổi.
-- **Các chat ID được dùng** (thẻ Telegram): danh sách cho phép, nhiều ID ngăn bằng dấu phẩy.
-- **Lưu rồi bật kênh** / **Lưu lại** (thẻ Telegram): lưu cấu hình rồi khởi động lại bot ngay.
+- **Bot token** (thẻ Telegram): token do BotFather cấp. Đã đặt rồi thì để trống nếu không muốn đổi.
+- **Chat ID được phép** (thẻ Telegram): danh sách cho phép, nhiều ID ngăn bằng dấu phẩy.
+- **Lưu và bật kênh** / **Lưu lại** (thẻ Telegram): lưu cấu hình rồi khởi động lại bot ngay.
 - **Gửi thử** (thẻ Telegram): gửi một tin thử tới mọi ID trong danh sách. KHÔNG chứng minh bot đang nhận tin.
 
 ## Mẹo
@@ -284,7 +284,7 @@ Nhóm **Tình trạng máy** ở đầu trang **Tuỳ chỉnh** cũng hiện nha
 
 **Dòng trạng thái báo 🔴 409.** Cùng một bot token đang chạy ở chỗ khác: một bản Naota khác, một máy khác, hay còn webhook cũ. Mỗi token chỉ được chạy ở đúng một nơi. Bot Naota tự xoá webhook khi khởi động. Nếu vẫn 409 thì tắt bản Naota kia, hoặc tạo token mới bằng BotFather. Xử lý xong thì bấm lại **Lưu lại**.
 
-**Bấm Gửi thử thì báo thiếu token hay Chat ID.** Bạn chưa lưu đủ. Điền cả token lẫn Chat ID, bấm **Lưu rồi bật kênh**, rồi mới Gửi thử.
+**Bấm Gửi thử thì báo thiếu token hay Chat ID.** Bạn chưa lưu đủ. Điền cả token lẫn Chat ID, bấm **Lưu và bật kênh**, rồi mới Gửi thử.
 
 **Gửi thử được nhưng nhắn bot thì không thấy trả lời.** Test và nhận tin là hai việc khác nhau. Xem dòng trạng thái có phải 🟢 **Đang đón tin** không. Đang ⚪ hay 🔴 thì xử lý theo dòng đó (bật lại, hoặc sửa lỗi 409).
 
@@ -296,7 +296,7 @@ Nhóm **Tình trạng máy** ở đầu trang **Tuỳ chỉnh** cũng hiện nha
 
 **Gửi file mà Naota nói không đọc được.** Xem hai điều: file có quá 20MB không (giới hạn tải về của Telegram bot API), và có phải video hay video note không (Naota chưa xem được hai loại này, hãy gửi dạng file tài liệu hoặc gõ chữ).
 
-**Gửi tin thoại mà Naota nói cần một bộ nghe.** Máy chưa có bộ nào chuyển giọng nói thành chữ. Nối gói ChatGPT ở trang **Models**, hoặc dán key Groq (console.groq.com, có gói miễn phí), OpenAI hay Gemini, hoặc cài **Bộ nghe offline** ở trang **Công cụ**. Không cần tắt bật lại bot.
+**Gửi tin thoại mà Naota nói cần một bộ nghe.** Máy chưa có bộ nào chuyển giọng nói thành chữ. Nối gói ChatGPT ở trang **Chọn Models**, hoặc dán key Groq (console.groq.com, có gói miễn phí), OpenAI hay Gemini, hoặc cài **Bộ nghe offline** ở trang **Plugin**, mục **Phần mềm trên máy**. Không cần tắt bật lại bot.
 
 **Naota nghe sai chữ.** Nói gần micro hơn, chậm hơn, tránh chỗ ồn. Câu quá ngắn (một hai từ) cũng dễ nghe nhầm, nói trọn một câu sẽ chuẩn hơn nhiều. Với việc tác động ra ngoài, Naota đọc lại câu nghe được rồi mới làm, nên bạn còn cơ hội sửa trước.
 
@@ -308,7 +308,7 @@ Nhóm **Tình trạng máy** ở đầu trang **Tuỳ chỉnh** cũng hiện nha
 
 ## Mức tiết kiệm token cũng áp cho Telegram
 
-Mức bạn chọn ở trang Cài đặt (**Tối ưu** hay **Siêu tiết kiệm**) có hiệu lực cả trên kênh Telegram, không riêng chat trên dashboard.
+Mức bạn chọn ở tab **Mức dùng** của trang Cài đặt (**Tối ưu** hay **Siêu tiết kiệm**) có hiệu lực cả trên kênh Telegram, không riêng chat trên dashboard.
 
 Trước đây hai mức này chỉ được nối vào dashboard. Bật xong mà mỗi lượt Telegram vẫn gửi nguyên `CLAUDE.md` + `MEMORY.md`. Không có lỗi nào hiện ra, chỉ là hoá đơn token không giảm ở đúng kênh nhiều người dùng nhất.
 

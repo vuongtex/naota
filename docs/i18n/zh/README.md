@@ -263,22 +263,22 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 第一次打开 NAOTA 时，一个简短的设置向导会用你浏览器的语言带你走完四步：
 
 1. **管理员账号。** 在公开的服务器上必须设置，防止陌生人进来。
-2. **选一个大脑。** 用订阅登录一次，或者粘贴一个 API key。Claude Code 卡片上有一个 **Powered by**（运行方式）开关：用已登录的订阅，或用 Anthropic API key。
+2. **选一个大脑。** 用订阅登录一次，或者粘贴一个 API key。Claude Code 卡片上有一个 **Runs on**（运行方式）开关：用已登录的订阅，或用 Anthropic API key。
 3. **选一个模型。** 以后换服务商，所有功能都保留。
 4. **添加连接**（可选）。打开 **Connections**（连接），选一个服务，然后粘贴 key 或扫二维码。从此 NAOTA 就用它的真实数字汇报。
 
 ## 熟悉界面
 
-页面在屏幕左侧分成 **6 组**。不常用的页面（Command line、Plugins、Integrations、Saved logins、Shared links）放在底部账号菜单的 **Advanced**（高级）里。每个页面在 [docs/en/](../../en/README.md) 都有一份指南。
+页面在屏幕左侧分成 **6 组**。不常用的页面（Terminal、Plugins、Integrations、Saved logins、Share links）放在列表最下方的 **Advanced**（高级）里。每个页面在 [docs/en/](../../en/README.md) 都有一份指南。
 
 | 分组 | 包含的页面 | 延伸阅读 |
 |---|---|---|
-| **Your brain**（你的大脑） | Brain map、Chat、Documents、Memory | [聊天和语音](../../en/02-chat-and-voice.md) · [知识图谱](../../en/03-knowledge-graph.md) · [会话](../../en/04-sessions.md) · [文件](../../en/05-file-manager.md) · [自我学习](../../en/22-self-learning.md) |
-| **Your team**（你的团队） | Assistants、Team chats、Chatbots、Know-how、Web browser | [Agent 和 workflow](../../en/07-agents-and-workflows.md) · [聊天机器人](../../en/25-chatbots.md) · [客户对话](../../en/28-customer-conversations.md) · [技能](../../en/06-skills.md) · [浏览器](../../en/38-browser.md) |
-| **Jobs**（工作） | Tasks、Office | [任务](../../en/21-kanban-work.md) · [定期任务和提醒](../../en/08-recurring-jobs.md) |
-| **Connections**（连接） | Connections、Naota Store、My channels | [连接和业务数据](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced**（高级） | Command line、Plugins、Integrations、Saved logins、Shared links | [终端](../../en/27-code-terminal.md) · [插件](../../en/20-plugins.md) · [登录库](../../en/33-login-vault.md) |
-| **Setup**（配置） | Models、Preferences、My account | [模型和引擎](../../en/10-models-and-engines.md) · [入门](../../en/01-getting-started.md) · [安全与账号](../../en/14-security-and-accounts.md) · [用量和费用](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| 列表最上方（没有组名） | Brain map、Chat、Tasks、Office | [聊天和语音](../../en/02-chat-and-voice.md) · [知识图谱](../../en/03-knowledge-graph.md) · [会话](../../en/04-sessions.md) · [任务](../../en/21-kanban-work.md) · [定期任务和提醒](../../en/08-recurring-jobs.md) |
+| **Capabilities**（能力） | Assistants、Teams、Chatbot、Skills、Browser | [Agent 和 workflow](../../en/07-agents-and-workflows.md) · [聊天机器人](../../en/25-chatbots.md) · [客户对话](../../en/28-customer-conversations.md) · [技能](../../en/06-skills.md) · [浏览器](../../en/38-browser.md) |
+| **Knowledge**（知识） | Memory、Files | [自我学习](../../en/22-self-learning.md) · [文件](../../en/05-file-manager.md) |
+| **Connections**（连接） | Connections、My channels、Naota Store | [连接和业务数据](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System**（系统） | Models、Settings、Account | [模型和引擎](../../en/10-models-and-engines.md) · [入门](../../en/01-getting-started.md) · [安全与账号](../../en/14-security-and-accounts.md) · [用量和费用](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced**（高级） | Terminal、Plugins、Integrations、Saved logins、Share links | [终端](../../en/27-code-terminal.md) · [插件](../../en/20-plugins.md) · [登录库](../../en/33-login-vault.md) |
 
 也值得一看：[Second Brain：记忆、Wiki 和 INGEST](../../en/13-second-brain.md) · [GitHub 备份](../../en/18-github-backup.md) · [笔记里的任务和 Dataview](../../en/19-tasks-and-dataview.md) · [品牌和自己的域名](../../en/15-branding-and-domains.md) · [故障排查](../../en/17-troubleshooting.md)
 
@@ -319,7 +319,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ## 更新
 
-在应用里，点左侧底部的版本号打开 **Releases**（版本发布），然后点 **Update right away**（立即更新）。你会看到进度条，新版本有问题时还能回退。在 VPS 上：`cd naota && ./update.sh` 会拉取新镜像并重启，卷里的数据都会保留。
+在应用里，点左侧底部的 **Updates** 按钮打开 **Changelog**（更新日志），然后点 **Update now**（立即更新）。你会看到进度条，新版本有问题时还能回退。在 VPS 上：`cd naota && ./update.sh` 会拉取新镜像并重启，卷里的数据都会保留。
 
 ## 出问题时
 
@@ -352,7 +352,7 @@ naota/
 
 | 部分 | 语言 |
 |---|---|
-| **NAOTA 的回复** | 任何语言。你用什么语言写，它就用什么语言回答，也可以在 Preferences 里固定一种 |
+| **NAOTA 的回复** | 任何语言。你用什么语言写，它就用什么语言回答，也可以在 Settings 里固定一种 |
 | **界面和服务器消息** | 🇬🇧 English · 🇻🇳 Tiếng Việt，按设备选择，直到你自己选定 |
 | **连接列表、插件、新大脑的初始文件** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **本页和快速入门** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

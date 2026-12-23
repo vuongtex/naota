@@ -4,7 +4,7 @@
 
 The knowledge graph draws the notes of a brain as a living web. A glowing dot stands for one Markdown file. A line between two dots is a `[[...]]` wikilink from one note to the other.
 
-Drawing happens on a plain 2D canvas: no WebGL, and nothing is fetched from the internet. Notes without any link still appear. You can replay how the brain grew, and you can turn the whole graph off in Preferences.
+Drawing happens on a plain 2D canvas: no WebGL, and nothing is fetched from the internet. Notes without any link still appear. You can replay how the brain grew, and you can turn the whole graph off in Settings.
 
 Where the notes come from is covered in [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
 
@@ -28,7 +28,7 @@ If the screen is narrower than 860px, Naota switches to its light layout and goe
 
 ## Switching the graph off and on
 
-1. Go to **Setup → Preferences**.
+1. Go to **System → Settings**.
 2. Open the **Look & brain** section.
 3. Look for the **Brain map** card.
 4. Press **Hide the map** or **Show the map**.
@@ -39,15 +39,15 @@ With the graph off, Naota skips building it and opens on **Chat**. The setting i
 
 Next to the NAOTA wordmark in the top bar is the brain picker. Changing the brain refreshes everything at once: graph, memory, the agent, skill and workflow counts, the file tree and the conversation panel.
 
-The picker has three small buttons beside it:
+Click it to open the **Pick a brain** panel, which has:
 
 | Button | Purpose |
 |---|---|
-| ➕ | Make a new brain inside the `brains` folder. |
-| 🗑 | Remove the selected brain once you type its name to confirm. **Brain Default** can never be removed. |
-| 📁 | Use any folder of notes on this machine as a source. |
+| **New brain** | Make a new brain inside the `brains` folder. |
+| **Remove** (on each brain's row) | Remove that brain once you type its folder name to confirm. The default brain can never be removed. |
+| **Open an outside folder** | Use any folder of notes on this machine as a source. |
 
-Folders you add this way stay in the list for next time. Pressing 🗑 on one of them only takes it off the menu; the files on disk are left alone.
+Folders you add this way stay in the list for next time. Pressing **Take it off the list** on one of them only takes it off the menu; the files on disk are left alone.
 
 ## Moving around
 
@@ -67,7 +67,7 @@ When the motion settles, Naota zooms so the whole web fits on screen.
 3. Read it, change it or download it.
 4. Close with ✕ or the Esc key, and the graph comes back to life.
 
-A `.md` file can be shown in **Change** mode or **Raw text** mode. The toolbar holds:
+A `.md` file can be shown in **Edit** mode or **Source** mode. The toolbar holds:
 
 | Button | Purpose |
 |---|---|
@@ -105,18 +105,18 @@ Colours come from a high-contrast palette and are handed out one by one to the f
 
 The "% of Vault" part of each category label uses that same colour. Light and dark themes have their own palettes, and each folder keeps its place in the colour order when you switch.
 
-## The counter in the top bar
+## The counter at the top left of the graph
 
 You will see something like:
 
 ```text
-42 notes · 87 connections
+42 nodes · 87 links
 ```
 
-- **notes**: the number of notes on screen, unlinked ones included.
-- **connections**: how many working wikilinks join those notes.
+- **nodes**: the number of notes on screen, unlinked ones included.
+- **links**: how many working wikilinks join those notes.
 
-Instead of the counts you may see **One moment...**, **Something broke: ...**, or a notice that the graph library failed to load.
+Instead of the counts you may see **Loading...**, **Error: ...**, or a notice that the graph library failed to load.
 
 ## Live updates
 
@@ -145,8 +145,8 @@ If that live connection breaks, Naota connects again by itself. A scan every so 
 
 - **Few dots, or none**: make sure the right brain is selected and that its source really holds `.md` files.
 - **The graph library fails to load**: refresh the page. The library comes from the Naota server itself, so this nearly always means the page loaded only partly or the server is not handing out its static files.
-- **The counter says "Something broke:"**: a folder you added may have been moved, or Naota can no longer read it.
-- **Nothing moves**: you may be on another page, have the editor open, be on a narrow screen, or have turned the graph off in Preferences.
+- **The counter says "Error:"**: a folder you added may have been moved, or Naota can no longer read it.
+- **Nothing moves**: you may be on another page, have the editor open, be on a narrow screen, or have turned the graph off in Settings.
 - **Naota always opens on Chat**: either the screen is narrow or the graph is switched off.
 - **A new note has no dot yet**: give the live connection a moment to come back, or switch to another brain and back to reload.
 
