@@ -132,16 +132,28 @@ def _read(schedule: str):
     return None if _is_cron(text) else schedule_words.read(text)
 
 
+# Câu nào không phải dạng chuẩn thì model gửi lại, dễ và chắc hơn máy đoán.
+_SCHEDULE_FORMS = (
+    "Gửi lại bằng cron 5 trường hoặc số + đơn vị. Ví dụ: '0 7 * * *' = 7h sáng mỗi ngày; '0 8 * * 1-6' "
+    "= 8h, trừ chủ nhật; '30 21 * * 1,4' = 21h30 thứ hai và thứ năm; '0 8 1 * *' = 8h ngày 1 hàng "
+    "tháng; '*/30 8-16 * * *' = mỗi 30 phút từ 8h đến 16h30; '120m' = cứ 2 tiếng; một lần thì "
+    "'20:00' hoặc '2026-07-20 09:00'. Nhiều giờ khác nhau theo ngày thì gọi nhiều lần, mỗi lịch một "
+    "lần. TỰ đổi theo đúng ý user, chỉ hỏi khi câu thiếu thông tin."
+)
+
+
 def _schedule_problem(schedule: str) -> str:
-    """Câu trả lỗi khi lịch chưa chắc, trống khi đọc được. Đoán giờ thì việc chạy sai cả tháng mới lộ."""
+    """Câu trả lỗi khi lịch không phải dạng chuẩn, trống khi đọc được. Đoán giờ thì việc chạy sai cả
+    tháng mới lộ."""
     reading = _read(schedule)
-    if reading is None or reading.kind != schedule_words.UNCLEAR:
+    if reading is None or reading.kind in (schedule_words.CRON, schedule_words.EVERY):
         return ""
-    return (
-        f"ERROR: chưa chắc lịch '{schedule}' ({reading.why}?). HỎI LẠI user rồi gọi lại với cron 5 "
-        "trường ('0 7 * * 1' = 7h sáng thứ hai) hoặc số + đơn vị ('120m'). KHÔNG tự đoán giờ. Chưa "
-        "tạo hay sửa gì."
-    )
+    if reading.kind == schedule_words.ASK:
+        return (
+            f"ERROR: lịch '{schedule}' còn thiếu, chưa tạo hay sửa gì. HỎI user: {reading.why}? Rồi gọi "
+            "lại với cron 5 trường, vd '0 19 * * *' = 7h tối mỗi ngày. KHÔNG tự đoán giờ."
+        )
+    return f"ERROR: không đọc chắc được lịch '{schedule}', chưa tạo hay sửa gì. {_SCHEDULE_FORMS}"
 
 
 def _route_kind(schedule: str, notify_only: bool = False) -> str:
@@ -320,6 +332,7 @@ def _create_loop_file(
         )
     mode = _muc_hop_le(mode)
     every = _interval_min(schedule)
+    no_start = every is not None and _read(schedule).start_dropped
     if every is None:
         return (
             f"ERROR: không rõ chu kỳ '{schedule}' - nói rõ số + đơn vị (vd '120m', '2 tiếng', "
@@ -354,7 +367,7 @@ def _create_loop_file(
         f"Đã tạo việc lặp '{title}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
         f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào tab "
         "Việc trong dashboard bấm Bật thì nó mới chạy."
-    ) + note
+    ) + (" Nói rõ: giờ bắt đầu không giữ được, việc đếm từ lúc bật." if no_start else "") + note
 
 
 def _loop_summary(fp: Path) -> dict | None:

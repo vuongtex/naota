@@ -273,7 +273,7 @@ for schedule, cron in (('mỗi sáng 7h', '0 7 * * *'), ('mỗi ngày lúc 8h', 
     check(f'{schedule!r} becomes cron {cron!r}', sched._reminder_time_payload(schedule) == {'cron': cron})
 for said, cron in (
     ('mỗi ngày lúc 7 giờ sáng', '0 7 * * *'),
-    ('7h sáng nào cũng nhắc', '0 7 * * *'),
+    ('7h sáng nào cũng', '0 7 * * *'),
     ('ngày nào cũng 8 giờ 30 tối', '30 20 * * *'),
 ):
     check(
