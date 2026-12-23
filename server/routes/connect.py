@@ -229,7 +229,7 @@ def _local_browser_blocker(request: Request):
             'mà bạn đang mở Naota qua domain public - đăng nhập Google sẽ đứt giữa chừng với lỗi '
             'không kết nối được. Trên VPS hãy dùng thẻ Lịch và Gmail riêng (hai thẻ đó đăng nhập '
             'ngay trong dashboard). Nếu máy chạy Naota có màn hình và bạn sẽ bấm đồng ý trên đó, '
-            'bấm Kết nối lần nữa.',
+            'bấm "Tôi biết rồi, cứ kết nối".',
             'This connection runs OAuth on the SAME MACHINE Naota is installed on (Google '
             'redirects back to localhost:8000), but you are opening Naota through a public domain, '
             'so the Google sign-in will break halfway with a connection error. On a VPS, use the '
@@ -244,7 +244,7 @@ def _local_browser_blocker(request: Request):
         'Naota đang chạy trong Docker. Sau khi bấm đồng ý, Google chuyển trình duyệt về '
         'localhost:8000 trên máy bạn, nên container phải mở cổng 8000 (chỉ cho chính máy này). '
         'Làm một lần trong thư mục Naota: docker compose -f docker-compose.yml -f '
-        'docker-compose.google.yml up -d. Đã làm rồi thì bấm Kết nối lần nữa.',
+        'docker-compose.google.yml up -d. Đã làm rồi thì bấm "Tôi biết rồi, cứ kết nối".',
         'Naota is running in Docker. After you click Allow, Google sends the browser back to '
         'localhost:8000 on your computer, so the container must publish port 8000 (to this '
         'computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml '
@@ -720,13 +720,13 @@ def _signed_in_text(name: str, check: dict, level: str) -> str:
     if check.get('ok'):
         tools = check.get('tools', 0)
         vi = (f"Đã đăng nhập xong '{name}': kết nối đang bật, thấy {tools} tool, "
-              f'mức quyền {level}. Xem ở trang Kết nối.')
+              f'mức quyền {level}. Xem ở trang Kết nối dữ liệu.')
         en = (f"Signed in to '{name}': the connection is on with {tools} tools, "
               f'permission level {level}. See the Connections page.')
     else:
         problem = check.get('error')
         vi = (f"Đã đăng nhập '{name}' nhưng thử kết nối vẫn lỗi: "
-              f"{problem or 'không rõ lý do'}. Xem ở trang Kết nối.")
+              f"{problem or 'không rõ lý do'}. Xem ở trang Kết nối dữ liệu.")
         en = (f"Signed in to '{name}' but the connection test still fails: "
               f"{problem or 'unknown reason'}. See the Connections page.")
     return localefmt.chu(vi, en)
@@ -794,9 +794,9 @@ async def _finish_oauth(state, code, error='', error_description=''):
 
 _OAUTH_CONNECTED = (
     '<h2>✓ Đã kết nối thành công</h2><p>Đóng tab này và quay lại Naota, '
-    'bấm Làm mới ở trang Kết nối.</p>',
-    '<h2>✓ Connected successfully</h2><p>Close this tab, go back to Naota and click '
-    'Refresh on the Connections page.</p>',
+    'mở lại trang Kết nối dữ liệu.</p>',
+    '<h2>✓ Connected successfully</h2><p>Close this tab, go back to Naota and open '
+    'the Connections page again.</p>',
 )
 _OAUTH_RESULT_PAGE = (
     "<html><body style='font-family:sans-serif;background:#111;color:#eee;"
@@ -840,9 +840,9 @@ async def connect_oauth_paste(request: Request):
     if not oauth_mcp.awaits_paste(state):
         return {'ok': False, 'error': localefmt.chu(
             'Lượt đăng nhập này không còn chờ (hết hạn sau 10 phút, đã xong, hoặc là của lần '
-            'bấm khác). Bấm Đăng nhập lại để bắt đầu lượt mới.',
+            'bấm khác). Bấm Đăng nhập để bắt đầu lượt mới.',
             'This sign-in is no longer waiting (it expires after 10 minutes, already finished, '
-            'or belongs to another try). Press Sign in again to start a new one.')}
+            'or belongs to another try). Press Log in to start a new one.')}
     outcome = await _finish_oauth(state, code, error, desc)
     return {'ok': bool(outcome.get('ok')), 'conn_id': outcome.get('conn_id') or '',
             'retry_url': outcome.get('retry_url') or '', 'error': str(outcome.get('error') or '')}

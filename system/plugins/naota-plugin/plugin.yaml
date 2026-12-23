@@ -10,7 +10,7 @@ tools:
 description: >-
   Cho Naota viết mới, đọc và sửa plugin của người dùng ngay tại chỗ khi được nhờ trong chat, khỏi
   phải tải zip xuống rồi tải lên lại. Plugin vừa tạo hoặc vừa đổi mã luôn ở trạng thái TẮT: chủ
-  đọc mã xong mới tự bật ở trang Plugins. Tool này chỉ có trong phiên của chủ.
+  đọc mã xong mới tự bật ở trang Plugin. Tool này chỉ có trong phiên của chủ.
 description_en: >-
   Lets Naota write, read and change your own plugins in place when you ask in chat, so nothing has
   to be downloaded as a zip and uploaded again. A freshly made plugin, or one whose code just

@@ -24,7 +24,7 @@ _NO_ADDRESS = (
 _REFUSED = {
     401: (
         "Máy chủ từ chối: token thiếu hoặc đã bị thu hồi.\n"
-        "Tạo token mới ở dashboard (Tích hợp > Token API) rồi chạy lại `naota login`."
+        "Tạo token mới ở dashboard (Tích hợp, tab Token API) rồi chạy lại `naota login`."
     ),
     403: "Máy chủ từ chối: token này không có quyền cho lệnh đó.",
     429: (

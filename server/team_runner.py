@@ -5121,8 +5121,8 @@ class TeamRunner:
             count = len(pending)
             reason = localefmt.chu(
                 f'Chưa xong: còn {count} bước chưa chạy, nên việc chưa được đánh dấu hoàn thành. '
-                'Bấm chạy tiếp để làm nốt.',
-                f'Not finished: {count} step(s) have not run, so the job is not marked done. Resume it to finish.',
+                'Bấm Làm lại để làm nốt.',
+                f'Not finished: {count} step(s) have not run, so the job is not marked done. Press Retry to finish.',
             )
             return self._block(task_id, 'failed', reason)
         contract = self._ensure_quality_contract(task_id)
@@ -7689,7 +7689,7 @@ class TeamRunner:
                 what = str(first.get('target') or first.get('tool') or '').strip()[:160]
                 return localefmt.chu(
                     'Máy chủ khởi động lại đúng lúc bước này đang làm một việc ra ngoài, '
-                    f'chưa rõ đã xong chưa: {what}. Kiểm tra rồi bấm Làm tiếp',
+                    f'chưa rõ đã xong chưa: {what}. Kiểm tra rồi bấm Làm nốt',
                     'The server restarted while this step was doing something outside, '
                     f'and it is unclear whether it went through: {what}. Check it, then press Continue',
                 )

@@ -169,7 +169,7 @@ async def call(name, given, spec):
     api_key = creds.get('api_key', '')
     page = str(creds.get('page_id', '')).strip()
     if not (api_key and page):
-        return 'ERROR: kết nối Botcake thiếu page_id/API key - sửa lại ở trang Kết nối'
+        return 'ERROR: kết nối Botcake thiếu page_id/API key - sửa lại ở trang Kết nối dữ liệu'
     endpoint = _ENDPOINTS.get(name)
     if endpoint is None:
         return f"ERROR: tool '{name}' không tồn tại trong cầu nối Botcake"

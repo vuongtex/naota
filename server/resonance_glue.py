@@ -367,7 +367,7 @@ def _auto_background_notice(provider: str, picks: dict, before) -> str:
     return localefmt.chu(
         'Model việc nền đang ở chế độ Tự động ({nha}). Việc Naota tự làm (tự học, gợi ý câu '
         'tiếp) chạy bằng {nhe}; việc bạn giao chạy nền (nhắc hẹn, loop, Kanban) chạy bằng '
-        '{giua}. Mục đích là đỡ tốn hạn mức. Muốn dùng model khác thì đổi ở trang Models, khối '
+        '{giua}. Mục đích là đỡ tốn hạn mức. Muốn dùng model khác thì đổi ở trang Chọn Models, khối '
         'Model việc nền.',
         'The background model is on Automatic ({nha}). Naota\'s own work (self-learning, '
         'next-message suggestions) runs on {nhe}; the jobs you hand over (reminders, loops, '
@@ -540,7 +540,7 @@ async def _reply_policy_review_ask(prompt):
                               spec=aux_engine.main_spec(), codex_profile=_write_codex_profile)
     engine = aux_engine.strip_tools(swapped, sandbox)
     if not engine.is_available():
-        raise RuntimeError('bộ não chính chưa sẵn sàng (kiểm tra trang Models)')
+        raise RuntimeError('bộ não chính chưa sẵn sàng (kiểm tra trang Chọn Models)')
     return await _collect_final(engine, prompt, 'lỗi engine')
 
 
@@ -670,7 +670,7 @@ async def _reply_policy_ask(prompt: str, purpose: str = '') -> str:
     # holds outsiders' text.
     engine = aux_engine.strip_tools(_aux_swap(sandbox, mode='suggest', tag='reply-policy'), sandbox)
     if not engine.is_available():
-        raise RuntimeError('engine việc nền chưa sẵn sàng (kiểm tra trang Models)')
+        raise RuntimeError('engine việc nền chưa sẵn sàng (kiểm tra trang Chọn Models)')
     return await _collect_final(engine, prompt, 'lỗi engine')
 
 

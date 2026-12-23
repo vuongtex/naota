@@ -138,7 +138,7 @@ def check() -> str | None:
         None
         if ready
         else (
-            "Chưa đấu tài khoản Zalo nào. Vào trang Kết nối, chọn 'Zalo Agent MCP', "
+            "Chưa đấu tài khoản Zalo nào. Vào trang Kết nối dữ liệu, chọn 'Zalo Agent MCP', "
             'quét QR bằng app Zalo rồi gọi lại tool này.'
         )
     )
@@ -469,7 +469,7 @@ OUTBOX_PARTS = ('.zalo-agent-cli', 'outbox')
 _PICTURE_SUFFIXES = frozenset({'.jpg', '.jpeg', '.png', '.webp', '.gif'})
 _OLD_MCP = (
     'kết nối Zalo đang chạy bản naota-zalo cũ chưa có tool gửi file. Cập nhật Naota '
-    'rồi tắt-bật lại kết nối Zalo ở trang Kết nối (không phải quét QR lại).'
+    'rồi tắt-bật lại kết nối Zalo ở trang Kết nối dữ liệu (không phải quét QR lại).'
 )
 
 

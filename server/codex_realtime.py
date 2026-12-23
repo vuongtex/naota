@@ -391,7 +391,7 @@ def _missing_cli_error() -> AppServerError:
         )
     return AppServerError(
         _say(
-            'Chưa cài Codex CLI nên chưa dùng được ChatGPT Live. Cài Codex rồi nối ChatGPT ở trang Models.',
+            'Chưa cài Codex CLI nên chưa dùng được ChatGPT Live. Cài Codex rồi nối ChatGPT ở trang Chọn Models.',
             'Codex CLI is not installed, so ChatGPT Live is unavailable. Install Codex, then connect ChatGPT on the Models page.',
         )
     )

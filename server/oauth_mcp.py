@@ -790,9 +790,9 @@ def _declared_plan(conn_id, auth, redirect_uri):
     if not client_id:
         return None, _error(
             'Chưa có Client ID. Dán Client ID + Client Secret bạn tạo '
-            'ở nhà cung cấp (Google Cloud / Slack app) rồi bấm Kết nối lại.',
+            'ở nhà cung cấp (Google Cloud / Slack app) rồi nối lại.',
             'No Client ID yet. Paste the Client ID + Client Secret you created '
-            'at the provider (Google Cloud / Slack app), then press Connect again.',
+            'at the provider (Google Cloud / Slack app), then connect again.',
         )
     # `auth.resource` (RFC 8707): some providers with a pre-registered client still bind the token to a
     # fixed resource that is NOT the transport URL (Asana V2: server /v2/mcp, resource /v2). It cannot be
@@ -1118,9 +1118,9 @@ async def _exchange_with_meta(pending, code):
     if not long_lived:
         return None, _error(
             f'Facebook không cấp mã dài hạn ({why}). Mã ngắn hạn chỉ dùng được 1-2 giờ nên Naota không '
-            f'lưu nó. Kiểm tra App secret khớp đúng app, rồi bấm Kết nối lại.',
+            f'lưu nó. Kiểm tra App secret khớp đúng app, rồi nối lại.',
             f'Facebook did not issue a long-lived token ({why}). A short-lived one lasts only 1-2 hours, so '
-            f'Naota does not keep it. Check the App secret belongs to this app, then press Connect again.',
+            f'Naota does not keep it. Check the App secret belongs to this app, then connect again.',
         )
     return long_lived, None
 
@@ -1168,10 +1168,10 @@ async def handle_callback(state, code, error='', error_description=''):
                 return retried
         detail = f'{error}: {error_description}' if error_description else error
         refused = _error(
-            'Nhà cung cấp từ chối đăng nhập (' + detail[:300] + '). Bấm Kết nối lại để thử từ đầu.',
+            'Nhà cung cấp từ chối đăng nhập (' + detail[:300] + '). Nối lại để thử từ đầu.',
             'The provider refused the sign-in ('
             + detail[:300]
-            + '). Press Connect again to start over.',
+            + '). Connect again to start over.',
         )
         return {'ok': False, 'conn_id': conn_id, 'error': refused['error']}
     meta_app = pending.get('provider') == 'meta'

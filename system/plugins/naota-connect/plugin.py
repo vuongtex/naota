@@ -143,20 +143,20 @@ def _catalog_hits(keyword: str) -> list:
 
 
 def _card_text(card: dict) -> str:
-    place = f"card '{card.get('group') or card.get('name')}' trong Kho kết nối"
+    place = f"card '{card.get('group') or card.get('name')}' trong Chợ kết nối"
     if card.get("category"):
         place += f", nhóm {card.get('category')}"
     if card.get("auth_type") == "oauth":
-        need = "  Cần ĐĂNG NHẬP (OAuth) nên phải bấm ở trang Kết nối, Naota không đăng nhập hộ được."
+        need = "  Cần ĐĂNG NHẬP (OAuth) nên phải bấm ở trang Kết nối dữ liệu, Naota không đăng nhập hộ được."
     else:
         labels = [f.get("label") or f.get("key") for f in (card.get("fields") or [])]
-        need = "  Cần điền: " + (", ".join(labels) or "không rõ, xem tại trang Kết nối") + "."
+        need = "  Cần điền: " + (", ".join(labels) or "không rõ, xem tại trang Kết nối dữ liệu") + "."
     return f"- {card.get('name')} ({place})\n{need}"
 
 
 def _where(cid) -> str:
     return (
-        f"Xem và chỉnh ở trang Kết nối, khu 'Đã kết nối' (mã {cid}): đổi tên, nâng mức quyền, "
+        f"Xem và chỉnh ở trang Kết nối dữ liệu, khu 'Đã nối' (mã {cid}): đổi tên, nâng mức quyền, "
         "bật/tắt, xoá."
     )
 
@@ -170,14 +170,14 @@ def _find(request: dict) -> str:
     out = []
     if not cards:
         out.append(
-            f"Kho kết nối không có dịch vụ nào khớp '{query}'. Nếu người dùng đưa được địa chỉ "
+            f"Chợ kết nối không có dịch vụ nào khớp '{query}'. Nếu người dùng đưa được địa chỉ "
             "MCP (URL) hoặc lệnh chạy thì gọi lại tool này với op=add để tự khai."
         )
     else:
-        out.append(f"Kho kết nối có sẵn {len(cards)} dịch vụ khớp '{query}':")
+        out.append(f"Chợ kết nối có sẵn {len(cards)} dịch vụ khớp '{query}':")
         out += [_card_text(card) for card in cards[:_FIND_MAX]]
         if len(cards) > _FIND_MAX:
-            out.append(f"…(+{len(cards) - _FIND_MAX} dịch vụ nữa, xem đủ ở trang Kết nối)")
+            out.append(f"…(+{len(cards) - _FIND_MAX} dịch vụ nữa, xem đủ ở trang Kết nối dữ liệu)")
         out.append(
             "Dịch vụ trong kho thì đấu bằng card của nó chứ ĐỪNG thêm kiểu tự khai URL - "
             "card mới có sẵn mẫu đăng nhập và phân loại tool đọc/ghi."
@@ -228,10 +228,10 @@ async def _sign_in_reply(cid, label, url, perm, error, ctx, has_key=False) -> st
         kind = (await mcp_probe.probe_mcp(url)).get("kind")
         if kind == "key":
             return (
-                f"Đã thêm '{label}' vào trang Kết nối, ĐỂ TẮT: máy chủ đòi API key và không có "
+                f"Đã thêm '{label}' vào trang Kết nối dữ liệu, ĐỂ TẮT: máy chủ đòi API key và không có "
                 "đăng nhập OAuth. Hỏi người dùng key (lấy ở trang quản trị của nhà cung cấp), rồi "
                 "gọi lại op=add với headers 'Authorization: Bearer <key>' (bỏ bản đang tắt này ở "
-                "trang Kết nối, hoặc sửa nó và dán key). " + _where(cid)
+                "trang Kết nối dữ liệu, hoặc sửa nó và dán key). " + _where(cid)
             )
         if kind != "oauth":
             return ""
@@ -242,9 +242,9 @@ async def _sign_in_reply(cid, label, url, perm, error, ctx, has_key=False) -> st
         return ""
     if not base:
         return (
-            f"Đã thêm '{label}' vào trang Kết nối, ĐỂ TẮT: máy chủ đòi đăng nhập (401). Naota chưa "
+            f"Đã thêm '{label}' vào trang Kết nối dữ liệu, ĐỂ TẮT: máy chủ đòi đăng nhập (401). Naota chưa "
             "biết địa chỉ public của mình nên không tạo được link ở đây. Nói người dùng mở trang "
-            "Kết nối, bấm nút Đăng nhập trên thẻ của nó. " + _where(cid)
+            "Kết nối dữ liệu, bấm nút Đăng nhập trên thẻ của nó. " + _where(cid)
         )
     follow_up = {
         "enable": True,
@@ -264,15 +264,15 @@ async def _sign_in_reply(cid, label, url, perm, error, ctx, has_key=False) -> st
             f"Added '{label}' to the Connections page, OFF until signed in: this server uses OAuth "
             "but only returns to the machine's own address (127.0.0.1), so a link here would end "
             "on a page that does not load. Tell the user to open the Connections page and press "
-            "Sign in on its card; after signing in, they paste the address of the page that did "
+            "Log in on its card; after signing in, they paste the address of the page that did "
             "not load into the box Naota opens. " + _where(cid)
         )
     return (
-        f"Đã thêm '{label}' vào trang Kết nối, đang TẮT chờ đăng nhập: máy chủ này dùng OAuth. Đưa "
+        f"Đã thêm '{label}' vào trang Kết nối dữ liệu, đang TẮT chờ đăng nhập: máy chủ này dùng OAuth. Đưa "
         "NGUYÊN link này cho người dùng bấm để đăng nhập (dùng một lần, hết hạn sau 10 phút):\n"
         f"{link}\n"
         f"Đăng nhập xong kết nối TỰ BẬT ở mức quyền {perm} và Naota tự báo lại vào chat này, "
-        "không cần làm gì thêm. Link hết hạn thì bấm nút Đăng nhập trên thẻ ở trang Kết nối. "
+        "không cần làm gì thêm. Link hết hạn thì bấm nút Đăng nhập trên thẻ ở trang Kết nối dữ liệu. "
         + _where(cid)
     )
 
@@ -286,19 +286,19 @@ def _nothing_to_dial(label) -> str:
     if not cards:
         return (
             "ERROR: thiếu url (MCP chạy qua mạng) hoặc command (MCP chạy bằng lệnh trên máy). "
-            "Hỏi người dùng địa chỉ MCP, hoặc gọi op=find để tra xem Kho kết nối có sẵn dịch vụ "
+            "Hỏi người dùng địa chỉ MCP, hoặc gọi op=find để tra xem Chợ kết nối có sẵn dịch vụ "
             "này chưa."
         )
     listed = "\n".join(_card_text(card) for card in cards[:_FIND_MAX])
     return (
-        "Chưa đấu gì cả. Dịch vụ này ĐÃ CÓ SẴN trong Kho kết nối, đấu bằng card của nó "
-        "chứ không tự khai:\n" + listed + "\nNói người dùng mở trang Kết nối, tìm card đó rồi "
-        "bấm Kết nối. Naota không tự đăng nhập hộ được."
+        "Chưa đấu gì cả. Dịch vụ này ĐÃ CÓ SẴN trong Chợ kết nối, đấu bằng card của nó "
+        "chứ không tự khai:\n" + listed + "\nNói người dùng mở trang Kết nối dữ liệu, tìm card đó rồi "
+        "bấm Nối vào. Naota không tự đăng nhập hộ được."
     )
 
 
 def _duplicate(conn) -> str:
-    state = "đang bật" if conn.get("enabled") else "ĐANG TẮT, bật lại ở trang Kết nối"
+    state = "đang bật" if conn.get("enabled") else "ĐANG TẮT, bật lại ở trang Kết nối dữ liệu"
     return (
         f"Đã có sẵn rồi, KHÔNG thêm trùng: '{conn.get('label')}' ({state}), "
         f"mức quyền {conn.get('perm')}. " + _where(conn.get("id"))
@@ -336,7 +336,7 @@ async def _dial_failed(cid, label, url, perm, result, request, ctx, hub) -> str:
     # Unlike `/connect/add`, the entry is KEPT. Someone who asked in chat must be able to see it
     # on the page and learn why it is not running, not get an error and an empty page.
     return (
-        f"Đã thêm '{label}' vào trang Kết nối nhưng ĐỂ TẮT vì thử kết nối không được: "
+        f"Đã thêm '{label}' vào trang Kết nối dữ liệu nhưng ĐỂ TẮT vì thử kết nối không được: "
         f"{error or 'không rõ lý do'}\n"
         "Nói đúng lỗi này cho người dùng, gợi ý kiểm tra lại URL hoặc key rồi sửa và bật lại. "
         + _where(cid)
@@ -356,7 +356,7 @@ async def _add(request: dict, ctx) -> str:
     if not _LABEL_OK.match(label):
         return (
             "ERROR: thiếu name - đặt tên hiển thị cho nguồn này (vd 'Context7', 'POS shop 2'). "
-            "Tên này là thứ người dùng thấy ở trang Kết nối."
+            "Tên này là thứ người dùng thấy ở trang Kết nối dữ liệu."
         )
     if not (url or command):
         return _nothing_to_dial(label)
@@ -396,8 +396,8 @@ async def _add(request: dict, ctx) -> str:
         _switch_off(cid, mcp_hub)
         command_line = " ".join([command, *argv])
         return (
-            f"Đã thêm '{label}' vào trang Kết nối nhưng ĐỂ TẮT, vì nguồn này chạy bằng lệnh trên "
-            f"máy chủ Naota: `{command_line}`. Người dùng tự đọc lệnh, thấy ổn thì bật ở trang Kết nối "
+            f"Đã thêm '{label}' vào trang Kết nối dữ liệu nhưng ĐỂ TẮT, vì nguồn này chạy bằng lệnh trên "
+            f"máy chủ Naota: `{command_line}`. Người dùng tự đọc lệnh, thấy ổn thì bật ở trang Kết nối dữ liệu "
             f"(Naota không tự bật loại này). Mức quyền đang đặt: {perm}. " + _where(cid)
         )
 
@@ -411,7 +411,7 @@ async def _add(request: dict, ctx) -> str:
         pass
     return (
         f"Đã đấu xong '{label}' và nó đang chạy: thấy {result.get('tools', 0)} tool, mức quyền "
-        f"{perm} (mặc định an toàn, muốn cho ghi thì người dùng tự nâng ở trang Kết nối). "
+        f"{perm} (mặc định an toàn, muốn cho ghi thì người dùng tự nâng ở trang Kết nối dữ liệu). "
         "Mọi bộ não đều dùng được nguồn này qua hub. " + _where(cid)
     )
 
@@ -424,20 +424,20 @@ async def _chay(args, ctx) -> str:
     if op == "add":
         return await _add(request, ctx)
     return (
-        "ERROR: op phải là 'add' (đấu nguồn mới) hoặc 'find' (tra Kho kết nối xem đã có sẵn chưa)."
+        "ERROR: op phải là 'add' (đấu nguồn mới) hoặc 'find' (tra Chợ kết nối xem đã có sẵn chưa)."
     )
 
 
 DESCRIPTION = (
-    "Đấu thêm một MCP server vào kho Kết nối của Naota, để nó HIỆN trên trang Kết nối và MỌI bộ "
+    "Đấu thêm một MCP server vào kho Kết nối của Naota, để nó HIỆN trên trang Kết nối dữ liệu và MỌI bộ "
     "não dùng chung được. Gọi tool này mỗi khi người dùng bảo thêm, đấu hay nối một MCP hoặc một "
     "nguồn dữ liệu; TUYỆT ĐỐI không dùng `claude mcp add` hay `codex mcp add` (những lệnh đó ghi "
-    "vào config riêng của một CLI, người dùng không thấy trên trang Kết nối). "
-    "op=find: tra xem Kho kết nối đã có sẵn dịch vụ đó chưa (gọi trước khi tự khai URL). "
+    "vào config riêng của một CLI, người dùng không thấy trên trang Kết nối dữ liệu). "
+    "op=find: tra xem Chợ kết nối đã có sẵn dịch vụ đó chưa (gọi trước khi tự khai URL). "
     "op=add: cần name, kèm url (MCP qua mạng) hoặc command (MCP chạy bằng lệnh). headers dùng "
     "cho key dạng 'Authorization: Bearer xxx'. Mức quyền mặc định là chỉ đọc; chỉ truyền perm "
     "cao hơn khi người dùng nói rõ. Nguồn chạy bằng lệnh luôn được thêm ở trạng thái TẮT để "
-    "người dùng tự duyệt. Báo lại cho người dùng là nó nằm ở trang Kết nối."
+    "người dùng tự duyệt. Báo lại cho người dùng là nó nằm ở trang Kết nối dữ liệu."
 )
 
 
@@ -449,7 +449,7 @@ def _arguments() -> dict:
     fields = {
         "op": {"type": "string", "enum": ["add", "find"]},
         "name": _text(
-            "Tên hiển thị ở trang Kết nối (op=add), hoặc từ khoá của dịch vụ (op=find)"
+            "Tên hiển thị ở trang Kết nối dữ liệu (op=add), hoặc từ khoá của dịch vụ (op=find)"
         ),
         "url": _text("Địa chỉ MCP, ví dụ https://mcp.abc.com/mcp"),
         "command": _text("Lệnh chạy MCP trên máy, ví dụ npx"),

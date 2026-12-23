@@ -589,7 +589,7 @@ async def _turn_lane_grok(t):
     if not grok.is_available():
         t.answer = ("⚠ Chưa cài Grok Build CLI trên máy này. Cài một lần:\n\n"
                     f"`{grok_cli.lenh_cai()}`\n\n"
-                    "Rồi bấm \"Đăng nhập\" ở thẻ Grok trên trang Models (chạy "
+                    "Rồi bấm \"Vào\" ở thẻ Grok trên trang Chọn Models (chạy "
                     "trên VPS cũng được, nó in ra một link và một mã).")
         await t.respond("grok-cli", model or "")
         return
@@ -753,7 +753,7 @@ async def _codex_heal_model(t, model):
                 model_routing.set_profile(settings.setdefault("model", {}), "openai-oauth", model=model)
             cfgmod.write_settings(settings)
         await t.send({"type": "system", "content": localefmt.chu(
-            f"⚠ Model '{t.api_model}' không chạy được qua Codex (tài khoản ChatGPT) - đã tự đổi sang '{model}'. Đổi model khác ở trang Models nếu muốn.",
+            f"⚠ Model '{t.api_model}' không chạy được qua Codex (tài khoản ChatGPT) - đã tự đổi sang '{model}'. Đổi model khác ở trang Chọn Models nếu muốn.",
             f"⚠ Model '{t.api_model}' does not run through Codex (ChatGPT account) - switched to "
             f"'{model}' automatically. Pick another model on the Models page if you like.")})
     except Exception as exc:
@@ -880,7 +880,7 @@ async def _turn_lane_codex(t):
     thread = await _codex_open_thread(t, codex)
     if not codex.is_available():
         await t.send({"type": "error", "content": localefmt.chu(
-            "Chưa cài Codex CLI trong container. ChatGPT subscription là THỬ NGHIỆM - dùng Claude Code hoặc OpenRouter cho ổn định (đổi ở Models).",
+            "Chưa cài Codex CLI trong container. ChatGPT subscription là THỬ NGHIỆM - dùng Claude Code hoặc OpenRouter cho ổn định (đổi ở trang Chọn Models).",
             "Codex CLI is not installed in the container. The ChatGPT subscription is EXPERIMENTAL - "
             "use Claude Code or OpenRouter for stability (change it on the Models page).")})
         return

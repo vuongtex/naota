@@ -1255,7 +1255,7 @@ class SessionPool:
         return (
             f"ERROR: nguồn {spec.get('label') or key} vừa không khởi động được "
             f'({reason}). Naota tạm ngừng gọi nguồn này {_DOWN_TTL} giây, đừng gọi lại '
-            'liên tục: báo người dùng bấm Kiểm tra ở trang Kết nối.'
+            'liên tục: báo người dùng bấm Thử kết nối ở trang Kết nối dữ liệu.'
         )
 
     async def call_tool(self, spec, tool, arguments):

@@ -1393,7 +1393,7 @@ class LoopFeature:
                 f'Tự tạm dừng {_local_now():%d/%m %H:%M}: 3 lần lỗi/kiểm chứng không đạt liên tiếp'
             )
             notes.append(
-                f'⚠ **{patch["auto_paused_reason"]}** - bật lại hoặc bấm Chạy ngay để tiếp tục.'
+                f'⚠ **{patch["auto_paused_reason"]}** - bật lại hoặc bấm Chạy liền để tiếp tục.'
             )
         self._update_state(brain, slug, **patch)
         if slug == LEGACY_SLUG:
@@ -1444,7 +1444,7 @@ class LoopFeature:
             lines.append(localefmt.chu('Kiểm chứng: ', 'Verification: ') + verify_line)
         if paused_now:
             resume_hint = localefmt.chu(
-                ' - bật lại hoặc bấm Chạy ngay để tiếp tục.',
+                ' - bật lại hoặc bấm Chạy liền để tiếp tục.',
                 ' - turn it back on or press Run now to continue.',
             )
             lines.append('⚠ ' + patch['auto_paused_reason'] + resume_hint)
@@ -1516,9 +1516,9 @@ class LoopFeature:
                 self.deps.notify(
                     localefmt.chu(
                         f"⚠ Loop '{name}' ({slug}) đã tự tạm dừng sau 3 lần lỗi liên tiếp. "
-                        'Mở trang Việc định kỳ để xem log.',
+                        'Mở trang Việc cần làm để xem log.',
                         f"⚠ Loop '{name}' ({slug}) paused itself after 3 failures in a row. "
-                        'Open the Recurring work page to see the log.',
+                        'Open the Tasks page to see the log.',
                     )
                 )
             )

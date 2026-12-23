@@ -1099,10 +1099,10 @@ def _threads_rows(me: dict, meta: dict, on_duty: bool) -> list:
         ('Threads đã gửi bình luận về Naota', 'Threads has sent replies to Naota'),
         localefmt.format_ts(seen_at, '%Y-%m-%d %H:%M') if seen_at
         else _text('never_seen'),
-        ('Trong App Dashboard, Threads API, Webhooks: dán Địa chỉ webhook và Mã xác minh ở thẻ '
+        ('Trong App Dashboard, Threads API, Webhooks: dán Link webhook và Mã kiểm tra ở thẻ '
          'này, đăng ký trường replies, rồi chuyển app sang Live. Thử bình luận một bài của bạn '
          'để kiểm tra.',
-         "In the App Dashboard, Threads API, Webhooks: paste this card's Webhook address and Verify "
+         "In the App Dashboard, Threads API, Webhooks: paste this card's Webhook link and Verify "
          'token, subscribe to the replies field, then switch the app to Live. Reply to one of your '
          'posts to test.'),
     ))

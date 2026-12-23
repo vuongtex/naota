@@ -14,7 +14,7 @@ description: >-
   Phía sau là Codex Responses API với tool image_generation (gpt-image-2). Ảnh được cất vào thư
   mục attachments/ của vault nên chat hiện ra luôn. Tool thứ hai dùng để XEM ảnh: ChatGPT nhìn một
   tấm ảnh trong brain rồi tả lại bằng chữ, nên cả những engine không tự xem ảnh được (OpenRouter,
-  Gemini API...) cũng biết trong ảnh có gì. Cần kết nối ChatGPT ở trang Model trước khi dùng.
+  Gemini API...) cũng biết trong ảnh có gì. Cần kết nối ChatGPT ở trang Chọn Models trước khi dùng.
 description_en: >-
   Makes pictures from a text description using the ChatGPT PLAN you are signed in to (OAuth), with
   no OpenAI API key to buy. Behind it sits the Codex Responses API and its image_generation tool

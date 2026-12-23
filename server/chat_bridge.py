@@ -1644,7 +1644,7 @@ def sync_setup(source: str, naota_url: str = '', system: str = '', gate_url: str
             'ok': False,
             'error': (
                 f'Naota already has {len(existing)} Naota Sync tokens. Ask the owner to revoke unused '
-                'ones on the Integrations page, API tokens tab, then try again.'
+                'ones on the Integrations page, "API token to use the CLI" tab, then try again.'
             ),
         }
     token = cfgmod.create_api_token(f'Naota Sync ({ten_nguon(source)})', 'sync')['token']
@@ -1982,7 +1982,7 @@ async def goi_tool(
     if not tool:
         return f'ERROR: unknown tool {ten}'
     if not _level_allows(mode, tool['needs']):
-        required = 'the "Can do everything" level' if tool['needs'] == 'full' else 'the "Drafts only" or "Can do everything" level'
+        required = 'the "Full access" level' if tool['needs'] == 'full' else 'the "Drafts only" or "Full access" level'
         return (
             f'ERROR: {ten} needs {required}. The owner can raise it on the Naota Gate page in Naota '
             '(Plugins, Naota Gate, Open page).'

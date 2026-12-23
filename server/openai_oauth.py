@@ -421,7 +421,7 @@ def _request_user_code():
                     'OpenAI không trả lời kịp. Mạng chậm hoặc phía họ đang quá tải, '
                     'bấm Đăng nhập lần nữa.',
                     'OpenAI did not answer in time. The network is slow or they are overloaded, '
-                    'press Sign in again.',
+                    'press Log in again.',
                 )
             )
         except httpx.HTTPStatusError as exc:

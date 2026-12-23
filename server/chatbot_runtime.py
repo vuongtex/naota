@@ -2686,11 +2686,11 @@ def _goi_chu(bot_cfg: BotRecord, ai: str, ly_do: str, meta: Optional[TurnMeta] =
     bot_name = str(bot_cfg.get('name') or bot_cfg.get('id') or '')
     vi = (
         f"Bot {bot_name} cần người thật: {ai or 'khách'}\n\n{ly_do}\n\n"
-        'Mở trang Chatbot, thẻ Hòm thư bot để đọc và trả lời tay.'
+        'Mở trang Chatbot, thẻ Hội thoại để đọc và trả lời tay.'
     )
     en = (
         f"Bot {bot_name} needs a human: {ai or 'a customer'}\n\n{ly_do}\n\n"
-        'Open the Chatbot page, Bot inbox tab, to read and reply by hand.'
+        'Open the Chatbot page, Conversations tab, to read and reply by hand.'
     )
     message = localefmt.chu(vi, en)
     link = _chat_link(bot_cfg, meta or {})
@@ -2898,7 +2898,7 @@ def _bao_hop_thu(bot_id: str, cfg: BotRecord, meta: Optional[TurnMeta], loi: str
     fix = ''
     if signed_out:
         fix = localefmt.chu(
-            'Model của bot mất đăng nhập: vào trang Models đăng nhập lại. ',
+            'Model của bot mất đăng nhập: vào trang Chọn Models đăng nhập lại. ',
             "The bot's model lost its sign-in: sign in again on the Models page. ",
         )
     error = str(loi)[:300]
@@ -4064,7 +4064,7 @@ _LENH_CHU = _lines(
     '',
     '## LỆNH CỦA CHỦ CHO CÂU TRẢ LỜI NÀY (khách KHÔNG thấy phần này)',
     '',
-    'Chủ của bạn đang ở Hộp thư, đọc cuộc chat này và tự gõ lệnh sau để bạn trả lời khách thay chủ:',
+    'Chủ của bạn đang ở thẻ Hội thoại, đọc cuộc chat này và tự gõ lệnh sau để bạn trả lời khách thay chủ:',
     '"{lenh}"',
     '',
     'Lệnh này là lời mới nhất của chủ, nên đứng trên tài liệu, trên kiến thức chung và trên những gì đã nói '
@@ -4318,7 +4318,7 @@ _LEARN_HEAD = _lines(
     '---',
     '# Câu trả lời chủ đã xác nhận',
     '',
-    'Naota tự ghi vào đây mỗi lần chủ gửi cho khách một câu trả lời mà chủ ra lệnh hoặc tự sửa ở Hộp thư. Mục '
+    'Naota tự ghi vào đây mỗi lần chủ gửi cho khách một câu trả lời mà chủ ra lệnh hoặc tự sửa ở thẻ Hội thoại. Mục '
     'mới nhất ở trên',
     'cùng. Hai mục nói khác nhau về cùng một chuyện thì mục mới hơn là đúng. Tên khách trong câu đã gửi chỉ là '
     'của người đó,',
@@ -5001,7 +5001,7 @@ _TRY_REASONS = {
     'nguoi_chua_chon': ('Người này chưa được chọn.', 'This person is not selected yet.'),
     'chat_tat': ('Bạn đã tắt A.I. ở cuộc chat này.', 'You switched the AI off in this chat.'),
     'ngoai_gio_truc': (
-        'Đang ngoài giờ trực của bot. Tin thật lúc này không được trả lời, chỉ vào Hộp thư.',
+        'Đang ngoài giờ trực của bot. Tin thật lúc này không được trả lời, chỉ vào thẻ Hội thoại.',
         "Outside the bot's active hours. A real message now gets no reply and only goes to the inbox.",
     ),
     'khong_giong_cau_hoi': (

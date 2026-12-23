@@ -197,7 +197,7 @@ def missing_tools_warning(prov, level, cli_without_tools) -> str:
             'chỉ dùng phần tài liệu tra sẵn. Kiểm tra brain của bot còn tồn tại không.'))
     return ''.join((
         f'Bot đang ở mức {level_name} nhưng chưa có nguồn dữ liệu nào đấu vào, ',
-        'nên không có công cụ nào để dùng. Đấu thêm ở trang Kết nối, hoặc hạ mức bot xuống ',
+        'nên không có công cụ nào để dùng. Đấu thêm ở trang Kết nối dữ liệu, hoặc hạ mức bot xuống ',
         'Chỉ đọc.'))
 
 
@@ -301,7 +301,7 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
         warning = ''.join((
             f'Engine đang chạy ({host._api_label(prov)}) không gọi được công cụ cho bot, ',
             f'nên lượt vừa rồi trả lời ở mức Chỉ đọc chứ không phải mức {level_name} bạn đã đặt. ',
-            'Cần bot làm việc thật thì đổi engine ở trang Models, hoặc hạ mức bot ',
+            'Cần bot làm việc thật thì đổi engine ở trang Chọn Models, hoặc hạ mức bot ',
             'xuống Chỉ đọc cho khỏi hiểu nhầm.'))
     if not answer:
         return host._bot_turn_failure(sess, history, prov, errors)
@@ -727,7 +727,7 @@ async def one_shot_cli_turn(turn):
             return '\n'.join((
                 '⚠ Chưa cài Grok Build CLI trên máy chạy Naota. Cài một lần:',
                 f'`{grok_cli.lenh_cai()}`',
-                'Rồi đăng nhập ở thẻ Grok trên trang Models.'))
+                'Rồi đăng nhập ở thẻ Grok trên trang Chọn Models.'))
     else:
         host._apply_antigravity_hub(runner, root)
         if not runner.is_available():
@@ -772,7 +772,7 @@ def codex_model_notice(requested, used, agent) -> str:
     if not agent:
         return localefmt.chu(
             f"⚠ Model '{requested}' không chạy được qua Codex (tài khoản ChatGPT) - "
-            f"đã tự đổi sang '{used}'. Đổi model khác ở trang Models nếu muốn.",
+            f"đã tự đổi sang '{used}'. Đổi model khác ở trang Chọn Models nếu muốn.",
             f"⚠ Model '{requested}' does not run through Codex (ChatGPT account) - "
             f"switched to '{used}' automatically. Pick another model on the Models page "
             'if you like.') + '\n\n'

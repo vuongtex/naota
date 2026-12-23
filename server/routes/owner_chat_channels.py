@@ -81,7 +81,7 @@ def _refusal_text(code: str) -> str:
     return '\n'.join((
         'Bạn chưa được cấp quyền dùng Naota này.',
         f'Mã ghép nối của bạn: {code}',
-        'Đưa mã này cho chủ máy để họ cho phép ở trang Kênh.',
+        'Đưa mã này cho chủ máy để họ cho phép ở trang Kênh của tôi.',
     ))
 
 

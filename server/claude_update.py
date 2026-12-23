@@ -268,11 +268,11 @@ def _too_old(ver: str, why: str = '') -> dict:
         f'Claude Code trên máy là bản {ver}, quá cũ để đăng nhập (cần {MIN_SIGNIN} trở lên). '
         f'Naota chưa tự cập nhật được{reason}. Mở terminal trên máy chạy Naota (Windows: '
         'PowerShell), gõ: claude update (cài bằng npm thì gõ: npm install -g '
-        '@anthropic-ai/claude-code@latest), xong bấm Kết nối Claude lại.',
+        '@anthropic-ai/claude-code@latest), xong bấm lại Nối Claude.',
         f'Claude Code on this machine is version {ver}, too old to sign in ({MIN_SIGNIN} or newer '
         f'is needed). Naota could not update it{reason}. Open a terminal on the machine running '
         'Naota (Windows: PowerShell), run: claude update (installed with npm: npm install -g '
-        '@anthropic-ai/claude-code@latest), then click Connect Claude again.',
+        '@anthropic-ai/claude-code@latest), then click Link Claude again.',
     )
     return {'ok': False, 'outdated': True, 'version': ver, 'error': message}
 

@@ -40,21 +40,21 @@ def configure(deps: ProviderSettingsDeps) -> None:
 
 
 _TOKEN_SOON_VI = (
-    'Token của tài khoản Claude {label} hết hạn ngày {ends}. Vào trang Models, thẻ Claude Code, '
+    'Token của tài khoản Claude {label} hết hạn ngày {ends}. Vào trang Chọn Models, thẻ Claude Code, '
     'mở tài khoản đó và bấm Đăng nhập lại (đăng nhập claude.ai một lần) để tài khoản không bị '
     'dừng.')
 _TOKEN_SOON_EN = (
     'The token of Claude account {label} expires on {ends}. On the Models page, Claude Code '
-    'card, open that account and click Sign in again (one claude.ai sign-in) so it does not '
+    'card, open that account and click Log in again (one claude.ai sign-in) so it does not '
     'stop.')
 _NO_BACKUP_VI = (
     'Claude Code đang chạy bằng phiên đăng nhập claude.ai mà chưa có token dự phòng. Phiên này '
-    'hết hạn là bot và việc nền dừng lại. Vào trang Models, thẻ Claude Code, bấm Lấy token dự '
-    'phòng (claude.ai đã đăng nhập sẵn, chỉ cần bấm Authorize).')
+    'hết hạn là bot và việc nền dừng lại. Vào trang Chọn Models, thẻ Claude Code, bấm Lấy token '
+    'phụ (claude.ai đã đăng nhập sẵn, chỉ cần bấm Authorize).')
 _NO_BACKUP_EN = (
     'Claude Code runs on its claude.ai sign-in with no backup token. When that sign-in runs '
-    'out, bots and background work stop. On the Models page, Claude Code card, click Get the '
-    'backup token (claude.ai is already signed in, just click Authorize).')
+    'out, bots and background work stop. On the Models page, Claude Code card, click Fetch a '
+    'spare token (claude.ai is already signed in, just click Authorize).')
 
 
 def _token_ends_soon(token: dict) -> bool:

@@ -68,7 +68,7 @@ _ENGLISH = {
     ),
     'tom_tat': (
         'Experimental. Lets one of your servers (an internal web app, say) ask the bot over '
-        'HTTP. The bot runs at Read only or Read documents, and sends nothing out.'
+        'HTTP. The bot runs at Read only or Reads documents, and sends nothing out.'
     ),
 }
 
@@ -270,16 +270,16 @@ _EXCEPTION_TOO_HIGH = (
     'Ngoại lệ của cuộc chat này nâng bot lên quá mức Đọc tài liệu. '
     'Kênh API nội bộ chỉ chạy Chỉ đọc hoặc Đọc tài liệu: '
     'hạ ngoại lệ đó trên trang Chatbot.',
-    "This chat's exception raises the bot above Read documents. "
-    'The internal API channel only runs Read only or Read documents: '
+    "This chat's exception raises the bot above Reads documents. "
+    'The internal API channel only runs Read only or Reads documents: '
     'lower that exception on the Chatbot page.',
 )
 _BOT_TOO_HIGH = (
     'Bot đang ở mức quyền cao hơn Đọc tài liệu. '
     'Kênh API nội bộ chỉ chạy Chỉ đọc hoặc Đọc tài liệu: hạ mức quyền của bot '
     'trên trang Chatbot thì kênh mới trả lời.',
-    'The bot runs above Read documents. '
-    'The internal API channel only runs Read only or Read documents: '
+    'The bot runs above Reads documents. '
+    'The internal API channel only runs Read only or Reads documents: '
     "lower the bot's level on the Chatbot page and the channel answers again.",
 )
 

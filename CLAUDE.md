@@ -76,7 +76,7 @@ Do NOT just answer. **Read the brain first**: MEMORY.md is already loaded, then 
 3. **Skill**: KNOW-HOW worth reusing, in `skills/<slug>/SKILL.md`.
 4. **Agent**: a specialist ROLE that comes back again and again, in `<brain>/agents/<slug>.md`.
 5. **Workflow**: a CHAIN of steps handed between agents, in `<brain>/workflows/<slug>.md`.
-6. **Reminder**: a reminder or a job at a FIXED TIME. Call `naota_schedule` with op=create, and notify_only=true when it should only remind. It then appears in the Recurring list on the Tasks page.
+6. **Reminder**: a reminder or a job at a FIXED TIME. Call `naota_schedule` with op=create, and notify_only=true when it should only remind. It then appears in the Repeating list on the Tasks page.
 7. **Loop**: a task that repeats on a cycle with no end, checking its own work, in `Naota/loops/<slug>.md`.
 8. **Plugin** (`naota_plugin`): a new NATIVE tool for every engine. Section 4 says when.
 9. **Zalo** (Store pack `naota.zalo`; when it is missing, say it needs installing):

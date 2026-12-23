@@ -298,10 +298,10 @@ def _ask_for_names() -> dict:
     # Showing the model names box is the job of this answer: the box only opens once the seller
     # has turned out to publish no list (Claude Compatible behaves the same way).
     vi = ('Cổng này không tự báo danh sách model. Gõ tên model bên bán cho dùng ở ô vừa hiện '
-          'ra, rồi bấm Kết nối lại. Nếu bên bán có danh sách model, kiểm tra Base URL đã có '
+          'ra, rồi bấm Nối vào lần nữa. Nếu bên bán có danh sách model, kiểm tra Base URL đã có '
           '/v1 chưa (ví dụ https://integrate.api.nvidia.com/v1).')
     en = ('This gateway does not list its models. Type the model the seller gave you in the '
-          'box that just appeared, then press Connect again. If the seller does list models, '
+          'box that just appeared, then press Link up again. If the seller does list models, '
           'check that the Base URL ends with /v1 (for example '
           'https://integrate.api.nvidia.com/v1).')
     return {'ok': False, 'need_models': True, 'suggest': [], 'error': localefmt.chu(vi, en)}

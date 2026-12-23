@@ -16,7 +16,7 @@ import image_vision
 import openai_oauth
 
 _NOT_CONNECTED = (
-    'Chưa kết nối ChatGPT (OAuth). Vào trang Model đăng nhập ChatGPT rồi thử lại - '
+    'Chưa kết nối ChatGPT (OAuth). Vào trang Chọn Models đăng nhập ChatGPT rồi thử lại - '
     'tạo ảnh dùng chính gói ChatGPT, không cần API key.'
 )
 

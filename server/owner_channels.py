@@ -11,7 +11,7 @@ the settings differ.
 
 Access FAILS CLOSED, like Zalo and unlike Telegram: an empty allow-list lets nobody in. A
 stranger who writes receives a 4-digit pairing code and waits in a queue; the owner approves
-them with one click on the Admin channels page. The allow-list holds a Slack USER id (U...), a
+them with one click on the My channels page. The allow-list holds a Slack USER id (U...), a
 WhatsApp phone number, a Discord user id or a Lark open_id (ou_...).
 
 Each channel also DESCRIBES its settings (`plain`, `secrets`), so main.py can mask, save and
@@ -131,12 +131,12 @@ class OwnerChannel:
         vietnamese = (
             'Bạn chưa được cấp quyền dùng Naota này.',
             f'Mã ghép nối của bạn: {code}',
-            'Đưa mã này cho chủ máy để họ cho phép ở trang Kênh Admin.',
+            'Đưa mã này cho chủ máy để họ cho phép ở trang Kênh của tôi.',
         )
         english = (
             'You are not allowed to use this Naota yet.',
             f'Your pairing code: {code}',
-            'Give this code to the owner so they can allow you on the Admin channels page.',
+            'Give this code to the owner so they can allow you on the My channels page.',
         )
         return localefmt.chu('\n'.join(vietnamese), '\n'.join(english))
 

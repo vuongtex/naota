@@ -400,7 +400,7 @@ async def _brain_tap(payload, chat_key):
 
 
 def _not_connected(pid):
-    return {'alert': f'{provider_label(pid)} chưa kết nối - vào dashboard trang Models'}
+    return {'alert': f'{provider_label(pid)} chưa kết nối - vào dashboard trang Chọn Models'}
 
 
 async def _provider_tap(pid):
@@ -529,7 +529,7 @@ async def model_command(arg, chat_key):
     if host._is_codex_model(wanted):
         if not provider_ready('openai-oauth', section):
             return {'reply': '⚠ Chưa kết nối ChatGPT (OpenAI OAuth) - '
-                             'nối ở dashboard trang Models trước.'}
+                             'nối ở dashboard trang Chọn Models trước.'}
         return save_model(settings, 'openai-oauth', wanted, chat_key,
                           f'✅ ChatGPT (Codex) model: {wanted}.')
     lowered = wanted.lower()
@@ -546,7 +546,7 @@ def brain_names(entry) -> list:
 async def brain_command(arg, chat_key):
     listed = (await asyncio.to_thread(host._list_brains_sync)).get('brains') or []
     if not listed:
-        return {'reply': 'Chưa có brain nào (tạo trong dashboard, nút + cạnh dropdown brain).'}
+        return {'reply': 'Chưa có brain nào (tạo trong dashboard, bấm tên bộ não rồi chọn Tạo bộ não).'}
     wanted = arg.strip().lower()
     if not wanted:
         return {'reply': brain_header(chat_key), 'reply_markup': brain_keyboard(listed, chat_key)}
@@ -590,7 +590,7 @@ def _claude_command(chat_key):
 def _openrouter_command(chat_key):
     settings = cfgmod.read_settings()
     if not settings['model'].get('openrouter_key'):
-        return {'reply': '⚠ Chưa có OpenRouter key - đặt trong Models trên dashboard trước.'}
+        return {'reply': '⚠ Chưa có OpenRouter key - đặt ở trang Chọn Models trên dashboard trước.'}
     model = settings['model'].get('openrouter_model')
     done = f'✅ Provider: OpenRouter ({model}) - chat + MCP đa-model.'
     return save_model(settings, 'openrouter', model, chat_key, done)
@@ -627,7 +627,7 @@ def _agents_reply(brain, chat_key):
     roster = host.agents_index(brain, kem_prompt=False)   # names and roles are all we print
     busy = host._tg_chat_busy(chat_key)
     if not roster:
-        return {'reply': 'Chưa có agent nào (tạo trong Studio trên dashboard).'}
+        return {'reply': 'Chưa có agent nào (tạo ở trang Trợ lý trên dashboard).'}
     lines = [f"• {item.get('name')} - {(item.get('role') or '')[:50]}" for item in roster[:20]]
     running = 'có' if busy else 'không'
     return {'reply': f'🤖 Agents ({len(roster)}):\n' + '\n'.join(lines)
@@ -637,7 +637,7 @@ def _agents_reply(brain, chat_key):
 def _workflows_reply(brain):
     flows = host.workflows_index(brain)
     if not flows:
-        return {'reply': 'Chưa có workflow (tạo trong Studio trên dashboard).'}
+        return {'reply': 'Chưa có workflow (tạo ở trang Trợ lý trên dashboard).'}
     lines = [f"• {flow.get('name')} ({flow.get('status')})" for flow in flows[:20]]
     return {'reply': '⚡ Workflows:\n' + '\n'.join(lines)
                      + '\n\n(Hiện chạy trên dashboard; chạy qua Telegram sẽ thêm sau.)'}
@@ -977,8 +977,8 @@ async def agent_command(arg, chat_key):
     """/agent [name | off] in the owner's bot."""
     if not is_owner_chat(chat_key):
         return {'reply': localefmt.chu(
-            'Chỉ chat nằm trong danh sách cho phép của bot (trang Kênh) mới chọn được cộng sự.',
-            "Only a chat on the bot's allow list (Channels page) can pick a partner.")}
+            'Chỉ chat nằm trong danh sách cho phép của bot (trang Kênh của tôi) mới chọn được cộng sự.',
+            "Only a chat on the bot's allow list (My channels page) can pick a partner.")}
     root = host._brain_root(host._tg_brain(chat_key))
     rows = agent_rows(root)
     wanted = arg.strip()

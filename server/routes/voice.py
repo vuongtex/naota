@@ -212,7 +212,7 @@ async def _tts_openai(text, rate, settings) -> bytes:
 
     key = (settings.get('model') or {}).get('openai_api_key', '')
     if not key:
-        raise RuntimeError('Chưa có OpenAI API key (đặt ở Models / Cài đặt).')
+        raise RuntimeError('Chưa có OpenAI API key (đặt ở trang Chọn Models).')
     voice_settings = settings.get('voice') or {}
     payload = {
         'model': voice_settings.get('openai_tts_model') or 'gpt-4o-mini-tts',
@@ -513,19 +513,19 @@ def _voice_hint(available, ready, missing) -> str:
 
 _CODEX_READY = ('Đi HTTP stream trên gói ChatGPT, không dựng tiến trình: đường gói nhanh nhất.',
                 'HTTP streaming on the ChatGPT plan, no process to start: the fastest plan route.')
-_CODEX_MISSING = ('Chưa kết nối ChatGPT. Vào trang Models bấm Kết nối.',
-                  'ChatGPT is not connected. Go to the Models page and click Connect.')
+_CODEX_MISSING = ('Chưa kết nối ChatGPT. Vào trang Chọn Models bấm Đăng nhập ChatGPT.',
+                  'ChatGPT is not connected. Go to the Models page and click Log in with ChatGPT.')
 _CLAUDE_READY = ('Giữ một phiên Claude Code sống suốt lúc nói, không tool, không MCP. '
                  'Chọn haiku cho nhanh nhất.',
                  'Keeps one Claude Code session alive while you talk, no tools, no MCP. '
                  'Pick haiku for the fastest replies.')
-_CLAUDE_MISSING = ('Chưa cài hoặc chưa đăng nhập Claude Code. Xem trang Models.',
+_CLAUDE_MISSING = ('Chưa cài hoặc chưa đăng nhập Claude Code. Xem trang Chọn Models.',
                    'Claude Code is not installed or not signed in. See the Models page.')
 _GROK_READY = ('Mỗi câu một lượt grok headless, nối lại mạch cũ nên có ký ức. '
                'Chữ về từng mẩu nên đọc được ngay khi Grok đang viết.',
                'One headless grok turn per sentence, resuming the thread so it remembers. '
                'Text arrives piece by piece, so speech starts while Grok writes.')
-_GROK_MISSING = ('Chưa cài Grok Build (grok). Xem trang Models.',
+_GROK_MISSING = ('Chưa cài Grok Build (grok). Xem trang Chọn Models.',
                  'Grok Build (grok) is not installed. See the Models page.')
 
 
@@ -558,8 +558,8 @@ def _voice_brain_entry(pid, spec, model_cfg, agy_models, claude_models, grok_mod
         entry['available'] = agy_models is not None
         entry['models'] = _voice_models_items(agy_models)
         entry['hint'] = '' if entry['available'] else localefmt.chu(
-            'Chưa cài agy. Cài rồi Re-check ở trang Models.',
-            'agy is not installed. Install it, then Re-check on the Models page.',
+            'Chưa cài agy. Cài rồi bấm Kiểm lại ở trang Chọn Models.',
+            'agy is not installed. Install it, then click Look again on the Models page.',
         )
     elif pid == "codex":
         tokens = model_cfg.get('openai_oauth') or {}

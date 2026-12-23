@@ -247,9 +247,9 @@ def _run_plan(plan: list, reason: str) -> tuple:
 def _in_use_message() -> str:
     return localefmt.chu(
         'Codex đang chạy (một lượt chat hoặc cuộc gọi) nên chưa thay được. Naota sẽ thử '
-        'lại sau, hoặc bấm Cập nhật khi Codex rảnh.',
+        'lại sau, hoặc bấm Cập nhật Codex khi Codex rảnh.',
         'Codex is running right now (a chat turn or a call), so it cannot be replaced yet. '
-        'Naota tries again later, or press Update once Codex is idle.',
+        'Naota tries again later, or press Update Codex once Codex is idle.',
     )
 
 

@@ -1409,8 +1409,8 @@ def _claude_token_soon(info: dict[str, Any]) -> None:
     try:
         day = day_month_year(info.get("expires_at"))
         notice = localefmt.chu(
-            f"Token dài hạn của Claude hết hạn ngày {day}. Vào trang Models, thẻ Claude Code, "
-            "bấm Lấy token mới (đăng nhập claude.ai một lần) để bot và việc nền không bị dừng.",
+            f"Token dài hạn của Claude hết hạn ngày {day}. Vào trang Chọn Models, thẻ Claude Code, "
+            "bấm Làm token mới (đăng nhập claude.ai một lần) để bot và việc nền không bị dừng.",
             f"The long-lived Claude token expires on {day}. On the Models page, Claude Code card, "
             "click Get a new token (one claude.ai sign-in) so bots and background work do not stop.")
         important_notice(notice, "claude-token-soon:" + time.strftime("%Y-%m-%d"))

@@ -503,7 +503,7 @@ def read_plugin(slug: str, vault_root: Optional[str], scope: str = '') -> dict:
         )
     if found['source'] not in _USER_SOURCES:
         raise _refuse(
-            '{s} là plugin hệ thống hoặc của gói, chỉ đọc qua trang Plugins, không sửa được.',
+            '{s} là plugin hệ thống hoặc của gói, chỉ đọc qua trang Plugin, không sửa được.',
             '{s} is a system or pack plugin; it cannot be read or edited with this tool.',
             s=repr(slug),
         )
@@ -817,11 +817,11 @@ def _owner_message(stays_on: bool, turned_off: bool) -> str:
         )
     if turned_off:
         return localefmt.chu(
-            'Mã hoặc khai báo đã đổi nên plugin đã được TẮT. Đọc lại thay đổi rồi bật ở trang Plugins.',
+            'Mã hoặc khai báo đã đổi nên plugin đã được TẮT. Đọc lại thay đổi rồi bật ở trang Plugin.',
             'The code or declarations changed, so the plugin was switched OFF. Review the change, then turn it on in the Plugins page.',
         )
     return localefmt.chu(
-        'Plugin đã cài và đang TẮT. Bật nó ở trang Plugins khi đã xem mã.',
+        'Plugin đã cài và đang TẮT. Bật nó ở trang Plugin khi đã xem mã.',
         'The plugin is installed and OFF. Turn it on in the Plugins page once you have read the code.',
     )
 
@@ -857,14 +857,14 @@ def delete_plugin(slug: str, vault_root: Optional[str], scope: str = '') -> dict
     ledger_entry = _ledger_id(owner_scope, root, slug)
     if ledger_entry not in _ledger_load():
         raise _refuse(
-            'Plugin {s} không do Naota tạo trong chat, nên chỉ gỡ được ở trang Plugins.',
+            'Plugin {s} không do Naota tạo trong chat, nên chỉ gỡ được ở trang Plugin.',
             'Plugin {s} was not created by Naota in chat, so only the Plugins page can remove it.',
             s=repr(slug),
         )
     manifest, _problem = plugins_host._read_manifest(folder)
     if manifest.get('enabled'):
         raise _refuse(
-            'Plugin {s} đang BẬT. Chủ phải tắt nó ở trang Plugins trước.',
+            'Plugin {s} đang BẬT. Chủ phải tắt nó ở trang Plugin trước.',
             'Plugin {s} is ON. The owner has to turn it off in the Plugins page first.',
             s=repr(slug),
         )

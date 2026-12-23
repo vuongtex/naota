@@ -53,7 +53,7 @@ def _say(vi: str, en: str) -> str:
 
 def _expired_message() -> str:
     return _say(
-        'Phiên cấp quyền đã hết hạn. Quay lại Naota bấm Cấp quyền bằng Zalo lần nữa.',
+        'Phiên cấp quyền đã hết hạn. Quay lại Naota bấm Cho phép qua Zalo lần nữa.',
         'This grant expired. Go back to Naota and click Grant access with Zalo again.',
     )
 
@@ -226,7 +226,7 @@ async def exchange_code(client, app_id: str, app_secret: str, code: str, verifie
         reason = _zalo_reason(body, reply.status_code)
         vi = (
             f'Zalo không đổi được mã cấp quyền ({reason}). Thường do App secret key không khớp '
-            'App ID, hoặc mã đã quá hạn vài phút. Bấm Cấp quyền bằng Zalo lần nữa.'
+            'App ID, hoặc mã đã quá hạn vài phút. Bấm Cho phép qua Zalo lần nữa.'
         )
         en = (
             f'Zalo could not exchange the grant code ({reason}). Usually the App secret key does '
@@ -342,7 +342,7 @@ def result(state: str) -> dict:
         grant = _grants.get(str(state or ''))
         if not grant:
             expired = _say(
-                'Phiên cấp quyền đã hết hạn, bấm Cấp quyền bằng Zalo lần nữa.',
+                'Phiên cấp quyền đã hết hạn, bấm Cho phép qua Zalo lần nữa.',
                 'This grant expired, click Grant access with Zalo again.',
             )
             return {'ok': False, 'status': 'expired', 'error': expired}

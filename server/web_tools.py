@@ -464,7 +464,7 @@ def _status_error(status: int) -> LoiWeb:
     hint = ''
     if status in (401, 403):
         hint = (
-            ' (trang có thể cần đăng nhập: thử naota_login nếu Kho đăng nhập có phiên cho '
+            ' (trang có thể cần đăng nhập: thử naota_login nếu trang Phiên đăng nhập có phiên cho '
             'trang này)'
         )
     return LoiWeb(f'trang trả lỗi {status}{hint}')

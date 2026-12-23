@@ -60,8 +60,8 @@ _PROPOSAL_FIELDS = (
     'remove_targets',
 )
 _OPS = ('create', 'update', 'list')
-_NO_AGENT_MSG = 'ERROR: Chưa có trợ lý nào bật Cộng hưởng.'
-_AGENT_FLIPPED = 'ERROR: Cộng hưởng của trợ lý này vừa tắt hoặc đổi ({e}).'
+_NO_AGENT_MSG = 'ERROR: Chưa có trợ lý nào bật Auto.'
+_AGENT_FLIPPED = 'ERROR: Auto của trợ lý này vừa tắt hoặc đổi ({e}).'
 _LIST_SHOWN = 10
 
 
@@ -227,7 +227,7 @@ def _turn(vault_root):
     agent = turn.get('agent') or {}
     if not agent.get('key'):
         return (
-            'ERROR: Cộng hưởng chỉ dùng trong cuộc trò chuyện với một trợ lý đã bật Cộng hưởng '
+            'ERROR: Tool này chỉ dùng trong cuộc trò chuyện với một trợ lý đã bật Auto '
             '(trang Cộng sự).' + _PLAIN
         )
     session = str(turn.get('session_id') or '')
@@ -242,7 +242,7 @@ def _turn(vault_root):
     )
     if why:
         return (
-            f'ERROR: Cộng hưởng của trợ lý này đang tắt hoặc vừa đổi ({why}). Chủ dự án bật '
+            f'ERROR: Auto của trợ lý này đang tắt hoặc vừa đổi ({why}). Chủ dự án bật '
             'lại ở trang Cộng sự rồi gửi lại tin.' + _PLAIN
         )
     text = loi_cua_luot(f'web:{session}', message, vault_root)
@@ -394,7 +394,7 @@ _DESC = (
     'tiêu đang mở: op=update với goal_id và expected_revision (xem bằng op=list); chỉ gửi trường '
     'thay đổi, trường bỏ trống giữ như cũ. Bản này CHƯA đổi hay bỏ được hạn chót, chỉ tiêu và ràng '
     'buộc người dùng đã nêu: host giữ nguyên và báo lại; khi đó nói rõ với người dùng là bạn không '
-    'đổi được, người dùng tự bỏ bằng nút Bỏ trên thẻ mục tiêu trong khung chat. Thêm chỉ tiêu hay '
+    'đổi được, người dùng tự bỏ bằng nút Gỡ trên thẻ mục tiêu trong khung chat. Thêm chỉ tiêu hay '
     'ràng buộc mới thì được.'
 )
 
@@ -492,7 +492,7 @@ _SUBMIT_MSG = {
         'Không xác định được lượt chat đang gọi (engine này chưa mang được ngữ cảnh lượt tới '
         'Naota).'
     ),
-    'not_agent_turn': 'Chỉ nộp được trong cuộc trò chuyện với một trợ lý đã bật Cộng hưởng.',
+    'not_agent_turn': 'Chỉ nộp được trong cuộc trò chuyện với một trợ lý đã bật Auto.',
     'invalid_content': 'content phải là toàn văn sản phẩm, không rỗng.',
     'path_rejected': (
         'Đường đích không nhận (ngoài brain, có . hay .., đuôi không phải .md/.txt, hay thư mục '

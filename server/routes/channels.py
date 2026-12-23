@@ -469,7 +469,7 @@ def register(app, deps: ChannelsDeps):
             return _400(
                 localefmt.chu(
                     'Khoá của kênh này do Naota sinh: dùng nút Xoay khoá.',
-                    "Naota generates this channel's key: use Rotate key.",
+                    "Naota generates this channel's key: use Swap key.",
                 )
             )
         # Numeric account settings, for any module that declares them (not only generated keys).
@@ -555,7 +555,7 @@ def register(app, deps: ChannelsDeps):
             )
         return _404(
             localefmt.chu(
-                'không có tài khoản kênh nào id đó (hoặc đang tắt ở trang Kết nối)',
+                'không có tài khoản kênh nào id đó (hoặc đang tắt ở trang Kết nối dữ liệu)',
                 'no channel account with that id (or it is off on the Connections page)',
             )
         )
@@ -702,7 +702,7 @@ def _is_owner_token(channel_id: str, token: str) -> dict | None:
         return {
             'ok': False,
             'error': localefmt.chu(
-                'Đây là token bot Zalo của Kênh Admin. Bot chuyên trách phải dùng một bot Zalo '
+                'Đây là token bot Zalo ở trang Kênh của tôi. Bot chuyên trách phải dùng một bot Zalo '
                 'RIÊNG. Muốn cộng sự trả lời trong chat admin thì gõ /agent <tên> ngay trong Zalo.',
                 "This is the Admin channel's Zalo bot token. A dedicated bot must use a SEPARATE "
                 'Zalo bot. To have a partner answer in the admin chat, type /agent <name> right '
@@ -745,9 +745,9 @@ def _duplicate_refusal(entry, channel_id: str, username: str, account_id: str, b
     return {
         'ok': False,
         'error': localefmt.chu(
-            f'Bot {entry.nhan} "{username}" đã là tài khoản "{label}" ở tab Bot. Chọn tài khoản '
+            f'Bot {entry.nhan} "{username}" đã là tài khoản "{label}" ở tab Kênh. Chọn tài khoản '
             'đó thay vì dán lại token.',
-            f'{entry.nhan} bot "{username}" is already account "{label}" in the Bot tab. Pick '
+            f'{entry.nhan} bot "{username}" is already account "{label}" in the Channels tab. Pick '
             'that account instead of pasting the token again.',
         ),
         'account_id': holder['id'],

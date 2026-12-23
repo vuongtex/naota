@@ -465,5 +465,5 @@ def turn_failure(sess, history, prov, errors) -> str:
     if prov == 'openai-oauth' and not (openai_oauth.valid_creds() or {}).get('access_token'):
         # This plan has no fallback, so say what to do instead of showing an HTTP code.
         return ('⚠ Chưa đăng nhập được ChatGPT nên bot không gọi được model. '
-                'Vào trang Models kết nối lại tài khoản ChatGPT rồi nhắn lại.')
+                'Vào trang Chọn Models kết nối lại tài khoản ChatGPT rồi nhắn lại.')
     return '⚠ ' + (errors[0] if errors else 'Không nhận được nội dung nào.')

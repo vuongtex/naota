@@ -197,7 +197,7 @@ def bat(conn_id: AccountId, on: bool) -> dict:
         return {'ok': False, 'error': localefmt.chu('thiếu id kết nối', 'missing connection id')}
     if account not in {row['id'] for row in _ket_noi()}:
         problem = localefmt.chu(
-            'không có kết nối Zalo nào id đó (hoặc đang tắt ở trang Kết nối)',
+            'không có kết nối Zalo nào id đó (hoặc đang tắt ở trang Kết nối dữ liệu)',
             'no Zalo connection has that id (or it is turned off on the Connections page)',
         )
         return {'ok': False, 'error': problem}
@@ -981,13 +981,13 @@ async def nhap_lich_su(conn_id: AccountId, days: int = NHAP_NGAY) -> dict:
     conn = ket_noi_theo_id(account)
     if not conn:
         gone = localefmt.chu(
-            'Tài khoản Zalo này không còn ở trang Kết nối (hoặc đang tắt).',
+            'Tài khoản Zalo này không còn ở trang Kết nối dữ liệu (hoặc đang tắt).',
             'This Zalo account is no longer on the Connections page (or is off).',
         )
         return {'ok': False, 'loi': gone}
     if account in _DANG_NHAP:
         busy = localefmt.chu(
-            'Đang nhập tin cũ cho tài khoản này, chờ chút rồi xem lại Hộp thư.',
+            'Đang nhập tin cũ cho tài khoản này, chờ chút rồi xem lại Hội thoại.',
             'Old messages are already being imported for this account.',
         )
         return {'ok': False, 'loi': busy}
@@ -1698,7 +1698,7 @@ _KNOWN_FAILURES = (
     (
         _SIGNED_OUT,
         'Phiên đăng nhập Zalo của tài khoản này đã hết hạn hoặc bị đăng xuất, '
-        'cần đăng nhập lại. Vào trang Kết nối, bấm Kết nối lại trên thẻ Zalo này '
+        'cần đăng nhập lại. Vào trang Kết nối dữ liệu, bấm Nối lại trên thẻ Zalo này '
         'rồi quét mã QR bằng đúng nick đó: kết nối và bot được giữ nguyên.',
         "This account's Zalo sign-in has expired or was signed out, "
         'so you need to sign in again. On the Connections page, click Reconnect on this Zalo '
@@ -2012,12 +2012,12 @@ def _rival_notice(conn: Conn, killed: list) -> str:
         'bot chỉ nghe được tin vài giây sau mỗi lần nối lại, '
         f'tin tag và tin nhắn riêng ở giữa bị lỡ.{cleaned} Nếu vẫn tiếp diễn: '
         'đóng Zalo Web (chat.zalo.me) của nick này trên mọi trình duyệt, '
-        'tắt Naota hoặc Claude khác đang dùng cùng nick, rồi bấm Kiểm tra ở trang Kết nối.',
+        'tắt Naota hoặc Claude khác đang dùng cùng nick, rồi bấm Thử kết nối ở trang Kết nối dữ liệu.',
         f'Zalo ({account}) is being evicted by another session of the same account: '
         'the bot only hears messages for a few seconds after each reconnect, '
         f'and tags and private messages in between are missed.{cleaned} If it goes on: '
         'close Zalo Web (chat.zalo.me) for this account in every browser, '
-        'stop any other Naota or Claude client using it, then click Check on the Connections page.',
+        'stop any other Naota or Claude client using it, then click Try the link on the Connections page.',
     )
 
 

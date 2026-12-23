@@ -57,7 +57,7 @@ for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":7777" ^| findstr "LISTENING
 echo(
 call :vach
 echo   NAOTA dang chay o: http://localhost:7777
-echo   Chon bo nao o trang Models, khong bat buoc co API key.
+echo   Chon bo nao o trang Chon Models, khong bat buoc co API key.
 echo   Bam Ctrl+C de dung server.
 call :vach
 echo(
@@ -124,6 +124,6 @@ exit /b 0
 :cai_script
 echo     - %~2: dang chay script cai %4 ...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { irm %4 -UseBasicParsing | iex } catch { exit 1 }" >nul 2>&1 && (
-  echo       Script cai da chay xong. Trang Models van bao chua co thi khoi dong lai Naota.
+  echo       Script cai da chay xong. Trang Chon Models van bao chua co thi khoi dong lai Naota.
 ) || echo       [!] Cai chua duoc. Cai tay: irm %4 ^| iex
 exit /b 0

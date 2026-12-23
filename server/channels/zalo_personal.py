@@ -63,7 +63,7 @@ def _connection_of(tk: dict):
 
 def _connection_gone() -> str:
     return localefmt.chu(
-        'tài khoản Zalo này không còn ở trang Kết nối (hoặc đang tắt)',
+        'tài khoản Zalo này không còn ở trang Kết nối dữ liệu (hoặc đang tắt)',
         'this Zalo account is no longer on the Connections page (or is turned off)',
     )
 
@@ -948,7 +948,7 @@ class Transport:
         state = zc._TT.get(self.conn_id) or {}
         if not zc.ket_noi_theo_id(self.conn_id):
             return 'error', localefmt.chu(
-                'Kết nối Zalo này không còn (hoặc đang tắt) ở trang Kết nối, bot không nhận được tin.',
+                'Kết nối Zalo này không còn (hoặc đang tắt) ở trang Kết nối dữ liệu, bot không nhận được tin.',
                 'This Zalo connection is gone (or turned off) on the Connections page, '
                 'so the bot receives no messages.',
             )

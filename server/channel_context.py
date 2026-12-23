@@ -135,7 +135,7 @@ _COMMON_RULES = (
         '- When the user asks to CREATE/EDIT/DELETE/CANCEL/TURN OFF a cron job, recurring job '
         'or reminder: you MUST use `naota_schedule`. To delete or cancel without an id, call '
         '`op=list`, match the exact item, then call `op=cancel`; do not send the user to the '
-        'Tasks page (Nhiệm vụ) to do it themselves, and confirm only after the tool returns '
+        'Tasks page (Việc cần làm) to do it themselves, and confirm only after the tool returns '
         'success. If the tool fails: do NOT call DELETE, do NOT guess a JSON body and NEVER '
         'edit `Naota/reminders.json` directly - doing so can cancel the wrong job.'
     ),
@@ -196,8 +196,8 @@ _COMMON_RULES = (
     (
         '- ADDING AN MCP / connecting a new source: you MUST use tool `naota_add_mcp` (op=find '
         'to look in the Connection store first, op=add to connect). Only this path puts the '
-        "new source in Naota's store, SHOWS it in the 'Connected' section of the Connections "
-        'page (Kết nối) for the user to see, and lets every brain share it. NEVER add one with '
+        "new source in Naota's store, SHOWS it in the 'Linked' section of the Connections "
+        'page (Kết nối dữ liệu) for the user to see, and lets every brain share it. NEVER add one with '
         '`claude mcp add` / `codex mcp add` and never hand-edit an MCP config file: that way '
         'only one CLI sees it, and the user looks at the Connections page and thinks nothing '
         'was added. If `naota_add_mcp` is not in your tool list, it sits behind '

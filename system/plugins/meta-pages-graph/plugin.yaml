@@ -17,7 +17,7 @@ description: >-
   Làm việc với Fanpage Facebook qua Graph API. Khi chỉ đọc: xem các Trang đang quản lý, bài đã
   đăng, bình luận, bài đang chờ giờ lên và số liệu của cả Trang hoặc từng bài. Khi có toàn quyền:
   đăng bài chữ, ảnh, album (lên ngay hoặc hẹn giờ), đăng video, sửa nội dung bài, xoá bài và trả
-  lời bình luận. Trang được lấy từ thẻ Facebook Messenger ở trang Kết nối, hoặc từ kết nối
+  lời bình luận. Trang được lấy từ thẻ Facebook Messenger ở trang Kết nối dữ liệu, hoặc từ kết nối
   "Facebook Trang" trong Kho nếu đã cài.
 description_en: >-
   Works with Facebook Pages over the Graph API. Read-only: see the Pages you manage, their posts,

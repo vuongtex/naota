@@ -447,7 +447,7 @@ def _kind_reaction(item, group, sig, label, axis, filtered, vietnamese) -> Optio
             'mute',
             set_by='owner' if item.get('level') == 'urgent' else 'core',
             label=label,
-            reason='Bạn bấm Không cần báo.' if vietnamese else 'You pressed Not needed.',
+            reason='Bạn bấm Không cần.' if vietnamese else 'You pressed Skip these.',
         )
     if axis == 'needed' and filtered:
         return set_rule(
@@ -457,7 +457,7 @@ def _kind_reaction(item, group, sig, label, axis, filtered, vietnamese) -> Optio
             set_by='core',
             label=label,
             reason=(
-                'Bạn bấm Nên báo lên một tin đã lọc.'
+                'Bạn bấm Cần báo ở một tin đã lọc.'
                 if vietnamese
                 else 'You pressed Needed on a filtered notice.'
             ),
@@ -575,9 +575,9 @@ def describe(c: dict, hint: bool = True) -> str:
         sentence += ' ' + str(c['reason'])
     if hint:
         sentence += (
-            ' Hoàn tác ở Bộ lọc thông báo của chuông.'
+            ' Lấy lại ở Lọc thông báo của chuông.'
             if vietnamese
-            else " Undo it in the bell's notification filter."
+            else " Undo it in the bell's Alert filter."
         )
     return sentence
 

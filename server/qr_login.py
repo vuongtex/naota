@@ -153,7 +153,7 @@ def _complete_login(session, event):
         shown = str(existing.get('label') or account_id)
         message = localefmt.chu(
             f'Tài khoản vừa quét đã kết nối sẵn ở "{shown}", nên Naota không thêm lần nữa. '
-            'Nếu kết nối đó đã bị đăng xuất (không còn chạy), xoá nó ở trang Kết nối rồi quét lại.',
+            'Nếu kết nối đó đã bị đăng xuất (không còn chạy), xoá nó ở trang Kết nối dữ liệu rồi quét lại.',
             f'The account you scanned is already connected as "{shown}", so Naota did not add it '
             'again. If that connection was logged out (it no longer works), delete it on the '
             'Connections page and scan again.',

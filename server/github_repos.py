@@ -405,7 +405,7 @@ def client() -> GitHub:
         return GitHub(secret)
     raise RepoError(
         _say(
-            'Chưa kết nối GitHub. Vào trang Kết nối để kết nối.',
+            'Chưa kết nối GitHub. Vào trang Kết nối dữ liệu để kết nối.',
             'GitHub is not connected. Connect it on the Connections page.',
         )
     )

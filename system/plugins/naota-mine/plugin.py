@@ -346,7 +346,7 @@ def _op_add(args: dict, ctx) -> str:
     made = desk.store.create(desk.brain, new)
     if not made.get("ok"):
         return _failed(made, "không thêm được")
-    return "OK: đã thêm " + _summary(made["task"], desk.read()) + " vào tab Việc của tôi, trang Nhiệm vụ."
+    return "OK: đã thêm " + _summary(made["task"], desk.read()) + " vào tab Việc tôi làm, trang Việc cần làm."
 
 
 # ---- op=list ----
@@ -642,7 +642,7 @@ def _op_tick(args: dict, ctx, done: bool) -> str:
         streak = my_tasks.habit_state(saved["task"], desk.today)["cur"]
         return (
             f"OK: đã tích \"{title}\" ngày {day} (Naota tích theo lời người dùng, họ bỏ tích "
-            f"được trên trang Nhiệm vụ). Chuỗi giữ lửa: {streak} ngày."
+            f"được trên trang Việc cần làm). Chuỗi giữ lửa: {streak} ngày."
         )
     return f"OK: đã đánh dấu xong \"{title}\"."
 
@@ -695,7 +695,7 @@ _READ_ONLY_OPS = ("list",)
 WRITE_OPS = tuple(op for op in _OPS if op not in _READ_ONLY_OPS)
 
 _ABOUT = (
-    "Việc, lịch hẹn và thói quen của CHÍNH người dùng (tab Việc của tôi trên trang Nhiệm vụ). Thứ gì "
+    "Việc, lịch hẹn và thói quen của CHÍNH người dùng (tab Việc tôi làm trên trang Việc cần làm). Thứ gì "
     "người dùng sửa được trên trang thì tool này cũng sửa được. "
     "op=add: thêm mới (title; date YYYY-MM-DD, time HH:MM; repeat day|week|month|year, every, days "
     "'T3,T5' khi lặp theo tuần; habit=true để giữ lửa một thói quen; kind=appt cho lịch hẹn, kèm end "

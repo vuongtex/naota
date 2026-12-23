@@ -325,12 +325,12 @@ def own_model_available(spec, settings=None):
         return aux_engine.availability(spec, settings)
     name = host._route_name(card)
     if plan_ban.paused(card):
-        why = f'{name} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models'
+        why = f'{name} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Chọn Models'
     elif card == 'anthropic-cli' and not float(host._SIGNED_OUT.get(card, 0) or 0) > time.time():
         # The CLI says "not signed in", which may mean it never was (see _route_view).
-        why = f'{name} chưa đăng nhập, cần đăng nhập ở trang Models'
+        why = f'{name} chưa đăng nhập, cần đăng nhập ở trang Chọn Models'
     else:
-        why = f'{name} mất đăng nhập, cần đăng nhập lại ở trang Models'
+        why = f'{name} mất đăng nhập, cần đăng nhập lại ở trang Chọn Models'
     return False, why
 
 
@@ -846,7 +846,7 @@ def _built_or_refused(build):
 def _ready(engine, card):
     is_available = getattr(engine, 'is_available', None)
     if callable(is_available) and not is_available():
-        raise team_runner.EngineUnavailable(f'engine {card} chưa sẵn sàng (kiểm tra trang Models)')
+        raise team_runner.EngineUnavailable(f'engine {card} chưa sẵn sàng (kiểm tra trang Chọn Models)')
     return engine
 
 
@@ -1199,7 +1199,7 @@ async def _agent_judge_ask(prompt: str, purpose: str = '', started=None) -> str:
     engine = aux_engine.strip_tools(swapped, sandbox)
     if not engine.is_available():
         raise agent_judge.EngineUnavailable(
-            'engine việc nền chưa sẵn sàng (kiểm tra trang Models)')
+            'engine việc nền chưa sẵn sàng (kiểm tra trang Chọn Models)')
     if callable(started):
         started()
     final_text = ''

@@ -228,7 +228,7 @@ def compose(data: dict) -> str:
     """The message itself: plain lines that read well on a phone, in Telegram and in the bell."""
     n, b = data.get("now") or {}, data.get("before") or {}
     lines = [localefmt.chu("☀️ Báo cáo sáng {d}", "☀️ Morning report {d}", d=_ddmm(data.get("today", ""))),
-             localefmt.chu("Hôm qua ({d}) trong Hộp thư:", "Yesterday ({d}) in the inbox:", d=_ddmm(data.get("day", "")))]
+             localefmt.chu("Hôm qua ({d}) trong thẻ Hội thoại:", "Yesterday ({d}) in the inbox:", d=_ddmm(data.get("day", "")))]
     lines.append("- " + localefmt.chu("Khách nhắn: {n} {vs}", "Customers who wrote: {n} {vs}",
                                       n=_num(n.get("chats")), vs=_vs(n.get("chats"), b.get("chats"))))
     lines.append("- " + localefmt.chu("Khách mới: {n} {vs}", "New customers: {n} {vs}",
@@ -287,13 +287,13 @@ def zalo_why(reason: str) -> str:
     if not reason:
         return ""
     if reason == "off":
-        return localefmt.chu("Bot Zalo của bạn chưa bật (trang Kênh)", "Your Zalo bot is not on (Channels page)")
+        return localefmt.chu("Bot Zalo của bạn chưa bật (trang Kênh của tôi)", "Your Zalo bot is not on (My channels page)")
     if reason == "several":
         return localefmt.chu("Bot Zalo cho phép nhiều người, Naota chưa biết ai là bạn",
                              "Your Zalo bot allows several people, Naota cannot tell which one is you")
     if reason == "none":
-        return localefmt.chu("Bot Zalo chưa cho phép ai, hãy nhắn bot rồi duyệt mã ở trang Kênh",
-                             "Your Zalo bot allows nobody yet: message it, then approve the code on the Channels page")
+        return localefmt.chu("Bot Zalo chưa cho phép ai, hãy nhắn bot rồi duyệt mã ở trang Kênh của tôi",
+                             "Your Zalo bot allows nobody yet: message it, then approve the code on the My channels page")
     return localefmt.chu("Naota chưa sẵn sàng gửi Zalo", "Naota cannot send to Zalo yet")
 
 

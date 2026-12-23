@@ -33,7 +33,7 @@ _REFUSALS = {
     ),
     'bad_mode': ('Chế độ không hợp lệ.', 'Unknown mode.', 400, {}),
     'no_tailscale': (
-        'Máy này chưa cài Tailscale. Cài Tailscale, đăng nhập, rồi bấm Bật lại.',
+        'Máy này chưa cài Tailscale. Cài Tailscale, đăng nhập, rồi bấm Mở truy cập từ xa.',
         'Tailscale is not installed on this computer. Install it, sign in, then turn this on again.',
         409,
         {'need_tailscale': True},

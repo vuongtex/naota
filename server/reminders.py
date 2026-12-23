@@ -267,13 +267,13 @@ class NotifyNotReady(ValueError):
     @staticmethod
     def _explain(reason: str) -> str:
         vi = (
-            f'Chưa gửi được kết quả về đâu: {reason}. Vào trang Kênh đấu bot Telegram '
+            f'Chưa gửi được kết quả về đâu: {reason}. Vào trang Kênh của tôi đấu bot Telegram '
             '(dán bot token + Chat ID) rồi tạo lại. Nếu vẫn muốn tạo, đặt allow_no_channel=true '
             '- việc sẽ chạy nhưng không ai được báo.'
         )
         en = (
             f'There is nowhere to send the result yet: {reason}. Connect a Telegram bot on the '
-            'Channels page (paste the bot token + Chat ID), then create it again. To create it '
+            'My channels page (paste the bot token + Chat ID), then create it again. To create it '
             'anyway, set allow_no_channel=true - it will run but nobody will be notified.'
         )
         return localefmt.chu(vi, en)

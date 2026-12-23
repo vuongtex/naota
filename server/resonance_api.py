@@ -1044,7 +1044,7 @@ def register_a5(app, deps: ResonanceApiDeps):
         return _err(
             410,
             'Naota đã bỏ người review cố định. Cần kiểm chứng thì giao một việc riêng cho trợ lý phù hợp '
-            'ở tab Công việc.',
+            'ở tab Các việc.',
             'Fixed reviewers were removed. To get a check, assign a separate job to a suitable assistant on '
             'the Jobs tab.',
             removed=True,

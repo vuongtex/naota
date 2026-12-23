@@ -36,8 +36,8 @@ SPEC = KenhSpec(
     lay_token=(
         'Cần Naota có tên miền HTTPS. Ở developers.zalo.me tạo app, liên kết OA, xác thực tên miền '
         '(dán mã vào ô bên dưới), đặt webhook bằng địa chỉ bên dưới và bật các sự kiện user_send_* và oa_send_* (để bot đọc file nhân viên gửi). '
-        'Rồi dán App ID, App secret key, OA secret key cách nhau dấu cách và bấm Cấp quyền bằng Zalo '
-        '(OAuth v4). Vẫn dán được kiểu cũ, thêm Refresh token ở cuối rồi Kiểm tra. '
+        'Rồi dán App ID, App secret key, OA secret key cách nhau dấu cách và bấm Cho phép qua Zalo '
+        '(OAuth v4). Vẫn dán được kiểu cũ, thêm Refresh token ở cuối rồi bấm Thử xem. '
         'Chi tiết: docs/35-zalo-oa.md.'
     ),
     tom_tat=(

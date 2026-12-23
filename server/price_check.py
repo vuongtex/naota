@@ -289,9 +289,9 @@ def owner_note(amounts: List[tuple], customer: str = '') -> str:
         f'Bot định báo giá {shown}'
         + (f' cho {who}' if who else '')
         + ' nhưng không thấy số này trong tài liệu, công cụ hay tin nhắn trước. '
-        'Câu trả lời đang chờ bạn duyệt trong Hộp thư.',
+        'Câu trả lời đang chờ bạn duyệt trong Hội thoại.',
         f'The bot was about to quote {shown}'
         + (f' to {who}' if who else '')
         + ' but this number is not in its documents, tools or earlier messages. '
-        'The reply is waiting for your approval in the Inbox.',
+        'The reply is waiting for your approval in Conversations.',
     )

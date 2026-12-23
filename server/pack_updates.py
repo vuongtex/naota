@@ -115,7 +115,7 @@ def _body(fresh: list) -> str:
     if hidden > 0:
         rows.append(localefmt.chu(f'- và {hidden} gói khác', f'- and {hidden} more'))
     advice = localefmt.chu(
-        'Bấm để mở Naota Store và cập nhật. Naota không tự cập nhật: mỗi bản mới vẫn qua màn hình '
+        'Bấm để mở Chợ ứng dụng và cập nhật. Naota không tự cập nhật: mỗi bản mới vẫn qua màn hình '
         'xác nhận.',
         'Press to open the Naota Store and update. Naota never updates on its own: each new version '
         'still goes through the confirm screen.',
@@ -138,7 +138,7 @@ def _announce(fresh: list[dict], told: dict[str, str]):
             _body(fresh),
             kind='system',
             title=title,
-            label='Naota Store',
+            label=localefmt.chu('Chợ ứng dụng', 'Naota Store'),
             source='store',
             channel=CHANNEL,
             dedup='pack-updates:' + stamp,

@@ -198,7 +198,7 @@ async def ingest_upload(
     engine = _deps().ingest_engine()  # the auxiliary model the owner chose for background work
     if not engine.is_available():
         return {'ok': False, 'error': localefmt.chu(
-            'Engine việc nền chưa sẵn sàng (kiểm tra trang Model)',
+            'Engine việc nền chưa sẵn sàng (kiểm tra trang Chọn Models)',
             'The background engine is not ready (check the Models page)')}
     slug = _deps().sanitize_filename(os.path.splitext(name)[0]) or 'source'
     reply = ''
@@ -682,8 +682,8 @@ def _store_pet_menu(items, base_rev, hidden=None):
 
 
 _PET_MENU_WORDING = {
-    'conflict': ('Menu linh vật vừa được đổi ở cửa sổ khác. Tải lại để xem bản mới.',
-                 'The mascot menu was just changed in another window. Reload to see it.'),
+    'conflict': ('Menu avatar vừa được đổi ở cửa sổ khác. Tải lại để xem bản mới.',
+                 'The avatar menu was just changed in another window. Reload to see it.'),
     'invalid_saved': ('Cấu hình menu đã lưu bị lỗi nên chưa lưu đè được.',
                       'The saved menu settings are damaged, so they cannot be saved over yet.'),
 }

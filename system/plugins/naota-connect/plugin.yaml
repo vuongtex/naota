@@ -8,10 +8,10 @@ enabled: true
 tools:
   - naota_add_mcp
 description: >-
-  Nối một MCP server vào kho Kết nối của Naota ngay trong chat, để nó HIỆN trên trang Kết nối như
+  Nối một MCP server vào kho Kết nối của Naota ngay trong chat, để nó HIỆN trên trang Kết nối dữ liệu như
   mọi tài khoản khác. Không có tool này thì chỉ còn cách `claude mcp add`, mà cách đó ghi vào cấu
   hình riêng của Claude Code: brain khác không thấy, người dùng cũng không thấy trên trang Kết
-  nối.
+  nối dữ liệu.
 description_en: >-
   Plugs an MCP server into Naota's connection store from chat, so it SHOWS on the Connections page
   next to every other account. Without it the only route is `claude mcp add`, which writes into

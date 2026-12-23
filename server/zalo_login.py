@@ -369,7 +369,7 @@ def _reconnect_target(attempt, own):
         _set_error(
             attempt,
             'Kết nối Zalo cần đăng nhập lại không còn nữa (vừa bị xoá?). '
-            'Mở trang Kết nối rồi thử lại.',
+            'Mở trang Kết nối dữ liệu rồi thử lại.',
             'The Zalo connection to sign in again is gone (just deleted?). '
             'Open the Connections page and try again.',
         )
@@ -405,7 +405,7 @@ def _finish_ok(attempt, obj):
             attempt,
             f'Nick Zalo vừa quét đã kết nối sẵn ở "{name}". '
             'Hai kết nối cùng một nick sẽ giành nhau và bot lỡ tin, nên Naota không đổi gì. '
-            f'Muốn đăng nhập lại nick này thì bấm Kết nối lại trên thẻ "{name}".',
+            f'Muốn đăng nhập lại nick này thì bấm Nối lại trên thẻ "{name}".',
             f'The Zalo account you scanned is already connected as "{name}". '
             'Two connections of one account take the connection from each other and the '
             'bots miss messages, so Naota changed nothing. '

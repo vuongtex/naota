@@ -357,8 +357,8 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
             (
                 'Gắn tài khoản Instagram chuyên nghiệp vào Trang (Cài đặt Trang, Tài khoản liên kết), rồi bấm '
                 'lại Vào bằng Facebook ở thẻ Nối với Meta và tick Instagram.',
-                'Link an Instagram professional account to the Page (Page settings, Linked accounts), then sign in '
-                'with Facebook again on the Meta card and tick Instagram.',
+                'Link an Instagram professional account to the Page (Page settings, Linked accounts), then log in '
+                'with Facebook again on the Meta link card and tick Instagram.',
             ),
         )
     subscription = wh or {}
@@ -373,7 +373,7 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
         detail,
         (
             'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta, tick Instagram, cấp đủ quyền rồi bấm Tự sửa.',
-            'Sign in with Facebook again on the Meta card, tick Instagram, grant every permission, then click Auto fix.',
+            'Log in with Facebook again on the Meta link card, tick Instagram, grant every permission, then click Repair.',
         ),
         auto=True,
     )
@@ -414,7 +414,7 @@ def echoes_item(app_fields) -> dict:
         ECHO_FIELD,
         (
             'Bấm Tự sửa để Naota bật message_echoes, bot mới đọc được file nhân viên gửi cho khách.',
-            'Click Auto fix so Naota turns on message_echoes and the bot can read the files staff send customers.',
+            'Click Repair so Naota turns on message_echoes and the bot can read the files staff send customers.',
         ),
         auto=True,
     )
@@ -431,8 +431,8 @@ def comments_item(scopes, page_fields) -> dict:
         lacking,
         ('Nhận bình luận Trang', 'Receives Page comments'),
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Messenger, cấp đủ quyền, rồi bấm Tự sửa.',
-            'Sign in with Facebook again on the Messenger card, grant every permission, then click Auto fix.',
+            'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta, cấp đủ quyền, rồi bấm Tự sửa.',
+            'Log in with Facebook again on the Meta link card, grant every permission, then click Repair.',
         ),
     )
 
@@ -444,8 +444,8 @@ def posts_item(scopes) -> dict:
         _missing(POST_SCOPES, scopes),
         ('Đăng bài lên Trang', 'Can post to the Page'),
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Messenger và đồng ý quyền đăng bài.',
-            'Sign in with Facebook again on the Messenger card and accept the posting permission.',
+            'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và đồng ý quyền đăng bài.',
+            'Log in with Facebook again on the Meta link card and accept the posting permission.',
         ),
     )
 
@@ -458,7 +458,7 @@ def insights_item(scopes) -> dict:
         ('Đọc số liệu bài viết', 'Reads post insights'),
         (
             'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và tick Đọc số liệu bài viết.',
-            'Sign in with Facebook again on the Meta card and tick Read post insights.',
+            'Log in with Facebook again on the Meta link card and tick Read post insights.',
         ),
     )
 
@@ -606,8 +606,8 @@ CLOCK_FIX = (
     'sudo timedatectl set-ntp true.',
 )
 _REPAIR_MISSED = (
-    'Bấm Tự sửa để đưa các tin này vào Hộp thư (bot không tự trả lời tin cũ). ',
-    'Click Auto fix to bring these messages into the inbox (the bot does not answer old messages). ',
+    'Bấm Tự sửa để đưa các tin này vào thẻ Hội thoại (bot không tự trả lời tin cũ). ',
+    'Click Repair to bring these messages into the inbox (the bot does not answer old messages). ',
 )
 MISSED_FIX = tuple(lead + cause for lead, cause in zip(_REPAIR_MISSED, CAUSES_FIX))
 
@@ -615,8 +615,8 @@ _INBOUND_LABEL = ('Tin khách vào tới Naota', 'Customer messages reach Naota'
 _INBOX_UNREADABLE_FIX = (
     'Naota chưa đọc được hộp thư của Trang để đối chiếu. Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và cấp '
     'đủ quyền.',
-    "Naota could not read the Page's inbox to compare. Sign in with Facebook again on the "
-    'Meta card and grant every permission.',
+    "Naota could not read the Page's inbox to compare. Log in with Facebook again on the "
+    'Meta link card and grant every permission.',
 )
 
 
@@ -698,7 +698,7 @@ async def inbound_check(
             facts.append(clock_warning.rstrip('.'))
         if caught:
             headline = localefmt.chu(
-                f'Đã đưa {caught} tin khách bị lỡ vào Hộp thư, bot không tự trả lời các tin này',
+                f'Đã đưa {caught} tin khách bị lỡ vào thẻ Hội thoại, bot không tự trả lời các tin này',
                 f'Brought {caught} missed customer messages into the inbox, the bot does not answer them',
             )
             detail = '. '.join([headline] + facts)
@@ -720,7 +720,7 @@ async def inbound_check(
 
 
 _TOKEN_LABEL = ('Token hợp lệ', 'Token is valid')
-_REPAIR_ONLY = ('Bấm Tự sửa.', 'Click Auto fix.')
+_REPAIR_ONLY = ('Bấm Tự sửa.', 'Click Repair.')
 
 
 def _token_rows(info: dict, page_id: str) -> list:
@@ -827,7 +827,7 @@ def _webhook_rows(wh: dict, webhook_url: str) -> list:
             callback,
             (
                 'Bấm Tự sửa để Naota khai lại webhook.',
-                'Click Auto fix and Naota registers the webhook again.',
+                'Click Repair and Naota registers the webhook again.',
             ),
             auto=True,
         ),
@@ -838,7 +838,7 @@ def _webhook_rows(wh: dict, webhook_url: str) -> list:
             ', '.join(lacking or WEBHOOK_FIELDS),
             (
                 'Meta chưa gửi tin sang Naota. Bấm Tự sửa.',
-                'Meta does not forward messages yet. Click Auto fix.',
+                'Meta does not forward messages yet. Click Repair.',
             ),
             auto=True,
         ),

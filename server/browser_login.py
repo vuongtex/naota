@@ -258,7 +258,7 @@ async def find() -> Browser:
         )
     raise BrowserError(
         _say(
-            'Chưa có kết nối trình duyệt (Playwright). Chủ thêm kết nối Playwright ở trang Kết nối rồi thử lại.',
+            'Chưa có kết nối trình duyệt (Playwright). Chủ thêm kết nối Playwright ở trang Kết nối dữ liệu rồi thử lại.',
             'There is no browser connection (Playwright). The owner adds the Playwright connection on the '
             'Connections page, then tries again.',
         ),

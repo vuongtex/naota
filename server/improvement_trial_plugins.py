@@ -82,7 +82,9 @@ _GOAL_FILE = (
 # Pinned once more for the 1.172.0 rewrite: `_visible` and `_turn` import the names they call
 # (`agent_gate`, `current`, `loi_cua_luot`) and `_visible` checks an empty vault before importing.
 # Same reads, same branches, same results; still data-only.
-_GOAL_SOURCE_HASH = 'a0b057416d9a80787dbd957fa13824d8e4ab36dae50068503e508185406a01f6'
+# And once for the shorter interface wording: only sentences changed ("Cộng hưởng" is "Auto" on
+# screen, the goal card's button is "Gỡ"), no code.
+_GOAL_SOURCE_HASH = '6e1b88ea19712ccc2d1b5ffdc3af354437e2147ba68791873943639a83fce633'
 _WATCHED_SERVER_FILES = (
     'plugins_host.py',
     'packs.py',

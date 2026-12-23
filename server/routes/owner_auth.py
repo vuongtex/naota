@@ -581,8 +581,8 @@ _TEXTS = {
                       'Unknown token scope. Choose one of: full, chat, sync.'),
     'totp_already_on': ('2FA đang bật rồi - tắt trước nếu muốn đổi.',
                         '2FA is already on - turn it off first to change it.'),
-    'enrol_expired': ('Phiên bật 2FA đã hết hạn - bấm Bật lại.',
-                      'The 2FA setup session expired - click Enable again.'),
+    'enrol_expired': ('Phiên bật 2FA đã hết hạn - bấm Bật xác thực 2 lớp lần nữa.',
+                      'The 2FA setup session expired - click Turn on two-factor again.'),
     'enrol_bad_code': ('Mã không đúng. Kiểm tra giờ trên điện thoại rồi nhập mã đang hiện.',
                        'Wrong code. Check the time on your phone, then enter the code it shows now.'),
     'totp_not_on': ('2FA chưa bật.', '2FA is not on.'),
@@ -971,7 +971,7 @@ async def auth_sessions_revoke(request: Request, id: str = Form(''), others: str
     if not id:
         return _auth_error(400, 'Thiếu thiết bị cần đăng xuất.', 'No device given.')
     if current and cfgmod.session_id(current) == id:
-        return _auth_error(400, 'Đây là thiết bị đang dùng: bấm Đăng xuất.',
+        return _auth_error(400, 'Đây là thiết bị đang dùng: bấm Thoát ra.',
                            'This is the device you are using: use Log out.')
     gone = cfgmod.drop_session_by_id(id)
     if gone:

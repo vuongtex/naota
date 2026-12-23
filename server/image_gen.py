@@ -601,7 +601,7 @@ async def generate_chatgpt(
 
     if not signed_in:
         return _refuse(
-            'Chưa kết nối ChatGPT (OAuth). Vào trang Model đăng nhập ChatGPT rồi thử lại.',
+            'Chưa kết nối ChatGPT (OAuth). Vào trang Chọn Models đăng nhập ChatGPT rồi thử lại.',
             'ChatGPT (OAuth) is not connected. Sign in to ChatGPT on the Models page and try again.',
         )
 
@@ -609,7 +609,7 @@ async def generate_chatgpt(
         names = ', '.join(tried)
         error += localefmt.chu(
             f' (đã thử model: {names}). Gói ChatGPT này không cho dùng các model đó để tạo ảnh. '
-            'Mở trang Models để Naota tải lại danh sách model của ChatGPT rồi thử lại.',
+            'Mở trang Chọn Models để Naota tải lại danh sách model của ChatGPT rồi thử lại.',
             f' (models tried: {names}). This ChatGPT plan does not allow those models for image '
             'generation. Open the Models page so Naota reloads the ChatGPT model list, then try again.',
         )

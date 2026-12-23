@@ -363,7 +363,7 @@ async def telegram_send_file(payload: dict = Body(...)):
     chat_id = str(request.get('chat_id', '')).strip()
     bot = _running_bot()
     if bot is None:
-        return {'ok': False, 'error': 'Bot Telegram chưa chạy (bật ở Settings → Telegram).'}
+        return {'ok': False, 'error': 'Bot Telegram chưa chạy (bật ở trang Kênh của tôi).'}
     if not path:
         return {'ok': False, 'error': 'Thiếu path'}
     allowed = bot.chat_ids or []

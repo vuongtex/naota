@@ -85,12 +85,12 @@ _DEFAULT_MODE = "full"
 _CANH_BAO_DIEU_PHOI = (
     'LƯU Ý QUAN TRỌNG: điều phối việc nền của brain này đang ở mức "{muc}" nên việc chỉ nằm '
     "xếp hàng, KHÔNG tự chạy và sẽ không có kết quả nào tự về. Phải nói thẳng điều này với "
-    'người dùng và bảo họ bật "AI tự vận hành" ở trang Nhiệm vụ, đừng hứa là việc đang chạy.'
+    'người dùng và bảo họ bật "AI tự vận hành" ở trang Việc cần làm, đừng hứa là việc đang chạy.'
 )
 
 _NO_QUEUE = (
     "ERROR: hàng đợi việc chưa sẵn sàng (máy chủ đang khởi động?). "
-    "Thử lại sau vài giây, hoặc giao việc ở trang Nhiệm vụ trên dashboard."
+    "Thử lại sau vài giây, hoặc giao việc ở trang Việc cần làm trên dashboard."
 )
 
 
@@ -229,7 +229,7 @@ def _check_route(route, wfs, title, intent):
     shown, state = wfs[slug]
     warning = "" if state == "active" else (
         f"LƯU Ý: quy trình '{shown}' đang TẮT, nên việc này sẽ dừng chờ ngay khi tới lượt chạy. "
-        "Bảo người dùng bật quy trình ở trang Cộng sự, rồi chạy lại việc ở trang Nhiệm vụ."
+        "Bảo người dùng bật quy trình ở trang Cộng sự, rồi chạy lại việc ở trang Việc cần làm."
     )
     return f"wf:{slug}", warning, ""
 
@@ -288,7 +288,7 @@ def _duplicate_of(queue, tid, title) -> str:
     return (
         f"CHƯA TẠO việc mới: đã có việc trùng tên \"{title}\" (mã {tid}) đang ở trạng thái "
         f"{old.get('status')}. Hãy nói rõ với người dùng, rồi hoặc đặt tên việc khác đi, "
-        "hoặc xử lý việc cũ ở trang Nhiệm vụ (chạy lại / huỷ) trước khi giao lại."
+        "hoặc xử lý việc cũ ở trang Việc cần làm (chạy lại / huỷ) trước khi giao lại."
     )
 
 
@@ -297,7 +297,7 @@ def _them(args, ctx) -> str:
     title = _arg(args, "title")
     queue, loi = _open_queue(
         ctx,
-        "không giao việc được. Giao ở trang Nhiệm vụ trên dashboard, ở đó brain đã xác định rõ.",
+        "không giao việc được. Giao ở trang Việc cần làm trên dashboard, ở đó brain đã xác định rõ.",
         "" if title else "ERROR: thiếu title - việc phải có tên thì người dùng mới theo dõi được.",
     )
     if loi:
@@ -355,7 +355,7 @@ def _them(args, ctx) -> str:
     # tests/python/test_viec_nen_hien_ra.py đọc đúng bốn dòng dưới.
     muc = _orchestration_level(queue, ctx.vault_root)
     if _dieu_phoi_chay(muc):
-        ra.append("Việc chạy nền. Kết quả tự về, tiến độ xem ở trang Nhiệm vụ.")
+        ra.append("Việc chạy nền. Kết quả tự về, tiến độ xem ở trang Việc cần làm.")
     else:
         ra += [_CANH_BAO_DIEU_PHOI.format(muc=muc)]
     return "\n".join(ra)
@@ -400,7 +400,7 @@ def _liet_ke(args, ctx) -> str:
     lines = [_job_line(label, t) for label, t in jobs[:_LIST_LIMIT]]
     hidden = len(jobs) - _LIST_LIMIT
     if hidden > 0:
-        lines.append(f"…(+{hidden} việc nữa, xem đủ ở trang Nhiệm vụ)")
+        lines.append(f"…(+{hidden} việc nữa, xem đủ ở trang Việc cần làm)")
     # Chủ hỏi "tới đâu rồi" là model nhìn vào đây, nên nói luôn khi điều phối đang tắt.
     level = view.get("orchestration")
     if not _dieu_phoi_chay(level):
@@ -572,7 +572,7 @@ _ABOUT = (
     "quả đó thì accept, bảo làm lại cho đạt thì fix; truyền id, và note nếu họ dặn thêm cách sửa. "
     "op=cancel: CHỈ khi người dùng bảo huỷ một việc cụ thể -> truyền id (lấy từ op=list), reason "
     "nếu họ nói lý do; việc đang chạy dừng ngay, không hoàn tác được. "
-    "Chuyển cột và duyệt việc chờ phê duyệt thì làm ở trang Nhiệm vụ, tool này không làm. "
+    "Chuyển cột và duyệt việc chờ phê duyệt thì làm ở trang Việc cần làm, tool này không làm. "
     "acceptance (op=add): fixed done-criteria, one item each; with it the intent stays word for "
     "word and is checked against exactly these. A job whose answer opens or ends with [SILENT] "
     "finishes quietly."

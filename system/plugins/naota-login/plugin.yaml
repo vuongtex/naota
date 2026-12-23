@@ -9,9 +9,9 @@ tools:
   - naota_login
 hooks: []
 description: >-
-  Mở những trang web cần đăng nhập bằng phiên chủ đã cất ở trang Cookies, rồi đọc trang, bấm nút
+  Mở những trang web cần đăng nhập bằng phiên chủ đã cất ở trang Phiên đăng nhập, rồi đọc trang, bấm nút
   hoặc điền form trong trình duyệt. Bản thân cookie không bao giờ bị đưa ra ngoài.
 description_en: >-
-  Opens web pages that require signing in, using a session the owner stored on the Cookies page,
+  Opens web pages that require signing in, using a session the owner stored on the Saved logins page,
   then reads them, clicks buttons or fills in forms in the browser. The cookies themselves never
   leave.

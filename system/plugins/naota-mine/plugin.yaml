@@ -9,7 +9,7 @@ tools:
   - naota_mytask
 hooks: []
 description: >-
-  Điều khiển tab Của tôi ở trang Nhiệm vụ bằng lời trong chat: thêm, sửa, xoá việc, lịch hẹn, thói
+  Điều khiển tab Việc tôi làm ở trang Việc cần làm bằng lời trong chat: thêm, sửa, xoá việc, lịch hẹn, thói
   quen (đổi việc lặp thành lịch hẹn, dời giờ, đổi cách lặp, bỏ qua một lần), xem lịch, và đánh dấu
   xong khi người dùng nói đã làm.
 description_en: >-

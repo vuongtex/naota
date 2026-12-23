@@ -1451,7 +1451,7 @@ def insights(period: str = 'this_month', today: date = None) -> list:
             localefmt.chu('Opus chiếm %.0f%% token', 'Opus uses %.0f%% of tokens')
             % (opus / total * 100),
             localefmt.chu(
-                'Opus đắt gấp nhiều lần sonnet/haiku. Việc nhẹ cân nhắc hạ model ở trang Model.',
+                'Opus đắt gấp nhiều lần sonnet/haiku. Việc nhẹ cân nhắc hạ model ở trang Chọn Models.',
                 'Opus costs many times more than sonnet/haiku. For light work, consider a smaller model on the Models page.',
             ),
         )
@@ -1486,9 +1486,9 @@ def insights(period: str = 'this_month', today: date = None) -> list:
             % cold['pct'],
             localefmt.chu(
                 '%d lần quay lại chat sau hơn 1 giờ nghỉ phải đọc lại cả mạch (%s token). Naota tự mở mạch mới '
-                'cho chat dài sau khi nghỉ; muốn giữ mạch thì bật Giữ ấm bộ nhớ đệm trong Đặt ngân sách.',
+                'cho chat dài sau khi nghỉ; muốn giữ mạch thì bật Giữ bộ nhớ tạm trong Đặt mức chi.',
                 '%d times a chat was resumed after more than an hour and re-read its whole thread (%s tokens). '
-                'Naota opens a fresh thread for long chats after a break; to keep the thread, switch on cache keep-warm under Set a budget.',
+                'Naota opens a fresh thread for long chats after a break; to keep the thread, switch on the prompt cache option under Set a budget.',
             )
             % (cold.get('count') or 0, _short_tokens(cold.get('tokens') or 0)),
         )

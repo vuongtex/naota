@@ -769,7 +769,7 @@ def _final_failure(failure, attempt, wait):
             _c(
                 ' - hạn mức nhà cung cấp đang đầy'
                 + (f', cửa sổ mở lại sau khoảng {wait:.0f}s' if long_wait else '')
-                + '. Chờ cửa sổ trôi qua, hoặc đổi bộ não cho bot ở trang Models.',
+                + '. Chờ cửa sổ trôi qua, hoặc đổi bộ não cho bot ở trang Chọn Models.',
                 " - the provider's rate limit is full"
                 + (f', the window reopens in about {wait:.0f}s' if long_wait else '')
                 + ". Wait for the window to pass, or switch the bot's brain on the Models page.",
@@ -1546,11 +1546,11 @@ async def ollama_stream(api_key, model, messages, reasoning='off') -> AsyncItera
 
 
 _NO_OLLAMA_ADDRESS = (
-    'Chưa đặt địa chỉ Ollama trong trang Models.',
+    'Chưa đặt địa chỉ Ollama trong trang Chọn Models.',
     'No Ollama address set on the Models page.',
 )
 _NO_COMPAT_BASE = (
-    'Chưa đặt Base URL cho OpenAI Compatible trong trang Models.',
+    'Chưa đặt Base URL cho OpenAI Compatible trong trang Chọn Models.',
     'No Base URL set for OpenAI Compatible on the Models page.',
 )
 
@@ -2161,9 +2161,9 @@ async def _openrouter_stream_once(
                                 'type': 'error',
                                 'content': _c(
                                     f'Model trả về rỗng (finish_reason={finish}). Thử lại hoặc đổi '
-                                    'sang model khác trong Cài đặt.',
+                                    'sang model khác ở trang Chọn Models.',
                                     f'The model returned nothing (finish_reason={finish}). Retry or '
-                                    'switch to another model in Settings.',
+                                    'switch to another model on the Models page.',
                                 ),
                             }
                             return
@@ -2265,7 +2265,7 @@ def _codex_headers(access_token, account_id) -> dict:
 
 
 _NOT_SIGNED_IN_CHATGPT = (
-    'Chưa đăng nhập ChatGPT (OAuth). Vào Models để kết nối.',
+    'Chưa đăng nhập ChatGPT (OAuth). Vào trang Chọn Models để kết nối.',
     'Not signed in to ChatGPT (OAuth). Go to Models to connect.',
 )
 
@@ -3469,7 +3469,7 @@ def _loi_ket_vong():
     return _c(
         '\n\n⚠ Model cứ gọi lại cùng tool với cùng tham số mà không tiến triển (kẹt vòng lặp) nên '
         'Naota dừng lượt này để không đốt token vô ích. Câu trả lời ở trên có thể còn dở - nhắn '
-        '"làm tiếp", nói rõ hơn yêu cầu, hoặc đổi model ở trang Models.',
+        '"làm tiếp", nói rõ hơn yêu cầu, hoặc đổi model ở trang Chọn Models.',
         '\n\n⚠ The model kept calling the same tool with the same arguments without making '
         'progress (stuck in a loop), so Naota stopped this turn to avoid burning tokens. The answer '
         'above may be incomplete - reply "continue", state the request more clearly, or switch '

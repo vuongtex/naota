@@ -513,15 +513,15 @@ def _cli_availability(provider: str) -> tuple[bool, str]:
 _ADDRESS_CHECKS = {
     'ollama-local': (
         'ollama_local_endpoint',
-        'Chưa đặt địa chỉ Ollama - vào trang Models, tab Local Model.',
+        'Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Local Model.',
     ),
     'openai-compat': (
         'openai_compat_base',
-        'Chưa đặt Base URL cho OpenAI Compatible - vào trang Models.',
+        'Chưa đặt Base URL cho OpenAI Compatible - vào trang Chọn Models.',
     ),
     'anthropic-compat': (
         'anthropic_compat_base',
-        'Chưa đặt Base URL cho Anthropic Compatible - vào trang Models.',
+        'Chưa đặt Base URL cho Anthropic Compatible - vào trang Chọn Models.',
     ),
 }
 
@@ -542,12 +542,12 @@ def availability(spec: dict | None, settings: dict | None = None) -> tuple[bool,
 
         if muse.connected(_model_section(settings)):
             return True, ''
-        return False, 'Muse chưa kết nối - vào trang Models, dán cookie một tài khoản Muse.'
+        return False, 'Muse chưa kết nối - vào trang Chọn Models, dán cookie một tài khoản Muse.'
     if provider not in API_PROVIDERS:
         return False, f'Provider lạ: {provider}'
     if api_key_for(provider, settings):
         return True, ''
-    return False, f'Chưa có API key cho {provider} - vào trang Model dán key trước.'
+    return False, f'Chưa có API key cho {provider} - vào trang Chọn Models dán key trước.'
 
 
 # API provider -> the stem of its two stream functions in engine.py (`<stem>_stream` for a plain
