@@ -1547,6 +1547,7 @@
   "cs.fm_new_name": "Call it:",
   "cs.fm_del_confirm": "Delete \"{ten}\"? Once deleted it cannot come back.",
   "cb.loi_ma": "Failed ({ma})",
+  "cb.net_down": "Can't reach Naota. You may be offline. Check your internet, then try again.",
   "cb.tt_khoi_dong": "Starting up",
   "cb.tt_loi": "Problem",
   "cb.tt_tat": "Switched off",

@@ -230,8 +230,19 @@
 		var info = typeof window !== 'undefined' && window.NaotaInfo;
 		return info ? info.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 	}
+	// Every server call of this page goes through here. With no network the browser only says "Failed
+	// to fetch", which means nothing to the owner, so the page says it in its own words. A request
+	// the page itself cancelled stays an AbortError.
+	async function reachServer(path, init) {
+		try {
+			return await fetch(path, init || {});
+		} catch (err) {
+			if (err && err.name === 'AbortError') throw err;
+			throw new Error(window.t('cb.net_down'), { cause: err });
+		}
+	}
 	async function api(path, init) {
-		var resp = await fetch(path, init || {});
+		var resp = await reachServer(path, init);
 		var body = null;
 		try {
 			body = await resp.json();
@@ -5437,7 +5448,7 @@
 		try {
 			var payload = { mode: 'draft', instruction: instruction || '', stream: '1' };
 			if (privTarget) payload.private_to = privTarget.cid;
-			var resp = await fetch('/conversations/' + conv.id + '/ai-reply', {
+			var resp = await reachServer('/conversations/' + conv.id + '/ai-reply', {
 				method: 'POST',
 				body: fd(payload),
 			});
@@ -5517,7 +5528,13 @@
 			}
 		};
 		for (;;) {
-			var chunk = await reader.read();
+			var chunk;
+			try {
+				chunk = await reader.read();
+			} catch (err) {
+				if (err && err.name === 'AbortError') throw err;
+				break; // the network dropped half way: without a final event this counts as lost
+			}
 			if (chunk.done) break;
 			pending += decoder.decode(chunk.value, { stream: true });
 			var cut;
@@ -5639,7 +5656,7 @@
 		var result = {},
 			failText = '';
 		try {
-			var resp = await fetch('/conversations/' + conv.id + '/ai-reply', {
+			var resp = await reachServer('/conversations/' + conv.id + '/ai-reply', {
 				method: 'POST',
 				body: fd({ mode: 'send' }),
 			});

@@ -1547,6 +1547,7 @@
   "cs.fm_new_name": "Tên muốn đặt:",
   "cs.fm_del_confirm": "Xoá \"{ten}\"? Xoá rồi không lấy lại được.",
   "cb.loi_ma": "Bị lỗi {ma}",
+  "cb.net_down": "Chưa nối được với Naota, có thể mạng đang bị ngắt. Bạn xem lại mạng rồi thử lại nhé.",
   "cb.tt_khoi_dong": "Đang bật lên",
   "cb.tt_loi": "Bị lỗi",
   "cb.tt_tat": "Đang nghỉ",
