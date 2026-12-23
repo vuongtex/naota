@@ -25,7 +25,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const BOLT_PATH = 'M9 1 3 9h4l-1 6 7-9H8z';
   const SPARKS_PER_GAP = 3;
-  const SPARK_PHASE_STEP_S = 0.3;
+  const SPARK_PHASE_STEP_S = 0.4;
 
   const t = (key) => (typeof root.t === 'function' ? root.t(key) : key);
   const known = (level, fallback) => (LEVELS.includes(level) ? level : fallback);
