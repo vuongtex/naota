@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.180.0] - 2026-12-24
+### Cải thiện
+- Đang làm: lấy ảnh từ trang ngoài chờ một lần bấm.
+
 ## [1.179.0] - 2026-12-24
 ### Sửa lỗi
 - **Bộ não trên 2.000 ghi chú giờ hiện đúng số thật.** Trước đây đồ thị chỉ đọc 2.000 ghi chú đầu theo thứ tự thư mục, phần còn lại mất luôn cùng liên kết, ô chọn bộ não ghi "2000+". Giờ NAOTA đọc hết (tới 50.000 ghi chú) và ô chọn bộ não ghi đúng số.

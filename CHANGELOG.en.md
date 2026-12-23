@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.180.0] - 2026-12-24
+### Improved
+- In progress: porting ảnh từ trang ngoài chờ một lần bấm.
+
 ## [1.179.0] - 2026-12-24
 ### Fixed
 - **A brain with more than 2,000 notes now shows its real numbers.** The graph used to read only the first 2,000 notes in folder order, losing the rest with their links, and the brain picker said "2000+". NAOTA now reads them all (up to 50,000) and the picker shows the real count.
