@@ -47,7 +47,7 @@ def answer(coroutine):
 
 
 def write(path, content, create):
-    return answer(main.files_write(brain='brain', path=path, content=content, create=create))
+    return answer(main.files_write(brain='brain', path=path, content=content, create=create, rev=''))
 
 
 def rename(path, new_name):

@@ -290,8 +290,31 @@ def files_read(brain: str = Query('brain'), path: str = Query(...)):
     suffix = target.suffix.lower()
     # `abs` is the real location. The editor hands it to the engine when the open file is pinned
     # to the chat; `path` counts from the browse ceiling, which is not always the brain root.
-    return {'path': path, 'name': target.name, 'content': text, 'abs': str(target),
+    return {'path': path, 'name': target.name, 'content': text, 'abs': str(target), 'rev': _text_rev(text),
             'editable': suffix in host.text_exts(), 'ext': suffix}
+
+
+def _text_rev(text: str) -> str:
+    """Short fingerprint of a file's text. Line ends do not count: forms send them as CRLF."""
+    plain = text.replace('\r\n', '\n').replace('\r', '\n')
+    return hashlib.sha1(plain.encode('utf-8', 'surrogatepass')).hexdigest()[:20]
+
+
+def _changed_since(target: Path, rev: str, content: str) -> Optional[JSONResponse]:
+    """A 409 with the text now on disk when it is neither the one the editor started from (`rev`)
+    nor the one it is sending. None when the save may go ahead, a deleted file included."""
+    if not target.is_file():
+        return None
+    try:
+        current = target.read_text(encoding='utf-8')
+    except (OSError, ValueError):
+        return None
+    now = _text_rev(current)
+    if now in (rev, _text_rev(content)):
+        return None
+    why = localefmt.chu('File đã được sửa ở nơi khác sau khi bạn mở.',
+                        'The file was changed elsewhere after you opened it.')
+    return _refuse(409, ok=False, code='changed', error=why, content=current, rev=now)
 
 
 def _name_in_use() -> JSONResponse:
@@ -320,8 +343,9 @@ def _create_new_file(target: Path, content: str):
 
 @router.post('/files/write')
 async def files_write(brain: str = Form('brain'), path: str = Form(...), content: str = Form(''),
-                      create: str = Form('')):
-    """Save a file. `create=1` only ever makes a new file and answers 409 for a taken name, leaving that file alone
+                      create: str = Form(''), rev: str = Form('')):
+    """Save a file. `rev` is the fingerprint /files/read gave with the text being edited: when Naota or another
+    device changed the file since, nothing is written and the 409 carries the newer text. `create=1` only ever makes a new file and answers 409 for a taken name, leaving that file alone
     (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
     host = _host()
     target = _resolved(host.safe_path, brain, path)
@@ -330,8 +354,11 @@ async def files_write(brain: str = Form('brain'), path: str = Form(...), content
     target.parent.mkdir(parents=True, exist_ok=True)
     if create.strip().lower() in _YES:
         return _create_new_file(target, content)
+    newer = _changed_since(target, rev, content) if rev else None
+    if newer is not None:
+        return newer
     host.atomic_write_text(target, content)
-    return {'ok': True}
+    return {'ok': True, 'rev': _text_rev(content)}
 
 
 @router.post('/files/mkdir')

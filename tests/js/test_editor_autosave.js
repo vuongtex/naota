@@ -257,6 +257,114 @@ async function checkRestoreAfterCrash() {
   );
 }
 
+// One file on a pretend server that, like /files/write, refuses a save made from another version.
+function fakeFile(text) {
+  const file = { text, rev: 'r1', writes: [], aside: [], asked: null, loseAnswers: false };
+  file.edit = (words) => {
+    file.text = words;
+    file.rev += 'x';
+  };
+  file.opts = {
+    rev: file.rev,
+    save: (content, { rev }) => {
+      file.writes.push(content);
+      if (rev && rev !== file.rev && content !== file.text) {
+        return Promise.resolve({ ok: false, code: 'changed', rev: file.rev, content: file.text });
+      }
+      file.edit(content);
+      if (file.loseAnswers) return Promise.reject(new Error('offline'));
+      return Promise.resolve({ ok: true, rev: file.rev });
+    },
+    ask: (message, choices) => {
+      file.asked = message ? { message, choices } : null;
+    },
+    aside: (mine) => {
+      file.aside.push(mine);
+      return Promise.resolve('note (mine).md');
+    },
+  };
+  return file;
+}
+const press = async (file, label) => {
+  const choice = file.asked.choices.find((entry) => entry.label === label);
+  const answer = await choice.run();
+  await advance(1);
+  return answer;
+};
+
+async function checkChangedElsewhere() {
+  const open = (name, file) => {
+    const box = makeTextBox(file.text);
+    return [box, attachTo(box, name, file.opts)];
+  };
+  let file = fakeFile('one');
+  let [box, editor] = open('b::1.md', file);
+  box.type('one two');
+  await advance(2000);
+  box.type('one two three');
+  await advance(2000);
+  check('saving again and again from here asks nothing', file.text === 'one two three' && !file.asked);
+  file.edit('by Naota');
+  box.type('one two three four');
+  await advance(20000);
+  check('a file changed elsewhere is not overwritten', file.text === 'by Naota');
+  check('the person is asked and keeps the words', !!file.asked && box.value === 'one two three four');
+  check('and they are in the local copy', (storage[draftKey('b::1.md')] || '').includes('four'));
+  if (!file.asked) return;
+  box.type('one two three four five');
+  await advance(5000);
+  check('typing on does not overwrite it either', file.text === 'by Naota');
+  await press(file, 'ed.chg_keep');
+  check('Keep mine writes the words', file.text === 'one two three four five' && editor.status() === 'saved');
+  box.type('and on');
+  await advance(2000);
+  check('then autosave goes on', file.text === 'and on');
+
+  file = fakeFile('one');
+  [box, editor] = open('b::2.md', file);
+  file.edit('by Naota');
+  box.type('mine');
+  await advance(2000);
+  const answer = await press(file, 'ed.chg_take');
+  check('Use the new version shows it', box.value === 'by Naota' && file.text === 'by Naota');
+  check('and keeps mine as its own file', answer.name === 'note (mine).md' && file.aside[0] === 'mine');
+  box.type('by Naota and me');
+  await advance(2000);
+  check('editing goes on from the new version', file.text === 'by Naota and me');
+
+  file = fakeFile('one');
+  [box] = open('b::3.md', file);
+  file.loseAnswers = true;
+  box.type('one two');
+  await advance(1500);
+  file.loseAnswers = false;
+  box.type('one two three');
+  await advance(9000);
+  check('a lost answer is not taken for a change by others', file.text === 'one two three' && !file.asked);
+
+  file = fakeFile('one');
+  [box, editor] = open('b::4.md', file);
+  file.edit('by Naota');
+  box.type('last words');
+  await editor.close();
+  check('closing does not overwrite the change', file.text === 'by Naota');
+  open('b::4.md', file);
+  check('opening again offers the words', !!file.asked && file.asked.message === 'ed.chg_left');
+  await press(file, 'ed.chg_aside');
+  check('they become a file of their own', file.aside[0] === 'last words');
+  file.asked = null;
+  open('b::4.md', file);
+  check('and are offered once', !file.asked);
+
+  const when = new Date(2026, 11, 3, 4, 5, 6);
+  check(
+    'the kept file sits beside the note',
+    Autosave.asidePath('a.b/plan.md', 'mine', when) === 'a.b/plan (mine 2026-12-03 04-05-06).md' &&
+      Autosave.asidePath('.env', 'mine', when).startsWith('.env ('),
+  );
+  check('line ends do not make a change', Autosave.hash('a\r\nb') === Autosave.hash('a\nb'));
+}
+
 // The mic drops words at the cursor with sensible spacing.
 function checkDictateInsert() {
   const Dictate = require(path.join(ROOT, 'dashboard/editor-dictate.js'));
@@ -325,7 +433,8 @@ function checkWiring() {
   );
 }
 
-const NEW_KEYS = ['cs.ne_saving', 'cs.ne_save_err', 'cs.ne_save_err_title', 'cs.ne_draft_restored'];
+const NEW_KEYS = ['cs.ne_saving', 'cs.ne_save_err', 'cs.ne_save_err_title', 'cs.ne_draft_restored']
+  .concat(['ask', 'keep', 'take', 'left', 'aside', 'drop', 'kept', 'failed', 'mine'].map((id) => 'ed.chg_' + id));
 const DASH_FREE_FILES = [
   'dashboard/editor-autosave.js',
   'dashboard/editor-dictate.js',
@@ -346,6 +455,7 @@ function checkTexts() {
   await checkMainEditor();
   await checkCloseAfterDelete();
   await checkRestoreAfterCrash();
+  await checkChangedElsewhere();
   checkDictateInsert();
   checkWiring();
   checkTexts();

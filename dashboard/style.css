@@ -3909,6 +3909,13 @@ html.nt-editing, html.nt-editing body { overscroll-behavior-x: none; }
 .sua-mic:disabled { opacity: .6; cursor: progress; }
 .sua-doc2-song { color: var(--text2); border-bottom: 1px dashed var(--accent); }
 .sua-lam button.ne-save-err { color: var(--warn-ink); border-color: var(--red); }
+/* The file was changed elsewhere while it was open here (editor-autosave.js). */
+.ed-chg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px;
+  color: var(--text); background: var(--warn-wash); border-bottom: 1px solid var(--warn-line); }
+.ed-chg span { flex: 1 1 220px; }
+.ed-chg button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--warn-line); border-radius: 8px;
+  color: var(--text); background: var(--bg); font: inherit; cursor: pointer; }
+.ed-chg button:disabled { opacity: .6; cursor: progress; }
 .ni-grip { position: fixed; z-index: 3100; display: none; width: 14px; height: 14px;
   background: var(--accent-solid); border: 2px solid var(--bg); border-radius: 4px; cursor: ew-resize; }
 .ni-grip.show { display: block; }
