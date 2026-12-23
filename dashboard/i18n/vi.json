@@ -2730,6 +2730,8 @@
   "crender.img_gone": "Chưa mở được ảnh",
   "crender.img_gone_ten": "Chưa mở được ảnh: {ten}",
   "crender.img_gone_hint": "Có thể file đã bị xoá. Cũng có thể cuộc chat này nằm ở bộ não khác, không phải bộ não bạn đang mở.",
+  "crender.img_outside": "Bấm để hiện ảnh từ {host}",
+  "crender.img_outside_data": "Bấm để hiện ảnh từ {host} (địa chỉ kèm nhiều dữ liệu, sẽ hỏi lại mỗi lần)",
   "crender.fm_title": "Thông tin file",
   "crender.wl_miss": "Không tìm thấy ghi chú này trong bộ não",
   "crender.wl_err": "Ghi chú này chưa mở ra được, bạn thử lại giúp nhé",

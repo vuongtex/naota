@@ -7,8 +7,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.180.0] - 2026-12-24
-### Cải thiện
-- Đang làm: lấy ảnh từ trang ngoài chờ một lần bấm.
+### Bảo mật
+- **Ảnh từ trang web ngoài trong chat giờ chờ bạn bấm mới tải.** Trước đây ảnh tự tải ngay khi hiện ra, nên một trang web, email hay tin khách mà AI đọc có thể dụ nó viết một địa chỉ ảnh kèm chữ trong cuộc chat, và máy bạn gửi chữ đó đi mà không ai hay. Giờ ảnh từ trang lạ hiện thành nút ghi rõ tên trang. Bấm một lần là ảnh hiện, và ảnh từ trang đó tự hiện trên máy này về sau.
+- **Địa chỉ ảnh kèm nhiều dữ liệu thì lần nào cũng hỏi**, kể cả trang đã cho phép, và không được nhớ.
+- Ảnh trong bộ não và ảnh bạn gửi vẫn hiện ngay như cũ. Ảnh từ trang ngoài không còn cho trang đó biết bạn đang xem từ đâu.
 
 ## [1.179.0] - 2026-12-24
 ### Sửa lỗi

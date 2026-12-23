@@ -5,8 +5,10 @@
 NAOTA release history. Newest first.
 
 ## [1.180.0] - 2026-12-24
-### Improved
-- In progress: porting ảnh từ trang ngoài chờ một lần bấm.
+### Security
+- **Pictures from outside websites in a chat now wait for your tap before they load.** They used to load as soon as they appeared, so a web page, an email or a customer message the AI read could lead it to write a picture address carrying words from the chat, and your device would send them out unseen. Now a picture from an unknown site shows as a button naming the site. One tap shows it, and later pictures from that site show by themselves on this device.
+- **A picture address that carries a lot of data asks every time**, even on a site you allowed, and is never remembered.
+- Pictures in the brain and the ones you send still show at once. Pictures from outside sites no longer tell that site which page you view them from.
 
 ## [1.179.0] - 2026-12-24
 ### Fixed
