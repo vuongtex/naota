@@ -68,6 +68,12 @@ class Wiring(unittest.TestCase):
         for part in ('Người viết', 'Bài về trà', clock(first, '%d/%m/%Y %H:%M')):
             self.assertIn(part, detail)
 
+    def test_asked_for_no_number_the_tool_tells_the_ten_latest_runs(self):
+        made = [finished('muoi', output=f'bài {n}') for n in range(12)]  # release 1.176.0 told ten
+        listing = ask(op='runs', slug='muoi')
+        self.assertEqual([run_id in listing for run_id in made], [False] * 2 + [True] * 10)
+        self.assertIn('default 10,', TOOL['schema']['properties']['limit']['description'])
+
     def test_no_brain_and_another_brain(self):
         nowhere = plugins_host.PluginContext('naota-workflow', 'bundled', FOLDER, None)
         self.assertTrue(ask(nowhere, op='runs').startswith('ERROR:'))

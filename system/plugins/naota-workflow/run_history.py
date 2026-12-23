@@ -7,7 +7,7 @@ from datetime import datetime, tzinfo
 from typing import Any, Callable
 
 MAX_CHARS = 7999   # API engines cut tool results at 8,000
-DEFAULT_RUNS = 8   # a daily workflow, back to the same day last week
+DEFAULT_RUNS = 10  # imposed by H7: what owners get today when they give no limit
 MAX_RUNS = 30      # a month of a daily workflow, one or two sentences each
 MIN_FIELD = 80     # below this a step's text no longer says what it was about
 NAME_CHARS = 60    # one odd name must not eat the reply

@@ -68,11 +68,21 @@ class Tests(unittest.TestCase):
 
     def test_h1_limit_default_and_ceiling(self):
         store = Store(*(run(f"r{n}", ago=n + 1) for n in range(50)))
-        for limit, count in ((None, 8), (3, 3), ("4", 4), (0, 8), (-2, 8), ("abc", 8), (float("inf"), 8), (999, 30)):
+        for limit, count in ((None, 10), (3, 3), ("4", 4), (0, 10), (-2, 10), ("abc", 10), (float("inf"), 10), (999, 30)):
             text = call(store, op="runs", limit=limit)
             self.assertEqual(len(ids(text)), count, limit)
             self.assertIn("Còn lần cũ hơn", text)
         self.assertNotIn("Còn lần cũ hơn", call(Store(run("a")), op="runs"))
+
+    def test_h7_no_limit_gives_ten_newest_or_all_when_fewer(self):
+        store = Store(*(run(f"r{n}", ago=n + 1, output="câu dài " * 400) for n in range(12)))
+        for args in ({}, {"limit": None}):
+            self.assertEqual(ids(call(store, op="runs", **args)), [f"r{n}" for n in range(10)])
+        self.assertEqual(ids(call(store, op="runs", limit=11)), [f"r{n}" for n in range(11)])
+        self.assertEqual(len(ids(call(Store(*store.records[:9]), op="runs"))), 9)
+        about, options = [], {}
+        plugin.register(SimpleNamespace(register_tool=lambda *a, **k: (about.append(a[1]), options.update(k))))
+        self.assertIn("default 10,", options["schema"]["properties"]["limit"]["description"])
 
     def test_h2_show_everything(self):
         steps = [step(0, verified=True), step(1, verified=False, error="Mất mạng"), step(2)]
