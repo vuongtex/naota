@@ -15,6 +15,7 @@
 	'use strict';
 
 	const RANGE_KEY = 'naota.nv.range';
+	const RANGE_BUTTON = '[data-act="st-range"]';
 	const FRESH_MS = 60000;
 	const inFlight = {};
 	let answers = {};
@@ -140,8 +141,21 @@
 			.catch((err) => keep({ ok: false, error: String(err) }))
 			.then(() => {
 				inFlight[slot] = false;
-				if (ctx.redraw) ctx.redraw();
+				redrawKeepingPlace(ctx);
 			});
+	}
+
+	// The numbers arrive a moment after a period was chosen. That redraw replaces the period button, which
+	// just got the keyboard focus back: hand the focus to the new button, or Tab starts over from the top.
+	function redrawKeepingPlace(ctx) {
+		if (!ctx.redraw) return;
+		const page = window.document;
+		const button = page && page.activeElement;
+		const onButton = !!button && !!button.matches && button.matches(RANGE_BUTTON);
+		ctx.redraw();
+		if (!onButton || button.isConnected) return;
+		const now = page.querySelector(RANGE_BUTTON);
+		if (now) now.focus({ preventScroll: true });
 	}
 
 	// ---- Building blocks ----------------------------------------------------------------------
@@ -760,7 +774,7 @@
 		if (!picker) return;
 		picker.open({
 			// The page redraws itself while the picker is open: find the button that is there now.
-			anchor: () => (anchor.isConnected ? anchor : document.querySelector('[data-act="st-range"]')),
+			anchor: () => (anchor.isConnected ? anchor : document.querySelector(RANGE_BUTTON)),
 			value: storedRange(),
 			onApply: (chosen) => {
 				try {

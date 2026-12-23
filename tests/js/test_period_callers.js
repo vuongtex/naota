@@ -155,6 +155,41 @@ const BROKEN = [
     assert.strictEqual(drawn, 1);
   });
 
+  await test('Tasks stats: the keyboard stays on the period button when the numbers arrive', async () => {
+    const { win } = browser(['period-picker.js', 'tasks-stats.js']);
+    const makeButton = () => ({
+      isConnected: true,
+      matches: (rule) => rule === '[data-act="st-range"]',
+      focus() { win.document.activeElement = this; },
+    });
+    const body = { isConnected: true, matches: () => false };
+    const elsewhere = { isConnected: true, matches: () => false };
+    const fetchBefore = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve({ json: () => ({ ok: false }) });
+    try {
+      for (const start of ['button', 'elsewhere']) {
+        let shown = makeButton();
+        win.document = {
+          activeElement: start === 'button' ? shown : elsewhere,
+          querySelector: () => shown,
+        };
+        await new Promise((done) => {
+          const redraw = () => {
+            // What the page does: the old button leaves, taking the focus with it.
+            shown.isConnected = false;
+            if (win.document.activeElement === shown) win.document.activeElement = body;
+            shown = makeButton();
+            setTimeout(done, 0);
+          };
+          win.NaotaTaskStats.html({ tab: 'ai', brain: start, redraw, avatar: () => '' });
+        });
+        assert.strictEqual(win.document.activeElement, start === 'button' ? shown : elsewhere, start);
+      }
+    } finally {
+      globalThis.fetch = fetchBefore;
+    }
+  });
+
   await test('[given back] the faint days of the month before and after reach both pages: one fresh copy, a colour both themes define', () => {
     const groups = JSON.parse(/id="naota-lazy"[^>]*>([\s\S]*?)<\/script>/.exec(read('index.html'))[1]);
     for (const file of ['period-picker.js', 'period-picker.css']) {
