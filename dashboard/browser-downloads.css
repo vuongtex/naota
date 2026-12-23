@@ -1,0 +1,33 @@
+/* Inside the Downloads panel and the clean-up box; the shared parts (buttons, rows, warnings) are in browser-page.css. */
+.nbd { min-width: 0; }
+.nbd-note { padding: 6px 4px; }
+.nbd-day { padding: 10px 4px 4px; color: var(--text3); font-size: 14px; font-weight: 600; }
+.nbd-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 8px; border-radius: 10px; }
+.nbd-row:hover { background: var(--surface-1); }
+.nbd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text3); font-size: 14px; }
+.nbd-used { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid var(--info-line); border-radius: 99px; color: var(--info-ink); background: var(--info-wash); font-size: 13px; white-space: nowrap; }
+.nb .nbd-used .nb-ic { width: 12px; height: 12px; }
+.nbd-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px 54px; padding: 8px 10px; border: 1px solid var(--danger-line); border-radius: 10px; background: var(--danger-wash); }
+.nbd-question { flex: 1; min-width: 160px; color: var(--danger-ink); font-size: 14px; }
+.nbd-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.nbd-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; padding: 0 4px; }
+.nb .nbd-switch { position: relative; flex: none; width: 40px; height: 24px; margin-left: auto; border: 1px solid var(--btn-line); border-radius: 99px; background: var(--surface-3); }
+.nb .nbd-switch[aria-checked="true"] { background: var(--accent-solid); }
+.nbd-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg2); box-shadow: var(--shadow-1); transition: transform .15s; }
+.nbd-switch[aria-checked="true"] .nbd-knob { transform: translateX(16px); }
+.nbd-folder { display: flex; align-items: center; gap: 6px; padding: 2px 4px; color: var(--text3); font-size: 14px; }
+.nb .nbd-folder .nb-ic { width: 14px; height: 14px; }
+.nbd-folder > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.nbd-ages { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.nb .nbd-age { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--btn-line); border-radius: 99px; background: var(--btn-fill); }
+.nbd-age .nb-circle { width: 16px; height: 16px; margin: 0; }
+.nb .nbd-age .nb-circle::after { inset: 2px; }
+.nb .nbd-age[aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent-ink); background: var(--accent-wash); font-weight: 600; }
+.nbd-total { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-1); }
+.nbd-total strong { font-size: 16px; }
+.nbd-total .nb-sub { white-space: normal; }
+.nbd-names { margin-bottom: 12px; }
+.nbd-line { display: flex; gap: 10px; margin: 0 4px; padding: 4px 0; border-bottom: 1px dashed var(--hairline); color: var(--text2); font-size: 14px; }
+.nbd-line .nb-name { flex: 1; }
+.nbd-line > :last-child { flex: none; }
+.nb-narrow .nbd-ask { margin-left: 0; }

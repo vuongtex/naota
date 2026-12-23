@@ -55,6 +55,9 @@ INTENTIONAL_WINDOWS = {
     # The same nohup start, split into its own function so the launchd path can fall back to it
     # (PR 1609).
     ('updater.py', '_start_nohup'),
+    # The Browser page's start over a pipe, and the small shell that watches it: Linux and macOS only.
+    # On Windows _start_with_port() runs instead, with CREATE_NO_WINDOW.
+    ('browser_process.py', '_start_with_pipe'),
     # A developer bench, run by hand from a terminal that already exists.
     ('bench_hotpath.py', None),
 }

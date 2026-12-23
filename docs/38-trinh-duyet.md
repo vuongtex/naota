@@ -99,13 +99,15 @@ Naota tìm trình duyệt theo thứ tự: đường dẫn trong biến `NAOTA_B
 
 Naota chạy Chromium không có cửa sổ và điều khiển nó qua Chrome DevTools Protocol bằng đường ống (`--remote-debugging-pipe`), nên trên Linux và macOS không mở cổng mạng nào. Trên Windows thì dùng một cổng ở `127.0.0.1`. Trang mở trong trình duyệt không gọi được vào cổng đó, và trình duyệt được đặt trong một Job object của Windows: Naota tắt kiểu gì, kể cả bị treo hay bị tắt từ Task Manager, trình duyệt cũng tắt theo.
 
+Mọi kết nối của trang web đi qua một cổng SOCKS5 nhỏ nằm trong Naota. Cổng này tự tra tên miền rồi mới cho nối, nên tên miền lạ trỏ về máy này cũng không vào được Naota. Máy phải qua proxy mới ra mạng thì cổng đi qua proxy HTTP đặt trong hệ máy (chưa đọc được proxy đặt bằng file cấu hình tự động PAC).
+
 Hình lấy bằng `Page.startScreencast` (JPEG, chất lượng tự hạ khi mạng chậm). Mỗi lúc chỉ một khung hình đi tới dashboard, khung mới nhất đứng chờ. Chữ gõ đi qua một ô nhập ẩn: mỗi lần ô đó đổi, dashboard tính số ký tự cần xoá và phần chữ cần chèn, nên bộ gõ tiếng Việt và bàn phím điện thoại có sửa chữ giữa chừng vẫn ra đúng.
 
 Mã nguồn:
 
-- `server/browser_panel.py`: vòng đời trình duyệt, tab, hình, thao tác, nạp và lưu đăng nhập.
-- `server/cdp_client.py`: kết nối DevTools.
-- `server/browser_downloads.py`: tệp đã tải, dọn dẹp.
-- `server/routes/browser.py`: WebSocket `/ws/browser` và các route `/browser/...`.
-- Trang `dashboard/browser-panel.js` và `dashboard/browser-panel.css`.
-- Đặc tả: `docs/dev/2026-12-trinh-duyet-tren-naota-spec.txt`.
+- `server/browser_service.py`: bật, tắt, tự nghỉ, người đang xem. `browser_engine.py`: tab, mở trang, hộp thoại. `browser_process.py`: tìm, chạy, giết trình duyệt và đường điều khiển.
+- `server/browser_input.py`, `browser_screen.py`, `browser_identity.py`: thao tác, hình, cách trình duyệt tự giới thiệu.
+- `server/browser_gate.py`: cổng ra mạng, chặn địa chỉ cấm. `browser_logins.py`: nạp và lưu đăng nhập. `browser_files.py`, `browser_downloads.py`: tải về, liệt kê, dọn.
+- `server/routes/browser_routes.py`, `browser_downloads_routes.py`: WebSocket `/ws/browser` và các route `/browser/...`. `server/routes/browser_setup.py`: chỗ duy nhất nối các phần trên với phần còn lại của Naota.
+- Trang: `dashboard/browser-page.js` cùng `browser-kit.js`, `browser-wire.js`, `browser-picture.js`, `browser-hands.js`, `browser-boxes.js`; bảng File đã tải là `browser-downloads.js`.
+- Kiểm với trình duyệt thật: đặt `NAOTA_TEST_REAL_BROWSER` là đường dẫn Chrome hoặc Edge rồi chạy `python tests/python/test_browser_service.py "real browser"`.

@@ -802,7 +802,7 @@ class LoginVault:
 
     def pick_per_site(self) -> dict:
         """{site: (row, cookies)}, one sign-in per site for the Browser page to preload
-        (browser_panel.py), ranked like pick() with the update time as a last tie breaker. The
+        (routes/browser_setup.py), ranked like pick() with the update time as a last tie breaker. The
         "Let Naota use" switch does not apply: it governs the AI, while the Browser page is the
         owner browsing for themselves."""
         leaders: dict = {}

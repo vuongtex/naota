@@ -7,11 +7,11 @@ Run it with: python tests/run.py winproc_job
 Background (2026-12): on Windows the Browser page launches Chromium with a DevTools port on
 127.0.0.1. Linux and macOS close the browser when its DevTools pipe goes away, so when Naota
 crashed the browser went with it. Windows has no such link: the browser outlived Naota, still
-signed in everywhere and still answering DevTools. browser_panel.py therefore places the browser
+signed in everywhere and still answering DevTools. browser_process.py therefore places the browser
 in a kill-on-close job whose only handle Naota owns. However Naota ends, Windows closes that
 handle and the browser dies with it. Chromium helper processes may end up outside the job
 (Chromium assigns them jobs of its own, which Windows refuses to nest under ours); they quit as
-soon as the browser is gone. test_browser_panel_smoke.py, which CI runs on Windows too, covers
+soon as the browser is gone. test_browser_service.py "real browser", which CI runs on Windows too, covers
 the part where pages keep loading.
 
 On a real Windows machine this file runs in the CI job "Windows, newest Python (server starts)".

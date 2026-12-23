@@ -88,7 +88,7 @@
 		return translate('lv.exp_date', { d: formatDay(expiresAt) });
 	}
 
-	/* browser-panel.js reads this once when it connects: it opens the page there and, with `fresh`,
+	/* browser-page.js reads this once when it connects: it opens the page there and, with `fresh`,
 	   first clears that sign-in's own cookies so the owner logs in from scratch. sessionStorage keeps
 	   the hand-over inside this tab. */
 	var OPEN_KEY = 'naota.browser.open';

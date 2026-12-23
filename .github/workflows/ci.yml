@@ -180,10 +180,10 @@ jobs:
       # không tìm thấy trình duyệt, phải tính là hỏng chứ không được tính là xanh.
       - name: Trang Trình duyệt với Chrome thật
         run: |
-          python -m pip install pytest
+          export NAOTA_TEST_REAL_BROWSER="C:/Program Files/Google/Chrome/Application/chrome.exe"
           bao_cao="$RUNNER_TEMP/smoke.txt"
-          python -m pytest -q -rs tests/python/test_browser_panel_smoke.py 2>&1 | tee "$bao_cao"
-          grep -q "1 passed" "$bao_cao" && exit 0
+          python tests/python/test_browser_service.py "real browser: picture" 2>&1 | tee "$bao_cao"
+          grep -q "^ok .*real browser: picture" "$bao_cao" && grep -q "^0 red" "$bao_cao" && exit 0
           echo "Test trình duyệt không chạy qua (bị bỏ qua cũng tính là hỏng)."
           exit 1
 

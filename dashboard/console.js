@@ -24,7 +24,7 @@
 		// the Office page (office.js): each department's digital staff and what is broken.
 		office: 'gauge',
 		terminal: 'terminal',
-		// The Browser page (browser-panel.js): a real Chromium on the Naota machine, shown here.
+		// The Browser page (browser-page.js): a real Chromium on the Naota machine, shown here.
 		browser: 'globe',
 		coding: 'code-xml',
 		models: 'cpu',
@@ -915,7 +915,7 @@
 			if (!window.NaotaBrowser) {
 				node.innerHTML = placeholder(
 					'browser',
-					window.t('cs.mod_not_ready', { ten: 'browser-panel.js' }),
+					window.t('cs.mod_not_ready', { ten: 'browser-page.js' }),
 				);
 				return;
 			}

@@ -84,9 +84,8 @@ import mcp_hub   # noqa: E402
 # assistants getting a model, every brain's Naota/index.md kept current, plugins (tools and hooks for every engine
 # through the hub), CSRF and DNS-rebinding rules, and the account security log.
 import connect_health, purge, pack_content_glue, plugins_host, web_security, security_log   # noqa: E401,E402
-# Image generation on the ChatGPT plan (image_generation through Codex Responses), the media cache pruner (attachments/ and inbox/), and the
-# Browser page's downloads in attachments/browser/, which that pruner leaves alone.
-import media_gc, browser_downloads   # noqa: E401,E402
+# The media cache pruner (attachments/ and inbox/); it leaves the Browser page's downloads in attachments/browser/ alone.
+import media_gc   # noqa: E402
 
 # ---- Notices, voice and the learning loop ----
 # The inbox (a lasting note for every background result), each bell item's headline, which notices ring, and Web
@@ -2957,7 +2956,7 @@ async def _sweep_media(settings: dict) -> None:
             # rows would point at nothing); relative paths are tried from both the browse ceiling
             # and the brain root. The Browser page's downloads (attachments/browser/) are the
             # owner's to delete there: never swept, never counted against the cap.
-            keep = _kept_files(brain_dir) | set(browser_downloads.kept_dirs(brain_dir))
+            keep = _kept_files(brain_dir) | set(browser_setup.downloads.spared(brain_dir))
             _log_media_sweep(brain_dir, await asyncio.to_thread(
                 media_gc.sweep, brain_dir, days, cap_mb, None, images_too, keep))
         # Staging is one folder in STATE_DIR shared by every brain: swept once.
@@ -2973,15 +2972,15 @@ async def _tick_media_gc() -> None:
     if _window_due(_MEDIA_GC_LAST, 6 * 3600):
         settings = cfgmod.read_settings()
         await _sweep_media(settings)
-        await _clean_browser_downloads(int(((settings.get("browser") or {}).get("auto_clean_days")) or 0))
+        await _clean_browser_downloads(browser_setup.auto_clean_days(settings))
 
 
 async def _clean_browser_downloads(days: int) -> None:
     # The Browser page's "Auto clean files older than 30 days" switch, off (0 days) by default.
     for brain_dir in (loop_feature.scheduler_brains() if days > 0 else ()):
-        result = await asyncio.to_thread(browser_downloads.cleanup, brain_dir, days, _kept_files(brain_dir), False)
-        if result.get("deleted"):
-            print(f"[browser downloads] {brain_dir}: auto clean removed {result['deleted']} files")
+        gone, _freed = await asyncio.to_thread(browser_setup.downloads.clean_old, brain_dir, days, _kept_files(brain_dir))
+        if gone:
+            print(f"[browser downloads] {brain_dir}: auto clean removed {gone} files")
 
 
 async def _tick_purge_trash() -> None:
@@ -5429,11 +5428,11 @@ async def plan_limits_get(goi: int = 0):
 office_page_routes.register_office(app)
 
 # The Browser page: a real Chromium on this machine streamed live to the dashboard, for signing in to sites and
-# saving the session into the Cookies vault (routes/browser.py, browser_panel.py, cdp_client.py,
-# browser_downloads.py). Kept right before /batch, which stays the last route.
-import routes.browser as browser_routes  # noqa: E402
+# saving the session into the Cookies vault (routes/browser_setup.py puts its parts together).
+# Kept right before /batch, which stays the last route.
+import routes.browser_setup as browser_setup  # noqa: E402
 
-browser_routes.register(app, office_page_routes.browser_deps(browser_routes.BrowserDeps))
+browser_setup.register(app, office_page_routes.browser_deps(browser_setup.BrowserDeps))
 
 
 # Customer data rights and advertising limits under Vietnamese law (routes/compliance.py).

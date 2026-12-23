@@ -481,7 +481,7 @@ def remote_access_deps(deps_type):
 
 
 def browser_deps(deps_type):
-    """routes/browser.py's BrowserDeps: the owner check, folders and the port Naota listens on."""
+    """routes/browser_setup.py's BrowserDeps: the owner check, folders and the port Naota listens on."""
     return deps_type(has_session=owner_cookie_valid, brain_root=host._brain_root,
                      kept_files=host._kept_files, state_dir=lambda: cfgmod.STATE_DIR,
                      naota_port=_port_now)
