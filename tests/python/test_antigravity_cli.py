@@ -745,7 +745,10 @@ check(
     'CANARY: thẻ Gemini CLI đã gỡ hẳn (Google ngắt tài khoản cá nhân)',
     '_provider_card("gemini-cli"' not in main_py,
 )
-check('có nhánh chat riêng', 'elif t.prov == "antigravity-cli":' in main_py)
+from _chat_lane import lane_of  # noqa: E402
+
+check('có nhánh chat riêng', lane_of('antigravity-cli') == '_turn_lane_antigravity')
+check('chat Claude Code không rơi vào nhánh đó', lane_of('anthropic-cli') == '_turn_lane_claude')
 check('Telegram cũng có nhánh đó', 'if prov == "antigravity-cli":' in main_py)
 check(
     'đường chat-thuần (_api_stream) có nhánh, không rơi xuống anthropic key rỗng',

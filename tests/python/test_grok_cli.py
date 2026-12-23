@@ -492,7 +492,10 @@ expect(
     'có nhánh trong _api_stream (thiếu là bot/tóm tắt/đặt tiêu đề rơi về anthropic key trống)',
     'prov == "grok-cli"' in main_src and '_grok_sub_stream(' in main_src,
 )
-expect('có nhánh chat của dashboard', 'if t.prov == "grok-cli":' in main_src)
+from _chat_lane import lane_of  # noqa: E402
+
+expect('có nhánh chat của dashboard', lane_of('grok-cli') == '_turn_lane_grok')
+expect('nhánh đó chạy Grok Build', '_with_restore_notes(t, grok.query(prompt))' in main_src)
 expect('có hàm riêng để gắn MCP hub', 'def _apply_grok_hub(' in main_src)
 same_name = main_src.split('_SAME_NAME_ENGINES = (', 1)[1].split(')', 1)[0]
 expect('có nhánh trong _set_main_model', '"grok-cli"' in same_name)
