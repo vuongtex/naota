@@ -368,9 +368,9 @@ def register(app, deps: ResonanceApiDeps):
         blocked_by = R.agent_gate(store, root, assistant_key)[1]
         if blocked_by:
             return _auto_off(blocked_by)
-        import nghe_sua
+        import speech_words
 
-        user_text = nghe_sua.split_ui_context(str(source.get('content') or ''))[1]
+        user_text = speech_words.split_lead(str(source.get('content') or ''))[1]
         request_info = {
             'principal': RS.Principal('agent', assistant_key, root),
             'brain_root': root,

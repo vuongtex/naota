@@ -27,7 +27,7 @@ CLI turn takes seconds), never two brain completions at once.
 
 from __future__ import annotations
 
-import asyncio, hashlib, re, sys, unicodedata, httpx, transcript_fix  # noqa: E401
+import asyncio, hashlib, re, sys, unicodedata, httpx, speech_host  # noqa: E401
 
 _API_WAIT_S = 6.0
 _BRAIN_WAIT_S = 25.0
@@ -70,8 +70,9 @@ def enabled(cfg: dict | None) -> bool:
 
 
 def _quick_api(cfg: dict | None):
-    """The fast API pick (provider, key, model, url) from transcript_fix, or None."""
-    return transcript_fix.pick_quick_api(cfg or {})
+    """The fastest API key here as (provider, key, model, url), or None."""
+    pick = speech_host.quick_key(cfg)
+    return pick and (pick['provider'], pick['api_key'], pick['model'], pick['base_url'] + '/chat/completions')
 
 
 def live_policy(cfg: dict | None) -> dict | None:

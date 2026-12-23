@@ -14,7 +14,7 @@ What this file holds in place:
      `drop_upload_images` reverses that, adding a note that the model cannot see images.
   3. `mcp_hub.owner_upload` opens the upload area only on the owner's own turn: never on a
      customer bot turn or a background job, never for a file outside the area.
-  4. `image_gen.read_reference_image` leaves the brain only through `allow_outside`, and
+  4. `image_reference.read_image` leaves the brain only through `allow`, and
      image_vision hands it the owner-only check.
   5. The dashboard API turn attaches the images and tries again without them on a refusal.
 """
@@ -28,7 +28,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', _TMP)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import image_gen, image_vision, mcp_hub, turn_context, vision_input  # noqa: E402
+import image_reference, image_vision, mcp_hub, turn_context, vision_input  # noqa: E402
 
 
 def check(name, cond, them=''):
@@ -172,7 +172,10 @@ vault = str(VAULT)
 
 
 def readable(where, **door):
-    return bool(image_gen.read_reference_image(where, vault, **door).get('ok'))
+    try:
+        return bool(image_reference.read_image(where, vault, allow=door.get('allow_outside'))['data'])
+    except image_reference.SaidError:
+        return False
 
 
 check('brain image reads as before', readable('attachments/a.png'))
@@ -188,7 +191,7 @@ server = Path(SERVER)
 vision_src = (server / 'image_vision.py').read_text(encoding='utf-8')
 check(
     'describe_images reads through that door',
-    'read_reference_image(wanted, vault_root, allow_outside=_owner_upload)' in vision_src,
+    'picture_url(wanted, vault_root, _owner_upload)' in vision_src,
 )
 
 # --- 5. the dashboard API turn; pinned in source because the turn needs a live socket ---

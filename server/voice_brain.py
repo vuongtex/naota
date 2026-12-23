@@ -21,7 +21,7 @@ import asyncio, contextlib, difflib, json, os, re, sys, time  # noqa: E401
 from typing import AsyncIterator, Callable, Dict, List, Optional
 
 import winproc  # silent child processes on Windows (canary test_windows_no_console)
-import localefmt, nghe_sua, phien_am  # noqa: E401
+import localefmt, phien_am, speech_sounds, speech_words  # noqa: E401
 
 # ---- Command lines a voice answer may carry; none of them is ever spoken ----
 MARKER = 'NAOTA_ASK_MAIN:'
@@ -186,7 +186,7 @@ _WORD_TOKEN = re.compile(r"[+−-]?\d+(?:[.,:/-]\d+)*%?|[^\W\d_]+(?:['’][^\W\d
 # Measured on real pairs: "mô đồ"/Models 0.6, "web kếch"/Webcake 0.77, "com pô si ô"/Composio 1.0
 # (4 syllables); pairs that change meaning: "trả lời"/"trở thành" 0.4, "khách"/"sếp" 0.33,
 # "email"/"Zalo" 0.25. Short words that sound alike ("vâng"/"Vân") are still stopped by
-# nghe_sua.KHOA_MIN_MO. When in doubt the main brain gets the raw words and reads them in context.
+# speech_sounds.too_short. When in doubt the main brain gets the raw words and reads them in context.
 REWRITE_MIN_SIMILARITY = 0.6
 MAX_SPAN_WORDS = 4
 # Total words that may be replaced when the replacement is an ENGLISH term: half the sentence, at
@@ -195,7 +195,7 @@ MAX_SPAN_WORDS = 4
 MIN_EDIT_ALLOWANCE = 4
 # A span replaced by an English term may be this many syllables long.
 MAX_SPAN_ENGLISH = 6
-# A short word (under nghe_sua.KHOA_MIN_MO) may become an English word when the Vietnamese way of
+# A short word (speech_sounds.too_short) may become an English word when the Vietnamese way of
 # reading that word is at least this close: "cave" (read "cây") -> "KV" (read "cây vi") is 0.67.
 SHORT_WORD_ENGLISH_SIMILARITY = 0.65
 
@@ -214,49 +214,54 @@ def _reads_identically(heard: list, proposed: list) -> bool:
     never becomes "Vân"."""
     with contextlib.suppress(Exception):
         if proposed and _all_english(proposed):
-            heard_plain = nghe_sua.bo_dau(_squashed(heard))
+            heard_plain = _bare(_squashed(heard))
             if not heard_plain:
                 return False
-            return heard_plain == nghe_sua.bo_dau(_read_aloud(proposed))
+            return heard_plain == _bare(_read_aloud(proposed))
     return False
 
 
 def _read_aloud(words) -> str:
-    """The words as a Vietnamese speaker would read them (phien_am), squashed together."""
-    return _squashed([phien_am.doc_cum(' '.join(words))])
+    """The words as a Vietnamese speaker would read them (phien_am)."""
+    return phien_am.doc_cum(' '.join(words))
 
 
-def _spelling_key(words):
-    return nghe_sua.khoa_am(''.join(words))
+def _bare(text) -> str:
+    return _squashed([speech_sounds.strip_marks(text).lower()])
 
 
 def _spoken_similarity(heard: list, proposed: list) -> float:
     """Sound similarity using only the Vietnamese reading of both sides (phien_am), for short
     words."""
     with contextlib.suppress(Exception):
-        heard_key = nghe_sua.khoa_am(_read_aloud(heard))
-        proposed_key = nghe_sua.khoa_am(_read_aloud(proposed))
-        return nghe_sua.do_giong(heard_key, proposed_key)
+        return speech_sounds.similarity(_read_aloud(heard), _read_aloud(proposed))
     return 0.0
 
 
 def _sound_similarity(heard: list, proposed: list) -> float:
     """How alike the heard span and the proposed span sound.
 
-    Two measures: the spelling key (nghe_sua.khoa_am), good for "Nauta" vs "Naota", and the way a
+    Two measures: the words as written, good for "Nauta" vs "Naota", and the way a
     Vietnamese speaker reads English (phien_am), needed because English spelling hides its sound:
     "huyết áp Action" vs "GitHub Actions" scores 0.6 on spelling but matches when read aloud.
     When Vietnamese is replaced by English, spelling compares two different kinds of thing ("việc"
     vs "Webhook" scored 0.67 and once slipped through, changing the page to open), so only the
     reading counts. Otherwise the higher of the two wins.
     """
-    by_spelling = nghe_sua.do_giong(_spelling_key(heard), _spelling_key(proposed))
+    by_spelling = speech_sounds.similarity(' '.join(heard), ' '.join(proposed))
     try:
         by_reading = _spoken_similarity(heard, proposed)
         reading_only = _all_english(proposed) and not _all_english(heard)
     except Exception:
         return by_spelling
     return by_reading if reading_only else max(by_spelling, by_reading)
+
+
+def _heard_as_letters(heard_raw, proposed_raw) -> bool:
+    """Letters said one by one and written as a word of the same sound: "cave" for "KV"."""
+    if not (_all_english(heard_raw) and all(word.isupper() for word in proposed_raw)):
+        return False
+    return speech_sounds.similarity(' '.join(heard_raw), ' '.join(proposed_raw)) >= SHORT_WORD_ENGLISH_SIMILARITY
 
 
 def _merged_proper_name(heard_raw, proposed_raw) -> bool:
@@ -280,7 +285,8 @@ def _judge_replacement(heard_raw, proposed_raw):
     span_cap = MAX_SPAN_ENGLISH if english else MAX_SPAN_WORDS
     if max(len(heard), len(proposed)) > span_cap:
         return None
-    touches_protected = any(word in nghe_sua.PROTECTED_WORDS for word in heard + proposed)
+    # Whisper writes the sound "háp" as the English word "half" ("khít half action" for GitHub Actions).
+    touches_protected = any(speech_sounds.is_protected(word) and word != 'half' for word in heard + proposed)
     if ''.join(heard) == ''.join(proposed):
         # Joining compound names is fine; merging command or negation words is not. Lowercase
         # brand repairs still rely on explicit hotwords.
@@ -289,10 +295,10 @@ def _judge_replacement(heard_raw, proposed_raw):
         return None
     if touches_protected or any(char.isdigit() for word in heard + proposed for char in word):
         return None
-    shortest = min(len(_spelling_key(heard)), len(_spelling_key(proposed)))
-    if shortest < nghe_sua.KHOA_MIN_MO:
-        close_reading = (
-            english and _spoken_similarity(heard_raw, proposed_raw) >= SHORT_WORD_ENGLISH_SIMILARITY
+    if speech_sounds.too_short(' '.join(heard)) or speech_sounds.too_short(' '.join(proposed)):
+        close_reading = english and (
+            _spoken_similarity(heard_raw, proposed_raw) >= SHORT_WORD_ENGLISH_SIMILARITY
+            or _heard_as_letters(heard_raw, proposed_raw)
         )
         if not _reads_identically(heard_raw, proposed_raw) and not close_reading:
             return None
@@ -318,14 +324,14 @@ def safe_transcript_rewrite(original: str, proposed: str) -> str:
 
 def _accepted_rewrite(original: str, proposed: str):
     """The rewritten transcript when every check passes, else None."""
-    prefix, speech = nghe_sua.split_ui_context(original)
-    their_prefix, candidate = nghe_sua.split_ui_context(proposed)
+    prefix, speech = speech_words.split_lead(original)
+    their_prefix, candidate = speech_words.split_lead(proposed)
     if their_prefix and their_prefix.strip() != prefix.strip():
         return None
     plausible = (
         candidate
         and not any(marker in candidate for marker in MARKERS)
-        and nghe_sua.VERBATIM.findall(speech) == nghe_sua.VERBATIM.findall(candidate)
+        and speech_sounds.verbatim_pieces(speech) == speech_sounds.verbatim_pieces(candidate)
     )
     if not plausible:
         return None

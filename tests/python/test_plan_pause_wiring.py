@@ -16,7 +16,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-plan-pause-')
 
 import config, inbox, plan_accounts, plan_breaker, plan_pause  # noqa: E402
 import aux_engine, bot_oauth_rotation, main, routing_book, openai_oauth, turn_context  # noqa: E402
-import codex_realtime, image_gen, image_vision, signin_loss, stt, voice_brain, voice_live  # noqa: E402
+import codex_realtime, image_host, image_vision, signin_loss, stt, voice_brain, voice_live  # noqa: E402
 
 AGY, GPT, CLAUDE = 'antigravity-cli', 'openai-oauth', 'anthropic-cli'
 PLANS = (AGY, GPT, CLAUDE, 'grok-cli')
@@ -517,20 +517,12 @@ def image_paths_share_the_breaker():
 
         return look
 
-    def draws(status):
-        async def draw(payload, headers, timeout_s):
-            calls.append(headers.get('Authorization'))
-            return None, GPT_BAN, status
-
-        return draw
-
     describe = lambda: asyncio.run(image_vision.describe_images(['a.png']))  # noqa: E731
-    paint = lambda: asyncio.run(image_gen.generate_chatgpt('a red bottle'))  # noqa: E731
-    picture = lambda path, root=None, **options: {'ok': True, 'data_url': 'data:image/png;base64,AA=='}  # noqa: E731
+    picture = lambda *_asked: 'data:image/png;base64,AA=='  # noqa: E731
     with (
         swapped(openai_oauth, valid_creds=lambda: {'access_token': 'tok-1', 'account_id': 'acc-1'},
                 valid_creds_for=lambda account: {'access_token': 'tok-' + account, 'account_id': 'acc-' + account}),
-        swapped(image_gen, read_reference_image=picture, _image_account_order=lambda: ['main', 'a2'], _mot_luot=draws(401)),
+        swapped(image_host, picture_url=picture),
         swapped(image_vision, _look_once=looks(['Your OpenAI account has been deactivated'], '', 0)),
     ):
         seen = describe()
@@ -545,23 +537,7 @@ def image_paths_share_the_breaker():
         image_vision._look_once = looks([], GPT_BAN_BODY, 0)
         seen = describe()
         expect('a ban that arrives inside the stream pauses the card too', not seen['ok'] and plan_pause.paused(GPT), seen)
-
-        fresh()
-        calls.clear()
-        drawn = paint()
-        expect(
-            'image generation stops at the ban, account 2 is never asked',
-            not drawn['ok'] and len(calls) == 1 and plan_pause.banned(GPT) == {'main'},
-            (drawn, calls),
-        )
-        calls.clear()
-        drawn = paint()
-        expect('while paused, image generation refuses without a call', drawn.get('error') == plan_pause.refusal(GPT) and calls == [], drawn)
-        fresh()
-        calls.clear()
-        image_gen._mot_luot = draws(429)
-        drawn = paint()
-        expect('a ban dressed as a quota status still stops at the first account', not drawn['ok'] and len(calls) == 1 and plan_pause.paused(GPT), calls)
+        # Drawing pictures against the breaker: test_image_wiring.py.
     fresh()
 
 

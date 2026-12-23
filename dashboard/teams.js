@@ -4226,7 +4226,7 @@
 		);
 	}
 
-	// Department mandate (team_mandate.py). Kinds, levels and states use literal keys for test_i18n.
+	// Department mandate (mandate_engine.py). Kinds, levels and states use literal keys for test_i18n.
 	var MANDATE_KINDS = ['file_changed', 'job_failed', 'test_failing', 'connection_down'];
 	var MANDATE_KIND_KEYS = {
 		file_changed: 'teams.md.kind.file_changed',

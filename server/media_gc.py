@@ -1,6 +1,6 @@
 """Clean up the media cache of a brain.
 
-Pictures Naota generates (image_gen.py) and files that arrive over Telegram (main.py) land in
+Pictures Naota generates (image_draw.py) and files that arrive over Telegram (main.py) land in
 `<brain>/attachments/` and `<brain>/inbox/` and used to stay there forever. Nobody removed them,
 and since they were once committed to the brain's git, deleting a file did not even give the
 space back. The decision: those two folders are a CACHE, not knowledge. Knowledge is the .md
@@ -25,7 +25,7 @@ from contextlib import suppress
 # .txt sits next to .md because it is the owner's default plain text format.
 TEXT_SUFFIXES = ('.md', '.txt')
 
-# Same rule as image_gen.py and main.py for spotting the attachments folder: "attachments",
+# Same rule as vault_paths.py and main.py for spotting the attachments folder: "attachments",
 # "Attachments", or with a numbered prefix such as "05 - attachments".
 _ATTACH_RE = r'^(\d+\s*[-_.]\s*)?attachments$'
 

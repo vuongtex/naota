@@ -286,8 +286,9 @@ that first. Below, one line per module, grouped by topic.
 - `compaction.py` together with `limit_reader.py`, `limit_glue.py`, `resume_book.py`,
   `model_limits.py` and `quota_scheduler.py`: compressing long histories, learning rate limits, a
   shared TPM ledger.
-- `image_gen.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
-  images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe
+- `image_draw.py` with `chatgpt_gateway.py`, `image_reference.py`, `image_tool.py`, `png_mark.py` and
+  `vault_paths.py` (wired in `image_host.py`), `anh_codex.py`: generating images on the ChatGPT plan,
+  and moving Codex images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe
   them, acting as the eyes of engines that cannot see images.
 
 **Tools and MCP**
@@ -381,7 +382,9 @@ adaptive-context-runtime-spec.
 **Voice**: `voice_brain.py` (a quick voice brain that passes heavy work to the main brain),
 `call_route.py` (picks how a call is carried), `voice_live.py` (live speech providers),
 `codex_realtime.py` (ChatGPT Live, carried by `codex app-server`), then `voice_ear.py` and `stt.py`
-(Whisper on Groq), `nghe_sua.py` (corrects misheard words), `phien_am.py` (spells English words
+(Whisper on Groq), `speech_words.py` with `speech_sounds.py` (puts misheard
+names right), `speech_rewrite.py` with `speech_checks.py` (a model tidies a finished dictation), both wired in
+`speech_host.py`, `phien_am.py` (spells English words
 the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, and `ui_bridge.py`
 with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 

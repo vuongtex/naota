@@ -10,7 +10,7 @@ import ast, asyncio, sys, tempfile, types, unittest
 from pathlib import Path
 from typing import NamedTuple
 
-import voice_brain, nghe_sua, sessions
+import voice_brain, speech_host, speech_words, sessions
 import localefmt  # the handler's status line goes through localefmt.chu
 
 # A handed-back turn is the user's sentence followed by exactly this fixed note.
@@ -95,7 +95,8 @@ class VoiceTurnGuardTests(unittest.IsolatedAsyncioTestCase):
         brain.get_brain = get_brain
         return {
             'voice_brain': brain,
-            'nghe_sua': nghe_sua,
+            'speech_host': speech_host,
+    'speech_words': speech_words,
             'asyncio': asyncio,
             'sys': sys,
             'localefmt': localefmt,

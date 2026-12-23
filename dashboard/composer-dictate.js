@@ -33,7 +33,7 @@
 
    - A faded live bubble at the foot of the chat was tried on computers and later removed. Today a
      computer writes the words into the box while the owner speaks; when the recording ends the main
-     brain rewrites the whole sentence in context (dictate.js polish, server/transcript_fix.py) and
+     brain rewrites the whole sentence in context (dictate.js polish, server/speech_rewrite.py) and
      that sentence lands in the box, or is sent when Send or Enter ended the recording. A phone only
      gets the text at the end (Android resends the whole sentence on every result). Tablets count
      as computers here.

@@ -23,7 +23,8 @@ from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote
 
-import image_gen
+import image_host
+import png_mark
 
 IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
 # More pictures than this in one turn is odd; better to miss some than flood the brain.
@@ -119,11 +120,11 @@ def _target_name(src: Path) -> str:
 
 def _prepared_bytes(src: Path) -> bytes:
     """The picture's bytes; a PNG goes through the same labelling as Naota's own pictures, which
-    never removes or breaks its AI provenance mark (see `image_gen.brand_png`)."""
+    never removes or breaks its AI provenance mark (see `png_mark.mark_ai_png`)."""
     data = src.read_bytes()
     if src.suffix.lower() != '.png':
         return data
-    return image_gen.brand_png(data)
+    return png_mark.mark_ai_png(data)
 
 
 def _copy_into_brain(src: Path, vault_root: str) -> str | None:
@@ -134,7 +135,7 @@ def _copy_into_brain(src: Path, vault_root: str) -> str | None:
     rel = None
     with suppress(Exception):
         brain = Path(vault_root).resolve()
-        target = image_gen._attachments_dir(brain) / _target_name(src)
+        target = image_host.attachments_folder(brain) / _target_name(src)
         fits = target.exists() or src.stat().st_size <= MAX_IMAGE_BYTES
         if fits and not target.exists():
             target.write_bytes(_prepared_bytes(src))

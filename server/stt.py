@@ -176,9 +176,9 @@ _ECHO_MIN_WORDS = 4
 
 
 def _sound_key(text: str) -> str:
-    import nghe_sua, phien_am  # noqa: E401
+    import phien_am, speech_sounds  # noqa: E401
 
-    return nghe_sua.khoa_am(''.join(phien_am.doc_cum(text).split()))
+    return speech_sounds.sounds(phien_am.doc_cum(text))
 
 
 def khop_ban_nhap(nhap, nghe) -> tuple:
@@ -213,7 +213,7 @@ def khop_ban_nhap(nhap, nghe) -> tuple:
 
 def la_lap_loi_moi(text, moi) -> bool:
     """True when Whisper, faced with silence, just read back its own prompt (the hint word list,
-    see nghe_sua.goi_y_whisper).
+    see speech_words.hint_text).
 
     Detected as: the heard words, lowercased and stripped of punctuation, form one CONTIGUOUS run
     of the prompt and number at least `_ECHO_MIN_WORDS`. People practically never say four hint
@@ -334,7 +334,7 @@ async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords='
 
     `hotwords` is Whisper's `prompt`: a list of proper names (hotwords) it should spell right,
     "Naota", tool and project names, instead of a near sound ("Nauta"). Callers build it with
-    `nghe_sua.goi_y_whisper(nghe_sua.vocabulary(cfg))`; empty sends nothing.
+    `speech_host.ear_hint(cfg)`; empty sends nothing.
 
     `ngon_ngu` hints the language, and its three kinds of value mean DIFFERENT things:
       None  nobody decided: use `STT_MAC_DINH` ("vi"). Callers that pass nothing keep the old
@@ -548,7 +548,7 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=Non
     from openai_oauth.valid_creds().
 
     `hotwords` exists for the shared signature only; the endpoint takes no prompt. The
-    assistant's name is still corrected afterwards by nghe_sua.sua, as for every ear."""
+    assistant's name is still corrected afterwards by speech_words.fix_names, as for every ear."""
     import os
 
     import plan_pause

@@ -15,7 +15,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='nt-defbrain-st
 BRAINS = Path(tempfile.mkdtemp(prefix='nt-defbrain-brains-')).resolve()
 os.environ['BRAINS_DIR'] = str(BRAINS)
 
-import main, brain_ident, default_brain, git_brain as gb, mcp_hub, image_gen  # noqa: E401,E402
+import main, brain_ident, default_brain, git_brain as gb, mcp_hub, image_host  # noqa: E401,E402
 
 FALLBACK = 'Brain Default'
 failures = []
@@ -109,7 +109,7 @@ check(
 check("the MCP hub's 'brain' is Shop", mcp_hub._brain_tu_phien('brain') == str(shop))
 check(
     'image generation falls back to Shop as its vault',
-    Path(image_gen._default_vault()).resolve() == shop,
+    Path(image_host.default_brain_folder()).resolve() == shop,
 )
 
 listed = main._list_brains_sync()['brains']

@@ -324,7 +324,7 @@ def _rewrite_gitignore(path: Path) -> bool:
     return differs
 
 
-# Same attachments-folder rule as media_gc.py and image_gen.py.
+# Same attachments-folder rule as media_gc.py and vault_paths.py.
 _ATTACHMENTS_DIR_RE = re.compile(r'^(\d+\s*[-_.]\s*)?attachments$', re.IGNORECASE)
 
 # Engine config folders that carry the hub token; an old brain that committed one loses it

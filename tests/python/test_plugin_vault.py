@@ -4,14 +4,13 @@
 
 The bug: claude_sdk_engine._plugins_server called plugin_tools(mode, None), so every plugin
 reached from Claude Code got PluginContext.vault_root = None. image-chatgpt hands
-cctx.vault_root to image_gen._resolve_vault, which treats an empty value as "use
+cctx.vault_root to the drawer (image_draw.py), which treats an empty value as "use
 brains/Brain Default", so generated images were silently saved into the WRONG brain.
 
 Covered:
 - PluginContext keeps the vault_root it is given.
 - plugin_tools(mode, vault) builds contexts carrying that vault (not None).
-- _resolve_vault honours a real vault and only falls back when given nothing (the premise
-  of the bug).
+- with no vault the app falls back to the default brain (the premise of the bug).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
@@ -24,7 +23,7 @@ from pathlib import Path
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-pvault-'))
 
 import plugins_host  # noqa: E402
-import image_gen  # noqa: E402
+import image_host  # noqa: E402
 
 _failures = []
 
@@ -37,14 +36,10 @@ def expect(label, passed):
 
 BRAIN_DIR = tempfile.mkdtemp(prefix='naota-brain-that-')
 
-# ---- 1. The premise: _resolve_vault falls back to Brain Default on an empty vault.
+# ---- 1. The premise: an empty vault means Brain Default.
 # If this ever goes red the fallback was fixed elsewhere and this test needs a rethink.
-fallback = str(image_gen._resolve_vault(None))
-expect('tiền đề: _resolve_vault(None) rơi về Brain Default', fallback.endswith('Brain Default'))
-expect(
-    'tiền đề: _resolve_vault(<vault thật>) tôn trọng vault',
-    str(image_gen._resolve_vault(BRAIN_DIR)) == BRAIN_DIR,
-)
+fallback = image_host.default_brain_folder()
+expect('tiền đề: không có vault thì rơi về Brain Default', fallback.endswith('Brain Default'))
 
 # ---- 2. PluginContext keeps vault_root.
 # Real signature: __init__(self, slug, source, plugin_dir, vault_root).

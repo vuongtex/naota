@@ -867,7 +867,7 @@ def _add_core_knob(knob_id: str, titles: tuple, bounds: tuple, read, write, rule
 _add_core_knob("tools.pin_limit", ("Số công cụ ghim sẵn tối đa mỗi brain", "Tools one brain may pin"),
                (tool_pins.LIMIT_DEFAULT, tool_pins.LIMIT_LO, tool_pins.LIMIT_HI),
                tool_pins.limit, tool_pins.set_limit, tool_pins.limit_rule)
-# transcript_fix.wire and next_prompt.wire: the dictation rewrite and the next-message guess.
+# speech_host.wire and next_prompt.wire: the dictation rewrite and the next-message guess.
 resonance_glue.wire_text_turns()
 
 _RESONANCE_STORE = None
@@ -2799,7 +2799,7 @@ from routes.media_plugins import BROWSE_HERE_CAP as _BROWSE_HERE_CAP  # noqa: E4
 from routes.media_plugins import BROWSE_MD_CAP as _BROWSE_MD_CAP  # noqa: E402,F401
 from routes.media_plugins import _browse_sync, _count_md, _la_repo  # noqa: E402,F401
 from routes.media_plugins import browse, browse_starts, config, path_exists  # noqa: E402,F401
-from routes.media_plugins import image_generate, plugins_list, plugins_remove, plugins_toggle  # noqa: E402,F401
+from routes.media_plugins import plugins_list, plugins_remove, plugins_toggle  # noqa: E402,F401
 
 
 # Time of the last media clean-up, in a one-item list so the tick can move it without `global`;
@@ -4942,7 +4942,7 @@ from team_host import (  # noqa: E402,F401
     JUDGE_LABELS as _JUDGE_LABELS,
     JUDGE_VIEW_ADDED as _JUDGE_VIEW_REGISTERED,
     LEARNING_SLOT as _TEAM_LEARNING,
-    MandateSources as _MandateDeps,
+    mandate_senses as _MandateDeps,
     member_recall_block as _team_recall_block,
     member_turn_level as _team_turn_level,
     mirror_judge_store as _learned_judge,

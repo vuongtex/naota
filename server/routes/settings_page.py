@@ -36,9 +36,9 @@ import lang_registry
 import localefmt
 import routing_book
 import muse
-import nghe_sua
 import owner_channels
 import plan_accounts
+import speech_words
 import voice_brain
 import voice_ear
 import voice_live
@@ -800,10 +800,10 @@ def _save_voice_settings(cfg, patch):
     for field in ("brain_model", "stt_model", "live_model", "live_voice"):
         if field in patch and not (field == "brain_model" and model_for):
             voice[field] = str(patch[field] or "").strip()
-    # Words often misheard (hotwords), cleaned up by nghe_sua. Empty drops the owner's list; the
+    # Words often misheard (hotwords), cleaned up by speech_words. Empty drops the owner's list; the
     # assistant's own name is always in it and needs no saving.
     if "hotwords" in patch:
-        voice["hotwords"] = ", ".join(nghe_sua.split_vocabulary(patch.get("hotwords")))
+        voice["hotwords"] = speech_words.clean_owner_line(patch.get("hotwords"))
     return None
 
 

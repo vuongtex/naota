@@ -1,0 +1,503 @@
+{
+ "now": 2000023860.0,
+ "files": {
+  "tuan-1.md": [
+   12,
+   2000019600
+  ],
+  "tuan-2.md": [
+   1,
+   2000023200
+  ],
+  "tuan-3.md": [
+   2,
+   2000023800
+  ]
+ },
+ "tables": {
+  "team_mandates": [
+   {
+    "team_id": "tm_cu",
+    "version": 2,
+    "status": "active",
+    "outcome": "Báo cáo tuần luôn đúng và kịp",
+    "metrics_json": "[\"báo cáo có trước thứ Hai\"]",
+    "sources_json": "[\"folder:bao-cao\", \"folder:khong-co\", \"kanban\", \"mcp:pos\", \"mcp:web\", \"test:python kiem.py\"]",
+    "scope": "Chỉ thư mục bao-cao",
+    "budget_json": "{\"jobs_per_day\": 3, \"observe_per_day\": 1000}",
+    "cadence_min": 5,
+    "autonomy_json": "{\"act\": [\"file_changed\"], \"approve\": [\"test_failing\"], \"propose\": [\"connection_down\"]}",
+    "stop_json": "{}",
+    "updated_by": "owner",
+    "created_at": 2000019600.0,
+    "updated_at": 2000023800.0,
+    "last_observed_at": 2000023860.0
+   }
+  ],
+  "team_mandate_versions": [
+   {
+    "team_id": "tm_cu",
+    "version": 1,
+    "snapshot_json": "{\"autonomy\": {\"act\": [\"file_changed\"], \"approve\": [\"test_failing\"], \"propose\": [\"connection_down\"]}, \"budget\": {\"jobs_per_day\": 3, \"observe_per_day\": 1000}, \"cadence_min\": 5, \"metrics\": [\"báo cáo có trước thứ Hai\"], \"outcome\": \"Báo cáo tuần luôn đúng và kịp\", \"scope\": \"Chỉ thư mục bao-cao\", \"sources\": [\"folder:bao-cao\", \"folder:khong-co\", \"kanban\", \"mcp:pos\", \"mcp:web\", \"test:python kiem.py\"], \"status\": \"active\", \"stop\": {}}",
+    "by": "owner",
+    "at": 2000019600.0
+   },
+   {
+    "team_id": "tm_cu",
+    "version": 2,
+    "snapshot_json": "{\"autonomy\": {\"act\": [\"file_changed\"], \"approve\": [\"test_failing\"], \"propose\": [\"connection_down\"]}, \"budget\": {\"jobs_per_day\": 3, \"observe_per_day\": 1000}, \"cadence_min\": 5, \"metrics\": [\"báo cáo có trước thứ Hai\"], \"outcome\": \"Báo cáo tuần luôn đúng và kịp\", \"scope\": \"Chỉ thư mục bao-cao\", \"sources\": [\"folder:bao-cao\", \"folder:khong-co\", \"kanban\", \"mcp:pos\", \"mcp:web\", \"test:python kiem.py\"], \"status\": \"active\", \"stop\": {}}",
+    "by": "owner",
+    "at": 2000023800.0
+   }
+  ],
+  "team_mandate_events": [
+   {
+    "id": 1,
+    "team_id": "tm_cu",
+    "kind": "created",
+    "by": "owner",
+    "detail_json": "{\"status\": \"active\", \"version\": 1}",
+    "at": 2000019600.0
+   },
+   {
+    "id": 2,
+    "team_id": "tm_cu",
+    "kind": "opportunity",
+    "by": "host",
+    "detail_json": "{\"kind\": \"job_failed\", \"opp_id\": \"op_e26f0526de1217ae\", \"ref\": \"t_hong1\", \"source\": \"kanban\", \"version_key\": \"2000019000.0\"}",
+    "at": 2000019600.0
+   },
+   {
+    "id": 3,
+    "team_id": "tm_cu",
+    "kind": "opportunity_watched",
+    "by": "host",
+    "detail_json": "{\"opp_id\": \"op_e26f0526de1217ae\"}",
+    "at": 2000019600.0
+   },
+   {
+    "id": 4,
+    "team_id": "tm_cu",
+    "kind": "opportunity",
+    "by": "host",
+    "detail_json": "{\"kind\": \"connection_down\", \"opp_id\": \"op_4cf9701283724f02\", \"ref\": \"pos\", \"source\": \"mcp\", \"version_key\": \"down:timeout\"}",
+    "at": 2000019600.0
+   },
+   {
+    "id": 5,
+    "team_id": "tm_cu",
+    "kind": "opportunity_proposed",
+    "by": "host",
+    "detail_json": "{\"opp_id\": \"op_4cf9701283724f02\"}",
+    "at": 2000019600.0
+   },
+   {
+    "id": 6,
+    "team_id": "tm_cu",
+    "kind": "opportunity",
+    "by": "host",
+    "detail_json": "{\"kind\": \"file_changed\", \"opp_id\": \"op_a46b4f3b69579174\", \"ref\": \"bao-cao\", \"source\": \"folder\", \"version_key\": \"edd64bbeba54e73bb18d40f7\"}",
+    "at": 2000023200.0
+   },
+   {
+    "id": 7,
+    "team_id": "tm_cu",
+    "kind": "opportunity_enqueued",
+    "by": "mandate",
+    "detail_json": "{\"opp_id\": \"op_a46b4f3b69579174\"}",
+    "at": 2000023200.0
+   },
+   {
+    "id": 8,
+    "team_id": "tm_cu",
+    "kind": "opportunity",
+    "by": "host",
+    "detail_json": "{\"kind\": \"test_failing\", \"opp_id\": \"op_d7143cabf5db4efb\", \"ref\": \"python kiem.py\", \"source\": \"test\", \"version_key\": \"exit:1:e16f729c101246419ac34661@12\"}",
+    "at": 2000023200.0
+   },
+   {
+    "id": 9,
+    "team_id": "tm_cu",
+    "kind": "opportunity_asked",
+    "by": "mandate",
+    "detail_json": "{\"opp_id\": \"op_d7143cabf5db4efb\"}",
+    "at": 2000023200.0
+   },
+   {
+    "id": 10,
+    "team_id": "tm_cu",
+    "kind": "edited",
+    "by": "owner",
+    "detail_json": "{\"status\": \"active\", \"version\": 2}",
+    "at": 2000023800.0
+   }
+  ],
+  "mandate_observations": [
+   {
+    "id": 1,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "bao-cao",
+    "version_key": "24c17d2136ab0605c2377ac8",
+    "ok": 1,
+    "summary_json": "{\"files\": 1, \"listing\": {\"tuan-1.md\": [12, 2000019600]}, \"truncated\": false}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 2,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "khong-co",
+    "version_key": "missing",
+    "ok": 0,
+    "summary_json": "{\"missing\": \"không có thư mục 'khong-co' trong bộ não\"}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 3,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "kanban",
+    "ref": "kanban",
+    "version_key": "5767edf824f6e67a9b333080",
+    "ok": 1,
+    "summary_json": "{\"failed\": 1}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 4,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "pos",
+    "version_key": "down:timeout",
+    "ok": 1,
+    "summary_json": "{\"label\": \"POS\", \"ok\": false}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 5,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "web",
+    "version_key": "ok",
+    "ok": 1,
+    "summary_json": "{\"label\": \"Web\", \"ok\": true}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 6,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "test",
+    "ref": "python kiem.py",
+    "version_key": "exit:0:c48b5b1a9776c84602de2306",
+    "ok": 1,
+    "summary_json": "{\"exit\": 0}",
+    "observed_at": 2000019600.0
+   },
+   {
+    "id": 7,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "bao-cao",
+    "version_key": "edd64bbeba54e73bb18d40f7",
+    "ok": 1,
+    "summary_json": "{\"files\": 2, \"listing\": {\"tuan-1.md\": [12, 2000019600], \"tuan-2.md\": [1, 2000023200]}, \"truncated\": false}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 8,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "khong-co",
+    "version_key": "missing",
+    "ok": 0,
+    "summary_json": "{\"missing\": \"không có thư mục 'khong-co' trong bộ não\"}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 9,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "kanban",
+    "ref": "kanban",
+    "version_key": "4f53cda18c2baa0c0354bb5f",
+    "ok": 1,
+    "summary_json": "{\"failed\": 0}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 10,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "pos",
+    "version_key": "down:timeout",
+    "ok": 1,
+    "summary_json": "{\"label\": \"POS\", \"ok\": false}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 11,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "web",
+    "version_key": "ok",
+    "ok": 1,
+    "summary_json": "{\"label\": \"Web\", \"ok\": true}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 12,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "test",
+    "ref": "python kiem.py",
+    "version_key": "exit:1:e16f729c101246419ac34661",
+    "ok": 1,
+    "summary_json": "{\"exit\": 1}",
+    "observed_at": 2000023200.0
+   },
+   {
+    "id": 13,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "bao-cao",
+    "version_key": "24a23fd3555b6f307387fa4c",
+    "ok": 1,
+    "summary_json": "{\"files\": 3, \"listing\": {\"tuan-1.md\": [12, 2000019600], \"tuan-2.md\": [1, 2000023200], \"tuan-3.md\": [2, 2000023800]}, \"suppressed\": true, \"truncated\": false}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 14,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "khong-co",
+    "version_key": "missing",
+    "ok": 0,
+    "summary_json": "{\"missing\": \"không có thư mục 'khong-co' trong bộ não\"}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 15,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "kanban",
+    "ref": "kanban",
+    "version_key": "4f53cda18c2baa0c0354bb5f",
+    "ok": 1,
+    "summary_json": "{\"failed\": 0}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 16,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "pos",
+    "version_key": "down:timeout",
+    "ok": 1,
+    "summary_json": "{\"label\": \"POS\", \"ok\": false}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 17,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "web",
+    "version_key": "ok",
+    "ok": 1,
+    "summary_json": "{\"label\": \"Web\", \"ok\": true}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 18,
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "test",
+    "ref": "python kiem.py",
+    "version_key": "exit:1:e16f729c101246419ac34661",
+    "ok": 1,
+    "summary_json": "{\"exit\": 1}",
+    "observed_at": 2000023800.0
+   },
+   {
+    "id": 19,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "folder",
+    "ref": "bao-cao",
+    "version_key": "24a23fd3555b6f307387fa4c",
+    "ok": 1,
+    "summary_json": "{\"files\": 3, \"listing\": {\"tuan-1.md\": [12, 2000019600], \"tuan-2.md\": [1, 2000023200], \"tuan-3.md\": [2, 2000023800]}, \"suppressed\": true, \"truncated\": false}",
+    "observed_at": 2000023860.0
+   },
+   {
+    "id": 20,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "folder",
+    "ref": "khong-co",
+    "version_key": "missing",
+    "ok": 0,
+    "summary_json": "{\"missing\": \"không có thư mục 'khong-co' trong bộ não\"}",
+    "observed_at": 2000023860.0
+   },
+   {
+    "id": 21,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "kanban",
+    "ref": "kanban",
+    "version_key": "4f53cda18c2baa0c0354bb5f",
+    "ok": 1,
+    "summary_json": "{\"failed\": 0}",
+    "observed_at": 2000023860.0
+   },
+   {
+    "id": 22,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "mcp",
+    "ref": "pos",
+    "version_key": "down:timeout",
+    "ok": 1,
+    "summary_json": "{\"label\": \"POS\", \"ok\": false}",
+    "observed_at": 2000023860.0
+   },
+   {
+    "id": 23,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "mcp",
+    "ref": "web",
+    "version_key": "ok",
+    "ok": 1,
+    "summary_json": "{\"label\": \"Web\", \"ok\": true}",
+    "observed_at": 2000023860.0
+   },
+   {
+    "id": 24,
+    "team_id": "tm_cu",
+    "mandate_version": 2,
+    "source": "test",
+    "ref": "python kiem.py",
+    "version_key": "exit:1:e16f729c101246419ac34661",
+    "ok": 1,
+    "summary_json": "{\"exit\": 1}",
+    "observed_at": 2000023860.0
+   }
+  ],
+  "mandate_opportunities": [
+   {
+    "opp_id": "op_e26f0526de1217ae",
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "kanban",
+    "ref": "t_hong1",
+    "version_key": "2000019000.0",
+    "kind": "job_failed",
+    "reason": "việc Kanban của bộ não bị lỗi hay bị chặn: việc \"Đăng bài\" đang lỗi: token hết hạn. Gắn với mục tiêu: Báo cáo tuần luôn đúng và kịp",
+    "benefit": "gỡ việc đang kẹt trước khi ảnh hưởng tiếp",
+    "evidence_json": "[\"kanban:t_hong1 token hết hạn\"]",
+    "observation_id": 3,
+    "decision": "watch",
+    "status": "watched",
+    "task_id": null,
+    "approval_id": null,
+    "message_id": null,
+    "created_at": 2000019600.0,
+    "updated_at": 2000019600.0,
+    "expires_at": 2000192400.0,
+    "decided_by": ""
+   },
+   {
+    "opp_id": "op_4cf9701283724f02",
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "mcp",
+    "ref": "pos",
+    "version_key": "down:timeout",
+    "kind": "connection_down",
+    "reason": "kết nối được giao đang lỗi: kết nối POS đang lỗi. Gắn với mục tiêu: Báo cáo tuần luôn đúng và kịp",
+    "benefit": "khôi phục nguồn dữ liệu của nhóm",
+    "evidence_json": "[\"mcp:pos timeout\"]",
+    "observation_id": 4,
+    "decision": "propose",
+    "status": "proposed",
+    "task_id": null,
+    "approval_id": null,
+    "message_id": 1,
+    "created_at": 2000019600.0,
+    "updated_at": 2000019600.0,
+    "expires_at": 2000192400.0,
+    "decided_by": ""
+   },
+   {
+    "opp_id": "op_a46b4f3b69579174",
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "folder",
+    "ref": "bao-cao",
+    "version_key": "edd64bbeba54e73bb18d40f7",
+    "kind": "file_changed",
+    "reason": "tài liệu trong thư mục được giao thay đổi: 1 tệp trong 'bao-cao' thay đổi. Gắn với mục tiêu: Báo cáo tuần luôn đúng và kịp",
+    "benefit": "cập nhật kịp theo dữ liệu mới",
+    "evidence_json": "[\"bao-cao/tuan-2.md\"]",
+    "observation_id": 7,
+    "decision": "enqueue",
+    "status": "enqueued",
+    "task_id": "t_f4aa65069615",
+    "approval_id": null,
+    "message_id": null,
+    "created_at": 2000023200.0,
+    "updated_at": 2000023200.0,
+    "expires_at": 2000196000.0,
+    "decided_by": "mandate"
+   },
+   {
+    "opp_id": "op_d7143cabf5db4efb",
+    "team_id": "tm_cu",
+    "mandate_version": 1,
+    "source": "test",
+    "ref": "python kiem.py",
+    "version_key": "exit:1:e16f729c101246419ac34661@12",
+    "kind": "test_failing",
+    "reason": "lệnh kiểm tra đang báo lỗi: lệnh kiểm tra `python kiem.py` trả mã 1. Gắn với mục tiêu: Báo cáo tuần luôn đúng và kịp",
+    "benefit": "sửa lỗi trước khi tới tay khách",
+    "evidence_json": "[\"test:python kiem.py exit 1\", \"AssertionError: 2 != 3\"]",
+    "observation_id": 12,
+    "decision": "ask",
+    "status": "asked",
+    "task_id": "t_3e4a419d49d9",
+    "approval_id": "ap_4da8e652201b5e37",
+    "message_id": null,
+    "created_at": 2000023200.0,
+    "updated_at": 2000023200.0,
+    "expires_at": 2000196000.0,
+    "decided_by": "mandate"
+   }
+  ]
+ },
+ "schema": [
+  "CREATE TABLE team_mandates(\n  team_id TEXT PRIMARY KEY,\n  version INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'off',\n  outcome TEXT NOT NULL DEFAULT '',\n  metrics_json TEXT NOT NULL DEFAULT '[]',\n  sources_json TEXT NOT NULL DEFAULT '[]',\n  scope TEXT NOT NULL DEFAULT '',\n  budget_json TEXT NOT NULL DEFAULT '{}',\n  cadence_min INTEGER NOT NULL DEFAULT 60,\n  autonomy_json TEXT NOT NULL DEFAULT '{}',\n  stop_json TEXT NOT NULL DEFAULT '{}',\n  updated_by TEXT NOT NULL DEFAULT '',\n  created_at REAL NOT NULL,\n  updated_at REAL NOT NULL,\n  last_observed_at REAL\n)",
+  "CREATE TABLE team_mandate_versions(\n  team_id TEXT NOT NULL,\n  version INTEGER NOT NULL,\n  snapshot_json TEXT NOT NULL,\n  by TEXT NOT NULL DEFAULT '',\n  at REAL NOT NULL,\n  PRIMARY KEY(team_id, version)\n)",
+  "CREATE TABLE team_mandate_events(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  team_id TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  by TEXT NOT NULL DEFAULT '',\n  detail_json TEXT NOT NULL DEFAULT '{}',\n  at REAL NOT NULL\n)",
+  "CREATE INDEX team_mandate_events_team ON team_mandate_events(team_id, id)",
+  "CREATE TABLE mandate_observations(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  team_id TEXT NOT NULL,\n  mandate_version INTEGER NOT NULL,\n  source TEXT NOT NULL,\n  ref TEXT NOT NULL,\n  version_key TEXT NOT NULL,\n  ok INTEGER NOT NULL,\n  summary_json TEXT NOT NULL DEFAULT '{}',\n  observed_at REAL NOT NULL\n)",
+  "CREATE INDEX mandate_observations_src ON mandate_observations(team_id, source, ref, id)",
+  "CREATE INDEX mandate_observations_day ON mandate_observations(team_id, observed_at)",
+  "CREATE TABLE mandate_opportunities(\n  opp_id TEXT PRIMARY KEY,\n  team_id TEXT NOT NULL,\n  mandate_version INTEGER NOT NULL,\n  source TEXT NOT NULL,\n  ref TEXT NOT NULL,\n  version_key TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  reason TEXT NOT NULL,\n  benefit TEXT NOT NULL,\n  evidence_json TEXT NOT NULL DEFAULT '[]',\n  observation_id INTEGER,\n  decision TEXT NOT NULL DEFAULT 'none',\n  status TEXT NOT NULL DEFAULT 'open',\n  task_id TEXT,\n  approval_id TEXT,\n  message_id INTEGER,\n  created_at REAL NOT NULL,\n  updated_at REAL NOT NULL,\n  expires_at REAL NOT NULL,\n  decided_by TEXT NOT NULL DEFAULT '',\n  UNIQUE(team_id, source, ref, version_key)\n)",
+  "CREATE INDEX mandate_opps_team ON mandate_opportunities(team_id, status, created_at)"
+ ]
+}

@@ -40,19 +40,20 @@ import grok_cli
 import lang as lang_mod
 import lang_registry
 import localefmt
-import nghe_sua
 import next_prompt
 import openai_oauth
 import phien_am
 import plan_accounts
+import speech_host
+import speech_words
 import stt
-import transcript_fix
 import voice_brain
 import voice_ear
 import voice_live
 import voice_persona
 import voice_sample_wiring
 import workflow_chat_glue
+from routes.speech_fix_routes import make_speech_fix_router
 from routes.provider_models import antigravity_models as _agy_models
 
 
@@ -332,29 +333,8 @@ async def _json_body(request: Request):
         return _UNREADABLE
 
 
-@app.post("/stt/fix")
-async def stt_fix_route(req: Request):
-    """Correct what the mic heard (transcript_fix.py).
-
-    Body {"text", "final", "context": [recent messages], "quick"}. With `final` the main brain rewrites
-    the whole sentence in context (`quick`: the text came from a speech model, so only a model that
-    answers within a second may polish it, never a subscription CLI). Without `final` (an older page)
-    the word-level fix runs. Never an error: trouble falls back to the word rules.
-
-    The text is never truncated here: a cut once lost everything past ~2.5 minutes of dictation."""
-    payload = await _json_body(req)
-    if payload is _UNREADABLE:
-        return {'ok': False, 'text': '', 'ly_do': 'json_hong'}
-    payload = payload or {}
-    heard = str(payload.get('text') or '')
-    prefs = cfgmod.read_settings()
-    if not payload.get('final'):
-        return {'ok': True, **await transcript_fix.fix_transcript(prefs, heard)}
-    context = payload.get('context') or []
-    history = [str(line)[:300] for line in context[-6:]] if isinstance(context, list) else []
-    quick = bool(payload.get('quick'))
-    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick)
-    return {'ok': True, **tidy}
+# What the mic heard, put right: speech_words (the rules) and speech_rewrite (a model reads it once).
+app.include_router(make_speech_fix_router(speech_host.rewriter))
 
 
 @app.get("/chat/suggest")
@@ -432,12 +412,12 @@ async def listen_voice_note(data, ten='', agent=None):
     Gemini, the ChatGPT plan, then offline Whisper from the Tools page, the vendor of the main
     brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
     bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
-    vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
+    vocabulary and mishearing fixes (speech_words) apply too, so "Nauta" arrives as "Naota"."""
     import local_stt
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     hint = _listening_language(settings.get('locale') or {})
-    vocabulary = nghe_sua.fix_vocabulary(settings)
+    vocabulary = speech_words.rule_words(settings)
     chosen = voice_ear.setting(settings)
     order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
                             chosen if chosen != 'off' else 'auto')
@@ -447,10 +427,10 @@ async def listen_voice_note(data, ten='', agent=None):
     keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
     whisper = local_stt.transcribe if local_stt.installed() else None
     heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
-                                 hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
+                                 hotwords=speech_words.hint_text(vocabulary), local=whisper,
                                  order=order)
     if heard.get('ok') and heard.get('text'):
-        heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
+        heard['text'] = await speech_host.repaired(heard['text'], vocabulary)
     return heard
 
 
@@ -665,7 +645,7 @@ async def voice_options(brains: int = 1):
         'ear': voice_ear.select_ear(cfg, _effective_main(cfg).get('provider', '')),
         'ear_choices': ears,
         # Words that are always in the hearing vocabulary, listed on the page.
-        'hotwords_goc': list(nghe_sua.BASE_VOCABULARY),
+        'hotwords_goc': speech_words.built_in_words(),
         'brain_providers': brain_list,
         # Why the fast lane last fell back to the main brain ('' when it did not, or recovered).
         'last_error': voice_brain.loi_lan_nhanh_gan_nhat(),

@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-zbm-'))
 
-import conversations, httpx, image_gen, stt, video_vision, vision_input, zalo_attachments, zalo_bot as zb, zalo_oa_bot  # noqa: E402
+import conversations, httpx, image_reference, stt, video_vision, vision_input, zalo_attachments, zalo_bot as zb, zalo_oa_bot  # noqa: E402
 
 failed_names = []
 
@@ -511,7 +511,10 @@ def reference_image_guard():
     zalo_inbox = vault / 'inbox' / 'zalo'
     zalo_inbox.mkdir(parents=True)
     (zalo_inbox / 'empty.jpg').write_bytes(b'')
-    result = image_gen.read_reference_image('inbox/zalo/empty.jpg', str(vault))
+    try:
+        result = image_reference.read_image('inbox/zalo/empty.jpg', str(vault))
+    except image_reference.SaidError as refused:
+        result = {'ok': False, 'error': refused.vi}
     error = result.get('error', '')
     check(
         'read_reference_image turns down a 0-byte image instead of an empty data URL',
@@ -521,7 +524,7 @@ def reference_image_guard():
     (zalo_inbox / 'ok.jpg').write_bytes(JPEG_BYTES)
     check(
         '...while a real image still loads',
-        image_gen.read_reference_image('inbox/zalo/ok.jpg', str(vault)).get('ok') is True,
+        image_reference.read_image('inbox/zalo/ok.jpg', str(vault))['mime'].startswith('image/'),
     )
 
 

@@ -44,8 +44,9 @@ import naota_core
 import next_prompt
 import resonance
 import resonance_store
+import speech_host
+import speech_rewrite
 import tool_pins
-import transcript_fix
 import turn_context
 import workflow_chat_glue
 from provider_cards import _effective_main, _provider_def, _side_work_paused
@@ -547,11 +548,11 @@ async def _reply_policy_review_ask(prompt):
 async def _transcript_rewrite_ask(prompt):
     """Text-only turn on the MAIN brain that tidies a finished dictation.
 
-    transcript_fix.rewrite_transcript calls it. The owner wants the mic text rewritten by
+    speech_host.rewriter calls it. The owner wants the mic text rewritten by
     "chính mô hình chính", plan CLI or API key alike. The sandbox is the judge review's
     (empty folder, no MCP, all tools refused): a dictated sentence that sounds like a command
     is rewritten, never carried out."""
-    sandbox = _reply_policy_sandbox_engine(transcript_fix.REWRITE_SYSTEM, 'transcript-rewrite',
+    sandbox = _reply_policy_sandbox_engine(speech_rewrite.rewrite_role(), 'transcript-rewrite',
                                            cwd_name='transcript_rewrite_cwd')
     # Since 2026-11-13 Claude Code thinks at its lowest level here: tidying a sentence needs no
     # planning, and the CLI default kept the owner waiting seconds after every recording.
@@ -595,7 +596,7 @@ def _rewrite_low_effort_codex(cli: Any) -> None:
                     key + level,
                 ]
         except Exception as exc:  # noqa: BLE001 - effort tuning is optional, the rewrite is not
-            print(f'[transcript_fix] codex effort: {type(exc).__name__}', file=sys.stderr)
+            print(f'[speech rewrite] codex effort: {type(exc).__name__}', file=sys.stderr)
 
 
 async def _next_prompt_ask(prompt):
@@ -619,7 +620,7 @@ async def _next_prompt_ask(prompt):
 
 def wire_text_turns() -> None:
     """Hand the two text-only turns above to their modules (called from main.py)."""
-    transcript_fix.wire(ask=_transcript_rewrite_ask)
+    speech_host.wire(ask=_transcript_rewrite_ask)
     next_prompt.wire(ask=_next_prompt_ask)
 
 

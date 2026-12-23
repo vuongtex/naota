@@ -4,7 +4,7 @@ Từng có lúc lớp sửa tên ở cửa WebSocket bị gỡ đúng lúc AI b�
 được dặn "đừng đoán tên người". Hệ quả: Naota trả lời "anh nói là Naôta" và bong bóng chat cũng
 giữ chữ "Naôta". File này khoá ba chỗ cùng lúc:
 
-1. lớp sửa tất định `nghe_sua.sua` (chỉ sửa khi người nói gọi Naota, không sửa người thứ ba);
+1. lớp sửa tất định `speech_words.fix_names` (chỉ sửa khi người nói gọi Naota, không sửa người thứ ba);
 2. cửa WebSocket gọi lớp đó TRƯỚC khi lưu tin vào phiên, và báo kèm chữ thô;
 3. lời dặn của bộ não giọng và của bộ não chính: hiểu câu theo ngữ cảnh.
 """
@@ -21,7 +21,7 @@ _SERVER_DIR = os.path.join(
 if _SERVER_DIR not in sys.path:
     sys.path.insert(0, _SERVER_DIR)
 
-import nghe_sua  # noqa: E402
+import speech_words  # noqa: E402
 import voice_brain  # noqa: E402
 
 # Câu nghe từ mic -> câu Naota phải lưu. Cặp giống hệt nhau nghĩa là "để yên".
@@ -55,14 +55,14 @@ VIET_LAI_BO = {
 
 class GoiTenNaotaQuaMic(unittest.TestCase):
     def test_lop_sua_ten_chi_sua_khi_goi_naota(self):
-        tu_vung = nghe_sua.vocabulary({})
+        tu_vung = speech_words.rule_words({})
         for nghe, mong in CAU_MIC.items():
             with self.subTest(nghe=nghe):
-                self.assertEqual(nghe_sua.sua(nghe, tu_vung), mong)
+                self.assertEqual(speech_words.fix_names(nghe, tu_vung), mong)
 
     def test_cua_websocket_sua_truoc_roi_moi_luu(self):
         ma = main_family_source()
-        cho_sua = ma.find('fixed = nghe_sua.sua(speech, vocabulary)')
+        cho_sua = ma.find('fixed = await speech_host.repaired(speech, vocabulary)')
         cho_luu = ma.find(
             'store.append_message(conv_sid, "user", user_message, client_msg_id=client_msg or None)'
         )

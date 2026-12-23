@@ -26,7 +26,7 @@ import ast, asyncio, os, sys, tempfile, time, types, uuid
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-stop-state-'))
 os.environ.setdefault('BRAINS_DIR', tempfile.mkdtemp(prefix='naota-stop-brains-'))
 
-import bot_gateway, chat_runtime, resume_glue, localefmt, luot_dang_chay, nghe_sua, steer_inbox  # noqa: E402
+import bot_gateway, chat_runtime, resume_glue, localefmt, luot_dang_chay, speech_host, speech_words, steer_inbox  # noqa: E402
 import tien_trinh_nen as bg, turn_context, turn_origin, main  # noqa: E402
 
 failures = []
@@ -159,7 +159,8 @@ def turn_namespace(rt, calls, gates):
         'sys': sys,
         'time': time,
         'uuid': uuid,
-        'nghe_sua': nghe_sua,
+        'speech_host': speech_host,
+    'speech_words': speech_words,
         'localefmt': localefmt,
         'turn_context': turn_context,
         'luot_dang_chay': luot_dang_chay,

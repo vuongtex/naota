@@ -70,7 +70,7 @@ for label, passed in (
     ),
     (
         '/stt: mồi hotwords cho Whisper (Naota + từ người dùng khai, đứng cuối sát audio)',
-        last['hotwords'].endswith('Naota, Pancake, OpenRouter.'),
+        last['hotwords'].endswith('OpenRouter, Pancake, Naota'),
     ),
     (
         '/stt: mồi kèm từ tiếng Anh hay nói xen (GitHub Actions)',

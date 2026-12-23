@@ -18,7 +18,7 @@ from pathlib import Path
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-m2h-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import localefmt, luot_dang_chay, nghe_sua, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
+import localefmt, luot_dang_chay, speech_host, speech_words, plugins_host, resonance as R, resonance_store as RS  # noqa: E402
 import sessions, steer_inbox  # noqa: E402
 import turn_context  # noqa: E402  - run_turn tags the turn identity for tool hooks
 import voice_brain  # noqa: E402
@@ -131,7 +131,8 @@ namespace = dict(
     time=time,
     uuid=uuid,
     voice_brain=voice_proxy,
-    nghe_sua=nghe_sua,
+    speech_host=speech_host,
+    speech_words=speech_words,
     turn_context=turn_context,
     localefmt=localefmt,
     store=session_store,

@@ -5,9 +5,9 @@ hub drops every MCP content block that is not text, and none of those engines se
 one of them has no eyes when it must know what a picture shows (a photo posted in a Zalo group, a screenshot under
 attachments/). The CLI engines (Claude Code, Codex) open the file themselves; every other engine borrows eyes here.
 
-How it works: the very Codex Responses endpoint that `image_gen.py` already calls on the ChatGPT OAuth plan (no API key),
+How it works: the same ChatGPT plan gateway that draws pictures (`chatgpt_gateway.py`, no API key),
 with the pictures attached as `input_image`, no tools, streamed, and `response.output_text.delta` collected. Files are
-read through `image_gen.read_reference_image`, so the "must stay inside the brain" fence and the size cap are literally
+read through `image_reference.read_image`, so the "must stay inside the brain" fence and the size cap are literally
 the same code.
 
 The prompt stays in Vietnamese on purpose (prompts sent to a model are not translated, see them-mot-ngon-ngu); the model
@@ -18,11 +18,12 @@ import contextlib, ipaddress, json, os, re, urllib.parse  # noqa: E401
 from collections.abc import Iterable
 from pathlib import Path
 
-import httpx, image_gen, localefmt, openai_oauth  # noqa: E401
+import chatgpt_gateway, httpx, image_host, localefmt, openai_oauth  # noqa: E401
+from said_error import SaidError
 
 _VISION_ENV = os.getenv('NAOTA_VISION_MODEL', '').strip()
-VISION_MODEL = _VISION_ENV or image_gen.HOST_MODEL
-MAX_IMAGES = image_gen.MAX_REF_IMAGES
+VISION_MODEL = _VISION_ENV or image_host.PINNED_MODEL or chatgpt_gateway.FIRST_MODEL
+MAX_IMAGES = image_host.MAX_IMAGES
 MAX_OUTPUT_CHARS = 12000  # longer answers are cut, with ' ...' appended
 INSTRUCTIONS = (
     'Bạn là đôi mắt của một trợ lý AI không tự xem được ảnh. Mô tả ĐÚNG những gì thấy trong ảnh để trợ lý đó dùng: '
@@ -209,7 +210,7 @@ async def _download(url: str, max_bytes: int):
 
 
 async def fetch_image(
-    url: str, dest_dir: Path, stem: str, max_bytes: int = image_gen.MAX_REF_BYTES
+    url: str, dest_dir: Path, stem: str, max_bytes: int = image_host.MAX_BYTES
 ) -> tuple[Path | None, str]:
     """Store one posted image as `<dest_dir>/<stem>.<ext>`; gives `(path, "")` or `(None, reason)`.
 
@@ -278,13 +279,10 @@ def _read_all(paths, vault_root):
     for wanted in paths:
         # An image the owner just dropped into the chat lives outside the brain (in the upload area); only the
         # owner's own turn may show it, nothing else.
-        loaded = image_gen.read_reference_image(wanted, vault_root, allow_outside=_owner_upload)
-        if not loaded.get('ok'):
-            fallback = localefmt.chu(
-                f"Không đọc được ảnh '{wanted}'.", f"Could not read image '{wanted}'."
-            )
-            return None, loaded.get('error') or fallback
-        urls.append(loaded['data_url'])
+        try:
+            urls.append(image_host.picture_url(wanted, vault_root, _owner_upload))
+        except SaidError as refused:
+            return None, refused.say(localefmt.chu)
     return urls, None
 
 
@@ -321,10 +319,10 @@ async def describe_images(
     if unreadable is not None:
         return _failure(unreadable)
     prompt = build_prompt(question, labels or ['' for _ in wanted])
-    headers = image_gen._headers(signed_in['access_token'], signed_in.get('account_id') or '')
-    # The same model order as image generation: when the plan lacks HOST_MODEL the look moves on to another model of
+    headers = {**chatgpt_gateway.headers(signed_in), 'Content-Type': 'application/json'}
+    # The same model order as image generation: when the plan lacks the first model the look moves on to another model of
     # that same account, instead of telling the user "model is not supported" (seen with gpt-5.5 on such a plan).
-    models = [_VISION_ENV] if _VISION_ENV else image_gen.host_model_candidates()
+    models = [_VISION_ENV] if _VISION_ENV else image_host.looking_models()
     body = build_payload(prompt, data_urls, model=models[0] if models else '')
     deltas, completed, error, status = [], '', '', 0
     for model in models:
@@ -333,7 +331,10 @@ async def describe_images(
         if status < 0:
             return _failure(error)
         answered = bool(deltas or completed)
-        if answered or not image_gen.model_rejected(status, error):
+        if answered:
+            image_host.saw_with(model)
+            break
+        if not chatgpt_gateway.is_model_refusal(chatgpt_gateway.VendorError(error, status)):
             break
     answered = bool(deltas or completed)
     if status not in (0, -1) and not answered:
@@ -403,7 +404,7 @@ async def _look_once(payload: dict, headers: dict, timeout_s: float):
         limit = httpx.Timeout(timeout_s, connect=20)
         async with httpx.AsyncClient(timeout=limit) as client:
             request = client.stream(
-                'POST', image_gen.CODEX_RESPONSES_URL, headers=headers, json=payload
+                'POST', chatgpt_gateway.URL, headers=headers, json=payload
             )
             async with request as reply:
                 if reply.status_code != 200:

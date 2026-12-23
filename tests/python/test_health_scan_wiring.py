@@ -18,7 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = str(STATE)
 import httpx  # noqa: E402
 
 import main  # noqa: E402
-import memory_layout, reminders, self_improve, task_store, team_host, team_mandate, webhook_rollback, webhook_store  # noqa: E402,E401
+import memory_layout, reminders, self_improve, task_store, team_host, webhook_rollback, webhook_store  # noqa: E402,E401
 
 NOW = time.time()
 failures = []
@@ -131,23 +131,26 @@ expect('no brain list: shared ledgers still shown', asyncio.run(ask('/sentinel/s
 # ---- a department mandate
 team_host.cfgmod.STATE_DIR = STATE
 team_host.host = SimpleNamespace(_brain_root=lambda _b: str(BRAIN))
-sources = team_host.MandateSources()
-seen = sources.kanban_failures('b', NOW - 86400)
-expect('its own brain only, oldest first', [item['ref'] for item in seen] == [first, second], seen)
+sources = team_host.mandate_senses()
+seen = sources.failed_jobs('b', NOW - 86400)
+expect('its own brain only, oldest first', [item['id'] for item in seen] == [first, second], seen)
 expect('the moment is the one in the ledger', [item['at'] for item in seen] == [NOW - 7200.25, NOW - 60.123456])
 expect('the key is masked inside the sentence', seen[1]['error'] == 'api_key=*** is not valid', seen[1]['error'])
 expect('the title is whole', seen[0]['title'] == 'Đăng bài 1')
-expect('a window that starts at the failure keeps it', len(sources.kanban_failures('b', NOW - 60.123456)) == 1)
+expect('a window that starts at the failure keeps it', len(sources.failed_jobs('b', NOW - 60.123456)) == 1)
 
 # A mandate that already acted on these jobs before the update stays quiet about them after it.
-log = team_mandate.MandateStore(HOME / 'team.sqlite3', clock=lambda: NOW)
-common = dict(team_id='t', version=1, source='kanban', kind='job_failed', reason='r', benefit='b', evidence=[],
-              observation_id=1, at=NOW, expire_h=24, cooldown_min=0)
-rows = board._rows("SELECT id, updated_at FROM tasks WHERE id IN (?, ?)", first, second)
-for row in rows:  # as the previous version stored them: id and the moment, in words
-    log.add_opportunity(ref=row['id'], version_key=str(float(row['updated_at'])), **common)
-again = [log.add_opportunity(ref=item['ref'], version_key=str(item['at']), **common) for item in seen]
-expect('old jobs are not reported again after the update', again == ['dup', 'dup'], again)
+from mandate_watch import judge  # noqa: E402
+
+rows = {row['id']: row['updated_at'] for row in board._rows("SELECT id, updated_at FROM tasks WHERE id IN (?, ?)", first, second)}
+
+
+def raised_before(ref):  # as the previous version stored them: the moment, in words
+    return {'at': NOW, 'foreign': True, 'has': lambda key: key == str(float(rows[ref]))}
+
+
+again = judge('kanban', '', {'jobs': seen, 'since': 0}, None, NOW + 7200, 'x', lambda vi, en: vi, raised_before)[3]
+expect('old jobs are not reported again after the update', again == [], again)
 
 # ---- the command, the app still running
 done = subprocess.run([sys.executable, str(ROOT / 'tools' / 'sentinel.py'), '--state-dir', str(STATE), '--brains-dir',
@@ -176,7 +179,7 @@ def os_open_on_full_disk(path, flags, *a, **k):
 builtins.open = io.open = open_on_full_disk
 os.open = os_open_on_full_disk
 expect('disk full: failed jobs are still shown', asyncio.run(ask('/sentinel/scan'))[1]['counts'].get('kanban') == 3)
-expect('disk full: the mandate still sees them', len(sources.kanban_failures('b', NOW - 86400)) == 2)
+expect('disk full: the mandate still sees them', len(sources.failed_jobs('b', NOW - 86400)) == 2)
 builtins.open = io.open = really_open
 os.open = really_os_open
 
@@ -188,7 +191,7 @@ board.close()
 spent = []
 for _ in range(5):
     begun = time.perf_counter()
-    sources.kanban_failures('b', NOW - 86400)
+    sources.failed_jobs('b', NOW - 86400)
     spent.append(time.perf_counter() - begun)
 size = sum(p.stat().st_size for p in STATE.glob('kanban.sqlite3*')) // 2**20
 expect(f'a {size} MB board answers at once', min(spent) < 0.1, f'{min(spent) * 1000:.0f} ms')

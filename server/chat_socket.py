@@ -44,7 +44,8 @@ import lang as lang_mod
 import resume_glue
 import localefmt
 import luot_dang_chay
-import nghe_sua
+import speech_host
+import speech_words
 import steer_inbox
 import tien_trinh_nen
 import turn_context
@@ -319,7 +320,7 @@ async def _chat_socket(ws):
             # Grounding quotes only what the person typed, never the host notes or the UI block
             # that the prompt may carry around it.
             if user_text is None:  # the typed words, without the UI block in front of them
-                user_text = nghe_sua.split_ui_context(user_message)[1]
+                user_text = speech_words.split_lead(user_message)[1]
             # Context goes in front of the ENGINE's copy only; the stored message, the title and
             # the log keep the person's words. First: opening lines of the owner's other chats on
             # the same subject (chat_recall.py).
@@ -578,7 +579,7 @@ async def _chat_socket(ws):
             transcript_ok = False
             as_heard = user_message
             # what the person said, without the UI context block, for naota_goal (Resonance M2)
-            spoken_words = nghe_sua.split_ui_context(as_heard)[1]
+            spoken_words = speech_words.split_lead(as_heard)[1]
 
             async def fall_back_to_heard_words():
                 checking = localefmt.chu('Naota đang kiểm tra lại câu vừa nghe...',
@@ -601,9 +602,9 @@ async def _chat_socket(ws):
                 utterance_id fixed its content; the answer still follows the repaired sentence."""
                 nonlocal user_message
                 rewritten = (rewritten or '').strip()
-                proposed = nghe_sua.split_ui_context(rewritten)[1]
+                proposed = speech_words.split_lead(rewritten)[1]
                 guarded = voice_brain.safe_transcript_rewrite(as_heard, rewritten) if proposed else ''
-                guarded_words = nghe_sua.split_ui_context(guarded)[1]
+                guarded_words = speech_words.split_lead(guarded)[1]
                 if not proposed or guarded_words.strip() != proposed.strip():
                     return False  # nothing proposed, or the guard changed what was proposed
                 if guarded == user_message:
@@ -619,7 +620,7 @@ async def _chat_socket(ws):
                 if not replaced:
                     return False
                 await send_raw({'type': 'user_text', 'session_id': conv_sid, 'text': guarded_words,
-                                'raw': nghe_sua.split_ui_context(user_message)[1],
+                                'raw': speech_words.split_lead(user_message)[1],
                                 'voice_turn_id': voice_turn_id})
                 user_message = guarded
                 return True
@@ -1240,23 +1241,23 @@ async def _chat_socket(ws):
                 owner_settings = cfgmod.read_settings()
                 mcfg = owner_settings.get('model', {})
                 # From the MIC, misheard NAMES ("Nauta", "Nota", "Nau ta" -> "Naota", and the
-                # owner's own words) are fixed BEFORE storing, by nghe_sua's fixed sound matching,
+                # owner's own words) are fixed BEFORE storing, by speech_words' sound matching,
                 # not by an AI or a second STT. Dropping this layer together with the block on AI
                 # rewrites once made Naota answer "anh nói là Nauta". Negations, numbers and
-                # commands (PROTECTED_WORDS) and other people's names are never touched, the
+                # commands (speech_sounds.is_protected) and other people's names are never touched, the
                 # bubble shows the raw words as well, and the fix is idempotent, so a resend under
                 # the same utterance_id still matches its receipt.
                 raw_speech = ''
                 if payload.get('voice_input', payload.get('voice')):
                     try:
-                        vocabulary = nghe_sua.fix_vocabulary(owner_settings)
-                        ui_block, speech = nghe_sua.split_ui_context(user_message)
-                        fixed = nghe_sua.sua(speech, vocabulary)
+                        vocabulary = speech_words.rule_words(owner_settings)
+                        ui_block, speech = speech_words.split_lead(user_message)
+                        fixed = await speech_host.repaired(speech, vocabulary)
                         if fixed != speech:
                             raw_speech, user_message = speech, ui_block + fixed
-                            heard_raw = nghe_sua.sua(heard_raw, vocabulary)
+                            heard_raw = await speech_host.repaired(heard_raw, vocabulary)
                     except Exception as exc:  # noqa: BLE001 - the sentence stays as heard
-                        print(f'[voice nghe_sua] lỗi, giữ nguyên câu: {type(exc).__name__}',
+                        print(f'[voice names] lỗi, giữ nguyên câu: {type(exc).__name__}',
                               file=sys.stderr)
                 # A chat with its own pinned model takes engine_label from its EFFECTIVE provider,
                 # not the global default: a wrong label makes clear_native_threads drop the wrong
@@ -1380,7 +1381,7 @@ async def _chat_socket(ws):
                 # so the owner sees what Naota understood, the raw words small under it.
                 if raw_speech:
                     await send_raw({'type': 'user_text', 'session_id': conv_sid,
-                                    'text': nghe_sua.split_ui_context(user_message)[1],
+                                    'text': speech_words.split_lead(user_message)[1],
                                     "raw": raw_speech,
                                     'voice_turn_id': str(payload.get('voice_turn_id') or '')})
                 turn_tag = f'chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}'
@@ -1420,7 +1421,7 @@ async def _chat_socket(ws):
                             conv_sid, wf_block + '\n\n' + wf_decision.task, brain, turn_tag,
                             runtime_trace, has_attachments, goc_chat=origin_chat,
                             user_mid=stored_mid,
-                            user_text=nghe_sua.split_ui_context(user_message)[1]))
+                            user_text=speech_words.split_lead(user_message)[1]))
                     else:
                         task = asyncio.create_task(run_workflow_turn(
                             conv_sid, wf_decision.task, brain, turn_tag, runtime_trace, persona[1],

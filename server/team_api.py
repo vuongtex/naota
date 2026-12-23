@@ -23,7 +23,10 @@ from typing import Any, Dict, Optional
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-import avatar_upload, localefmt, resonance_store as RS, task_store, team_store  # noqa: E401
+import avatar_upload, localefmt, mandate_host, resonance_store as RS, task_store, team_store  # noqa: E401
+from mandate_engine import MandateEngine
+from routes.mandate_routes import make_mandate_router
+from said_error import SaidError
 from team_runner import TeamRunner, run_io
 from team_store import TeamError
 
@@ -194,8 +197,8 @@ class TeamApiDeps:
     describe: _Hook = None
 
     # -- acceptance and mandates
-    # parts a department mandate needs (team_mandate.MandateEngine deps): brain_root,
-    # kanban_failures, mcp_status, run_test, open_job. None = mandates stored, never observed.
+    # what a department mandate may look at, and the jobs it opens (mandate_host.Senses).
+    # None = mandates stored, never observed.
     mandate_deps: _Hook = None
     check_command: _Hook = None  # (command, cwd) -> {ran, exit, output, error} for `command_ok`
     brain_root: _Hook = None  # team -> Path of its brain, for acceptance product paths
@@ -245,13 +248,6 @@ async def _settled(outcome):
     return await outcome if asyncio.iscoroutine(outcome) else outcome
 
 
-def _mandate_module():
-    """team_mandate, imported on first use (it is only needed once a team has a mandate)."""
-    import team_mandate
-
-    return team_mandate
-
-
 def _warn(message: str) -> None:
     print(message, file=sys.stderr)
 
@@ -272,6 +268,7 @@ class TeamApi:
         # event loop and its thread are noted once the dispatcher (or a route) starts running.
         self._teams: Optional[team_store.TeamStore] = None
         self._runner: Optional[TeamRunner] = None
+        self._mandates: Optional[MandateEngine] = None
         self._loop_task: Optional[asyncio.Future] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._loop_thread: Optional[int] = None
@@ -393,21 +390,12 @@ class TeamApi:
             built._loop_thread = self._loop_thread
         return built
 
-    def mandates(self):
-        """The department mandate store, kept in the team store's file."""
-        store = getattr(self, '_mandates', None)
-        if store is None:
-            store = self._mandates = _mandate_module().MandateStore(self.teams().path)
-        return store
-
-    def mandate_engine(self):
-        """The engine that observes mandates, built once; None when the host gave no mandate deps."""
-        wiring = self.deps.mandate_deps
-        if wiring is not None and getattr(self, '_mandate_engine', None) is None:
-            self._mandate_engine = _mandate_module().MandateEngine(
-                self.mandates(), self.runner(), wiring()
-            )
-        return None if wiring is None else self._mandate_engine
+    def mandate_engine(self) -> MandateEngine:
+        """The one engine behind every team's mandate. Building it opens no file."""
+        with self._init_lock:
+            if self._mandates is None:
+                self._mandates = MandateEngine(mandate_host.database(self), **mandate_host.ports_for(self))
+            return self._mandates
 
     def kick(self) -> None:
         """Wake the dispatcher now instead of at the next 5-second beat. Safe from any thread."""
@@ -579,21 +567,8 @@ class TeamApi:
             usage=runner().usage(team_id),
             quality_policy=runner().quality.policy(team_id),
             acceptance_template=runner().quality.template(team_id),
-            mandate=self.mandate_summary(team_id),
+            mandate=self.mandate_engine().overview(team_id),
         )
-
-    def mandate_summary(self, team_id: str) -> Optional[dict]:
-        """The team's mandate for its Team tab, with each source's last state; None without one."""
-        mandates_mod = _mandate_module()
-        store = self.mandates()
-        found = store.get(team_id)
-        if found:
-            return {
-                **found,
-                'sources_state': mandates_mod.sources_view(store, found),
-                'observing': self.deps.mandate_deps is not None,
-            }
-        return None
 
     def creator(self, team: dict) -> dict:
         """Who made and runs the team: a person, not an assistant. Naota has a single owner account,
@@ -630,30 +605,6 @@ class TeamApi:
         for job in found.get('rechecks') or ():
             self._spawn(runner.recheck(job))
 
-    def _start_mandate_watch(self, runner) -> None:
-        # Mandates look at their granted sources when due (plain code, no model), in the background
-        # and never twice at once: a slow check command must not hold up team dispatch. A run stuck
-        # for 15 minutes no longer blocks the next one.
-        engine = self.mandate_engine()
-        if engine is None:
-            return
-        now = asyncio.get_running_loop().time()
-        still_busy = getattr(self, '_mandate_busy', False)
-        if still_busy and now - getattr(self, '_mandate_busy_at', 0.0) <= 900:
-            return
-        self._mandate_busy, self._mandate_busy_at = True, now
-
-        async def watch():
-            try:
-                # One broken source must not stop the team loop.
-                with _logged('[team mandate]'):
-                    if await runner._io(engine.tick):
-                        self.kick()
-            finally:
-                self._mandate_busy = False
-
-        self._spawn(watch())
-
     async def tick(self) -> None:
         """One beat: recover (once, if needed), start the next queued jobs, and hourly remind about
         jobs blocked for over a day."""
@@ -667,7 +618,10 @@ class TeamApi:
             await self._recover_once(runner)
         # Approval requests past their deadline close first, so their jobs stay stopped with a reason.
         await runner._io(runner.expire_approvals)
-        self._start_mandate_watch(runner)
+        # Mandates look at their sources when due (plain code, no model). The engine works on its own
+        # threads, so a slow check command cannot hold up team dispatch.
+        with _logged('[team mandate]'):
+            self.mandate_engine().tick()
         # Jobs blocked by a passing error whose retry time came go back in the queue before dispatch.
         with _logged('[team retry]'):  # one broken retry must not stop the team loop
             await runner._io(runner.retry_due)
@@ -1019,7 +973,6 @@ _WORK_MODE_NOTICES = {
     'full': 'Chủ nhóm cho nhóm tự làm hành động ra ngoài, không cần hỏi từng bước.',
     'gated': 'Chủ nhóm đặt lại: hành động ra ngoài của nhóm phải chờ duyệt.',
 }
-_MANDATE_STATUS_WORDS = {'active': 'bật', 'paused': 'tạm dừng', 'off': 'tắt', 'revoked': 'thu hồi'}
 
 
 def _int_or_none(value):
@@ -2148,123 +2101,18 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
     # ---- department mandate ----
 
-    def _mandate_view(team_id: str) -> dict:
-        mandates_mod = _mandate_module()
-        store = api.mandates()
-        current_mandate = store.get(team_id)
-        spotted = store.opportunities(team_id, limit=30)
-        edits = [
-            {key: row[key] for key in ('version', 'by', 'at')} for row in store.versions(team_id)
-        ]
-        return dict(
-            ok=True,
-            mandate=current_mandate,
-            sources=mandates_mod.sources_view(store, current_mandate),
-            opportunities=list(map(mandates_mod.view, spotted)),
-            versions=edits,
-            observing=api.deps.mandate_deps is not None,
-        )
+    async def _mandate_work(team_id: str, brain: str, work):
+        """`work()` off the loop once the team resolves. No team: the usual 404, raised."""
 
-    def _mandate_engine_any():
-        """The observing engine, or a bare one (no host deps) for decisions and traces."""
-        mandates_mod = _mandate_module()
-        return api.mandate_engine() or mandates_mod.MandateEngine(
-            api.mandates(), api.runner(), None
-        )
+        def body():
+            if _resolve_team(team_id, brain)[0] is None:
+                raise SaidError(*(_BRAIN_MISSING if _brain_root(brain) is None else _TEAM_MISSING), status=404)
+            return work()
 
-    @app.get('/teams/{team_id}/mandate')
-    async def teams_mandate_get(team_id: str, brain: str = 'brain'):
-        return await _in_team(team_id, brain, lambda team: _mandate_view(team_id))
+        return await api.io(body)
 
-    @app.put('/teams/{team_id}/mandate')
-    async def teams_mandate_put(team_id: str, request: Request, brain: str = 'brain'):
-        """The owner writes or edits the mandate (a new version). No NAOTA_TEAM directive reaches it."""
-        body = await _json_body(request)
-
-        def write(team):
-            mandates_mod = _mandate_module()
-            try:
-                api.mandates().put(team_id, body, by='owner', status=body.get('status') or None)
-            except mandates_mod.MandateError as ex:
-                return _refusal(
-                    400, f'Mục tiêu chưa hợp lệ: {ex}', f'The mandate is not valid: {ex}'
-                )
-            edition = api.mandates().get(team_id)['version']
-            api.runner()._system(
-                api.teams().get(team_id),
-                f'Chủ nhóm đã cập nhật mục tiêu phòng ban (bản {edition}).',
-                'mandate_edited',
-            )
-            api.runner()._state(team_id)
-            return _mandate_view(team_id)
-
-        return await _in_team(team_id, brain, write)
-
-    @app.post('/teams/{team_id}/mandate/status')
-    async def teams_mandate_status(team_id: str, request: Request, brain: str = 'brain'):
-        """`status` active | paused | off | revoked. Revoking cancels the mandate's jobs not yet started."""
-        status = str((await _json_body(request)).get('status') or '').strip().lower()
-
-        def set_status(team):
-            mandates_mod = _mandate_module()
-            if status not in mandates_mod.STATUSES:
-                return _refusal(400, 'Trạng thái không hợp lệ', 'Invalid status')
-            result: dict = {}
-            try:
-                if status != 'revoked':
-                    api.mandates().set_status(team_id, status, by='owner')
-                else:
-                    result = _mandate_engine_any().revoke(team_id, by='owner')
-            except mandates_mod.MandateError as ex:
-                return _refusal(409, str(ex), str(ex))
-            api.runner()._system(
-                api.teams().get(team_id),
-                f'Chủ nhóm đã {_MANDATE_STATUS_WORDS[status]} mục tiêu phòng ban.',
-                'mandate_status',
-            )
-            api.runner()._state(team_id)
-            return {**_mandate_view(team_id), 'cancelled': result.get('cancelled', [])}
-
-        return await _in_team(team_id, brain, set_status)
-
-    @app.post('/teams/{team_id}/mandate/opportunities/{opp_id}/decide')
-    async def teams_mandate_decide(
-        team_id: str, opp_id: str, request: Request, brain: str = 'brain'
-    ):
-        decision = str((await _json_body(request)).get('decision') or '').strip().lower()
-
-        def decide(team):
-            engine = _mandate_engine_any()
-            if decision == 'accept' and engine.deps is None:
-                return _refusal(
-                    409, 'Máy chủ chưa bật quan sát mục tiêu', 'Mandate observation is not enabled'
-                )
-            verdict = engine.decide(team_id, opp_id, decision, by='owner')
-            if verdict.get('ok'):
-                api.kick()
-                return verdict
-            why = verdict.get('error')
-            return _refusal(
-                404 if why == 'not_found' else 409,
-                'Không quyết được cơ hội này',
-                'Could not decide this opportunity',
-                error=why,
-            )
-
-        return await _in_team(team_id, brain, decide)
-
-    @app.get('/teams/{team_id}/mandate/trace/{opp_id}')
-    async def teams_mandate_trace(team_id: str, opp_id: str, brain: str = 'brain'):
-        """mandate version -> observation -> opportunity -> decision -> approvals -> job -> steps
-        (-> acceptance)."""
-
-        def trace(team):
-            steps = _mandate_engine_any().trace(team_id, opp_id)
-            if steps is not None:
-                return {'ok': True, 'trace': steps}
-            return _refusal(404, 'Không có cơ hội này', 'No such opportunity')
-
-        return await _in_team(team_id, brain, trace)
+    # Only these addresses write a mandate: no NAOTA_TEAM directive and no tool reaches the engine.
+    app.include_router(make_mandate_router(api.mandate_engine(), _mandate_work))
 
     @app.post('/teams/{team_id}/mute')
     async def teams_mute(team_id: str, request: Request, brain: str = 'brain'):

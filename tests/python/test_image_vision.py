@@ -182,8 +182,8 @@ def only_luna_works(request):
     return httpx.Response(400, content=refusal.encode())
 
 
-real_catalog = iv.image_gen._catalog_models
-iv.image_gen._catalog_models = lambda: ['gpt-5.5', 'gpt-6-luna']
+real_catalog = iv.image_host.known_models
+iv.image_host.known_models = lambda: ['gpt-5.5', 'gpt-6-luna']
 sign_in()
 route_http_to(only_luna_works)
 answer = describe(['attachments/x.jpg'], 'có gì')
@@ -194,7 +194,10 @@ check(
     and answer.get('model') == 'gpt-6-luna',
     (answer, models_tried),
 )
-iv.image_gen._catalog_models = real_catalog
+answer = describe(['attachments/x.jpg'], 'có gì')
+check('the next look goes straight to the model that worked', models_tried[2:] == ['gpt-6-luna'], models_tried)
+iv.image_host.known_models = real_catalog
+iv.image_host.saw_with('')
 restore_network()
 
 

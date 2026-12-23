@@ -1,7 +1,7 @@
 """Transcript fixing may tidy spelling, never change what the user asked for.
 
 Both fixers are checked here without any account or network call: the local hotword fixer
-(`nghe_sua.sua`) and the guard that vets a model's proposed rewrite
+(`speech_words.fix_names`) and the guard that vets a model's proposed rewrite
 (`voice_brain.safe_transcript_rewrite`).
 """
 
@@ -9,7 +9,7 @@ from _paths import SERVER  # noqa: F401
 
 import unittest
 
-import nghe_sua
+import speech_words
 import voice_brain
 
 HOTWORD = 'Naota'
@@ -69,7 +69,7 @@ def vet_rewrite(original, proposed):
 
 
 def fix_hotwords(text, hotwords=(HOTWORD,)):
-    return nghe_sua.sua(text, list(hotwords))
+    return speech_words.fix_names(text, list(hotwords))
 
 
 class HotwordFixerTests(unittest.TestCase):
@@ -119,7 +119,7 @@ class ModelRewriteGuardTests(unittest.TestCase):
         tidied = 'Nghe anh nói chưa?'
         for prefix in (OPEN_FILE_BLOCK + VOICE_UI_BLOCK, OPEN_FILE_BLOCK):
             with self.subTest(prefix=prefix[:30]):
-                self.assertEqual(nghe_sua.split_ui_context(prefix + spoken), (prefix, spoken))
+                self.assertEqual(speech_words.split_lead(prefix + spoken), (prefix, spoken))
                 self.assertEqual(vet_rewrite(prefix + spoken, tidied), prefix + tidied)
                 self.assertEqual(fix_hotwords(prefix + 'Naôta ơi'), prefix + 'Naota ơi')
 

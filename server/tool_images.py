@@ -62,7 +62,7 @@ def _image_type(raw: bytes) -> str:
 
 
 def _attachments_folder(vault: Path) -> Path:
-    """The brain's attachments folder ("attachments", "Attachments", "05 - Attachments"), as image_gen finds it."""
+    """The brain's attachments folder ("attachments", "Attachments", "05 - Attachments"), as vault_paths finds it."""
     entries = []
     with suppress(OSError):
         entries = sorted(os.listdir(vault))

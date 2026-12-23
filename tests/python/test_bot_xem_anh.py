@@ -163,7 +163,7 @@ def fake_cdn(request):
     if 'redirect' in url:
         return httpx.Response(302, headers={'location': 'https://127.0.0.1/steal.jpg'})
     if 'big' in url:
-        oversized = b'x' * (iv.image_gen.MAX_REF_BYTES + 10)
+        oversized = b'x' * (iv.image_host.MAX_BYTES + 10)
         return httpx.Response(200, headers={'content-type': 'image/jpeg'}, content=oversized)
     if 'html' in url:
         return httpx.Response(200, headers={'content-type': 'text/html'}, content=b'<html>')

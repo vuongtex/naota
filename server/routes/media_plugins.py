@@ -29,11 +29,12 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import JSONResponse
 
 import config as cfgmod
-import image_gen
+import image_host
 import localefmt
 import mcp_hub
 import plugins_host
 import routes.plugin_zip as plugin_zip
+from routes.image_routes import make_image_router
 from note_names import is_note_file, name_key, note_stem
 
 _TRUE_WORDS = ("1", "true", "True", "on")
@@ -74,20 +75,8 @@ def _brain(brain: str) -> str:
 
 # ---- Images and plugins ---------------------------------------------------------------------
 
-@app.post("/image/generate")
-async def image_generate(
-        prompt: str = Form(...), aspect_ratio: str = Form("square"), quality: str = Form("medium"),
-        brain: str = Form("brain"), images: str = Form("")):
-    """Make an image with the signed-in ChatGPT plan and save it under the vault's attachments/.
-    For the UI and direct calls; engines use naota_generate_image (plugin image-chatgpt).
-    Returns rel_path for embedding.
-
-    `images`: reference images inside the brain, comma or newline separated, so ChatGPT works
-    from the real pictures instead of a description."""
-    pictures = [part.strip() for part in (images or "").replace("\n", ",").split(",") if part.strip()]
-    made = await image_gen.generate_chatgpt(prompt, aspect_ratio, quality, vault_root=_brain(brain),
-                                            images=pictures)
-    return JSONResponse(made, status_code=200 if made.get("ok") else 400)
+# POST /image/generate: a picture on the signed-in ChatGPT plan, for the pages and outside apps.
+app.include_router(make_image_router(image_host.drawer, _brain))
 
 
 @app.get("/plugins")

@@ -698,7 +698,7 @@ check(
 
 # ---- 11. the agent path end to end through the REAL body of run_turn (fake engine) ----------
 
-import ast, localefmt, luot_dang_chay, nghe_sua, steer_inbox, types, uuid  # noqa: E402
+import ast, localefmt, luot_dang_chay, speech_host, speech_words, steer_inbox, types, uuid  # noqa: E402
 
 writer_now = agent_now(WRITER)
 turn_session = sessions.create_session(
@@ -748,7 +748,8 @@ run_turn_globals = {
     'sys': sys,
     'time': time,
     'uuid': uuid,
-    'nghe_sua': nghe_sua,
+    'speech_host': speech_host,
+    'speech_words': speech_words,
     'localefmt': localefmt,
     'turn_context': turn_context,
     'store': sessions,

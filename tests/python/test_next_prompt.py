@@ -27,7 +27,7 @@ import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-next-prompt-'))
 
-import main, config as cfgmod, next_prompt, transcript_fix  # noqa: E402
+import main, config as cfgmod, next_prompt, speech_host  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 EM_DASH = '\u2014'
@@ -59,7 +59,7 @@ CHAT = [
 OWNER_ONLY = CHAT[:1]
 SAID = 'ok làm theo đề xuất cho cả 2 PR đi'
 calls = []  # (who, prompt) for every fake model call
-originals = (next_prompt._ASK, next_prompt._ask_api, transcript_fix.pick_quick_api)
+originals = (next_prompt._ASK, next_prompt._ask_api, speech_host.quick_key)
 
 
 def answering_brain(reply):
@@ -83,7 +83,7 @@ async def broken(*args, **kwargs):
 
 
 def use_quick_api(pick):
-    transcript_fix.pick_quick_api = lambda cfg: pick
+    speech_host.quick_key = lambda cfg: pick and dict(zip(('provider', 'api_key', 'model', 'base_url'), pick))
 
 
 def suggest(cfg, context):
@@ -468,7 +468,7 @@ save_switch(True)
 check('switched back on', http.get('/chat/suggest').json().get('enabled') is True)
 
 next_prompt._ASK = originals[0]
-transcript_fix.pick_quick_api = originals[2]
+speech_host.quick_key = originals[2]
 
 if failed:
     print(f'\nFAIL - {len(failed)} check(s)')

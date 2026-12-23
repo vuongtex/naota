@@ -950,10 +950,11 @@ def _hear_for(cfg: BotRecord):
 
 def _chat_folder(root, chat_id) -> Path:
     """attachments/zalo/<safe chat id>/ in the bot's brain."""
-    from image_vision import SAFE_PART, image_gen
+    from image_host import attachments_folder
+    from image_vision import SAFE_PART
 
     safe = SAFE_PART.sub('_', str(chat_id or 'chat'))[:64] or 'chat'
-    return image_gen._attachments_dir(root) / 'zalo' / safe
+    return attachments_folder(root) / 'zalo' / safe
 
 
 async def video_cho_bot(meta: Optional[TurnMeta], root: Path, cfg: BotRecord) -> tuple:

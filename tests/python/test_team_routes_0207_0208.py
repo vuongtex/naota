@@ -201,8 +201,10 @@ check(
     answer.text,
 )
 engine = team_api.mandate_engine()
-check('the server observes mandates (host deps wired)', engine is not None)
+check('the server observes mandates (host deps wired)', engine.observing)
 engine.tick()
+engine.wait(30)
+engine.wait(30)
 by_source = {row['source']: row for row in client.get(team_url('/mandate')).json()['sources']}
 check(
     'the missing connection is shown as missing',
@@ -217,8 +219,11 @@ check(
     team_view.get('mandate'),
 )
 (BRAIN / 'bao-cao' / 'b.md').write_text('2', encoding='utf-8')
-team_api.mandates().mark_observed(team_id, 0)
-actions = engine.tick()
+engine.store.set_looked(team_id, 0)
+engine.tick()
+engine.wait(30)
+engine.wait(30)
+actions = client.get(team_url('/mandate')).json()['opportunities']
 check(
     'a folder change becomes a proposal',
     actions and actions[0]['decision'] == 'propose',

@@ -18,14 +18,15 @@ Every ear's text passes the same three guards:
   - `stt.loc_ao_giac`: Whisper invents YouTube outro lines out of silence or noise.
   - `stt.khop_ban_nhap`: text far from the browser's own draft loses to the draft. This catches an
     audio model answering with a whole unrelated sentence.
-  - `nghe_sua.sua`: the assistant's misheard name is put right ("Nauta" becomes "Naota").
+  - `speech_words.fix_names`: the assistant's misheard name is put right ("Nauta" becomes "Naota").
 """
 
 from __future__ import annotations
 
 import sys
 
-import nghe_sua
+import speech_host
+import speech_words
 import stt
 
 # Accepted values of `voice.ear`. "auto" is the default and means "pick one for me, switched on":
@@ -194,36 +195,6 @@ async def chatgpt_creds() -> dict:
     return creds or {}
 
 
-def _mcp_labels() -> list:
-    """Names of the MCP connections in place ("Pancake POS", "Gmail"...), which people say aloud."""
-    try:
-        import mcp_store
-
-        names = (str(conn.get('label') or '').strip() for conn in mcp_store.list_connections())
-        return [name for name in names if name]
-    except Exception:
-        return []
-
-
-def vocab(cfg: dict) -> list:
-    """Words to prime the ear with: the assistant's name, the owner's own words
-    (`nghe_sua.vocabulary`) and the MCP connection names. Priming only: they never feed the fuzzy
-    fixer `nghe_sua.sua`, where many names would turn ordinary Vietnamese words into the wrong one."""
-    # Owner words and the assistant's name are placed LAST, since Whisper only keeps the tail of its
-    # prompt; thirty connections once pushed "Naota" out of it.
-    owner_words = list(nghe_sua.vocabulary(cfg))
-    taken = {word.lower() for word in owner_words}
-    extra = []
-    for label in _mcp_labels():
-        folded = label.lower()
-        if folded in taken:
-            continue
-        taken.add(folded)
-        extra.append(label)
-    space_left = max(0, nghe_sua.MAX_VOCABULARY - len(owner_words))
-    return extra[:space_left] + owner_words[: nghe_sua.MAX_VOCABULARY]
-
-
 def whisper_lang(lang: str):
     """Browser language code -> Whisper hint (the three values stt.groq_nghe understands).
 
@@ -259,7 +230,7 @@ def _offline_ear() -> list:
 
 
 def _fixed_text(res: dict, fixes) -> str:
-    return nghe_sua.sua(res.get('text', ''), fixes) if res.get('ok') else ''
+    return speech_words.fix_names(res.get('text', ''), fixes) if res.get('ok') else ''
 
 
 def _word_count(text: str) -> int:
@@ -287,8 +258,8 @@ async def transcribe_upload(
     not (no sign-in, vendor down, file refused), when its text disagrees with the browser's draft,
     and when it heard nothing although the draft has words. An ear far shorter than the draft is
     asked a second time first. Silence without a draft stays silence."""
-    fixes = nghe_sua.fix_vocabulary(cfg)
-    hints = nghe_sua.goi_y_whisper(vocab(cfg))
+    fixes = speech_words.rule_words(cfg)
+    hints = speech_host.ear_hint(cfg)
     draft = str(draft or '').strip()
     fname = filename or 'voice.webm'
     hint_lang = whisper_lang(lang)

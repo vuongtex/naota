@@ -36,7 +36,7 @@
 
    End of a recording. Stop, Enter, Send or the 5-minute cap sends the whole sentence to POST
    /stt/fix (`final`, plus a few recent chat messages as context) to be rewritten into what the
-   owner meant (server/transcript_fix.py). The run stays "transcribing" meanwhile so Send gets the
+   owner meant (server/speech_rewrite.py). The run stays "transcribing" meanwhile so Send gets the
    rewritten sentence. Text an ear produced is asked with `quick` (only a model that answers in
    about a second may polish it, waited for at most QUICK_POLISH_WAIT_MS); browser text gets the
    full rewrite. Any failure or slow answer keeps the words as heard. A phone shows the words
@@ -863,7 +863,7 @@
 	const settleWith = (raw) => Promise.resolve(raw);
 
 	// The whole recording rewritten by the server (POST /stt/fix with `final`, see
-	// server/transcript_fix.py): what the owner meant, in context. `context` holds a few recent chat
+	// server/speech_rewrite.py): what the owner meant, in context. `context` holds a few recent chat
 	// messages. Failure, an odd answer or no answer in time returns the words unchanged. Shared by
 	// every chat screen's mic.
 	function polishText(textIn, context, waitMs, quick) {

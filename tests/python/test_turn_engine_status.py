@@ -179,7 +179,7 @@ expect(
 
 # Pilot 4 review, P2-2: run the REAL body of run_turn, lifted out of main.py, against stub
 # services, and cancel it before and after the final event.
-import asyncio, sys, time, types, uuid, localefmt, luot_dang_chay, nghe_sua  # noqa: E402
+import asyncio, sys, time, types, uuid, localefmt, luot_dang_chay, speech_host, speech_words  # noqa: E402
 
 # The pilot helpers sit next to this file; put the folder on the path once, not again per run.
 _TESTS_DIR = str(Path(__file__).resolve().parent)
@@ -226,7 +226,8 @@ run_turn_globals = {
     'sys': sys,
     'time': time,
     'uuid': uuid,
-    'nghe_sua': nghe_sua,
+    'speech_host': speech_host,
+    'speech_words': speech_words,
     'localefmt': localefmt,
     'turn_context': turn_context,
     'store': types.SimpleNamespace(get_session=lambda sid: None),

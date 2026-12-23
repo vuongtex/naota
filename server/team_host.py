@@ -32,13 +32,12 @@ import aux_engine
 import claude_cli
 import coding_store
 import config as cfgmod
-import connect_health
 import inbox
 import learned_mirror
 import limit_glue
 import localefmt
+import mandate_host
 import mcp_hub
-import mcp_store
 import routing_book
 import naota_core
 import openai_oauth
@@ -1700,60 +1699,9 @@ def skill_block(team, slugs):
     return SKILL_HEADER + '\n\n'.join(sections) + '\n' if sections else ''
 
 
-# ================================================================ department mandates
-
-
-class MandateSources:
-    """What a department mandate may read (team_mandate.MandateEngine): granted sources only, plain
-    code."""
-
-    def brain_root(self, team):
-        return host._brain_root(team['brain_id'])
-
-    def kanban_failures(self, brain, since) -> list:
-        import health_scan
-        jobs = health_scan.failed_tasks(cfgmod.STATE_DIR, host._brain_root(brain), since)
-        return [{'ref': job['id'], **job} for job in jobs]
-
-    def mcp_status(self, conn_id) -> dict:
-        conn = mcp_store.get_connection(conn_id)
-        if not conn:
-            return {'known': False}
-        label = conn.get('label') or conn_id
-        probe = connect_health.snapshot().get(conn_id)
-        if probe is None:
-            # not checked yet: unknown is not "down", so there is nothing to report
-            return {'known': True, 'ok': True, 'label': label, 'error': ''}
-        problem = probe.get('message') or probe.get('kind') or ''
-        return {'known': True, 'ok': bool(probe.get('ok')), 'label': label, 'error': str(problem)}
-
-    def run_test(self, command, cwd) -> dict:
-        import coding_ctx
-        import run_command
-        folder = str(cwd)
-        ctx = coding_ctx.CodingToolContext(session_id="mandate", workspace_root=folder,
-                                           workspace_roots=(folder,), permission_mode='auto')
-        done = run_command.chay(command, ctx, '.', timeout_s=120)
-        if not done.da_chay:
-            return {'ran': False, 'error': done.error or done.output}
-        if int(done.exit_code or 0) == 0 and not done.ok:
-            # a check that timed out failed and must never read as a pass
-            return {'ran': True, 'exit': 124, 'output': (done.error or '') + '\n' + (done.output or '')}
-        return {'ran': True, 'exit': int(done.exit_code), 'output': done.output}
-
-    def open_job(self, team, title, intent, source_ref, blocked_kind='') -> tuple:
-        tid = team['team_id']
-        why = 'Chờ chủ nhóm duyệt' if blocked_kind else ''
-        task_id, created = host.tasks_feature.store.enqueue_team(
-            team['brain_id'], tid, title, intent, source_ref=source_ref, chat_id=f'team:{tid}',
-            created_by=f'mandate:{tid}', blocked_kind=blocked_kind, blocked_reason=why)
-        if created:
-            opened = {'task_id': task_id, 'title': title, 'source_ref': source_ref, 'via': 'mandate'}
-            host._TEAM_API.teams().log_event(tid, 'job_opened', 'mandate', None, opened)
-        return task_id, created
-
-    def clock(self) -> float:
-        return time.time()
+def mandate_senses():
+    """What a department mandate may look at and open (mandate_host.py), for the team API."""
+    return mandate_host.Senses(host)
 
 
 def pinned_folder(team):
@@ -1816,10 +1764,6 @@ def _team_brain_root(team):
     return Path(host._brain_root(team['brain_id']))
 
 
-def _run_check(command, cwd):
-    return host._MandateDeps().run_test(command, cwd)
-
-
 # TeamApiDeps fields taken from main.py once, when the deps are built: name on main.py.
 _TEAM_API_TAKEN = {
     'agents_meta': '_resonance_agents_meta', 'engine_for': '_team_engine_for',
@@ -1848,6 +1792,6 @@ def team_api_deps(deps_type):
         broadcast=lambda event: host._CHAT_RUNTIME.publish(event),
         admin=host._TeamAdmin(),
         owner_name=_owner_username,
-        check_command=_run_check,
+        check_command=mandate_host.run_owner_command,
         brain_root=_team_brain_root,
     )

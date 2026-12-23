@@ -10,7 +10,7 @@ No network. Pinned:
   - off means no ear runs, even with a key present;
   - /voice/ear reports the choice, /stt does not call an ear that is off, POST /settings can
     store the ear key;
-  - the hint words include the MCP connection names, but the fuzzy fixer nghe_sua.sua does NOT
+  - the hint words include the MCP connection names, but the name repair speech_words.fix_names does NOT
     get them.
 """
 
@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ear-'))
 
-import main, nghe_sua, stt, voice_ear  # noqa: E402
+import main, speech_host, speech_words, stt, voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(main.app, base_url='http://127.0.0.1')
@@ -103,24 +103,23 @@ check(
     choice['provider'] == 'groq' and choice['reason'] == voice_ear.REASON_CHOSEN,
 )
 
-# vocab(): MCP names go into the hint words, not into the fuzzy fixer.
-with patch.object(voice_ear, '_mcp_labels', lambda: ['Pancake POS', 'Gmail', 'naota']):
-    hint_words = voice_ear.vocab({'voice': {'hotwords': 'Webcake'}})
-    # Connections come first; the assistant's name and the owner's own words go LAST, right
-    # next to the audio, because Whisper only keeps the tail of its prompt.
+# MCP names go into the hint words, not into the rules that repair names.
+with patch.object(speech_host, 'connection_names', lambda: ['Pancake POS', 'Gmail', 'naota']):
+    settings = {'voice': {'hotwords': 'Webcake'}}
+    hint = speech_host.ear_hint(settings).split(', ')
+    # Connections come first; the owner's own words and the assistant's name go LAST, right next to
+    # the audio, because Whisper only keeps the tail of its prompt.
     check(
         'từ mồi có tên trợ lý, từ người dùng khai và tên kết nối MCP',
-        hint_words[-2:] == ['Naota', 'Webcake']
-        and 'Pancake POS' in hint_words
-        and 'Gmail' in hint_words,
+        hint[-2:] == ['Webcake', 'Naota'] and 'Pancake POS' in hint and 'Gmail' in hint,
     )
     check(
         'từ mồi không lặp tên trợ lý khi kết nối trùng tên',
-        [word.lower() for word in hint_words].count('naota') == 1,
+        [word.lower() for word in hint].count('naota') == 1,
     )
     check(
-        'lớp sửa mờ nghe_sua.vocabulary KHÔNG nhận tên MCP',
-        'Pancake POS' not in nghe_sua.vocabulary({'voice': {'hotwords': 'Webcake'}}),
+        'lớp sửa tên KHÔNG nhận tên MCP',
+        'Pancake POS' not in speech_words.rule_words(settings),
     )
 
 # Routes, with Groq replaced by a recorder.
@@ -280,7 +279,7 @@ with patch.object(stt.httpx, 'AsyncClient', RecordingHttpClient):
     check('no OpenAI key -> thieu_key, no request', keyless['ly_do'] == 'thieu_key')
 check(
     'the Whisper hint names the AI products the owner says',
-    all(word in nghe_sua.TU_TIENG_ANH_MOI for word in ('ChatGPT', 'Claude', 'Gemini', 'OpenAI')),
+    all(word in speech_host.ear_hint({}) for word in ('ChatGPT', 'Claude', 'Gemini', 'OpenAI')),
 )
 
 if failures:

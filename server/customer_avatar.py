@@ -280,9 +280,9 @@ class _Look:
 
     async def download(self):
         """(saved file, folder) of the picture; asks the platform for a newer link once."""
-        import image_vision
+        import image_host, image_vision  # noqa: E401
 
-        attachments = await asyncio.to_thread(image_vision.image_gen._attachments_dir, self.root)
+        attachments = await asyncio.to_thread(image_host.attachments_folder, self.root)
         channel_folder = re.sub(r'[^a-z0-9_]', '_', str(self.row['channel']))
         dest = attachments / 'avatars' / channel_folder
         saved, why = await self.fetch(image_vision, dest)

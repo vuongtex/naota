@@ -22,7 +22,7 @@ from pathlib import Path
 _STATE = tempfile.mkdtemp(prefix='naota-resonance-a1t-')
 os.environ['NAOTA_STATE_DIR'] = _STATE
 
-import main, luot_dang_chay, localefmt, nghe_sua, resonance_store as RS, sessions  # noqa: E402
+import main, luot_dang_chay, localefmt, speech_host, speech_words, resonance_store as RS, sessions  # noqa: E402
 import steer_inbox, turn_context  # noqa: E402
 
 failed = []
@@ -234,7 +234,8 @@ run_turn_globals = {
     'sys': sys,
     'time': time,
     'uuid': uuid,
-    'nghe_sua': nghe_sua,
+    'speech_host': speech_host,
+    'speech_words': speech_words,
     'localefmt': localefmt,
     'turn_context': turn_context,
     'store': session_store,
