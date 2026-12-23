@@ -6997,7 +6997,7 @@
 			? window.t(account.bot_mot_tk ? 'ht.xoa_go_bot_cuoi' : 'ht.xoa_go_bot', {
 					ten: account.label,
 					bot: account.bot_name,
-					brain: account.bot_brain || '?',
+					brain: account.bot_brain ? brainLabel(account.bot_brain) : '?',
 				})
 			: window.t('ht.xn_xoa_tk', { ten: account.label });
 		if (!confirm(question)) return;
