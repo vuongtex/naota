@@ -1,7 +1,6 @@
 // Four fixes carried over from the main chat into the Team chat:
 //  (a) revealing the next answer does not drag a reader who scrolled up in the history back down;
-//  (b) uploads reuse the main chat's progress and stall watch (chat-upload.js), retry, and explain a
-//      failure, so the composer can never stay blocked;
+//  (b) uploads show progress and explain a failure (test_upload_wiring.js);
 //  (c) NAOTA_CARD buttons in the Team chat reply inside the team (the chat-card.js onSend registry),
 //      not in the hidden main chat;
 //  (d) with the phone keyboard up, the composer drops its safe-area gap (body.kb-open).
@@ -48,48 +47,7 @@ check(
     !/msgList\.scrollTop = msgList\.scrollHeight;/.test(revealSource),
 );
 
-// ---------- (b) uploads ----------
-const uploadSource = teamsFunction('uploadFn');
-check(
-  '(b) Team uploads go through the shared NaotaUpload.send (progress + stall watch)',
-  /UPLOAD\.send\(formData, function \(wasLoaded, totalVal\)/.test(uploadSource),
-);
-check(
-  "(b) a stall or a dropped connection is retried; the server's silence is not",
-  /\(kindName === 'stall' \|\| kindName === 'net'\) && attempts < UPLOAD\.RETRIES/.test(uploadSource),
-);
-check(
-  '(b) progress updates the chip in place (no composer redraw stealing input focus)',
-  /renderAttachStatus\(item\);/.test(uploadSource) && !/renderComposer\(\)/.test(uploadSource),
-);
-const messageFor = (kind, extra) =>
-  teams.uploadError(Object.assign(new Error(kind), { kind }, extra || {}));
-check(
-  '(b) failure wording: stall, server silence, browser error, network',
-  messageFor('stall') === viDictionary['app.att_stalled'] &&
-    messageFor('server') === viDictionary['app.att_server_slow'] &&
-    messageFor('client', { detail: 'boom' }) ===
-      viDictionary['app.att_client_err'].replace('{msg}', 'boom') &&
-    messageFor('net') === viDictionary['teams.err_network'],
-);
-check(
-  '(b) a failed chip keeps its File and offers Retry',
-  /file: fileObj,\s*\};/.test(teamsJs) &&
-    /data-att-retry="' \+\s*idx \+\s*'"/.test(teamsJs) &&
-    /if \(reactAgents && reactAgents\.file && !reactAgents\.busy\) \{\s*beginUpload\(reactAgents\);\s*renderComposer\(\);\s*\}/.test(
-      teamsJs,
-    ),
-);
-check(
-  '(b) Send with a failed file says so instead of silently dropping it',
-  /if \(\s*state\.atts\.some\(function \(item\) \{\s*return item\.err;\s*\}\)\s*\) \{\s*showNote\(tr\('app\.att_failed_send'\)\);\s*return;\s*\}/.test(
-    teamsJs,
-  ),
-);
-check(
-  '(b) chat-upload.js loads before app.js and teams.js',
-  napTruoc('chat-upload.js', ['app.js', 'teams.js'], indexHtml),
-);
+// ---------- (b) uploads: see test_upload_wiring.js ----------
 
 // ---------- (c) card buttons, through chat-card.js on a fake document ----------
 // A press inside a registered root goes to that root's sender; anything else goes to the main chat.

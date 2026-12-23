@@ -1048,7 +1048,7 @@
   "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
     "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
-  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=45"],
+  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=46"],
   "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
   "hoithoai": ["/static/inbox-v5.css?v=28", "/static/inbox-compact.css?v=19", "/static/channel-desk.css?v=4",
     "/static/channel-desk-host.css?v=4", "/static/period-picker.css?v=3",
@@ -1121,8 +1121,8 @@
   <script src="/static/note-images.js?v=1"></script>
 
   <!-- Khung chat. Lệnh "/" hệ thống (chat-goal.js, chat-lenh.js) đứng sau chat-slash.js (đọc menu) và trước
-       app.js (sendMessage gọi window.NaotaLenh). chat-upload.js là một lần POST /upload có tiến độ, dùng chung
-       cho chat chính và chat Nhóm. chat-scroll.js bám tin mới nhất, nút nhảy xuống và nhãn "Tin mới".
+       app.js (sendMessage gọi window.NaotaLenh). upload.js gửi một file lên máy chủ và theo tới lúc biết
+       kết quả, dùng chung cho chat chính và chat Nhóm. chat-scroll.js bám tin mới nhất, nút nhảy xuống và nhãn "Tin mới".
        quote-jump.js bấm trích dẫn thì cuộn về câu gốc. long-paste.js hỏi trước khi dán một đoạn rất dài. -->
   <script src="/static/chat-ask.js?v=2"></script>
   <script src="/static/resume-card.js?v=2"></script>
@@ -1131,7 +1131,7 @@
   <script src="/static/chat-lenh.js?v=4"></script>
   <script src="/static/chat-acts.js?v=7"></script>
   <script src="/static/chat-suggest.js?v=5"></script>
-  <script src="/static/chat-upload.js?v=1"></script>
+  <script src="/static/upload.js?v=1"></script>
   <script src="/static/chat-scroll.js?v=2"></script>
   <script src="/static/chat-quote.js?v=3"></script>
   <script src="/static/quote-jump.js?v=1"></script>
@@ -1161,7 +1161,7 @@
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=194"></script>
+  <script src="/static/app.js?v=195"></script>
 
   <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/chat-pins.js?v=1"></script>

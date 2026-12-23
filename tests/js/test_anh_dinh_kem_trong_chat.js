@@ -141,7 +141,7 @@ check(
     appJs,
   ),
 );
-check('sendFile takes the url from the server', /attEntry\.url = upper\.url/.test(appJs));
+check('sendFile takes the url from the server', /attEntry\.url = saved\.url/.test(appJs));
 check(
   'the bubble attaches the 404 image handler (patchBrokenImages)',
   /patchBrokenImages\(elem\)/.test(appJs),

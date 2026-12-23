@@ -69,7 +69,7 @@ check(
 );
 check(
   'attachments upload to /upload and go out with the message; sending waits for uploads',
-  tm.includes("fetch('/upload'") &&
+  tm.includes('window.naotaUpload') &&
     tm.includes('bodyEl.attachments = attachments.map(') &&
     tm.includes("showNote(tr('teams.attach_wait'))"),
 );

@@ -7674,81 +7674,59 @@
 
 	// ---- files, working folder, info panel ---- A team is a conversation underneath: its documents are that
 	// session's assets (/sessions/{id}/assets) and its working folder is the session's pinned folder
-	// (/coding/session/...). Uploads one file to /upload with progress and chat-upload.js stall detection (30 s
-	// without bytes cuts and retries; a silent server is reported), so chips never spin forever. Resolves
-	// {code, j} like request(); rejects with an Error carrying `kind` when retries run out.
+	// (/coding/session/...).
+
+	// Uploads one file (upload.js: progress, dead connections, sending again). `item` is its chip, if it has
+	// one. Resolves {code, j} like request(); rejects with an Error carrying `failure` when no answer came.
 	function uploadFn(fileItem, item) {
-		var UPLOAD = typeof window !== 'undefined' && window.NaotaUpload;
-		if (!UPLOAD) {
-			var formData0 = new FormData();
-			formData0.append('file', fileItem);
-			formData0.append('brain', currentBrain());
-			return fetch('/upload', { method: 'POST', body: formData0, credentials: 'same-origin' }).then(
-				function (resp) {
-					return resp
-						.json()
-						.catch(function () {
-							return {};
-						})
-						.then(function (jobRec) {
-							return { code: resp.status, j: jobRec || {} };
-						});
+		return window.naotaUpload
+			.send({
+				file: fileItem,
+				name: item && item.name,
+				brain: currentBrain(),
+				onUpdate: function (update) {
+					if (!item) return;
+					item.status = uploadProgress(update);
+					renderAttachStatus(item);
 				},
-			);
-		}
-		var attempts = 0;
-		var onceFlag = function () {
-			var formData = new FormData();
-			formData.append('file', fileItem, (item && item.name) || fileItem.name);
-			formData.append('brain', currentBrain());
-			return UPLOAD.send(formData, function (wasLoaded, totalVal) {
-				if (!item) return;
-				item.status =
-					wasLoaded < 0
-						? tr('app.att_saving')
-						: tr('app.att_progress', {
-								pct: totalVal ? Math.min(99, Math.floor((wasLoaded * 100) / totalVal)) : 0,
-							});
-				renderAttachStatus(item);
-			}).then(
-				function (resp) {
-					var jobRec = {};
-					try {
-						jobRec = JSON.parse(resp.text) || {};
-					} catch (ev) {
-						jobRec = {};
-					}
-					return { code: resp.status, j: jobRec };
-				},
-				function (ev) {
-					var kindName = (ev && ev.kind) || 'net';
-					if ((kindName === 'stall' || kindName === 'net') && attempts < UPLOAD.RETRIES) {
-						attempts++;
-						if (item) {
-							item.status = tr('app.att_retrying', { n: attempts + 1 });
-							renderAttachStatus(item);
-						}
-						return new Promise(function (result0) {
-							setTimeout(result0, 1500 * attempts);
-						}).then(onceFlag);
-					}
-					throw ev;
-				},
-			);
-		};
-		return onceFlag();
+			})
+			.then(function (outcome) {
+				if (!outcome.answered)
+					throw Object.assign(new Error(outcome.failure), {
+						failure: outcome.failure,
+						reason: outcome.reason,
+					});
+				var jobRec = null;
+				try {
+					jobRec = JSON.parse(outcome.body);
+				} catch (ev) {}
+				return { code: outcome.status, j: jobRec || {} };
+			});
+	}
+
+	function uploadProgress(update) {
+		if (update.phase === 'saving') return tr('app.att_saving');
+		if (update.phase === 'retrying') return tr('app.att_retrying', { n: update.attempt });
+		// 100% is only shown once the server has the file.
+		return tr('app.att_progress', {
+			pct: Math.min(99, Math.floor((update.sent * 100) / update.total)),
+		});
 	}
 
 	// Chip text for a failed upload, worded as in the main chat.
 	function uploadError(ev) {
-		var kindName = (ev && ev.kind) || 'net';
-		if (kindName === 'server') return tr('app.att_server_slow');
-		if (kindName === 'stall') return tr('app.att_stalled');
-		if (kindName === 'client')
-			return tr('app.att_client_err', {
-				msg: String((ev && (ev.detail || ev.message)) || ev).slice(0, 80),
-			});
+		var failure = ev && ev.failure;
+		if (failure === 'silent') return tr('app.att_server_slow');
+		if (failure === 'stalled') return tr('app.att_stalled');
+		if (failure === 'browser')
+			return tr('app.att_client_err', { msg: String(ev.reason).slice(0, 80) });
 		return tr('teams.err_network');
+	}
+	function uploadRefusal(resp) {
+		if (resp.code === 413) return tr('app.att_too_big');
+		if (resp.j && (resp.j.error || resp.j.detail)) return resp.j.error || resp.j.detail;
+		if (resp.code < 200 || resp.code >= 300) return tr('app.att_server_err', { code: resp.code });
+		return tr('teams.attach_err');
 	}
 
 	// Progress fires often: update only that chip's status text, since redrawing the composer would steal
@@ -7768,7 +7746,7 @@
 			.then(function (resp) {
 				item.busy = false;
 				if (resp.code !== 200 || !resp.j.staged)
-					item.err = (resp.j && (resp.j.error || resp.j.detail)) || tr('teams.attach_err');
+					item.err = uploadRefusal(resp);
 				else {
 					item.path = resp.j.staged;
 					item.file = null;

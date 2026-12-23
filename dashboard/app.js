@@ -7052,17 +7052,9 @@ function dropAttachments() {
 
 // Chat file upload. The chip shows the percent sent and tells the two phases
 // apart ("sending 45%" is the network, "server saving" is the server), so a
-// stuck upload points at its cause. A stall watch replaces a fixed 3-minute cap:
-// large files on slow links finish while bytes keep flowing, and
-// NaotaUpload.STALL_MS with no progress aborts and retries up to the limit.
-// After the last failure the chip offers a retry that resends the same file. The
-// XHR and stall logic live in chat-upload.js (NaotaUpload.send, shared with Team
-// chat); errors carry `kind`: "stall", "server", "net" or "client".
-const UPLOAD_RETRIES = window.NaotaUpload.RETRIES; // auto-retries after a stall or dropped connection
-function guiUpload(form, onProgress, optionEl) {
-	return window.NaotaUpload.send(form, onProgress, optionEl);
-}
-
+// stuck upload points at its cause. Sending, giving up on a dead connection and
+// sending again live in upload.js, shared with Team chat; here is only the chip.
+// After a failure the chip offers a retry that resends the same file.
 async function sendFile(upFile, attEntry) {
 	const isImage = upFile.type.startsWith('image/');
 	let doneCb = null;
@@ -7115,95 +7107,68 @@ async function sendFile(upFile, attEntry) {
 function toMegabytes(node) {
 	return (node / 1048576).toFixed(1).replace(/\.0$/, '');
 }
+const UPLOAD_FAILURE_WORDS = {
+	stalled: 'app.att_stalled',
+	silent: 'app.att_server_slow',
+	offline: 'app.err_net_low',
+};
+function uploadProgressText({ phase, sent, total, attempt }) {
+	if (phase === 'saving') return window.t('app.att_saving');
+	if (phase === 'retrying') return window.t('app.att_retrying', { n: attempt });
+	// 100% is only shown once the server has the file.
+	const pct = Math.min(99, Math.floor((sent * 100) / total));
+	if (total < 1048576) return window.t('app.att_progress', { pct });
+	return window.t('app.att_progress_mb', {
+		pct,
+		done: toMegabytes(sent),
+		total: toMegabytes(total),
+	});
+}
 async function sendUploadRequest(upFile, attEntry) {
 	// Only STAGE the file for Naota to read; no automatic convert or save. Saving to
 	// Sources happens only on user request.
 	let painted = 0;
-	const onProgress = (sentBytes, totalBytes) => {
-		if (sentBytes < 0) attEntry.statusText = window.t('app.att_saving');
-		else {
-			const percent = totalBytes ? Math.min(99, Math.floor((sentBytes * 100) / totalBytes)) : 0;
-			attEntry.statusText =
-				totalBytes >= 1048576
-					? window.t('app.att_progress_mb', {
-							pct: percent,
-							done: toMegabytes(sentBytes),
-							total: toMegabytes(totalBytes),
-						})
-					: window.t('app.att_progress', { pct: percent });
-		}
-		// Progress events fire densely; repainting the chip at most 4 times per second
-		// is enough to show movement.
-		const nowMs = Date.now();
-		if (sentBytes < 0 || nowMs - painted > 250) {
+	const outcome = await window.naotaUpload.send({
+		file: upFile,
+		name: attEntry.name,
+		brain: currentBrainPath(),
+		onUpdate(update) {
+			attEntry.statusText = uploadProgressText(update);
+			// Progress comes in densely; four repaints a second are enough to show movement.
+			const nowMs = Date.now();
+			if (update.phase === 'sending' && nowMs - painted <= 250) return;
 			painted = nowMs;
 			drawChips();
-		}
+		},
+	});
+	const fail = (text) => {
+		attEntry.loi = true;
+		attEntry.statusText = text;
 	};
-	for (let attempt = 0; ; attempt++) {
-		const form = new FormData();
-		form.append('file', upFile, attEntry.name);
-		form.append('brain', currentBrainPath());
-		let reply;
-		try {
-			reply = await guiUpload(form, onProgress);
-		} catch (err) {
-			const noticeKind = (err && err.kind) || (err && err.name === 'TypeError' ? 'client' : 'net');
-			if (noticeKind === 'client') {
-				try {
-					console.error('[upload] browser-side error:', err);
-				} catch (ignoredErr) {}
-				attEntry.loi = true;
-				attEntry.statusText = window.t('app.att_client_err', {
-					msg: String((err && (err.detail || err.message)) || err).slice(0, 80),
-				});
-				return;
-			}
-			// Retry automatically when the network stalls or drops (a partial save on the
-			// server is harmless since each attempt uses its own temp filename). If the
-			// server goes silent after receiving everything, do NOT keep retrying.
-			if (noticeKind !== 'server' && attempt < UPLOAD_RETRIES) {
-				attEntry.statusText = window.t('app.att_retrying', { n: attempt + 2 });
-				drawChips();
-				await new Promise((resp2) => setTimeout(resp2, 1500 * (attempt + 1)));
-				continue;
-			}
-			attEntry.loi = true;
-			attEntry.statusText =
-				noticeKind === 'server'
-					? window.t('app.att_server_slow')
-					: noticeKind === 'stall'
-						? window.t('app.att_stalled')
-						: window.t('app.err_net_low');
-			return;
-		}
-		if (reply.status < 200 || reply.status >= 300) {
-			attEntry.loi = true;
-			attEntry.statusText = window.t('app.att_server_err', { code: reply.status });
-			return;
-		}
-		let upper = null;
-		try {
-			upper = JSON.parse(reply.text);
-		} catch (err) {}
-		if (!upper || !upper.ok) {
-			attEntry.loi = true;
-			attEntry.statusText =
-				upper && upper.error
-					? window.t('app.err_low') + ': ' + upper.error
-					: window.t('app.att_upload_err');
-			return;
-		}
-		attEntry.path = upper.staged;
-		attEntry.name = upper.name;
-		attEntry.size = upper.size;
-		attEntry.kind = upper.kind;
-		attEntry.url = upper.url || ''; // server URL for viewing again (used by bubbles, not blob)
-		attEntry.sources = upper.sources;
-		attEntry.attachments = upper.attachments;
-		attEntry.statusText = '';
-		return;
+	if (!outcome.answered) {
+		if (outcome.failure !== 'browser') return fail(window.t(UPLOAD_FAILURE_WORDS[outcome.failure]));
+		console.error('[upload] browser-side error:', outcome.reason);
+		return fail(window.t('app.att_client_err', { msg: outcome.reason.slice(0, 80) }));
 	}
+	if (outcome.status === 413) return fail(window.t('app.att_too_big'));
+	if (outcome.status < 200 || outcome.status >= 300)
+		return fail(window.t('app.att_server_err', { code: outcome.status }));
+	let saved = null;
+	try {
+		saved = JSON.parse(outcome.body);
+	} catch (err) {}
+	if (!saved || !saved.ok) {
+		const why = saved && saved.error;
+		return fail(why ? window.t('app.err_low') + ': ' + why : window.t('app.att_upload_err'));
+	}
+	attEntry.path = saved.staged;
+	attEntry.name = saved.name;
+	attEntry.size = saved.size;
+	attEntry.kind = saved.kind;
+	attEntry.url = saved.url || ''; // server URL for viewing again (used by bubbles, not blob)
+	attEntry.sources = saved.sources;
+	attEntry.attachments = saved.attachments;
+	attEntry.statusText = '';
 }
 function retryAttachment(idx) {
 	const item = queuedFiles[idx];
