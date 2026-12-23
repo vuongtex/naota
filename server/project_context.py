@@ -725,16 +725,33 @@ def _suggest_chats(deps: Deps, root: str, ref: str, args: dict) -> str:
         f'"{row.project_name}" (điểm {row.score}/99; từ khớp: {row.reason})'
         for row in rows
     ]
-    return _cap_output(
-        '\n'.join(
-            [
-                'Các cuộc chat chưa xếp và project hợp nhất (sure = chắc, maybe = có thể). Chưa đổi '
-                'gì cả, hỏi người dùng rồi mới xếp:',
-                *listed,
-                'Để xếp: naota_project op=assign_chat session_id=... project=...',
-            ]
-        )
+    opening = (
+        'Các cuộc chat chưa xếp và project hợp nhất (sure = chắc, maybe = có thể). Chưa đổi '
+        'gì cả, hỏi người dùng rồi mới xếp:'
     )
+    closing = 'Để xếp: naota_project op=assign_chat session_id=... project=...'
+    # A long list is shown in whole rows only: the engine is told how many are left, never
+    # handed half a row. The rows are already sorted, so the ones left out are the weakest.
+    room = OUT_MAX - len(opening) - len(closing) - _ROWS_LEFT_ROOM
+    shown = []
+    for line in listed:
+        room -= len(line) + 1
+        if room < 0 and shown:
+            break
+        shown.append(line)
+    left = len(listed) - len(shown)
+    lines = [opening, *shown]
+    if left:
+        lines.append(
+            f'Còn {left} dòng hợp chưa hiện vì câu trả lời có giới hạn độ dài. Xếp xong các chat ở '
+            'trên rồi gọi lại op=suggest_chats để xem tiếp.'
+        )
+    lines.append(closing)
+    return _cap_output('\n'.join(lines))
+
+
+# Characters kept free for the line that says how many suggestion rows were left out.
+_ROWS_LEFT_ROOM = 200
 
 
 # What the engine is told for each refusal of the sorter.

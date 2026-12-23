@@ -23,7 +23,7 @@ SEEN_FILE = "project_match_seen.json"
 
 # Where each number comes from: table "Con so" in quyet-dinh.md.
 DEFAULT_ROWS = 20
-MAX_ROWS = 50
+MAX_ROWS = 100                    # imposed by H31: what owners get in one call today
 CHAT_POOL = 400                   # newest unfiled chats one suggestion list looks at
 LONG_CHAT = 2 * OWNER_MESSAGES    # past this, reading a whole chat brings nothing new
 CHATS_PER_PROJECT = 30
@@ -254,7 +254,9 @@ class ChatSorter:
             return []
         try:
             limit = min(int(limit), MAX_ROWS)
-        except (TypeError, ValueError, OverflowError):
+        except OverflowError:
+            limit = MAX_ROWS   # infinity is still a request for more than the cap
+        except (TypeError, ValueError):
             limit = 0
         index, skipped, found = self._index(projects, same), set(skip or ()), []
         for chat in self._unfiled(same):

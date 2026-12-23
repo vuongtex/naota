@@ -110,6 +110,32 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'^- \[', tool('suggest_chats', limit=1), re.M)), 1)
         self.assertEqual(len(re.findall(r'^- \[', tool('suggest_chats', limit='many'), re.M)), 2)
 
+    def test_a_hundred_rows_are_given_and_a_long_answer_ends_on_a_whole_row(self):
+        for number in range(130):
+            chat(f'Công thức bánh mì Cô Tư số {number}', CLEAR[1])
+        self.addCleanup(self.setUp)  # setUp clears 100 chats a time: twice empties the store
+        self.addCleanup(self.setUp)
+
+        def rows(said):
+            return re.findall(r'^- \[.*$', said, re.M)
+
+        self.assertEqual(len(rows(tool('suggest_chats'))), 20)
+        self.assertEqual(len(rows(tool('suggest_chats', limit=30))), 30)
+        from chat_sorting import sorter
+
+        self.assertEqual(len(sorter.suggest(BAKERY, limit=100)), 100)
+        self.assertEqual(len(sorter.suggest(BAKERY, limit=500)), 100)
+        said = tool('suggest_chats', limit=100)
+        shown = rows(said)
+        self.assertLessEqual(len(said), project_context.OUT_MAX)
+        self.assertNotIn('cắt bớt', said)
+        self.assertTrue(all(row.endswith(')') for row in shown), shown[-1])
+        self.assertTrue(said.endswith('naota_project op=assign_chat session_id=... project=...'))
+        left = re.search(r'^Còn (\d+) dòng hợp chưa hiện', said, re.M)
+        self.assertIsNotNone(left, said[-400:])
+        self.assertEqual(len(shown) + int(left.group(1)), 100)
+        self.assertNotIn('chưa hiện', tool('suggest_chats', limit=30))
+
     def test_nothing_to_suggest(self):
         chat('Thời tiết', 'Mai Đà Lạt có mưa không?')
         self.assertTrue(tool('suggest_chats').startswith('Không có'))

@@ -1,6 +1,6 @@
 """Behaviour tests for chat_sorter. Run: python tests/run.py chat_sorter
 
-Each test names the behaviours of the spec it covers (H1..H30, "ca loi", "rieng tu").
+Each test names the behaviours of the spec it covers (H1..H31, "ca loi", "rieng tu").
 Only the public interface and the two contract files are used.
 """
 from _paths import ROOT  # noqa: F401  (puts server/ on the path)
@@ -622,8 +622,31 @@ class Suggestions(unittest.TestCase):
             s.chat(f"c{i}", *CAFE_CHAT)
         self.assertEqual(len(s.sorter().suggest("tiem", limit=3)), 3)
         self.assertEqual(len(s.sorter().suggest("tiem", limit=20)), 20)
-        for odd in (0, -5, None, "x", 10**12, float("inf")):
-            self.assertTrue(0 < len(s.sorter().suggest("tiem", limit=odd)) <= 50, odd)
+        for odd in (0, -5, None, "x", float("nan")):
+            self.assertEqual(len(s.sorter().suggest("tiem", limit=odd)), 20, odd)
+
+    def test_asked_rows_up_to_100(self):  # H31, with H25 and H30 on a long list
+        s = shop()
+        for i in range(90):
+            s.chat(f"m{i}", "Homework ideas", "Any fun homework for kids?")
+        for i in range(30):
+            s.chat(f"s{i}", *CAFE_CHAT)
+        ask = lambda **how: s.sorter().suggest("tiem", **how)
+        self.assertEqual(len(ask()), 20)
+        for asked, got in ((51, 51), (99, 99), (100, 100), (101, 100), (10**12, 100), (float("inf"), 100)):
+            self.assertEqual(len(ask(limit=asked)), got, asked)
+        rows = ask(limit=100)
+        self.assertEqual(len({r.chat_id for r in rows}), 100)
+        self.assertEqual([r.level for r in rows], ["sure"] * 30 + ["maybe"] * 70)
+        for level in ("sure", "maybe"):
+            scores = [r.score for r in rows if r.level == level]
+            self.assertEqual(scores, sorted(scores, reverse=True))
+        rest = ask(limit=100, skip=[r.chat_id for r in rows])
+        self.assertEqual(len(rest), 20)
+        self.assertFalse({r.chat_id for r in rest} & {r.chat_id for r in rows})
+        for i in range(60):
+            del s.chats[f"m{i}"]
+        self.assertEqual(len(ask(limit=100)), 60)   # fewer fit than asked: all of them, no padding
 
     def test_empty(self):  # H28, example 14
         s = Store()
@@ -701,7 +724,7 @@ class Suggestions(unittest.TestCase):
         for i in range(1500):
             s.chat(f"c{i}", text(6), text(30), text(400), project=f"p{i % 40}" if i % 3 == 0 else "")
         start = time.perf_counter()
-        s.sorter().suggest("tiem")
+        s.sorter().suggest("tiem", limit=100)   # H31: the longest list costs the same scan
         took = time.perf_counter() - start
         start = time.perf_counter()
         s.sorter().after_turn("c1", "tiem")
