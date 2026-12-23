@@ -90,7 +90,7 @@
   }
 
   /** Own overlay instead of showModal(), which would make a dialog opened by the card inert. */
-  function openDialog({ title, paint, onClose, backTo, wide }) {
+  function openDialog({ title, spoken = title, paint, onClose, backTo, wide }) {
     const opener = document.activeElement;
     let closed = false;
     let pressedOutside = false;
@@ -125,7 +125,7 @@
       if (closed) return;
       keepFocus(box, () => {
         titleBar.textContent = title();
-        box.setAttribute('aria-label', title());
+        box.setAttribute('aria-label', spoken());
         closeBtn.textContent = t('chd.close');
         paint(body);
       });
@@ -377,7 +377,8 @@
       const a = selected();
       const draft = a ? draftOf(a) : null;
       const busy = !!a && saving.has(String(a.id));
-      for (const part of [ui.chatHead, ui.chatList, ui.pager]) part.hidden = !a;
+      for (const part of [ui.chatHead, ui.chatList]) part.hidden = !a;
+      showPager();
       ui.bar.hidden = !draft;
       if (changed('place', a, busy, bots.list, bots.error)) {
         keepFocus(ui.place, () => ui.place.replaceChildren(...placeNodes(a, busy)));
@@ -497,9 +498,12 @@
       card.addEventListener('click', (e) => {
         if (e.target.closest('button, a[href], [role="button"], input[type="submit"]')) setTimeout(mine.close, 0);
       }, true);
+      // The card prints the name itself, so the title only says what this is.
+      const title = () => (kind(a.channel).personal ? t('chd.aboutNick') : t('chd.aboutAccount'));
       const mine = openDialog({
         wide: true,
-        title: () => placeName(a),
+        title,
+        spoken: () => title() + ': ' + placeName(a),
         paint: (body) => body.replaceChildren(card, ...(hasBot(a) ? [button('', 'bot-settings', () => {
           mine.close();
           ports.openBot(a.bot_id);
@@ -662,6 +666,11 @@
       }
     }
 
+    /** The one rule for the pager: no row on screen, no pager. Every painter that touches it asks here. */
+    function showPager() {
+      ui.pager.hidden = !selected() || !chats.items.length;
+    }
+
     function paintChats() {
       const a = selected();
       if (!a) return;
@@ -675,12 +684,13 @@
       keepFocus(ui.chatList, () => ui.chatList.replaceChildren(...nodes));
 
       const span = pageSpan(page, items.length, total);
-      ui.pager.hidden = !items.length;
-      keepFocus(ui.pager, () => ui.pager.replaceChildren(
+      showPager();
+      keepFocus(ui.pager, () => ui.pager.replaceChildren(...(items.length ? [
         button('', 'prev', () => turnPage(-1), { disabled: loading || !span.prev }, icon('chevron-left'), label(t('chd.prev'))),
         el('span', { class: 'chd-dim', role: 'status',
           text: loading ? t('chd.loading') : span.total == null ? t('chd.span', span) : t('chd.spanTotal', span) }),
-        button('', 'next', () => turnPage(1), { disabled: loading || !span.next }, label(t('chd.next')), icon('chevron-right'))));
+        button('', 'next', () => turnPage(1), { disabled: loading || !span.next }, label(t('chd.next')), icon('chevron-right')),
+      ] : [])));
     }
 
     function chatRow(c, onDuty) {

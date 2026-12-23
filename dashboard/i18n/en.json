@@ -6047,6 +6047,8 @@
   "chd.pick": "Pick a row in the channel list to see who is on duty.",
   "chd.back": "Back to the channel list",
   "chd.details": "Details",
+  "chd.aboutNick": "Nick details",
+  "chd.aboutAccount": "Account details",
   "chd.close": "Close",
   "chd.onDuty": "A.I. on duty",
   "chd.optPaused": "{bot} (paused)",

@@ -6047,6 +6047,8 @@
   "chd.pick": "Chọn một dòng trong danh sách kênh để xem ai đang trực.",
   "chd.back": "Quay lại danh sách kênh",
   "chd.details": "Chi tiết",
+  "chd.aboutNick": "Thông tin nick",
+  "chd.aboutAccount": "Thông tin tài khoản",
   "chd.close": "Đóng",
   "chd.onDuty": "A.I. đang trực",
   "chd.optPaused": "{bot} (đang nghỉ)",

@@ -580,6 +580,36 @@ it('N2: opening before the accounts arrive asks for the bots once; a new brain, 
   s.desk.mount(s.host, s.ports);
   check([asked(), 4]);
 });
+it('K18: no chat on screen, no pager: nothing here, no match or a failed load, whatever else is repainted; it returns with the right numbers', async () => {
+  const back = { none: (s) => { s.chats = manyChats(47); s.tab.refresh({ chats: true }); return settle(); },
+    search: (s) => s.run(['chat-search', ''], 300), failed: (s) => { s.fail = {}; return s.press('chats-retry'); } };
+  for (const [name, recover] of Object.entries(back)) {
+    const s = setup({ slow: '/chatbots', chats: name === 'none' ? [] : manyChats(47), fail: name === 'failed' ? { '/conversations': 'mất mạng' } : {} });
+    const pager = () => { const n = s.host.all().find((x) => x.attrs.class === 'chd-pager'); return [n.hidden, n.textContent, n.kids.length]; };
+    const gone = (when) => assert.deepEqual(pager(), [true, '', 0], name + ', ' + when);
+    gone('just opened');
+    await s.run(...(name === 'search' ? [['chat-search', 'zzz'], 300] : [0]));
+    gone('empty');
+    for (const [when, act] of [['bots arrive late', s.release], ['choice changed', () => s.set('bot', 'bot:b2')], ['saved', () => { s.slow = ''; return s.press('save'); }],
+      ['accounts reloaded', () => s.list([{ ...s.shown[0], label: 'Tên mới' }])], ['language', () => s.speak(WORDS.en)]]) {
+      gone(when, await act());
+    }
+    check([s.said(), /Đã lưu/], [s.host.textContent, /Tên mới/], [s.rows(), 0]);
+    await recover(s);
+    check([pager()[0], false], [pager()[1], /1 to 20 of 47/], [s.key('next').disabled, undefined]);
+  }
+});
+it('K19: the details title is a short general line without the account name, in both languages; only the spoken label carries the name', async () => {
+  const s = setup({ accounts: [acc('z1', 'zalo', 'Zalo Thư', null), acc('p1', 'page', 'Page A', null)] });
+  for (const [id, name, vi, en] of [['z1', 'Zalo Thư', 'Thông tin nick', 'Nick details'], ['p1', 'Page A', 'Thông tin tài khoản', 'Account details']]) {
+    s.tab.openDetails(id);
+    const box = s.key('dialog-close').parent.parent, title = box.all().find((n) => n.attrs.role === 'heading');
+    for (const [words, want] of [[WORDS.vi, vi], [WORDS.en, en], [WORDS.vi, vi]]) {
+      s.speak(words);
+      check([title.textContent, want], [box.attrs['aria-label'], want + ': ' + name], [box.textContent.includes(name), false]);
+    }
+  }
+});
 
 (async () => {
   let red = 0;
