@@ -31,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Optional
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -949,6 +950,19 @@ def _in_private_zone(target, brain_root) -> bool:
     return parts[0].lower() in _PRIVATE_TOP_FOLDERS or hidden_folder
 
 
+def _shown_by_note(note: Path, ref: str) -> bool:
+    """Whether the note itself shows the picture `ref`. In inbox/ a note lies among the files
+    other customers sent, so sharing it shares its own pictures and nothing beside them."""
+    def plain(written: str) -> str:
+        return unquote(written).replace('\\', '/').strip().lstrip('/').removeprefix('./')
+
+    try:
+        text = note.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    return plain(ref or '') in {plain(target) for target in share_render.image_targets(text)}
+
+
 def _asset_allowed(candidate: Path, home: Path, attachments: Path, brain_dir: Path,
                    shared_is_private: bool) -> bool:
     """Both checks for a resource of a shared file: a presentation type (share_render's
@@ -976,6 +990,8 @@ def _shared_asset(link, ref: str):
     private = _in_private_zone(shared, brain_dir)
     if private and shared.suffix.lower() in share_render.DUOI_HTML:
         return None   # see sibling_of_page
+    if private and not _shown_by_note(shared, ref):
+        return None
     for rel in asset_candidates(str(link.get('path') or ''), ref or ''):
         try:
             candidate = host.safe_serve_path(brain, rel)
