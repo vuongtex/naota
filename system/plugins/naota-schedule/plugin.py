@@ -114,6 +114,13 @@ _RE_CHI_SO_DON_VI = re.compile(rf"{_SO}(?:{_DON_VI})")         # cả chuỗi ch
 _RE_DON_VI_TRON = re.compile(rf"\b({_DON_VI})\b")              # "moi ngay": một đơn vị
 _RE_TU_GIO_NAY = re.compile(rf"({_SO})({_DON_VI})(?:nua|toi|sau)?")  # "30phutnua"
 _RE_GIO_DONG_HO = re.compile(r"\b(\d{1,2})[h:](\d{2})?\b")      # "7h", "7h30", "07:00"
+# "7 gio sang", "luc 7 gio 30": the full word is a clock time only beside a part of the day or "luc";
+# "2 gio" on its own is a length of time.
+_RE_SPOKEN_CLOCK = re.compile(
+    r"\b(?:luc|vao)\s+(\d{1,2})\s*gio(?:\s*(\d{2})\b)?"
+    r"|\b(\d{1,2})\s*gio(?:\s*(\d{2}))?\s+(?:sang|trua|chieu|toi)\b"
+)
+_RE_EVERY_ONE = re.compile(r"\b(?:ngay|sang|trua|chieu|toi)\s+nao\b")  # "sang nao cung"
 _RE_TRUONG_CRON = re.compile(r"[\dA-Za-z*/,\-]+")
 _RE_MOI = re.compile(r"\bmoi\b")
 _RE_NGAY = re.compile(r"\bngay\b")
@@ -136,14 +143,16 @@ def _is_cron(schedule: str) -> bool:
 def _daily_cron(schedule: str) -> str | None:
     """'M H * * *' cho lịch một giờ cố định mỗi ngày, None nếu không phải kiểu đó.
 
-    Cần cả hai: ý "mỗi ngày" (chữ "mỗi" kèm một buổi hay chữ "ngày", hoặc cụm "hằng ngày") và một
+    Cần cả hai: ý "mỗi ngày" (chữ "mỗi" kèm một buổi hay chữ "ngày", "hằng ngày", "sáng nào") và một
     giờ đồng hồ. "mỗi 7 tiếng" hay "mỗi 7h" thiếu ý mỗi ngày nên vẫn là khoảng cách; "mỗi sáng"
     thiếu giờ nên chưa thành cron. Không đoán."""
     t = _strip_diacritics(schedule or "")
     moi_ngay = (_RE_MOI.search(t) and (_RE_BUOI.search(t) or _RE_NGAY.search(t))) or "hang ngay" in t
-    gio = _RE_GIO_DONG_HO.search(t) if moi_ngay else None
+    moi_ngay = moi_ngay or _RE_EVERY_ONE.search(t)
+    gio = (_RE_GIO_DONG_HO.search(t) or _RE_SPOKEN_CLOCK.search(t)) if moi_ngay else None
     if gio is not None:
-        h, m = int(gio.group(1)), int(gio.group(2) or 0)
+        digits = [part for part in gio.groups() if part]
+        h, m = int(digits[0]), int(digits[1]) if len(digits) > 1 else 0
         if h < 12 and _RE_BUOI_CHIEU_TOI.search(t):
             h += 12  # "7h tối" là 19 giờ
         if h <= 23 and m <= 59:
