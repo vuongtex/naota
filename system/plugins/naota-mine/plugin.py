@@ -22,7 +22,6 @@ AMBIGUOUS_MAX = 10        # imposed: items shown when a name matches several
 APPT_DEFAULT_MINUTES = 60 # imposed
 REMIND_DEFAULT = "15"     # imposed, stored as text
 TAG_COLOR = "#3b82f6"     # imposed
-LIST_CAP = 200            # imposed floor, chosen as the cap (quyet-dinh.md)
 APPT_MIN_MINUTES = 5      # imposed
 MIN_QUERY = 2             # chosen: shortest partial name (thu_con_so.py)
 MIN_TITLE = 5             # chosen: shortest item name looked for inside a sentence (thu_con_so.py)
@@ -499,30 +498,28 @@ class _Run:
             if scope == "upcoming":
                 # `days` carries the day count here (contract); unreadable means the default.
                 span = max(1, min(UPCOMING_MAX, _int(args.get("days"), UPCOMING_DEFAULT)))
-            last = self.days_ahead(span + 1)[-1]
-            rows = [row for row in (self.agenda(t, last, scope == "today") for t in pool) if row]
+            window = self.days_ahead(span + 1)  # built once: the store may hold 2,000 items
+            last = window[-1]
+            rows = [row for row in (self.agenda(t, window, scope == "today") for t in pool) if row]
             head = (f"Hôm nay {self.today} ({_weekday_name(self.today)}){note}" if scope == "today" else
                     f"Sắp tới, từ {self.today} tới hết {last}{note}")
         if not rows:
             return f"OK: {head}: không có mục nào."
         rows.sort(key=lambda row: row[0])
-        shown = rows if scope == "today" else rows[:LIST_CAP]  # today is never cut
-        text = f"OK: {head}: {len(rows)} mục.\n" + "\n".join(row[1] for row in shown)
-        if len(rows) > len(shown):
-            text += f"\n(Đã cắt: còn {len(rows) - len(shown)} mục chưa hiện. Dùng name để lọc hẹp lại.)"
-        return text
+        # Never cut: an AI that sees part of the list tells the owner an incomplete one.
+        return f"OK: {head}: {len(rows)} mục.\n" + "\n".join(row[1] for row in rows)
 
     def order(self, task):
         return (task.get("date") or "9999-99-99", task.get("time") or "99:99", str(task.get("title") or ""))
 
-    def agenda(self, task, last, single_day):
-        """(sort key, line) for an item that falls between today and `last`, else None."""
+    def agenda(self, task, window, single_day):
+        """(sort key, line) for an item that falls on a day of `window` (today first), else None."""
+        last = window[-1]
         rule = _rule(task)
         parts = [f'"{task.get("title") or ""}"', _kind_word(task)]
         if rule:
             table, skipped = task.get("done_dates"), task.get("skip_dates")
-            span = (date.fromisoformat(last) - date.fromisoformat(self.today)).days + 1
-            days = [d for d in self.days_ahead(span) if self.occurs(task, d) and not _marked(skipped, d)]
+            days = [d for d in window if self.occurs(task, d) and not _marked(skipped, d)]
             if not days:
                 return None
             first = days[0]

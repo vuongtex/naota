@@ -145,6 +145,14 @@ reply = say(op='check', name='tưới vườn rau xong rồi')
 check('a whole sentence finds the one task named in it', reply.startswith('OK')
       and day(0) in saved('m_habit')['done_dates'], reply)
 
+# ---- a long list is shown whole ----
+data = store.load(brain)
+data['tasks'] = [{'id': f'm_{n}', 'title': f'Đơn {n:03d}', 'date': day(0)} for n in range(300)]
+store.save(brain, data)
+for scope in ('today', 'upcoming', 'all'):
+    reply = say(op='list', scope=scope)
+    check(f'300 tasks: scope={scope} shows every one', all(f'Đơn {n:03d}' in reply for n in range(300)), reply[-200:])
+
 if failures:
     raise SystemExit(f'{len(failures)} failed: {failures}')
 print('All good.')

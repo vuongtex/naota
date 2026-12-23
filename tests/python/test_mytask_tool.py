@@ -1,5 +1,5 @@
 """Tests for naota_mytask. Run: python tests/run.py mytask_tool. Fake store port (11 operations) and a fake clock."""
-import asyncio, copy, inspect, re, sys
+import asyncio, copy, inspect, re, sys, time
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -371,17 +371,28 @@ def test_G6_all_lists_open_items_with_total():
     assert ('- "Họp nhóm" | việc lặp | từ 2026-12-07 | 14:00 | lặp hằng tuần vào Thứ Hai, Thứ Tư | '
             "tag: Công ty | mã: mt") in out
 
-def test_S11_all_cut_only_above_200_and_today_never_cut():
-    def many(count):
-        return FakePort([T(f"t{i}", f"Việc {i:03d}") for i in range(count)])
-    out = call(many(200), op="list", scope="all")
-    assert len(out.splitlines()) == 201 and "Đã cắt" not in out
-    out = call(many(201), op="list", scope="all")
-    assert "201 mục" in out and len(out.splitlines()) == 202 and "còn 1 mục chưa hiện" in out
-    out = call(many(450), op="list", scope="upcoming")
-    assert "450 mục" in out and "còn 250 mục chưa hiện" in out
-    out = call(many(450), op="list")
-    assert len(out.splitlines()) == 451 and "Đã cắt" not in out
+def test_S11_every_scope_shows_every_item():
+    for count in (200, 201, 350):
+        port = FakePort([T(f"t{i}", f"Việc {i:03d}") for i in range(count)])
+        for scope in ("today", "upcoming", "all"):
+            out = call(port, op="list", scope=scope)
+            assert set(by_id(out)) == {f"t{i}" for i in range(count)} and f": {count} mục." in out, (scope, count)
+        assert len(by_id(call(port, op="list", scope="all", name="việc"))) == count
+
+def test_S11_full_store_of_2000_listed_under_two_seconds():
+    done = {(date(2026, 12, 22) - timedelta(days=i)).isoformat(): {"by": "me"} for i in range(365)}
+    shapes = ({}, {"date": TODAY, "time": "08:00"}, {"date": "2025-12-01", "repeat": R("day"), "done_dates": done},
+              {"date": "2025-12-01", "repeat": R("day"), "habit": {"start": "2025-12-01"}, "done_dates": done},
+              {"kind": "appt", "date": TODAY, "time": "09:00", "end": "10:00", "repeat": R("week", days=[1, 3])})
+    port = FakePort([T(f"t{i}", f"Việc {i}", tags=[f"p{i % 40}"], **shapes[i % 5]) for i in range(2000)],
+                    [{"id": f"p{i}", "name": f"Tag {i}"} for i in range(40)])
+    data = port.load("b")
+    port.load = lambda brain: data  # time the unit, not the fake store's deep copy
+    for args in ({"scope": "today"}, {"scope": "upcoming", "days": "60"}, {"scope": "all"}):
+        begun = time.perf_counter()
+        out = call(port, op="list", **args)
+        spent = time.perf_counter() - begun
+        assert len(by_id(out)) == 2000 and "2000 mục" in out and spent < 2, (args, spent)
 
 def test_G7_line_tells_everything_about_an_item():
     port = seed()
