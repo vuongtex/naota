@@ -54,6 +54,8 @@ BO_QUA = {
     # `scoped_docs`. Naming it here keeps the general scan out of it, and makes a folder of that
     # name anywhere deeper hidden from everyone rather than visible to everyone.
     'rieng-theo-nhom',
+    # Words kept aside after a clash: an unfinished version of some file, maybe a private one.
+    'ban-cat-rieng',
 }
 
 # Naota's own working folders when they sit AT THE BRAIN ROOT: `agents/` (the bot's role file and

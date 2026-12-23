@@ -166,14 +166,16 @@ memory_file.write_text(
 
 listed = list_lessons().json()['lessons']
 listed_ids = [row['id'] for row in listed]
+old_line = {row['text']: row['id'] for row in listed if row['source'] == 'legacy'}
+old_one, old_two = old_line.get('Bài cũ một.', ''), old_line.get('Bài cũ hai.', '')
 check(
     'list: active lessons and the old lines, nothing revoked',
-    set(listed_ids) == {f'L{private_id}', f'L{team_id}', 'C1', 'C2'},
+    set(listed_ids) == {f'L{private_id}', f'L{team_id}', old_one, old_two},
     listed_ids,
 )
 rows_by_id = {row['id']: row for row in listed}
 private_row = rows_by_id[f'L{private_id}']
-legacy_row = rows_by_id['C1']
+legacy_row = rows_by_id[old_one]
 check(
     'each row says where it applies and who wrote it',
     private_row['where'] == 'dm'
@@ -262,8 +264,12 @@ def store_text_of(ref):
     return (AL.get(store, int(ref[1:])) or {}).get('text')
 
 
-# Legacy MEMORY.md bullets.
-resp = post_text(f'{BASE}/C2/update', 'Bài cũ hai, đã sửa.')
+# Legacy MEMORY.md bullets. A workflow step learned a line above them while the tab was open.
+memory_file.write_text(
+    memory_file.read_text(encoding='utf-8').replace('- Bài cũ một.', '- Bài mới học.\n- Bài cũ một.'),
+    encoding='utf-8',
+)
+resp = post_text(f'{BASE}/{old_two}/update', 'Bài cũ hai, đã sửa.')
 memory_after = memory_file.read_text(encoding='utf-8')
 migrated_ref = resp.json().get('id', '')
 check(
@@ -274,12 +280,18 @@ check(
     and store_text_of(migrated_ref) == 'Bài cũ hai, đã sửa.',
     (resp.text, memory_after),
 )
-resp = post_delete(f'{BASE}/C1/delete')
+resp = post_delete(f'{BASE}/{old_one}/delete')
 check(
     'delete an old line: gone from the file',
     resp.status_code == 200 and 'Bài cũ một' not in memory_file.read_text(encoding='utf-8'),
     resp.text,
 )
+check(
+    'and the line learned meanwhile is still there',
+    'Bài mới học.' in memory_file.read_text(encoding='utf-8'),
+    memory_file.read_text(encoding='utf-8'),
+)
+check('the same line cannot be deleted twice', post_delete(f'{BASE}/{old_one}/delete').status_code == 409)
 check('a made-up id is refused', post_delete(f'{BASE}/X9/delete').status_code == 409)
 
 # --- Part 3: dashboard sources and translations ---

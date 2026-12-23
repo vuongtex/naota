@@ -137,6 +137,8 @@ _TAKEN: dict[tuple[str, str], int] = {}
 # The record of the model's work, in memory and in a file per session (see _save_activity).
 # Content of the files Naota last wrote in each session, by hash: {sid: {path: sha256}}.
 _WRITTEN: dict[str, dict[str, str]] = {}
+# Files that changed while a CLI engine worked without a tool call naming them: {sid: {path: sha256}}.
+_NOT_OURS: dict[str, dict[str, str]] = {}
 # Last moment the model did something able to change files in the session (write, edit, command).
 _LAST_ACTIVE: dict[str, float] = {}
 
@@ -301,6 +303,10 @@ _CANNOT_SAVE = {
 _CHANGED_LATER = (
     'đã đổi sau lần cuối Naota làm việc, có thể do bạn sửa',
     'changed after Naota last worked, possibly by you',
+)
+_UNSURE = (
+    'không chắc do Naota hay bạn sửa',
+    'not certain whether Naota or you changed it',
 )
 _NO_RECORD = (
     'không còn ghi chép file này do Naota sửa hay do bạn sửa',
@@ -503,7 +509,11 @@ def _drop_damaged(ws: str, blob: str) -> bool:
     return False
 
 
-def _capture(ws: str, also=()) -> _State:
+class TooHeavy(LoiMoc):
+    """The folder is over the size a turn may capture."""
+
+
+def _capture(ws: str, also=(), max_mb: int = 0) -> _State:
     """Bring the bytes of `ws` into the store and describe the folder as it is now.
 
     `also`: paths stored even when .gitignore names them now. Without it, a model that adds a file
@@ -511,6 +521,9 @@ def _capture(ws: str, also=()) -> _State:
     files, left_out, refused = _quet(ws)
     if refused:
         raise LoiMoc(refused)
+    size_mb = sum(info.st_size for info in files.values()) // _MB if max_mb else 0
+    if size_mb > max_mb:
+        raise TooHeavy(chu(f'thư mục nặng {size_mb} MB', f'the folder holds {size_mb} MB'))
     with suppress(OSError):  # left by a git that was killed; the folder's lock keeps others out
         os.unlink(f'{_index(ws)}.lock')
     try:
@@ -596,6 +609,7 @@ def _activity_file(sid: str) -> Path:
 def _save_activity(sid: str) -> None:
     """Best effort: a full disk must not stop the model, it only makes a later Undo more careful."""
     record = {'active': _LAST_ACTIVE.get(sid, 0.0), 'written': _WRITTEN.get(sid) or {}}
+    record['not_ours'] = _NOT_OURS.get(sid) or {}
     target = _activity_file(sid)
     with suppress(OSError):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -612,10 +626,12 @@ def _recall_activity(sid: str) -> bool:
     try:
         record = json.loads(_activity_file(sid).read_text(encoding='utf-8'))
         active, written = float(record['active']), dict(record['written'])
+        others = dict(record.get('not_ours') or {})
     except (OSError, ValueError, TypeError, KeyError):
         return False
     _LAST_ACTIVE[sid] = min(active, time.time())
     _WRITTEN[sid] = {**written, **(_WRITTEN.get(sid) or {})}
+    _NOT_OURS[sid] = {**others, **(_NOT_OURS.get(sid) or {})}
     return True
 
 
@@ -677,19 +693,27 @@ def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
     with _folder_lock(folder):
         _ensure_store()
         if not _make_room():
-            raise LoiMoc(
-                chu(
-                    'kho mốc đã quá {n} MB',
-                    'the store of restore points is over {n} MB',
-                    n=KHO_TOI_DA_MB,
-                )
-            )
+            raise _store_full()
         with _STORE.shared():
             return _record(sid, folder, _capture(folder), ly_do, luot)
 
 
-def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='') -> dict:
-    """Write the state just captured as a point. `protect`: id of a point that must survive."""
+def _store_full() -> LoiMoc:
+    return LoiMoc(
+        chu(
+            'kho mốc đã quá {n} MB',
+            'the store of restore points is over {n} MB',
+            n=KHO_TOI_DA_MB,
+        )
+    )
+
+
+def _record(
+    sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, protect='', taken: float = 0.0,
+    limit: int = 0,
+) -> dict:
+    """Write the state just captured as a point. `protect`: id of a point that must survive.
+    `limit`: points kept for this folder, GIU_MOC when not given."""
     # The left-out list travels in the commit message: it lives and dies with the point, and the
     # ledger stays small. json.dumps keeps it on one line of plain ASCII.
     message = f'naota {sid} {ly_do}'[:200].replace('\n', ' ')
@@ -702,7 +726,7 @@ def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, pro
         'ws': folder,
         'ref': f'refs/naota/{_workspace_key(folder)}/{stamp}',
         'commit': commit.decode().strip(),
-        'luc': time.time(),
+        'luc': taken or time.time(),
         'luot': luot,
         'ly_do': str(ly_do or '')[:120],
     }
@@ -710,10 +734,87 @@ def _record(sid: str, folder: str, state: _State, ly_do: str, luot: int = 0, pro
         ledger = _load_ledger()
         _git(['update-ref', point['ref'], point['commit']], folder)
         points = [*(ledger.get(sid) or []), point]
-        ledger[sid], dropped = _split_old(points, GIU_MOC, protect, only=folder)
+        ledger[sid], dropped = _split_old(points, limit or GIU_MOC, protect, only=folder)
         _save_ledger(ledger)
     _drop_refs(dropped)
     return point
+
+
+@dataclass
+class Snapshot:
+    """A folder as it was at `taken`, not yet on any session's list."""
+
+    folder: str
+    state: _State
+    taken: float
+
+
+def snapshot(ws: str, max_mb: int) -> Snapshot:
+    """Capture `ws` for a point that may turn out not to be needed. Raises LoiMoc when it cannot.
+
+    Unlike `tao` it never makes room: older points of other chats must not go for a turn that may
+    change nothing. A folder over `max_mb`, or a full store, is refused (see `make_room_later`)."""
+    folder, taken = str(Path(ws).resolve()), time.time()
+    with _folder_lock(folder):
+        _ensure_store()
+        if _store_mb() > KHO_TOI_DA_MB:
+            raise _store_full()
+        with _STORE.shared():
+            return Snapshot(folder, _capture(folder, max_mb=max_mb), taken)
+
+
+def keep(sid: str, snap: Snapshot, ly_do: str = '') -> dict:
+    """List a snapshot as a point of session `sid`. It pushes no older point off the list yet:
+    `settle` does that once the turn proved to change something."""
+    with _STORE.shared():
+        return _record(sid, snap.folder, snap.state, ly_do, taken=snap.taken, limit=GIU_MOC + 1)
+
+
+def changes_since(snap: Snapshot) -> list[str]:
+    """Paths (posix, relative) that differ from the snapshot now."""
+    with _folder_lock(snap.folder), _STORE.shared():
+        now = _capture(snap.folder)
+        return [change.rel for change in _compare(snap.state, now, Path(snap.folder))]
+
+
+def blob_before(snap: Snapshot, rel: str) -> str:
+    return (snap.state.held.get(rel) or ('', ''))[1]
+
+
+def settle(sid: str, snap: Snapshot, mid: str, ours: list[Path], others: list[Path]) -> None:
+    """The turn is over: note which changed files were the model's and which may be the owner's."""
+    marks = {str(path.resolve()): _digest(path) for path in others}
+    with _LOCK:
+        _recall_activity(sid)
+        _LAST_ACTIVE.setdefault(sid, 0.0)  # the clock proves nothing about a turn like this
+        known = _NOT_OURS.setdefault(sid, {})
+        known.update(marks)
+        for path in ours:
+            known.pop(str(path.resolve()), None)
+            _remember_written(sid, path)
+        _save_activity(sid)
+        ledger = _load_ledger()
+        ledger[sid], dropped = _split_old(ledger.get(sid) or [], GIU_MOC, mid, only=snap.folder)
+        _save_ledger(ledger)
+    _drop_refs(dropped)
+
+
+def make_room_later() -> None:
+    """Drop old points of a store that is over its limit, away from any turn that waits."""
+    with suppress(LoiMoc, OSError, subprocess.SubprocessError):
+        _make_room()
+
+
+def discard(sid: str, mid: str) -> None:
+    """Take one point off the session's list, for example one that turned out to hold no change."""
+    with _LOCK:
+        ledger = _load_ledger()
+        points = ledger.get(sid) or []
+        gone = [point for point in points if point.get('id') == mid]
+        if gone:
+            ledger[sid] = [point for point in points if point.get('id') != mid]
+            _save_ledger(ledger)
+    _drop_refs(gone)
 
 
 def _split_old(points: list, keep: int, protect='', only='') -> tuple[list, list]:
@@ -1019,8 +1120,16 @@ def diff_file(sid: str, mid: str, rel: str, tran: int = 60_000) -> str:
 # ---------------------------------------------------------------- restore
 
 
+def _maybe_theirs(sid: str, path: Path) -> bool:
+    """Changed while a CLI engine worked, but not by a tool call that names it, and the same since."""
+    noted = (_NOT_OURS.get(sid) or {}).get(str(path.resolve()))
+    return noted is not None and noted == _digest(path)
+
+
 def _model_owns(sid: str, path: Path) -> bool:
     """Whether the model touched this file last, so a safe Undo may restore it."""
+    if _maybe_theirs(sid, path):
+        return False
     try:
         modified = path.stat().st_mtime
     except (FileNotFoundError, NotADirectoryError):
@@ -1353,7 +1462,8 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
                 (kept if change.listed else minor).append(f'{shown} ({change.why})')
                 continue
             if an_toan and not chi_file and not _model_owns(sid, target):
-                kept.append(f'{shown} ({chu(*whose)})')
+                reason = _UNSURE if _maybe_theirs(sid, target) else whose
+                kept.append(f'{shown} ({chu(*reason)})')
                 continue
             try:
                 _undo_one(root, change, then, now, underway.writing)
@@ -1388,7 +1498,7 @@ def don_phien(sid: str) -> None:
             ledger = _load_ledger()
             points = ledger.pop(str(sid), None) or []
             _save_ledger(ledger)
-        for store in (_WRITTEN, _LAST_ACTIVE, _TURNS):
+        for store in (_WRITTEN, _NOT_OURS, _LAST_ACTIVE, _TURNS):
             store.pop(sid, None)
         with suppress(OSError):
             _activity_file(sid).unlink()

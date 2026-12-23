@@ -1441,12 +1441,12 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 
   /* On mobile the neurons are only a backdrop: smaller labels and status layer so the chat stays
      the main content. */
-  .ykien-nhan2 .tro2-ten { font-size: var(--fs-xs); line-height: 1.25; letter-spacing: .6px; }
-  .ykien-nhan2 .tro2-phu { margin-top: 0; font-size: var(--fs-2xs); line-height: 1.25; letter-spacing: 0; }
+  .ykien-nhan2 .tro2-ten { font-size: var(--fs-micro); letter-spacing: 1.2px; }
+  .ykien-nhan2 .tro2-phu { margin-top: 0; font-size: 8px; letter-spacing: .5px; }
   /* A long folder name ("BRAIN DEFAULT") is nowrap and translated -50%, so it ran past the right
      edge and got cut. Cap the width and end with an ellipsis so every label stays inside the area,
      even the outermost one. */
-  .ykien-nhan2 { max-width: 41vw; }
+  .ykien-nhan2 { max-width: 32vw; }
   .ykien-nhan2 .tro2-ten, .ykien-nhan2 .tro2-phu {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cau-phu2 { bottom: 40px; }

@@ -42,6 +42,7 @@
 		kanban: 'hp.src_kanban',
 		loop: 'hp.src_loop',
 		reminder: 'hp.src_reminder',
+		store: 'hp.src_store',
 		webhook: 'hp.src_webhook',
 		workflow: 'hp.src_workflow',
 	};
@@ -184,6 +185,13 @@
 	const quietLine = (key) =>
 		'<div class="dim" style="color:var(--text3)">' + esc(tw(key)) + '</div>';
 
+	// "No failures" only when a scan really came back empty; no answer is not good news.
+	const issuesHtml = (reply) => {
+		const issues = reply && reply.issues;
+		if (!Array.isArray(issues)) return quietLine('hp.scan_failed');
+		return issues.length ? issues.map(issueHtml).join('') : quietLine('hp.no_issues');
+	};
+
 	const mount = (box) => {
 		if (!box) return;
 		box.innerHTML = shellHtml();
@@ -211,10 +219,9 @@
 			if (!host) return;
 			host.innerHTML = '<div class="dim pg-loading">' + esc(tw('common.loading')) + '</div>';
 			const reply = await getJson('/sentinel/scan');
-			const issues = reply.issues || [];
 			const title = esc(tw('hp.issues_head', { h: reply.window_h || 24 }));
-			const rows = issues.length ? issues.map(issueHtml).join('') : quietLine('hp.no_issues');
-			host.innerHTML = '<h3 style="font-size:14px;color:var(--text)">' + title + '</h3>' + rows;
+			host.innerHTML =
+				'<h3 style="font-size:14px;color:var(--text)">' + title + '</h3>' + issuesHtml(reply);
 		};
 
 		const loadClientErrors = async () => {
@@ -242,7 +249,7 @@
 		loadClientErrors();
 	};
 
-	const api = { mount, incidentHtml, issueHtml, clientErrorHtml, shortUa };
+	const api = { mount, incidentHtml, issueHtml, issuesHtml, clientErrorHtml, shortUa };
 	if (inBrowser()) window.NaotaHealthPanel = api;
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -286,6 +286,16 @@ def _release_from_bots(account_id: str):
     return switched_off, ''
 
 
+def _put_back(serving: list) -> None:
+    """Undo `_release_from_bots`: the change that needed it was refused, so the bots that served the
+    account go on serving it."""
+    for bot in serving:
+        chatbot_store.update_bot(bot['id'], {'account_ids': chatbot_store.account_ids_of(bot)})
+        if bot.get('enabled'):
+            chatbot_store.set_enabled(bot['id'], True)
+            _restart(bot['id'])
+
+
 async def _unsubscribe_meta_page(account_id: str) -> dict:
     """Removing a Facebook Page: ask Meta to stop delivering its messages and comments to this
     app's webhook. Otherwise Meta keeps calling and, once the last app secret is gone, each call
@@ -597,6 +607,7 @@ def register(app, deps: ChannelsDeps):
                 return _400(error)
         switched_off, error = _release_from_bots(account_id)
         if error:
+            _put_back(serving)
             return _400(error)
         channel_id = (channel_accounts.get_account(account_id) or {}).get('channel') or ''
         key = f'{channel_id}:{account_id}'
@@ -606,6 +617,9 @@ def register(app, deps: ChannelsDeps):
                 bot_id, {'account_ids': chatbot_store.account_ids_of(chosen) + [account_id]}
             )
             if not ok:
+                _put_back(serving)
+                if serving:
+                    conversations.set_account_bot(key, serving[0]['id'])
                 return _400(error)
             if chosen.get('enabled'):
                 _restart(bot_id)

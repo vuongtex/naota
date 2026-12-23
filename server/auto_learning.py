@@ -494,6 +494,18 @@ def workflow_steps(text: str) -> list:
     return steps if well_formed else []
 
 
+def _owner_locked(front: str) -> bool:
+    """`learn_lock: true` in the header: the owner wants no learning to touch this file."""
+    import fastyaml
+    import learn
+
+    try:
+        meta = fastyaml.safe_load(front[4:-5]) if front else {}
+    except Exception:  # noqa: BLE001 - a header nobody can read: look for the line itself
+        return bool(re.search(r'(?mi)^learn_lock:\s*[\'"]?(true|yes|on|1)\b', front))
+    return learn.learn_locked(meta if isinstance(meta, dict) else {})
+
+
 def _valid_step(step, count) -> bool:
     """`count` is a number or a function giving it; a function is only called for a real int step."""
     if not isinstance(step, int) or isinstance(step, bool):
@@ -528,7 +540,8 @@ class Targets:
 
     def read(self, brain: str, kind: str, slug: str, step: int = -1) -> Optional[Target]:
         """`kind` picks the `_load_<kind>` method; an unknown kind raises AttributeError."""
-        return getattr(self, f'_load_{kind}')(brain, slug, step)
+        target = getattr(self, f'_load_{kind}')(brain, slug, step)
+        return None if target is not None and target.meta.pop('locked', False) else target
 
     def _load_skill(self, brain, slug, step):
         import skill_router as SR
@@ -548,13 +561,15 @@ class Targets:
             )
 
         meta = {'hash': asset.content_hash, 'front': front, 'path': asset.relative_path}
+        meta['locked'] = _owner_locked(front)
         return Target('skill', slug, -1, body.strip(), system, meta=meta)
 
     def _load_agent(self, brain, slug, step):
         agent_file = self.host.agent_text(brain, slug)
         if not agent_file:
             return None
-        persona = split_frontmatter(agent_file)[1].strip()
+        front, persona = split_frontmatter(agent_file)
+        persona = persona.strip()
         current = self.host.agent_procedure(brain, slug) or {}
 
         def system(version):
@@ -563,7 +578,8 @@ class Targets:
             return persona + '\n\n# Learned procedure\n' + version
 
         return Target(
-            'agent', slug, -1, str(current.get('text') or ''), system, meta={'current': current}
+            'agent', slug, -1, str(current.get('text') or ''), system,
+            meta={'current': current, 'locked': _owner_locked(front)},
         )
 
     def _load_workflow(self, brain, slug, step):
@@ -589,6 +605,7 @@ class Targets:
             return version.replace('{{input}}', material).replace('{{prev}}', previous)
 
         meta = {'hash': hashlib.sha256(raw).hexdigest(), 'path': str(path)}
+        meta['locked'] = _owner_locked(split_frontmatter(raw.decode('utf-8'))[0])
         return Target(
             'workflow', slug, step, str(steps[step].get('task') or ''), system, prompt, meta
         )

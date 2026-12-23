@@ -30,6 +30,7 @@ import base64, contextlib, json, os, struct, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import store_guard
 from config import STATE_DIR
 
 # Importing `cryptography` takes roughly 20 ms, so the functions that sign or encrypt import it
@@ -60,13 +61,6 @@ def b64u_giai(s) -> bytes:
     """Decode base64url or plain base64, with or without padding."""
     text = str(s or '').strip().translate(str.maketrans('-_', '+/'))
     return base64.b64decode(text + '=' * (-len(text) % 4))
-
-
-def _read_json(path: Path, fallback):
-    """Parsed content of a JSON file, or `fallback` when it is missing or unreadable."""
-    with contextlib.suppress(OSError, ValueError):
-        return json.loads(path.read_text(encoding='utf-8'))
-    return fallback
 
 
 def _write_json_atomic(path: Path, data: dict, private: bool = False) -> None:
@@ -113,14 +107,26 @@ def _new_vapid_pair() -> dict:
     }
 
 
+_KEY_FILE_NAME = (
+    'khoá thông báo điện thoại (cần bật lại thông báo trên từng máy)',
+    'phone notification key (turn notifications on again on each device)',
+)
+
+
+def _is_pair(data) -> bool:
+    return isinstance(data, dict) and bool(data.get('private_pem') and data.get('public'))
+
+
 def khoa_vapid() -> dict:
     """The VAPID key pair of this machine: made the first time it is asked for, then kept.
 
     Replacing it would break every subscription already handed out (the push service rejects a
-    different `k=`), so the file sits in STATE_DIR rather than next to the code."""
+    different `k=`), so the file sits in STATE_DIR rather than next to the code. A file another
+    program holds for a moment raises store_guard.StoreLocked instead of getting a new pair; a
+    damaged one is moved aside first, and the owner is told."""
     with _LOCK:
-        saved = _read_json(VAPID_FILE, {})
-        if saved.get('private_pem') and saved.get('public'):
+        saved = store_guard.read_json(VAPID_FILE, valid=_is_pair, tell=_KEY_FILE_NAME)
+        if saved:
             return saved
         made = _new_vapid_pair()
         try:
@@ -251,14 +257,25 @@ def giai_ma(body: bytes, khoa_rieng_ua, auth: str) -> bytes:
 # ---- Stored subscriptions, one row per browser ----
 
 
+_DEVICES_FILE_NAME = ('máy nhận thông báo', 'devices that get notifications')
+
+
+def _has_devices(data) -> bool:
+    return isinstance(data, dict) and isinstance(data.get('subs'), list)
+
+
 def _load_subs() -> dict:
-    data = _read_json(SUBS_FILE, None)
-    looks_right = isinstance(data, dict) and isinstance(data.get('subs'), list)
-    return data if looks_right else {'version': 1, 'subs': []}
+    """Every device; while the file cannot be read, an empty stand-in that is never saved."""
+    try:
+        data = store_guard.read_json(SUBS_FILE, valid=_has_devices, tell=_DEVICES_FILE_NAME)
+    except store_guard.StoreLocked:
+        return store_guard.Held(version=1, subs=[])
+    return data or {'version': 1, 'subs': []}
 
 
 def _save_subs(d: dict) -> None:
     try:
+        store_guard.refuse_held(SUBS_FILE, d)
         _write_json_atomic(SUBS_FILE, d)
     except OSError as exc:
         _warn_write(SUBS_FILE, exc)
@@ -384,7 +401,13 @@ def _notice_payload(title, body, url, tag, quiet_if_visible, session_id, nid) ->
     if quiet_if_visible:
         extra.append(('session_id', str(session_id) if session_id else None))
     notice.update((key, value) for key, value in extra if value is not None)
-    return json.dumps(notice, ensure_ascii=False).encode('utf-8')
+    packed = json.dumps(notice, ensure_ascii=False).encode('utf-8')
+    while len(packed) > MAX_PLAINTEXT and notice['body']:
+        # Shorten the words, never the packed bytes: cut JSON shows on the phone as raw text.
+        over = len(packed) - MAX_PLAINTEXT
+        notice['body'] = str(notice['body'])[: -max(1, over // 4 + 1)]
+        packed = json.dumps(notice, ensure_ascii=False).encode('utf-8')
+    return packed
 
 
 def _push_headers(endpoint: str) -> dict:

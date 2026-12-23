@@ -15,6 +15,7 @@ are built so that such a mistake ends in a message, not in a damaged file. A cal
 - `tim`: works with and without ripgrep installed, and leaves dependency folders out either way.
 
 Whether a path may be touched at all is settled before a call gets here (`mcp_hub._safe_path`).
+Lines of a file that holds keys are never shown: the caller passes the test for that (`giau`).
 The module knows neither the hub nor permissions and needs only the standard library, so its tests
 run on a bare temporary folder.
 """
@@ -28,7 +29,7 @@ from collections import Counter
 from functools import cached_property
 from itertools import accumulate, chain
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 import winproc  # child processes run without a console window on Windows
 
@@ -1360,7 +1361,9 @@ def _rg_command(rg: str, pattern: str, target: str, file_glob: str, around: int)
         excluded += ['--glob', '!' + folder]
     if target == 'files':
         return [rg, '--files', '--hidden', *excluded]
-    command = [rg, '--line-number', '--no-heading', '--color', 'never', '--hidden']
+    # --null: the path ends with a NUL byte, so it can be told from the text after it.
+    command = [rg, '--line-number', '--with-filename', '--null', '--no-heading']
+    command += ['--color', 'never', '--hidden']
     command += ['--max-filesize', '2M', *excluded]
     if around:
         command += ['-C', str(around)]
@@ -1369,8 +1372,39 @@ def _rg_command(rg: str, pattern: str, target: str, file_glob: str, around: int)
     return command + ['-e', pattern]
 
 
+_RG_ROW = re.compile(r'(\d+)([:-])')
+
+
+def _rg_rows(output: str, hidden) -> List[str]:
+    """rg's `path NUL number:text` lines as `path:number:text`, without the files `hidden` names."""
+    rows, path, known, skipping = [], '', {}, False
+    for line in filter(None, output.splitlines()):
+        head, nul, rest = line.partition('\0')
+        if not nul:
+            if not (skipping and line == '--'):
+                rows.append(line)
+            continue
+        path = head
+        if path not in known:
+            known[path] = hidden(path)
+        skipping = known[path]
+        if skipping:
+            continue
+        mark = _RG_ROW.match(rest)
+        shown = path.replace('\\', '/') if os.sep == '\\' else path
+        rows.append(f"{shown.removeprefix('./')}{mark.group(2) if mark else ':'}{rest}")
+    return rows
+
+
 def _tim_rg(
-    rg: str, goc: Path, pattern: str, target: str, glob: str, context: int, hien_thi: Path
+    rg: str,
+    goc: Path,
+    pattern: str,
+    target: str,
+    glob: str,
+    context: int,
+    hien_thi: Path,
+    hidden=lambda rel: False,
 ) -> Optional[List[str]]:
     """Search with ripgrep, run FROM `hien_thi` so rg prints relative paths itself. None when rg
     fails, so the caller falls back to the Python search."""
@@ -1399,16 +1433,14 @@ def _tim_rg(
         # A regex rg does not understand: try once more as plain text.
         bad_regex = 'regex' in (done.stderr or '').lower()
         if target != 'files' and bad_regex and pattern != re.escape(pattern):
-            return _tim_rg(rg, goc, re.escape(pattern), target, glob, context, hien_thi)
+            return _tim_rg(rg, goc, re.escape(pattern), target, glob, context, hien_thi, hidden)
         return None
+    if target != 'files':
+        return _rg_rows(done.stdout or '', hidden)
     results = []
     for line in filter(None, (done.stdout or '').splitlines()):
         line = line.removeprefix('./')
-        if os.sep == '\\':
-            # Only the path part gets forward slashes; the matched text keeps its backslashes.
-            path_part, colon, rest = (line, '', '') if target == 'files' else line.partition(':')
-            line = path_part.replace('\\', '/') + colon + rest
-        results.append(line)
+        results.append(line.replace('\\', '/') if os.sep == '\\' else line)
     if target == 'files':
         regex = None if any(char in pattern for char in _GLOB_CHARS) else _compile_search(pattern)
         results = [
@@ -1456,11 +1488,13 @@ def tim(
     context: int = 0,
     hien_thi: Optional[Path] = None,
     dung_rg: bool = True,
+    giau: Optional[Callable[[str], bool]] = None,
 ) -> str:
     """Search file contents (`content`) or file names (`files`); returns text for the model.
 
     `hien_thi`: the folder paths are printed relative to (paths the model can reuse with the other
-    tools)."""
+    tools). `giau`: says of a full path that its lines hold keys; such a file is left out of a
+    content search and named at the end, so nobody concludes that the word is nowhere."""
     query = str(pattern or '')
     if not query:
         return 'ERROR: thiếu pattern.'
@@ -1476,10 +1510,18 @@ def tim(
         return f"ERROR: không có thư mục hay file '{root.name}'."
     single = [root] if one_file else None
 
+    withheld: List[str] = []
+
+    def hidden(rel: str) -> bool:
+        secret = bool(giau) and giau(os.path.join(str(shown_from), rel))
+        if secret:
+            withheld.append(rel.replace('\\', '/').removeprefix('./'))
+        return secret
+
     found: Optional[List[str]] = None
     rg = shutil.which('rg') if dung_rg else None
     if rg and single is None:
-        found = _tim_rg(rg, root, query, target, file_glob, context, shown_from)
+        found = _tim_rg(rg, root, query, target, file_glob, context, shown_from, hidden)
 
     if found is None:
         found = []
@@ -1493,6 +1535,8 @@ def tim(
                 rel = str(path)
             if not _glob_matches(rel, file_glob):
                 continue
+            if target != 'files' and hidden(rel):
+                continue
             if target != 'files':
                 found.extend(_grep_file(path, rel, regex, context))
             elif _name_matches(rel, query, regex):
@@ -1502,14 +1546,18 @@ def tim(
 
     total = len(found)
     page = found[offset : offset + limit]
+    note = ''
+    if withheld:
+        names = ', '.join(withheld[:5]) + (', …' if len(withheld) > 5 else '')
+        note = f'\n[không tìm trong file chứa khoá bí mật: {names}]'
     if not page:
         if offset == 0:
-            return '(không tìm thấy gì)'
+            return '(không tìm thấy gì)' + note
         return f'(hết kết quả, chỉ có {total} dòng)'
     text = '\n'.join(row[:400] for row in page)
     if total > offset + limit:
         text += f'\n… [còn kết quả. Xem tiếp: offset={offset + limit}]'
-    return text
+    return text + note
 
 
 # ----- one complete edit: read, compute, write, report -----
@@ -1550,6 +1598,9 @@ _KIND_NOTES = {
     'escaped_breaks': '\\n gửi dạng hai ký tự đã được hiểu là xuống dòng thật',
     'line_numbers': 'đã bỏ phần số dòng "N|" chép từ naota_read_file',
 }
+
+
+_KEPT_CLOSED = 'File này chứa khoá bí mật nên không trích nội dung ra đây.'
 
 
 def _count_refusal(key: Tuple[str, str]) -> str:
@@ -1644,10 +1695,16 @@ def _edit_file(
 
 
 def sua_file(
-    p: Path, old: str, new: str, replace_all: bool = False, sid: str = '', ten_hien_thi: str = ''
+    p: Path,
+    old: str,
+    new: str,
+    replace_all: bool = False,
+    sid: str = '',
+    ten_hien_thi: str = '',
+    kin: bool = False,
 ) -> str:
     """One complete edit on disk, reported in words for the model. Starts with ERROR when nothing
-    was changed; never raises."""
+    was changed; never raises. `kin`: the file holds keys, so the report quotes none of its lines."""
     path = Path(p)
     name = ten_hien_thi or path.name
     key = (str(sid), os.path.realpath(path))
@@ -1655,13 +1712,19 @@ def sua_file(
         with _EDIT_LOCK:
             before, result = _edit_file(key, path, old, new, replace_all, name)
     except _Refused as refusal:
-        return f'ERROR: {refusal}{_count_refusal(key)}'
+        reason = str(refusal)
+        if kin:
+            # The first line says what is wrong; the lines after it quote the file.
+            reason = reason.split('\n', 1)[0].removesuffix(':') + ' ' + _KEPT_CLOSED
+        return f'ERROR: {reason}{_count_refusal(key)}'
     with _READS_LOCK:
         _REFUSALS.pop(key, None)
     if result['khong_doi']:
         return f"'{name}' đã có sẵn nội dung này (lần sửa đã áp từ trước), không ghi gì thêm."
     ghi_nhan_ghi(sid, path)
     report = [f"Đã sửa '{name}': {result['so_cho']} chỗ."]
+    if kin:
+        return f'{report[0]} {_KEPT_CLOSED}'
     note = _KIND_NOTES.get(result['chien_luoc'])
     if note:
         report.append(f'Lưu ý: đây không phải khớp nguyên văn ({note}). Xem lại diff.')

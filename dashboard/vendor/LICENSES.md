@@ -45,40 +45,16 @@ names are unchanged, so no Reserved Font Name is affected. `fonts.css` is NAOTA'
 | What | Where | Licence | Notes |
 |---|---|---|---|
 | Model provider marks | `dashboard/provider-logos.js` | LobeHub Icons (`@lobehub/icons-static-svg` 1.102.0): MIT, Copyright (c) 2023 LobeHub. OpenRouter mark: Simple Icons 16.36.0, CC0 1.0 | The licence notice is also kept at the top of that file |
-| Service logos | `dashboard/logos/` | Trademarks of their owners; see the table below | Shown only to name the service a card connects to |
+| Service logos | `dashboard/logos/` | Trademarks of their owners; see the note below | Shown only to name the service a card connects to |
 | Language flags | `docs/assets/flags/*.svg` | [flag-icons](https://github.com/lipis/flag-icons): MIT, Copyright (c) 2013 Panayiotis Lipiridis | Used unchanged in the README language bar |
 
-### Service logos, one by one
+### Service logos
 
-Each logo is the trademark of the company named, used only to say which service a card or
-channel connects to (nominative use); NAOTA claims no right in them. Every file was rebuilt on
-22/12/2026 from the source given, keeping its file name so the code that points at it is
-unchanged. Glyphs from Simple Icons (16.41.0, CC0 1.0, https://github.com/simple-icons/simple-icons)
-were drawn in the brand colour Simple Icons lists and rasterised by NAOTA; "official file" means
-the icon the company serves from its own website, cropped, resized or re-encoded only.
-
-| File | Size (px) | Source | Licence |
-|---|---|---|---|
-| `botcake.png` | 356 x 356 | Official file, botcake.io (`/static/images/bclogo.png`) | Trademark of Botcake (Pancake) |
-| `cloudflare.jpg` | 256 x 256 | Simple Icons `cloudflare`, #F38020 on white | Glyph CC0 1.0; trademark of Cloudflare, Inc. |
-| `gmail.webp` | 512 x 512 | Official file, Google (`gstatic.com/images/branding/product/2x/gmail_2020q4_512dp.png`), resized | Trademark of Google LLC |
-| `google-ads.webp` | 512 x 512 | Official file, Google (`gstatic.com/images/branding/product/2x/ads_512dp.png`), resized | Trademark of Google LLC |
-| `google-sheets.png` | 256 x 256 | Official file, Google (`gstatic.com/images/branding/product/2x/sheets_2020q4_512dp.png`), resized | Trademark of Google LLC |
-| `meta.png` | 128 x 128 | Simple Icons `meta`, #0467DF | Glyph CC0 1.0; trademark of Meta Platforms, Inc. |
-| `meta-ads.webp` | 512 x 512 | Simple Icons `facebook`, #0866FF | Glyph CC0 1.0; trademark of Meta Platforms, Inc. |
-| `muse.png` | 256 x 256 | Official file, muse.ai (`/images/favicon/app-squiggle.svg`), rasterised | Trademark of its owner |
-| `pancake-pos.png` | 128 x 128 | Official file, pos.pancake.vn (`/static/img/poslogo.png`), round mark cropped | Trademark of Pancake |
-| `slack.webp` | 256 x 256 | Official file, Slack's own site (`slack_hash_256.png` on a.slack-edge.com) | Trademark of Slack Technologies, LLC |
-| `systeme-io.png` | 256 x 256 | Official file, systeme.io (header logo SVG), round mark only, rasterised | Trademark of Systeme.io |
-| `tiktok-ads.webp` | 512 x 512 | Simple Icons `tiktok`, white on a black disc | Glyph CC0 1.0; trademark of ByteDance Ltd. |
-| `webcake.jpg` | 180 x 180 | Official file, webcake.io (`/apple-touch-icon.png`) | Trademark of Webcake (Pancake) |
-| `x.png` | 256 x 256 | Simple Icons `x`, white on a black disc (was 2048 x 2048, 311 KB) | Glyph CC0 1.0; trademark of X Corp. |
-| `zalo.png` | 180 x 180 | Official file, chat.zalo.me (`/apple-icon-180x180.png`) | Trademark of VNG Corporation |
-| `zalo-mark.png` | 128 x 128 | `zalo.png` with its white bubble turned transparent, cropped tight | Trademark of VNG Corporation |
-
-The other files in `dashboard/logos/` (Asana, Google Calendar, Higgsfield, Hostinger, Lark, n8n,
-Shopify, Substack) were not part of this rebuild; they are likewise trademarks of their owners,
-used only to name the service.
+Each logo in `dashboard/logos/` is the trademark of the company it names (Asana, Botcake, Cloudflare,
+Google, Higgsfield, Hostinger, Lark, Meta, Muse, n8n, Pancake, Shopify, Slack, Substack, Systeme.io,
+TikTok, Webcake, X, Zalo). It is used only to say which service a card or channel connects to
+(nominative use); NAOTA claims no right in any of them. The files keep the look people know each
+service by: do not redraw, recolour or replace them without the owner's word.
 
 ## Loaded from a CDN at run time (not stored in the repository)
 

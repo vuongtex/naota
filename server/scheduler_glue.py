@@ -474,6 +474,17 @@ async def resolve_incident(payload: dict = Body(None)):
     return await _deps.incident_desk().handle_resolve(payload)
 
 
+def _unread_ledgers(report: dict) -> list:
+    """The Health page draws issues only: a ledger the scan could not open is shown as one of them."""
+    at, rows = report['scanned_at'], []
+    for path in report['unreadable']:
+        name = Path(path).name
+        sample = {'source': 'store', 'ref': name, 'brain': '', 'title': name, 'at': at}
+        rows.append({'signature': f'store:{path}', 'count': 1, 'error': name, 'sources': ['store'],
+                     'first_at': at, 'last_at': at, 'examples': [sample]})
+    return rows
+
+
 @router.get('/sentinel/scan', name='sentinel_scan')
 async def scan_stores(hours: float = 24):
     """What failed lately, for the Health page. Reads disk, so it runs on a worker thread; a brain
@@ -482,9 +493,10 @@ async def scan_stores(hours: float = 24):
     def brain_paths():
         return [brain['path'] for brain in _deps.list_brains()['brains'] if brain.get('path')]
 
-    return await asyncio.to_thread(
+    report = await asyncio.to_thread(
         health_scan.scan, cfgmod.STATE_DIR, brain_paths, health_scan.app_hours(hours)
     )
+    return {**report, 'issues': _unread_ledgers(report) + report['issues']}
 
 
 # ---- prompt cache of subscription chats -----------------------------------------------------------

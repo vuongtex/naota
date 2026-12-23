@@ -4,6 +4,33 @@
 
 NAOTA release history. Newest first.
 
+## [1.177.0] - 2026-12-23
+### Added
+- **Undo now works with Claude Code, Codex, Grok and Antigravity too**, in chats with a pinned folder. A reply may take up to 5 seconds longer. If the folder is too large, NAOTA says it cannot undo.
+
+### Fixed
+- **Gmail, Slack, n8n, Shopify and other service logos look the way you know them again.**
+- **An open note no longer overwrites what Naota or another device just changed.** NAOTA asks which version to keep. If you take the new one, your text is stored in the ban-cat-rieng folder.
+- **"Every day at 7 in the morning", said in Vietnamese, runs at 7 am**, not every 7 hours. If morning or evening is missing, NAOTA asks.
+- **If you take over a chat while the bot is writing, the bot drops that reply.**
+- **A short reply from your staff is noticed, so the bot steps aside.**
+- **If switching the bot on duty fails, the old one stays on duty.**
+- **An assistant or workflow with a damaged file shows an error** instead of being overwritten.
+- **Self-learning can be stepped back several times** without touching what you are editing.
+- **Documents attached to an assistant are no longer cleaned away.**
+- **The Files page on a phone shows full file names.**
+
+### Improved
+- **The add-file button is shorter** and says what it does: attach files to the message.
+- **The Health panel says so when it cannot read the data** instead of reporting all is well.
+
+### Security
+- **The bot never sends one customer's picture to another.**
+- **The Settings page always hides saved keys.** Saving again does not lose them.
+- **Searching and editing files no longer reveals secret keys.**
+- **A shared note only gives out the pictures it shows.**
+- **A stranger's name or group name is treated only as a label by the AI.**
+
 ## [1.176.0] - 2026-12-23
 ### Fixed
 - **Reminders, your own tasks, loops and alerts no longer disappear because of one damaged file.** The damaged file is put aside and NAOTA does not write over it. For the connection list and share links, the bell tells you.

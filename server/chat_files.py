@@ -106,11 +106,12 @@ def remember_id(channel: str, message_id: str) -> None:
 
 
 def _same_text(incoming: str, sent: str) -> bool:
-    """Equal texts, or one starting with the first _MATCH_CHARS characters of the other."""
-    if incoming and sent:
-        head_in, head_sent = incoming[:_MATCH_CHARS], sent[:_MATCH_CHARS]
-        return incoming == sent or sent.startswith(head_in) or incoming.startswith(head_sent)
-    return False
+    """Equal texts, or two long ones that begin alike (a platform may alter the end). A short one
+    must be equal: staff writing "ok em gửi rồi" is not the echo of the bot's "ok"."""
+    if not (incoming and sent):
+        return False
+    long_enough = min(len(incoming), len(sent)) >= _MATCH_CHARS
+    return incoming == sent or (long_enough and incoming[:_MATCH_CHARS] == sent[:_MATCH_CHARS])
 
 
 def _matches(entry, kind: str, incoming: str, now: float) -> bool:

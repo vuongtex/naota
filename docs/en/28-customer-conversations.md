@@ -95,7 +95,7 @@ Sending a message by hand in a chat set to **AI answers** **takes that chat over
 
 Two points to keep in mind:
 
-- If a bot turn had already started when you took over, it still sends its reply. Stopping a message halfway would confuse the customer more.
+- If the bot is still writing when you take over, it drops that reply, so the customer does not get two answers. A message already on its way still arrives.
 - Taking over applies to **one chat**, not to the whole bot. Every other customer still gets the bot's replies.
 
 ## What the Info panel holds

@@ -223,14 +223,16 @@ Cách dùng `/model` cho đúng:
 
 Nhiều người dùng chung bot thì cần biết loại thông báo nào tới máy ai. Không phải loại nào cũng gửi cho tất cả:
 
-- **Kết quả mỗi vòng loop ở [Việc định kỳ](08-viec-dinh-ky.md)**: gửi ĐÚNG người yêu cầu loop, nếu ID đó có trong danh sách cho phép. Không rõ người yêu cầu (ví dụ loop tạo trên web) thì gửi **ID đầu tiên** trong danh sách.
-- **Việc Kanban chạy xong** ([Việc / Kanban](21-viec-kanban.md)): như trên, đúng người yêu cầu, không rõ thì ID đầu tiên.
-- **Nhắc hẹn tới giờ**: gửi đúng chat_id đã đặt lịch. Nhắc hẹn không gắn chat_id, hoặc chat_id đó không còn trong danh sách, thì gửi TẤT CẢ ID.
-- **Loop tự tạm dừng**: TẤT CẢ ID trong danh sách.
-- **Đèn báo engine chết** (bộ não không phản hồi): TẤT CẢ ID trong danh sách, mỗi đợt chết chỉ báo một lần.
+- **Kết quả mỗi vòng loop ở [Việc định kỳ](08-viec-dinh-ky.md)**: gửi ĐÚNG người yêu cầu loop, nếu ID đó có trong danh sách cho phép. Loop giao trong một cuộc chat trên web thì kết quả về cuộc chat đó. Không gắn với ai thì gửi **Telegram của chủ** (xem dưới danh sách này).
+- **Việc Kanban chạy xong** ([Việc / Kanban](21-viec-kanban.md)): như trên, đúng người yêu cầu, không rõ thì Telegram của chủ.
+- **Nhắc hẹn tới giờ**: gửi đúng chat_id đã đặt lịch. Nhắc hẹn không gắn chat_id thì gửi Telegram của chủ.
+- **Loop tự tạm dừng**: Telegram của chủ.
+- **Đèn báo engine chết** (bộ não không phản hồi): Telegram của chủ, mỗi đợt chết chỉ báo một lần.
 - **Báo tin Zalo lọt luật** ([Kênh Zalo](12-zalo.md)): gửi chủ theo cấu hình listener, không đặt thì ID đầu tiên.
 
-Nói ngắn: **kết quả công việc về đúng người giao việc**, còn **cảnh báo hệ thống thì báo cho cả nhà**.
+**Telegram của chủ** là ID bạn khai ở ô **Telegram của bạn (để nhận báo cáo)**, và ID đó phải có trong danh sách được dùng. Danh sách chỉ có một ID thì khỏi khai. Có nhiều ID mà chưa khai thì những báo cáo không gắn với ai chỉ nằm trên web (chuông và khung Naota Core).
+
+Nói ngắn: **kết quả công việc về đúng người giao việc**, còn **cảnh báo hệ thống thì về chủ**, không gửi cho mọi người dùng chung bot.
 
 ## Hội thoại Telegram nằm chung với lịch sử trên dashboard
 

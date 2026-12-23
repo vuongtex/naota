@@ -173,8 +173,10 @@ def kept_out(rel):
     clean = _posix_rel(rel)
     parts = clean.split('/')
     wrapped = f'/{clean}/'
+    original = git_brain.kept_copy_of(clean)
     return (
         not clean
+        or (bool(original) and kept_out(original))
         or not _SKIPPED_DIRS.isdisjoint(parts)
         or any(marker in wrapped for marker in git_brain._BACKUP_SKIP_SUBSTR)
         or git_brain._learned_private(clean)

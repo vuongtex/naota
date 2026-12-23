@@ -216,16 +216,17 @@ Reminders follow the clock. A webhook follows an **event**: a customer has just 
 
 Choose the permission level as you would for a reminder (View only, Can write files, Can do everything), then **Save**.
 
-**The secret is shown only once**, straight after you save, together with a `curl` command to test it. The other system sends it in the `Authorization: Bearer <token>` header (or the `X-Naota-Token` header, or `?token=` at the end of the link if it cannot set headers). Naota only keeps a hash, so if you lose it, press **Replace token**; the old one stops working immediately.
+**The secret is shown only once**, straight after you save, together with a `curl` command to test it. The other system sends it in the `Authorization: Bearer <token>` header or the `X-Naota-Token` header. A token at the end of the link (`?token=`) only works for webhooks made in older versions; new ones refuse it. Naota only keeps a hash, so if you lose it, press **Replace token**; the old one stops working immediately.
 
 **Where results go:** as with a reminder, to the brain's Naota Core chat, the inbox (bell) and your Telegram. A result that begins or ends with `[SILENT]` is not reported.
 
 **Safety rules:**
 
 - A wrong token, a webhook that is switched off and one that does not exist all get the same refusal, so nobody can feel their way in.
-- The event data reaches the brain as **data**, never as instructions. At most 32 KB per call.
-- Each webhook runs one job at a time, keeps at most 5 waiting, and runs at most 30 times an hour.
-- When the sender tries again after a network hiccup (sending an `Idempotency-Key` or `X-Request-Id` header), Naota accepts it without running it twice.
+- The event data reaches the brain as **data**, never as instructions. At most 256 KB per call by default; a bigger one gets code 413.
+- Naota stores the event, answers with code 202 at once, and does the work after that. Each webhook runs one job at a time and the rest queue up. When far too many pile up the sender gets code 429 and should try again later.
+- By default a webhook uses at most 30 AI runs an hour. Work beyond that waits for its turn and is not lost.
+- When the sender tries again after a network hiccup (sending an `Idempotency-Key` header; webhooks made in older versions also take `X-Request-Id`), Naota accepts it without running it twice.
 
 **The link has to be reachable from the Internet.** On a VPS with a domain it works as it is. On a home computer you need a tunnel (Cloudflare Tunnel, Tailscale Funnel) pointing to Naota.
 

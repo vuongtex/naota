@@ -32,6 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import child_env
 import winproc
 
 RULE_FILES = ('AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', '.github/CONTRIBUTING.md')
@@ -426,7 +427,9 @@ def run_checks(
 ) -> List[Dict[str, Any]]:
     """Run the checks in the worktree on one shared time budget, stopping at the first real failure."""
     budget_ends = time.monotonic() + max(10, int(timeout_s))
-    env = dict(os.environ, CI='true', GIT_TERMINAL_PROMPT='0')
+    # The checks run whatever the repository says, so they get none of the server's credentials,
+    # like every other child process (child_env). CI runs them without those keys too.
+    env = {**child_env.for_mcp(), 'CI': 'true', 'GIT_TERMINAL_PROMPT': '0'}
     outcomes: List[Dict[str, Any]] = []
     for check in checks:
         started = time.monotonic()

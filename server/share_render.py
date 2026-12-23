@@ -221,6 +221,14 @@ _EMPHASIS = (
 )
 
 
+def image_targets(text: str) -> list:
+    """Every picture or file a note points at, as written in it: `![[a.png]]`, `![](a.png)` and
+    `[video](a.mp4)`."""
+    source = text or ''
+    wiki = [found.group(1) for found in _WIKI_IMAGE.finditer(source)]
+    return wiki + [found.group(2) for found in _MD_LINK.finditer(source)]
+
+
 def _image_html(source: str, alt: str, asset_base: str) -> str:
     url = esc(_url_tai_nguyen(source, asset_base))
     return f'<img src="{url}" alt="{esc(alt)}" loading="lazy">'

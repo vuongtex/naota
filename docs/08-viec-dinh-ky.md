@@ -208,16 +208,17 @@ Nhắc hẹn chạy theo giờ. Webhook chạy theo **sự kiện**: khách vừ
 
 Chọn mức quyền giống nhắc hẹn (Chỉ xem, Được ghi file, Được làm hết), rồi bấm **Lưu lại**.
 
-**Mã bí mật chỉ hiện một lần**, ngay sau khi lưu, kèm một lệnh `curl` để thử. Bên gọi tới gửi mã trong header `Authorization: Bearer <mã>`, hoặc header `X-Naota-Token`, hoặc `?token=` ở cuối link nếu không đặt được header. Naota chỉ giữ bản băm của mã. Quên mã thì bấm **Đổi mã**, mã cũ thôi dùng được ngay.
+**Mã bí mật chỉ hiện một lần**, ngay sau khi lưu, kèm một lệnh `curl` để thử. Bên gọi tới gửi mã trong header `Authorization: Bearer <mã>`, hoặc header `X-Naota-Token`. Đặt mã ở cuối link kiểu `?token=` thì chỉ webhook tạo từ các bản cũ còn nhận, webhook mới sẽ từ chối. Naota chỉ giữ bản băm của mã. Quên mã thì bấm **Đổi mã**, mã cũ thôi dùng được ngay.
 
 **Kết quả về đâu.** Giống nhắc hẹn: vào khung Naota Core của brain, vào hòm thư (chuông), và Telegram của bạn. Kết quả mở đầu hay kết thúc bằng `[SILENT]` thì không báo.
 
 **Rào an toàn:**
 
 - Link sai mã, webhook đã tắt, hay webhook không tồn tại đều nhận cùng một câu từ chối, nên không ai dò ra được.
-- Dữ liệu sự kiện được trao cho bộ não như **dữ liệu**, không phải lệnh. Mỗi lần gọi tối đa 32 KB.
-- Mỗi webhook làm từng việc một, chờ tối đa 5 việc, nhiều nhất 30 lần mỗi giờ.
-- Bên gọi gửi lại vì mạng chập (kèm header `Idempotency-Key` hoặc `X-Request-Id`) thì Naota nhận nhưng không chạy lần hai.
+- Dữ liệu sự kiện được trao cho bộ não như **dữ liệu**, không phải lệnh. Mỗi lần gọi mặc định tối đa 256 KB, to hơn thì Naota trả mã 413.
+- Naota cất sự kiện rồi trả lời ngay bằng mã 202, sau đó mới làm. Mỗi webhook làm từng việc một, việc tới dồn thì xếp hàng. Dồn quá nhiều thì Naota trả mã 429, bên gọi gửi lại sau.
+- Mặc định mỗi webhook dùng tối đa 30 lượt AI một giờ. Hết phần thì việc đợi sang giờ sau, không mất.
+- Bên gọi gửi lại vì mạng chập (kèm header `Idempotency-Key`; webhook tạo từ các bản cũ nhận cả `X-Request-Id`) thì Naota nhận nhưng không chạy lần hai.
 
 **Link phải truy cập được từ Internet.** Naota chạy trên VPS có tên miền thì dùng luôn. Chạy trên máy ở nhà thì cần một đường hầm (Cloudflare Tunnel, Tailscale Funnel) trỏ vào Naota.
 

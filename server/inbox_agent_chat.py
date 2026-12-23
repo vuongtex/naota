@@ -52,7 +52,7 @@ from urllib.parse import quote
 
 import agent_avatar
 import agent_lessons as AL
-import agent_rules, chatbot_store, conversations, localefmt, steer_inbox  # noqa: E401
+import agent_rules, channel_context, chatbot_store, conversations, localefmt, steer_inbox  # noqa: E401
 
 # Also listed as a context block in share_render.KHOI_NGU_CANH and dashboard/app.js _KHOI_NGU_CANH.
 CONTEXT_PREFIX = '[CUSTOMER CHAT:'
@@ -373,7 +373,7 @@ def _speaker(message: dict, bot_name: str) -> str:
     sender = message.get('sender_type')
     if sender == 'customer':
         name = message.get('sender_name')
-        return 'Customer' + (f' ({_squash(name, 60)})' if name else '')
+        return 'Customer' + (f' ({channel_context.outside_name(name)})' if name else '')
     if sender == 'ai':
         return f'Bot ({bot_name})' if bot_name else 'Bot'
     if sender == 'human':
@@ -416,7 +416,7 @@ def context_block(
     paths the owner attached (already checked to be uploads); `only_files`: they came without any text."""
     chat = conv or {}
     metadata = chat.get('metadata') or {}
-    customer = str(chat.get('title') or chat.get('customer_name') or '').strip() or '?'
+    customer = channel_context.outside_name(chat.get('title') or chat.get('customer_name')) or '?'
     channel = str(chat.get('channel_label') or chat.get('channel') or '')
     public = conversations.is_comment_chat(chat)
     if public:
