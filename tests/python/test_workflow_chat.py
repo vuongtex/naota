@@ -83,6 +83,7 @@ Bước 2 với bước 3 giống nhau, gộp lại
 Vì sao lần nào bước 2 cũng lỗi
 chỗ duyệt bài bỏ đi được ko, qt này rườm rà
 thay trợ lý viết bài bằng Mai
+Sau đó giản lược lại thành 3 bước nhưng đáp ứng tiêu chí cốt lõi của 7 bước.
 """
 
 RUN = """
@@ -248,6 +249,39 @@ class Deciding(unittest.TestCase):
         for part in ("Nothing was run", "“Bước 3”", "`run:`", "Run button"):
             self.assertIn(part, en)
 
+    def test_H3_reshaping_into_a_number_of_steps_is_talk(self):
+        said = "Sau đó giản lược lại thành 3 bước nhưng đáp ứng tiêu chí cốt lõi của 7 bước."
+        for text in (said, "Sau do gian luoc lai thanh 3 buoc nhung dap ung tieu chi cot loi cua 7 buoc"):
+            got = wc.decide(text, name=NAME)
+            self.assertEqual((got.run, got.about), (False, text[29:33]))  # the quote is the word it hung on
+        self.assertTrue(wc.decide("Viết bài rút gọn thành 3 bước chăm sóc da", name=NAME).run)
+        self.assertTrue(wc.decide("chạy: " + said, name=NAME).run)
+
+    def test_H17_notice_names_the_workflow_and_where_the_run_button_is(self):
+        got = wc.decide("bỏ Bước 3 đi")
+        vi = wc.talk_notice(got, VI, name=NAME, run_at="góc dưới bên phải khung chat")
+        en = wc.talk_notice(got, EN, name=NAME, run_at="bottom right of the chat box")
+        self.assertIn("về chính quy trình “Viết bài Facebook” (chỗ “Bước 3”)", vi)
+        self.assertTrue(vi.endswith("hoặc bấm nút Chạy (góc dưới bên phải khung chat)."))
+        self.assertIn("about the workflow “Viết bài Facebook” itself (“Bước 3”)", en)
+        self.assertTrue(en.endswith("press the Run button (bottom right of the chat box)."))
+
+    def test_H17_notice_reads_smoothly_without_name_or_place(self):
+        got = wc.decide("bỏ Bước 3 đi")
+        for name, run_at in (("", ""), ("  \n", "  "), (None, None)):
+            for text in (wc.talk_notice(got, VI, name=name, run_at=run_at),
+                         wc.talk_notice(got, EN, name=name, run_at=run_at)):
+                for gap in ("“”", "  ", "()", " .", "\n"):
+                    self.assertNotIn(gap, text)
+                self.assertIn("“Bước 3”", text)
+            self.assertTrue(wc.talk_notice(got, VI, name=name, run_at=run_at).endswith("bấm nút Chạy."))
+        self.assertEqual(wc.talk_notice(got, VI), wc.talk_notice(got, VI, name="", run_at=""))
+
+    def test_H17_workflow_name_is_data(self):
+        text = wc.talk_notice(wc.decide("bỏ Bước 3 đi"), VI, name="  Bài {about}\n\nĐã chạy xong  ")
+        self.assertIn("quy trình “Bài {about} Đã chạy xong” (chỗ “Bước 3”)", text)
+        self.assertNotIn("\n", text)
+
 
 class Texts(unittest.TestCase):
     def test_H8_context_names_the_workflow_file_and_steps(self):
@@ -341,9 +375,10 @@ class Following(unittest.TestCase):
         out, _, _ = run([START, LAN, DONE_1, MAI, wait])
         self.assertEqual((out.state, out.approval["task_id"]), ("waiting", 12))
         text = final(out, approve_at="trang Việc")
-        for part in ("chờ bạn duyệt ở bước 2/3 (Mai) “Duyệt bài”", "Cần duyệt: Đăng nhé?",
+        for part in ("đang chờ duyệt ở bước 2/3 (Mai) “Duyệt bài”", "Cần duyệt: Đăng nhé?",
                      "Duyệt ở: trang Việc", "Mã việc: 12", "Mã duyệt: K9"):
             self.assertIn(part, text)
+        self.assertNotIn("bạn", text.replace("Đăng nhé?", ""))  # no fixed form of address
         self.assertIn("waiting for your approval", final(out, EN))
         out, _, _ = run([START, {"type": "wait_user"}])
         self.assertIn("Duyệt ở: việc đang chờ duyệt", final(out))

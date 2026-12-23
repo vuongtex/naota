@@ -216,7 +216,7 @@ main.execute_workflow = waiting_execute
 waiting_reply, waiting_frames = send_turn('đăng bài')
 check(
     'waiting for approval becomes a message, and the wf_event carries the code',
-    'chờ bạn duyệt' in waiting_reply
+    'đang chờ duyệt' in waiting_reply
     and 'dang' in waiting_reply
     and 'đăng?' in waiting_reply
     and any(

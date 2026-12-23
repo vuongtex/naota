@@ -154,7 +154,7 @@ _POLITE = _Phrases("""em|anh|chị|mình|tôi|tao|mày|bạn|ơi|ê|à|ừ|ok|ok
 # Words allowed between a verb and what it acts on: "bỏ giúp anh cái bước 3".
 _GAP = _Phrases("""em|anh|chị|mình|tôi|tao|giúp|giùm|hộ|cho|lại|bớt|thêm|luôn|các|những|mấy|vài|cả|một
     |hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|số|cái|toàn bộ|tất cả|từng|mỗi|mọi|kỹ|rõ|về|tên|thứ|tự|nội|dung
-    |phần|ý|nghĩa|của|ở|tại|vào|trong|trước|sau|giữa|cuối|đầu|bao nhiêu|me|us|the|a|an|my|our|all|many|up
+    |phần|ý|nghĩa|của|ở|tại|vào|trong|trước|sau|giữa|cuối|đầu|bao nhiêu|thành|me|us|the|a|an|my|our|all|many|up
     |another|new|extra|first|second|third|last|final|next|this|that|of|in|at|before|after|between|order
     |name|to|both""")
 
@@ -377,12 +377,16 @@ class Workflow:
     steps: Sequence[Step] = ()
 
 
-def talk_notice(decision: Decision, pick: Pick) -> str:
+def talk_notice(decision: Decision, pick: Pick, *, name: str = "", run_at: str = "") -> str:
+    """Say that nothing ran. `run_at` is where the Run button sits, in the owner's language."""
+    name, run_at = " ".join((name or "").split()), (run_at or "").strip()  # the name is owner data
+    flow = f" “{name}”" if name else ""
+    spot = f" ({run_at})" if run_at else ""
     return pick(
-        f"Chưa chạy gì cả, vì câu này có vẻ đang nói về chính quy trình (chỗ “{decision.about}”). "
-        "Nếu đây là đề bài, gõ lại với `chạy:` ở đầu câu, hoặc bấm nút Chạy.",
-        f"Nothing was run, because this seems to be about the workflow itself (“{decision.about}”). "
-        "If it was a brief, send it again starting with `run:`, or press the Run button.")
+        f"Chưa chạy gì cả, vì câu này có vẻ đang nói về chính quy trình{flow} (chỗ “{decision.about}”). "
+        f"Nếu đây là đề bài, gõ lại với `chạy:` ở đầu câu, hoặc bấm nút Chạy{spot}.",
+        f"Nothing was run, because this seems to be about the workflow{flow} itself (“{decision.about}”). "
+        f"If it was a brief, send it again starting with `run:`, or press the Run button{spot}.")
 
 
 def talk_context(workflow: Workflow) -> str:
@@ -572,7 +576,7 @@ def _waiting_text(out: Outcome, who: str, pick: Pick, run_no: int, approve_at: s
         place = f"{place} “{_text(node)}”".strip() if _text(node) else place
     where = pick(f" ở bước {place}", f" at step {place}") if place else ""
     lines = [
-        pick(f"Lần chạy thứ {run_no} đang chờ bạn duyệt{where}.",
+        pick(f"Lần chạy thứ {run_no} đang chờ duyệt{where}.",
              f"Run {run_no} is waiting for your approval{where}."),
         pick("Cần duyệt: ", "To approve: ") + (_text(asked.get("prompt")) or pick(
             "bước này không ghi câu hỏi nào.", "this step gave no question.")),

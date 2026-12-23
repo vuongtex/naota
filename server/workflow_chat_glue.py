@@ -1,8 +1,8 @@
 """Joins the workflow chat box (`workflow_chat`, which knows nothing of the app) to the app.
 
-It supplies the three things that module asks for: the words in the reader's language
-(`localefmt.chu`), the test for the Naota Core channel, and the place where a waiting step is
-approved. The callers (the turn dispatcher, the chat socket, the routes that ask whose chat a
+It supplies what that module asks for: the words in the reader's language (`localefmt.chu`),
+the test for the Naota Core channel, and where on the screen a waiting step is approved and
+the Run button sits. The callers (the turn dispatcher, the chat socket, the routes that ask whose chat a
 session is) come here instead of passing those around.
 """
 
@@ -53,8 +53,13 @@ def route(message: str, workflow_name: str = '', run_button: bool = False) -> De
     return workflow_chat.decide(message, name=workflow_name, button=run_button)
 
 
-def not_run_notice(decision: Decision) -> str:
-    return workflow_chat.talk_notice(decision, _pick)
+def _run_button_place() -> str:
+    return _pick('ở cột bên phải của trang Cộng sự', 'in the right column of the Assistants page')
+
+
+def not_run_notice(decision: Decision, workflow_name: str = '') -> str:
+    """Nothing ran: names the open workflow and says where the Run button is."""
+    return workflow_chat.talk_notice(decision, _pick, name=workflow_name, run_at=_run_button_place())
 
 
 def talk_block(workflow: Workflow) -> str:

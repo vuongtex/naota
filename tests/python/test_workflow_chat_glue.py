@@ -125,6 +125,18 @@ class RunOrAnswer(unittest.TestCase):
     def test_the_open_workflows_own_name_points_at_it(self):
         self.assertFalse(glue.route('sửa quy trình viết bài Facebook', 'Viết bài Facebook').run)
 
+    def test_notice_names_the_open_workflow_and_where_the_run_button_is(self):
+        decision = glue.route('sửa quy trình đi', 'Viết bài Facebook')
+        vi = in_language('vi', glue.not_run_notice, decision, 'Viết bài Facebook')
+        en = in_language('en', glue.not_run_notice, decision, 'Viết bài Facebook')
+        self.assertIn('quy trình “Viết bài Facebook”', vi)  # release 1.176.0 named it, in quotes
+        self.assertIn('nút Chạy (ở cột bên phải của trang Cộng sự)', vi)  # and said: in the right column
+        self.assertIn('workflow “Viết bài Facebook”', en)
+        self.assertIn('Run button (in the right column of the Assistants page)', en)
+        bare = in_language('vi', glue.not_run_notice, decision)
+        self.assertNotIn('“”', bare)
+        self.assertIn('nút Chạy (ở cột bên phải', bare)
+
     def test_notice_says_nothing_ran_and_how_to_force_it_in_both_languages(self):
         decision = glue.route('sửa quy trình đi')
         vi = in_language('vi', glue.not_run_notice, decision)
@@ -283,7 +295,7 @@ class Callers(unittest.TestCase):
         self.assertTrue('bool(payload.get("wf_run"))' in self.source)
 
     def test_answer_turn_says_at_once_that_nothing_ran_and_carries_the_block(self):
-        self.assertTrue('workflow_chat_glue.not_run_notice(wf_decision)' in self.source)
+        self.assertTrue('workflow_chat_glue.not_run_notice(wf_decision, wf_name)' in self.source)
         self.assertTrue("wf_block + '\\n\\n' + wf_decision.task" in self.source)
 
     def test_run_turn_gets_the_brief_without_the_prefix(self):

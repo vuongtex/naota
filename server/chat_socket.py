@@ -1415,7 +1415,7 @@ async def _chat_socket(ws):
                         # Say AT ONCE that no run starts: the right column still shows the last
                         # run, and silence would leave the owner waiting for one that never comes.
                         await send_raw({'type': 'system', 'session_id': conv_sid,
-                                        'content': workflow_chat_glue.not_run_notice(wf_decision)})
+                                        'content': workflow_chat_glue.not_run_notice(wf_decision, wf_name)})
                         task = asyncio.create_task(run_turn(
                             conv_sid, wf_block + '\n\n' + wf_decision.task, brain, turn_tag,
                             runtime_trace, has_attachments, goc_chat=origin_chat,
