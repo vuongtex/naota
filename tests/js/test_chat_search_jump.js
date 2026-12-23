@@ -97,66 +97,13 @@ function checkStoredTimes() {
 
   check(
     'NaotaSessions exposes older() and hold() for the jump',
-    /older: fetchOlderPage,\s*hold: \(\) => \{\s*pinStopAt = openCounter;\s*scrollCtl\.setStuck\(false\);\s*\}/.test(
+    /older: fetchOlderPage,\s*hold: \(\) => chatFollow\.release\(\),/.test(
       APP,
     ),
   );
   check(
     'a tapped quote loads older pages through the same function',
     /loadOlder: fetchOlderPage,/.test(APP),
-  );
-}
-
-// Run pinBottom from app.js against a queue of fake animation frames.
-function makePinHarness(openTicket) {
-  const queuedFrames = [];
-  let scrollCount = 0;
-  const shared = { seq: openTicket };
-  const pinStopDecl = (APP.match(/let pinStopAt = [^;]+;/) || ['let pinStopAt = 0;'])[0];
-  const body =
-    `let openCounter = env.seq; ${pinStopDecl} env.stop = (t) => { pinStopAt = t; };\n` +
-    `${functionText(APP, 'pinBottom')}\nreturn pinBottom;`;
-  const fakeChatArea = { addEventListener() {}, removeEventListener() {} };
-  const pinBottom = new Function('env', 'chatArea', 'stickToBottom', 'requestAnimationFrame', body)(
-    shared,
-    fakeChatArea,
-    () => {
-      scrollCount += 1;
-    },
-    (frame) => queuedFrames.push(frame),
-  );
-  return {
-    shared,
-    pinBottom,
-    queuedFrames,
-    scrollCount: () => scrollCount,
-    runFrame() {
-      const frame = queuedFrames.shift();
-      if (frame) frame();
-    },
-  };
-}
-
-function checkBottomPin() {
-  const pin = makePinHarness(3);
-  pin.pinBottom(3, 60000);
-  pin.runFrame();
-  check(
-    'an open still pins the view to the bottom',
-    pin.scrollCount() === 1 && pin.queuedFrames.length === 1,
-  );
-  pin.shared.stop(3);
-  pin.runFrame();
-  check(
-    "a jump to a search hit stops that open's pin: no later frame pulls the view down",
-    pin.scrollCount() === 1 && pin.queuedFrames.length === 0,
-  );
-  const startupPin = makePinHarness(0);
-  startupPin.pinBottom(0, 60000);
-  startupPin.runFrame();
-  check(
-    'the pin of the chat restored at start-up (ticket 0) is not stopped by default',
-    startupPin.scrollCount() === 1 && startupPin.queuedFrames.length === 1,
   );
 }
 
@@ -345,7 +292,6 @@ async function checkJumpWithQuote() {
 
 checkHistoryList();
 checkStoredTimes();
-checkBottomPin();
 checkPureHelpers();
 
 (async () => {

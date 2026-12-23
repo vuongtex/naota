@@ -5,7 +5,7 @@
 //
 //     node tests/js/test_quay_lai_phien_dang_chay.js
 //
-// `repaintSession` is lifted out of dashboard/app.js and run against a stub chat area.
+// `repaintSession` and `rebuildChatView` are lifted out of dashboard/app.js and run against a stub chat area.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,7 +21,8 @@ function check(label, passed, detail) {
 const redrawMatch = /function repaintSession\(sessId, session, token, isUpdate\) \{[\s\S]*?\n\}\n/.exec(
   appJs,
 );
-check('found repaintSession in app.js', !!redrawMatch);
+const rebuildMatch = /function rebuildChatView\(sessId, session\) \{[\s\S]*?\n\}\n/.exec(appJs);
+check('found repaintSession in app.js', !!redrawMatch && !!rebuildMatch);
 
 // A bubble stub: writes to its inner node land on `html` so the test can read them back.
 function fakeBubble() {
@@ -72,7 +73,7 @@ function buildGlobals(turnState, shown) {
     applyActions: noop,
     saveSession: noop,
     stickToBottom: noop,
-    pinBottom: noop,
+    chatFollow: { edit: (change) => change(), isFollowing: () => true },
     syncBusyUi: noop,
     announceSessions: noop,
     // Messages still awaiting a server ack; there are none here (see test_chat_ack_resend.py).
@@ -85,7 +86,7 @@ function redraw(turnState) {
   const shown = [];
   const globals = buildGlobals(turnState, shown);
   const paramNames = Object.keys(globals);
-  const factory = new Function(...paramNames, redrawMatch[0] + '\nreturn repaintSession;');
+  const factory = new Function(...paramNames, redrawMatch[0] + rebuildMatch[0] + '\nreturn repaintSession;');
   const veLaiPhien = factory(...paramNames.map((name) => globals[name]));
   veLaiPhien('s1', { messages: [], brain: 'brain' }, 1, false);
   return shown;

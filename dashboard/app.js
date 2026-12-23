@@ -3672,11 +3672,12 @@ function reloadSession() {
 	if (activeSid && str.brain) prevBrainPath = str.brain;
 	// Rebuild the conversation bubbles.
 	const rebuiltReplies = []; // replies just rebuilt, so refresh() fixes reactions/ids
-	buildingBatch = true; // scroll once at the end, not per bubble (see scrollCtl)
+	buildingBatch = true;
 	// Each stored message is drawn separately (drawSafely), so one failure no longer
 	// halts the whole restore.
 	try {
-		chatLog.forEach((run, idx) =>
+		// chatFollow.edit: nothing scrolls while the chat is built, only once at the end.
+		chatFollow.edit(() => chatLog.forEach((run, idx) =>
 			drawSafely(
 				() => {
 					// t.ts is missing on messages saved before this version -> pass 0 to hide the
@@ -3735,7 +3736,7 @@ function reloadSession() {
 				},
 				run.brain || str.brain,
 			),
-		);
+		));
 	} finally {
 		buildingBatch = false;
 	}
@@ -3745,10 +3746,7 @@ function reloadSession() {
 		if (window.NaotaChatReactions && activeSid)
 			window.NaotaChatReactions.refresh(activeSid, rebuiltReplies);
 	} catch (err) {}
-	if (chatLog.length) {
-		stickToBottom(true);
-		pinBottom(openCounter);
-	}
+	if (chatLog.length) stickToBottom(true);
 	// The older-message cursor survives F5 -> scrolling up still loads more without
 	// reopening the conversation from the list.
 	oldestMsgEl = str.tinCu && activeSid ? { ...str.tinCu, sid: activeSid, dangTai: false } : null;
@@ -3931,40 +3929,6 @@ function addTimestamp(elm, msg) {
 	if (elm && msg.ts) elm.dataset.ts = String(msg.ts);
 }
 
-// Keeps the view stuck to the BOTTOM briefly after a chat opens: the list grows
-// over a few frames (marks rail, old images loading), and a single scrollTop
-// once left a 120-message chat 174px above its last answer. Releases as soon as
-// the owner scrolls, or when a search hit opened the chat at its message
-// (pinStopAt).
-let pinStopAt = -1;
-function pinBottom(token, holdMs) {
-	const deadline = Date.now() + (holdMs || 700);
-	let quit = false;
-	const releaseHold = () => {
-		quit = true;
-	};
-	chatArea.addEventListener('wheel', releaseHold, { passive: true });
-	chatArea.addEventListener('touchmove', releaseHold, { passive: true });
-	const run = () => {
-		chatArea.removeEventListener('wheel', releaseHold);
-		chatArea.removeEventListener('touchmove', releaseHold);
-	};
-	const beat = () => {
-		if (token === pinStopAt) {
-			run();
-			return;
-		}
-		if (quit || token !== openCounter) {
-			run();
-			return;
-		}
-		stickToBottom(true);
-		if (Date.now() < deadline) requestAnimationFrame(beat);
-		else run();
-	};
-	requestAnimationFrame(beat);
-}
-
 // The FIRST bubble in the view. Reverse insertion must anchor to it, not to
 // firstChild: the top of the view holds pre-placed fixtures (#troMarks) that
 // would count as first, and inserting ahead pushes them out of place. With no
@@ -4032,33 +3996,31 @@ async function loadEarlierMsgs() {
 			removeOlderPrompt();
 			return;
 		}
-		// Preserve scroll position: measure distance from the view's BOTTOM before
-		// inserting and restore it after, since content added above grows scrollHeight
-		// by exactly that amount. Measuring by scrollTop would be wrong.
-		const distFromBottom = chatArea.scrollHeight - chatArea.scrollTop;
 		insertingOlder = true;
 		olderAnchor = olderPrompt ? olderPrompt.nextSibling : chatTop();
 		const added = [];
-		outsideAlpine(() =>
-			list.forEach((msg) => {
-				const run = drawSafely(() => drawStoredMsg(msg, snap.brain, snap.sid), msg, snap.brain);
-				if (run) added.push(run);
-			}),
-		);
-		olderAnchor = null;
-		insertingOlder = false;
-		chatLog = added.concat(chatLog);
-		snap.ts = list[0].ts;
-		snap.id = list[0].id;
-		snap.con = !!obj.has_more;
-		// Rebuild the trigger (or remove it when nothing is left) BEFORE restoring
-		// scroll, so the height is final when measured; removing it afterwards shifts
-		// the view up by its height. Rebuild instead of reusing: IntersectionObserver
-		// does NOT fire again while a node stays continuously visible, so a chunk
-		// shorter than the view would get stuck and further scrolling would load
-		// nothing. A fresh observe() always yields an initial callback.
-		showOlderPrompt();
-		chatArea.scrollTop = chatArea.scrollHeight - distFromBottom;
+		// chatFollow.edit keeps the message being read where it is on screen, so everything
+		// that changes the height above it happens inside.
+		chatFollow.edit(() => {
+			outsideAlpine(() =>
+				list.forEach((msg) => {
+					const run = drawSafely(() => drawStoredMsg(msg, snap.brain, snap.sid), msg, snap.brain);
+					if (run) added.push(run);
+				}),
+			);
+			olderAnchor = null;
+			insertingOlder = false;
+			chatLog = added.concat(chatLog);
+			snap.ts = list[0].ts;
+			snap.id = list[0].id;
+			snap.con = !!obj.has_more;
+			// Rebuild the trigger (or remove it when nothing is left) instead of reusing it:
+			// IntersectionObserver does NOT fire again while a node stays continuously
+			// visible, so a chunk shorter than the view would get stuck and further
+			// scrolling would load nothing. A fresh observe() always yields an initial
+			// callback.
+			showOlderPrompt();
+		});
 		saveSession();
 	} catch (err) {
 		if (olderBtn) {
@@ -4357,83 +4319,13 @@ function repaintSession(sessId, session, token, isUpdate) {
 		try {
 			if (!isUpdate) hideSuggest();
 		} catch (err) {} // tests extract this function on its own
-		chatLog = [];
-		clearActivity();
-		removeOlderPrompt();
-		chatArea.innerHTML = '';
-		const list = session.messages || [];
-		buildingBatch = true;
-		try {
-			outsideAlpine(() =>
-				list.forEach((msg) => {
-					const run = drawSafely(
-						() => drawStoredMsg(msg, session.brain, sessId),
-						msg,
-						session.brain,
-					);
-					if (run) chatLog.push(run);
-				}),
-			);
-		} finally {
-			buildingBatch = false;
-		}
-		paintUnacked(sessId, list);
-		oldestMsgEl = list.length
-			? {
-					sid: sessId,
-					brain: session.brain,
-					ts: list[0].ts,
-					id: list[0].id,
-					con: !!session.has_more,
-					dangTai: false,
-				}
-			: null;
-		showOlderPrompt();
-		// a chat from another brain (via the bell, history or a link) labels its owner.
-		if (session.brain_ui && session.brain_ui !== graphSource.value)
-			drawBrainLabel(session.brain_name || '', session.brain_ui);
-		activeSid = sessId; // next send resumes this exact session on server
-		try {
-			if (window.NaotaInbox) window.NaotaInbox.docPhien(sessId);
-		} catch (err) {}
-		// This session is generating in the BACKGROUND: attach the LIVE bubble (with
-		// what has streamed so far) so the user keeps watching it.
-		const run = turns[sessId];
-		if (run && run.running) {
-			// returning to a chat whose turn has produced no text yet (thinking, running
-			// tools) used to show an empty answer bubble above the activity chip. Paint the
-			// steps so far, add a bubble only once text exists (the "stream" frame creates
-			// it with the first words), then the chip. Mirrors repaintRunningTurn.
-			if (run.buocEl) appendToChat(run.buocEl);
-			run.bubble = null;
-			if (run.text) {
-				run.bubble = makeStreamBubble();
-				run.bubble.dataset.md = run.text;
-				run.bubble.querySelector('.bubble').innerHTML = markdownToHtml(
-					run.text,
-					undefined,
-					run.bubble.dataset.anhV,
-				);
-			}
-			showActivity(
-				run.text
-					? Icons.msg('pen-line', window.t('app.act_writing'))
-					: window.t('app.act_thinking'),
-			);
-			applyActions(turnTaker.turnStart());
-		} else {
-			applyActions(turnTaker.turnDone()); // idle session: don't stay stuck on "thinking"
-		}
-		// A question of this chat is kept until the plan opens again: its card goes under
-		// the last NAOTA bubble.
-		try {
-			const card = resumeCard();
-			if (card) card.opened(sessId, { busy: !!(run && run.running) });
-		} catch (err) {}
+		// The fresh copy may land when the owner has already scrolled up (or a search hit
+		// opened the chat at its message): then the view stays on what is being read.
+		const isReading = isUpdate && !chatFollow.isFollowing();
+		chatFollow.edit(() => rebuildChatView(sessId, session));
 		saveSession();
 		openedSnapshot = { id: sessId, len: chatLog.length };
-		stickToBottom(true);
-		pinBottom(token);
+		if (!isReading) stickToBottom(true);
 		syncBusyUi();
 		if (isUpdate) return;
 		announceSessions('open');
@@ -4450,6 +4342,82 @@ function repaintSession(sessId, session, token, isUpdate) {
 			reportClientError('chat.open', err);
 		} catch (err2) {}
 	}
+}
+// The drawing half of repaintSession.
+function rebuildChatView(sessId, session) {
+	chatLog = [];
+	clearActivity();
+	removeOlderPrompt();
+	chatArea.innerHTML = '';
+	const list = session.messages || [];
+	buildingBatch = true;
+	try {
+		outsideAlpine(() =>
+			list.forEach((msg) => {
+				const run = drawSafely(
+					() => drawStoredMsg(msg, session.brain, sessId),
+					msg,
+					session.brain,
+				);
+				if (run) chatLog.push(run);
+			}),
+		);
+	} finally {
+		buildingBatch = false;
+	}
+	paintUnacked(sessId, list);
+	oldestMsgEl = list.length
+		? {
+				sid: sessId,
+				brain: session.brain,
+				ts: list[0].ts,
+				id: list[0].id,
+				con: !!session.has_more,
+				dangTai: false,
+			}
+		: null;
+	showOlderPrompt();
+	// a chat from another brain (via the bell, history or a link) labels its owner.
+	if (session.brain_ui && session.brain_ui !== graphSource.value)
+		drawBrainLabel(session.brain_name || '', session.brain_ui);
+	activeSid = sessId; // next send resumes this exact session on server
+	try {
+		if (window.NaotaInbox) window.NaotaInbox.docPhien(sessId);
+	} catch (err) {}
+	// This session is generating in the BACKGROUND: attach the LIVE bubble (with
+	// what has streamed so far) so the user keeps watching it.
+	const run = turns[sessId];
+	if (run && run.running) {
+		// returning to a chat whose turn has produced no text yet (thinking, running
+		// tools) used to show an empty answer bubble above the activity chip. Paint the
+		// steps so far, add a bubble only once text exists (the "stream" frame creates
+		// it with the first words), then the chip. Mirrors repaintRunningTurn.
+		if (run.buocEl) appendToChat(run.buocEl);
+		run.bubble = null;
+		if (run.text) {
+			run.bubble = makeStreamBubble();
+			run.bubble.dataset.md = run.text;
+			run.bubble.querySelector('.bubble').innerHTML = markdownToHtml(
+				run.text,
+				undefined,
+				run.bubble.dataset.anhV,
+			);
+		}
+		showActivity(
+			run.text
+				? Icons.msg('pen-line', window.t('app.act_writing'))
+				: window.t('app.act_thinking'),
+		);
+		applyActions(turnTaker.turnStart());
+	} else {
+		applyActions(turnTaker.turnDone()); // idle session: don't stay stuck on "thinking"
+	}
+	// A question of this chat is kept until the plan opens again: its card goes under
+	// the last NAOTA bubble.
+	try {
+		const card = resumeCard();
+		if (card) card.opened(sessId, { busy: !!(run && run.running) });
+	} catch (err) {}
 }
 // Reset the chat pane to a blank "new conversation" state; used by the + New
 // conversation button and on a BRAIN SWITCH (input is not focused, so a brain
@@ -4507,8 +4475,9 @@ function startNewChat() {
 		chatInput.focus();
 	} catch (err) {}
 }
-// older and hold are for chat-search-jump.js; hold() suspends pinning to the
-// bottom on open and following the end.
+// older is for chat-search-jump.js. hold() is called right before the page
+// scrolls the owner to some message (a search hit, an outline mark, a pin), so
+// the chat stops following its end.
 window.NaotaSessions = {
 	open: loadSession,
 	new: startNewChat,
@@ -4520,10 +4489,7 @@ window.NaotaSessions = {
 	prefetch: warmSession,
 	prefetchMany: prefetchMany,
 	older: fetchOlderPage,
-	hold: () => {
-		pinStopAt = openCounter;
-		scrollCtl.setStuck(false);
-	},
+	hold: () => chatFollow.release(),
 };
 // Tell other UI (the History sidebar in the chat workspace) that the session or
 // list changed. Speed: `reason` "open" means only the visible chat changed (a
@@ -5196,16 +5162,18 @@ try {
 	refreshStopBtn();
 } catch (err) {} // first paint: empty input shows voice chat, not send
 
-// == Smart scrolling == Auto-scroll only when the user is at the bottom; if they
-// are reading higher up, do NOT yank them down, show a "↓ Tin mới" button
-// (sticky in the chat) to jump instead. The button is inserted lazily on the
-// first message so .transcript:empty::after keeps working. The logic (follow
-// only at the end, the jump button and its "New messages" look, pausing the
-// follow while the mouse is over a message) is in chat-scroll.js, shared with
-// the Team chat.
-const newMsgButton = document.createElement('button');
-newMsgButton.id = 'moiTinNut';
-newMsgButton.type = 'button';
+// == Smart scrolling == chat-follow.js (shared with the Team chat) keeps the
+// newest message in view while the owner is at the end, never moves someone
+// reading higher up, and owns the "back to the end" button. The button is
+// inserted lazily with the first message so .transcript:empty::after keeps
+// working. Nothing else here may set the chat's scroll position.
+const chatFollow = window.followChat(chatArea, {
+	message: '.msg',
+	tools: '.tin-lam, .camxuc-tro',
+	key: 'data-mid',
+	id: 'moiTinNut',
+});
+const newMsgButton = chatFollow.button;
 
 // olderAnchor: when PREPENDING older messages (scrolling up to load more), every
 // bubble built must go BEFORE the oldest one shown, not at the end. Setting an
@@ -5224,12 +5192,7 @@ function appendToChat(elm) {
 	if (newMsgButton.parentNode !== chatArea) chatArea.appendChild(newMsgButton);
 	chatArea.insertBefore(elm, olderAnchor || newMsgButton);
 }
-// Within 90px of the end counts as "at the bottom": keep following and hide the
-// button. While older messages are prepended (insertingOlder) chat-scroll.js
-// ignores scroll requests via suspended(), so the reader keeps their place.
-// While a whole chat is built at once (buildingBatch, on open or F5) the builder
-// scrolls once at the end instead of once per bubble, which used to force a
-// relayout per message. The flag below is Alpine's documented opt-out:
+// The flag below is Alpine's documented opt-out:
 // hand-built bubbles have no x- directives, so Alpine skips walking them on
 // every insert (about 80 ms per 30-message open on a slowed CPU).
 chatArea._x_ignoreMutationObserver = true;
@@ -5244,15 +5207,11 @@ function outsideAlpine(callback) {
 		? alpineLib.mutateDom(callback)
 		: callback();
 }
-const scrollCtl = window.NaotaChatScroll.attach(chatArea, {
-	button: newMsgButton,
-	msg: '.msg',
-	hold: '.tin-lam:hover, .camxuc-tro:hover',
-	near: 90,
-	suspended: () => insertingOlder || buildingBatch,
-});
+// forced: the owner's own message or a chat just opened, go to the end. Otherwise
+// there is something new to read: the button says so to whoever is reading above.
 function stickToBottom(forced) {
-	scrollCtl.toBottom(forced);
+	if (forced) chatFollow.toBottom();
+	else chatFollow.grew();
 }
 
 // Streamed text arrives a few characters at a time. Previously EACH chunk
@@ -5622,7 +5581,7 @@ function scrollToQuoted(quoteEl) {
 		candidates: () => quoteJump.before(chatArea.querySelectorAll('.msg'), msgNode),
 		skip: '.na-uquote',
 		scroller: chatArea,
-		beforeScroll: () => scrollCtl.setStuck(false),
+		beforeScroll: () => chatFollow.release(),
 		loadOlder: fetchOlderPage,
 		flashClass: 'quote-flash',
 	});

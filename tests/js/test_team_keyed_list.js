@@ -247,7 +247,7 @@ check(
   /var syncFn = function \(\) \{\s*return listSync\(boxEl, made\.items, previous, nodesFromHtml\);\s*\};/.test(
     teamsSource,
   ) &&
-    /state\.listCache = \{\s*team: state\.team\.team_id,\s*box: boxEl,\s*items: [^\n]*mutateDom\(syncFn\) : syncFn\(\),\s*\};/.test(
+    /state\.listCache = \{\s*team: state\.team\.team_id,\s*box: boxEl,\s*items:[^;]*mutateDom\(syncFn\) : syncFn\(\),\s*\};/.test(
       teamsSource,
     ) &&
     /state\.listCache = null;/.test(teamsSource) &&

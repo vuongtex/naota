@@ -5506,9 +5506,11 @@
 			state.msgs = resp.j.messages || [];
 			state.hasMore = !!resp.j.has_more;
 			state.jumped = Number(msgId);
+			state.shownView = '';
 			renderHeader();
 			renderMessages(false);
 			var match = state.el.querySelector('[data-mid="' + Number(msgId) + '"]');
+			if (state.scroll) state.scroll.release();
 			if (match && match.scrollIntoView) match.scrollIntoView({ block: 'center' });
 		});
 	}
@@ -5848,7 +5850,7 @@
 		var node =
 			ident != null && boxEl ? boxEl.querySelector('.doi-tin[data-mid="' + ident + '"]') : null;
 		if (!node) return refreshAtJump(true);
-		if (state.scroll) state.scroll.setStuck(false);
+		if (state.scroll) state.scroll.release();
 		if (node.scrollIntoView) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		node.classList.add('tm-msg-flash');
 		setTimeout(function () {
@@ -5858,6 +5860,17 @@
 		refreshAtJump(false);
 	}
 
+	// chat-follow.js keeps the newest message in view, never moves an owner reading higher up, and owns the
+	// "back to the end" button. Nothing else here may set this list's scroll position.
+	function startFollowing(boxEl) {
+		if (typeof window === 'undefined' || !window.followChat) return;
+		state.scroll = window.followChat(boxEl, {
+			message: '.doi-tin',
+			tools: '.doi-hacts, .tm-rx',
+			key: 'data-mid',
+			className: 'nt-new-msg tm-new-msg',
+		});
+	}
 	function renderMessages(stickToBottom) {
 		var boxEl = state.el.querySelector('.tm-msgs');
 		if (!boxEl) return;
@@ -5891,11 +5904,17 @@
 		var syncFn = function () {
 			return listSync(boxEl, made.items, previous, nodesFromHtml);
 		};
-		state.listCache = {
-			team: state.team.team_id,
-			box: boxEl,
-			items: alpine && typeof alpine.mutateDom === 'function' ? alpine.mutateDom(syncFn) : syncFn(),
+		var redraw = function () {
+			state.listCache = {
+				team: state.team.team_id,
+				box: boxEl,
+				items:
+					alpine && typeof alpine.mutateDom === 'function' ? alpine.mutateDom(syncFn) : syncFn(),
+			};
 		};
+		// edit() keeps the message being read where it is on screen, older messages added above included.
+		if (state.scroll) state.scroll.edit(redraw);
+		else redraw();
 		// The newest assistant message keeps its Like visible; older ones show it on hover.
 		var lastAgentName = null;
 		for (var lineIdx = made.list.length - 1; lineIdx >= 0; lineIdx--)
@@ -5911,11 +5930,9 @@
 				? boxEl.querySelector('.doi-tin[data-mid="' + lastAgentName + '"] .tm-rx')
 				: null;
 		if (lastPattern) lastPattern.classList.add('is-last');
-		// chat-scroll.js's jump-to-latest button must stay the last child so it sticks to the bottom.
-		if (state.scroll) {
-			if (boxEl.lastChild !== state.scroll.button) boxEl.appendChild(state.scroll.button);
-			state.scroll.update();
-		}
+		// The "back to the end" button must stay the last child so it sticks to the bottom.
+		if (state.scroll && boxEl.lastChild !== state.scroll.button)
+			boxEl.appendChild(state.scroll.button);
 		// The "@" button stays the first child, sticky at the top right, because what it leads to is above.
 		if (state.atBtn) {
 			if (boxEl.firstChild !== state.atBtn) boxEl.insertBefore(state.atBtn, boxEl.firstChild);
@@ -5926,12 +5943,8 @@
 		// would stop auto-scrolling.
 		if (state.picker !== null && !boxEl.querySelector('[data-panel="' + state.picker + '"]'))
 			state.picker = null;
-		// Stick to the latest message: `stickToBottom` (team opened, own message sent) jumps there; otherwise
-		// follow only when already at the end, and hold while the pointer is on message buttons.
-		if (state.picker === null) {
-			if (stickToBottom) scrollToLatest(true);
-			else if (!state.scroll || state.scroll.stuck()) scrollToLatest(false);
-		}
+		// `stickToBottom`: team opened, own message sent.
+		if (stickToBottom && state.scroll) state.scroll.toBottom();
 		// Keep what was typed in an approval reply box across redraws.
 		if (APPROVAL_DRAFT.id) restoreApprovalDraft(false);
 		if (state.focusPicker) {
@@ -5949,15 +5962,6 @@
 			state.focusBack = null;
 			if (goBack) goBack.focus();
 		}
-	}
-
-	// Scroll to the latest message via chat-scroll.js (plain jump if absent). Unforced: only when at the end;
-	// otherwise the button turns into "New messages".
-	function scrollToLatest(forced) {
-		var boxEl = state.el && state.el.querySelector('.tm-msgs');
-		if (!boxEl) return;
-		if (state.scroll) state.scroll.toBottom(forced);
-		else boxEl.scrollTop = boxEl.scrollHeight;
 	}
 
 	function renderJobs() {
@@ -6370,8 +6374,6 @@
 		state.pending = null;
 		renderMessages(false);
 		renderComposer();
-		// The reply bar makes the composer taller; keep the latest message visible if it was.
-		if (!state.scroll || state.scroll.stuck()) scrollToLatest(false);
 		var field = state.el.querySelector('.doi-o');
 		if (field) {
 			try {
@@ -6423,7 +6425,7 @@
 				return state.el.querySelector('.tm-msgs');
 			},
 			beforeScroll: function () {
-				if (state.scroll) state.scroll.setStuck(false);
+				if (state.scroll) state.scroll.release();
 			},
 			loadOlder: function () {
 				return fetchOlder();
@@ -6653,9 +6655,7 @@
 					return;
 				}
 				var msgList = state.el && state.el.querySelector('.tm-msgs');
-				var isAtEnd = !state.scroll || state.scroll.stuck();
 				runReveal(msgList);
-				if (isAtEnd) scrollToLatest(false);
 			}, REVEAL_INTERVAL_MS);
 		}
 	}
@@ -6670,14 +6670,10 @@
 		rvVal.shown = 0;
 		var msgList = state.el && state.el.querySelector('.tm-msgs');
 		if (!msgList) return;
-		// Follow the reveal downward only when the owner is at the latest message; reading higher up keeps the view
-		// still.
-		var isAtEnd = !state.scroll || state.scroll.stuck();
 		var widthVal =
 			rvVal.active !== null ? msgList.querySelector('[data-mid="' + rvVal.active + '"]') : null;
 		if (widthVal) widthVal.classList.remove('tm-rv-wait');
 		if (rvVal.active !== null) runReveal(msgList);
-		if (isAtEnd) scrollToLatest(false);
 	}
 	function haltReveal() {
 		if (state && state.rv && state.rv.timer) clearTimeout(state.rv.timer);
@@ -7276,12 +7272,12 @@
 			state.msgs = olderList ? received.concat(state.msgs) : received;
 			state.msgsFor = teamAtStart;
 			state.hasMore = !state.filterTask && !!resp.j.has_more;
-			// Prepending older messages keeps the reader on the same message.
-			if (olderList && state.scroll)
-				state.scroll.keep(function () {
-					renderMessages(false);
-				});
-			else renderMessages(!olderList);
+			// Another team, another job filter or the way back from an old message opens at the end. Reloading what
+			// is already on screen (after time away, a reconnect, a decision) leaves the reader in place.
+			var viewKey = teamAtStart + '|' + taskTarget;
+			var isOtherView = !olderList && state.shownView !== viewKey;
+			if (!olderList) state.shownView = viewKey;
+			renderMessages(isOtherView);
 		});
 	}
 
@@ -7503,6 +7499,7 @@
 		takeTeamDraft(ident);
 		showNote('');
 		applyTeam(ident);
+		state.shownView = ident + '|' + state.filterTask;
 		// Start the requests before drawing: rendering the page takes noticeable time on slow devices, and the
 		// round trip now overlaps it.
 		var loadCount = Promise.all([fetchTeam(), fetchQueue(), fetchMessages(false)]);
@@ -7511,8 +7508,9 @@
 			if (state.activeId !== ident) return;
 			if (state.tabAuto && state.side) state.tab = defaultTab(state.queue);
 			state.tabAuto = false;
-			// The cached view is already on screen; this redraw reuses unchanged message nodes.
-			renderAll(true);
+			// The cached view is already on screen; this redraw reuses unchanged message nodes, and leaves an owner
+			// who has scrolled up in the meantime where they are.
+			renderAll(false);
 			rememberTeam();
 			fetchFolder();
 			fetchSkills();
@@ -11249,6 +11247,7 @@
 		if (data.jump) {
 			var hereEl = state.el.querySelector('.tm-msgs [data-mid="' + Number(data.jump) + '"]');
 			if (hereEl && hereEl.scrollIntoView) {
+				if (state.scroll) state.scroll.release();
 				hereEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
 				hereEl.classList.add('tm-msg-flash');
 				setTimeout(function () {
@@ -12369,7 +12368,7 @@
 			}
 			if (idx >= 0 || !state.filterTask) renderMessages(false);
 			// New message while reading higher up: the jump button becomes "New messages".
-			if (idx < 0 && state.scroll && !state.scroll.stuck()) scrollToLatest(false);
+			if (idx < 0 && state.scroll) state.scroll.grew();
 			if (idx < 0 && nameStr.author_kind === 'agent') queueNextSuggestion(nameStr.id);
 		}
 		// team_read only touches the unread badge; it used to trigger the heaviest reloads after every switch.
@@ -12554,24 +12553,15 @@
 	}
 
 	function render(node) {
-		if (state && state.scroll) state.scroll.detach();
+		if (state && state.scroll) state.scroll.destroy();
 		if (state && state.barRO) state.barRO.disconnect();
 		keepTeamDraft();
 		state = freshNow(node);
 		shellEl();
 		watchTagBar();
-		var COLUMN_STATE = typeof window !== 'undefined' && window.NaotaChatScroll;
 		var msgsEl = node.querySelector('.tm-msgs');
-		state.scroll =
-			COLUMN_STATE && msgsEl
-				? COLUMN_STATE.attach(msgsEl, {
-						buttonClass: 'nt-new-msg tm-new-msg',
-						msg: '.doi-tin',
-						hold: '.doi-hacts:hover, .tm-rx:hover',
-						key: 'data-mid',
-						followLoads: true,
-					})
-				: null;
+		state.scroll = null;
+		if (msgsEl) startFollowing(msgsEl);
 		// Nearing the top loads the next older page.
 		if (msgsEl) msgsEl.addEventListener('scroll', handleMsgsScroll, { passive: true });
 		state.atBtn = document.createElement('button');

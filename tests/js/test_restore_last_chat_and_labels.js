@@ -49,6 +49,7 @@ function brainWatcherBlock(source) {
       setItem() {},
     },
     chatLog: [],
+    chatFollow: { edit: (change) => change() },
     activeSid: null,
     oldestMsgEl: null,
     window: { NaotaResumeCard: null },

@@ -376,7 +376,7 @@ global.window = undefined;
     /quoteJump\.before\(chatArea\.querySelectorAll\('\.msg'\), msgNode\)/.test(app) &&
       app.includes("skip: '.na-uquote'") &&
       app.includes('await loadEarlierMsgs();') &&
-      app.includes('beforeScroll: () => scrollCtl.setStuck(false)'),
+      app.includes('beforeScroll: () => chatFollow.release()'),
   );
   const teams = read('dashboard/teams.js');
   check(

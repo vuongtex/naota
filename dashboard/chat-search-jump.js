@@ -120,7 +120,10 @@
 		const term = termOf(hit && hit.snippet, query);
 		const marked =
 			jumper && term && (await markTerm(jumper, term, target, messages, want, area, sessions));
-		if (!marked) flash(target);
+		if (!marked) {
+			if (sessions.hold) sessions.hold();
+			flash(target);
+		}
 		return true;
 	};
 

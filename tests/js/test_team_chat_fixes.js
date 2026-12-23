@@ -35,17 +35,9 @@ function teamsFunction(name) {
 }
 
 // ---------- (a) reveal without yanking the reader ----------
+// chat-follow.js follows a reader at the end by itself, so the reveal must not scroll at all.
 const revealSource = teamsFunction('nextRevealStep');
-check(
-  '(a) nextReveal checks whether the reader is at the end (chat-scroll.js) before revealing',
-  /var isAtEnd = !state\.scroll \|\| state\.scroll\.stuck\(\);/.test(revealSource) &&
-    revealSource.indexOf('var isAtEnd') < revealSource.indexOf('runReveal(msgList)'),
-);
-check(
-  '(a) and scrolls only in that case',
-  /if \(isAtEnd\) scrollToLatest\(false\);/.test(revealSource) &&
-    !/msgList\.scrollTop = msgList\.scrollHeight;/.test(revealSource),
-);
+check('(a) nextReveal never touches the scroll position', /runReveal\(msgList\)/.test(revealSource) && !/scroll/i.test(revealSource));
 
 // ---------- (b) uploads: see test_upload_wiring.js ----------
 

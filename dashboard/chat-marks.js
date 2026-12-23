@@ -234,6 +234,7 @@
 		// is relative to offsetParent, which changes as #chatArea moves between pages.
 		var shift = mark.el.getBoundingClientRect().top - area.getBoundingClientRect().top;
 		var destination = area.scrollTop + shift - 12;
+		if (window.NaotaSessions && window.NaotaSessions.hold) window.NaotaSessions.hold();
 		try {
 			area.scrollTo({ top: destination, behavior: 'smooth' });
 		} catch (e) {

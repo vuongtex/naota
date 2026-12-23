@@ -105,7 +105,7 @@
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=220">
+  <link rel="stylesheet" href="/static/style.css?v=221">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
   <link rel="stylesheet" href="/static/console.css?v=201">
   <link rel="stylesheet" href="/static/think-bar.css?v=2">
@@ -1041,14 +1041,14 @@
        trong nhóm, file chạy đúng thứ tự khai. -->
   <script id="naota-lazy" type="application/json">{
   "bellpanel": ["/static/bell-panel.js?v=1"],
-  "chatjump": ["/static/chat-search-jump.js?v=1"],
+  "chatjump": ["/static/chat-search-jump.js?v=2"],
   "oauthpaste": ["/static/oauth-paste.js?v=1"],
   "theviec": ["/static/mine-cards.js?v=1"],
   "statusline": ["/static/status-line.js?v=1"],
   "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
     "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
-  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=46"],
+  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=47"],
   "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
   "hoithoai": ["/static/inbox-v5.css?v=28", "/static/inbox-compact.css?v=19", "/static/channel-desk.css?v=4",
     "/static/channel-desk-host.css?v=4", "/static/period-picker.css?v=3",
@@ -1122,7 +1122,7 @@
 
   <!-- Khung chat. Lệnh "/" hệ thống (chat-goal.js, chat-lenh.js) đứng sau chat-slash.js (đọc menu) và trước
        app.js (sendMessage gọi window.NaotaLenh). upload.js gửi một file lên máy chủ và theo tới lúc biết
-       kết quả, dùng chung cho chat chính và chat Nhóm. chat-scroll.js bám tin mới nhất, nút nhảy xuống và nhãn "Tin mới".
+       kết quả, dùng chung cho chat chính và chat Nhóm. chat-follow.js bám tin mới nhất, nút về cuối và nhãn "Có tin mới".
        quote-jump.js bấm trích dẫn thì cuộn về câu gốc. long-paste.js hỏi trước khi dán một đoạn rất dài. -->
   <script src="/static/chat-ask.js?v=2"></script>
   <script src="/static/resume-card.js?v=2"></script>
@@ -1132,7 +1132,7 @@
   <script src="/static/chat-acts.js?v=7"></script>
   <script src="/static/chat-suggest.js?v=5"></script>
   <script src="/static/upload.js?v=1"></script>
-  <script src="/static/chat-scroll.js?v=2"></script>
+  <script src="/static/chat-follow.js?v=1"></script>
   <script src="/static/chat-quote.js?v=3"></script>
   <script src="/static/quote-jump.js?v=1"></script>
   <script src="/static/long-paste.js?v=1"></script>
@@ -1142,7 +1142,7 @@
   <script src="/static/msg-press.js?v=5"></script>
   <script src="/static/msg-swipe.js?v=1"></script>
   <script src="/static/chat-reactions.js?v=8"></script>
-  <script src="/static/chat-marks.js?v=6"></script>
+  <script src="/static/chat-marks.js?v=7"></script>
   <!-- Khối tiến trình từng bước: trước app.js, vì app.js gọi window.NaotaSteps ngay khi có tool_call đầu tiên. -->
   <script src="/static/chat-steps.js?v=5"></script>
   <script src="/static/chat-viec.js?v=10"></script>
@@ -1161,10 +1161,10 @@
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=195"></script>
+  <script src="/static/app.js?v=196"></script>
 
   <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
-  <script src="/static/chat-pins.js?v=1"></script>
+  <script src="/static/chat-pins.js?v=2"></script>
   <script src="/static/background-strip.js?v=5"></script>
   <!-- Bảng chọn model: model-list.js (window.NaotaModelList) trước model-picker.js và studio.js. models-order.js
        là thứ tự dùng trên trang Models (kéo, đổi chỗ), console.js gọi window.NaotaModelsOrder. -->

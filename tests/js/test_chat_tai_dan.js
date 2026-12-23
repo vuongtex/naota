@@ -45,27 +45,7 @@ check(
   appHas(/\/sessions\/\$\{encodeURIComponent\(sessId\)\}\?limit=\$\{MSGS_PER_PAGE\}/),
 );
 check('số tin mỗi lượt là một hằng số', appHas(/const MSGS_PER_PAGE = \d+;/));
-check(
-  'dựng xong vẫn cuộn xuống đáy',
-  appHas(
-    /stickToBottom\(true\);\s*\n\s*pinBottom\(token\);\s*\n\s*syncBusyUi\(\);\s*\n\s*if \(isUpdate\) return;\s*\n\s*announceSessions\('open'\);/,
-  ),
-);
-// Đặt scrollTop một lần là chưa đủ: thanh mốc hội thoại chèn vào làm lề phải hiện ra, bong bóng
-// xuống dòng, ảnh tải xong lại đẩy chiều cao. Đo trên cuộc 120 tin: mở xong còn cách đáy 174px,
-// câu trả lời mới nhất bị cắt. Vì thế phải ghim đáy thêm một quãng ngắn.
-check(
-  'ghim đáy qua vài nhịp vẽ, vì khung còn cao lên sau khi mở',
-  appHas(/function pinBottom\(token, holdMs\)/) && appHas(/requestAnimationFrame\(beat\)/),
-);
-check(
-  'người dùng tự cuộn là nhả ghim ngay',
-  appHas(/addEventListener\('wheel', releaseHold/) && appHas(/addEventListener\('touchmove', releaseHold/),
-);
-check(
-  'đổi sang hội thoại khác cũng nhả ghim',
-  appHas(/if \(quit \|\| token !== openCounter\)/),
-);
+// Mở xong về cuối, và ở lại cuối khi ảnh, thanh mốc làm khung cao lên: test_chat_follow*.js.
 // Con trỏ lấy từ tin đầu của khúc đang hiện, tức tin cũ nhất trên màn hình.
 check(
   'nhớ con trỏ (ts, id) của tin cũ nhất đang hiện',
@@ -99,55 +79,11 @@ check(
     appHas(/finally \{\s*buildingBatch = false;\s*\}/),
 );
 
-// scrollBottom đi qua chat-scroll.js; khi suspended() báo đang chèn tin cũ thì nó không cuộn.
-// Chạy thật: lúc đang chèn thì scrollTop đứng yên, chèn xong thì xuống đáy.
-const chatScroll = require(path.join(dashboardDir, 'chat-scroll.js'));
-const fakeArea = {
-  scrollHeight: 2000,
-  clientHeight: 400,
-  scrollTop: 100,
-  addEventListener() {},
-  querySelector: () => null,
-};
-const fakeNewMsgButton = {
-  parentNode: null,
-  classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  setAttribute() {},
-  addEventListener() {},
-};
-let insertingOlder = true;
-const scroller = chatScroll.attach(fakeArea, {
-  button: fakeNewMsgButton,
-  win: {},
-  suspended: () => insertingOlder,
-});
-scroller.toBottom(true);
-const stayedPut = fakeArea.scrollTop === 100;
-insertingOlder = false;
-scroller.toBottom(true);
-check(
-  'scrollBottom bỏ qua khi đang chèn tin cũ',
-  appHas(/suspended: \(\) => insertingOlder( \|\| buildingBatch)?,/) &&
-    appHas(/function stickToBottom\(forced\) \{\s*scrollCtl\.toBottom\(forced\);\s*\}/) &&
-    stayedPut &&
-    fakeArea.scrollTop === 2000,
-);
 check(
   'chatAppend chèn trước cái neo nếu có neo',
   appHas(/chatArea\.insertBefore\(elm, olderAnchor \|\| newMsgButton\)/),
 );
-// Bẫy số 2.
-check(
-  'giữ vị trí cuộn tính theo đáy khung, không theo scrollTop',
-  appHas(/const distFromBottom = chatArea\.scrollHeight - chatArea\.scrollTop;/) &&
-    appHas(/chatArea\.scrollTop = chatArea\.scrollHeight - distFromBottom;/),
-);
-check(
-  'đặt lại vị trí cuộn sau khi dựng lại mồi, không phải trước',
-  appContains(
-    'showOlderPrompt();\n\t\tchatArea.scrollTop = chatArea.scrollHeight - distFromBottom;',
-  ),
-);
+// Bẫy số 2 (giữ chỗ đang đọc): test_chat_follow_wiring.js và test_chat_follow.js H13.
 // Đổi phiên giữa chừng thì khúc tin vừa về thuộc cuộc khác.
 check(
   'khúc tin về muộn sau khi đổi phiên thì bỏ',

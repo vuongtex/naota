@@ -159,6 +159,7 @@
 	};
 
 	const glow = (node) => {
+		if (window.NaotaSessions && window.NaotaSessions.hold) window.NaotaSessions.hold();
 		node.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		node.classList.remove('pin-flash');
 		void node.offsetWidth; // tapping the same pin again restarts the glow
