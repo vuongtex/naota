@@ -45,6 +45,8 @@ os.environ.update(
 )
 os.environ.pop('NAOTA_SYNC_OFF', None)
 
+import account_wiring  # noqa: E402
+import api_keys  # noqa: E402
 import main  # noqa: E402
 import chat_bridge  # noqa: E402
 import mcp_hub  # noqa: E402
@@ -258,7 +260,7 @@ check(
 )
 check(
     'route: it sits under /chat, so a chat-scoped API token can call it',
-    main.cfgmod.TOKEN_SCOPE_CHAT[0] == '/chat' and '/chat/external'.startswith('/chat/'),
+    api_keys.opens('chat', '/chat/external') and '/chat/external'.startswith('/chat/'),
 )
 
 
@@ -667,7 +669,7 @@ def run_setup(arguments, mode='full'):
 
 
 def sync_tokens():
-    return [t for t in main.cfgmod.list_api_tokens() if t.get('scope') == 'sync']
+    return [t for t in main.account_wiring.parts().keys.list() if t.get('scope') == 'sync']
 
 
 def set_domain(value):
@@ -714,12 +716,12 @@ check(
 )
 check(
     'setup: that token is accepted on /chat/external',
-    bool(main.cfgmod.verify_api_token(minted, '/chat/external')),
+    bool(main.account_wiring.parts().keys.check(minted, '/chat/external')),
 )
 for other in ('/chat', '/chat/jobs', '/sessions', '/sessions/x', '/chat/external/x', '/auth/tokens'):
     check(
         f'setup: that token is refused on {other}',
-        not main.cfgmod.verify_api_token(minted, other),
+        not main.account_wiring.parts().keys.check(minted, other),
     )
 check(
     'setup: the agent is told not to print the token back',
@@ -756,12 +758,13 @@ check(
     reply,
 )
 
-real_list = main.cfgmod.list_api_tokens
-main.cfgmod.list_api_tokens = lambda: [{'scope': 'sync'}] * chat_bridge.MAX_SYNC_TOKENS
+keys = main.account_wiring.parts().keys
+real_list = keys.list
+keys.list = lambda: [{'scope': 'sync'}] * chat_bridge.MAX_SYNC_TOKENS
 try:
     reply, failed = run_setup({})
 finally:
-    main.cfgmod.list_api_tokens = real_list
+    keys.list = real_list
 check(
     'setup: at the sync token limit it refuses and points to the API tokens screen',
     failed and 'API tokens' in reply,
@@ -776,7 +779,7 @@ def i18n_has(key, lang):
 
 check(
     'dashboard: the sync scope has a label in the console and in vi/en',
-    'cs.tk_scope_sync' in (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
+    'cs.tk_scope_sync' in (ROOT / 'dashboard' / 'api-keys.js').read_text(encoding='utf-8')
     and i18n_has('cs.tk_scope_sync', 'vi')
     and i18n_has('cs.tk_scope_sync', 'en'),
 )

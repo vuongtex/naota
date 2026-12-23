@@ -192,7 +192,7 @@ def test_waiting_screens_share_one_loading_look():
         "ic('loader', { cls: 'hinh-lon3 ic-spin' })}</div><div>${esc(t('common.loading'))}"
     )
     assert old_double_quoted not in console and old_single_quoted not in console
-    assert console.count('<div class="pg-loading pg-page">') >= 9
+    assert console.count('<div class="pg-loading pg-page">') >= 6
     lazy_load = between(
         console,
         'const neededGroup = NHOM_TRANG[key];',

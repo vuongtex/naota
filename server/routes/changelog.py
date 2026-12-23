@@ -47,6 +47,8 @@ import push_presence
 import webpush
 from notice_desk import BadValue, NotFound
 from notice_desk.rules import BUTTONS, FEELINGS
+from release_notes import ReleaseNotes, plain
+from routes.release_notes_routes import make_router
 
 
 @dataclass
@@ -61,8 +63,6 @@ class ChangelogDeps:
     installed_version: Callable
     version_key: Callable
     is_newer: Callable
-    local_releases: Callable
-    remote_translation: Callable
     changelog_index: Callable
     news_feed: Callable
     community_notices: Callable
@@ -100,32 +100,6 @@ async def _from_github(path: str):
         return await http.get(url)
 
 
-# ---- Reading CHANGELOG.md and ANNOUNCEMENTS.json ----------------------------------------------
-
-_RELEASE_LINE = re.compile(r'^##\s+\[?(\d+\.\d+\.\d+)\]?\s*[-:]?\s*(.*)$')
-_GROUP_LINE = re.compile(r'^###\s+(.+?)\s*$')
-_CHANGE_LINE = re.compile(r'^[-*]\s+(.+?)\s*$')
-
-
-def parse_changelog(md: str) -> list:
-    """CHANGELOG.md as [{version, date, sections: [{title, items}]}].
-
-    A release opens at '## [x.y.z] - date', a group at '### Title' and a change is a '- text'
-    bullet. Lines before the first release, and bullets outside any group, are ignored."""
-    releases = []
-    group = None
-    for line in (md or '').splitlines():
-        heading = _RELEASE_LINE.match(line)
-        if heading:
-            date = (heading.group(2) or '').strip()
-            releases.append({'version': heading.group(1), 'date': date, 'sections': []})
-            group = None
-        elif releases and (title := _GROUP_LINE.match(line)):
-            group = {'title': title.group(1).strip(), 'items': []}
-            releases[-1]['sections'].append(group)
-        elif group is not None and (change := _CHANGE_LINE.match(line)):
-            group['items'].append(change.group(1).strip())
-    return releases
 
 
 _NOTICE_KINDS = ('community', 'marketing', 'security')
@@ -193,206 +167,37 @@ def parse_announcements(raw: str) -> list:
     return [notice for notice in cleaned if notice]
 
 
-_MD_LINK = re.compile(r'\[([^\]]+)\]\([^)]+\)')
-_MD_MARKS = re.compile(r'[*_`#]')
 
 
-def release_plain(value) -> str:
-    """A changelog bullet as plain text: a link becomes its label, emphasis marks are dropped."""
-    return _MD_MARKS.sub('', _MD_LINK.sub(r'\1', str(value or ''))).strip()
+# ---- The update log ------------------------------------------------------------------------------
+
+def _from_main_branch(name: str):
+    """One file of the main branch on GitHub, as (status, text). Runs in a worker thread."""
+    import httpx
+
+    reply = httpx.get(f'https://raw.githubusercontent.com/{_wiring.deps.github_repo}/main/{name}', timeout=8)
+    return reply.status_code, reply.text
 
 
-# ---- The merged update log --------------------------------------------------------------------
-# CHANGELOG.md holds hundreds of releases. Parsing it and fetching GitHub's copy on every request
-# made the Updates page look broken, so three caches sit in front:
-#   LOCAL_LOG   the installed file, parsed again only when its mtime or size changes
-#   REMOTE_LOG  the GitHub copy, kept for REMOTE_TTL seconds
-#   MERGED_LOG  the merged, sorted, installed-flagged result, kept while its inputs stay the same
-LOCAL_LOG = {'sig': None, 'releases': []}
-REMOTE_LOG = {'at': 0.0, 'releases': [], 'err': None}
-MERGED_LOG = {'key': None, 'data': None}
-REMOTE_TTL = 600
+def _compare_versions(a, b) -> int:
+    first, second = (_wiring.deps.version_key(v) or (0, 0, 0) for v in (a, b))
+    return (first > second) - (first < second)
 
 
-def file_signature(path):
-    """(mtime_ns, size) of a file, or None when it cannot be stat'ed."""
-    with contextlib.suppress(OSError):
-        info = path.stat()
-        return info.st_mtime_ns, info.st_size
-    return None
-
-
-def local_releases():
-    """The releases of the installed CHANGELOG.md, parsed again only after the file changed.
-
-    Parsing is CPU work, so callers run this in a worker thread. A file that cannot be read keeps
-    the last good parse."""
-    log_file = _wiring.deps.project_root / 'CHANGELOG.md'
-    stamp = file_signature(log_file)
-    if stamp is None:
-        return []
-    if LOCAL_LOG['sig'] == stamp:
-        return LOCAL_LOG['releases']
-    try:
-        text = log_file.read_text(encoding='utf-8')
-    except Exception:  # noqa: BLE001 - unreadable for now: keep what was parsed before
-        return LOCAL_LOG['releases']
-    fresh = parse_changelog(text)
-    LOCAL_LOG.update(sig=stamp, releases=fresh)
-    return fresh
-
-
-async def remote_releases(refresh: bool = False):
-    """(releases, error) from GitHub main, so versions that are not installed yet can be listed.
-
-    A failed fetch keeps the last good list, since a short outage should not hide new versions,
-    and schedules a retry in about 30 seconds."""
-    now = time.monotonic()
-    young = now - REMOTE_LOG['at'] < REMOTE_TTL
-    if REMOTE_LOG['releases'] and young and not refresh:
-        return REMOTE_LOG['releases'], REMOTE_LOG['err']
-    try:
-        reply = await _from_github('/CHANGELOG.md')
-        if reply.status_code == 200:
-            parsed = await asyncio.to_thread(parse_changelog, reply.text)
-            REMOTE_LOG.update(at=now, releases=parsed, err=None)
-            return parsed, None
-        problem = f'HTTP {reply.status_code}'
-    except Exception as exc:
-        problem = type(exc).__name__
-    REMOTE_LOG.update(err=problem, at=now - REMOTE_TTL + 30)
-    return REMOTE_LOG['releases'], problem
-
-
-def _release_rank(release) -> tuple:
-    return _wiring.deps.version_key(release['version']) or (0, 0, 0)
-
-
-async def changelog_full(refresh: bool = False):
-    """Every release, installed and GitHub ones merged, newest first; offline, the installed."""
-    deps = _wiring.deps
-    installed = deps.installed_version()
-    local = await asyncio.to_thread(deps.local_releases)
-    remote, problem = await remote_releases(refresh)
-    inputs = (installed, LOCAL_LOG['sig'], len(local), REMOTE_LOG['at'], len(remote))
-    if not refresh and MERGED_LOG['data'] is not None and MERGED_LOG['key'] == inputs:
-        return MERGED_LOG['data']
-
-    by_version = {release['version']: release for release in local}
-    for release in remote:
-        # A version only GitHub knows is one not installed yet; for the others the local text wins.
-        by_version.setdefault(release['version'], release)
-    ordered = sorted(by_version.values(), key=_release_rank, reverse=True)
-    installed_rank = deps.version_key(installed) or (0, 0, 0)
-    for release in ordered:
-        rank = _release_rank(release)
-        release['installed'] = rank <= installed_rank
-        release['is_current'] = rank == installed_rank
-    newest = ordered[0]['version'] if ordered else None
-    merged = {
-        'current': installed,
-        'latest': newest,
-        'update_available': bool(deps.is_newer(newest, installed)),
-        'releases': ordered,
-        'total': len(ordered),
-        'error': problem,
-    }
-    MERGED_LOG.update(key=inputs, data=merged)
-    return merged
-
-
-# Translations. CHANGELOG.md (Vietnamese) is the source and CHANGELOG.<code>.md lists translated
-# releases only. A page is translated AFTER merging and slicing, so the caches above hold one copy,
-# and a release nobody translated keeps its original text.
-TRANSLATED_LOCAL: dict = {}  # code -> {'sig': ..., 'map': {version: release}}
-TRANSLATED_REMOTE: dict = {}  # code -> {'at': ..., 'map': {version: release}}
-
-
-def translated_local(code: str) -> dict:
-    """{version: release} from the installed translation for `code`, cached by file signature."""
-    path = _wiring.deps.project_root / f'CHANGELOG.{code}.md'
-    signature = file_signature(path)
-    if signature is None:
-        return {}
-    known = TRANSLATED_LOCAL.get(code)
-    if known and known['sig'] == signature:
-        return known['map']
-    try:
-        releases = parse_changelog(path.read_text(encoding='utf-8'))
-        by_version = {release['version']: release for release in releases}
-    except Exception:
-        return known['map'] if known else {}
-    TRANSLATED_LOCAL[code] = {'sig': signature, 'map': by_version}
-    return by_version
-
-
-async def translated_remote(code: str, refresh: bool = False) -> dict:
-    """{version: release} of CHANGELOG.<code>.md on GitHub main, so releases that are not installed
-    yet show translated too. Cached for REMOTE_TTL; a failed fetch keeps the old map (missing
-    entries only mean the Vietnamese text shows) and is tried again sooner."""
-    clock = time.monotonic()
-    held = TRANSLATED_REMOTE.get(code) or {'at': 0.0, 'map': {}}
-    fresh_enough = clock - held['at'] < REMOTE_TTL
-    if held['map'] and fresh_enough and not refresh:
-        return held['map']
-    known = held['map']
-    try:
-        reply = await _from_github(f'/CHANGELOG.{code}.md')
-        if reply.status_code == 200:
-            parsed = await asyncio.to_thread(parse_changelog, reply.text)
-            held = {'at': clock, 'map': {release['version']: release for release in parsed}}
-        else:  # look again in five minutes
-            held = {'at': clock - REMOTE_TTL + 300, 'map': known}
-    except Exception:  # noqa: BLE001 - offline: look again in half a minute
-        held = {'at': clock - REMOTE_TTL + 30, 'map': known}
-    TRANSLATED_REMOTE[code] = held
-    return held['map']
-
-
-def _with_translation(release: dict, translation, code: str) -> dict:
-    if not translation or not translation.get('sections'):
-        return release
-    date = translation.get('date') or release.get('date')
-    return dict(release, sections=translation['sections'], date=date, lang=code)
-
-
-async def localize_releases(releases: list, refresh: bool = False) -> list:
-    """`releases` in the interface language, release by release, where a translation exists.
-
-    A language without its own CHANGELOG falls back to lang_registry.DU_PHONG_GIAO_DIEN's."""
-    code = localefmt.ngon_ngu_giao_dien()
-    if not releases or code == lang_registry.MAC_DINH:
-        return releases
-    if not (_wiring.deps.project_root / f'CHANGELOG.{code}.md').exists():
-        code = lang_registry.DU_PHONG_GIAO_DIEN
-        if code == lang_registry.MAC_DINH:
-            return releases
-    translations = dict(await asyncio.to_thread(translated_local, code))
-    # The GitHub copy is newer than the installed one, so it is applied last.
-    translations.update(await _wiring.deps.remote_translation(code, refresh))
-    return [_with_translation(r, translations.get(r.get('version')), code) for r in releases]
+# The project folder is this file's own: it is needed before main.py has handed anything over.
+RELEASE_NOTES = ReleaseNotes(
+    Path(__file__).resolve().parents[2],
+    lambda: _wiring.deps.installed_version(),
+    _compare_versions,
+    lambda name: _from_main_branch(name),
+    languages=lambda: (localefmt.ngon_ngu_giao_dien(), lang_registry.MAC_DINH, lang_registry.DU_PHONG_GIAO_DIEN),
+)
+router.include_router(make_router(RELEASE_NOTES))
 
 
 async def changelog_page(limit: int = 0, offset: int = 0, refresh: bool = False):
-    """What GET /changelog answers, also read by the News feed.
-
-    With `limit` above 0 one page from `offset` comes back, otherwise the whole log. `latest`,
-    `update_available` and `total` always describe the full log."""
-    whole = await changelog_full(refresh)
-    releases = whole['releases']
-    start = 0
-    if limit and limit > 0:
-        start = max(offset, 0)
-        releases = releases[start:start + limit]
-    return dict(whole, releases=await localize_releases(releases, refresh), offset=start)
-
-
-@router.get('/changelog')
-async def changelog_info(limit: int = 20, offset: int = 0, refresh: int = 0):
-    """The update log, one page at a time (20 by default, at most 200, `limit=0` for all)."""
-    size = max(min(int(limit or 0), 200), 0)
-    start = int(offset or 0)
-    return await _wiring.deps.changelog_index(limit=size, offset=start, refresh=bool(refresh))
+    """One page of the update log (`limit=0`: all of it), read by the News feed."""
+    return await asyncio.to_thread(RELEASE_NOTES.page, limit, offset, refresh)
 
 
 # ---- News -------------------------------------------------------------------------------------
@@ -477,7 +282,7 @@ async def notifications_info():
 def release_notice(release: dict, newest) -> dict:
     """A release of the update log shaped as a News item."""
     changes = (c for group in release.get('sections') or [] for c in group.get('items') or [])
-    lines = [text for text in map(release_plain, changes) if text]
+    lines = [text for text in map(plain, changes) if text]
     version = release.get('version')
     waiting = not release.get('installed')
     current = bool(release.get('is_current'))

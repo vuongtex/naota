@@ -607,8 +607,9 @@ async def handle_http(
 def gate(auth_header: str, client_ip: str, headers: dict | None) -> tuple:
     """Check the source and the key: (account, None) or (None, error tuple). No body is needed, so
     the route runs this first and never buffers a body for an outsider or a caller with no key."""
-    import config
+    from account_wiring import parts
 
+    keys = parts().keys  # one brake on guessing for every kind of key
     if not source_allowed(client_ip, headers):
         print(
             f'[chatbot-api] refused source {client_ip} (outside {ENV_ALLOW} or through a proxy)',
@@ -616,7 +617,7 @@ def gate(auth_header: str, client_ip: str, headers: dict | None) -> tuple:
         )
         vi, en = 'Nguồn gọi không được phép.', 'This source may not call the API.'
         return None, _failure(403, 'forbidden_source', vi, en)
-    if config.token_ip_banned(client_ip):
+    if keys.is_paused(client_ip):
         vi = 'Sai khoá quá nhiều lần, thử lại sau 15 phút.'
         en = 'Too many wrong keys, try again in 15 minutes.'
         return None, _failure(429, 'banned', vi, en)
@@ -626,7 +627,7 @@ def gate(auth_header: str, client_ip: str, headers: dict | None) -> tuple:
     else:
         owner = account_for_key(offered)
         if not owner:
-            config.note_token_failure(client_ip, offered[:12])
+            keys.note_wrong(client_ip, offered)
     if owner:
         return owner, None
     vi, en = 'Khoá sai hoặc đã được xoay.', 'Wrong or rotated key.'

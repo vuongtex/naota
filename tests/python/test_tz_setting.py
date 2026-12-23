@@ -129,9 +129,10 @@ check(
 )
 check('the first-run setup has a timezone picker', 'id="dau2Tz"' in index_html)
 check('the setup saves it to locale.tz', "section: 'locale'" in app_js and 'dau2Tz' in app_js)
+settings_js = (ROOT / 'dashboard' / 'settings-general.js').read_text(encoding='utf-8')
 check(
     'Settings has a timezone picker that saves locale.tz',
-    'id="vpTz"' in console_js and "saveSetting('locale', { tz:" in console_js,
+    'id="cdsZone"' in settings_js and "deps.save('locale', { tz:" in settings_js,
 )
 TZ_STRING_KEYS = (
     'settings.tz.title',

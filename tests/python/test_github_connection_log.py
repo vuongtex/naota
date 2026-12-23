@@ -43,7 +43,7 @@ def github_lines():
     """Recent security log entries about GitHub, newest first."""
     return [
         entry
-        for entry in security_log.recent(200)
+        for entry in security_log.log.recent(200)
         if str(entry.get('event', '')).startswith('github_')
     ]
 
@@ -54,7 +54,7 @@ def newest_line():
 
 
 def alerted_events():
-    return [alert['event'] for alert in security_log.drain_alerts()]
+    return [alert['event'] for alert in security_log.log.take_alerts()]
 
 
 digest, salt = config.hash_password('owner-password-123')
@@ -64,7 +64,7 @@ check('the isolated state is used', str(config.STATE_DIR) == _STATE)
 for event in GITHUB_EVENTS:
     check(
         f'{event} is a security event that alerts the owner',
-        security_log.EVENTS.get(event) == 'alert',
+        security_log.level_of(event) == 'alert',
     )
 
 import routes.github as gh_routes  # noqa: E402
@@ -100,7 +100,7 @@ class _PeerAddress:
 
 
 client = TestClient(_PeerAddress(app, PUBLIC_IP), headers={'user-agent': PHONE_UA})
-security_log.drain_alerts()
+security_log.log.take_alerts()
 
 
 def connect(**extra):
@@ -184,7 +184,7 @@ check(
 # 6. The token itself never lands in the log files
 log_text = ''.join(
     (config.STATE_DIR / name).read_text(encoding='utf-8')
-    for name in (security_log.LOG_NAME, security_log.OLD_NAME)
+    for name in ('security_log.jsonl', 'security_log.1.jsonl')
     if (config.STATE_DIR / name).exists()
 )
 check(
@@ -196,13 +196,14 @@ check(
 i18n_dir = ROOT / 'dashboard' / 'i18n'
 labels_vi = json.loads((i18n_dir / 'vi.json').read_text(encoding='utf-8'))
 labels_en = json.loads((i18n_dir / 'en.json').read_text(encoding='utf-8'))
-console_js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
-main_source = main_family_source()
+from account_texts import TEXTS  # noqa: E402
+
+log_js = (ROOT / 'dashboard' / 'security-log.js').read_text(encoding='utf-8')
 for event in GITHUB_EVENTS:
     key = f'sec.ev.{event}'
     check(f'{event} has a label in both languages', key in labels_vi and key in labels_en)
-    check(f'{event} is listed under account changes', f"{event}: 'change'" in console_js)
-    check(f'{event} has an alert text for the owner', f'"{event}": (' in main_source)
+    check(f'{event} is named on the Security tab', f"{event}: '{key}'" in log_js)
+    check(f'{event} has an alert text for the owner', f'alert.{event}' in TEXTS)
 
 fake.close()
 print(f'\n{"FAILED " + str(len(failures)) if failures else "all ok"}')

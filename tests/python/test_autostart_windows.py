@@ -148,15 +148,12 @@ check(
     '"log": str(install / \'server\' / \'naota.log\')' in main_src,
 )
 
-# ---- 5. The dashboard SHOWS that reason, on BOTH pages ----
-# Overview and Settings read the same endpoint. Settings used to skip the `stale` flag, so the
-# same broken machine got two different answers depending on the page.
+# ---- 5. The dashboard SHOWS that reason, on the Settings page ----
 console_js = read(ROOT / 'dashboard' / 'console.js')
 vi_strings = json.loads(read(ROOT / 'dashboard' / 'i18n' / 'vi.json'))
-check('CANARY: both pages display `ly_do`', console_js.count('startup.ly_do') >= 2)
-# The labels live in the i18n dictionary: console.js uses the key on both pages (Overview and
-# System), and both keys still tell the truth, "on but not running".
-broken_label_keys = ('cs.ov_auto_broken', 'cs.st_auto_broken')
+check('CANARY: the page displays `ly_do`', 'startup.ly_do' in console_js)
+# The label lives in the i18n dictionary and still tells the truth, "on but not running".
+broken_label_keys = ('cs.st_auto_broken',)
 check(
     'the label is honest when it is on but cannot run',
     all(
@@ -174,10 +171,10 @@ check(
 # people to work out Off-then-On by themselves. One server sat in exactly that state for nearly
 # two months (the StartupApproved flag had flipped on its own).
 fix_label_uses = re.findall(r"['\"]cs\.ov_auto_btn_fix['\"]", console_js)
-check('both cards use the Turn-on-again label when broken', len(fix_label_uses) >= 2)
+check('the card uses the Turn-on-again label when broken', len(fix_label_uses) == 1)
 check(
     'a broken entry sends enabled=1 instead of switching off',
-    console_js.count("isOn && !failed ? '0' : '1'") >= 2,
+    console_js.count("isOn && !failed ? '0' : '1'") == 1,
 )
 check('the Turn-on-again label is in the dictionary', 'cs.ov_auto_btn_fix' in vi_strings)
 

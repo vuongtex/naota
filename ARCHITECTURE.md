@@ -191,7 +191,12 @@ that first. Below, one line per module, grouped by topic.
 - `bot_shield.py`: the outermost middleware. It adds `noindex` to every answer, serves
   `/robots.txt` and returns 403 to crawlers, AI agents and scanners that name themselves, so a
   leaked admin link is neither indexed nor read.
-- `totp.py`: two-factor login codes; pure math, no access to config.
+- `account_wiring.py`: the owner's account safety as one set of parts, built on first use:
+  `login_sessions.py` (signed-in browsers), `api_keys.py` (API tokens), `two_factor.py` with the
+  math in `totp.py`, and `security_log.py` (events, alerts, known networks). They share
+  `client_address.py` (the real caller behind proxies), `state_files.py` (whole-file writes) and
+  `account_texts.py` (every sentence); `routes/account_security.py` serves them. None imports config.
+- `release_notes.py`: CHANGELOG.md of this install joined with GitHub's copy. It only reads.
 - `routes/`: groups of routes moved out of `main.py` (`channels`, `coding`, `conversations`,
   `domain`, `graph`, `packs`, `tools`). Each exposes `register(app, deps)` and never imports
   `main`.
@@ -222,8 +227,8 @@ that first. Below, one line per module, grouped by topic.
   module is written fresh and registered, or handed `main.py`'s names, at the spot of its old block:
   - `app_guards`, `memory_layout`, `prompt_assembly`: CSRF and sign-in gates, the static mount,
     memory folders, `build_system_prompt()` and its blocks.
-  - `routes/owner_auth`, `provider_cards`, `resonance_glue`: `/`, `/stop`, sign-in, two-factor,
-    account tokens and the Security tab; `PROVIDER_DEFS` and the Models cards; Resonance and core loop glue.
+  - `routes/owner_auth`, `provider_cards`, `resonance_glue`: `/`, `/stop`, sign-in, password and
+    login off; `PROVIDER_DEFS` and the Models cards; Resonance and core loop glue.
   - `chat_routing`, `engine_streams`, `write_path`, `reasoning_levels`, `routes/provider_settings`:
     choosing the engine and model of a turn, the per-engine streams, the confirmed write path,
     thinking levels, provider settings.
@@ -425,7 +430,8 @@ There is no build step and no bundler. FastAPI `StaticFiles` serves plain script
   `alpine:init` in `console.js`, tracks the current page (`go()`, `active`, `settingsTab`). The
   pages themselves render with ordinary DOM code.
 - Page modules include `studio.js`, `workspace.js`, `chatbots.js`, `conversations.js`,
-  `packs.js`, `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js` and
+  `settings-page.js`, `security-tab.js`, `api-keys.js`, `update-page.js` (these four share
+  `page-kit.js`), `packs.js`, `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js` and
   `graph.js`. Chat helpers are named `chat-*.js`; voice lives in `voice*.js` and `call-bar.js`.
 - Third-party libraries are vendored in `dashboard/vendor/` (Alpine, force-graph, Lucide icons,
   xterm). Icons are generated: put the name in `icons.manifest.json`, then run

@@ -57,7 +57,7 @@ class AppUpdateDeps(NamedTuple):
     is_newer: Callable[[Any, Any], bool]  # version a is above version b
     version_key: Callable[[Any], Any]  # sortable form of a version, falsy when it is not one
     remote_releases: Callable[..., Any]  # the changelog's cached release list (async)
-    remote_log: Callable[[], dict]  # its cache record, with the time of the last fetch
+    release_news_age: Callable[[], Any]  # seconds since GitHub answered that list, None when it never did
     read_version: Callable[[], str]  # main._read_version
     deploy_mode: Callable[[], str]  # main._deploy_mode
     watchtower_problem: Callable[[], Any]  # main._watchtower_ly_do
@@ -190,7 +190,8 @@ async def _version_on_main():
 async def _changelog_top(deps: AppUpdateDeps, newest, current):
     """Highest version the release list announces. Its cache is refreshed first when it is over
     a minute old and VERSION showed nothing newer, so "Kiểm tra lại" need not wait for it."""
-    stale = time.monotonic() - (deps.remote_log().get("at") or 0) > 60
+    age = deps.release_news_age()
+    stale = age is None or age > 60
     fresh = stale and not deps.is_newer(newest, current)
     releases, _ = await deps.remote_releases(refresh=bool(fresh))
     versions = [item.get("version") for item in releases or [] if deps.version_key(item.get("version"))]

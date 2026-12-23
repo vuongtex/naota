@@ -6,7 +6,7 @@
    password no one knows and locks the owner out of their own Naota. The standard cure applies:
    add a second "confirm" box and have the dashboard send nothing until both boxes agree.
 
-   The password can be changed from two places (test_2fa_loi_vao.js explains why there are two):
+   The password can be changed from two places:
 
    - the Account page, renderAccount in console.js, boxes #acPass and #acPass2;
    - the "Login account" part of #quickSet in index.html, wired up in app.js, boxes
@@ -63,7 +63,7 @@ const countMatches = (text, pattern) => (text.match(pattern) || []).length;
 
 function checkAccountPage() {
   const from = consoleJs.indexOf('async function renderAccount(');
-  const to = consoleJs.indexOf('async function renderSecurity(', from);
+  const to = consoleJs.indexOf('const AC_TAB_KEY', from);
   // console.js writes JS strings in single quotes: read them as double so one pattern fits both files.
   const page = consoleJs.slice(from, to).replace(/'/g, '"');
   check('console.js: located renderAccount', from > 0 && to > from);

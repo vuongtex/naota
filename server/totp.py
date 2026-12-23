@@ -1,166 +1,81 @@
-"""Two-factor login codes (TOTP, RFC 6238) for the NAOTA login gate.
-
-Pure on purpose: only arithmetic and strings. Storing the secret and the recovery codes is the job
-of `config.py`, and wiring this into the login gate is the job of `main.py`. Keeping config out of
-here means the tests run offline and no new import cycle forms around `config`.
-
-Why no library: TOTP is an HMAC-SHA1 over a 30-second counter, a couple of dozen lines that have
-not moved since 2011. Pulling in a dependency for that would trade code we can read in full for
-code we do not control, right at the front door.
-
-Replay guard: `kiem()` returns the time step it matched. The caller must store that step and refuse
-every step at or below it afterwards, otherwise a code someone glimpsed stays usable for the whole
-90-second window."""
-
-from __future__ import annotations
-
-import base64, hashlib, hmac, secrets, time, sys, unicodedata  # noqa: E401
-from io import BytesIO
+"""The arithmetic of the second factor: RFC 6238 codes, QR code, recovery codes."""
+import base64
+import hashlib
+import hmac
+import secrets
+import struct
 from urllib.parse import quote
 
-CHU_KY: int = 30  # seconds per step; the RFC default and what every authenticator app assumes
-SO_CHU_SO: int = 6
-CLOCK_BACK_STEPS: int = 10  # a used step this far ahead of the clock (5 minutes) is not believed
-CUA_SO: int = 1  # accept one step of drift either way, so a phone clock up to 30s off still works
-
-# Recovery code alphabet without 0, O, 1, I and L. People copy these codes from paper in a panic
-# after losing a phone, so being easy to read matters more than being short.
-_CHU_KHOI_PHUC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-SO_MA_KHOI_PHUC: int = 10
-
-# Label pieces are capped in characters (not bytes). The workspace name appears twice in the URI,
-# so a long one quickly pushes the QR to a version too dense for a phone camera to read off a
-# monitor. 24 characters keeps the code scannable even when every letter carries a diacritic.
-_LABEL_CHARS = 24
+STEP_SECONDS, DIGITS = 30, 6
+SECRET_BYTES = 20  # 160 bits
+RECOVERY_CODES = 10
+RECOVERY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+PBKDF2_ROUNDS = 120_000
+QR_SCALE, QR_BORDER = 7, 4
 
 
-def sinh_secret(nbytes: int = 20) -> str:
-    """A fresh base32 secret for an authenticator app (20 bytes = 160 bits, as RFC 4226 advises)."""
-    raw = secrets.token_bytes(nbytes)
-    return base64.b32encode(raw).decode('ascii').rstrip('=')
+def new_secret():
+    return base64.b32encode(secrets.token_bytes(SECRET_BYTES)).decode()
 
 
-def _secret_bytes(secret: str) -> bytes:
-    """Decode a secret the way users paste it: spaces, lower case and missing padding allowed."""
-    compact = (secret or '').strip().replace(' ', '').upper()
-    padding = '=' * (-len(compact) % 8)
-    return base64.b32decode(compact + padding, casefold=True)
+def code_at(secret, step):
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    mac = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    start = mac[-1] & 15
+    number = struct.unpack(">I", mac[start:start + 4])[0] & 0x7FFFFFFF
+    return str(number % 10 ** DIGITS).zfill(DIGITS)
 
 
-def buoc_hien_tai(at: float | None = None) -> int:
-    """The time step that contains `at` (now when omitted)."""
-    moment = time.time() if at is None else at
-    return int(moment // CHU_KY)
+def matching_step(secret, code, now):
+    """The step whose code this is, one step early or late allowed; else None."""
+    current, found = int(now // STEP_SECONDS), None
+    for step in (current - 1, current, current + 1):
+        if step >= 0 and hmac.compare_digest(code_at(secret, step).encode(), code.encode()):
+            found = step
+    return found
 
 
-def ma_cua_buoc(secret: str, step: int) -> str:
-    """The numeric code for one time step: HOTP over the step counter, as RFC 6238 defines."""
-    counter = max(0, int(step)).to_bytes(8, 'big')
-    digest = hmac.new(_secret_bytes(secret), counter, hashlib.sha1).digest()
-    start = digest[-1] & 0x0F  # dynamic truncation picks four bytes from here
-    window = int.from_bytes(digest[start : start + 4], 'big')
-    value = (window & 0x7FFFFFFF) % (10**SO_CHU_SO)
-    return f'{value:0{SO_CHU_SO}d}'
+def key_uri(issuer, account, secret):
+    """What the QR says. The standard's defaults are left out: fewer dots."""
+    issuer, account = quote(issuer, safe=""), quote(account, safe="")
+    return f"otpauth://totp/{issuer}:{account}?secret={secret}&issuer={issuer}"
 
 
-def _digits_only(text) -> str:
-    return ''.join(filter(str.isdigit, str(text or '')))
+def qr_svg(text):
+    """A QR that scans from a dark page: its own white ground and margin.
 
-
-def kiem(
-    secret: str,
-    ma: str,
-    *,
-    buoc_da_dung: int = 0,
-    at: float | None = None,
-    drift: int = CUA_SO,
-) -> int | None:
-    """The step a valid code belongs to (the caller records it), or None for a wrong code."""
-    # `buoc_da_dung` is the step of the last successful login. It and every earlier step are
-    # refused, so a code that worked once cannot be replayed inside its window.
-    typed = _digits_only(ma)
-    usable = len(typed) == SO_CHU_SO and bool((secret or '').strip())
-    centre = buoc_hien_tai(at)
-    used = int(buoc_da_dung or 0)
-    if used > centre + drift + CLOCK_BACK_STEPS:
-        # That login happened "in the future": the server clock was wrong then and has been set
-        # right. Holding on to it would refuse every code until the clock got there again.
-        used = 0
-    lowest = max(used + 1, 0, centre - drift)
-    steps = range(lowest, centre + drift + 1) if usable else ()
-    matches = (step for step in steps if hmac.compare_digest(ma_cua_buoc(secret, step), typed))
-    return next(matches, None)
-
-
-# The Key Uri Format allows a percent-encoded UTF-8 label and the common apps (Google, Microsoft,
-# 1Password, Bitwarden) show it correctly, so a person's real name keeps its diacritics. Only two
-# things are dropped because they truly break the URI: control characters, and ':' which separates
-# the issuer from the account name.
-def _clean_label(text: str) -> str:
-    """One otpauth label piece, NFC-composed, without control characters or ':'."""
-    composed = unicodedata.normalize('NFC', str(text or ''))
-    kept = [ch for ch in composed if ch != ':' and ch.isprintable()]
-    return ''.join(kept).strip()
-
-
-def _short_label(text: str, fallback: str) -> str:
-    return _clean_label(text)[:_LABEL_CHARS].strip() or fallback
-
-
-# `digits` and `period` are only written when they differ from the format's defaults (and the
-# algorithm is always the default SHA1). Spelling out defaults adds nothing but length, and a
-# longer string makes the QR denser, which is exactly what stopped phones from scanning it off a
-# screen before.
-def otpauth_uri(secret: str, ten_dang_nhap: str, ten_workspace: str = 'NAOTA') -> str:
-    """The `otpauth://` string an authenticator app scans from a QR code or takes typed in."""
-    issuer = _short_label(ten_workspace, 'Naota')
-    account = _short_label(ten_dang_nhap, 'admin')
-    label = quote(issuer + ':' + account, safe='')
-    params = [f'secret={secret}', 'issuer=' + quote(issuer, safe='')]
-    # The constants are read at call time: if someone changes them, the URI must say so, or the
-    # app would quietly generate codes the server never accepts.
-    for key, value, default in (('digits', SO_CHU_SO, 6), ('period', CHU_KY, 30)):
-        if value != default:
-            params.append(f'{key}={value}')
-    return f'otpauth://totp/{label}?' + '&'.join(params)
-
-
-# Drawn on the server so the 2FA secret does not pass through yet another client library. With no
-# QR the screen falls back to showing the secret for manual entry: less convenient, same feature.
-def qr_svg(text: str) -> str:
-    """An SVG QR code for `text`, or '' when segno is not installed."""
+    "" when segno is missing; the page then offers typing the key by hand.
+    """
     try:
         import segno
+        rows = [bytes(row) for row in segno.make(text, error="l", micro=False).matrix]
     except Exception:
-        return ''
-    out = BytesIO()  # segno writes bytes even for SVG, a StringIO raises TypeError
-    try:
-        # border=4 is the quiet zone the QR standard asks for; a solid white background keeps the
-        # code readable on a dark theme; 8px modules are what a phone needs to read a monitor.
-        symbol = segno.make(text, error='m')
-        symbol.save(out, kind='svg', scale=8, border=4, dark='#111', light='#fff')
-    except Exception as exc:  # noqa: BLE001 - a missing QR must not break turning 2FA on
-        sys.stderr.write(f'[totp qr] không vẽ được QR: {type(exc).__name__}: {exc}\n')
-        return ''
-    return out.getvalue().decode('utf-8')
+        return ""
+    size, path = len(rows) + 2 * QR_BORDER, []
+    for y, row in enumerate(rows, QR_BORDER):
+        path += [f"M{x} {y}h1v1h-1z" for x, dark in enumerate(row, QR_BORDER) if dark]
+    pixels = size * QR_SCALE
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{pixels}" height="{pixels}" '
+            f'viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
+            f'<path fill="#fff" d="M0 0h{size}v{size}H0z"/><path d="{"".join(path)}"/></svg>')
 
 
-def _random_block(length: int) -> str:
-    return ''.join(secrets.choice(_CHU_KHOI_PHUC) for _ in range(length))
+def slow_hash(text, salt):
+    return hashlib.pbkdf2_hmac("sha256", text.encode("utf-8", "replace"), salt.encode("utf-8", "replace"),
+                               PBKDF2_ROUNDS).hex()
 
 
-# Without recovery codes, turning 2FA on sets a trap: lose the phone and the only way back in is
-# editing settings.json over SSH, the very chore 2FA users want to avoid.
-def sinh_ma_khoi_phuc(count: int = SO_MA_KHOI_PHUC) -> list[str]:
-    """Recovery codes shaped 'ABCD-EFGH', for the day the phone is lost."""
-    total = max(1, int(count))
-    return ['-'.join((_random_block(4), _random_block(4))) for _ in range(total)]
+def salted(text):
+    salt = secrets.token_hex(16)
+    return {"hash": slow_hash(text, salt), "salt": salt}
 
 
-def chuan_hoa_ma_khoi_phuc(typed: str) -> str:
-    """Normalise how a recovery code was typed: 'abcd efgh', 'abcdefgh' -> 'ABCD-EFGH'."""
-    letters = [ch for ch in str(typed or '').upper() if ch in _CHU_KHOI_PHUC]
-    joined = ''.join(letters)
-    if len(joined) != 8:
-        return joined
-    return joined[:4] + '-' + joined[4:]
+def is_salted(text, stored):
+    return hmac.compare_digest(slow_hash(text, stored["salt"]).encode(),
+                               stored["hash"].encode("utf-8", "replace"))
+
+
+def new_recovery_codes():
+    def four():
+        return "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(4))
+    return [f"{four()}-{four()}" for _ in range(RECOVERY_CODES)]

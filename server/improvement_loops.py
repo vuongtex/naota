@@ -25,7 +25,6 @@ of this lived in main.py.
 
 import asyncio
 import sys
-import time
 from typing import Any, Callable, NamedTuple
 
 import channel_context
@@ -111,110 +110,6 @@ def get_store():
 def _partner_muted(session) -> bool:
     return _deps.partner_muted(session)
 
-
-# ---- security notices ------------------------------------------------------------------------
-
-# event code -> (Vietnamese, English) headline of the owner's notice, from the login code (account
-# created, password changed, 2FA switched...) and from the GitHub connection. Naota sends the one
-# matching the user's language.
-SECURITY_EVENT_TEXT = {
-    "login_new_network": ('Đăng nhập Naota từ một mạng mới', 'Naota sign-in from a new network'),
-    "login_recovery_code": (
-        'Có người đăng nhập Naota bằng MÃ KHÔI PHỤC 2FA',
-        'Someone signed in to Naota with a 2FA RECOVERY CODE',
-    ),
-    "setup": ('Tài khoản quản trị Naota vừa được tạo', 'The Naota admin account was just created'),
-    "username_changed": ('Tên đăng nhập Naota vừa bị đổi', 'The Naota username was just changed'),
-    "password_changed": ('Mật khẩu Naota vừa bị đổi', 'The Naota password was just changed'),
-    "2fa_enabled": ('Xác thực 2 lớp vừa được BẬT', 'Two-factor authentication was just turned ON'),
-    "2fa_disabled": ('Xác thực 2 lớp vừa bị TẮT', 'Two-factor authentication was just turned OFF'),
-    "2fa_recovery_regenerated": (
-        'Bộ mã khôi phục 2FA vừa được tạo lại',
-        'The 2FA recovery codes were just regenerated',
-    ),
-    "token_created": ('Một token API mới vừa được tạo', 'A new API token was just created'),
-    "login_disabled": (
-        'Yêu cầu đăng nhập vừa bị tắt',
-        'The login requirement was just turned off',
-    ),
-    "env_account_created": (
-        'Tài khoản admin được tạo từ biến môi trường',
-        'Admin account created from the environment',
-    ),
-    "env_account_reset": (
-        'Tài khoản admin được đặt lại từ biến môi trường (Redeploy)',
-        'Admin account reset from the environment (redeploy)',
-    ),
-    "env_2fa_reset": ('2FA được gỡ bằng NAOTA_RESET_2FA', '2FA removed with NAOTA_RESET_2FA'),
-    "auth_changed_outside": (
-        'CẢNH BÁO: file cài đặt bị sửa tài khoản từ BÊN NGOÀI Naota. Mọi phiên đã bị đăng xuất.',
-        'WARNING: the account in the settings file was changed OUTSIDE Naota. '
-        'Every session was signed out.',
-    ),
-    "setup_blocked": (
-        'CẢNH BÁO: có người thử tạo tài khoản mới khi mật khẩu của chủ đang bị mất. '
-        'Naota đã chặn.',
-        "WARNING: someone tried to create a new account while the owner's password was "
-        'missing. Naota refused.',
-    ),
-    "account_clear_blocked": (
-        'CẢNH BÁO: một lần lưu cài đặt định xoá mật khẩu của chủ. Naota đã giữ lại mật khẩu.',
-        "WARNING: a settings save tried to erase the owner's password. Naota kept the password.",
-    ),
-    "github_connected": ('GitHub vừa được kết nối vào Naota', 'GitHub was just connected to Naota'),
-    "github_changed": (
-        'Tài khoản GitHub của Naota vừa bị đổi sang tài khoản khác',
-        'The GitHub account of Naota was just switched to another account',
-    ),
-    "github_disconnected": (
-        'GitHub vừa bị ngắt khỏi Naota',
-        'GitHub was just disconnected from Naota',
-    ),
-}
-
-# (marker, label) pairs tried in order. Browser markers compare against the lowercased agent.
-_BROWSER_MARKS = (
-    ('edg/', 'Edge'), ('opr/', 'Opera'), ('zalo', 'Zalo'), ('chrome/', 'Chrome'),
-    ('firefox/', 'Firefox'), ('safari/', 'Safari'), ('curl/', 'curl'), ('python', 'Python'),
-)
-_SYSTEM_MARKS = (
-    ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'), ('Windows', 'Windows'),
-    ('Mac OS', 'macOS'), ('Linux', 'Linux'),
-)
-
-
-def device_label(ua: str) -> str:
-    """Short device name for a notice ("Chrome · Windows"); the log keeps the whole agent."""
-    agent = str(ua or '')
-    if not agent:
-        return ''
-    low = agent.lower()
-    found = [
-        next((label for mark, label in _BROWSER_MARKS if mark in low), ''),
-        next((label for mark, label in _SYSTEM_MARKS if mark in agent), ''),
-    ]
-    joined = ' · '.join(word for word in found if word)
-    return joined if joined else agent[:40]
-
-
-def security_alert_text(ev: dict) -> str:
-    """Notice for one security event: what happened, when and from where, what to do next."""
-    event = ev.get('event', '')
-    vi, en = SECURITY_EVENT_TEXT.get(event, (event, event))
-    heading = localefmt.chu('Bảo mật', 'Security')
-    when = localefmt.format_ts(ev.get('ts') or time.time(), '%d/%m %H:%M')
-    where = ' · '.join(
-        bit for bit in (when, ev.get('ip', ''), device_label(ev.get('ua', '')), ev.get('detail', ''))
-        if bit
-    )
-    out = [f'[{heading}] {localefmt.chu(vi, en)}.']
-    if where:
-        out.append(where)
-    out.append(localefmt.chu(
-        'Không phải anh/chị? Mở Tài khoản > Bảo mật để đăng xuất thiết bị lạ và đổi mật khẩu.',
-        'Not you? Open Account > Security to sign out unknown devices and change the password.',
-    ))
-    return '\n'.join(out)
 
 
 async def loop_notice(text: str, source: str = 'loop', level: str = 'important') -> None:

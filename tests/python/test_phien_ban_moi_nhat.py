@@ -29,6 +29,7 @@ def expect(label, passed):
 
 
 INSTALLED = '0.64.66'
+NOTES = main.changelog_routes.RELEASE_NOTES
 
 # What the fake GitHub serves. CHANGELOG None means a 404.
 github = {'VERSION': '0.64.66\n', 'CHANGELOG': None, 'version_unreachable': False}
@@ -61,17 +62,17 @@ class FakeGithubClient:
             if github['version_unreachable']:
                 raise httpx.ConnectError('mất mạng')
             return FakeResponse(200, github['VERSION'])
-        if url.endswith('/CHANGELOG.md'):
-            changelog_downloads['count'] += 1
-            if github['CHANGELOG']:
-                return FakeResponse(200, github['CHANGELOG'])
-            return FakeResponse(404, '')
         return FakeResponse(404, '')
+
+
+def fake_changelog(name):
+    changelog_downloads['count'] += 1
+    return (200, github['CHANGELOG']) if github['CHANGELOG'] else (404, '')
 
 
 def fresh_version_info(**github_state):
     """Drop the changelog cache, apply `github_state`, and ask for version info."""
-    main._CL_REMOTE.update({'at': 0.0, 'releases': [], 'err': None})
+    NOTES._remote.clear()
     changelog_downloads['count'] = 0
     github.update(github_state)
     return asyncio.run(main.version_info())
@@ -82,6 +83,7 @@ real_read_version = main._read_version
 
 try:
     httpx.AsyncClient = FakeGithubClient
+    NOTES._fetch = fake_changelog
     main._read_version = lambda: INSTALLED
 
     # 1. The reported case: VERSION still cached old, CHANGELOG already new.
@@ -134,7 +136,7 @@ try:
         'bấm Kiểm tra lại liền tay: không tải lại CHANGELOG (cache còn mới)',
         changelog_downloads['count'] == after_first == 1,
     )
-    main._CL_REMOTE['at'] -= 120  # age the cache past one minute
+    NOTES._remote['CHANGELOG.md']['good'] -= 120  # age the cache past one minute
     github['CHANGELOG'] = changelog_with('0.64.67', '0.64.66')
     info = asyncio.run(main.version_info())
     expect(

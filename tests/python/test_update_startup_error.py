@@ -268,11 +268,8 @@ expect(
 )
 
 # Case 7, the update screen shows the cause.
-console_js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
-expect(
-    'both update screens append the cause to the rolled-back line',
-    console_js.count('_updCause(status.state)') == 2,
-)
+update_js = (ROOT / 'dashboard' / 'update-page.js').read_text(encoding='utf-8')
+expect('the update screen says the cause', "t('cs.upd_rb_cause')" in update_js)
 for lang in ('vi', 'en'):
     dictionary = (ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8')
     expect(f'{lang}.json has cs.upd_rb_cause', '"cs.upd_rb_cause"' in dictionary)

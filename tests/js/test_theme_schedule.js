@@ -408,8 +408,7 @@ expect(
 );
 expect(
   'Settings mounts the card into #vpThemeBox',
-  /id="vpThemeBox"/.test(consoleJs) &&
-    /renderThemeBox\(document\.getElementById\(['"]vpThemeBox['"]\)\)/.test(consoleJs),
+  /drawTheme: \(pane\) => \{\s*pane\.id = 'vpThemeBox';[^}]*renderThemeBox\(pane\);/.test(consoleJs),
 );
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };

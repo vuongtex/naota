@@ -17,6 +17,7 @@ def source(name):
 
 
 CONSOLE = source('console.js')
+SETTINGS = source('settings-page.js') + source('settings-general.js')
 CONSOLE_CSS = source('console.css')
 STYLE = source('style.css')
 MOBILE = source('mobile-chat.js')
@@ -66,13 +67,7 @@ DEEP_LINK = (
 check(
     'deep-link file vẫn được ưu tiên sau khi vào Naota', re.search(DEEP_LINK, boot_code) is not None
 )
-# Tìm "wireUpdateManager(el" mà không kèm dấu đóng ngoặc: cái cần biết là trang Cập nhật có dùng
-# bộ máy đó, không phải số tham số. Nếu khoá cả dấu ")" thì chỉ thêm một tham số là test báo đỏ dù
-# không có gì hỏng, đúng như lần nút "Kiểm tra lại" cần thêm hàm tải lại danh sách.
-check(
-    'Cập nhật sở hữu khung kiểm tra phiên bản',
-    'id="updVerUpdate"' in CONSOLE and 'wireUpdateManager(el' in CONSOLE,
-)
+check('Cập nhật sở hữu khung kiểm tra phiên bản', 'NaotaUpdatePage.render(node' in page_router)
 check(
     'Nhật ký không còn chỉ người dùng sang Tổng quan',
     'Cập nhật ở mục <b>Tổng quan</b>' not in CONSOLE,
@@ -81,11 +76,11 @@ check(
     'Cài đặt có khung đọc giới hạn chiều rộng',
     '.caidat-trang { width: min(100%, 960px)' in CONSOLE_CSS,
 )
-check('Cài đặt chung có nhóm gập mở', CONSOLE.count('class="caidat-nhom"') >= 3)
-check('Trạng thái hệ thống đã vào Cài đặt', 'class="caidat-tthai-luoi"' in CONSOLE)
+check('Cài đặt chung có ba nhóm gập mở', len(re.findall(r'(?:blocks\.)group\(panel', SETTINGS)) == 3)
+check('Trạng thái hệ thống đã vào Cài đặt', 'class="cds-tiles"' in SETTINGS)
 check(
     'Cài đặt có lối tắt Models và Kênh',
-    all(f'data-settings-go="{target}"' in CONSOLE for target in ('models', 'channels')),
+    all(f"link('{target}'" in SETTINGS for target in ('models', 'channels')),
 )
 # Khối cài đặt nhanh xếp thành một cột. Lưới hai cột cũ làm ô ngắn bị ô dài bên cạnh kéo cao theo
 # (thẻ giọng nói khoảng 1200px đứng cạnh thẻ ảnh đại diện khoảng 150px), để lại một khoảng trống

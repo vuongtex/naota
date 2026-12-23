@@ -14,6 +14,7 @@ new contract:
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
+import time
 import sys
 import tempfile
 
@@ -25,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import config as cfg_mod  # noqa: E402
 import main  # noqa: E402
 import totp  # noqa: E402
+from account_state import PARTS, turn_off_2fa, turn_on_2fa  # noqa: E402
 
 _failures = []
 
@@ -38,16 +40,17 @@ def record(label, passed):
 # The browser on the machine itself: loopback address, no forwarding header.
 client = TestClient(main.app, client=('127.0.0.1', 50000), base_url='http://localhost:7777')
 PASSWORD = 'matkhau123'
-TOTP_SECRET = totp.sinh_secret()
-RECOVERY = totp.sinh_ma_khoi_phuc()
+TOTP_SECRET = totp.new_secret()
+RECOVERY = totp.new_recovery_codes()
 
 
 # A code the server accepts right now: the used-step mark is rewound and the current step returned.
 # Codes are single use, so a test that signs in more than once within 30 seconds needs this.
 def fresh_code():
-    step = totp.buoc_hien_tai()
-    cfg_mod.totp_set(secret=None, last_step=step - 2)
-    return totp.ma_cua_buoc(TOTP_SECRET, step)
+    step = int(time.time() // 30)
+    left = PARTS.two_factor._totp()
+    PARTS.two_factor._save({**left, 'last_step': step - 2})
+    return totp.code_at(TOTP_SECRET, step)
 
 
 def set_account_with_2fa():
@@ -57,7 +60,7 @@ def set_account_with_2fa():
         **dict(zip(('password_hash', 'salt'), cfg_mod.hash_password(PASSWORD))),
     }
     cfg_mod.write_settings(settings_now)
-    cfg_mod.totp_set(secret=TOTP_SECRET, enabled=True, recovery=RECOVERY, last_step=0)
+    turn_on_2fa(TOTP_SECRET, RECOVERY)
     main._LOGIN_FAILS.clear()
     client.cookies.clear()
     resp = client.post(
@@ -88,12 +91,12 @@ resp = post_disable(password=PASSWORD, code='000000')
 record('wrong code -> 401', resp.status_code == 401)
 record(
     'login is still on after the refused attempts',
-    cfg_mod.auth_enabled() and cfg_mod.totp_enabled(),
+    cfg_mod.auth_enabled() and PARTS.two_factor.is_on(),
 )
 
 
 # An API token never turns login off, not even a full one: only a browser session may.
-tok = cfg_mod.create_api_token('t', 'full')['token']
+tok = PARTS.keys.create('t', 'full')['token']
 _cookie_jar = dict(client.cookies)
 client.cookies.clear()
 # Part 2: never from a machine reachable from outside (proxy or tunnel headers, a public server, a
@@ -143,7 +146,7 @@ settings_now = cfg_mod.read_settings()
 record('login is off (no password left)', not cfg_mod.auth_enabled(settings_now))
 record(
     'CANARY: 2FA config is KEPT (enabled + same secret)',
-    cfg_mod.totp_enabled(settings_now) and cfg_mod.totp_secret(settings_now) == TOTP_SECRET,
+    PARTS.two_factor.is_on() and settings_now['auth']['totp']['secret'] == TOTP_SECRET,
 )
 record(
     'old sessions are dropped',
@@ -156,7 +159,7 @@ resp = client.post('/auth/setup', data={'username': 'admin', 'password': PASSWOR
 record('setup again -> ok', resp.json().get('ok') is True)
 record(
     'CANARY: 2FA is still on after setup',
-    cfg_mod.totp_enabled() and cfg_mod.totp_secret() == TOTP_SECRET,
+    PARTS.two_factor.is_on() and cfg_mod.read_settings()['auth']['totp']['secret'] == TOTP_SECRET,
 )
 client.cookies.clear()
 resp = client.post('/auth/login', data={'username': 'admin', 'password': PASSWORD})
@@ -173,7 +176,7 @@ record('sign in again with a code', resp.json().get('ok') is True)
 # A recovery code also works, and is spent.
 resp = post_disable(password=PASSWORD, code=RECOVERY[0])
 record('recovery code accepted to turn login off', resp.json().get('ok') is True)
-record('and that recovery code is spent', cfg_mod.totp_recovery_left() == len(RECOVERY) - 1)
+record('and that recovery code is spent', PARTS.two_factor.recovery_left() == len(RECOVERY) - 1)
 
 
 # NAOTA_ADMIN_PASSWORD creating the account at boot must not drop the kept 2FA either.
@@ -181,14 +184,14 @@ os.environ['NAOTA_ADMIN_PASSWORD'] = 'envpass123'
 record('env admin is created', cfg_mod.provision_admin_from_env() == 'created')
 record(
     'CANARY: 2FA kept when the env creates the account',
-    cfg_mod.totp_enabled() and cfg_mod.totp_secret() == TOTP_SECRET,
+    PARTS.two_factor.is_on() and cfg_mod.read_settings()['auth']['totp']['secret'] == TOTP_SECRET,
 )
 os.environ.pop('NAOTA_ADMIN_PASSWORD', None)
 
 
 # Turning 2FA off for real still works and still wipes it.
-cfg_mod.totp_tat()
-record('totp_tat still turns 2FA off', not cfg_mod.totp_enabled() and cfg_mod.kept_totp() == {})
+turn_off_2fa()
+record('2FA can still be turned off', not PARTS.two_factor.is_on() and PARTS.two_factor.carry_over() == {})
 
 
 # Part 4: source canaries on the disable route.

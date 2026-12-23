@@ -1,386 +1,193 @@
-"""The owner account's security log: every sign-in, where it came from, and every account change.
+"""Who signed in, from where, and what changed on the owner's account.
 
-Why it exists: on one VPS Naota somebody changed the username, password and 2FA by editing
-settings.json on the server, and nothing could say when or from where. Container logs vanish on
-each update, and the one log Naota had (auth_audit.jsonl) only covered API token probes.
-
-How it works:
-- Each event is one JSON line in STATE_DIR/security_log.jsonl. On Docker/Hostinger STATE_DIR is a
-  volume, so the log outlives updates and redeploys. Past MAX_BYTES the file moves to
-  security_log.1.jsonl; only that one older file is kept.
-- Secrets are never written: no password, token, session id or 2FA code.
-- "alert" events are also queued for the owner (Telegram, the bell, web push); main.py drains them.
-- A sign-in from an unseen network (IPv4 /24, IPv6 /64) is flagged, so a stranger's login shows.
-
-config imports this module, so the state folder is looked up from config only when needed; a
-top-level import would be circular."""
-
-import ipaddress
+`log` works before the app is wired (the settings store may report at boot);
+the app calls log.attach(state_dir) as soon as it knows the folder. Nothing in
+here imports the settings store.
+"""
 import json
+import logging
+import math
 import os
-import sys
+import re
 import threading
 import time
-from contextlib import suppress
+import unicodedata
+from collections import deque
 from pathlib import Path
 
-MAX_BYTES = 1_000_000
-LOG_NAME = 'security_log.jsonl'
-OLD_NAME = 'security_log.1.jsonl'
-NETWORKS_NAME = '.login_networks.json'
-MAX_NETWORKS = 200
+import client_address
+import state_files
+from account_texts import TEXTS, say
 
-# Field name -> longest value kept, in the order fields are written.
-_FIELD_LIMITS = (
-    ('event', 40),
-    ('level', None),
-    ('ip', 64),
-    ('ua', 200),
-    ('user', 80),
-    ('detail', 300),
-    ('source', 40),
-)
-_ALERT_BACKLOG = 50
+ALERT = frozenset(name[6:] for name in TEXTS if name.startswith("alert."))
+WARN = frozenset(("login_fail", "login_2fa_fail", "login_locked", "agent_secret_blocked"))
+LIMITS = {"event": 40, "ip": 64, "ua": client_address.UA_CHARS, "user": 80,
+          "detail": 300, "source": 40}
+FULL_AT = 1024 * 1024  # each of the two files; the older one always holds this much
+KEEP_ALERTS = 50
+KEEP_NETWORKS = 200
 
-# Level of each event:
-#   alert - the owner hears about it at once;
-#   warn  - drawn in red in the list;
-#   info  - kept as a plain record.
-_BY_LEVEL = {
-    'alert': (
-        'login_new_network',
-        'login_recovery_code',
-        'setup',
-        'username_changed',
-        'password_changed',
-        '2fa_enabled',
-        '2fa_disabled',
-        '2fa_recovery_regenerated',
-        'token_created',
-        'login_disabled',
-        'env_account_created',
-        'env_account_reset',
-        'env_2fa_reset',
-        'auth_changed_outside',
-        # An account creation attempted after the owner's password disappeared
-        # (main.auth_setup), and a save refused because it would have dropped that password
-        # (config.write_settings).
-        'setup_blocked',
-        'account_clear_blocked',
-        # Following that takeover the owner found GitHub signed out with no trace of who did
-        # it (github_repos._log_conn_change).
-        'github_connected',
-        'github_changed',
-        'github_disconnected',
-    ),
-    'warn': ('login_fail', 'login_2fa_fail', 'login_locked', 'agent_secret_blocked'),
-    'info': ('login_ok', 'logout', 'token_revoked', 'sessions_revoked'),
-}
-EVENTS: dict[str, str] = {name: level for level, names in _BY_LEVEL.items() for name in names}
-
-_LOCK = threading.Lock()
-_ALERTS: list[dict] = []
+# First match wins: Edge, Opera and Zalo also claim Chrome and Safari, Chrome
+# claims Safari, iPhone and iPad claim Mac OS, Android claims Linux. The page
+# has the same table in dashboard/security-log.js; tests/ua_cases.json holds
+# both to the same answers.
+BROWSERS = (("Zalo", r"[Zz]alo"), ("Edge", r"Edg(e|A|iOS)?/"), ("Opera", r"OPR/|OPiOS/|OPT/|Opera[ /]"),
+            ("Firefox", r"Firefox/|FxiOS/"), ("Chrome", r"Chrome/|CriOS/"), ("Safari", r"Safari/"),
+            ("curl", r"curl/"), ("Python", r"[Pp]ython"))
+SYSTEMS = (("iPad", r"iPad"), ("iPhone", r"iPhone"), ("Android", r"Android"),
+           ("Windows", r"Windows"), ("macOS", r"Mac OS|Macintosh"), ("Linux", r"Linux"))
 
 
-def state_dir() -> Path:
-    try:
-        import config
-
-        folder = config.STATE_DIR
-    except Exception:  # noqa: BLE001 - a broken config import must not block a security record
-        folder = os.getenv('NAOTA_STATE_DIR', str(Path(__file__).parent))
-    return Path(folder)
+def clean(text, limit):
+    """One line, no control or direction characters, cut to size."""
+    text = str(text or "")[:limit * 2]
+    text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c for c in text)
+    return text.strip()[:limit]
 
 
-def _log_file() -> Path:
-    return state_dir() / LOG_NAME
+def device_name(ua):
+    ua = str(ua or "")
+    found = [next((name for name, mark in table if re.search(mark, ua)), "")
+             for table in (BROWSERS, SYSTEMS)]
+    return " · ".join(filter(None, found)) or ua.strip()[:40]
 
 
-def _clip(value, limit: int) -> str:
-    flat = str(value or '').replace('\n', ' ').replace('\r', ' ')
-    return flat[:limit]
+def level_of(event):
+    return "alert" if event in ALERT else "warn" if event in WARN else "info"
 
 
-def level_of(event: str) -> str:
-    return EVENTS.get(event, 'info')
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _rotate_if_big(path: Path) -> None:
-    with suppress(FileNotFoundError):
-        too_big = path.stat().st_size > MAX_BYTES
-        if too_big:
-            os.replace(path, path.parent / OLD_NAME)
+def alert_text(event, pick, format_time):
+    """The message sent to the owner: what, when and where, what to do."""
+    kind = event.get("event", "")
+    what = say(pick, f"alert.{kind}") if kind in ALERT else say(pick, "alert_other", event=kind)
+    facts = (format_time(event.get("ts") or 0), event.get("ip"),
+             device_name(event.get("ua")), event.get("detail"))
+    return "\n".join((f"{say(pick, 'alert_mark')} {what}", " · ".join(filter(None, facts)),
+                      say(pick, "alert_advice")))
 
 
-def _ends_with_newline(path: Path) -> bool:
-    with suppress(OSError), open(path, 'rb') as handle:
-        handle.seek(-1, os.SEEK_END)
-        return handle.read(1) == b'\n'
-    return True  # a new or empty file
+class SecurityLog:
+    def __init__(self, state_dir=None, clock=time.time):
+        self._dir, self._clock = state_dir, clock
+        self._lock = threading.RLock()
+        self._alerts = deque(maxlen=KEEP_ALERTS)
+        self._networks = None
 
+    def attach(self, state_dir, clock=time.time):
+        with self._lock:
+            self._dir, self._clock, self._networks = state_dir, clock, None
 
-def _append_line(path: Path, entry: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _rotate_if_big(path)
-    with open(path, 'ab') as handle:
-        line = json.dumps(entry, ensure_ascii=False).encode('utf-8', 'replace') + b'\n'
-        # A line cut short by a power loss must not swallow this one.
-        handle.write(line if _ends_with_newline(path) else b'\n' + line)
-    with suppress(OSError):
-        os.chmod(path, 0o600)
+    def _file(self, name):
+        folder = self._dir or os.environ.get("NAOTA_STATE_DIR") or Path(__file__).resolve().parent
+        return Path(folder) / name
 
+    # ---- events
 
-def record(
-    event: str,
-    *,
-    ip: str = '',
-    ua: str = '',
-    user: str = '',
-    detail: str = '',
-    source: str = '',
-    alert: bool | None = None,
-) -> dict:
-    """Add one event to the log. It never raises: a full disk must not turn a sign-in into an
-    error page."""
-    given = {'event': event, 'ip': ip, 'ua': ua, 'user': user, 'detail': detail, 'source': source}
-    entry = {'ts': round(time.time(), 3)}
-    for field, limit in _FIELD_LIMITS:
-        value = level_of(event) if limit is None else _clip(given[field], limit)
-        if value not in ('', None):
-            entry[field] = value
-    path = _log_file()
-    with _LOCK:
+    def record(self, event, *, ip="", ua="", user="", detail="", source="", notify=None):
+        """Write one event. Never raises: signing in must not depend on the log."""
         try:
-            _append_line(path, entry)
-        except Exception as problem:  # noqa: BLE001 - logging must never fail the caller
-            kind = type(problem).__name__
-            print(f'[security_log] cannot write {event}: {kind}: {problem}', file=sys.stderr)
-        tell_owner = entry['level'] == 'alert' if alert is None else alert
-        if tell_owner:
-            _ALERTS.append(entry)
-            del _ALERTS[:-_ALERT_BACKLOG]
-    return entry
+            fields = dict(event=event, ip=ip, ua=ua, user=user, detail=detail, source=source)
+            fields = {k: clean(v, LIMITS[k]) for k, v in fields.items()}
+            entry = {"ts": self._clock(), "event": fields.pop("event"), "level": level_of(event)}
+            entry.update((k, v) for k, v in fields.items() if v)
+            if notify or (notify is None and entry["level"] == "alert"):
+                self._alerts.append(entry)
+            with self._lock:
+                state_files.append_line(self._file("security_log.jsonl"), entry, FULL_AT,
+                                        self._file("security_log.1.jsonl"))
+        except Exception as problem:  # full disk, odd input: tell the server log only
+            logging.getLogger("naota.security").warning(
+                "security event not written: %s", type(problem).__name__)
 
+    def record_request(self, request, event, **fields):
+        try:
+            fields.setdefault("ip", client_address.real_ip(request))
+            fields.setdefault("ua", client_address.user_agent(request))
+        except Exception:
+            pass
+        self.record(event, **fields)
 
-def _entries_newest_first(file: Path):
-    text = ''
-    with suppress(OSError):
-        text = file.read_text(encoding='utf-8', errors='replace')
-    for line in reversed(text.splitlines()):
-        with suppress(ValueError):
-            parsed = json.loads(line)
-            if isinstance(parsed, dict):
-                yield parsed
+    def _newest_first(self):
+        files = []
+        with self._lock:  # both at once, so a file changing name is not read twice
+            for name in ("security_log.jsonl", "security_log.1.jsonl"):
+                try:
+                    files.append(self._file(name).read_bytes())
+                except OSError:
+                    pass
+        for content in files:
+            for line in reversed(content.split(b"\n")):
+                try:
+                    entry = json.loads(line)
+                    if isinstance(entry["event"], str) and is_number(entry["ts"]):
+                        entry.setdefault("level", level_of(entry["event"]))
+                        yield entry
+                except (ValueError, KeyError, TypeError, RecursionError):
+                    continue
 
-
-def recent(limit: int = 100, events: set | None = None) -> list[dict]:
-    """Newest event first, reading the live file and then the rotated one."""
-    found: list[dict] = []
-    folder = state_dir()
-    for file in (folder / LOG_NAME, folder / OLD_NAME):
-        for entry in _entries_newest_first(file):
-            if not events or entry.get('event') in events:
+    def recent(self, limit=100, events=None):
+        found = []
+        for entry in self._newest_first():
+            if len(found) >= limit:
+                break
+            if events is None or entry["event"] in events:
                 found.append(entry)
-                if len(found) >= limit:
-                    return found
-    return found
+        return found
+
+    def count(self, events, since):
+        return sum(e["event"] in events and e["ts"] >= since for e in self._newest_first())
+
+    def take_alerts(self):
+        """The alerts waiting to be sent; they are handed over once."""
+        taken = []
+        while self._alerts:
+            taken.append(self._alerts.popleft())
+        return taken
+
+    # ---- networks the owner signs in from
+
+    def _known(self):
+        if self._networks is None:
+            stored = state_files.read_json(self._file(".login_networks.json"))
+            stored = stored if isinstance(stored, dict) else {}
+            self._networks = {k: v for k, v in stored.items() if is_number(v)}
+        return self._networks
+
+    def _save_networks(self):
+        try:
+            state_files.write_json(self._file(".login_networks.json"), self._networks)
+        except OSError:
+            pass  # memory still knows; the next sign-in writes it again
+
+    def note_login_network(self, ip):
+        """Remember where a good sign-in came from; True when that is news."""
+        address = client_address.parse(ip)
+        if address is None or address.is_loopback:
+            return False
+        network = client_address.network_of(address)
+        with self._lock:
+            try:
+                known = self._known()
+            except OSError:
+                return True  # cannot tell, so say it; leave the file alone
+            news = bool(known) and network not in known
+            known.pop("forgotten", None)
+            known.pop(network, None)
+            known[network] = self._clock()
+            for oldest in sorted(known, key=known.get)[:-KEEP_NETWORKS]:
+                del known[oldest]
+            self._save_networks()
+            return news
+
+    def forget_networks(self):
+        """After outside tampering, every network is a stranger, even the first."""
+        with self._lock:
+            self._networks = {"forgotten": self._clock()}
+            self._save_networks()
 
 
-def drain_alerts() -> list[dict]:
-    with _LOCK:
-        taken = _ALERTS[:]
-        _ALERTS.clear()
-    return taken
-
-
-# ---- Working out where a request came from ----
-# What happened (2026-11-22): on a VPS behind Cloudflare and Traefik a stranger created an
-# account, and the log only showed a Cloudflare edge address (172.71.219.14). The old code read
-# the LAST X-Forwarded-For entry, which behind Cloudflare is always the edge, never the visitor;
-# the sign-in lockout was also counted per edge, so a single stranger locked the owner out.
-# Today's rule: begin with the address that actually connected, and walk left through
-# X-Forwarded-For only while the current hop is one we trust to have written the entry (a proxy
-# on this machine or the private network). The first hop that is neither a local proxy nor
-# Cloudflare is the visitor. A Cloudflare hop reports the visitor in CF-Connecting-IP, a header
-# only Cloudflare can set; on any other hop that header is just what the visitor claims, and it
-# is ignored.
-
-# Cloudflare edge ranges as published at https://www.cloudflare.com/ips/ (checked 2026-11-22).
-# They seldom change. An edge missing here gets logged as itself, the old behaviour, and never
-# as an address the visitor chose.
-_CLOUDFLARE_V4 = (
-    '173.245.48.0/20',
-    '103.21.244.0/22',
-    '103.22.200.0/22',
-    '103.31.4.0/22',
-    '141.101.64.0/18',
-    '108.162.192.0/18',
-    '190.93.240.0/20',
-    '188.114.96.0/20',
-    '197.234.240.0/22',
-    '198.41.128.0/17',
-    '162.158.0.0/15',
-    '104.16.0.0/13',
-    '104.24.0.0/14',
-    '172.64.0.0/13',
-    '131.0.72.0/22',
-)
-_CLOUDFLARE_V6 = (
-    '2400:cb00::/32',
-    '2606:4700::/32',
-    '2803:f800::/32',
-    '2405:b500::/32',
-    '2405:8100::/32',
-    '2a06:98c0::/29',
-    '2c0f:f248::/32',
-)
-CLOUDFLARE_NETS = tuple(map(ipaddress.ip_network, _CLOUDFLARE_V4 + _CLOUDFLARE_V6))
-
-# Addresses a reverse proxy on this machine connects from: loopback, the private ranges (Docker,
-# LAN) and IPv6 ULA. Listed by hand rather than using `is_private`, which also covers the
-# documentation ranges and would end up trusting a visitor coming from one of them.
-_PROXY_RANGES = (
-    '127.0.0.0/8',
-    '10.0.0.0/8',
-    '172.16.0.0/12',
-    '192.168.0.0/16',
-    '::1/128',
-    'fc00::/7',
-)
-PROXY_NETS = tuple(map(ipaddress.ip_network, _PROXY_RANGES))
-
-
-def _parse(value):
-    """ipaddress.ip_address of the trimmed text, or None when it is not an address."""
-    parsed = None
-    with suppress(ValueError):
-        parsed = ipaddress.ip_address(str(value or '').strip())
-    return parsed
-
-
-def _addr(value):
-    """An ip_address with IPv4-mapped IPv6 unwrapped, or None when `value` is not an address."""
-    parsed = _parse(value)
-    if parsed is None:
-        return parsed
-    mapped = parsed.ipv4_mapped if parsed.version == 6 else None
-    return parsed if mapped is None else mapped
-
-
-def _in(address, networks) -> bool:
-    return any(address in net for net in networks if net.version == address.version)
-
-
-def _relay(a) -> bool:
-    """True for a hop that only forwards traffic: a local proxy or a Cloudflare edge."""
-    return _in(a, PROXY_NETS) or _in(a, CLOUDFLARE_NETS)
-
-
-def is_cloudflare(value: str) -> bool:
-    parsed = _addr(value)
-    return False if parsed is None else _in(parsed, CLOUDFLARE_NETS)
-
-
-def _forwarded_hops(headers) -> list:
-    chain = headers.get('x-forwarded-for', '') or ''
-    hops = [part.strip() for part in chain.split(',') if part.strip()]
-    if hops:
-        return hops
-    real = headers.get('x-real-ip')
-    return [real] if real else []
-
-
-def client_ip(request) -> str:
-    """The visitor's address, as far as trusted hops can vouch for it. A request coming straight
-    from a public address cannot choose its own; behind Cloudflare it is CF-Connecting-IP; behind
-    a local proxy it is the entry that proxy added."""
-    peer = getattr(request, 'client', None)
-    host = request.client.host if peer else ''
-    current = _addr(host)
-    if current is None:
-        return host
-    if not _relay(current):
-        return str(current)
-    sent = request.headers
-    for entry in reversed(_forwarded_hops(sent)):
-        if _in(current, CLOUDFLARE_NETS):
-            break
-        hop = _addr(entry)
-        if hop is None:
-            # Not an address at all: nobody vouches past the last good hop.
-            break
-        current = hop
-        if not _relay(hop):
-            return str(hop)
-    if current.is_loopback or _in(current, CLOUDFLARE_NETS):
-        # Either a Cloudflare hop, or cloudflared on this machine that sent no X-Forwarded-For.
-        named = _addr(sent.get('cf-connecting-ip', ''))
-        if named is not None:
-            return str(named)
-    return str(current)
-
-
-def request_meta(request) -> tuple[str, str]:
-    """(ip, user agent) of a request, used by the log and by the session list."""
-    agent = ''
-    with suppress(Exception):
-        agent = request.headers.get('user-agent', '') or ''
-    return client_ip(request), _clip(agent, 200)
-
-
-def network_of(ip: str) -> str:
-    """The IPv4 /24 or IPv6 /64 around `ip`; a phone hopping between cell towers mostly stays in
-    one of those."""
-    parsed = _parse(ip)
-    if parsed is None:
-        return ''
-    if parsed.version == 6 and parsed.ipv4_mapped:
-        parsed = parsed.ipv4_mapped
-    prefix = 24 if parsed.version == 4 else 64
-    return str(ipaddress.ip_network(f'{parsed}/{prefix}', strict=False))
-
-
-def _networks_file() -> Path:
-    return state_dir() / NETWORKS_NAME
-
-
-def _load_networks() -> dict[str, float]:
-    seen = {}
-    with suppress(Exception):
-        stored = json.loads(_networks_file().read_text(encoding='utf-8'))
-        if isinstance(stored, dict):
-            seen = {str(net): float(when) for net, when in stored.items()}
-    return seen
-
-
-def _is_loopback(ip: str) -> bool | None:
-    """True or False for a parseable address, None when it does not parse."""
-    parsed = _parse(ip)
-    return None if parsed is None else parsed.is_loopback
-
-
-def note_login_network(ip: str) -> bool:
-    """Remember the network of a successful sign-in. Returns True only when that network is new
-    AND some earlier one was already known, since a machine's very first sign-in is not news.
-    Loopback (the owner sitting at the machine) never counts as news."""
-    network = network_of(ip)
-    if not network or _is_loopback(ip) is not False:
-        return False
-    with _LOCK:
-        seen = _load_networks()
-        fresh = bool(seen) and network not in seen
-        seen[network] = time.time()
-        if len(seen) > MAX_NETWORKS:
-            newest = sorted(seen.items(), key=lambda pair: pair[1])[-MAX_NETWORKS:]
-            seen = dict(newest)
-        with suppress(OSError):
-            _networks_file().write_text(json.dumps(seen), encoding='utf-8')
-    return fresh
-
-
-def forget_networks() -> None:
-    """After a takeover the attacker's network counts as known; clearing the list makes every
-    following sign-in news again. The placeholder tells this empty list from a machine nobody ever
-    signed in to, whose first sign-in is no news."""
-    with _LOCK, suppress(OSError):
-        _networks_file().write_text(json.dumps({'forgotten': time.time()}), encoding='utf-8')
+log = SecurityLog()

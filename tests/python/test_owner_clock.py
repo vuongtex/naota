@@ -87,7 +87,11 @@ login_event = {
     'ua': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1',
     'detail': 'password+2fa',
 }
-alert = main._security_alert_text(login_event)
+import localefmt, security_log  # noqa: E401,E402
+
+assert 'localefmt.format_ts(ts, "%d/%m %H:%M")' in (SERVER / 'main.py').read_text(encoding='utf-8')
+alert = security_log.alert_text(
+    login_event, localefmt.chu, lambda ts: localefmt.format_ts(ts, '%d/%m %H:%M'))
 expect(
     "security alert: the owner's time (21:47), not the server's (14:47)",
     '09/11 21:47' in alert and '14:47' not in alert,

@@ -16,12 +16,13 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-import config as cfgmod   # the gate switch, sessions and API tokens
+import account_wiring     # the API tokens
+import config as cfgmod   # the gate switch and sessions
 import plugins_host       # plugin routes that are public or cookie-free by their own declaration
-import security_log       # the real caller address, and "last active" per device
 import static_bundle      # the startup scripts served as one file from memory
 import tinh_gon           # minified .js/.css, cached on disk per file version
 import web_security       # Origin/Host rules against CSRF and DNS rebinding
+from api_keys import raw_key
 
 
 class GuardDeps(NamedTuple):
@@ -174,33 +175,12 @@ def unauthorized() -> JSONResponse:
 
 def _bearer(request):
     """The token of an `Authorization: Bearer ...` header, "" without one."""
-    value = str(request.headers.get("authorization") or "")
-    scheme, token = value[:7], value[7:]
-    return token.strip() if scheme.lower() == "bearer " else ""
+    return raw_key(request)
 
 
 def api_token_ok(request, path: str) -> bool:
-    """Whether the request carries an API token that grants access to `path`.
-
-    An address with too many failures is turned away before any hashing, so guessing stops
-    there. No header at all is simply False: a browser that has not signed in yet, not an event
-    worth logging."""
-    token = _bearer(request)
-    if not token:
-        return False
-    # The real caller behind Cloudflare and local proxies. Banning by edge address once locked out
-    # everybody who came in through the same edge as one guesser.
-    caller = security_log.client_ip(request)
-    if cfgmod.token_ip_banned(caller):
-        return False
-    entry = cfgmod.verify_api_token(token, path)
-    if not entry:
-        cfgmod.note_token_failure(caller, token[:12])
-        return False
-    # Routes that keep per-caller state (POST /chat/jobs) need to know which token it was.
-    token_id = entry.get("id") or ""
-    request.state.api_token_id = str(token_id)
-    return True
+    """Whether the request carries an API token that opens `path` (asked once per request)."""
+    return account_wiring.parts().keys.check_request(request, path) is not None
 
 
 def _gzip_reply(scope, data: bytes, gz: bytes, crc: str, media_type: str) -> Response:

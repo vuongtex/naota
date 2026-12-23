@@ -55,10 +55,9 @@ function checkRestoredPage(seed, expected) {
         },
       },
     },
-    window: {},
+    window: { NaotaSettingsPage: { leave() {} } },
     renderPage: (pageId) => renderedPages.push(pageId),
     refreshModelUi() {},
-    parkQuickSet() {},
     recomputeGraph() {},
     _pageLeave: null,
   };

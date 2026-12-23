@@ -18,6 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-envpw-')
 os.environ.pop('NAOTA_ADMIN_PASSWORD', None)
 os.environ.pop('NAOTA_ADMIN_USER', None)
 
+import account_wiring  # noqa: E402
 import config as cfg_mod  # noqa: E402
 
 _failures = []
@@ -76,7 +77,7 @@ settings_now = cfg_mod.read_settings()
 # password has to take effect, while 2FA is kept and old sessions are dropped.
 settings_now['auth']['totp'] = {'enabled': True, 'secret': 'KEEP-ME'}
 cfg_mod.write_settings(settings_now)
-session = cfg_mod.new_session()
+session = account_wiring.parts().sessions.open('', '', True)
 apply_env('new-hostinger-pw', 'admin')
 record('env changed: reports reset', cfg_mod.provision_admin_from_env() == 'reset')
 record('env changed: the new env password works', login_ok('admin', 'new-hostinger-pw'))
@@ -101,7 +102,7 @@ settings_now = cfg_mod.read_settings()
 pw_hash, pw_salt = cfg_mod.hash_password('legacy-pass-99')
 settings_now['auth'] = {'username': 'admin', 'password_hash': pw_hash, 'salt': pw_salt}
 cfg_mod.write_settings(settings_now)
-session = cfg_mod.new_session()
+session = account_wiring.parts().sessions.open('', '', True)
 apply_env('legacy-pass-99', 'admin')
 record('upgrade, env equals current password: no reset', not cfg_mod.provision_admin_from_env())
 record('upgrade, env equals current password: sessions kept', cfg_mod.valid_session(session))

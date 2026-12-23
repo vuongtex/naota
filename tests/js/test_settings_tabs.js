@@ -54,17 +54,17 @@ assert.ok(
 // Part 2: navigateTo with old ids and with Settings tabs.
 const navState = { active: 'home', settingsTab: 'general' };
 const renderLog = [];
+let left = 0; // how often the borrowed #quickSet block was handed back
 const navSandbox = {
   Alpine: { store: () => navState },
   TRANG_GOP: { runtime: 'usage' },
   TRANG_CUOI_KEY: 'naota_last_page',
   localStorage: { setItem() {} },
-  window: {},
+  window: { NaotaSettingsPage: { leave: () => left++ } },
   document: { body: { classList: { toggle() {} } } },
   _pageLeave: null,
   renderPage: (id) => renderLog.push([id, navState.settingsTab]),
   refreshModelUi() {},
-  parkQuickSet() {},
   recomputeGraph() {},
   _tabHoiThoaiCho: '',
 };
@@ -102,63 +102,17 @@ assert.equal(navState.settingsTab, 'general', 'an unknown tab falls back to Gene
 navigate('settings', true, 'updates');
 assert.equal(navState.active, 'logs', 'the former Settings > Update tab now opens the Update page');
 
+assert.ok(left > 0);
+left = 0;
+navigate('settings', true, 'voice');
+navigate('settings', true, 'general');
+assert.equal(left, 0, 'a tab switch inside Settings keeps the borrowed block');
 for (const target of ['share', 'account', 'logs']) {
+  left = 0;
   navigate(target);
+  assert.equal(left, 1, 'leaving Settings hands the borrowed block back');
   assert.equal(navState.active, target, target + ' remains a page of its own');
 }
 
-// Part 3: renderPage swaps khungtrangThan for a clone. Before that it must hand borrowed controls back
-// to their holder, or a tab switch on the same page detaches #quickSet and later visits lose it.
-const quickSetHolder = {
-  appendChild(node) {
-    node.parentNode = this;
-  },
-};
-const quickSet = { parentNode: null, value: 'unchanged', onchange: () => 'still wired' };
-let currentBody;
-const bodyParent = {
-  replaceChild(fresh) {
-    assert.equal(quickSet.parentNode, quickSetHolder, 'controls were detached before being parked');
-    currentBody = fresh;
-  },
-};
-currentBody = {
-  cloneNode: () => ({ parentNode: bodyParent, removeAttribute() {} }),
-  parentNode: bodyParent,
-};
-quickSet.parentNode = currentBody;
-
-const elementsById = { quickSet, quickSetHolder };
-const renderSandbox = {
-  body: () => currentBody,
-  _renderGen: 0,
-  STUDIO_PAGES: [],
-  NHOM_TRANG: {},
-  // renderPage first looks up the lazily loaded code group of the page (nap-cham.js).
-  window: {},
-  document: { getElementById: (id) => (Object.hasOwn(elementsById, id) ? elementsById[id] : null) },
-  renderSettingsPage() {},
-  renderSettings() {},
-};
-vm.createContext(renderSandbox);
-vm.runInContext(
-  extractFunction('parkQuickSet') + '\n' + extractFunction('renderPage'),
-  renderSandbox,
-);
-
-(async () => {
-  await renderSandbox.renderPage('settings');
-  assert.equal(quickSet.value, 'unchanged');
-  assert.equal(quickSet.onchange(), 'still wired');
-  // The voice card dropped its own OpenAI key field (the key now lives on the Models page) and its
-  // Save button; every field saves on change (see test_voice_settings_simple.js).
-  assert.ok(
-    !consoleSource.includes('getElementById("vpOaKey")') &&
-      !consoleSource.includes('getElementById("vpSave")'),
-    'the voice card must not bring back a second OpenAI key field',
-  );
-  console.log('OK - settings aliases, same-page tab navigation, and preserved controls');
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+// Part 3 (the borrowed #quickSet block survives page draws) is in test_settings_page.js.
+console.log('OK - settings aliases and same-page tab navigation');

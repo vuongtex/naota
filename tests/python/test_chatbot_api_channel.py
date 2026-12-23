@@ -51,6 +51,7 @@ import chatbot_doc_tools  # noqa: E402
 import chatbot_grounding  # noqa: E402
 import chatbot_runtime  # noqa: E402
 import chatbot_store  # noqa: E402
+import account_wiring  # noqa: E402
 import config  # noqa: E402
 import conversations  # noqa: E402
 import turn_context  # noqa: E402
@@ -348,12 +349,12 @@ async def phase_key_and_switch():
     check('wrong key -> 401', status == 401 and reply['code'] == 'unauthorized', (status, reply))
     status, reply = await ask(request_body(), key='', ip='172.18.0.6')
     check('no key -> 401', status == 401, (status, reply))
-    chat_token = config.create_api_token('manager', 'chat')['token']
+    chat_token = account_wiring.parts().keys.create('manager', 'chat')['token']
     status, reply = await ask(request_body(), key=chat_token, ip='172.18.0.6')
     check('CANARY: a chat API token does not open the turn route', status == 401, (status, reply))
     check(
         'CANARY: the api key does not open /chat or any token route',
-        config.verify_api_token(Caller.key, '/chat') is None,
+        account_wiring.parts().keys.check(Caller.key, '/chat') is None,
     )
 
     engine_calls.clear()
@@ -778,6 +779,7 @@ async def phase_source_and_ban():
         status == 429 and reply['code'] == 'banned',
         (status, reply),
     )
+    account_wiring.parts().keys.flush()
     audit_text = (Path(STATE_DIR) / 'auth_audit.jsonl').read_text(encoding='utf-8')
     audit_rows = [json.loads(line) for line in audit_text.splitlines() if line.strip()]
     check(

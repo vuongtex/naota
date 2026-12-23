@@ -43,7 +43,7 @@ const SIGN_IN_IDS = [
   'acCur',
   'acPass',
   'acPass2',
-  'tfaPw',
+  'acsTfaPw',
 ];
 
 function lineAround(text, index) {
@@ -94,9 +94,13 @@ function insideCredForm(text, at) {
   return text.indexOf('</form>', formStart) > at;
 }
 
+// Forms drawn with page-kit.js are stopped by one listener (test_account_pages.js presses Enter in them).
+const kitStopsSubmit = readDashboard('page-kit.js').includes("addEventListener('submit', ev => ev.preventDefault())");
+
 const markupSources = {
   'index.html': readDashboard('index.html'),
   'console.js': readDashboard('console.js'),
+  'two-factor.js': readDashboard('two-factor.js'),
 };
 
 for (const id of SIGN_IN_IDS) {
@@ -122,7 +126,7 @@ for (const [fileName, text] of Object.entries(markupSources)) {
   const credForms = text.match(/<form class="matkhau-phieu"[^>]*>/g) || [];
   check(
     `${fileName}: each matkhau-phieu blocks its own submit`,
-    credForms.length > 0 && credForms.every((tag) => /onsubmit="return false"/.test(tag)),
+    credForms.length > 0 && credForms.every((tag) => /onsubmit="return false"/.test(tag) || (fileName === 'two-factor.js' && kitStopsSubmit)),
   );
 }
 

@@ -506,9 +506,9 @@ def _warn(message: str) -> None:
 def _log_security_event(event: str, **fields) -> None:
     """Best-effort entry in the security log; a failure there never stops the caller."""
     with contextlib.suppress(Exception):
-        import security_log
+        from security_log import log
 
-        security_log.record(event, **fields)
+        log.record(event, **fields)
 
 
 def _secret_keys(cfg, path):
@@ -1172,13 +1172,13 @@ def _had_owner(stamp: dict, cfg=None) -> bool:
         if digests.get(part) not in (None, _blank_digest(part)):
             return True
     with contextlib.suppress(Exception):
-        if totp_enabled(cfg) or totp_hong(cfg):
+        if _account_parts().two_factor.is_required():
             return True
     # One owner event in the security log is proof enough; if the log cannot be read, say no.
     try:
-        from security_log import recent as _recent_events
+        from security_log import log
 
-        found = _recent_events(1, _OWNER_EVENTS)
+        found = log.recent(1, _OWNER_EVENTS)
     except Exception:  # noqa: BLE001
         return False
     return bool(found)
@@ -1271,17 +1271,16 @@ def setup_locked(cfg=None) -> bool:
 
 
 def _end_sessions_after_outside_change(changed) -> None:
-    ended = len(SESSIONS)
-    clear_sessions()
+    ended = _account_parts().sessions.end_all()
     with contextlib.suppress(Exception):
-        import security_log
+        from security_log import log
 
-        security_log.record(
+        log.record(
             'auth_changed_outside',
             detail=f'changed={",".join(changed)}; sessions_ended={ended}',
             source='settings.json',
         )
-        security_log.forget_networks()
+        log.forget_networks()
     _warn(
         f'[auth] settings.json: the account block ({", ".join(changed)}) was changed OUTSIDE Naota. '
         f'All {ended} sessions were ended.'
@@ -1527,36 +1526,18 @@ def username_matches(typed, cfg=None) -> bool:
     return bool(expected) and folded(typed) == expected
 
 
-# ---- Two-factor login (TOTP). The maths is in totp.py; this only stores it ----
-_BLANK_TOTP = {'enabled': False, 'secret': '', 'recovery': [], 'last_step': 0}
 
 
-def _totp_block(cfg=None):
-    account = (cfg or read_settings()).get('auth', {}) or {}
-    block = account.get('totp') or {}
-    return block if isinstance(block, dict) else {}
+# ---- Sessions, API tokens and the second factor live in their own modules (account_wiring.py) ----
+def _account_parts():
+    from account_wiring import parts  # late: it reads this module
+
+    return parts()
 
 
-def totp_enabled(cfg=None):
-    """Is 2FA really on? A secret not yet confirmed with a correct code does not count: switching
-    on before the owner's app proves it makes the right codes would lock them out."""
-    block = _totp_block(cfg)
-    return bool(block.get('enabled')) and bool(block.get('secret'))
-
-
-def kept_totp(cfg=None) -> dict:
-    """`{"totp": ...}` to carry into a NEW `auth` object, or `{}` when there is nothing to keep.
-
-    Turning login off keeps the 2FA block, so whatever creates the account again (setup page,
-    NAOTA_ADMIN_PASSWORD at boot) must not replace `auth` wholesale and lose it."""
-    block = ((cfg or read_settings()).get('auth') or {}).get('totp')
-    if isinstance(block, dict) and block.get('enabled'):
-        return {'totp': block}
-    return {}
-
-
-def totp_secret(cfg=None):
-    return str(_totp_block(cfg).get('secret') or '')
+def valid_session(token) -> bool:
+    """Is this cookie a live sign-in? Asked by every gate and WebSocket of the app."""
+    return _account_parts().sessions.alive(token)
 
 
 def _raw_settings_or_none():
@@ -1569,24 +1550,6 @@ def _raw_settings_or_none():
         return None
 
 
-def totp_hong(cfg=None):
-    """2FA is ON in the file but its secret does NOT decrypt, usually because .secret_key in
-    STATE_DIR was lost or replaced (new volume, state copied without hidden files) or the
-    cryptography library is missing.
-
-    This used to fail open in silence: totp_enabled said False, the login gate stopped asking for
-    a code and the password alone let anyone in. It must show (UI and log) and the gate must fail
-    closed, accepting recovery codes, which are hashed rather than encrypted and so survive."""
-    stored = _raw_settings_or_none()
-    if stored is None:
-        return False
-    block = (stored.get('auth') or {}).get('totp') or {}
-    on_with_secret = (
-        isinstance(block, dict) and block.get('enabled') and str(block.get('secret') or '').strip()
-    )
-    if not on_with_secret:
-        return False
-    return not totp_secret(cfg)  # stored secret present, readable value empty: decryption failed
 
 
 def _value_at(tree, dotted):
@@ -1616,586 +1579,6 @@ def secret_paths_hong():
     return broken
 
 
-def totp_last_step(cfg=None):
-    try:
-        return int(_totp_block(cfg).get('last_step') or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
-def totp_recovery_left(cfg=None):
-    codes = _totp_block(cfg).get('recovery')
-    if not isinstance(codes, list):
-        return 0
-    return len(codes)
-
-
-def totp_set(secret='', enabled=None, recovery=None, last_step=None):
-    """Save the 2FA settings; any argument left as None keeps its current value."""
-    settings = read_settings()
-    account = settings.setdefault('auth', {})
-    block = account.get('totp')
-    if not isinstance(block, dict):
-        block = dict(_BLANK_TOTP, recovery=[])
-    if secret is not None:
-        block['secret'] = secret
-    if enabled is not None:
-        block['enabled'] = bool(enabled)
-    if recovery is not None:
-        # Hashed like a password: a recovery code is a credential.
-        hashed = []
-        for code in recovery:
-            digest, salt = hash_password(code)
-            hashed.append({'hash': digest, 'salt': salt})
-        block['recovery'] = hashed
-    if last_step is not None:
-        block['last_step'] = int(last_step)
-    account['totp'] = block
-    write_settings(settings)
-    return block
-
-
-def totp_tat():
-    """Switch 2FA off completely: secret, recovery codes and used-step mark all cleared."""
-    settings = read_settings()
-    settings.setdefault('auth', {})['totp'] = dict(_BLANK_TOTP, recovery=[])
-    write_settings(settings)
-
-
-def totp_ghi_buoc(step):
-    """Remember the TOTP step just used, so that code cannot be replayed within its 30 seconds."""
-    totp_set(secret=None, last_step=int(step))
-
-
-def totp_dung_ma_khoi_phuc(code):
-    """Use up one recovery code. True when it matches, and it is then REMOVED from the list:
-    a one-time code must really be one-time, or a photographed sheet would open the door forever.
-    """
-    import totp as totp_math
-
-    normalised = totp_math.chuan_hoa_ma_khoi_phuc(code)
-    if not normalised:
-        return False
-    settings = read_settings()
-    block = (settings.get('auth', {}) or {}).get('totp') or {}
-    codes = block.get('recovery')
-    if not isinstance(codes, list):
-        return False
-    for index, entry in enumerate(codes):
-        if not isinstance(entry, dict):
-            continue
-        digest, _ = hash_password(normalised, entry.get('salt'))
-        if not secrets.compare_digest(digest, str(entry.get('hash') or '')):
-            continue
-        del codes[index]
-        block['recovery'] = codes
-        settings['auth']['totp'] = block
-        write_settings(settings)
-        return True
-    return False
-
-
-# ---- Sign-in sessions (on disk, so a restart signs nobody out) ----
-# The store maps a session KEY to the time it was last renewed, so sessions expire. The key is the
-# SHA-256 of the cookie token: the file proves a token is valid once someone presents it but
-# cannot be turned back into one, so reading `.sessions.json` (an engine with file access, a
-# backup, a copied state folder) no longer signs anyone in. Files from older versions held raw
-# tokens and are converted on load; going back to such a version signs every device out once.
-_SESS_PATH = STATE_DIR / '.sessions.json'
-_SESSION_TTL = 30 * 86400  # 30 days
-_SHA256_HEX = re.compile(r'^[0-9a-f]{64}$')
-
-
-def _session_key(token) -> str:
-    """The stored form of a sign-in token: its SHA-256, never the token; "" for no token."""
-    if not token:
-        return ''
-    return hashlib.sha256(str(token).encode('utf-8')).hexdigest()
-
-
-def _stored_session_key(stored) -> str:
-    """A key as read from disk; a raw token left by an older version is hashed here."""
-    text = str(stored or '')
-    if _SHA256_HEX.match(text):
-        return text
-    return _session_key(text)
-
-
-# Set when a store file still held raw tokens; both files are rewritten once loaded.
-_RAW_TOKENS_ON_DISK = [False]
-
-
-def _load_sessions():
-    try:
-        if not _SESS_PATH.exists():
-            return {}
-        stored = json.loads(_SESS_PATH.read_text(encoding='utf-8'))
-        if isinstance(stored, list):  # oldest format: bare tokens, count them as just created
-            stored = {token: time.time() for token in stored}
-        if not isinstance(stored, dict):
-            return {}
-        loaded = {}
-        for name, stamp in stored.items():
-            session_key = _stored_session_key(name)
-            if not session_key:
-                continue
-            if session_key != name:
-                _RAW_TOKENS_ON_DISK[0] = True
-            with contextlib.suppress(TypeError, ValueError):  # one bad entry costs one session
-                loaded[session_key] = float(stamp)
-        return loaded
-    except Exception:
-        return {}
-
-
-SESSIONS = _load_sessions()
-
-
-def _write_owner_only(target: Path, text: str) -> None:
-    """Write `text` with only the owner allowed to read it, like .secret_key and .hub_token (no-op on
-    Windows). A failed write raises; a failed permission change does not. The old file stays whole
-    until the new one is complete: a full disk or a power cut used to leave half a session file,
-    which signed every device out."""
-    staging = target.with_name(f'{target.name}.{os.getpid()}.{threading.get_ident()}.tmp')
-    try:
-        staging.write_text(text, encoding='utf-8')
-        with contextlib.suppress(Exception):
-            os.chmod(staging, 0o600)
-        try:
-            os.replace(staging, target)
-        except PermissionError:  # Windows: a virus scanner is reading the old file this instant
-            time.sleep(0.05)
-            os.replace(staging, target)
-    except OSError:
-        with contextlib.suppress(OSError):
-            staging.unlink()
-        raise
-
-
-def _save_sessions():
-    with contextlib.suppress(Exception):
-        _write_owner_only(_SESS_PATH, json.dumps(SESSIONS))
-
-
-def _persist_session_stores():
-    _save_sessions()
-    _save_session_meta()
-
-
-def new_session(ip: str = '', ua: str = '', remember: bool = True):
-    """Start a sign-in session and return its cookie token; only the hash is kept.
-    remember=False means "Keep me signed in" was left unticked (see _SHORT_SESSION_IDLE)."""
-    token = secrets.token_urlsafe(32)
-    session_key = _session_key(token)
-    SESSIONS[session_key] = time.time()
-    _save_sessions()
-    if ip or ua:
-        note_session_device(token, ip, ua)
-    if not remember:
-        SESSION_META.setdefault(session_key, {})['remember'] = False
-        _save_session_meta()
-    return token
-
-
-# "Keep me signed in" unticked, for a device that is not one's own: the cookie has no max_age and
-# dies with the browser. Browsers that restore sessions (or phones that never close them) would
-# keep it anyway, so the server also ends such a session after a few idle hours, and a day after
-# sign-in at the latest. An open dashboard polls every few seconds, so active use never idles out.
-# The flag lives in SESSION_META; sessions without it (all older ones) count as remembered.
-_SHORT_SESSION_IDLE = 4 * 3600
-_SHORT_SESSION_MAX = 24 * 3600
-
-
-def _is_remembered(session_key) -> bool:
-    meta = SESSION_META.get(session_key) or {}
-    return meta.get('remember') is not False
-
-
-def session_remembered(token) -> bool:
-    return _is_remembered(_session_key(token))
-
-
-def _short_session_ended(session_key, now: float) -> bool:
-    meta = SESSION_META.get(session_key) or {}
-    if meta.get('remember') is not False:
-        return False
-    signed_in = float(meta.get('created') or SESSIONS.get(session_key) or 0)
-    last_seen = float(meta.get('last') or signed_in)
-    return now - signed_in > _SHORT_SESSION_MAX or now - last_seen > _SHORT_SESSION_IDLE
-
-
-def _session_expired(session_key, now: float) -> bool:
-    if now - SESSIONS.get(session_key, 0) > _SESSION_TTL:
-        return True
-    return _short_session_ended(session_key, now)
-
-
-def valid_session(token):
-    if not token:
-        return False
-    with contextlib.suppress(Exception):
-        auth_guard_check()  # an account edited outside Naota ends every session
-    session_key = _session_key(token)
-    if session_key not in SESSIONS:
-        return False
-    if not _session_expired(session_key, time.time()):
-        return True
-    SESSIONS.pop(session_key, None)
-    SESSION_META.pop(session_key, None)
-    _persist_session_stores()
-    return False
-
-
-# Sliding expiry (2026-11-10). Sessions used to die 30 days after sign-in however busy they were,
-# together with the cookie, and an open tab kept chatting over its WebSocket while every HTTP
-# call (chat images included) quietly got 401. Now at most once a day _auth_guard moves a live
-# session's timestamp forward and re-issues the cookie; 30 idle days still end it. The original
-# sign-in time moves to SESSION_META so the device list keeps showing it.
-_SESSION_RENEW_AFTER = 86400
-
-
-def renew_session(token) -> bool:
-    """Push forward a live session last renewed over a day ago. True = the caller re-issues the cookie."""
-    session_key = _session_key(token)
-    renewed_at = SESSIONS.get(session_key) if session_key else None
-    if renewed_at is None:
-        return False
-    age = time.time() - renewed_at
-    if age < _SESSION_RENEW_AFTER or age > _SESSION_TTL:
-        return False
-    if not _is_remembered(session_key):
-        return False  # re-issuing would give an unticked sign-in a 30-day cookie
-    SESSION_META.setdefault(session_key, {}).setdefault('created', renewed_at)
-    SESSIONS[session_key] = time.time()
-    _persist_session_stores()
-    return True
-
-
-def _forget_session(session_key):
-    SESSIONS.pop(session_key, None)
-    SESSION_META.pop(session_key, None)
-    _persist_session_stores()
-
-
-def drop_session(token):
-    _forget_session(_session_key(token))
-
-
-def clear_sessions(keep: str = ''):
-    """End every session, or all but `keep` (the device asking to sign out its other devices)."""
-    survivor = _session_key(keep)
-    survivor_stamp = SESSIONS.get(survivor) if survivor else None
-    survivor_meta = SESSION_META.get(survivor) if survivor else None
-    SESSIONS.clear()
-    SESSION_META.clear()
-    if survivor_stamp is not None:
-        SESSIONS[survivor] = survivor_stamp
-        if survivor_meta:
-            SESSION_META[survivor] = survivor_meta
-    _persist_session_stores()
-
-
-def other_session_count(token) -> int:
-    """Sessions held besides the one of `token`: what "sign out my other devices" would end."""
-    own = 1 if _session_key(token) in SESSIONS else 0
-    return max(0, len(SESSIONS) - own)
-
-
-def live_session_keys() -> list:
-    """Store keys (token SHA-256) of every valid session, for callers that keep a hash of a sign-in
-    instead of the token, such as push subscriptions. A key cannot be used to sign in."""
-    with contextlib.suppress(Exception):
-        auth_guard_check()
-    now = time.time()
-    return [session_key for session_key in list(SESSIONS) if not _session_expired(session_key, now)]
-
-
-# ---- Device details per session ----
-# A separate file keyed like .sessions.json. Tokens and full keys never reach the dashboard: it
-# sees session_id(token), the first 16 characters of the key.
-_SESS_META_PATH = STATE_DIR / '.sessions_meta.json'
-_META_FLUSH_INTERVAL = 300.0
-_META_FLUSHED_AT = [0.0]
-
-
-def _load_session_meta():
-    try:
-        stored = json.loads(_SESS_META_PATH.read_text(encoding='utf-8'))
-    except Exception:  # noqa: BLE001
-        return {}
-    if not isinstance(stored, dict):
-        return {}
-    loaded = {}
-    for name, details in stored.items():
-        session_key = _stored_session_key(name)
-        if session_key != name:
-            _RAW_TOKENS_ON_DISK[0] = True
-        if isinstance(details, dict) and session_key in SESSIONS:
-            loaded[session_key] = details
-    return loaded
-
-
-SESSION_META = _load_session_meta()
-
-
-def _save_session_meta():
-    live = {key: details for key, details in SESSION_META.items() if key in SESSIONS}
-    with contextlib.suppress(Exception):
-        _write_owner_only(_SESS_META_PATH, json.dumps(live))
-    _META_FLUSHED_AT[0] = time.time()
-
-
-if _RAW_TOKENS_ON_DISK[0]:
-    # Rewrite in hashed form right away, so raw tokens leave the disk as soon as this version runs.
-    _persist_session_stores()
-
-
-def _public_id(key) -> str:
-    return str(key or '')[:16]
-
-
-def session_id(token) -> str:
-    """A session's id as the dashboard knows it."""
-    digest = hashlib.sha256(str(token or '').encode('utf-8')).hexdigest()
-    return _public_id(digest)
-
-
-def note_session_device(token, ip: str = '', ua: str = ''):
-    session_key = _session_key(token)
-    if not session_key or session_key not in SESSIONS:
-        return
-    address = str(ip or '')[:64]
-    SESSION_META[session_key] = {
-        'ip': address,
-        'ua': str(ua or '')[:200],
-        'last': time.time(),
-        'last_ip': address,
-    }
-    _save_session_meta()
-
-
-def touch_session(token, ip: str = ''):
-    """Record activity: in memory on every request, flushed to disk every few minutes at most."""
-    session_key = _session_key(token)
-    meta = SESSION_META.get(session_key)
-    if meta is None:
-        if session_key not in SESSIONS:
-            return
-        meta = SESSION_META.setdefault(session_key, {})
-    meta['last'] = time.time()
-    if ip:
-        meta['last_ip'] = str(ip)[:64]
-    if time.time() - _META_FLUSHED_AT[0] > _META_FLUSH_INTERVAL:
-        _save_session_meta()
-
-
-def _describe_session(session_key, renewed_at, current_key) -> dict:
-    meta = SESSION_META.get(session_key) or {}
-    first_ip = meta.get('ip', '')
-    return {
-        'id': _public_id(session_key),
-        'created': float(meta.get('created') or renewed_at or 0),
-        'last': float(meta.get('last') or renewed_at or 0),
-        'ip': first_ip,
-        'last_ip': meta.get('last_ip') or first_ip,
-        'ua': meta.get('ua', ''),
-        'remember': _is_remembered(session_key),
-        'current': bool(current_key) and session_key == current_key,
-    }
-
-
-def list_sessions(current: str = '') -> list:
-    now = time.time()
-    current_key = _session_key(current)
-    rows = [
-        _describe_session(key, renewed_at, current_key)
-        for key, renewed_at in SESSIONS.items()
-        if now - float(renewed_at or 0) <= _SESSION_TTL and not _short_session_ended(key, now)
-    ]
-    rows.sort(key=lambda row: (not row['current'], -row['last']))
-    return rows
-
-
-def drop_session_by_id(sid: str) -> bool:
-    wanted = str(sid or '')
-    for session_key in list(SESSIONS):
-        if _public_id(session_key) == wanted:
-            _forget_session(session_key)
-            return True
-    return False
-
-
-# ---- API tokens for clients outside the browser (CLI, scripts, cron) ----
-# Browser sessions are nameless, last 30 days and cannot be revoked one by one. A credential
-# copied to another machine needs a NAME (whose is it), individual REVOCATION, and must never
-# sit on disk in a reusable form. Scope `full` equals a dashboard sign-in (no new power, just
-# another kind of credential); `chat` only reaches the conversation routes.
-_TOKENS_PATH = STATE_DIR / '.api_tokens.json'
-TOKEN_PREFIX = 'nts_'
-# Allow-list for scope `chat`, matched as path prefixes. Anything missing is refused, as every
-# other fence in Naota fails closed.
-TOKEN_SCOPE_CHAT = ('/chat', '/version', '/health', '/sessions')
-# Scope `sync` (2026-11-20) can only store Claude Code / Codex transcripts (POST /chat/external,
-# chat_bridge `log_transcript`). Naota Gate mints one when the owner enables Naota Sync from an
-# outside AI: the same reach naota_chat_note has, with no chat turn and no reading.
-TOKEN_SCOPE_SYNC = ('/chat/external',)
-TOKEN_SCOPES = ('full', 'chat', 'sync')
-# Held from reading the token file to writing it back. Every request made with a token rewrites the
-# file (last_used_at), so two at once used to read it half written and save it without some tokens.
-_TOKENS_LOCK = threading.RLock()
-
-
-class UnknownTokenScope(ValueError):
-    """A token was asked for with a scope that does not exist."""
-
-
-def _load_tokens():
-    with _TOKENS_LOCK, contextlib.suppress(Exception):
-        if _TOKENS_PATH.exists():
-            stored = json.loads(_TOKENS_PATH.read_text(encoding='utf-8'))
-            if isinstance(stored, list):
-                return [entry for entry in stored if isinstance(entry, dict)]
-    return []
-
-
-def _save_tokens(items):
-    """Replace the token file whole, so a crash half way leaves the previous list."""
-    staging = _staging_name(_TOKENS_PATH)
-    try:
-        _write_owner_only(staging, json.dumps(items, ensure_ascii=False, indent=2))
-        os.replace(staging, _TOKENS_PATH)
-    except Exception as exc:
-        with contextlib.suppress(OSError):
-            staging.unlink()
-        _warn(f'[auth] không ghi được token: {exc}')
-
-
-def _digest_token(token: str) -> str:
-    return hashlib.sha256(str(token or '').encode('utf-8')).hexdigest()
-
-
-def _without_hash(entry: dict) -> dict:
-    return {name: value for name, value in entry.items() if name != 'hash'}
-
-
-def create_api_token(name: str, scope: str = 'full') -> dict:
-    """Mint a token. The raw value is returned this one time; the disk only ever holds its hash.
-
-    A scope that does not exist raises UnknownTokenScope: a mistyped "chat" used to come back as a
-    token that reaches everything."""
-    scope = str(scope)
-    if scope not in TOKEN_SCOPES:
-        raise UnknownTokenScope(scope)
-    raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    label = str(name or '').strip() or 'không tên'
-    entry = {
-        'id': 'tok_' + secrets.token_hex(6),
-        'name': label[:60],
-        'scope': scope,
-        'hash': _digest_token(raw),
-        'prefix': raw[:12],
-        'created_at': time.time(),
-        'last_used_at': 0.0,
-    }
-    with _TOKENS_LOCK:
-        _save_tokens([*_load_tokens(), entry])
-    return {**_without_hash(entry), 'token': raw}
-
-
-def list_api_tokens():
-    """Every token without its hash: there is no reason for the hash to leave the disk."""
-    return [_without_hash(entry) for entry in _load_tokens()]
-
-
-def revoke_api_token(token_id: str) -> bool:
-    target = str(token_id or '')
-    with _TOKENS_LOCK:
-        every = _load_tokens()
-        remaining = [entry for entry in every if entry.get('id') != target]
-        if len(remaining) == len(every):
-            return False
-        _save_tokens(remaining)
-    return True
-
-
-def _scope_allows(scope, path) -> bool:
-    """Whether `scope` reaches `path`. Only `full` reaches everything; a scope this version does not
-    know (written by a newer one, or by hand) reaches nothing."""
-    if scope == 'sync':
-        return str(path) in TOKEN_SCOPE_SYNC
-    if scope == 'chat' and path:
-        # Audit 2026-11-05: a bare startswith let "/chat" reach "/chatbots*" (create, edit and
-        # delete bots, read their logs). A listed path covers itself and what lies under it only.
-        wanted = str(path)
-        return any(
-            wanted == allowed or wanted.startswith(allowed + '/') for allowed in TOKEN_SCOPE_CHAT
-        )
-    return scope in ('full', 'chat')
-
-
-def verify_api_token(raw: str, path: str = ''):
-    """The token's entry (hash removed) when it is valid for `path`, else None.
-
-    Hashes are compared with compare_digest: a plain string compare returns early at the first
-    different character, and that timing would let someone guess a token character by character.
-    """
-    presented = str(raw or '').strip()
-    if not presented.startswith(TOKEN_PREFIX):
-        return None
-    digest = _digest_token(presented)
-    for entry in _load_tokens():
-        if not secrets.compare_digest(str(entry.get('hash') or ''), digest):
-            continue
-        # No scope field at all: a token from before scopes existed, when every token was full.
-        if not _scope_allows(entry.get('scope', 'full'), path):
-            return None
-        entry['last_used_at'] = time.time()
-        with _TOKENS_LOCK:
-            every = _with_last_use(entry)
-            # Nothing read back (file locked or damaged): saving now would erase every token.
-            if every:
-                _save_tokens(every)
-        return _without_hash(entry)
-    return None
-
-
-def _with_last_use(used):
-    """The stored token list with `last_used_at` refreshed for `used` only."""
-    every = _load_tokens()
-    for entry in every:
-        if entry.get('id') == used.get('id'):
-            entry['last_used_at'] = used.get('last_used_at') or time.time()
-    return every
-
-
-# ---- Token guessing ----
-# A token is 43 random characters, so blind guessing is hopeless; counting failures still makes a
-# guessing run VISIBLE in the log instead of going on quietly for months.
-_AUTH_FAIL = {}  # ip -> recent failure times
-_AUTH_AUDIT = STATE_DIR / 'auth_audit.jsonl'
-_FAIL_MAX = 10
-_FAIL_WINDOW = 300
-_BAN_SECONDS = 900
-
-
-def token_ip_banned(ip: str) -> bool:
-    failures = _AUTH_FAIL.get(str(ip or ''), [])
-    if len(failures) < _FAIL_MAX:
-        return False
-    return time.time() - failures[-1] < _BAN_SECONDS
-
-
-def note_token_failure(ip: str, presented: str = ''):
-    address = str(ip or '')
-    now = time.time()
-    recent = [moment for moment in _AUTH_FAIL.get(address, []) if now - moment < _FAIL_WINDOW]
-    recent.append(now)
-    _AUTH_FAIL[address] = recent[-50:]
-    # Only the prefix is logged, never the token: logs get attached to bug reports.
-    line = {'ts': now, 'ip': address, 'prefix': str(presented or '')[:12], 'fails': len(recent)}
-    with contextlib.suppress(Exception):
-        with open(_AUTH_AUDIT, 'a', encoding='utf-8') as audit:
-            audit.write(json.dumps(line, ensure_ascii=False) + '\n')
 
 
 # ---- Setup code (retired) ----
@@ -2257,7 +1640,7 @@ def provision_admin_from_env():
         _save_account(
             settings,
             {
-                **kept_totp(settings),
+                **_account_parts().two_factor.carry_over(),
                 'username': user,
                 'password_hash': digest,
                 'salt': salt,
@@ -2294,7 +1677,7 @@ def provision_admin_from_env():
     account['password_hash'], account['salt'] = hash_password(password)
     account['env_applied'] = marker
     _save_account(settings, account)
-    clear_sessions()
+    _account_parts().sessions.end_all()
     return 'reset'
 
 
@@ -2313,7 +1696,7 @@ def restore_admin_from_env() -> str:
         outcome = provision_admin_from_env()
     if outcome != 'created':
         return outcome
-    clear_sessions()
+    _account_parts().sessions.end_all()
     _log_security_event(
         'env_account_created',
         user=_env_admin_user(),
@@ -2327,33 +1710,3 @@ def restore_admin_from_env() -> str:
     return outcome
 
 
-def reset_2fa_from_env():
-    """NAOTA_RESET_2FA=<any value> at boot switches 2FA off ONCE.
-
-    For an owner locked out by 2FA someone else set up, whose only way back was a Python one-liner
-    in a root shell: add the variable in the hosting panel, redeploy, sign in, remove it. A salted
-    hash of the value is kept so a forgotten variable does not wipe the next 2FA; set a new value
-    (a date, say) to use it again. "0", "false", "no", "off" and empty do nothing. Every other
-    session is ended. Returns "reset", or "" when nothing was done."""
-    value = str(os.getenv('NAOTA_RESET_2FA', '') or '').strip()
-    if not value or value.lower() in _FALSY:
-        return ''
-    settings = read_settings()
-    account = dict(settings.get('auth') or {})
-    previous = account.get('reset_2fa_applied')
-    if not isinstance(previous, dict):
-        previous = {}
-    if previous.get('hash') and _matches_salted(value, previous):
-        return ''
-    applied = _salted_marker(value)
-    applied['ts'] = time.time()
-    account['reset_2fa_applied'] = applied
-    stored_totp = account.get('totp') if isinstance(account.get('totp'), dict) else {}
-    was_on = totp_enabled(settings) or totp_hong(settings) or bool(stored_totp.get('enabled'))
-    if was_on:
-        account['totp'] = dict(_BLANK_TOTP, recovery=[])
-    _save_account(settings, account)
-    if not was_on:
-        return ''
-    clear_sessions()
-    return 'reset'

@@ -16,6 +16,7 @@ const CSS = rd('dashboard/star-nudge.css');
 const CR = rd('dashboard/chat-reactions.js');
 const APP = fs.readFileSync(path.join(ROOT, 'dashboard/app.js')).toString('utf8');
 const CON = rd('dashboard/console.js');
+const UPD = rd('dashboard/update-page.js');
 const IDX = rd('dashboard/index.html');
 const LOGO = rd('dashboard/logo.svg');
 const VI = JSON.parse(rd('dashboard/i18n/vi.json'));
@@ -53,7 +54,7 @@ check(
 check('mở app thì hỏi server có cột mốc / bản mới không', /moment\('load'\)/.test(SN));
 check(
   'trang Cập nhật có thẻ Ủng hộ Naota',
-  /NaotaStar\.theUngHo\(\)/.test(CON) && /\.sao-ho \.sao-di/.test(CON),
+  /star\.theUngHo\(\)/.test(UPD) && /\.sao-ho \.sao-di/.test(UPD),
 );
 check('nút Tặng sao ở góc trái', /querySelector\('\.cot-chan'\)/.test(SN) && /nutsao-sao/.test(CSS));
 // Ghi nhận: nhét nút vào cột phiên bản thì "Give a star" gãy làm hai dòng. Nút là hàng riêng,

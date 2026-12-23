@@ -48,7 +48,8 @@ check('navigateTo was found', navigate.start !== -1 && navigate.end > navigate.s
 check(
   'leaving a page returns the chat nodes to the HUD first',
   navigate.text.indexOf('_pageLeave') !== -1 &&
-    navigate.text.indexOf('leave()') < navigate.text.indexOf('store.active = id'),
+    navigate.text.indexOf('exit()') !== -1 &&
+    navigate.text.indexOf('exit()') < navigate.text.indexOf('store.active = id'),
 );
 check(
   'CANARY: no floating layer borrows HUD nodes any more',

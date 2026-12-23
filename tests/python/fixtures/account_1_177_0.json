@@ -1,0 +1,193 @@
+{
+ "note": "Written by the real 1.177.0 server (test account, throwaway values).",
+ "files": {
+  ".sessions.json": {
+   "b9d225033ee08b4c93251ca1023d7edfd99c7bf94681989a69dffc448f421e32": 1798040308.7630472,
+   "f0523d13854318781bb3698fb16eeb6d8c82b62f2a8e9ae999d05be1e4f91dd8": 1798040309.314409
+  },
+  ".sessions_meta.json": {
+   "b9d225033ee08b4c93251ca1023d7edfd99c7bf94681989a69dffc448f421e32": {
+    "ip": "127.0.0.1",
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "last": 1798042142.2130225,
+    "last_ip": "127.0.0.1"
+   },
+   "f0523d13854318781bb3698fb16eeb6d8c82b62f2a8e9ae999d05be1e4f91dd8": {
+    "ip": "203.0.113.9",
+    "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1",
+    "last": 1798040309.3150198,
+    "last_ip": "203.0.113.9",
+    "remember": false
+   }
+  },
+  ".api_tokens.json": [
+   {
+    "id": "tok_50b5baa7035a",
+    "name": "Máy kho",
+    "scope": "chat",
+    "hash": "5ecce812325360e0e5c1f77de51f9da8f39d4bb251a69fa718db74ef38e45b1c",
+    "prefix": "nts_4gqe5ZPv",
+    "created_at": 1798040309.3264735,
+    "last_used_at": 1798040309.3585672
+   },
+   {
+    "id": "tok_287e7cf88e64",
+    "name": "không tên",
+    "scope": "full",
+    "hash": "990c1b41733c6ba0bdbb4e34dc3bbc50b03d1da5fc27fdd1ef08ff5029ca0661",
+    "prefix": "nts_w-ejYSQZ",
+    "created_at": 1798040309.334574,
+    "last_used_at": 0.0
+   }
+  ],
+  ".login_networks.json": {
+   "203.0.113.0/24": 1798040309.3159952
+  }
+ },
+ "security_log": [
+  {
+   "ts": 1798040308.762,
+   "event": "setup",
+   "level": "alert",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+   "user": "chu-shop"
+  },
+  {
+   "ts": 1798040308.764,
+   "event": "login_ok",
+   "level": "info",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+   "user": "chu-shop",
+   "detail": "setup"
+  },
+  {
+   "ts": 1798040308.779,
+   "event": "login_fail",
+   "level": "warn",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+   "user": "x",
+   "detail": "unknown username"
+  },
+  {
+   "ts": 1798040309.316,
+   "event": "login_ok",
+   "level": "info",
+   "ip": "203.0.113.9",
+   "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1",
+   "user": "chu-shop",
+   "detail": "password"
+  },
+  {
+   "ts": 1798040309.328,
+   "event": "token_created",
+   "level": "alert",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+   "detail": "Máy kho (chat, nts_4gqe5ZPv)"
+  },
+  {
+   "ts": 1798040309.341,
+   "event": "token_created",
+   "level": "alert",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+   "detail": "không tên (full, nts_w-ejYSQZ)"
+  },
+  {
+   "ts": 1798040313.866,
+   "event": "2fa_enabled",
+   "level": "alert",
+   "ip": "127.0.0.1",
+   "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+  }
+ ],
+ "secret_key": "RyWEnmvDtN10UWKRXLl3kvzviaxiShbUG63gh0PzQb0=",
+ "auth": {
+  "username": "chu-shop",
+  "password_hash": "115edf82f07f59627781e47132531b4c2fc0f3e257ee5e49099131285bfe898f",
+  "salt": "fcb9142281e9c858dc81219ba1cd795b",
+  "totp": {
+   "enabled": true,
+   "secret": "enc:gAAAAABrK-s70Iv1ZdJbOb5CErfvUqQto_GvMa-bkUbHZmTvxCtiLrUEn4cJWr12mi9bhacHbNgl9ZiG-XHXupTjL8M_o83vDHom9xtgd7W2PkEndP1hJUGCo5_9-LQmY7IKcNR5pkih",
+   "recovery": [
+    {
+     "hash": "31bb3e294422c5b1ac0dec6f45465cea53156cb2fd54cdd8d64ebdb4ea2b617f",
+     "salt": "fe2298370ca179219a8b7807e9c36239"
+    },
+    {
+     "hash": "8997ad437c1f24303bde469daee7b343d7f00a5405d70e5bb99c1e375fda4b44",
+     "salt": "fd34b11e0197746fe4bcda05be9f7c8e"
+    },
+    {
+     "hash": "53e3b013caa8d0d00f57c4a902b13e7c370f5ddad48cc57f8b1ba5f67ce0fce7",
+     "salt": "0d22fe187e60d28c5d3f1c28ee105762"
+    },
+    {
+     "hash": "9f7bd1338a38d7e124ac900e250e07c01eb46f1accf7e5c1c396f0381b239ede",
+     "salt": "c45ee226027a527197e317e0cc2a0dce"
+    },
+    {
+     "hash": "a550b5bbcd2f74413c789e096a166f9df4b8f0b135ec31446451dc76a85618b4",
+     "salt": "325159344de95cc3229c1cbfccd4b0fb"
+    },
+    {
+     "hash": "3213cd58ee8b10a6cdbe68e8c2d67fc8c3f43386e9cdf240e17a2355e7eb17e1",
+     "salt": "2f7841d33ce9726ae762a8587238c391"
+    },
+    {
+     "hash": "c3a2638d6256ba1e43cf5399953471bb777405f5461d9a52d3dfa1c6d0888811",
+     "salt": "8bdf7ede0381f02ef76bd9307aaf2b71"
+    },
+    {
+     "hash": "f57c6a668dbabf14097627da771d26dd9a45d3e6981c95cbfb121d09a243763e",
+     "salt": "3b64a2e90bb59fd6f5b5825a69de3146"
+    },
+    {
+     "hash": "078de72432c6b3f2ab8e0b54ae6806f97613a1cc7877201e2206d2204f9f544e",
+     "salt": "23d9d4ee2c1a60f47e2a3a69b4ae9d25"
+    },
+    {
+     "hash": "112e6d01d1f5b86955177e96cb5f11738b2a9be88106b721c39c00ba4748340d",
+     "salt": "4810b314ef6d06d611b852b0a4f28998"
+    }
+   ],
+   "last_step": 59934677
+  }
+ },
+ "setup_done": false,
+ "auth_stamp": {
+  "fp": "e1573089438789042800b8cec9e6e3fe512a2ae448613c5d4bbc10849350bf59",
+  "parts": {
+   "username": "28483c46f4e1ee864cae7e5fef43d46d",
+   "password": "e79aa96264293a310f28fdf830f0e32e",
+   "2fa": "ad42f3ec8e201c9a7949c157b5cfe587"
+  },
+  "owner": true,
+  "ts": 1798040379.1984696
+ },
+ "cookies": [
+  "9fNK0F0OiR_hmgpXKJQ-MW4xVKem3SJM0fLfHPku78o",
+  "z3lJFXLNnZv9s4174DChil5NTBrZT8gbrEdcSVKqghE"
+ ],
+ "tokens": [
+  "nts_4gqe5ZPvlQ7Q1RC0IXSeZx0GvOaH5jy116azlFIaC9w",
+  "nts_w-ejYSQZ4L6jr2Qt7z24SBK9AaUJF9ryjLnHFbKpVo0"
+ ],
+ "password": "mat-khau-thu-1",
+ "totp_secret": "5U6VWNQ5QYFH2GQGTJBDM6KFZHRDP55S",
+ "recovery": [
+  "MEK6-67X6",
+  "P6S2-PYPJ",
+  "HREF-VJD8",
+  "9C9R-TJK3",
+  "E97Z-2ZX6",
+  "KVN5-NWRY",
+  "BMWP-4H89",
+  "REW4-7GMW",
+  "F6K6-2P6W",
+  "YE65-PQMF"
+ ]
+}

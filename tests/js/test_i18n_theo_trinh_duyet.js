@@ -191,56 +191,18 @@ async function main() {
     /ui_lang_nguon\) !== ['"]tu_dong['"]/.test(consoleSrc) && /if \(srvChon && /.test(consoleSrc),
   );
   check(
-    'console.js: server chưa có ui_lang thì ghi ngôn ngữ vừa đoán lên (qua uiLangForServer)',
-    /saveSetting\(['"]locale['"], \{\s*ui_lang: uiLangForServer\(i18n\.lang\(\), settings\),\s*tu_dong: true,?\s*\}\)/.test(
-      consoleSrc,
-    ),
+    'console.js: server chưa có ui_lang thì ghi ngôn ngữ vừa đoán lên (qua languageToSave)',
+    /saveSetting\('locale', \{\s*ui_lang: languageToSave\(i18n\.lang\(\)\),\s*tu_dong: true,?\s*\}\)/.test(consoleSrc),
   );
 
   // ----- 6. Từ điển chỉ có ở dashboard (cộng đồng góp, như tiếng Đức) -----
-  // Server chỉ biết vi và en, mã lạ bị ép thành tiếng Việt. Vì thế chỗ nào ghi ui_lang lên server
-  // cũng phải qua uiLangForServer (lưu tiếng Anh cho từ điển chỉ có ở dashboard), và hai ô chọn
-  // phải liệt kê được nó.
-  const extractFunction = (name) => {
-    const start = consoleSrc.indexOf('function ' + name + '(');
-    const end = consoleSrc.indexOf('\n\t}\n', start);
-    return consoleSrc.slice(start, end + 3);
-  };
-  const helpers = new Function(
-    [extractFunction('uiLangChoices'), extractFunction('uiLangForServer')].join('\n') +
-      '\nreturn { uiLangChoices, uiLangForServer };',
-  )();
-  const settings = {
-    lang_list: [{ ma: 'vi' }, { ma: 'en' }],
-    ui_lang_list: [{ ma: 'vi' }, { ma: 'en' }, { ma: 'de', chi_giao_dien: true }],
-  };
+  // Danh sách và phép "gửi tiếng nào lên máy chủ" kiểm ở test_settings_page.js. Ở đây: ô chọn chân thanh
+  // bên và phần khởi động đi qua hai phép đó, không chỗ nào ghi thẳng.
   check(
-    'uiLangForServer: từ điển chỉ có ở dashboard lưu lên server là tiếng Anh, không thành tiếng Việt',
-    helpers.uiLangForServer('de', settings) === 'en',
-    helpers.uiLangForServer('de', settings),
-  );
-  check(
-    'uiLangForServer: ngôn ngữ server biết thì giữ nguyên',
-    helpers.uiLangForServer('vi', settings) === 'vi' &&
-      helpers.uiLangForServer('en', settings) === 'en',
-  );
-  check(
-    'uiLangChoices: ô chọn có tiếng Đức; server cũ chưa trả ui_lang_list thì dùng lang_list',
-    helpers.uiLangChoices(settings).some((choice) => choice.ma === 'de') &&
-      helpers.uiLangChoices({ lang_list: settings.lang_list }).length === 2,
-  );
-  // Từ 1.46.1 ô ngôn ngữ ở thanh bên trở lại cạnh Cài đặt, nên có ba chỗ ghi: thanh bên, Cài
-  // đặt, tự đoán.
-  const serverWrites = consoleSrc.match(/ui_lang: uiLangForServer\(/g) || [];
-  check(
-    'console.js: không còn chỗ nào ghi thẳng ui_lang mà chưa qua uiLangForServer',
-    !/ui_lang: (sel|selUi|picker|uiPicker)\.value/.test(consoleSrc) &&
-      !/ui_lang: (I|IC)\.lang\(\)/.test(consoleSrc) &&
-      serverWrites.length === 3,
-  );
-  check(
-    'console.js: ô chọn ngôn ngữ giao diện (trang Cài đặt) lấy danh sách từ uiLangChoices',
-    (consoleSrc.match(/uiLangChoices\(settings\)/g) || []).length >= 2,
+    'console.js: ô chọn chân thanh bên và phần khởi động dùng danh sách, phép lưu của trang Cài đặt',
+    /const languages = window\.NaotaSettingsPage\.languages\(settings\);/.test(consoleSrc) &&
+      (consoleSrc.match(/ui_lang: languageToSave\(/g) || []).length === 2 &&
+      (consoleSrc.match(/ui_lang: /g) || []).length === 2,
   );
   const configSrc = readRepo('server/config.py');
   check('config.py: bản cài mới có ui_lang mặc định rỗng', /'ui_lang': '',/.test(configSrc));

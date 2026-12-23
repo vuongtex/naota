@@ -1624,7 +1624,7 @@ def sync_setup(source: str, naota_url: str = '', system: str = '', gate_url: str
     Gate package was reached on, which the AI can already reach; naota.gate 2.2.3+), then this
     server's own guess (`_gate_base_url` in main).
     """
-    import config as cfgmod
+    import account_wiring
 
     url = _sync_address(naota_url, gate_url)
     if not url:
@@ -1638,7 +1638,7 @@ def sync_setup(source: str, naota_url: str = '', system: str = '', gate_url: str
         }
     if not _PLAIN_URL.match(url):
         return {'ok': False, 'error': 'naota_url must look like https://naota.example.com'}
-    existing = [tok for tok in cfgmod.list_api_tokens() if tok.get('scope') == 'sync']
+    existing = [tok for tok in account_wiring.parts().keys.list() if tok.get('scope') == 'sync']
     if len(existing) >= MAX_SYNC_TOKENS:
         return {
             'ok': False,
@@ -1647,7 +1647,7 @@ def sync_setup(source: str, naota_url: str = '', system: str = '', gate_url: str
                 'ones on the Integrations page, API tokens tab, then try again.'
             ),
         }
-    token = cfgmod.create_api_token(f'Naota Sync ({ten_nguon(source)})', 'sync')['token']
+    token = account_wiring.parts().keys.create(f'Naota Sync ({ten_nguon(source)})', 'sync')['token']
     on_windows = str(system or '').strip().lower().startswith('win')
     install_args = f'install --url {url} --token {token}'
     if on_windows:

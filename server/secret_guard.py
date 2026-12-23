@@ -33,6 +33,7 @@ _ALWAYS: tuple[str, ...] = (
     'security_log.jsonl',
     'security_log.1.jsonl',
     'auth_audit.jsonl',
+    'auth_audit.1.jsonl',
     '.login_networks.json',
     '.credentials.json',  # the ~/.claude login of the Claude Code plan
     'authorized_keys',  # the machine's SSH keys (bare-metal installs)
@@ -149,9 +150,9 @@ def note_blocked(where: str, hit: str, sample: str = '') -> None:
     place = str(where or '')
     # Logging is best effort: a broken log must never turn a refusal into a crash.
     with suppress(Exception):
-        import security_log
+        from security_log import log
 
-        security_log.record(
+        log.record(
             'agent_secret_blocked',
             detail=f'{where}: {hit}; {str(sample or "")[:80]}',
             source=place[:40],

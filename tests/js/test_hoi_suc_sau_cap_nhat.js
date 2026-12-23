@@ -135,9 +135,6 @@ async function checkDictionaryRecovery() {
   );
 }
 
-function countMatches(text, pattern) {
-  return (text.match(pattern) || []).length;
-}
 
 function checkUpdateFlow(freshness, consoleJs) {
   check(
@@ -156,15 +153,12 @@ function checkUpdateFlow(freshness, consoleJs) {
     /if \(window\.__naotaUpdating\) reloadWhenServerReady\(\);\s*else offerNewVersion\(/.test(freshness),
   );
   check(
-    'all update success paths in console.js reload through the ready check',
-    countMatches(consoleJs, /setTimeout\(_taiLaiKhiSan, 1500\)/g) === 4 &&
-      !/setTimeout\(\(\) => location\.reload\(\), 1500\)/.test(consoleJs),
+    'the Updates page is handed the ready check to reload with',
+    /reloadWhenReady: \(\) =>\s*setTimeout\(\(\) => \(window\.NaotaReloadWhenReady \|\|/.test(consoleJs),
   );
   check(
-    'the version label falls back to the naota-fresh block before the built-in constant',
-    /JSON\.parse\(document\.getElementById\(['"]naota-fresh['"]\)\.textContent\)\.version \|\| APP_VERSION/.test(
-      consoleJs,
-    ),
+    'the version label is drawn at start-up (its fallback: test_update_page.js)',
+    /window\.NaotaUpdatePage\.boot\(\)/.test(consoleJs),
   );
 }
 

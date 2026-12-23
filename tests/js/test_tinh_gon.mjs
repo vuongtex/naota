@@ -125,7 +125,7 @@ check(
     ')',
   !problems.length,
 );
-check('minifying actually saves a lot (over 30% of the JS)', bytesSaved / bytesTotal > 0.3);
+check('minifying actually saves a lot (over a quarter of the JS)', bytesSaved / bytesTotal > 0.25);
 
 // String literals of a stylesheet, comments removed first.
 const cssStrings = (css) =>

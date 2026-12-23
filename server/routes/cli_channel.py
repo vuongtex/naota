@@ -21,9 +21,9 @@ from typing import Any, Callable, NamedTuple
 from fastapi import APIRouter, Body, Form, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+import account_wiring
 import chat_bridge
 import chat_jobs
-import config as cfgmod
 import delivery_ledger
 import localefmt
 
@@ -295,7 +295,7 @@ def job_owner(request: Request) -> str:
         bearer = _deps().bearer(request)
         if bearer:
             # With no login gate the middleware never looked at the token; resolve it here.
-            entry = cfgmod.verify_api_token(bearer, _deps().router_path(request)) or {}
+            entry = account_wiring.parts().keys.check(bearer, _deps().router_path(request)) or {}
             token_id = str(entry.get('id') or '')
     return 'token:' + token_id if token_id else 'owner'
 

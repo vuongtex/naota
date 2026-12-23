@@ -25,6 +25,7 @@ for env_name, prefix in (('NAOTA_STATE_DIR', 'chat-jobs'), ('BRAINS_DIR', 'chat-
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import account_wiring  # noqa: E402
 import main, chat_jobs, config  # noqa: E401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -84,14 +85,14 @@ def bearer(token):
     return {'Authorization': 'Bearer ' + token}
 
 
-token_a = config.create_api_token('a', scope='chat')['token']
-token_b = config.create_api_token('b', scope='chat')['token']
+token_a = account_wiring.parts().keys.create('a', scope='chat')['token']
+token_b = account_wiring.parts().keys.create('b', scope='chat')['token']
 AS_A = bearer(token_a)
 AS_B = bearer(token_b)
 
 # --- 4. the chat scope already covers the job routes
 for route in ('/chat/jobs', '/chat/jobs/cj_x'):
-    check(f'4. a chat token reaches {route}', config.verify_api_token(token_a, route) is not None)
+    check(f'4. a chat token reaches {route}', account_wiring.parts().keys.check(token_a, route) is not None)
 
 # Turn the login gate on, as on a public server, so each request takes the middleware's token path.
 main.cfgmod.gate_active = lambda: True

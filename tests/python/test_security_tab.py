@@ -33,12 +33,14 @@ for unset in ('NAOTA_ADMIN_PASSWORD', 'NAOTA_RESET_2FA'):
     os.environ.pop(unset, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
+import account_wiring  # noqa: E402
 import config as c  # noqa: E402
 import main  # noqa: E402
 import security_log  # noqa: E402
 import secret_guard  # noqa: E402
 import coding_terminal  # noqa: E402
-import totp  # noqa: E402
+import localefmt  # noqa: E402
+from account_state import turn_on_2fa  # noqa: E402
 
 failures = []
 
@@ -75,7 +77,7 @@ def sign_in(tc, password=PASSWORD):
 
 
 def logged(kind=None):
-    return [row for row in security_log.recent(500) if kind is None or row.get('event') == kind]
+    return [row for row in security_log.log.recent(500) if kind is None or row.get('event') == kind]
 
 
 def alerted(kind, alerts):
@@ -102,7 +104,7 @@ check(
 )
 check(
     'the log never holds the typed password',
-    'sai-mat-khau' not in json.dumps(security_log.recent(500)),
+    'sai-mat-khau' not in json.dumps(security_log.log.recent(500)),
 )
 resp = sign_in(laptop)
 check('right password signs in', resp.status_code == 200 and resp.json().get('ok'))
@@ -115,7 +117,7 @@ check(
 )
 
 # 2) A network never seen before raises an alert
-security_log.drain_alerts()
+security_log.log.take_alerts()
 phone_client = browser(
     ip='198.51.100.77', ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1'
 )
@@ -127,9 +129,9 @@ check(
 )
 check(
     'and queued as an alert for the owner',
-    alerted('login_new_network', security_log.drain_alerts()),
+    alerted('login_new_network', security_log.log.take_alerts()),
 )
-message = main._security_alert_text(new_net[0])
+message = security_log.alert_text(new_net[0], localefmt.chu, lambda ts: localefmt.format_ts(ts, '%d/%m %H:%M'))
 check(
     'alert text says what, where and what to do', '198.51.100.77' in message and 'iPhone' in message
 )
@@ -147,7 +149,7 @@ check('marks the device asking as current', len(mine) == 1 and mine[0].get('ip')
 dumped = json.dumps(tab)
 check(
     'never exposes a raw session token',
-    all(len(d['id']) == 16 for d in tab['sessions']) and not any(t in dumped for t in c.SESSIONS),
+    all(len(d['id']) == 16 for d in tab['sessions']) and not any(t in dumped for t in account_wiring.parts().sessions._all),
 )
 history_kinds = {row.get('event') for row in tab.get('events') or []}
 check(
@@ -160,7 +162,7 @@ check(
 
 stranger = browser()
 check('security tab refused without a session', security_status(stranger) in DENIED)
-api_token = c.create_api_token('ci', 'full')['token']
+api_token = account_wiring.parts().keys.create('ci', 'full')['token']
 resp = stranger.get('/auth/security', headers={'authorization': f'Bearer {api_token}'})
 check(
     'security tab refused to an API token (session only)', resp.status_code == 403, resp.status_code
@@ -179,7 +181,7 @@ check('this device still in', security_status(laptop) == 200)
 check('sign-out of devices is logged', logged('sessions_revoked'))
 
 # Changing the account is logged and alerted too.
-security_log.drain_alerts()
+security_log.log.take_alerts()
 resp = laptop.post('/auth/password', data={'current_password': PASSWORD, 'username': 'owner2'})
 check('username change works', resp.json().get('ok') is True)
 renamed = logged('username_changed')
@@ -187,7 +189,7 @@ check(
     'username change logged with the old name',
     renamed and 'owner' in logged('username_changed')[0].get('detail', ''),
 )
-check('username change is an alert', alerted('username_changed', security_log.drain_alerts()))
+check('username change is an alert', alerted('username_changed', security_log.log.take_alerts()))
 
 # 4) Someone edits the account block of settings.json behind Naota's back
 check('a stamp of the account block exists', (c.STATE_DIR / '.auth_stamp.json').is_file())
@@ -204,17 +206,17 @@ tampered = json.loads(c.SETTINGS_PATH.read_text(encoding='utf-8'))
 tampered['auth']['username'] = 'VRGROUP'
 tampered['auth']['password_hash'], tampered['auth']['salt'] = c.hash_password('ke-la-mat')
 write_raw(tampered)
-security_log.drain_alerts()
+security_log.log.take_alerts()
 finding = c.auth_guard_check(grace=0)
 check(
     'outside edit is detected and says what changed',
     finding and set(finding['changed']) == {'username', 'password'},
     finding,
 )
-check('every session ended', not c.SESSIONS)
+check('every session ended', not account_wiring.parts().sessions._all)
 check("the owner's browser is signed out", security_status(laptop) in DENIED)
 check('logged as auth_changed_outside', logged('auth_changed_outside'))
-check('and alerted', alerted('auth_changed_outside', security_log.drain_alerts()))
+check('and alerted', alerted('auth_changed_outside', security_log.log.take_alerts()))
 check('reported once, not on every request', c.auth_guard_check(grace=0) is None)
 # With a grace period a single look is not enough: the mismatch has to persist.
 tampered['auth']['username'] = 'someone-else'
@@ -228,29 +230,26 @@ check('a write through Naota is not an outside edit', c.auth_guard_check(grace=0
 
 
 # 5) NAOTA_RESET_2FA
-def turn_on_2fa(code):
-    c.totp_set(secret=totp.sinh_secret(), enabled=True, recovery=[code], last_step=0)
-
-
-turn_on_2fa('aaaa-bbbb')
-check('2FA on before the reset', c.totp_enabled())
-c.new_session()
+reset_2fa = account_wiring.parts().two_factor.apply_reset_env
+turn_on_2fa()
+check('2FA on before the reset', account_wiring.parts().two_factor.is_on())
+account_wiring.parts().sessions.open('', '', True)
 os.environ['NAOTA_RESET_2FA'] = '1'
-check('NAOTA_RESET_2FA turns 2FA off', c.reset_2fa_from_env() == 'reset' and not c.totp_enabled())
-check('and ends every session', not c.SESSIONS)
+check('NAOTA_RESET_2FA turns 2FA off', reset_2fa() and not account_wiring.parts().two_factor.is_on())
+check('and ends every session', not account_wiring.parts().sessions._all)
 check(
     'account itself is kept',
     c.verify_password('matkhau-moi-1') and c.read_settings()['auth']['username'] == 'owner',
 )
-turn_on_2fa('cccc-dddd')
+turn_on_2fa()
 check(
     'same value left in the environment does NOT wipe the new 2FA',
-    c.reset_2fa_from_env() == '' and c.totp_enabled(),
+    not reset_2fa() and account_wiring.parts().two_factor.is_on(),
 )
 os.environ['NAOTA_RESET_2FA'] = '2026-11-09'
-check('a new value applies again', c.reset_2fa_from_env() == 'reset' and not c.totp_enabled())
+check('a new value applies again', reset_2fa() and not account_wiring.parts().two_factor.is_on())
 os.environ['NAOTA_RESET_2FA'] = '0'
-check("'0' does nothing", c.reset_2fa_from_env() == '')
+check("'0' does nothing", not reset_2fa())
 os.environ.pop('NAOTA_RESET_2FA', None)
 check('the reset never counts as an outside edit', c.auth_guard_check(grace=0) is None)
 
@@ -352,10 +351,11 @@ check(
 # 8) The dashboard's Security tab
 dashboard = ROOT / 'dashboard'
 console_js = (dashboard / 'console.js').read_text(encoding='utf-8')
+tab_js = (dashboard / 'security-tab.js').read_text(encoding='utf-8')
 console_css = (dashboard / 'console.css').read_text(encoding='utf-8')
 check(
     'Account page has a Security tab',
-    'data-ac-tab="security"' in console_js and 'renderSecurity' in console_js,
+    'data-ac-tab="security"' in console_js and 'NaotaSecurityTab.render(' in console_js,
 )
 check(
     'Account page hides the page header so its tabs sit at the top',
@@ -364,7 +364,7 @@ check(
 )
 check(
     'Security tab reads /auth/security and can sign out other devices',
-    "fetch('/auth/security')" in console_js and '/auth/sessions/revoke' in console_js,
+    '/auth/security' in tab_js and '/auth/sessions/revoke' in tab_js,
 )
 vi_dict, en_dict = (
     json.loads((dashboard / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
@@ -372,7 +372,7 @@ vi_dict, en_dict = (
 )
 unlabelled = [
     f'sec.ev.{name}'
-    for name in security_log.EVENTS
+    for name in security_log.ALERT | security_log.WARN
     if f'sec.ev.{name}' not in vi_dict or f'sec.ev.{name}' not in en_dict
 ]
 check('every security event has a label in vi.json and en.json', not unlabelled, unlabelled)

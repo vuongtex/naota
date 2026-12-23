@@ -2,9 +2,6 @@
 	'use strict';
 
 	const LOC = () => (window.NaotaI18n && NaotaI18n.locale()) || 'vi-VN';
-	const _taiLaiKhiSan = () =>
-		window.NaotaReloadWhenReady ? window.NaotaReloadWhenReady() : location.reload();
-	const APP_VERSION = '1.0.0'; // fallback hiển thị tức thời; nguồn thật là /version (file VERSION)
 
 	const VIEW_ICON = {
 		home: 'hexagon',
@@ -62,8 +59,6 @@
 	const COLLAPSE_ICON = ic('panel-left');
 
 	const WARN_ICON = ic('triangle-alert', { cls: 'ic-warn' });
-	const UPD_WAIT_MS = 10 * 60 * 1000;
-	const UPD_LONG_MS = 45 * 1000; // quá mốc này thì nói rõ là vẫn đang kéo, chưa phải lỗi
 	const OK_ICON = ic('circle-check', { cls: 'hinh-on' });
 	const CHECK_ICON = ic('check', { cls: 'hinh-on' });
 	const SAVE_ICON = ic('save');
@@ -306,10 +301,6 @@
 			.replace(/>/g, '&gt;')
 			.replace(/"/g, '&quot;')
 			.replace(/'/g, '&#39;');
-	const _updCause = (status) =>
-		status && status.cause
-			? ' ' + esc(window.t('cs.upd_rb_cause')) + ' <code>' + esc(status.cause) + '</code>.'
-			: '';
 	const _infoLabel = () => (typeof window.t === 'function' ? window.t('info.more') : 'i');
 	function infoBtn() {
 		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
@@ -542,7 +533,7 @@
 			if (id === 'home' || id === 'chat') refreshModelUi();
 			// Nút điều khiển cockpit (cài đặt, giọng nói, làm mới) chỉ hiện ở trang Naota, không hiện navbar trang quản lý
 			document.body.classList.toggle('in-console', id !== 'home');
-			if (id !== 'settings') parkQuickSet(true);
+			if (id !== 'settings') window.NaotaSettingsPage.leave();
 			if (id !== 'home') renderPage(id);
 			recomputeGraph();
 		};
@@ -813,7 +804,6 @@
 				window.NaotaFetchGop.pageStart(key);
 		} catch {}
 		_pageTouched = false;
-		parkQuickSet();
 		const latest = node.cloneNode(false);
 		node.parentNode.replaceChild(latest, node);
 		node = latest;
@@ -939,7 +929,14 @@
 			return window.NaotaBrowser.render(node);
 		}
 		if (key === 'learn') return renderLearn(node);
-		if (key === 'logs') return renderLogs(node);
+		if (key === 'logs')
+			return window.NaotaUpdatePage.render(node, {
+				isCurrent: stillShown(),
+				confirm: (text) => confirm(text),
+				// The owner reads "done" for a moment before the page goes.
+				reloadWhenReady: () =>
+					setTimeout(() => (window.NaotaReloadWhenReady || (() => location.reload()))(), 1500),
+			});
 		if (key === 'usage') return renderUsage(node);
 		node.innerHTML = placeholder(key);
 	}
@@ -1240,578 +1237,6 @@
     </div>`;
 	}
 
-	let logCss = false;
-	function addChangelogCss() {
-		if (logCss) return;
-		logCss = true;
-		const blue = (a) => `rgba(120,180,255,${a})`;
-		const green = (a) => `rgba(63,220,134,${a})`;
-		const wrapCode = 'overflow-wrap:anywhere;word-break:break-word';
-		// Mỗi loại mục trong nhật ký có một hình nhỏ đầu dòng (vẽ bằng mask, tô theo màu chữ).
-		const sectionIcons = [
-			['feat', 'sparkles'],
-			['fix', 'wrench'],
-			['imp', 'zap'],
-			['sec', 'lock'],
-			['doc', 'book-open'],
-		]
-			.map(
-				([kind, icon]) =>
-					`    .cl-sec.${kind} li:before{mask-image:var(--ic-${icon});-webkit-mask-image:var(--ic-${icon})}`,
-			)
-			.join('\n');
-		_ganStyle(`
-    .tro2-bao{max-width:820px;margin:0 auto}
-    .upd-card{margin-bottom:24px;padding:18px;border:1px solid rgba(255,107,43,.28);border-radius:16px;background:linear-gradient(135deg,rgba(255,107,43,.08),rgba(124,58,237,.05))}
-    .upd-card .gcard-btn{width:auto}
-    .upd-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .upd-name{color:var(--text);font-family:var(--font);font-size:17px;font-weight:700}
-    .upd-changes{display:none;margin:10px 0;padding:10px 12px;border-left:3px solid var(--accent);border-radius:7px;background:rgba(120,140,160,.08);font-size:13px;line-height:1.55}
-    /* Lý do máy này không có nút cập nhật. Có lệnh để copy nên phải cho ngắt dòng và cho bôi
-       đen cả cụm - dòng lệnh mà đứt mất một chữ là chạy ra lỗi khó hiểu hơn cả lúc chưa có. */
-    .upd-why{margin-top:8px;font-size:13.5px;line-height:1.6}
-    /* Cách gỡ khi lệnh trên báo lỗi: cần có mặt, nhưng phải nhạt hơn lệnh chính để mắt đi đúng
-       thứ tự - làm trước, chỉ đọc phần này khi vấp. */
-    .upd-why-sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);color:var(--text2);font-size:12.5px}
-    .upd-why code{display:inline-block;margin:3px 0;padding:2px 7px;border:1px solid var(--glass-brd);border-radius:6px;background:var(--surface-2);user-select:all;${wrapCode}}
-    .upd-progress{display:none;margin-top:10px}
-    .upd-rollback{display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6}
-    .cl-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
-    .cl-cur{color:var(--text);font-size:15px}
-    .cl-badge{padding:3px 11px;border:1px solid rgba(255,255,255,.14);border-radius:20px;font-size:13px;font-weight:600}
-    .cl-badge.up{border-color:${blue('.5')};background:${blue('.14')};color:var(--link-ink)}
-    .cl-badge.ok{border-color:var(--green);background:rgba(44,122,75,.15);color:var(--green)}
-    .cl-note{margin:2px 0 18px;color:var(--text3);font-size:14px}
-    .cl-note code{padding:1px 6px;border-radius:5px;background:var(--surface-2)}
-    .cl-rel{position:relative;margin-left:6px;padding:0 0 6px 22px;border-left:2px solid ${blue('.22')}}
-    .cl-rel:last-child{border-left-color:transparent}
-    .cl-rel:before{content:"";position:absolute;top:5px;left:-8px;width:12px;height:12px;border:2px solid ${blue('.5')};border-radius:50%;background:var(--panel-solid)}
-    .cl-rel.cur:before{border-color:var(--green);background:var(--green);box-shadow:0 0 0 4px ${green('.14')}}
-    .cl-rel.new:before{border-color:var(--link-ink);background:var(--link-ink)}
-    .cl-rtop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
-    .cl-ver{color:var(--text);font-size:18px;font-weight:700}
-    .cl-date{color:var(--text3);font-size:13px}
-    .cl-tag{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
-    .cl-tag.cur{background:${green('.16')};color:var(--green)}
-    .cl-tag.new{background:${blue('.16')};color:var(--link-ink)}
-    .cl-sec{margin:0 0 12px}
-    .cl-sec h4{margin:8px 0 5px;color:var(--text3);font-size:14px;font-weight:600}
-    .cl-sec ul{display:flex;flex-direction:column;gap:5px;margin:0;padding:0;list-style:none}
-    .cl-sec li{position:relative;padding-left:24px;color:var(--text);font-size:14.5px;line-height:1.5}
-    /* Đoạn mã trong dòng nhật ký thường là đường dẫn dài (07%20-%20Wiki/...). Không cho ngắt
-       thì trên điện thoại nó đẩy ngang cả trang, mà trang đọc chữ thì tuyệt đối không được
-       cuộn ngang. */
-    .cl-sec li code,.upd-changes code{padding:1px 5px;border-radius:5px;background:var(--surface-2);font-size:.9em;overflow-wrap:anywhere;word-break:break-word}
-    .cl-sec li strong{font-weight:650}
-    .cl-sec li:before{content:"";position:absolute;top:0;left:0;display:inline-block;width:1em;height:1em;vertical-align:-.14em;background-color:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat}
-${sectionIcons}
-    .cl-sec.other li:before{content:"•";width:auto;height:auto;background:none;mask-image:none}
-    .cl-empty{color:var(--text3);font-size:15px}
-    .cl-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin:24px 0 6px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07)}
-    .cl-pg{padding:7px 15px;border:1px solid var(--hairline);border-radius:9px;background:var(--surface-2);color:var(--text);font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-    .cl-pg:hover:not(:disabled){border-color:${blue('.45')};background:${blue('.14')};color:var(--text)}
-    .cl-pg:disabled{opacity:.32;cursor:default}
-    .cl-pg-info{min-width:130px;color:var(--text3);font-size:13px;text-align:center}`);
-	}
-	function logSectionClass(heading) {
-		const lower = (heading || '').toLowerCase();
-		if (lower.includes('thêm') || lower.includes('mới')) return 'feat';
-		if (lower.includes('sửa') || lower.includes('lỗi') || lower.includes('fix')) return 'fix';
-		if (lower.includes('cải thiện') || lower.includes('improve')) return 'imp';
-		if (lower.includes('bảo mật') || lower.includes('security')) return 'sec';
-		if (lower.includes('tài liệu') || lower.includes('doc')) return 'doc';
-		return 'other';
-	}
-	// Phân trang nhật ký: server trả ĐÚNG một trang, trang đã xem thì giữ lại trong bộ nhớ.
-	// Vì sao không tải một lần cả danh sách như bản cũ (trang
-	// "load khá chậm và có vẻ bị lỗi"): CHANGELOG.md dài hàng trăm phiên bản, tức 923 KB JSON cho
-	// một trang chỉ vẽ 20 dòng. Tệ hơn, trang gọi /changelog HAI lần nối đuôi - khung trên gọi
-	// một lần để khoe "có gì mới", danh sách gọi một lần nữa - nên phải đợi 1,8 MB về mới thấy
-	// gì, và trong lúc đó ô danh sách chỉ nằm im ở chữ "Đang tải nhật ký cập nhật...".
-	const CL_PAGE_SIZE = 20; // số phiên bản hiển thị mỗi trang
-	// Bộ nhớ của trang nhật ký: info = {current, latest, update_available, total} của lần tải gần
-	// nhất, pages = offset -> releases[] đã tải, flying = offset -> Promise đang chờ (hai người gọi
-	// cùng lúc thì chung một lời gọi mạng).
-	const _clCache = { info: null, pages: new Map(), flying: new Map() };
-
-	function _clReset() {
-		_clCache.info = null;
-		for (const book of [_clCache.pages, _clCache.flying]) book.clear();
-	}
-
-	// Một trang nhật ký. Hai chỗ cùng cần trang 0 (khung trên + danh sách) thì chia nhau ĐÚNG
-	// một lời gọi mạng, nhờ sổ _clCache.flying.
-	function _clFetchPage(skip, reload) {
-		if (!reload && _clCache.pages.has(skip)) return Promise.resolve(_clCache.pages.get(skip));
-		if (_clCache.flying.has(skip)) return _clCache.flying.get(skip);
-		const request = (async () => {
-			const query =
-				`/changelog?offset=${skip}&limit=${CL_PAGE_SIZE}` + (reload ? '&refresh=1' : '');
-			const resp = await fetch(query, { cache: 'no-store' });
-			const data = await resp.json();
-			_clCache.info = {
-				current: data.current,
-				latest: data.latest,
-				update_available: data.update_available,
-				// Server cũ chưa có `total` thì rơi về số bản nó trả (trang này vẫn vẽ được).
-				total: data.total == null ? (data.releases || []).length : data.total,
-			};
-			const releases = data.releases || [];
-			_clCache.pages.set(skip, releases);
-			return releases;
-		})();
-		_clCache.flying.set(skip, request);
-		request.catch(() => {}).then(() => _clCache.flying.delete(skip));
-		return request;
-	}
-
-	// CHANGELOG.md là markdown, nhưng trang này in bằng esc() nên người dùng đọc thấy nguyên
-	// `**Bấm vào link...**` kèm dấu sao và dấu huyền quanh mỗi tên file. Trên điện thoại thì
-	// nặng hẳn: dòng ngắn, dấu nhiều, mắt phải tự lọc.
-	// Cố ý không gọi mdToHtml. Hàm ấy dựng cả khối (bọc <p>), lại còn đổi mọi chuỗi trông như
-	// đường dẫn vault thành link mở file, trong khi ở nhật ký `dashboard/console.js` chỉ là cái
-	// tên được nhắc tới: bấm vào sẽ ra 404.
-	// An toàn: thoát HTML bằng esc() xong mới chèn thẻ, nên CHANGELOG có lẫn HTML cũng không lọt
-	// vào trang. Chỉ một regex, hai nhánh: nhánh mã khớp trước nên dấu sao nằm giữa hai dấu huyền
-	// được giữ nguyên, không cần đánh dấu tạm.
-	function _clInline(str) {
-		return esc(String(str == null ? '' : str)).replace(
-			/`([^`]+)`|\*\*([^*]+)\*\*/g,
-			(_m, inner, dam) =>
-				inner != null ? '<code>' + inner + '</code>' : '<strong>' + dam + '</strong>',
-		);
-	}
-	function logReleaseMarkup(release) {
-		const cssClass = release.is_current ? 'cur' : release.installed ? '' : 'new';
-		const badge = release.is_current
-			? `<span class="cl-tag cur">${window.t('cs.cl_current')}</span>`
-			: !release.installed
-				? `<span class="cl-tag new">${window.t('cs.cl_new')}</span>`
-				: '';
-		const secs = (release.sections || [])
-			.map((section) => {
-				const bullets = (section.items || []).map((item) => `<li>${_clInline(item)}</li>`).join('');
-				return `<div class="cl-sec ${logSectionClass(section.title)}"><h4>${esc(section.title)}</h4><ul>${bullets}</ul></div>`;
-			})
-			.join('');
-		return `<div class="cl-rel ${cssClass}">
-      <div class="cl-rtop"><span class="cl-ver">v${esc(release.version)}</span>${release.date ? `<span class="cl-date">${esc(release.date)}</span>` : ''}${badge}</div>
-      ${secs || `<div class="cl-empty">${window.t('cs.cl_no_detail')}</div>`}
-    </div>`;
-	}
-
-	async function _clRenderPage(node, pg) {
-		const total0 = _clCache.info ? _clCache.info.total : 0;
-		const pages0 = Math.max(1, Math.ceil((total0 || 1) / CL_PAGE_SIZE));
-		const wanted = Math.min(Math.max(0, pg | 0), pages0 - 1);
-		const skip = wanted * CL_PAGE_SIZE;
-		if (!_clCache.pages.has(skip)) {
-			// Trang chưa tải: hiện chữ chờ rồi mới đi lấy, đừng để ô trống không nói gì.
-			node.innerHTML = `<div class="cl-note">${window.t('cs.cl_loading')}</div>`;
-			try {
-				await _clFetchPage(skip);
-			} catch {
-				node.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
-				return;
-			}
-		}
-		drawLogPage(node, wanted);
-	}
-
-	function drawLogPage(node, pg) {
-		const data = _clCache.info;
-		if (!data) return;
-		const now = data.current || '?';
-		const upBadge = data.update_available
-			? `<span class="cl-badge up">${window.t('cs.cl_badge_new', { ver: esc(data.latest) })}</span>`
-			: `<span class="cl-badge ok">${window.t('cs.cl_badge_ok')}</span>`;
-		const upNote = data.update_available
-			? `<div class="cl-note">${window.t('cs.cl_upnote_a')} <b>Redeploy</b> ${window.t('cs.cl_upnote_b')} <code>docker compose up -d --pull always</code>.</div>`
-			: '';
-		const sum = data.total || 0;
-		const pageCount = Math.max(1, Math.ceil(sum / CL_PAGE_SIZE));
-		pg = Math.min(Math.max(0, pg | 0), pageCount - 1);
-		const part = _clCache.pages.get(pg * CL_PAGE_SIZE) || [];
-		const history = part.length
-			? part.map(logReleaseMarkup).join('')
-			: `<div class="cl-empty">${window.t('cs.cl_empty_a')} <code>CHANGELOG.md</code> ${window.t('cs.cl_empty_b')}</div>`;
-		const pager =
-			pageCount > 1
-				? `<div class="cl-pager">
-      <button class="cl-pg" data-clpage="${pg - 1}"${pg === 0 ? ' disabled' : ''}>‹ ${window.t('cs.cl_newer')}</button>
-      <span class="cl-pg-info">${window.t('cs.cl_pg_info', { trang: pg + 1, tong: pageCount, so: sum })}</span>
-      <button class="cl-pg" data-clpage="${pg + 1}"${pg >= pageCount - 1 ? ' disabled' : ''}>${window.t('cs.cl_older')} ›</button>
-    </div>`
-				: '';
-		node.innerHTML = `<div class="tro2-bao">
-      <div class="cl-head"><span class="cl-cur">${window.t('cs.cl_installed')} <b>v${esc(now)}</b></span>${upBadge}</div>
-      ${upNote}
-      ${history}
-      ${pager}
-    </div>`;
-		node.querySelectorAll('.cl-pg[data-clpage]').forEach((btn) => {
-			if (btn.disabled) return;
-			btn.onclick = async () => {
-				await _clRenderPage(node, parseInt(btn.dataset.clpage, 10) || 0);
-				let host = node;
-				while (host && host.scrollHeight <= host.clientHeight + 1) host = host.parentElement;
-				if (host) host.scrollTop = 0; // đổi trang → cuộn lên đầu cho dễ đọc
-			};
-		});
-	}
-
-	async function renderLogs(el) {
-		addChangelogCss();
-		// Mở lại trang là nạp lại: tab để mở qua đêm mà vẫn thấy danh sách của hôm qua thì vô
-		// duyên. Rẻ, vì server đã cache sẵn và mỗi trang chỉ còn ~30 KB.
-		_clReset();
-		const myGen = _renderGen;
-		el.innerHTML = `<div class="tro2-bao">
-      <section class="upd-card" aria-label="${window.t('cs.upd_aria')}">
-        <div class="upd-title"><span class="upd-name">NAOTA</span><span class="theg-nhan" id="updVerTag">…</span></div>
-        <div class="theg-phu" id="updVerMeta">${window.t('cs.upd_checking')}</div>
-        <div class="upd-changes" id="updVerChangelog"></div>
-        <div class="nhap-lam"> <button class="gcard-btn ghost" id="updVerCheck">${window.t('qs.recheck')}</button>
-          <button class="gcard-btn" id="updVerUpdate" style="display:none">${ic('upload-cloud')} ${window.t('cs.upd_now')}</button>
-        </div> <div class="upd-progress" id="updVerProgress"></div>
-        <div class="theg-phu" id="updVerStatus"></div>
-        <div class="upd-rollback" id="updVerRollback"></div>
-        ${window.NaotaStar ? window.NaotaStar.theUngHo() : ''}
-      </section>
-      <div id="clTimeline"><div class="cl-note">${window.t('cs.cl_loading')}</div></div>
-    </div>`;
-		// Thẻ "Ủng hộ Naota" (star-nudge.js): ai muốn tặng sao lúc nào cũng tìm được ở đây.
-		const starBtn = el.querySelector('.sao-ho .sao-di');
-		if (starBtn) starBtn.onclick = () => window.NaotaStar.open();
-		// Bấm "Kiểm tra lại" thì nạp lại luôn danh sách phiên bản, chứ không riêng khung trạng thái.
-		wireUpdateManager(el, napTimeline);
-		await napTimeline();
-
-		async function napTimeline() {
-			// _clFetchPage gọi với cache "no-store" là có lý do: trước kia mọi request khác của trang
-			// đã tắt cache, chỉ sót request danh sách phiên bản, nên trình duyệt trả bản cũ. Hậu quả
-			// là khung trên báo đã có bản mới mà danh sách dưới lại chưa có dòng đó.
-			const loaded = await _clFetchPage(0).then(
-				() => true,
-				() => false,
-			);
-			// Đổi trang trong lúc chờ thì thôi, kẻo vẽ đè lên trang mới.
-			if (myGen !== _renderGen) return;
-			const box = el.querySelector('#clTimeline');
-			if (!box) return;
-			if (loaded) await _clRenderPage(box, 0);
-			else box.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
-		}
-	}
-
-	const UPDATE_STEPS = [
-		['preparing', 'cs.upd_step_prepare'],
-		['pulling', 'cs.upd_step_pull'],
-		['installing', 'cs.upd_step_install'],
-		['restarting', 'cs.upd_step_restart'],
-		['health_check', 'cs.upd_step_health'],
-		['done', 'cs.upd_step_done'],
-	];
-	// mode "native" chạy trên cả Linux lẫn Mac - nhãn lấy theo platform server báo về
-	const updateModeLabel = (info) =>
-		info.mode === 'docker'
-			? 'Docker / VPS'
-			: info.mode === 'windows'
-				? 'Windows'
-				: info.platform === 'mac'
-					? 'macOS'
-					: 'Linux';
-
-	// Giải thích tại sao không thấy nút "Cập nhật ngay". Đã có người dùng VPS hỏi đúng câu này,
-	// và máy cài Hostinger mới cũng gặp. Compose hiện tại đã mang sẵn Watchtower, nên tới được
-	// nhánh này thì hầu như chắc máy còn dùng compose đời trước.
-	// Do đó lời khuyên chính chỉ còn một: tải compose mới rồi dựng lại. Lệnh bật Watchtower riêng
-	// vẫn để kèm phía sau cho ai chưa muốn thay file.
-	function _updVimSaoKhongCoNut(maLyDo) {
-		if (maLyDo === 'watchtower_off') {
-			// Short reason stays visible; the how-to folds into the (i) block.
-			return (
-				window.t('cs.upd_wt_a') +
-				' <b>' +
-				window.t('cs.upd_wt_b') +
-				'</b>' +
-				infoBtn() +
-				infoBody(
-					window.t('cs.upd_wt_c') +
-						'<br><code>curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml</code>' +
-						'<br><code>docker compose up -d --pull always</code><br>' +
-						window.t('cs.upd_wt_d') +
-						'<br><code>docker compose --profile update up -d</code><br>' +
-						window.t('cs.upd_wt_e') +
-						' <code>docker compose up -d --pull always</code>.' +
-						// Người dùng gõ lệnh trên rồi lãnh "no configuration file provided: not found" - đứng sai
-						// thư mục, vì tên thư mục tuỳ lúc clone (naota hay naota). Câu "ở thư mục chứa file
-						// compose" đúng nhưng vô dụng khi người ta KHÔNG BIẾT nó nằm đâu. Docker biết, nên hỏi nó.
-						'<div class="upd-why-sub">' +
-						window.t('cs.upd_wt_f') +
-						' <code>no configuration file provided: not found</code> ' +
-						window.t('cs.upd_wt_g') +
-						'<br>' +
-						'<code>docker ps --format \'{{.Names}}\\t{{.Label "com.docker.compose.project.working_dir"}}\'</code>' +
-						'</div>',
-				)
-			);
-		}
-		if (maLyDo === 'no_token') {
-			return (
-				window.t('cs.upd_nt_a') +
-				' <b>' +
-				window.t('cs.upd_nt_b') +
-				'</b>' +
-				infoBtn() +
-				infoBody(
-					window.t('cs.upd_nt_c') +
-						' <b>Redeploy</b> ' +
-						window.t('cs.upd_nt_d') +
-						' <code>docker compose up -d --pull always</code>.',
-				)
-			);
-		}
-		// Rơi vào đây là mode lạ hoặc server cũ chưa trả mã lý do - giữ nguyên câu cũ, đừng đoán bừa.
-		return (
-			'↻ ' +
-			window.t('cs.upd_fb_a') +
-			' <b>Redeploy</b>' +
-			window.t('cs.upd_fb_b') +
-			' <code>docker compose up -d --pull always</code>.'
-		);
-	}
-
-	function wireUpdateManager(root, loadAgain) {
-		const q = (id) => root.querySelector('#' + id);
-		const progress = (stage, additional) => {
-			const pane = q('updVerProgress');
-			if (!pane) return;
-			pane.style.display = '';
-			const normalized = stage === 'rolling_back' ? 'health_check' : stage;
-			let index = UPDATE_STEPS.findIndex((step) => step[0] === normalized);
-			if (index < 0) index = 0;
-			pane.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px">${UPDATE_STEPS.map(
-				(step, idx) =>
-					`<span style="${idx === index ? 'font-weight:600' : 'opacity:.7'}">${idx < index ? OK_ICON : idx === index ? ic('loader', { cls: 'ic-spin' }) : ic('circle', { cls: 'ic-dim' })} ${esc(window.t(step[1]))}</span>`,
-			).join(
-				'<span style="opacity:.4"> → </span>',
-			)}</div>${stage === 'rolling_back' ? `<div style="margin-top:6px;color:var(--red)">↩ ${window.t('cs.upd_rolling')}</div>` : ''}${additional ? `<div style="margin-top:6px;opacity:.85">${esc(additional)}</div>` : ''}`;
-		};
-		const loadChanges = async () => {
-			const pane = q('updVerChangelog');
-			if (!pane) return;
-			// Dùng CHUNG trang 0 với danh sách bên dưới: hai chỗ cùng cần đúng những bản mới nhất,
-			// nên gọi mạng hai lần là trả tiền hai lần cho một câu trả lời.
-			let releases = [];
-			try {
-				releases = await _clFetchPage(0);
-			} catch {
-				return;
-			}
-			const latest = releases.filter((rel) => !rel.installed).slice(0, 2);
-			if (!latest.length) {
-				pane.style.display = 'none';
-				return;
-			}
-			pane.style.display = '';
-			pane.innerHTML =
-				'<b>' +
-				window.t('cs.upd_whatsnew') +
-				'</b>' +
-				latest
-					.map((rel) => {
-						const list = (rel.sections || []).flatMap((section) => section.items || []).slice(0, 3);
-						return `<div style="margin-top:5px">v${esc(rel.version)}${rel.date ? ' · ' + esc(rel.date) : ''}</div><ul style="margin:2px 0 0 16px;padding:0">${list.map((item) => `<li>${_clInline(item)}</li>`).join('')}</ul>`;
-					})
-					.join('');
-		};
-		const loadVersion = async () => {
-			const badge = q('updVerTag'),
-				metaEl = q('updVerMeta'),
-				applyUpdate = q('updVerUpdate'),
-				changelogEl = q('updVerChangelog');
-			if (!badge || !metaEl || !applyUpdate) return;
-			metaEl.textContent = window.t('cs.upd_checking');
-			let updInfo = {};
-			try {
-				updInfo = await (await fetch('/version', { cache: 'no-store' })).json();
-			} catch {
-				metaEl.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_check_err');
-				return;
-			}
-			badge.textContent = 'v' + (updInfo.current || '?');
-			root.dataset.currentVersion = updInfo.current || '';
-			root.dataset.previousVersion = updInfo.previous_version || '';
-			root.dataset.updateMode = updInfo.mode || '';
-			if (changelogEl) {
-				changelogEl.style.display = 'none';
-				changelogEl.innerHTML = '';
-			}
-			const kind = updateModeLabel(updInfo) || updInfo.mode || '';
-			if (updInfo.update_available) {
-				const notice = `🆕 ${window.t('cs.upd_have_new')} <b>v${esc(updInfo.latest)}</b> ${window.t('cs.upd_running', { ver: esc(updInfo.current) })} · ${esc(kind)}`;
-				if (updInfo.can_self_update) {
-					metaEl.innerHTML = notice;
-					applyUpdate.style.display = '';
-				} else {
-					metaEl.innerHTML =
-						notice +
-						'<div class="upd-why">' +
-						_updVimSaoKhongCoNut(updInfo.self_update_off) +
-						'</div>';
-					applyUpdate.style.display = 'none';
-				}
-				loadChanges();
-			} else {
-				metaEl.innerHTML = updInfo.latest
-					? `${OK_ICON} ${window.t('cs.upd_latest', { ver: esc(updInfo.current) })} · ${esc(kind)}`
-					: `v${esc(updInfo.current)} · ${esc(kind)}${updInfo.error ? ' · ' + window.t('cs.upd_nocompare') : ''}`;
-				applyUpdate.style.display = 'none';
-			}
-		};
-		// Trước bản này nút chỉ gọi loadVersion, tức chỉ vẽ lại KHUNG TRÊN. Danh sách phiên bản
-		// bên dưới chỉ được nạp ĐÚNG MỘT LẦN lúc mở trang, nên bấm "Kiểm tra lại" bao nhiêu lần
-		// cũng không thấy bản mới hiện ra - phải rời trang rồi quay lại, hoặc F5. Đã gặp
-		// đúng triệu chứng đó: "trên bản update anh chưa thấy bản 28".
-		const checkBtn = q('updVerCheck');
-		if (checkBtn)
-			checkBtn.onclick = async () => {
-				// Dọn cache trang RỒI mới lấy lại trang 0 kèm refresh=1 (ép server bỏ cả bản GitHub nó
-				// đang giữ 10 phút). Phải đi TRƯỚC loadVersion, không thì loadChanges kịp nạp lại bản cũ
-				// vào cache và nút bấm bao nhiêu lần cũng ra y như cũ.
-				_clReset();
-				try {
-					await _clFetchPage(0, true);
-				} catch {}
-				await loadVersion();
-				if (typeof loadAgain === 'function') await loadAgain();
-			};
-		const updateBtn = q('updVerUpdate');
-		if (updateBtn)
-			updateBtn.onclick = async () => {
-				if (!confirm(window.t('cs.upd_confirm'))) return;
-				const statusEl = q('updVerStatus'),
-					rollbackBtn = q('updVerRollback');
-				const prevCurrent = root.dataset.currentVersion || '';
-				updateBtn.disabled = true;
-				if (rollbackBtn) {
-					rollbackBtn.style.display = 'none';
-					rollbackBtn.innerHTML = '';
-				}
-				progress('preparing', window.t('cs.upd_preparing'));
-				statusEl.textContent = '';
-				let res;
-				try {
-					res = await (await fetch('/update', { method: 'POST' })).json();
-				} catch {
-					res = { ok: true };
-				}
-				if (res && res.ok === false) {
-					updateBtn.disabled = false;
-					q('updVerProgress').style.display = 'none';
-					statusEl.innerHTML =
-						WARN_ICON +
-						' ' +
-						esc(res.error || window.t('cs.upd_failed')) +
-						(res.manual
-							? ' ' + window.t('cs.upd_run') + ' <code>' + esc(res.manual) + '</code>'
-							: '');
-					return;
-				}
-				statusEl.innerHTML =
-					ic('loader', { cls: 'ic-spin' }) + ' ' + window.t('cs.upd_running_now');
-				window.__naotaUpdating = true;
-				const startAt = Date.now();
-				let bigNote = false;
-				const watch = setInterval(async () => {
-					const elapsed = Date.now() - startAt;
-					if (elapsed >= UPD_LONG_MS && !bigNote) {
-						bigNote = true;
-						statusEl.innerHTML =
-							ic('loader', { cls: 'ic-spin' }) + ' ' + window.t('cs.upd_pulling_long');
-					}
-					let status = null;
-					try {
-						status = await (await fetch('/update/status', { cache: 'no-store' })).json();
-					} catch {}
-					if (status && status.state && status.state.phase) {
-						const stage = status.state.phase,
-							outcome = status.state.result;
-						const saveAside = status.state.stashed
-							? ic('package') + ' ' + window.t('cs.upd_stashed')
-							: '';
-						progress(stage, saveAside);
-						if (outcome === 'success') {
-							clearInterval(watch);
-							statusEl.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
-							setTimeout(_taiLaiKhiSan, 1500);
-							return;
-						}
-						if (outcome === 'rolled_back') {
-							clearInterval(watch);
-							window.__naotaUpdating = false;
-							statusEl.innerHTML =
-								'↩ ' +
-								window.t('cs.upd_rb_a') +
-								' <b>' +
-								window.t('cs.upd_rb_b') +
-								'</b>.' +
-								_updCause(status.state);
-							updateBtn.disabled = false;
-							return;
-						}
-						if (['pull_failed', 'rollback_failed', 'error'].includes(outcome)) {
-							clearInterval(watch);
-							window.__naotaUpdating = false;
-							q('updVerProgress').style.display = 'none';
-							statusEl.innerHTML =
-								WARN_ICON +
-								' ' +
-								esc(status.state.error || window.t('cs.upd_err')) +
-								' ' +
-								window.t('cs.upd_see') +
-								' <code>update.log</code>.';
-							updateBtn.disabled = false;
-							return;
-						}
-					}
-					try {
-						const versionInfo = await (await fetch('/version', { cache: 'no-store' })).json();
-						const docker = root.dataset.updateMode === 'docker';
-						if (
-							(docker || !(status && status.state && status.state.phase)) &&
-							versionInfo.update_available === false &&
-							versionInfo.current &&
-							versionInfo.current !== prevCurrent
-						) {
-							clearInterval(watch);
-							statusEl.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
-							setTimeout(_taiLaiKhiSan, 1500);
-							return;
-						}
-					} catch {}
-					if (elapsed >= UPD_WAIT_MS) {
-						clearInterval(watch);
-						window.__naotaUpdating = false;
-						statusEl.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_timeout');
-						if (rollbackBtn && root.dataset.updateMode === 'docker') {
-							const previous = root.dataset.previousVersion || '';
-							rollbackBtn.style.display = '';
-							rollbackBtn.innerHTML =
-								'<b>' +
-								window.t('cs.upd_rb_docker') +
-								'</b><br><code>docker compose pull && docker compose up -d</code>' +
-								(previous
-									? `<br>${window.t('cs.upd_pin_a')} <code>ghcr.io/vuongtex/naota:${esc(previous)}</code> ${window.t('cs.upd_pin_b')}`
-									: '');
-						}
-						updateBtn.disabled = false;
-					}
-				}, 3000);
-			};
-		loadVersion();
-	}
 
 	const fbrain = () => (window.currentBrainPath ? currentBrainPath() : 'brain');
 
@@ -3223,7 +2648,11 @@ ${sectionIcons}
 			node.querySelector('#whPanelTokens').hidden = tab !== 'tokens';
 			if (tab === 'tokens' && !tokensDrawn) {
 				tokensDrawn = true;
-				renderTokenPanel(node.querySelector('#whPanelTokens'));
+				window.NaotaApiKeys.render(node.querySelector('#whPanelTokens'), {
+					time: (stamp) => new Date(Number(stamp) * 1000).toLocaleString(LOC()),
+					confirm: (text) => confirm(text),
+					isCurrent: stillShown(),
+				});
 			}
 		};
 		node.querySelectorAll('[data-wh-tab]').forEach((btn) => {
@@ -3807,442 +3236,6 @@ ${sectionIcons}
 		return _settings || {};
 	}
 
-	async function paintOverview(node) {
-		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const settings = await freshSettings();
-		const modelCfg = settings.model || {};
-		const _mainP =
-			(modelCfg.providers || []).find((entry) => entry.id === (modelCfg.main || {}).provider) || {};
-		const eng =
-			(_mainP.label || (modelCfg.main || {}).provider || '-') +
-			(_mainP.kind === 'api'
-				? ' ' + window.t('cs.ov_eng_api')
-				: _mainP.kind
-					? ' ' + window.t('cs.ov_eng_cli')
-					: '');
-		const activeModel = (modelCfg.main || {}).model || window.t('cs.ov_model_default');
-		const tgInfo = settings.telegram || {};
-		const dashCfg = settings.dashboard || {};
-		const googleOn = dashCfg.graph_enabled !== false;
-		node.innerHTML = `
-      <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_version'))}</h3>
-        <div class="theg" style="max-width:640px"> <div class="theg-tren"><span class="theg-ten">NAOTA</span><span class="theg-nhan" id="ovVerTag">…</span></div>
-          <div class="theg-phu" id="ovVerMeta">${esc(window.t('cs.ov_checking'))}</div>
-          <div id="ovVerChangelog" style="display:none;margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent,var(--accent));background:rgba(120,140,160,.08);border-radius:6px;font-size:13px;line-height:1.6"></div> <div class="nhap-lam"> <button class="gcard-btn ghost" id="ovVerCheck">${esc(window.t('cs.ov_recheck'))}</button>
-            <button class="gcard-btn" id="ovVerUpdate" style="display:none">${ic('upload-cloud')} ${esc(window.t('cs.ov_update_now'))}</button>
-          </div> <div id="ovVerProgress" style="display:none;margin-top:10px"></div> <div class="theg-phu" id="ovVerStatus"></div> <div id="ovVerRollback" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6"></div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('nav.group.he_thong'))}</h3>
-        <div class="na-cgrid"> <div class="theg"><div class="theg-tren"><span class="theg-ten">Engine</span></div><div class="theg-phu">${esc(eng)}</div></div> <div class="theg"><div class="theg-tren"><span class="theg-ten">Model</span></div><div class="theg-phu">${esc(activeModel)}</div></div>
-          <div class="theg"><div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ac_ws_head'))}</span></div><div class="theg-phu">${esc(settings.workspace_name || 'NAOTA')}</div></div>
-          <div class="theg"><div class="theg-tren"><span class="theg-ten">Telegram</span></div><div class="theg-phu">${tgInfo.enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}${tgInfo.chat_id ? ' · ' + esc(tgInfo.chat_id) : ''}</div></div>
-        </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_perf'))}</h3>
-        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_graph'))}</span><span class="theg-nhan">${googleOn ? esc(window.t('cs.st_on_low')) : esc(window.t('cs.st_off_low'))}</span></div>
-            <div class="theg-phu">${esc(window.t('cs.ov_graph_desc'))}</div>
-            <div class="nhap-lam"> <button class="gcard-btn ${googleOn ? 'ghost' : ''}" id="ovGraphToggle">${googleOn ? esc(window.t('cs.ov_graph_off')) : esc(window.t('cs.ov_graph_on'))}</button>
-            </div> </div> </div> </div> <div class="khungtrang-phan" id="ovAutostartSec" style="display:none"> <h3>${esc(window.t('cs.ov_autostart'))}</h3>
-        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_autostart_name'))}</span><span class="theg-nhan" id="ovAutoTag">…</span></div>
-            <div class="theg-phu" id="ovAutoMeta">${esc(window.t('cs.ov_checking2'))}</div>
-            <button class="gcard-btn" id="ovAutoToggle" style="display:none"></button> <div class="theg-phu" id="ovAutoStatus" style="margin-top:8px"></div> </div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_struct'))}</h3>
-        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_migrate_name'))}</span></div>
-            <div class="theg-phu">${esc(window.t('cs.ov_migrate_desc_a'))} <code>agents/ workflows/ memory/ skills/</code> ${esc(window.t('cs.ov_migrate_desc_b'))}</div>
-            <button class="gcard-btn" id="ovMigrate">${esc(window.t('cs.ov_migrate_btn'))}</button>
-            <div class="theg-phu" id="ovMigrateResult" style="margin-top:8px"></div> </div> </div> </div>`;
-		const modeLbl = (info) =>
-			info.mode === 'docker'
-				? 'Docker / VPS'
-				: info.mode === 'windows'
-					? 'Windows'
-					: info.platform === 'mac'
-						? 'macOS'
-						: 'Linux';
-		const UPD_STEPS = [
-			{ key: 'preparing', label: window.t('cs.upd_step_prepare') },
-			{ key: 'pulling', label: window.t('cs.upd_step_pull') },
-			{ key: 'installing', label: window.t('cs.upd_step_install') },
-			{ key: 'restarting', label: window.t('cs.upd_step_restart') },
-			{ key: 'health_check', label: window.t('cs.upd_step_health') },
-			{ key: 'done', label: window.t('cs.upd_step_done') },
-		];
-		function updateStepIndex(stage) {
-			if (stage === 'rolling_back') return 4; // vẫn ở giai đoạn kiểm tra/khôi phục
-			const idx = UPD_STEPS.findIndex((step) => step.key === stage);
-			return idx < 0 ? 0 : idx;
-		}
-		function paintProgress(stage, additional) {
-			const pane = document.getElementById('ovVerProgress');
-			if (!pane) return;
-			pane.style.display = '';
-			const index = updateStepIndex(stage);
-			const dots = UPD_STEPS.map((step, idx) => {
-				const mark =
-					idx < index
-						? OK_ICON
-						: idx === index
-							? ic('loader', { cls: 'ic-spin' })
-							: ic('circle', { cls: 'ic-dim' });
-				const weight = idx === index ? 'font-weight:600' : 'opacity:.7';
-				return `<span style="${weight}">${mark} ${esc(step.label)}</span>`;
-			}).join('<span style="opacity:.4"> → </span>');
-			pane.innerHTML =
-				`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px">${dots}</div>` +
-				(stage === 'rolling_back'
-					? `<div style="margin-top:6px;color:var(--red)">↩ ${esc(window.t('cs.upd_rolling'))}</div>`
-					: '') +
-				(additional ? `<div style="margin-top:6px;opacity:.85">${esc(additional)}</div>` : '');
-		}
-		async function ovLoadVersion() {
-			const badge = document.getElementById('ovVerTag');
-			const info = document.getElementById('ovVerMeta');
-			const updateBtn = document.getElementById('ovVerUpdate');
-			const changelogEl = document.getElementById('ovVerChangelog');
-			if (!badge) return;
-			info.textContent = window.t('cs.upd_checking');
-			let updInfo = {};
-			try {
-				updInfo = await (await fetch('/version', { cache: 'no-store' })).json();
-			} catch {
-				info.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ov_check_net'));
-				return;
-			}
-			badge.textContent = 'v' + (updInfo.current || '?');
-			window._ovVerCur = updInfo.current || '';
-			window._ovVerPrev = updInfo.previous_version || '';
-			window._ovVerMode = updInfo.mode || '';
-			const modeLabel = modeLbl(updInfo) || updInfo.mode || '';
-			if (changelogEl) {
-				changelogEl.style.display = 'none';
-				changelogEl.innerHTML = '';
-			}
-			if (updInfo.update_available) {
-				const notice =
-					'🆕 ' +
-					esc(window.t('cs.upd_have_new')) +
-					' <b>v' +
-					esc(updInfo.latest) +
-					'</b> ' +
-					esc(window.t('cs.upd_running', { ver: updInfo.current })) +
-					' · ' +
-					esc(modeLabel);
-				if (updInfo.can_self_update) {
-					info.innerHTML = notice;
-					updateBtn.style.display = '';
-					ovLoadChangelogSnippet(updInfo.current);
-				} else {
-					info.innerHTML =
-						notice +
-						'<div style="margin-top:8px;line-height:1.55">↻ ' +
-						esc(window.t('cs.ov_rd_a')) +
-						' <b>Redeploy</b>' +
-						esc(window.t('cs.ov_rd_b')) +
-						' <b>Redeploy</b> ' +
-						esc(window.t('cs.ov_rd_c')) +
-						' <code>docker compose up -d --pull always</code>. ' +
-						esc(window.t('cs.ov_rd_d')) +
-						' <code>:' +
-						esc(updInfo.previous_version || window.t('cs.ov_rd_oldver')) +
-						'</code> ' +
-						esc(window.t('cs.ov_rd_e')) +
-						'</div>';
-					updateBtn.style.display = 'none';
-					ovLoadChangelogSnippet(updInfo.current);
-				}
-			} else if (updInfo.latest) {
-				info.innerHTML =
-					OK_ICON +
-					' ' +
-					esc(window.t('cs.upd_latest', { ver: updInfo.current })) +
-					' · ' +
-					esc(modeLabel);
-				updateBtn.style.display = 'none';
-			} else {
-				info.innerHTML =
-					'v' +
-					esc(updInfo.current) +
-					' · ' +
-					esc(modeLabel) +
-					(updInfo.error ? ' · ' + esc(window.t('cs.upd_nocompare')) : '');
-				updateBtn.style.display = 'none';
-			}
-		}
-		async function ovLoadChangelogSnippet(active) {
-			const changelogEl = document.getElementById('ovVerChangelog');
-			if (!changelogEl) return;
-			let data = {};
-			try {
-				data = await (await fetch('/changelog', { cache: 'no-store' })).json();
-			} catch {
-				return;
-			}
-			const latest = (data.releases || []).filter((rel) => !rel.installed).slice(0, 3);
-			if (!latest.length) return;
-			changelogEl.style.display = '';
-			changelogEl.innerHTML =
-				'<b>' +
-				esc(window.t('cs.upd_whatsnew')) +
-				'</b><br>' +
-				latest
-					.map((rel) => {
-						const list = (rel.sections || []).flatMap((section) => section.items || []).slice(0, 4);
-						return (
-							"<div style='margin-top:4px'>v" +
-							esc(rel.version) +
-							(rel.date ? ' · ' + esc(rel.date) : '') +
-							'</div>' +
-							"<ul style='margin:2px 0 0 16px;padding:0'>" +
-							list.map((item) => '<li>' + esc(item) + '</li>').join('') +
-							'</ul>'
-						);
-					})
-					.join('');
-		}
-		const versionCheck = document.getElementById('ovVerCheck');
-		if (versionCheck) versionCheck.onclick = ovLoadVersion;
-		const versionUpdate = document.getElementById('ovVerUpdate');
-		if (versionUpdate)
-			versionUpdate.onclick = async () => {
-				if (!confirm(window.t('cs.ov_upd_confirm'))) return;
-				const statusEl = document.getElementById('ovVerStatus');
-				const rollbackBtn = document.getElementById('ovVerRollback');
-				const prevCurrent = window._ovVerCur || '';
-				versionUpdate.disabled = true;
-				if (rollbackBtn) {
-					rollbackBtn.style.display = 'none';
-					rollbackBtn.innerHTML = '';
-				}
-				paintProgress('preparing', window.t('cs.upd_preparing'));
-				statusEl.textContent = '';
-				let answer;
-				try {
-					answer = await (await fetch('/update', { method: 'POST' })).json();
-				} catch {
-					answer = { ok: true, _dropped: true };
-				} // đứt kết nối = server đang restart
-				if (answer && answer.ok === false) {
-					versionUpdate.disabled = false;
-					paintProgress('preparing', '');
-					document.getElementById('ovVerProgress').style.display = 'none';
-					statusEl.innerHTML =
-						WARN_ICON +
-						' ' +
-						esc(answer.error || window.t('cs.upd_failed')) +
-						(answer.manual
-							? ' ' + esc(window.t('cs.upd_run')) + ' <code>' + esc(answer.manual) + '</code>'
-							: '');
-					return;
-				}
-				statusEl.innerHTML =
-					ic('loader', { cls: 'ic-spin' }) + ' ' + esc(window.t('cs.upd_running_now'));
-				window.__naotaUpdating = true;
-				const startAt = Date.now();
-				let bigNote = false;
-				const watch = setInterval(async () => {
-					const elapsed = Date.now() - startAt;
-					if (elapsed >= UPD_LONG_MS && !bigNote) {
-						bigNote = true;
-						statusEl.innerHTML =
-							ic('loader', { cls: 'ic-spin' }) + ' ' + esc(window.t('cs.upd_pulling_long'));
-					}
-					let status = null;
-					try {
-						status = await (await fetch('/update/status', { cache: 'no-store' })).json();
-					} catch {
-						status = null;
-					}
-					if (status && status.state && status.state.phase) {
-						const phase = status.state.phase,
-							outcome = status.state.result;
-						const stashNote = status.state.stashed
-							? ic('package') + ' ' + window.t('cs.ov_stashed')
-							: '';
-						paintProgress(phase, stashNote);
-						if (outcome === 'success') {
-							clearInterval(watch);
-							statusEl.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
-							setTimeout(_taiLaiKhiSan, 1500);
-							return;
-						}
-						if (outcome === 'rolled_back') {
-							clearInterval(watch);
-							window.__naotaUpdating = false;
-							paintProgress('done', stashNote);
-							statusEl.innerHTML =
-								'↩ ' +
-								esc(window.t('cs.upd_rb_a')) +
-								' <b>' +
-								esc(window.t('cs.upd_rb_b')) +
-								'</b>.' +
-								_updCause(status.state) +
-								' ' +
-								esc(window.t('cs.upd_see')) +
-								' <code>update.log</code>.';
-							versionUpdate.disabled = false;
-							return;
-						}
-						if (outcome === 'pull_failed' || outcome === 'rollback_failed' || outcome === 'error') {
-							clearInterval(watch);
-							window.__naotaUpdating = false;
-							const progress = document.getElementById('ovVerProgress');
-							if (progress) progress.style.display = 'none';
-							statusEl.innerHTML =
-								WARN_ICON +
-								' ' +
-								esc(status.state.error || window.t('cs.upd_err')) +
-								' ' +
-								esc(window.t('cs.upd_see')) +
-								' <code>update.log</code>.';
-							versionUpdate.disabled = false;
-							return;
-						}
-					}
-					try {
-						const versionInfo = await (await fetch('/version', { cache: 'no-store' })).json();
-						const flipOk =
-							window._ovVerMode === 'docker' || !(status && status.state && status.state.phase);
-						if (
-							flipOk &&
-							versionInfo &&
-							versionInfo.update_available === false &&
-							versionInfo.current &&
-							versionInfo.current !== prevCurrent
-						) {
-							clearInterval(watch);
-							statusEl.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
-							setTimeout(_taiLaiKhiSan, 1500);
-							return;
-						}
-					} catch {
-						/* server đang restart - chờ tiếp */
-					}
-					if (elapsed >= UPD_WAIT_MS) {
-						clearInterval(watch);
-						window.__naotaUpdating = false;
-						statusEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.upd_timeout'));
-						if (rollbackBtn && window._ovVerMode === 'docker') {
-							const previous = window._ovVerPrev || '';
-							rollbackBtn.style.display = '';
-							rollbackBtn.innerHTML =
-								'<b>' +
-								esc(window.t('cs.ov_rb_head')) +
-								'</b><br>' +
-								esc(window.t('cs.ov_rb_pin')) +
-								'<br><code>docker compose pull && docker compose up -d</code>' +
-								(previous
-									? '<br>' +
-										esc(window.t('cs.ov_rb_img')) +
-										' <code>ghcr.io/vuongtex/naota:' +
-										esc(previous) +
-										'</code> ' +
-										esc(window.t('cs.upd_pin_b'))
-									: '');
-						}
-						versionUpdate.disabled = false;
-					}
-				}, 3000);
-			};
-		ovLoadVersion();
-
-		async function ovLoadAutostart() {
-			const section = document.getElementById('ovAutostartSec');
-			if (!section) return;
-			let startup = {};
-			try {
-				startup = await (await fetch('/autostart', { cache: 'no-store' })).json();
-			} catch {
-				section.style.display = 'none';
-				return;
-			}
-			if (!startup.supported) {
-				section.style.display = 'none';
-				return;
-			} // Docker/Linux: ẩn hẳn
-			section.style.display = '';
-			const isOn = !!startup.enabled;
-			document.getElementById('ovAutoTag').textContent = isOn
-				? startup.ly_do
-					? window.t('cs.ov_auto_broken')
-					: window.t('cs.ov_auto_on')
-				: window.t('cs.ov_auto_off');
-			const info = document.getElementById('ovAutoMeta');
-			info.innerHTML = isOn
-				? esc(window.t('cs.ov_auto_meta_on_a')) +
-					' <code>localhost:7777</code> ' +
-					esc(window.t('cs.ov_auto_meta_on_b'))
-				: esc(window.t('cs.ov_auto_meta_off'));
-			if (startup.ly_do)
-				info.innerHTML +=
-					'<br><span class="dim">' + WARN_ICON + ' ' + esc(startup.ly_do) + '</span>';
-			const knob = document.getElementById('ovAutoToggle');
-			knob.style.display = '';
-			knob.disabled = false;
-			const failed = isOn && !!startup.ly_do;
-			knob.textContent = window.t(
-				failed ? 'cs.ov_auto_btn_fix' : isOn ? 'cs.ov_auto_btn_off' : 'cs.ov_auto_btn_on',
-			);
-			knob.onclick = async () => {
-				knob.disabled = true;
-				const statusEl = document.getElementById('ovAutoStatus');
-				statusEl.textContent = window.t('settings.saving');
-				const form = new FormData();
-				form.append('enabled', isOn && !failed ? '0' : '1');
-				let resp = {};
-				try {
-					resp = await (await fetch('/autostart', { method: 'POST', body: form })).json();
-				} catch (err) {
-					resp = { ok: false, error: err.message };
-				}
-				if (resp.ok) {
-					statusEl.textContent = '';
-					ovLoadAutostart();
-				} else {
-					statusEl.innerHTML = Icons.warn(resp.error || window.t('app.err_cap'));
-					knob.disabled = false;
-				}
-			};
-		}
-		ovLoadAutostart();
-
-		const button = document.getElementById('ovGraphToggle');
-		if (button)
-			button.onclick = async () => {
-				button.disabled = true;
-				const graphOff = !(settings.dashboard && settings.dashboard.graph_enabled !== false);
-				await saveSetting('dashboard', { graph_enabled: graphOff });
-				graphEnabled = graphOff;
-				recomputeGraph();
-				paintOverview(node);
-			};
-		const migration = document.getElementById('ovMigrate');
-		if (migration)
-			migration.onclick = async () => {
-				const brainName = window.currentBrainPath ? currentBrainPath() : 'brain';
-				if (!confirm(window.t('cs.ov_mig_confirm'))) return;
-				migration.disabled = true;
-				migration.textContent = window.t('cs.ov_mig_running');
-				const form = new FormData();
-				form.append('brain', brainName);
-				let resp = {};
-				try {
-					resp = await (await fetch('/brain/migrate', { method: 'POST', body: form })).json();
-				} catch (err) {
-					resp = { ok: false, error: err.message };
-				}
-				const result = document.getElementById('ovMigrateResult');
-				if (resp.ok)
-					result.innerHTML =
-						`${OK_ICON} ${(resp.moved || []).length ? esc(window.t('cs.ov_mig_moved')) + ' ' + esc(resp.moved.join(', ')) : esc(window.t('cs.ov_mig_nothing'))}` +
-						((resp.skipped || []).length
-							? `<br><span class="dim">${esc(window.t('cs.ov_mig_skipped'))} ${esc(resp.skipped.join('; '))}</span>`
-							: '');
-				else
-					result.innerHTML =
-						WARN_ICON +
-						' ' +
-						esc(window.t('app.err_cap')) +
-						': ' +
-						esc(resp.error || window.t('cs.ov_unknown'));
-				migration.disabled = false;
-				migration.textContent = window.t('cs.ov_migrate_btn');
-			};
-	}
 
 	// ===== Trang Models: hai tab =====
 	// Gồm model chính và danh sách nhà cung cấp, chia hai tab:
@@ -12420,34 +11413,7 @@ ${sectionIcons}
           </form> <div class="nhap-lam"> <button class="gcard-btn" id="acSave">${esc(window.t(login.has_password ? 'cs.ac_change_pw' : 'cs.ac_set_pw'))}</button>
             ${login.has_password ? '<button class="gcard-btn ghost" id="acLogout">' + esc(window.t('cs.ac_logout')) + '</button><button class="gcard-btn ghost" id="acDisable">' + esc(window.t('cs.ac_disable')) + '</button>' : ''}
           </div> <div class="theg-phu" id="acStatus"></div> ${login.has_password ? '<div class="tk-forgot" id="acForgot"></div>' : ''}
-        </div> </div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
-        <div class="khungtrang-phan"> <div class="theg sec-card" style="max-width:560px" id="secOverview"><div class="theg-phu pg-loading">${esc(t('common.loading'))}</div></div>
-        </div> ${
-					login.has_password
-						? `
-        <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ac_2fa_head'))} <span style="opacity:.5">${esc(window.t('cs.ac_2fa_sub'))}</span></h3>
-          <div class="theg xacthuc-the3" style="max-width:560px" id="tfaCard"> <div class="theg-phu" id="tfaHead">${esc(window.t('settings.checking'))}</div>
-            <div id="tfaBody"></div> <div class="theg-phu" id="tfaStatus"></div> </div> </div>`
-						: ''
-				}
-        <div class="khungtrang-phan"> <h3 id="secDevHead">${esc(t('sec.devices_head'))}${infoBtn()}</h3>
-          ${infoBody(esc(t('sec.devices_info')))}
-          <div class="theg" style="max-width:560px"> <div id="secSessions" class="sec-list"></div> <div class="nhap-lam"><button class="gcard-btn ghost" id="secRevokeOthers">${esc(t('sec.revoke_others'))}</button></div>
-            <div class="theg-phu" id="secSessStatus"></div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(t('sec.log_head'))}${infoBtn()}</h3>
-          ${infoBody(esc(t('sec.log_info')))}
-          <div class="theg" style="max-width:560px"> <div class="bomat-filters" role="group" aria-label="${esc(t('sec.log_head'))}">
-              ${[
-								['all', t('sec.filter_all')],
-								['login', t('sec.filter_login')],
-								['change', t('sec.filter_change')],
-								['warn', t('sec.filter_warn')],
-							]
-								.map(
-									([tab, text]) =>
-										`<button type="button" class="bomat-the" data-sec-filter="${tab}" aria-pressed="${tab === 'all'}">${esc(text)}</button>`,
-								)
-								.join('')}
-            </div> <div id="secLog" class="sec-list"></div> </div> </div> </div> </div>`;
+        </div> </div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}></div> </div>`;
 		node.querySelectorAll('[data-ac-tab]').forEach((btn) => {
 			btn.onclick = () => {
 				const tab = btn.dataset.acTab;
@@ -12461,10 +11427,20 @@ ${sectionIcons}
 				});
 				document.getElementById('acPanelAccount').hidden = tab !== 'account';
 				document.getElementById('acPanelSecurity').hidden = tab !== 'security';
-				if (tab === 'security') renderSecurity();
+				if (tab === 'security') drawSecurity();
 			};
 		});
-		renderSecurity();
+		const drawSecurity = () =>
+			window.NaotaSecurityTab.render(document.getElementById('acPanelSecurity'), {
+				hasPassword: Boolean(login.has_password),
+				dot: document.getElementById('secTabDot'),
+				time: clockOfDay,
+				confirm: (text) => confirm(text),
+				isCurrent: stillShown(),
+				reload: () => location.reload(),
+			});
+		if (accountTab === 'security') drawSecurity();
+		else window.NaotaSecurityTab.refreshDot(document.getElementById('secTabDot'));
 		renderForgot(document.getElementById('acForgot'));
 		const wsStatus = document.getElementById('acWsStatus');
 		document.getElementById('acWsSave').onclick = async () => {
@@ -12590,490 +11566,28 @@ ${sectionIcons}
 				if (resp.error) accountStatus.innerHTML = Icons.warn(resp.error);
 			};
 		}
-		renderTfa(node);
 	}
 
 	const AC_TAB_KEY = 'naota.account.tab';
-	const SEC_EVENT_GROUP = {
-		login_ok: 'login',
-		login_new_network: 'login',
-		login_fail: 'login',
-		login_2fa_fail: 'login',
-		login_recovery_code: 'login',
-		login_locked: 'login',
-		logout: 'login',
-		sessions_revoked: 'login',
-		setup: 'change',
-		username_changed: 'change',
-		password_changed: 'change',
-		'2fa_enabled': 'change',
-		'2fa_disabled': 'change',
-		'2fa_recovery_regenerated': 'change',
-		token_created: 'change',
-		token_revoked: 'change',
-		login_disabled: 'change',
-		env_account_created: 'change',
-		env_account_reset: 'change',
-		env_2fa_reset: 'change',
-		auth_changed_outside: 'change',
-		agent_secret_blocked: 'change',
-		setup_blocked: 'change',
-		account_clear_blocked: 'change',
-		github_connected: 'change',
-		github_changed: 'change',
-		github_disconnected: 'change',
-	};
-	let _secFilter = 'all';
-
-	function secDevice(ua) {
-		ua = String(ua || '');
-		if (!ua) return t('sec.dev_unknown');
-		const has = (key) => ua.toLowerCase().includes(key.toLowerCase());
-		const browser = [
-			['Edg/', 'Edge'],
-			['OPR/', 'Opera'],
-			['Zalo', 'Zalo'],
-			['Chrome/', 'Chrome'],
-			['Firefox/', 'Firefox'],
-			['Safari/', 'Safari'],
-			['curl/', 'curl'],
-			['python', 'Python'],
-		].find(([key]) => has(key));
-		const platform = [
-			['iPhone', 'iPhone'],
-			['iPad', 'iPad'],
-			['Android', 'Android'],
-			['Windows', 'Windows'],
-			['Mac OS', 'macOS'],
-			['Linux', 'Linux'],
-		].find(([key]) => ua.includes(key));
-		return (
-			[browser && browser[1], platform && platform[1]].filter(Boolean).join(' · ') ||
-			ua.slice(0, 40)
+	// "Am I still the page on screen?", asked by a page after every wait.
+	function stillShown() {
+		const drawn = _renderGen;
+		return () => drawn === _renderGen;
+	}
+	// 21:05 07/03 for a Vietnamese reader, "7 Mar, 21:05" elsewhere; the year only when it is not this one.
+	function clockOfDay(stamp) {
+		const at = new Date(Number(stamp) * 1000);
+		const vietnamese = String(LOC()).startsWith('vi');
+		const parts = { day: '2-digit', month: vietnamese ? '2-digit' : 'short', hour: '2-digit', minute: '2-digit' };
+		if (at.getFullYear() !== new Date().getFullYear()) parts.year = 'numeric';
+		if (!vietnamese) return at.toLocaleString(LOC(), parts);
+		const word = Object.fromEntries(
+			new Intl.DateTimeFormat('vi-VN', { ...parts, hourCycle: 'h23' }).formatToParts(at).map((p) => [p.type, p.value]),
 		);
-	}
-	const secWhen = (stamp) => {
-		if (!(Number(stamp) > 0)) return '';
-		const date = new Date(Number(stamp) * 1000);
-		const otherYear = date.getFullYear() !== new Date().getFullYear();
-		if (String(LOC()).startsWith('vi')) {
-			const p2 = (num) => String(num).padStart(2, '0');
-			return `${p2(date.getHours())}:${p2(date.getMinutes())} ${p2(date.getDate())}/${p2(date.getMonth() + 1)}${otherYear ? '/' + date.getFullYear() : ''}`;
-		}
-		const opt = { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' };
-		if (otherYear) opt.year = 'numeric';
-		return date.toLocaleString(LOC(), opt);
-	};
-	const SEC_DETAIL = {
-		'unknown username': 'sec.d_unknown_user',
-		'wrong password': 'sec.d_wrong_pw',
-		'password': 'sec.d_pw',
-		'password+2fa': 'sec.d_pw_2fa',
-		'setup': 'sec.d_setup',
-	};
-	const secDetail = (value) => (SEC_DETAIL[value] ? t(SEC_DETAIL[value]) : value || '');
-
-	async function renderSecurity() {
-		const overviewEl = document.getElementById('secOverview');
-		if (!overviewEl) return;
-		let data;
-		try {
-			data = await (await fetch('/auth/security')).json();
-		} catch {
-			overviewEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc(t('cs.ch_net_err'))}</div>`;
-			return;
-		}
-		if (!data || !data.ok) {
-			overviewEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc((data && data.error) || t('sec.read_err'))}</div>`;
-			return;
-		}
-		const rows = [];
-		const row = (ok, text, extra) =>
-			rows.push(`<div class="bomat-hang ${ok === false ? 'bomat-xau' : ok === null ? 'bomat-canh' : ''}">
-      <span class="bomat-hinh">${ok === false ? WARN_ICON : ok === null ? ic('triangle-alert') : OK_ICON}</span>
-      <span class="bomat-nhan2">${esc(text)}</span><span class="bomat-gtri2">${extra}</span></div>`);
-		if (data.outside_change) row(false, t('sec.ov_outside'), esc(secWhen(data.outside_change.ts)));
-		if (!data.has_password) row(false, t('sec.ov_password'), esc(t('sec.ov_password_none')));
-		row(
-			data.totp_broken ? false : data.totp_enabled ? true : data.public ? false : null,
-			t('sec.ov_2fa'),
-			esc(
-				t(data.totp_broken ? 'sec.ov_2fa_broken' : data.totp_enabled ? 'sec.ov_on' : 'sec.ov_off'),
-			),
-		);
-		const sessions = data.sessions || [];
-		row(true, t('sec.ov_devices'), `<b>${sessions.length}</b>`);
-		const lastLogin = data.last_login;
-		row(
-			true,
-			t('sec.ov_last'),
-			lastLogin
-				? esc(
-						[secWhen(lastLogin.ts), lastLogin.ip, secDevice(lastLogin.ua)]
-							.filter(Boolean)
-							.join(' · '),
-					)
-				: esc(t('sec.none')),
-		);
-		row(data.fails_7d > 0 ? null : true, t('sec.ov_fails'), `<b>${Number(data.fails_7d || 0)}</b>`);
-		row(true, t('sec.ov_tokens'), `<b>${Number(data.tokens || 0)}</b>`);
-		if (data.env_password_set) row(null, t('sec.ov_env_pw'), esc(t('sec.ov_env_pw_v')));
-		if (data.reset_2fa_env_set) row(null, t('sec.ov_env_reset'), esc(t('sec.ov_env_reset_v')));
-		overviewEl.innerHTML =
-			rows.join('') + `<div class="theg-phu">${infoPair(esc(t('sec.ov_info')))}</div>`;
-		const dot = document.getElementById('secTabDot');
-		const bad = !!data.outside_change || data.totp_broken || (data.public && !data.totp_enabled);
-		if (dot)
-			dot.className = 'kenhtk-cham ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
-
-		// Ends one session ({ id }) or every other one ({ others: '1' }); rejects when the server is unreachable.
-		const revokeSessions = (fields) => {
-			const form = new FormData();
-			for (const [name, value] of Object.entries(fields)) form.append(name, value);
-			return fetch('/auth/sessions/revoke', { method: 'POST', body: form });
-		};
-		const sessionsEl = document.getElementById('secSessions');
-		if (sessionsEl) {
-			sessionsEl.innerHTML = sessions.length
-				? sessions
-						.map(
-							(sess) => `<div class="bomat-muc">
-          <div class="bomat-muc-chinh"><b>${esc(secDevice(sess.ua))}</b>${sess.current ? ` <span class="bomat-nhan">${esc(t('sec.this_device'))}</span>` : ''}${sess.remember === false ? ` <span class="bomat-nhan">${esc(t('sec.not_remembered'))}</span>` : ''}
-            <span class="bomat-phu">${esc([sess.last_ip || sess.ip, t('sec.last_active') + ' ' + secWhen(sess.last), t('sec.signed_in') + ' ' + secWhen(sess.created)].filter(Boolean).join(' · '))}</span></div>
-          ${sess.current ? '' : `<button class="gcard-btn ghost sec-end" data-id="${esc(sess.id)}">${esc(t('sec.end_one'))}</button>`}
-        </div>`,
-						)
-						.join('')
-				: `<div class="theg-phu">${esc(t('sec.no_devices'))}</div>`;
-			sessionsEl.querySelectorAll('.sec-end').forEach((btn) => {
-				btn.onclick = async () => {
-					await revokeSessions({ id: btn.dataset.id || '' }).catch(() => {});
-					renderSecurity();
-				};
-			});
-		}
-		const revokeBtn = document.getElementById('secRevokeOthers');
-		if (revokeBtn) {
-			revokeBtn.disabled = sessions.filter((sess) => !sess.current).length === 0;
-			revokeBtn.onclick = async () => {
-				if (!confirm(t('sec.revoke_others_confirm'))) return;
-				const statusEl = document.getElementById('secSessStatus');
-				const resp = await revokeSessions({ others: '1' })
-					.then((answer) => answer.json())
-					.catch(() => null);
-				let line = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
-				if (resp && resp.ok) line = OK_ICON + ' ' + esc(t('sec.revoked_n', { n: Number(resp.ended || 0) }));
-				else if (resp) line = Icons.warn(resp.error || t('cs.ac_err_dot'));
-				if (statusEl) statusEl.innerHTML = line;
-				renderSecurity();
-			};
-		}
-
-		// Nhật ký bảo mật theo bộ lọc đang chọn: tất cả, chỉ cảnh báo, hoặc một nhóm sự kiện. Tối đa 100 dòng.
-		const shows = (ev) => {
-			if (_secFilter === 'all') return true;
-			if (_secFilter === 'warn') return ev.level !== 'info';
-			return SEC_EVENT_GROUP[ev.event] === _secFilter;
-		};
-		const eventRow = (ev) => {
-			const key = 'sec.ev.' + ev.event;
-			const label = t(key) === key ? ev.event : t(key);
-			const parts = [secWhen(ev.ts), ev.ip, ev.ua ? secDevice(ev.ua) : '', ev.user, secDetail(ev.detail)];
-			const mark = ev.level === 'info' ? '' : WARN_ICON + ' ';
-			return `<div class="bomat-muc mucbm-${esc(ev.level || 'info')}">
-          <div class="bomat-muc-chinh"><b>${mark}${esc(label)}</b><span class="bomat-phu">${esc(parts.filter(Boolean).join(' · '))}</span></div></div>`;
-		};
-		const paintLog = () => {
-			const box = document.getElementById('secLog');
-			if (!box) return;
-			const picked = (data.events || []).filter(shows).slice(0, 100);
-			box.innerHTML = picked.length
-				? picked.map(eventRow).join('')
-				: `<div class="theg-phu">${esc(t('sec.log_empty'))}</div>`;
-		};
-		document.querySelectorAll('[data-sec-filter]').forEach((btn) => {
-			btn.setAttribute('aria-pressed', String(btn.dataset.secFilter === _secFilter));
-			btn.onclick = () => {
-				_secFilter = btn.dataset.secFilter;
-				document
-					.querySelectorAll('[data-sec-filter]')
-					.forEach((other) => other.setAttribute('aria-pressed', String(other === btn)));
-				paintLog();
-			};
-		});
-		paintLog();
+		return `${word.hour}:${word.minute} ${[word.day, word.month, word.year].filter(Boolean).join('/')}`;
 	}
 
-	async function renderTfa(root) {
-		const headEl = document.getElementById('tfaHead');
-		const bodyEl = document.getElementById('tfaBody');
-		const statusEl = document.getElementById('tfaStatus');
-		if (!headEl || !bodyEl) return;
-		let status = {};
-		try {
-			status = await (await fetch('/auth/status')).json();
-		} catch {
-			headEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.tfa_read_err'));
-			return;
-		}
-		const bao = (text, error) => {
-			if (statusEl) statusEl.innerHTML = (error ? WARN_ICON : OK_ICON) + ' ' + esc(text);
-		};
 
-		if (status.totp_broken) {
-			headEl.innerHTML =
-				WARN_ICON +
-				' <b>' +
-				esc(window.t('cs.tfa_broken_a')) +
-				'</b> ' +
-				esc(window.t('cs.tfa_broken_b')) +
-				' <code>.secret_key</code> ' +
-				esc(window.t('cs.tfa_broken_c')) +
-				' <b>' +
-				esc(window.t('cs.tfa_broken_d')) +
-				'</b>. ' +
-				esc(window.t('cs.tfa_broken_e'));
-			bodyEl.innerHTML = `<div class="nhap-lam"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_reenable'))}</button></div>`;
-			const reEnableBtn = document.getElementById('tfaOn');
-			if (reEnableBtn)
-				reEnableBtn.onclick = async () => {
-					const resp = await (await fetch('/auth/2fa/start', { method: 'POST' })).json();
-					if (!resp.ok) {
-						bao(resp.error || window.t('cs.tfa_start_err'), true);
-						return;
-					}
-					batLuong2Fa(bodyEl, resp, bao, root);
-				};
-			return;
-		}
-
-		if (status.totp_enabled) {
-			const codesLeft = Number(status.totp_recovery_left || 0);
-			headEl.innerHTML =
-				ic('shield') +
-				' <b>' +
-				esc(window.t('cs.tfa_on_a')) +
-				'</b> ' +
-				esc(window.t('cs.tfa_on_b')) +
-				` ${esc(window.t('cs.tfa_rec_pre'))} <b>${codesLeft}</b> ${esc(window.t('cs.tfa_rec_left'))}` +
-				(codesLeft <= 2
-					? ' <span class="xacthuc-canh">' + esc(window.t('cs.tfa_rec_low')) + '</span>'
-					: '');
-			bodyEl.innerHTML = `
-        <label class="nhap-nhan2">${esc(window.t('cs.tfa_pw_lbl'))}</label>
-        <form class="matkhau-phieu" onsubmit="return false"> <input class="nhap-o" id="tfaPw" type="password" placeholder="${esc(window.t('cs.ac_cur_pw_ph'))}">
-        <label class="nhap-nhan2">${esc(window.t('cs.tfa_code_lbl'))}</label>
-        <input class="nhap-o" id="tfaCode" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code_ph'))}">
-        </form> <div class="nhap-lam"> <button class="gcard-btn" id="tfaRegen">${esc(window.t('cs.tfa_regen'))}</button>
-          <button class="gcard-btn ghost" id="tfaOff">${esc(window.t('cs.tfa_off'))}</button>
-        </div>`;
-			document.getElementById('tfaRegen').onclick = async () => {
-				const password = document.getElementById('tfaPw').value;
-				if (!password) {
-					bao(window.t('cs.tfa_need_pw'), true);
-					return;
-				}
-				const form = new FormData();
-				form.append('password', password);
-				const resp = await (
-					await fetch('/auth/2fa/recovery', { method: 'POST', body: form })
-				).json();
-				if (!resp.ok) {
-					bao(resp.error || window.t('cs.ac_err_dot'), true);
-					return;
-				}
-				hienMaKhoiPhuc(bodyEl, resp.recovery, window.t('cs.tfa_regen_note'));
-				bao(window.t('cs.tfa_regen_ok'));
-			};
-			document.getElementById('tfaOff').onclick = async () => {
-				if (!confirm(window.t('cs.tfa_off_confirm'))) return;
-				const form = new FormData();
-				form.append('password', document.getElementById('tfaPw').value);
-				form.append('code', document.getElementById('tfaCode').value.trim());
-				const resp = await (
-					await fetch('/auth/2fa/disable', { method: 'POST', body: form })
-				).json();
-				if (!resp.ok) {
-					bao(resp.error || window.t('cs.ac_err_dot'), true);
-					return;
-				}
-				renderTfa(root);
-			};
-			return;
-		}
-
-		headEl.innerHTML = status.totp_suggested
-			? ic('shield') +
-				' <b>' +
-				esc(window.t('cs.tfa_sug_a')) +
-				'</b> ' +
-				esc(window.t('cs.tfa_sug_b'))
-			: ic('shield') + ' ' + esc(window.t('cs.tfa_off_note'));
-		bodyEl.innerHTML = `<div class="nhap-lam"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_on_btn'))}</button></div>`;
-		document.getElementById('tfaOn').onclick = async () => {
-			const resp = await (await fetch('/auth/2fa/start', { method: 'POST' })).json();
-			if (!resp.ok) {
-				bao(resp.error || window.t('cs.tfa_start_err'), true);
-				return;
-			}
-			batLuong2Fa(bodyEl, resp, bao, root);
-		};
-	}
-
-	function batLuong2Fa(bodyEl, setup, report, root) {
-		bodyEl.innerHTML = `
-      <div class="xacthuc-cacbuoc"> <div class="xacthuc-buoc"><b>1.</b> ${esc(window.t('cs.tfa_s1'))}</div>
-        <div class="xacthuc-qr">${setup.qr_svg || '<div class="theg-phu">' + esc(window.t('cs.tfa_no_qr')) + '</div>'}</div>
-        <div class="xacthuc-buoc"><b>2.</b> ${esc(window.t('cs.tfa_s2'))}
-          <code class="xacthuc-secret">${esc(setup.secret)}</code></div>
-        <div class="xacthuc-buoc"><b>3.</b> ${esc(window.t('cs.tfa_s3'))}</div>
-        <input class="nhap-o" id="tfaVerify" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code6_ph'))}">
-        <div class="nhap-lam"> <button class="gcard-btn" id="tfaConfirm">${esc(window.t('cs.tfa_confirm'))}</button>
-          <button class="gcard-btn ghost" id="tfaCancel">${esc(window.t('common.cancel'))}</button>
-        </div> </div>`;
-		const input = document.getElementById('tfaVerify');
-		input.focus();
-		const xacNhan = async () => {
-			const form = new FormData();
-			form.append('code', input.value.trim());
-			const data = await (await fetch('/auth/2fa/enable', { method: 'POST', body: form })).json();
-			if (!data.ok) {
-				report(data.error || window.t('cs.tfa_bad_code'), true);
-				input.select();
-				return;
-			}
-			hienMaKhoiPhuc(bodyEl, data.recovery, window.t('cs.tfa_saved_note'));
-			report(window.t('cs.tfa_enabled_ok'));
-		};
-		document.getElementById('tfaConfirm').onclick = xacNhan;
-		input.addEventListener('keydown', (ev) => {
-			if (ev.key === 'Enter') xacNhan();
-		});
-		document.getElementById('tfaCancel').onclick = () => renderTfa(root);
-	}
-
-	function hienMaKhoiPhuc(bodyEl, codes, loiNhan) {
-		bodyEl.innerHTML = `
-      <div class="xacthuc-ghiam"> <div class="xacthuc-ghiam-ghi">${esc(loiNhan)}</div> <div class="xacthuc-ghiam-luoi">${(codes || []).map((code) => `<code>${esc(code)}</code>`).join('')}</div>
-        <div class="nhap-lam"> <button class="gcard-btn" id="tfaCopy">${esc(window.t('cs.tfa_copy_all'))}</button>
-          <button class="gcard-btn ghost" id="tfaDone">${esc(window.t('cs.tfa_done'))}</button>
-        </div> </div>`;
-		document.getElementById('tfaCopy').onclick = async () => {
-			try {
-				await navigator.clipboard.writeText((codes || []).join('\n'));
-			} catch {}
-			document.getElementById('tfaCopy').textContent = window.t('cs.ac_copied');
-		};
-		document.getElementById('tfaDone').onclick = () => location.reload();
-	}
-
-	// moved from the Account page to the Integrations page ("Tích hợp"), tab Token API. A token is a door for
-	// another program (the `naota` CLI, a script, cron) to call Naota, like a webhook, not part of the owner's own sign-in.
-	function renderTokenPanel(pane) {
-		if (!pane) return;
-		pane.innerHTML = `
-      <div class="khungtrang-phan"> <div class="theg-phu thongke-gioithieu">${infoPair(`${esc(window.t('cs.ac_tk_intro_a'))} <b>Naota CLI</b> ${esc(window.t('cs.ac_tk_intro_b'))}`)}</div>
-        <div class="theg" style="max-width:560px"> <label class="nhap-nhan2">${esc(window.t('cs.ac_tk_name'))}</label>
-          <input class="nhap-o" id="tkName" placeholder="${esc(window.t('cs.ac_tk_name_ph'))}">
-          <label class="nhap-nhan2">${esc(window.t('cs.ac_tk_scope'))}</label>
-          <select class="nhap-o" id="tkScope"> <option value="chat">${esc(window.t('cs.ac_tk_scope_chat'))}</option>
-            <option value="full">${esc(window.t('cs.ac_tk_scope_full'))}</option>
-          </select> <div class="nhap-lam"><button class="gcard-btn" id="tkCreate">${esc(window.t('cs.ac_tk_create'))}</button></div>
-          <div class="theg-phu" id="tkStatus"></div> <div id="tkNew"></div> <div id="tkList" class="tk-list"></div> <div class="thongke-tlieu"> <a href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_doc_cli'))} ↗</a>
-            <a href="https://github.com/vuongtex/naota/blob/main/docs/14-bao-mat-tai-khoan.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_doc_sec'))} ↗</a>
-          </div> </div> </div> `;
-		renderTokens();
-		document.getElementById('tkCreate').onclick = async () => {
-			const statusEl = document.getElementById('tkStatus');
-			statusEl.textContent = window.t('cs.ac_creating');
-			const form = new FormData();
-			form.append('name', document.getElementById('tkName').value.trim());
-			form.append('scope', document.getElementById('tkScope').value);
-			let resp;
-			try {
-				resp = await (await fetch('/auth/tokens', { method: 'POST', body: form })).json();
-			} catch {
-				statusEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ch_net_err'));
-				return;
-			}
-			if (!resp.ok) {
-				statusEl.innerHTML = Icons.warn(resp.error || window.t('cs.ac_tk_fail'));
-				return;
-			}
-			statusEl.textContent = '';
-			document.getElementById('tkName').value = '';
-			document.getElementById('tkNew').innerHTML = `
-        <div class="thongke-moi"> <div class="thongke-moi-hd">${OK_ICON} ${esc(window.t('cs.ac_tk_new_hd'))}</div>
-          <code class="thongke-ma" id="tkRaw">${esc(resp.token || '')}</code>
-          <div class="nhap-lam"> <button class="gcard-btn" id="tkCopy">Copy</button> <button class="gcard-btn ghost" id="tkHide">${esc(window.t('cs.ac_tk_hide'))}</button>
-          </div> <div class="theg-phu">${esc(window.t('cs.ac_tk_paste'))} <code>naota login ${esc(location.origin)} --token &lt;token&gt;</code></div>
-          <div class="theg-phu">${esc(window.t('cs.ac_tk_nocli'))} <code>pip install naota-cli</code> · <a class="thongke-doclink" href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_tk_seedoc'))} ↗</a></div>
-        </div>`;
-			document.getElementById('tkCopy').onclick = () => {
-				const copyBtn = document.getElementById('tkCopy');
-				try {
-					navigator.clipboard.writeText(resp.token || '');
-					copyBtn.textContent = window.t('cs.ac_copied');
-				} catch {
-					copyBtn.textContent = window.t('cs.ac_copy_manual');
-				}
-			};
-			document.getElementById('tkHide').onclick = () => {
-				document.getElementById('tkNew').innerHTML = '';
-			};
-			renderTokens();
-		};
-	}
-
-	async function renderTokens() {
-		const listEl = document.getElementById('tkList');
-		if (!listEl) return;
-		let data;
-		try {
-			data = await (await fetch('/auth/tokens')).json();
-		} catch {
-			listEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc(window.t('cs.tk_read_err'))}</div>`;
-			return;
-		}
-		const tokens = data.tokens || [];
-		if (!tokens.length) {
-			listEl.innerHTML = '<div class="theg-phu">' + esc(window.t('cs.tk_empty')) + '</div>';
-			return;
-		}
-		listEl.innerHTML = tokens
-			.map((token) => {
-				const dung =
-					Number(token.last_used_at) > 0
-						? window.t('cs.tk_last_used') +
-							' ' +
-							new Date(Number(token.last_used_at) * 1000).toLocaleString(LOC())
-						: window.t('cs.tk_never_used');
-				const pv = window.t(
-					token.scope === 'chat'
-						? 'cs.tk_scope_chat'
-						: token.scope === 'sync'
-							? 'cs.tk_scope_sync'
-							: 'cs.tk_scope_full',
-				);
-				return `<div class="thongke-hang">
-        <div class="thongke-tin2"> <b>${esc(token.name || window.t('cs.tk_noname'))}</b>
-          <span class="thongke-phu"><code>${esc(token.prefix || '')}…</code> · ${esc(pv)} · ${esc(dung)}</span>
-        </div> <button class="gcard-btn ghost tk-del" data-id="${esc(token.id || '')}">${esc(window.t('cs.tk_revoke'))}</button>
-      </div>`;
-			})
-			.join('');
-		listEl.querySelectorAll('.tk-del').forEach((btn) => {
-			btn.onclick = async () => {
-				if (!confirm(window.t('cs.tk_revoke_confirm'))) return;
-				const form = new FormData();
-				form.append('id', btn.dataset.id || '');
-				try {
-					await fetch('/auth/tokens/revoke', { method: 'POST', body: form });
-				} catch {}
-				renderTokens();
-			};
-		});
-	}
 
 	let _toastTimer = 0;
 	function toast(message, failed) {
@@ -13127,59 +11641,6 @@ ${sectionIcons}
 	}
 	if (typeof window !== 'undefined') window.NaotaRefreshModelUi = refreshModelUi;
 
-	function parkQuickSet(resetDrafts = false) {
-		const quickSet = document.getElementById('quickSet');
-		const holder = document.getElementById('quickSetHolder');
-		if (quickSet && resetDrafts) {
-			delete quickSet.dataset.generalReady;
-			quickSet
-				.querySelectorAll('[data-settings-ready]')
-				.forEach((el) => delete el.dataset.settingsReady);
-		}
-		if (quickSet && holder && quickSet.parentNode !== holder) holder.appendChild(quickSet);
-	}
-
-	// ---- Trang Cài đặt: nhúng #quickSet + bộ chọn nhà cung cấp giọng đọc ----
-	// Dòng trạng thái 2FA trong khối "Tài khoản đăng nhập" cũ (#quickSet, index.html).
-	// Vì sao cần: Naota có HAI bề mặt cài đặt tài khoản - trang Tài khoản (đủ thứ, gồm cả 2FA)
-	// và khối cũ này nhúng trong trang Cài đặt (chỉ đổi mật khẩu). Ai mở Cài đặt trước sẽ thấy
-	// một khối tài khoản không nhắc gì tới 2FA và kết luận Naota không có, rồi thôi.
-	// Đây CHỈ là trạng thái + lối đi. Nút bấm mang data-settings-go="account" nên nó dùng chung
-	// đúng đường chuyển trang với mấy nút còn lại, không tự gọi navigateTo.
-	async function renderTfaRow() {
-		const tfaRow = document.getElementById('datTfaHang');
-		if (!tfaRow) return; // index.html bản cũ (cache) → bỏ qua, không làm sập trang
-		let status = {};
-		try {
-			status = await (await fetch('/auth/status')).json();
-		} catch {
-			tfaRow.hidden = true;
-			return;
-		}
-		// Chưa đặt mật khẩu thì chưa có gì để chồng lớp thứ hai lên. Nói thẳng thứ tự phải làm,
-		// thay vì hiện một nút bấm vào rồi mới biết là chưa tới lượt.
-		if (status.needs_setup) {
-			tfaRow.hidden = false;
-			tfaRow.innerHTML = `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b>${esc(window.t('cs.tfa_row_needpw_a'))}</b> ${esc(window.t('cs.tfa_row_needpw_b'))}`;
-			return;
-		}
-		const codesLeft = Number(status.totp_recovery_left || 0);
-		tfaRow.hidden = false;
-		// totp_broken đứng TRƯỚC: khoá hỏng mà hiện "chưa bật" là chủ tưởng cập nhật đè mất
-		// 2FA, trong khi thật ra cổng đang đòi mã khôi phục .
-		tfaRow.innerHTML = status.totp_broken
-			? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-low">${esc(window.t('cs.tfa_row_broken'))}</b>` +
-				` ${esc(window.t('cs.tfa_row_broken_b'))}` +
-				` <button class="s-btn" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_fix'))}</button>`
-			: status.totp_enabled
-				? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-bat2">${esc(window.t('cs.tfa_row_on'))}</b>` +
-					` · ${esc(window.t('cs.tfa_row_left', { so: codesLeft }))}` +
-					(codesLeft <= 2 ? ` <b class="xacthuc-low">${esc(window.t('cs.tfa_row_low'))}</b>` : '') +
-					` <button class="s-btn-ghost" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_manage'))}</button>`
-				: `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-tat">${esc(window.t('cs.tfa_row_off'))}</b>` +
-					` ${esc(window.t('cs.tfa_off_note2'))}` +
-					` <button class="s-btn" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_enable'))}</button>`;
-	}
 
 	// ---- Thẻ GIỌNG NÓI (voice-call-spec mục 5) ----
 	// Ba ô: dòng "Đang dùng", Giọng Naota (danh sách đổi theo đường gọi), Tập trung. Nâng cao: Đường
@@ -14084,7 +12545,6 @@ ${sectionIcons}
 
 	async function renderPetPage(node) {
 		const generation = _renderGen;
-		parkQuickSet();
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
 		const settings = await freshSettings();
 		if (generation !== _renderGen) return;
@@ -14265,314 +12725,56 @@ ${sectionIcons}
 		renderThemeBox(pane);
 	});
 
-	async function renderSettingsPage(node) {
-		const tabList = ['general', 'voice', 'pet', 'usage'];
-		const tabName = Alpine.store('nav').settingsTab || 'general';
-		node.innerHTML = `<div class="caidat-cacthe-trang">
-      <div class="caidat-cacthe" role="tablist" aria-label="${esc(t('page.settings.label'))}">
-        ${tabList
-					.map(
-						(key) => `<button type="button" role="tab" id="settings-tab-${key}"
-          data-settings-tab="${key}" aria-controls="settings-panel" aria-selected="${key === tabName}"
-          tabindex="${key === tabName ? 0 : -1}">${esc(t(`settings.tab.${key}`))}</button>`,
-					)
-					.join('')}
-      </div> <section id="settings-panel" class="settings-tab-content" role="tabpanel"
-        aria-labelledby="settings-tab-${tabName}" tabindex="0" data-settings-tab="${tabName}"></section>
-    </div>`;
-		const select = (key) => {
-			navigateTo('settings', true, key);
-			const button = document.getElementById('settings-tab-' + key);
-			if (button) {
-				button.focus({ preventScroll: true });
-				button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-			}
-		};
-		node.querySelectorAll('[role=tab]').forEach((button) => {
-			button.onclick = () => select(button.dataset.settingsTab);
-			button.onkeydown = (ev) => {
-				const idx = tabList.indexOf(button.dataset.settingsTab);
-				const nextIdx =
-					ev.key === 'ArrowRight'
-						? (idx + 1) % tabList.length
-						: ev.key === 'ArrowLeft'
-							? (idx + tabList.length - 1) % tabList.length
-							: ev.key === 'Home'
-								? 0
-								: ev.key === 'End'
-									? tabList.length - 1
-									: -1;
-				if (nextIdx >= 0) {
-					ev.preventDefault();
-					select(tabList[nextIdx]);
-				}
-			};
-		});
-		const pane = node.querySelector('#settings-panel');
-		try {
-			if (tabName === 'pet') await renderPetPage(pane);
-			else if (tabName === 'usage') await renderUsage(pane);
-			else await renderSettings(pane, tabName);
-		} catch {
-			if (pane.isConnected)
-				pane.innerHTML = `<div class="khungtrang-placeholder">${esc(t('app.err_net'))}</div>`;
-		}
-	}
 
-	// Interface languages for the two pickers (Settings and the rail): the languages the server speaks
-	// plus dashboard-only dictionaries, a community `dashboard/i18n/xx.json` (German).
-	function uiLangChoices(settings) {
-		return (settings && (settings.ui_lang_list || settings.lang_list)) || [];
-	}
-
-	function uiLangForServer(code, settings) {
-		const langs = (settings && settings.lang_list) || [];
-		if (langs.some((lang) => lang.ma === code)) return code;
-		return langs.some((lang) => lang.ma === 'en') ? 'en' : code;
-	}
-
-	async function renderSettings(node, tabName = 'general') {
-		const generation = _renderGen; // chốt token: nếu user đổi trang trong lúc await → bỏ render này
-		parkQuickSet(); // giữ #quickSet an toàn TRƯỚC khi ghi đè khungtrangThan
-		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const settings = await freshSettings();
-		if (generation !== _renderGen) return; // đã sang trang khác → KHÔNG ghi đè trang mới bằng nội dung cũ
-		const modelCfg = settings.model || {};
-		const tgCfg = settings.telegram || {};
-		const dashCfg = settings.dashboard || {};
-		const showGraph = dashCfg.graph_enabled !== false;
-		const primaryProvId =
-			modelCfg.main?.provider ||
-			(modelCfg.engine === 'openrouter' ? 'openrouter' : 'anthropic-cli');
-		const mainProvider = (modelCfg.providers || []).find((entry) => entry.id === primaryProvId);
-		const brainEngine =
-			mainProvider?.label ||
-			{
-				'openrouter': 'OpenRouter',
-				'openai': 'OpenAI API',
-				'openai-oauth': 'ChatGPT OAuth',
-				'anthropic-cli': 'Claude CLI',
-			}[primaryProvId] ||
-			primaryProvId;
-		const currentModel =
-			modelCfg.main?.model ||
-			(primaryProvId === 'openrouter' ? modelCfg.openrouter_model : modelCfg.claude_model) ||
-			t('common.default');
-		const opt = (value, text, current) =>
-			`<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(text)}</option>`;
-		// Language here is the INTERFACE's only (owner, 2026-11-15): Naota replies in the language of whoever writes,
-		// like Claude or ChatGPT, so the "Naota replies in" picker is gone. A fixed reply language is said in the chat or
-		// written in the profile.
-		const locale = settings.locale || {};
-		const uiLang = (window.NaotaI18n && NaotaI18n.lang()) || 'vi';
-		// Timezone: what "today", "yesterday", reminders and report periods mean for Naota. Lives with the language
-		// pickers because both are "where and how I live", but it is saved separately (locale.tz), never inferred from language.
-		const zoneName =
-			locale.tz || (settings.locale_fmt && settings.locale_fmt.tz) || 'Asia/Ho_Chi_Minh';
-		// MỘT thẻ cho cả hai ô ngôn ngữ. Trước là hai thẻ riêng nằm cạnh nhau trong lưới,
-		// mỗi thẻ đúng một ô chọn - hai cái khung cho hai dòng chữ.
-		const langMarkup = `
-      <div class="nhanh-khoi">
-        <div class="noi2-nhan2">${esc(t('settings.grp_lang'))}</div>
-        <div class="nhanh-truong">
-          <label class="nhanh-nhan2" for="vpUiLang">${esc(t('settings.ui_lang.title'))}${infoBtn()}</label>
-          <select class="nhap-o" id="vpUiLang">
-            ${uiLangChoices(settings)
-							.map((lang) => opt(lang.ma, lang.ten, uiLang))
-							.join('')}
-          </select> </div> ${infoBody(`${esc(t('settings.ui_lang.hint'))}
-          <b>${esc(t('settings.ui_lang.beta'))}</b>`)}
-        <div class="nhanh-truong">
-          <label class="nhanh-nhan2" for="vpTz">${esc(t('settings.tz.title'))}${infoBtn()}</label>
-          <select class="nhap-o" id="vpTz">
-            ${window.NaotaTz ? NaotaTz.options(zoneName) : opt(zoneName, zoneName, zoneName)}
-          </select> </div> ${infoBody(esc(t('settings.tz.hint')))}
-        <div class="theg-phu" id="vpTzNow"></div>
-      </div>`;
-
-		node.innerHTML = `<div class="caidat-trang">
-      <div class="caidat-nhom soviec-hop" data-settings-section="general" id="vpTextSizeBox"></div>
-      <details class="caidat-nhom" data-settings-section="general" open>
-        <summary><span><b>${esc(t('settings.grp_system'))}</b><small>${esc(t('settings.grp_system_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
-        <div class="caidat-nhom-than">
-          <div class="caidat-tthai-luoi">
-            <div><span>Engine</span><b>${esc(brainEngine)}</b></div>
-            <div><span>Model</span><b>${esc(currentModel)}</b></div>
-            <div><span>Workspace</span><b>${esc(settings.workspace_name || 'NAOTA')}</b></div>
-            <div><span>Telegram</span><b>${esc(tgCfg.enabled ? t('settings.on') : t('settings.off'))}</b></div>
-          </div> <div class="caidat-links">
-            <button data-settings-go="models"><span>◈</span><b>${esc(t('page.models.label'))}</b><small>${esc(t('settings.link_models_sub'))}</small></button>
-            <button data-settings-go="channels"><span>${ic('send')}</span><b>${esc(t('page.channels.label'))}</b><small>${esc(t('settings.link_channels_sub'))}</small></button>
-          </div> </div> </details>
-
-      <details class="caidat-nhom" data-settings-section="general" open>
-        <summary><span><b>${esc(t('settings.grp_ui'))}</b><small>${esc(t('settings.grp_ui_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
-        <div class="caidat-nhom-than caidat-two-cot">
-          <div class="caidat-the3">
-            <div class="caidat-the3-dau"><b>${esc(t('settings.graph'))}</b><span class="theg-nhan">${esc(showGraph ? t('settings.tag_on') : t('settings.tag_off'))}</span></div>
-            <p>${esc(t('settings.graph_desc'))}</p>
-            <div class="nhap-lam"> <button class="gcard-btn ${showGraph ? 'ghost' : ''}" id="setGraphToggle">${esc(showGraph ? t('settings.graph_off') : t('settings.graph_on'))}</button>
-            </div> </div> <div class="caidat-the3">
-            <div class="caidat-the3-dau"><b>${esc(t('settings.migrate'))}${infoBtn()}</b></div>
-            ${infoBody(esc(t('settings.migrate_desc')))}
-            <button class="gcard-btn ghost" id="setBrainMigrate">${esc(t('settings.migrate_btn'))}</button>
-            <div class="theg-phu" id="setBrainMigrateResult"></div>
-          </div> <div class="caidat-the3">
-            <div class="caidat-the3-dau"><b>${esc(t('settings.c2pa'))}${infoBtn()}</b><span class="theg-nhan">${esc(t('settings.c2pa_keeping'))}</span></div>
-            ${infoBody(esc(t('settings.c2pa_desc')))}
-            <div class="theg-phu" id="setC2paMeta">${esc(t('settings.c2pa_meta_keep'))}</div>
-          </div> </div> </details>
-
-      <div class="cs-host"></div>
-
-      <details class="caidat-nhom" data-settings-section="general" id="setAutostartSec" style="display:none">
-        <summary><span><b>${esc(t('settings.grp_autostart'))}</b><small>${esc(t('settings.grp_autostart_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
-        <div class="caidat-nhom-than">
-          <div class="caidat-the3 compact">
-            <div class="caidat-the3-dau"><b>${esc(t('settings.autostart'))}</b><span class="theg-nhan" id="setAutoTag">…</span></div>
-            <p id="setAutoMeta">${esc(t('settings.checking'))}</p>
-            <button class="gcard-btn ghost" id="setAutoToggle" style="display:none"></button>
-            <div class="theg-phu" id="setAutoStatus"></div>
-          </div> </div> </details>
-    </div>`;
-		// Text size box: drawn by text-size-box.js (lazy group "textsize"), so start-up does not carry it.
-		if (window.NaotaNapCham)
-			window.NaotaNapCham.goi('textsize', () =>
-				window.NaotaTextSizeBox.render(node.querySelector('#vpTextSizeBox')),
-			);
-		const host = node.querySelector('.cs-host');
-		const quickSet = document.getElementById('quickSet');
-		if (quickSet && host) host.appendChild(quickSet); // nhúng bộ điều khiển cũ vào trang (giữ handler)
-		// Phải chạy TRƯỚC vòng nối [data-settings-go] bên dưới: nút "Bật ngay" nằm trong khối vừa
-		// nhúng, và nó dựa vào chính vòng đó để nối hành động chuyển trang.
-		await renderTfaRow();
-		if (generation !== _renderGen) return;
-		// Khối tài khoản vừa nhúng do app.js nuôi, và đường vào trang này KHÔNG đi qua
-		// openSettings() - không gọi cái này thì ô "Tài khoản" trống trơn, ô mật khẩu hiện tại
-		// không hiện ra, và nút Lưu tưởng là chưa có tài khoản nên bấm không ăn.
-		if (window.__naotaRefreshAuthRow) {
-			try {
-				await window.__naotaRefreshAuthRow();
-			} catch {}
-		}
-		if (generation !== _renderGen) return;
-		if (
-			tabName === 'general' &&
-			quickSet &&
-			!quickSet.dataset.generalReady &&
-			window.__naotaRefreshExtras
-		) {
-			try {
-				window.__naotaRefreshExtras();
-				quickSet.dataset.generalReady = 'true';
-			} catch {}
-		}
-		const langHost = document.getElementById('dapNguChua');
-		if (langHost) {
-			langHost.innerHTML = `<div class="nhanh-khoi" id="vpThemeBox"></div>` + langMarkup;
-			renderThemeBox(document.getElementById('vpThemeBox'));
-			const tzPicker = document.getElementById('vpTz');
-			const tzNow = document.getElementById('vpTzNow');
-			const showTzNow = () => {
-				if (tzNow && tzPicker && window.NaotaTz)
-					tzNow.textContent = t('tz.now_there').replace('{time}', NaotaTz.nowIn(tzPicker.value));
-			};
-			showTzNow();
-			if (tzPicker)
-				tzPicker.onchange = async () => {
-					const resp = await saveSetting('locale', { tz: tzPicker.value });
-					if (resp && resp.ok) {
-						showTzNow();
-						toast(t('settings.tz.saved'));
-					} else {
-						tzPicker.value = zoneName;
-						showTzNow();
-						toast((resp && resp.error) || t('settings.save_failed'), true);
-					}
-				};
-			const uiPicker = document.getElementById('vpUiLang');
-			if (uiPicker)
-				uiPicker.onchange = async () => {
-					// Đổi NGAY trên máy này trước, rồi mới lưu lên server. Ngôn ngữ giao diện là lựa chọn
-					// THEO THIẾT BỊ (người dùng mở Naota từ nhiều máy), nên trải nghiệm phải tức thì và
-					// không được phụ thuộc vào việc gọi mạng có thành công hay không.
-					try {
-						await NaotaI18n.setLang(uiPicker.value);
-					} catch {
-						/* noop */
-					}
-					await saveSetting('locale', { ui_lang: uiLangForServer(uiPicker.value, settings) });
-					// Vẽ lại trang Cài đặt bằng từ điển mới - không thì phần khung (tiêu đề nhóm, thẻ,
-					// nút) vẫn tiếng cũ tới lần mở sau, nhìn như đổi ngôn ngữ "không ăn".
-					reloadSettings();
-				};
-		}
-		// Thẻ Giọng nói: khung tĩnh trong index.html, mọi ô tự lưu nên không có bản nháp
-		// nào phải giữ khi chuyển tab; mỗi lần mở tab là đọc lại trạng thái thật từ máy chủ.
-		if (tabName === 'voice') renderVoiceCard();
-
-		node.querySelectorAll('[data-settings-go]').forEach((button) => {
-			button.onclick = () => {
-				// 2FA now lives in Account > Security: open that tab, not the one visited last.
-				if (button.dataset.acOpen) {
-					try {
-						localStorage.setItem(AC_TAB_KEY, button.dataset.acOpen);
-					} catch {}
-				}
-				navigateTo(button.dataset.settingsGo);
-			};
-		});
-		const reloadSettings = () => {
-			if (generation !== _renderGen) return;
-			_settings = null;
-			renderPage('settings');
-		};
-		const graphSwitch = document.getElementById('setGraphToggle');
-		if (graphSwitch)
-			graphSwitch.onclick = async () => {
-				graphSwitch.disabled = true;
-				const hideGraph = !showGraph;
-				await saveSetting('dashboard', { graph_enabled: hideGraph });
-				graphEnabled = hideGraph;
+	// The frame of the Settings page is settings-page.js; the cards other parts draw are handed in.
+	function renderSettingsPage(node) {
+		const isCurrent = stillShown();
+		return window.NaotaSettingsPage.render(node, {
+			go: (page, tab) => navigateTo(page, true, tab),
+			readSettings: async () => ((await freshSettings(), _settings) ? _settings : null),
+			save: saveSetting,
+			toast,
+			brain: fbrain,
+			showGraph: (on) => {
+				graphEnabled = on;
 				recomputeGraph();
-				reloadSettings();
-			};
-
-		const migrateBtn = document.getElementById('setBrainMigrate');
-		if (migrateBtn)
-			migrateBtn.onclick = async () => {
-				if (!confirm(window.t('cs.st_mig_confirm'))) return;
-				migrateBtn.disabled = true;
-				migrateBtn.textContent = window.t('cs.ov_mig_running');
-				const form = new FormData();
-				form.append('brain', fbrain());
-				let resp = {};
+			},
+			drawTheme: (pane) => {
+				pane.id = 'vpThemeBox';
+				pane.className = 'nhanh-khoi';
+				renderThemeBox(pane);
+			},
+			fillVoice: () => renderVoiceCard(),
+			drawPet: renderPetPage,
+			drawUsage: renderUsage,
+			drawAutostart: (pane) => drawAutostart(pane, isCurrent),
+			openSecurity: () => {
 				try {
-					resp = await (await fetch('/brain/migrate', { method: 'POST', body: form })).json();
-				} catch (err) {
-					resp = { ok: false, error: err.message };
-				}
-				const outcome = document.getElementById('setBrainMigrateResult');
-				if (outcome)
-					outcome.innerHTML = resp.ok
-						? `${OK_ICON} ${(resp.moved || []).length ? esc(window.t('cs.ov_mig_moved')) + ' ' + (resp.moved || []).map(esc).join(', ') : esc(window.t('cs.st_mig_ok'))}${(resp.skipped || []).length ? `<br><span class="dim">${esc(window.t('cs.ov_mig_skipped'))} ${(resp.skipped || []).map(esc).join('; ')}</span>` : ''}`
-						: WARN_ICON + ' ' + esc(resp.error || window.t('cs.st_mig_err'));
-				migrateBtn.disabled = false;
-				migrateBtn.textContent = window.t('cs.ov_migrate_btn');
-			};
+					localStorage.setItem(AC_TAB_KEY, 'security');
+				} catch {}
+				navigateTo('account');
+			},
+			confirm: (text) => confirm(text),
+			isCurrent,
+		});
+	}
 
+	// Start with Windows: the inside of its group. Resolves to whether this machine supports it.
+	async function drawAutostart(pane, isCurrent) {
+		pane.innerHTML = `<div class="caidat-the3 compact">
+      <div class="caidat-the3-dau"><b>${esc(t('settings.autostart'))}</b><span class="theg-nhan" id="setAutoTag">…</span></div>
+      <p id="setAutoMeta">${esc(t('settings.checking'))}</p>
+      <button class="gcard-btn ghost" id="setAutoToggle" style="display:none"></button>
+      <div class="theg-phu" id="setAutoStatus"></div>
+    </div>`;
 		const loadAutostart = async () => {
-			const section = document.getElementById('setAutostartSec');
-			if (!section) return;
 			let startup = {};
 			try {
 				startup = await (await fetch('/autostart', { cache: 'no-store' })).json();
 			} catch {
-				return;
+				return false;
 			}
-			if (generation !== _renderGen || !startup.supported) return;
-			section.style.display = '';
-			section.open = true;
+			if (!isCurrent() || !startup.supported) return false;
 			const isOn = !!startup.enabled;
 			document.getElementById('setAutoTag').textContent = isOn
 				? startup.ly_do
@@ -14610,7 +12812,7 @@ ${sectionIcons}
 				} catch (err) {
 					resp = { ok: false, error: err.message };
 				}
-				if (generation !== _renderGen) return;
+				if (!isCurrent()) return;
 				if (resp.ok) {
 					document.getElementById('setAutoStatus').textContent = '';
 					loadAutostart();
@@ -14620,8 +12822,9 @@ ${sectionIcons}
 					btn.disabled = false;
 				}
 			};
+			return true;
 		};
-		if (tabName === 'general') loadAutostart();
+		return loadAutostart();
 	}
 
 	const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];
@@ -16857,12 +15060,10 @@ ${sectionIcons}
 		} catch {
 			/* noop */
 		}
-		// Both interface language pickers (sidebar and Settings) follow the language in use, no reload needed.
+		// The language picker of the sidebar follows the language in use, no reload needed.
 		try {
-			for (const id of ['railLang', 'vpUiLang']) {
-				const sel = document.getElementById(id);
-				if (sel && window.NaotaI18n && sel.value !== NaotaI18n.lang()) sel.value = NaotaI18n.lang();
-			}
+			const sel = document.getElementById('railLang');
+			if (sel && window.NaotaI18n && sel.value !== NaotaI18n.lang()) sel.value = NaotaI18n.lang();
 		} catch {
 			/* noop */
 		}
@@ -16971,25 +15172,8 @@ ${sectionIcons}
 		setInterval(refreshEngineBanner, 90000);
 		const _eb = document.getElementById('mayBang2');
 		if (_eb) _eb.addEventListener('click', () => navigateTo('models'));
-		const versionEl = document.getElementById('cotVersion');
-		if (versionEl) {
-			// Hiện tạm, thay ngay bằng phiên bản thật từ server. Số tạm lấy từ khối naota-fresh mà index.html (luôn mới) mang
-			// theo: /version mà trượt (máy chủ đang khởi động) thì vẫn đúng số, không phải con số dự phòng cũ như từng thấy.
-			let version = APP_VERSION;
-			try {
-				version =
-					JSON.parse(document.getElementById('naota-fresh').textContent).version || APP_VERSION;
-			} catch {}
-			versionEl.textContent = 'NAOTA v' + version;
-			fetch('/version')
-				.then((resp) => resp.json())
-				.then((data) => {
-					if (data && data.current) versionEl.textContent = 'NAOTA v' + data.current;
-					// Có bản mới thì mục Cập nhật trên thanh bên mang chấm "Mới" cho tới khi cập nhật xong.
-					Alpine.store('nav').updAvail = !!(data && data.update_available);
-				})
-				.catch(() => {});
-		}
+		// The version line, and the dot of the Updates item while a newer version waits.
+		window.NaotaUpdatePage.boot();
 		const studio = document.getElementById('studio');
 		if (studio)
 			new MutationObserver(recomputeGraph).observe(studio, {
@@ -17048,6 +15232,8 @@ ${sectionIcons}
 		window.addEventListener('hashchange', runDeepLink);
 
 		freshSettings().then(async (settings) => {
+			const languages = window.NaotaSettingsPage.languages(settings);
+			const { languageToSave } = window.NaotaSettingsPage;
 			try {
 				const i18n = window.NaotaI18n;
 				const langs0 = settings.lang_list || [];
@@ -17059,10 +15245,10 @@ ${sectionIcons}
 						if (serverLang !== i18n.lang()) await i18n.setLang(serverLang);
 					} else if (
 						!serverLang &&
-						uiLangChoices(settings).some((lang) => lang.ma === i18n.lang())
+						languages.some((lang) => lang.ma === i18n.lang())
 					) {
 						saveSetting('locale', {
-							ui_lang: uiLangForServer(i18n.lang(), settings),
+							ui_lang: languageToSave(i18n.lang()),
 							tu_dong: true,
 						});
 					}
@@ -17070,12 +15256,11 @@ ${sectionIcons}
 			} catch {
 				/* lỗi thì giữ ngôn ngữ đang hiện, không chặn phần còn lại */
 			}
-			// Interface language picker at the foot of the sidebar. Same list as Settings (uiLangChoices); shown only with
+			// Interface language picker at the foot of the sidebar. Same list as Settings; shown only with
 			// two or more languages, since a single option is decoration.
 			try {
 				const wrapper = document.getElementById('cotNguBao');
 				const sel = document.getElementById('railLang');
-				const languages = uiLangChoices(settings);
 				if (wrapper && sel && languages.length > 1) {
 					const current = (window.NaotaI18n && NaotaI18n.lang()) || 'vi';
 					sel.innerHTML = languages
@@ -17091,7 +15276,7 @@ ${sectionIcons}
 						} catch {
 							/* noop */
 						}
-						saveSetting('locale', { ui_lang: uiLangForServer(sel.value, settings) });
+						saveSetting('locale', { ui_lang: languageToSave(sel.value) });
 					};
 					wrapper.hidden = false;
 				}

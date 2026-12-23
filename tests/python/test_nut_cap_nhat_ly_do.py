@@ -132,15 +132,15 @@ main._watchtower_ly_do = real_reason
 # ---- 3. The dashboard has to give the COMMAND to run, not just "Watchtower is missing" ----
 # Knowing what is missing without knowing what to type still leaves people stuck. That
 # command is the whole value of the fix.
-console_js = read_repo_file('dashboard', 'console.js')
-expect('dashboard đọc mã lý do từ server', 'self_update_off' in console_js)
+update_js = read_repo_file('dashboard', 'update-page.js') + read_repo_file('dashboard', 'release-list.js')
+expect('dashboard đọc mã lý do từ server', 'self_update_off' in update_js)
 expect(
     'CANARY: nhánh watchtower_off chỉ ra ĐÚNG lệnh bật',
-    'docker compose --profile update up -d' in console_js,
+    'docker compose --profile update up -d' in update_js,
 )
 expect(
     'nhánh no_token nói Hostinger dùng Redeploy',
-    re.search(r'no_token[\s\S]{0,600}Redeploy', console_js) is not None,
+    re.search(r'no_token[\s\S]{0,600}Redeploy', update_js) is not None,
 )
 # People typed the right command and still got "no configuration file provided: not
 # found": wrong folder, since its name depends on how the repo was cloned. "Run it in the
@@ -148,17 +148,17 @@ expect(
 # is. Docker knows, so the app asks Docker.
 expect(
     "CANARY: có cách TÌM thư mục compose, không chỉ bảo 'đúng thư mục'",
-    'com.docker.compose.project.working_dir' in console_js,
+    'com.docker.compose.project.working_dir' in update_js,
 )
 expect(
     'gọi tên đúng câu báo lỗi để người dùng nhận ra mình',
-    'no configuration file provided' in console_js,
+    'no configuration file provided' in update_js,
 )
 # An older server sends no reason code (new app, server not yet updated): nothing breaks,
 # the old sentence stays.
 expect(
     'thiếu mã lý do vẫn có câu dự phòng',
-    re.search(r'docker compose up -d --pull always', console_js) is not None,
+    re.search(r'docker compose up -d --pull always', update_js) is not None,
 )
 
 # ---- 4. Premise: Watchtower SHIPS by default, a fresh install can update right away ----

@@ -450,7 +450,8 @@ platform_reply = asyncio.run(main.version_info())
 expect('/version có khoá platform', platform_reply.get('platform') in ('windows', 'mac', 'linux'))
 console_js = (main.DASHBOARD_PATH / 'console.js').read_text(encoding='utf-8')
 expect("console.js hết hardcode nhãn 'Linux (systemd)'", 'Linux (systemd)' not in console_js)
-expect('console.js có nhãn macOS theo platform', 'macOS' in console_js)
+update_page = (ROOT / 'dashboard' / 'update-page.js').read_text(encoding='utf-8')
+expect('trang Cập nhật có nhãn macOS theo platform', "mac: 'macOS'" in update_page)
 expect('main.py truyền --server-pid cho updater', '--server-pid' in main_family_source())
 
 # The static cache key is computed by the SERVER, never typed by hand. Real bug: console.js?v=72

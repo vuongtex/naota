@@ -132,8 +132,8 @@ def _account_name(request: Request) -> str:
 
 def _caller(request: Request) -> dict:
     """Caller details for the security log: real IP, device and the Naota account (or API token id)."""
-    ip, ua = _late('security_log').request_meta(request)
-    return {'ip': ip, 'ua': ua, 'user': _account_name(request)}
+    origin = _late('client_address')
+    return {'ip': origin.real_ip(request), 'ua': origin.user_agent(request), 'user': _account_name(request)}
 
 
 def _brain_path(brain: str) -> str:

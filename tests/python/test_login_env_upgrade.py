@@ -29,6 +29,7 @@ try:
 except Exception:
     pass
 
+import account_wiring  # noqa: E402
 import config as c  # noqa: E402
 
 failures = []
@@ -44,7 +45,7 @@ def check(label, passed, detail=''):
 
 # Record session wipes instead of touching the real session store.
 sessions_cleared = []
-c.clear_sessions = lambda: sessions_cleared.append(1)
+account_wiring.parts().sessions.end_all = lambda: sessions_cleared.append(1)
 
 PASTED_ENV_PASSWORD = 'Hostinger-Pass-9 '  # pasted by the owner, trailing space and all
 TRIMMED_ENV_PASSWORD = 'Hostinger-Pass-9'

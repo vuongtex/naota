@@ -101,7 +101,7 @@ check(
 );
 check(
   'console.js: mở tab Giọng nói là vẽ lại thẻ',
-  /if \(tabName === 'voice'\) renderVoiceCard\(\);/.test(cs),
+  /fillVoice: \(\) => renderVoiceCard\(\),/.test(cs),
 );
 check('console.js: không còn hàm thẻ V2 cũ', !/renderVoiceV2Card/.test(cs));
 check(

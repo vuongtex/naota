@@ -114,7 +114,7 @@ server/.sessions.json
 server/.sessions_meta.json
 server/.auth_stamp.json
 server/.login_networks.json
-server/auth_audit.jsonl*
+server/auth_audit*.jsonl*
 server/security_log*.jsonl
 # Sót lại của một tính năng đã bỏ; server tự xoá lúc khởi động nhưng máy cũ có thể còn
 server/.setup_token

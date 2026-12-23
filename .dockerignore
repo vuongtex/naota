@@ -81,7 +81,7 @@ server/.sessions_meta.json
 server/.auth_stamp.json
 server/.login_networks.json
 server/.setup_token
-server/auth_audit.jsonl*
+server/auth_audit*.jsonl*
 server/security_log*.jsonl
 server/vapid.json
 server/push_subs.json

@@ -72,7 +72,7 @@ import terminal   # noqa: E402  (the Code tab's real terminal: pty on POSIX, pip
 # The Coding page's repo, branch and worktree per session; Antigravity (`agy`) and Grok Build (`grok`); two-factor
 # codes; how the Claude Code plan signs in, including the one-year `claude setup-token` from the Models card
 # (2026-11-22); and the engine of background work.
-import coding_store, antigravity_cli, grok_cli, totp, claude_auth, aux_engine   # noqa: F401,E401,E402  (read as main.<name>)
+import coding_store, antigravity_cli, grok_cli, claude_auth, aux_engine   # noqa: F401,E401,E402  (read as main.<name>)
 # Provider order and accounts per card, a fitting model for a new assistant, the 5-hour and weekly meters, several
 # accounts on one plan card, a locked account pausing its card, the gateway key lists, and Muse.
 import routing_book, plan_accounts   # noqa: F401,E401,E402  (read as main.<name>)
@@ -243,6 +243,8 @@ from app_guards import (  # noqa: E402,F401  (routes and tests read these throug
     _AUTH_LOCAL_EXACT, _AUTH_PUBLIC_EXACT, _AUTH_PUBLIC_PREFIX, _bearer, _csrf_guard, _public_path,
     api_token_ok as _token_ok, router_path as duong_dan_router,
 )
+import account_wiring  # noqa: E402  (sessions, API tokens, the second factor, the security log)
+import client_address  # noqa: E402
 
 # Read when called: the sign-in routes define it further down.
 app_guards.configure(app_guards.GuardDeps(local_tool_call=lambda *a, **k: _local_tool_call(*a, **k)))
@@ -269,8 +271,9 @@ async def _auth_guard(request, call_next):
                 return app_guards.unauthorized()
         else:
             with contextlib.suppress(Exception):   # bookkeeping must never cost the request
-                cfgmod.touch_session(cookie, security_log.client_ip(request))   # Account > Security list
-                renewed = cookie if cfgmod.renew_session(cookie) else ""        # the sliding expiry
+                sessions = account_wiring.parts().sessions
+                sessions.touch(cookie, client_address.real_ip(request))   # Account > Security list
+                renewed = cookie if sessions.renew(cookie) else ""        # the sliding expiry
     response = await call_next(request)
     # The 30-day cookie of a renewed session goes out only if the session survived the call: this request
     # may have been /auth/logout, and a logged-out cookie must not come back.
@@ -635,10 +638,8 @@ from routes.owner_auth import (  # noqa: E402,F401
     _LOGIN_FAILS,
     _asset_fps,
     _auth_error,
-    _check_second_factor,
     _login_fail,
     _login_locked,
-    _new_login_session,
     _password_too_short,
     _sec,
     _session_cookie,
@@ -649,10 +650,9 @@ from routes.owner_auth import (  # noqa: E402,F401
     auth_setup,
     stop,
 )
-# Old names kept on main: remote access and the improvement routes further down take the browser-session check as
-# _doi_phien_that, and test_2fa_totp asks main._ten_hien_thi for the Authenticator label.
+# Old name kept on main: remote access and the improvement routes further down take the browser-session check as
+# _doi_phien_that.
 from routes.owner_auth import _browser_session_refusal as _doi_phien_that  # noqa: E402,F401
-from routes.owner_auth import _authenticator_label as _ten_hien_thi  # noqa: E402,F401
 
 root = owner_auth_routes.root   # the page route, called as main.root() by tests
 
@@ -705,7 +705,7 @@ def _local_tool_call(request: Request) -> bool:
     return not any(request.headers.get(header) for header in _BROWSER_FETCH_HEADERS)
 
 
-# ---- Security tab of the Account page: the second router of routes/owner_auth.py ----------------------------------
+# ---- Security tab, API tokens and 2FA: routes/account_security.py --------------------------------------------------
 owner_auth_routes.register_security(app)
 
 
@@ -2083,8 +2083,7 @@ from improvement_loops import (  # noqa: E402,F401
     is_receipt_block as _is_receipt_block, loop_mcp_patterns as _loop_mcp_allow,
     loop_notice as _loop_notify,
     owner_telegram_id as _owner_telegram_id,
-    report_route as _report_route, security_alert_text as _security_alert_text,
-    telegram_send_to as _tg_send_to, zalo_send_to as _zalo_send_to,
+    report_route as _report_route, telegram_send_to as _tg_send_to, zalo_send_to as _zalo_send_to,
 )
 
 
@@ -2468,6 +2467,7 @@ watch_feature = watch_wiring.connect(
     app, state_dir=lambda: cfgmod.STATE_DIR, brain_root=_brain_root, send=scheduler_glue.watch_send,
     ask_ai=scheduler_glue.watch_summarize, missing_channels=_kenh_con_thieu)
 app.on_event("shutdown")(watch_feature.stop)
+app.on_event("shutdown")(account_wiring.flush)  # last use of sessions and API tokens
 
 # Numbers for both tabs of the Tasks page (task_stats.py, joined to the app by
 # task_stats_wiring.py), and which chatbot placed a job
@@ -2869,9 +2869,6 @@ _ENV_ACCOUNT_OUTCOMES = {
     "reset": ("NAOTA_ADMIN_PASSWORD/NAOTA_ADMIN_USER đổi so với lần trước: đã đặt lại "
               "tài khoản admin theo env (giữ 2FA, huỷ các phiên cũ).", "env_account_reset",
               {"detail": "2FA kept, all sessions ended"}),
-    "2fa reset": ("NAOTA_RESET_2FA: đã TẮT xác thực 2 lớp và huỷ mọi phiên. Đăng nhập lại, bật 2FA mới, "
-                  "rồi xoá biến NAOTA_RESET_2FA.", "env_2fa_reset",
-                  {"detail": "2FA turned off, all sessions ended"}),
 }
 
 
@@ -2880,14 +2877,16 @@ def _log_env_account_change(outcome: str, **who) -> None:
     if outcome in _ENV_ACCOUNT_OUTCOMES:
         line, event, extra = _ENV_ACCOUNT_OUTCOMES[outcome]
         print("[auth] " + line, file=sys.stderr)
-        security_log.record(event, **who, source="env", **extra)
+        security_log.log.record(event, **who, source="env", **extra)
 
 
 def _bootstrap_admin_from_env() -> None:
     """Accounts from environment variables on a public deploy: admin password, 2FA reset."""
     admin_name = os.getenv("NAOTA_ADMIN_USER", "admin")
     _log_env_account_change(cfgmod.provision_admin_from_env(), user=admin_name)
-    _log_env_account_change("2fa reset" if cfgmod.reset_2fa_from_env() == "reset" else "")
+    if account_wiring.parts().two_factor.apply_reset_env():  # writes its own line in the security log
+        print("[auth] NAOTA_RESET_2FA: đã TẮT xác thực 2 lớp và huỷ mọi phiên. Đăng nhập lại, bật 2FA mới, "
+              "rồi xoá biến NAOTA_RESET_2FA.", file=sys.stderr)
     if str(os.getenv("NAOTA_ADMIN_PASSWORD", "") or "").strip():
         print("[auth] Nhắc: NAOTA_ADMIN_PASSWORD vẫn nằm trong biến môi trường dạng chữ thường. Tài khoản đã "
               "được đặt, có thể xoá biến này rồi khởi động lại (tài khoản không bị ảnh hưởng).", file=sys.stderr)
@@ -2897,10 +2896,11 @@ def _bootstrap_admin_from_env() -> None:
 
 async def _security_alert_round() -> None:
     # The account block is checked again (an outside edit is caught with no dashboard open), then
-    # each alert-level security event (security_log.EVENTS) goes to the bell, web push and Telegram.
+    # each alert-level security event (security_log.ALERT) goes to the bell, web push and Telegram.
     await asyncio.to_thread(cfgmod.auth_guard_check)
-    for event in security_log.drain_alerts():
-        await _loop_notify(_security_alert_text(event), source="security", level="urgent")
+    for event in security_log.log.take_alerts():
+        text = security_log.alert_text(event, localefmt.chu, lambda ts: localefmt.format_ts(ts, "%d/%m %H:%M"))
+        await _loop_notify(text, source="security", level="urgent")
 
 
 async def _repeat_forever(pause_s: float, label: str, one_round) -> None:
@@ -3239,8 +3239,9 @@ app_update_routes.register(app, app_update_routes.AppUpdateDeps(
     write_state=lambda record: _write_update_state(record),
     is_newer=lambda a, b: _ver_newer(a, b),
     version_key=lambda version: _ver_tuple(version),
-    remote_releases=lambda **k: _cl_remote_releases(**k),
-    remote_log=lambda: _CL_REMOTE,
+    remote_releases=lambda refresh=False: asyncio.to_thread(
+        changelog_routes.RELEASE_NOTES.github_releases, refresh),
+    release_news_age=lambda: changelog_routes.RELEASE_NOTES.github_age(),
     read_version=lambda: _read_version(),
     deploy_mode=lambda: _deploy_mode(),
     watchtower_problem=lambda: _watchtower_ly_do(),
@@ -3347,8 +3348,6 @@ changelog_routes.register(app, changelog_routes.ChangelogDeps(
     installed_version=lambda: _read_version(),
     version_key=lambda version: _ver_tuple(version),
     is_newer=lambda a, b: _ver_newer(a, b),
-    local_releases=lambda: _cl_local_releases(),
-    remote_translation=lambda code, refresh=False: _cl_dich_remote(code, refresh),
     changelog_index=lambda **query: changelog_index(**query),
     news_feed=lambda: _notifications_data(),
     community_notices=lambda: _load_community_announcements(),
@@ -3364,7 +3363,6 @@ changelog_routes.register(app, changelog_routes.ChangelogDeps(
     default_logo=lambda: _DEFAULT_LOGO,
 ))
 # Names that tests and the rest of main.py use under their old spelling.
-changelog_full = changelog_routes.changelog_full
 notifications_info = changelog_routes.notifications_info
 brand_theme_css = changelog_routes.brand_theme_css
 pet_icon = changelog_routes.pet_icon
@@ -3374,28 +3372,17 @@ avatar_full_get = changelog_routes.avatar_full_get
 avatar_get = changelog_routes.avatar_get
 from routes.changelog import notifications_read_get  # noqa: E402,F401
 from routes.changelog import inbox_list  # noqa: E402,F401
-_parse_changelog = changelog_routes.parse_changelog
 _parse_announcements = changelog_routes.parse_announcements
-_file_signature = changelog_routes.file_signature
 _release_notice = changelog_routes.release_notice
-_cl_remote_releases = changelog_routes.remote_releases
-_cl_theo_ngon_ngu = changelog_routes.localize_releases
 _cite_text = changelog_routes.cite_text
 _core_say = changelog_routes.core_say
 _inject_brand_theme = changelog_routes.inject_brand_theme
 _logo_stamp = changelog_routes.logo_stamp
 _pet_icon_file = changelog_routes.pet_icon_file
-_CL_LOCAL = changelog_routes.LOCAL_LOG
-_CL_REMOTE = changelog_routes.REMOTE_LOG
-_CL_MERGED = changelog_routes.MERGED_LOG
-_CL_REMOTE_TTL = changelog_routes.REMOTE_TTL
-_CL_DICH_REMOTE = changelog_routes.TRANSLATED_REMOTE
 _NOTIFICATION_CACHE = changelog_routes.NEWS_CACHE
 _BRAND_THEME_MAX_BYTES = changelog_routes.BRAND_THEME_MAX_BYTES
 # Tests swap these as main.<name>; the module calls them through the lambdas above.
 from routes.changelog import community_announcements as _load_community_announcements  # noqa: E402,F401
-from routes.changelog import local_releases as _cl_local_releases  # noqa: E402,F401
-from routes.changelog import translated_remote as _cl_dich_remote  # noqa: E402,F401
 from routes.changelog import changelog_page as changelog_index  # noqa: E402,F401
 from routes.changelog import news_feed as _notifications_data  # noqa: E402,F401
 from routes.changelog import custom_logo_file as _current_logo_file  # noqa: E402,F401
@@ -3417,9 +3404,9 @@ def _phien_bam(token: str) -> str:
 
 def _phien_con_hieu_luc():
     """Hash prefixes of the logins still valid, or None when no login is required (local use)."""
-    # config.live_session_keys holds the full SHA-256 of each token; _phien_bam is its prefix.
+    # live_keys holds the full SHA-256 of each token; _phien_bam is its prefix.
     try:
-        live = cfgmod.live_session_keys() if cfgmod.gate_active() else None
+        live = account_wiring.parts().sessions.live_keys() if cfgmod.gate_active() else None
         return None if live is None else {key[:_PUSH_SESSION_HASH_LEN] for key in live}
     except Exception:  # an unreadable login store filters nothing
         return None

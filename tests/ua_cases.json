@@ -1,0 +1,17 @@
+[
+ ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36", "Chrome · Windows"],
+ ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Edg/126.0", "Edge · Windows"],
+ ["Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 EdgA/126.0", "Edge · Android"],
+ ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36 OPR/111.0", "Opera · Linux"],
+ ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15", "Safari · macOS"],
+ ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1", "Safari · iPhone"],
+ ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 CriOS/126.0 Mobile/15E148 Safari/604.1", "Chrome · iPhone"],
+ ["Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 FxiOS/126.0 Mobile/15E148 Safari/605.1.15", "Firefox · iPad"],
+ ["Mozilla/5.0 (Linux; Android 13; vivo) AppleWebKit/537.36 Version/4.0 Chrome/120.0 Mobile Safari/537.36 Zalo android/12120", "Zalo · Android"],
+ ["Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0", "Firefox · Linux"],
+ ["curl/8.5.0", "curl"],
+ ["python-requests/2.32", "Python"],
+ ["Mozilla/5.0 (Linux; Android 14)", "Android"],
+ ["May-In-Hoa-Don-Cua-Tiem-Phien-Ban-Rat-Dai-So-1234567890", "May-In-Hoa-Don-Cua-Tiem-Phien-Ban-Rat-Da"],
+ ["", ""]
+]

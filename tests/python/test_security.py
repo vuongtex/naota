@@ -19,6 +19,8 @@ from tempfile import mkdtemp
 os.environ['NAOTA_STATE_DIR'] = mkdtemp(prefix='naota-sectest-')
 os.environ.pop('NAOTA_ALLOWED_HOSTS', None)
 
+import account_wiring  # noqa: E402
+from account_state import age_session  # noqa: E402
 import config as cfg  # noqa: E402
 import secrets_store  # noqa: E402
 import mcp_catalog  # noqa: E402
@@ -69,12 +71,12 @@ finally:
             os.environ[name] = value
 
 # Mục 3: phiên đăng nhập hết hạn thì bị loại và bị xoá
-session = cfg.new_session()
+session = account_wiring.parts().sessions.open('', '', True)
 check('session mới hợp lệ', cfg.valid_session(session))
 # Lùi mốc tạo phiên quá TTL để giả như đã hết hạn.
-cfg.SESSIONS[cfg._session_key(session)] = cfg.time.time() - (cfg._SESSION_TTL + 10)
+age_session(session, 30 * 86400 + 10)
 check('session quá hạn bị loại', not cfg.valid_session(session))
-check('session quá hạn bị xoá khỏi store', cfg._session_key(session) not in cfg.SESSIONS)
+check('session quá hạn bị xoá khỏi store', not account_wiring.parts().sessions.devices(session))
 
 # Mục 4: mã thiết lập đã bỏ (xem test_ma_thiet_lap.py), nhưng máy mở ra internet vẫn phải có
 # tài khoản mới vào được. Rào này phải ở lại.

@@ -37,11 +37,12 @@ def server_source(name):
 
 
 # ---------------- 15. A chat-scope token ----------------
+import account_wiring  # noqa: E402
 import config  # noqa: E402
 
-issued = config.create_api_token('t', scope='chat')
+issued = account_wiring.parts().keys.create('t', scope='chat')
 secret = issued.get('token') or issued.get('raw') or ''
-check('15. a chat token was created', secret.startswith(config.TOKEN_PREFIX), issued)
+check('15. a chat token was created', secret.startswith('nts_'), issued)
 
 ALLOWED_FOR_CHAT = (
     '/chat',
@@ -60,9 +61,9 @@ DENIED_FOR_CHAT = (
     '/healthz',
 )
 for path in ALLOWED_FOR_CHAT:
-    check(f'15. chat token reaches {path}', config.verify_api_token(secret, path) is not None)
+    check(f'15. chat token reaches {path}', account_wiring.parts().keys.check(secret, path) is not None)
 for path in DENIED_FOR_CHAT:
-    check(f'15. chat token does NOT reach {path}', config.verify_api_token(secret, path) is None)
+    check(f'15. chat token does NOT reach {path}', account_wiring.parts().keys.check(secret, path) is None)
 
 # ---------------- 14. /health is public as an exact path only ----------------
 import main  # noqa: E402

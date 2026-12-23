@@ -106,7 +106,8 @@
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
   <link rel="stylesheet" href="/static/style.css?v=225">
-  <link rel="stylesheet" href="/static/console.css?v=202">
+  <link rel="stylesheet" href="/static/console.css?v=203">
+  <link rel="stylesheet" href="/static/account-and-settings.css?v=1">
   <!-- Sau console.css: phần nhìn của cảm xúc, bảng giữ, dấu vuốt (message-tools), thanh ghim và mục lục (chat-nav). -->
   <link rel="stylesheet" href="/static/message-tools.css?v=1">
   <link rel="stylesheet" href="/static/chat-nav.css?v=1">
@@ -1228,7 +1229,17 @@
   <script src="/static/login-vault.js?v=4"></script>
   <script src="/static/voice-catalog.js?v=1"></script>
   <!-- console.js đăng ký store của Alpine TRƯỚC khi Alpine (defer, cuối trang) khởi động. -->
-  <script src="/static/console.js?v=274"></script>
+  <!-- Settings, Security, API tokens and Updates. page-kit.js first: the others are written with it. -->
+  <script src="/static/page-kit.js?v=1"></script>
+  <script src="/static/security-log.js?v=1"></script>
+  <script src="/static/two-factor.js?v=1"></script>
+  <script src="/static/security-tab.js?v=1"></script>
+  <script src="/static/api-keys.js?v=1"></script>
+  <script src="/static/settings-general.js?v=1"></script>
+  <script src="/static/settings-page.js?v=1"></script>
+  <script src="/static/release-list.js?v=1"></script>
+  <script src="/static/update-page.js?v=1"></script>
+  <script src="/static/console.js?v=275"></script>
   <script src="/static/mobile-chat.js?v=25"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>

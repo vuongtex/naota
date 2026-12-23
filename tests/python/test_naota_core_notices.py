@@ -25,6 +25,7 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-notices-state-')
 
 import inbox  # noqa: E402
+import account_wiring  # noqa: E402
 import main  # noqa: E402
 import naota_core  # noqa: E402
 import notice_glue  # noqa: E402
@@ -234,7 +235,9 @@ check(
 )
 check('when no login is required (local use) nothing is filtered', main._phien_con_hieu_luc() is None)
 
-main.cfgmod.SESSIONS[main.cfgmod._session_key('tok-2')] = 9e12
+from account_state import PARTS, session_key  # noqa: E402
+
+PARTS.sessions._all[session_key('tok-2')] = PARTS.sessions._all[session_key(PARTS.sessions.open())]
 http.cookies.set('naota_session', 'tok-2')
 http.post('/auth/logout')
 http.cookies.clear()

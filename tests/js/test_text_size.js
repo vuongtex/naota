@@ -266,23 +266,10 @@ check(
     d['settings.textsize.capped'],
   );
 });
-const iBox = CON.indexOf('id="vpTextSizeBox"'),
-  iSys = CON.search(/t\(['"]settings\.grp_system['"]\)/);
+// Its place (first thing on the General tab) and its lazy loading are run in test_settings_page.js.
 check(
-  'the box is the first thing on the General tab, above the System group',
-  iBox !== -1 &&
-    iSys !== -1 &&
-    iBox < iSys &&
-    /<div class="caidat-trang">\s*<div class="caidat-nhom soviec-hop" data-settings-section="general" id="vpTextSizeBox">/.test(
-      CON,
-    ),
-);
-check(
-  'the Settings page draws it through the lazy group, so start-up does not carry the box',
-  /NaotaNapCham\.goi\(['"]textsize['"], \(\) =>\s*window\.NaotaTextSizeBox\.render\(node\.querySelector\(['"]#vpTextSizeBox['"]\)\),?\s*\)/.test(
-    CON,
-  ) &&
-    /"textsize": \[\s*"\/static\/text-size-box\.js\?v=\d+"\s*\]/.test(HTML) &&
+  'start-up does not carry the box',
+  /"textsize": \[\s*"\/static\/text-size-box\.js\?v=\d+"\s*\]/.test(HTML) &&
     !/<script[^>]*src="\/static\/text-size-box\.js/.test(HTML),
 );
 

@@ -280,6 +280,8 @@ MAIN_PARTS = (
     'memory_layout.py',
     'prompt_assembly.py',
     'routes/owner_auth.py',
+    'routes/account_security.py',
+    'account_wiring.py',
     'provider_cards.py',
     'resonance_glue.py',
     'chat_routing.py',

@@ -171,9 +171,9 @@ def _log_conn_change(
         event, detail = 'github_disconnected', _describe_link(before)
     requester = who or {}
     try:
-        import security_log
+        from security_log import log
 
-        security_log.record(
+        log.record(
             event,
             ip=requester.get('ip', ''),
             ua=requester.get('ua', ''),

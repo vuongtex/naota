@@ -31,6 +31,8 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pwtest-')
 os.environ['NAOTA_REQUIRE_LOGIN'] = '1'
 
 from fastapi.testclient import TestClient  # noqa: E402
+import account_wiring  # noqa: E402
+from account_state import turn_off_2fa, turn_on_2fa  # noqa: E402
 import config as c  # noqa: E402
 import main  # noqa: E402
 import totp  # noqa: E402
@@ -63,7 +65,7 @@ def fresh_account(user='admin', password=OLD_PW):
     digest, salt = c.hash_password(password)
     settings['auth'] = {'username': user, 'password_hash': digest, 'salt': salt}
     c.write_settings(settings)
-    c.clear_sessions()
+    account_wiring.parts().sessions.end_all()
     client.cookies.clear()
     post_form('/auth/login', username=user, password=password)
 
@@ -120,21 +122,20 @@ check('the password stays when only the name changes', c.verify_password(OLD_PW)
 
 # -- 3. A password change must NOT drop 2FA --
 fresh_account()
-c.totp_set(secret=totp.sinh_secret(), enabled=True, recovery=totp.sinh_ma_khoi_phuc())
-check('2FA is switched on for the test', c.totp_enabled() is True)
-secret_before = c.totp_secret()
+secret_before, _codes = turn_on_2fa()
+check('2FA is switched on for the test', account_wiring.parts().two_factor.is_on() is True)
 change(current_password=OLD_PW, password=NEW_PW)
-check('CANARY: changing the password does NOT switch 2FA off', c.totp_enabled() is True)
+check('CANARY: changing the password does NOT switch 2FA off', account_wiring.parts().two_factor.is_on() is True)
 check(
     'the TOTP secret is unchanged (no new scan in the Authenticator app)',
-    c.totp_secret() == secret_before,
+    c.read_settings()['auth']['totp']['secret'] == secret_before,
 )
-check('the recovery codes are unchanged', c.totp_recovery_left() == 10)
-c.totp_tat()
+check('the recovery codes are unchanged', account_wiring.parts().two_factor.recovery_left() == 10)
+turn_off_2fa()
 
 # -- 4. Sessions: other machines are logged out, this one is kept --
 fresh_account()
-other_machine = c.new_session()
+other_machine = account_wiring.parts().sessions.open('', '', True)
 check('a session for another machine is set up', c.valid_session(other_machine) is True)
 reply = change(current_password=OLD_PW, password=NEW_PW)
 check(
@@ -151,7 +152,7 @@ check(
 )
 
 # A login name change alone keeps sessions: the credential that let them in is the same.
-kept_session = c.new_session()
+kept_session = account_wiring.parts().sessions.open('', '', True)
 change(current_password=NEW_PW, username='admin')
 check("a name only change keeps the other machine's session", c.valid_session(kept_session) is True)
 
@@ -173,7 +174,7 @@ check('CANARY: that branch no longer hashes any password', 'hash_password' not i
 
 # The change route has to require a browser SESSION and turn API tokens away, for the same reason
 # as /auth/tokens and /auth/2fa/*: a leaked token must not become an account takeover.
-password_route = between(main_source, '@app.post("/auth/password")', '@app.get("/auth/tokens")')
+password_route = between(main_source, '@app.post("/auth/password")', '@app.post("/auth/logout")')
 check(
     'CANARY: /auth/password requires a browser session',
     '_browser_session_refusal(request)' in password_route,
@@ -206,8 +207,8 @@ check(
     and 'settingsSnapshot && settingsSnapshot.auth' not in app_js,
 )
 check(
-    'console.js refreshes the account row when Settings opens',
-    '__naotaRefreshAuthRow' in console_js and '__naotaRefreshAuthRow' in app_js,
+    'the Settings page refreshes the account row when Settings opens',
+    '__naotaRefreshAuthRow' in read_dashboard('settings-page.js') and '__naotaRefreshAuthRow' in app_js,
 )
 
 # The 8 character minimum must match between UI and server, or a user types 5 characters and

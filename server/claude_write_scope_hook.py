@@ -129,9 +129,9 @@ def _marked(func):
 def _log_block(tool: str, tag: str) -> None:
     # Logging must never undo the refusal, so any failure here is ignored.
     with contextlib.suppress(Exception):
-        from security_log import record
+        from security_log import log
 
-        record('agent_secret_blocked', detail=f'claude:{tool} write scope; {tag[:40]}')
+        log.record('agent_secret_blocked', detail=f'claude:{tool} write scope; {tag[:40]}')
 
 
 def _deny(reason: str) -> dict:

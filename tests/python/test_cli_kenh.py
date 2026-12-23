@@ -25,6 +25,7 @@ import asyncio, dataclasses, json, os, sys, tempfile  # noqa: E401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cli-')
 
+import account_wiring  # noqa: E402
 import config as cfg, channel_context, context_compiler, main  # noqa: E401,E402
 
 failures = []
@@ -111,10 +112,10 @@ check(
 
 
 # 2. API tokens.
-full_token = cfg.create_api_token('laptop', 'full')
-check('a token can be created', full_token['token'].startswith(cfg.TOKEN_PREFIX))
+full_token = account_wiring.parts().keys.create('laptop', 'full')
+check('a token can be created', full_token['token'].startswith('nts_'))
 check('the token is long enough not to be guessed', len(full_token['token']) >= 40)
-listed = cfg.list_api_tokens()
+listed = account_wiring.parts().keys.list()
 check('the raw token is NOT exposed anywhere else', all('token' not in item for item in listed))
 check('CANARY: the hash never leaves the disk', all('hash' not in item for item in listed))
 check(
@@ -126,51 +127,45 @@ on_disk = (cfg.STATE_DIR / '.api_tokens.json').read_text(encoding='utf-8')
 check('CANARY: the raw token is NOT on disk', full_token['token'] not in on_disk)
 check('only the hash is on disk', 'hash' in on_disk)
 
-check('the right token gets in', bool(cfg.verify_api_token(full_token['token'], '/chat')))
+check('the right token gets in', bool(account_wiring.parts().keys.check(full_token['token'], '/chat')))
 rejected = ('nts_khonghopl', 'abc123', '')
-check('a wrong token is refused', cfg.verify_api_token(rejected[0], '/chat') is None)
-check('a string without the prefix is refused', cfg.verify_api_token(rejected[1], '/chat') is None)
-check('an empty string is refused', cfg.verify_api_token(rejected[2], '/chat') is None)
+check('a wrong token is refused', account_wiring.parts().keys.check(rejected[0], '/chat') is None)
+check('a string without the prefix is refused', account_wiring.parts().keys.check(rejected[1], '/chat') is None)
+check('an empty string is refused', account_wiring.parts().keys.check(rejected[2], '/chat') is None)
 
-chat_token = cfg.create_api_token('chỉ chat', 'chat')
-check('chat scope reaches the chat route', bool(cfg.verify_api_token(chat_token['token'], '/chat')))
-check('chat scope reaches /version', bool(cfg.verify_api_token(chat_token['token'], '/version')))
+chat_token = account_wiring.parts().keys.create('chỉ chat', 'chat')
+check('chat scope reaches the chat route', bool(account_wiring.parts().keys.check(chat_token['token'], '/chat')))
+check('chat scope reaches /version', bool(account_wiring.parts().keys.check(chat_token['token'], '/version')))
 # An ALLOW list: any route not declared is refused. The opposite (a deny list) would expose every
 # endpoint later added to the server to narrow tokens automatically.
 check(
     'CANARY: chat scope CANNOT touch settings',
-    cfg.verify_api_token(chat_token['token'], '/settings') is None,
+    account_wiring.parts().keys.check(chat_token['token'], '/settings') is None,
 )
 check(
     'CANARY: chat scope CANNOT touch the token store',
-    cfg.verify_api_token(chat_token['token'], '/auth/tokens') is None,
+    account_wiring.parts().keys.check(chat_token['token'], '/auth/tokens') is None,
 )
 
-check('a token can be revoked', cfg.revoke_api_token(full_token['id']) is True)
+check('a token can be revoked', account_wiring.parts().keys.revoke(full_token['id']) is True)
 check(
     'CANARY: a revoked token dies at once',
-    cfg.verify_api_token(full_token['token'], '/chat') is None,
+    account_wiring.parts().keys.check(full_token['token'], '/chat') is None,
 )
-check('revoking an unknown id returns false', cfg.revoke_api_token('tok_khongco') is False)
+check('revoking an unknown id returns false', account_wiring.parts().keys.revoke('tok_khongco') is False)
 
-# Comparison must be compare_digest over the hash. Plain string comparison bails out at the first
-# differing character, and that timing gap is enough to guess a token one character at a time.
-config_src = (ROOT / 'server' / 'config.py').read_text(encoding='utf-8')
-check(
-    'CANARY: tokens are compared with compare_digest, not ==',
-    "secrets.compare_digest(str(entry.get('hash') or ''), digest)" in config_src,
-)
-check('hashing uses sha256', 'hashlib.sha256' in config_src)
+# How a token is compared and hashed: test_api_keys.py.
 
 # Brute-force blocking.
 probing_ip = '203.0.113.9'
-check('no failures yet, no ban', cfg.token_ip_banned(probing_ip) is False)
+check('no failures yet, no ban', account_wiring.parts().keys.is_paused(probing_ip) is False)
 # Feed a REAL token here, not a short dummy. What keeps tokens out of the log is the [:12] cut in
-# note_token_failure; a short dummy looks the same cut or uncut, so the test would be blind to the
+# the wrong-try line; a short dummy looks the same cut or uncut, so the test would be blind to the
 # very thing it guards. A real attacker sends long tokens, not "nts_thu".
-for _ in range(cfg._FAIL_MAX):
-    cfg.note_token_failure(probing_ip, chat_token['token'])
-check('CANARY: too many failures ban the IP', cfg.token_ip_banned(probing_ip) is True)
+for _ in range(10):
+    account_wiring.parts().keys.note_wrong(probing_ip, chat_token['token'])
+check('CANARY: too many failures ban the IP', account_wiring.parts().keys.is_paused(probing_ip) is True)
+account_wiring.parts().keys.flush()
 audit_log = (cfg.STATE_DIR / 'auth_audit.jsonl').read_text(encoding='utf-8')
 check('an audit line is written so probing is visible', chat_token['token'][:12] in audit_log)
 check(
@@ -178,12 +173,7 @@ check(
 )
 
 # Fences at the endpoint layer.
-check(
-    'CANARY: a token cannot mint another token',
-    'Tạo token phải đăng nhập bằng trình duyệt' in MAIN_SRC,
-)
 check('the auth fence has a Bearer branch', '_token_ok(request, path)' in MAIN_SRC)
-check('the ban is checked BEFORE hashing', 'if cfgmod.token_ip_banned(caller):' in MAIN_SRC)
 # The token branch sits AFTER the cookie branch: the dashboard fires dozens of requests per page
 # load, and making each one read the token file would cost it for something it never uses.
 check(

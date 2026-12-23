@@ -19,6 +19,7 @@ for unset in ('NAOTA_ADMIN_PASSWORD', 'NAOTA_ENABLE_USER_PLUGINS'):
     os.environ.pop(unset, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
+import account_wiring  # noqa: E402
 import config  # noqa: E402
 import main  # noqa: E402
 import plugins_host  # noqa: E402
@@ -70,10 +71,10 @@ digest, salt = config.hash_password('matkhau123')
 settings['auth'] = {'username': 'owner', 'password_hash': digest, 'salt': salt}
 config.write_settings(settings)
 
-token = config.create_api_token('script', 'full')['token']
+token = account_wiring.parts().keys.create('script', 'full')['token']
 bearer = {'headers': {'authorization': f'Bearer {token}'}}
 script, owner = client(), client()
-owner.cookies.set('naota_session', config.new_session())
+owner.cookies.set('naota_session', account_wiring.parts().sessions.open('', '', True))
 
 expect('a token lists plugins', script.get('/plugins', **bearer).status_code == 200)
 answer = switch(script, True, **bearer)

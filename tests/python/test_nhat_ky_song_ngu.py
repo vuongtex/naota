@@ -11,15 +11,13 @@ it, the English file would quietly stop at whichever version someone last
 remembered to translate."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
 import os
 import re
 import sys
 import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-cl-'))
-import localefmt  # noqa: E402
-import main  # noqa: E402
+import release_notes  # noqa: E402
 
 failed_labels = []
 VIETNAMESE_LETTERS = re.compile('[ăđơưảãạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏõọồốổỗộờớởỡợủũụừứửữựỳỷỹỵ]', re.I)
@@ -37,7 +35,7 @@ def version_key(version):
 
 
 def releases_by_version(markdown):
-    return {release['version']: release for release in main._parse_changelog(markdown)}
+    return {release['version']: release for release in release_notes.parse(markdown)}
 
 
 vi_md = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
@@ -88,36 +86,23 @@ expect(
 )
 
 
-# Run the real translation overlay offline: the copy on GitHub counts as not downloadable.
-async def no_remote_translation(code, refresh=False):
-    return {}
+# The real overlay, offline: the copy on GitHub counts as not downloadable.
+def page(language):
+    notes = release_notes.ReleaseNotes(
+        ROOT, lambda: newest_version, lambda a, b: (version_key(a) > version_key(b)) - (version_key(a) < version_key(b)),
+        lambda name: (404, ''), languages=lambda: (language, 'vi', 'en'))
+    return notes.page(limit=8)['releases']
 
 
-main._cl_dich_remote = no_remote_translation
-newest = [dict(vi_releases[v]) for v in sorted(vi_releases, key=version_key, reverse=True)[:8]]
-newest_versions = [release['version'] for release in newest]
-translated = next(v for v in newest_versions if v in en_releases)
-not_translated = next((v for v in newest_versions if v not in en_releases), None)
-
-overlaid = asyncio.run(main._cl_theo_ngon_ngu(newest))
-expect('không cookie: giữ nguyên tiếng Việt', overlaid == newest)
-language_token = localefmt.dat_ngon_ngu_yeu_cau('en')
-overlaid = {r['version']: r for r in asyncio.run(main._cl_theo_ngon_ngu(newest))}
-localefmt.bo_ngon_ngu_yeu_cau(language_token)
-expect(
-    f'cookie en: {translated} ra bản tiếng Anh',
-    overlaid[translated]['sections'] == en_releases[translated]['sections']
-    and overlaid[translated].get('lang') == 'en',
-)
-if not_translated:
-    expect(
-        f'cookie en: {not_translated} chưa dịch thì giữ bản tiếng Việt',
-        overlaid[not_translated]['sections'] == vi_releases[not_translated]['sections'],
-    )
-expect(
-    'không làm bẩn danh sách gốc (cache) khi phủ bản dịch',
-    newest[0]['sections'] == vi_releases[newest[0]['version']]['sections'],
-)
+newest_version = max(vi_releases, key=version_key)
+shown_vi, shown_en = page('vi'), page('en')
+expect('người xem tiếng Việt: giữ nguyên tiếng Việt',
+       all(r['sections'] == vi_releases[r['version']]['sections'] and 'lang' not in r for r in shown_vi))
+for release in shown_en:
+    known = en_releases.get(release['version'])
+    expect(f"người xem tiếng Anh: {release['version']}",
+           release['sections'] == (known or vi_releases[release['version']])['sections']
+           and (release.get('lang') == 'en') is bool(known))
 
 print()
 if failed_labels:

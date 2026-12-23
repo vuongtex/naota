@@ -38,6 +38,9 @@ for name in ('NAOTA_ADMIN_PASSWORD', 'NAOTA_ADMIN_USER'):
     os.environ.pop(name, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
+import account_wiring  # noqa: E402
+import client_address  # noqa: E402
+from account_state import turn_off_2fa  # noqa: E402
 import config as c  # noqa: E402
 import main  # noqa: E402
 import security_log  # noqa: E402
@@ -53,7 +56,7 @@ def check(label, passed, detail=''):
 
 
 def logged(kind):
-    return [row for row in security_log.recent(500) if row.get('event') == kind]
+    return [row for row in security_log.log.recent(500) if row.get('event') == kind]
 
 
 # How a visitor arrives through Cloudflare and the VPS reverse proxy (Traefik in Docker): the
@@ -306,7 +309,7 @@ check(
     state.get('needs_setup') is False and c.auth_enabled(),
     state,
 )
-check('the restored account keeps 2FA', c.totp_enabled())
+check('the restored account keeps 2FA', account_wiring.parts().two_factor.is_on())
 check(
     'and the restore is logged',
     any('restored' in (row.get('detail') or '') for row in logged('env_account_created')),
@@ -328,7 +331,7 @@ check(
     resp.json().get('ok') is True,
     resp.text,
 )
-check('and 2FA kept from before is back in force', c.totp_enabled())
+check('and 2FA kept from before is back in force', account_wiring.parts().two_factor.is_on())
 
 sys.path.insert(0, str(ROOT / 'tools'))
 import reset_auth  # noqa: E402
@@ -362,7 +365,7 @@ REOPEN.unlink()
 # the machine itself.
 resp = setup(here, 'chu', PW)
 assert resp.json().get('ok'), resp.text
-c.totp_tat()
+turn_off_2fa()
 os.environ['NAOTA_REQUIRE_LOGIN'] = '0'
 resp = here.post('/auth/disable', data={'password': PW})
 check(
@@ -398,7 +401,7 @@ class FakeRequest:
 
 
 def visitor(peer, headers):
-    return security_log.client_ip(FakeRequest(peer, headers))
+    return client_address.real_ip(FakeRequest(peer, headers))
 
 
 PROXY = '172.18.0.5'

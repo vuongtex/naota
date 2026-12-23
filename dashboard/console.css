@@ -859,28 +859,6 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   border-radius: var(--radius-xs); }
 .theg-phu { margin-top: 8px; font-size: var(--fs-md); color: var(--text2); }
 
-/* API tokens (CLI). The raw token is shown only once, so .thongke-moi must stand out: miss it and the
-   token is lost and has to be created again. */
-.tk-list { display: flex; flex-direction: column; gap: var(--gap-md); margin-top: 14px; }
-.thongke-hang { display: flex; gap: var(--gap-lg); align-items: center; justify-content: space-between;
-  padding: var(--pad-lg-xl); background: var(--surface-2); border: 1px solid var(--glass-brd);
-  border-radius: var(--radius-md); }
-.thongke-tin2 { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.thongke-phu { font-size: var(--fs-xs); color: var(--text2); }
-.thongke-hang .gcard-btn {
-  flex: none; width: auto; margin-top: 0; padding: var(--pad-sm-xl);
-  font-size: var(--fs-sm); }
-.thongke-moi { margin-top: 14px; padding: var(--pad-xl); background: var(--accent2-wash-2);
-  border: 1px solid var(--accent-solid); border-radius: var(--radius-md); }
-.thongke-moi-hd { margin-bottom: 8px; font-weight: 700; font-size: var(--fs-md); }
-.thongke-ma { display: block; padding: var(--pad-lg); font-size: var(--fs-sm); word-break: break-all; background: var(--surface); border: 1px solid var(--glass-brd); border-radius: var(--radius-sm); user-select: all; }
-/* A token without docs leaves the user holding an nts_ string with no idea where to paste it. The
-   link sits under the card and comes back the moment a token is shown, which is exactly when the
-   next step is needed. */
-.thongke-tlieu { display: flex; flex-wrap: wrap; gap: var(--gap-xl); margin-top: 14px; padding-top: 10px;
-  border-top: 1px solid var(--surface-3); }
-.thongke-tlieu a, .thongke-doclink { font-size: var(--fs-xs-h); color: var(--link-ink); text-decoration: none; }
-.thongke-tlieu a:hover, .thongke-doclink:hover { text-decoration: underline; }
 /* Buttons used to look faint: a --glass-brd edge (--hairline, 1.2:1 on the card) and 14px regular
    text blended into the card. Now: a visible --btn-line edge, a light --btn-fill body, 16px medium
    text and min-height --ctl-h to match a .nhap-o beside it. */
@@ -909,9 +887,22 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 
 /* Settings: one focused reading column. Groups that are rarely used can fold away instead of
    filling the screen. */
+.khungtrang-than:has(> .cds-page) { padding-top: 0; }  /* its tab row sticks to the very top */
+/* Settings, Security, API tokens and Updates (account-and-settings.css) keep small things of the
+   released look: the plain code letters, commands without a box, the gap above the warning, and no
+   "only to turn it off" label above the box that turns the second factor on. */
+.kp-cmd, code.kp-code, .acs-codes code, code.acs-secret { font-family: monospace; }
+.kp-cmd.kp-cmd:not(.acs-token) { margin: 0; padding: 0; background: none; }
+.kp-note:not(.theg-phu) { color: var(--text2); }
+.upd-card .kp-note code { padding: 0; background: none; }
+.acs-card .acs-care { margin-top: var(--gap-lg); }
+.acs-steps .nhap-nhan2 { display: none; }
+/* Update page, as released: the dot of a release measures 16px, and the card does not show the news
+   of the waiting version, the row of steps or the way back. They are ready; showing them is the
+   owner's decision. */
+.upd-page .upd-release::after { left: -7px; width: 16px; height: 16px; }
+.upd-card > :is(.upd-news, .upd-steps, .upd-back), .upd-card > .upd-steps ~ p { display: none; }
 .caidat-trang { width: min(100%, 960px); display: flex; flex-direction: column; gap: 14px; margin: 0 auto; }
-.khungtrang-than:has(> .caidat-cacthe-trang) { padding-top: 0; }
-.caidat-cacthe-trang { width: 100%; min-width: 0; margin: 0; }
 .caythu-tao-bang {
   position: fixed; width: max-content; min-width: 204px; max-width: min(300px, calc(100vw - 16px));
   margin: 0; padding: 5px; color: var(--text); background: var(--bg); border: 1px solid var(--border);
@@ -946,34 +937,9 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   border-radius: 3px; }
 .tai-ghi .tai-thanh i { display: block; width: 0; height: 100%; border-radius: 3px; background: currentColor; transition: width .45s linear; }
 .tai-ghi .tai-phantram { min-width: 4ch; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.settings-tab-content > :is(.caidat-trang, .tro2-bao) { margin-left: 0; margin-right: 0; }
-.caidat-cacthe {
-  display: flex; gap: var(--gap-xs); position: sticky; top: 0; z-index: 3;
-  margin-bottom: 14px; padding: var(--pad-sm-0); overflow-x: auto; scrollbar-width: thin;
-  background: var(--bg); border-bottom: 1px solid var(--glass-brd); }
-.caidat-cacthe [role="tab"] {
-  flex: 0 0 auto; padding: 10px 16px; font: inherit; font-size: var(--fs-md); font-weight: 600;
-  color: var(--text2); white-space: nowrap; background: transparent; border: 1px solid transparent;
-  border-radius: 9px; cursor: pointer; }
-.caidat-cacthe [role="tab"]:hover { color: var(--text); background: var(--glass); }
-.caidat-cacthe [aria-selected="true"] {
-  color: var(--accent-ink); background: var(--accent-wash-2); border-color: var(--accent-line); }
-.caidat-cacthe [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.settings-tab-content { min-width: 0; }
-.settings-tab-content[data-settings-tab="general"] [data-settings-section="voice"],
-.settings-tab-content[data-settings-tab="voice"] [data-settings-section="general"] {
-  display: none !important; }
-@media (max-width: 700px) {
-  .caidat-cacthe { margin-bottom: 12px; }
-  .caidat-cacthe [role="tab"] { padding: var(--pad-lg-xl); font-size: var(--fs-sm); }
-}
 .caidat-nhom {
   overflow: hidden; background: var(--glass); border: 1px solid var(--glass-brd);
   border-radius: var(--radius-2xl); box-shadow: var(--shadow-1); }
-.caidat-nhom > summary {
-  display: flex; gap: 16px; align-items: center; justify-content: space-between;
-  padding: 16px 18px; list-style: none; cursor: pointer; user-select: none; }
-.caidat-nhom > summary::-webkit-details-marker { display: none; }
 /* Text size box, first on the Settings page: a plain group that does not fold. Each button shows an
    "A" at its own size, so the four steps read as a scale before any label. */
 .soviec-hop { padding: 14px 18px 16px; }
@@ -989,37 +955,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 .soviecA-l { font-size: 21px; }
 .soviecA-xl { font-size: 25px; }
 .soviec-nhac { margin: 10px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text3); }
-.caidat-nhom > summary span:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.caidat-nhom > summary b { font-family: var(--font); font-size: var(--fs-ui); color: var(--text); }
-.caidat-nhom > summary small { font-size: var(--fs-xs-h); font-weight: 400; color: var(--text3); }
-.caidat-mui2 { font-size: var(--fs-xl); color: var(--text3); transition: transform var(--dur-swift) ease; }
-.caidat-nhom:not([open]) .caidat-mui2 { transform: rotate(-90deg); }
 .caidat-nhom-than { padding: 0 18px 18px; border-top: 1px solid var(--hairline); }
-.caidat-tthai-luoi {
-  display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 1px;
-  margin: 0 -18px 16px; background: var(--surface-2); }
-.caidat-tthai-luoi > div { min-width: 0; padding: 13px 16px; background: var(--bg2); }
-.caidat-tthai-luoi span {
-  display: block; font-size: var(--fs-2xs); letter-spacing: .7px; color: var(--text3);
-  text-transform: uppercase; }
-.caidat-tthai-luoi b {
-  display: block; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm);
-  color: var(--text); white-space: nowrap; }
-.caidat-links { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--gap-md); }
-.caidat-links button {
-  display: grid; grid-template-columns: 24px 1fr; grid-template-rows: auto auto; column-gap: 7px;
-  padding: 11px; color: var(--text); text-align: left; background: var(--surface-1);
-  border: 1px solid var(--glass-brd); border-radius: var(--radius-md);
-  cursor: pointer; }
-.caidat-links button:hover { background: var(--accent-wash); border-color: var(--accent-line); }
-.caidat-links button > span { grid-row: 1 / 3; align-self: center; color: var(--accent-ink); }
-.caidat-links button b { font-size: var(--fs-sm); }
-.caidat-links button small {
-  overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-2xs); color: var(--text3);
-  white-space: nowrap; }
-.caidat-two-cot {
-  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap-xl);
-  padding-top: 16px; }
 /* The Mascot page is ONE column on every screen size, not the two-column grid of Settings. Two rows
    of two boxes are hard to use on a phone, and this page is opened on phones most (to adjust the
    pet at the screen edge). It is narrower than the 960px Settings page because a single column
@@ -1389,11 +1325,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .khungtrang-than { padding: 16px 14px; }
   .na-cgrid { grid-template-columns: 1fr; }
   .caidat-trang { gap: var(--gap-lg); width: 100%; }
-  .caidat-nhom > summary { padding: var(--pad-2xl); }
   .caidat-nhom-than { padding: 0 14px 14px; }
-  .caidat-tthai-luoi { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0 -14px 14px; }
-  .caidat-links { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .caidat-two-cot { grid-template-columns: 1fr; padding-top: 14px; }
 
   /* Mobile: the page as a whole must NOT scroll. The screen is one fixed frame and each panel
      scrolls inside. */
@@ -1775,44 +1707,6 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .tk-forgot-hang, .tk-forgot-nut, .tk-forgot .chuthich-i.with-text { min-height: 44px; }
 }
 
-/* Two-factor sign-in (Account page) */
-.xacthuc-the3 .xacthuc-canh { font-weight: 600; color: var(--warn-ink); }
-.xacthuc-cacbuoc { display: flex; flex-direction: column; gap: var(--gap-lg); margin-top: 10px; }
-.xacthuc-buoc { font-size: var(--fs-sm); line-height: 1.55; color: var(--text2); }
-.xacthuc-buoc b { color: var(--text); }
-.xacthuc-qr {
-  align-self: flex-start; padding: var(--pad-lg); background: var(--c-white);
-  border: 1px solid var(--glass-brd); border-radius: var(--radius-md); }
-/* Do NOT force a size: let the SVG keep the natural size the server computed (8px per module).
-   Forcing 200px packs 49 modules into 200px, about 3.7px each, and a phone camera aimed at a screen
-   cannot scan that (a real bug). max-width stops it overflowing the card on narrow screens;
-   height:auto keeps it square when it shrinks. */
-.xacthuc-qr svg { display: block; width: auto; max-width: 100%; height: auto; }
-.xacthuc-secret {
-  display: inline-block; margin-left: 4px; padding: 3px 8px; font-family: var(--font-mono, monospace);
-  font-size: var(--fs-sm); letter-spacing: 1px; word-break: break-all;
-  background: var(--surface-2); border: 1px solid var(--glass-brd); border-radius: var(--radius-xs);
-  user-select: all; }
-.xacthuc-ghiam { margin-top: 10px; }
-.xacthuc-ghiam-ghi {
-  margin-bottom: 10px; padding: 9px 11px; font-size: var(--fs-sm); line-height: 1.55; color: var(--warn-ink);
-  background: var(--warn-wash); border: 1px solid var(--warn-line); border-radius: var(--radius-sm); }
-.xacthuc-ghiam-luoi {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 7px;
-  margin-bottom: 12px; }
-.xacthuc-ghiam-luoi code {
-  padding: 6px 4px; font-family: var(--font-mono, monospace); font-size: var(--fs-sm); letter-spacing: 1px;
-  text-align: center; background: var(--surface-2); border: 1px solid var(--glass-brd);
-  border-radius: var(--radius-xs); user-select: all; }
-
-/* 2FA status line in the old "Sign-in account" block (#quickSet, embedded on the Settings page). */
-.dat-tfa { display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; margin-top: 10px;
-  padding-top: 10px; font-size: var(--fs-sm); line-height: 1.55; color: var(--text2);
-  border-top: 1px solid var(--glass-brd); }
-.dat-tfa .xacthuc-bat2 { color: var(--green); }
-.dat-tfa .xacthuc-tat { color: var(--text); }
-.dat-tfa .xacthuc-low { color: var(--warn-ink); }
-.dat-tfa button { flex: 0 0 auto; margin-left: auto; }
 
 /* ===== Pages: Models page: the two-tab bar (Cloud / this computer) ===== */
 .mtabs { display: flex; gap: var(--gap-xs); margin-bottom: 18px; border-bottom: 1px solid var(--glass-brd); }
@@ -3841,45 +3735,7 @@ body.aa-crop-open { overflow: hidden; }
 .cview.cview-pl .cview-head { display: none; }
 .cview.cview-tk .khungtrang-than { padding-top: 0; }
 .cview.cview-tk .kenhtk-cacthe.tabs-top { padding-top: 12px; }
-.thongke-gioithieu { margin: 0 0 10px; }
-.bomat-hang {
-  display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center;
-  padding: 9px 0; font-size: var(--fs-ui); line-height: 1.45; border-bottom: 1px solid var(--glass-brd); }
-.bomat-hang:last-of-type, .bomat-muc:last-child { border-bottom: 0; }
-.bomat-hinh { display: inline-flex; flex: none; }
-.bomat-nhan2 { flex: 1 1 180px; color: var(--text2); }
-.bomat-gtri2 { flex: 0 1 auto; color: var(--text); text-align: right; overflow-wrap: anywhere; }
-.bomat-xau :is(.bomat-nhan2, .bomat-gtri2) { font-weight: 600; color: var(--red); }
-.bomat-canh .bomat-gtri2, .mucbm-warn .bomat-muc-chinh b { color: var(--warn-ink); }
-.sec-list { display: flex; flex-direction: column; }
-.bomat-muc {
-  display: flex; gap: var(--gap-lg); align-items: center; padding: var(--pad-lg-0);
-  border-bottom: 1px solid var(--glass-brd); }
 
-.bomat-muc-chinh {
-  display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0;
-  font-size: var(--fs-ui); }
-.bomat-phu { font-size: var(--fs-md); line-height: 1.45; color: var(--text2); overflow-wrap: anywhere; }
-.bomat-nhan {
-  display: inline-block; align-self: flex-start; padding: 1px 8px;
-  font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink);
-  background: var(--accent-wash-2); border-radius: var(--radius-pill); }
-
-.mucbm-alert .bomat-muc-chinh b { color: var(--red); }
-.bomat-filters { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-bottom: 6px; }
-.bomat-the {
-  min-height: 36px; padding: var(--pad-sm-xl); font: inherit; font-size: var(--fs-ui); color: var(--text2);
-  background: transparent; border: 1px solid var(--glass-brd); border-radius: var(--radius-pill);
-  cursor: pointer; }
-.bomat-the[aria-pressed="true"] {
-  color: var(--accent-ink); background: var(--accent-wash-2); border-color: var(--accent-line); }
-@media (max-width: 700px) {
-  .bomat-gtri2 { text-align: left; }
-  .bomat-muc { align-items: flex-start; }
-}
-.bomat-muc .gcard-btn {
-  flex: none; width: auto; margin-top: 0; padding: var(--pad-sm-xl);
-  font-size: var(--fs-md); }
 .ach-panel:focus-visible { outline: none; }
 .kenhtk-the3 {
   display: flex; flex-direction: column; gap: 0; padding: 18px; background: var(--surface-1);

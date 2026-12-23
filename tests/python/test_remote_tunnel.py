@@ -34,6 +34,7 @@ if _reconfigure is not None:
         pass
 
 from fastapi.testclient import TestClient  # noqa: E402
+import account_wiring  # noqa: E402
 import config as c, main, remote_tunnel as rt  # noqa: E402
 
 failures = []
@@ -245,7 +246,7 @@ check(
 give_owner_password(PW)
 check('owner signs in', sign_in().json().get('ok') is True)
 
-api_token = c.create_api_token('t', 'full')['token']
+api_token = account_wiring.parts().keys.create('t', 'full')['token']
 session_cookies = dict(browser.cookies)
 browser.cookies.clear()
 resp = browser.post(

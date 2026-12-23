@@ -33,21 +33,24 @@ def test_picker_uses_the_same_list_and_save_path_as_settings():
     con = _read('console.js')
     m = re.search(
         r"const (\w+) = document\.getElementById\('cotNguBao'\);\s*"
-        r"const (\w+) = document\.getElementById\('railLang'\);\s*"
-        r'const (\w+) = uiLangChoices\((\w+)\);',
+        r"const (\w+) = document\.getElementById\('railLang'\);",
         con,
     )
     assert m, 'the rail picker block is not found'
-    wrap, sel, langs, s = m.groups()
+    wrap, sel = m.groups()
+    langs = 'languages'
+    assert f'const {langs} = window.NaotaSettingsPage.languages(settings);' in con
     block = con[m.start() : m.start() + 1500]
     assert f'{langs}.length > 1' in block
     assert f'NaotaI18n.setLang({sel}.value)' in block
-    assert f"saveSetting('locale', {{ ui_lang: uiLangForServer({sel}.value, {s}) }})" in block
+    assert f"saveSetting('locale', {{ ui_lang: languageToSave({sel}.value) }})" in block
     assert f'{wrap}.hidden = false' in block
 
 
-def test_both_pickers_follow_the_language_in_use():
-    assert re.search(r"for \(const \w+ of \['railLang', 'vpUiLang'\]\)", _read('console.js'))
+def test_the_picker_follows_the_language_in_use():
+    con = _read('console.js')
+    heard = con[con.index("window.addEventListener('naota:i18n'") :][:2500]
+    assert "const sel = document.getElementById('railLang');" in heard and 'sel.value = NaotaI18n.lang()' in heard
 
 
 if __name__ == '__main__':
