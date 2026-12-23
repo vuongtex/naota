@@ -2,6 +2,7 @@
  "app.disable_auth_confirm": "confirm: hộp hỏi khi tắt đăng nhập, có nói 2FA vẫn giữ",
  "bpick.default_msg": "confirm: hỏi đặt mặc định ngay dưới dòng người dùng gắn sao",
  "bpick.delete_msg": "confirm: hỏi xoá bộ não ngay dưới dòng người dùng chọn xoá",
+ "cb.ai_text_default": "placeholder: câu mẫu bot gửi khách, hiện mờ trong ô khi chủ để trống",
  "cb.xn_bat_auto": "confirm: hộp hỏi trước khi nâng mức quyền",
  "cb.xn_bat_full": "confirm: hộp hỏi trước khi nâng mức quyền",
  "cb.xn_full": "confirm: hộp hỏi khi lưu ở mức quyền đầy đủ",

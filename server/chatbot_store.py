@@ -17,7 +17,7 @@ from __future__ import annotations
 import json, os, re, threading, time, uuid  # noqa: E401
 from typing import Any
 
-import bot_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
+import ai_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
 import bot_rules  # per-bot switches for NAOTA's built-in bot rules
 import brain_ident  # the same brain may be written several ways
 import channel_accounts  # token accounts: a bot points at them and never holds a token itself
@@ -667,7 +667,7 @@ def clean_ai_disclosure(v: object) -> bool:
     """The AI disclosure switch: ON when blank or unreadable, OFF only for an explicit off value."""
     if v is None or str(v).strip() == '':
         return True
-    return bot_disclosure.is_on({'ai_disclosure': v})
+    return ai_disclosure.is_enabled(v)
 
 
 def clean_bat(v: object) -> bool:
@@ -976,14 +976,15 @@ def _public(b: dict[str, Any]) -> dict[str, Any]:
     view.setdefault('nguon_tra_loi', _ANSWER_SOURCE_DEFAULT)
     view.setdefault('muc_quyen', MUC_QUYEN_DEFAULT)
     # Bots saved before 1.161.0 have no disclosure keys: they disclose, as the law asks.
-    view['ai_disclosure'] = bot_disclosure.is_on(view)
-    view['ai_disclosure_text'] = bot_disclosure.clean_text(view.get('ai_disclosure_text'))
-    view['privacy_link'] = bot_disclosure.clean_link(view.get('privacy_link'))
+    view['ai_disclosure'] = ai_disclosure.is_enabled(view.get('ai_disclosure'))
+    view['ai_disclosure_text'] = ai_disclosure.clean_text(view.get('ai_disclosure_text'))
+    view['privacy_link'] = ai_disclosure.clean_link(view.get('privacy_link'))
     # Rules the owner switched off (bot_rules.py); a bot saved before 1.174.0 has every rule on.
     view['rules_off'] = bot_rules.off_list(view)
     # A wording saved before 1.174.0 may no longer say it is an AI: the bot uses the default instead.
-    view['ai_disclosure_text_problem'] = bot_disclosure.wording_reason(
-        bot_disclosure.wording_problem(view['ai_disclosure_text'])
+    # The form's own line already says the sample is in use, so only the reason goes out.
+    view['ai_disclosure_text_problem'] = ai_disclosure.wording_reason(
+        ai_disclosure.check_wording(view['ai_disclosure_text']), localefmt.chu
     )
     view['channel'] = _clean_kenh(view.get('channel'))  # older bots were always Telegram
     view['ngon_ngu'] = _clean_ngon_ngu(view.get('ngon_ngu'))
@@ -1427,11 +1428,11 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             'skip_labels': clean_skip_labels(field('skip_labels')),
             # Who the bot asks when only a person knows the answer (staff_requests.py).
             'staff_contact': clean_staff_contact(field('staff_contact')),
-            # "I am the shop's AI assistant" in the first message of a chat (bot_disclosure.py). ON unless the
+            # "I am the shop's AI assistant" in the first message of a chat (ai_disclosure.py). ON unless the
             # owner switches it off: Vietnam's AI Law asks for it.
             'ai_disclosure': clean_ai_disclosure(field('ai_disclosure')),
-            'ai_disclosure_text': bot_disclosure.own_text({'ai_disclosure_text': field('ai_disclosure_text')}),
-            'privacy_link': bot_disclosure.clean_link(field('privacy_link')),
+            'ai_disclosure_text': ai_disclosure.usable_custom_text(field('ai_disclosure_text')),
+            'privacy_link': ai_disclosure.clean_link(field('privacy_link')),
             'rules_off': [],
             'handoff_to': str(field('handoff_to') or '').strip(),
             'created_at': _stamp(),
@@ -1704,8 +1705,8 @@ _FIELD_SETTERS = {
     'auto_order_draft': _switch('auto_order_draft'),
     'price_check': _switch('price_check'),
     'ai_disclosure': _set_with('ai_disclosure', lambda value: clean_ai_disclosure(value)),
-    'ai_disclosure_text': _set_with('ai_disclosure_text', lambda value: bot_disclosure.clean_text(value)),
-    'privacy_link': _set_with('privacy_link', lambda value: bot_disclosure.clean_link(value)),
+    'ai_disclosure_text': _set_with('ai_disclosure_text', ai_disclosure.clean_text),
+    'privacy_link': _set_with('privacy_link', ai_disclosure.clean_link),
     'rules_off': lambda record, value, patch: bot_rules.apply_off(record, value),
     'quiet_wait_s': _clearable('quiet_wait_s', clean_quiet_wait),
     'reply_delay_s': _clearable('reply_delay_s', clean_reply_delay),
@@ -1756,9 +1757,8 @@ def _check_patch(bot_id: str, patch: dict) -> tuple:
         prepared['ngoai_le'] = exceptions
     if 'ai_disclosure_text' in patch:
         # The AI sentence is the provider's duty (bot_rules.LOCKED): a wording that drops "AI" is refused.
-        reason = bot_disclosure.wording_reason(
-            bot_disclosure.wording_problem(patch.get('ai_disclosure_text'))
-        )
+        verdict = ai_disclosure.check_wording(patch.get('ai_disclosure_text'))
+        reason = ai_disclosure.wording_reason(verdict, localefmt.chu)
         if reason:
             return None, reason
     if 'account_ids' in patch:

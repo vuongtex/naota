@@ -17,7 +17,7 @@ from pathlib import Path
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botrules-')
 os.environ.pop('NAOTA_TEST_NO_AI_DISCLOSURE', None)  # this test is about the AI sentence too
 
-import bot_disclosure  # noqa: E402
+import ai_disclosure  # noqa: E402
 import bot_images  # noqa: E402
 import bot_need_human  # noqa: E402
 import bot_reaction  # noqa: E402
@@ -67,39 +67,44 @@ for rule_id, (channel, marker) in BLOCKS.items():
     off = chatbot_runtime.build_bot_prompt(dict(FULL, _kenh_luot=channel, _split=True, rules_off=[rule_id]))
     check(f'{rule_id}: on puts its block in the prompt', marker in on)
     check(f'{rule_id}: off takes it out', marker not in off)
-    check(f'{rule_id}: off keeps the AI truth rule', 'SỰ THẬT VỀ AI' in off)
+    check(f'{rule_id}: off keeps the AI truth rule', 'Nói thật là AI' in off)
 check('every switchable prompt rule is tested', set(BLOCKS) == set(bot_rules.SWITCHABLE) - {'ai_first_message'})
 everything_off = dict(FULL, _kenh_luot='zalo_personal', rules_off=list(bot_rules.SWITCHABLE), ai_disclosure=False)
 check('all rules off: the AI truth rule is still last', chatbot_runtime.build_bot_prompt(everything_off).rstrip().endswith(
-    bot_disclosure.PROMPT_RULE.strip()[-60:]))
+    ai_disclosure.prompt_addendum(everything_off).strip()[-60:]))
 
 # 3. The first-message sentence is a rule kept in the older field; asking always gets the sentence.
-T0 = 1_800_000_000.0
+def say(bot, reply, customer_text, chat):
+    return ai_disclosure.apply(
+        reply, bot, customer_text, 'telegram', 'a', chat, state_dir=os.environ['NAOTA_STATE_DIR']
+    )
+
+
 off_first = {'name': 'Shop', 'rules_off': [], 'ai_disclosure': False}
 check('ai_first_message off reads from ai_disclosure', not bot_rules.is_on(off_first, 'ai_first_message'))
-plain = bot_disclosure.apply(off_first, 'Dạ có.', 'còn hàng không', 'telegram', 'a', 'r1', now=T0)
+plain = say(off_first, 'Dạ có.', 'còn hàng không', 'r1')
 check('first message off: no sentence on an ordinary reply', plain == 'Dạ có.')
-asked = bot_disclosure.apply(off_first, 'Dạ em đây.', 'bạn là bot à?', 'telegram', 'a', 'r1', now=T0)
+asked = say(off_first, 'Dạ em đây.', 'bạn là bot à?', 'r1')
 check('first message off: "bot à?" still gets the sentence', 'trợ lý AI' in asked)
 everything = dict(off_first, rules_off=list(bot_rules.SWITCHABLE))
-asked = bot_disclosure.apply(everything, 'Dạ.', 'người thật hay máy vậy', 'telegram', 'a', 'r2', now=T0)
+asked = say(everything, 'Dạ.', 'người thật hay máy vậy', 'r2')
 check('every rule off: "người thật hay máy" still gets the sentence', 'trợ lý AI' in asked)
 
 # 4. The owner's wording: validated, refused on save, default at run time.
-check('wording with AI passes', bot_disclosure.wording_problem('Dạ em là trợ lý AI của {shop} nha') == '')
-check('wording with "trả lời tự động" passes', bot_disclosure.wording_problem('Tin này do {shop} trả lời tự động') == '')
-check('English "automated" passes', bot_disclosure.wording_problem('This is an automated assistant of {shop}') == '')
-check('wording without AI is refused', bot_disclosure.wording_problem('Dạ em là nhân viên {shop}') == bot_disclosure.NO_AI)
-check('Vietnamese "ai" (who) is not AI', bot_disclosure.wording_problem('Ai cần gì cứ nhắn {shop}') == bot_disclosure.NO_AI)
-check('a shop name cannot carry the meaning', bot_disclosure.wording_problem('Em là nhân viên {shop}') != ''
-      and bot_disclosure.sentence({'name': 'Naota AI', 'ai_disclosure_text': 'Em là nhân viên {shop}'}).startswith('Dạ em là trợ lý AI'))
-check('a denial is refused', bot_disclosure.wording_problem('Em không phải AI, em là người thật') == bot_disclosure.DENIES_AI)
+check('wording with AI passes', ai_disclosure.check_wording('Dạ em là trợ lý AI của {shop} nha') == ai_disclosure.OK)
+check('wording with "trả lời tự động" passes', ai_disclosure.check_wording('Tin này do {shop} trả lời tự động') == ai_disclosure.OK)
+check('English "automated" passes', ai_disclosure.check_wording('This is an automated assistant of {shop}') == ai_disclosure.OK)
+check('wording without AI is refused', ai_disclosure.check_wording('Dạ em là nhân viên {shop}') == ai_disclosure.MISSING)
+check('Vietnamese "ai" (who) is not AI', ai_disclosure.check_wording('Ai cần gì cứ nhắn {shop}') == ai_disclosure.MISSING)
+check('a shop name cannot carry the meaning', ai_disclosure.check_wording('Em là nhân viên {shop}') != ai_disclosure.OK
+      and ai_disclosure.notice_text({'name': 'Naota AI', 'ai_disclosure_text': 'Em là nhân viên {shop}'}).startswith('Dạ em là trợ lý AI'))
+check('a denial is refused', ai_disclosure.check_wording('Em không phải AI, em là người thật') == ai_disclosure.DENIAL)
 check('"không phải ai cũng" is not a denial',
-      bot_disclosure.wording_problem('Không phải ai cũng biết, em là trợ lý AI của {shop}') == '')
-check('empty wording means the default', bot_disclosure.wording_problem('') == '')
+      ai_disclosure.check_wording('Không phải ai cũng biết, em là trợ lý AI của {shop}') == ai_disclosure.OK)
+check('empty wording means the default', ai_disclosure.check_wording('') == ai_disclosure.OK)
 bad = {'name': 'Tiệm', 'ai_disclosure_text': 'Dạ em là nhân viên của {shop}'}
-check('a bad stored wording falls back to the default', bot_disclosure.sentence(bad).startswith('Dạ em là trợ lý AI của Tiệm'))
-check('the refusal has a reason', bool(bot_disclosure.wording_reason(bot_disclosure.NO_AI)))
+check('a bad stored wording falls back to the default', ai_disclosure.notice_text(bad) == ai_disclosure.NOTICE['vi'].replace('{shop}', 'Tiệm'))
+check('the refusal has a reason', bool(ai_disclosure.wording_reason(ai_disclosure.MISSING, lambda vi, en: vi)))
 
 bot_id, problem = chatbot_store.create_bot({'name': 'Bot luật', 'agent_slug': 'ban-hang', 'brain': 'brain'})
 check('a bot is created', bool(bot_id) and not problem)

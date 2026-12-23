@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
-import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
+import ai_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
 import bot_rules
 import bot_need_human, bot_private_reply, bot_reaction, message_split  # noqa: E401
 
@@ -36,7 +36,7 @@ import chatbot_reply_policy_store, chatbot_store, chatbot_tu_dong, conversations
 # Shared helpers.
 import customer_avatar
 import customer_profile as customer_profile_writer  # module; this file has its own `customer_profile()` reader
-import delivery_ledger, limit_learner, localefmt, order_receipt, price_check  # noqa: E401
+import delivery_ledger, lang_registry, limit_learner, localefmt, order_receipt, price_check  # noqa: E401
 import send_receipt, signin_loss, staff_requests, vision_input  # noqa: E401
 
 # Shapes passed around this module (plain dicts, named for the reader).
@@ -780,10 +780,31 @@ def build_bot_prompt(bot: BotRecord) -> str:
         )
     # The very last block, so no Agent text or order can talk the bot into posing as a person (AI Law
     # 134/2025 art. 11.1). The sentence itself is added by code in `_make_answer_fn`, not left to the model.
-    disclosure_rule = bot_disclosure.prompt_block(b)
-    if disclosure_rule:
-        blocks.append(disclosure_rule)
+    honesty = ai_disclosure.prompt_addendum(b)
+    if honesty:
+        blocks.append(honesty)
     return '\n'.join(blocks)
+
+
+def _say_it_is_ai(bot, reply, customer_text, channel, account, chat_id, *, parts=False, sent=True):
+    """`reply` with the AI notice and the privacy link where due (ai_disclosure.py).
+
+    `parts`: the channel sends the marked parts as separate messages. `sent=False`: a draft or a
+    held reply, which does not count as having told the customer."""
+    import config
+
+    return ai_disclosure.apply(
+        reply,
+        bot,
+        customer_text,
+        channel,
+        account or '',
+        chat_id,
+        state_dir=config.STATE_DIR,
+        separator=message_split.MARK if parts else '',
+        delivered=sent,
+        pick_lang=lambda table, code: lang_registry.chon_ban_dich(code, table),
+    )
 
 
 # ---------------------------------------------------------------- photos, video, voice
@@ -3877,18 +3898,11 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 conversations.conversation_id_of(channel, account, chat_id),
             )
         # "I am the shop's AI assistant" on the first reply of a chat and whenever the customer asks
-        # (bot_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
+        # (ai_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
         if not failure and reply.strip():
             drafting = bool(price_held) or conversations.che_do(channel, account, chat_id) == 'draft'
-            shown = bot_disclosure.apply(
-                cfg,
-                reply,
-                text,
-                channel,
-                account,
-                chat_id,
-                split_mark=message_split.MARK if split_here else '',
-                remember=not drafting,
+            shown = _say_it_is_ai(
+                cfg, reply, text, channel, account, chat_id, parts=split_here, sent=not drafting
             )
             if shown != reply:
                 reply = shown
@@ -4286,14 +4300,9 @@ async def manual_answer(
     ]  # the owner is already here
     if reply and not is_silent_answer(reply):
         # The same AI disclosure as a live reply. A draft is not recorded as "told": the owner may drop it.
-        shown = bot_disclosure.apply(
-            cfg,
-            message_split.as_block(reply),
-            customer_said,
-            channel,
-            account,
-            meta.get('chat_id'),
-            remember=not draft,
+        block = message_split.as_block(reply)
+        shown = _say_it_is_ai(
+            cfg, block, customer_said, channel, account, meta.get('chat_id'), sent=not draft
         )
         return {'ok': True, 'silent': False, 'text': shown, 'meta': meta}
     return {'ok': True, 'silent': True, 'text': '', 'meta': meta}
@@ -4663,15 +4672,9 @@ async def _relay_staff_answer(req: dict) -> dict:
     )
     drafting = bool(price_held) or conversations.che_do(channel, account, chat) in ('human', 'draft')
     route = message_split.Route(channel, chat, bot_rules.is_on(cfg, 'split_messages'))
-    reply = bot_disclosure.apply(
-        cfg,
-        reply,
-        '',
-        channel,
-        account,
-        chat,
-        split_mark=message_split.MARK if route.splits else '',
-        remember=not drafting,
+    bare = reply
+    reply = _say_it_is_ai(
+        cfg, reply, '', channel, account, chat, parts=route.splits, sent=not drafting
     )
     joined = message_split.as_block(reply)
     chatbot_log.ghi(
@@ -4703,6 +4706,8 @@ async def _relay_staff_answer(req: dict) -> dict:
     staff_requests.set_relay(req.get('id') or 0, staff_requests.RELAY_SENDING)
     ok, error = await send_to_chat(channel, account, chat, meta['chat_type'], outgoing, mention=tag)
     if not ok:
+        if reply != bare:  # the notice never arrived, so this customer was not told
+            ai_disclosure.forget(chatbot_store.STATE_DIR, channel, account, chat)
         return fail(str(error or 'send failed')[:300])
     record_bot_message(cfg, meta, joined)
     return {**result, 'ok': True, 'sent': True}

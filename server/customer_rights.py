@@ -169,7 +169,7 @@ def _log(entry: dict) -> None:
 
 def _forget_side_stores(chat: dict) -> None:
     """Bot log, bot memory of the chat, the AI-disclosure record and waiting ads, for one deleted chat."""
-    import bot_disclosure
+    import ai_disclosure
     import chatbot_log
     import promo_gate
 
@@ -187,7 +187,7 @@ def _forget_side_stores(chat: dict) -> None:
                 undo(f'bot:{bot_id}:{chat_id}', 0)
         except Exception as exc:  # noqa: BLE001 - the stored chat is gone either way
             print(f'[customer rights] bot memory: {type(exc).__name__}', file=sys.stderr)
-    bot_disclosure.forget(channel, raw_account, chat_id)
+    ai_disclosure.forget(_state_dir(), channel, raw_account, chat_id)
     promo_gate.forget_chat(int(chat['id']))
 
 

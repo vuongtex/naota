@@ -20,7 +20,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE
 import config  # noqa: E402
 import conversations  # noqa: E402
 import customer_rights  # noqa: E402
-import bot_disclosure  # noqa: E402
+import ai_disclosure  # noqa: E402
 import promo_gate  # noqa: E402
 from routes import conversations as inbox_routes  # noqa: E402
 
@@ -85,7 +85,8 @@ group = say('g-1', 'customer', 'Lan hỏi trong nhóm', kind='group')['conversat
 say('g-1', 'customer', 'Minh nói trong nhóm', sender='u2', name='Minh', kind='group')
 other = say('c-minh', 'customer', 'Minh hỏi giá', sender='u2', name='Minh')['conversation_id']
 
-bot_disclosure.mark_told('telegram', 'acc1', 'c-lan')
+told_file = Path(STATE) / ai_disclosure.SEEN_FILE
+told_file.write_text(json.dumps({'telegram|acc1|c-lan': time.time(), 'telegram|acc1|c-minh': time.time()}), encoding='utf-8')
 promo_gate.enqueue(lan_chat, '[QC] Sale', time.time() + 3600)
 
 result = customer_rights.erase(lan_chat, lambda chat: [BRAIN])
@@ -104,7 +105,7 @@ check('the files sent to them are deleted', not sent_dir.exists())
 check('their avatar picture is deleted', not avatar.exists())
 check("another customer's avatar stays", other_avatar.exists())
 check('a path outside the media folders is never touched', outside.exists())
-check('the AI-disclosure record is forgotten', not bot_disclosure.told_recently('telegram', 'acc1', 'c-lan'))
+check('the AI-disclosure record is forgotten', list(json.loads(told_file.read_text(encoding='utf-8'))) == ['telegram|acc1|c-minh'])
 check('waiting ads for them are dropped', promo_gate.queued(lan_chat) == [])
 log_lines = (Path(STATE) / 'privacy_erasures.jsonl').read_text(encoding='utf-8').splitlines()
 check('the erasure is logged with counts only', len(log_lines) == 1 and 'Lan' not in log_lines[0] and '0912' not in log_lines[0])

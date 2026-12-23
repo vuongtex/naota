@@ -1723,7 +1723,7 @@
   "cb.s_ai_honest": "Tell customers this is an AI assistant",
   "cb.hint_ai_honest": "Vietnam's AI Law (Law 134/2025, Article 11) requires telling people they are talking to an AI. The box below is the sentence the bot uses to say so. You can rewrite it in your shop's voice, as long as it still clearly says this is an AI or automatic assistant. Leave it empty to use the sample. Turning the first-message sentence on or off is in \"Rules the bot follows\" below.",
   "cb.ai_text": "The sentence (leave empty to use the sample)",
-  "cb.ai_text_default": "Hi, I am the AI assistant of {shop}. If you would like to talk to the shop owner in person, just tell me.",
+  "cb.ai_text_default": "Hi, I'm the AI assistant of {shop}. If you'd like to talk to a person, just say so and I'll let the team know.",
   "cb.ai_shop_word": "the shop",
   "cb.privacy_link": "Link to your data protection policy",
   "cb.privacy_link_ph": "Example: https://yourshop.com/privacy",

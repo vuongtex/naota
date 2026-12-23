@@ -9,7 +9,7 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
 
-import bot_disclosure  # noqa: E402
+import ai_disclosure  # noqa: E402
 import price_check  # noqa: E402
 
 fails = []
@@ -39,9 +39,9 @@ check('a price from nowhere is still held', held('Áo này 777k ạ') == ['777k'
 check('... also when it stands in the sum', held('Áo 320k, giày 777k, mũ 90k, tổng 1187k ạ') != [])
 
 for text in ('bot?', 'Bot à', 'bot hả', 'robot?', 'chatbot à?', 'Bot hả shop?', 'có phải bot không', 'người hay máy?'):
-    check(f'asks whether this is a machine: {text}', bot_disclosure.asks_if_human(text))
+    check(f'asks whether this is a machine: {text}', ai_disclosure.asks_if_human(text))
 for text in ('bột?', 'bot ơi', 'bot này bán gì', 'ai vậy?', 'bốt nữ còn không', 'bot giá bao nhiêu?', 'máy hả'):
-    check(f'an ordinary message: {text}', not bot_disclosure.asks_if_human(text))
+    check(f'an ordinary message: {text}', not ai_disclosure.asks_if_human(text))
 
 print()
 if fails:

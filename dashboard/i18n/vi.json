@@ -1723,7 +1723,7 @@
   "cb.s_ai_honest": "Báo khách đây là trợ lý AI",
   "cb.hint_ai_honest": "Luật Trí tuệ nhân tạo (Luật 134/2025, Điều 11) bắt buộc cho người dùng biết họ đang nói chuyện với AI. Ô dưới đây là câu bot dùng để báo điều đó. Bạn viết lại theo giọng của shop được, miễn câu vẫn nói rõ đây là AI hay trợ lý tự động. Để trống thì bot dùng câu mẫu. Bật hay tắt câu báo ở tin đầu tiên nằm trong mục \"Luật bot luôn theo\" bên dưới.",
   "cb.ai_text": "Câu báo (để trống thì dùng câu mẫu)",
-  "cb.ai_text_default": "Dạ em là trợ lý AI của {shop}, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé.",
+  "cb.ai_text_default": "Dạ em là trợ lý AI (máy tự trả lời) của {shop} ạ. Cần gặp nhân viên thì mình cứ nhắn, em báo người của shop vào hỗ trợ ạ.",
   "cb.ai_shop_word": "shop",
   "cb.privacy_link": "Link chính sách bảo vệ thông tin",
   "cb.privacy_link_ph": "Ví dụ: https://shopcuaban.vn/chinh-sach-bao-mat",

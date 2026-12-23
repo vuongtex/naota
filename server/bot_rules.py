@@ -7,7 +7,7 @@ One rule is locked: `ai_truth`. When a customer asks whether they are talking to
 says it is an AI assistant, and the prompt forbids it to pose as a person. Vietnam's AI Law
 (Law 134/2025, art. 11.1) and Decree 142/2026 (art. 16.2) put that duty on the provider of the AI
 system, which is NAOTA itself, so no setting can remove it. The shop may only reword the sentence
-(bot_disclosure.wording_problem keeps the meaning).
+(ai_disclosure.check_wording keeps the meaning).
 
 `ai_first_message` (the sentence on the first reply of a chat) keeps its older storage field
 `ai_disclosure`, so bots that switched it off before keep it off.

@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
-import bot_disclosure
+import ai_disclosure
 import bot_rules
 import brain_ident
 import channel_accounts
@@ -1442,9 +1442,8 @@ def chatbots_rules():
 
 @chatbots_router.post('/chatbots/ai-wording-check')
 async def chatbots_ai_wording_check(text: str = Form('')):
-    """Live check of the owner's AI sentence: it must still say it is an AI (bot_disclosure)."""
-    reason = bot_disclosure.wording_reason(bot_disclosure.wording_problem(text))
-    return {'ok': True, 'valid': not reason, 'reason': reason}
+    """Live check of the owner's AI sentence: it must still say it is an AI (ai_disclosure)."""
+    return ai_disclosure.wording_check_response(text, localefmt.chu)
 
 
 @chatbots_router.get('/chatbots')
