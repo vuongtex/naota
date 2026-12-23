@@ -68,7 +68,7 @@ class MapData(StoreCase):
         self.assertEqual(node["label"], "Tưới nhỏ giọt")
         self.assertEqual(node["path"], "Vườn/04 - Kỹ thuật/Tưới nhỏ giọt.md")
         self.assertEqual(node["folder"], "04 - Kỹ thuật")
-        self.assertEqual(node["links"], 1)
+        self.assertEqual(node["links"], 2)  # linked both ways: both links count, as in 1.177.0
         self.assertTrue(re.fullmatch(r"#[0-9a-f]{6}", node["color"]))
         self.assertIsInstance(node["t"], int)
         self.assertTrue(before - 60 <= node["t"] <= before + 60)

@@ -250,12 +250,16 @@ class NoteGraph:
         for source, wanted in targets.items():
             for target in wanted:
                 pair = (source, target) if source < target else (target, source)
-                if target == source or target not in first or pair in seen:
+                if target == source or target not in first:
+                    continue
+                # Two notes pointing at each other: one line, yet both ends count both links,
+                # as in 1.177.0 (the size of a dot follows this figure).
+                degree[source] += 1
+                degree[target] += 1
+                if pair in seen:
                     continue
                 seen.add(pair)
                 edges.append({"source": source, "target": target})
-                degree[source] += 1
-                degree[target] += 1
         return first, edges, degree
 
     def graph(self, roots: list[Root], show_orphans: bool, scan: Scan | None = None) -> dict:
