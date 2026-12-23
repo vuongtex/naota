@@ -300,6 +300,24 @@ def key_list_edge_saves():
 
 
 @case
+def an_emptied_list_beside_a_live_old_key_is_a_hand_edit():
+    """Seen only in a settings file changed by hand: the card must not drop out of the chat order."""
+    field = FIELDS[GROQ]
+    m = {'accounts': {GROQ: []}, field: 'gsk-typed-by-hand'}
+    same([row['key'] for row in routing_book.ready_keys(m, GROQ, field)], ['gsk-typed-by-hand'], 'ready keys')
+    same((routing_book.key_in_turn(m, GROQ, field) or {}).get('key'), 'gsk-typed-by-hand', 'key in turn')
+    same(routing_book.keys(m, GROQ, field)[0]['id'], f'{GROQ}-1', 'the id every old key gets')
+    # The owner really emptying the list on the Models page is another matter: the old field
+    # is blanked with it, so nothing comes back.
+    routing_book.save_keys(m, GROQ, [], field)
+    same((m.get(field), routing_book.ready_keys(m, GROQ, field)), ('', []), 'emptied on the page')
+    # Another card's empty list is not touched while this card is read.
+    other = {'accounts': {GROQ: [], 'openrouter': []}, field: 'gsk-x'}
+    routing_book.keys(other, GROQ, field)
+    same(other['accounts'], {'openrouter': []}, 'only the card asked about')
+
+
+@case
 def effort_chip_and_model_chip_edit_the_top_card():
     write_model(BUSY['stored'])
     post({'reasoning': 'low'})

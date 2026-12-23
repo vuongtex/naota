@@ -36,9 +36,27 @@ def rests() -> RestBook:
     return found
 
 
+def _old_key_counts_again(m, provider: str, field: str) -> None:
+    """Drop an EMPTY saved key list of a card whose old single-key field still holds a key.
+
+    The app never leaves that pair behind: emptying the list through the ledger blanks the old
+    field too. It only comes from a settings file edited by hand, and the ledger then reads the
+    empty list as "the owner removed every key" and skips the card. With the empty list gone the
+    old key is the card's one key again, as releases up to 1.175.0 read it.
+    """
+    if not isinstance(m, dict):
+        return
+    lists, old_key = m.get('accounts'), m.get(field)
+    if (isinstance(lists, dict) and isinstance(lists.get(provider), list) and not lists[provider]
+            and isinstance(old_key, str) and old_key.strip()):
+        del lists[provider]
+
+
 def book(m, provider: str = '', field: str = '') -> Ledger:
     """A ledger over `m`. Name a card and its old key field when the card's keys matter."""
     fields = {provider: field} if provider and field else {}
+    if fields:
+        _old_key_counts_again(m, provider, field)
     return Ledger(m, rests(), fields)
 
 
