@@ -31,8 +31,8 @@ class Clock:
         return self.now
 
 
-def ledger(model=None, clock=None, rests=None, lang="vi"):
-    return Ledger({} if model is None else model, rests or RestBook(None, clock or Clock()), KEYS, lambda: lang)
+def ledger(model=None, clock=None, rests=None, **more):
+    return Ledger({} if model is None else model, rests or RestBook(None, clock or Clock()), KEYS, **more)
 
 
 def eq(got, want):
@@ -181,10 +181,17 @@ def T8_T10_edit_one_part():
 @case
 def T9_nearest_level():
     for choice, has, want in [("ultra", ["low", "high"], "high"), ("medium", ["low", "high"], "low"),
-                              ("high", ["high"], "high"), ("off", ["medium", "high"], "medium"),
+                              ("high", ["high"], "high"), ("off", ["medium", "high"], "off"),
                               ("low", ["medium", "off"], "off"), ("ultra", [], "off"), ("high", None, "off"),
                               ("odd", ["low", "high"], "high"), ("xhigh", ["max", 3, "low"], "low")]:
         eq(nearest_level(choice, has), want)
+
+
+@case
+def T9_off_stays_off_whatever_the_model_lists():
+    for has in (["low", "high"], ["low"], ["ultra"], ["off", "low"], [], None):
+        eq(nearest_level("off", has), "off")
+    eq(nearest_level("low", ["high"]), "high")  # only the exact choice "off" is special
 
 
 # Accounts
@@ -203,8 +210,48 @@ def T11_old_single_key_shows_as_first_account():
     eq((first.id, first.key, first.enabled), (again.id, "old", True))
     eq(model, {"groq_api_key": "old"})
     eq(first.title, "Khoá 1")
-    eq(ledger(model, lang="en").accounts("groq")[0].title, "Key 1")
     assert "old" not in repr(first)
+
+
+@case
+def T24_empty_list_beside_an_old_key_shows_that_key():
+    clock = Clock()
+    model = {"accounts": {"groq": []}, "groq_api_key": "old"}
+    never_listed, = ledger({"groq_api_key": "old"}).accounts("groq")
+    first, = ledger(model, clock).accounts("groq")
+    eq((first.id, first.key, first.enabled), (never_listed.id, "old", True))
+    eq(ledger(model).accounts("groq"), [first])
+    eq(model, {"accounts": {"groq": []}, "groq_api_key": "old"})  # reading writes nothing
+    book = ledger(model, clock)
+    eq(book.current_account("groq"), first)  # T13
+    eq(book.rest_key("old", seconds=60), [("groq", first.id)])  # T16
+    eq(book.accounts("groq")[0].rest_until, clock.now + 60)
+    eq(ledger({"accounts": {"groq": []}, "groq_api_key": "  "}).accounts("groq"), [])
+    eq(ledger({"accounts": {CLAUDE: []}, "groq_api_key": "old"}).accounts(CLAUDE), [])  # plans have no old key
+    eq(book.save_accounts("groq", []), [])  # T12 unchanged: a save through the unit removes for real
+    eq((model["groq_api_key"], model["account_keys"]), ("", {}))
+    eq(ledger(json.loads(json.dumps(model))).accounts("groq"), [])
+
+
+@case
+def T25_wording_comes_from_the_callers_picker():
+    model = {"groq_api_key": "old", "accounts": {CLAUDE: [{"id": "home"}]}}
+    seen = []
+
+    def third_language(vi, en):
+        seen.append((vi, en))
+        return "<" + en + ">"  # e.g. a word book that translates from the English
+
+    book = ledger(model, pick=third_language)
+    eq([book.accounts(p)[0].title for p in ("groq", CLAUDE)], ["<Key 1>", "<Account 1>"])
+    eq(seen, [("Khoá 1", "Key 1"), ("Tài khoản 1", "Account 1")])
+    eq(ledger(model, pick=lambda vi, en: en).accounts("groq")[0].title, "Key 1")
+    eq(ledger(model).accounts(CLAUDE)[0].title, "Tài khoản 1")  # no picker given: Vietnamese
+    try:
+        Ledger(model, RestBook(None, Clock()), KEYS, lang=lambda: "en")
+    except TypeError:
+        return
+    raise AssertionError("a language code must not be accepted")
 
 
 @case

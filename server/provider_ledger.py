@@ -27,10 +27,9 @@ _OLD_MODEL_FIELDS = {
     "anthropic-api": "claude_model",
     "openrouter": "openrouter_model",
 }
-_TITLES = {
-    "vi": {"key": "Khoá {n}", "login": "Tài khoản {n}"},
-    "en": {"key": "Key {n}", "login": "Account {n}"},
-}
+# Default names as (Vietnamese, English); the caller's `pick` chooses between them.
+_KEY_TITLE = ("Khoá {n}", "Key {n}")
+_LOGIN_TITLE = ("Tài khoản {n}", "Account {n}")
 
 
 def _text(value: Any) -> str:
@@ -66,7 +65,7 @@ def _seconds(value: Any) -> float | None:
 def nearest_level(choice: Any, supported: Iterable[str] | None) -> str:
     """The level a model really runs for the owner's choice; ties go to the lower."""
     ranks = [LEVELS.index(level) for level in (supported or ()) if _is_level(level)]
-    if not ranks:
+    if not ranks or choice == "off":  # "off" sends no thinking request, so any model runs it
         return "off"
     wanted = LEVELS.index(_level(choice))
     return LEVELS[min(ranks, key=lambda rank: (abs(rank - wanted), rank))]
@@ -216,16 +215,18 @@ class Ledger:
 
     key_fields: provider id to the name of its old single-key field. A provider
     missing from it runs on a plan, so its accounts are logins without keys.
+    pick: given the Vietnamese and the English wording, returns the one for the
+    reader. The language itself is never looked at here.
     Edits are not locked: the caller holds its own settings lock around
     read, edit and save.
     """
 
     def __init__(self, model: Any, rests: RestBook, key_fields: Mapping[str, str],
-                 lang: Callable[[], str] = lambda: "vi"):
+                 pick: Callable[[str, str], str] = lambda vi, en: vi):
         self.model: dict[str, Any] = model if isinstance(model, dict) else {}
         self.rests = rests
         self._key_fields = key_fields
-        self._lang = lang
+        self._pick = pick
 
     # Raw access that tolerates damage
 
@@ -388,19 +389,18 @@ class Ledger:
         stored_keys = self.model.get("account_keys")
         keys = dict(stored_keys) if isinstance(stored_keys, dict) else {}
         rows = self._account_rows(provider)
-        if rows is None:
+        if not rows:  # never saved, or an empty list beside a key in the old field
             old_key = self._old_key(provider)
             # A fixed id, so every read and every retry of the upgrade agree on it.
             rows = [{"id": f"{provider}-1"}] if old_key else []
             keys[f"{provider}-1"] = old_key
-        titles = _TITLES["en" if _text(self._lang()).lower().startswith("en") else "vi"]
-        title = titles["key" if provider in self._key_fields else "login"]
+        wording = _KEY_TITLE if provider in self._key_fields else _LOGIN_TITLE
         found = []
         for number, row in enumerate(rows, 1):
             label = row.get("label") if _text(row.get("label")) else ""
             key = keys.get(row["id"]) if provider in self._key_fields else ""
             found.append(Account(
-                id=row["id"], label=label, title=label or title.format(n=number),
+                id=row["id"], label=label, title=label or self._pick(*(w.format(n=number) for w in wording)),
                 enabled=row.get("enabled") is not False,
                 key=key if isinstance(key, str) else "",
                 rest_until=self.rests.until(provider, row["id"])))
@@ -453,6 +453,8 @@ class Ledger:
                 keys.pop(account_id, None)
             self.rests.clear(provider, account_id)
         self._table("accounts")[provider] = list(saved.values())
+        if keyed:
+            self.model[self._key_fields[provider]] = ""  # or an emptied list would show it again
         accounts = self.accounts(provider)
         if keyed:
             self.model[self._key_fields[provider]] = next(

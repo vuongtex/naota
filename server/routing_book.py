@@ -14,7 +14,11 @@ import secrets
 import threading
 
 import config as cfgmod
+import localefmt
 from provider_ledger import DEFAULT_LEVEL, LEVELS, Ledger, RestBook  # noqa: F401 (read as routing_book.<name>)
+
+# The name every release so far gave the one key a card had before it kept a list of keys.
+OLD_KEY_NAME = 'Key 1'
 
 # Step names the Models page and background chains already know, by ledger role.
 _STEP_OF_ROLE = {'background': 'background', 'primary': 'main', 'fallback': 'fallback'}
@@ -36,28 +40,10 @@ def rests() -> RestBook:
     return found
 
 
-def _old_key_counts_again(m, provider: str, field: str) -> None:
-    """Drop an EMPTY saved key list of a card whose old single-key field still holds a key.
-
-    The app never leaves that pair behind: emptying the list through the ledger blanks the old
-    field too. It only comes from a settings file edited by hand, and the ledger then reads the
-    empty list as "the owner removed every key" and skips the card. With the empty list gone the
-    old key is the card's one key again, as releases up to 1.175.0 read it.
-    """
-    if not isinstance(m, dict):
-        return
-    lists, old_key = m.get('accounts'), m.get(field)
-    if (isinstance(lists, dict) and isinstance(lists.get(provider), list) and not lists[provider]
-            and isinstance(old_key, str) and old_key.strip()):
-        del lists[provider]
-
-
 def book(m, provider: str = '', field: str = '') -> Ledger:
     """A ledger over `m`. Name a card and its old key field when the card's keys matter."""
     fields = {provider: field} if provider and field else {}
-    if fields:
-        _old_key_counts_again(m, provider, field)
-    return Ledger(m, rests(), fields)
+    return Ledger(m, rests(), fields, pick=localefmt.chu)
 
 
 def level(value) -> str:
@@ -117,9 +103,23 @@ def _row(account) -> dict:
             'key': account.key}
 
 
+def _listed(m, provider: str) -> set:
+    """Ids in the card's saved list; empty while the card only has its old single key."""
+    lists = m.get('accounts') if isinstance(m, dict) else None
+    rows = lists.get(provider) if isinstance(lists, dict) else None
+    return {row.get('id') for row in rows if isinstance(row, dict)} if isinstance(rows, list) else set()
+
+
 def keys(m, provider: str, field: str = '') -> list:
-    """A card's accounts, top first, as dicts with id, label, enabled and key."""
-    return [_row(account) for account in book(m, provider, field).accounts(provider)]
+    """A card's accounts, top first, as dicts with id, label, enabled and key.
+
+    The old single key, shown as the first account while no list was saved, is named "Key 1"."""
+    saved = _listed(m, provider)
+    rows = [_row(account) for account in book(m, provider, field).accounts(provider)]
+    for row in rows:
+        if field and not row['label'] and row['id'] not in saved:
+            row['label'] = OLD_KEY_NAME
+    return rows
 
 
 def save_keys(m, provider: str, rows, field: str = '') -> None:
@@ -128,13 +128,16 @@ def save_keys(m, provider: str, rows, field: str = '') -> None:
 
 def ready_keys(m, provider: str, field: str = '') -> list:
     """Accounts that can take a call now: on, holding a key if the card needs one, not resting."""
-    return [_row(account) for account in book(m, provider, field).accounts(provider)
-            if account.enabled and (account.key or not field) and not account.rest_until]
+    free = {account.id for account in book(m, provider, field).accounts(provider)
+            if account.enabled and (account.key or not field) and not account.rest_until}
+    return [row for row in keys(m, provider, field) if row['id'] in free]
 
 
 def key_in_turn(m, provider: str, field: str = ''):
     found = book(m, provider, field).current_account(provider)
-    return _row(found) if found else None
+    if not found:
+        return None
+    return next((row for row in keys(m, provider, field) if row['id'] == found.id), _row(found))
 
 
 def rest_holder(m, provider: str, key: str, field: str = '', *, seconds=None) -> None:
@@ -248,9 +251,18 @@ def moved(m) -> bool:
 
 def move_old(m, *, signed_in, defaults, key_fields, known_chats=()) -> bool:
     """Bring settings from before the usage order to today's book. True when `m` changed."""
-    ledger = Ledger(m, rests(), dict(key_fields or {}))
-    return ledger.upgrade_routing(signed_in=list(signed_in or []), defaults=defaults or {},
-                                  known_chats=list(known_chats or []))
+    fields = dict(key_fields or {})
+    unlisted = [provider for provider in fields if not _listed(m, provider)]
+    ledger = Ledger(m, rests(), fields, pick=localefmt.chu)
+    changed = ledger.upgrade_routing(signed_in=list(signed_in or []), defaults=defaults or {},
+                                     known_chats=list(known_chats or []))
+    lists = m.get('accounts') if changed and isinstance(m, dict) else None
+    for provider in unlisted if isinstance(lists, dict) else ():
+        rows = lists.get(provider)
+        # The old key just became the card's first account: it keeps the name it always showed.
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict) and not rows[0].get('label'):
+            rows[0]['label'] = OLD_KEY_NAME
+    return changed
 
 
 def raise_old_levels(m) -> bool:

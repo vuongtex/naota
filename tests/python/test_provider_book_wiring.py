@@ -163,11 +163,14 @@ def settings_from_before_the_order_move_to_the_same_choice():
                 MEANT[name](want)
             for part in want:
                 if part in ('keys', 'ready'):
-                    continue  # an old single key gets its account id and name from the new book
+                    continue  # an old single key gets its account id from the new book
                 same(got[part], want[part], f'{name}: {part}')
-            same({card: [row['key'] for row in rows] for card, rows in got['keys'].items()},
-                 {card: [row['key'] for row in rows] for card, rows in want['keys'].items()},
-                 f'{name}: keys')
+            # ... and keeps key, name ("Key 1") and switch as those releases stored them.
+            seen = lambda table: {card: [(row['label'], row['key'], row['enabled']) for row in rows]
+                                  for card, rows in table.items()}
+            same(seen(got['keys']), seen(want['keys']), f'{name}: keys')
+            same([row.get('label') for rows in (cfg['model'].get('accounts') or {}).values() for row in rows],
+                 ['Key 1'] * len(got['keys']), f'{name}: the name is stored')
             frozen = copy.deepcopy(cfg)
             assert provider_cards._routing_migrate(cfg) is False and cfg == frozen, name
     finally:
@@ -304,6 +307,9 @@ def an_emptied_list_beside_a_live_old_key_is_a_hand_edit():
     """Seen only in a settings file changed by hand: the card must not drop out of the chat order."""
     field = FIELDS[GROQ]
     m = {'accounts': {GROQ: []}, field: 'gsk-typed-by-hand'}
+    same(routing_book.keys(m, GROQ, field), routing_book.keys({field: 'gsk-typed-by-hand'}, GROQ, field),
+         'read like a card that never had a list')
+    same(routing_book.keys(m, GROQ, field)[0]['label'], 'Key 1', 'the name this key always showed')
     same([row['key'] for row in routing_book.ready_keys(m, GROQ, field)], ['gsk-typed-by-hand'], 'ready keys')
     same((routing_book.key_in_turn(m, GROQ, field) or {}).get('key'), 'gsk-typed-by-hand', 'key in turn')
     same(routing_book.keys(m, GROQ, field)[0]['id'], f'{GROQ}-1', 'the id every old key gets')
@@ -311,10 +317,30 @@ def an_emptied_list_beside_a_live_old_key_is_a_hand_edit():
     # is blanked with it, so nothing comes back.
     routing_book.save_keys(m, GROQ, [], field)
     same((m.get(field), routing_book.ready_keys(m, GROQ, field)), ('', []), 'emptied on the page')
-    # Another card's empty list is not touched while this card is read.
+    # Reading writes nothing into the settings.
     other = {'accounts': {GROQ: [], 'openrouter': []}, field: 'gsk-x'}
-    routing_book.keys(other, GROQ, field)
-    same(other['accounts'], {'openrouter': []}, 'only the card asked about')
+    routing_book.keys(other, GROQ, field), routing_book.ready_keys(other, GROQ, field)
+    routing_book.key_in_turn(other, GROQ, field)
+    same(other, {'accounts': {GROQ: [], 'openrouter': []}, field: 'gsk-x'}, 'reading left the file alone')
+
+
+@case
+def default_account_names_follow_the_readers_language():
+    """The book gets the app's own word picker, so it never looks at a language code."""
+    import localefmt
+    field = FIELDS[GROQ]
+    m = {'accounts': {GROQ: [{'id': 'a1', 'label': '', 'enabled': True},
+                              {'id': 'a2', 'label': 'Shop', 'enabled': True}]},
+         'account_keys': {'a1': 'gsk-1', 'a2': 'gsk-2'}}
+    titles = lambda: [row.title for row in routing_book.book(m, GROQ, field).accounts(GROQ)]
+    for code, want in (('vi', 'Khoá 1'), ('en', 'Key 1'), ('ja', 'Key 1')):
+        mark = localefmt._UI_YEU_CAU.set(code)
+        try:
+            same(titles(), [want, 'Shop'], code)
+        finally:
+            localefmt._UI_YEU_CAU.reset(mark)
+    same([row['label'] for row in routing_book.keys(m, GROQ, field)], ['', 'Shop'],
+         'a name the owner cleared stays empty for the page')
 
 
 @case
