@@ -385,6 +385,7 @@ const adaptUi = window.NaotaAdaptiveUI({
 	draft: nhapGiong,
 	preserve: (txt) => {
 		chatInput.value = [chatInput.value, txt].filter(Boolean).join('\n');
+		redrawSuggest();
 	},
 	accept: (txt) => !talkMode || listenGate.accept(txt),
 	state: (isHolding) => {
@@ -2620,7 +2621,7 @@ function onServerMessage(pkt) {
 		try {
 			if (window.NaotaLenh) window.NaotaLenh.hetLuot(chatId);
 		} catch (err) {}
-		// Suggest the probable next message in the empty input (chat-suggest.js).
+		// Suggest the probable next message in the empty input (suggest.js).
 		// Skipped during a voice call since nobody types then.
 		try {
 			if (
@@ -2632,7 +2633,7 @@ function onServerMessage(pkt) {
 			) {
 				const wantedSid = chatId;
 				suggestCtl
-					.request(
+					.suggest(
 						chatLog
 							.slice(-6)
 							.map((msg) => ({ role: msg.role === 'user' ? 'user' : 'assistant', text: msg.text })),
@@ -2815,6 +2816,7 @@ function putBackInBox(texts) {
 	chatInput.value = all.join('\n');
 	chatInput.style.height = 'auto';
 	chatInput.style.height = Math.min(chatInput.scrollHeight, 200) + 'px';
+	redrawSuggest();
 }
 // Messages held while offline return to the box: at the end of the wait, and when the chat they
 // were typed in is left (they must not go to another chat, and must not vanish either).
@@ -5513,6 +5515,7 @@ function putInComposer(txt) {
 	chatInput.value = txt;
 	chatInput.style.height = 'auto';
 	chatInput.style.height = Math.min(chatInput.scrollHeight, 200) + 'px';
+	redrawSuggest();
 	try {
 		chatInput.focus();
 		chatInput.setSelectionRange(txt.length, txt.length);
@@ -7307,9 +7310,6 @@ chatInput.addEventListener('input', () => {
 	// scrolls beyond that. CSS keeps only a 45vh safety net and no longer limits it.
 	chatInput.style.height = Math.min(chatInput.scrollHeight, capChatInput()) + 'px';
 	notifyTyping();
-	try {
-		if (suggestCtl) suggestCtl.onInput();
-	} catch (err) {}
 });
 // Notify the server that the owner began typing, no more than once per 20 s per
 // conversation, so it can reopen that conversation's engine process before the
@@ -7338,24 +7338,34 @@ const imeState = window.NaotaActs.trackComposition(chatInput);
 // After Naota replies, a predicted next message appears grey in the empty box;
 // Tab (or the ">" next to it) accepts it. It persists while the owner types
 // matching text, Right Arrow takes one word, and a draft that diverges is
-// completed after a brief pause. Shared with Team chat (chat-suggest.js).
+// completed after a brief pause. Shared with Team chat (suggest.js). It must be attached AFTER the
+// input listener above: it draws once the box has been sized to its text.
 const suggestCtl = window.NaotaSuggest
 	? window.NaotaSuggest.attach({
-			input: () => chatInput,
+			field: () => chatInput,
 			composing: () => imeState(),
 			maxHeight: () => capChatInput(),
-			// Dictation and voice calls type into the box themselves, so no suggestions over
-			// them.
-			quiet: () => handsFreeActive() || !!document.querySelector('#hudVoice.dictating'),
+			// No draft is completed while dictation or a voice call types into the box, or while the
+			// owner is not typing in it.
+			quiet: () =>
+				handsFreeActive() ||
+				!!document.querySelector('#hudVoice.dictating') ||
+				document.activeElement !== chatInput,
 		})
 	: null;
 function hideSuggest() {
 	try {
-		if (suggestCtl) suggestCtl.clear();
+		if (suggestCtl) suggestCtl.discard();
+	} catch (err) {}
+}
+// For code that puts words in the box without an input event, once the box has its height.
+function redrawSuggest() {
+	try {
+		if (suggestCtl) suggestCtl.redraw();
 	} catch (err) {}
 }
 chatInput.addEventListener('keydown', (ev) => {
-	if (suggestCtl && suggestCtl.onKeydown(ev)) return;
+	if (suggestCtl && suggestCtl.handleKey(ev)) return;
 	if (window.NaotaActs.enterSends(ev, imeState())) {
 		ev.preventDefault();
 		sendMessage();

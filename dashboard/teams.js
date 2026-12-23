@@ -6057,7 +6057,7 @@
 		renderHint();
 		renderTyping();
 		if (state.plusOpen) positionPlusMenu(boxEl);
-		if (suggestTeams) suggestTeams.refresh();
+		if (suggestTeams) suggestTeams.redraw();
 		if (state.focusComposer && !isOff) {
 			state.focusComposer = false;
 			var field = boxEl.querySelector('.doi-o');
@@ -6582,6 +6582,8 @@
 		if (!inputEl) return;
 		inputEl.style.height = 'auto';
 		inputEl.style.height = Math.min(inputEl.scrollHeight || 0, INPUT_MAX_HEIGHT) + 'px';
+		// Every place that puts words in the box sizes it here, so the grey suggestion follows from here too.
+		if (suggestTeams) suggestTeams.redraw();
 	}
 
 	function scanNow() {
@@ -11997,14 +11999,14 @@
 	}
 
 	// Likely next message shown grey in the empty box after an assistant answers; Tab or ">" accepts it, Right
-	// Arrow takes one word, and it adapts while the owner types. Shared chat-suggest.js controller.
+	// Arrow takes one word, and it adapts while the owner types. Shared suggest.js controller.
 	var suggestTeams = null,
 		suggestDelay = null,
 		suggestionsFor = 0;
 	function nextSuggestion() {
 		if (!suggestTeams && typeof window !== 'undefined' && window.NaotaSuggest) {
 			suggestTeams = window.NaotaSuggest.attach({
-				input: function () {
+				field: function () {
 					return state && state.el ? state.el.querySelector('.doi-o') : null;
 				},
 				composing: function () {
@@ -12014,7 +12016,9 @@
 					return INPUT_MAX_HEIGHT;
 				},
 				quiet: function () {
-					return !!(state && state.dictState && state.dictState !== 'idle');
+					if (state && state.dictState && state.dictState !== 'idle') return true;
+					var active = document.activeElement;
+					return !(active && active.classList && active.classList.contains('doi-o'));
 				},
 			});
 		}
@@ -12023,7 +12027,7 @@
 	function clearNextSuggestion() {
 		clearTimeout(suggestDelay);
 		suggestionsFor = 0;
-		if (suggestTeams) suggestTeams.clear();
+		if (suggestTeams) suggestTeams.discard();
 	}
 	// Asked shortly after the last assistant message so a team answering in turns gets one suggestion at the
 	// end.
@@ -12057,7 +12061,7 @@
 							(nameText ? nameText + ': ' : '') + String(msg.content == null ? '' : msg.content),
 					};
 				});
-			suggestion.request(context).then(function () {
+			suggestion.suggest(context).then(function () {
 				if (!state || state.activeId !== teamObj) clearNextSuggestion();
 			});
 		}, 2500);
@@ -12139,7 +12143,7 @@
 			ev.target.classList &&
 			ev.target.classList.contains('doi-o') &&
 			suggestTeams &&
-			suggestTeams.onKeydown(ev)
+			suggestTeams.handleKey(ev)
 		)
 			return;
 		// Enter in the link box adds the link; in the file search it does nothing so it never triggers Create.
@@ -12284,7 +12288,7 @@
 			autoGrow(ev.target);
 			suggestFn();
 			renderHint();
-			if (suggestTeams) suggestTeams.onInput();
+			if (suggestTeams) suggestTeams.fieldChanged();
 		}
 	}
 

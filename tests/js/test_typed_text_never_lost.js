@@ -79,6 +79,7 @@ function page() {
     'syncBusyUi',
     'forgetSessionIfChanged',
     'hideSuggest',
+    'redrawSuggest',
     'persistUnacked',
     'markSessionRunning',
   ])

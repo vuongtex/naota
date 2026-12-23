@@ -1,0 +1,43 @@
+/* Next-message suggestions. Every class starts with nsg-. Colours come from the theme. */
+.nsg-layer {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--text3);
+  background: none;
+  pointer-events: none; /* a click on faint text lands on the field */
+}
+.nsg-typed { visibility: hidden; }
+.nsg-tail { white-space: nowrap; } /* the arrow never wraps alone */
+.nsg-take {
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0 0 0 .3em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text2);
+  font: inherit;
+  line-height: 1;
+  contain: layout; /* no baseline inside: the box stands on its bottom edge */
+  vertical-align: calc(7px - .62em); /* the drawing ends .12em under the baseline */
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.nsg-take svg { position: absolute; top: calc(50% - 7px); left: calc(50% - 7px); width: 14px; height: 14px; max-width: none; }
+.nsg-take:hover, .nsg-take:active { color: var(--accent); }
+/* Hit area wider than the drawing: 24px for a mouse, 44px for a finger. */
+.nsg-take::after { content: ""; position: absolute; inset: min(0px, calc((1em - 24px) / 2)); }
+@media (pointer: coarse) {
+  .nsg-take::after { inset: min(0px, calc((1em - 44px) / 2)); }
+}
+.nsg-measure .nsg-take::after { display: none; } /* never part of the text height */
+/* The suggestion sits in the placeholder for screen readers; the layer draws it. */
+.nsg-on::placeholder { color: transparent !important; }
+.nsg-on::placeholder { white-space: nowrap; overflow: hidden; } /* one line: a page measuring the field must not count it */

@@ -1829,34 +1829,6 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 .man-giong .co-cacmuc.dinh-thanh { padding: 2px 2px 6px; }
 .mohinh-thanh:empty { display: none; }
 .hopc-cacthe2 { display: flex; flex: 0 1 auto; gap: var(--gap-sm); align-items: center; min-width: 0; }
-/* The suggestion is drawn on a mirror layer over the box (2026-11-13) with the same font, padding
-   and width (chat-suggest.js copies them): the typed part is invisible and only takes up its room,
-   then the rest appears in grey exactly where the typed text ends. An empty box is drawn the same
-   way and hides its own placeholder (.sug-ghosted), so a long suggestion wraps and the box grows to
-   show all of it. The main chat and Teams share it. The suggestion adds nothing to the button row
-   under the box: the "Tab" chip that used to be there was removed on 2026-11-13 (owner: "no need to
-   show the word tab, and remember to keep the other buttons"); the Tab key and the ">" below do the
-   job. */
-.goiy-mo2 { position: absolute; margin: 0; border: 0; box-sizing: border-box; overflow: hidden; pointer-events: none;
-  white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; background: none; }
-.goiy-mo2[hidden] { display: none; }
-.goiy-mo2-typed { visibility: hidden; }
-.goiy-mo2-rest { color: var(--text3); }
-textarea.sug-ghosted::placeholder { color: transparent; }
-/* The ">" after the suggestion: no border or background, a little darker and heavier than the grey
-   text so it reads as tappable (owner, 2026-11-13: "just a small > arrow", "right after the text",
-   "make it a bit bolder"). It is tied to the last word (nowrap) so it never wraps alone, no taller
-   than a line of text so lines keep their height, and its ::after is the tap area around it: a
-   little for a mouse, more for a finger. It first showed only on touch screens; the owner asked for
-   it on computers too the same day ("there is no > arrow"). */
-.goiy-mo2-tail { white-space: nowrap; }
-.goiy-di { display: inline-flex; align-items: center; justify-content: center; position: relative; pointer-events: auto;
-  width: 1em; height: 1em; margin: 0 0 0 .3em; padding: 0; border: 0; background: none; color: var(--text2);
-  font: inherit; line-height: 1; vertical-align: -0.12em; cursor: pointer;
-  -webkit-tap-highlight-color: transparent; }
-.goiy-di::after { content: ""; position: absolute; inset: -4px -6px; }
-.goiy-di:hover, .goiy-di:active { color: var(--accent); }
-@media (pointer: coarse) { .goiy-di::after { inset: -8px -10px; } }
 .hopc-cong2, .hopc-limit {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: 32px; height: 32px; padding: 0; color: var(--text2); background: transparent;
