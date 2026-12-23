@@ -16,13 +16,9 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from resume_book import HORIZON_SECONDS, MARGIN_SECONDS, MAX_ATTEMPTS, ResumeBook  # noqa: F401
+from resume_book import BUSY, HORIZON_SECONDS, MARGIN_SECONDS, MAX_ATTEMPTS, ResumeBook  # noqa: F401
 
 log = logging.getLogger(__name__)
-
-
-class ChatBusy(RuntimeError):
-    """Another turn holds the chat, so the question was not asked again."""
 
 
 _runtime = [lambda: None]   # returns the chat runtime, or None before main.py wired it
@@ -65,11 +61,20 @@ def _publish(message: dict) -> None:
     _deliver(message)
 
 
-async def _ask_again(session_id: str, start_turn, attempt: int) -> None:
-    """Start the turn again and stay until it is over, so the book knows a retry is in progress."""
+def _chat_busy(session_id: str) -> bool:
+    """Whether another turn runs in that chat right now (often background work reporting back)."""
     runtime = _runtime[0]()
-    if runtime is not None and runtime.get_job(session_id):
-        raise ChatBusy(session_id)
+    return runtime is not None and bool(runtime.get_job(session_id))
+
+
+async def _ask_again(session_id: str, start_turn, attempt: int):
+    """Start the turn again and stay until it is over, so the book knows a retry is in progress.
+
+    A chat that is busy is not asked on top of its running turn: the book hears BUSY, keeps the
+    question and the booking, and looks again shortly; that try is not counted."""
+    if _chat_busy(session_id):
+        return BUSY
+    runtime = _runtime[0]()
     await start_turn(attempt)
     job = runtime.get_job(session_id) if runtime is not None else None
     task = getattr(job, 'task', None)
@@ -77,4 +82,4 @@ async def _ask_again(session_id: str, start_turn, attempt: int) -> None:
         await asyncio.wait([task])
 
 
-BOOK = ResumeBook(run=_ask_again, publish=_publish)
+BOOK = ResumeBook(run=_ask_again, publish=_publish, busy=_chat_busy)

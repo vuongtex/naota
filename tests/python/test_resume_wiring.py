@@ -371,19 +371,26 @@ async def stored_switch_and_stop():
         check('rewinding a chat cancels its booking',
               isinstance(reply, dict) and reply.get('ok') is True and waiting_ids() == [other], str(reply))
 
-        # A turn already runs in the chat when the time comes: the question is not asked on top of it.
-        started = []
-
-        async def start(attempt):
-            started.append(attempt)
-
+        # A turn already runs in the chat when the question would be asked again: it is not asked
+        # on top of it. The question keeps waiting, the booking stays, the try is not counted.
         blocker = asyncio.ensure_future(asyncio.Event().wait())
         shop.runtime.register_job(other, blocker, 'chat:busy')
+        tries = [item['attempt'] for item in BOOK.waiting() if item['session_id'] == other]
         BOOK.resume_now(other)
-        await until(lambda: any(e.get('state') == 'gone' and e.get('session_id') == other for e in seen))
-        check('a busy chat is not asked a second question; the card is told the booking is gone',
-              started == [] and [e['state'] for e in seen if e.get('session_id') == other][-2:] == ['running', 'gone'],
-              str([e.get('state') for e in seen if e.get('session_id') == other]))
+        mine = lambda: [e for e in seen if e.get('session_id') == other]
+        await until(lambda: [e['state'] for e in mine()][-2:] == ['running', 'scheduled'])
+        check('a busy chat is not asked a second question; the card goes back to waiting, not to "gone"',
+              [e['state'] for e in mine()][-2:] == ['running', 'scheduled'] and mine()[-1].get('auto') is True
+              and not any(e['state'] == 'gone' for e in mine()), str([e.get('state') for e in mine()]))
+        check('the question is still kept and that try was not counted',
+              waiting_ids() == [other]
+              and [item['attempt'] for item in BOOK.waiting() if item['session_id'] == other] == tries,
+              str(BOOK.waiting()))
+        dropped = BOOK.cancel(other, stopped=True)
+        await until(lambda: mine()[-1].get('state') == 'cancelled')
+        check('Stop still drops a question that waits behind a busy chat',
+              dropped is True and waiting_ids() == [] and mine()[-1].get('state') == 'cancelled',
+              str(mine()[-1:]))
         blocker.cancel()
         shop.runtime.remove_client('watcher')
     finally:
@@ -422,6 +429,29 @@ async def glue_waits_for_the_turn():
         check('and no longer once it has ended', book.running() == [])
         await until(lambda: len(seen) >= 2)
         check('pages got the frames in order', [e.get('state') for e in seen] == ['scheduled', 'running'], str(seen))
+
+        # The time comes while another turn holds the chat (often background work reporting back).
+        other_turn, asked = asyncio.ensure_future(asyncio.Event().wait()), []
+        runtime.register_job('b', other_turn, 'chat:b')
+        waits = resume_book.ResumeBook(resume_glue._ask_again, resume_glue._publish, lambda: clock[0],
+                                       poll=0.002, busy=resume_glue._chat_busy)
+
+        async def ask_b(attempt):
+            asked.append(attempt)
+
+        waits.hold('b', ask_b, reset_epoch=clock[0], attempt=1)
+        clock[0] += resume_book.MARGIN_SECONDS + 1
+        await asyncio.sleep(0.05)
+        for_b = [e.get('state') for e in seen if e.get('session_id') == 'b']
+        check('due while the chat is busy: nothing is asked, the booking stays, the card hears no "gone"',
+              asked == [] and [item['session_id'] for item in waits.waiting()] == ['b']
+              and for_b == ['scheduled'], str(for_b))
+        other_turn.cancel()
+        await until(lambda: asked)
+        check('once the chat is free the question is asked, and the busy wait was not counted',
+              asked == [2], str(asked))
+        check('the server book is built with the same busy check',
+              resume_glue.BOOK._busy is resume_glue._chat_busy)
     finally:
         resume_glue.wire(previous)
 

@@ -165,6 +165,24 @@ const tests = {
     assert.equal(w.text('rsm-status'), K('rsm.running'));
     w.api.opened('a', { busy: false }); assert.equal(w.text('rsm-status'), K('rsm.done', { time: '21:10' }));
   },
+  'T14 dot: lit while booked, dim otherwise, busy mark while running, flips with the box, never spoken'() {
+    const w = world();
+    const dot = () => ['rsm-on', 'rsm-busy'].filter((n) => w.find('rsm-card').flags.has(n)).join() || 'dim';
+    w.resume('scheduled'); assert.equal(dot(), 'rsm-on'); w.tick(false); assert.equal(dot() + w.text('rsm-status'), 'dim' + K('rsm.why.off'));
+    w.tick(true); assert.equal(dot() + w.text('rsm-status'), 'rsm-on' + K('rsm.scheduled', { time: '23:40' })); // words carry no mark
+    w.resume('running'); assert.equal(dot(), 'rsm-busy'); w.api.turnEnded('a'); assert.equal(dot(), 'dim');
+    for (const s of ['partial', 'no_reset', 'too_far', 'max_attempts', 'cancelled', 'gone']) { w.resume('scheduled'); w.resume(/^[cg]/.test(s) ? s : 'off', { auto: false, reason: s }); assert.equal(dot(), 'dim', s); }
+    assert.equal(window.NaotaResumeCard.view({ phase: 'limit', at: T0 / 1000 }, T0, K).mark, 'dim');
+    const css = fs.readFileSync(path.join(DASHBOARD, 'resume-card.css'), 'utf8'); // empty content is silent; fixed size; halo; still
+    assert(/\.rsm-status::before \{\s*content: "";\s*display: inline-block;\s*width: 8px;/.test(css) && /\n\.rsm-on [^\n]*box-shadow/.test(css) && !/\n\.rsm-on [^\n]*animation|transition/.test(css));
+  },
+  'T15 every sentence on the card fits in 100 characters, both languages, blanks filled with their longest value'() {
+    for (const [l, d] of Object.entries(dicts)) for (const [key, s] of Object.entries(d)) assert(s.replace(/\{\w+\}/g, '23 hours 59 minutes').length <= 100, `${l} ${key}`);
+  },
+  'N4 chat busy at due time: the card says it is waiting, not that the booking is lost'() {
+    const w = world(); w.resume('scheduled'); w.resume('running'); w.resume('scheduled', { wait_seconds: 0 });
+    assert(w.text('rsm-left') === K('rsm.left.due') && w.text('rsm-status') !== K('rsm.gone') && w.canAsk() && w.box() === true && !w.timers.size);
+  },
   'T10 reload, reconnect, lost bookings'() {
     const w = world();
     w.clearChat();

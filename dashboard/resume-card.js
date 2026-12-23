@@ -53,6 +53,8 @@
   function view(rec, now, t) {
     const opens = clock(rec.at * 1000, now, t);
     const out = { status: '', detail: '', left: '', box: null, button: '', engine: '' };
+    // The dot before the main line: lit only while a retry is really booked.
+    out.mark = rec.phase === 'running' ? 'busy' : rec.phase === 'wait' && rec.auto ? 'on' : 'dim';
     if (rec.phase === 'limit') {
       if (!rec.at || !opens) return null;
       out.status = t('rsm.opens', { time: opens });
@@ -121,7 +123,8 @@
         button.disabled = v.button !== 'ready';
         put(button, t('rsm.now'));
         put(engine, v.engine);
-        card.classList.toggle('rsm-busy', v.button === 'busy');
+        card.classList.toggle('rsm-busy', v.mark === 'busy');
+        card.classList.toggle('rsm-on', v.mark === 'on');
       },
     };
   }

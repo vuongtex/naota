@@ -29,15 +29,16 @@
 .rsm-now:hover:not(:disabled) { background: var(--surface-3); }
 .rsm-now:disabled { opacity: .6; cursor: default; }
 .rsm-now:focus-visible, .rsm-box:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.rsm-busy .rsm-status::before {
+.rsm-status::before {
   content: "";
   display: inline-block;
   width: 8px;
   height: 8px;
   margin-right: 8px;
   border-radius: 50%;
-  background: var(--accent-solid);
-  animation: rsm-pulse 1.2s ease-in-out infinite;
+  background: var(--text3);
 }
+.rsm-on .rsm-status::before { background: var(--accent-solid); box-shadow: 0 0 0 3px var(--accent-wash); }
+.rsm-busy .rsm-status::before { background: var(--accent-solid); animation: rsm-pulse 1.2s ease-in-out infinite; }
 @keyframes rsm-pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .rsm-busy .rsm-status::before { animation: none; } }

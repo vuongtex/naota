@@ -21,6 +21,9 @@ MAX_ATTEMPTS = 3                # promised to customers: automatic retries for o
 KEEP_SECONDS = 8 * 24 * 3600    # longest plan window (a week) plus a day to come back
 POLL_SECONDS = 15               # loop timers may freeze while a machine sleeps, so re-read the clock
 
+# What run() returns when the chat had another turn going, so nothing was asked.
+BUSY = object()
+
 log = logging.getLogger(__name__)
 
 
@@ -37,6 +40,7 @@ class _Held:
     reason: str = ""    # why it will not run by itself; empty means booked
     due: float = 0.0
     ticket: object = None  # identifies the current booking; older timers no longer match
+    dropped: dict | None = None  # cancelled while being asked; matters only if run() says BUSY
 
 
 def _epoch(value: Any) -> float:
@@ -50,7 +54,10 @@ def _epoch(value: Any) -> float:
 class ResumeBook:
     """Safe to call from the event loop and from worker threads.
 
-    run(session_id, payload, attempt): coroutine function that really asks again.
+    run(session_id, payload, attempt): coroutine function that really asks again. It returns
+        BUSY when another turn held the chat and it did not ask; the question then keeps waiting.
+    busy(session_id): True while another turn runs in that chat. Asked when the time comes,
+        with the book locked, so it must return at once.
     publish(message): hands one browser message over. It is called while the book is locked,
         to keep messages in order, so it must return at once and accept any thread.
     now(): wall clock in epoch seconds.
@@ -58,8 +65,9 @@ class ResumeBook:
 
     def __init__(self, run: Callable[[str, Any, int], Awaitable[Any]],
                  publish: Callable[[dict], Any] = lambda message: None,
-                 now: Callable[[], float] = time.time, poll: float = POLL_SECONDS):
-        self._run, self._publish, self._now, self._poll = run, publish, now, poll
+                 now: Callable[[], float] = time.time, poll: float = POLL_SECONDS,
+                 busy: Callable[[str], Any] = lambda session_id: False):
+        self._run, self._publish, self._now, self._poll, self._busy = run, publish, now, poll, busy
         self._lock = threading.RLock()
         self._held: dict[str, _Held] = {}
         self._running: dict[str, _Held] = {}
@@ -120,10 +128,15 @@ class ResumeBook:
     def cancel(self, session_id: Any, *, stopped: bool = False) -> bool:
         """Forget the waiting question. False when there was none, or it is already being asked."""
         with self._lock:
-            held = self._held.pop(session_id, None) if isinstance(session_id, str) else None
-            if held is None:
+            if not isinstance(session_id, str):
                 return False
-            self._send(session_id, "cancelled", **({"reason": "stopped"} if stopped else {}))
+            more = {"reason": "stopped"} if stopped else {}
+            held = self._held.pop(session_id, None)
+            if held is None:
+                if session_id in self._running:
+                    self._running[session_id].dropped = more
+                return False
+            self._send(session_id, "cancelled", **more)
             return True
 
     def waiting(self) -> list[dict]:
@@ -171,11 +184,20 @@ class ResumeBook:
             if self._held.get(held.session_id) is not held or held.ticket is not ticket:
                 return
             left = held.due - self._now()
+            if left <= 0 and self._chat_busy(held.session_id):
+                left = self._poll  # stays booked and uncounted; look again at the next check
             if left > 0:
                 wait = min(left, self._poll)
                 asyncio.get_running_loop().call_later(wait, self._tick, held, ticket)
             else:
                 self._start(held)
+
+    def _chat_busy(self, session_id: str) -> bool:
+        try:
+            return bool(self._busy(session_id))
+        except Exception as error:
+            log.error("busy check failed for chat %s: %s", session_id, type(error).__name__)
+            return False
 
     def _start(self, held: _Held) -> bool:
         if not self._post(self._spawn, held):
@@ -191,9 +213,9 @@ class ResumeBook:
         task.add_done_callback(self._tasks.discard)
 
     async def _ask(self, held: _Held) -> None:
-        sid, failed = held.session_id, False
+        sid, failed, busy = held.session_id, False, False
         try:
-            await self._run(sid, held.payload, held.attempt + 1)
+            busy = await self._run(sid, held.payload, held.attempt + 1) is BUSY
         except Exception as error:  # type only: the text may quote the chat
             failed = True
             log.error("retry failed for chat %s: %s", sid, type(error).__name__)
@@ -201,8 +223,22 @@ class ResumeBook:
             with self._lock:
                 if self._running.get(sid) is held:
                     del self._running[sid]
-                    if failed and sid not in self._held:
+                    if sid in self._held:
+                        pass  # a newer question took the place meanwhile
+                    elif failed:
                         self._send(sid, "gone")  # or the card would say "running" forever
+                    elif busy and held.dropped is not None:
+                        self._send(sid, "cancelled", **held.dropped)
+                    elif busy:
+                        self._wait_again(held)
+
+    def _wait_again(self, held: _Held) -> None:
+        # Not asked, so not counted: back in the book exactly as it was.
+        self._held[held.session_id] = held
+        if not held.reason:
+            held.ticket = object()
+            asyncio.get_running_loop().call_later(self._poll, self._tick, held, held.ticket)
+        self._announce(held)
 
     # Lookup and messages
 

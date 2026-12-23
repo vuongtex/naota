@@ -14,11 +14,12 @@ T0 = 1_800_000_000.0
 
 class World:
     def __init__(self, run=None):
-        self.time, self.runs, self.sent = T0, [], []
+        self.time, self.runs, self.sent, self.busy = T0, [], [], False
 
         async def default(sid, payload, attempt):
             self.runs.append((sid, payload, attempt))
-        self.book = rb.ResumeBook(run or default, self.sent.append, lambda: self.time, poll=0.002)
+        self.book = rb.ResumeBook(run or default, self.sent.append, lambda: self.time, poll=0.002,
+                                  busy=lambda sid: self.busy)
 
     async def to(self, seconds):
         self.time = T0 + seconds
@@ -176,6 +177,34 @@ async def m14_cancel_racing_the_timer_from_a_thread():
     assert outcomes == {True, False}, outcomes
 
 
+async def n4_busy_chat_at_due_time_keeps_the_booking_uncounted():
+    w = World()
+    w.busy = True
+    for sid in "ab":
+        w.book.hold(sid, "q", reset_epoch=T0, attempt=1)
+    await w.to(M)  # the boundary: due, but another turn holds the chat
+    assert not w.runs and w.states() == ["scheduled"] * 2 and w.book.waiting()[0]["attempt"] == 1
+    assert w.book.cancel("b", stopped=True) and w.sent[-1]["reason"] == "stopped"  # M9 while waiting
+    w.busy = False
+    await w.to(M + 1)
+    assert w.runs == [("a", "q", 2)]
+
+
+async def n4_run_answers_busy_then_waits_again_or_stays_cancelled():
+    calls = []
+
+    async def run(sid, payload, attempt):
+        calls.append(attempt)
+        if len(calls) == 2:
+            assert not w.book.cancel(sid)  # a new message lands while the asker finds the chat busy
+        return rb.BUSY
+    w = World(run)
+    w.book.hold("a", "q", reset_epoch=T0)
+    await w.to(M)
+    assert calls == [1, 1] and not w.book.waiting() and (w.sent[2]["wait_seconds"], w.sent[2]["attempt"]) == (0, 0)
+    assert w.states() == ["scheduled", "running", "scheduled", "running", "cancelled"]
+
+
 async def t10_running_is_listed_until_done():
     gate = asyncio.Event()
 
@@ -217,7 +246,7 @@ async def l4_wall_clock_jump_after_sleep_runs_once():
 
 if __name__ == "__main__":
     logging.getLogger("resume_book").propagate = False
-    cases = [fn for name, fn in list(globals().items()) if re.match(r"[mtl]\d", name)]
+    cases = [fn for name, fn in list(globals().items()) if re.match(r"[mtln]\d", name)]
     bad = 0
     for fn in cases:
         try:
