@@ -824,7 +824,7 @@ check(
 )
 
 # ==== Part C: the Connections page (status, refresh, import when added) ====
-import cred_exchange, main, mcp_catalog  # noqa: E402
+import connect_exchange, main, mcp_catalog  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 main.cfgmod.gate_active = lambda: False
@@ -912,7 +912,7 @@ with (
     ),
     patched(mcp_hub, validate_connection=always_valid, invalidate_cache=lambda: None),
     patched(main, _write_codex_profile=lambda: None),
-    patched(cred_exchange, run=lambda con, fields: (fields, '')),
+    patched(connect_exchange, exchange_fields=lambda con, fields: (fields, '')),
 ):
     new_api = {'connector_id': 'http-api', 'fields': {'base_url': BASE, 'api_key': KEY}}
     reply = post_json('/connect/add', new_api)

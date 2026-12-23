@@ -79,7 +79,7 @@ for key, env_name, label in (
 check('ô unsafe là TUỲ CHỌN (để trống vẫn đấu được)', bool(field('unsafe_mode').get('optional')))
 check('email là BẮT BUỘC', not field('google_email').get('optional'))
 # Có ô App Password và Naota tự đổi nó ra token, nên master_token KHÔNG còn bắt buộc. Luật "phải có
-# ÍT NHẤT MỘT trong hai" do cred_exchange kiểm ở server (xem test_cred_exchange), vì schema field chỉ
+# ÍT NHẤT MỘT trong hai" do credential_exchange kiểm ở server (xem test_credential_exchange), vì schema field chỉ
 # nói được bắt buộc hay tuỳ chọn cho TỪNG ô, không nói được "một trong hai".
 check(
     'app_password và master_token đều TUỲ CHỌN (có một trong hai là được)',

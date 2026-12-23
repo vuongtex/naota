@@ -26,9 +26,9 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 import config as cfgmod
+import connect_exchange  # signs in for the owner, e.g. App Password to a Google token
 import connect_health
 import core_off
-import cred_exchange  # signs in for the owner, e.g. App Password to a Google token
 import localefmt
 import mcp_catalog
 import mcp_client
@@ -271,8 +271,8 @@ async def connect_add(request: Request):
                                            _trimmed(data, 'reuse_from'))
     # A connector with auth.exchange trades what was typed for something else (Google Keep turns
     # an app password into a master token). That is network work, so it runs in a thread.
-    fields, refused = await asyncio.to_thread(cred_exchange.run, mcp_catalog.get(connector_id),
-                                              fields)
+    fields, refused = await asyncio.to_thread(connect_exchange.exchange_fields,
+                                              mcp_catalog.get(connector_id), fields)
     if refused:
         return {'ok': False, 'error': refused}
     label = _trimmed(data, 'label')

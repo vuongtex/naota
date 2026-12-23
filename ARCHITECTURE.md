@@ -285,7 +285,8 @@ that first. Below, one line per module, grouped by topic.
 
 **Tools and MCP**
 - `mcp_hub.py` together with `mcp_client.py`, `mcp_store.py`, `mcp_catalog.py` and `catalog_i18n.py`,
-  `oauth_mcp.py`, `cred_exchange.py`, `connect_health.py`: see the hub section above.
+  `oauth_mcp.py`, `credential_exchange.py` (wired in `connect_exchange.py`), `connect_health.py`: see
+  the hub section above.
 - `plugins_host.py`, `optional_tools.py`: plugins, plus optional heavy tools (such as a browser
   for UI tests).
 - `botcake_mcp.py`, `substack_mcp.py`, `youtube_read.py`, `zalo_cli.py`: bridges that ship with

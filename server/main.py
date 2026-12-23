@@ -79,7 +79,6 @@ import routing_book, plan_accounts   # noqa: F401,E401,E402  (read as main.<name
 
 # ---- Connections, plugins and security ----
 import mcp_store, mcp_client   # noqa: E401,E402
-import mcp_catalog  # noqa: F401,E402  (test_cred_exchange patches main.mcp_catalog)
 import mcp_hub   # noqa: E402
 # Connection health and its plain-language errors, purge (the one owner of cleanup when a connection goes), pack
 # assistants getting a model, every brain's Naota/index.md kept current, plugins (tools and hooks for every engine

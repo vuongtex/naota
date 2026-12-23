@@ -687,6 +687,8 @@ button.xep-mi:hover, button.xep-mi:focus-visible { background: var(--bg3); }
 .mdon-chan .mdon-ghi { max-height: 84px; margin-right: auto; padding-right: 8px; overflow-y: auto; }
 /* A long error must not widen the footer and push the buttons out. */
 .mdon-chan > div { display: flex; align-items: center; }
+/* The connect form explains a refused key in several steps with web addresses: show all of it. */
+#connectModal #cErr { max-height: 40vh; overflow-wrap: anywhere; }
 .mdon-ghi { font-size: var(--fs-sm); color: var(--text3); }
 .mdon-nut {
   min-height: var(--ctl-h); margin-left: 8px; padding: 8px 18px; font-size: var(--fs-body); font-weight: 500;

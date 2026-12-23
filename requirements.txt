@@ -96,7 +96,7 @@ segno>=1.6,<2
 # là mấy connector đó chết lặng.
 uv>=0.5
 
-# Đổi App Password của Google thành master token ngay trên giao diện (server/cred_exchange.py),
+# Đổi App Password của Google thành master token ngay trên giao diện (server/credential_exchange.py),
 # nhờ vậy connector google-keep không bắt người dùng mở terminal. Kéo theo pycryptodomex,
 # requests, urllib3; đã thử `pip install --dry-run`, không đụng bản ghim fastapi, starlette.
 gpsoauth>=1.0
