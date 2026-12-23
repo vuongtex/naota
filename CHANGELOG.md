@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.179.0] - 2026-12-24
+### Sửa lỗi
+- **Bộ não trên 2.000 ghi chú giờ hiện đúng số thật.** Trước đây đồ thị chỉ đọc 2.000 ghi chú đầu theo thứ tự thư mục, phần còn lại mất luôn cùng liên kết, ô chọn bộ não ghi "2000+". Giờ NAOTA đọc hết (tới 50.000 ghi chú) và ô chọn bộ não ghi đúng số.
+- **Đồ thị vẽ những ghi chú nhiều liên kết nhất**, dù nằm ở thư mục nào, để máy yếu vẫn mượt. Dòng số trên đồ thị ghi rõ đã vẽ bao nhiêu trên tổng số, ví dụ "2000/5400 node".
+- Ghi chú mới viết vẫn hiện ngay và cộng vào tổng. Ghi chú cũ chưa được vẽ mà bạn sửa thì không chen vào giữa chừng, để số không bị đếm hai lần.
+
 ## [1.177.0] - 2026-12-23
 ### Thêm mới
 - **Hoàn tác cả khi dùng Claude Code, Codex, Grok hay Antigravity**, trong chat có ghim thư mục. Câu trả lời có thể chờ thêm tối đa 5 giây. Thư mục quá nặng thì NAOTA báo là không hoàn tác được.

@@ -2123,6 +2123,7 @@
   "app.cl_notes": "{n} ghi chú",
   "app.cl_share": "{p}% bộ não",
   "app.graph_stats": "{n} node · {l} liên kết",
+  "app.graph_stats_partial": "{n}/{total} node · {l}/{links} liên kết (chỉ vẽ các note nhiều liên kết nhất)",
   "app.vault_ok_missing": "Bộ não chạy được, nhưng thiếu: {miss}.",
   "app.vault_bad": "Bộ não này còn thiếu chỗ Naota cần dùng: {miss}.",
   "app.creating": "Đang tạo mới...",

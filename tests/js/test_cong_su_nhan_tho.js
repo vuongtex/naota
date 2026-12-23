@@ -169,23 +169,31 @@ check(
 
 // ===== Phần 3: số note và liên kết trên thanh trên (app.graph_stats) =====
 // Cùng một gốc: số liệu đồ thị về trước bộ chữ thì t() trả mã khoá. Phát hiện khi tái hiện lỗi trên.
-const statsWrites = APP_JS.match(/graphStats\.textContent = window\.t\('app\.graph_stats'/g) || [];
+const statsWrites = APP_JS.match(/graphStats\.textContent = graphStatsText\(lastGraphStats\)/g) || [];
 check(
-  'app.graph_stats chỉ được ghi ở hai chỗ: drawGraphStats và bộ nghe i18n',
+  'dòng số đồ thị chỉ được ghi ở hai chỗ: drawGraphStats và bộ nghe i18n',
   statsWrites.length === 2,
 );
 check(
-  'drawGraphStats giữ lại cặp số vừa vẽ',
-  /function drawGraphStats\(num, linkCount\) \{\s*lastGraphStats = \{ n: num, l: linkCount \};/.test(
+  'graphStatsText đọc chữ qua t() lúc vẽ, cả dòng đủ lẫn dòng vẽ một phần',
+  /function graphStatsText\(stats\) \{[^]*window\.t\('app\.graph_stats', stats\)[^]*window\.t\('app\.graph_stats_partial'/.test(
     APP_JS,
   ),
 );
-const viaGraphLoad = /drawGraphStats\(statNums\.total_notes, statNums\.total_links\)/.test(APP_JS);
-const viaNewNote = /drawGraphStats\(str\.nodes, str\.links\)/.test(APP_JS);
+check(
+  'drawGraphStats giữ lại cặp số vừa vẽ, kèm số thật của bộ não',
+  /function drawGraphStats\(num, linkCount, totals\) \{\s*lastGraphStats = \{ n: num, l: linkCount, all: totals \|\| null \};/.test(
+    APP_JS,
+  ),
+);
+const viaGraphLoad = /drawGraphStats\(statNums\.total_notes, statNums\.total_links, graphTotals\)/.test(
+  APP_JS,
+);
+const viaNewNote = /drawGraphStats\(str\.nodes, str\.links, graphTotals\)/.test(APP_JS);
 check('tải đồ thị và note mới sinh đều vẽ số qua drawGraphStats', viaGraphLoad && viaNewNote);
 check(
   'bộ chữ về thì vẽ lại cặp số đã giữ',
-  /addEventListener\('naota:i18n', \(\) => \{\s*if \(lastGraphStats\) graphStats\.textContent = window\.t\('app\.graph_stats', lastGraphStats\);/.test(
+  /addEventListener\('naota:i18n', \(\) => \{\s*if \(lastGraphStats\) graphStats\.textContent = graphStatsText\(lastGraphStats\);/.test(
     APP_JS,
   ),
 );
