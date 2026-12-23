@@ -1915,10 +1915,14 @@ ${sectionIcons}
     .fm-fix-list{max-height:190px;margin:9px 0 2px;overflow:auto;border:1px solid var(--hairline);border-radius:8px}
     .fm-fix-row{display:flex;align-items:center;gap:8px;padding:5px 10px;${listLine};color:var(--text3);font-size:12.5px}
     .fm-fix-row:last-child{border-bottom:none}
-    .fm-fix-row span{flex:1;min-width:0;color:var(--text2);${ell}}
-    .fm-fix-row em{flex:none;font-size:11.5px;font-style:normal;opacity:.8}
+    /* The note name never drops below 40% of the row; the folder part is cut first. The reason wraps. */
+    .fm-fix-name{display:flex;flex:1;min-width:40%;color:var(--text2)}
+    .fm-fix-name span{${ell}}
+    .fm-fix-name .dir{flex:0 1 auto;min-width:0;color:var(--text3)}
+    .fm-fix-name .base{flex:none;max-width:100%}
+    .fm-fix-row em{flex:0 1 auto;min-width:0;font-size:12px;font-style:normal;line-height:1.45;overflow-wrap:anywhere}
     .fm-fix-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-    @media(max-width:700px){.fm-fix-row em{display:none}}`;
+    @media(max-width:700px){.fm-fix-list{max-height:300px}.fm-fix-row{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:2px}.fm-fix-row em{grid-column:2}}`;
 		const form = `
     .si-grid{display:flex;flex-direction:column;gap:14px;max-width:640px}
     .dong-truong label{display:block;margin-bottom:5px;color:var(--text3);font-size:14px}
@@ -2170,7 +2174,9 @@ ${sectionIcons}
 			list.slice(0, 12).forEach((item) => {
 				const line = document.createElement('div');
 				line.className = 'fm-fix-row';
-				line.innerHTML = `${_fileIcon('.md')} <span>${esc(trongBrain(item.path, homeRel))}</span><em>${esc(item.mo_ta || '')}</em>`;
+				const shown = trongBrain(item.path, homeRel);
+				const cut = shown.lastIndexOf('/') + 1;
+				line.innerHTML = `${_fileIcon('.md')} <div class="fm-fix-name" title="${esc(shown)}"><span class="dir">${esc(shown.slice(0, cut))}</span><span class="base">${esc(shown.slice(cut))}</span></div><em>${esc(item.mo_ta || '')}</em>`;
 				listNode.appendChild(line);
 			});
 			if (count > 12) {

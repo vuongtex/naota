@@ -240,7 +240,7 @@ check('the route hands the repair a sentence picker, never a language code',
       len(picked_by) == 1 and callable(picked_by[0]) and picked_by[0]('a', 'b') in ('a', 'b'), picked_by)
 use_brain(older)
 
-# ---- 5. the page code that reads these answers (unchanged by this unit) ----
+# ---- 5. the page code that reads these answers ----
 console_js = (_paths.DASHBOARD / 'console.js').read_text(encoding='utf-8')
 
 
@@ -254,6 +254,8 @@ check('an error answer keeps the page silent', console_has('if (!resp.ok) return
 check('repair-all and later buttons are there', console_has('id="fmFixGo"', 'id="fmFixNo"'))
 check('the page reads items, mo_ta, da_sua, loi and error', console_has(').items || []', 'item.mo_ta', 'data.da_sua || []', 'data.loi || []', 'data.error'))
 check('after a repair the file list reloads', console_has('if (fixedCount) load(cur);'))
+check('the note name keeps its room and shows in full on hover', console_has('.fm-fix-name{display:flex;flex:1;min-width:40%', 'class="fm-fix-name" title="${esc(shown)}"'))
+check('the reason wraps, and a phone shows it under the name', console_has('overflow-wrap:anywhere', '.fm-fix-row em{grid-column:2}') and '.fm-fix-row em{display:none}' not in console_js)
 vi_words = json.loads((_paths.DASHBOARD / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check('files that could not be written are counted, not swallowed', console_has('cs.fm_fix_done_c') and 'không ghi được' in vi_words.get('cs.fm_fix_done_c', ''))
 
