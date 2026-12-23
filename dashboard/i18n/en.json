@@ -423,6 +423,7 @@
   "sug.off": "Turned off",
   "sug.use": "Accept it: Tab grabs the whole line, → grabs a word at a time",
   "cp.undo": "Undo Naota's changes",
+  "cp.undo_empty": "Nothing to go back to yet. With Claude Code, ChatGPT, Grok or Antigravity there is one only when the chat has a pinned working folder.",
   "cp.pin_search_ph": "Search for a folder in the brain...",
   "cp.pin_browse": "Pick a different folder...",
   "cp.pin_unpin": "Unpin it",

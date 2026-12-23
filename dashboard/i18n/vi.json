@@ -423,6 +423,7 @@
   "sug.off": "Đang tắt",
   "sug.use": "Nhận gợi ý: bấm Tab lấy cả câu, bấm → lấy dần từng chữ",
   "cp.undo": "Hoàn tác thay đổi của Naota",
+  "cp.undo_empty": "Chưa có mốc nào. Với Claude Code, ChatGPT, Grok, Antigravity, mốc chỉ có khi cuộc chat ghim thư mục làm việc.",
   "cp.pin_search_ph": "Tìm thư mục trong bộ não...",
   "cp.pin_browse": "Chọn thư mục khác...",
   "cp.pin_unpin": "Gỡ ghim",
