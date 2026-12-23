@@ -123,7 +123,7 @@ rules are the same on both paths:
   `full` follows perm). `mcp_catalog.allowed()` in the hub applies whichever is stricter, no
   matter what the prompt asks.
 - **Transports.** `mcp_client.py` holds a pool of long-lived sessions over HTTP/SSE, over stdio
-  (local servers like `naota-zalo`) and over "internal" Python bridges (`botcake_mcp.py`,
+  (local servers like `naota-zalo`) and over "internal" Python bridges (`botcake_bridge.py`,
   `substack_mcp.py`). `oauth_mcp.py` implements MCP OAuth 2.1, so no engine ever needs a login
   in a terminal.
 - **Shaping results.** Before a model reads a connection result, `tool_result_shaper.py` shapes
@@ -289,8 +289,8 @@ that first. Below, one line per module, grouped by topic.
   the hub section above.
 - `plugins_host.py`, `optional_tools.py`: plugins, plus optional heavy tools (such as a browser
   for UI tests).
-- `botcake_mcp.py`, `substack_mcp.py`, `youtube_read.py`, `zalo_cli.py`: bridges that ship with
-  Naota.
+- `botcake_tools.py` (behind `botcake_bridge.py`), `substack_mcp.py`, `youtube_read.py`,
+  `zalo_cli.py`: bridges that ship with Naota.
 - `run_command.py`: `naota_run_command`, a single fenced shell command for engines that have no
   shell.
 - `tool_label.py`: short, human-readable names for tool calls in the progress panel.

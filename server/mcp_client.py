@@ -42,7 +42,7 @@ _DOWN_TTL = 60
 
 # Transport "internal": connection name -> module imported by McpInternalSession. Doubles as the
 # allowlist in front of importlib.import_module.
-_INTERNAL = {'botcake': 'botcake_mcp', 'substack': 'substack_mcp', 'http_api': 'http_api_mcp'}
+_INTERNAL = {'botcake': 'botcake_bridge', 'substack': 'substack_mcp', 'http_api': 'http_api_mcp'}
 
 # How many connections a chat turn's discovery opens at the same time, so that thirty `npx`
 # processes do not all start together.
@@ -796,7 +796,7 @@ class McpStdioSession:
 
 
 class McpInternalSession:
-    """A connector implemented by a module of this repo (botcake_mcp and friends)."""
+    """A connector implemented by a module of this repo (botcake_bridge and friends)."""
 
     def __init__(self, connection_name, spec):
         self.module = importlib.import_module(_INTERNAL[connection_name])

@@ -2,7 +2,7 @@
 Substack bridge for NAOTA (catalog transport "internal").
 
 The community substack-mcp server only offers a create-draft tool and cannot publish, so NAOTA
-talks to the Substack web API itself, the same way botcake_mcp does. Three tools: list drafts,
+talks to the Substack web API itself, the same way botcake_tools does. Three tools: list drafts,
 create a draft, publish. Plain Python, no Node or npx needed.
 
 Credentials come from mcp_store.resolved as spec["secrets"]:

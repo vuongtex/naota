@@ -157,13 +157,12 @@ for cid, name in (
     expect(hinted(mc.get(cid), destructiveHint=True, readOnlyHint=False), name, 'write', '(with hints)')
 expect(hinted(mc.get('google-workspace'), readOnlyHint=False), 'get_gmail_attachment_content', 'read')
 
-import botcake_mcp  # noqa: E402
+import botcake_tools  # noqa: E402
 
-botcake = {tool['name']: mc.classify(mc.get('botcake'), tool['name']) for tool in botcake_mcp.TOOLS}
-verbs = {name: verb for name, (verb, _path, _body) in botcake_mcp._ENDPOINTS.items()}
+botcake = {name: mc.classify(mc.get('botcake'), name) for name in botcake_tools.TOOL_NAMES}
 check(
-    'botcake: every GET is a read, and nothing else is',
-    all((level == 'read') == (verbs[name] == 'GET') for name, level in botcake.items()),
+    'botcake: every tool that only reads is a read, and nothing else is',
+    botcake and all((level == 'read') == botcake_tools.is_read_only(n) for n, level in botcake.items()),
     botcake,
 )
 check('botcake: sending to a customer is danger', botcake['botcake_send_flow'] == 'danger')
