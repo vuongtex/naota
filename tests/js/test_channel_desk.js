@@ -100,7 +100,7 @@ function setup(over = {}) {
   vm.runInNewContext(SOURCE, box);
   app.desk = box.NaotaChannelDesk;
   app.accounts = app.accounts || [acc('z1', 'zalo', 'Zalo Thư', app.bots[0])];
-  app.shown = structuredClone(app.accounts);
+  app.shown = app.late ? null : structuredClone(app.accounts); // late: the first load has not come back yet
 
   function serve(method, url, form) {
     const u = new URL(url, 'http://x');
@@ -176,6 +176,7 @@ function setup(over = {}) {
   app.undo = async () => { app.last().undo(); await settle(); };
   app.release = async () => { app.hold.splice(0).forEach((go) => go()); await settle(); };
   app.said = () => app.last().text;
+  app.list = (rows) => { app.shown = rows; app.tab.refresh(); }; // the app got a new account list
   app.gets = () => app.calls.filter((c) => c.url.startsWith('/conversations?')).length;
   app.last = () => app.toasts[app.toasts.length - 1];
   app.sent = (part) => app.calls.filter((c) => c.method === 'POST' && c.url.includes(part)).map((c) => c.form);
@@ -190,6 +191,11 @@ async function open(key, over) {
 const check = (...pairs) => pairs.forEach(([got, want]) => (want instanceof RegExp ? assert.match(got, want) : assert.equal(got, want)));
 const manyChats = (n, account = 'z1') => Array.from({ length: n }, (_, i) => ({ id: i + 1, account, title: 'Khách ' + (i + 1), chat_type: 'user', ai_allowed: true }));
 const threePages = () => [acc('p1', 'page', 'Page A', { id: 'b1', name: 'Lan', enabled: true }), acc('p2', 'page', 'Page B', null, { no_bot: true }), acc('p3', 'page', 'Page C', null)];
+/** Icon names among a control's children, '.' for anything else: 'check .' means the picture comes before the words. */
+const shape = (n) => n.kids.map((k) => {
+  const pic = k.all().find((x) => x.attrs['data-icon']);
+  return pic ? (check([k.attrs.class, 'chd-icon'], [k.attrs['aria-hidden'], 'true']), pic.attrs['data-icon']) : '.';
+}).join(' ');
 
 /* ---------- Cases ---------- */
 const cases = [];
@@ -373,7 +379,7 @@ it('4g: a failed load is explained and can be retried', async () => {
 it('5a: bulk ticks only places with none yet, sends to the chosen ones, reports count and stopped bots', async () => {
   const s = await open('bulk:page', { accounts: threePages() });
   assert.deepEqual(['p1', 'p2', 'p3'].map((id) => s.key('pick:' + id).checked), [false, false, true]);
-  check([s.text('chd-dialog'), /sẽ chuyển sang bot này.*Page ALan đang trực/], [s.key('bulk-save').disabled, true]);
+  check([s.text('chd-dialog'), /sẽ chuyển sang bot này.*Page ALan đang trực/]);
   await s.run(['bulk-bot', 'bot:b2'], ['pick:p1', true], ['pick:p2', true], ['bulk-save']);
   assert(s.accounts.every((a) => a.bot_id === 'b2' && !a.no_bot));
   check([s.said(), /Minh trực ở 3 nơi\. Lan không còn/], [s.key('bulk-save'), undefined], [s.doc.activeElement, s.key('bulk:page')]);
@@ -447,6 +453,61 @@ it('10a: names never become markup; dictionaries match the code; no long dashes;
   const bare = {};
   vm.runInNewContext(SOURCE, bare);
   check([bare.NaotaChannelDesk.countAttention(threePages()), 1]);
+});
+it('K1: with accounts loaded the first row is open at once, marked, with its A.I. choice and chats; the list side stays in front', async () => {
+  const s = setup({ accounts: threePages(), chats: manyChats(2, 'p1') });
+  await settle();
+  check([s.key('account:p1').attrs['aria-current'], 'true'], [s.key('account:p2').attrs['aria-current'], undefined], [s.key('bot').value, 'bot:b1'], [s.rows(), 2], [s.gets(), 1], [s.host.kids[0].kids[0].dataset.side, 'list'], [s.doc.activeElement, s.doc.body]); // all a 360px phone shows is this side
+});
+it('K1: nothing is picked before the first load or from an empty list; a vanished nick hands over to the first row; no unsaved choice is lost', async () => {
+  const s = setup({ accounts: threePages(), late: true });
+  await settle();
+  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Đang tải/]);
+  s.list([]);
+  check([s.key('bot'), undefined], [s.gets(), 0], [s.text('chd-list'), /Chưa có nick hay Page nào/], [s.text('chd-place'), /Chọn một nick hay Page/]);
+  s.list(structuredClone(s.accounts));
+  check([s.key('account:p1').attrs['aria-current'], 'true'], [s.gets(), 1]);
+  await s.run(['account:p2'], ['bot', 'bot:b2'], ['account:p3']);
+  s.list(s.shown.slice(0, 2));
+  check([s.key('account:p1').attrs['aria-current'], 'true'], [s.key('bot').value, 'bot:b1'], [s.key('account:p2').textContent, /Chưa lưu/]);
+  await s.press('account:p2');
+  check([s.key('bot').value, 'bot:b2'], [!!s.key('save'), true]);
+});
+it('K2: the chat button shows the words "Vào chat" beside its picture, keeps its spoken label, and a narrow row wraps instead of hiding them', async () => {
+  const s = setup({ chats: [{ id: 8, account: 'z1', title: 'Nhóm sỉ', chat_type: 'group' }] });
+  await settle();
+  check([s.key('chat:8').textContent, 'Vào chat'], [s.key('chat:8').attrs['aria-label'], 'Vào chat với Nhóm sỉ'], [shape(s.key('chat:8')), 'chat .']);
+  s.speak(WORDS.en);
+  check([s.key('chat:8').textContent, 'Open chat']);
+  const css = read('channel-desk.css');
+  check([css, /\.chd-chat \{[^}]*flex-wrap: wrap/], [/\.chd-(chat|btn)\b[^{]*\{[^}]*(display: none|font-size: 0|overflow: hidden)/.test(css.replace(/\.chd-btn\.chd-back|\.chd-back/g, '')), false]);
+});
+it('K3: the bulk dialog opens with the first bot chosen, with one bot or several; pressing save is enough', async () => {
+  for (const bots of [[{ id: 'b7', name: 'Một', enabled: true }], [{ id: 'b1', name: 'Lan', enabled: true }, { id: 'b2', name: 'Minh', enabled: true }]]) {
+    const s = await open('bulk:page', { accounts: threePages(), bots });
+    check([s.key('bulk-bot').value, 'bot:' + bots[0].id], [s.key('bulk-bot').kids.length, bots.length], [s.key('bulk-save').disabled, undefined]);
+    await s.press('bulk-save');
+    check([s.accounts[2].bot_id, bots[0].id], [s.said(), new RegExp(bots[0].name + ' trực ở 1 nơi')]);
+  }
+});
+it('K4 to K10: each picture has its agreed name and side, stays silent, takes the size of the line and the colour of its words', async () => {
+  const s = setup({ accounts: threePages().map((a, i) => (i ? a : { ...a, loi: 'hết phiên' })), chats: manyChats(47, 'p1') });
+  await settle();
+  const lines = () => s.doc.body.all().filter((n) => / chd-line$/.test(n.attrs.class)).map(shape).join(', ');
+  check([lines(), 'brain .'], [shape(s.key('bulk:page')), 'sparkles .'], [shape(s.key('details')), 'info . .']); // K4, K5, K8
+  check([s.key('details').kids[2].attrs['aria-label'], 'Có lỗi']); // K8: the red mark is still there
+  check([shape(s.key('prev')), 'chevron-left .'], [shape(s.key('next')), '. chevron-right']); // K9
+  await s.run(['bot', 'bot:b2'], ['details']);
+  check([shape(s.key('save')), 'check .'], [shape(s.key('bot-settings')), 'settings .'], [s.key('bot-settings').textContent, /Cài đặt bot Lan/]); // K7, K10
+  await s.press('bulk:page');
+  check([shape(s.key('bulk-save')), 'check .']); // K7
+  await s.press('bulk-cancel');
+  s.list([]);
+  check([lines(), 'brain ., plug ., plug .']); // K6: both empty screens
+  const css = read('channel-desk.css');
+  check([css, /\.chd-scope \.chd-icon > \* \{ width: 1\.45em; height: 1\.45em; \}/], [css, /\.chd-scope \{[^}]*line-height: 1\.45;/], [css, /\.chd-btn:disabled \{ opacity/], [/\.chd-icon[^{]*\{[^}]*(color|fill|stroke)/.test(css), false], [css, /\.chd-(btn|line) \{[^}]*display: (inline-)?flex/]);
+  const known = /^--(chd-\w+|panel-solid|bg3?|surface-[123]|border|hairline|text[23]?|accent2?(-solid|-ink|-wash)?|on-accent|shadow-[123]|radius-(xs|sm|md|lg|xl|pill)|fs-(xs|sm|md|ui|body|lg))$/;
+  assert.deepEqual([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]).filter((v) => !known.test(v)), []); // both themes come from the named variables
 });
 
 (async () => {

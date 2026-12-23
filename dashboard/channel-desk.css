@@ -37,6 +37,10 @@
   .chd-btn.chd-back { display: inline-flex; }
 }
 
+/* Icons beside words: as tall as one line (the 1.45 above), drawn in the colour of the words around them. */
+.chd-icon { display: inline-flex; flex: none; }
+.chd-scope .chd-icon > * { width: 1.45em; height: 1.45em; }
+.chd-line { display: flex; align-items: flex-start; gap: 6px; }
 .chd-dim { color: var(--text2); font-size: var(--fs-sm); }
 .chd-bad { color: var(--chd-red); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .chd-grow { flex: 1; }
@@ -146,10 +150,14 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   min-height: 60px;
   padding: 8px 0;
   border-bottom: 1px solid var(--hairline);
 }
+/* Below this the name would break inside a word, so the buttons drop to a second line instead. */
+.chd-chat > .chd-row-main { flex-basis: 160px; }
 .chd-avatar { display: inline-flex; flex: none; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; }
 .chd-avatar > * { width: 100%; height: 100%; }
 .chd-who, .chd-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }

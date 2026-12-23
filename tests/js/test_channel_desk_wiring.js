@@ -241,7 +241,9 @@ it("today's account rows draw as they are: nick or Page, the A.I. on duty, waiti
   // Shop Áo Mưa has no bot and no "not needed" mark; Shop Dù has an error.
   assert.equal(w.host.count(w.accounts), 2);
   assert.equal(w.host.count(null), 0);
-  assert.deepEqual(w.gets('/chatbots'), ['/chatbots?brain=brain']);
+  // Bots are asked for the open brain only (once at opening, once more when the first nick opens by itself).
+  assert.deepEqual([...new Set(w.gets('/chatbots'))], ['/chatbots?brain=brain']);
+  assert(w.gets('/chatbots').length <= 2);
   // A row the server sent without a key (never seen, but the page has always skipped it) is left out.
   w.accounts.push({ id: 'ghost', label: 'Không khoá', channel: 'messenger' });
   await w.page.reloadAccounts();
@@ -326,6 +328,7 @@ it('an account list that fails to load is not shown as "no channels yet"', async
   assert.match(w.toasts.at(-1).text, /Chưa tải được danh sách kênh: mất mạng/);
   w.fail = {};
   await w.page.reloadAccounts(); // the page's own timer tries again
+  await settle(); // the first nick opens by itself and fetches its chats
   assert(w.screen().includes('Zalo Thư') && !w.screen().includes(VI['chd.loading']));
   // An account list that really is empty says so.
   const none = world({ accounts: [] });
@@ -435,6 +438,115 @@ it('"every brain" goes through the page and the scope line follows; a language c
   w.words = EN;
   w.box.hears.forEach((h) => h.fn());
   assert(w.screen().includes(EN['chd.scopeAll']) && !w.screen().includes(VI['chd.connect']));
+});
+
+/* ---------- Given back to the customer after the review of batch 1 ---------- */
+const shape = (n) => n.kids.map((k) => {
+  const pic = k.all().find((x) => /data-icon="/.test(x.innerHTML));
+  return pic ? /data-icon="([^"]+)"/.exec(pic.innerHTML)[1] : '.';
+}).join(' ');
+it('the first nick is open as soon as the list arrives, asked for by its account key, and the list side stays in front', async () => {
+  const w = world();
+  await w.open(); // the page held no accounts yet: the desk waits, then opens the first row itself
+  assert.equal(w.key('account:a81f').attrs['aria-current'], 'true');
+  assert.equal(w.key('account:p204').attrs['aria-current'], undefined);
+  assert.deepEqual(w.gets('/conversations?').map((u) => new URL(u, 'http://x').searchParams.get('account_ids')), ['zalo_personal:a81f']);
+  assert.equal(w.rows().length, 2);
+  assert.equal(w.key('bot').value, 'bot:bot_lan');
+  assert.equal(w.pane.all().find((n) => n.dataset.side).dataset.side, 'list'); // a phone still shows the list first
+  // Coming back to the tab when the page already holds the list: open at once, nothing asked twice.
+  w.calls.length = 0;
+  await w.open();
+  assert.equal(w.key('account:a81f').attrs['aria-current'], 'true');
+  assert.equal(w.rows().length, 2);
+  assert.deepEqual(w.gets('/chatbots'), ['/chatbots?brain=brain']);
+  assert.equal(w.gets('/conversations?').length, 1);
+});
+it('a nick that was just removed hands over to the first row instead of showing "no chats yet"', async () => {
+  const w = world();
+  await w.open();
+  await w.press('account:p204');
+  assert.deepEqual(w.rows().map((r) => /Anh Tư/.test(r)), [true]);
+  w.accounts = w.accounts.filter((a) => a.id !== 'p204');
+  await w.page.reloadAccounts();
+  await settle();
+  assert.equal(w.key('account:p204'), undefined);
+  assert.equal(w.key('account:a81f').attrs['aria-current'], 'true');
+  assert.equal(w.rows().length, 2);
+  assert(!w.screen().includes(VI['chd.noChats']) && !w.screen().includes(VI['chd.pick']));
+  // An unsaved A.I. choice of another nick survives the hand-over.
+  await w.press('account:p377');
+  await w.set('bot', 'bot:bot_lan');
+  await w.press('account:a81f');
+  w.accounts = w.accounts.filter((a) => a.id !== 'a81f');
+  await w.page.reloadAccounts();
+  await settle();
+  assert.equal(w.key('account:p377').attrs['aria-current'], 'true');
+  assert.equal(w.key('bot').value, 'bot:bot_lan');
+  assert(w.key('save'), 'the unsaved choice is still waiting to be saved');
+});
+it('the chat button carries the words "Vào chat"; the bulk dialog has the first bot chosen; each picture sits where it sat', async () => {
+  const many = Array.from({ length: 45 }, (x, i) => chatRow(100 + i, 'zalo_personal:a81f', 'Khách ' + i));
+  const w = world({ chats: many });
+  w.accounts[0].loi = 'hết phiên';
+  await w.open();
+  assert.equal(w.key('chat:100').textContent, VI['chd.enterChat']);
+  assert.equal(VI['chd.enterChat'], 'Vào chat');
+  assert.equal(w.key('chat:100').attrs['aria-label'], 'Vào chat với Khách 0');
+  assert.equal(shape(w.key('chat:100')), 'messages-square .');
+  assert.equal(shape(w.key('bulk:messenger')), 'sparkles .');
+  assert.equal(shape(w.key('details')), 'info . .'); // the red mark of an error is still the third piece
+  assert.equal(shape(w.key('prev')), 'chevron-left .');
+  assert.equal(shape(w.key('next')), '. chevron-right');
+  const lines = () => w.doc.body.all().filter((n) => / chd-line$/.test(n.attrs.class || '')).map(shape);
+  assert.deepEqual(lines(), ['brain .']);
+  await w.set('bot', 'bot:bot_minh');
+  assert.equal(shape(w.key('save')), 'check .');
+  await w.press('details');
+  assert.equal(shape(w.key('bot-settings')), 'settings .');
+  await w.press('dialog-close');
+  await w.press('bulk:messenger');
+  assert.equal(w.key('bulk-bot').value, 'bot:bot_lan');
+  assert.equal(w.key('bulk-bot').kids.length, SERVER_BOTS.bots.length); // no blank line to pick from
+  assert.equal(shape(w.key('bulk-save')), 'check .');
+  await w.press('bulk-save');
+  assert.deepEqual(w.posts('/channels/accounts/').map((c) => [c.url, c.init.body.fields]),
+    [['/channels/accounts/p204/bot', { bot_id: 'bot_lan' }]]);
+  const none = world({ accounts: [] });
+  await none.open();
+  assert.deepEqual(none.doc.body.all().filter((n) => / chd-line$/.test(n.attrs.class || '')).map(shape), ['brain .', 'plug .', 'plug .']);
+  for (const lang of [VI, EN]) assert(!('chd.bulkPick' in lang) && lang['chd.enterChat']);
+});
+it("every picture the desk asks for is a real drawing of the page's icon set, in the colour of the words around it", () => {
+  const box = { console: { warn() {}, error() {}, log() {} } };
+  box.window = box;
+  box.document = { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [] };
+  vm.runInNewContext(dash('vendor/lucide-icons.js'), box);
+  vm.runInNewContext(dash('icons.js'), box);
+  const w = world();
+  w.page.ic = (name) => box.ic(name);
+  let ports = null;
+  w.box.NaotaChannelDesk = { mount: (host, given) => { ports = given; return { refresh() {}, destroy() {} }; }, countAttention: () => 0 };
+  w.host.open(w.pane, w.page);
+  const blank = box.ic('no-such-picture-at-all').replace(/^<svg[^>]*>/, '');
+  const asked = [...DESK.matchAll(/\bicon\('([a-z-]+)'\)/g)].map((m) => m[1]);
+  const names = ['plus', 'back', 'chat', 'brain', 'sparkles', 'plug', 'check', 'info', 'chevron-left', 'chevron-right', 'settings'];
+  assert.deepEqual([...new Set(asked)].sort(), [...names].sort());
+  const seen = new Set();
+  for (const name of names) {
+    const first = ports.icon(name);
+    assert.notEqual(first, ports.icon(name), name + ': a new element each time');
+    const drawing = first.innerHTML.replace(/^<svg[^>]*>/, '');
+    assert(/<(path|circle|line|rect|polyline|polygon|ellipse)\b/.test(drawing) && drawing !== blank, name + ' draws nothing');
+    assert(/currentColor/.test(first.innerHTML), name);
+    assert(!/(stroke|fill)="(?!none|currentColor)/.test(first.innerHTML), name + ' has a fixed colour');
+    seen.add(drawing);
+  }
+  assert.equal(seen.size, names.length, 'eleven different pictures');
+  w.host.close();
+  // The glue stylesheet lets the drawing fill the box the desk sizes, and the page loads fresh copies of what changed.
+  assert.match(dash('channel-desk-host.css'), /\.chd-scope \.chd-icon > \.chdh-icon > svg \{ width: 100%; height: 100%; \}/);
+  assert.match(dash('channel-desk.css'), /\.chd-scope \.chd-icon > \* \{ width: 1\.45em; height: 1\.45em; \}/);
 });
 
 (async () => {

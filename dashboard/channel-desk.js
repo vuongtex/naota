@@ -174,6 +174,8 @@
     const kind = (code) => ports.channel(code) || { name: code, logo: null, personal: true };
     const channelName = (code) => kind(code).name;
     const botOf = (choice) => (bots.list || []).find((b) => BOT + b.id === choice);
+    // Decoration only: hidden from screen readers; the stylesheet sizes it to the line of words beside it.
+    const icon = (name) => el('span', { class: 'chd-icon', 'aria-hidden': 'true' }, ports.icon(name));
 
     /** The unsaved choice, or null when nothing differs or the chosen bot no longer exists. */
     function draftOf(a) {
@@ -197,7 +199,7 @@
       const searchBox = (key, value, text, on) => el('input', { type: 'search', class: 'chd-input', key, value,
         placeholder: text, 'aria-label': text, autocomplete: 'off', on });
       ui = {
-        scope: el('p', { class: 'chd-dim' }),
+        scope: el('p', { class: 'chd-dim chd-line' }),
         all: el('input', { type: 'checkbox', key: 'all', on: { change: switchScope } }),
         attention: el('p', { class: 'chd-attention', role: 'status' }),
         list: el('div', { class: 'chd-list' }),
@@ -251,7 +253,7 @@
       const brain = ports.brain();
       ui.all.checked = !!brain.all;
       if (!changed('list', all, loaded, waiting, brain, all.map(draftOf), query, selectedId)) return;
-      ui.scope.textContent = brain.all ? t('chd.scopeAll') : t('chd.scopeOne', { brain: brain.name });
+      ui.scope.replaceChildren(icon('brain'), label(brain.all ? t('chd.scopeAll') : t('chd.scopeOne', { brain: brain.name })));
       const need = countAttention(all);
       ui.attention.textContent = need ? t('chd.attention', { count: need }) : '';
       ui.attention.hidden = !need;
@@ -261,7 +263,7 @@
       for (const a of shown) groups.set(a.channel, [...(groups.get(a.channel) || []), a]);
       const empty = !loaded ? t('chd.loading') : !all.length ? t('chd.noAccounts')
         : !shown.length ? t('chd.noMatch', { query: query.trim() }) : '';
-      const nodes = empty ? [el('p', { class: 'chd-note', role: 'status', text: empty })]
+      const nodes = empty ? [el('p', { class: 'chd-note chd-line', role: 'status' }, loaded && !all.length && icon('plug'), label(empty))]
         : [...groups].map(([code, rows]) => groupNode(code, rows, all.filter((a) => a.channel === code).length, waiting));
       keepFocus(ui.list, () => ui.list.replaceChildren(...nodes));
     }
@@ -273,7 +275,7 @@
           el('span', { class: 'chd-logo' }, info.logo),
           el('h3', { text: info.name }),
           el('span', { class: 'chd-dim', text: info.personal ? t('chd.nicks', { count }) : t('chd.pages', { count }) }),
-          count > 1 && button('is-quiet', 'bulk:' + code, () => openBulk(code), null, label(t('chd.bulk')))),
+          count > 1 && button('is-quiet', 'bulk:' + code, () => openBulk(code), null, icon('sparkles'), label(t('chd.bulk')))),
         ...rows.map((a) => accountRow(a, waiting[a.account_key] || 0)));
     }
 
@@ -306,19 +308,31 @@
 
     /* ----- Right: one nick or Page ----- */
 
+    /** Point the right side at another place and fetch what it shows. */
+    function show(id) {
+      selectedId = id;
+      clearTimeout(chats.timer);
+      Object.assign(chats, { items: [], total: null, page: 0, typed: '', q: '', timer: 0 });
+      ui.chatSearch.value = '';
+      ui.right.scrollTop = 0;
+      chats.onDuty = dutyMark();
+      loadBots();
+      loadChats();
+    }
+
+    /** With nothing valid selected the first row opens by itself. `side` is left alone, so a phone keeps its list in front. */
+    function openFirst() {
+      const list = ports.accounts();
+      if (!list || selected()) return false;
+      const first = filterAccounts(list, query, channelName)[0] || list[0];
+      if (first) show(first.id);
+      return !!first;
+    }
+
     function select(id) {
       const same = String(id) === String(selectedId);
-      selectedId = id;
       side = 'place';
-      if (!same) {
-        clearTimeout(chats.timer);
-        Object.assign(chats, { items: [], total: null, page: 0, typed: '', q: '', timer: 0 });
-        ui.chatSearch.value = '';
-        ui.right.scrollTop = 0;
-        chats.onDuty = dutyMark();
-        loadBots();
-        loadChats();
-      }
+      if (!same) show(id);
       paintAll();
       // On a phone the row just pressed is gone, so the cursor must follow.
       if (!ui.left.offsetWidth) focusKey('place-name');
@@ -373,12 +387,12 @@
           paintAll();
           focusKey('bot');
         }, { disabled: busy }, label(t('chd.cancel'))),
-        button('is-main', 'save', () => save(a.id), { disabled: busy }, label(t('chd.save'))),
+        button('is-main', 'save', () => save(a.id), { disabled: busy }, icon('check'), label(t('chd.save'))),
       ] : [])));
     }
 
     function placeNodes(a, busy) {
-      if (!a) return [el('p', { class: 'chd-note', text: t('chd.pick') })];
+      if (!a) return [el('p', { class: 'chd-note chd-line' }, icon('plug'), label(t('chd.pick')))];
       const info = kind(a.channel);
       const list = bots.list || [];
       // A bot of another brain must stay in the list, or Save would silently remove it.
@@ -398,7 +412,7 @@
           el('div', { class: 'chd-row-main' },
             el('h2', { class: 'chd-name', key: 'place-name', tabindex: '-1', text: placeName(a) }),
             el('span', { class: 'chd-dim', text: info.name })),
-          button('', 'details', () => openDetails(a.id), null, label(t('chd.details')),
+          button('', 'details', () => openDetails(a.id), null, icon('info'), label(t('chd.details')),
             a.loi && el('span', { class: 'chd-dot is-bad', role: 'img', 'aria-label': t('chd.hasError') }))),
         a.loi && el('p', { class: 'chd-bad', text: t('chd.error', { error: a.loi }) }),
         el('label', { class: 'chd-field' }, label(t('chd.onDuty')), ui.select),
@@ -483,7 +497,7 @@
         paint: (body) => body.replaceChildren(card, ...(hasBot(a) ? [button('', 'bot-settings', () => {
           mine.close();
           ports.openBot(a.bot_id);
-        }, null, label(t('chd.botSettings', { bot: a.bot_name })))] : [])),
+        }, null, icon('settings'), label(t('chd.botSettings', { bot: a.bot_name })))] : [])),
         onClose: () => { dialog = null; },
         backTo: () => findKey(ui.root, 'details'),
       });
@@ -518,10 +532,10 @@
             : el('p', { class: 'chd-note', role: 'status', text: list ? t('chd.noBots') : t('chd.loading') }));
           return;
         }
-        if (!botOf(choice)) choice = list.length === 1 ? BOT + list[0].id : '';
+        if (!botOf(choice)) choice = BOT + list[0].id; // never blank: tick the places, press save, done
         const pick = el('select', { class: 'chd-input', key: 'bulk-bot', disabled: busy,
           on: { change: () => { choice = pick.value; mine.repaint(); } } },
-        el('option', { value: '', text: t('chd.bulkPick') }), ...list.map(botOption));
+        ...list.map(botOption));
         pick.value = choice;
         body.replaceChildren(
           el('p', { class: 'chd-dim', text: t('chd.bulkIntro') }),
@@ -529,8 +543,8 @@
           ...places.map(placeTick),
           el('div', { class: 'chd-dialog-foot' },
             button('', 'bulk-cancel', () => mine.close(), null, label(t('chd.cancel'))),
-            button('is-main', 'bulk-save', run, { disabled: busy || !choice || !picked.size },
-              label(busy ? t('chd.saving') : t('chd.bulkSave', { count: picked.size })))));
+            button('is-main', 'bulk-save', run, { disabled: busy || !picked.size },
+              icon('check'), label(busy ? t('chd.saving') : t('chd.bulkSave', { count: picked.size })))));
       }
 
       // One at a time: the server decides "this bot has no place left" after each move.
@@ -648,10 +662,10 @@
       const span = pageSpan(page, items.length, total);
       ui.pager.hidden = !items.length;
       keepFocus(ui.pager, () => ui.pager.replaceChildren(
-        button('', 'prev', () => turnPage(-1), { disabled: loading || !span.prev }, label(t('chd.prev'))),
+        button('', 'prev', () => turnPage(-1), { disabled: loading || !span.prev }, icon('chevron-left'), label(t('chd.prev'))),
         el('span', { class: 'chd-dim', role: 'status',
           text: loading ? t('chd.loading') : span.total == null ? t('chd.span', span) : t('chd.spanTotal', span) }),
-        button('', 'next', () => turnPage(1), { disabled: loading || !span.next }, label(t('chd.next')))));
+        button('', 'next', () => turnPage(1), { disabled: loading || !span.next }, label(t('chd.next')), icon('chevron-right'))));
     }
 
     function chatRow(c, onDuty) {
@@ -668,7 +682,7 @@
             whoDot, label(who.text || '')),
           !!c.ai_pending && !c.ai_allowed && el('span', { class: 'chd-ask' }, label(t('chd.asked')),
             button('is-main', 'allow:' + c.id, () => pressSwitch(c, true), { 'aria-label': t('chd.allowAt', { name }) }, label(t('chd.allow'))))),
-        button('is-quiet', 'chat:' + c.id, () => ports.openChat(c), { 'aria-label': t('chd.openChat', { name }) }, ports.icon('chat')),
+        button('is-quiet', 'chat:' + c.id, () => ports.openChat(c), { 'aria-label': t('chd.openChat', { name }) }, icon('chat'), label(t('chd.enterChat'))),
         el('button', { type: 'button', class: 'chd-switch', key: 'ai:' + c.id, role: 'switch', 'aria-checked': String(!!c.ai_allowed),
           'aria-label': t('chd.aiAt', { name }), 'aria-disabled': !onDuty && 'true', 'aria-busy': chats.busy.has(c.id) && 'true',
           on: { click: () => pressSwitch(c, !c.ai_allowed) } },
@@ -722,7 +736,7 @@
         clearTimeout(chats.timer);
         chats.timer = 0;
       }
-      if (ports.brain().id !== bots.brain) loadBots();
+      if (!openFirst() && ports.brain().id !== bots.brain) loadBots();
       paintAll();
       const mark = dutyMark();
       if (mark !== chats.onDuty || (opts && opts.chats)) loadChats({ quiet: true });
@@ -747,7 +761,8 @@
 
     root.addEventListener('naota:i18n', onLanguage);
     build();
-    loadBots();
+    if (openFirst()) paintAll();
+    else loadBots();
     const handle = { refresh, openDetails, destroy };
     mounted.set(host, handle);
     return handle;
