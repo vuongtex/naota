@@ -987,10 +987,10 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
     owner_turn = bool(coding_row or owner_sid)
     work_ctx = _coding_ctx_luot(coding_row, brain, owner_sid, owner_chat) if wants_tools and owner_turn else None
     if work_ctx is not None:
-        # One restore point per owner turn. A checkpoint module that is missing or fails never holds up the answer.
+        # One undo point per owner turn; a failure here never holds up the answer.
         with contextlib.suppress(Exception):
-            from coding_checkpoint import luot_moi as open_restore_point
-            open_restore_point(work_ctx.session_id)
+            import undo_desk
+            undo_desk.desk().new_turn(work_ctx.session_id)
     # `tools`/`route` go to the model; the inventory (everything the registry lists) feeds the shadow measurement.
     tools, route, inventory = [], {}, ([], {})
     if wants_tools:

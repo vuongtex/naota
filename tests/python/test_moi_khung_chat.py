@@ -174,11 +174,11 @@ check(
 )
 
 # Part 4: undo in every chat box.
-coding_js = (ROOT / 'dashboard' / 'coding.js').read_text(encoding='utf-8')
+undo_js = (ROOT / 'dashboard' / 'undo.js').read_text(encoding='utf-8')
 check(
     "the composer's + menu has an Undo entry",
     all(
-        re.search(pattern, coding_js)
+        re.search(pattern, undo_js)
         for pattern in (r"id: ['\"]undo['\"]", r"label: ['\"]cp\.undo['\"]")
     ),
 )

@@ -824,9 +824,9 @@ class _ApiAuxEngine:
                 chat_id=owner_chat,
             )
             with contextlib.suppress(Exception):
-                import coding_checkpoint
+                import undo_desk
 
-                coding_checkpoint.luot_moi(session_id)
+                undo_desk.desk().new_turn(session_id)
             return context
         except Exception as exc:
             print(f'[aux terminal] {type(exc).__name__}: {exc}', file=sys.stderr)

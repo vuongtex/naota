@@ -9,13 +9,13 @@ folder by hand before it could be read.
 It really was broken, at the joint: the dashboard puts a "[File đính kèm để ĐỌC (đường dẫn): ...]"
 block into the question with an absolute path under `STATE_DIR/.staging`, then tells the model to
 "read the file directly and answer". The six API engines, though, have no file-reading tool other
-than `naota_read_file`, and that tool goes through `_safe_path`, locked to the vault, so every
+than `naota_read_file`, and that tool is locked to the vault, so every
 turn with an attachment blew up with `ValueError: nằm ngoài vault`, and the model read that error
 and invented the advice "move the file into the Brain". (Claude Code and Codex were unaffected:
 they have native file-reading tools.)
 
 This test pins three things:
-  1. `_safe_read_path` opens exactly ONE folder, and only when explicitly asked to.
+  1. a read opens exactly ONE more folder, and only when explicitly asked to.
   2. It opens nothing else alongside: no `..`, not the staging folder's parent, nowhere else on
      the disk.
   3. Writes stay locked to the vault, and a dedicated bot (which passes no flag) still cannot see
@@ -69,7 +69,7 @@ OUTSIDE.write_text('không được đọc', encoding='utf-8')
 
 
 def run_tool(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 def refused(func, *args, **kwargs):
@@ -81,20 +81,32 @@ def refused(func, *args, **kwargs):
     return False
 
 
-def read_path(target, **kwargs):
-    return mcp_hub._safe_read_path(VAULT, target, **kwargs)
+def place(root, path, folders=(), write=False, uploads=None):
+    """Where the file tools would go for `path`; ValueError when they refuse it."""
+    from fs_paths import Places, Refused
+
+    places = Places(str(root), [str(f) for f in folders], str(uploads) if uploads else None)
+    try:
+        spot = places.for_write(path) if write else places.find(path, uploads=bool(uploads))
+    except Refused as exc:
+        raise ValueError(exc.why) from None
+    return Path(spot.real)
+
+
+def read_path(target, cho_phep_staging=False):
+    return place(VAULT, target, uploads=STAGING if cho_phep_staging else None)
 
 
 # Part 1: _vung_nhan_file points at STATE_DIR/.staging.
 check('the upload area is STATE_DIR/.staging', mcp_hub._vung_nhan_file() == STAGING.resolve())
 
-# Part 2: _safe_read_path.
+# Part 2: where a read may go.
 check(
     'a file in the vault reads as before', read_path('Sources/ghi-chu.md') == VAULT_NOTE.resolve()
 )
 check(
     'BY DEFAULT a staging file is still blocked (dedicated bots must not see it)',
-    refused(mcp_hub._safe_read_path, VAULT, str(PASTED)),
+    refused(read_path, str(PASTED)),
 )
 check(
     'when asked explicitly, a staging file reads by ABSOLUTE PATH',
@@ -106,21 +118,21 @@ check(
 )
 check(
     'another file on the disk stays blocked even with staging on',
-    refused(mcp_hub._safe_read_path, VAULT, str(OUTSIDE), cho_phep_staging=True),
+    refused(read_path, str(OUTSIDE), cho_phep_staging=True),
 )
 check(
     'climbing `..` out of staging stays blocked',
     refused(
-        mcp_hub._safe_read_path, VAULT, str(STAGING / '..' / 'bi-mat.txt'), cho_phep_staging=True
+        read_path, str(STAGING / '..' / 'bi-mat.txt'), cho_phep_staging=True
     ),
 )
 check(
     "staging's parent folder stays blocked",
-    refused(mcp_hub._safe_read_path, VAULT, scratch_dir, cho_phep_staging=True),
+    refused(read_path, scratch_dir, cho_phep_staging=True),
 )
 check(
     'a staging file that does NOT exist is blocked rather than returned as a ghost path',
-    refused(mcp_hub._safe_read_path, VAULT, str(STAGING / 'khong-co.txt'), cho_phep_staging=True),
+    refused(read_path, str(STAGING / 'khong-co.txt'), cho_phep_staging=True),
 )
 # The vault always wins: a same-named file in the vault must shadow the staging one, or staging
 # would quietly change what a relative path the user types means.
@@ -132,8 +144,8 @@ check(
 )
 shadow.unlink()
 check(
-    'the original _safe_path behaves the SAME (writes stay locked to the vault)',
-    refused(mcp_hub._safe_path, VAULT, str(PASTED)),
+    'writes stay locked to the vault',
+    refused(place, VAULT, str(PASTED), write=True, uploads=STAGING),
 )
 
 
@@ -159,7 +171,7 @@ closed_reply = run_tool(read_closed({'path': str(PASTED)}))
 check('staging off: reading outside the brain is refused', closed_reply.startswith('ERROR:'))
 check(
     'the refusal says this is the brain boundary, not a machine fault',
-    'ngoài bộ não' in closed_reply and 'khoá tool file trong brain' in closed_reply,
+    'nằm ngoài các chỗ được phép' in closed_reply and 'bộ não' in closed_reply,
 )
 
 outside_reply = run_tool(read_open({'path': str(OUTSIDE)}))
@@ -195,7 +207,7 @@ check(
 )
 check(
     'workspace_root is in the cache key too (coding sessions on different repos share none)',
-    re.search(r'bool\(staging\),\s*_ten_goc\(workspace_root\)', hub_source) is not None,
+    re.search(r'bool\(staging\),\s*tuple\(map\(str, file_tool_desk\.pinned\(workspace_root\)\)\)', hub_source) is not None,
 )
 
 # The staging flag may only be turned on along the OWNER'S CHAT path. Showing up in a dedicated

@@ -21,7 +21,7 @@ from pathlib import Path
 SANDBOX = tempfile.mkdtemp(prefix='naota-e2e-code-')
 os.environ['NAOTA_STATE_DIR'] = SANDBOX
 
-import coding_checkpoint, coding_terminal, engine, mcp_hub  # noqa: E402
+import coding_terminal, engine, mcp_hub, undo_desk  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 SESSION_ID = 'e2e'
@@ -56,7 +56,7 @@ coding_context = CodingToolContext(
 tools, route = mcp_hub._builtin_tools(
     'full', str(VAULT), workspace_root=[str(PROJECT)], coding_ctx_cua_phien=coding_context
 )
-coding_checkpoint.luot_moi(SESSION_ID)
+undo_desk.desk().new_turn(SESSION_ID)
 
 # The script: one tool call per model request, in this order, then the final answer.
 SCRIPTED_CALLS = (
@@ -149,7 +149,7 @@ report('the function is found in the repo', 'src/tinh.py:1:def cong' in tool_out
 report('the read comes with line numbers', tool_outputs[1].startswith('1|def cong'))
 report(
     'exactly one spot edited, with a diff',
-    tool_outputs[2].startswith('Đã sửa') and '+    return a + b' in tool_outputs[2],
+    tool_outputs[2].startswith('Đã sửa') and '+2|    return a + b' in tool_outputs[2],
 )
 report('the file on disk has changed', 'return a + b' in BUGGY_FILE.read_text())
 report(
@@ -158,9 +158,9 @@ report(
 )
 text_events = [event for event in events if event.get('type') == 'text']
 report('the turn ends with an answer', any('Đã sửa' in e.get('content', '') for e in text_events))
-checkpoints = coding_checkpoint.danh_sach(SESSION_ID)
+checkpoints = undo_desk.desk().list_marks(SESSION_ID)['moc']
 report('exactly one restore point for this turn', len(checkpoints) == 1)
-checkpoint_diff = coding_checkpoint.diff_file(SESSION_ID, checkpoints[0]['id'], 'src/tinh.py')
+checkpoint_diff = undo_desk.desk().view(SESSION_ID, checkpoints[0]['id'], 'src/tinh.py')['diff']
 report(
     'the restore point holds the version from BEFORE the edit',
     '-    return a - b' in checkpoint_diff,

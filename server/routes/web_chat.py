@@ -27,7 +27,6 @@ import chat_sorting
 import claude_auth
 import claude_cli
 import claude_warm
-import cli_restore_point
 import codex_steer
 import compaction
 import config as cfgmod
@@ -44,6 +43,7 @@ import mcp_hub
 import memory_control
 import memory_receipt
 import routing_book
+import undo_desk
 import openai_oauth
 import sessions
 import signin_loss
@@ -247,7 +247,7 @@ class _ChatTurn:
         self.prov = self.kind = self.api_key = self.api_model = None
         self.reasoning = ""
         self.cli = None
-        self.restore = None     # restore points of a CLI lane (cli_restore_point)
+        self.undo_watch = False  # a CLI lane works in pinned folders and undo_desk hears its events
         self._prompts = {}
         self._skill_heads = {}
 
@@ -1479,37 +1479,38 @@ async def _turn_run_engine(t):
     if cli_lane is None and ((t.kind == "api" and t.api_key) or t.kind == "oauth"):
         await _turn_lane_api(t)      # its file tools take the restore points themselves
         return
-    await _restore_point_before(t)
     try:
+        await _undo_point_before(t)
         await (cli_lane or _turn_lane_claude)(t)
     finally:
-        if t.restore is not None:
-            t.restore.finish()
+        if t.undo_watch:
+            t.undo_watch = False
+            await undo_desk.after(t.sid)
 
 
-async def _restore_point_before(t):
-    """The restore point of a turn whose engine edits with its own tools, taken before the engine gets the message.
-    Only a chat with an attached folder has one (cli_restore_point); a read-only turn needs none."""
+async def _undo_point_before(t):
+    """The undo point of a turn whose engine edits with tools of its own, saved before the engine gets the message.
+    Only a chat with a pinned folder has one; a read-only turn needs none."""
     try:
         if _muc_quyen_luot_chat(t.row, t.message) == "suggest":
             return
-        roots = await asyncio.to_thread(engine_streams._session_roots, t.sid)
-        if not roots:
+        folders = await asyncio.to_thread(engine_streams._session_roots, t.sid)
+        if not folders:
             return
-        t.restore = cli_restore_point.CliRestorePoint(t.sid, roots)
-        line = await t.restore.before()
+        t.undo_watch = True
+        line = await undo_desk.before(t.sid, folders)
         if line:
             await t.send({"type": "tool_call", "tool": "naota_undo", "content": line})
-    except Exception as exc:  # noqa: BLE001 - no restore point never stops the answer
-        print(f"[cli restore point] {type(exc).__name__}: {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - a turn without an undo point still gets its answer
+        print(f"[undo point] {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 async def _with_restore_notes(t, events):
-    """The engine's events, each shown to the restore point of the turn first."""
+    """The engine's events, each told to the undo desk first."""
     try:
         async for event in events:
-            if t.restore is not None:
-                await t.restore.note(event)
+            if t.undo_watch:
+                await undo_desk.heard(t.sid, event)
             yield event
     finally:
         close = getattr(events, "aclose", None)

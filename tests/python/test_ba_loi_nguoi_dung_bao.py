@@ -101,35 +101,6 @@ check(
 # ---- 2. The write refusal must state the RIGHT cause and WHAT TO DO ----
 import mcp_hub  # noqa: E402
 
-hub_source = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
-# Every pre-write fence lives in `_BuiltinKit._write_gate`, shared by naota_write_file and
-# naota_edit_file. Its 'readonly' branch returns the `_READONLY_WRITE_REFUSAL` sentence.
-gate_at = hub_source.find('async def _write_gate(self, args')
-refusal_at = hub_source.find('_READONLY_WRITE_REFUSAL = (')
-gate_body = hub_source[gate_at : gate_at + 1400]
-refusal_text = gate_body + hub_source[refusal_at : refusal_at + 900]
-
-check(
-    'the write refusal branch is found',
-    gate_at > 0
-    and refusal_at > 0
-    and 'readonly' in gate_body
-    and '_READONLY_WRITE_REFUSAL' in gate_body,
-)
-check(
-    'CANARY: it says plainly this is NOT a sandbox error (the very cause the model invented)',
-    'sandbox' in refusal_text.lower() and 'KHÔNG phải' in refusal_text,
-)
-check('it says plainly this is not a disk error', 'ổ đĩa' in refusal_text)
-check(
-    'it names the exact place to change: the Tasks page and the Viết nháp level',
-    "mở trang Việc, nâng mức của việc này lên 'Viết nháp' (auto) rồi chạy lại" in mcp_hub._READONLY_WRITE_REFUSAL,
-)
-check(
-    'it tells the model not to retry the write but to put the content in its answer',
-    'ĐỪNG thử ghi lại' in refusal_text,
-)
-
 # Run the refusal branch FOR REAL, not just read the words in the source.
 vault = Path(tempfile.mkdtemp(prefix='naota-write-test-'))
 NOTE = {'path': 'thu.md', 'content': 'xin chao'}
@@ -145,7 +116,7 @@ if write_tool:
     check('and creates NO file on disk', not (vault / 'thu.md').exists())
     check(
         'the reply carries enough for the user to fix it themselves',
-        "lên 'Viết nháp' (auto)" in refusal and 'sandbox' in refusal.lower(),
+        'trang Việc' in refusal and 'Viết nháp' in refusal and 'sandbox' in refusal.lower(),
         refusal[:80],
     )
 

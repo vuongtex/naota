@@ -1,0 +1,31 @@
+/* Undo panel. Sizes are a contract with owners used to this panel; colours come from the page, so both themes follow it. */
+.undo-veil { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+  padding: 16px; box-sizing: border-box; background: var(--shadow-veil); }
+.undo-box { box-sizing: border-box; width: 100%; max-width: 720px; min-width: 0; max-height: min(86vh, 900px); padding: 16px;
+  overflow-x: hidden; overflow-y: auto; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 16px 40px var(--shadow-veil); font-size: var(--fs-body); line-height: 1.5; }
+.undo-box:focus { outline: none; }
+.undo-box :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.undo-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.undo-title { flex: 1; min-width: 0; font-weight: bold; overflow-wrap: anywhere; }
+.undo-x { width: 40px; height: 40px; flex: none; box-sizing: border-box; padding: 6px; display: grid; place-items: center; background: none;
+  border: 0; border-radius: 8px; color: var(--text2); cursor: pointer; }
+.undo-x:hover { background: var(--surface-2); }
+.undo-note { margin-bottom: 12px; color: var(--text2); }
+.undo-files { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.undo-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.undo-kind { flex: none; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-md); color: var(--text); }
+.undo-add { color: var(--ok-ink); border-color: var(--ok-line); }
+.undo-del { color: var(--red); }
+.undo-name { flex: 1 1 200px; min-width: 0; font-size: var(--fs-ui); word-break: break-all; }
+.undo-path { word-break: break-all; }
+.undo-btn { min-height: 40px; padding: 8px 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 9px; cursor: pointer; font: inherit; font-size: var(--fs-body); }
+.undo-go { display: block; margin: 14px 0 0 auto; color: var(--warn-ink); border-color: var(--warn-line); font-weight: 600; }
+.undo-go:disabled { opacity: .5; cursor: default; }
+.undo-diff { box-sizing: border-box; max-width: 100%; max-height: 50vh; margin: 8px 0 0; padding: 10px; overflow: auto; background: var(--bg);
+  color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-size: var(--fs-md); line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.undo-result { margin-top: 10px; overflow-wrap: anywhere; }
+.undo-error { color: var(--red); overflow-wrap: anywhere; }
+.undo-box, .undo-box * { transition: none; animation: none; }

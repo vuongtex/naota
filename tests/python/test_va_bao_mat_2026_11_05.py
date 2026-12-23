@@ -93,9 +93,16 @@ for mode, rel, for_bot, allowed, label in cases:
     else:
         good = refused(reply) and not (brain / rel).exists()
     check(label, good, reply)
+import team_gate  # noqa: E402
+
+asked = []
+real_check, team_gate.hub_check = team_gate.hub_check, lambda *a: asked.append(a) or (True, '')
+reply = _write('gated', 'plugins/a.py')
+team_gate.hub_check = real_check
 check(
     '1. a gated Team step keeps its own approval path (not refused by the new rule)',
-    mcp_hub._ghi_vung_bao_ve(brain / 'plugins/a.py', str(brain), None, 'gated') == '',
+    len(asked) == 1 and not refused(reply) and (brain / 'plugins/a.py').is_file(),
+    reply,
 )
 
 # --- 2. queued work held to the caller's level ---

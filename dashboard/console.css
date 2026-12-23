@@ -3570,48 +3570,6 @@ body.aa-crop-open { overflow: hidden; }
 .lapma-bang button small { display: block; font-size: 12px; margin-top: 2px; overflow: hidden;
   text-overflow: ellipsis; color: var(--text3); white-space: nowrap; }
 
-/* Undo panel: files changed since an automatic checkpoint, view the diff, restore. Text is 16px
-   even on computers: the user reads file names and diffs to decide whether to roll back, so this is
-   MAIN text, not small print. */
-.lapma-hoan {
-  display: flex; align-items: center; justify-content: center; position: fixed; inset: 0; z-index: 70;
-  padding: var(--pad-3xl); background: var(--shadow-veil); }
-.lapma-hoan-hop {
-  width: min(720px, 100%); max-height: min(86vh, 900px); padding: var(--pad-3xl);
-  overflow-y: auto; font-size: var(--fs-body); line-height: 1.5; color: var(--text);
-  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-xl);
-  box-shadow: 0 16px 40px var(--shadow-veil); }
-.lapma-hoan-dau {
-  display: flex; gap: var(--gap-xl); align-items: center; justify-content: space-between;
-  margin-bottom: 10px; }
-.lapma-hoan-x {
-  min-width: 40px; min-height: 40px; padding: var(--pad-sm); color: var(--text2);
-  background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
-.lapma-hoan-x:hover { background: var(--surface-2); }
-.lapma-hoan-ghi { margin: 0 0 12px; color: var(--text2); }
-.lapma-hoan-ds {
-  display: flex; flex-direction: column; gap: var(--gap-md); margin: 0; padding: 0;
-  list-style: none; }
-.lapma-hoan-hang { display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; }
-.lapma-hoan-hang code { flex: 1 1 200px; font-size: var(--fs-ui); word-break: break-all; }
-.lapma-hoan-hang button, .lapma-hoan-di {
-  min-height: 40px; padding: var(--pad-md-2xl); font: inherit; font-size: var(--fs-body); color: var(--text);
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
-  cursor: pointer; }
-.lapma-hoan-st {
-  padding: var(--pad-3xs-md); font-size: var(--fs-md); border: 1px solid var(--border);
-  border-radius: var(--radius-pill); }
-.lapma-hoan-st.st-A { color: var(--ok-ink, var(--text)); border-color: var(--ok-line); }
-.lapma-hoan-st.st-D { color: var(--red); }
-.lapma-hoan-diff {
-  max-height: 50vh; margin: 8px 0 0; padding: var(--pad-lg); overflow: auto;
-  font-size: var(--fs-md); line-height: 1.45; white-space: pre-wrap; word-break: break-word;
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.lapma-hoan-lam1 { display: flex; justify-content: flex-end; margin-top: 14px; }
-.lapma-hoan-di { font-weight: 600; color: var(--warn-ink); border-color: var(--warn-line); }
-.lapma-hoan-di:disabled { opacity: .5; cursor: default; }
-.lapma-hoan-kq4 { margin-top: 10px; }
-
 /* No styling of its own for the "add folder" dialog: it is NaotaFolderPicker and wears the
    .thumuc-hop2/.fm-* classes from style.css. */
 

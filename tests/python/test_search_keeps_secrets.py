@@ -12,7 +12,7 @@ brain, state = scratch / 'brain', scratch / 'brain' / 'state'
 state.mkdir(parents=True)
 os.environ['NAOTA_STATE_DIR'] = str(state)
 
-import coding_files, mcp_hub  # noqa: E401,E402
+import mcp_hub  # noqa: E402
 
 failed = []
 
@@ -62,7 +62,7 @@ ordinary = ('.env.example', '.env-sample', 'environment.md', 'env.py', 'envelope
 check('ordinary names do not', not any(secret_guard.is_env_file(name) for name in ordinary))
 check('a search in the env file prints no key', KEY not in call('naota_search_files', pattern='KEY', path='shop/.env'))
 check('env files are still found by name', 'shop/.env' in call('naota_search_files', pattern='*.env', target='files'))
-check('a clean search carries no note', 'bí mật' not in call('naota_search_files', pattern='read_env', path='shop/app.py'))
+check('a clean search carries no note', 'chứa khoá' not in call('naota_search_files', pattern='read_env', path='shop/app.py'))
 direct = call('naota_search_files', pattern='KEY', path='state/settings.json')
 check("a search in Naota's own secret file is refused", KEY not in direct and 'CHẶN' in direct)
 
@@ -79,14 +79,6 @@ for tool, args in (
     reply = call(tool, path='state/settings.json', **args)
     check(f'{tool} is refused on a secret file', 'CHẶN' in reply and KEY not in reply)
 check('and that file is unchanged', (state / 'settings.json').read_text(encoding='utf-8') == before)
-
-# ripgrep prints `path NUL number:text`; it may not be installed here, so its output is fed in.
-printed = '\n'.join(
-    [f'./shop/.env\x002:API_KEY={KEY}', f'./shop/.env\x003-B={KEY}', '--', './shop/a:b.py\x001:x = API_KEY', './shop/a:b.py\x002-y']
-)
-rows = coding_files._rg_rows(printed, lambda rel: rel.endswith('.env')) if hasattr(coding_files, '_rg_rows') else [KEY]
-check('ripgrep results drop the same files', not any(KEY in row for row in rows))
-check('and keep path, number and text apart', rows[-2:] == ['shop/a:b.py:1:x = API_KEY', 'shop/a:b.py-2-y'])
 
 print('\n' + ('FAILED: ' + ', '.join(failed) if failed else 'All checks passed.'))
 sys.exit(1 if failed else 0)

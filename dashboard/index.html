@@ -106,7 +106,8 @@
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
   <link rel="stylesheet" href="/static/style.css?v=227">
-  <link rel="stylesheet" href="/static/console.css?v=203">
+  <link rel="stylesheet" href="/static/console.css?v=204">
+  <link rel="stylesheet" href="/static/undo.css?v=1">
   <link rel="stylesheet" href="/static/github.css?v=1">
   <link rel="stylesheet" href="/static/account-and-settings.css?v=1">
   <!-- Sau console.css: phần nhìn của cảm xúc, bảng giữ, dấu vuốt (message-tools), thanh ghim và mục lục (chat-nav). -->
@@ -1252,13 +1253,15 @@
   <script src="/static/composer-dictate.js?v=11"></script>
   <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: inbox-media.js (trang Hội thoại),
        code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
-       folder-picker.js (window.NaotaFolderPicker), coding.js (trang Coding, mượn khung chat của app),
+       folder-picker.js (window.NaotaFolderPicker), undo.js (bảng hoàn tác, coding.js bật),
+       coding.js (trang Coding, mượn khung chat của app),
        mcp-form-parse.js (đọc cấu hình form "Tự thêm MCP"), health-panel.js (mục Sức khoẻ của trang Công việc),
        web-watch.js (biểu mẫu Theo dõi trang web, mở từ mục Lặp lại của trang Việc cần làm; server/watch_desk.py).
        messenger-connect.js thuộc nhóm lười "packs". -->
   <script src="/static/inbox-media.js?v=1"></script>
   <script src="/static/code-term.js?v=3"></script>
-  <script src="/static/coding.js?v=15"></script>
+  <script src="/static/undo.js?v=1"></script>
+  <script src="/static/coding.js?v=16"></script>
   <script src="/static/mcp-form-parse.js?v=1"></script>
   <script src="/static/health-panel.js?v=1"></script>
   <script src="/static/web-watch.js?v=4"></script>

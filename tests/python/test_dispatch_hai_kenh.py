@@ -445,7 +445,7 @@ def check_provider_switch_drops_codex_thread():
 def is_claude_query_loop(node):
     """`async for ... in cli.query(...)`, or `claude_warm.query(cli, ...)` (the same turn served
     by a warm process), bare or inside `_with_restore_notes(t, ...)`, which passes every event on
-    (test_cli_engine_undo runs it)."""
+    (test_undo_wiring runs it)."""
     call = node.iter if isinstance(node, ast.AsyncFor) else None
     wrapper = call.func if isinstance(call, ast.Call) else None
     if isinstance(wrapper, ast.Name) and wrapper.id == '_with_restore_notes' and len(call.args) == 2:

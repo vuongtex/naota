@@ -185,16 +185,15 @@ try:
 finally:
     doc_text.MAX_DOCX_XML_BYTES = saved_limit
 
-hub_py = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
-hub_needles = (
-    'extension = path.suffix.lower()',
-    'if extension in doc_text.SUFFIXES:',
-    'await asyncio.to_thread(doc_text.extract, path)',
-)
-check(
-    'naota_read_file dùng doc_text cho .pdf/.docx (chạy ngoài event loop)',
-    all(needle in hub_py for needle in hub_needles),
-)
+import asyncio  # noqa: E402
+
+import mcp_hub  # noqa: E402
+
+(WORKDIR / 'doc-thu').mkdir(exist_ok=True)
+(WORKDIR / 'doc-thu' / 'bao-cao.pdf').write_bytes(single_page_pdf(sentence))
+_tools, hub_routes = mcp_hub._builtin_tools('full', str(WORKDIR / 'doc-thu'))
+read_back = asyncio.run(hub_routes['naota_read_file']['call']({'path': 'bao-cao.pdf'}))
+check('naota_read_file bóc chữ PDF', sentence in read_back, read_back)
 requirements = (ROOT / 'requirements.txt').read_text(encoding='utf-8')
 check('requirements ghim pypdf', re.search(r'^pypdf==\d', requirements, re.M))
 

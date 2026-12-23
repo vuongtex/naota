@@ -16,7 +16,7 @@ from pathlib import Path
 tmp_root = tempfile.mkdtemp(prefix='naota-raoghide-')
 os.environ['NAOTA_STATE_DIR'] = tmp_root
 
-import coding_checkpoint, mcp_hub  # noqa: E402
+import mcp_hub, undo_desk  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 failed_labels = []
@@ -68,7 +68,7 @@ def write(path, content):
 
 
 def checkpoints():
-    return coding_checkpoint.danh_sach(SESSION)
+    return undo_desk.desk().list_marks(SESSION)['moc']
 
 
 # ---- 1. Not read yet: no overwrite ----
@@ -121,7 +121,7 @@ expect(
 output = write('moi2.py', '1|a\n2|b\n3|c\n4|d\n')
 expect(
     'từ chối nội dung dán nguyên output có số dòng',
-    output.startswith('ERROR') and 'số|' in output,
+    output.startswith('ERROR') and 'số dòng' in output,
 )
 
 # ---- 6. A restore point before a change ----
@@ -133,7 +133,7 @@ expect(
 points_before = len(points)
 write('moi3.py', 'y = 2\n')
 expect('cùng một lượt thì không tạo thêm mốc', len(checkpoints()) == points_before)
-coding_checkpoint.luot_moi(SESSION)
+undo_desk.desk().new_turn(SESSION)
 write('moi4.py', 'z = 3\n')
 expect('lượt mới thì có mốc mới', len(checkpoints()) == points_before + 1)
 

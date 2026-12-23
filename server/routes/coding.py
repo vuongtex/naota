@@ -27,7 +27,6 @@ here would drift from it.
 from __future__ import annotations
 
 import contextlib
-import importlib
 import itertools
 import os
 from collections.abc import Callable
@@ -41,6 +40,8 @@ from starlette.concurrency import run_in_threadpool
 import coding_store
 import localefmt
 import sessions
+import undo_desk
+from routes.undo_routes import undo_router
 
 
 @dataclass
@@ -59,7 +60,6 @@ _DEPS: 'CodingDeps' = None  # type: ignore
 _SCAN_LIMIT = 300
 _OFF_WORDS = ('', '0', 'false', 'off', 'no')
 _GITHUB = 'github'
-_UNDO_FIELDS = ('id', 'ws', 'luc', 'luot', 'ly_do')
 
 
 def _bad_request(message: str):
@@ -253,11 +253,6 @@ def _list_row(session: dict, folders: dict) -> dict:
     }
 
 
-def _checkpoints():
-    """coding_checkpoint, imported on first use."""
-    return importlib.import_module('coding_checkpoint')
-
-
 def _split_ids(text) -> list:
     return [part.strip() for part in str(text).split(',') if part.strip()]
 
@@ -385,36 +380,9 @@ def _build_router() -> APIRouter:
         except coding_store.LoiCoding as exc:
             return _bad_request(str(exc))
 
-    # ---- Undo to an automatic mark (coding_checkpoint) ----
-    # Unlike the restore points above, Naota makes these marks ITSELF before the first change of
-    # each turn. They live in a shadow git store (the repo is untouched), exist for folders that
-    # are not git repos too, and restore selectively rather than with `reset --hard`.
-    @api.get('/coding/session/{sid}/undo')
-    async def coding_undo_ds(sid: str):
-        marks = await run_in_threadpool(_checkpoints().danh_sach, sid)
-        return {'moc': [{key: mark.get(key) for key in _UNDO_FIELDS} for mark in marks]}
-
-    @api.get('/coding/session/{sid}/undo/{mid}')
-    async def coding_undo_xem(sid: str, mid: str, file: str = Query('')):
-        marks = _checkpoints()
-        try:
-            if not file:
-                changes = await run_in_threadpool(marks.thay_doi, sid, mid)
-                return {'file': changes['file'], 'ws': changes['moc'].get('ws')}
-            patch = await run_in_threadpool(marks.diff_file, sid, mid, file)
-            return {'diff': patch}
-        except marks.LoiMoc as exc:
-            return _bad_request(str(exc))
-
-    @api.post('/coding/session/{sid}/undo/{mid}')
-    async def coding_undo(sid: str, mid: str, tat_ca: str = Form(''), file: str = Form('')):
-        marks = _checkpoints()
-        keep_edits = not _switch_on(tat_ca)
-        only_file = str(file or '').strip()
-        try:
-            return await run_in_threadpool(marks.khoi_phuc, sid, mid, keep_edits, only_file)
-        except marks.LoiMoc as exc:
-            return _bad_request(str(exc))
+    # Undo to a point Naota saved by itself before a turn changed files. Unlike the restore points
+    # above it needs no git repo and puts back single files. The login wall of the app guards it.
+    api.include_router(undo_router(undo_desk.desk(), lambda: None))
 
     return api
 

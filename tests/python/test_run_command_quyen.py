@@ -277,7 +277,7 @@ hub_text = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     'mức quyền của phiên nằm trong khoá cache (hai phiên cùng repo khác chip không lẫn nhau)',
     "chip = getattr(coding_ctx_cua_phien, 'permission_mode', '')" in hub_text
-    and '_ten_goc(workspace_root), chip,' in ' '.join(hub_text.split()),
+    and 'tuple(map(str, file_tool_desk.pinned(workspace_root))), chip,' in ' '.join(hub_text.split()),
 )
 
 

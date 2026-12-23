@@ -162,7 +162,7 @@ expect(
 )
 expect(
     'xoá phiên thì dọn terminal và mốc',
-    'coding_terminal.don_phien' in main_src and 'coding_checkpoint.don_phien' in main_src,
+    'coding_terminal.don_phien' in main_src and 'undo_desk.desk().forget' in main_src,
 )
 
 # ---- Coding has its own round limit and result size ----

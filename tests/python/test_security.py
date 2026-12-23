@@ -152,14 +152,16 @@ for label, perm, mode, tool, want in (
     check(label, mcp_catalog.allowed(conn, perm, mode, tool)[0] is want)
 
 # Mục 8: đường dẫn không trèo ra khỏi vault được
+from fs_paths import Places, Refused  # noqa: E402
+
 vault = mkdtemp(prefix='naota-vault-')
-inside = mcp_hub._safe_path(vault, 'notes/report.md')
+inside = Places(vault).for_write('notes/report.md').real
 check('path hợp lệ trong vault', str(inside).startswith(os.path.realpath(vault)))
 for escape in ('../etc/passwd', '../../secret', '/etc/passwd'):
     blocked = False
     try:
-        mcp_hub._safe_path(vault, escape)
-    except ValueError:
+        Places(vault).for_write(escape)
+    except Refused:
         blocked = True
     check(f'chặn traversal {escape}', blocked)
 

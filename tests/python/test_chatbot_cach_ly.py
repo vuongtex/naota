@@ -168,19 +168,21 @@ for folder, file_name, text in (
     (BRAINS / folder / file_name).write_text(text, encoding='utf-8')
 
 BOT_ROOT = BRAINS / 'brain-bot'
+from fs_paths import Places, Refused  # noqa: E402
+
 check(
     'đọc file TRONG brain của bot -> được',
-    mcp_hub._safe_path(BOT_ROOT, 'gia.md') == (BOT_ROOT / 'gia.md').resolve(),
+    Path(Places(str(BOT_ROOT)).find('gia.md').real) == (BOT_ROOT / 'gia.md').resolve(),
 )
-check('chính gốc vault -> được', mcp_hub._safe_path(BOT_ROOT, '.') == BOT_ROOT.resolve())
+check('chính gốc vault -> được', Path(Places(str(BOT_ROOT)).find('.', folder=True).real) == BOT_ROOT.resolve())
 
 
 def path_is_refused(relative):
-    """True when _safe_path raises. Returning something empty would not do: the model would take
+    """True when the path is refused. Returning something empty would not do: the model would take
     the file as missing and try another route to it."""
     try:
-        mcp_hub._safe_path(BOT_ROOT, relative)
-    except ValueError:
+        Places(str(BOT_ROOT)).for_write(relative)
+    except Refused:
         return True
     return False
 
@@ -267,7 +269,7 @@ check(
 )
 
 # The looser levels must not weaken this fence. At every level two things hold:
-#   - file tools go through `_safe_path(vault_root)` of the bot's own brain and cannot climb out;
+#   - file tools go through `fs_paths.Places` of the bot's own brain and cannot climb out;
 #   - there is no Bash, WebFetch, WebSearch or Task.
 #
 # Both used to come for free from one fact: no engine of a bot ever opened a CLI, so none had
@@ -325,7 +327,7 @@ for native_tool in (
     quoted = f"'{native_tool}'"
     check(f'LỚP 2 gồm {quoted}', quoted in native_list)
 check(
-    'LỚP 3: config hub mang brain CỦA BOT, nên tool file bị _safe_path khoá đúng brain đó',
+    'LỚP 3: config hub mang brain CỦA BOT, nên tool file bị khoá đúng brain đó',
     'mcp_hub.claude_config_path(mode, vault_root=bot_vault, bot=True)' in claude_tools_body,
 )
 check(

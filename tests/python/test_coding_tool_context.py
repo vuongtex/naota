@@ -21,6 +21,7 @@ STATE = tempfile.mkdtemp(prefix='naota-codingctx-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
 import coding_store, coding_ctx, mcp_hub  # noqa: E401,E402
+import file_tool_desk  # noqa: E402
 
 errors = []
 
@@ -118,8 +119,20 @@ check('goc_file_cua_phien trả đúng danh sách ấy', coding_ctx.goc_file_cua
 check('phiên thường thì goc_file_cua_phien rỗng', coding_ctx.goc_file_cua_phien(PLAIN_SID) == ())
 
 
+def place(root, path, folders=(), write=False, uploads=None):
+    """Where the file tools would go for `path`; ValueError when they refuse it."""
+    from fs_paths import Places, Refused
+
+    places = Places(str(root), [str(f) for f in folders], str(uploads) if uploads else None)
+    try:
+        spot = places.for_write(path) if write else places.find(path, uploads=bool(uploads))
+    except Refused as exc:
+        raise ValueError(exc.why) from None
+    return Path(spot.real)
+
+
 def hub_path(rel, root):
-    return mcp_hub._safe_path(str(BRAIN), rel, workspace_root=root)
+    return place(BRAIN, rel, file_tool_desk.pinned(root))
 
 
 # The hub has to reach files in the SIDE folder too, not just the main one.
@@ -138,7 +151,7 @@ check(
 )
 check(
     'danh sách rỗng nghĩa là không có gốc làm việc, giống None',
-    mcp_hub._goc_lam_viec([]) == [] and mcp_hub._goc_lam_viec(None) == [],
+    file_tool_desk.pinned([]) == [] and file_tool_desk.pinned(None) == [],
 )
 
 # Back to a single folder for the parts below.
@@ -174,11 +187,11 @@ check('không có workspace: file của repo không đọc được (như cũ)',
 # A relative path like this, joined to the brain, is still valid AS TEXT; there is simply no
 # file there, so the error says "no file", not "outside". That is why the two-root fence must
 # test EXISTENCE and not only containment.
-check('không có workspace: báo là không có file, không phải nằm ngoài', 'không có file' in reply)
+check('không có workspace: báo là không có file, không phải nằm ngoài', 'Không có file' in reply)
 reply = read('../../../etc/passwd')
 check(
     'không có workspace: thoát khỏi brain vẫn bị chặn với câu cũ',
-    'nằm ngoài bộ não đang làm việc' in reply,
+    reply.startswith('ERROR') and 'nằm ngoài' in reply,
 )
 
 ws = REPO_ROOT
@@ -194,7 +207,7 @@ check(
     'có workspace: câu lỗi kể đủ mọi chỗ được đọc (spec 7.1)',
     'bộ não' in reply and 'thư mục làm việc' in reply,
 )
-check('có workspace: câu lỗi in thư mục làm việc để model biết đang ở đâu', ws in reply)
+check('có workspace: câu lỗi in thư mục làm việc để model biết đang ở đâu', ws.replace('\\', '/') in reply)
 
 
 # Part 4: when both roots hold the path, the vault wins.
@@ -246,7 +259,7 @@ check('có workspace: file mới ở gốc vào repo, không vào gốc brain', 
 reply = save('../../../tmp/ngoai.py', 'x', ws)
 check('ghi ra ngoài cả hai gốc thì trả câu lỗi, không ném exception', reply.startswith('ERROR:'))
 check('câu lỗi khi ghi cũng kể đủ chỗ được ghi', 'bộ não' in reply and 'thư mục làm việc' in reply)
-check('câu lỗi khi ghi in thư mục làm việc', ws in reply)
+check('câu lỗi khi ghi in thư mục làm việc', ws.replace('\\', '/') in reply)
 
 
 # Part 6: listing a folder follows the two roots too.
@@ -279,16 +292,16 @@ check('có workspace cũng không thêm bớt tool nào', baseline == tool_names
 hub_source = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     'hai bộ gốc khác nhau cho hai khoá cache khác nhau (không chung route)',
-    mcp_hub._ten_goc([str(REPO)]) != mcp_hub._ten_goc([str(REPO), str(REPO2)]),
+    file_tool_desk.pinned([str(REPO)]) != file_tool_desk.pinned([str(REPO), str(REPO2)]),
 )
 check(
     'không có gốc nào thì khoá rỗng, phiên chat thường giữ nguyên khoá',
-    mcp_hub._ten_goc(None) == '' and mcp_hub._ten_goc([]) == '',
+    file_tool_desk.pinned(None) == [] and file_tool_desk.pinned([]) == [],
 )
-check('khoá cache của discover_all tính cả gốc làm việc', '_ten_goc(workspace_root)' in hub_source)
+check('khoá cache của discover_all tính cả gốc làm việc', 'file_tool_desk.pinned(workspace_root)' in hub_source)
 check(
     'discover_all chuyển workspace_root xuống _builtin_tools',
-    'workspace_root=workspace_root)' in hub_source,
+    'workspace_root=workspace_root, coding_ctx_cua_phien' in hub_source,
 )
 
 

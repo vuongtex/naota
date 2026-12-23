@@ -448,114 +448,14 @@
 		if (action) action(node);
 	};
 
-	// ------------------------------------------------------------------ undo (coding_checkpoint.py)
+	// ------------------------------------------------------------------ undo (undo.js)
 
-	const stampText = (seconds) =>
-		quietly(() => new Date(Number(seconds) * 1000).toLocaleString(), String(seconds || ''));
-	const undoEntry = (mark) => t('coding.undo_item', { gio: stampText(mark.luc) });
-
+	// The Undo chip lists the points in this page's own menu; undo.js draws the panel of one.
 	const undoMenu = async (node) => {
-		const reply = await api(sessionPath(sid(), '/undo'));
-		const marks = (reply && reply.moc) || [];
-		const items = marks.length
-			? marks.map((mark) => ({
-					label: undoEntry(mark),
-					note: mark.ly_do || '',
-					run: () => void openUndoPanel(mark),
-				}))
-			: [{ label: t('coding.undo_empty'), note: t('coding.undo_empty_note') }];
-		menu(node, items);
-	};
-
-	const STATUS_LABEL = {
-		A: 'coding.undo_st_added',
-		M: 'coding.undo_st_modified',
-		D: 'coding.undo_st_deleted',
-	};
-
-	const onUndoKey = (event) => event.key === 'Escape' && closeUndoPanel();
-	const closeUndoPanel = () => {
-		detach(document.getElementById('cdUndo'));
-		document.removeEventListener('keydown', onUndoKey);
-	};
-
-	const undoFilesHtml = (files) =>
-		`<p class="lapma-hoan-ghi">${esc(t('coding.undo_note'))}</p><ul class="lapma-hoan-ds">` +
-		files
-			.map(
-				(entry, index) =>
-					'<li><div class="lapma-hoan-hang">' +
-					`<span class="lapma-hoan-st st-${esc(entry.trang_thai)}">` +
-					esc(t(STATUS_LABEL[entry.trang_thai] || STATUS_LABEL.M)) +
-					`</span><code>${esc(entry.file)}</code>` +
-					`<button type="button" data-diff="${index}">${esc(t('coding.undo_diff'))}</button>` +
-					'</div><pre class="lapma-hoan-diff" hidden></pre></li>',
-			)
-			.join('') +
-		'</ul><div class="lapma-hoan-lam1"><button type="button" class="lapma-hoan-di">' +
-		esc(t('coding.undo_restore')) +
-		'</button></div><div class="lapma-hoan-kq4"></div>';
-
-	const restoredHtml = (outcome) => {
-		const restored = ((outcome && outcome.da_tra) || []).length;
-		const kept = (outcome && outcome.giu_nguyen) || [];
-		const keptList = kept.map((path) => `<li><code>${esc(path)}</code></li>`).join('');
-		const keptPart = kept.length ? `<p>${esc(t('coding.undo_kept'))}</p><ul>${keptList}</ul>` : '';
-		return `<p>${esc(t('coding.undo_done', { n: restored }))}</p>` + keptPart;
-	};
-
-	const undoPanelHtml = (mark) =>
-		'<div class="lapma-hoan-hop" role="dialog" aria-modal="true"><div class="lapma-hoan-dau"><b>' +
-		esc(t('coding.undo_title', { gio: stampText(mark.luc) })) +
-		`</b><button type="button" class="lapma-hoan-x" aria-label="${esc(t('coding.undo_close'))}">` +
-		ic('x') +
-		`</button></div><div class="cd-undo-body">${esc(t('coding.undo_loading'))}</div></div>`;
-
-	// One file's diff, folded back on a second click.
-	const toggleDiff = async (button, files, url) => {
-		const entry = files[Number(button.dataset.diff)];
-		const pre = button.closest('li').querySelector('pre');
-		if (!pre.hidden) return void (pre.hidden = true);
-		pre.hidden = false;
-		pre.textContent = t('coding.undo_loading');
-		const diff = await api(url + '?file=' + encodeURIComponent(entry.file));
-		pre.textContent = (diff && (diff.diff || diff.error)) || t('coding.undo_no_diff');
-	};
-
-	const restoreSnapshot = async (body, url, restoreButton) => {
-		if (!W.confirm(t('coding.undo_confirm'))) return;
-		const status = body.querySelector('.lapma-hoan-kq4');
-		status.textContent = t('coding.undo_loading');
-		const outcome = await api(url, { method: 'POST', body: formOf({}) });
-		if (outcome && outcome.error) return void (status.textContent = outcome.error);
-		status.innerHTML = restoredHtml(outcome);
-		restoreButton.disabled = true;
-	};
-
-	const openUndoPanel = async (mark) => {
-		closeUndoPanel();
-		const url = sessionPath(sid(), '/undo/' + encodeURIComponent(mark.id));
-		const overlay = document.createElement('div');
-		overlay.className = 'lapma-hoan';
-		overlay.id = 'cdUndo';
-		overlay.innerHTML = undoPanelHtml(mark);
-		document.body.appendChild(overlay);
-		overlay.onclick = (event) => event.target === overlay && closeUndoPanel();
-		overlay.querySelector('.lapma-hoan-x').onclick = closeUndoPanel;
-		document.addEventListener('keydown', onUndoKey);
-		const body = overlay.querySelector('.cd-undo-body');
-		const listing = await api(url);
-		const files = (listing && listing.file) || [];
-		if (listing && listing.error) body.textContent = listing.error;
-		else if (!files.length) body.textContent = t('coding.undo_nothing');
-		else {
-			body.innerHTML = undoFilesHtml(files);
-			body.querySelectorAll('[data-diff]').forEach((button) => {
-				button.onclick = () => toggleDiff(button, files, url);
-			});
-			const restoreButton = body.querySelector('.lapma-hoan-di');
-			restoreButton.onclick = () => restoreSnapshot(body, url, restoreButton);
-		}
+		const points = W.NaotaUndo ? await W.NaotaUndo.list() : [];
+		const empty = { label: t('coding.undo_empty'), note: t('coding.undo_empty_note') };
+		const items = points.map((point) => ({ label: point.label, note: point.hint, run: point.run }));
+		menu(node, items.length ? items : [empty]);
 	};
 
 	// ------------------------------------------------------------------ git checkpoints
@@ -653,38 +553,13 @@
 		detach(document.getElementById('cdMenu'));
 	};
 
-	// ------------------------------------------------------------------ undo in every chat box
-
-	/** Every owner chat box has a terminal and restore points, not only the Code page. There the
-	 *  Undo chip opens the panel; the other chat boxes get an entry in the composer "+" menu that
-	 *  opens the same panel for the session in front. */
-	const undoSubmenu = () => {
-		const id = sid();
-		const asEntries = (reply) =>
-			((reply && reply.moc) || []).map((mark) => ({
-				label: undoEntry(mark),
-				hint: mark.ly_do || '',
-				run: () => void openUndoPanel(mark),
-			}));
-		return id ? api(sessionPath(id, '/undo')).then(asEntries, () => []) : Promise.resolve([]);
+	// Every owner chat box has undo points, not only this page: undo.js adds itself to the "+" menu.
+	const startUndo = () => {
+		if (W.NaotaUndo) W.NaotaUndo.init({ api: (url, options) => fetch(url, options), session: sid });
 	};
-
-	const registerComposerUndo = () => {
-		const composerMenu = W.NaotaComposerMenu;
-		if (!composerMenu || !composerMenu.register) return;
-		composerMenu.register({
-			id: 'undo',
-			order: 25,
-			icon: ic('undo-2'),
-			label: 'cp.undo',
-			emptyKey: 'coding.undo_empty',
-			submenu: undoSubmenu,
-		});
-	};
-
 	if (typeof document !== 'undefined' && document.readyState === 'loading')
-		document.addEventListener('DOMContentLoaded', registerComposerUndo);
-	else if (typeof document !== 'undefined') registerComposerUndo();
+		document.addEventListener('DOMContentLoaded', startUndo);
+	else if (typeof document !== 'undefined') startUndo();
 
 	W.NaotaCoding = { render, roi: leave, chipHtml };
 	if (typeof module !== 'undefined' && module.exports) module.exports = { chipHtml };

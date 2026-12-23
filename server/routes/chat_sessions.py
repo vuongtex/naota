@@ -1051,12 +1051,12 @@ def sessions_rename(session_id: str, title: str = Form(...)):
 
 async def _forget_coding_state(session_id: str) -> None:
     # Per chat, the API engines' terminal keeps background processes, a folder and env vars, and
-    # the checkpoint store keeps refs. Left behind, a dev server would run for ever.
+    # the undo store keeps copies of files. Left behind, a dev server would run for ever.
     try:
-        import coding_checkpoint
         import coding_terminal
+        import undo_desk
 
-        for cleanup in (coding_terminal.don_phien, coding_checkpoint.don_phien):
+        for cleanup in (coding_terminal.don_phien, undo_desk.desk().forget):
             await asyncio.to_thread(cleanup, session_id)
     except Exception:  # noqa: BLE001 - best effort, the chat is already gone
         pass

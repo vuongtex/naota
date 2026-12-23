@@ -18,11 +18,11 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
+import agent_recall, chatbot_doc_tools, code_mode, file_tool_desk  # noqa: E401
 
 # NAOTA modules, grouped by area
-import bot_figures, config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout, secret_guard  # noqa: E401
-import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
+import bot_figures, config, default_brain, delivery_ledger, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout  # noqa: E401
+import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, undo_desk, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 
@@ -54,7 +54,6 @@ _refreshing: set = set()  # cache keys with a background refresh in flight
 _cache: dict[tuple, dict] = {}  # (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
 _cache_epoch = 0  # bumped by invalidate_cache(), so a discovery already running drops its result
 _rate: dict[str, deque] = {}  # connection id -> timestamps of its recent calls
-_IMAGE_SUFFIXES = {'.heic', '.bmp', '.webp', '.gif', '.jpeg', '.jpg', '.png'}
 
 
 # ---- hub bearer token and address ----
@@ -800,85 +799,11 @@ def _match_ambient(ambient, query) -> list:
 # ---- built-in tools for API engines: vault files, skills, connection meta tools ----
 
 
-def _trong_goc(root, p) -> 'Path | None':
-    """`p` resolved under `root`, or None when it escapes. Never raises."""
-    try:
-        base = Path(root).resolve()
-        candidate = (base / str(p or '')).resolve()
-    except (OSError, ValueError):
-        return None
-    if candidate == base or base in candidate.parents:
-        return candidate
-    return None
-
-
-def _goc_lam_viec(workspace_root) -> list:
-    """`workspace_root` as a list of roots in priority order.
-
-    Accepts one path or a list (a coding session may attach several folders); empty or None
-    gives [], which is the behaviour from before the parameter existed."""
-    if not workspace_root:
-        return []
-    if isinstance(workspace_root, (Path, str)):
-        return [workspace_root]
-    return list(filter(None, workspace_root))
-
-
-def _ten_goc(workspace_root) -> str:
-    """The workspace roots as text for error messages ('' when there are none)."""
-    return ', '.join(map(str, _goc_lam_viec(workspace_root)))
-
-
-def _first_with_parent(candidates):
-    for candidate in candidates:
-        try:
-            if candidate.parent.is_dir():
-                return candidate
-        except OSError:
-            continue
-    return None
-
-
-def _safe_path(vault_root, p, workspace_root=None) -> Path:
-    """Resolve `p` inside the vault or inside one of the coding session's workspace roots.
-
-    The workspace roots let engines without native file tools (API and web engines) work on a
-    source tree during a coding session. Without them (the default) only the vault is allowed,
-    exactly as before.
-
-    Every relative path is textually inside every root, so the root is picked in this order:
-      1. a root where the file already exists, vault first, then workspaces in order;
-      2. a root where its parent folder exists, workspaces BEFORE the vault, so a new file in a
-         coding session lands in the repo (a folder only the brain has still wins for the brain);
-      3. otherwise the vault, so the error talks about the brain."""
-    in_vault = _trong_goc(vault_root, p)
-    roots = _goc_lam_viec(workspace_root)
-    if not roots:
-        if in_vault is None:
-            raise ValueError(f"đường dẫn '{p}' nằm ngoài vault")
-        return in_vault
-    resolved = [
-        hit for hit in [in_vault, *(_trong_goc(root, p) for root in roots)] if hit is not None
-    ]
-    if not resolved:
-        raise ValueError(f"đường dẫn '{p}' nằm ngoài cả bộ não lẫn thư mục làm việc")
-    existing = next((hit for hit in resolved if hit.exists()), None)
-    if existing is not None:
-        return existing
-    workspace_first = [hit for hit in resolved if hit is not in_vault]
-    if in_vault is not None:
-        workspace_first.append(in_vault)
-    with_parent = _first_with_parent(workspace_first)
-    if with_parent is not None:
-        return with_parent
-    return resolved[0] if in_vault is None else in_vault
-
-
 def _vung_nhan_file() -> 'Path | None':
     """The chat upload area (`STATE_DIR/.staging`), resolved; None when unavailable.
 
     Everything dropped or pasted into the dashboard chat (files, images, long pasted text saved as
-    `van-ban-dan-*.txt`) lands here first. It sits outside the vault, so `_safe_path` cannot see it."""
+    `van-ban-dan-*.txt`) lands here first. It sits outside the vault."""
     try:
         staging = Path(STATE_DIR) / '.staging'
         return staging.resolve()
@@ -908,47 +833,6 @@ def owner_upload(path: 'str | Path') -> bool:
     except Exception:  # noqa: BLE001
         return False
     return bool(active_turn.get('la_chu')) and _own_upload(path)
-
-
-def _upload_candidates(upload_root, requested):
-    """Where a requested path may sit in the upload area: as given (absolute on this machine) or
-    relative to the area, then by bare file name (paths from another machine, e.g. Docker)."""
-    as_path = Path(requested)
-    first = as_path if as_path.is_absolute() else upload_root / as_path
-    return (first, upload_root / as_path.name)
-
-
-def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None) -> Path:
-    """`_safe_path` for reading, which may also open the chat upload area.
-
-    The dashboard tells the model to read attachments by their absolute path in `.staging`; API
-    engines have only naota_read_file, so without this every attachment failed as "outside the
-    vault". Only reading is widened, and only on request (`cho_phep_staging`): bots that talk to
-    strangers use the same tools and must not guess their way into the owner's uploads. A real
-    vault file always wins over an upload with the same name."""
-    vault_hit = None
-    refusal = None
-    try:
-        vault_hit = _safe_path(vault_root, p, workspace_root=workspace_root)
-        if vault_hit.exists():
-            return vault_hit
-    except ValueError as exc:
-        refusal = exc
-    upload_root = _vung_nhan_file() if cho_phep_staging else None
-    requested = str(p or '').strip().replace('\\', '/')
-    if upload_root and requested:
-        for option in _upload_candidates(upload_root, requested):
-            try:
-                resolved = option.resolve()
-            except OSError:
-                continue
-            inside = resolved == upload_root or upload_root in resolved.parents
-            if inside and resolved.is_file():
-                return resolved
-    if refusal:
-        raise refusal
-    # inside the vault but missing: the caller reports it
-    return vault_hit
 
 
 _CONNECTIONS_NOTE = (
@@ -1098,60 +982,6 @@ def _skill_search_text(vault_root, query: str, lang: str = '') -> str:
     )
 
 
-def _all_roots(vault_root, workspace_root) -> list:
-    """The brain first, then the workspace root(s) (one path or a list/tuple)."""
-    if isinstance(workspace_root, (list, tuple)):
-        extra = list(workspace_root)
-    else:
-        extra = [workspace_root] if workspace_root else []
-    return [vault_root, *extra]
-
-
-def _relative_to_any(path, bases):
-    for base in bases:
-        try:
-            return Path(path).resolve().relative_to(Path(base).resolve())
-        except (ValueError, TypeError, OSError):
-            continue
-    return None
-
-
-def _rel_trong_goc(p, vault_root, workspace_root) -> 'Path | None':
-    """`p` relative to the brain or a workspace folder; None when it is in neither."""
-    return _relative_to_any(p, [base for base in _all_roots(vault_root, workspace_root) if base])
-
-
-_PROTECTED_WRITE_TAIL = (
-    "'. Thư mục plugins/, Naota/ (loop, script, .naota), .git, .claude và cấu hình engine là "
-    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Được làm hết mới ghi được. '
-    'Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ drafts/) hoặc '
-    'đưa nội dung vào câu trả lời để chủ tự xem.'
-)
-
-
-def _ghi_vung_bao_ve(p, vault_root, workspace_root, mode: str, for_bot: bool = False) -> str:
-    """Refusal text when a run below Full access, or any customer bot, writes where code runs.
-
-    plugins/ is loaded as Python, Naota/ loops, scripts and reminders later run at Full access,
-    .git/config and .claude/settings.json run commands. Letting a lower run write there would let
-    a stranger or untrusted text climb to Full access. Owner runs at Full access write as before;
-    a gated Team step has its own approval path and is not refused here."""
-    if mode == team_gate.HUB_MODE:
-        return ''
-    below_full = mcp_catalog.effective_perm('full', mode) != 'full'
-    if not for_bot and not below_full:
-        return ''
-    relative = _rel_trong_goc(p, vault_root, workspace_root)
-    if relative is not None and not team_gate.protected_rel(relative):
-        return ''
-    if for_bot:
-        who = 'chatbot trả lời khách'
-    else:
-        who = "việc chạy ở mức '%s' (dưới mức Được làm hết)" % mode
-    shown = p if relative is None else relative
-    return f"ERROR: {who} không được ghi vào '{shown}" + _PROTECTED_WRITE_TAIL
-
-
 def _skill_folder_line(root, asset) -> str:
     """'Base directory for this skill: ...' for a skill that ships files beside its SKILL.md.
 
@@ -1180,26 +1010,10 @@ def _string_props(*names) -> dict:
     return {key: {'type': 'string'} for key in names}
 
 
-_READONLY_WRITE_REFUSAL = (
-    "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ gợi ý' (suggest). Đây là GIỚI HẠN "
-    'QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải lỗi sandbox, không phải thiếu '
-    'quyền hệ điều hành - đừng báo cáo sai nguyên nhân. Muốn ghi thật: mở trang Việc, nâng mức '
-    "của việc này lên 'Viết nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
-    'TRỌN nội dung file vào câu trả lời để người dùng tự lưu.'
-)
-_LOOKS_LIKE_NUMBERED_READ = (
-    'ERROR: nội dung trông như output của naota_read_file (mỗi dòng mở đầu bằng '
-    "'số|'). Ghi vậy là ghi cả số dòng vào file. Bỏ tiền tố số dòng, hoặc dùng naota_edit_file "
-    'để sửa đúng đoạn cần.'
-)
-
-
 class _BuiltinKit:
     """State shared by the built-in file, skill, web and terminal tools of one tool list.
 
-    `coding_sid` is the coding session using these tools ('' in an ordinary chat). Line numbers,
-    the read-before-overwrite rule and restore points apply only to workspace folders OUTSIDE the
-    brain; notes and memory in the brain are written as they always were."""
+    `coding_sid` is the chat these tools belong to when it has pinned folders ('' otherwise)."""
 
     def __init__(self, mode, vault_root, workspace_root, session_ctx, for_bot, staging, lang):
         self.mode = mode
@@ -1213,12 +1027,7 @@ class _BuiltinKit:
         self.route = {}
         sid = getattr(session_ctx, 'session_id', '') if workspace_root else ''
         self.coding_sid = str(sid or '') if workspace_root else ''
-        self.roots = [str(Path(root).resolve()) for root in _goc_lam_viec(workspace_root)]
-        try:
-            vault_text = str(Path(vault_root).resolve()) if vault_root else ''
-        except (OSError, ValueError):
-            vault_text = ''
-        self.outside_roots = [root for root in self.roots if root != vault_text]
+        self.roots = [str(Path(root).resolve()) for root in file_tool_desk.pinned(workspace_root)]
 
     # -- helpers --
 
@@ -1242,299 +1051,11 @@ class _BuiltinKit:
             'health': 'healthy',
         }
 
-    @staticmethod
-    def _covers(resolved, root) -> bool:
-        anchor = Path(root)
-        return resolved == anchor or anchor in resolved.parents
-
-    def in_workspace(self, path) -> bool:
-        try:
-            resolved = Path(path).resolve()
-        except (OSError, ValueError):
-            return False
-        return any(self._covers(resolved, root) for root in self.outside_roots)
-
-    def tracked(self, path) -> bool:
-        """Inside a coding session and inside one of its own workspace folders."""
-        return bool(self.coding_sid) and self.in_workspace(path)
-
-    def root_of(self, path) -> str:
-        try:
-            resolved = Path(path).resolve()
-        except (OSError, ValueError):
+    def before_command(self, reason) -> str:
+        """An undo point of the first pinned folder before a command that may change files."""
+        if not self.coding_sid or not self.roots:
             return ''
-        for root in self.roots:
-            if self._covers(resolved, root):
-                return root
-        return ''
-
-    def checkpoint(self, path, reason) -> str:
-        """Restore point before the turn's first change, inside workspace folders only."""
-        if path is None:
-            root = self.roots[0] if self.roots else ''
-        else:
-            root = self.root_of(path)
-        if not self.coding_sid or not root:
-            return ''
-        try:
-            import coding_checkpoint as checkpoints
-
-            return checkpoints.tao_neu_can(self.coding_sid, root, reason)
-        except Exception:
-            return ''
-
-    def touched(self, path=None) -> None:
-        if not self.coding_sid:
-            return
-        with contextlib.suppress(Exception):
-            import coding_checkpoint as checkpoints
-
-            checkpoints.ghi_nhan_hoat_dong(self.coding_sid, path)
-
-    def _outside_read_error(self, requested) -> str:
-        # Name the boundary and what does work; a bare "outside the vault" once led a model to
-        # tell the user to copy files into the brain folder.
-        if self.workspace_root:
-            places = _ten_goc(self.workspace_root)
-            return (
-                f"ERROR: '{requested}' nằm ngoài MỌI nơi tool này được phép đọc, nên không đọc "
-                'được. Những nơi đó là: bộ não đang làm việc, và thư mục làm việc của phiên này '
-                f'({places}). Dùng đường dẫn tương đối so với một trong số đó, hoặc file vừa '
-                'đính kèm vào khung chat.'
-            )
-        return (
-            f"ERROR: '{requested}' nằm ngoài bộ não đang làm việc nên tool này không đọc được. "
-            'Naota khoá tool file trong brain để một lượt chat không đọc lung tung trên máy. '
-            'Đọc được: đường dẫn tương đối trong brain, và file người dùng vừa đính kèm vào '
-            'khung chat.'
-        )
-
-    def _outside_write_error(self, requested) -> str:
-        if self.workspace_root:
-            places = _ten_goc(self.workspace_root)
-            return (
-                f"ERROR: '{requested}' nằm ngoài MỌI nơi được phép ghi: bộ não đang làm việc, "
-                f'và thư mục làm việc của phiên này ({places}). Dùng đường dẫn tương đối so với '
-                'một trong số đó.'
-            )
-        return (
-            f"ERROR: '{requested}' nằm ngoài bộ não đang làm việc nên tool này không ghi được. "
-            'Dùng đường dẫn tương đối trong brain.'
-        )
-
-    @staticmethod
-    def _image_notice(requested, path) -> str:
-        size_kb = path.stat().st_size // 1024
-        return (
-            f"'{requested}' là file ẢNH ({size_kb} KB), tool này chỉ đọc chữ nên không cho bạn "
-            'thấy ảnh. Muốn biết trong ảnh có gì, gọi tool naota_describe_image với '
-            f"images=['{requested}'] (ChatGPT nhìn ảnh thật rồi tả lại). Muốn người dùng xem "
-            f'ảnh thì nhúng ![]({requested}) vào câu trả lời.'
-        )
-
-    # -- file tools --
-
-    async def read_file(self, args):
-        params = args or {}
-        requested = params.get('path')
-        start_line = params.get('offset')
-        line_count = params.get('limit')
-        try:
-            path = _safe_read_path(
-                self.vault_root,
-                requested,
-                cho_phep_staging=self.staging,
-                workspace_root=self.workspace_root,
-            )
-        except ValueError:
-            return self._outside_read_error(requested)
-        if not path.is_file():
-            return f"ERROR: không có file '{requested}'"
-        # the shell's secret tripwire covers this tool too
-        secret_hit = secret_guard.check_text(str(path))
-        if secret_hit:
-            secret_guard.note_blocked('naota_read_file', secret_hit, str(requested or ''))
-            return secret_guard.refusal(secret_hit)
-        extension = path.suffix.lower()
-        if extension in _IMAGE_SUFFIXES:
-            # a photo read as text is mojibake a model would then describe with confidence
-            return self._image_notice(requested, path)
-        if extension in doc_text.SUFFIXES:
-            # PDF, Word and Excel are turned into text first
-            content = await asyncio.to_thread(doc_text.extract, path)
-        else:
-            content = path.read_text(encoding='utf-8', errors='replace')
-        content = hide_hub_token(content)
-        # Numbered lines ("N|...") when a range is asked for or the file is in a coding workspace;
-        # otherwise the plain text chatbots and brain flows rely on.
-        in_workspace = self.tracked(path)
-        if start_line or line_count or in_workspace:
-            numbered, last_line, total_lines = coding_files.doc_theo_dong(
-                content, start_line or 1, line_count or coding_files.DOC_DONG_MAC_DINH
-            )
-            if in_workspace:
-                first = str(start_line or 1)
-                first_line = int(first) if first.isdigit() else 1
-                coding_files.ghi_nhan_doc(self.coding_sid, path, last_line, total_lines, first_line)
-            return numbered
-        if len(content) <= 100_000:
-            return content
-        return content[:100_000] + f'\n… [cắt, file dài {len(content):,} ký tự]'
-
-    async def list_dir(self, args):
-        params = args or {}
-        folder = _safe_path(
-            self.vault_root, params.get('path') or '.', workspace_root=self.workspace_root
-        )
-        if not folder.is_dir():
-            return "ERROR: không có thư mục '%s'" % (params.get('path'),)
-        shown = [
-            ('[d] ' if entry.is_dir() else '    ') + entry.name
-            for entry in sorted(folder.iterdir())[:300]
-        ]
-        return '\n'.join(shown) or '(trống)'
-
-    def _memory_refusal(self, path) -> str:
-        """The learning switch and forgotten list belong to the person; with learning off nothing
-        new goes under memory/."""
-        with contextlib.suppress(Exception):
-            import memory_control as memory_switch
-
-            memory_root = (Path(self.vault_root) / 'memory').resolve()
-            resolved = path.resolve()
-            switch_files = (memory_switch.LEARNING, memory_switch.FORGOTTEN)
-            if resolved.parent == memory_root and resolved.name in switch_files:
-                return (
-                    'ERROR: công tắc ghi nhớ và danh sách đã quên do người dùng quản lý, '
-                    'tool không ghi được.'
-                )
-            in_memory = resolved == memory_root or memory_root in resolved.parents
-            if in_memory and not memory_switch.learning_enabled(memory_root):
-                return (
-                    'ERROR: người dùng đã TẮT việc lưu ghi nhớ mới cho brain này nên không ghi '
-                    'vào memory/. Nói với người dùng rằng ghi nhớ đang tắt (bật lại ở Naota Core '
-                    '> Trí nhớ).'
-                )
-        return ''
-
-    async def _write_gate(self, args, tool_name='naota_write_file'):
-        """(approved path, error text): every check that runs before a write or an edit."""
-        if mcp_catalog.effective_perm('full', self.mode) == 'readonly':
-            # say plainly it is Naota's permission level, not a disk or sandbox fault
-            return None, _READONLY_WRITE_REFUSAL
-        params = args or {}
-        # an error sentence instead of a raised ValueError, so a text tool loop survives it
-        try:
-            path = _safe_path(
-                self.vault_root, params.get('path'), workspace_root=self.workspace_root
-            )
-        except ValueError:
-            return None, self._outside_write_error(params.get('path'))
-        secret_hit = secret_guard.check_text(str(path))
-        if secret_hit:
-            secret_guard.note_blocked(tool_name, secret_hit, str(params.get('path') or ''))
-            return None, secret_guard.refusal(secret_hit)
-        refusal = self._memory_refusal(path) or _ghi_vung_bao_ve(
-            path, self.vault_root, self.workspace_root, self.mode, self.for_bot
-        )
-        if refusal:
-            return None, refusal
-        if self.mode == team_gate.HUB_MODE:
-            # a gated Team step writes deliverables; code and config files need the owner's approval
-            relative = _relative_to_any(path, _all_roots(self.vault_root, self.workspace_root))
-            if relative is None or team_gate.protected_rel(relative):
-                approved, why = await asyncio.to_thread(
-                    team_gate.hub_check, tool_name, dict(params), f"ghi {params.get('path')}"
-                )
-                if not approved:
-                    return None, why
-        return path, ''
-
-    async def write_file(self, args):
-        path, refusal = await self._write_gate(args)
-        if refusal:
-            return refusal
-        params = args or {}
-        body = str(params.get('content') or '')
-        notice = ''
-        if self.tracked(path):
-            # no pasted numbered output and no blind overwrite inside a workspace
-            if coding_files.giong_output_doc(body):
-                return _LOOKS_LIKE_NUMBERED_READ
-            blocked = coding_files.chan_ghi_de(self.coding_sid, path)
-            if blocked:
-                return blocked
-            notice = await asyncio.to_thread(self.checkpoint, path, f"ghi {params.get('path')}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, encoding='utf-8')
-        if self.tracked(path):
-            coding_files.ghi_nhan_ghi(self.coding_sid, path)
-            await asyncio.to_thread(self.touched, path)
-        reply = f'Đã ghi {path.name} ({len(body)} ký tự)'
-        return f'{reply}\n{notice}' if notice else reply
-
-    async def edit_file(self, args):
-        params = args or {}
-        path, refusal = await self._write_gate(params, 'naota_edit_file')
-        if refusal:
-            return refusal
-        if not path.is_file():
-            return (
-                f"ERROR: không có file '{params.get('path')}'. "
-                'Tạo file mới thì dùng naota_write_file.'
-            )
-        notice = ''
-        if self.tracked(path):
-            notice = await asyncio.to_thread(self.checkpoint, path, f"sửa {params.get('path')}")
-        owner_sid = self.coding_sid if self.in_workspace(path) else ''
-        report = await asyncio.to_thread(
-            coding_files.sua_file,
-            path,
-            str(params.get('old_string') or ''),
-            str(params.get('new_string') or ''),
-            bool(params.get('replace_all')),
-            owner_sid,
-            str(params.get('path') or path.name),
-            secret_guard.holds_secrets(path),
-        )
-        if self.tracked(path) and not report.startswith('ERROR'):
-            await asyncio.to_thread(self.touched, path)
-        return f'{report}\n{notice}' if notice else report
-
-    async def search_files(self, args):
-        params = args or {}
-        default_root = self.roots[0] if self.roots else str(self.vault_root)
-        requested = str(params.get('path') or '').strip()
-        try:
-            if requested:
-                target = _safe_path(self.vault_root, requested, workspace_root=self.workspace_root)
-            else:
-                target = Path(default_root)
-        except ValueError:
-            if self.workspace_root:
-                where = f' (bộ não và thư mục làm việc: {_ten_goc(self.workspace_root)}).'
-            else:
-                where = ' (bộ não đang làm việc).'
-            return f"ERROR: '{requested}' nằm ngoài nơi tool này được phép tìm" + where
-        secret_hit = secret_guard.check_text(str(target)) if target.is_file() else ''
-        if secret_hit:
-            secret_guard.note_blocked('naota_search_files', secret_hit, requested)
-            return secret_guard.refusal(secret_hit)
-        display_root = self.root_of(target)
-        if not display_root:
-            display_root = str(self.vault_root) if self.vault_root else str(target)
-        return await asyncio.to_thread(
-            coding_files.tim,
-            target,
-            str(params.get('pattern') or ''),
-            str(params.get('target') or 'content'),
-            str(params.get('file_glob') or ''),
-            params.get('limit') or coding_files.TIM_MAC_DINH,
-            params.get('offset') or 0,
-            params.get('context') or 0,
-            Path(display_root),
-            giau=secret_guard.holds_secrets,
-        )
+        return undo_desk.desk().before_change(self.coding_sid, self.roots[0], reason)
 
     # -- skills --
 
@@ -1720,7 +1241,7 @@ class _BuiltinKit:
         notice = ''
         if risky or not await asyncio.to_thread(term.la_chi_doc, command):
             label = 'NGUY HIỂM: ' if risky else 'lệnh: '
-            notice = await asyncio.to_thread(self.checkpoint, None, label + command[:80])
+            notice = await asyncio.to_thread(self.before_command, label + command[:80])
         workdir = str(params.get('workdir') or '')
         brain = str(self.vault_root or '')
         if params.get('background'):
@@ -1746,7 +1267,7 @@ class _BuiltinKit:
             )
         self.log_terminal(command, output, risky)
         if not output.startswith('ERROR'):
-            await asyncio.to_thread(self.touched)
+            await asyncio.to_thread(undo_desk.desk().note_activity, self.coding_sid)
         return f'{output}\n{notice}' if notice else output
 
     async def process(self, args):
@@ -1771,27 +1292,6 @@ _DESC_CONNECTIONS = (
     "KHOẢN Claude (Drive/Gmail/lịch...) - loại source='claude_account' gọi THẲNG qua tool native "
     'mcp__<tên>__*, KHÔNG qua naota_run_tool. Dùng khi cần biết đang có nguồn nào / tài khoản '
     'nào là mặc định, hoặc khi không tìm thấy tool tưởng phải có.'
-)
-_DESC_READ = (
-    'Đọc 1 file trong vault (Second Brain). path tương đối so với gốc vault; nhận CẢ đường dẫn '
-    'tuyệt đối của file người dùng vừa đính kèm/dán vào khung chat. PDF, Word, Excel (.xlsx: mọi '
-    'sheet, giá trị công thức, ô lỗi) được bóc thành chữ. File dài: đọc từng đoạn bằng '
-    'offset/limit (có số dòng).'
-)
-_DESC_LIST = 'Liệt kê file/thư mục trong vault. path tương đối, bỏ trống = gốc vault.'
-_DESC_WRITE = (
-    'Ghi/tạo file trong vault (ghi đè nếu có). Dùng khi cần lưu ghi chú, báo cáo, nháp. '
-    'KHÔNG dùng cho hành động ra ngoài.'
-)
-_DESC_EDIT = (
-    'Sửa MỘT đoạn trong file có sẵn: thay old_string (chép nguyên văn từ file, đủ dài để chỉ '
-    'khớp một chỗ) bằng new_string. Sửa vài dòng thì LUÔN dùng tool này, đừng ghi đè cả file '
-    'bằng naota_write_file. replace_all=true để thay mọi chỗ khớp. Trả về diff.'
-)
-_DESC_SEARCH = (
-    "Tìm trong file: target='content' tìm theo nội dung (regex), target='files' tìm theo tên "
-    "file (glob như '*.py' hoặc một đoạn tên). path: thư mục để tìm (bỏ trống = thư mục làm "
-    'việc, hoặc gốc brain). file_glob lọc loại file, context = số dòng kèm quanh chỗ khớp.'
 )
 _DESC_WEB_SEARCH = (
     'Tìm trên web (tin mới, giá cả, tài liệu, bất cứ thứ gì cần thông tin hiện tại). Trả danh '
@@ -1826,48 +1326,6 @@ _DESC_PROCESS = (
     'cuối) | log (offset/limit dòng, mặc định 200 dòng cuối) | wait (chờ tới timeout giây, tối '
     'đa 600) | kill.'
 )
-
-
-def _register_file_tools(kit) -> None:
-    def integer():
-        return {'type': 'integer'}
-
-    kit.register(
-        'naota_read_file',
-        _DESC_READ,
-        {'path': {'type': 'string'}, 'offset': integer(), 'limit': integer()},
-        ['path'],
-        kit.read_file,
-    )
-    kit.register('naota_list_dir', _DESC_LIST, _string_props('path'), [], kit.list_dir)
-    kit.register(
-        'naota_write_file',
-        _DESC_WRITE,
-        _string_props('path', 'content'),
-        ['path', 'content'],
-        kit.write_file,
-        effect='write',
-    )
-    edit_props = _string_props('path', 'old_string', 'new_string')
-    edit_props['replace_all'] = {'type': 'boolean'}
-    kit.register(
-        'naota_edit_file',
-        _DESC_EDIT,
-        edit_props,
-        ['path', 'old_string', 'new_string'],
-        kit.edit_file,
-        effect='write',
-    )
-    search_props = {
-        'pattern': {'type': 'string'},
-        'target': {'type': 'string', 'enum': ['content', 'files']},
-        'path': {'type': 'string'},
-        'file_glob': {'type': 'string'},
-        'limit': integer(),
-        'offset': integer(),
-        'context': integer(),
-    }
-    kit.register('naota_search_files', _DESC_SEARCH, search_props, ['pattern'], kit.search_files)
 
 
 def _register_web_tools(kit) -> None:
@@ -1989,7 +1447,7 @@ def _builtin_tools(
     kit.register('naota_connections', _DESC_CONNECTIONS, {}, [], connections)
     if not vault_root:
         return kit.tools, kit.route
-    _register_file_tools(kit)
+    file_tool_desk.register(kit)
     if kit.coding_sid:
         for core_name in CORE_CODING_FNS:
             kit.route[core_name]['hat_nhan'] = True
@@ -3187,7 +2645,7 @@ async def _discover_all_cached(
         bool(force_lazy),
         lang,
         bool(staging),
-        _ten_goc(workspace_root),
+        tuple(map(str, file_tool_desk.pinned(workspace_root))),
         chip,
         bool(for_bot),
         pins,
@@ -3378,7 +2836,7 @@ def registry_inventory(
             bool(force_lazy),
             lang,
             bool(staging),
-            _ten_goc(workspace_root),
+            tuple(map(str, file_tool_desk.pinned(workspace_root))),
             getattr(coding_ctx_cua_phien, 'permission_mode', '') or '',
             False,
             tool_pins.pinned(tool_pins.key(vault_root)),
@@ -3817,6 +3275,7 @@ async def _call_tool(
     gate,
     tool_allowlist,
 ):
+    file_tool_desk.answer_cap.set(file_tool_desk.HTTP_CAP)
     name = params.get('name') or ''
     if tool_allowlist is not None and not _scope_tools([], {name: {}}, tool_allowlist)[1]:
         return _rpc_text(mid, "ERROR: Tool is outside this workflow's allowed list.", True)
@@ -4109,7 +3568,7 @@ def claude_config_path(mode='full', vault_root=None, bot=False):
     (Claude then keeps the machine's own MCP setup).
 
     `vault_root` adds X-Naota-Vault so the hub's file tools are locked to that brain through
-    `_safe_path`; `_apply_mcp` always passes the run's brain when known (without it a scheduled job
+    the brain folder; `_apply_mcp` always passes the run's brain when known (without it a scheduled job
     could land on the brain of the latest chat). Bots blocked from Claude's native Read/Write rely
     on this. `bot=True` adds X-Naota-Bot: 1 (the hub then hides OWNER_ONLY_TOOLS) and writes a
     separate `_bot` file. X-Naota-Engine=claude tells the hub to mention the account connectors."""

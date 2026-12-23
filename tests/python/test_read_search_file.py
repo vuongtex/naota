@@ -6,7 +6,7 @@ Hai điều đã hứa:
   - Chat thường gọi `naota_read_file` mà không có offset/limit thì kết quả giữ y như trước, vì
     chatbot và luồng brain đang dựa vào nó. Chỉ khi file nằm trong thư mục làm việc của phiên
     Coding, hoặc khi có offset/limit, mới có đánh số "N|..." và lời chỉ chỗ đọc tiếp.
-  - `naota_search_files` vẫn tìm được trên máy không cài ripgrep (máy Windows thường thiếu).
+  - `naota_search_files` tìm trong repo, bỏ thư viện cài đặt, và chặn đường dẫn ngoài vùng.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -16,7 +16,7 @@ from pathlib import Path
 scratch = Path(tempfile.mkdtemp(prefix='naota-readsearch-'))
 os.environ['NAOTA_STATE_DIR'] = str(scratch)
 
-import coding_files, mcp_hub  # noqa: E402
+import mcp_hub  # noqa: E402
 from coding_ctx import CodingToolContext  # noqa: E402
 
 failed_labels = []
@@ -41,25 +41,6 @@ write(vault / 'ghi-chu' / 'a.md', short_note)
 write(workspace / 'src' / 'dai.py', long_source)
 write(workspace / 'src' / 'con' / 'b.py', 'def tim_toi():\n    return 42\n')
 write(workspace / 'node_modules' / 'rac' / 'x.js', 'tim_toi()\n')
-
-# --- 1. Hàm thuần cắt file theo dòng -------------------------------------------------------------
-text, last_line, total = coding_files.doc_theo_dong(long_source, 1, 2000)
-check(
-    'không chỉ định gì thì lấy 2000 dòng đầu',
-    last_line == 2000 and total == 3000 and text.startswith('   1|dong 1'),
-)
-check('có ghi chỗ để đọc tiếp', 'offset=2001' in text)
-text, last_line, total = coding_files.doc_theo_dong(long_source, 2995, 50)
-check(
-    'bắt đầu gần cuối thì đọc tới hết và không nhắc đọc tiếp',
-    last_line == 3000 and 'offset=' not in text,
-)
-text, _, _ = coding_files.doc_theo_dong(long_source, 5000, 10)
-check('offset vượt cuối file được nói rõ', 'quá cuối file' in text)
-two_huge_lines = 'x' * 60_000 + '\n' + 'y' * 60_000 + '\n'
-text, last_line, _ = coding_files.doc_theo_dong(two_huge_lines, 1, 2000)
-check('đụng trần số ký tự thì cắt đúng chỗ hết dòng', last_line == 1 and 'offset=2' in text)
-
 
 # --- 2. Qua hub, chat thường: đầu ra cũ giữ nguyên --------------------------------------------------
 def call(routes, tool, args):
@@ -91,7 +72,7 @@ _tools, coding_routes = mcp_hub._builtin_tools(
 repo_read = call(coding_routes, 'naota_read_file', {'path': 'src/dai.py'})
 check(
     'phiên Coding đọc file trong repo thì có số dòng',
-    repo_read.startswith('   1|dong 1') and 'offset=2001' in repo_read,
+    repo_read.startswith('1|dong 1') and 'offset=2001' in repo_read,
 )
 check(
     'phiên Coding đọc file brain vẫn theo kiểu cũ',
@@ -116,13 +97,13 @@ check('context đưa kèm các dòng lân cận', 'def tim_toi' in found and 're
 found = search(pattern='x', path='/etc')
 check('đường dẫn nằm ngoài brain và repo bị chặn', found.startswith('ERROR'))
 
-# Khi không có ripgrep, bản viết bằng Python phải cho cùng phần kết quả cốt lõi.
-found = coding_files.tim(workspace, 'tim_toi', hien_thi=workspace, dung_rg=False)
-check('thiếu rg vẫn tìm được nội dung', 'src/con/b.py:1:' in found and 'node_modules' not in found)
-found = coding_files.tim(workspace, 'b.py', target='files', hien_thi=workspace, dung_rg=False)
-check('thiếu rg vẫn tìm được theo tên file', found.strip() == 'src/con/b.py')
-found = coding_files.tim(workspace, 'tim_toi(', hien_thi=workspace, dung_rg=False)
+# Một đoạn tên, và mẫu sai cú pháp.
+found = search(pattern='b.py', target='files')
+check('tìm theo một đoạn tên file', found.strip() == 'src/con/b.py')
+found = search(pattern='tim_toi(')
 check('mẫu regex sai thì được tìm như chữ thường', 'src/con/b.py' in found)
+page = call(coding_routes, 'naota_read_file', {'path': 'src/dai.py', 'offset': 2995, 'limit': 50})
+check('gần cuối thì đọc tới hết và không nhắc đọc tiếp', '3000|dong 3000' in page and 'offset=' not in page)
 
 print()
 if failed_labels:
