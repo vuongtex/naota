@@ -558,6 +558,19 @@
 		});
 	}
 
+	// The language changed while the page is showing: only the title and the tab strip are written again.
+	// The open tab stays as it is, it may hold a half typed time or message.
+	function relabelTabs() {
+		var bar = _host && document.body.contains(_host) && _host.querySelector('.ht-tabs');
+		if (!bar) return;
+		var focused = document.activeElement;
+		var focusedTab = focused && bar.contains(focused) ? focused.dataset.t : '';
+		_host.querySelector('.hthoai-tde span').textContent = window.t('page.conversations.label');
+		drawTabs();
+		if (focusedTab) bar.querySelector('[data-t="' + focusedTab + '"]').focus();
+	}
+	if (window.addEventListener) window.addEventListener('naota:i18n', relabelTabs);
+
 	// remember the tab for the next render only (console.js calls this when it redirects the old
 	// "chatbots" page id before the page exists)
 	function selectTab(tabId, onlyPreset) {
