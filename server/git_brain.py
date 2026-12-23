@@ -434,22 +434,17 @@ def working_tree_dirty(root: str) -> bool:
     return False
 
 
-def _porcelain_path(line: str) -> str:
-    """Path from one `status --porcelain` line ('XY path' or 'XY old -> new', new name wins)."""
-    path = line[3:].strip() if len(line) > 3 else ''
-    if ' -> ' in path:
-        path = path.split(' -> ', 1)[1]
-    return path
-
-
 def changed_paths(root: str) -> list[str]:
-    """Paths with uncommitted changes, for the learning diff-scope guard. Names come as written,
-    not as git's `\\303\\241`, so a Vietnamese file name matches the path the caller knows."""
+    """Paths with uncommitted changes, names as written. A renamed file counts under both names."""
     with contextlib.suppress(Exception):
-        shown = _git(root, '-c', 'core.quotepath=false', 'status', '--porcelain')
-        listing = (shown.stdout or '').splitlines()
-        named = (_porcelain_path(line) for line in listing)
-        return [path.strip('"') for path in named if path]
+        fields = iter((_git(root, 'status', '--porcelain', '-z').stdout or '').split('\0'))
+        found = []
+        for entry in fields:
+            if len(entry) > 3:
+                found.append(entry[3:])
+                if 'R' in entry[:2] or 'C' in entry[:2]:
+                    found.append(next(fields, ''))  # with -z the old name follows on its own
+        return [path for path in found if path]
     return []
 
 

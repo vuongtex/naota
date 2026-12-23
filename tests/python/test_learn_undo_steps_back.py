@@ -92,6 +92,16 @@ check('a round that later edits cover is refused in plain words', stuck['ok'] is
 check('and changes nothing', git('rev-parse', 'HEAD').stdout == head and git('diff', '--cached').stdout == before)
 git('commit', '-qam', 'mine 4')
 
+# The owner renames a page Naota has just learned and has not committed that yet.
+note('trang học.md', 'x\n')
+git_brain.commit_paths(str(root), ['trang học.md'], 'learn: round 7')
+git('mv', 'trang học.md', 'tên mới.md')
+staged = git('diff', '--cached', '--name-status').stdout
+held = git_brain.revert_last_learn(str(root))
+check('Undo stops at a learned page being renamed', held['ok'] is False and 'trang học.md' in held['error'])
+check('the old file does not come back and the rename stays staged', not (root / 'trang học.md').exists() and git('diff', '--cached', '--name-status').stdout == staged)
+git('commit', '-qm', 'mine 5')
+
 note('Giá áo.md', 'x\n')
 check('a Vietnamese file name comes as written', 'Giá áo.md' in git_brain.changed_paths(str(root)))
 ignored = git_brain._GITIGNORE
