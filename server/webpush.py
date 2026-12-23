@@ -374,7 +374,7 @@ def huy_theo_phien(phien: str) -> int:
 
 def _notice_payload(title, body, url, tag, quiet_if_visible, session_id, nid) -> bytes:
     notice = {'title': title, 'body': body, 'url': url, 'tag': tag}
-    # push_policy.record_push's id comes back from sw.js when the notice is tapped or swiped
+    # the id Phone.ring gave this push comes back from sw.js when the notice is tapped or swiped
     # away, which is how NAOTA learns which notices deserve a buzz.
     extra = [('nid', str(nid) if nid else None)]
     # For things the owner may already be looking at (say a long chat turn that just finished),

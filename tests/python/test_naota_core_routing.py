@@ -28,14 +28,15 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-route-state-')
 import inbox  # noqa: E402
 import main  # noqa: E402
 import naota_core  # noqa: E402
-import notify_policy  # noqa: E402
+import notice_glue  # noqa: E402
+from notice_desk.rules import GROUPS  # noqa: E402
 import tasks  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-# By default Naota Core only rings for urgent notices (test_notify_commander.py owns that rule).
+# By default Naota Core only rings for urgent notices (test_notice_desk.py owns that rule).
 # The routing below is about important notices, so lower every group's bar to "important".
-for group in notify_policy.GROUPS:
-    notify_policy.set_mode(group, 'important')
+for group in GROUPS:
+    notice_glue.rules.set_group(group, 'important')
 
 failed = []
 

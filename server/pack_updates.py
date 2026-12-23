@@ -126,11 +126,11 @@ def _body(fresh: list) -> str:
 def _announce(fresh: list[dict], told: dict[str, str]):
     """Ring (or file, as Naota Core rules say) one notice for `fresh`, then remember it as told."""
     from inbox import add as add_to_inbox
-    from notify_policy import decide
+    from notice_glue import judge
 
     title = _title(fresh)
     # An update is an "info" notice of group "update"; the Naota Core rules decide if it rings.
-    ruling = decide('update', 'info', title)
+    ruling = judge(title, group='update', level='info')
     notice = None
     if ruling['verdict'] != 'drop':
         stamp = ','.join(sorted(f"{u['id']}@{u['to']}" for u in fresh))

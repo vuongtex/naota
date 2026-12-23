@@ -193,6 +193,9 @@ server/inbox.json
 # nhầm, và từ đó lần cập nhật nào cũng phải cất nó đi rồi báo không trả lại được.
 server/push_policy.json
 server/notify_policy.json
+# Bản cất lại khi file hỏng (.bad, .bad-2...) và file tạm lúc ghi
+server/push_policy.json.*
+server/notify_policy.json.*
 server/engine_down_notified.json
 # Hộp đen ghi lỗi của máy khách
 server/client_errors.json

@@ -10,7 +10,7 @@ skip. Two things caused that, and this module handles both.
    ``<!-- NAOTA_NOTIFY: {"title": "...", "line": "...", "act": true} -->``, written by the model that knows what
    it found. ``split_block`` lifts it out of the text (no channel ever shows it) and the bell uses its fields.
    ``act`` means the owner must do or decide something; only then may a scheduled run ring, and only with a ``why``
-   listed in URGENT_WHY (push_policy.act_check). ``line`` is the owner's next step, or empty.
+   listed in URGENT_WHY (notice_desk.Phone.judge_claim). ``line`` is the owner's next step, or empty.
 
 Everything here is a pure function without I/O; reminders.py, tasks.py and main.py call into it.
 """

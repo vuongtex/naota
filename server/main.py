@@ -139,7 +139,7 @@ import messenger_setup, messenger_oauth  # noqa: F401,E401,E402  (tests patch ma
 # background work (and empty "I'll report back" promises), shell jobs an engine left running, which chat the owner
 # is reading, what earns a buzz, and the bell for a long turn that finished after the owner left.
 import channel_context, lang as lang_mod, lang_registry   # noqa: F401,E401,E402  (lang_registry read as main.<name>)
-import tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: F401,E401,E402  (read as main.<name>)
+import tien_trinh_nen, push_presence, notice_glue, turn_done_notice   # noqa: F401,E401,E402  (read as main.<name>)
 # The customer conversation log and its unanswered questions, asking for a person, and the supervisor of
 # dedicated bots (one Telegram poller each).
 import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: F401,E401,E402  (read as main.<name>)

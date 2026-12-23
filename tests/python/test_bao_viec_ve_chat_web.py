@@ -34,12 +34,13 @@ import inbox  # noqa: E402
 import main  # noqa: E402
 
 # By default Naota Core only rings for urgent notices (that default lives in
-# test_notify_commander.py). This file is about routing important notices, so every group rings
+# test_notice_desk.py). This file is about routing important notices, so every group rings
 # from "important" up, as it did before that change.
-import notify_policy  # noqa: E402
+import notice_glue  # noqa: E402
+from notice_desk.rules import GROUPS  # noqa: E402
 
-for group in notify_policy.GROUPS:
-    notify_policy.set_mode(group, 'important')
+for group in GROUPS:
+    notice_glue.rules.set_group(group, 'important')
 
 APP_JS = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 CLAUDE_MD = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')

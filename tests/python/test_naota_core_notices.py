@@ -27,14 +27,15 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-notices-state-')
 import inbox  # noqa: E402
 import main  # noqa: E402
 import naota_core  # noqa: E402
-import notify_policy  # noqa: E402
+import notice_glue  # noqa: E402
+from notice_desk.rules import GROUPS  # noqa: E402
 import webpush  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-# Naota Core rings for urgent notices only unless told otherwise (see test_notify_commander.py).
+# Naota Core rings for urgent notices only unless told otherwise (see test_notice_desk.py).
 # These checks are about important notices, so every group is lowered to "important".
-for group in notify_policy.GROUPS:
-    notify_policy.set_mode(group, 'important')
+for group in GROUPS:
+    notice_glue.rules.set_group(group, 'important')
 
 failed = []
 

@@ -28,7 +28,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pulse-auto-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 WORLDS_DIR = Path(tempfile.mkdtemp(prefix='naota-pulse-auto-w-'))
 
-import agent_pulse as AP, agent_pulse_host as H, notify_policy, resonance_store as RS  # noqa: E402
+import agent_pulse as AP, agent_pulse_host as H, notice_glue, resonance_store as RS  # noqa: E402
 
 failures = []
 DAY = 86400.0
@@ -558,33 +558,34 @@ expect(
 )
 
 # ===== Notification router: the suggestions group =====
-notify_policy.STORE = Path(os.environ['NAOTA_STATE_DIR']) / 'notify_policy_test.json'
+notice_glue.open_desk(tempfile.mkdtemp(prefix='naota-pulse-auto-rules-'))
+GROUP_ROWS = {row['group']: row for row in notice_glue.rules.view()['groups']}
 expect(
     'nhóm Gợi ý của trợ lý có trong danh sách nhóm',
-    'suggest' in notify_policy.GROUPS
-    and notify_policy.group_name('suggest') in ('Gợi ý của trợ lý', 'Assistant suggestions'),
+    'suggest' in GROUP_ROWS
+    and GROUP_ROWS['suggest']['name'] in ('Gợi ý của trợ lý', 'Assistant suggestions'),
 )
 expect(
     'nhóm gợi ý mặc định rung từ mức đáng chú ý',
-    notify_policy.mode_of('suggest')['mode'] == 'important',
+    GROUP_ROWS['suggest']['mode'] == 'important',
 )
 
 
 def verdict(group, level, text):
-    return notify_policy.decide(group, level, text, record=False)['verdict']
+    return notice_glue.judge(text, group=group, level=level, record=False)['verdict']
 
 
 expect('gợi ý mức đáng chú ý: rung', verdict('suggest', 'important', 'Gợi ý một') == 'loud')
 expect(
     'nhóm khác giữ mặc định cũ: chỉ tin khẩn',
-    notify_policy.mode_of('agent')['mode'] == notify_policy.DEFAULT_MODE == 'urgent'
+    GROUP_ROWS['agent']['mode'] == notice_glue.rules.view()['default'] == 'urgent'
     and verdict('agent', 'important', 'x') == 'quiet',
 )
 expect(
     'nhắc nhở của trợ lý (nhóm Nhắc lịch) là tin khẩn',
-    notify_policy.level_of(group='reminder') == 'urgent',
+    notice_glue.judge('x', group='reminder', record=False)['level'] == 'urgent',
 )
-notify_policy.set_mode('suggest', 'urgent')
+notice_glue.rules.set_group('suggest', 'urgent')
 expect(
     'chủ hạ nhóm gợi ý xuống chỉ tin khẩn: gợi ý thường không rung',
     verdict('suggest', 'important', 'Gợi ý hai') == 'quiet',

@@ -20,7 +20,7 @@ import asyncio, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import my_tasks, notify_policy  # noqa: E402
+import my_tasks, notice_glue  # noqa: E402
 
 failures = []
 
@@ -196,7 +196,7 @@ check(
 check(
     "both go as 'mytask', which is the Reminders group",
     all(message['source'] == 'mytask' for message in outbox)
-    and notify_policy.group_of(source='mytask', kind='report') == 'reminder',
+    and notice_glue.judge('x', source='mytask', kind='report')['group'] == 'reminder',
 )
 morning_text = outbox[0]['text']
 check(

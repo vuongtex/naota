@@ -33,7 +33,7 @@ import inbox
 import finished_marks
 import localefmt
 import naota_core
-import notify_policy
+import notice_glue
 import resonance_store
 import sessions
 import system_sync
@@ -331,7 +331,7 @@ def _store_reaction(session_id, mid, sent):
             _deps().feedback_projector().project('dm', stored['log_id'])
         if naota_core.is_core_channel(sess.get('channel')):
             # An emoji on a bell notice inside Naota Core's chat is feedback on that notice
-            # (`notify_policy.react`).
+            # (`notice_glue.rules.react`).
             marker = _INBOX_MARKER.search(str(row.get('content') or ''))
             if marker:
                 stored = {**stored, 'notice': marker.group(1), 'notice_value': value['value'] or '',
@@ -348,12 +348,11 @@ async def _notice_feedback(item_id: str, value: str, axis: str) -> None:
         return
     try:
         notice = inbox.lay(item_id)
-        steps = notify_policy.react(notice, value, rung) if notice else None
-        if steps:
-            text = '\n'.join(notify_policy.describe(step) for step in steps)
-            await _deps().core_say(notice.get('brain') or '', text)
+        told = notice_glue.rules.react(notice, value, rung)['messages'] if notice else []
+        if told:
+            await _deps().core_say(notice.get('brain') or '', '\n'.join(told))
     except Exception as exc:  # noqa: BLE001 - feedback never costs the reaction
-        print(f'[notify policy] chat feedback: {type(exc).__name__}: {exc}', file=sys.stderr)
+        print(f'[notice desk] chat feedback: {type(exc).__name__}: {exc}', file=sys.stderr)
 
 
 @router.post('/sessions/{session_id}/messages/{message_id}/reaction')

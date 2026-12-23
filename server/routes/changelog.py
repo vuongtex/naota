@@ -42,10 +42,11 @@ import lang_registry
 import localefmt
 import naota_core
 import node_security
-import notify_policy
-import push_policy
+import notice_glue
 import push_presence
 import webpush
+from notice_desk import BadValue, NotFound
+from notice_desk.rules import BUTTONS, FEELINGS
 
 
 @dataclass
@@ -656,42 +657,49 @@ async def core_say(brain: str, text: str) -> None:
             await _wiring.deps.send_to_channel(_wiring.deps.web_chat_prefix + session_id, text)
     except Exception as exc:  # noqa: BLE001
         why = f'{type(exc).__name__}: {exc}'
-        print(f'[notify policy] Naota Core could not say it: {why}', file=sys.stderr)
-
-
-def _describe_all(changes) -> str:
-    return '\n'.join(map(notify_policy.describe, changes))
+        print(f'[notice desk] Naota Core could not say it: {why}', file=sys.stderr)
 
 
 @router.post('/inbox/react')
 async def inbox_react(payload: dict = Body(None)):
     """Owner feedback on a bell item: a Resonance emoji (`value`) and/or "needed"/"not_needed" (`axis`).
 
-    Naota Core's judge learns from it (notify_policy.react) and reports any change in its chat."""
+    Naota Core's judge learns from it (RuleBook.react) and reports any change in its chat."""
     body = payload or {}
     value = str(body.get('value') or '').strip()
     axis = str(body.get('axis') or '').strip()
-    if value and value not in notify_policy.EMOJI_SCORE:
+    if value and value not in FEELINGS:
         return _refuse('Cảm xúc không hợp lệ', 'Invalid reaction')
-    if axis and axis not in notify_policy.AXES:
+    if axis and axis not in BUTTONS:
         return _refuse('Lựa chọn không hợp lệ', 'Invalid choice')
     item = inbox.phan_hoi(str(body.get('id') or ''), value, axis)
     if not item:
         return _refuse('Không còn thông báo này', 'This notice is gone', 404)
-    changes = notify_policy.react(item, value, axis) if value or axis else []
-    if changes:
-        await core_say(item.get('brain') or '', _describe_all(changes))
-    wording = [notify_policy.describe(change, hint=False) for change in changes]
-    return {'ok': True, 'reaction': item.get('reaction'), 'changes': changes, 'messages': wording}
+    if not (value or axis):  # the reaction was taken back: nothing to learn from
+        return {'ok': True, 'reaction': item.get('reaction'), 'changes': [], 'messages': []}
+    try:
+        learnt = notice_glue.rules.react(item, value, axis)
+    except OSError:
+        return _rules_held()
+    if learnt['messages']:
+        await core_say(item.get('brain') or '', '\n'.join(learnt['messages']))
+    return {'ok': True, 'reaction': item.get('reaction'), **learnt}
 
 
-# The reason kept with a mode or a rule the owner set by hand.
-_OWNER_CHOICE = ('Bạn chọn.', 'Your choice.')
+def _rules_held():
+    """The rules file is there but another program holds it: refuse, so the order is not lost."""
+    return _refuse('Chưa mở được file luật thông báo nên chưa đổi gì, thử lại sau ít phút',
+                   'The notice rules file cannot be opened, so nothing changed. Try again soon',
+                   503)
+
+
+def _with_policy(change: dict | None) -> dict:
+    return {'ok': True, 'change': change, **notice_glue.policy()}
 
 
 @router.get('/notify/policy')
 async def notify_policy_get():
-    return {'ok': True, **notify_policy.status()}
+    return {'ok': True, **notice_glue.policy()}
 
 
 @router.post('/notify/policy/group')
@@ -699,34 +707,35 @@ async def notify_policy_group(payload: dict = Body(None)):
     body = payload or {}
     group = str(body.get('group') or '')
     mode = str(body.get('mode') or '')
-    if mode not in notify_policy.MODES or group not in notify_policy.GROUPS:
+    try:
+        return _with_policy(notice_glue.rules.set_group(group, mode))
+    except BadValue:
         return _refuse('Nhóm hoặc chế độ không hợp lệ', 'Invalid group or mode')
-    reason = localefmt.chu(*_OWNER_CHOICE)
-    change = notify_policy.set_mode(group, mode, set_by='owner', reason=reason)
-    return {'ok': True, 'change': change, **notify_policy.status()}
+    except OSError:
+        return _rules_held()
 
 
 @router.post('/notify/policy/rule')
 async def notify_policy_rule(payload: dict = Body(None)):
     """Set ("mute"/"always") or clear (empty) the owner's rule for one kind of notice; `key` is group|signature."""
     body = payload or {}
-    group, _, signature = str(body.get('key') or '').partition('|')
-    rule = str(body.get('rule') or '') or None
-    label = str(body.get('label') or '')
-    reason = localefmt.chu(*_OWNER_CHOICE)
-    change = notify_policy.set_rule(group, signature, rule, set_by='owner',
-                                    label=label, reason=reason)
-    if change is None and rule not in (None, 'mute', 'always'):
+    key, rule, label = (str(body.get(name) or '') for name in ('key', 'rule', 'label'))
+    try:
+        return _with_policy(notice_glue.rules.set_rule(key, rule, label))
+    except BadValue:
         return _refuse('Luật không hợp lệ', 'Invalid rule')
-    return {'ok': True, 'change': change, **notify_policy.status()}
+    except OSError:
+        return _rules_held()
 
 
 @router.post('/notify/policy/undo')
 async def notify_policy_undo(payload: dict = Body(None)):
-    change = notify_policy.undo(str((payload or {}).get('id') or ''))
-    if change is None:
+    try:
+        return _with_policy(notice_glue.rules.undo(str((payload or {}).get('id') or '')))
+    except NotFound:
         return _refuse('Không hoàn tác được thay đổi này', 'This change cannot be undone', 404)
-    return {'ok': True, 'change': change, **notify_policy.status()}
+    except OSError:
+        return _rules_held()
 
 
 # ---- Push -------------------------------------------------------------------------------------
@@ -761,54 +770,39 @@ async def push_subscribe(request: Request, payload: dict = Body(None)):
     return {'ok': ok, 'error': problem, 'subs': webpush.so_sub()}
 
 
-def _read_elsewhere(sent: dict) -> bool:
-    """True for a push about a chat answer when that chat was read afterwards on some device.
-
-    Such a push was not ignored, so it must not teach push_policy to mute its kind."""
-    about_chat = sent.get('kind') == 'answer' and bool(sent.get('sid'))
-    return about_chat and bool(push_presence.seen_after(sent['sid'], sent.get('ts') or 0))
-
-
 async def push_learn() -> list:
-    """Mute the kinds of push the owner keeps ignoring (push_policy.learn decides which).
+    """Mute the kinds of push the owner keeps ignoring (Phone.suggest_mutes decides which).
 
     Each becomes a rule set by Naota Core that the bell filter can undo, and Core says so in its
     chat. Returns the changes made; never raises."""
     made = []
     try:
-        for candidate in push_policy.learn(seen=_read_elsewhere):
-            group, _, signature = candidate['key'].partition('|')
-            label = candidate.get('label') or signature
-            change = notify_policy.set_rule(group, signature, 'mute', set_by='core', label=label,
-                                            reason=candidate.get('reason') or '')
-            push_policy.mark_learned(candidate['key'])
+        for ignored in notice_glue.phone.suggest_mutes():
+            # None when the owner has a rule of their own for this kind.
+            change = notice_glue.rules.set_rule(ignored['key'], 'mute', ignored['label'],
+                                                by='core', reason=ignored['reason'])
             if change:
                 made.append(change)
         if made:
-            await core_say('', _describe_all(made))
+            await core_say('', '\n'.join(change['text'] for change in made))
     except Exception as exc:  # noqa: BLE001
-        print(f'[push policy] learn: {type(exc).__name__}: {exc}', file=sys.stderr)
+        print(f'[notice desk] learn: {type(exc).__name__}: {exc}', file=sys.stderr)
     return made
 
 
 async def push_digest_tick() -> bool:
-    """Send the digest once a push_policy.DIGEST_TIMES slot has come and items wait."""
-    slot = push_policy.digest_due()
-    if not slot:
+    """Send the digest once its time has come and items wait."""
+    due = notice_glue.phone.digest(can_push=bool(webpush.so_sub()))
+    if due is None:
         return False
-    settings = cfgmod.read_settings()
-    waiting = push_policy.take_digest(slot)
-    if not (waiting and push_policy.digest_on(settings) and webpush.so_sub()):
-        return False
-    title, text = push_policy.digest_text(waiting)
-    if (settings.get('push') or {}).get('preview') == 'hidden':
+    title, text = due.title, due.body
+    if (cfgmod.read_settings().get('push') or {}).get('preview') == 'hidden':
         # Private lock screen: only say that something came in.
         title = 'Naota'
         text = localefmt.chu('Bạn có tin mới trong Naota.', 'You have a new message in Naota.')
-    push_id = push_policy.record_push(push_policy.DIGEST_KEY, 'digest', label=title)
     valid_logins = _wiring.deps.live_session_hashes()
     await webpush.gui_het(title, text, '/?mo_thu=digest', tag='naota-digest',
-                          phien_hop_le=valid_logins, nid=push_id)
+                          phien_hop_le=valid_logins, nid=due.nid)
     return True
 
 
@@ -825,10 +819,10 @@ async def _push_ticks():
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            print(f'[push policy] loop: {type(exc).__name__}: {exc}', file=sys.stderr)
+            print(f'[notice desk] loop: {type(exc).__name__}: {exc}', file=sys.stderr)
 
 
-async def _push_policy_loop_start():
+async def _push_ticks_start():
     """Start the push ticks in the background; the set in main keeps the task referenced."""
     _wiring.deps.push_tasks.add(asyncio.create_task(_push_ticks()))
 
@@ -847,18 +841,21 @@ def _add_push_routes(app) -> None:
 
     @app.post("/push/engage")
     async def push_engage(payload: dict = Body(None)):
-        """From sw.js: the owner opened ("open") or dismissed ("close") a push; push_policy learns from it."""
+        """From sw.js: the owner opened ("open") or dismissed ("close") a push; Naota learns from it."""
         body = payload or {}
-        event = body.get('ev')
-        recorded = push_policy.engage(str(body.get('nid') or ''), str(event or ''))
-        if recorded and event == 'close':
+        event = str(body.get('ev') or '')
+        try:
+            notice_glue.phone.engage(str(body.get('nid') or ''), event)
+        except (BadValue, NotFound):  # sent by a tab nobody watches: there is no one to tell
+            return {'ok': False}
+        if event == 'close':
             await push_learn()
-        return {'ok': bool(recorded)}
+        return {'ok': True}
 
     @app.get("/push/stats")
     async def push_stats():
         """Pushes of the last 7 days for the bell filter: sent, opened, and the kinds opened least."""
-        return {'ok': True, **push_policy.stats(settings=cfgmod.read_settings())}
+        return {'ok': True, **notice_glue.phone.stats()}
 
     @app.post("/push/presence")
     async def push_presence_report(payload: dict = Body(None)):
@@ -1148,5 +1145,5 @@ def register(app, deps: ChangelogDeps) -> None:
     _wiring.deps = deps
     app.include_router(router)
     _add_push_routes(app)
-    app.on_event('startup')(_push_policy_loop_start)
+    app.on_event('startup')(_push_ticks_start)
     app.include_router(branding_router)

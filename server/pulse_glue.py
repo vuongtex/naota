@@ -56,7 +56,7 @@ KEPT_LABELS = ('proactive', 'pulse_source', 'decision_id', 'kind', 'did')
 # Full-authority Auto (repo owner, 14/11/2026) sends suggestions and reminders, not notices: a
 # timed reminder rings in the Reminders group (urgent, like the owner's own reminders), a
 # suggestion goes to "Gợi ý của trợ lý" and rings from "important" up by default
-# (notify_policy.GROUP_DEFAULT_MODE). The owner lowers or mutes either on the Notifications page.
+# (notice_desk.rules.OWN_DEFAULTS). The owner lowers or mutes either on the Notifications page.
 INBOX_GROUP_OF_KIND = {
     'reminder': ('reminder', 'urgent'),
     'suggestion': ('suggest', 'important'),

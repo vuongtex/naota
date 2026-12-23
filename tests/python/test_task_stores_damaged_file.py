@@ -2,7 +2,7 @@
 reminders.json does: a damaged file is kept beside the new one, a locked file is never written over.
 
 Covered: my-tasks.json, habit-coach.json, inbox.json, news_read.json, incidents.json,
-loop-state.json, loop_config.json, notify_policy.json, push_policy.json.
+loop-state.json, loop_config.json. The two files of the notice desk are in test_notice_desk.py.
 
 Run:
     python tests/python/test_task_stores_damaged_file.py
@@ -15,7 +15,7 @@ from pathlib import Path
 STATE = Path(tempfile.mkdtemp(prefix='naota-damaged-stores-state-'))
 os.environ['NAOTA_STATE_DIR'] = str(STATE)
 
-import inbox, incident_desk, memory_layout, my_tasks, notify_policy, push_policy, self_improve  # noqa: E402,E401
+import inbox, incident_desk, memory_layout, my_tasks, self_improve  # noqa: E402,E401
 import localefmt, store_guard  # noqa: E402,E401
 
 failures = []
@@ -145,10 +145,6 @@ loops.save_loop('b', {'slug': 'viec', 'enabled': True, 'interval_min': 60, 'body
 loops._update_state('b', 'viec', last_run=time.time())
 with lock(state_file):
     expect('a loop that just ran is not due again because its state is locked', loops._most_overdue() is None)
-
-# ---- notification rules ----
-survives(notify_policy.STORE, lambda: notify_policy._write_state(notify_policy._read_state()))
-survives(push_policy.STORE, lambda: push_policy._write_state(push_policy._read_state()))
 
 if failures:
     raise SystemExit(f'{len(failures)} failed: {failures}')

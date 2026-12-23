@@ -324,7 +324,7 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
 - **Thông báo trên điện thoại: cả hai dòng phải có ích.** Dòng 1 là kết quả kèm con số. Dòng 2 là việc
   chủ cần làm, không có thì để trống. Với câu trả lời chat, dòng 1 là tên cuộc chat, không dùng chữ
   "Naota". Chỉ rung khi chủ phải làm gì đó, việc đó gấp và chủ chưa biết. Tin đáng xem mà không gấp thì
-  vào bản tin gộp. Mỗi ngày có giới hạn số lần rung (`server/push_policy.py`).
+  vào bản tin gộp. Mỗi ngày có giới hạn số lần rung (`server/notice_desk/phone.py`).
 - **Dòng trạng thái trên cùng, kiểu điện thoại:** tận dụng thanh trống trên cùng để hiện tin gần nhất,
   giống thanh trạng thái của điện thoại, thật tối giản. Khoảng giữa thanh trên cùng (`#statusLine`,
   `dashboard/status-line.js`) có ba lớp:

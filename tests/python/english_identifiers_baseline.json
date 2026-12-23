@@ -149,7 +149,6 @@
 "server/model_limits.py": ["cho", "gio", "khi_nao"],
 "server/nen_phan_hoi.py": ["<file>", "NenPhanHoi", "_NEN_DUOC", "gui", "nen_duoc", "xong"],
 "server/nghe_sua.py": ["<file>", "KHOA_MIN_MO", "MAX_GHEP", "MAX_GOI_Y", "NGUONG_GOI_TEN", "NGUONG_MOI_NOI", "TU_TIENG_ANH_MOI", "_KET_GOI", "_MO_DAU", "_RANH_CAU", "_R_TRUOC_PHU_AM", "_TU", "_o_vi_tri_goi_ten", "_ten_rieng_hai_chu", "bo_dau", "cuoi", "dau", "do_giong", "goi_y_whisper", "khoa_am", "khoang_sau", "khoang_truoc", "moi", "phan", "sau", "so_tieng", "sua", "truoc", "tu"],
-"server/notify_policy.py": ["viec"],
 "server/oauth_mcp.py": ["_SCOPE_THU_LAI", "_scope_bi_tu_choi"],
 "server/ollama_catalog.py": ["CHUA_LAI", "MAX_GOI_Y", "RAM_KHI_CHUA_BIET", "_duong_cache", "_nguon_song", "dat_nguon_song", "goi_y", "muc", "nhan", "nhanh", "nhat", "nua"],
 "server/ollama_local.py": ["CONG_MAC_DINH", "GOI_Y_ENDPOINT", "LoiEndpoint", "TIMEOUT_TAI", "_chay", "chat_duoc", "chuan_hoa_endpoint", "dong", "kha_nang", "kha_nang_list", "phan"],

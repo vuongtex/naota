@@ -210,7 +210,7 @@ def add(
     the same key; the first note stands and the caller gets it back marked `duplicate`, so no
     channel rings twice. `routing`: why a report could not be delivered to any chat
     ("no_target": no chat and no source brain), kept so the owner sees it instead of Naota
-    guessing a recipient. `group`, `level`, `sig`, `filtered`, `why` come from notify_policy:
+    guessing a recipient. `group`, `level`, `sig`, `filtered`, `why` come from notice_glue:
     the topic, the severity, the kind of notice, and whether Naota Core's rules kept it out of
     the main list (a filtered note always counts as read).
     """

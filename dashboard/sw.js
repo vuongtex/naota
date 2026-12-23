@@ -130,7 +130,7 @@ self.addEventListener('push', (event) => {
 });
 
 // Reports what the owner did with a push. Taps and swipes are how Naota learns which kinds are worth a buzz
-// (server/push_policy.py). Nobody waits on the result: one lost report is one data point less.
+// (server/notice_desk/phone.py). Nobody waits on the result: one lost report is one data point less.
 const engage = (notification, ev) => {
 	const nid = ((notification && notification.data) || {}).nid;
 	return nid

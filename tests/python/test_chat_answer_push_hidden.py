@@ -21,7 +21,9 @@ import _paths, asyncio, os, tempfile  # noqa: E401,E402
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-answer-push-')
 
-import inbox, main, notify_policy, webpush  # noqa: E401,E402
+import inbox, main, notice_glue, webpush  # noqa: E401,E402
+from notice_desk.rules import GROUPS  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 failed = []
 captured = []
@@ -69,6 +71,12 @@ def open_session(title, channel):
     return row
 
 
+def fresh_allowance() -> None:
+    """No ring recorded yet; the owner's rules stay."""
+    (Path(os.environ['NAOTA_STATE_DIR']) / 'push_policy.json').unlink(missing_ok=True)
+    notice_glue.open_desk(os.environ['NAOTA_STATE_DIR'])
+
+
 async def let_tasks_run():
     await asyncio.sleep(0.05)
 
@@ -84,7 +92,7 @@ async def scenario() -> None:
     async def end_turn(tag, question, answer, seconds, reset_limit=True):
         # The push limiter allows one push per chat every 10 minutes, so most cases reset it.
         if reset_limit:
-            main.push_policy.reset()
+            fresh_allowance()
         captured.clear()
         await main._bao_luot_dai_xong(chat_id, 'brain', tag, question, answer, seconds)
         await let_tasks_run()
@@ -131,10 +139,10 @@ async def scenario() -> None:
     pushes = await end_turn('t3', FOLLOWUP_HEAD + ' ffmpeg', 'The audio is added.', 5)
     check('the same turn does not push twice', pushes == [], pushes)
 
-    notify_policy.set_mode('answer', 'off')
+    notice_glue.rules.set_group('answer', 'off')
     pushes = await end_turn('t3b', 'render once more', 'Another video is done.', LONG_TURN_SECONDS)
     check('chat answers turned off in the filter: no push', pushes == [], pushes)
-    notify_policy.set_mode('answer', 'all')
+    notice_glue.rules.set_group('answer', 'all')
 
     set_push(preview='hidden')
     pushes = await end_turn('t4', 'render a third', 'A secret result.', LONG_TURN_SECONDS)
@@ -146,8 +154,8 @@ async def scenario() -> None:
     set_push(preview=None, turn_done=None)
 
     # Back to the switch being off, except that job results may ring: long answers push again.
-    for group in notify_policy.GROUPS:
-        notify_policy.set_mode(group, 'important')
+    for group in GROUPS:
+        notice_glue.rules.set_group(group, 'important')
     pushes = await end_turn('t5', 'render a fourth', 'The fourth video is done.', LONG_TURN_SECONDS)
     check('job results ring: a long answer pushes', len(pushes) == 1, pushes)
 

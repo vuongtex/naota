@@ -38,11 +38,11 @@ import muse
 import nghe_sua
 import owner_channels
 import plan_accounts
-import push_policy
 import voice_brain
 import voice_call
 import voice_ear
 import voice_live
+from notice_desk.phone import MAX_BUDGET
 from telegram_bot import parse_chat_ids
 
 router = APIRouter()
@@ -599,10 +599,10 @@ def _save_push_settings(cfg, patch):
         # at that chat.
         changes["turn_done"] = "all" if patch.get("turn_done") == "all" else "long"
     if 'daily_budget' in patch:
-        # Buzzes a day before anything not urgent waits for the digest (push_policy.py); 0 means
+        # Buzzes a day before anything not urgent waits for the digest (notice_desk/phone.py); 0 means
         # no limit.
         try:
-            changes["daily_budget"] = max(0, min(push_policy.BUDGET_MAX, int(patch["daily_budget"])))
+            changes["daily_budget"] = max(0, min(MAX_BUDGET, int(patch["daily_budget"])))
         except (TypeError, ValueError):
             pass
     if 'digest' in patch:

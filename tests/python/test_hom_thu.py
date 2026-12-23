@@ -28,12 +28,13 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-homthu-'
 import inbox  # noqa: E402
 import main  # noqa: E402
 
-# By default Naota Core only rings for urgent notices (that default is tested in test_notify_commander.py).
+# By default Naota Core only rings for urgent notices (that default is tested in test_notice_desk.py).
 # This file checks how important notices are routed, so every group rings from "important" up, as before.
-import notify_policy  # noqa: E402
+import notice_glue  # noqa: E402
+from notice_desk.rules import GROUPS  # noqa: E402
 
-for group in notify_policy.GROUPS:
-    notify_policy.set_mode(group, 'important')
+for group in GROUPS:
+    notice_glue.rules.set_group(group, 'important')
 
 failures = []
 

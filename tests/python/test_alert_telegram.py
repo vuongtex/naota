@@ -19,7 +19,7 @@ STATE = tempfile.mkdtemp(prefix='naota-alert-tg-')
 os.environ['NAOTA_STATE_DIR'] = STATE
 
 import main  # noqa: E402
-import notify_policy  # noqa: E402
+import notice_glue  # noqa: E402
 
 fails = []
 
@@ -77,7 +77,7 @@ def tg_sent():
 set_tg('111')
 check(
     'default mode is urgent only (what a fresh install rings)',
-    notify_policy.DEFAULT_MODE == 'urgent',
+    notice_glue.rules.view()['default'] == 'urgent',
 )
 
 sent.clear()
@@ -116,11 +116,11 @@ run(main._team_notify('team-session', 'Việc nhóm "Viết bài" bị chặn: x
 check('several ids and no owner link: nothing sent', tg_sent() == [], sent)
 
 set_tg('111')
-notify_policy.set_mode('team', 'off')
+notice_glue.rules.set_group('team', 'off')
 sent.clear()
 run(main._team_notify('team-session', 'Việc nhóm "Viết bài" bị chặn: y'))
 check('team group turned off: nothing sent', tg_sent() == [], sent)
-notify_policy.set_mode('team', 'urgent')
+notice_glue.rules.set_group('team', 'urgent')
 
 # ---- 4. the Office page line ----
 set_tg('111')

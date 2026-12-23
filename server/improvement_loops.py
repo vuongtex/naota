@@ -5,7 +5,7 @@ all finish long after the chat turn that started them, so none of them can simpl
 hand their text to `notify_owner`, which
 
 1. strips the run's NAOTA_NOTIFY block and asks Naota Core whether the notice rings
-   (`core_verdict`, built on notify_policy and push_policy),
+   (`core_verdict`, built on notice_glue),
 2. works out WHERE it goes (`report_route`: the web chat that asked, an outside channel, the
    source brain's Naota Core chat, the owner's own Telegram),
 3. always files an inbox entry first (`file_inbox_entry`), because channels are doorbells that
@@ -35,15 +35,15 @@ import localefmt
 import mcp_hub
 import mcp_store
 import naota_core
+import notice_glue
 import notice_text
-import notify_policy
 import owner_channels
-import push_policy
 import push_presence
 import resonance
 import telegram_reply_buttons
 import turn_done_notice
 import webpush
+from notice_desk import signature
 from telegram_bot import parse_chat_ids as tg_parse_ids
 
 # File tools a loop may use. Nothing here can reach an MCP that places an order or spends money.
@@ -372,17 +372,18 @@ async def report_back_to_origin(origin_sid: str, brain, kind: str, slug: str, co
 def action_level(meta: dict, level: str, source: str = '', label: str = '', title: str = '') -> str:
     """Level earned by a run's NAOTA_NOTIFY block (notice_text.split_block). An explicit `level`
     always wins and no block leaves it as it is. A block with `act` becomes urgent only when
-    push_policy.act_check accepts its `why` and the job does not cry wolf on most runs; a refused
+    the phone desk believes its `why` and the job does not cry wolf on most runs; a refused
     `act` still lifts it to important."""
     if level or not meta or 'act' not in meta:
         return level
     asked = bool(meta.get('act'))
     try:
         heading = label or title or meta.get('title') or ''
-        key = f'{source}|{notify_policy.signature(heading)}'
-        granted = push_policy.act_check(key, asked, meta.get('why') or '')
+        # Exactly the key earlier releases stored, so a job keeps the record it has.
+        job = f'{source}|{signature(heading)}'[:140]
+        granted = notice_glue.phone.judge_claim(job, asked, meta.get('why') or '') == 'urgent'
     except Exception as e:  # noqa: BLE001 - a broken store must not lose the notice
-        print(f'[push policy] act check: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f'[notice desk] act check: {type(e).__name__}: {e}', file=sys.stderr)
         granted = asked
     if granted:
         return 'urgent'
@@ -391,21 +392,16 @@ def action_level(meta: dict, level: str, source: str = '', label: str = '', titl
 
 def core_verdict(text, *, kind='answer', source='', quiet=False, level='', group='', job_card=None,
                  dedup='', title='') -> dict:
-    """notify_policy.decide for one notice, capped by today's buzz budget. Never raises: with a
-    broken rule store the notice rings."""
+    """The notice desk's ruling on one notice, today's buzz budget included. Never raises: with
+    a broken desk the notice rings."""
     try:
-        group_name = notify_policy.group_of(source=source, kind=kind, viec=job_card, dedup=dedup,
-                                            group=group)
-        rank = notify_policy.level_of(level=level, quiet=quiet, group=group_name)
-        verdict = notify_policy.decide(group_name, rank, title or inbox._title_from_text(text))
-        if verdict.get('verdict') != 'loud':
-            return verdict
-        if push_policy.over_budget(verdict.get('level') or rank, cfgmod.read_settings()):
-            # the day's buzzes are used up: everything but urgent waits for the digest
-            return dict(verdict, verdict="quiet", why="budget")
-        return verdict
+        job = job_card if isinstance(job_card, dict) else {}
+        return notice_glue.judge_within_budget(
+            title or inbox._title_from_text(text), group=group, level=level, source=source,
+            kind=kind, job_kind=job.get('kind'), status=job.get('status'), dedupe=dedup,
+            silent=quiet)
     except Exception as e:  # noqa: BLE001
-        print(f'[notify policy] decide failed: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f'[notice desk] decide failed: {type(e).__name__}: {e}', file=sys.stderr)
         return {
             'group': group or 'other',
             'level': level or ('info' if quiet else 'important'),
@@ -451,9 +447,12 @@ def _ring_push(item, verdict, sid, push_body, push_if_away) -> None:
         line = localefmt.chu('Bạn có tin mới trong Naota.', 'You have a new message in Naota.')
     push_id = ''
     if webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
-        group_sig = f"{verdict.get('group') or 'other'}|{verdict.get('sig') or ''}"
-        push_id = push_policy.record_push(group_sig, 'bell', label=item['title'],
-                                          level=verdict.get('level') or '')
+        rung = notice_glue.phone.ring(
+            f"{verdict.get('group') or 'other'}|{verdict.get('sig') or ''}", item['title'],
+            verdict.get('level') or 'important', sid=item['id'])
+        if not rung.ok:
+            return  # another notice took the day's last buzz meanwhile; this one is in the digest
+        push_id = rung.nid
     extra = {'quiet_if_visible': True, 'session_id': sid} if push_if_away else {}
     # tapping the push opens the asking chat, else the inbox
     task = asyncio.create_task(webpush.gui_het(
@@ -546,17 +545,15 @@ async def file_inbox_entry(owner_chat, text, *, kind='answer', label='', source=
 async def _after_filing(item, verdict, sid, body, *, filtered, hidden, muted, loud, quiet,
                         push_body, push_if_away) -> None:
     """Digest queue, dot refresh, bell dot and push for an entry that was just filed."""
-    group_name = verdict.get('group')
-    worth_digest = (verdict.get('level') == 'important'
-                    and verdict.get('why') in ('mode', 'repeat', 'budget')
-                    and group_name != 'answer')
-    if filtered and worth_digest and not (hidden or muted):
-        # worth reading, not worth a buzz: counted into the next digest push (push_policy.py)
+    if filtered and not (hidden or muted):
+        # worth reading, not worth a buzz: the desk counts it into the next digest push, and
+        # knows itself which filtered notices do not belong there
         try:
-            push_policy.queue_digest(item.get('id') or '', group_name or 'other',
-                                     item.get('title') or '')
+            notice_glue.phone.hold(item.get('id') or '', verdict.get('group') or 'other',
+                                   item.get('title') or '', verdict.get('level') or '',
+                                   verdict.get('why') or '')
         except Exception as exc:  # noqa: BLE001
-            print(f'[push policy] digest queue: {type(exc).__name__}: {exc}', file=sys.stderr)
+            print(f'[notice desk] digest queue: {type(exc).__name__}: {exc}', file=sys.stderr)
     runtime = _deps.chat_runtime()
     if hidden:
         try:
@@ -622,10 +619,9 @@ async def alert_owner_telegram(text: str, *, source: str, level: str = 'urgent',
     if not owner:
         return False, 'no_owner_telegram'
     try:
-        group_name = notify_policy.group_of(source=source, kind='report', group=group)
-        rank = notify_policy.level_of(level=level, group=group_name)
-        verdict = notify_policy.decide(group_name, rank, inbox._title_from_text(text), record=False)
-        if verdict.get('verdict') != 'loud':
+        ruling = notice_glue.judge(inbox._title_from_text(text), record=False, group=group,
+                                   level=level, source=source, kind='report')
+        if ruling['verdict'] != 'loud':
             return False, 'filtered'
     except Exception as e:  # noqa: BLE001 - a broken rule store rings, as in core_verdict
         print(f'[alert telegram] policy check failed: {type(e).__name__}: {e}', file=sys.stderr)

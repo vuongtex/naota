@@ -265,6 +265,10 @@ expect(
     not live_state,
 )
 expect('git ignores server/push_policy.json', git_ignore('server/push_policy.json'))
+# The notice desk keeps a damaged state file beside the new one.
+expect('git ignores what the notice desk keeps beside its files', all(
+    git_ignore(f'server/{name}.json{tail}')
+    for name in ('push_policy', 'notify_policy') for tail in ('', '.tmp', '.bad', '.bad-2')))
 
 # == 6. Mã nguồn cần thiết KHÔNG bị loại ==
 CAN_CO = [

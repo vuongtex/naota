@@ -29,7 +29,7 @@ SEEN_KEEP = 500
 _guard = threading.Lock()
 # id tab -> {"sid": id chat, "active": bool, "ts": thời điểm báo}
 _TABS: dict = {}
-# id chat -> lần gần nhất có tab cho chủ xem chat đó (push_policy dùng để biết push đã được đọc)
+# id chat -> lần gần nhất có tab cho chủ xem chat đó (notice_glue dùng để biết push đã được đọc)
 _last_seen: dict = {}
 
 

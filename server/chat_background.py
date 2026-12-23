@@ -35,9 +35,8 @@ import config as cfgmod
 import channel_context
 import lang as lang_mod
 import localefmt
+import notice_glue
 import notice_text
-import notify_policy
-import push_policy
 import push_presence
 import tien_trinh_nen
 import turn_done_notice
@@ -304,14 +303,13 @@ def _chat_push_title(conv_sid: str) -> str:
     return notice_text.short_name(title, 60) if title else "Naota"
 
 
-def _push_allowed(conv_sid: str, settings: dict) -> bool:
+def _push_allowed(conv_sid: str) -> bool:
     """The bell's filter (group "answer": the owner's mode, or Naota Core's mute after ignored
     answers), then nobody reading the chat, no ring in the last 10 minutes, budget left."""
-    ruling = notify_policy.decide("answer", "important", "chat answer", record=False)
-    if ruling.get("verdict") != "loud" or push_presence.watching(conv_sid):
+    ruling = notice_glue.judge("chat answer", record=False, group="answer", level="important")
+    if ruling["verdict"] != "loud" or push_presence.watching(conv_sid):
         return False
-    held_back = push_policy.chat_throttled(conv_sid) or push_policy.over_budget("important", settings)
-    return not held_back
+    return not notice_glue.phone.refusal(ruling["level"], "answer", conv_sid)
 
 
 def push_chat_answer(conv_sid: str, final_text: str) -> bool:
@@ -330,17 +328,19 @@ def push_chat_answer(conv_sid: str, final_text: str) -> bool:
 def _send_answer_push(conv_sid: str, answer: str) -> bool:
     line = turn_done_notice.push_line(channel_context.strip_control_blocks(answer))
     settings = cfgmod.read_settings() if line else {}
-    if not (line and _push_allowed(conv_sid, settings)):
+    if not (line and _push_allowed(conv_sid)):
         return False
     heading = _chat_push_title(conv_sid)
     if (settings.get("push") or {}).get("preview") == "hidden":
         heading, line = "Naota", localefmt.chu("Naota đã trả lời xong.", "Naota has answered.")
-    nid = push_policy.record_push(push_policy.ANSWER_KEY, "answer", label=heading, sid=conv_sid)
+    rung = notice_glue.phone.ring("", heading, kind="answer", sid=conv_sid)
+    if not rung.ok:
+        return False  # another turn of this chat, or the day's last buzz, came first
     # Fire and forget: a dead subscription can take 15 s and the turn is over. The tag lets a
     # newer answer replace the older notice of the same chat.
     sending = webpush.gui_het(heading, line, "/?mo_phien=" + conv_sid,
                               tag=f"naota-turn-{conv_sid[:24]}", phien_hop_le=_deps().live_sessions(),
-                              quiet_if_visible=True, session_id=conv_sid, nid=nid)
+                              quiet_if_visible=True, session_id=conv_sid, nid=rung.nid)
     _keep_alive(asyncio.create_task(sending))
     return True
 
