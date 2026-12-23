@@ -123,9 +123,13 @@ def test_the_limit_sentence_is_not_mistaken_for_a_network_blip():
 def test_metadata_without_a_limit_yields_nothing():
     for metadata in (None, {'route': 'wf:x'}, {'limit': {}}):
         assert TasksFeature._limit_from_meta(metadata) is None, metadata
-    with_limit = {'limit': {'engine': 'claude-code', 'reset_epoch': '123'}}
+    reopens = int(time.time()) + 3600
+    with_limit = {'limit': {'engine': 'claude-code', 'reset_epoch': str(reopens)}}
     parsed = TasksFeature._limit_from_meta(with_limit)
-    assert parsed and parsed.engine == 'claude-code' and parsed.reset_epoch == 123.0
+    assert parsed and parsed.engine == 'claude-code' and parsed.reset_epoch == reopens
+    # A time already past is no time to wait for: the job is postponed like one with no stated time.
+    past = TasksFeature._limit_from_meta({'limit': {'engine': 'claude-code', 'reset_epoch': 123}})
+    assert past and past.engine == 'claude-code' and past.reset_epoch <= time.time()
 
 
 MAIN_SNIPPETS = (
